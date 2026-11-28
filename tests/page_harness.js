@@ -4,7 +4,7 @@
 //    fetched: [<every path the page asked for>], saved: [<downloads the page made>]}
 //    db: [<every document the page wrote to its database, as {path, data}>],
 //    storage: <the browser storage (localStorage) as the page left it, or null without one>}
-// Usage: node page_harness.js <page.html> <store folder> [--downloads] [--db [file]] [--storage file | --no-storage] [--set id=text,…] [--click id,id,…]
+// Usage: node page_harness.js <page.html> <store folder> [--downloads] [--db [file]] [--storage file | --no-storage] [--set id=text,…] [--toggle id,id,…] [--click id,id,…]
 // --downloads: the page is given the downloads capability (its Export button);
 // --db: the page is given its database (where it keeps cme/prefs); with a JSON file, that is
 //   the cme/prefs document it finds there;
@@ -12,6 +12,8 @@
 //   --no-storage: the browser refuses storage (every use throws);
 // --click: after the page has loaded, click these elements in turn (an element the page made
 //   and gave an id counts);
+// --toggle: after the page has loaded and before the clicks, flip these checkboxes (a switch) in
+//   turn, firing their change handlers, as a learner's tap does;
 // --set: before a click on an element <name>-save, the input <name>-input is given this text
 //   (--set lvl=…), as if the learner had typed it. The text is URI-encoded.
 const fs = require("fs");
@@ -22,6 +24,7 @@ const scripts = [...html.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/scri
 const withDownloads = opts.includes("--downloads");
 const optValue = (name) => opts.includes(name) ? (opts[opts.indexOf(name) + 1] || "") : "";
 const clicks = optValue("--click").split(",").filter(Boolean);
+const toggles = optValue("--toggle").split(",").filter(Boolean);
 const typed = Object.fromEntries(optValue("--set").split(",").filter(Boolean).map(x => [x.split("=")[0], decodeURIComponent(x.split("=").slice(1).join("="))]));
 const withDb = opts.includes("--db");
 const dbFile = withDb && optValue("--db") && !optValue("--db").startsWith("--") ? optValue("--db") : null;
@@ -91,6 +94,12 @@ const wait = (ms) => new Promise((res) => setTimeout(res, ms));
 (async () => {
   await wait(200);
   const loaded = fetched.slice();
+  for (const id of toggles) {
+    const e = byId[id];
+    if (!e || e.disabled) continue;           // a disabled switch cannot be tapped
+    e.checked = !e.checked;
+    for (const fn of (e._on || {}).change || []) await fn({});
+  }
   for (const id of clicks) {
     const name = id.replace(/-save$/, "");
     if (id.endsWith("-save") && name in typed) document.getElementById(name + "-input").value = typed[name];

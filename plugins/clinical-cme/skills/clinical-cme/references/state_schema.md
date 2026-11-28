@@ -25,6 +25,7 @@ memory: one JSON document, read to a file and written from a file (`publishing.m
              "lab_units": "SI", "blood_gas_units": "mmHg", "guideline_region": "International",
              "item_order": "mcqs_first", "helpers": true, "prepare_ahead": true,
              "show_coding": true, "reminders": false, "listening": true, "figures": true,
+             "flashcards": true, "under_the_hood": true, "basis_questions": true, "extras_set_at": null,
              "usage": "full", "usage_set_at": null, "set_by_learner": ["mcqs", "focused", "case"],
              "resource_preferences": {"free_only": false, "formats": ["guidelines"]}},
   "review": {"last": null, "next_due": "2026-11-19", "period_start": "2026-10-08"},
@@ -159,7 +160,7 @@ settings are read (`effective_config`) and never written into the config, so lea
 gives the settings back as they were. Economy: `evidence_ladder` false, `listening` false,
 `guideline_sweeps` `off`, and the mix 2 MCQs + 1 focused question with the case every other round.
 `set_by_learner` lists the settings among those (`mcqs`, `focused`, `case`, `evidence_ladder`,
-`listening`, `guideline_sweeps`, `figures`) that the learner set themselves: they keep the learner's value
+`listening`, `guideline_sweeps`, `figures`, `flashcards`, `under_the_hood`, `basis_questions`) that the learner set themselves: they keep the learner's value
 whatever the preset, and the mix counts as one (one of its three set makes it all theirs).
 `settings`, `init` and a page setting add what they set; `settings --config '{"set_by_learner":
 […]}'` replaces the list (`[]`: the preset decides them all). A ledger from before has the list
@@ -224,6 +225,26 @@ to hold an Under the hood note (`standards_kits.md` rule 8). One function in `cm
 A round whose author skips its basis question (the `none:` line of rule 14) has no basis question
 after all and expects the note too: the lint and the draft read the skip in `kit_questions.md`
 (`under_the_hood_expected`). A plan without the key (a round planned before the note) asks for none.
+
+The extras (issue #113): `config.flashcards`, `config.listening` (the podcast picks, above),
+`config.under_the_hood` and `config.basis_questions`, each true by default (also in a ledger that
+has no such key, and when null) and refused by `settings` unless true or false. Each is one of
+the settings `set_by_learner` records, so the usage preset decides it unless the learner set it:
+Full has them all on; Economy has the podcast picks off and the others on, with smaller card
+caps. The caps per item are `CARD_CAPS` by usage mode (Full: MCQ 3, focused 6, case 10; Economy
+2, 3, 5), and the plan's `card_caps` is 0 for each type with flashcards off: the author then
+writes no cards and no `## Cards` section, and the lint refuses a card. `save` releases no card
+with flashcards off, a page setting applied at that `save` included (a round prepared with cards
+keeps them sealed in its kit and they are never released; a warning gives the count), so `close`
+writes no Anki file; the deck and its reviews are left as they are. Flashcards are therefore
+content-neutral (§8): a prepared round stands when they are turned off or on. With
+`under_the_hood` off the plan's `under_the_hood` is false in every round, and a basis question
+drawn then has `note_if_skipped: false` (no note even when the author skips it). With
+`basis_questions` off nothing is drawn and no item is marked `basis_candidate`; what is owed stays
+owed, and the next eligible round after they are turned on makes it up. `settings` and `init`
+print `extras`: `{"flashcards", "card_caps", "listening", "under_the_hood", "basis_questions"}`
+as they take effect (`start` does not, so its output never names basis questions).
+`extras_set_at` is when an extra was last set (setup, a chat, the page: §7.1).
 
 Basis questions (ADR 0017, `standards.md` rule 14): the plan carries `basis_question`, null or
 `{"why", "how"}`, and marks the items that may become it `basis_candidate` (its focused questions
@@ -1053,6 +1074,8 @@ and review documents the learner opens, and the ledger when the learner exports.
 - `settings.usage`: `{"value": "full" or "economy", "set_at"}` (`config.usage` and when it was
   set: the page's own usage setting goes by it, §7.1). With Economy's own mix `round.mix` has
   `case_every: 2` and `round.minutes` is the estimate of a round with its case.
+- `settings.extras`: `{"flashcards", "listening", "under_the_hood", "basis_questions", "set_at"}`,
+  each as it takes effect, and `config.extras_set_at` (the page's own extras setting goes by it, §7.1).
 - `settings.level` (`{"label", "text"}`) and `settings.aim` (`{"tags", "text"}`): where the
   learner is and is aiming, the paragraph in their own words with the stage label (null until
   derived) or the goal tags derived from it; each is null while the paragraph is empty.
@@ -1125,6 +1148,17 @@ not served: `prepared.why` "usage changed on the page", and `opening` ends "This
 now, for the usage you set on your page: Economy."); `save` applies it if no `start` did. Each
 reports `page_settings_applied` `{"usage": "economy"}`; an invalid one is ignored with a warning. A mix saved on the page is the learner's own (`set_by_learner`), whatever the usage.
 
+**The extras** are `extras`, `{"flashcards": false, …, "updated"}` (issue #113), holding only the
+switches the learner changed (any of `flashcards`, `listening`, `under_the_hood`,
+`basis_questions`). It goes by its `updated` against `config.extras_set_at` as the usage does
+(applied once; a later change made in a chat wins). Only a switch whose value differs from the one
+in effect is applied, and it becomes the learner's own (`set_by_learner`). Podcast picks, Under
+the hood and basis questions change what a kit holds: `start` and `prepare` write them to the
+ledger at once and set the prepared round aside (`prepared.why` "Under the hood changed on the
+page", `opening` ending "This round is written now, for what you switched on your page: Under the
+hood."). Flashcards alone do not (§8): `start` plans with them and `save` keeps them. Each
+reports `page_settings_applied` with the switches changed; an invalid one is ignored with a warning.
+
 **The paragraphs** are `journey` and `aim`, each `{"text", "updated"}`: where you are and
 where you're aiming, as the learner wrote them on the page. Each goes by its own `updated`
 against the ledger's `journey_set_at` / `aim_set_at`: it is applied when it is the later
@@ -1171,7 +1205,7 @@ aside. What counts is the values that changed, not the keys that were sent; `lis
 
 | Group | Settings | Prepared round |
 |---|---|---|
-| Cannot change what a round contains | config: `testing`, `reminders`, `prepare_task`, `prepare_ahead`, `helpers`, `show_coding`, `target_sessions_per_week`, `review_interval_days`, `guideline_sweeps` (and `round_set_at`, `usage_set_at`, `set_by_learner` on their own: what they change shows in the settings they decide); profile: `display_name`, `onboarded_at`, the display labels `journey_label` and `aim_tags` (and `journey_set_at`, `aim_set_at` on their own), `utc_offset`. Also `snooze`. | kept, untouched; the next `start` uses it and puts today's `testing`, `helpers`, `prepare_ahead` and `show_coding` into its plan |
+| Cannot change what a round contains | config: `testing`, `reminders`, `prepare_task`, `prepare_ahead`, `helpers`, `show_coding`, `target_sessions_per_week`, `review_interval_days`, `guideline_sweeps`, `flashcards` (a round's cards only add to it: a prepared round turned off keeps them sealed) (and `round_set_at`, `usage_set_at`, `extras_set_at`, `set_by_learner` on their own: what they change shows in the settings they decide); profile: `display_name`, `onboarded_at`, the display labels `journey_label` and `aim_tags` (and `journey_set_at`, `aim_set_at` on their own), `utc_offset`. Also `snooze`. | kept, untouched; the next `start` uses it and puts today's `testing`, `helpers`, `prepare_ahead` and `show_coding` into its plan |
 | Can change the plan, the items or the feedback notes | everything else, including any setting not listed above: the mix (`mcqs`, `focused`, `case`), `session_minutes`, `case_format`, `item_order`, `feedback_depth`, `evidence_ladder`, `intervals_days`, `new_topics_per_round`, `lab_units`, `blood_gas_units`, `guideline_region`, `resource_preferences`, `listening`, `figures`, `usage` (the author's model and the evidence check; the settings its preset decides are compared as they take effect); every other profile field (the paragraphs `journey` and `aim`, from a chat or from the page; `specialty`, `subspecialty`, `practice_setting`, `goals`, `strengths`, `weaknesses`, `domain_self_ratings`, `domain_emphasis`, `notes`, `podcast_sources`); a blueprint that differs from the current one | set aside (emptied), and the output says which setting did it |
 
 **The generation it is tied to.** `gen` counts every write of the ledger, also a change of the

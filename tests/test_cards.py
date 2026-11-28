@@ -77,7 +77,7 @@ def test_a_malformed_card_is_a_blocking_problem_that_names_no_content(change, sa
 
 
 def test_caps_per_item_type_come_from_one_place():
-    assert cme.CARD_CAPS == {"mcq": 3, "focused": 6, "case": 10} and cme.card_caps() == cme.CARD_CAPS
+    assert cme.CARD_CAPS["full"] == {"mcq": 3, "focused": 6, "case": 10} and cme.card_caps() == cme.CARD_CAPS["full"]
     four = [card("Q1", "drug/setting/fact-%d" % n) for n in range(4)]
     _, found = problems(kq=kit_q(*four))
     assert found == ["kit_questions.md, key Q1: 4 cards, at most 3 for an mcq (rule 13)"]
@@ -116,7 +116,7 @@ def test_keys_blocks_a_bad_card_and_prints_no_content(rnd):
 
 def test_the_plan_tells_the_author_the_caps(rnd):
     rnd.start()
-    assert rnd.read_json("plan.json")["card_caps"] == cme.CARD_CAPS
+    assert rnd.read_json("plan.json")["card_caps"] == cme.CARD_CAPS["full"]
 
 
 # ---- sealed until graded --------------------------------------------------------------------------

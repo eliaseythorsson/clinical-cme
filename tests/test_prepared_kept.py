@@ -25,6 +25,8 @@ NEUTRAL_CONFIG = {
     "guideline_sweeps": "all",                          # which guideline tags are swept, not what is written (#91)
     # what the learner set and when the usage was set (#93): their effect is through the settings
     "usage_set_at": "2026-11-01T08:00:00Z", "set_by_learner": ["listening"],
+    # flashcards only add to a round (#113): turned off, the prepared round's cards stay sealed
+    "flashcards": False, "extras_set_at": "2026-11-01T08:00:00Z",
 }
 CONTENT_CONFIG = {
     "session_minutes": 30, "mcqs": 2, "focused": 2, "case": False, "case_format": "discriminate",
@@ -34,6 +36,8 @@ CONTENT_CONFIG = {
     "listening": False,                                 # no "## Listening" in the kits (issue #50)
     "figures": False,                                   # no "## Figures" in the kits (issue #95)
     "evidence_ladder": False,                           # no "Deeper" notes in the kits
+    "under_the_hood": False,                            # no Under the hood note in the last kit (#113)
+    "basis_questions": False,                           # no basis question drawn (#113)
     "usage": "economy",                                 # the author's model and the evidence check (#93)
 }
 NEUTRAL_PROFILE = {"display_name": "Dr Example", "onboarded_at": "2026-10-01",

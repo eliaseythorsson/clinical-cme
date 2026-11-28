@@ -70,6 +70,10 @@
   "a_setting_from_the_future": true,
   "guideline_sweeps": "custom",
   "figures": true,
+  "flashcards": true,
+  "under_the_hood": true,
+  "basis_questions": true,
+  "extras_set_at": null,
   "usage": "full",
   "usage_set_at": null,
   "set_by_learner": []

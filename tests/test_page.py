@@ -142,6 +142,9 @@ def test_template_reads_the_page_file_and_knows_no_ledger_field():
     ledger_names = {k for k in list(cme.DEFAULT_CONFIG) + list(cme.DEFAULT_PROFILE) + list(cme.new_state(cme.parse_date("2026-01-01")))
                     if "_" in k}
     ledger_names |= {"next_due", "period_start", "blueprint", "unreflected", "previous", "resolved", "errata", "agg"}
+    # settings the page file also names as its own fields: the library's Under the hood notes and
+    # the extras under settings (issue #113)
+    ledger_names -= {"under_the_hood", "basis_questions"}
     assert {"session_minutes", "round_set_at", "guideline_region", "domain_self_ratings", "next_id"} <= ledger_names
     for name in sorted(ledger_names):
         assert not re.search(r"\b%s\b" % re.escape(name), visible), name

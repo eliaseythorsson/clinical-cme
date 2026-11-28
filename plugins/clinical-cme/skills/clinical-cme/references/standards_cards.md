@@ -41,8 +41,11 @@ guideline: NICE-NG217
 | `date` | the source's date: `YYYY`, `YYYY-MM` or `YYYY-MM-DD` |
 | `guideline` | optional: the guideline tag the fact rests on, where the item's decision point cites one |
 
-**Caps.** At most `card_caps` in the plan per item: an MCQ 3, a focused question 6, the case 10.
-When an item touches more facts than that, keep the ones a wrong answer would hurt most.
+**Caps.** At most `card_caps` in the plan per item: an MCQ 3, a focused question 6, the case 10
+(with Economy usage 2, 3 and 5). When an item touches more facts than that, keep the ones a wrong
+answer would hurt most. **Flashcards off**: `card_caps` is 0 for every type when the learner
+turned flashcards off; write no cards and no `## Cards` section (a card is then a blocking
+problem).
 
 **Checked.** Every card is source-checked by the checker against the learner's guideline region
 (`evidence_check.md` §8; issue #103), in either usage mode. The checker alone decides a card's
