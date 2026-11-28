@@ -7924,7 +7924,9 @@ COMMANDS = (
      "kit's reading and listening notes. Writes `W/draft_questions.md` (the questions' feedback, "
      'with a case still to come) or `W/draft.md` (the final feedback; `all`: every item, as with '
      '`case_first`). Prints counts only: `blocks`, `live`, `checks`, `no_prepared_text`, '
-     '`sent_as`.'),
+     '`sent_as`, and `cards_unverified` (the cards of these items with no verdict in the part\'s '
+     'evidence file: check them and write their lines, `evidence_check.md` §5 and §8, before '
+     '`save`, which never releases them otherwise).'),
     ('`sent --work W --part questions\\|questions_feedback\\|case\\|stage2\\|feedback\\|close [--at '
      'T]`',
      'Not part of a normal round. Notes when a message went out, where the engine cannot tell '
@@ -8986,7 +8988,7 @@ def card_verdict(text, fact):
     if verdict not in CARD_VERDICTS:
         return {"verdict": None, "problem": "out of form"}
     if verdict == "verified":
-        if len(parts) == 3 and parts[1] and CARD_DATE_RE.match(parts[2]):
+        if len(parts) >= 3 and parts[1] and CARD_DATE_RE.match(parts[2]):
             return {"verdict": "verified", "source": parts[1], "date": parts[2]}
     elif verdict == "dropped":
         if len(parts) >= 2 and parts[1]:
@@ -10949,7 +10951,20 @@ def write_draft(work, part):
         out["no_prepared_text"] = len(missing)
     if flags:
         out["checks"] = sum(1 for b in used if b in flags)
+    unsettled = unsettled_cards(work, {it["key"] for it in items})
+    if unsettled:                                   # the examiner writes their verdicts before `save` (#103)
+        out["cards_unverified"] = unsettled
     return out
+
+
+def unsettled_cards(work, keys):
+    """How many cards of the items `keys` have no verdict in form in their part's evidence file
+    (evidence_check.md §8): without one `save` never releases them. A count only, never which."""
+    files = {n: read_text(p) for n, p in ((n, in_work(work, n)) for n in SEALED_FILES + tuple(KIT_FOR.values())
+                                          + tuple(EVIDENCE_FOR.values())) if p}
+    evidence = {kit: files.get(EVIDENCE_FOR[sealed]) for sealed, kit in KIT_FOR.items()}
+    return sum(1 for c in round_cards(files)[0]
+               if c["item"] in keys and not card_verdict(evidence.get(c["kit"]), c.get("fact"))["verdict"])
 
 
 def cmd_draft(args):

@@ -36,6 +36,8 @@ def no_content(text):
      {"verdict": "dropped", "reason": "not reached", "contradicted": False}),
     ("- a/b/c | dropped | not reached", {"verdict": None, "problem": "untried"}),
     ("- a/b/c | verified | ESC 2023", {"verdict": None, "problem": "out of form"}),           # no date
+    ("- a/b/c | verified | ESC 2023 | 2023-08 | tried: ESC page (reached)",                    # a note after it
+     {"verdict": "verified", "source": "ESC 2023", "date": "2023-08"}),
     ("- a/b/c | verified | ESC 2023 | recently", {"verdict": None, "problem": "out of form"}),
     ("- a/b/c | verified |  | 2023", {"verdict": None, "problem": "out of form"}),             # no source
     ("- a/b/c | confirmed | ESC | 2023", {"verdict": None, "problem": "out of form"}),
@@ -107,6 +109,21 @@ def test_a_verdict_out_of_form_or_given_up_untried_is_not_a_verification(rnd):
               % (FERRITIN, CHECKED_SOURCE, LP))
     out = rnd.save()
     assert out["cards"] == {"released": 1, "sealed": 0, "dropped": 0, "unchecked": 2}
+
+
+def test_draft_tells_the_examiner_how_many_cards_of_the_part_still_need_a_verdict(rnd):
+    """A round without a checker (`--no-evidence`, a live round with no helper): the examiner checks
+    the graded items' cards and writes their lines before `save` (evidence_check.md §5, §8)."""
+    from test_prepared_feedback import KIT_QUESTIONS, draft, marked
+    from test_forms import answered
+    answered(rnd, "questions")
+    rnd.write("kit_questions.md", KIT_QUESTIONS.replace("## Listening", "## Cards\n\n%s\n## Listening"
+                                                        % "\n".join(Q_CARDS), 1))
+    marked(rnd)
+    out = draft(rnd, "questions")
+    assert out["cards_unverified"] == 2 and no_content(json.dumps(out))
+    rnd.write("evidence_questions.md", verdicts(LP) + "- %s | dropped | contradicted: x | tried: y\n" % FERRITIN)
+    assert "cards_unverified" not in draft(rnd, "questions")
 
 
 # ---- finish-prepare: the check is complete before the round is kept ---------------------------------

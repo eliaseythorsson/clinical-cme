@@ -105,10 +105,10 @@ Run checkers in the background and do not wait for them; wait for an author. Whe
 reports, repeat nothing of what it did. If one fails or is not done when its work is needed,
 do that work yourself and never mention it.
 
-**Without helpers** (`helpers` false, or no helper agents here) you are author, examiner and
-checker: write the items as `author.md` describes, in the sealed files and not in your
-reasoning; check the evidence yourself, only after each part's answers are in (a search names
-the topic). Once a file is written, the rules above for opening it apply all the same.
+**Without helpers** (`helpers` false, or no helper agents here) you are author, examiner and checker: write the items
+as `author.md` describes, in the sealed files and not in your reasoning; check the evidence yourself, only after each
+part's answers are in (a search names the topic), and its cards before `save` (`draft`'s `cards_unverified`;
+`evidence_check.md` §8). Once a file is written, the rules above for opening it apply all the same.
 
 ## Sealed: keep the content out of the conversation and out of your reasoning
 
