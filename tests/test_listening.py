@@ -96,7 +96,7 @@ def test_a_malformed_candidate_sends_the_checker_back_once_and_is_then_accepted(
     assert out["stashed"] is False and not nxt.stashed()
     assert out["recheck"] == ["evidence_case.md"] and out["revise"] is False       # the checker, not the author
     assert out["lint"]["listening"] == 1 and "author" not in out["next"]
-    assert "evidence_check.md §3 and §6" in out["next"] and out["next"].endswith("--revised")
+    assert "evidence_check.md §3, §6 and §7" in out["next"] and out["next"].endswith("--revised")
     details = read(nxt.p("next", "lint.md"))
     assert "kit_case.md, Listening, case: 1 of 3 candidates malformed (%s)" % says in details
     # one pass only: what is still found is accepted and listed

@@ -233,7 +233,7 @@ def page_store(tmp_path, lib=LIBRARY):
 
 def test_template_has_the_view_and_keeps_done_marks_out_of_the_store():
     html = page_text()
-    assert 'id="tab-library"' in html and 'id="v-library"' in html and "Reading &amp; listening" in html
+    assert 'id="tab-library"' in html and 'id="v-library"' in html and "Reading, listening &amp; figures" in html
     assert 'target="_blank" rel="noopener noreferrer"' in html
     # browser storage is used for the done marks only, and every use is guarded
     uses = [line for line in html.splitlines() if "localStorage" in line]
@@ -292,10 +292,10 @@ def test_a_browser_without_storage_or_with_a_damaged_mark_still_shows_the_list(t
 
 def test_a_store_without_the_field_shows_an_empty_view_with_one_line(tmp_path):
     out = render(page_store(tmp_path, lib=None))
-    assert "reading and listening from your rounds appear here after your next round" in out["ids"]["lib-list"]
+    assert "reading, listening and figures from your rounds appear here after your next round" in out["ids"]["lib-list"]
     assert out["ids"]["c-library"] == "" and "PAST-SESSION-TITLE" in out["text"]
     empty = render(page_store(tmp_path / "empty", lib=[]))
-    assert "No reading or listening yet." in empty["ids"]["lib-list"]
+    assert "No reading, listening or figures yet." in empty["ids"]["lib-list"]
 
 
 def test_a_page_from_the_last_version_is_replaced_with_the_first_save(work):

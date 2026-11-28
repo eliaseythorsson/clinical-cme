@@ -42,7 +42,7 @@ the conversation, and the keys must be good enough for another clinician to grad
    `depth` where the learner has answered the topic well before (rule 8, "Deeper"), a
    `drill` if one applies, `separation` notes, and `already_used` stems and cases; and for the
    round: `case_format`, units, `guideline_region`, `specialty`, `feedback_depth`, the learner's profile (their own two paragraphs: rule 4),
-   `recent_cases_any_topic`, `listening` and `podcast_sources`.
+   `recent_cases_any_topic`, `listening`, `podcast_sources` and `figures`.
 
 Planning notes:
 
@@ -82,6 +82,8 @@ Planning notes:
   `Sources` line from the plan's `podcast_sources`, and one line per topic with the point
   tested and its likely failure points. You name no episode and search for none: the checker
   fills in the candidates.
+- Unless the plan's `figures.on` is false, each kit also gets `## Figures` (§3, "The kits'
+  `## Figures` section").
 - Every vignette and stem is clearly different from `already_used` and
   `recent_cases_any_topic`: patient, setting, presentation, twist.
 - With `usage` in the plan and its `evidence` `keys` (the learner chose Economy usage), the
@@ -152,6 +154,28 @@ The feedback's finished text, in prepared blocks: which blocks, how they are wri
 headings they sit under is rule 8. A focused question or the case gets three blocks for every
 element of its rubric block (missed, partial, hit), so write the rubric first and number its
 elements as you go. This is most of the round's writing; it is done while nobody waits.
+
+### The kits' `## Figures` section
+
+The kit section that brings the learner a link to a real figure of a visual finding (rule 8's
+Figures section in `standards_kits.md`; ADR 0016). Unless the plan's `figures.on` is false, each
+kit ends with it, written once the rubric is numbered:
+
+- **What qualifies**: a visual finding (an ECG, a skin or other clinical sign, a radiograph, CT
+  or MRI) that is a rubric element of a focused question or the case, or the decisive datum of
+  a short question. A finding the text conveys well enough (a laboratory value, a creatinine
+  kinase) never qualifies. The item itself still describes the finding in words: a figure is
+  never shown inside an item.
+- **The form**: one line per finding, `<element id> | must show: <what the image must show>`,
+  the element id as the blocks number it (`Q4.2`, `case.3`), or `Q1 decisive` for a short
+  question's decisive datum; `none: <why>` alone when no finding in that kit qualifies. Write
+  "must show" precisely enough for someone else to judge a figure by it ("an ECG with ST
+  elevation in aVR and widespread ST depression", not "the ECG").
+- **The cap** is the plan's `figures.prepared`, for the whole round across both kits: 3 with
+  Full usage, 1 with Economy. More qualify → keep those the teaching turns on most.
+- **You search for nothing** and write no link (rule 1.3): the checker finds and verifies the
+  figure and writes it under your line (`evidence_check.md` §7). The lint checks the form and
+  the cap and only warns (`standards_lint.md`).
 
 ## 4. Before you finish
 

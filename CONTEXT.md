@@ -170,7 +170,7 @@ One of at most two further-reading items in the final feedback: a document, the 
 _Avoid_: reference, reading list
 
 **Library**:
-The reading pointers and listening picks of past sessions as the page lists them under "Reading & listening" (`library` in the page file). Whether one is done is kept in the viewer's browser, never in the store.
+The reading pointers, listening picks and figure links of past sessions as the page lists them under "Reading, listening & figures" (`library` in the page file). Whether one is done (a figure: viewed) is kept in the viewer's browser, never in the store.
 
 **Candidate episode**:
 One of up to three episodes per topic that the checker finds when the round is prepared and that stay sealed in the kit; the pick is taken from them when one covers the learner's gap.
@@ -205,6 +205,13 @@ _Avoid_: deeper block (that is evidence depth: the studies behind a recommendati
 **Basis question**:
 An item, in about one round in five and unannounced, that asks the basis of a decision inside a clinical setting ("the auto-diff flags atypical lymphocytes: what is the machine measuring, and what do you do now?"); graded like a focused question, a miss is a gap on the clinical tag. It replaces an item of the round, never adds one.
 _Avoid_: basic science question, extra question
+
+**Visual finding**:
+A finding seen rather than measured (an ECG, a skin or other clinical sign, a radiograph, CT or MRI) that is a rubric element or the decisive datum of a short question; only such a finding gets a figure link. A value the text conveys well enough (a laboratory value) is not one.
+
+**Figure link**:
+A link to a real figure, on a page whose text or caption states the visual finding, given inline in the feedback beside the rubric row or briefing it belongs to, with its source and one line on what to look at (issue #95, ADR 0016). Prepared with the round (the author names the finding in the kit's `## Figures` section, the checker verifies the link) or found by the examiner after the answers; listed in the session document as `figures`. Never an image shown inside an item, never embedded.
+_Avoid_: image, picture (nothing is shown or copied: it is a link)
 
 **Rest**:
 The minimum of three days before a tested topic or a new gap can come back.

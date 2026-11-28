@@ -158,7 +158,7 @@ steps 1–2 and no reference (`store.md` §3–4 only if a step fails or the sto
    - `opening` → the opening line, word for word. Nothing more specific about the block: not
      which questions are on its theme, not the domain of any other item.
    - keep `helpers`, `prepared`, `testing`, `speed_settings_new`, `pending_errata_count`,
-     `listening`, `usage`, `guideline_region`, `specialty` and `pitch` (the feedback uses them).
+     `listening`, `figures`, `usage`, `guideline_region`, `specialty` and `pitch` (the feedback uses them).
 3. **Send the first message**: `opening` (after a long gap at most add "Welcome back — N items
    are waiting; we'll start with the most overdue", without scolding or enlarging the round),
    then, with `prepared.used` true, `present` exactly as printed (it ends with its answer
@@ -222,7 +222,7 @@ graded. If answers are missing, ask once; proceed if the learner says so.
    → up to two reading pointers → with `listening.on`, an episode per topic (`listening.md`) → the reflection prompt).
 4. **Behind the scenes, in one batch**: write `<work>/feedback.md` (exactly as sent); file change
    requests and anything else to log with `answer --part notes`; complete the form with the
-   grading, `reading` and `listening` only (`save` fills in the rest, times included).
+   grading, `reading`, `listening` and `figures` only (`save` fills in the rest, times included).
 5. `python3 cme.py save --work <work>`, then publish every file in its `files` list in one
    write (`publishing.md`; `index.html` among them → `publishing.md` §5 once). Fix any `warnings`,
    or an `error` about a key header or a blank in the form, and run the same command again.

@@ -278,6 +278,9 @@ def listening_section(kids, candidates=3):
     return "\n".join(lines) + "\n"
 
 
+FIGURES_NONE = "## Figures\nnone: SEALED no visual finding is a rubric element or a decisive datum here\n"
+
+
 RUBRIC_SIZE = {"focused": 2, "case": 3}         # the elements of the example rubric blocks above
 
 
@@ -296,9 +299,11 @@ def sealed_files(st, plan):
     """{file name: text} for `plan`. Everything the learner must not see before answering sits
     outside the present and bank blocks and carries the word SEALED; each key starts with its
     key header (with its rubric block for a focused question and the case), and the kits have the sections of the rulebook (references/standards_kits.md, rule 8),
-    the "Listening" section among them unless the plan has listening off, and the prepared blocks
+    the "Listening" section among them unless the plan has listening off, a "Figures" section saying
+    no finding qualifies unless the plan has figures off, and the prepared blocks
     of every item, with a `deeper` block for an item the plan gives an evidence depth."""
     listening = plan.get("listening") is not False
+    figures = (plan.get("figures") or {}).get("on") is not False
     labels = cme.bp_topics(st)
     shorts = [it for it in plan["items"] if it["slot"] != "case"]
     case = next((it for it in plan["items"] if it["slot"] == "case"), None)
@@ -316,6 +321,8 @@ def sealed_files(st, plan):
                                             for i, (it, key) in enumerate(zip(shorts, keys)))
         if not case:
             files["kit_questions.md"] += "## Reading\nSEALED reading pointer (verify)\n"
+        if figures:
+            files["kit_questions.md"] += FIGURES_NONE
         if listening:
             files["kit_questions.md"] += listening_section(["Q%d" % (i + 1) for i in range(len(shorts))])
     if case:
@@ -328,6 +335,8 @@ def sealed_files(st, plan):
         files["kit_case.md"] = "".join("## %s\nSEALED feedback notes for the case: Example diagnosis: %s\n\n"
                                        % (name, label) for name in cme.KIT_CASE_SECTIONS)
         files["kit_case.md"] += "## Blocks\n%s\n" % prepared_blocks("case", "case", case)
+        if figures:
+            files["kit_case.md"] += FIGURES_NONE
         if listening:
             files["kit_case.md"] += listening_section(["case"])
     return files

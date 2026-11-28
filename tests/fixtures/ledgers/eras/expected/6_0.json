@@ -73,6 +73,7 @@
    "case"
   ],
   "guideline_sweeps": "custom",
+  "figures": true,
   "usage": "full",
   "usage_set_at": null
  },

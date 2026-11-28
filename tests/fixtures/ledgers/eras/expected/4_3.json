@@ -76,6 +76,7 @@
   "evidence_ladder": true,
   "guideline_sweeps": "custom",
   "listening": true,
+  "figures": true,
   "usage": "full",
   "usage_set_at": null
  },
