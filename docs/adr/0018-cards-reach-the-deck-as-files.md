@@ -27,6 +27,11 @@ page's **Review cards (~N due as of <date>)** button.
   the same day (FSRS-5's same-day stability), the others give at least a day, Hard < Good < Easy.
   Each card holds its own state and its review log (`[date, rating, elapsed days, interval]`),
   one `db` document per card, well inside the store's limits. The engine never schedules cards.
+- **A round's cards are owed until a close sends them.** `save` marks a page-store round that
+  released cards as owed (`deck.owed` in the ledger); a close sends this round's cards and those
+  of any earlier round still owed (its close never ran: the reflection was skipped), from that
+  round's session document, which Claude reads into the store copy when `save` names it. A
+  round whose document was not read stays owed. No released card is lost to a skipped close.
 - **Created at the first close with cards**, from the skill's template, found again by its title
   like the main page. A folder or carried store has no deck and keeps the Anki file.
 

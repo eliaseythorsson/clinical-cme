@@ -33,12 +33,26 @@ const spec = JSON.parse(fs.readFileSync(arg, "utf8"));
 const docs = spec.db ? JSON.parse(JSON.stringify(spec.db)) : null;
 const writes = [], fetched = [];
 const snap = (id, data) => ({id, exists: data != null, data: () => data == null ? undefined : JSON.parse(JSON.stringify(data))});
+// a query as the runtime has it: where(field, ">", v), orderBy(field), limit(1–1000); at most
+// 1000 documents come back whatever the limit
+function query(p, f){
+  return {
+    where: (field, op, v) => { if (op !== ">") throw new Error("op " + op); return query(p, Object.assign({}, f, {after: [field, v]})); },
+    orderBy: (field) => query(p, Object.assign({}, f, {order: field})),
+    limit: (n) => { if (!(n >= 1 && n <= 1000)) throw new Error("limit " + n); return query(p, Object.assign({}, f, {limit: n})); },
+    get: async () => {
+      let ids = Object.keys(docs).filter(k => k.startsWith(p + "/") && k.split("/").length === p.split("/").length + 1);
+      let list = ids.map(k => ({k, d: docs[k]}));
+      if (f.after) list = list.filter(x => x.d[f.after[0]] > f.after[1]);
+      const key = (x) => f.order ? x.d[f.order] : x.k;
+      list.sort((a, b) => key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0);
+      list = list.slice(0, Math.min(f.limit || 1000, 1000)).map(x => snap(x.k.split("/").pop(), x.d));
+      return {docs: list, size: list.length, empty: !list.length};
+    },
+  };
+}
 const db = docs && {
-  collection: (p) => ({get: async () => {
-    const ids = Object.keys(docs).filter(k => k.startsWith(p + "/") && k.split("/").length === p.split("/").length + 1).sort();
-    const list = ids.map(k => snap(k.split("/").pop(), docs[k]));
-    return {docs: list, size: list.length, empty: !list.length};
-  }}),
+  collection: (p) => query(p, {}),
   doc: (p) => ({
     get: async () => snap(p.split("/").pop(), docs[p]),
     set: async (data) => { docs[p] = JSON.parse(JSON.stringify(data)); writes.push(p); },

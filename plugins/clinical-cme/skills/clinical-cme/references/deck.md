@@ -19,7 +19,12 @@ snapshot as of the last close that read the deck.
 
 ## 2. At the close
 
-When `save` printed `cards.deck` (a page store, cards released):
+When `save` printed `cards.deck` (a page store, cards released) or `deck_owed`:
+
+0. **`deck_owed`** names earlier rounds whose cards never reached the deck (their close never
+   ran: the reflection was skipped). Read each one's session file, `data/sessions/<id>.json`,
+   from the store into the store copy before running `close`; `close` sends their cards with
+   this round's. One not read stays owed (`deck.owed` in the output) for a later close.
 
 1. **Find the deck** in the learner's artifact list (the one read in turn 1 holds it; list again
    if needed): the title **CME Flashcards**. Never create a second one; two with that title →
@@ -34,10 +39,13 @@ When `save` printed `cards.deck` (a page store, cards released):
    rounds, scheduled for review."; then declare what it uses: `{"db": {}, "user": {}}`. `--deck`
    is `{"url": "<its link>", "summary": null}`.
 3. Run `close --work <work> --deck '<json>'`. It prints `deck`: `files` to publish to the deck,
-   `cards` (how many), `due` and `as_of` (the snapshot the main page shows).
+   `cards` (how many), `due` and `as_of` (the snapshot the main page shows); `rounds` when
+   earlier rounds' cards went too, `owed` for rounds still not sent (their session file was not
+   read).
 4. **Publish `deck.files` to the deck** in one call (`as` → served path, `path` → local file),
-   keeping the other files (patch), pinned to the deck's current version. They are the deck
-   page itself and the round's card file; the deck page adds the new cards to its database the
+   keeping the other files (patch; where the server lists the artifact's files first, do so),
+   pinned to the deck's current version. They are the deck page itself, the index and the card
+   file of each round sent; the deck page adds the new cards to its database the
    next time it is opened, each once, keyed on the card's id. A close run again writes the same
    files and adds nothing twice.
 5. **Tell the learner** in one line of the close: how many new cards are in their deck. The
@@ -45,7 +53,7 @@ When `save` printed `cards.deck` (a page store, cards released):
    page, and can sit on a phone's home screen (Share → Add to Home Screen, or the browser
    menu's Add to Home screen).
 
-A close without cards (`save` printed no `cards.deck`) needs no deck step. With a deck in the
+A close without cards (`save` printed neither `cards.deck` nor `deck_owed`) needs no deck step. With a deck in the
 page file it may still pass `--deck` (url and summary) to refresh the count; that is the only
 reason to read the deck then.
 

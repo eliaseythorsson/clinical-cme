@@ -16,7 +16,7 @@ import pytest
 
 from conftest import SKILL
 from examples import cme
-from test_cards import C_CARDS, Q_CARDS, kit_c, kit_q
+from test_cards import C_CARDS, Q_CARDS, checked, kit_c, kit_q
 from test_keys import CASE_KEY, GRADES, Q_KEYS
 from test_page import node
 from test_work_folder import DAY, Round
@@ -216,13 +216,14 @@ def test_card_text_is_escaped_and_only_web_links_are_links(tmp_path):
     out = core(tmp_path, """
       [DeckCore.clozeHTML('<img src=x onerror=alert(1)> dose {{c1::<b>4 mg</b>::mg}}', false),
        DeckCore.clozeHTML('<i>x</i> {{c1::"5" mg}}', true),
-       DeckCore.sourceHTML('NICE https://www.nice.org.uk/g?a=1&b=<2> and javascript:alert(1) data:x')]""")
+       DeckCore.sourceHTML('NICE https://www.nice.org.uk/g?a=1&b=<2> and javascript:alert(1) data:x http://plain.example/y')]""")
     hidden, shown, source = out
     assert "<img" not in hidden and "&lt;img" in hidden and "4 mg" not in hidden and "[mg]" in hidden
     assert "<i>" not in shown and '<span class="answer">&quot;5&quot; mg</span>' in shown
     assert source.count("<a ") == 1 and 'href="https://www.nice.org.uk/g?a=1&amp;b=&lt;2&gt;"' not in source
     assert 'href="https://www.nice.org.uk/g?a=1&amp;b="' in source and "javascript:alert(1)" in source
     assert 'href="javascript' not in source and 'href="data' not in source
+    assert 'href="http:' not in source and "http://plain.example/y" in source     # https only, as the runtime asks
 
 
 def test_the_deck_page_carries_everything_it_runs():
@@ -282,6 +283,21 @@ def test_the_page_adds_a_rounds_cards_once_and_keeps_their_reviews(tmp_path):
     assert not [w for w in third["writes"] if w.startswith("cards/")]
 
 
+def test_the_page_lists_a_deck_past_the_runtimes_1000_documents_a_query(tmp_path):
+    db = {}
+    for n in range(1203):
+        c = stored_card(n)
+        db["cards/" + c["id"]] = c
+    out = page(tmp_path, db=db)
+    assert out["ids"]["n-total"]["text"] == "1203" and out["db"]["deck/summary"]["total"] == 1203
+
+
+def stored_card(n):
+    """A card as the deck stores it, new."""
+    return dict(round_card(n), state="new", due=None, s=None, d=None, last=None, reps=0, lapses=0,
+                added="2026-11-20", log=[], flag=None, retired=False, suspended=False, n=0)
+
+
 def test_the_page_shows_the_card_then_the_answer_with_its_source(tmp_path):
     c = dict(round_card(1), cloze="Adrenaline IM {{c1::0.5 mg}} <script>x</script>", source="Resus Council https://www.resus.org.uk/x")
     files = round_files(tmp_path, {"S0001": [c]})
@@ -311,6 +327,7 @@ def page_round(tmp_path):
     rnd.write("sealed_case.md", CASE_KEY)
     rnd.write("kit_questions.md", kit_q(*Q_CARDS))
     rnd.write("kit_case.md", kit_c(*C_CARDS))
+    checked(rnd)                                # the source check verified every card (#103)
     return rnd
 
 
@@ -329,7 +346,7 @@ URL = "https://claude.ai/public/artifacts/0b4e-deck"
 
 def test_save_says_the_close_goes_to_the_deck_for_a_page_store(tmp_path):
     out = page_round(tmp_path).save()
-    assert out["cards"] == {"released": 3, "sealed": 0, "deck": True}
+    assert out["cards"] == {"released": 3, "sealed": 0, "dropped": 0, "unchecked": 0, "deck": True}
 
 
 def test_close_writes_the_rounds_cards_for_the_deck_and_the_snapshot_for_the_page(tmp_path):
@@ -350,7 +367,7 @@ def test_close_writes_the_rounds_cards_for_the_deck_and_the_snapshot_for_the_pag
     # the Anki file is still written, and the deck files are not in the store's publish set
     assert os.path.isfile(out["cards"]["anki"]) and not [f for f in out["files"] if "deck" in f["as"]]
     ledger = rnd.read_json("publish", "data", "state.json")
-    assert ledger["deck"] == {"url": URL, "sessions": ["S0001"], "due": 14, "as_of": DAY}
+    assert ledger["deck"] == {"url": URL, "sessions": ["S0001"], "owed": [], "due": 14, "as_of": DAY}
     assert rnd.read_json("publish", "data", "page.json")["deck"] == {"url": URL, "cards_due": 14, "as_of": DAY}
     assert cme.deck_card_id("a/b/c") == cme.anki_text([{"fact": "a/b/c", "cloze": "{{c1::x}}"}]).split("\t")[-1].strip()
 
@@ -370,6 +387,55 @@ def test_close_run_again_sends_the_round_once(tmp_path):
     assert len([k for k in out["db"] if k.startswith("cards/")]) == 3
     out = page(tmp_path, db=out["db"], files=folder)
     assert not [w for w in out["writes"] if w.startswith("cards/")]
+
+
+def test_a_round_whose_close_never_ran_reaches_the_deck_with_a_later_close(tmp_path):
+    rnd = page_round(tmp_path)
+    rnd.save()                                  # S0001: cards released, the learner leaves before the reflection
+    rnd.publish()
+    rnd.forget_job()
+    rnd.start("2026-11-03", "--version", "6")
+    rnd.play_to_feedback(GRADES, start=False)
+    rnd.write("sealed_questions.md", Q_KEYS)
+    rnd.write("sealed_case.md", CASE_KEY)
+    rnd.write("kit_questions.md", kit_q(*Q_CARDS))
+    rnd.write("kit_case.md", kit_c(*C_CARDS))
+    checked(rnd)                                # the source check verified every card (#103)
+    saved = rnd.run_json("--today", "2026-11-03", "save", "--work", rnd.path)
+    assert saved["deck_owed"] == ["S0001"]      # finalised as skipped: its cards are still owed
+    ledger = rnd.read_json("publish", "data", "state.json")
+    assert ledger["deck"]["owed"] == ["S0001", "S0002"] and ledger["deck"]["url"] is None
+    assert rnd.read_json("publish", "data", "page.json")["deck"] is None
+    # the earlier round's session file not read: it stays owed, named in the output
+    os.rename(rnd.store("data", "sessions", "S0001.json"), rnd.store("S0001.json.away"))
+    rnd.write("B.md", "Reflection verbatim")
+    args = ["--today", "2026-11-03", "close", "--work", rnd.path, "--reflection", json.dumps({"comfort": 4}),
+            "--deck", json.dumps({"url": URL, "summary": None})]
+    out = rnd.run_json(*args)
+    assert out["deck"]["owed"] == ["S0001"] and "rounds" not in out["deck"]
+    assert rnd.read_json("publish", "data", "state.json")["deck"]["owed"] == ["S0001"]
+    # read into the store copy, the close run again sends both rounds, each once
+    os.rename(rnd.store("S0001.json.away"), rnd.store("data", "sessions", "S0001.json"))
+    out = rnd.run_json(*args)
+    deck = out["deck"]
+    assert deck["rounds"] == ["S0002", "S0001"] and "owed" not in deck and deck["cards"] == 6
+    assert sorted(f["as"] for f in deck["files"]) == ["cards/S0001.json", "cards/S0002.json", "cards/index.json",
+                                                      "index.html"]
+    ledger = rnd.read_json("publish", "data", "state.json")["deck"]
+    assert ledger["sessions"] == ["S0002", "S0001"] and ledger["owed"] == []
+    # the deck page adds each fact once (both rounds asked the same facts here)
+    page_out = page(tmp_path, db={}, files=os.path.join(rnd.path, "deck"))
+    assert len([k for k in page_out["db"] if k.startswith("cards/")]) == 3
+    assert sorted(page_out["db"]["deck/summary"]["merged"]) == ["S0001", "S0002"]
+
+
+def test_the_deck_page_finishes_a_round_whose_cards_were_only_partly_added(tmp_path):
+    files = round_files(tmp_path, {"S0001": [round_card(1), round_card(2), round_card(3)]})
+    first = page(tmp_path, db={}, files=files)
+    db = {k: v for k, v in first["db"].items() if k != "cards/" + cme.deck_card_id("drug-3/setting/dose")}
+    db["deck/summary"] = dict(db["deck/summary"], merged=[])      # the visit stopped before its summary
+    again = page(tmp_path, db=db, files=files)
+    assert [w for w in again["writes"] if w.startswith("cards/")] == ["cards/" + cme.deck_card_id("drug-3/setting/dose")]
 
 
 def test_the_first_close_with_cards_makes_the_deck(tmp_path):
@@ -398,6 +464,7 @@ def test_a_folder_store_keeps_the_anki_file_and_has_no_deck(tmp_path):
     rnd.write("sealed_case.md", CASE_KEY)
     rnd.write("kit_questions.md", kit_q(*Q_CARDS))
     rnd.write("kit_case.md", kit_c(*C_CARDS))
+    checked(rnd)                                # the source check verified every card (#103)
     assert "deck" not in rnd.save()["cards"]
     out = close(rnd)
     assert "deck" not in out and os.path.isfile(out["cards"]["anki"])

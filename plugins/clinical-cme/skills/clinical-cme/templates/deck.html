@@ -185,7 +185,7 @@ var DeckCore = (function(){
   // the card fields a round's file may give (CARD_SHAPE in cme.py, with the deck's id)
   const CONTENT = ["id", "fact", "item", "type", "topic", "subtopic", "tags", "context", "cloze", "source", "date",
                    "guideline", "status", "from_gap", "gap", "session", "released"];
-  const ID_RE = /^[A-Za-z0-9_.~:@+-]{1,120}$/;
+  const ID_RE = /^(?!\.\.?$)[A-Za-z0-9_.~:@+-]{1,120}$/;    // a db path segment, never "." or ".."
   function settings(doc){
     const s = Object.assign({}, DEFAULTS);
     if (doc && Number.isFinite(+doc.new_per_day) && +doc.new_per_day >= 0) s.new_per_day = Math.min(200, Math.round(+doc.new_per_day));
@@ -268,9 +268,10 @@ var DeckCore = (function(){
     }
     return out + esc(String(text || "").slice(at));
   }
-  // a source line: text escaped, web addresses (http/https only) as links
+  // a source line: text escaped, https addresses alone as links (the runtime's rule for links
+  // found in stored data); any other address stays text
   function sourceHTML(text){
-    return String(text || "").split(/(https?:\/\/[^\s<>"']+)/i).map((part, i) =>
+    return String(text || "").split(/(https:\/\/[^\s<>"']+)/i).map((part, i) =>
       i % 2 ? `<a href="${esc(part)}" target="_blank" rel="noopener noreferrer">${esc(part)}</a>` : esc(part)).join("");
   }
   const ivlText = (d) => d <= 0 ? "today" : d < 30 ? d + "d" : d < 365 ? Math.round(d / 30) + "mo" : (d / 365).toFixed(1) + "y";
@@ -288,7 +289,8 @@ var DeckCore = (function(){
   // `deck/summary` (counts Claude reads at the close), `deck/settings` (#107). The round files
   // Claude publishes beside this page (`cards/index.json`, `cards/<session>.json`) are fetched
   // as files. Runtime API: claude.use("db") → db.collection(path).get() → {docs: [{id, data()}]},
-  // db.doc(path).get() → {exists, data()}, db.doc(path).set(data).
+  // db.doc(path).get() → {exists, data()}, db.doc(path).set(data); a query returns at most 1000
+  // documents (limit 1–1000), so the cards are listed in pages (orderBy/where/limit on `id`).
   const Store = {
     db: null,
     async open(){
@@ -299,9 +301,21 @@ var DeckCore = (function(){
       try { this.db = await Promise.race([use, timeout]); } catch (e) { this.db = null; } finally { clearTimeout(timer); }
       return this.db;
     },
+    // A query returns at most 1000 documents: the cards are read in pages ordered by their id.
     async listCards(){
-      const snap = await this.db.collection("cards").get();
-      return (snap && snap.docs ? snap.docs : []).map(d => d.data()).filter(c => c && typeof c === "object");
+      const out = [], PAGE = 500;
+      let after = null;
+      for (;;) {
+        let q = this.db.collection("cards").orderBy("id");
+        if (after !== null) q = q.where("id", ">", after);
+        const snap = await q.limit(PAGE).get();
+        const docs = snap && snap.docs ? snap.docs : [];
+        for (const d of docs) { const c = d.data(); if (c && typeof c === "object") out.push(c); }
+        if (docs.length < PAGE) return out;
+        const last = docs[docs.length - 1].data();
+        if (!last || typeof last.id !== "string" || last.id === after) return out;
+        after = last.id;
+      }
     },
     async getDoc(path){ const s = await this.db.doc(path).get(); return s && s.exists ? s.data() : null; },
     async setDoc(path, data){ await this.db.doc(path).set(data); },
@@ -360,6 +374,7 @@ var DeckCore = (function(){
   async function rate(g){
     if (!cur || busy || $("back").hidden) return;
     busy = true;
+    today = localDay();          // a review after midnight counts on the new day
     const next = DeckCore.review(cur, g, today, set);
     try {
       await Store.putCard(next);
@@ -389,7 +404,9 @@ var DeckCore = (function(){
     try { index = await Store.file("cards/index.json"); } catch (e) { return 0; }
     const sessions = index && Array.isArray(index.sessions) ? index.sessions.filter(s => /^[A-Za-z0-9_-]{1,40}$/.test(String(s))) : [];
     const have = new Map(cards.map(c => [c.id, c]));
-    const done = new Set(merged.concat(cards.map(c => c.session).filter(Boolean)));
+    // only a round the summary lists as merged is skipped: a visit that stopped part-way through
+    // a round's file finishes it next time (the cards it added are skipped by id)
+    const done = new Set(merged);
     let added = 0;
     for (const sid of sessions) {
       if (done.has(sid)) continue;
