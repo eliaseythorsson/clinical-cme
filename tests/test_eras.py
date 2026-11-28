@@ -111,6 +111,7 @@ def test_a_6_0_ledger_is_left_as_it_is_but_for_what_came_after_it():
     old["config"]["guideline_sweeps"] = "custom"     # which guideline tags are swept per learner (issue #91)
     # the usage setting (issue #93): full, and the mix the learner chose at setup is theirs
     old["config"].update(usage="full", usage_set_at=None, set_by_learner=["mcqs", "focused", "case"])
+    old["config"]["figures"] = True                  # links to figures of visual findings (issue #95): on
     assert cme.make_current(raw("6_0")) == dict(old, positions=[], mappings=[], skill_version=cme.SKILL_VERSION)
 
 
@@ -122,6 +123,7 @@ def test_a_newer_ledger_is_filled_for_reading_and_nothing_else():
     assert st["profile"].pop("utc_offset") is None            # filled for reading (issue #84)
     assert st["config"].pop("guideline_sweeps") == "custom"   # filled for reading (issue #91)
     assert [st["config"].pop(k) for k in ("usage", "usage_set_at", "set_by_learner")] == ["full", None, []]
+    assert st["config"].pop("figures") is True                 # filled for reading (issue #95)
     assert {k: v for k, v in st.items() if k not in ("positions", "mappings")} == old
 
 
@@ -134,7 +136,7 @@ def test_a_null_setting_reads_as_the_engine_has_always_read_it():
     cme.make_current(st)
     cfg = st["config"]
     assert (cfg["mcqs"], cfg["focused"], cfg["case"], cfg["new_topics_per_round"]) == (0, 0, False, 0)
-    assert cfg["listening"] is True and cfg["helpers"] is False and cfg["evidence_ladder"] is False
+    assert cfg["listening"] is True and cfg["figures"] is True and cfg["helpers"] is False and cfg["evidence_ladder"] is False
     assert cfg["session_minutes"] == 20 and cfg["review_interval_days"] == 42 and cfg["round_set_at"] is None
     # a ledger of the era of the old default (stamped 6.0.0) without a region keeps it (issue #56)
     assert cfg["guideline_region"] == cme.REGION_OLD_DEFAULT

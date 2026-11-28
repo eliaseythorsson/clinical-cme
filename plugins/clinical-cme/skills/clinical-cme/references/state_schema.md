@@ -24,7 +24,7 @@ memory: one JSON document, read to a file and written from a file (`publishing.m
              "intervals_days": [1, 3, 7, 16, 35, 90], "new_topics_per_round": 1,
              "lab_units": "SI", "blood_gas_units": "mmHg", "guideline_region": "International",
              "item_order": "mcqs_first", "helpers": true, "prepare_ahead": true,
-             "show_coding": true, "reminders": false, "listening": true,
+             "show_coding": true, "reminders": false, "listening": true, "figures": true,
              "usage": "full", "usage_set_at": null, "set_by_learner": ["mcqs", "focused", "case"],
              "resource_preferences": {"free_only": false, "formats": ["guidelines"]}},
   "review": {"last": null, "next_due": "2026-11-19", "period_start": "2026-10-08"},
@@ -152,7 +152,7 @@ settings are read (`effective_config`) and never written into the config, so lea
 gives the settings back as they were. Economy: `evidence_ladder` false, `listening` false,
 `guideline_sweeps` `off`, and the mix 2 MCQs + 1 focused question with the case every other round.
 `set_by_learner` lists the settings among those (`mcqs`, `focused`, `case`, `evidence_ladder`,
-`listening`, `guideline_sweeps`) that the learner set themselves: they keep the learner's value
+`listening`, `guideline_sweeps`, `figures`) that the learner set themselves: they keep the learner's value
 whatever the preset, and the mix counts as one (one of its three set makes it all theirs).
 `settings`, `init` and a page setting add what they set; `settings --config '{"set_by_learner":
 […]}'` replaces the list (`[]`: the preset decides them all). A ledger from before has the list
@@ -198,6 +198,18 @@ two empty lists when none was given. `start`, `open` and `settings` print `liste
 "trusted", "avoid", "ask_sources"}`; the plan carries `listening` and `podcast_sources` for
 the author. `settings` stores the lists without blanks or repeats and refuses any other
 shape. Both settings change what a kit holds (§8).
+
+Figures (issue #95, ADR 0016): `config.figures` (true by default, also in a ledger that has no
+such key; `settings` refuses anything but true or false) puts a `## Figures` section into the
+kits (`standards_kits.md` rule 8): links to real figures of the visual findings that are a rubric
+element or a short question's decisive datum, never an image inside an item. No usage preset
+turns it off, but it is one of the settings `set_by_learner` records, so the learner's own value
+wins over any preset. The usage mode sets the caps (`FIGURE_CAPS`): `prepared`, the findings the
+author may name for a round (Full 3, Economy 1), and `round`, the figures the feedback may give
+in all (Full `null`: the prepared ones plus those the examiner finds for a gap the answer showed;
+Economy 1, prepared and found together). `start` and `settings` print `figures`: `{"on",
+"prepared", "round"}`, the plan carries the same for the author, and `usage` has `figures` as it
+takes effect. Turning it on or off changes what a kit holds (§8).
 
 The learner's date (issue #84): every date the engine records (a round's, a gap's, a due
 date, the three-day rest, sessions per week) is the learner's local date, never the sandbox's.
@@ -303,14 +315,15 @@ codes, from the engine's lists, in `_form` (`how`, `codes`, `shapes`); `save` ta
               {"id": "Q2.2", "element": "the decisive reason: …", "mark": null, "quote": "", "note": ""}],
    "mastery": null, "confidence": null,
    "coding": {"art": {"DG": null, "PR": null, "DDX": null, "TEST": null, "META": null, "MGMT": null}, "errors": []}}],
- "gaps": [], "resolved": [], "key_learning": [], "grade_changes": [], "errata": [], "reading": [], "listening": []}
+ "gaps": [], "resolved": [], "key_learning": [], "grade_changes": [], "errata": [], "reading": [], "listening": [],
+ "figures": []}
 ```
 
 - Filled in from the key header (rule 9): `key`, `type`, `topic`, `label`, `aspect`, `retests`;
   the case's rubric elements carry their `stage`. From the ledger, under `given` (read, not
   edited): `depth` (§4.2) and `positions` (`standards_positions.md` rule 12), as `answer` printed them.
   From the plan: `drill` with its `code` when the item carries one; `pending_errata_logged:
-  "all"` when errata are pending. `listening` only with listening on.
+  "all"` when errata are pending. `listening` only with listening on, `figures` only with figures on.
 - The rubric is the author's rubric block (`standards.md` rule 9), one element per line, `id`
   numbered down the block as the kit's prepared blocks are (rule 8), each to be marked `hit`,
   `partial` or `missed` with the learner's words in `quote`, **before** the draft
@@ -430,6 +443,17 @@ The round record, as `save` writes it to `record.json`. A
   listening off. `save` moves the list into the session document as its `listening` list (the
   ledger and `record.json` never hold it), drops anything after the id in a link, and leaves
   out a pick that is not complete, with a warning naming what to correct.
+- `figures`: the figure links the feedback gave (`feedback_guide.md` §2, Figures), one entry
+  each: the blueprint ID of the topic (one of this round's), `item` (`Q2`, `case`), `element`
+  (`Q2.1`, `case.3` or `decisive`), the `finding` in a few words, the page's own http(s)
+  `link`, the `source` (ending "(sign-in)" when the page needs one), `look` (one line on what to
+  look at) and `found` (`kit`: prepared with the round; `search`: found by the examiner after
+  the answers). An empty list when none was given; no key at all with figures off. `save` moves
+  the list into the session document as its `figures` list (the ledger and `record.json` never
+  hold it), adds `sign_in: true` for a source so marked, and leaves out a figure that is not
+  complete, or one beyond the usage mode's caps, with a warning: Full keeps at most 3 with `found`
+  `kit` and every one found after the answers; Economy keeps 1 in all, a `search` one before a
+  `kit` one.
 - Omit `reflection`: the first save is provisional. `save` can be run again in the same job: it undoes the round and records it again (§3.1).
 
 ## 3. The reflection form (`reflection.json`, input to `close`)
@@ -939,7 +963,9 @@ and review documents the learner opens, and the ledger when the learner exports.
  "library": [{"session": "S0004", "date": "2026-11-20", "kind": "reading", "topic": "GI-06", "label": "…",
               "title": "…", "link": "https://…", "minutes": 8, "section": "section 9 and its table"},
              {"session": "S0004", "date": "2026-11-20", "kind": "listening", "topic": "GI-06", "label": "…",
-              "title": "…", "link": "https://open.spotify.com/episode/…", "minutes": 52, "show": "…"}],
+              "title": "…", "link": "https://open.spotify.com/episode/…", "minutes": 52, "show": "…"},
+             {"session": "S0004", "date": "2026-11-20", "kind": "figures", "topic": "GI-06", "label": "…",
+              "title": "the finding", "link": "https://…", "minutes": null, "source": "…", "look": "…"}],
  "positions": [{"id": "P0001", "topic": "GI-06", "label": "…", "point": "…", "text": "the learner's words",
                 "set": "2026-11-20", "confirmed": "2026-11-20"}],
  "settings": {"session_length": 35, "per_week": 3, "region": "International", "units": {"labs": "SI", "gases": "mmHg"},
@@ -980,10 +1006,12 @@ and review documents the learner opens, and the ledger when the learner exports.
   derived) or the goal tags derived from it; each is null while the paragraph is empty.
   `who.role` is the stage label (an old `role` until there is one). Nothing else of the
   profile's paragraphs is in the file.
-- `library`: what the page's "Reading & listening" view lists, the `reading` pointers and
-  `listening` picks of saved session documents (§2), newest session first and in the order
-  the feedback gave them: the session and its date, the `kind`, the topic with its label, the
-  title, the link, the minutes, and the `section` (reading) or the `show` (listening). The
+- `library`: what the page's "Reading, listening & figures" view lists, the `reading` pointers,
+  `listening` picks and `figures` of saved session documents (§2), newest session first and in
+  the order the feedback gave them: the session and its date, the `kind`, the topic with its
+  label, the title (a figure's finding), the link, the minutes (none for a figure), and the
+  `section` (reading), the `show` (listening) or the `source` and `look` (figures). The page
+  makes a link only of an http(s) address. The
   reasons stay in the session document. It is carried on from the page file like `sessions`
   (`rebuild-page` reads it from the session files) and holds the last 100 entries. Nothing
   in it comes from the plan, a prepared round or the gaps: only from sessions already saved.
@@ -1085,7 +1113,7 @@ aside. What counts is the values that changed, not the keys that were sent; `lis
 | Group | Settings | Prepared round |
 |---|---|---|
 | Cannot change what a round contains | config: `testing`, `reminders`, `prepare_task`, `prepare_ahead`, `helpers`, `show_coding`, `target_sessions_per_week`, `review_interval_days`, `guideline_sweeps` (and `round_set_at`, `usage_set_at`, `set_by_learner` on their own: what they change shows in the settings they decide); profile: `display_name`, `onboarded_at`, the display labels `journey_label` and `aim_tags` (and `journey_set_at`, `aim_set_at` on their own), `utc_offset`. Also `snooze`. | kept, untouched; the next `start` uses it and puts today's `testing`, `helpers`, `prepare_ahead` and `show_coding` into its plan |
-| Can change the plan, the items or the feedback notes | everything else, including any setting not listed above: the mix (`mcqs`, `focused`, `case`), `session_minutes`, `case_format`, `item_order`, `feedback_depth`, `evidence_ladder`, `intervals_days`, `new_topics_per_round`, `lab_units`, `blood_gas_units`, `guideline_region`, `resource_preferences`, `listening`, `usage` (the author's model and the evidence check; the settings its preset decides are compared as they take effect); every other profile field (the paragraphs `journey` and `aim`, from a chat or from the page; `specialty`, `subspecialty`, `practice_setting`, `goals`, `strengths`, `weaknesses`, `domain_self_ratings`, `domain_emphasis`, `notes`, `podcast_sources`); a blueprint that differs from the current one | set aside (emptied), and the output says which setting did it |
+| Can change the plan, the items or the feedback notes | everything else, including any setting not listed above: the mix (`mcqs`, `focused`, `case`), `session_minutes`, `case_format`, `item_order`, `feedback_depth`, `evidence_ladder`, `intervals_days`, `new_topics_per_round`, `lab_units`, `blood_gas_units`, `guideline_region`, `resource_preferences`, `listening`, `figures`, `usage` (the author's model and the evidence check; the settings its preset decides are compared as they take effect); every other profile field (the paragraphs `journey` and `aim`, from a chat or from the page; `specialty`, `subspecialty`, `practice_setting`, `goals`, `strengths`, `weaknesses`, `domain_self_ratings`, `domain_emphasis`, `notes`, `podcast_sources`); a blueprint that differs from the current one | set aside (emptied), and the output says which setting did it |
 
 **The generation it is tied to.** `gen` counts every write of the ledger, also a change of the
 first group. A prepared round is therefore tied to `content_gen`: the generation of the last

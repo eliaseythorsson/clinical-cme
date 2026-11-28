@@ -12,6 +12,7 @@ section names and counts only.
 | **Blocking** (definite) | a key header that is missing or malformed (rule 9); a kit that is missing, a question without its section in `kit_questions.md`, a missing section of `kit_case.md`, a prepared block that is missing, empty, unclosed or names no item, element or kind of the round, or, with listening on, a kit without `## Listening` or a topic without its line there (rule 8) | Nothing is stashed until it is corrected. |
 | **Judgement call** (heuristic) | an abbreviation in the presented text that is not spelled out where the session first shows it (rule 5); a case or short question that counts time both from now and from a numbered day (rule 6) | The author revises once (`author_revise.md`, Parts `revise`); what the lint still finds is accepted, and listed as a warning. A round is never left unprepared over a heuristic. |
 | **Judgement call** (form) | once a checker has run: a topic's listening candidates that are not three episodes in form (rule 8) | That kit's checker is started once more (`evidence_check.md` §6); what the lint still finds is accepted, and listed as a warning. |
+| **Warning only** (figures) | with figures on: a kit without `## Figures`, a finding line out of form or naming an item or rubric element the kit does not have, more findings in the round than the plan's `figures.prepared`; once a checker has run, a finding without one figure in form and without `none found` (rule 8's Figures section) | Never blocks and never sends the author back: the finding lines are listed as warnings. A finding without its figure sends that kit's checker back once, with the listening candidates (`evidence_check.md` §7); what is still found is then listed as a warning. |
 
 What the heuristics look at, so that a finding can be judged:
 
@@ -32,6 +33,12 @@ What the heuristics look at, so that a finding can be judged:
   90 minutes ("52 min") and a show that is not on the plan's `avoid` list. A topic is flagged
   for a candidate out of form, for fewer than three in form without a `none:` line, and for
   more than three. Whether the episode exists and fits is the checker's work, not the lint's.
+
+- **Figures**: a finding line starts with a rubric element's id (`case.2`, `Q4.1`) or a short
+  question's key id and `decisive`, then `| must show: …`; the element must be one of that
+  item's rubric (the case's figures always go with an element). Under it, a figure line is in
+  form with three fields: an http(s) link, the source, and `look: …`. One figure per finding.
+  Whether the page shows the finding is the checker's work, not the lint's.
 
 The findings themselves name content, so they are written to `lint.md` beside the sealed
 files, for the author only; the examiner never opens it.

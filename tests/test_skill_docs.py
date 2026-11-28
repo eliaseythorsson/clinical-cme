@@ -119,7 +119,7 @@ def test_listening_is_described_where_each_reader_looks_for_it():
     assert "- `reading`:" in doc("state_schema.md") and "- `library`:" in doc("state_schema.md")
     skill = read(SKILL_MD)
     assert "`listening.on`" in skill and "`podcast_sources`" in skill
-    assert "`reading` and `listening` only" in skill
+    assert "`reading`, `listening` and `figures` only" in skill
 
 
 def test_evidence_depth_is_described_where_each_reader_looks_for_it():

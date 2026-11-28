@@ -218,7 +218,7 @@ dl.kv dt,dl.kv dd{margin:0;padding:9px 0;border-top:1px solid var(--line)}
 dl.kv dt{color:var(--muted)}
 dl.kv dd{overflow-wrap:anywhere}
 dl.kv dt:first-of-type,dl.kv dt:first-of-type + dd{border-top:0}
-/* reading & listening: one simple list per session, a done mark kept in this browser */
+/* reading, listening & figures: one simple list per session, a done mark kept in this browser */
 .lib-group{display:flex;flex-direction:column;gap:8px}
 .lib-h{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;font-size:.84rem;color:var(--muted);padding:0 4px}
 .lib-h b{color:var(--ink);font-weight:500;overflow-wrap:anywhere}
@@ -273,7 +273,7 @@ dl.kv dt:first-of-type,dl.kv dt:first-of-type + dd{border-top:0}
     <div class="tabs" role="tablist" aria-label="Views">
       <button class="tab" role="tab" id="tab-sessions" data-view="sessions" aria-controls="v-sessions" aria-selected="true">Sessions <span class="c" id="c-sessions"></span></button>
       <button class="tab" role="tab" id="tab-progress" data-view="progress" aria-controls="v-progress" aria-selected="false" tabindex="-1">Progress <span class="c" id="c-progress"></span></button>
-      <button class="tab" role="tab" id="tab-library" data-view="library" aria-controls="v-library" aria-selected="false" tabindex="-1">Reading &amp; listening <span class="c" id="c-library"></span></button>
+      <button class="tab" role="tab" id="tab-library" data-view="library" aria-controls="v-library" aria-selected="false" tabindex="-1">Reading, listening &amp; figures <span class="c" id="c-library"></span></button>
       <button class="tab" role="tab" id="tab-reviews" data-view="reviews" aria-controls="v-reviews" aria-selected="false" tabindex="-1">Reviews <span class="c" id="c-reviews"></span></button>
       <button class="tab" role="tab" id="tab-settings" data-view="settings" aria-controls="v-settings" aria-selected="false" tabindex="-1">Settings</button>
     </div>
@@ -301,8 +301,8 @@ dl.kv dt:first-of-type,dl.kv dt:first-of-type + dd{border-top:0}
   </section>
 
   <section class="panel" id="v-library" role="tabpanel" aria-labelledby="tab-library" hidden>
-    <div class="section-h"><h2>Reading &amp; listening</h2><span class="aside" id="lib-count"></span></div>
-    <p class="note" id="lib-note">The reading pointers and podcast episodes from your feedback, newest session first. Links open in a new tab; what you mark as done is remembered in this browser only.</p>
+    <div class="section-h"><h2>Reading, listening &amp; figures</h2><span class="aside" id="lib-count"></span></div>
+    <p class="note" id="lib-note">The reading pointers, podcast episodes and figures from your feedback, newest session first. Links open in a new tab (a figure marked “sign-in” needs a free account there); what you mark as viewed or done is remembered in this browser only.</p>
     <div id="lib-list"></div>
   </section>
 
@@ -600,8 +600,9 @@ dl.kv dt:first-of-type,dl.kv dt:first-of-type + dd{border-top:0}
         <td>${esc(p.text || "")}</td><td class="num">${p.set ? shortDate(p.set) : "–"}</td></tr>`).join("") + `</tbody>`;
   }
 
-  // ---- reading & listening ------------------------------------------------------------------
-  // The file's `library`: the reading pointers and podcast picks of past sessions, newest first.
+  // ---- reading, listening & figures --------------------------------------------------------
+  // The file's `library`: the reading pointers, podcast picks and figure links of past sessions,
+  // newest first. A link is made only of an http(s) address (webLink), never of anything else.
   // Done / not done is a convenience of this browser: kept in its own storage where there is
   // one (otherwise for this visit only) and never written to the store.
   const DONE_KEY = "cme-library-done";
@@ -616,8 +617,8 @@ dl.kv dt:first-of-type,dl.kv dt:first-of-type + dd{border-top:0}
     if (!items || !items.length) {
       $("c-library").textContent = ""; $("lib-count").textContent = "";
       list.innerHTML = `<div class="list"><div class="empty">${!page ? "Nothing here yet."
-        : !items ? "Nothing listed yet: reading and listening from your rounds appear here after your next round."
-        : "No reading or listening yet. The pointers and episodes from each round's feedback are collected here."}</div></div>`;
+        : !items ? "Nothing listed yet: reading, listening and figures from your rounds appear here after your next round."
+        : "No reading, listening or figures yet. The pointers, episodes and figures from each round's feedback are collected here."}</div></div>`;
       return;
     }
     const left = items.filter(x => !done[libKey(x)]).length;
@@ -633,18 +634,19 @@ dl.kv dt:first-of-type,dl.kv dt:first-of-type + dd{border-top:0}
         box = document.createElement("div"); box.className = "list";
         g.appendChild(box); list.appendChild(g);
       }
-      const isDone = !!done[libKey(x)], href = webLink(x.link), listen = x.kind === "listening";
+      const isDone = !!done[libKey(x)], href = webLink(x.link), listen = x.kind === "listening", fig = x.kind === "figures";
       const row = document.createElement("div"); row.className = "lib-item" + (isDone ? " done" : "");
       const body = document.createElement("div"); body.className = "body";
-      const detail = [listen ? x.show : x.section, x.minutes ? "about " + x.minutes + " min" : ""].filter(Boolean).join(" · ");
-      body.innerHTML = `<span class="chips"><span class="chip">${listen ? "Listen" : "Read"}</span>${x.label || x.topic ? `<span class="chip note">${esc(x.label || x.topic)}</span>` : ""}</span>
+      const detail = (fig ? [x.source, x.look ? "look at: " + x.look : ""]
+        : [listen ? x.show : x.section, x.minutes ? "about " + x.minutes + " min" : ""]).filter(Boolean).join(" · ");
+      body.innerHTML = `<span class="chips"><span class="chip">${fig ? "See" : listen ? "Listen" : "Read"}</span>${x.label || x.topic ? `<span class="chip note">${esc(x.label || x.topic)}</span>` : ""}</span>
         ${href ? `<a href="${esc(href)}" target="_blank" rel="noopener noreferrer">${esc(x.title || href)}</a>` : `<span class="t">${esc(x.title || "")}</span>`}
         ${detail ? `<span class="s">${esc(detail)}</span>` : ""}`;
       const b = document.createElement("button");
       b.type = "button"; b.className = "btn lib-done"; b.id = "lib-done-" + i;
       b.setAttribute("aria-pressed", String(isDone));
-      b.setAttribute("aria-label", (isDone ? "Done: " : "Mark as done: ") + (x.title || ""));
-      b.textContent = isDone ? "✓ Done" : "Mark done";
+      b.setAttribute("aria-label", (isDone ? (fig ? "Viewed: " : "Done: ") : (fig ? "Mark as viewed: " : "Mark as done: ")) + (x.title || ""));
+      b.textContent = isDone ? (fig ? "✓ Viewed" : "✓ Done") : (fig ? "Mark viewed" : "Mark done");
       b.addEventListener("click", () => {
         if (done[libKey(x)]) delete done[libKey(x)]; else done[libKey(x)] = 1;
         keepDone(); renderLibrary();

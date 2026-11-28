@@ -94,7 +94,9 @@ final feedback), and prints counts only. The draft holds, in the order of `feedb
   (`missed` also for a right answer given unsure or as a guess); for a focused question and the
   case, the model block, the decisive point or the differential, one block per element chosen
   by its mark, and the pearls; the `deeper` block only for an item answered well (`evidence_depth.md`);
-- the kit's reading pointers and listening candidates as notes, for the final message;
+- the kit's reading pointers and listening candidates as notes, for the final message, and,
+  beside each item that has them, its figures (`<!-- notes: Figures, Q2 -->`; `feedback_guide.md`
+  §2, Figures);
 - `[live: …]` where only you can write, and a `<!-- check: … -->` line above a block that
   states a claim the evidence file does not confirm, or when a key was contradicted.
 

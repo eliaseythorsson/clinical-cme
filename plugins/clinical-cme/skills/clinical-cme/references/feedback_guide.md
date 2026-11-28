@@ -130,11 +130,39 @@ pointers; `templates/resource_library.md` lists dependable starting points by do
 
 The same pointers also go into `round.json` as `reading`, one entry each (its shape is in the
 form): `save` writes them into the session document and the learner's page lists them under
-"Reading & listening", where they can be marked as done. No pointer → an empty list.
+"Reading, listening & figures", where they can be marked as done. No pointer → an empty list.
 
 ### E2. Listening (when `listening.on` is true in the `start` output)
 One podcast episode per topic of the round, straight after Further reading: how each is picked,
 its form and what goes into `round.json` are in `listening.md`.
+
+### Figures (when `figures.on` is true in the `start` output)
+
+A link to a real figure, so the learner sees the visual finding they read about (ADR 0016). Not
+a section of its own: each link sits **inline, beside what it belongs to**.
+
+- **Part 1**: beside the focused question's rubric row (B2, the rubric) or the MCQ's decisive data point (B)
+  the finding belongs to. **Part 2**: beside the case's rubric row (C, the rubric), or in that element's
+  teaching. Never in the reveal, and never in part 1 for anything of the case.
+- **Form**: a plain link, never an embedded image (no `![…](…)`): the finding, the source and
+  one line on what to look at, e.g. "Figure: reversed halo sign, Radiopaedia — look at the
+  ground glass inside a complete ring of consolidation: https://…". A source marked "(sign-in)"
+  keeps the mark, so the learner knows the page needs one.
+- **Prepared figures**: the draft carries the kit's figures beside their item (`<!-- notes:
+  Figures, Q2 -->`): a finding with a verified link gets it; one marked "none found" gets none.
+- **Your own search**, once the part's answers are in: when an answer exposed a gap on a
+  visual finding the author did not foresee (the learner misread or did not know a sign that
+  the text describes), search for a figure of it by the routes and the verification of
+  `evidence_check.md` §7: kept only if its page was reached and its text or caption states the
+  finding; never a guessed link. Nothing verified → no link, and nothing said about it.
+- **The cap** is `figures.round` in the `start` output. Full (`round` null): the kit's prepared
+  figures (up to 3), and those you find for a gap **on top**. Economy (`round` 1): **one figure
+  per round in all**, prepared and found together; a gap the answer exposed outranks a prepared
+  figure, so give that one instead.
+
+Each figure given also goes into `round.json` as `figures`, one entry each, with `found` `kit`
+or `search` (its shape is in the form): `save` writes them into the session document and the
+page lists them under "Reading, listening & figures". None given → an empty list.
 
 ### F. Reflection prompt (ends the final message)
 See `grading.md` §3. The round is recorded right after this message (reflection pending) and updated when
@@ -291,7 +319,8 @@ Live, in every message:
 - calibration, transfer between items, the gap summary and the coding line (§2 D);
 - the sibling line, where the item has a `sibling` (§4.2);
 - **credit for a defensible answer outside the key**, and **corrections to the key** (`grading.md` §2.4);
-- the reading and listening picks (§2 E, `listening.md`) and the reflection prompt.
+- the reading and listening picks (§2 E, `listening.md`), the figure links and any figure found
+  for a gap the answer showed (§2, Figures), and the reflection prompt.
 
 How the examiner marks first and then uses, rewrites or drops each prepared block: `grading.md`
 §2. A prepared block is written so that it can be sent as it stands.

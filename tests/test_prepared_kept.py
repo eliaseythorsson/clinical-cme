@@ -32,6 +32,7 @@ CONTENT_CONFIG = {
     "lab_units": "conventional", "blood_gas_units": "kPa", "guideline_region": "UK",
     "item_order": "case_first", "resource_preferences": {"free_only": True},
     "listening": False,                                 # no "## Listening" in the kits (issue #50)
+    "figures": False,                                   # no "## Figures" in the kits (issue #95)
     "evidence_ladder": False,                           # no "Deeper" notes in the kits
     "usage": "economy",                                 # the author's model and the evidence check (#93)
 }

@@ -79,6 +79,8 @@ DEFAULT_CONFIG = {
     "show_coding": True,
     "reminders": False,
     "listening": True,                   # one podcast episode per topic at the end of a round (issue #50)
+    "figures": True,                     # links to real figures of the visual findings the feedback teaches
+                                         # (issue #95, ADR 0016): links only, never an image in an item
     "usage": "full",                     # how much of the learner's Claude usage rounds take (issue #93, ADR 0015):
                                          # full | economy (USAGE_PRESETS); read through effective_config
     "usage_set_at": None,                # when `usage` was last set (setup, a chat, the page): see apply_prefs
@@ -131,6 +133,14 @@ LISTEN_SOURCES = ("kit", "search")
 # each an http(s) link to the document with the section to read.
 READING_MAX = 2
 READING_LINK_RE = re.compile(r"^https?://[^\s/]+\.[^\s]+$")
+# Figures (issue #95, ADR 0016; references/standards_kits.md, rule 8's Figures section): a link to a
+# real figure of a visual finding that is a rubric element or the decisive datum of a short
+# question, never an image shown in an item. Caps per usage mode: `prepared`, the findings the
+# author may name for a round; `round`, the figures a round's feedback may give in all (None: the
+# prepared ones plus any the examiner finds for a gap the answer showed, ADR 0016).
+FIGURE_CAPS = {"full": {"prepared": 3, "round": None}, "economy": {"prepared": 1, "round": 1}}
+FIGURE_FOUND = ("kit", "search")        # prepared with the round; found by the examiner after the answers
+FIGURE_SIGN_IN = "(sign-in)"            # marks a source that is only a fallback: the page needs a sign-in
 SELF_RATING_FACTOR = {1: 1.6, 2: 1.3, 3: 1.0, 4: 0.8, 5: 0.6}
 MIN_RETURN_DAYS = 3      # no tested topic and no open gap comes back sooner than this (ADR 0003)
 # Drill-down limit (ADR 0003): no topic is in more than this many rounds in a row, and a topic
@@ -819,7 +829,9 @@ USAGE_PRESETS = {
     "economy": {"evidence_ladder": False, "listening": False, "guideline_sweeps": "off",
                 "mcqs": 2, "focused": 1, "case": True},
 }
-PRESET_KEYS = ("mcqs", "focused", "case", "evidence_ladder", "listening", "guideline_sweeps")
+# `figures` is decided by no preset (Economy keeps them on and caps them, FIGURE_CAPS), but it is a
+# usage setting all the same: what the learner sets is recorded and wins over any preset (ADR 0016).
+PRESET_KEYS = ("mcqs", "focused", "case", "evidence_ladder", "listening", "guideline_sweeps", "figures")
 # per preset: who writes the items (`most_capable`: the most capable model the session offers;
 # `examiner`: the examiner's own model) and what the evidence check covers (`full`: the whole
 # verification list, evidence_check.md; `keys`: only the claims the keys rest on, capped, §1.1)
@@ -868,7 +880,7 @@ def usage_status(st):
                    if (mix_set_by_learner(cfg) if k in MIX_KEYS else k in mine)})
     return dict(USAGE_WORK[mode], mode=mode, evidence_ladder=bool(eff["evidence_ladder"]),
                 listening=eff["listening"] is not False, guideline_sweeps=guideline_sweeps(st),
-                case_every=eff["case_every"], kept=kept)
+                figures=eff.get("figures") is not False, case_every=eff["case_every"], kept=kept)
 
 
 def note_set_by_learner(cfg, changes):
@@ -900,6 +912,19 @@ def case_in_turn(st):
 def listening_on(st):
     """Listening is on unless the learner turned it off (or their usage preset does)."""
     return effective_config(st["config"])["listening"] is not False
+
+
+def figures_on(st):
+    """Figures are on unless the learner turned them off (no preset turns them off)."""
+    return effective_config(st["config"]).get("figures") is not False
+
+
+def figures_status(st):
+    """What `start`, `settings` and the plan say about figures (ADR 0016): whether they are on, how
+    many findings the author may name for a round (`prepared`) and how many figures the round's
+    feedback may give in all (`round`; None: the prepared ones plus those the examiner finds for a
+    gap the answer showed). The caps are the usage mode's (FIGURE_CAPS)."""
+    return dict(FIGURE_CAPS[usage_mode(st["config"])], on=figures_on(st))
 
 
 def podcast_sources(value, where="podcast_sources"):
@@ -1614,7 +1639,7 @@ PROFILE_NULLABLE = {"display_name": str, "subspecialty": str, "journey_set_at": 
                     "utc_offset": NUMBER}
 # A setting given as null (an older page, a hand edit) reads as the engine has always read it:
 # the counts as 0 and the switches as off; one not listed here reads null as its default.
-# `listening` is on unless it is false.
+# `listening` and `figures` are on unless they are false.
 CONFIG_NULL = {"mcqs": 0, "focused": 0, "new_topics_per_round": 0, "case": False, "evidence_ladder": False,
                "helpers": False, "prepare_ahead": False, "prepare_task": False, "testing": False,
                "show_coding": False, "reminders": False, "round_set_at": None, "usage_set_at": None}
@@ -2870,6 +2895,8 @@ def briefed(st, el, chosen, mix, opts, rng):
         # listening (rule 8): whether the kits get a "## Listening" section, and whose shows
         "listening": listening_on(st),
         "podcast_sources": podcast_sources(st["profile"]["podcast_sources"], "profile.podcast_sources"),
+        # figures (ADR 0016): whether the kits get a "## Figures" section, and the caps of the usage mode
+        "figures": figures_status(st),
         # what the author pitches to (standards.md rule 4): the learner's own paragraphs, never
         # the labels derived from them
         "profile": dict({k: st["profile"][k] for k in ("journey", "aim", "subspecialty", "practice_setting")},
@@ -4649,6 +4676,7 @@ def settings_in_effect(st, section):
     if section == "config":
         out = effective_config(out)             # the usage preset's settings as they take effect
         out["listening"] = out["listening"] is not False
+        out["figures"] = out.get("figures") is not False
         out["evidence_ladder"] = bool(out["evidence_ladder"])
     else:
         out["podcast_sources"] = podcast_sources(out["podcast_sources"], "profile.podcast_sources")
@@ -4661,7 +4689,7 @@ def check_setting_changes(changes):
     minutes (null leaves the length to the default, 20, as in a stored ledger)."""
     if not isinstance(changes, dict):
         die("config changes must be a JSON object")
-    for k in ("listening", "evidence_ladder"):
+    for k in ("listening", "evidence_ladder", "figures"):
         if k in changes and not isinstance(changes[k], bool):
             die("config.%s must be true or false" % k)
     if "guideline_sweeps" in changes and changes["guideline_sweeps"] not in GUIDELINE_SWEEPS:
@@ -4723,7 +4751,8 @@ def cmd_settings(args):
 
     def report():
         out = {"ok": True, "gen": st["gen"], "config": st["config"], "review": st["review"],
-               **guideline_context(st), "listening": listening_status(st), "usage": usage_status(st)}
+               **guideline_context(st), "listening": listening_status(st), "figures": figures_status(st),
+               "usage": usage_status(st)}
         out["round"] = round_estimate(st)       # what to confirm a new mix with
         if any(k in (prof_changes or {}) for k in ("journey", "aim", "journey_label", "aim_tags")):
             out["profile"] = {k: st["profile"][k] for k in ("journey", "journey_label", "aim", "aim_tags")}
@@ -5345,13 +5374,13 @@ def page_session(doc):
     return e
 
 
-# The library (issue #51): the reading pointers and listening picks of past sessions, as the
-# page's "Reading & listening" view lists them. Only what a saved session document holds goes
-# in, so nothing of it can be about a coming round; the reasons (`why`) stay in the session
-# document, since they are written about what the learner missed.
+# The library (issue #51): the reading pointers, listening picks and figure links (ADR 0016) of
+# past sessions, as the page's "Reading, listening & figures" view lists them. Only what a saved
+# session document holds goes in, so nothing of it can be about a coming round; the reasons
+# (`why`) stay in the session document, since they are written about what the learner missed.
 PAGE_LIBRARY_MAX = 100
-PAGE_LIBRARY_KINDS = {"reading": "section", "listening": "show"}     # kind: its own extra field
-PAGE_LIBRARY_KEYS = ("session", "date", "kind", "topic", "label", "title", "link", "minutes", "section", "show")
+PAGE_LIBRARY_KINDS = {"reading": ("section",), "listening": ("show",), "figures": ("source", "look")}  # kind: its own fields
+PAGE_LIBRARY_BASE = ("session", "date", "kind", "topic", "label", "title", "link", "minutes")
 
 
 def page_library_entry(e):
@@ -5360,17 +5389,18 @@ def page_library_entry(e):
         return None
     if not (isinstance(e.get("title"), str) and isinstance(e.get("link"), str)):
         return None
-    other = next(v for k, v in PAGE_LIBRARY_KINDS.items() if k != e["kind"])
-    return {k: e.get(k) for k in PAGE_LIBRARY_KEYS if k != other}
+    return {k: e.get(k) for k in PAGE_LIBRARY_BASE + PAGE_LIBRARY_KINDS[e["kind"]]}
 
 
 def page_library_of(doc):
-    """The library entries of one session document: its `reading` list, then its `listening`."""
+    """The library entries of one session document: its `reading` list, then its `listening`,
+    then its `figures` (a figure's title is the finding it shows)."""
     out = []
     for kind in PAGE_LIBRARY_KINDS:
         items = doc.get(kind)
         for it in items if isinstance(items, list) else []:
             if isinstance(it, dict):
+                it = dict(it, title=it.get("finding")) if kind == "figures" else it
                 out.append(page_library_entry(dict(it, session=doc.get("id"), date=doc.get("date"), kind=kind,
                                                    label=None)))
     return [e for e in out if e]
@@ -5576,6 +5606,9 @@ def status_dict(st, path, today):
         # one podcast episode per topic in the final feedback: on or off, the shows to prefer and
         # to avoid, and `ask_sources` while the learner has not been asked for them yet
         "listening": listening_status(st),
+        # links to figures of the visual findings the feedback teaches: on or off, and the caps
+        # of the usage mode (feedback_guide.md section 2, Figures)
+        "figures": figures_status(st),
         "prepare_task": bool(cfg["prepare_task"]),
         "reminders": cfg["reminders"],
         "bytes": os.path.getsize(path),
@@ -6928,18 +6961,29 @@ def cmd_finish_prepare(args):
     # not three episodes in form sends its checker back once, not the author
     relisten = [EVIDENCE_FOR[sealed] for sealed, kit in KIT_FOR.items()
                 if any(r["rule"] == 8 and r["file"] == kit for r in lint["review"])]
+    # so are the figures under the Figures sections' finding lines (ADR 0016): one retry, then
+    # whatever is still found is a warning; the finding lines themselves (the author's) only warn
+    refigure = [EVIDENCE_FOR[sealed] for sealed, kit in KIT_FOR.items()
+                if any(r["by"] == "checker" and r["file"] == kit for r in lint["figures"])]
     out["lint"] = lint_summary(lint, write_lint_details(folder, lint))
     out["revise"] = bool(total or any(r["rule"] != 8 for r in lint["review"])
                          or (tagged or {}).get("items_changed")) and not args.revised
-    recheck = [] if args.revised else [n for n in EVIDENCE_FOR.values() if n in flagged or n in relisten]
+    recheck = [] if args.revised else [n for n in EVIDENCE_FOR.values()
+                                       if n in flagged or n in relisten or n in refigure]
     if not args.no_evidence:
         out["recheck"] = recheck
+    figure_lines = [l for l in lint_lines(lint) if "Figures section" in l]
     if args.revised:
         out["revised"] = True
-        warnings = warnings + ["accepted after one revision: %s" % line for line in lint_lines(lint)]
+        warnings = warnings + ["accepted after one revision: %s" % line for line in lint_lines(lint)
+                               if line not in figure_lines]
         warnings = warnings + ["accepted after one retry: %s (references/evidence_check.md §3); state these "
                                "claims qualitatively or leave them out" % not_verified_line(name, checked[name])
                                for name in flagged]
+    # never a block (ADR 0016): listed as warnings, but for the checker's part while it is sent back
+    retrying = bool(recheck) and not args.revised
+    warnings = warnings + ["figures: %s" % line for line in figure_lines
+                           if not (retrying and "verified figure" in line)]
     warnings = warnings + lint["notes"]
     if warnings:
         out["warnings"] = warnings
@@ -6947,8 +6991,9 @@ def cmd_finish_prepare(args):
         steps = []
         if recheck:
             steps.append("start the checker once more for %s (same prompt; it finds its own file and retries "
-                         "only what is not verified and the listening candidates that are not complete, "
-                         "references/evidence_check.md §3 and §6) and wait for it" % " and ".join(recheck))
+                         "only what is not verified, the listening candidates that are not complete and the "
+                         "figures not in form, references/evidence_check.md §3, §6 and §7) and wait for it"
+                         % " and ".join(recheck))
         if out["revise"] or flagged:
             steps.append("start the author once more with Parts `revise` on this folder (it reads the evidence "
                          "files, the tag results (tag_results_<n>.md) and lint.md there) and wait for it")
@@ -7253,6 +7298,72 @@ def reading_pointers(rnd, warnings):
             out.append({"topic": p["topic"], "title": p["title"].strip(), "link": link,
                         "section": p["section"].strip(), "minutes": minutes, "why": p["why"].strip()})
     return out
+
+
+def figure_links(rnd, warnings, caps=None):
+    """Take the examiner's `figures` list out of the round (like `reading`, it belongs to the
+    session document, not to the ledger; ADR 0016) and return it as the document keeps it: the
+    figure links the feedback gave, each {topic, item, element, finding, link, source, look,
+    found} and `sign_in` true when the source is marked "(sign-in)". None when the round has no
+    such list. A figure that is not complete is left out with a warning naming its place in the
+    list and what is missing; so is one beyond the usage mode's caps (`caps`, FIGURE_CAPS): with
+    a cap on the round (Economy) a figure the examiner found for a gap the answer showed
+    (`found` search) outranks a prepared one; without one (Full) the prepared figures are capped
+    and those found after the answers come on top."""
+    raw = rnd.pop("figures", None)
+    if raw is None:
+        return None
+    if not isinstance(raw, list):
+        warnings.append("round 'figures' must be a list of figure links; it was left out of the session document")
+        return None
+    caps = caps or FIGURE_CAPS["full"]
+    items = [it for it in rnd.get("items") or [] if isinstance(it, dict)]
+    topics = [it.get("topic") for it in items]
+    keys = {key_id(it["key"]): it.get("topic") for it in items if it.get("key")}
+    good, links = [], set()
+    for n, f in enumerate(raw, 1):
+        tag = "figure %d" % n
+        if not isinstance(f, dict):
+            warnings.append("%s: not an object; left out" % tag)
+            continue
+        link = str(f.get("link") or "").strip()
+        wrong = [k for k in ("finding", "source", "look") if not (isinstance(f.get(k), str) and f[k].strip())]
+        if f.get("topic") not in topics:
+            wrong.append("topic (one of this round's: %s)" % ", ".join(str(t) for t in topics))
+        item = key_id(f.get("item")) if isinstance(f.get("item"), str) and f["item"].strip() else None
+        if item is not None and keys and item not in keys:
+            wrong.append("item (one of this round's: %s)" % ", ".join(keys))
+        if not READING_LINK_RE.match(link):
+            wrong.append("link (the figure page's own http(s) address)")
+        elif link in links:
+            wrong.append("link (given twice)")
+        if f.get("found") not in FIGURE_FOUND:
+            wrong.append("found (%s)" % " or ".join(FIGURE_FOUND))
+        if wrong:
+            warnings.append("%s: left out of the session document; correct %s" % (tag, ", ".join(wrong)))
+            continue
+        links.add(link)
+        fig = {"topic": f["topic"], "item": item, "element": str(f.get("element") or "").strip() or None,
+               "finding": f["finding"].strip(), "link": link, "source": f["source"].strip(),
+               "look": f["look"].strip(), "found": f["found"]}
+        if fig["source"].lower().endswith(FIGURE_SIGN_IN):
+            fig["sign_in"] = True
+        good.append((n, fig))
+    keep = good
+    if caps.get("round") is not None and len(good) > caps["round"]:
+        ranked = sorted(good, key=lambda x: (x[1]["found"] != "search", x[0]))      # a gap the answer showed first
+        keep = sorted(ranked[:caps["round"]], key=lambda x: x[0])
+        for n, _ in sorted(ranked[caps["round"]:]):
+            warnings.append("figure %d: left out of the session document; with this usage a round has at most %d "
+                            "figure%s in all" % (n, caps["round"], "" if caps["round"] == 1 else "s"))
+    elif caps.get("prepared") is not None:
+        kit = [x for x in good if x[1]["found"] == "kit"]
+        over = {n for n, _ in kit[caps["prepared"]:]}
+        for n in sorted(over):
+            warnings.append("figure %d: left out of the session document; a round has at most %d prepared figures "
+                            "(those found after the answers come on top)" % (n, caps["prepared"]))
+        keep = [x for x in good if x[0] not in over]
+    return [fig for _, fig in keep]
 
 
 def round_format(rnd):
@@ -8135,6 +8246,16 @@ KIT_FOR = {"sealed_questions.md": "kit_questions.md", "sealed_case.md": "kit_cas
 KIT_CASE_SECTIONS = ("Reveal", "Model answer", "Differential", "Briefing", "Pearls", "Reading")   # the rubric: in the key
 KIT_READING = "Reading"
 KIT_LISTENING = "Listening"
+# Both kits also have "Figures" unless the learner turned figures off (ADR 0016; rule 8's Figures
+# section in standards_kits.md): one line per visual finding that is a rubric element or the
+# decisive datum of a short question, written by the author, and under it the figure the checker
+# verified, or "none found":
+#   case.2 | must show: <what the image must show>
+#   - <http(s) link> | <source>[ (sign-in)] | look: <what to look at>
+# or, alone, "none: <why>" when no finding qualifies. Its lint warns and never blocks.
+KIT_FIGURES = "Figures"
+FIGURE_SLOT_RE = re.compile(r"^[*_`]*(Q[1-9][0-9]?|case)(?:\.(\d+)|[ \t]+(decisive))[*_`]*[ \t]*(?:\||$)", re.I)
+FIGURE_FIELDS = 3
 # The feedback's finished text sits in the kits as prepared blocks (rule 8; ADR 0009), one per
 # part of an item's feedback and one per rubric element and mark:
 #   <!-- block: Q1 model -->           the item's own text (BLOCK_ITEM_KINDS)
@@ -8289,6 +8410,113 @@ def listening_findings(files, plan=None):
                 said.append("%d candidates, %d wanted" % (n, LISTEN_CANDIDATES))
             if said:
                 found.append({"rule": 8, "file": kit, "where": "Listening, %s" % kid, "detail": "; ".join(said)})
+    return found
+
+
+def figure_section(text):
+    """The "Figures" section of a kit, read: {"findings": [{"item", "element", "fields", "figures":
+    [[field, …]], "none": bool}], "none": bool, "stray": n}, or None when the kit has no such
+    section. A line that starts with a key id and an element (`case.2`, `Q1 decisive`) is one
+    finding; under it a line with fields or a link is its figure, and "none found" says the
+    checker found none; "none: why" before any finding says no finding qualifies."""
+    body = kit_section(text, KIT_FIGURES)
+    if body is None:
+        return None
+    out, current = {"findings": [], "none": False, "stray": 0}, None
+    for line in body.splitlines():
+        line = LISTEN_BULLET_RE.sub("", line, count=1).strip()
+        if not line:
+            continue
+        m = FIGURE_SLOT_RE.match(line)
+        if m:
+            current = {"item": key_id(m.group(1)), "element": int(m.group(2)) if m.group(2) else "decisive",
+                       "fields": [f.strip() for f in line.split("|")[1:]], "figures": [], "none": False}
+            out["findings"].append(current)
+        elif line.strip("*_`").lower().startswith("none"):
+            if current is None:
+                out["none"] = True
+            else:
+                current["none"] = True
+        elif current is not None and ("|" in line or "://" in line):
+            current["figures"].append([f.strip() for f in line.split("|")])
+        elif "|" in line or "://" in line:
+            out["stray"] += 1
+    return out
+
+
+def figure_line_flaws(fields):
+    """What is wrong with one figure line the checker wrote, as words that name no content: []
+    when it has its three fields, an http(s) link and a `look:` line."""
+    flaws = []
+    if len(fields) != FIGURE_FIELDS or not all(fields):
+        flaws.append("fields")
+    if not READING_LINK_RE.match(fields[0].strip("<>") if fields else ""):
+        flaws.append("link")
+    if len(fields) < 3 or not fields[2].lower().startswith("look:") or not fields[2][5:].strip():
+        flaws.append("look")
+    return flaws
+
+
+def figure_findings(files, plan=None, candidates=False):
+    """The Figures sections of the kits (ADR 0016), as warnings that never block: [{"file",
+    "where", "detail", "by"}], `by` "author" for the finding lines (a missing section, a line out
+    of form, an item or element the round does not have, more findings than the usage mode allows)
+    and "checker" for the figures under them, looked at only once the checker has run
+    (`candidates`). Names files, key ids, element numbers and counts only."""
+    fig = (plan or {}).get("figures")
+    if isinstance(fig, dict) and fig.get("on") is False or fig is False:
+        return []
+    cap = (fig or {}).get("prepared") if isinstance(fig, dict) else None
+    found, total = [], 0
+    for sealed, kit in KIT_FOR.items():
+        if sealed not in files or kit not in files or not present_blocks(files[sealed]):
+            continue
+        headers = {k: h for k, h in parse_key_headers(files[sealed], sealed)[0].items()
+                   if (k == "case") == (kit == "kit_case.md")}
+        rubrics = parse_rubrics(files[sealed], sealed)[0]
+        sec = figure_section(files[kit])
+        if sec is None:
+            found.append({"file": kit, "where": "Figures", "by": "author",
+                          "detail": "no '## Figures' section (one line per visual finding, or 'none: why')"})
+            continue
+        if not sec["findings"] and not sec["none"]:
+            found.append({"file": kit, "where": "Figures", "by": "author",
+                          "detail": "no finding line and no 'none: why' line"})
+        if sec["stray"]:
+            found.append({"file": kit, "where": "Figures", "by": "author",
+                          "detail": "%d line%s under no finding" % (sec["stray"], "" if sec["stray"] == 1 else "s")})
+        total += len(sec["findings"])
+        for f in sec["findings"]:
+            el = f["element"]
+            where = "Figures, %s" % ("%s decisive" % f["item"] if el == "decisive" else "%s.%d" % (f["item"], el))
+            said = []
+            if f["item"] not in headers:
+                said.append("item (a key of this kit: %s)" % ", ".join(headers))
+            elif el == "decisive" and headers[f["item"]].get("type") == "case":
+                said.append("element (the case's figures go with a rubric element: case.<n>)")
+            elif el != "decisive" and not 1 <= el <= len(rubrics.get(f["item"]) or []):
+                said.append("element (its rubric has %d)" % len(rubrics.get(f["item"]) or []))
+            if len(f["fields"]) != 1 or not f["fields"][0].lower().startswith("must show:") \
+                    or not f["fields"][0][10:].strip():
+                said.append("fields ('<item>.<n> | must show: …')")
+            if said:
+                found.append({"file": kit, "where": where, "by": "author", "detail": "; ".join(said)})
+            if not candidates:
+                continue
+            bad = [x for line in f["figures"] for x in figure_line_flaws(line)]
+            said = []
+            if bad:
+                said.append("figure line malformed (%s)" % ", ".join(sorted(set(bad))))
+            if len(f["figures"]) > 1:
+                said.append("%d figures, one wanted" % len(f["figures"]))
+            if not f["figures"] and not f["none"]:
+                said.append("no figure and no 'none found' line")
+            if said:
+                found.append({"file": kit, "where": where, "by": "checker", "detail": "; ".join(said)})
+    if cap is not None and total > cap:
+        found.append({"file": "kit_questions.md" if "kit_questions.md" in files else "kit_case.md",
+                      "where": "Figures", "by": "author",
+                      "detail": "%d findings in the round, at most %d with this usage" % (total, cap)})
     return found
 
 
@@ -8468,8 +8696,11 @@ def lint_round(files, plan=None, kits_required=True, standards=None, candidates=
     """Lint a written round ({file name: text}) against the rulebook: {"blocking": [...],
     "review": [...], "notes": [...]}. Key headers are checked separately (check_key_headers).
     `candidates`: the checker has run, so the listening candidates in the kits are looked at
-    too (before it, the author's "Listening" sections hold only their topic lines)."""
-    lint = {"blocking": kit_problems(files, plan, kits_required), "review": [], "notes": []}
+    too (before it, the author's "Listening" sections hold only their topic lines), and the
+    figures under the "Figures" sections' finding lines. `figures`: what the Figures sections'
+    check found (ADR 0016), warnings that never block and never send the author back."""
+    lint = {"blocking": kit_problems(files, plan, kits_required), "review": [], "notes": [],
+            "figures": figure_findings(files, plan, candidates)}
     shown = presented_text(files)
     common = common_abbreviations(standards)
     if common is None:
@@ -8490,6 +8721,14 @@ def lint_round(files, plan=None, kits_required=True, standards=None, candidates=
 def lint_lines(lint):
     """The judgement calls as lines that name no content: file, rule and a count."""
     lines = []
+    for name in sorted({r["file"] for r in lint.get("figures") or []}):
+        for by in ("author", "checker"):
+            n = sum(1 for r in lint["figures"] if r["file"] == name and r["by"] == by)
+            if n:
+                lines.append("%s: %d place%s in the Figures section %s (references/standards_kits.md, rule 8; "
+                             "a warning only)" % (name, n, "" if n == 1 else "s",
+                                                  "out of form" if by == "author" else "without one verified figure "
+                                                  "in form"))
     for name in sorted({r["file"] for r in lint["review"]}):
         n5 = sum(1 for r in lint["review"] if r["file"] == name and r["rule"] == 5)
         n6 = sum(1 for r in lint["review"] if r["file"] == name and r["rule"] == 6)
@@ -8511,7 +8750,9 @@ def lint_summary(lint, details=None):
            "time_anchors": sum(1 for r in lint["review"] if r["rule"] == 6)}
     if any(r["rule"] == 8 for r in lint["review"]):
         out["listening"] = sum(1 for r in lint["review"] if r["rule"] == 8)
-    if lint["review"]:
+    if lint.get("figures"):
+        out["figures"] = len(lint["figures"])
+    if lint["review"] or lint.get("figures"):
         out["where"] = lint_lines(lint)
         if details:
             out["details"] = details
@@ -8522,7 +8763,7 @@ def write_lint_details(folder, lint):
     """Write what the lint found to <folder>/lint.md for the author (it names content, so it is
     never printed), or remove an earlier one when nothing is found. Returns the path or None."""
     path = os.path.join(folder, LINT_FILE)
-    if not lint["review"]:
+    if not lint["review"] and not lint.get("figures"):
         if os.path.exists(path):
             os.remove(path)
         return None
@@ -8538,6 +8779,14 @@ def write_lint_details(folder, lint):
         rows = [r for r in lint["review"] if r["rule"] == rule]
         if rows:
             lines += ["## %s" % titles[rule], ""]
+            lines += ["- %s, %s: %s" % (r["file"], r["where"], r["detail"]) for r in rows]
+            lines.append("")
+    for by, title in (("author", "Figures: finding lines (the author's; a warning, never a block)"),
+                      ("checker", "Figures: the figures under them (for the checker, evidence_check.md §7; the "
+                                  "author changes nothing here)")):
+        rows = [r for r in lint.get("figures") or [] if r["by"] == by]
+        if rows:
+            lines += ["## %s" % title, ""]
             lines += ["- %s, %s: %s" % (r["file"], r["where"], r["detail"]) for r in rows]
             lines.append("")
     with open(path, "w", encoding="utf-8") as fh:
@@ -9730,7 +9979,7 @@ def grading_codes():
     }
 
 
-def grading_guide(listening):
+def grading_guide(listening, figures=False):
     """`_form` of the grading form: how to fill it, the codes and the shape of each list entry."""
     how = [
         "Fill this file in place; `save` reads it. Values already filled come from the key headers "
@@ -9757,7 +10006,9 @@ def grading_guide(listening):
         "one-line teaching points; `grade_changes`, each dispute settled (also an upheld one); `errata`, a correction "
         "to an earlier round.",
         "`reading`: the Further reading pointers of the feedback, at most two; `listening` (when "
-        "present): the Listening picks, one per topic. Empty lists when the feedback gave none.",
+        "present): the Listening picks, one per topic; `figures` (when present): the figure links the "
+        "feedback gave, each with `found` kit or search (feedback_guide.md section 2, Figures). Empty "
+        "lists when the feedback gave none.",
         "Leave out `reflection` and every time: `save` fills title, summary, tags, the compact case, "
         "the selection reasons and the round's times.",
     ]
@@ -9779,6 +10030,11 @@ def grading_guide(listening):
         shapes["listening"] = {"topic": "<blueprint ID>", "link": "https://open.spotify.com/episode/<22 letters "
                                "and digits>", "show": "…", "title": "…", "minutes": 52, "why": "one line",
                                "source": "kit or search"}
+    if figures:
+        shapes["figures"] = {"topic": "<blueprint ID>", "item": "Q2 or case", "element": "Q2.1, case.3 or decisive",
+                             "finding": "the visual finding, a few words", "link": "https://…",
+                             "source": "the site or journal; '(sign-in)' at the end when the page needs one",
+                             "look": "one line on what to look at", "found": "kit or search"}
     return {"how": how, "codes": grading_codes(), "shapes": shapes}
 
 
@@ -9841,8 +10097,8 @@ def write_grading_form(work, part, today=None, keys=None):
             items.append(form_item(kid, h, rubrics.get(kid), (depth or {}).get(kid), (positions or {}).get(kid),
                                    siblings.get(kid)))
             added.append(kid)
-    listening = listening_on(st)
-    form = {FORM_KEY: grading_guide(listening)}
+    listening, figures = listening_on(st), figures_on(st)
+    form = {FORM_KEY: grading_guide(listening, figures)}
     for k, v in rnd.items():
         if k != FORM_KEY:
             form[k] = v
@@ -9851,6 +10107,8 @@ def write_grading_form(work, part, today=None, keys=None):
         form.setdefault(k, [])
     if listening:
         form.setdefault("listening", [])
+    if figures:
+        form.setdefault("figures", [])
     if st.get("pending_errata"):
         form.setdefault("pending_errata_logged", "all")
     plan_path = in_work(work, PLAN_FILE)
@@ -10048,6 +10306,21 @@ def draft_item(it, blocks, flags, used):
     return out
 
 
+def draft_figure_notes(work):
+    """{key id: [lines]}: each finding of the kits' Figures sections with the figure verified for
+    it (or "none found"), for the draft's notes beside its item (ADR 0016)."""
+    out = {}
+    for kit in KIT_FOR.values():
+        kp = in_work(work, kit)
+        sec = figure_section(read_text(kp)) if kp else None
+        for f in (sec or {}).get("findings") or []:
+            el = "%s decisive" % f["item"] if f["element"] == "decisive" else "%s.%d" % (f["item"], f["element"])
+            notes = out.setdefault(f["item"], [])
+            notes.append("%s | %s" % (el, " | ".join(f["fields"])))
+            notes += ["- " + " | ".join(x) for x in f["figures"]] or ["- none found"]
+    return out
+
+
 def write_draft(work, part):
     """Write the draft of one feedback message (DRAFT_FILES) from the marked grading form and
     the kits' blocks. Returns what `draft` prints: file, blocks used, live parts, flags."""
@@ -10111,8 +10384,16 @@ def write_draft(work, part):
     order = {"mcq": 0, "focused": 1, "case": 2}
     if part == "all" and (plan.get("item_order") or rnd.get("item_order")) == "case_first":
         order["case"] = -1
+    figure_notes = draft_figure_notes(work) if "figures" in rnd else {}
     for it in sorted(items, key=lambda x: order.get(x.get("type"), 3)):
         lines += [""] + draft_item(it, blocks, flags, used)
+        if "figures" in rnd:            # links beside the rubric row or briefing they belong to (ADR 0016)
+            notes = figure_notes.get(it["key"])
+            if notes:
+                lines += ["<!-- notes: Figures, %s -->" % it["key"]] + notes + ["<!-- /notes -->"]
+                lines.append(live("figures for %s: each verified link above beside the rubric row or briefing it "
+                                  "belongs to, within the round's cap (feedback_guide.md section 2, Figures); "
+                                  "list each one given in round.json `figures`" % it["key"]))
     lines.append("")
     if not final:
         lines.append(live("one line on the score so far") + " The case follows.")
@@ -10423,6 +10704,7 @@ def cmd_save(args):
               "and run save again. Nothing was recorded.")
     reading = reading_pointers(rnd, warnings)       # after the keys: the items have their topics
     listening = listening_picks(rnd, warnings)
+    figures = figure_links(rnd, warnings, figures_status(cur))
     if not feedback and not feedback_questions:
         die("save needs the feedback as sent: %s in the work folder" % FEEDBACK_FILE)
     st = cur
@@ -10456,6 +10738,8 @@ def cmd_save(args):
         doc["reading"] = reading
     if listening is not None:
         doc["listening"] = listening
+    if figures is not None:
+        doc["figures"] = figures
     if adapted is not None:
         doc["prepared_feedback"] = adapted      # the log only: never in the feedback, never in the ledger
 
@@ -10473,6 +10757,8 @@ def cmd_save(args):
             rec["reading"] = len(reading)
         if listening is not None:
             rec["listening"] = len(listening)
+        if figures is not None:
+            rec["figures"] = len(figures)
         if adapted is not None:
             rec["prepared_feedback"] = {k: (v if isinstance(v, int) else len(v)) for k, v in adapted.items()}
         save_json(rnd, os.path.join(work, RECORD_FILE))     # the round record as recorded, beside round.json

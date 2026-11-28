@@ -76,6 +76,7 @@
   "prepare_task": false,
   "testing": false,
   "listening": true,
+  "figures": true,
   "usage": "full",
   "usage_set_at": null
  },
