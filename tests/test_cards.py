@@ -229,3 +229,72 @@ def test_tabs_newlines_and_quotes_cannot_break_a_row():
     rows = list(csv.reader(io.StringIO(text.split("#guid column:4\n", 1)[1]), delimiter="\t"))
     assert rows == [['a "quoted" word {{c1::y}}', "line break — Source: s (2020)", "clinical-cme T_1",
                      rows[0][3]]]
+
+
+# ---- review fixes: no card in a draft, a broken card marker, re-runs, the preset seam, Anki comments -----
+
+def test_present_refuses_a_block_with_a_card_marker_that_is_not_a_whole_card(rnd):
+    rnd.start()
+    broken = "<!-- card: Q1 -->\nfact: a/b/c\ncloze: CARD-SECRET {{c1::x}}\n"
+    rnd.write("sealed_questions.md", Q_KEYS.replace("<!-- /present -->", broken + "<!-- /present -->"))
+    rnd.write("sealed_case.md", CASE_KEY)
+    r = rnd.run("present", "--work", rnd.path, "--block", "questions", ok=False)
+    assert r.returncode != 0 and "CARD-SECRET" not in r.stdout + r.stderr
+
+
+def test_a_draft_never_copies_a_card(rnd):
+    from test_forms import answered, fill, form
+    from test_prepared_feedback import KIT_CASE, KIT_QUESTIONS, draft, marked, read
+
+    def kits():
+        # a card written by mistake inside a prepared block, and one after the Reading notes
+        rnd.write("kit_questions.md", KIT_QUESTIONS.replace("<!-- /block -->", card("Q1") + "<!-- /block -->", 1)
+                  + "\n## Cards\n" + Q_CARDS[1])
+        rnd.write("kit_case.md", KIT_CASE + card("case", "secretitis/excision/margin", topic="GEN-11"))
+    answered(rnd, "questions")
+    kits()
+    marked(rnd)
+    draft(rnd, "questions")
+    assert not secrets(read(rnd, "draft_questions.md"))
+    answered(rnd, "questions", "case", "final")
+    kits()
+    rnd.write("round.json", fill(form(rnd)))
+    draft(rnd, "case")
+    text = read(rnd, "draft.md")
+    assert "READING-POINTER" in text and "Prepared text for case model" in text and not secrets(text)
+
+
+def test_save_and_close_run_again_release_each_card_once(rnd):
+    with_cards(rnd).save()
+    out = rnd.save()
+    assert out["cards"] == {"released": 3, "sealed": 0}
+    doc = rnd.read_json("publish", "data", "sessions", "S0001.json")
+    assert sorted(c["fact"] for c in doc["cards"]) == sorted({c["fact"] for c in doc["cards"]})
+    first = closed(rnd)
+    text = open(first["cards"]["anki"], encoding="utf-8").read()
+    again = rnd.close()
+    assert again["cards"] == first["cards"]
+    assert open(again["cards"]["anki"], encoding="utf-8").read() == text
+    assert os.listdir(os.path.dirname(again["cards"]["anki"])) == ["clinical-cme-cards-S0001.txt"]
+
+
+def test_save_takes_the_caps_from_the_ledger(rnd, monkeypatch):
+    # the seam for issue #113: the caps `save` applies come from card_caps(ledger)
+    with_cards(rnd)
+    rnd.write("kit_questions.md", kit_q(*[card("Q1", "drug/setting/fact-%d" % n) for n in range(3)]))
+    seen = []
+    monkeypatch.setattr(cme, "card_caps", lambda st=None: seen.append(st) or {"mcq": 1, "focused": 6, "case": 10})
+    rnd_items = {"items": [{"key": "Q1", "topic": "HEME-01"}, {"key": "case", "topic": "GEN-11"}]}
+    ledger = {"profile": {}}
+    released, sealed = cme.release_cards(rnd.path, rnd_items, {"Q1", "case"}, "S0001", cme.dt.date(2026, 11, 28),
+                                         [], ledger)
+    assert [c["item"] for c in released] == ["Q1", "case"] and sealed == 0     # one for Q1: its cap
+    assert seen == [ledger]
+
+
+def test_a_cloze_starting_with_a_hash_is_not_read_as_a_comment_by_anki():
+    text = cme.anki_text([{"fact": "a/b/c", "cloze": "#1 cause is {{c1::y}}", "context": "c", "source": "s",
+                           "date": "2020", "tags": []}])
+    body = text.split("#guid column:4\n", 1)[1]
+    assert not body.startswith("#")
+    assert list(csv.reader(io.StringIO(body), delimiter="\t"))[0][0] == "#1 cause is {{c1::y}}"

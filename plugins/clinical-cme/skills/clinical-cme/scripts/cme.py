@@ -7045,6 +7045,9 @@ def cmd_present(args):
             die("no sealed files (%s) in the work folder %s" % (", ".join(SEALED_FILES), args.work))
     pres = blocks(files, BANK_RE if args.block == "bank" else PRESENT_RE)
     body = CARD_RE.sub("", pres.get(args.block) or "").strip()    # a card is never shown (rule 13)
+    if CARD_OPEN_RE.search(body):
+        die("the %s block holds a card marker that is not a whole card: nothing was printed. Cards go "
+            "in the kit, under '## Cards' (references/standards_cards.md, rule 13); run `cme.py keys`" % args.block)
     if not body:
         die("no <!-- present: %s --> block in %s" % (args.block, ", ".join(files)))
     # the first part of a round written now goes out as soon as it is printed: note when
@@ -7850,7 +7853,8 @@ COMMANDS = (
     ('`present --work W --block questions\\|case\\|bank`',
      'Print only the text the learner is to see from the sealed files in `W` (one `present` '
      "block, or the case's results bank), so it can be sent without opening the keys. For the "
-     'first part of a round written now it also notes that the part went out (§6.2).'),
+     'first part of a round written now it also notes that the part went out (§6.2). A card '
+     '(rule 13) is never printed: a block holding a card marker that is not a whole card is refused.'),
     ('`answer --work W --part questions\\|case\\|final\\|notes\\|reflection [--file F \\| --text T]`',
      'Append what the learner answered for one part to `W/answers.md`, exactly as given (default:'
      ' standard input). Earlier parts are never rewritten; the same text for the same part is '
@@ -8801,19 +8805,20 @@ def round_cards(files, headers=None, caps=None):
     return cards, problems
 
 
-def release_cards(work, rnd, graded, sid, today, warnings):
+def release_cards(work, rnd, graded, sid, today, warnings, st=None):
     """The cards `save` releases into the session document: those of the items graded
     (`graded`: their key ids), each in CARD_SHAPE, cards from a gap first. A card that is
     malformed, or beyond its item's cap, is left out with a warning (the lint blocks both in a
     round prepared ahead). Returns (released, sealed): `sealed` counts the cards of items never
     reached, which stay in the kit. None when the kits hold no card."""
     files = {n: read_text(p) for n, p in ((n, in_work(work, n)) for n in SEALED_FILES + tuple(KIT_FOR.values())) if p}
-    cards, _ = round_cards(files)
+    caps = card_caps(st)
+    cards, _ = round_cards(files, caps=caps)
     if not cards:
         return None
     items = {it.get("key"): it for it in rnd.get("items") or [] if isinstance(it, dict) and it.get("key")}
     gap_topics = {g.get("topic") for g in rnd.get("gaps") or [] if isinstance(g, dict)}
-    caps, taken, released, sealed, left_out = card_caps(), {}, [], 0, 0
+    taken, released, sealed, left_out = {}, [], 0, 0
     for c in cards:
         if c["item"] not in graded:
             sealed += 1
@@ -8853,6 +8858,15 @@ def anki_text(cards):
     buf.write("#separator:tab\n#html:false\n#notetype:Cloze\n#deck:Clinical CME\n#tags column:3\n#guid column:4\n")
     writer = csv.writer(buf, delimiter="\t", lineterminator="\n")
 
+    def row(fields):
+        # Anki reads a line starting with '#' as a comment: a Text field that starts with one is
+        # quoted, so its card is not dropped
+        first = io.StringIO()
+        csv.writer(first, delimiter="\t", lineterminator="",
+                   quoting=csv.QUOTE_ALL if fields[0].startswith("#") else csv.QUOTE_MINIMAL).writerow(fields[:1])
+        buf.write(first.getvalue() + "\t")
+        writer.writerow(fields[1:])
+
     def flat(text):
         return re.sub(r"\s+", " ", str(text or "")).strip()
     for c in cards:
@@ -8861,7 +8875,7 @@ def anki_text(cards):
         if c.get("from_gap"):
             tags.append("clinical-cme::gap")
         guid = "cme-" + hashlib.sha1(str(c.get("fact")).encode("utf-8")).hexdigest()[:16]
-        writer.writerow([flat(c.get("cloze")), back, " ".join(tags), guid])
+        row([flat(c.get("cloze")), back, " ".join(tags), guid])
     return buf.getvalue()
 
 
@@ -10590,7 +10604,7 @@ def write_draft(work, part):
     for sealed, kit in KIT_FOR.items():
         kp = in_work(work, kit)
         if kp:
-            blocks.update(parse_blocks(read_text(kp), kit)[0])
+            blocks.update(parse_blocks(CARD_RE.sub("", read_text(kp)), kit)[0])     # never a card (rule 13)
         ep = in_work(work, EVIDENCE_FOR[sealed])
         if ep:
             text = read_text(ep)
@@ -10938,7 +10952,7 @@ def cmd_save(args):
     listening = listening_picks(rnd, warnings)
     figures = figure_links(rnd, warnings, figures_status(cur))
     # the cards of the items graded leave the kit (rule 13); an item never reached keeps its own sealed
-    cards = release_cards(work, rnd, set((keys or {}).get("filled") or []), sid, today, warnings)
+    cards = release_cards(work, rnd, set((keys or {}).get("filled") or []), sid, today, warnings, cur)
     if not feedback and not feedback_questions:
         die("save needs the feedback as sent: %s in the work folder" % FEEDBACK_FILE)
     st = cur
