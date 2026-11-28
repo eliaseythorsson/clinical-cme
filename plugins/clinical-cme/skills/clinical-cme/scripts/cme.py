@@ -944,15 +944,21 @@ def under_the_hood_this_round(st, items, basis=None):
     `under_the_hood`, and the lint and the draft go by the plan. `items` are the round's chosen
     items, `basis` the round's basis question (basis_question_this_round). Every round expects
     one (the author may still skip it with a `none:` line when no mechanism changes a decision)
-    except a round with a basis question (#112), also one the author then skips; the learner's
-    setting, resolved through the usage presets (ADR 0015), will turn it off (#113)."""
+    except a round with a basis question (#112); one whose author skips it has the note after all
+    (under_the_hood_expected reads the skip). The learner's setting, resolved through the usage
+    presets (ADR 0015), will turn it off (#113)."""
     return basis is None
 
 
-def under_the_hood_expected(plan):
-    """Does the plan ask for an Under the hood note? Only a plan that says so: a round planned
-    before the note existed has no `under_the_hood` and is linted as it was."""
-    return (plan or {}).get("under_the_hood") is True
+def under_the_hood_expected(plan, kit_questions=None):
+    """Does the round expect an Under the hood note? A plan that says so, or one whose basis
+    question the author skipped (rule 14: `kit_questions`, the text of kit_questions.md, has the
+    skip line), since that round has no basis question after all. A round planned before the
+    note existed has no `under_the_hood` and is linted as it was."""
+    plan = plan or {}
+    if plan.get("under_the_hood") is True:
+        return True
+    return isinstance(plan.get("basis_question"), dict) and basis_skipped(kit_questions)
 
 
 # The basis question (ADR 0017, rule 14, issue #112): about one round in five, one focused question
@@ -1025,7 +1031,8 @@ def basis_question_this_round(st, items, rng):
         "basis and the decision inside its clinical setting, and write 'basis: yes' in its key header "
         "(rule 9). Unannounced: nothing the learner reads says what kind of question it is. When no "
         "candidate fits, write '## %s' in kit_questions.md with the one line 'none: <why>'; a later "
-        "round makes it up. This round has no Under the hood note either way." % KIT_BASIS)}
+        "round makes it up. This round has no Under the hood note, unless you skip the basis question: "
+        "then it has one as any round does (rule 8)." % (KIT_BASIS,))}
 
 
 def podcast_sources(value, where="podcast_sources"):
@@ -8845,7 +8852,7 @@ def hood_problems(files, plan=None):
     if plan and plan.get("counts"):
         has_case = bool(plan["counts"].get("case"))
     last = final_kit(has_case)
-    expected = under_the_hood_expected(plan)
+    expected = under_the_hood_expected(plan, files.get("kit_questions.md"))
     ids = set()
     for sealed in KIT_FOR:
         if files.get(sealed):
@@ -8896,6 +8903,15 @@ def hood_problems(files, plan=None):
 BASIS_ANNOUNCED_RE = re.compile(r"\bbasis[ -]questions?\b", re.I)
 
 
+def basis_skipped(kit_questions):
+    """Does kit_questions.md (its text, or None) skip the round's basis question: a section
+    "Basis question" with a line "none: why" (rule 14)?"""
+    body = kit_section(kit_questions, KIT_BASIS) if kit_questions is not None else None
+    return body is not None and any(
+        re.match(r"none[ \t]*:", LISTEN_BULLET_RE.sub("", l, count=1).strip(HOOD_MARKUP), re.I)
+        for l in body.splitlines())
+
+
 def basis_problems(files, plan=None):
     """Rule 14, the basis question: with the plan's `basis_question`, one focused question has
     'basis: yes' in its key header, or kit_questions.md has a section "Basis question" with a line
@@ -8909,9 +8925,7 @@ def basis_problems(files, plan=None):
     asked = [kid for kid, h in headers.items() if h.get("basis")]
     kit = files.get("kit_questions.md")
     body = kit_section(kit, KIT_BASIS) if kit is not None else None
-    skipped = body is not None and any(
-        re.match(r"none[ \t]*:", LISTEN_BULLET_RE.sub("", l, count=1).strip(HOOD_MARKUP), re.I)
-        for l in body.splitlines())
+    skipped = basis_skipped(kit)
     problems = []
     if BASIS_ANNOUNCED_RE.search(present_blocks(sealed).get("questions") or ""):
         problems.append("sealed_questions.md: the text to present names the kind of question; a basis question "
@@ -10986,7 +11000,8 @@ def hood_block_of(work, has_case, plan, answered, blocks=None):
     Only the final message carries it, so it is never read before the round's last answers are
     in; and only for an item the learner answered (`answered`, key ids of the grading form): a
     round stopped before its case gives nothing away of the case set aside."""
-    if not under_the_hood_expected(plan):
+    kq = in_work(work, "kit_questions.md")
+    if not under_the_hood_expected(plan, read_text(kq) if kq else None):
         return None
     kp = in_work(work, final_kit(has_case))
     if not kp:

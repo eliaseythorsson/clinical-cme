@@ -335,7 +335,9 @@ now?"; ADR 0017). It **replaces** that item, never adds one, so the round's mix 
 5. **Skipped** only when no candidate has a mechanism that changes its decision: then
    `kit_questions.md` gets a section `## Basis question` with the one line `none: <why>`, and no
    header carries `basis`. The engine owes the round's share and makes it up: the next round
-   that can have one has one for certain (`make_up`), still never in two rounds in a row.
+   that can have one has one for certain (`make_up`), still never in two rounds in a row. A
+   round that skips it has no basis question, so it has its Under the hood note as any round
+   does (rule 8; a `none:` line there too when no mechanism changes a decision).
 
 Graded like any focused question (`grading.md` §2.1); a miss is a **gap on the item's own
 topic**, the clinical tag, not on a topic of lab methods or pharmacology: `save` opens it when the

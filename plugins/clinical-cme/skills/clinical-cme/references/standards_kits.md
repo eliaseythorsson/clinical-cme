@@ -80,7 +80,8 @@ section, why it fits, a reading time) with the document's link and the key id of
 serves, each marked `(verify)` until the checker has confirmed that the section exists.
 
 **Under the hood** (`## Under the hood`, in `kit_case.md`, or in `kit_questions.md` when the
-round has no case; only when the plan has `under_the_hood` true): **one note per round** on the
+round has no case; only when the plan has `under_the_hood` true, or its basis question is
+skipped, `standards.md` rule 14): **one note per round** on the
 underlying knowledge behind a decision the round tested — how a test is measured, how a dose
 was derived, how a breakpoint is set, how an analyser classifies cells — for the item whose
 mechanism most changes what the learner does. It is the block `<id> hood`, where `<id>` is that

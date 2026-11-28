@@ -92,7 +92,8 @@ Planning notes:
   verification list (rule 8). Choose that item once all the items are written.
 - With a `basis_question` in the plan, one item marked `basis_candidate` is written as a basis
   question, or the skip is recorded, as its `how` line says (rule 14). Choose the item before
-  writing the short questions; the round then has no `## Under the hood`.
+  writing the short questions; the round then has no `## Under the hood`, unless you skip the
+  basis question: then it has one as above.
 - Every vignette and stem is clearly different from `already_used` and
   `recent_cases_any_topic`: patient, setting, presentation, twist.
 - With `usage` in the plan and its `evidence` `keys` (the learner chose Economy usage), the

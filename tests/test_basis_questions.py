@@ -3,7 +3,8 @@ question into a question on the basis of its decision: drawn with the plan's own
 (p = 0.2), never in two rounds in a row, unannounced, replacing an item (no extra item, no extra
 time). The author may skip it when no item fits; the round then owes one and the next eligible round
 has one for certain. Graded like a focused question; a miss is a gap on the item's clinical topic.
-A round with a basis question has no Under the hood note."""
+A round with a basis question has no Under the hood note; one whose author skips it has no basis
+question after all, so it has its note as any round does."""
 import copy
 import json
 
@@ -295,3 +296,40 @@ def test_the_record_survives_the_round_applied_again():
     cme.reflect_round(st, examples.reflection_for(r), DAY + examples.dt.timedelta(days=1))
     assert st["sessions"][-1]["basis"] == {"why": "chance", "asked": True}
     assert [g["gap"] for g in st["gaps"] if g["topic"] == b["topic"]] == [before[0]["gap"]]
+
+
+# ---------------------------------------------------------------- a skipped basis question and the Under the hood note
+
+def test_a_round_that_skips_its_basis_question_has_its_under_the_hood_note():
+    from test_under_the_hood import FILES, hood
+    from test_prepared_feedback import KIT_CASE, KIT_QUESTIONS
+    planned = {"under_the_hood": False, "basis_question": {"why": "chance", "how": "…"},
+               "counts": {"mcqs": 1, "focused": 1, "case": 1}}
+    skipped = dict(FILES, **{"kit_questions.md": KIT_QUESTIONS + SKIP})
+    # skipped: the note is expected as in any round (and may itself be a `none:` line)
+    assert cme.under_the_hood_expected(planned, skipped["kit_questions.md"])
+    assert cme.hood_problems(skipped, planned) == []
+    assert cme.basis_problems(skipped, planned) == []
+    missing = cme.hood_problems(dict(skipped, **{"kit_case.md": KIT_CASE}), planned)
+    assert len(missing) == 1 and "section 'Under the hood' missing" in missing[0]
+    assert cme.hood_problems(dict(skipped, **{"kit_case.md": KIT_CASE + "## Under the hood\n- none: no mechanism\n"}),
+                             planned) == []
+    # asked: no note, as before
+    asked = dict(FILES, **{"sealed_questions.md": BASIS_KEYS})
+    assert not cme.under_the_hood_expected(planned, asked["kit_questions.md"])
+    assert any("this round has no Under the hood note" in p for p in cme.hood_problems(asked, planned))
+    assert cme.hood_problems(dict(asked, **{"kit_case.md": KIT_CASE}), planned) == []
+    # the skip line counts only where the plan had a basis question
+    assert not cme.under_the_hood_expected({"under_the_hood": False}, skipped["kit_questions.md"])
+
+
+def test_the_final_draft_offers_the_note_of_a_round_that_skipped_its_basis_question(rnd):
+    from test_under_the_hood import hood
+    from test_prepared_feedback import KIT_CASE, KIT_QUESTIONS, draft, read
+    answered(rnd, "questions", "case", "final")
+    basis_plan(rnd, why="chance")
+    rnd.write("kit_questions.md", KIT_QUESTIONS + SKIP)
+    rnd.write("kit_case.md", KIT_CASE + hood("Q2"))
+    rnd.write("round.json", fill(form(rnd)))
+    draft(rnd, "all")
+    assert "<!-- block: Q2 hood -->" in read(rnd, "draft.md")

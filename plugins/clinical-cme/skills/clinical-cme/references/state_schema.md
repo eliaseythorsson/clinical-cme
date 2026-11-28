@@ -214,7 +214,9 @@ takes effect. Turning it on or off changes what a kit holds (§8).
 Under the hood (ADR 0017): the plan carries `under_the_hood`, true when the round's last kit is
 to hold an Under the hood note (`standards_kits.md` rule 8). One function in `cme.py`
 (`under_the_hood_this_round`) decides it: true for every round except one with a basis question.
-A plan without the key (a round planned before the note) asks for none.
+A round whose author skips its basis question (the `none:` line of rule 14) has no basis question
+after all and expects the note too: the lint and the draft read the skip in `kit_questions.md`
+(`under_the_hood_expected`). A plan without the key (a round planned before the note) asks for none.
 
 Basis questions (ADR 0017, `standards.md` rule 14): the plan carries `basis_question`, null or
 `{"why", "how"}`, and marks the items that may become it `basis_candidate` (its focused questions
