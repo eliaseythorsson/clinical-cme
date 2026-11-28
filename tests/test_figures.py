@@ -141,6 +141,14 @@ def test_economy_keeps_one_figure_in_all_and_a_gap_found_after_the_answers_outra
     assert [f["finding"] for f in session(work)["figures"]] == ["finding 1"]
 
 
+def test_with_figures_off_save_records_none_and_says_so(work):
+    work.init(config={"figures": False})
+    saved = work.save_round("2026-11-02", dict(ROUND, figures=[FIG]))
+    assert "figures" not in session(work) and "figures" not in saved
+    assert about_figures(saved) == ["round 'figures': figures are off in the settings; 1 left out of the "
+                                    "session document"]
+
+
 # ---------------------------------------------------------------- the page
 
 def test_the_page_file_lists_the_figures_of_the_saved_session(work):

@@ -7317,6 +7317,11 @@ def figure_links(rnd, warnings, caps=None):
         warnings.append("round 'figures' must be a list of figure links; it was left out of the session document")
         return None
     caps = caps or FIGURE_CAPS["full"]
+    if caps.get("on") is False:             # the learner turned figures off: none is recorded
+        if raw:
+            warnings.append("round 'figures': figures are off in the settings; %d left out of the session "
+                            "document" % len(raw))
+        return None
     items = [it for it in rnd.get("items") or [] if isinstance(it, dict)]
     topics = [it.get("topic") for it in items]
     keys = {key_id(it["key"]): it.get("topic") for it in items if it.get("key")}
