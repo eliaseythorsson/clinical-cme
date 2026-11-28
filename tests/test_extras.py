@@ -273,3 +273,33 @@ def test_the_page_shows_the_extras_and_saves_only_the_switches_changed(tmp_path)
     # without its database the page shows the extras and says how to change them
     plain = render(store)
     assert plain["hidden"]["extras-save"] is True and "ask your assistant" in plain["ids"]["extras-lead"]
+
+
+# ---------------------------------------------------------------- nothing `start` prints names the basis questions
+
+def test_start_names_no_rule_14_extra_when_the_page_switched_it(rnd):
+    """Rule 14 (#112's test, under a page change and a learner's own setting): `start` reports the
+    extras switched on the page unnamed, and `usage.kept` leaves the basis questions out."""
+    st = rnd.read_ledger()
+    st["config"].update(usage="economy", basis_questions=True, set_by_learner=["basis_questions"])
+    rnd.write_ledger(st)
+    prefs = {"extras": {"basis_questions": False, "under_the_hood": False, "updated": LATER}}
+    out = rnd.run("--today", "2026-11-01", "start", "--work", rnd.path, "--store", rnd.store(),
+                  "--prefs", json.dumps(prefs)).stdout
+    assert "basis" not in out.lower()
+    status = json.loads(out)
+    assert status["page_settings_applied"] == {"extras": "updated"}
+    assert status["opening"].endswith("This round is written now, for the extras you switched on your page.")
+    assert status["prepared"]["why"] == "the extras changed on the page"
+    cfg = rnd.read_json("publish", "data", "state.json")["config"]       # kept in the ledger at once
+    assert cfg["basis_questions"] is False and cfg["under_the_hood"] is False and cfg["extras_set_at"] == LATER
+
+
+def test_the_page_file_holds_nothing_of_a_rounds_basis_question():
+    st = with_sessions(ledger(basis_questions=False, set_by_learner=["basis_questions"]),
+                       CHANCE_SKIPPED, {"why": "make_up", "asked": True})
+    st["sessions"][-1]["items"] = [{"slot": "focused", "basis": True, "topic": "t"}]
+    page = cme.page_doc(cme.make_current(st))
+    assert page["settings"]["extras"]["basis_questions"] is False
+    page["settings"]["extras"].pop("basis_questions")
+    assert "basis" not in json.dumps(page).lower()

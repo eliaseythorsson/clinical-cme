@@ -648,9 +648,14 @@ def page_rewrites(changes):
             + [EXTRAS[k] for k in EXTRAS if k in (changes or {}) and k not in CONTENT_NEUTRAL_CONFIG])
 
 
-def extras_changed(changes):
-    """The extras among the changes apply_prefs returned, by their names on the page."""
-    return [EXTRAS[k] for k in EXTRAS if k in (changes or {})]
+def start_page_changes(changes):
+    """What `start` prints of the page settings it applied: the extras as one `"extras":
+    "updated"`, never by name, so that nothing `start` prints names the basis questions (rule 14;
+    the switches themselves are in `settings` and `init`)."""
+    out = {k: v for k, v in (changes or {}).items() if k not in EXTRAS}
+    if len(out) < len(changes or {}):
+        out["extras"] = "updated"
+    return out
 
 
 STAGE_FROM_ROLE = (      # an old `role`, read for a display label only; first match wins
@@ -5859,7 +5864,8 @@ def status_dict(st, path, today):
                       minutes=cfg["session_minutes"], item_order=cfg["item_order"]),
         # usage: full or economy (issue #93): who writes the items, how far the evidence check goes,
         # and the settings the preset decides as they take effect
-        "usage": usage_status(st),
+        # (`kept` without the basis questions: nothing `start` prints names them, rule 14)
+        "usage": dict(usage_status(st), kept=[k for k in usage_status(st)["kept"] if k != "basis_questions"]),
         # display labels the assistant still has to derive from the learner's paragraphs (None: none)
         "labels_needed": labels_needed(st),
         **speed_settings(st),
@@ -5958,7 +5964,7 @@ def cmd_start(args):
     save_json(info, os.path.join(work, WORK_FILE))
     publish_set(work, info)
     if prefs_changes:
-        status["page_settings_applied"] = prefs_changes
+        status["page_settings_applied"] = start_page_changes(prefs_changes)
     if prefs_warn:
         status["warnings"] = list(status.get("warnings") or []) + prefs_warn
     if status["onboarding_needed"]:
@@ -5970,7 +5976,9 @@ def cmd_start(args):
     if args.no_prepared:
         prepared = {"used": False, "why": "--no-prepared was given for this round"}
     elif rewritten:
-        prepared = {"used": False, "why": "%s changed on the page" % " and ".join(rewritten)}
+        named = [r for r in rewritten if r not in EXTRAS.values()]     # the extras unnamed (rule 14)
+        named += ["the extras"] if len(named) < len(rewritten) else []
+        prepared = {"used": False, "why": "%s changed on the page" % " and ".join(named)}
     else:
         prepared = take_prepared(args, st, today, store_file(work, info, PREPARED_PATH), work, plan_path)
     status["prepared"] = {k: v for k, v in prepared.items()
@@ -6010,10 +6018,8 @@ def cmd_start(args):
     if "usage" in rewritten:
         status["opening"] += (" This round is written now, for the usage you set on your page: %s."
                               % usage_mode(st["config"]).capitalize())
-    extras = [r for r in rewritten if r in EXTRAS.values()]
-    if extras:
-        status["opening"] += (" This round is written now, for what you switched on your page: %s."
-                              % " and ".join(extras))
+    if any(r in EXTRAS.values() for r in rewritten):
+        status["opening"] += " This round is written now, for the extras you switched on your page."
     if prepared["used"]:
         ready = prepared["ready"]
         status["prepared"]["unchecked"] = [n for n in SEALED_FILES if n in ready and EVIDENCE_FOR[n] not in ready]

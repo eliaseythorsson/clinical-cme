@@ -1154,10 +1154,12 @@ switches the learner changed (any of `flashcards`, `listening`, `under_the_hood`
 (applied once; a later change made in a chat wins). Only a switch whose value differs from the one
 in effect is applied, and it becomes the learner's own (`set_by_learner`). Podcast picks, Under
 the hood and basis questions change what a kit holds: `start` and `prepare` write them to the
-ledger at once and set the prepared round aside (`prepared.why` "Under the hood changed on the
-page", `opening` ending "This round is written now, for what you switched on your page: Under the
-hood."). Flashcards alone do not (§8): `start` plans with them and `save` keeps them. Each
-reports `page_settings_applied` with the switches changed; an invalid one is ignored with a warning.
+ledger at once and set the prepared round aside (`prepared.why` "the extras changed on the
+page", `opening` ending "This round is written now, for the extras you switched on your page.").
+Flashcards alone do not (§8): `start` plans with them and `save` keeps them. `save` and `prepare`
+report `page_settings_applied` with the switches changed; `start` reports `{"extras": "updated"}`
+and never names a switch, so that nothing it prints names the basis questions (rule 14; `usage.kept`
+leaves them out too). An invalid one is ignored with a warning.
 
 **The paragraphs** are `journey` and `aim`, each `{"text", "updated"}`: where you are and
 where you're aiming, as the learner wrote them on the page. Each goes by its own `updated`

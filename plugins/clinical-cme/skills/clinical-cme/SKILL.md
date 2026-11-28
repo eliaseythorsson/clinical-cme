@@ -153,8 +153,8 @@ steps 1–2 and no reference (`store.md` §3–4 only if a step fails or the sto
      `prepare_only.md` §1, not a round. Any other request → `requests.md`.
    - `review_due` → offer the progress review in one line; default to after the round.
    - `last_session.unreflected` → one neutral line: it was saved without its reflection and stays so.
-   - `round_mix` → its `say` after the opening line; else `page_settings_applied` → "Using the
-     mix (or: Economy / Full) you set on your page: …"; page-settings `warnings` → one line.
+   - `round_mix` → its `say` after the opening line; else `page_settings_applied` with a mix or usage
+     → "Using the mix (or: Economy / Full) you set on your page: …"; page-settings `warnings` → one line.
    - `opening` → the opening line, word for word. Nothing more specific about the block: not
      which questions are on its theme, not the domain of any other item.
    - keep `helpers`, `prepared`, `testing`, `speed_settings_new`, `pending_errata_count`,
