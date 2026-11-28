@@ -27,7 +27,8 @@ the conversation, and the keys must be good enough for another clinician to grad
 
 1. `standards.md` (same folder as this file), all of it, with the parts kept in their own
    files: `standards_region.md` (rule 2), `standards_kits.md` (rule 8), `standards_listening.md`
-   (rule 8's Listening section) and `standards_positions.md` (rule 12): the numbered rules every
+   (rule 8's Listening section), `standards_positions.md` (rule 12) and `standards_cards.md`
+   (rule 13, the cards): the numbered rules every
    item, key and kit must meet. This brief and
    `case_design.md` cite them as "rule N".
 2. `case_design.md`, all of it: how items are designed.
@@ -155,6 +156,12 @@ headings they sit under is rule 8. A focused question or the case gets three blo
 element of its rubric block (missed, partial, hit), so write the rubric first and number its
 elements as you go. This is most of the round's writing; it is done while nobody waits.
 
+Each kit also holds its items' **cards** under `## Cards`, before `## Listening` (rule 13): a
+cloze card for every important fact each item touches (a dose per kg and its maximum, a rate,
+how a drug is drawn up and given, a threshold, the organisms), one blank per card, each with its
+fact key, the item's tags, one line of context and its source with date, at most the plan's
+`card_caps` per item. Write them with the item's key, never in a sealed file.
+
 ### The kits' `## Figures` section
 
 The kit section that brings the learner a link to a real figure of a visual finding (rule 8's
@@ -186,7 +193,7 @@ file's folder>/../scripts/cme.py keys <output folder> --plan <plan>` (descriptio
 round"). It prints names and counts only:
 
 - `problems`: key headers and rubric blocks (rule 9), kit sections and prepared blocks (rule 8)
-  that are missing or malformed. Correct them until it prints `"ok": true`; a round prepared ahead is not kept while one is
+  and cards (rule 13) that are missing or malformed. Correct them until it prints `"ok": true`; a round prepared ahead is not kept while one is
   left (`cme.py finish-prepare` runs the same check).
 - `review`: the lint's judgement calls on rules 5 and 6, with the findings in `lint.md` in the
   output folder. Read it, correct what is a real breach, and run the check once more.

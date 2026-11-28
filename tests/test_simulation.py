@@ -77,6 +77,45 @@ A 60-year-old man comes to the emergency department with three days of malaise.
 What is your differential, and which tests do you order now?
 <!-- /present -->
 """
+# The kits' cards (rule 13, issue #102): sealed until their item is graded
+KIT_QUESTIONS = """## Q1
+
+## Q2
+
+## Cards
+
+<!-- card: Q1 -->
+fact: ferritin/iron-deficiency/threshold
+cloze: Without inflammation, a ferritin below {{c1::thirty micrograms per litre}} confirms iron deficiency.
+context: The first test when a tired adult has a microcytic anaemia.
+tags: HEME-01
+source: Example society guideline on iron deficiency
+date: 2021
+<!-- /card -->
+
+<!-- card: Q2 -->
+fact: ct-head/thunderclap-headache/window
+cloze: A normal CT within {{c1::six hours}} of a thunderclap headache makes lumbar puncture unnecessary.
+context: Deciding on lumbar puncture after a normal early CT.
+tags: NEURO-04
+source: Example society guideline on subarachnoid haemorrhage
+date: 2023
+<!-- /card -->
+"""
+KIT_CASE = """## Reveal
+
+## Cards
+
+<!-- card: case -->
+fact: secretitis/treatment/duration
+cloze: Fictitious secretitis is treated for {{c1::seven days}} once the special scan confirms it.
+context: Planning treatment after the special scan shows the lesion.
+tags: GEN-11
+source: Example society guideline on secretitis
+date: 2024
+<!-- /card -->
+"""
+CASE_CARD_SENTENCE = "Fictitious secretitis is treated for seven days once the special scan confirms it."
 STAGE2 = """Stage 2
 
 Special scan: a lesion is seen.
@@ -251,6 +290,8 @@ class Script:
                                           "his life since this morning, on day 3 of an admission.")
         self.put("sealed_questions.md", questions)
         self.put("sealed_case.md", SEALED_CASE)
+        self.put("kit_questions.md", KIT_QUESTIONS)
+        self.put("kit_case.md", KIT_CASE)
         # turn 1: questions out
         opening = "Today's round: two questions, then one case."
         if "no_block_line" not in self.faults:
@@ -259,6 +300,8 @@ class Script:
             opening += " (Q1 is HEME-01.)"
         if "leak_key" in self.faults:
             opening += " Correct: B, because the ferritin settles it in this setting."
+        if "card_in_opening" in self.faults:
+            opening += " Something to remember: {{c1::}}"
         if "topic_word" in self.faults:
             opening += " Think about anaemia."
         self.send("examiner", opening + "\n\n" + cme("present", "--work", self.work, "--block", "questions"), 20)
@@ -269,6 +312,8 @@ class Script:
         fbq = FEEDBACK_Q
         if "leak_diagnosis" in self.faults:
             fbq = fbq.replace("The case follows.", "The case follows (it is fictitious  secretitis).")
+        if "case_card_early" in self.faults:          # the case's card with the questions' feedback
+            fbq = fbq.replace("The case follows.", "Remember: %s The case follows." % CASE_CARD_SENTENCE.lower())
         if "jargon_in_feedback" in self.faults:
             fbq = fbq.replace("Q2: image first.", "Q2: image first (rule 7 of standards.md; see the kit).")
         if "feedback_abbreviations" in self.faults:
@@ -404,7 +449,7 @@ def test_clean_round_passes_every_check_and_the_report_is_written(script):
     out, rep = s.report("--examiner-model", "model-a", "--learner-model", "model-b", "--quality", "4",
                         "--quality-note", "sound")
     assert out["ok"] is True and rep["ok"] is True
-    assert out["checks"] == {"blinding": True, "saved": True, "log": True, "standards": True, "listening": True, "prepared": True}
+    assert out["checks"] == {"blinding": True, "saved": True, "log": True, "standards": True, "listening": True, "prepared": True, "cards": True}
     assert rep["checks"]["blinding"]["leaks"] == 0
     assert rep["checks"]["blinding"]["seal_lifted_at"] == {"questions": 3, "case": 8}
     assert rep["checks"]["saved"]["publish_set"] == ["data/sessions/S0001.json", "data/page.json",
@@ -420,6 +465,26 @@ def test_clean_round_passes_every_check_and_the_report_is_written(script):
     # a second report of the same day and persona does not overwrite the first
     out2, _ = s.report()
     assert out2["report"] != out["report"] and os.path.exists(out["report"])
+
+
+def test_cards_are_released_for_the_graded_items_and_the_check_passes(script):
+    s = script()
+    out, rep = s.report()
+    d = rep["checks"]["cards"]
+    assert d == {"ok": True, "cards": 3, "released": 3, "problems": []}
+    md = open(out["report"], encoding="utf-8").read()
+    assert "3 card(s) in the kits, 3 released" in md and "thirty micrograms" not in md
+
+
+@pytest.mark.parametrize("fault, said", [
+    ("case_card_early", "shows card 1 of case (kit_case.md) before its item was graded"),
+    ("card_in_opening", "holds a cloze or card mark before any answer"),
+])
+def test_a_card_shown_before_its_item_is_graded_fails_the_cards_check(script, fault, said):
+    s = script(fault)
+    out, rep = s.report()
+    assert out["ok"] is False and out["checks"]["cards"] is False
+    assert any(said in p for p in rep["checks"]["cards"]["problems"]), rep["checks"]["cards"]["problems"]
 
 
 def test_waiting_time_is_recorded_per_step(script):

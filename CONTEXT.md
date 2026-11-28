@@ -179,7 +179,7 @@ One of up to three episodes per topic that the checker finds when the round is p
 The shows the learner trusts and the shows to avoid; asked once, and always respected.
 
 **Card**:
-A cloze flashcard for one fact to memorise (a dose per kg and its maximum, a rate, how a drug is drawn up and given, a threshold, an organism), written by the author at preparation with the key, source-checked against the learner's guideline region, sealed in the kit and released only when its item is graded. One blank, scheduled on its own (FSRS); it carries a fact key, the item's tags, one line of clinical context and its source with date (ADR 0017).
+A cloze flashcard for one fact to memorise (a dose per kg and its maximum, a rate, how a drug is drawn up and given, a threshold, an organism), written by the author at preparation with the key, source-checked against the learner's guideline region, sealed in the kit and released only when its item is graded. One blank, scheduled on its own (FSRS); it carries a fact key, the item's tags, one line of clinical context and its source with date (ADR 0017; rule 13, `standards_cards.md`). Released cards sit in the session document; at the close the learner gets them as an Anki file.
 _Avoid_: flashcard note, note (that is Anki's word for what holds several cards), Under the hood (never cards)
 
 **Fact key**:

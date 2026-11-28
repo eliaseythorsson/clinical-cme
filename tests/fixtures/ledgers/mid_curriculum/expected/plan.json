@@ -21,6 +21,11 @@
   "theme": "ENDO"
  },
  "blood_gas_units": "mmHg",
+ "card_caps": {
+  "case": 10,
+  "focused": 6,
+  "mcq": 3
+ },
  "case_format": "unfolding",
  "counts": {
   "case": 1,

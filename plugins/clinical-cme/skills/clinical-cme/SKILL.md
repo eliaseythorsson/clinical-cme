@@ -67,7 +67,7 @@ publish --work <work>`; refused: `publishing.md` §1). No learner data in the sk
 | `references/state_schema.md` | Only the one section needed, by its line range (`grep -n '^##'`): commands §6, spacing and blocks §4, a form that is unclear §2–3 |
 | `references/requests.md`, `references/onboarding.md` | Any request that is not a round (§1); testing mode (§2); case first and other variants (§3); first run, settings at setup, FAQ (`onboarding.md` §5) |
 | `references/progress_review.md`, `references/analysis_framework.md` | When a review is due or requested; the deep review (§2) |
-| `references/standards.md` (with `references/standards_region.md`, `references/standards_kits.md`, `references/standards_listening.md`, `references/standards_positions.md`, `references/standards_lint.md`), `references/author.md` (with `references/author_revise.md`), `references/case_design.md` | Only when you write items yourself (the rulebook, the author's brief, how items are designed); `references/drills.md` also for the reveal of a drilled item |
+| `references/standards.md` (with `references/standards_region.md`, `references/standards_kits.md`, `references/standards_listening.md`, `references/standards_positions.md`, `references/standards_cards.md`, `references/standards_lint.md`), `references/author.md` (with `references/author_revise.md`), `references/case_design.md` | Only when you write items yourself (the rulebook, the author's brief, how items are designed); `references/drills.md` also for the reveal of a drilled item |
 | `references/evidence_check.md`, `references/tag_check.md` | The checker's brief, with its retry routes (§3); how you check evidence yourself (§5); podcast episodes (§6); the tag checker's brief |
 
 ## Roles: who writes, who grades, who checks
@@ -244,9 +244,9 @@ graded. If answers are missing, ask once; proceed if the learner says so.
    score, session ID, the number of items due over the next few days, not their names; "1
    correction to an earlier session was added to your log" if errata were written); in one
    line how the reflection changed the plan, without dates per topic; when the next session
-   fits the target frequency. `next_block` printed → add its `line` word for word; `time_hint`
-   printed → add it as one line. `speed_settings_new` → `preparing.md` §5. `testing` →
-   `requests.md` §2. Offer no reminders and start no other round unless asked.
+   fits the target frequency. `next_block` → its `line` word for word; `time_hint` → one line;
+   `cards` → attach `cards.anki` (the round's cards for Anki). `speed_settings_new` →
+   `preparing.md` §5. `testing` → `requests.md` §2. No reminders, no other round unless asked.
 4. **Behind the scenes**: publish the `files` that `close` printed; if that write fails, tell
    the learner at once. Then prepare the next round, saying nothing about it: `preparing.md`
    §2. If the discussion continues afterwards, append it (`session_log.md` §4) and publish.

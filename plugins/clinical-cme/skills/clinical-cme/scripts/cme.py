@@ -30,6 +30,7 @@ import argparse
 import base64
 import contextlib
 import copy
+import csv
 import hashlib
 import datetime as dt
 import io
@@ -838,6 +839,16 @@ PRESET_KEYS = ("mcqs", "focused", "case", "evidence_ladder", "listening", "guide
 USAGE_WORK = {"full": {"author": "most_capable", "evidence": "full"},
               "economy": {"author": "examiner", "evidence": "keys"}}
 CASE_EVERY = {"economy": 2}         # the preset's mix has the case every Nth round (case_in_turn)
+# Flashcards (issue #102, ADR 0017): the most cards the author may write per item, by the item's
+# type. The one place they are set: the plan carries them to the author (`card_caps`), the lint
+# and `save` enforce them. Issue #113 makes them depend on the usage preset here.
+CARD_CAPS = {"mcq": 3, "focused": 6, "case": 10}
+
+
+def card_caps(st=None):
+    """The cards allowed per item, by item type, for ledger `st` (the same for every ledger
+    until the presets set their own, issue #113)."""
+    return dict(CARD_CAPS)
 
 
 def usage_mode(cfg):
@@ -2897,6 +2908,8 @@ def briefed(st, el, chosen, mix, opts, rng):
         "podcast_sources": podcast_sources(st["profile"]["podcast_sources"], "profile.podcast_sources"),
         # figures (ADR 0016): whether the kits get a "## Figures" section, and the caps of the usage mode
         "figures": figures_status(st),
+        # the cards the author may write per item, by type (rule 13, standards_cards.md)
+        "card_caps": card_caps(st),
         # what the author pitches to (standards.md rule 4): the learner's own paragraphs, never
         # the labels derived from them
         "profile": dict({k: st["profile"][k] for k in ("journey", "aim", "subspecialty", "practice_setting")},
@@ -7031,7 +7044,7 @@ def cmd_present(args):
         if not files:
             die("no sealed files (%s) in the work folder %s" % (", ".join(SEALED_FILES), args.work))
     pres = blocks(files, BANK_RE if args.block == "bank" else PRESENT_RE)
-    body = pres.get(args.block)
+    body = CARD_RE.sub("", pres.get(args.block) or "").strip()    # a card is never shown (rule 13)
     if not body:
         die("no <!-- present: %s --> block in %s" % (args.block, ", ".join(files)))
     # the first part of a round written now goes out as soon as it is printed: note when
@@ -7883,7 +7896,9 @@ COMMANDS = (
      'kept). Records the time measured so far (`minutes`, `timing`; §6.2) and, when a draft was '
      'made, which of its prepared blocks reached the feedback as sent as prepared, changed or not '
      'at all (`prepared_feedback`: in the session document only, `session_log.md` §2; counts in the '
-     'output).'),
+     'output). The cards of the items graded leave the kits for the session document (`cards`, '
+     '`standards_cards.md` rule 13; §2); a card of an item never reached (a stop) stays sealed. '
+     'Prints counts only: `cards` (`released`, `sealed`).'),
     ('`close --work W [--reflection J] [--session ID]`',
      'Second save: the reflection is applied and part B goes into the session document, with the '
      'page file. It continues from the current ledger: the one `save` wrote in this job, or, for '
@@ -7894,7 +7909,9 @@ COMMANDS = (
      'correction to `B.md` or to the reflection (§3.1), until `override` changes the round. '
      "Completes the round's measured time (the reading of the final feedback, up to the "
      'reflection) and prints `time_hint` once five rounds are timed (§6.2): one line of the '
-     'closing message.'),
+     "closing message. When the session document holds released cards, writes them as an "
+     "Anki-importable file, `W/anki/clinical-cme-cards-<id>.txt`, and prints `cards` (`count`, `from_gap`, `anki`: "
+     "its path), to offer to the learner at the close."),
     ('`override --work W [--scores J] [--close-gaps J] [--stops J] [--session ID]`',
      "After the close: a score the learner sets themselves, a gap closed at the learner's request"
      ' and a stop with its position note (the entries of `learner_scores`, `learner_closed_gaps` '
@@ -8119,7 +8136,8 @@ WORK_FILES = (
      'whoever writes the items'),
     ('`sealed_questions.md`, `sealed_case.md`, `kit_*.md`, `evidence_*.md`',
      'the author and the checker, or `start` from a prepared round',
-     '`present`, the examiner once a part is answered, `save` (the `present` blocks)'),
+     '`present`, the examiner once a part is answered, `save` (the `present` blocks; the cards of '
+     'the items graded, from the kits)'),
     ('`answers.md`',
      '`answer`, one block per part (`<!-- answers: questions -->` … `<!-- /answers -->`)',
      '`save` (questions, case, final, notes), `close` (reflection)'),
@@ -8163,6 +8181,10 @@ WORK_FILES = (
      '`start`, `present`, `answer`, `sent`, `save`, `close`: when each step of the round happened'
      ' (§6.2)',
      '`save`, `close`'),
+    ('`anki/`',
+     "`close`: the round's released cards as an Anki-importable file, `clinical-cme-cards-<id>.txt` "
+     "(tab-separated, Cloze note type)",
+     'the learner, offered at the close'),
     ('`close_from.json`',
      '`close`: the round as it stood before its reflection, and its entry as `close` left it, so '
      'that `close` can be run again (§3.1)',
@@ -8635,7 +8657,212 @@ def kit_problems(files, plan=None, kits_required=True):
             if missing:
                 problems.append("%s: Listening has no line for %s (one line per topic: '%s | points: …')"
                                 % (kit, ", ".join(missing), missing[0]))
+    problems.extend(round_cards(files, caps=(plan or {}).get("card_caps"))[1])      # rule 13
     return problems
+
+
+# ---------------------------------------------------------------- cards (rule 13; issue #102, ADR 0017)
+#
+# The author writes a round's flashcards in the kits, sealed like the key, one block per card,
+# under a "## Cards" heading (before "## Listening"), each naming its item:
+#
+#   <!-- card: Q1 -->
+#   fact: levetiracetam/status-epilepticus/dose
+#   cloze: In status epilepticus after two benzodiazepine doses, levetiracetam is given at {{c1::60 mg/kg IV, max 4500 mg}}.
+#   context: Second-line drug when seizures continue after two benzodiazepine doses.
+#   tags: NEURO-04, NEURO-04b
+#   source: NICE NG217, epilepsies in children, young people and adults
+#   date: 2022
+#   guideline: NICE-NG217                       (optional: the guideline tag the card cites)
+#   <!-- /card -->
+#
+# `present` never prints a kit; `save` releases into the session document only the cards of the
+# items graded (a card of an item never reached stays sealed); `close` writes them as an
+# Anki-importable file. A card's shape as released (CARD_SHAPE) leaves room for what later issues
+# add: the source check (`status`, #103), the deck's fact-key dedupe (#105), suspension by
+# guideline tag (#108).
+
+CARD_RE = re.compile(r"<!--[ \t]*card:[ \t]*([A-Za-z0-9_]+)[ \t]*-->[ \t]*\n(.*?)\n?[ \t]*<!--[ \t]*/card[ \t]*-->", re.S)
+CARD_OPEN_RE = re.compile(r"<!--\s*card\b")
+CARD_REQUIRED = ("fact", "cloze", "context", "tags", "source", "date")
+CARD_OPTIONAL = ("guideline", "status")
+# the source check's verdict on a card (#103 releases only `verified`); the author writes none
+CARD_STATUSES = ("unverified", "verified")
+FACT_KEY_RE = re.compile(r"^[a-z0-9]+(?:[-_.+][a-z0-9]+)*(?:/[a-z0-9]+(?:[-_.+][a-z0-9]+)*){2}$")
+CLOZE_RE = re.compile(r"\{\{c(\d+)::(.*?)\}\}", re.S)
+CARD_DATE_RE = re.compile(r"^\d{4}(?:-\d{2}(?:-\d{2})?)?$")
+# a card as `save` releases it into the session document (`cards`)
+CARD_SHAPE = ("fact", "item", "type", "topic", "subtopic", "tags", "context", "cloze", "source", "date",
+              "guideline", "status", "from_gap", "gap", "session", "released")
+ANKI_DIR = "anki"                       # written by close: the round's released cards, for Anki
+ANKI_FILE = "clinical-cme-cards-%s.txt"     # in ANKI_DIR, per session
+
+
+def parse_cards(text, where="kit"):
+    """The cards of a kit: ([{"item", "n", field: value, …}], [problems]), in the order written;
+    `n` counts the cards of the kit from 1. A field that is missing or malformed is a problem
+    (card_flaws); the problems name the file, the item id and the card's number, never its text."""
+    cards, problems = [], []
+    found = CARD_RE.findall(text or "")
+    if len(CARD_OPEN_RE.findall(text or "")) > len(found):
+        problems.append("%s: a card is not closed, or its first line is not '<!-- card: Q1 -->' "
+                        "(close each with '<!-- /card -->')" % where)
+    for n, (raw_id, body) in enumerate(found, 1):
+        card, bad = {"item": key_id(raw_id), "n": n}, []
+        for line in body.splitlines():
+            line = line.strip()
+            if not line:
+                continue
+            m = re.match(r"^[-*]?[ \t]*([A-Za-z_ ]+?)[ \t]*:[ \t]*(.*)$", line)
+            name = m.group(1).strip().lower().replace(" ", "_") if m else None
+            if not m or name not in CARD_REQUIRED + CARD_OPTIONAL:
+                bad.append("a line that is not one of the fields (%s)" % ", ".join(CARD_REQUIRED + CARD_OPTIONAL))
+            elif name in card:
+                bad.append("'%s' twice" % name)
+            else:
+                card[name] = m.group(2).strip()
+        if isinstance(card.get("tags"), str):
+            card["tags"] = [t for t in re.split(r"[,\s]+", card["tags"]) if t]
+        card["_bad"] = bad
+        cards.append(card)
+    return cards, problems
+
+
+def card_flaws(card):
+    """What is wrong with one parsed card, in words that name no content."""
+    flaws = list(card.get("_bad") or [])
+    missing = [f for f in CARD_REQUIRED if not card.get(f)]
+    if missing:
+        flaws.append("%s missing" % ", ".join("'%s'" % f for f in missing))
+    if card.get("fact") and not FACT_KEY_RE.match(card["fact"]):
+        flaws.append("'fact' is not a fact key '<subject>/<context>/<what>' in lower case "
+                     "(levetiracetam/status-epilepticus/dose)")
+    if card.get("cloze"):
+        blanks = CLOZE_RE.findall(card["cloze"])
+        if len(blanks) != 1 or blanks[0][0] != "1" or not blanks[0][1].split("::")[0].strip():
+            flaws.append("'cloze' needs exactly one blank, written {{c1::…}}")
+        elif "{{" in CLOZE_RE.sub("", card["cloze"]) or "}}" in CLOZE_RE.sub("", card["cloze"]):
+            flaws.append("'cloze' has a blank that is not closed")
+    if card.get("date") and not CARD_DATE_RE.match(card["date"]):
+        flaws.append("'date' (the source's date) is not YYYY, YYYY-MM or YYYY-MM-DD")
+    if card.get("status") and card["status"].lower() not in CARD_STATUSES:
+        flaws.append("'status' is not one of %s" % ", ".join(CARD_STATUSES))
+    return flaws
+
+
+def round_cards(files, headers=None, caps=None):
+    """Every card of a round's kits, checked: ([card], [problems]). Each card gets `kit`, its
+    item's `type`, `topic` and `subtopic` from the key header, and `_flaws`. The problems (rule
+    13) name files, key ids and card numbers only: a card in a sealed file (cards belong in the
+    kit, never near a present block), a card malformed, naming no item of its kit or without its
+    item's topic among its tags, more cards for an item than its type allows, two cards with one
+    fact key."""
+    problems, cards = [], []
+    for sealed in SEALED_FILES:
+        if CARD_OPEN_RE.search(files.get(sealed) or ""):
+            problems.append("%s holds a card: cards go in the kit (%s), under '## Cards' (rule 13)"
+                            % (sealed, KIT_FOR[sealed]))
+    if headers is None:
+        headers = {}
+        for sealed in SEALED_FILES:
+            headers.update(parse_key_headers(files.get(sealed) or "", sealed)[0])
+    caps, facts = caps or card_caps(), {}
+    for sealed, kit in KIT_FOR.items():
+        parsed, bad = parse_cards(files.get(kit), kit)
+        problems.extend(bad)
+        per_item = {}
+        for c in parsed:
+            c["kit"] = kit
+            h = headers.get(c["item"])
+            flaws = card_flaws(c)
+            if h is None or (c["item"] == "case") != (kit == "kit_case.md"):
+                flaws.append("it names %s, which is not an item of %s" % (c["item"], sealed))
+            else:
+                c.update(type=h.get("type"), topic=h.get("topic"), subtopic=h.get("subtopic"))
+                if h.get("topic") and h["topic"] not in (c.get("tags") or []):
+                    flaws.append("'tags' does not hold its item's topic id")
+            c["_flaws"] = flaws
+            if flaws:
+                problems.append("%s, card %d (%s): %s" % (kit, c["n"], c["item"], "; ".join(flaws)))
+            per_item.setdefault(c["item"], []).append(c)
+            if c.get("fact"):
+                facts.setdefault(c["fact"], []).append("%s card %d" % (kit, c["n"]))
+            cards.append(c)
+        for kid, mine in per_item.items():
+            cap = caps.get((headers.get(kid) or {}).get("type"))
+            if cap is not None and len(mine) > cap:
+                problems.append("%s, key %s: %d cards, at most %d for a%s %s (rule 13)"
+                                % (kit, kid, len(mine), cap, "n" if headers[kid]["type"] == "mcq" else "",
+                                   headers[kid]["type"]))
+    for where in facts.values():
+        if len(where) > 1:
+            problems.append("one fact key on %d cards (%s): one fact key, one card (rule 13)"
+                            % (len(where), ", ".join(where)))
+    return cards, problems
+
+
+def release_cards(work, rnd, graded, sid, today, warnings):
+    """The cards `save` releases into the session document: those of the items graded
+    (`graded`: their key ids), each in CARD_SHAPE, cards from a gap first. A card that is
+    malformed, or beyond its item's cap, is left out with a warning (the lint blocks both in a
+    round prepared ahead). Returns (released, sealed): `sealed` counts the cards of items never
+    reached, which stay in the kit. None when the kits hold no card."""
+    files = {n: read_text(p) for n, p in ((n, in_work(work, n)) for n in SEALED_FILES + tuple(KIT_FOR.values())) if p}
+    cards, _ = round_cards(files)
+    if not cards:
+        return None
+    items = {it.get("key"): it for it in rnd.get("items") or [] if isinstance(it, dict) and it.get("key")}
+    gap_topics = {g.get("topic") for g in rnd.get("gaps") or [] if isinstance(g, dict)}
+    caps, taken, released, sealed, left_out = card_caps(), {}, [], 0, 0
+    for c in cards:
+        if c["item"] not in graded:
+            sealed += 1
+            continue
+        if c["_flaws"]:
+            left_out += 1
+            continue
+        taken[c["item"]] = taken.get(c["item"], 0) + 1
+        if taken[c["item"]] > caps.get(c.get("type"), taken[c["item"]]):
+            left_out += 1
+            continue
+        it = items.get(c["item"]) or {}
+        tags = list(c["tags"])
+        for t in (c.get("subtopic"),):
+            if t and t not in tags:
+                tags.append(t)
+        out = {"fact": c["fact"], "item": c["item"], "type": c.get("type"), "topic": it.get("topic") or c.get("topic"),
+               "subtopic": it.get("subtopic") or c.get("subtopic"), "tags": tags, "context": c["context"],
+               "cloze": c["cloze"], "source": c["source"], "date": c["date"], "guideline": c.get("guideline"),
+               "status": (c.get("status") or CARD_STATUSES[0]).lower(),
+               # a card on a gap the item retested, or on a gap it opened, is queued first
+               "from_gap": bool(it.get("retests") or (it.get("topic") or c.get("topic")) in gap_topics),
+               "gap": it.get("retests"), "session": sid, "released": iso(today)}
+        released.append({k: out[k] for k in CARD_SHAPE})
+    if left_out:
+        warnings.append("%d card(s) of the items graded were left out: malformed or beyond the item's cap "
+                        "(`cme.py keys` names them; references/standards_cards.md, rule 13)" % left_out)
+    released.sort(key=lambda c: not c["from_gap"])
+    return released, sealed
+
+
+def anki_text(cards):
+    """The cards as a file Anki imports (File > Import): tab-separated, plain text, the Cloze note
+    type; columns Text, Back Extra (the context line and the source with its date), tags, and a
+    GUID made from the fact key, so that a card imported again updates its note."""
+    buf = io.StringIO()
+    buf.write("#separator:tab\n#html:false\n#notetype:Cloze\n#deck:Clinical CME\n#tags column:3\n#guid column:4\n")
+    writer = csv.writer(buf, delimiter="\t", lineterminator="\n")
+
+    def flat(text):
+        return re.sub(r"\s+", " ", str(text or "")).strip()
+    for c in cards:
+        back = "%s — Source: %s (%s)" % (flat(c.get("context")), flat(c.get("source")), flat(c.get("date")))
+        tags = ["clinical-cme"] + [re.sub(r"\s+", "_", str(t)) for t in c.get("tags") or [] if str(t).strip()]
+        if c.get("from_gap"):
+            tags.append("clinical-cme::gap")
+        guid = "cme-" + hashlib.sha1(str(c.get("fact")).encode("utf-8")).hexdigest()[:16]
+        writer.writerow([flat(c.get("cloze")), back, " ".join(tags), guid])
+    return buf.getvalue()
 
 
 def presented_text(files):
@@ -8874,7 +9101,7 @@ EARLIER_DIR = "earlier"
 # what one round leaves in the work folder, and what a whole job leaves
 ROUND_FILES = PREPARED_FILES + (ANSWERS_FILE, STAGE2_FILE, FEEDBACK_QUESTIONS_FILE, FEEDBACK_FILE, ROUND_FILE,
                                 RECORD_FILE, REFLECTION_FILE, PART_A_FILE, PART_B_FILE, CLOSE_FROM_FILE,
-                                VERIFY_FILE, PLAN_FILE, TIMES_FILE, NEXT_DIR) + OLD_WORK_FILES
+                                VERIFY_FILE, PLAN_FILE, TIMES_FILE, NEXT_DIR, ANKI_DIR) + OLD_WORK_FILES
 JOB_FILES = ROUND_FILES + (WORK_FILE, PUBLISH_FILE, PUBLISH_DIR, KEPT_DIR, STEPS_DIR, LEDGER_READ_FILE)
 REFLECTION_HEADING_RE = re.compile(r"^###\s+Reflection\b", re.M)
 ANSWER_MARK_RE = re.compile(r"<!--\s*/?\s*answers\b")
@@ -10407,14 +10634,14 @@ def write_draft(work, part):
                           "calibration, mastery 0-5 per topic with a one-line reason, the coding line"))
         reading_kit = "kit_case.md" if in_work(work, "kit_case.md") else "kit_questions.md"
         kp = in_work(work, reading_kit)
-        body = kit_section(read_text(kp), KIT_READING) if kp else None
+        body = CARD_RE.sub("", kit_section(read_text(kp), KIT_READING) or "") if kp else None
         if body and body.strip():
             lines += ["<!-- notes: Reading -->", VERIFY_MARK_RE.sub("", body.strip()), "<!-- /notes -->"]
         lines.append(live("Further reading: at most two pointers, from the notes above where they fit"))
         if "listening" in rnd:
             for kit in KIT_FOR.values():
                 kp = in_work(work, kit)
-                body = kit_section(read_text(kp), KIT_LISTENING) if kp else None
+                body = CARD_RE.sub("", kit_section(read_text(kp), KIT_LISTENING) or "") if kp else None
                 if body and body.strip():
                     lines += ["<!-- notes: Listening -->", body.strip(), "<!-- /notes -->"]
             lines.append(live("Listening: one episode per topic, the candidate that matches the learner's gap"))
@@ -10710,6 +10937,8 @@ def cmd_save(args):
     reading = reading_pointers(rnd, warnings)       # after the keys: the items have their topics
     listening = listening_picks(rnd, warnings)
     figures = figure_links(rnd, warnings, figures_status(cur))
+    # the cards of the items graded leave the kit (rule 13); an item never reached keeps its own sealed
+    cards = release_cards(work, rnd, set((keys or {}).get("filled") or []), sid, today, warnings)
     if not feedback and not feedback_questions:
         die("save needs the feedback as sent: %s in the work folder" % FEEDBACK_FILE)
     st = cur
@@ -10747,6 +10976,8 @@ def cmd_save(args):
         doc["figures"] = figures
     if adapted is not None:
         doc["prepared_feedback"] = adapted      # the log only: never in the feedback, never in the ledger
+    if cards is not None:
+        doc["cards"] = cards[0]                 # the session document only: `close` writes the Anki file
 
     def then(rec, path):
         page_warnings = list(rec.get("warnings") or [])
@@ -10764,6 +10995,8 @@ def cmd_save(args):
             rec["listening"] = len(listening)
         if figures is not None:
             rec["figures"] = len(figures)
+        if cards is not None:
+            rec["cards"] = {"released": len(cards[0]), "sealed": cards[1]}
         if adapted is not None:
             rec["prepared_feedback"] = {k: (v if isinstance(v, int) else len(v)) for k, v in adapted.items()}
         save_json(rnd, os.path.join(work, RECORD_FILE))     # the round record as recorded, beside round.json
@@ -10858,6 +11091,13 @@ def cmd_close(args):
     hint = time_hint(st)
     if hint:
         res["time_hint"] = hint["text"]             # one line of the closing message
+    if doc.get("cards"):                            # the round's released cards, for Anki (rule 13)
+        os.makedirs(os.path.join(work, ANKI_DIR), exist_ok=True)
+        anki = os.path.abspath(os.path.join(work, ANKI_DIR, ANKI_FILE % sid))
+        with open(anki, "w", encoding="utf-8", newline="") as fh:
+            fh.write(anki_text(doc["cards"]))
+        res["cards"] = {"count": len(doc["cards"]), "from_gap": sum(1 for c in doc["cards"] if c.get("from_gap")),
+                        "anki": anki}
 
     def then(ref, path):
         page_warn = ref.pop("warnings", [])

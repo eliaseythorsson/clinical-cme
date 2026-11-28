@@ -1,0 +1,231 @@
+"""Cards from a round, end to end (issue #102, ADR 0017, rule 13): the author writes cloze cards
+in the kits, sealed like the key; the lint checks their form, caps, fact keys and tags; `present`
+never prints one; `save` releases only the cards of the items graded (a round stopped before its
+case keeps the case's cards sealed); `close` writes them as an Anki-importable file."""
+import csv
+import io
+import json
+import os
+
+import pytest
+
+from examples import cme
+from test_keys import CASE_KEY, GRADES, Q_KEYS, play
+from test_work_folder import rnd  # noqa: F401  (the fixture)
+
+
+def card(item="Q1", fact="ferritin/iron-deficiency/threshold", topic="HEME-01", **fields):
+    lines = {"fact": fact,
+             "cloze": "In a patient without inflammation, a ferritin below {{c1::CARD-SECRET-%s}} confirms iron "
+                      "deficiency." % fact.replace("/", "-"),
+             "context": "CARD-CONTEXT the first test in microcytic anaemia.",
+             "tags": "%s, extra-tag" % topic, "source": "BSG guideline on iron deficiency anaemia", "date": "2021"}
+    lines.update(fields)
+    body = "\n".join("%s: %s" % (k, v) for k, v in lines.items() if v is not None)
+    return "<!-- card: %s -->\n%s\n<!-- /card -->\n" % (item, body)
+
+
+def kit_q(*cards):
+    return "## Q1\n\n## Q2\n\n## Cards\n\n" + "\n".join(cards)
+
+
+def kit_c(*cards):
+    return "## Reveal\n\n## Cards\n\n" + "\n".join(cards)
+
+
+Q_CARDS = [card("Q1", "ferritin/iron-deficiency/threshold"),
+           card("Q2", "lumbar-puncture/thunderclap-headache/timing", topic="NEURO-04")]
+C_CARDS = [card("case", "secretitis/excision/margin", topic="GEN-11")]
+
+
+def problems(questions=Q_KEYS, case=CASE_KEY, kq=None, kc=None, caps=None):
+    files = {"sealed_questions.md": questions, "sealed_case.md": case}
+    if kq is not None:
+        files["kit_questions.md"] = kq
+    if kc is not None:
+        files["kit_case.md"] = kc
+    return cme.round_cards(files, caps=caps)
+
+
+# ---- the form, checked by the lint ---------------------------------------------------------------
+
+def test_well_formed_cards_pass_and_carry_their_items_header():
+    cards, found = problems(kq=kit_q(*Q_CARDS), kc=kit_c(*C_CARDS))
+    assert found == []
+    assert [(c["item"], c["type"], c["topic"]) for c in cards] == [
+        ("Q1", "mcq", "HEME-01"), ("Q2", "focused", "NEURO-04"), ("case", "case", "GEN-11")]
+
+
+@pytest.mark.parametrize("change, said", [
+    ({"fact": "Ferritin threshold"}, "fact key"),
+    ({"fact": "ferritin/threshold"}, "fact key"),
+    ({"cloze": "Ferritin below {{c1::30}} and above {{c1::15}}."}, "exactly one blank"),
+    ({"cloze": "Ferritin below {{c2::30}}."}, "exactly one blank"),
+    ({"cloze": "Ferritin below 30."}, "exactly one blank"),
+    ({"context": None}, "'context' missing"),
+    ({"source": None}, "'source' missing"),
+    ({"date": "last year"}, "'date'"),
+    ({"tags": "anaemia"}, "topic id"),
+    ({"tags": None}, "'tags' missing"),
+    ({"status": "approved"}, "'status'"),
+    ({"colour": "red"}, "not one of the fields"),
+])
+def test_a_malformed_card_is_a_blocking_problem_that_names_no_content(change, said):
+    _, found = problems(kq=kit_q(card("Q1", **change)))
+    assert len(found) == 1 and said in found[0] and found[0].startswith("kit_questions.md, card 1 (Q1)")
+    assert "ferritin" not in found[0].lower() and "CARD-SECRET" not in found[0]
+
+
+def test_caps_per_item_type_come_from_one_place():
+    assert cme.CARD_CAPS == {"mcq": 3, "focused": 6, "case": 10} and cme.card_caps() == cme.CARD_CAPS
+    four = [card("Q1", "drug/setting/fact-%d" % n) for n in range(4)]
+    _, found = problems(kq=kit_q(*four))
+    assert found == ["kit_questions.md, key Q1: 4 cards, at most 3 for an mcq (rule 13)"]
+    assert problems(kq=kit_q(*four), caps={"mcq": 4})[1] == []
+    eleven = [card("case", "drug/setting/fact-%d" % n, topic="GEN-11") for n in range(11)]
+    assert "at most 10 for a case" in problems(kc=kit_c(*eleven))[1][0]
+
+
+def test_one_fact_key_one_card():
+    _, found = problems(kq=kit_q(card("Q1"), card("Q2", topic="NEURO-04")))
+    assert found == ["one fact key on 2 cards (kit_questions.md card 1, kit_questions.md card 2): "
+                     "one fact key, one card (rule 13)"]
+
+
+def test_a_card_must_name_an_item_of_its_own_kit_and_never_sit_in_a_sealed_file():
+    _, found = problems(kq=kit_q(card("case", topic="GEN-11")))
+    assert "it names case, which is not an item of sealed_questions.md" in found[0]
+    _, found = problems(kc=kit_c(card("Q1")))
+    assert "it names Q1, which is not an item of sealed_case.md" in found[0]
+    _, found = problems(questions=Q_KEYS + card("Q1"))
+    assert found == ["sealed_questions.md holds a card: cards go in the kit (kit_questions.md), under "
+                     "'## Cards' (rule 13)"]
+    _, found = problems(kq=kit_q("<!-- card: Q1 -->\nfact: a/b/c\n"))
+    assert "a card is not closed" in found[0]
+
+
+def test_keys_blocks_a_bad_card_and_prints_no_content(rnd):
+    rnd.write("sealed_questions.md", Q_KEYS)
+    rnd.write("kit_questions.md", kit_q(card("Q1", fact="Ferritin")))
+    r = rnd.run("keys", rnd.path, ok=False)
+    assert r.returncode == 1
+    out = json.loads(r.stdout)
+    assert any("kit_questions.md, card 1 (Q1)" in p and "fact key" in p for p in out["problems"])
+    assert "CARD-SECRET" not in r.stdout and "CARD-CONTEXT" not in r.stdout and "erritin" not in r.stdout
+
+
+def test_the_plan_tells_the_author_the_caps(rnd):
+    rnd.start()
+    assert rnd.read_json("plan.json")["card_caps"] == cme.CARD_CAPS
+
+
+# ---- sealed until graded --------------------------------------------------------------------------
+
+def secrets(text):
+    return "CARD-SECRET" in text or "CARD-CONTEXT" in text or "card:" in text
+
+
+def test_present_never_prints_a_card(rnd):
+    rnd.start()
+    # a card written by mistake inside the present block is not shown either
+    rnd.write("sealed_questions.md", Q_KEYS.replace("<!-- /present -->", card("Q1") + "<!-- /present -->"))
+    rnd.write("sealed_case.md", CASE_KEY)
+    rnd.write("kit_questions.md", kit_q(*Q_CARDS))
+    rnd.write("kit_case.md", kit_c(*C_CARDS))
+    for block in ("questions", "case", "bank"):
+        r = rnd.run("present", "--work", rnd.path, "--block", block)
+        assert r.stdout.strip() and not secrets(r.stdout), block
+
+
+def closed(rnd):
+    rnd.write("B.md", "Reflection verbatim")
+    return rnd.close()
+
+
+def with_cards(rnd, grades=GRADES):
+    play(rnd, grades=grades)
+    rnd.write("kit_questions.md", kit_q(*Q_CARDS))
+    rnd.write("kit_case.md", kit_c(*C_CARDS))
+    return rnd
+
+
+def test_save_releases_the_cards_of_the_items_graded_into_the_session_document(rnd):
+    out = with_cards(rnd).save()
+    assert out["cards"] == {"released": 3, "sealed": 0}
+    doc = rnd.read_json("publish", "data", "sessions", "S0001.json")
+    cards = doc["cards"]
+    assert [c["item"] for c in cards] == ["Q1", "case", "Q2"]      # the gaps' cards first
+    assert all(tuple(c) == cme.CARD_SHAPE for c in cards)
+    q1, case, q2 = cards
+    assert (case["from_gap"], case["gap"]) == (True, None)          # a gap opened on its topic
+    assert (q1["from_gap"], q1["gap"]) == (True, "G0001")           # the item retested a gap
+    assert q2["from_gap"] is False
+    assert q1["fact"] == "ferritin/iron-deficiency/threshold" and q1["tags"] == ["HEME-01", "extra-tag"]
+    assert (q1["status"], q1["session"], q1["source"], q1["date"]) == ("unverified", "S0001",
+                                                                       "BSG guideline on iron deficiency anaemia", "2021")
+    # the ledger and the page never hold them
+    assert not secrets(json.dumps(rnd.read_json("publish", "data", "state.json")))
+    assert not secrets(json.dumps(rnd.read_json("publish", "data", "page.json")))
+
+
+def test_a_round_stopped_before_its_case_keeps_the_case_cards_sealed(rnd):
+    stopped = dict(GRADES, items=GRADES["items"][:2], gaps=[])
+    out = with_cards(rnd, grades=stopped).save()
+    assert out["keys"]["not_graded"] == ["case"]
+    assert out["cards"] == {"released": 2, "sealed": 1}
+    doc = rnd.read_json("publish", "data", "sessions", "S0001.json")
+    assert [c["item"] for c in doc["cards"]] == ["Q1", "Q2"]
+    assert "secretitis" not in json.dumps(doc["cards"])
+    out = closed(rnd)
+    assert out["cards"]["count"] == 2
+    assert "secretitis" not in open(out["cards"]["anki"], encoding="utf-8").read()
+
+
+def test_a_card_beyond_its_cap_or_malformed_is_left_out_at_save_with_a_warning(rnd):
+    with_cards(rnd)
+    rnd.write("kit_questions.md", kit_q(*[card("Q1", "drug/setting/fact-%d" % n) for n in range(4)],
+                                        card("Q2", "bad key", topic="NEURO-04")))
+    out = rnd.save()
+    assert out["cards"] == {"released": 4, "sealed": 0}       # three for Q1, the case's one
+    assert any("2 card(s) of the items graded were left out" in w for w in out["warnings"])
+
+
+def test_a_round_without_cards_saves_as_before(rnd):
+    out = play(rnd).save()
+    assert "cards" not in out
+    assert "cards" not in rnd.read_json("publish", "data", "sessions", "S0001.json")
+    assert "cards" not in closed(rnd)
+
+
+# ---- the Anki file at the close -------------------------------------------------------------------
+
+def test_close_writes_the_released_cards_as_an_anki_import_file(rnd):
+    with_cards(rnd).save()
+    out = closed(rnd)
+    anki = out["cards"]["anki"]
+    assert out["cards"]["count"] == 3 and out["cards"]["from_gap"] == 2
+    assert anki == os.path.join(rnd.path, "anki", "clinical-cme-cards-S0001.txt")
+    text = open(anki, encoding="utf-8").read()
+    head = [ln for ln in text.splitlines() if ln.startswith("#")]
+    assert head == ["#separator:tab", "#html:false", "#notetype:Cloze", "#deck:Clinical CME",
+                    "#tags column:3", "#guid column:4"]
+    rows = list(csv.reader(io.StringIO("\n".join(ln for ln in text.splitlines() if not ln.startswith("#"))),
+                           delimiter="\t"))
+    assert len(rows) == 3 and all(len(r) == 4 for r in rows)
+    q1 = rows[0]
+    assert q1[0].count("{{c1::") == 1 and "CARD-SECRET" in q1[0]
+    assert q1[1] == ("CARD-CONTEXT the first test in microcytic anaemia. — Source: BSG guideline on iron "
+                     "deficiency anaemia (2021)")
+    assert q1[2].split() == ["clinical-cme", "HEME-01", "extra-tag", "clinical-cme::gap"]
+    assert len({r[3] for r in rows}) == 3
+    # the same fact key gives the same GUID, so importing it again updates the note
+    assert cme.anki_text([{"fact": "a/b/c", "cloze": "x {{c1::y}}"}]).splitlines()[-1].split("\t")[3] == \
+        cme.anki_text([{"fact": "a/b/c", "cloze": "changed {{c1::z}}"}]).splitlines()[-1].split("\t")[3]
+
+
+def test_tabs_newlines_and_quotes_cannot_break_a_row():
+    text = cme.anki_text([{"fact": "a/b/c", "cloze": 'a "quoted"\tword\n{{c1::y}}', "context": "line\nbreak",
+                           "source": "s", "date": "2020", "tags": ["T 1"]}])
+    rows = list(csv.reader(io.StringIO(text.split("#guid column:4\n", 1)[1]), delimiter="\t"))
+    assert rows == [['a "quoted" word {{c1::y}}', "line break — Source: s (2020)", "clinical-cme T_1",
+                     rows[0][3]]]
