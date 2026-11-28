@@ -19,8 +19,8 @@ snapshot as of the last close that read the deck.
 
 ## 2. At the close
 
-When `save` printed `cards.deck` (a page store, cards released) or `deck_owed`, or a card the
-learner asked for is to be released at the close (`request-card` printed `deck`; `requests.md` §4):
+When `save` printed `cards.deck` (a page store, cards released), `deck_owed` or `deck_suspend`, or a
+card the learner asked for is to be released at the close (`request-card` printed `deck`; `requests.md` §4):
 
 0. **`deck_owed`** names earlier rounds whose cards never reached the deck (their close never
    ran: the reflection was skipped). Read each one's session file, `data/sessions/<id>.json`,
@@ -48,8 +48,9 @@ learner asked for is to be released at the close (`request-card` printed `deck`;
    keeping the other files (patch; where the server lists the artifact's files first, do so),
    pinned to the deck's current version. A deck that declared only `db` and `user` (made
    before Export) gets the full set declared first, keeping anything else declared; that makes a
-   new version, so pin the publish to it. They are the deck page itself, the index and the card
-   file of each round sent; the deck page adds the new cards to its database the
+   new version, so pin the publish to it. They are the deck page itself, the index, the card
+   file of each round sent and, when some cards are set aside for a changed source (§6),
+   `cards/suspended.json`; the deck page adds the new cards to its database the
    next time it is opened, each once, keyed on the card's id. A close run again writes the same
    files and adds nothing twice.
 5. **Tell the learner** in one line of the close: how many new cards are in their deck. The
@@ -57,7 +58,7 @@ learner asked for is to be released at the close (`request-card` printed `deck`;
    page, and can sit on a phone's home screen (Share → Add to Home Screen, or the browser
    menu's Add to Home screen).
 
-A close without cards (`save` printed neither `cards.deck` nor `deck_owed`) needs no deck step. With a deck in the
+A close without cards (`save` printed none of `cards.deck`, `deck_owed` and `deck_suspend`) needs no deck step. With a deck in the
 page file it may still pass `--deck` (url and summary) to refresh the count; that is the only
 reason to read the deck then.
 
@@ -124,3 +125,20 @@ as read and adds nothing.
   flashcards**), never which topic a struggling card brings back.
 - `close` prints only counts (`deck.struggling`, `deck.gaps_opened`, `deck.to_rewrite`); say
   nothing of them to the learner unless asked.
+
+## 6. Cards set aside: a changed source (#108)
+
+A card names the guideline it rests on (rule 13). When a guideline check, the central records
+shipped with the plugin or the learner's own sweep (`tag_check.md`), finds that guideline
+superseded, or changed after the card was checked, `finish-prepare` (or `tag-checks --results`)
+**suspends** every card citing it (ledger `cards.suspended`, reason `source_changed`; counts in
+`cards_suspended`). Nothing is written into the deck then: `save` prints `deck_suspend` and the
+next close writes the list as `cards/suspended.json` beside the round files (`deck.suspended`:
+how many), published with them in step 4. The deck page sets those cards aside (they are not
+shown, and the page says so in one line), brings back one no longer listed, and leaves a card
+flagged wrong (§5) alone. The next plan lists them in `cards_rewrite`, before flagged ones; the
+author writes each again from the guideline in force, the checker verifies it, `save` releases it
+as an update (§3, one fact, one card) and ends the suspension. Tell the learner, in the close's
+line on the deck, how many cards were set aside because their guideline changed, and that they
+come back rewritten. A folder store has no deck: the rewritten card reaches Anki in the round's
+file with the same GUID, which updates the note.

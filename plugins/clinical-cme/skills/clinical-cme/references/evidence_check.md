@@ -292,7 +292,7 @@ status (the lint refuses one), and `cme.py save` releases a card only when your 
 `verified` line for it; a card you drop, or leave without a line, is never released.
 
 1. **Read the cards.** A card marked `rewrite` replaces one the learner flagged wrong or whose
-   source changed: check it as strictly as any other. Each has its fact key (`fact:`), the cloze sentence with its one blank,
+   guideline changed: check it as strictly as any other, against the guideline in force. Each has its fact key (`fact:`), the cloze sentence with its one blank,
    the clinical context, and the source and date the author cites. What you check is the
    sentence **as it reads with the blank filled in**: the dose and its maximum, the rate, the
    threshold, the organisms, in the setting the sentence gives.

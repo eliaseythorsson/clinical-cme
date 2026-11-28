@@ -215,7 +215,7 @@ A card failed about four times or more in the deck (`STRUGGLING_LAPSES` lapses, 
 _Avoid_: leech (Anki's word; fine with a learner who uses Anki), weak card
 
 **Suspended card**:
-A card set aside by the engine, out of review, until it is rewritten (`suspended` holds the reason: `flagged`, the learner tapped **This card is wrong** on the deck page; `source_changed`, #108). The next plan lists its fact key (`cards_rewrite`), the author writes it again as a **rewrite** card (`<!-- card: rewrite -->`, marked `update: yes`: a rewrite is an **Updated card** of that fact key, under the same rules), the checker verifies it like any card, and it takes the old card's place in the deck, restarted as new.
+A card set aside by the engine, out of review, until it is rewritten (`suspended` holds the reason: `flagged`, the learner tapped **This card is wrong** on the deck page, #106; `source_changed`, a guideline check, central or the learner's own sweep, found the guideline the card cites superseded, or changed after the card was checked, #108). A flag lives on the deck page and reaches the engine in the deck's summary; a changed source is derived from the check records each time (ledger `cards.suspended`), so a check that takes the finding back lifts it, and reaches the deck as a file. The next plan lists its fact key (`cards_rewrite`), the author writes it again as a **Card rewrite**, the checker verifies it like any card, and it takes the old card's place in the deck, restarted as new.
 _Avoid_: retired card (that is the learner's choice), deleted card
 
 **Retired card**:
@@ -225,6 +225,10 @@ _Avoid_: deleted card, suspended card (that is a card set aside by the engine, e
 **Tag cram**:
 Going through every card of one tag on the deck page, due or not (before a shift); its ratings are not saved and no schedule changes.
 _Avoid_: review (a review is rated and scheduled), study session
+
+**Card rewrite**:
+A suspended card written again at a preparation: a `<!-- card: rewrite -->` block in the kit for a fact key the plan lists under `cards_rewrite`, marked `update: yes` (an **Updated card** of that fact key, under the same rules; for a changed source, citing the guideline in force); released with the round whatever was reached.
+_Avoid_: new card (it keeps the old card's fact key and id), correction
 
 **Under the hood note**:
 One short note per round (≤150 words) on the underlying knowledge behind a decision the round tested (how a test is measured, how a dose was derived, how a breakpoint is set), ending with *How this changes what you do*; written and source-checked at preparation, sealed in the kit, shown at the end of the feedback and listed in the library. Skipped when no mechanism changes a decision, and in a round with a basis question. Never becomes cards.

@@ -171,12 +171,14 @@ cloze card for every important fact each item touches (a dose per kg and its max
 how a drug is drawn up and given, a threshold, the organisms), one blank per card, each with its
 fact key, the item's tags, one line of context and its source with date, at most the plan's
 `card_caps` per item (all 0: the learner turned flashcards off, so no cards and no `## Cards`). Write them with the item's key, never in a sealed file. A card has no
-`status`: the checker verifies each one and only a verified card is released (rule 13). Write
+`status`: the checker verifies each one and only a verified card is released (rule 13). Give each
+card its `guideline`: the tag (from the plan's decision points) the fact rests on, or `none`. Write
 only facts whose key is not in the plan's `card_facts` (the learner has those already); a known
 fact whose checked source now says something different gets its card again under the same key,
 marked `update: yes` (rule 13).
-The plan's `cards_rewrite`, when present, lists suspended cards to write again as
-`<!-- card: rewrite -->`, each an update of its fact key (`update: yes`; rule 13, Rewrites).
+The plan's `cards_rewrite`, when present, lists suspended cards (flagged wrong, or their guideline
+changed) to write again as `<!-- card: rewrite -->`, each an update of its fact key (`update: yes`;
+rule 13, Rewrites); for a changed source, from the guideline in force (`now`).
 
 ### The kits' `## Figures` section
 

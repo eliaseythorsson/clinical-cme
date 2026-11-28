@@ -39,7 +39,7 @@ guideline: NICE-NG217
 | `tags` | the item's blueprint tags: its topic id, and its sub-topic id where the key header has one |
 | `source` | the guideline or document the fact is from, as the kit cites it (rule 2) |
 | `date` | the source's date: `YYYY`, `YYYY-MM` or `YYYY-MM-DD` |
-| `guideline` | optional: the guideline tag the fact rests on, where the item's decision point cites one |
+| `guideline` | the guideline tag the fact rests on: one of the tags its item's sub-topic cites in the plan (`[ESC ACS 2023]` → `ESC ACS 2023`, as cited now: a superseded tag is already replaced there), or `none` when the fact rests on another source (a product text, a paper). Required when the sub-topic's decision points cite a tag; it is how a card is suspended when that guideline changes (below) |
 | `update` | optional: `yes` only on a card that rewrites one the learner already has (see below) |
 
 **Only new facts.** The plan's `card_facts` lists the fact keys the learner already has cards
@@ -67,17 +67,40 @@ or `dropped` with the reason. Never write a `status` line in a card: the lint re
 the check drops, or leaves without a verdict, is never released; you do not rewrite it.
 
 **Rewrites.** When the plan has `cards_rewrite` (cards the learner flagged wrong on their deck,
-or whose source changed), write each listed fact again, from its source, in the first kit of the
-round under `## Cards`, as `<!-- card: rewrite -->` instead of an item id, with the same fact key,
-the card's tags as listed (its topic id first) and `update: yes`: a rewrite is an update of that
-fact key (the listed keys count as known). It names no item and has no cap; the lint refuses a
-rewrite whose fact key the plan does not list or that is not marked `update: yes`. It is checked
-like any card, released with the round once verified (whatever items were graded) as an update,
-and takes the old card's place in the deck, restarted as new.
+`reason: flagged`, or whose guideline changed, `reason: source_changed`), write each listed fact
+again, from its source, in the first kit of the round under `## Cards`, as `<!-- card: rewrite -->`
+instead of an item id, with the same fact key, the card's tags as listed (its topic id first) and
+`update: yes`: a rewrite is an update of that fact key (the listed keys count as known). It names
+no item and has no cap. It is checked like any card, released with the round once verified
+(whatever items were graded) as an update, and takes the old card's place in the deck, restarted
+as new.
+
+**When the guideline changes.** A guideline check (the central records shipped with the plugin,
+or the learner's own sweep, `tag_check.md`) that finds a card's `guideline` superseded, or
+changed in place after the card was checked, **suspends** the card (reason `source_changed`): the
+deck sets it aside and the next plan lists it in `cards_rewrite` with the tag it cited
+(`guideline`), the one cited now (`now`) and what the record says (`note`, `record_source`).
+Write it from the guideline in force and give it `guideline:` the plan's `now`, or `none`:
+
+```
+<!-- card: rewrite -->
+fact: <the fact key exactly as the plan gives it>
+cloze: …
+context: …
+tags: <the tags the plan gives>
+source: …
+date: …
+guideline: <the plan's `now` tag, or none>
+update: yes
+<!-- /card -->
+```
 
 `cme.py keys` and `finish-prepare` block a card that is malformed (a `status` line included),
-names no item of its kit, lacks its item's topic among its tags, goes over its item's cap,
-repeats a fact key, or repeats one of the plan's `card_facts` without `update: yes`; they name the file, the key and the card's number, never its text.
+names no item of its kit, lacks its item's topic among its tags, lacks or misnames its
+`guideline` (with the plan), goes over its item's cap, repeats a fact key, or repeats one of the
+plan's `card_facts` without `update: yes`; and a rewrite whose fact key the plan does not list,
+that is not marked `update: yes`, or (a changed source) that does not cite the tag in force.
+They name the file, the key and the card's number, never its text.
 `finish-prepare` then counts the checker's verdicts and sends the checker back once for a card
 without one; `save` releases only the `verified`.
 
