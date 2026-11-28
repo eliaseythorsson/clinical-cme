@@ -82,6 +82,11 @@ DEFAULT_CONFIG = {
     "listening": True,                   # one podcast episode per topic at the end of a round (issue #50)
     "figures": True,                     # links to real figures of the visual findings the feedback teaches
                                          # (issue #95, ADR 0016): links only, never an image in an item
+    # the extras (issue #113, EXTRAS): each on unless the learner (or their usage preset) turns it off
+    "flashcards": True,                  # the author writes cards for the facts each item touches (rule 13)
+    "under_the_hood": True,              # one Under the hood note per round (rule 8)
+    "basis_questions": True,             # about one round in five, a basis question (rule 14)
+    "extras_set_at": None,               # when an extra was last set (setup, a chat, the page): see apply_prefs
     "usage": "full",                     # how much of the learner's Claude usage rounds take (issue #93, ADR 0015):
                                          # full | economy (USAGE_PRESETS); read through effective_config
     "usage_set_at": None,                # when `usage` was last set (setup, a chat, the page): see apply_prefs
@@ -116,10 +121,12 @@ PARAGRAPH_MAX = 4000     # characters kept of a paragraph
 # Settings that cannot change what a round contains (its plan, its items, its keys, its feedback
 # notes): changing only these keeps the round prepared ahead. Every other setting, including one
 # this list has never heard of, sets it aside. `round_set_at` is here because it only dates the
-# mix: the mix itself (mcqs, focused, case) is not. See state_schema.md §8.
+# mix: the mix itself (mcqs, focused, case) is not. See state_schema.md §8. `flashcards` is here
+# because a round's cards only add to it: a round prepared with them keeps them sealed when the
+# learner turns them off (`save` releases none), and one prepared without them has none (issue #113).
 CONTENT_NEUTRAL_CONFIG = ("testing", "reminders", "prepare_task", "prepare_ahead", "helpers", "show_coding",
                           "target_sessions_per_week", "review_interval_days", "round_set_at", "guideline_sweeps",
-                          "usage_set_at", "set_by_learner")
+                          "usage_set_at", "set_by_learner", "flashcards", "extras_set_at")
 # The labels are display only (never used to write an item), and the `_set_at` stamps only date
 # the paragraphs: the paragraphs themselves are not here.
 CONTENT_NEUTRAL_PROFILE = ("display_name", "onboarded_at", "journey_label", "aim_tags",
@@ -501,8 +508,9 @@ def apply_prefs(state, prefs, warnings=None):
         return {}
     paragraphs = apply_paragraphs(state, prefs, warnings)
     paragraphs.update(apply_usage_pref(state, prefs, warnings))
-    if "round" not in prefs and any(k in prefs for k in [p for p, _, _ in PARAGRAPHS] + ["usage"]):
-        return paragraphs       # a document that holds paragraphs or the usage only
+    paragraphs.update(apply_extras_pref(state, prefs, warnings))
+    if "round" not in prefs and any(k in prefs for k in [p for p, _, _ in PARAGRAPHS] + ["usage", "extras"]):
+        return paragraphs       # a document that holds paragraphs, the usage or the extras only
     if not isinstance(prefs.get("round"), dict) or not prefs.get("updated"):
         warnings.append("page settings ignored: expected {round: {...}, base, updated}")
         return paragraphs
@@ -563,6 +571,36 @@ def apply_usage_pref(state, prefs, warnings):
     return {"usage": value}
 
 
+def apply_extras_pref(state, prefs, warnings):
+    """The extras the learner switched on their page (issue #113): prefs["extras"] = {"flashcards":
+    true/false, "listening": …, "under_the_hood": …, "basis_questions": …, "updated": "<ISO time>"},
+    any of the four (none: the page was set back to the settings as they stand, which overrides an
+    earlier page document). Applied once, like the usage: when its `updated` is later than
+    config.extras_set_at (or that was never set), so a later change made in a chat wins. Only an
+    extra whose value differs from the one in effect (the usage preset's, where the learner set
+    none) is applied, and it becomes the learner's own (set_by_learner): saving the page as it
+    showed takes nothing away from the preset. Returns {extra: value} for those it changed."""
+    doc = prefs.get("extras")
+    if doc is None:
+        return {}
+    stamp = parse_stamp(doc.get("updated")) if isinstance(doc, dict) else None
+    given = {k: v for k, v in doc.items() if k in EXTRAS} if isinstance(doc, dict) else {}
+    if not stamp or any(not isinstance(v, bool) for v in given.values()):
+        warnings.append("page settings ignored: extras needs {%s: true or false, updated}" % ", ".join(EXTRAS))
+        return {}
+    cfg = state["config"]
+    set_at = cfg.get("extras_set_at")
+    theirs = parse_stamp(set_at)
+    if set_at is not None and not (theirs and stamp > theirs):
+        return {}           # applied before, or overtaken by a later change in a chat
+    cfg["extras_set_at"] = str(doc["updated"])
+    shown = extras_status(state)
+    changes = {k: v for k, v in given.items() if shown[k] != v}
+    cfg.update(changes)
+    note_set_by_learner(cfg, changes)
+    return changes
+
+
 def apply_paragraphs(state, prefs, warnings):
     """The paragraphs the learner wrote on their page ("Update" under where you are / where
     you're aiming): prefs["journey"] / prefs["aim"] = {"text": "…", "updated": "<ISO time>"}.
@@ -602,9 +640,22 @@ def paragraphs_changed(changes):
 
 def page_rewrites(changes):
     """What a page setting changed that a round prepared before it was not written for: the
-    paragraphs (what the author pitches to) and the usage (who writes the items and how far they
-    are checked, issue #93). Kept in the ledger at once; the prepared round is set aside."""
-    return paragraphs_changed(changes) + (["usage"] if "usage" in (changes or {}) else [])
+    paragraphs (what the author pitches to), the usage (who writes the items and how far they
+    are checked, issue #93) and an extra that changes what the kits hold (issue #113; not the
+    flashcards, CONTENT_NEUTRAL_CONFIG), by its name on the page. Kept in the ledger at once; the
+    prepared round is set aside."""
+    return (paragraphs_changed(changes) + (["usage"] if "usage" in (changes or {}) else [])
+            + [EXTRAS[k] for k in EXTRAS if k in (changes or {}) and k not in CONTENT_NEUTRAL_CONFIG])
+
+
+def start_page_changes(changes):
+    """What `start` prints of the page settings it applied: the extras as one `"extras":
+    "updated"`, never by name, so that nothing `start` prints names the basis questions (rule 14;
+    the switches themselves are in `settings` and `init`)."""
+    out = {k: v for k, v in (changes or {}).items() if k not in EXTRAS}
+    if len(out) < len(changes or {}):
+        out["extras"] = "updated"
+    return out
 
 
 STAGE_FROM_ROLE = (      # an old `role`, read for a display label only; first match wins
@@ -828,11 +879,20 @@ USAGE_PRESETS = {
     # economy: no evidence deepening, no podcast search, no guideline sweeps of the learner's own, and a
     # smaller round: 2 MCQs and 1 focused question, the case every other round (CASE_EVERY)
     "economy": {"evidence_ladder": False, "listening": False, "guideline_sweeps": "off",
-                "mcqs": 2, "focused": 1, "case": True},
+                "mcqs": 2, "focused": 1, "case": True,
+                # the extras it keeps (issue #113): flashcards at smaller caps (CARD_CAPS), Under the
+                # hood and the basis questions as in Full
+                "flashcards": True, "under_the_hood": True, "basis_questions": True},
 }
 # `figures` is decided by no preset (Economy keeps them on and caps them, FIGURE_CAPS), but it is a
 # usage setting all the same: what the learner sets is recorded and wins over any preset (ADR 0016).
-PRESET_KEYS = ("mcqs", "focused", "case", "evidence_ladder", "listening", "guideline_sweeps", "figures")
+PRESET_KEYS = ("mcqs", "focused", "case", "evidence_ladder", "listening", "guideline_sweeps", "figures",
+               "flashcards", "under_the_hood", "basis_questions")
+# The extras (issue #113): what a round adds to its items, each one switch, shown once at setup as a
+# checklist with its cost (onboarding.md) and on the page; decided by the usage preset unless the
+# learner set it (PRESET_KEYS). `listening` is the podcast picks. Each with what the learner reads.
+EXTRAS = {"flashcards": "Flashcards", "listening": "Podcast picks", "under_the_hood": "Under the hood",
+          "basis_questions": "Basis questions"}
 # per preset: who writes the items (`most_capable`: the most capable model the session offers;
 # `examiner`: the examiner's own model) and what the evidence check covers (`full`: the whole
 # verification list, evidence_check.md; `keys`: only the claims the keys rest on, capped, §1.1)
@@ -840,15 +900,24 @@ USAGE_WORK = {"full": {"author": "most_capable", "evidence": "full"},
               "economy": {"author": "examiner", "evidence": "keys"}}
 CASE_EVERY = {"economy": 2}         # the preset's mix has the case every Nth round (case_in_turn)
 # Flashcards (issue #102, ADR 0017): the most cards the author may write per item, by the item's
-# type. The one place they are set: the plan carries them to the author (`card_caps`), the lint
-# and `save` enforce them. Issue #113 makes them depend on the usage preset here.
-CARD_CAPS = {"mcq": 3, "focused": 6, "case": 10}
+# type and the usage mode (issue #113). The one place they are set: the plan carries them to the
+# author (`card_caps`), the lint and `save` enforce them. With flashcards off every cap is 0.
+CARD_CAPS = {"full": {"mcq": 3, "focused": 6, "case": 10}, "economy": {"mcq": 2, "focused": 3, "case": 5}}
 
 
 def card_caps(st=None):
-    """The cards allowed per item, by item type, for ledger `st` (the same for every ledger
-    until the presets set their own, issue #113)."""
-    return dict(CARD_CAPS)
+    """The cards allowed per item, by item type, for ledger `st`: its usage mode's caps, or 0 for
+    each type with flashcards off. Without a ledger, Full's."""
+    if st is None:
+        return dict(CARD_CAPS["full"])
+    if not flashcards_on(st):
+        return dict.fromkeys(CARD_CAPS["full"], 0)
+    return dict(CARD_CAPS[usage_mode(st["config"])])
+
+
+def caps_off(caps):
+    """Do these caps say flashcards are off (every one 0)?"""
+    return bool(caps) and not any(caps.values())
 
 
 def usage_mode(cfg):
@@ -930,6 +999,27 @@ def figures_on(st):
     return effective_config(st["config"]).get("figures") is not False
 
 
+def flashcards_on(st):
+    """Flashcards are on unless the learner turned them off (no preset turns them off)."""
+    return effective_config(st["config"]).get("flashcards") is not False
+
+
+def under_the_hood_on(st):
+    return effective_config(st["config"]).get("under_the_hood") is not False
+
+
+def basis_questions_on(st):
+    return effective_config(st["config"]).get("basis_questions") is not False
+
+
+def extras_status(st):
+    """What `settings` and `init` print as `extras` (issue #113): each extra on or off as it takes
+    effect, and the cards allowed per item (`card_caps`, all 0 with flashcards off). Not printed by
+    `start`: the round's own output never names the basis questions (rule 14)."""
+    return {"flashcards": flashcards_on(st), "card_caps": card_caps(st), "listening": listening_on(st),
+            "under_the_hood": under_the_hood_on(st), "basis_questions": basis_questions_on(st)}
+
+
 def figures_status(st):
     """What `start`, `settings` and the plan say about figures (ADR 0016): whether they are on, how
     many findings the author may name for a round (`prepared`) and how many figures the round's
@@ -945,20 +1035,22 @@ def under_the_hood_this_round(st, items, basis=None):
     items, `basis` the round's basis question (basis_question_this_round). Every round expects
     one (the author may still skip it with a `none:` line when no mechanism changes a decision)
     except a round with a basis question (#112); one whose author skips it has the note after all
-    (under_the_hood_expected reads the skip). The learner's setting, resolved through the usage
-    presets (ADR 0015), will turn it off (#113)."""
-    return basis is None
+    (under_the_hood_expected reads the skip). The learner's setting `under_the_hood`, resolved
+    through the usage presets (ADR 0015, issue #113), turns it off."""
+    return basis is None and under_the_hood_on(st)
 
 
 def under_the_hood_expected(plan, kit_questions=None):
     """Does the round expect an Under the hood note? A plan that says so, or one whose basis
     question the author skipped (rule 14: `kit_questions`, the text of kit_questions.md, has the
-    skip line), since that round has no basis question after all. A round planned before the
-    note existed has no `under_the_hood` and is linted as it was."""
+    skip line), since that round has no basis question after all, unless the learner turned the
+    notes off (the basis question's `note_if_skipped` false, issue #113). A round planned before
+    the note existed has no `under_the_hood` and is linted as it was."""
     plan = plan or {}
     if plan.get("under_the_hood") is True:
         return True
-    return isinstance(plan.get("basis_question"), dict) and basis_skipped(kit_questions)
+    basis = plan.get("basis_question")
+    return isinstance(basis, dict) and basis.get("note_if_skipped") is not False and basis_skipped(kit_questions)
 
 
 # The basis question (ADR 0017, rule 14, issue #112): about one round in five, one focused question
@@ -987,9 +1079,11 @@ def basis_asked(session):
 
 def basis_question_eligible(st, items):
     """May the round being planned have a basis question? The one place that decides it (the
-    learner's setting `basis_questions`, issue #113, is checked here too): it needs a focused
-    question to turn into one (basis_candidates), and the last round recorded did not ask one."""
-    if not basis_candidates(items):
+    learner's setting `basis_questions`, issue #113, is checked here too): the setting is on, it
+    needs a focused question to turn into one (basis_candidates), and the last round recorded did
+    not ask one. With the setting off nothing is drawn and what is owed stays owed, for when the
+    learner turns them on again."""
+    if not basis_questions_on(st) or not basis_candidates(items):
         return False
     done = st["previous"] + st["sessions"]
     return not (done and basis_asked(done[-1]))
@@ -1024,7 +1118,7 @@ def basis_question_this_round(st, items, rng):
         why = "chance"
     else:
         return None
-    return {"why": why, "how": (
+    out = {"why": why, "how": (
         "Turn one of the focused questions marked basis_candidate into a basis question "
         "(references/standards.md, rule 14): the one whose decision rests most on how something works "
         "(how a test is measured, how a dose was derived, how an analyser classifies cells). Ask the "
@@ -1033,6 +1127,12 @@ def basis_question_this_round(st, items, rng):
         "candidate fits, write '## %s' in kit_questions.md with the one line 'none: <why>'; a later "
         "round makes it up. This round has no Under the hood note, unless you skip the basis question: "
         "then it has one as any round does (rule 8)." % (KIT_BASIS,))}
+    if not under_the_hood_on(st):       # the learner turned the notes off: none, even on a skip
+        out["how"] = out["how"].rsplit(" This round has no", 1)[0] + (
+            " This round has no Under the hood note, even if you skip the basis question (the learner "
+            "turned the notes off).")
+        out["note_if_skipped"] = False
+    return out
 
 
 def podcast_sources(value, where="podcast_sources"):
@@ -1743,16 +1843,17 @@ LEDGER_SHAPE = (
 LEDGER_OPTIONAL = {"content_gen": int, "applied_steps": list, "guidelines_gen": int, "deck": dict}
 # The types of the settings and the profile, read off their defaults; a null default declares
 # the type the value has once set.
-CONFIG_NULLABLE = {"round_set_at": str, "usage_set_at": str}
+CONFIG_NULLABLE = {"round_set_at": str, "usage_set_at": str, "extras_set_at": str}
 PROFILE_NULLABLE = {"display_name": str, "subspecialty": str, "journey_set_at": str, "aim_set_at": str,
                     "journey_label": str, "aim_tags": list, "onboarded_at": str, "podcast_sources": dict,
                     "utc_offset": NUMBER}
 # A setting given as null (an older page, a hand edit) reads as the engine has always read it:
 # the counts as 0 and the switches as off; one not listed here reads null as its default.
-# `listening` and `figures` are on unless they are false.
+# `listening`, `figures` and the other extras are on unless they are false.
 CONFIG_NULL = {"mcqs": 0, "focused": 0, "new_topics_per_round": 0, "case": False, "evidence_ladder": False,
                "helpers": False, "prepare_ahead": False, "prepare_task": False, "testing": False,
-               "show_coding": False, "reminders": False, "round_set_at": None, "usage_set_at": None}
+               "show_coding": False, "reminders": False, "round_set_at": None, "usage_set_at": None,
+               "extras_set_at": None}
 # Settings whose empty value (0, "", []) means "not set": they read as the default.
 CONFIG_EMPTY = ("review_interval_days", "intervals_days", "guideline_region", "guideline_sweeps", "usage")
 PROFILE_EMPTY = ("specialty",)
@@ -4816,7 +4917,8 @@ def settings_in_effect(st, section):
     if section == "config":
         out = effective_config(out)             # the usage preset's settings as they take effect
         out["listening"] = out["listening"] is not False
-        out["figures"] = out.get("figures") is not False
+        for k in ("figures", "flashcards", "under_the_hood", "basis_questions"):
+            out[k] = out.get(k) is not False
         out["evidence_ladder"] = bool(out["evidence_ladder"])
     else:
         out["podcast_sources"] = podcast_sources(out["podcast_sources"], "profile.podcast_sources")
@@ -4829,7 +4931,7 @@ def check_setting_changes(changes):
     minutes (null leaves the length to the default, 20, as in a stored ledger)."""
     if not isinstance(changes, dict):
         die("config changes must be a JSON object")
-    for k in ("listening", "evidence_ladder", "figures"):
+    for k in ("listening", "evidence_ladder", "figures", "flashcards", "under_the_hood", "basis_questions"):
         if k in changes and not isinstance(changes[k], bool):
             die("config.%s must be true or false" % k)
     if "guideline_sweeps" in changes and changes["guideline_sweeps"] not in GUIDELINE_SWEEPS:
@@ -4860,6 +4962,8 @@ def cmd_settings(args):
     note_set_by_learner(st["config"], cfg_changes or {})
     if "usage" in (cfg_changes or {}) and "usage_set_at" not in cfg_changes:
         st["config"]["usage_set_at"] = now_ts()   # a later page setting of the usage is judged against it
+    if any(k in EXTRAS for k in cfg_changes or {}) and "extras_set_at" not in cfg_changes:
+        st["config"]["extras_set_at"] = now_ts()  # and one of the extras against this
     if "utc_offset" in (prof_changes or {}):
         utc_offset(prof_changes["utc_offset"])
     deep_merge(st["profile"], prof_changes or {})
@@ -4892,7 +4996,7 @@ def cmd_settings(args):
     def report():
         out = {"ok": True, "gen": st["gen"], "config": st["config"], "review": st["review"],
                **guideline_context(st), "listening": listening_status(st), "figures": figures_status(st),
-               "usage": usage_status(st)}
+               "extras": extras_status(st), "usage": usage_status(st)}
         out["round"] = round_estimate(st)       # what to confirm a new mix with
         if any(k in (prof_changes or {}) for k in ("journey", "aim", "journey_label", "aim_tags")):
             out["profile"] = {k: st["profile"][k] for k in ("journey", "journey_label", "aim", "aim_tags")}
@@ -5326,6 +5430,8 @@ def cmd_init(args):
     note_set_by_learner(st["config"], cfg_changes)     # what setup was told counts as the learner's own
     if "usage" in cfg_changes:
         st["config"]["usage_set_at"] = st["config"]["usage_set_at"] or now_ts()
+    if any(k in EXTRAS for k in cfg_changes):
+        st["config"]["extras_set_at"] = st["config"]["extras_set_at"] or now_ts()
     if blank(st["config"].get("guideline_region")):     # a skipped answer: today's default, never an older one
         st["config"]["guideline_region"] = DEFAULT_CONFIG["guideline_region"]
     make_current(st)            # a profile given in the old fields (role, goals, notes) is folded too; a null reads as always
@@ -5357,6 +5463,7 @@ def cmd_init(args):
         out = {"ok": True, "gen": st["gen"], "domains": list(st["blueprint"]), "topics": len(bp_live_topics(st))}
         out["round"] = round_estimate(st)
         out["usage"] = usage_status(st)
+        out["extras"] = extras_status(st)
         if labels_needed(st):
             out["labels_needed"] = labels_needed(st)
         return out
@@ -5718,6 +5825,9 @@ def page_doc(st, lists=None):
             "review_every_days": cfg["review_interval_days"], "reminders": bool(cfg["reminders"]),
             # full or economy (issue #93), and when it was last set: the page's `usage` setting goes by it
             "usage": {"value": usage_mode(cfg), "set_at": cfg["usage_set_at"]},
+            # the extras as they take effect, and when one was last set: the page's `extras` goes by it
+            "extras": dict({k: v for k, v in extras_status(st).items() if k in EXTRAS},
+                           set_at=cfg["extras_set_at"]),
             "emphasis": dict(prof["domain_emphasis"]), "self_ratings": ratings,
             "level": level, "aim": aim,                  # {"label", "text"} and {"tags", "text"}
         },
@@ -5754,7 +5864,8 @@ def status_dict(st, path, today):
                       minutes=cfg["session_minutes"], item_order=cfg["item_order"]),
         # usage: full or economy (issue #93): who writes the items, how far the evidence check goes,
         # and the settings the preset decides as they take effect
-        "usage": usage_status(st),
+        # (`kept` without the basis questions: nothing `start` prints names them, rule 14)
+        "usage": dict(usage_status(st), kept=[k for k in usage_status(st)["kept"] if k != "basis_questions"]),
         # display labels the assistant still has to derive from the learner's paragraphs (None: none)
         "labels_needed": labels_needed(st),
         **speed_settings(st),
@@ -5853,7 +5964,7 @@ def cmd_start(args):
     save_json(info, os.path.join(work, WORK_FILE))
     publish_set(work, info)
     if prefs_changes:
-        status["page_settings_applied"] = prefs_changes
+        status["page_settings_applied"] = start_page_changes(prefs_changes)
     if prefs_warn:
         status["warnings"] = list(status.get("warnings") or []) + prefs_warn
     if status["onboarding_needed"]:
@@ -5865,7 +5976,9 @@ def cmd_start(args):
     if args.no_prepared:
         prepared = {"used": False, "why": "--no-prepared was given for this round"}
     elif rewritten:
-        prepared = {"used": False, "why": "%s changed on the page" % " and ".join(rewritten)}
+        named = [r for r in rewritten if r not in EXTRAS.values()]     # the extras unnamed (rule 14)
+        named += ["the extras"] if len(named) < len(rewritten) else []
+        prepared = {"used": False, "why": "%s changed on the page" % " and ".join(named)}
     else:
         prepared = take_prepared(args, st, today, store_file(work, info, PREPARED_PATH), work, plan_path)
     status["prepared"] = {k: v for k, v in prepared.items()
@@ -5898,13 +6011,15 @@ def cmd_start(args):
         else "case")
     status["started_at"] = start_times(work, st.get("next_id"), first, bool(prepared["used"]), args.at)
     status["opening"] = opening_line(status, plan_out, today)
-    paragraphs = [r for r in rewritten if r != "usage"]
+    paragraphs = paragraphs_changed(prefs_changes)
     if paragraphs:
         status["opening"] += (" This round is written now, for what you wrote on your page about %s."
                               % " and ".join(paragraphs))
     if "usage" in rewritten:
         status["opening"] += (" This round is written now, for the usage you set on your page: %s."
                               % usage_mode(st["config"]).capitalize())
+    if any(r in EXTRAS.values() for r in rewritten):
+        status["opening"] += " This round is written now, for the extras you switched on your page."
     if prepared["used"]:
         ready = prepared["ready"]
         status["prepared"]["unchecked"] = [n for n in SEALED_FILES if n in ready and EVIDENCE_FOR[n] not in ready]
@@ -6890,6 +7005,7 @@ def cmd_prepare(args):
         fresh, _ = current_ledger(work, info)
         apply_paragraphs(fresh, info.get("prefs") or {}, [])
         apply_usage_pref(fresh, info.get("prefs") or {}, [])
+        apply_extras_pref(fresh, info.get("prefs") or {}, [])
         write_ledger(work, info, fresh, today, ROUND, kept)
         bump_gen(st)            # the ledger planned with is that one, plus a mix still waiting
     plan = plan_round(st, None, today + dt.timedelta(days=1))        # no one-off options: the round as set
@@ -9148,6 +9264,9 @@ def round_cards(files, headers=None, caps=None):
     for sealed, kit in KIT_FOR.items():
         parsed, bad = parse_cards(files.get(kit), kit)
         problems.extend(bad)
+        if parsed and caps_off(caps):           # issue #113: the plan's caps are 0, flashcards are off
+            problems.append("%s: %d card(s), but flashcards are off in the learner's settings (card_caps 0): "
+                            "write no cards and no '## Cards' section (rule 13)" % (kit, len(parsed)))
         per_item = {}
         for c in parsed:
             c["kit"] = kit
@@ -9168,7 +9287,7 @@ def round_cards(files, headers=None, caps=None):
             cards.append(c)
         for kid, mine in per_item.items():
             cap = caps.get((headers.get(kid) or {}).get("type"))
-            if cap is not None and len(mine) > cap:
+            if cap is not None and len(mine) > cap and not caps_off(caps):
                 problems.append("%s, key %s: %d cards, at most %d for a%s %s (rule 13)"
                                 % (kit, kid, len(mine), cap, "n" if headers[kid]["type"] == "mcq" else "",
                                    headers[kid]["type"]))
@@ -9250,10 +9369,18 @@ def release_cards(work, rnd, graded, sid, today, warnings, st=None):
     item's cap, is left out with a warning (the lint blocks both in a round prepared ahead); a card
     the checker dropped is never released, nor one without a verdict in form (a warning).
     Returns (released, counts): `counts` holds `released`, `sealed` (the cards of items never
-    reached, which stay in the kit), `dropped` and `unchecked`. None when the kits hold no card."""
+    reached, which stay in the kit), `dropped` and `unchecked`. None when the kits hold no card,
+    and when the learner turned flashcards off (issue #113): the cards of a round prepared before
+    stay sealed in the kit, none is released (a warning says how many), and the deck is untouched."""
     files = {n: read_text(p) for n, p in ((n, in_work(work, n)) for n in SEALED_FILES + tuple(KIT_FOR.values())
                                           + tuple(EVIDENCE_FOR.values())) if p}
     caps = card_caps(st)
+    if caps_off(caps):
+        held = len(round_cards(files)[0])
+        if held:
+            warnings.append("flashcards are off in the settings: the %d card(s) prepared with this round stay "
+                            "sealed, none is released" % held)
+        return None
     cards, _ = round_cards(files, caps=caps)
     if not cards:
         return None
@@ -11315,10 +11442,20 @@ def write_draft(work, part):
         out["no_prepared_text"] = len(missing)
     if flags:
         out["checks"] = sum(1 for b in used if b in flags)
-    unsettled = unsettled_cards(work, {it["key"] for it in items})
+    unsettled = unsettled_cards(work, {it["key"] for it in items}) if work_flashcards_on(work) else 0
     if unsettled:                                   # the examiner writes their verdicts before `save` (#103)
         out["cards_unverified"] = unsettled
     return out
+
+
+def work_flashcards_on(work):
+    """Are flashcards on in the ledger of the job open in `work` (issue #113)? True when it cannot
+    be read: the draft then asks for the cards' verdicts as before."""
+    try:
+        info = work_info(work)
+        return flashcards_on(current_ledger(work, info)[0]) if info else True
+    except CmeError:
+        return True
 
 
 def unsettled_cards(work, keys):
@@ -11623,8 +11760,6 @@ def cmd_save(args):
     reading = reading_pointers(rnd, warnings)       # after the keys: the items have their topics
     listening = listening_picks(rnd, warnings)
     figures = figure_links(rnd, warnings, figures_status(cur))
-    # the cards of the items graded leave the kit (rule 13); an item never reached keeps its own sealed
-    cards = release_cards(work, rnd, set((keys or {}).get("filled") or []), sid, today, warnings, cur)
     if not feedback and not feedback_questions:
         die("save needs the feedback as sent: %s in the work folder" % FEEDBACK_FILE)
     st = cur
@@ -11633,6 +11768,9 @@ def cmd_save(args):
         repeat_write(st, info["saved"]["gen"])
     # the round mix set on the page is kept in the ledger from now on
     prefs_changes = apply_prefs(st, info.get("prefs"), warnings)
+    # the cards of the items graded leave the kit (rule 13); an item never reached keeps its own
+    # sealed, and so does every card with flashcards off, a page setting included (issue #113)
+    cards = release_cards(work, rnd, set((keys or {}).get("filled") or []), sid, today, warnings, st)
     md = assemble_part_a(sealed, answers, feedback,
                          rnd.get("item_order") or st["config"]["item_order"], warnings,
                          feedback_questions, read_text(stage2) if stage2 else None)

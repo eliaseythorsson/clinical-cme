@@ -142,10 +142,25 @@ def test_template_reads_the_page_file_and_knows_no_ledger_field():
     ledger_names = {k for k in list(cme.DEFAULT_CONFIG) + list(cme.DEFAULT_PROFILE) + list(cme.new_state(cme.parse_date("2026-01-01")))
                     if "_" in k}
     ledger_names |= {"next_due", "period_start", "blueprint", "unreflected", "previous", "resolved", "errata", "agg"}
+    # settings the page file also names as its own fields (issue #113): the extras under settings,
+    # each named once in the page's EXTRAS list, and `under_the_hood` as a library entry's kind.
+    # Only those places; the test below keeps anything about a round's basis question off the page
+    extras = re.findall(r"const EXTRAS = \[.*?\]\];", visible, flags=re.S)
+    assert len(extras) == 1 and all(k in extras[0] for k in cme.EXTRAS)
+    visible = visible.replace(extras[0], "").replace('x.kind === "under_the_hood"', "")
     assert {"session_minutes", "round_set_at", "guideline_region", "domain_self_ratings", "next_id"} <= ledger_names
     for name in sorted(ledger_names):
         assert not re.search(r"\b%s\b" % re.escape(name), visible), name
     assert not re.search(r"\b(config|profile)\b", visible)
+
+
+def test_the_page_says_basis_questions_only_as_the_setting():
+    """Issue #113: the page has a switch named "Basis questions"; nothing else on it is about
+    one (rule 14: a round's basis question is never announced, before or after)."""
+    visible = visible_template()
+    card = re.search(r'<section class="card" id="extras".*?</section>', visible, flags=re.S).group(0)
+    script = re.sub(r"const EXTRAS = \[.*?\]\];", "", visible.replace(card, ""), flags=re.S)
+    assert not re.search(r"basis[ _-]?q|basis_cand|\.basis\b", script, flags=re.I)
 
 
 def test_template_keeps_no_limits_and_no_minutes_of_its_own():

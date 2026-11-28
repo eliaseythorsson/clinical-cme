@@ -134,9 +134,31 @@ theirs. Against the session-length table below, Economy's round is "2 MCQs + 1 f
 20 minutes on the rounds without the case and about 45 with an unfolding case (35 with a
 one-step one): it fits a session of 25 minutes or more on most rounds; for a shorter session, or
 the case in every round, offer the table's cell instead, and a mix chosen from the table becomes
-the learner's own (passed to `init`, kept whatever the usage). Do not offer the listening line
-or deeper evidence (Economy has neither) unless they ask; one they ask for is passed and stays
-theirs too.
+the learner's own (passed to `init`, kept whatever the usage). Do not offer deeper
+evidence (Economy has none) unless they ask; one they ask for is passed and stays theirs too. The
+podcast picks come unticked in the checklist below.
+
+Then, once, **the extras** as one checklist, each with its cost, ticked as the usage answer has
+them (Full: all four; Economy: all but the podcast picks); the learner unticks what they do not
+want, or accepts it as it stands (use multiple choice allowing several answers where the app
+offers it):
+
+> What should each round add? Untick anything you'd rather not have:
+> - **Flashcards**: cards for the facts each question touched, released when it is graded, to
+>   review daily. A few minutes more preparation per round, and about 10–15 minutes of review a day.
+> - **Podcast picks**: one episode per topic at the end of a round, as a Spotify link. Some usage
+>   to find them.
+> - **Under the hood**: a short note at the end of the feedback on how something behind a decision
+>   works, and what it changes. About a minute to read.
+> - **Basis questions**: about one round in five, a question asks what a decision rests on. It
+>   takes the place of a question, so a round is no longer.
+
+→ pass **only what differs** from the usage's ticks: `config.flashcards`, `listening`,
+`under_the_hood`, `basis_questions` false (or `listening` true with Economy). What is passed becomes
+the learner's own (kept whatever the usage); what is not follows the usage. `init` prints `extras`
+as they take effect: confirm from it in one line. Say that each can be changed later by asking
+("no flashcards") or under Settings → Extras on the page; turning flashcards off stops new cards
+and leaves the cards already in the deck, and their reviews, as they are.
 
 Then what a round should contain. Recommend **one focused
 question and the full case** (the default, about 35 minutes): free-text answers show the
@@ -166,11 +188,9 @@ most capable model they have.
 
 **Batch 3 — where you stand** (free text is fine): the domain list with a 1–5 self-rating per
 domain, or the two or three strongest and weakest areas; resource preferences (free only?);
-anything else to know. And (with Full, or when they asked for it) one line on listening: "Each round ends with a podcast
-episode per topic, as a Spotify link. Any shows you trust, or want me to avoid? (Or say you'd
-rather not have it.)" → `profile.podcast_sources`, always written at setup, with two empty
-lists when none are named, so that it is not asked again; "rather not" → `config.listening`
-false. The link opens the episode in Spotify, where one tap saves it; no link can save it to
+anything else to know. And (with podcast picks on) one line on listening: "Any podcast shows you
+trust, or want me to avoid?" → `profile.podcast_sources`, always written at setup, with two empty
+lists when none are named, so that it is not asked again. The link opens the episode in Spotify, where one tap saves it; no link can save it to
 the library by itself.
 
 The mix sets `mcqs`, `focused` and `case`; the time sets `session_minutes` (15, 25, 35 or 45).
@@ -211,7 +231,7 @@ pick other numbers, here or on the page.
 | Frequency | `target_sessions_per_week` 5 / 3 / 2 / 1 |
 | Self-ratings | `profile.domain_self_ratings` {CODE: n} |
 | Podcasts trusted / avoided | `profile.podcast_sources` {"trusted": […], "avoid": […]} |
-| No listening section | `listening` false |
+| Extras unticked (or ticked against the usage) | `flashcards`, `listening`, `under_the_hood`, `basis_questions` false (or true); only those that differ from the usage's |
 | Weakest areas named without ratings | 2 for those domains; strongest → 4 |
 | Review every 1 / 2 / 3 months | `review_interval_days` 30 / 60 / 90 |
 | (not asked) The app's message timestamp shows the learner's UTC offset | `profile.utc_offset` in hours (-8, 5.5): the date when no timestamp is given (`state_schema.md` §1); later `start`/`open --utc-offset` keep it current |
@@ -270,6 +290,12 @@ rounds are smaller (2 MCQs and a focused question, the case every other round). 
 lower: the questions are not written by the strongest model, and fewer sources are checked.
 Switch at any time: "use Full", "economy please", or Settings on your page. A setting you chose
 yourself (the round mix, listening) stays as you chose it either way.
+
+**Can I turn flashcards, podcast picks, Under the hood or basis questions off?** Yes, each on its
+own: ask ("no flashcards", "podcasts back on") or use Settings → Extras on your page. Flashcards
+cost a few minutes more preparation per round and about 10–15 minutes of review a day; turned
+off, no new cards are made, and the cards already in your deck, with their reviews, stay as they
+are. Each choice is yours whatever the usage (Full or Economy).
 
 **How long does a session take?** As long as you set; ask for a shorter or longer round any time
 ("just three MCQs today", "only focused questions today").

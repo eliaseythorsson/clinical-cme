@@ -73,6 +73,10 @@
   "evidence_ladder": true,
   "guideline_sweeps": "custom",
   "figures": true,
+  "flashcards": true,
+  "under_the_hood": true,
+  "basis_questions": true,
+  "extras_set_at": null,
   "usage": "full",
   "usage_set_at": null
  },

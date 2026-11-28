@@ -93,7 +93,8 @@ Planning notes:
 - With a `basis_question` in the plan, one item marked `basis_candidate` is written as a basis
   question, or the skip is recorded, as its `how` line says (rule 14). Choose the item before
   writing the short questions; the round then has no `## Under the hood`, unless you skip the
-  basis question: then it has one as above.
+  basis question: then it has one as above (unless its `note_if_skipped` is false: the learner
+  turned the notes off).
 - Every vignette and stem is clearly different from `already_used` and
   `recent_cases_any_topic`: patient, setting, presentation, twist.
 - With `usage` in the plan and its `evidence` `keys` (the learner chose Economy usage), the
@@ -169,7 +170,7 @@ Each kit also holds its items' **cards** under `## Cards`, before `## Listening`
 cloze card for every important fact each item touches (a dose per kg and its maximum, a rate,
 how a drug is drawn up and given, a threshold, the organisms), one blank per card, each with its
 fact key, the item's tags, one line of context and its source with date, at most the plan's
-`card_caps` per item. Write them with the item's key, never in a sealed file. A card has no
+`card_caps` per item (all 0: the learner turned flashcards off, so no cards and no `## Cards`). Write them with the item's key, never in a sealed file. A card has no
 `status`: the checker verifies each one and only a verified card is released (rule 13).
 
 ### The kits' `## Figures` section

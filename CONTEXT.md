@@ -99,6 +99,10 @@ _Avoid_: plan, tier (the learner's Claude plan is theirs and unknown to the skil
 The settings as they take effect: the ledger's settings with the usage preset in place of each one it decides that the learner did not set themselves (`set_by_learner`), resolved whenever they are read and never written into the ledger (`effective_config`).
 _Avoid_: overrides (the learner's own settings are the rule, the preset the fallback)
 
+**Extras**:
+What a round adds to its items, each one on/off setting decided by the usage preset unless the learner set it: **flashcards** (`config.flashcards`), **podcast picks** (`config.listening`), the **Under the hood note** (`config.under_the_hood`) and **basis questions** (`config.basis_questions`). Shown once at setup as a checklist with each one's cost; changed by asking or under Settings → Extras on the page (issue #113). Turning flashcards off stops new cards; the deck and its reviews are untouched.
+_Avoid_: add-ons, features, options (a plan option is a one-off for one round)
+
 **Upgrade step**:
 One small named change in the load step that brings a ledger written before one change of the engine to what it reads since (`UPGRADES`, oldest first, each a no-op afterwards). History records (sessions, topics, gaps) are not upgraded: they are read as written.
 

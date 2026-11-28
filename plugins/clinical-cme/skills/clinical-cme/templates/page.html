@@ -332,6 +332,34 @@ dl.kv dt:first-of-type,dl.kv dt:first-of-type + dd{border-top:0}
         <button class="btn primary" id="usage-save" type="button" disabled>Save</button>
       </div>
     </section>
+    <section class="card" id="extras" aria-labelledby="extras-h" hidden>
+      <h2 id="extras-h">Extras</h2>
+      <p class="lead" id="extras-lead">What each round adds to its questions, each with what it costs. The change applies from your next round.</p>
+      <div class="mix-row">
+        <span class="lbl" id="l-ex-flashcards">Flashcards</span>
+        <span class="hint">Cards for the facts each question touched, released when it is graded, for daily review. A few minutes more preparation, and about 10–15 minutes of review a day. Turned off, your deck and its reviews stay as they are.</span>
+        <span class="mix-ctl"><label class="switch"><input type="checkbox" role="switch" id="sw-ex-flashcards" aria-labelledby="l-ex-flashcards"><span></span></label></span>
+      </div>
+      <div class="mix-row">
+        <span class="lbl" id="l-ex-listening">Podcast picks</span>
+        <span class="hint">One episode per topic at the end of a round, as a Spotify link. Some usage to find them; the listening is up to you.</span>
+        <span class="mix-ctl"><label class="switch"><input type="checkbox" role="switch" id="sw-ex-listening" aria-labelledby="l-ex-listening"><span></span></label></span>
+      </div>
+      <div class="mix-row">
+        <span class="lbl" id="l-ex-hood">Under the hood</span>
+        <span class="hint">A short note at the end of the feedback on how something behind a decision works, and what it changes. About a minute to read.</span>
+        <span class="mix-ctl"><label class="switch"><input type="checkbox" role="switch" id="sw-ex-hood" aria-labelledby="l-ex-hood"><span></span></label></span>
+      </div>
+      <div class="mix-row">
+        <span class="lbl" id="l-ex-basis">Basis questions</span>
+        <span class="hint">About one round in five, a question asks what a decision rests on. It takes the place of a question, so a round is no longer.</span>
+        <span class="mix-ctl"><label class="switch"><input type="checkbox" role="switch" id="sw-ex-basis" aria-labelledby="l-ex-basis"><span></span></label></span>
+      </div>
+      <div class="mix-foot">
+        <span class="mix-status" id="extras-status" role="status" aria-live="polite"></span>
+        <button class="btn primary" id="extras-save" type="button" disabled>Save</button>
+      </div>
+    </section>
     <section class="card" id="mix" aria-labelledby="mix-h" hidden>
       <h2 id="mix-h">What goes into a round</h2>
       <p class="lead" id="mix-lead">Choose the question types for your rounds. The change applies from your next round.</p>
@@ -709,6 +737,7 @@ dl.kv dt:first-of-type,dl.kv dt:first-of-type + dd{border-top:0}
       ["Feedback", (c.feedback || "") + (c.coding_line ? ", with coding line" : "")], ["Target", c.per_week ? c.per_week + " sessions/week" : ""],
       ["Review interval", c.review_every_days ? c.review_every_days + " days" : ""], ["Units", (u.labs || "") + (u.gases ? ", gases in " + u.gases : "")], ["Guidelines", c.region],
       ["Usage", usageName(effectiveUsage()) + (usagePending() ? " (from your next round)" : "")],
+      ["Extras", X() ? extrasText(effectiveExtras()) + (extrasPending() ? " (from your next round)" : "") : ""],
       ["Reminders", c.reminders ? "On" : "Off"],
       ["Domain emphasis", Object.entries(c.emphasis || {}).map(([k, v]) => k + " ×" + v).join(", ") || "None"],
       ["Self-ratings", Object.entries(c.self_ratings || {}).map(([k, v]) => k + " " + v).join(", ")]];
@@ -897,6 +926,62 @@ dl.kv dt:first-of-type,dl.kv dt:first-of-type + dd{border-top:0}
       $("usage-save").disabled = false;
     } finally { savingUsage = false; }
   });
+  // ---- extras: flashcards, podcast picks, Under the hood, basis questions ---------------------
+  // Stored in cme/prefs as extras: {<name>: true/false, updated}, holding only the switches the
+  // learner changed; the next round applies them if nothing set an extra later (the page file's
+  // settings.extras.set_at), so a later change made in a chat wins.
+  const EXTRAS = [["flashcards", "sw-ex-flashcards", "Flashcards"], ["listening", "sw-ex-listening", "Podcast picks"],
+    ["under_the_hood", "sw-ex-hood", "Under the hood"], ["basis_questions", "sw-ex-basis", "Basis questions"]];
+  const X = () => (page && page.settings && page.settings.extras) || null;
+  const fileExtras = () => Object.fromEntries(EXTRAS.map(([k]) => [k, !X() || X()[k] !== false]));
+  const extrasPending = () => !!(prefs && prefs.extras && later(prefs.extras.updated, (X() || {}).set_at)
+    && EXTRAS.some(([k]) => typeof prefs.extras[k] === "boolean" && prefs.extras[k] !== fileExtras()[k]));
+  const effectiveExtras = () => {
+    const f = fileExtras();
+    if (!extrasPending()) return f;
+    EXTRAS.forEach(([k]) => { if (typeof prefs.extras[k] === "boolean") f[k] = prefs.extras[k]; });
+    return f;
+  };
+  const extrasText = (x) => EXTRAS.filter(([k]) => x[k]).map(([, , name]) => name).join(", ") || "None";
+  const readExtras = () => Object.fromEntries(EXTRAS.map(([k, id]) => [k, !!$(id).checked]));
+  let savingExtras = false;
+  function extrasStatus(text, cls){ const el = $("extras-status"); el.textContent = text || ""; el.className = "mix-status" + (cls ? " " + cls : ""); }
+  function refreshExtras(){
+    const shown = effectiveExtras(), now = readExtras();
+    const changed = EXTRAS.some(([k]) => now[k] !== shown[k]);
+    $("extras-save").hidden = !dbRef;
+    $("extras-save").disabled = !dbRef || !changed;
+    if (dbRef && changed) extrasStatus("Not saved yet", "pending");
+    else if (dbRef && extrasPending()) extrasStatus("Saved · applies from your next round", "ok");
+    else extrasStatus("");
+  }
+  function initExtras(){
+    if (!X()) { $("extras").hidden = true; return; }
+    $("extras").hidden = false;
+    const x = effectiveExtras();
+    EXTRAS.forEach(([k, id]) => { $(id).checked = x[k]; $(id).disabled = !dbRef; });
+    $("extras-lead").textContent = dbRef
+      ? "What each round adds to its questions, each with what it costs. The change applies from your next round."
+      : "On now: " + extrasText(x) + ". To change this, ask your assistant (for example “no flashcards”); this view of the page cannot save settings.";
+    refreshExtras();
+  }
+  EXTRAS.forEach(([, id]) => $(id).addEventListener("change", refreshExtras));
+  $("extras-save").addEventListener("click", async () => {
+    if (!dbRef || savingExtras) return;
+    const shown = fileExtras(), now = readExtras();
+    const changes = Object.fromEntries(EXTRAS.filter(([k]) => now[k] !== shown[k]).map(([k]) => [k, now[k]]));
+    savingExtras = true; $("extras-save").disabled = true; extrasStatus("Saving…");
+    // only what differs from the settings as they stand: a switch left as it was stays the usage's
+    const doc = Object.assign({}, prefs || {}, {extras: Object.assign(changes, {updated: new Date().toISOString()})});
+    try {
+      await dbRef.doc("cme/prefs").set(doc);
+      prefs = doc;
+      renderSettings(); refreshExtras();
+    } catch (e) {
+      extrasStatus("Could not save. Try again, or ask your assistant to change it.", "err");
+      $("extras-save").disabled = false;
+    } finally { savingExtras = false; }
+  });
   async function loadPrefs(){
     // Never blocks the page: everything else is already shown; the controls light up when ready.
     try {
@@ -908,7 +993,7 @@ dl.kv dt:first-of-type,dl.kv dt:first-of-type + dd{border-top:0}
         prefs = snap && snap.exists ? snap.data() : null;
       }
     } catch (e) { prefs = null; }
-    initUsage(); initMix(); renderSettings(); renderAbout();
+    initUsage(); initExtras(); initMix(); renderSettings(); renderAbout();
   }
 
   // ---- loading -------------------------------------------------------------------------------
