@@ -37,6 +37,13 @@ settings as they take effect). A usage set on the page is kept in the ledger at 
 and sets a round prepared before it aside. `start --case` brings the case into a round without
 it (Economy's every other round).
 
+## Page update 5.7.1
+
+- Security: session text and progress reviews are shown as Markdown only. HTML inside them is
+  shown as text, links open only web (http/https) or mail addresses, and images show their
+  description instead of loading from elsewhere. The Markdown library is carried in the page
+  rather than loaded from an outside server. Nothing else changes.
+
 ## Page update 5.7.0
 
 - Settings has a **Full / Economy** control ("How much of your Claude usage rounds use"), saved

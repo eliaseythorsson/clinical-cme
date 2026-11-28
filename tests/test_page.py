@@ -354,3 +354,35 @@ def test_an_empty_store_says_how_to_set_up(tmp_path):
     os.makedirs(tmp_path / "data")
     out = render(str(tmp_path))
     assert "No ledger yet" in out["ids"]["s-list"]
+
+
+HOSTILE = ("**Feedback** with a [guideline](https://www.escardio.org/x) and <img src=x onerror=\"alert(1)\">\n\n"
+           "<script>alert(2)</script>\n\n[read this](javascript:alert(3)) <javascript:alert(4)> "
+           "![tracker](https://evil.example/pixel.png)\n")
+
+
+def test_session_text_is_shown_as_markdown_never_as_live_html(tmp_path):
+    """Transcripts are written from the learner's answers and from web sources: the page renders
+    their Markdown with the library it carries itself, but raw HTML is shown as text, links go only
+    to http(s), and no picture is fetched from elsewhere (security review 2026-11-28)."""
+    text = page_text()
+    assert "cdnjs" not in text and 'id="lib-marked"' in text and "marked v4.3.0" in text
+    store = store_with(tmp_path, extra={"data/sessions/S0001.json": {"id": "S0001", "transcript": HOSTILE,
+                                                                     "url": "javascript:alert(5)"}})
+    out = render(store, "--click", "s-row-S0001")
+    shown = out["ids"]["s-detail"]
+    assert "<strong>Feedback</strong>" in shown                        # Markdown is rendered
+    assert '<a href="https://www.escardio.org/x"' in shown and 'rel="noopener noreferrer"' in shown
+    assert "<img" not in shown and "&lt;img" in shown                  # raw HTML is shown as text
+    assert "<script" not in shown and "&lt;script" in shown
+    assert 'href="javascript' not in shown and "<a href" in shown        # a javascript: link stays plain text
+    assert shown.count("<a href") == 1
+    assert "evil.example" not in shown and "tracker" in shown          # an image shows its alt text only
+
+
+def test_a_sessions_document_link_opens_only_a_web_address(tmp_path):
+    for url, linked in (("javascript:alert(1)", False), ("https://docs.google.com/document/d/x", True)):
+        store = store_with(tmp_path / ("ok" if linked else "bad"),
+                           extra={"data/sessions/S0001.json": {"id": "S0001", "url": url}})
+        shown = render(store, "--click", "s-row-S0001")["ids"]["s-detail"]
+        assert ("open the document" in shown) == linked and "javascript" not in shown
