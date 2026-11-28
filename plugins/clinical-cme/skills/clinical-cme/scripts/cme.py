@@ -1840,7 +1840,10 @@ LEDGER_SHAPE = (
 # Kept only while it means something: absent is a value of its own (see content_gen).
 # `deck`: the flashcard deck (#104), from the first save that releases cards on a page store:
 # {url, sessions: rounds sent, owed: rounds with cards not sent yet, due, as_of}.
-LEDGER_OPTIONAL = {"content_gen": int, "applied_steps": list, "guidelines_gen": int, "deck": dict}
+# `card_facts`: the fact keys of the cards released so far (#105), {fact key: [rounds that released it]},
+# from the first save that releases a card: the author's list of facts not to write again.
+LEDGER_OPTIONAL = {"content_gen": int, "applied_steps": list, "guidelines_gen": int, "deck": dict,
+                   "card_facts": dict}
 # The types of the settings and the profile, read off their defaults; a null default declares
 # the type the value has once set.
 CONFIG_NULLABLE = {"round_set_at": str, "usage_set_at": str, "extras_set_at": str}
@@ -3116,6 +3119,9 @@ def briefed(st, el, chosen, mix, opts, rng):
         "figures": figures_status(st),
         # the cards the author may write per item, by type (rule 13, standards_cards.md)
         "card_caps": card_caps(st),
+        # the fact keys the learner already has cards for (#105): write only new facts, or mark
+        # a card `update: yes` when the checked source now says something different
+        "card_facts": card_facts_for_author(st),
         # the Under the hood note (rule 8): whether the last kit of the round holds one
         "under_the_hood": under_the_hood_this_round(st, chosen, basis),
         # the basis question (rule 14): None, or {why, how} for one of the items marked basis_candidate
@@ -8199,7 +8205,10 @@ COMMANDS = (
      "the part's evidence file, `evidence_check.md` §8; its source and date go on the card); a card "
      'dropped by the check, or without a verdict, is never released, and a card of an item never '
      'reached (a stop) stays sealed. Prints counts only: `cards` (`released`, `sealed`, `dropped`, '
-     '`unchecked`; `deck`: a page store, whose close sends them to the flashcard deck). A page store '
+     '`unchecked`; `repeated`, `updated` when any; `deck`: a page store, whose close sends them to the '
+     'flashcard deck). A card whose fact key the learner already has (ledger `card_facts`, §1) is '
+     'released only when marked `update: yes`; `save` keeps the fact keys it released in `card_facts` '
+     '(run again, it takes its round out first), which the plan gives the author. A page store '
      'keeps the round as owed to the deck (ledger `deck.owed`, §1) until a close sends it; `deck_owed` '
      'names earlier rounds still owed (a close that never ran), whose session files the close needs in '
      'the store copy (`deck.md`).'),
@@ -9138,7 +9147,7 @@ def kit_problems(files, plan=None, kits_required=True):
             if missing:
                 problems.append("%s: Listening has no line for %s (one line per topic: '%s | points: …')"
                                 % (kit, ", ".join(missing), missing[0]))
-    problems.extend(round_cards(files, caps=(plan or {}).get("card_caps"))[1])      # rule 13
+    problems.extend(round_cards(files, caps=(plan or {}).get("card_caps"), known=plan_fact_keys(plan))[1])  # rule 13
     problems.extend(hood_problems(files, plan))
     problems.extend(basis_problems(files, plan))     # rule 14
     return problems
@@ -9177,7 +9186,7 @@ def kit_problems(files, plan=None, kits_required=True):
 CARD_RE = re.compile(r"<!--[ \t]*card:[ \t]*([A-Za-z0-9_]+)[ \t]*-->[ \t]*\n(.*?)\n?[ \t]*<!--[ \t]*/card[ \t]*-->", re.S)
 CARD_OPEN_RE = re.compile(r"<!--\s*card\b")
 CARD_REQUIRED = ("fact", "cloze", "context", "tags", "source", "date")
-CARD_OPTIONAL = ("guideline",)
+CARD_OPTIONAL = ("guideline", "update")     # update: yes, a card that rewrites one the learner has (#105)
 # the source check's verdict on a card, written by the checker in its evidence file (never in the
 # kit): `save` releases a card only when it is `verified` there, and never a `dropped` one
 CARD_VERDICTS = ("verified", "dropped")
@@ -9186,7 +9195,7 @@ CLOZE_RE = re.compile(r"\{\{c(\d+)::(.*?)\}\}", re.S)
 CARD_DATE_RE = re.compile(r"^\d{4}(?:-\d{2}(?:-\d{2})?)?$")
 # a card as `save` releases it into the session document (`cards`)
 CARD_SHAPE = ("fact", "item", "type", "topic", "subtopic", "tags", "context", "cloze", "source", "date",
-              "guideline", "status", "from_gap", "gap", "session", "released")
+              "guideline", "status", "from_gap", "gap", "session", "released", "update")
 ANKI_DIR = "anki"                       # written by close: the round's released cards, for Anki
 ANKI_FILE = "clinical-cme-cards-%s.txt"     # in ANKI_DIR, per session
 
@@ -9241,16 +9250,20 @@ def card_flaws(card):
             flaws.append("'cloze' has a blank that is not closed")
     if card.get("date") and not CARD_DATE_RE.match(card["date"]):
         flaws.append("'date' (the source's date) is not YYYY, YYYY-MM or YYYY-MM-DD")
+    if card.get("update") is not None and card["update"].lower() != "yes":
+        flaws.append("'update' is 'yes' or left out")
     return flaws
 
 
-def round_cards(files, headers=None, caps=None):
+def round_cards(files, headers=None, caps=None, known=None):
     """Every card of a round's kits, checked: ([card], [problems]). Each card gets `kit`, its
     item's `type`, `topic` and `subtopic` from the key header, and `_flaws`. The problems (rule
     13) name files, key ids and card numbers only: a card in a sealed file (cards belong in the
     kit, never near a present block), a card malformed, naming no item of its kit or without its
     item's topic among its tags, more cards for an item than its type allows, two cards with one
-    fact key."""
+    fact key. With `known` (the fact keys the learner already has cards for, #105) also a card
+    whose fact key is known and is not marked `update: yes` (`_repeat`: never released), and one
+    marked as an update of a fact key no card has (`_no_original`: released as a new card)."""
     problems, cards = [], []
     for sealed in SEALED_FILES:
         if CARD_OPEN_RE.search(files.get(sealed) or ""):
@@ -9281,6 +9294,8 @@ def round_cards(files, headers=None, caps=None):
             c["_flaws"] = flaws
             if flaws:
                 problems.append("%s, card %d (%s): %s" % (kit, c["n"], c["item"], "; ".join(flaws)))
+            elif known is not None:
+                problems.extend(card_repeat(c, known, kit))
             per_item.setdefault(c["item"], []).append(c)
             if c.get("fact"):
                 facts.setdefault(c["fact"], []).append("%s card %d" % (kit, c["n"]))
@@ -9296,6 +9311,76 @@ def round_cards(files, headers=None, caps=None):
             problems.append("one fact key on %d cards (%s): one fact key, one card (rule 13)"
                             % (len(where), ", ".join(where)))
     return cards, problems
+
+
+def card_repeat(c, known, kit):
+    """The fact-key check of one well-formed card against `known`, the fact keys the learner already
+    has cards for (#105): a known key is written again only as an update (`update: yes`, when the
+    checked source now says something different), and an update needs a card to update. Sets
+    `_repeat` or `_no_original` on the card; the problems name the file, the card and the item."""
+    update = (c.get("update") or "").lower() == "yes"
+    c["_repeat"] = c["fact"] in known and not update
+    c["_no_original"] = update and c["fact"] not in known
+    if c["_repeat"]:
+        return ["%s, card %d (%s): the learner already has a card with this fact key (the plan's "
+                "`card_facts`): write only new facts, or mark it 'update: yes' when the checked source "
+                "now says something different (rule 13)" % (kit, c["n"], c["item"])]
+    if c["_no_original"]:
+        return ["%s, card %d (%s): marked 'update: yes', but no card has this fact key (the plan's "
+                "`card_facts`): leave 'update' out (rule 13)" % (kit, c["n"], c["item"])]
+    return []
+
+
+# ---- the fact-key index (#105): the facts the learner has cards for, kept in the ledger
+# (`card_facts`: {fact key: [the rounds that released a card on it]}) by `save`, from the cards it
+# releases, so that preparation never reads the deck. The plan gives the author the keys alone,
+# grouped by subject; the lint and `save` refuse a known key unless the card is an update.
+
+def card_fact_index(st):
+    """The ledger's `card_facts`, normalised: {fact key: [round ids]}."""
+    idx = st.get("card_facts") if isinstance(st, dict) and isinstance(st.get("card_facts"), dict) else {}
+    return {k: [x for x in v if isinstance(x, str)] for k, v in idx.items()
+            if isinstance(k, str) and isinstance(v, list)}
+
+
+def card_fact_keys(st, exclude=None):
+    """The fact keys the learner has cards for, from rounds other than `exclude` (a round saved
+    again does not repeat its own cards)."""
+    return {k for k, sids in card_fact_index(st).items() if any(x != exclude for x in sids)}
+
+
+def card_facts_for_author(st):
+    """The plan's `card_facts`: the known fact keys, compact, grouped by their subject (the part
+    before the first '/'): {"levetiracetam": ["status-epilepticus/dose", …], …}, sorted."""
+    out = {}
+    for key in sorted(card_fact_keys(st)):
+        subject, _, rest = key.partition("/")
+        out.setdefault(subject, []).append(rest)
+    return out
+
+
+def plan_fact_keys(plan):
+    """The fact keys a plan gave its author (`card_facts`), or None for a plan made before #105."""
+    got = (plan or {}).get("card_facts")
+    if not isinstance(got, dict):
+        return None
+    return {"%s/%s" % (subj, rest) for subj, rests in got.items() if isinstance(rests, list)
+            for rest in rests if isinstance(rest, str)}
+
+
+def note_card_facts(st, sid, released):
+    """`save`: round `sid` released the cards `released`; the index lists their fact keys under it.
+    A save run again first takes the round out, so the index holds what the round released last."""
+    idx = {}
+    for k, sids in card_fact_index(st).items():
+        rest = [x for x in sids if x != sid]
+        if rest:
+            idx[k] = rest
+    for c in released or []:
+        if c.get("fact"):
+            idx.setdefault(c["fact"], []).append(sid)
+    if idx or "card_facts" in st:
+        st["card_facts"] = idx
 
 
 def card_verdict(text, fact):
@@ -9368,10 +9453,14 @@ def release_cards(work, rnd, graded, sid, today, warnings, st=None):
     date the checker recorded, cards from a gap first. A card that is malformed, or beyond its
     item's cap, is left out with a warning (the lint blocks both in a round prepared ahead); a card
     the checker dropped is never released, nor one without a verdict in form (a warning).
+    A card whose fact key the learner already has (the ledger's `card_facts`, #105) is released
+    only as an update (`update: yes`; it keeps its key and restarts as new in the deck); a repeat
+    is left out with a warning (`repeated`).
     Returns (released, counts): `counts` holds `released`, `sealed` (the cards of items never
-    reached, which stay in the kit), `dropped` and `unchecked`. None when the kits hold no card,
-    and when the learner turned flashcards off (issue #113): the cards of a round prepared before
-    stay sealed in the kit, none is released (a warning says how many), and the deck is untouched."""
+    reached, which stay in the kit), `dropped` and `unchecked`, and `repeated` and `updated` when
+    any. None when the kits hold no card, and when the learner turned flashcards off (issue #113):
+    the cards of a round prepared before stay sealed in the kit, none is released (a warning says
+    how many), and the deck is untouched."""
     files = {n: read_text(p) for n, p in ((n, in_work(work, n)) for n in SEALED_FILES + tuple(KIT_FOR.values())
                                           + tuple(EVIDENCE_FOR.values())) if p}
     caps = card_caps(st)
@@ -9381,19 +9470,22 @@ def release_cards(work, rnd, graded, sid, today, warnings, st=None):
             warnings.append("flashcards are off in the settings: the %d card(s) prepared with this round stay "
                             "sealed, none is released" % held)
         return None
-    cards, _ = round_cards(files, caps=caps)
+    cards, _ = round_cards(files, caps=caps, known=card_fact_keys(st, exclude=sid) if st is not None else None)
     if not cards:
         return None
     evidence = {kit: files.get(EVIDENCE_FOR[sealed]) for sealed, kit in KIT_FOR.items()}
     items = {it.get("key"): it for it in rnd.get("items") or [] if isinstance(it, dict) and it.get("key")}
     gap_topics = {g.get("topic") for g in rnd.get("gaps") or [] if isinstance(g, dict)}
-    taken, released, sealed, left_out, dropped, unchecked = {}, [], 0, 0, 0, 0
+    taken, released, sealed, left_out, dropped, unchecked, repeated = {}, [], 0, 0, 0, 0, 0
     for c in cards:
         if c["item"] not in graded:
             sealed += 1
             continue
         if c["_flaws"]:
             left_out += 1
+            continue
+        if c.get("_repeat"):            # a fact the learner has a card for, not marked as an update (#105)
+            repeated += 1
             continue
         taken[c["item"]] = taken.get(c["item"], 0) + 1
         if taken[c["item"]] > caps.get(c.get("type"), taken[c["item"]]):
@@ -9418,7 +9510,9 @@ def release_cards(work, rnd, graded, sid, today, warnings, st=None):
                "guideline": c.get("guideline"), "status": "verified",
                # a card on a gap the item retested, or on a gap it opened, is queued first
                "from_gap": bool(it.get("retests") or (it.get("topic") or c.get("topic")) in gap_topics),
-               "gap": it.get("retests"), "session": sid, "released": iso(today)}
+               "gap": it.get("retests"), "session": sid, "released": iso(today),
+               # an update of a card the learner has (#105): same fact key, restarts as new in the deck
+               "update": (c.get("update") or "").lower() == "yes" and not c.get("_no_original")}
         released.append({k: out[k] for k in CARD_SHAPE})
     if left_out:
         warnings.append("%d card(s) of the items graded were left out: malformed or beyond the item's cap "
@@ -9426,8 +9520,15 @@ def release_cards(work, rnd, graded, sid, today, warnings, st=None):
     if unchecked:
         warnings.append("%d card(s) of the items graded were not released: no source check verified them "
                         "(a verdict line in the part's evidence file, references/evidence_check.md §8)" % unchecked)
+    if repeated:
+        warnings.append("%d card(s) of the items graded were not released: the learner already has a card with "
+                        "that fact key and the card is not marked 'update: yes' (references/standards_cards.md, "
+                        "rule 13)" % repeated)
     released.sort(key=lambda c: not c["from_gap"])
-    return released, {"released": len(released), "sealed": sealed, "dropped": dropped, "unchecked": unchecked}
+    counts = {"released": len(released), "sealed": sealed, "dropped": dropped, "unchecked": unchecked}
+    updated = sum(1 for c in released if c["update"])
+    counts.update({k: v for k, v in (("repeated", repeated), ("updated", updated)) if v})
+    return released, counts
 
 
 def anki_text(cards):
@@ -11805,6 +11906,7 @@ def cmd_save(args):
         doc["prepared_feedback"] = adapted      # the log only: never in the feedback, never in the ledger
     if cards is not None:
         doc["cards"] = cards[0]                 # the session document only: `close` writes the Anki file
+    note_card_facts(st, sid, cards[0] if cards else [])     # the fact-key index for the author (#105)
     if cards and cards[0] and store_kind(info) == "page":
         deck_owe(st, sid)                       # owed to the deck until a close sends it (#104)
     owed = deck_owed(st, sid) if store_kind(info) == "page" else []

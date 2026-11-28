@@ -398,8 +398,9 @@ def test_a_round_whose_close_never_ran_reaches_the_deck_with_a_later_close(tmp_p
     rnd.play_to_feedback(GRADES, start=False)
     rnd.write("sealed_questions.md", Q_KEYS)
     rnd.write("sealed_case.md", CASE_KEY)
-    rnd.write("kit_questions.md", kit_q(*Q_CARDS))
-    rnd.write("kit_case.md", kit_c(*C_CARDS))
+    # the same facts again: the learner has them (S0001 released them), so only as updates (#105)
+    rnd.write("kit_questions.md", kit_q(*[c.replace("<!-- /card -->", "update: yes\n<!-- /card -->") for c in Q_CARDS]))
+    rnd.write("kit_case.md", kit_c(*[c.replace("<!-- /card -->", "update: yes\n<!-- /card -->") for c in C_CARDS]))
     checked(rnd)                                # the source check verified every card (#103)
     saved = rnd.run_json("--today", "2026-11-03", "save", "--work", rnd.path)
     assert saved["deck_owed"] == ["S0001"]      # finalised as skipped: its cards are still owed
@@ -423,7 +424,8 @@ def test_a_round_whose_close_never_ran_reaches_the_deck_with_a_later_close(tmp_p
                                                       "index.html"]
     ledger = rnd.read_json("publish", "data", "state.json")["deck"]
     assert ledger["sessions"] == ["S0002", "S0001"] and ledger["owed"] == []
-    # the deck page adds each fact once (both rounds asked the same facts here)
+    # the deck page adds each fact once (the later round updates the same facts: read first, it adds
+    # them; the earlier round's cards, not updates, add nothing)
     page_out = page(tmp_path, db={}, files=os.path.join(rnd.path, "deck"))
     assert len([k for k in page_out["db"] if k.startswith("cards/")]) == 3
     assert sorted(page_out["db"]["deck/summary"]["merged"]) == ["S0001", "S0002"]

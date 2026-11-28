@@ -70,6 +70,12 @@ reason to read the deck then.
   stay in its session document. Never report cards as in the deck when the publish failed.
 - The deck's own settings (new cards a day, retention) and the learner's reviews belong to the
   deck page: Claude does not change them.
+- **One fact, one card** (#105). A round never sends a second card for a fact the learner has: the
+  author writes only new fact keys (the plan's `card_facts`, kept in the ledger by `save`, so
+  nothing of the deck is read to prepare). A card marked as an update (its checked source now
+  says something different) keeps its fact key and id: the deck page replaces the card's text
+  and restarts it as new (its reviews start again; retired stays retired, a flag or a
+  suspension is settled by the rewrite). An update read twice changes nothing.
 
 ## 4. What the learner does on the deck page
 

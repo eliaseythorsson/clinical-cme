@@ -40,6 +40,18 @@ guideline: NICE-NG217
 | `source` | the guideline or document the fact is from, as the kit cites it (rule 2) |
 | `date` | the source's date: `YYYY`, `YYYY-MM` or `YYYY-MM-DD` |
 | `guideline` | optional: the guideline tag the fact rests on, where the item's decision point cites one |
+| `update` | optional: `yes` only on a card that rewrites one the learner already has (see below) |
+
+**Only new facts.** The plan's `card_facts` lists the fact keys the learner already has cards
+for, grouped by subject (`{"levetiracetam": ["status-epilepticus/dose"]}` is
+`levetiracetam/status-epilepticus/dose`). Before writing a card, look its key up there: a fact
+the learner has gets no new card, even when this round touches it again. Use the same key for
+the same fact (look under the subject first) rather than coining a near twin. The one exception:
+when the source you check now says something different from what that fact said (a new dose, a
+changed threshold), write the card again under the **same** key with `update: yes`; it replaces
+the learner's card, which restarts as new in their deck. A known key without `update: yes`, or
+`update: yes` on a key the learner does not have, is a blocking problem; at `save` a repeat is
+not released.
 
 **Caps.** At most `card_caps` in the plan per item: an MCQ 3, a focused question 6, the case 10
 (with Economy usage 2, 3 and 5). When an item touches more facts than that, keep the ones a wrong
@@ -55,7 +67,7 @@ or `dropped` with the reason. Never write a `status` line in a card: the lint re
 the check drops, or leaves without a verdict, is never released; you do not rewrite it.
 
 `cme.py keys` and `finish-prepare` block a card that is malformed (a `status` line included),
-names no item of its kit, lacks its item's topic among its tags, goes over its item's cap or
-repeats a fact key; they name the file, the key and the card's number, never its text.
+names no item of its kit, lacks its item's topic among its tags, goes over its item's cap,
+repeats a fact key, or repeats one of the plan's `card_facts` without `update: yes`; they name the file, the key and the card's number, never its text.
 `finish-prepare` then counts the checker's verdicts and sends the checker back once for a card
 without one; `save` releases only the `verified`.
