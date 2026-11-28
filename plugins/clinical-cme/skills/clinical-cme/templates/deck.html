@@ -64,6 +64,21 @@ h1{font-size:1.25rem;font-weight:600;letter-spacing:-.02em;margin:0}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .status{font-size:.8rem;color:var(--muted);min-height:1.2em}
 .status.err{color:var(--again)}
+/* #107: tag filter and cram, retire, the More panel (settings, export, retired cards) */
+.tools{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.tools select,.tools .mini,.panel input{font:inherit;font-size:.85rem;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink);padding:6px 10px;min-height:36px}
+.tools select{flex:1 1 10em;min-width:0}
+.mini{font:inherit;font-size:.85rem;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink);padding:6px 10px;min-height:36px;cursor:pointer}
+.mini:disabled{opacity:.45;cursor:default}
+.cram-bar{display:flex;gap:8px;align-items:center;justify-content:space-between;background:var(--soft);border-radius:10px;padding:8px 12px;font-size:.85rem}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:14px 16px;display:flex;flex-direction:column;gap:12px;font-size:.9rem}
+.panel h2{font-size:.95rem;margin:0}
+.panel label{display:flex;justify-content:space-between;gap:10px;align-items:center}
+.panel input{width:6.5em}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.retired-list{display:flex;flex-direction:column;gap:8px}
+.retired-item{display:flex;gap:10px;align-items:center;justify-content:space-between;border-top:1px solid var(--line);padding-top:8px}
+.retired-item .cloze{font-size:.95rem}
 </style>
 </head>
 <body>
@@ -74,6 +89,28 @@ h1{font-size:1.25rem;font-weight:600;letter-spacing:-.02em;margin:0}
       <span>Due <b id="n-due">–</b></span><span>New <b id="n-new">–</b></span><span>Cards <b id="n-total">–</b></span>
     </div>
   </header>
+  <div class="tools" id="tools" hidden>
+    <select id="tag-filter" aria-label="Review one tag"><option value="">All tags</option></select>
+    <button class="mini" id="cram" type="button" disabled title="Go through every card of this tag; your schedule does not change">Cram this tag</button>
+    <button class="mini" id="more-open" type="button" aria-expanded="false">More</button>
+  </div>
+  <section class="panel" id="more" hidden>
+    <h2>Settings</h2>
+    <label>New cards a day <input id="set-new" type="number" min="0" max="200" step="1" inputmode="numeric"></label>
+    <label>Target retention (%) <input id="set-retention" type="number" min="70" max="99" step="1" inputmode="numeric"></label>
+    <div class="row"><button class="mini" id="settings-save" type="button">Save settings</button></div>
+    <div id="export-box" hidden>
+      <h2>Export</h2>
+      <p class="note">Every card with its review history (CSV), or the cards for Anki (File → Import).</p>
+      <div class="row"><button class="mini" id="export-csv" type="button">Export CSV</button><button class="mini" id="export-anki" type="button">Export for Anki</button></div>
+    </div>
+    <h2>Retired cards (<span id="n-retired">0</span>)</h2>
+    <div class="retired-list" id="retired-list"></div>
+  </section>
+  <div class="cram-bar" id="cram-bar" hidden>
+    <span>Cramming <b id="cram-tag"></b>, <span id="cram-left"></span> left: these reviews do not change your schedule.</span>
+    <button class="mini" id="cram-stop" type="button">Stop</button>
+  </div>
   <main class="card" id="card" aria-live="polite">
     <div class="empty" id="empty"><h2 id="empty-h">Loading your cards…</h2><p id="empty-p"></p></div>
     <div id="face" hidden>
@@ -82,6 +119,7 @@ h1{font-size:1.25rem;font-weight:600;letter-spacing:-.02em;margin:0}
       <div class="back" id="back" hidden>
         <div class="context" id="context"></div>
         <div class="source" id="source"></div>
+        <div class="row" id="retire-box" hidden><button class="mini" id="retire" type="button">Retire this card</button><span class="note">You know it well: it leaves review, kept under More with Bring back.</span></div>
       </div>
     </div>
   </main>
@@ -280,6 +318,122 @@ var DeckCore = (function(){
 })();
 </script>
 
+<!-- #107, the learner's comforts, without the page or the storage: when a card may be retired
+     and how it comes back, the tags to filter on, a tag's cram (which never schedules), the
+     exports (CSV with the review history; Anki, as the engine's file) and the settings form. -->
+<script id="deck-comforts">
+var DeckComforts = (function(){
+  "use strict";
+  const RETIRE_STREAK = 4, RETIRE_MIN_IVL = 21;     // 4 Good/Easy in a row, and an interval of 21 days or more
+  const log = (c) => Array.isArray(c && c.log) ? c.log : [];
+  // Retire is offered for a reviewed card whose last 4 reviews were Good or Easy and whose
+  // current interval (the last review's) is at least 21 days.
+  function canRetire(card){
+    if (!card || card.retired || DeckCore.isNew(card)) return false;
+    const l = log(card);
+    if (l.length < RETIRE_STREAK) return false;
+    if (!l.slice(-RETIRE_STREAK).every(r => Array.isArray(r) && (r[1] === 3 || r[1] === 4))) return false;
+    const last = l[l.length - 1];
+    return Number(last[3]) >= RETIRE_MIN_IVL;
+  }
+  // Retiring touches nothing of the schedule (state, stability, difficulty, due, log), so Bring
+  // back restores it as it was; a card due while retired is due at once.
+  function retire(card, today){
+    if (!canRetire(card)) return null;
+    return Object.assign({}, card, {retired: true, retired_on: today});
+  }
+  function bringBack(card){
+    if (!card || !card.retired) return null;
+    return Object.assign({}, card, {retired: false, retired_on: null});
+  }
+  // the tags of the cards in review, with how many cards each: [[tag, n], …] in name order
+  function tagList(cards){
+    const n = new Map();
+    for (const c of cards) if (DeckCore.active(c)) for (const t of new Set((c.tags || []).map(String))) n.set(t, (n.get(t) || 0) + 1);
+    return [...n.entries()].sort((a, b) => a[0].localeCompare(b[0]));
+  }
+  // A tag's cram (before a shift): every card in review with that tag, new ones included, the
+  // reviewed ones first (soonest due first). It is a list to go through, never a schedule:
+  // nothing is written for a rating in a cram.
+  function cram(cards, tag){
+    const pool = cards.filter(c => DeckCore.active(c) && tag && (c.tags || []).map(String).includes(tag));
+    const seen = pool.filter(c => !DeckCore.isNew(c)).sort((a, b) => String(a.due || "").localeCompare(String(b.due || "")) || (a.id < b.id ? -1 : 1));
+    const fresh = pool.filter(DeckCore.isNew).sort(byRelease);
+    return seen.concat(fresh);
+  }
+  // the cram after a rating: Again sends the card to the end, any other rating takes it out
+  function cramNext(list, g){
+    if (!list.length) return [];
+    return g === 1 ? list.slice(1).concat([list[0]]) : list.slice(1);
+  }
+  function byRelease(a, b){
+    return String(a.released || "").localeCompare(String(b.released || "")) || String(a.session || "").localeCompare(String(b.session || ""))
+      || (a.n || 0) - (b.n || 0) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+  }
+
+  // ---- exports -----------------------------------------------------------------------------
+  // CSV (RFC 4180): one row per card, every card (retired and set-aside ones too), with its
+  // review history in `reviews`: date:rating:elapsed days:interval days, ";" between reviews
+  // (rating 1 Again, 2 Hard, 3 Good, 4 Easy).
+  const CSV_COLUMNS = ["id", "fact", "cloze", "context", "source", "date", "tags", "topic", "subtopic", "item", "type",
+                       "from_gap", "session", "released", "added", "state", "due", "stability", "difficulty", "reps",
+                       "lapses", "retired", "retired_on", "suspended", "flag", "reviews"];
+  // A cell a spreadsheet would run as a formula (starting with = + - @, a tab or a CR, after any
+  // spaces) gets a leading apostrophe, so it opens as text (CSV injection).
+  function csvField(v){
+    let s = v === null || v === undefined || v === false ? "" : typeof v === "object" ? JSON.stringify(v) : String(v);
+    if (/^\s*[=+\-@]|^[\t\r]/.test(s)) s = "'" + s;
+    return /[",\r\n]|^\s|\s$/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  }
+  function csv(cards){
+    const rows = [CSV_COLUMNS.join(",")];
+    for (const c of cards.slice().sort(byRelease)) {
+      const v = {id: c.id, fact: c.fact, cloze: c.cloze, context: c.context, source: c.source, date: c.date,
+                 tags: (c.tags || []).join(" "), topic: c.topic, subtopic: c.subtopic, item: c.item, type: c.type,
+                 from_gap: c.from_gap ? "yes" : "", session: c.session, released: c.released, added: c.added,
+                 state: c.state || "new", due: c.due, stability: c.s, difficulty: c.d, reps: c.reps || 0,
+                 lapses: c.lapses || 0, retired: c.retired ? "yes" : "", retired_on: c.retired_on,
+                 suspended: c.suspended, flag: c.flag,
+                 reviews: log(c).filter(Array.isArray).map(r => r.slice(0, 4).join(":")).join(";")};
+      rows.push(CSV_COLUMNS.map(k => csvField(v[k])).join(","));
+    }
+    return rows.join("\r\n") + "\r\n";
+  }
+  // Anki: the engine's file (cme.py anki_text), the same header lines and columns: Text, Back
+  // Extra, tags, GUID (the card's id, from its fact key, so that an import updates a note);
+  // a retired card carries the tag clinical-cme::retired. Anki's text import takes no review
+  // history: the CSV carries it.
+  const ANKI_HEAD = "#separator:tab\n#html:false\n#notetype:Cloze\n#deck:Clinical CME\n#tags column:3\n#guid column:4\n";
+  const flat = (t) => String(t || "").replace(/\s+/g, " ").trim();
+  // as Python's csv writer (tab, minimal quoting): a field with a quote is quoted, quotes doubled;
+  // the Text field also when it starts with '#' (Anki would read a comment) or is empty
+  const ankiField = (s, first) => (/["\t\n\r]/.test(s) || (first && (s === "" || s[0] === "#"))) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  function anki(cards){
+    let out = ANKI_HEAD;
+    for (const c of cards) {
+      const back = `${flat(c.context)} — Source: ${flat(c.source)} (${flat(c.date)})`;
+      const tags = ["clinical-cme"].concat((c.tags || []).map(String).filter(t => t.trim()).map(t => t.replace(/\s+/g, "_")));
+      if (c.from_gap) tags.push("clinical-cme::gap");
+      if (c.retired) tags.push("clinical-cme::retired");
+      out += [ankiField(flat(c.cloze), true), ankiField(back), ankiField(tags.join(" ")), ankiField(String(c.id || ""))].join("\t") + "\n";
+    }
+    return out;
+  }
+
+  // ---- settings ------------------------------------------------------------------------------
+  // The settings form's values (new cards a day; target retention in per cent) as the document
+  // `deck/settings`, or null when out of range (0–200 a day; 70–99%).
+  function settingsDoc(newPerDay, retentionPct, today){
+    const n = Number(newPerDay), r = Number(retentionPct);
+    if (!(String(newPerDay).trim() !== "" && Number.isInteger(n) && n >= 0 && n <= 200)) return null;
+    if (!(String(retentionPct).trim() !== "" && Number.isFinite(r) && r >= 70 && r <= 99)) return null;
+    return {new_per_day: n, retention: Math.round(r * 10) / 1000, updated: today || null};
+  }
+  return {RETIRE_STREAK, RETIRE_MIN_IVL, CSV_COLUMNS, canRetire, retire, bringBack, tagList, cram, cramNext,
+          csv, csvField, anki, settingsDoc, byRelease};
+})();
+</script>
+
 <script id="deck-ui">
 (function(){
   "use strict";
@@ -320,6 +474,10 @@ var DeckCore = (function(){
     async getDoc(path){ const s = await this.db.doc(path).get(); return s && s.exists ? s.data() : null; },
     async setDoc(path, data){ await this.db.doc(path).set(data); },
     putCard(card){ return this.setDoc("cards/" + card.id, card); },
+    // #107: the runtime's downloads (declared {"downloads": {}}), null when this view has none
+    async downloads(){
+      try { return (window.claude && claude.use) ? await claude.use("downloads") : null; } catch (e) { return null; }
+    },
     async file(path){
       const r = await fetch(path, {cache: "no-store"});
       if (!r.ok) throw new Error(path + " " + r.status);
@@ -333,6 +491,7 @@ var DeckCore = (function(){
   const clone = (o) => JSON.parse(JSON.stringify(o));
   let today = localDay();
   let cards = [], set = DeckCore.settings(null), merged = [], q = [], cur = null, busy = false, lastSummary = null, summaryTimer = null;
+  let filterTag = "", cramList = null, cramTag = "", downloads = null;     // #107
 
   const status = (text, err) => { $("status").textContent = text || ""; $("status").className = "status" + (err ? " err" : ""); };
   function counts(){
@@ -346,19 +505,21 @@ var DeckCore = (function(){
     $("empty").hidden = false; $("empty-h").textContent = h; $("empty-p").textContent = p || "";
   }
   function showCard(){
-    q = DeckCore.queue(cards, today, set);
+    if (cramList) return showCram();
+    q = DeckCore.queue(cards, today, set, {tag: filterTag});
     counts();
+    renderComforts();
     cur = q[0] || null;
     if (!cards.length) return empty("No cards yet", "Cards from your rounds arrive here after each round's close: the facts each question rested on, one blank per card.");
     if (!cur) {
-      const tomorrow = DeckCore.queue(cards, FSRS.addDays(today, 1), set).length;
-      return empty("All done for today", tomorrow ? `About ${tomorrow} card${tomorrow === 1 ? "" : "s"} tomorrow.` : "Nothing due tomorrow.");
+      const tomorrow = DeckCore.queue(cards, FSRS.addDays(today, 1), set, {tag: filterTag}).length;
+      return empty(filterTag ? `All done for ${filterTag} today` : "All done for today", tomorrow ? `About ${tomorrow} card${tomorrow === 1 ? "" : "s"} tomorrow.` : "Nothing due tomorrow.");
     }
     $("empty").hidden = true; $("face").hidden = false; $("back").hidden = true;
     const tags = (cur.from_gap ? [`<span class="tag gap">gap</span>`] : []).concat((cur.tags || []).map(t => `<span class="tag">${DeckCore.esc(t)}</span>`));
     $("tags").innerHTML = tags.join("");
     $("cloze").innerHTML = DeckCore.clozeHTML(cur.cloze, false);
-    $("bar-show").hidden = false; $("bar-rate").hidden = true;
+    $("bar-show").hidden = false; $("bar-rate").hidden = true; $("retire-box").hidden = true;
   }
   function reveal(){
     if (!cur || !$("back").hidden) return;
@@ -368,11 +529,13 @@ var DeckCore = (function(){
     $("source").innerHTML = cur.source ? "Source: " + DeckCore.sourceHTML(cur.source) + when : "";
     $("back").hidden = false;
     const pv = FSRS.preview(cur, today, set.retention);
-    for (const g of [1, 2, 3, 4]) $("ivl-" + g).textContent = DeckCore.ivlText(pv[g].ivl);
+    for (const g of [1, 2, 3, 4]) $("ivl-" + g).textContent = cramList ? "" : DeckCore.ivlText(pv[g].ivl);
+    $("retire-box").hidden = !!cramList || !DeckComforts.canRetire(cur);
     $("bar-show").hidden = true; $("bar-rate").hidden = false;
   }
   async function rate(g){
     if (!cur || busy || $("back").hidden) return;
+    if (cramList) return cramRate(g);       // a cram writes nothing
     busy = true;
     today = localDay();          // a review after midnight counts on the new day
     const next = DeckCore.review(cur, g, today, set);
@@ -437,11 +600,136 @@ var DeckCore = (function(){
     }
     try { const n = await mergeRounds(); if (n) status(`${n} new card${n === 1 ? "" : "s"} from your last round${n === 1 ? "" : "s"}.`); }
     catch (e) { status("Some new cards could not be added; they will be added on your next visit.", true); }
+    await initComforts();
     showCard();
     await writeSummary();
   }
 
+  // ---- #107: tag filter, tag cram, retire and Bring back, export, settings -------------------
+  async function initComforts(){
+    $("tools").hidden = false;
+    $("set-new").value = String(set.new_per_day);
+    $("set-retention").value = String(Math.round(set.retention * 100));
+    downloads = await Store.downloads();
+    $("export-box").hidden = !downloads;
+  }
+  // the tag list (the chosen tag kept while it has cards) and the retired cards
+  function renderComforts(){
+    const tags = DeckComforts.tagList(cards);
+    if (filterTag && !tags.some(([t]) => t === filterTag)) { filterTag = ""; q = DeckCore.queue(cards, today, set); counts(); }
+    $("tag-filter").innerHTML = `<option value="">All tags</option>` + tags.map(([t, n]) =>
+      `<option value="${DeckCore.esc(t)}"${t === filterTag ? " selected" : ""}>${DeckCore.esc(t)} (${n})</option>`).join("");
+    $("tag-filter").value = filterTag;
+    $("cram").disabled = !filterTag;
+    const retired = cards.filter(c => c.retired).sort(DeckComforts.byRelease);
+    $("n-retired").textContent = String(retired.length);
+    $("retired-list").innerHTML = retired.length ? retired.map(c =>
+      `<div class="retired-item"><span class="cloze">${DeckCore.clozeHTML(c.cloze, true)}</span>` +
+      `<button class="mini" type="button" data-id="${DeckCore.esc(c.id)}">Bring back</button></div>`).join("")
+      : `<p class="note">None. Retire is offered for a card you got right 4 times in a row, once its interval is 3 weeks or more.</p>`;
+  }
+  function chooseTag(){
+    if (cramList) return;
+    filterTag = String($("tag-filter").value || "");
+    showCard();
+  }
+  function startCram(){
+    if (!filterTag) return;
+    const list = DeckComforts.cram(cards, filterTag);
+    if (!list.length) return;
+    cramList = list; cramTag = filterTag;
+    showCard();
+  }
+  function stopCram(){
+    cramList = null; cramTag = "";
+    $("cram-bar").hidden = true; $("tools").hidden = false;
+    showCard();
+  }
+  function showCram(){
+    $("tools").hidden = true; $("cram-bar").hidden = false;
+    $("cram-tag").textContent = cramTag; $("cram-left").textContent = String(cramList.length);
+    cur = cramList[0] || null;
+    if (!cur) return empty(`Cram of ${cramTag} done`, "Your schedule is as it was: due cards come at their time.");
+    $("empty").hidden = true; $("face").hidden = false; $("back").hidden = true; $("retire-box").hidden = true;
+    $("tags").innerHTML = (cur.tags || []).map(t => `<span class="tag">${DeckCore.esc(t)}</span>`).join("");
+    $("cloze").innerHTML = DeckCore.clozeHTML(cur.cloze, false);
+    $("bar-show").hidden = false; $("bar-rate").hidden = true;
+  }
+  function cramRate(g){
+    cramList = DeckComforts.cramNext(cramList, g);
+    showCram();
+  }
+  async function retireCurrent(){
+    if (!cur || busy || cramList) return;
+    const next = DeckComforts.retire(cur, localDay());
+    if (!next) return;
+    busy = true;
+    try {
+      await Store.putCard(next);
+      cards = cards.map(c => c.id === next.id ? next : c);
+      status("Retired. Bring it back any time under More.");
+      scheduleSummary();
+    } catch (e) { status("Could not retire this card. Check the connection and try again.", true); }
+    finally { busy = false; }
+    showCard();
+  }
+  async function bringBack(e){
+    const b = e && e.target && e.target.closest ? e.target.closest("[data-id]") : null;
+    const id = b ? b.getAttribute("data-id") : null;
+    const card = cards.find(c => c.id === id);
+    const next = DeckComforts.bringBack(card);
+    if (!next || busy) return;
+    busy = true;
+    try {
+      await Store.putCard(next);
+      cards = cards.map(c => c.id === next.id ? next : c);
+      status("Back in review, on its schedule.");
+      scheduleSummary();
+    } catch (err) { status("Could not bring this card back. Check the connection and try again.", true); }
+    finally { busy = false; }
+    if (!cramList) showCard();
+  }
+  async function saveSettings(){
+    const doc = DeckComforts.settingsDoc($("set-new").value, $("set-retention").value, localDay());
+    if (!doc) return status("New cards a day: 0 to 200. Target retention: 70 to 99%.", true);
+    try { await Store.setDoc("deck/settings", doc); }
+    catch (e) { return status("Could not save the settings. Check the connection and try again.", true); }
+    set = DeckCore.settings(doc);
+    status("Settings saved.");
+    if (!cramList) showCard();
+    await writeSummary();
+  }
+  async function exportFile(kind){
+    if (!downloads) return;
+    const all = cards.slice().sort(DeckComforts.byRelease);
+    const file = kind === "csv"
+      ? {filename: `clinical-cme-deck-${today}.csv`, data: "\ufeff" + DeckComforts.csv(all)}
+      : {filename: `clinical-cme-deck-${today}-anki.txt`, data: DeckComforts.anki(all)};
+    try { await downloads.save(file); status(""); }
+    catch (e) {
+      const code = e && e.code;
+      if (code === "declined") return status("");
+      if (code === "rate_limited") return status("A save is already waiting for your answer; try again in a moment.", true);
+      if (code === "host_unavailable") return status("This app cannot save files: open the deck in a browser or on a computer to export.", true);
+      if (["unavailable", "not_granted", "capability_disabled", "capability_removed"].includes(code)) {
+        downloads = null; $("export-box").hidden = true;
+        return status("Export is not available here.", true);
+      }
+      status("The export was not saved.", true);
+    }
+  }
+
   $("show-answer").addEventListener("click", reveal);
+  // #107
+  $("tag-filter").addEventListener("change", chooseTag);
+  $("cram").addEventListener("click", startCram);
+  $("cram-stop").addEventListener("click", stopCram);
+  $("retire").addEventListener("click", retireCurrent);
+  $("retired-list").addEventListener("click", bringBack);
+  $("settings-save").addEventListener("click", saveSettings);
+  $("export-csv").addEventListener("click", () => exportFile("csv"));
+  $("export-anki").addEventListener("click", () => exportFile("anki"));
+  $("more-open").addEventListener("click", () => { $("more").hidden = !$("more").hidden; $("more-open").setAttribute("aria-expanded", String(!$("more").hidden)); });
   for (const g of [1, 2, 3, 4]) $("rate-" + g).addEventListener("click", () => rate(g));
   document.addEventListener("keydown", (e) => {
     if (e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName || "")) return;

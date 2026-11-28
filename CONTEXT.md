@@ -199,8 +199,12 @@ A card failed about four times or more in the deck; at close/save it becomes a c
 _Avoid_: leech (Anki's word; fine with a learner who uses Anki), weak card
 
 **Retired card**:
-A card the learner took out of review on the deck page (offered after four correct reviews in a row and an interval of at least 21 days); kept, with **Bring back**. Not a stop: a topic's schedule is untouched.
+A card the learner took out of review on the deck page (offered after four correct reviews in a row and an interval of at least 21 days); kept, with **Bring back**, which returns it to its schedule as it was. Not a stop: a topic's schedule is untouched.
 _Avoid_: deleted card, suspended card (that is a card set aside by the engine, e.g. flagged wrong or its source changed), stop
+
+**Tag cram**:
+Going through every card of one tag on the deck page, due or not (before a shift); its ratings are not saved and no schedule changes.
+_Avoid_: review (a review is rated and scheduled), study session
 
 **Under the hood note**:
 One short note per round (≤150 words) on the underlying knowledge behind a decision the round tested (how a test is measured, how a dose was derived, how a breakpoint is set), ending with *How this changes what you do*; written and source-checked at preparation, sealed in the kit, shown at the end of the feedback and listed in the library. Skipped when no mechanism changes a decision, and in a round with a basis question. Never becomes cards.

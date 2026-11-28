@@ -6,14 +6,20 @@
 //   node deck_harness.js <deck.html> page <spec.json>
 //     The whole page against a stub DOM, a database held in memory and the round files of a
 //     folder. spec: {db: {<path>: <doc>} | null (no database), files: <folder> | null,
-//     today: "YYYY-MM-DD", actions: ["show-answer", "rate-3", …] (element ids clicked in turn)}.
-//     Prints {ids: {<id>: {text, html, hidden, href}}, db: {<path>: <doc>}, writes: [path…],
-//     fetched: [path…]}.
+//     today: "YYYY-MM-DD", actions: ["show-answer", "rate-3", …] (element ids clicked in turn),
+//     downloads: true (the runtime offers downloads) or an error code
+//     its saves reject with}. An action may also be
+//     {set: <id>, value: <v>} (a field set, then "change"), or {click: <id>, data_id: <v>}
+//     (a click on a child carrying data-id, as the retired list's Bring back).
+//     Prints {ids: {<id>: {text, html, hidden, href, value, disabled}}, db: {<path>: <doc>},
+//     writes: [path…], fetched: [path…], saved: [{filename, data}…]}.
 const fs = require("fs");
 const path = require("path");
 const vm = require("vm");
 const [pagePath, mode, arg] = process.argv.slice(2);
 const html = fs.readFileSync(pagePath, "utf8");
+// the page's logic scripts, in the order the page runs them (#107 added deck-comforts)
+const CORE = ["fsrs", "deck-core", "deck-comforts"];
 const script = (id) => {
   const m = html.match(new RegExp(`<script id="${id}">([\\s\\S]*?)</script>`));
   if (!m) throw new Error("no script " + id);
@@ -23,7 +29,7 @@ if (/<script[^>]*\bsrc=/i.test(html)) throw new Error("the deck loads a script f
 
 if (mode === "core") {
   const ctx = vm.createContext({console});
-  vm.runInContext(script("fsrs") + "\n" + script("deck-core") + "\nthis.FSRS = FSRS; this.DeckCore = DeckCore;", ctx);
+  vm.runInContext(CORE.map(script).join("\n") + "\nthis.FSRS = FSRS; this.DeckCore = DeckCore; this.DeckComforts = DeckComforts;", ctx);
   const out = vm.runInContext(fs.readFileSync(arg, "utf8"), ctx);
   process.stdout.write(JSON.stringify(out));
   process.exit(0);
@@ -31,7 +37,7 @@ if (mode === "core") {
 
 const spec = JSON.parse(fs.readFileSync(arg, "utf8"));
 const docs = spec.db ? JSON.parse(JSON.stringify(spec.db)) : null;
-const writes = [], fetched = [];
+const writes = [], fetched = [], saved = [];
 const snap = (id, data) => ({id, exists: data != null, data: () => data == null ? undefined : JSON.parse(JSON.stringify(data))});
 // a query as the runtime has it: where(field, ">", v), orderBy(field), limit(1–1000); at most
 // 1000 documents come back whatever the limit
@@ -64,6 +70,8 @@ const hiddenAtStart = new Set([...html.matchAll(/<[a-z][^>]*\bid="([^"]+)"[^>]*>
 const els = {};
 function el(id){
   return els[id] || (els[id] = {id, textContent: "", innerHTML: "", className: "", hidden: hiddenAtStart.has(id), href: "",
+    value: "", disabled: false, _attr: {},
+    setAttribute(k, v){ this._attr[k] = String(v); }, getAttribute(k){ return k in this._attr ? this._attr[k] : null; },
     _on: {}, addEventListener(ev, fn){ (this._on[ev] = this._on[ev] || []).push(fn); }});
 }
 const docListeners = {};
@@ -88,17 +96,29 @@ async function fetch_(p){
   const text = fs.readFileSync(file, "utf8");
   return {ok: true, status: 200, json: async () => JSON.parse(text)};
 }
-const claude = {use: (name) => name === "db" && db ? Promise.resolve(db) : Promise.resolve(null)};
+// downloads: true saves; a string is the error code every save rejects with (as the runtime's)
+const downloads = {save: async (f) => {
+  if (typeof spec.downloads === "string") throw {code: spec.downloads, message: spec.downloads};
+  saved.push({filename: f.filename, data: f.data}); return {status: "saved"};
+}};
+const claude = {use: (name) => name === "db" && db ? Promise.resolve(db)
+                 : name === "downloads" && spec.downloads ? Promise.resolve(downloads) : Promise.resolve(null)};
 const ctx = vm.createContext({console, document, fetch: fetch_, setTimeout: setTimeout_, clearTimeout: clearTimeout_,
                               Date: FakeDate, JSON, Math, Promise, Map, Set, Number, String, Array, Object});
 ctx.window = ctx; ctx.claude = claude;
 
 const settle = async () => { for (let i = 0; i < 50; i++) await new Promise(r => setImmediate(r)); };
 (async () => {
-  vm.runInContext(script("fsrs") + "\n" + script("deck-core") + "\n" + script("deck-ui"), ctx);
+  vm.runInContext(CORE.concat(["deck-ui"]).map(script).join("\n"), ctx);
   await settle();
   for (const a of spec.actions || []) {
-    for (const fn of el(a)._on.click || []) fn();
+    if (typeof a === "string") { for (const fn of el(a)._on.click || []) fn({target: el(a)}); }
+    else if (a.set) { el(a.set).value = a.value; for (const fn of el(a.set)._on.change || []) fn({target: el(a.set)}); }
+    else {
+      const child = {getAttribute: (k) => k === "data-id" ? a.data_id : null};
+      child.closest = () => child;
+      for (const fn of el(a.click)._on.click || []) fn({target: a.data_id === undefined ? el(a.click) : child});
+    }
     await settle();
   }
   // the summary written a moment after the last review
@@ -108,6 +128,7 @@ const settle = async () => { for (let i = 0; i < 50; i++) await new Promise(r =>
     await settle();
   }
   const ids = {};
-  for (const [id, e] of Object.entries(els)) ids[id] = {text: e.textContent, html: e.innerHTML, hidden: e.hidden, href: e.href};
-  process.stdout.write(JSON.stringify({ids, db: docs, writes, fetched}));
+  for (const [id, e] of Object.entries(els)) ids[id] = {text: e.textContent, html: e.innerHTML, hidden: e.hidden, href: e.href,
+                                                      value: e.value, disabled: e.disabled};
+  process.stdout.write(JSON.stringify({ids, db: docs, writes, fetched, saved}));
 })().catch(e => { console.error(e && e.stack || e); process.exit(1); });

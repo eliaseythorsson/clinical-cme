@@ -36,7 +36,8 @@ When `save` printed `cards.deck` (a page store, cards released) or `deck_owed`:
    **Not found** (the first round with cards): create it now. Publish
    `<skill>/templates/deck.html` as `index.html` in a new artifact titled **CME Flashcards**,
    with a generic icon (`cards`) and the description "Your CME flashcards: the facts from your
-   rounds, scheduled for review."; then declare what it uses: `{"db": {}, "user": {}}`. `--deck`
+   rounds, scheduled for review."; then declare what it uses: `{"db": {}, "user": {},
+   "downloads": {}}` (`downloads` for its Export). `--deck`
    is `{"url": "<its link>", "summary": null}`.
 3. Run `close --work <work> --deck '<json>'`. It prints `deck`: `files` to publish to the deck,
    `cards` (how many), `due` and `as_of` (the snapshot the main page shows); `rounds` when
@@ -44,7 +45,9 @@ When `save` printed `cards.deck` (a page store, cards released) or `deck_owed`:
    read).
 4. **Publish `deck.files` to the deck** in one call (`as` → served path, `path` → local file),
    keeping the other files (patch; where the server lists the artifact's files first, do so),
-   pinned to the deck's current version. They are the deck page itself, the index and the card
+   pinned to the deck's current version. A deck that declared only `db` and `user` (made
+   before Export) gets the full set declared first, keeping anything else declared; that makes a
+   new version, so pin the publish to it. They are the deck page itself, the index and the card
    file of each round sent; the deck page adds the new cards to its database the
    next time it is opened, each once, keyed on the card's id. A close run again writes the same
    files and adds nothing twice.
@@ -67,3 +70,22 @@ reason to read the deck then.
   stay in its session document. Never report cards as in the deck when the publish failed.
 - The deck's own settings (new cards a day, retention) and the learner's reviews belong to the
   deck page: Claude does not change them.
+
+## 4. What the learner does on the deck page
+
+Said here so Claude can answer a learner's question; none of it involves Claude.
+
+- **Retire**: offered on a card's answer side once its last 4 reviews were Good or Easy and its
+  interval is at least 21 days. A retired card leaves review but stays in the deck (listed under
+  **More**, with **Bring back**, which returns it to its schedule as it was).
+- **Tag filter**: review one tag's due and new cards. **Cram this tag**: go through every card
+  of that tag, due or not, before a shift; the ratings in a cram are not saved and change no
+  schedule.
+- **Settings** (under **More**): new cards a day (0–200, default 15) and target retention
+  (70–99%, default 90%), kept in the deck's `deck/settings` and used by its scheduler; the
+  summary carries them, so the main page's count follows.
+- **Export** (under **More**): a CSV of every card with its review history (`reviews`:
+  `date:rating:elapsed days:interval days`, `;` between reviews; 1 Again, 2 Hard, 3 Good,
+  4 Easy; a cell starting with `=`, `+`, `-`, `@`, a tab or a CR gets a leading `'` so a
+  spreadsheet opens it as text), or an Anki file like the one `close` writes (a retired card tagged
+  `clinical-cme::retired`; Anki imports no review history).
