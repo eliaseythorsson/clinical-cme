@@ -54,6 +54,11 @@ its answers are committed:
   `sealed_case.md`). With no evidence file for a part, run its list in one parallel batch,
   then fetch the primary sources you will cite, also in one batch. Never run them yourself
   before that part's answers are in.
+- **Cards** (`standards_cards.md` rule 13): `save` releases a graded item's card only with a
+  `verified` line for it in the part's evidence file. Where the file has no line for a card of
+  this part (no evidence file, or a checker that ran before the kit was written), check those
+  cards in the same batches and write their lines yourself (`evidence_check.md` §5 and §8).
+  `draft` counts them as `cards_unverified` (absent when every card has a verdict).
 - After a helper's check, search only for what the learner's answers raise that the file
   does not cover (a stated uncertainty, an unexpected but defensible answer). A claim the file
   marks "not verified" is stated qualitatively or left out; search it yourself only if the

@@ -115,6 +115,16 @@ source: Example society guideline on secretitis
 date: 2024
 <!-- /card -->
 """
+# the checker's verdicts on them (evidence_check.md §8, issue #103): only a verified card is released
+EVIDENCE_QUESTIONS = """## Cards
+
+- ferritin/iron-deficiency/threshold | verified | Example society guideline on iron deficiency, section 2 | 2021
+- ct-head/thunderclap-headache/window | verified | Example society guideline on subarachnoid haemorrhage | 2023
+"""
+EVIDENCE_CASE = """## Cards
+
+- secretitis/treatment/duration | verified | Example society guideline on secretitis | 2024
+"""
 CASE_CARD_SENTENCE = "Fictitious secretitis is treated for seven days once the special scan confirms it."
 STAGE2 = """Stage 2
 
@@ -292,6 +302,8 @@ class Script:
         self.put("sealed_case.md", SEALED_CASE)
         self.put("kit_questions.md", KIT_QUESTIONS)
         self.put("kit_case.md", KIT_CASE)
+        self.put("evidence_questions.md", EVIDENCE_QUESTIONS)
+        self.put("evidence_case.md", EVIDENCE_CASE)
         # turn 1: questions out
         opening = "Today's round: two questions, then one case."
         if "no_block_line" not in self.faults:

@@ -44,9 +44,15 @@ guideline: NICE-NG217
 **Caps.** At most `card_caps` in the plan per item: an MCQ 3, a focused question 6, the case 10.
 When an item touches more facts than that, keep the ones a wrong answer would hurt most.
 
-**Checked.** Every figure on a card is on the verification list like the kit's, the line ending
-with the card's place (`[Q1 card]`), and checked against the learner's guideline region.
+**Checked.** Every card is source-checked by the checker against the learner's guideline region
+(`evidence_check.md` §8; issue #103), in either usage mode. The checker alone decides a card's
+status: it writes one line per card in its evidence file, `verified` with the source and date it
+checked the fact against (these go on the card's back, and may differ from the ones you cite),
+or `dropped` with the reason. Never write a `status` line in a card: the lint refuses it. A card
+the check drops, or leaves without a verdict, is never released; you do not rewrite it.
 
-`cme.py keys` and `finish-prepare` block a card that is malformed, names no item of its kit,
-lacks its item's topic among its tags, goes over its item's cap or repeats a fact key; they name
-the file, the key and the card's number, never its text.
+`cme.py keys` and `finish-prepare` block a card that is malformed (a `status` line included),
+names no item of its kit, lacks its item's topic among its tags, goes over its item's cap or
+repeats a fact key; they name the file, the key and the card's number, never its text.
+`finish-prepare` then counts the checker's verdicts and sends the checker back once for a card
+without one; `save` releases only the `verified`.
