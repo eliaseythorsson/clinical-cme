@@ -213,8 +213,25 @@ takes effect. Turning it on or off changes what a kit holds (§8).
 
 Under the hood (ADR 0017): the plan carries `under_the_hood`, true when the round's last kit is
 to hold an Under the hood note (`standards_kits.md` rule 8). One function in `cme.py`
-(`under_the_hood_this_round`) decides it; for now it is true for every round. A plan without the
-key (a round planned before the note) asks for none.
+(`under_the_hood_this_round`) decides it: true for every round except one with a basis question.
+A round whose author skips its basis question (the `none:` line of rule 14) has no basis question
+after all and expects the note too: the lint and the draft read the skip in `kit_questions.md`
+(`under_the_hood_expected`). A plan without the key (a round planned before the note) asks for none.
+
+Basis questions (ADR 0017, `standards.md` rule 14): the plan carries `basis_question`, null or
+`{"why", "how"}`, and marks the items that may become it `basis_candidate` (its focused questions
+without a drill or a gap to retest). One function (`basis_question_eligible`) decides whether a
+round may have one: a candidate, and the last recorded round did not ask one (never two rounds in
+a row). An eligible round has one for certain while one is owed (`why` `make_up`), else with
+chance 0.2 (`chance`), drawn from the plan's own random generator after everything else, so a
+seed (`--seed`) gives the same plan and the rest of the plan is the same with or without it. What
+is owed is read from the sessions' `basis` records in order (`basis_owed`): a `chance` round the
+author skipped owes one (at most 2 owed), a `make_up` asked pays one back, a `make_up` skipped
+still owes it. Nothing the learner sees says so: `start` prints counts only and the stem is
+unannounced. `save` records it on the session as `basis: {"why", "asked"}` (the plan's `why`;
+`asked` true when the item with `basis: yes` in its header was graded) and on that item as
+`basis: true`; a basis question not answered well (below 4, or a misconception) opens a gap on
+the item's own topic, source `graded`, unless the examiner wrote one there.
 
 The learner's date (issue #84): every date the engine records (a round's, a gap's, a due
 date, the three-day rest, sessions per week) is the learner's local date, never the sandbox's.
@@ -326,7 +343,8 @@ codes, from the engine's lists, in `_form` (`how`, `codes`, `shapes`); `save` ta
 
 - Filled in from the key header (rule 9): `key`, `type`, `topic`, `label`, `aspect`, `retests`;
   the case's rubric elements carry their `stage`. From the ledger, under `given` (read, not
-  edited): `depth` (§4.2) and `positions` (`standards_positions.md` rule 12), as `answer` printed them.
+  edited): `depth` (§4.2) and `positions` (`standards_positions.md` rule 12), as `answer` printed them,
+  and `basis` on the round's basis question (`standards.md` rule 14).
   From the plan: `drill` with its `code` when the item carries one; `pending_errata_logged:
   "all"` when errata are pending. `listening` only with listening on, `figures` only with figures on.
 - The rubric is the author's rubric block (`standards.md` rule 9), one element per line, `id`
@@ -348,7 +366,8 @@ What `save` fills in, and from where:
 
 | Field | From |
 |---|---|
-| per item: `type`, `topic`, `label`, `domain`, `stem_summary`, `aspect`, `retests` | the item's key header |
+| per item: `type`, `topic`, `label`, `domain`, `stem_summary`, `aspect`, `retests`, `basis` | the item's key header |
+| `basis` (`why`) | the plan's `basis_question`, when it has one |
 | `case` (the compact description) | the header `<!-- key: case -->`, when the case was graded |
 | `selection_reasons` | each graded header's `reason` (`new_in_domain` is recorded as `new`) |
 | `case_format` | `plan.json` in the work folder |

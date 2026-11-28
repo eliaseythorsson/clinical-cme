@@ -108,6 +108,9 @@ def round_for(st, plan):
            "tags": ["example"], "minutes": plan["estimated_minutes"],
            "items": [], "gaps": [], "selection_reasons": {}}
     taken = set()
+    basis = basis_item(plan)
+    if basis is not None:       # the author wrote the plan's basis question (rule 14)
+        rnd["basis"] = {"why": plan["basis_question"]["why"]}
     for i, planned in enumerate(plan["items"]):
         tid = topic_for(st, planned, taken)
         taken.add(tid)
@@ -138,12 +141,22 @@ def round_for(st, plan):
             item["subtopic"] = planned["subtopic"]["id"]
         if planned.get("retest_gap"):      # the author wrote the item on the open gap, as the plan asks
             item["retests"] = planned["retest_gap"]["id"]
+        if planned is basis:
+            item["basis"] = True
         if name == "weak":
             rnd["gaps"].append({"topic": tid, "gap": "Example gap %d.%d: missed the decision point" % (n, i),
                                 "source": "graded"})
         rnd["items"].append(item)
         rnd["selection_reasons"][tid] = planned["reason_code"]
     return rnd
+
+
+def basis_item(plan):
+    """The item of `plan` the scripted author turns into the basis question: the first one marked
+    basis_candidate when the plan has one (rule 14), else None."""
+    if not plan.get("basis_question"):
+        return None
+    return next(c for c in plan["items"] if c.get("basis_candidate"))
 
 
 def miss_repeats(rnd, plan):
@@ -233,8 +246,9 @@ def play(name, st=None):
 
 # ---- sealed files for a plan, as an author would draft them: keys outside the present blocks
 
-def key_header(kid, st, item, taken):
-    """The key header an author writes for one item of the plan (references/standards.md, rule 9)."""
+def key_header(kid, st, item, taken, basis=False):
+    """The key header an author writes for one item of the plan (references/standards.md, rule 9);
+    `basis`: the item is the round's basis question (rule 14)."""
     tid = topic_for(st, item, taken)
     taken.add(tid)
     label = (cme.bp_topics(st).get(tid) or {}).get("label") or tid
@@ -247,6 +261,8 @@ def key_header(kid, st, item, taken):
     else:
         if item["slot"] == "focused":
             lines.append("aspect: %s" % (item.get("aspect_hint") or "diagnosis"))
+            if basis:
+                lines.append("basis: yes")
         lines.append("stem_summary: Example stem %s" % kid)
     return "<!-- key: %s -->\n%s\n<!-- /key -->%s" % (kid, "\n".join(lines), rubric(kid, item["slot"]))
 
@@ -308,7 +324,8 @@ def sealed_files(st, plan):
     key header (with its rubric block for a focused question and the case), and the kits have the sections of the rulebook (references/standards_kits.md, rule 8),
     the "Listening" section among them unless the plan has listening off, a "Figures" section saying
     no finding qualifies unless the plan has figures off, the "Under the hood" note in the last kit
-    when the plan asks for one, and the prepared blocks
+    when the plan asks for one, `basis: yes` on the basis question when the plan has one (rule 14),
+    and the prepared blocks
     of every item, with a `deeper` block for an item the plan gives an evidence depth."""
     listening = plan.get("listening") is not False
     figures = (plan.get("figures") or {}).get("on") is not False
@@ -320,7 +337,9 @@ def sealed_files(st, plan):
         keys = ["SEALED KEY Q%d: B (%s %s)" % (i + 1, it.get("topic") or it["domain"],
                                               (labels.get(it.get("topic")) or {}).get("label") or "")
                 for i, it in enumerate(shorts)]
-        headed = ["%s\n%s" % (key_header("Q%d" % (i + 1), st, it, taken), key) for i, (it, key) in enumerate(zip(shorts, keys))]
+        basis = basis_item(plan)
+        headed = ["%s\n%s" % (key_header("Q%d" % (i + 1), st, it, taken, it is basis), key)
+                  for i, (it, key) in enumerate(zip(shorts, keys))]
         stems = ["Q%d. Example stem %d. A) one B) two C) three" % (i + 1, i + 1) for i in range(len(shorts))]
         files["sealed_questions.md"] = ("%s\n<!-- present: questions -->\n%s\n<!-- /present -->\n"
                                         % ("\n".join(headed), "\n".join(stems)))

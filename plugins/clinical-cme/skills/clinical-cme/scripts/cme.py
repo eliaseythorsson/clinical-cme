@@ -938,21 +938,101 @@ def figures_status(st):
     return dict(FIGURE_CAPS[usage_mode(st["config"])], on=figures_on(st))
 
 
-def under_the_hood_this_round(st, items):
+def under_the_hood_this_round(st, items, basis=None):
     """Is an Under the hood note expected in the round being planned (ADR 0017; rule 8,
     standards_kits.md)? The one place that decides it: the plan carries the answer as
     `under_the_hood`, and the lint and the draft go by the plan. `items` are the round's chosen
-    items. For now every round expects one (the author may still skip it with a `none:` line
-    when no mechanism changes a decision); a round with a basis question will have none (#112),
-    and the learner's setting, resolved through the usage presets (ADR 0015), will turn it off
-    (#113)."""
-    return True
+    items, `basis` the round's basis question (basis_question_this_round). Every round expects
+    one (the author may still skip it with a `none:` line when no mechanism changes a decision)
+    except a round with a basis question (#112); one whose author skips it has the note after all
+    (under_the_hood_expected reads the skip). The learner's setting, resolved through the usage
+    presets (ADR 0015), will turn it off (#113)."""
+    return basis is None
 
 
-def under_the_hood_expected(plan):
-    """Does the plan ask for an Under the hood note? Only a plan that says so: a round planned
-    before the note existed has no `under_the_hood` and is linted as it was."""
-    return (plan or {}).get("under_the_hood") is True
+def under_the_hood_expected(plan, kit_questions=None):
+    """Does the round expect an Under the hood note? A plan that says so, or one whose basis
+    question the author skipped (rule 14: `kit_questions`, the text of kit_questions.md, has the
+    skip line), since that round has no basis question after all. A round planned before the
+    note existed has no `under_the_hood` and is linted as it was."""
+    plan = plan or {}
+    if plan.get("under_the_hood") is True:
+        return True
+    return isinstance(plan.get("basis_question"), dict) and basis_skipped(kit_questions)
+
+
+# The basis question (ADR 0017, rule 14, issue #112): about one round in five, one focused question
+# of the round asks the basis of its decision. The plan draws it with the plan's own random
+# generator (so a seed gives the same plan): never in the round after one that asked one, and
+# unannounced (the plan says so to the author only). A round the author could not fit one into
+# (`none:` under "## Basis question") owes one: the next eligible round has one for certain,
+# until it is made up. At most BASIS_OWED_MAX are owed, so skips never crowd later rounds.
+BASIS_CHANCE = 0.2
+BASIS_OWED_MAX = 2
+BASIS_WHY = ("chance", "make_up")
+KIT_BASIS = "Basis question"
+
+
+def basis_candidates(items):
+    """The items of a round that may become its basis question: its focused questions, except the
+    one that carries the drill and those that retest a gap (each already has a point to ask)."""
+    return [c for c in items or [] if c.get("slot") == "focused" and not c.get("drill") and not c.get("retest_gap")]
+
+
+def basis_asked(session):
+    """Did this recorded round ask a basis question?"""
+    b = (session or {}).get("basis")
+    return isinstance(b, dict) and b.get("asked") is True
+
+
+def basis_question_eligible(st, items):
+    """May the round being planned have a basis question? The one place that decides it (the
+    learner's setting `basis_questions`, issue #113, is checked here too): it needs a focused
+    question to turn into one (basis_candidates), and the last round recorded did not ask one."""
+    if not basis_candidates(items):
+        return False
+    done = st["previous"] + st["sessions"]
+    return not (done and basis_asked(done[-1]))
+
+
+def basis_owed(st):
+    """How many basis questions the recorded rounds owe, from their `basis` records in order: a
+    drawn one the author skipped owes one (at most BASIS_OWED_MAX owed); a make-up asked pays one
+    back; a make-up skipped still owes it."""
+    owed = 0
+    for s in st["previous"] + st["sessions"]:
+        b = s.get("basis")
+        if not isinstance(b, dict):
+            continue
+        if b.get("asked") is True:
+            if b.get("why") == "make_up":
+                owed = max(0, owed - 1)
+        elif b.get("why") == "chance":
+            owed = min(BASIS_OWED_MAX, owed + 1)
+    return owed
+
+
+def basis_question_this_round(st, items, rng):
+    """The round's basis question, as the plan gives it to the author, or None. An eligible round
+    has one for certain while one is owed (`why` make_up), otherwise with chance BASIS_CHANCE
+    (`why` chance), drawn from `rng`, the plan's generator; an ineligible round draws nothing."""
+    if not basis_question_eligible(st, items):
+        return None
+    if basis_owed(st):
+        why = "make_up"
+    elif rng.random() < BASIS_CHANCE:
+        why = "chance"
+    else:
+        return None
+    return {"why": why, "how": (
+        "Turn one of the focused questions marked basis_candidate into a basis question "
+        "(references/standards.md, rule 14): the one whose decision rests most on how something works "
+        "(how a test is measured, how a dose was derived, how an analyser classifies cells). Ask the "
+        "basis and the decision inside its clinical setting, and write 'basis: yes' in its key header "
+        "(rule 9). Unannounced: nothing the learner reads says what kind of question it is. When no "
+        "candidate fits, write '## %s' in kit_questions.md with the one line 'none: <why>'; a later "
+        "round makes it up. This round has no Under the hood note, unless you skip the basis question: "
+        "then it has one as any round does (rule 8)." % (KIT_BASIS,))}
 
 
 def podcast_sources(value, where="podcast_sources"):
@@ -2897,6 +2977,12 @@ def briefed(st, el, chosen, mix, opts, rng):
             c["depth"] = dict(d, how="If this item is answered well its feedback goes to this depth: write "
                                      "the notes for it under 'Deeper' in the item's kit section and put its "
                                      "studies on the verification list (references/standards.md, rule 8).")
+    # the basis question (rule 14): drawn last, after the drill, so the rest of the plan is the
+    # same with or without it; the candidates are marked for the author, never for the learner
+    basis = basis_question_this_round(st, chosen, rng)
+    if basis:
+        for c in basis_candidates(chosen):
+            c["basis_candidate"] = True
     order = cfg["item_order"]
     by_slot = {k: [c for c in chosen if c["slot"] == k] for k in ("case", "mcq", "focused")}
     present = (by_slot["mcq"] + by_slot["focused"] + by_slot["case"] if order != "case_first"
@@ -2928,7 +3014,9 @@ def briefed(st, el, chosen, mix, opts, rng):
         # the cards the author may write per item, by type (rule 13, standards_cards.md)
         "card_caps": card_caps(st),
         # the Under the hood note (rule 8): whether the last kit of the round holds one
-        "under_the_hood": under_the_hood_this_round(st, chosen),
+        "under_the_hood": under_the_hood_this_round(st, chosen, basis),
+        # the basis question (rule 14): None, or {why, how} for one of the items marked basis_candidate
+        "basis_question": basis,
         # what the author pitches to (standards.md rule 4): the learner's own paragraphs, never
         # the labels derived from them
         "profile": dict({k: st["profile"][k] for k in ("journey", "aim", "subspecialty", "practice_setting")},
@@ -3055,6 +3143,8 @@ def compact_item(it):
         out["aspect"] = it["aspect"]
     if it.get("retests"):
         out["retests"] = it["retests"]
+    if typ == "focused" and it.get("basis") is True:
+        out["basis"] = True
     if typ != "case" and (it.get("stem_summary") or it.get("stem")):
         out["stem"] = clip(it.get("stem_summary") or it.get("stem"), 90)
     c = it.get("coding") or {}
@@ -3248,6 +3338,15 @@ def apply_round(state, rnd, today, theme=None, gap_ids=None, block=None):
                 "topic": tid, "source": "misconception", "auto": True,
                 "gap": "Confident but incorrect answer on %s; re-test the same decision point." % iso(rdate)},
                 **({"subtopic": wrong} if wrong else {})))
+        # a basis question missed (rule 14): a gap on the item's own clinical topic, unless the
+        # examiner wrote one there (or the misconception above did)
+        missed = next((i for i in items if i.get("basis") is True and not item_answered_well(i)), None)
+        if missed and not any(g.get("source") != "self" for g in new_gaps_by_topic.get(tid, [])):
+            new_gaps_by_topic.setdefault(tid, []).append(dict({
+                "topic": tid, "source": "graded", "auto": True,
+                "gap": "Missed the basis of a decision on %s (%s); re-test the decision and what it rests on."
+                       % (iso(rdate), clip(missed.get("stem_summary") or "the basis question", 90))},
+                **({"subtopic": missed["subtopic"]} if missed.get("subtopic") else {})))
         summary[tid] = {"mastery": mastery, "step": step, "due": iso(due), "interval_days": interval,
                         "calibration": calibration, "comfort": comfort, "misconception": misconception}
         if limited:
@@ -3419,6 +3518,11 @@ def apply_round(state, rnd, today, theme=None, gap_ids=None, block=None):
     }
     if timing is not None:
         entry["timing"] = {k: timing.get(k) for k in ("answering", "waiting", "reading", "idle_cut")}
+    # the basis question (rule 14): planned (`why`, from the plan) and whether an item asked it;
+    # basis_owed and basis_question_eligible read these records
+    asked = any(it.get("basis") is True for it in rnd["items"])
+    if asked or isinstance(rnd.get("basis"), dict):
+        entry["basis"] = {"why": (rnd.get("basis") or {}).get("why"), "asked": asked}
     if entry["case"] is not None:
         entry["case"]["topic"] = next((it["topic"] for it in rnd["items"] if is_case(it)), None)
         sub = next((it.get("subtopic") for it in rnd["items"] if is_case(it)), None)
@@ -3710,6 +3814,8 @@ def round_from_entry(st, sess):
     rnd = {"log_id": sess["id"], "date": sess.get("date"), "items": items, "gaps": gaps, "resolved": notes,
            "case_format": sess.get("format"), "selection_reasons": copy.deepcopy(sess.get("why") or {}),
            "grade_changes": copy.deepcopy(sess.get("grade_changes") or []), "drill": copy.deepcopy(sess.get("drill"))}
+    if isinstance(sess.get("basis"), dict):
+        rnd["basis"] = {"why": sess["basis"].get("why")}
     for k in ("started_at", "ended_at", "minutes", "reading_minutes", "title", "summary", "tags", "key_learning",
               "case", "timing"):
         if sess.get(k) is not None:
@@ -7501,9 +7607,9 @@ KEY_TYPES = ("mcq", "focused", "case")
 KEY_COMMON = ("type", "topic", "label", "reason")           # every header needs these
 KEY_REQUIRED = {"mcq": ("stem_summary",), "focused": ("stem_summary", "aspect"),
                 "case": ("patient", "setting", "presentation", "diagnosis")}
-KEY_OPTIONAL = {"mcq": (), "focused": (), "case": ("twist",)}
+KEY_OPTIONAL = {"mcq": (), "focused": ("basis",), "case": ("twist",)}
 KEY_ANY = ("domain", "retests", "subtopic")                  # optional in every header
-KEY_ITEM_FIELDS = ("type", "topic", "label", "domain", "retests", "subtopic", "stem_summary", "aspect")
+KEY_ITEM_FIELDS = ("type", "topic", "label", "domain", "retests", "subtopic", "stem_summary", "aspect", "basis")
 KEY_CASE_FIELDS = ("patient", "setting", "presentation", "diagnosis", "twist")
 KEY_EMPTY = ("", "-", "none", "null", "n/a", "na")
 RUBRIC_RE = re.compile(r"<!--[ \t]*rubric:[ \t]*([A-Za-z0-9_]+)[ \t]*-->[ \t]*\n(.*?)\n?[ \t]*<!--[ \t]*/rubric[ \t]*-->", re.S)
@@ -7576,6 +7682,10 @@ def parse_key_headers(text, where="sealed file"):
             h["aspect"] = h["aspect"].lower()
             if h["aspect"] not in FOCUSED_ASPECTS:
                 bad.append("%s: 'aspect' must be one of %s" % (tag, ", ".join(FOCUSED_ASPECTS)))
+        if typ == "focused" and h.get("basis"):
+            if h["basis"].lower() != "yes":
+                bad.append("%s: 'basis' is 'yes' on the round's basis question, otherwise left out" % tag)
+            h["basis"] = h["basis"].lower()
         if h.get("reason", "").lower().replace(" ", "_") == "new_in_domain":
             h["reason"] = "new"         # the ledger knows one word for a topic's first appearance
         if bad:
@@ -7648,6 +7758,11 @@ def fill_round_from_keys(rnd, sealed, plan=None):
                 it[f] = h[f]
         if it.get("retests") is None:
             it.pop("retests", None)
+        if "basis" in it:           # the round's basis question (rule 14): true on that item, else left out
+            if it["basis"] is True or str(it["basis"]).lower() == "yes":
+                it["basis"] = True
+            else:
+                del it["basis"]
         it.setdefault("domain", planned.get(it["topic"]) or domain_of(it["topic"]))
         reasons = rnd.get("selection_reasons")
         if not isinstance(reasons, dict):
@@ -7660,6 +7775,9 @@ def fill_round_from_keys(rnd, sealed, plan=None):
         die("the round record cannot be built from the keys: " + "; ".join(problems)
             + ". Correct the header in the sealed file (references/standards.md, rule 9), or the "
               "\"key\" in round.json, and run save again. Nothing was recorded.")
+    planned_basis = (plan or {}).get("basis_question")
+    if isinstance(planned_basis, dict) and not rnd.get("basis"):     # the plan's basis question, asked or skipped
+        rnd["basis"] = {"why": planned_basis.get("why")}
     if not rnd.get("case_format") and any(is_case(it) for it in items) and (plan or {}).get("case_format"):
         rnd["case_format"] = plan["case_format"]
     case = rnd.get("case") if any(is_case(it) for it in items) else None
@@ -7794,6 +7912,8 @@ KEY_FIELD_NOTES = {
                "otherwise leave the line out",
     "subtopic": "the plan's `subtopic.id`, where the blueprint has sub-topics for the topic (for a "
                 "`new_in_domain` item, the sub-topic you wrote to); otherwise leave the line out",
+    "basis": "`yes` on the one focused question written as the plan's `basis_question` (rule 14); "
+             "otherwise leave the line out",
 }
 KEY_TABLE_OPEN = "<!-- key-header-table: generated by `cme.py key-table`; do not edit by hand -->"
 KEY_TABLE_CLOSE = "<!-- /key-header-table -->"
@@ -8394,7 +8514,8 @@ QUESTION_START_RE = re.compile(r"(?m)^(?=[ \t>*_#]{0,6}(?:Question|Q)[ \t]*\d+)"
 INTERNAL_TERMS_RE = re.compile(
     r"\brule\s+\d+(?:\.\d+)?\b|\b[\w-]+\.(?:md|json|py)\b|\bcme\.py\b|\bkey[ -]headers?\b"
     r"|\bkits?\b|\bkit_(?:questions|case)\b|\bsealed(?:_\w+)?\b|\blint\b|\bresults bank\b"
-    r"|\bverification list\b|\bpublish set\b|\bwork folder\b|\bthe (?:author|checker)\b", re.I)
+    r"|\bverification list\b|\bpublish set\b|\bwork folder\b|\bthe (?:author|checker)\b"
+    r"|\bbasis[ -]questions?\b", re.I)
 
 
 def internal_terms(text):
@@ -8731,7 +8852,7 @@ def hood_problems(files, plan=None):
     if plan and plan.get("counts"):
         has_case = bool(plan["counts"].get("case"))
     last = final_kit(has_case)
-    expected = under_the_hood_expected(plan)
+    expected = under_the_hood_expected(plan, files.get("kit_questions.md"))
     ids = set()
     for sealed in KIT_FOR:
         if files.get(sealed):
@@ -8779,6 +8900,60 @@ def hood_problems(files, plan=None):
     return problems
 
 
+BASIS_ANNOUNCED_RE = re.compile(r"\bbasis[ -]questions?\b", re.I)
+
+
+def basis_skipped(kit_questions):
+    """Does kit_questions.md (its text, or None) skip the round's basis question: a section
+    "Basis question" with a line "none: why" (rule 14)?"""
+    body = kit_section(kit_questions, KIT_BASIS) if kit_questions is not None else None
+    return body is not None and any(
+        re.match(r"none[ \t]*:", LISTEN_BULLET_RE.sub("", l, count=1).strip(HOOD_MARKUP), re.I)
+        for l in body.splitlines())
+
+
+def basis_problems(files, plan=None):
+    """Rule 14, the basis question: with the plan's `basis_question`, one focused question has
+    'basis: yes' in its key header, or kit_questions.md has a section "Basis question" with a line
+    "none: why" (the skip, made up by a later round), never both; without it neither. The text
+    to present never announces it. Names files, key ids and counts only."""
+    sealed = files.get("sealed_questions.md")
+    if not sealed:
+        return []
+    planned = isinstance((plan or {}).get("basis_question"), dict)
+    headers = parse_key_headers(sealed, "sealed_questions.md")[0]
+    asked = [kid for kid, h in headers.items() if h.get("basis")]
+    kit = files.get("kit_questions.md")
+    body = kit_section(kit, KIT_BASIS) if kit is not None else None
+    skipped = basis_skipped(kit)
+    problems = []
+    if BASIS_ANNOUNCED_RE.search(present_blocks(sealed).get("questions") or ""):
+        problems.append("sealed_questions.md: the text to present names the kind of question; a basis question "
+                        "is unannounced (references/standards.md rule 14)")
+    if not planned:
+        if asked:
+            problems.append("sealed_questions.md, key %s: this round has no basis question (the plan's "
+                            "basis_question is null): leave 'basis' out" % ", ".join(asked))
+        if body is not None:
+            problems.append("kit_questions.md: section 'Basis question' in a round without one: remove it")
+        return problems
+    if len(asked) > 1:
+        problems.append("sealed_questions.md: %d basis questions (keys %s), one per round"
+                        % (len(asked), ", ".join(asked)))
+    for kid in asked:
+        if headers[kid].get("retests"):
+            problems.append("sealed_questions.md, key %s: a basis question does not retest a gap: write it on "
+                            "an item marked basis_candidate" % kid)
+    if asked and body is not None:
+        problems.append("kit_questions.md: section 'Basis question' skips it, but key %s is one: keep one of "
+                        "the two" % asked[0])
+    elif not asked and kit is not None and not skipped:
+        problems.append("the plan asks for a basis question: write 'basis: yes' in the key header of one focused "
+                        "question marked basis_candidate, or, when none fits, a section '## %s' in "
+                        "kit_questions.md with the line 'none: why' (references/standards.md rule 14)" % KIT_BASIS)
+    return problems
+
+
 def kit_problems(files, plan=None, kits_required=True):
     """Rule 8, the mechanical part: every kit is there and has its sections. Names files, key ids
     and section names only."""
@@ -8820,6 +8995,7 @@ def kit_problems(files, plan=None, kits_required=True):
                                 % (kit, ", ".join(missing), missing[0]))
     problems.extend(round_cards(files, caps=(plan or {}).get("card_caps"))[1])      # rule 13
     problems.extend(hood_problems(files, plan))
+    problems.extend(basis_problems(files, plan))     # rule 14
     return problems
 
 
@@ -10544,6 +10720,9 @@ def form_item(kid, h, rubric, depth=None, positions=None, sibling=None):
         it["retests"] = h["retests"]
     given = dict(({"depth": depth} if depth else {}), **({"positions": positions} if positions else {}),
                  **({"sibling": sibling} if sibling else {}))
+    if typ == "focused" and h.get("basis"):    # rule 14: graded like any focused question
+        given["basis"] = ("a basis question: mark its rubric like any focused question's; when it is not answered "
+                          "well, write the gap on this item's topic (save opens one there if you write none)")
     if given:
         it[FORM_GIVEN] = given
     if typ in RUBRIC_TYPES:
@@ -10821,7 +11000,8 @@ def hood_block_of(work, has_case, plan, answered, blocks=None):
     Only the final message carries it, so it is never read before the round's last answers are
     in; and only for an item the learner answered (`answered`, key ids of the grading form): a
     round stopped before its case gives nothing away of the case set aside."""
-    if not under_the_hood_expected(plan):
+    kq = in_work(work, "kit_questions.md")
+    if not under_the_hood_expected(plan, read_text(kq) if kq else None):
         return None
     kp = in_work(work, final_kit(has_case))
     if not kp:
