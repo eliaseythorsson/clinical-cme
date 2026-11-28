@@ -195,7 +195,7 @@ The fact keys of every card released so far, with the rounds that released them,
 _Avoid_: deck list, card list (the index holds keys, never a card's text)
 
 **Updated card**:
-A card written again under a fact key the learner already has, marked `update: yes`, because its checked source now says something different; in the deck it replaces the old card's text under the same key and id and restarts as new (retired stays retired; a flag or suspension is settled).
+A card written again under a fact key the learner already has, marked `update: yes`, because its checked source now says something different; in the deck it replaces the old card's text under the same key and id and restarts as new (a flag or suspension is settled, and a retired card returns to review: it was retired on the old text).
 _Avoid_: duplicate card, new version (one fact key, one card)
 
 **Card verdict**:

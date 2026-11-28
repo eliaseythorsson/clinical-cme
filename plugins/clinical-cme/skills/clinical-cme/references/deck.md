@@ -74,8 +74,8 @@ reason to read the deck then.
   author writes only new fact keys (the plan's `card_facts`, kept in the ledger by `save`, so
   nothing of the deck is read to prepare). A card marked as an update (its checked source now
   says something different) keeps its fact key and id: the deck page replaces the card's text
-  and restarts it as new (its reviews start again; retired stays retired, a flag or a
-  suspension is settled by the rewrite). An update read twice changes nothing.
+  and restarts it as new (its reviews start again; a flag or a suspension is settled by the
+  rewrite, and a retired card comes back to review: the learner retired the old text). An update read twice changes nothing.
 
 ## 4. What the learner does on the deck page
 

@@ -3120,8 +3120,9 @@ def briefed(st, el, chosen, mix, opts, rng):
         # the cards the author may write per item, by type (rule 13, standards_cards.md)
         "card_caps": card_caps(st),
         # the fact keys the learner already has cards for (#105): write only new facts, or mark
-        # a card `update: yes` when the checked source now says something different
-        "card_facts": card_facts_for_author(st),
+        # a card `update: yes` when the checked source now says something different; {} with
+        # flashcards off (#113: no card is written)
+        "card_facts": {} if caps_off(card_caps(st)) else card_facts_for_author(st),
         # the Under the hood note (rule 8): whether the last kit of the round holds one
         "under_the_hood": under_the_hood_this_round(st, chosen, basis),
         # the basis question (rule 14): None, or {why, how} for one of the items marked basis_candidate

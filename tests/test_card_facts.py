@@ -2,11 +2,14 @@
 in the ledger (`card_facts`) by `save`, so preparation never reads the deck; the plan gives the
 author the keys alone, grouped by subject; the lint and `save` refuse a known key unless the card
 is marked `update: yes`; an updated card keeps its key and restarts as new in the deck."""
+import copy
 import json
 import os
 
+import examples
+
 from examples import cme
-from test_cards import C_CARDS, Q_CARDS, card, checked, kit_c, kit_q, problems
+from test_cards import C_CARDS, GRADES as CARD_GRADES, Q_CARDS, card, checked, kit_c, kit_q, problems, with_cards
 from test_deck import core, page, round_card, round_files
 from test_keys import CASE_KEY, GRADES, Q_KEYS
 from test_work_folder import DAY, Round
@@ -51,6 +54,16 @@ def test_the_plan_gives_the_author_the_known_keys_grouped_by_subject():
     assert cme.plan_fact_keys({}) is None
     # a round saved again does not repeat its own cards
     assert cme.card_fact_keys(st, exclude="S0002") == {FERRITIN, "levetiracetam/status-epilepticus/dose"}
+
+
+def test_the_plan_lists_no_keys_with_flashcards_off():
+    st = examples.load_ledger("mid_curriculum")
+    st["card_facts"] = {FERRITIN: ["S0001"]}
+    today = examples.today_of("mid_curriculum")
+    on = cme.plan_round(copy.deepcopy(st), examples.plan_options(), today)
+    assert on["card_facts"] == {"ferritin": ["iron-deficiency/threshold"]}
+    st["config"].update(flashcards=False, set_by_learner=st["config"]["set_by_learner"] + ["flashcards"])
+    assert cme.plan_round(st, examples.plan_options(), today)["card_facts"] == {}     # no card is written
 
 
 def test_keys_blocks_a_repeated_fact_from_the_plans_list(tmp_path):
@@ -148,6 +161,16 @@ def test_start_never_reads_the_deck_for_the_index(tmp_path):
     assert not os.path.exists(os.path.join(rnd.path, "deck"))
 
 
+def test_a_stopped_round_indexes_only_the_cards_it_released(tmp_path):
+    # the case was never reached: its card stays sealed, so its fact is not the learner's yet
+    rnd = Round(tmp_path).setup()
+    stopped = dict(CARD_GRADES, items=CARD_GRADES["items"][:2], gaps=[])
+    out = with_cards(rnd, grades=stopped).save()
+    assert out["cards"]["sealed"] == 1
+    idx = rnd.read_json("publish", "data", "state.json")["card_facts"]
+    assert "secretitis/excision/margin" not in idx and idx[FERRITIN] == ["S0001"]
+
+
 # ---- the deck: an update keeps its key and restarts as new --------------------------------------
 
 def test_an_update_restarts_the_card_as_new_under_the_same_key(tmp_path):
@@ -172,7 +195,8 @@ def test_an_update_restarts_the_card_as_new_under_the_same_key(tmp_path):
     assert u["cloze"] == "Give {{c1::NEW mg}}." and u["session"] == "S0004"
     assert (u["state"], u["due"], u["reps"], u["lapses"], u["log"], u["s"]) == ("new", None, 0, 0, [], None)
     assert (u["added"], u["updated"]) == ("2026-11-01", "2026-11-28")
-    assert u["retired"] is True and u["flag"] is None and u["suspended"] is False
+    # retired on the old text, back in review with the new one; flag and suspension settled
+    assert u["retired"] is False and u["flag"] is None and u["suspended"] is False
     assert twice is None and older is None and plain is None             # idempotent; never backwards
     assert fresh_state == "new"
 

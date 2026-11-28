@@ -249,8 +249,10 @@ var DeckCore = (function(){
   // a new card, or null (already in the deck: a close run again, or the same fact from an
   // earlier round), or (#105) the card rewritten: an update (`update: true`) from a later round
   // than the one the deck holds replaces its content and restarts it as new, under the same
-  // fact key and id. The learner's own choice (retired) is kept; a flag or a suspension is
-  // settled by the rewrite. The same update read twice changes nothing (its round is the card's).
+  // fact key and id. A flag or a suspension is settled by the rewrite, and a retired card comes
+  // back to review: retiring said "I know this" of the old text, and what changed is what the
+  // learner must now learn (Retire is offered again once the new text is known). The same
+  // update read twice changes nothing (its round is the card's).
   function merge(existing, incoming, today, n){
     if (!existing) return fromRound(incoming, today, n);
     if (!incoming || incoming.update !== true || incoming.id !== existing.id || !newer(incoming, existing)) return null;
@@ -258,7 +260,6 @@ var DeckCore = (function(){
     if (!card) return null;
     card.added = existing.added || today;
     card.updated = today;
-    card.retired = !!existing.retired;
     return card;
   }
   // is round file card `a` from a later round than the deck's card `b`? (released date, then round id)
