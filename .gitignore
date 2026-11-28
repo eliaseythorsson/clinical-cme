@@ -1,13 +1,15 @@
+# Python and OS
 __pycache__/
 *.pyc
+.pytest_cache/
 .DS_Store
 *.zip
 .scratch/
-# learner data must never be committed
+
+# Learner data must never be committed
 data/
 state.json
 learner_ledger.json
-__pycache__/
-.pytest_cache/
-# simulation run folders (transcripts, scratch stores); only sim/reports/ is kept
+
+# Simulation run folders (transcripts, scratch stores); only sim/reports/ is kept
 sim/runs/

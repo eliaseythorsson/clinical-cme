@@ -1,21 +1,35 @@
 # clinical-cme
 
-A Claude skill for blinded clinical self-assessment rounds for physicians: single-best-answer
-MCQs, focused questions (a mini-case ending in one free-text decision) and a full clinical case,
-in the mix the learner chooses. Rounds are graded against current evidence, followed by a short
-reflection that feeds spaced repetition, logged verbatim, and periodically analysed for
-reasoning patterns.
+[![tests](https://github.com/eliaseythorsson/clinical-cme/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/eliaseythorsson/clinical-cme/actions/workflows/tests.yml)
+![licence: CC BY-NC 4.0 content, MIT code](https://img.shields.io/badge/licence-CC%20BY--NC%204.0%20%2F%20MIT-blue)
 
-Current version: **7.1.0**. Full skill documentation: [`plugins/clinical-cme/skills/clinical-cme/README.md`](plugins/clinical-cme/skills/clinical-cme/README.md).
+Blinded clinical self-assessment rounds for physicians, as a Claude plugin. Each round mixes
+single-best-answer MCQs, focused questions (a short case ending in one free-text decision) and a
+full clinical case, graded against current guidelines with cited sources. A one-minute
+reflection drives spaced repetition, every round is logged in full, and a periodic progress
+review looks for patterns in clinical reasoning.
+
+Current version: **7.1.0** · [Changelog](plugins/clinical-cme/skills/clinical-cme/CHANGELOG.md) ·
+[Skill documentation](plugins/clinical-cme/skills/clinical-cme/README.md)
+
+## Features
+
+- **Blind by design.** Topics, answers and sources stay hidden until each answer is committed.
+- **Evidence-based feedback.** Grading cites the guideline behind each decision, checked against
+  its source, for the guideline region the learner chooses (International by default).
+- **Spaced repetition from reflection.** Confidence and the learner's own reflection decide when
+  each topic returns; topics answered well get the studies behind the recommendation.
+- **Reasoning analysis.** Rounds are coded for reasoning steps, error types and calibration, and
+  summarised in a progress review every six weeks by default.
+- **A page per learner.** In the Claude app, a private page shows sessions, mastery by topic,
+  reading and listening, and settings, on any device.
+- **Full or Economy.** Learners choose how much of their Claude usage rounds take.
 
 ## Install
 
-This repo is a Claude plugin marketplace with one plugin, `clinical-cme`, in `plugins/clinical-cme/`.
-
-- **Claude app:** in the plugin directory, find **clinical-cme** and click **Install**. Or add
-  the marketplace: Customize → Plugins → Add marketplace → `eliaseythorsson/clinical-cme`, then
-  **Install** on clinical-cme. New commits on `main` arrive as plugin updates (click **Update**
-  to pull at once).
+- **Claude app:** in the plugin directory, find **clinical-cme** and click **Install**. Or add the
+  marketplace: Customize → Plugins → Add marketplace → `eliaseythorsson/clinical-cme`, then
+  **Install**. New versions arrive as plugin updates.
 - **Claude Code:**
 
   ```
@@ -23,56 +37,48 @@ This repo is a Claude plugin marketplace with one plugin, `clinical-cme`, in `pl
   /plugin install clinical-cme@clinical-cme
   ```
 
-- **Without plugins:** copy `plugins/clinical-cme/skills/clinical-cme/` into your skills folder,
-  or zip and upload it.
+- **Without plugins:** copy `plugins/clinical-cme/skills/clinical-cme/` into a skills folder, or
+  zip and upload it.
 
-The skill holds no personal data; each learner's first run creates their own private store.
+Then say **"set up CME"** or **"quiz me"**. The plugin holds no personal data; each learner's
+first run creates their own private store. Full or Economy, and where each runs, are described
+in the [plugin README](plugins/clinical-cme/README.md).
 
-## Usage: Full or Economy
-
-Rounds use your Claude usage, and setup asks how much of it they should take. You can switch at
-any time, by asking or under Settings on your page.
-
-- **Full**: the most capable model writes the questions, every claim the feedback rests on is
-  checked against its source, each round ends with podcast picks, and topics you keep answering
-  well get the studies behind the recommendation. Best on a plan with high usage limits.
-- **Economy**: noticeably lower usage, and lower quality. The questions are written by the same
-  model that grades them (a different assistant still grades them, never the one that wrote
-  them), only the facts the answer keys turn on are checked, there are no podcast picks and no
-  deeper evidence, and rounds are smaller: 2 MCQs and a focused question, with the full case every
-  other round. Anything you set yourself, such as your round mix, stays as you set it.
-
-What we measured (simulated first rounds, 2026-11-27, Claude Opus 5.5; details in
-`docs/usage-measurement.md`): with the same round mix, Economy made about a third fewer web
-searches and page fetches (11–14 against 18). Reading the instructions costs about the same in
-both modes (around 130 000 characters per round, about 35% less than in version 7.0). The larger
-savings in Economy come from what the simulation cannot show: the questions are not written by
-the most capable model, and every other round has no full case, which roughly halves that
-round. Guideline checks for the default blueprint are done centrally and ship with updates, so
-no learner pays for them in either mode.
-
-## Where it runs
-
-- **Claude app** (desktop, web, mobile): everything. The ledger lives in the learner's private
-  "Clinical CME" page (the page store), helper agents write and source-check the rounds, and
-  rounds are prepared ahead, overnight too if the learner asks.
-- **Claude Code**: rounds, feedback, spacing and reviews, with the ledger in a folder (the folder
-  store). No page, no overnight preparation.
-- **Nothing else is supported**: other assistants, the API on its own, or an environment without
-  Python 3.8+ for the engine.
-
-## Repo layout
+## Repository layout
 
 ```
-plugins/clinical-cme/  the plugin, the only part that ships: manifest, README, LICENSE.md and
-                       skills/clinical-cme/ (SKILL.md, scripts/, references/, templates/, blueprints/)
-.claude-plugin/        the marketplace manifest (source: ./plugins/clinical-cme)
-tests/                 pytest suite for cme.py and the simulation harness
-sim/                   simulation harness: examiner agent + learner persona in Claude Code (sim/README.md)
-docs/agents/           issue tracker, triage labels and domain-doc config for agent workflows
-docs/adr/              architecture decision records
-CLAUDE.md              working notes for agents in this repo
+plugins/clinical-cme/          the plugin (the only part that ships)
+  .claude-plugin/plugin.json   plugin manifest
+  skills/clinical-cme/         the skill: SKILL.md, scripts/cme.py, references/, templates/, blueprints/
+.claude-plugin/                marketplace manifest
+docs/                          maintenance procedure, design notes, decision records (docs/README.md)
+tests/                         pytest suite for the engine, the page and the simulation harness
+sim/                           simulated rounds: an examiner agent and a learner persona
+CONTEXT.md                     glossary of the project's terms
+CLAUDE.md                      working rules for agents in this repository
 ```
 
-Licences: content CC BY-NC 4.0, code MIT ([`LICENSE.md`](LICENSE.md)). Self-directed learning,
-not accredited CME. Content can contain errors; feedback cites sources.
+## Development
+
+The engine (`cme.py`) is Python 3.8+ using only the standard library. The tests need `pytest`
+(and optionally `pytest-xdist`) and Node.js for the page tests:
+
+```
+python3 -m pip install pytest pytest-xdist
+python3 -m pytest -q -n auto tests
+```
+
+Every pull request runs the suite on Python 3.12 and 3.8; `main` accepts changes only through
+pull requests with passing tests. Simulated rounds are run from Claude Code (`/simulate`, see
+[sim/README.md](sim/README.md)). The guideline citations of the default blueprint are re-checked
+monthly ([docs/maintaining-guidelines.md](docs/maintaining-guidelines.md)). Issues and proposals
+go in [GitHub Issues](https://github.com/eliaseythorsson/clinical-cme/issues).
+
+## Licence
+
+Content (instructions, references, templates, blueprints, documentation) is licensed
+[CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/); code (`cme.py`, tests,
+simulation scripts) is MIT. See [LICENSE.md](LICENSE.md).
+
+Self-directed learning, not accredited CME. Content can contain errors; feedback cites its
+sources so that every point can be checked.

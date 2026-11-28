@@ -1,11 +1,11 @@
 """The load step (issue #83): one ledger per era an older engine wrote goes in, a current ledger
-comes out. The era ledgers in tests/ledgers/eras/ are synthetic and frozen (tests/ledgers/build.py
+comes out. The era ledgers in tests/fixtures/ledgers/eras/ are synthetic and frozen (tests/fixtures/ledgers/build.py
 --era made them from the `new_state` of the engine of each era); the current ledger each becomes
 is saved in eras/expected/. To accept a deliberate change to the load step:
 
     CME_UPDATE_EXPECTED=1 python3 -m pytest -q tests/test_eras.py
 
-and review the diff of tests/ledgers/eras/expected/ like any other change."""
+and review the diff of tests/fixtures/ledgers/eras/expected/ like any other change."""
 import copy
 import json
 import os
@@ -15,7 +15,7 @@ import pytest
 from conftest import Work
 from examples import cme
 
-ERAS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ledgers", "eras")
+ERAS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures", "ledgers", "eras")
 ERAS = ("4_1_mix_not_a_setting", "4_2", "4_3", "5_0", "6_0", "newer")
 UPDATE = os.environ.get("CME_UPDATE_EXPECTED") == "1"
 TODAY = "2026-01-27"

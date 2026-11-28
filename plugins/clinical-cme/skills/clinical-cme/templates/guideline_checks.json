@@ -1,7 +1,7 @@
 {
  "v": 2,
  "kind": "guideline_checks_central",
- "about": "The central guideline-tag check records of the default blueprint (templates/blueprint.json), one set per supported guideline region (issue #91). A learner's install reads, per tag, the newer of the record here and their own (data/guidelines.json), and does not sweep the tags covered here. Maintained in the repo by `cme.py central-checks` (docs/maintaining-guidelines.md) and shipped with plugin updates. Started from the checks made before issue #90 (the #82 pass and the tags the #89 pass searched, both 2026-11-27; source: docs/blueprint-citations-2026-11-27.md): tags the #89 pass did not search have no record yet, so the first central run checks them.",
+ "about": "The central guideline-tag check records of the default blueprint (templates/blueprint.json), one set per supported guideline region (issue #91). A learner's install reads, per tag, the newer of the record here and their own (data/guidelines.json), and does not sweep the tags covered here. Maintained in the repo by `cme.py central-checks` (docs/maintaining-guidelines.md) and shipped with plugin updates. Started from the checks made before issue #90 (the #82 pass and the tags the #89 pass searched, both 2026-11-27; source: docs/archive/blueprint-citations-2026-11-27.md): tags the #89 pass did not search have no record yet, so the first central run checks them.",
  "updated": "2026-11-27",
  "sets": {
   "International": {

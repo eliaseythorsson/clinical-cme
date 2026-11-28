@@ -23,7 +23,7 @@ for every round.
 ([ESC press release](https://www.escardio.org/news/press/press-releases/major-changes-made-to-the-esc-guidelines-on-heart-failure/)).
 The label changes from "HFpEF and mildly reduced EF" to "HFpEF and the former mildly reduced EF
 range". The id and decision points stay the same, and the fourth point already describes the
-new rule. The same label is changed in `docs/blueprint-v2.md`.
+new rule. The same label is changed in `docs/default-blueprint.md`.
 
 **Uncertain** (tags kept for now):
 

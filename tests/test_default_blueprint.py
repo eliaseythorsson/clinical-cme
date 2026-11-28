@@ -1,5 +1,5 @@
 """The default blueprint (issue #82): two levels on the ABIM general skeleton with European
-guidance, as proposed in docs/blueprint-v2.md. Checked mechanically: ids, structure, decision
+guidance, as proposed in docs/default-blueprint.md. Checked mechanically: ids, structure, decision
 points, aspects, weights, the markdown and the JSON agree, the retired ids stay resolvable, and
 the engine plans rounds on a fresh ledger with it. A learner's ledger keeps its own copy."""
 import datetime as dt
@@ -12,8 +12,8 @@ from conftest import DEFAULT_BLUEPRINT, ROOT, SKILL
 from examples import cme
 
 MD = os.path.join(SKILL, "templates", "blueprint.md")
-DOC = os.path.join(ROOT, "docs", "blueprint-v2.md")
-ONE_LEVEL = os.path.join(ROOT, "tests", "one_level", "blueprint.json")
+DOC = os.path.join(ROOT, "docs", "default-blueprint.md")
+ONE_LEVEL = os.path.join(ROOT, "tests", "fixtures", "one_level", "blueprint.json")
 RETIRED = {"PULM-06": "CARD-08", "GEN-01": "PERIOP-01", "GEN-02": "PERIOP-02", "EMRG-01": "RHEUM-04a"}
 DAY = dt.date(2026, 11, 20)
 

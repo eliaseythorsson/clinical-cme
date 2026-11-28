@@ -14,6 +14,7 @@ evidence-based feedback, reflection-informed spaced repetition and periodic reas
   - `SKILL.md` — the protocol the assistant follows in a round; about 250 lines, only what
     needs judgement (presenting, grading, feedback): procedure belongs in `cme.py`, the rest
     in `references/`
+  - `README.md` and `CHANGELOG.md` — what the skill is, and what changed in each version and page update
   - `scripts/cme.py` — the state engine (Python 3.8+, standard library only)
   - `references/` — store, schema, the rulebook (`standards.md`), case design, feedback, analysis, logging, review, onboarding,
     preparing ahead, other requests. Small files, each read whole by the role and turn that needs
@@ -27,12 +28,15 @@ evidence-based feedback, reflection-informed spaced repetition and periodic reas
 - `tests/` — pytest suite for `cme.py` (`conftest.py` runs it the way the assistant does, its
   `main(argv)` in the test process, isolated as a process would be; `CME_TEST_SUBPROCESS=1` runs
   every call as a real process, as CI does on `main`)
-  - `tests/ledgers/` — synthetic example ledgers with their expected plan, schedule and applied
-    round; `tests/examples.py` says how to accept a deliberate change
+  - `tests/fixtures/` — synthetic test data: `ledgers/` (example ledgers with their expected plan,
+    schedule and applied round; `tests/examples.py` says how to accept a deliberate change) and
+    the small blueprints `one_level/` and `two_level/`
 - `sim/` — simulation harness (`simulate.py`, personas, saved reports); run with `/simulate`,
   procedure in `sim/README.md`. Run folders (`sim/runs/`) are never committed
-- `docs/agents/` — config read by the engineering skills (see below)
-- `docs/adr/` — architecture decision records (created lazily)
+- `docs/` — `maintaining-guidelines.md` (the monthly guideline job; the scheduled task points at
+  this path), `default-blueprint.md`, measurements, `adr/` (architecture decision records),
+  `agents/` (config read by the engineering skills, see below) and `archive/` (dated records
+  kept for history, not maintained); `docs/README.md` lists them
 
 ## Distribution
 
@@ -49,8 +53,9 @@ an agent session: releasing is the owner's.
 
 - The version is `SKILL_VERSION` in `cme.py`; a bump also touches the `SKILL.md` heading, the
   skill's `README.md` heading and the "Current version" lines of the root and plugin READMEs and
-  this file (`tests/test_version.py` compares them all), and `PAGE_VERSION` when the page changes
-  (its `<meta>` in `page.html` and a "Page update" note in the skill's README).
+  this file (`tests/test_version.py` compares them all), with a "What is new in version" entry at
+  the top of the skill's `CHANGELOG.md`; and `PAGE_VERSION` when the page changes (its `<meta>`
+  in `page.html` and a "Page update" entry in `CHANGELOG.md`).
 - Licences: content (SKILL.md, references, templates, blueprints, docs) CC BY-NC 4.0; code
   (`cme.py`, tests, `sim/*.py`) MIT. The licence files are `LICENSE.md` at the root, in the
   plugin and in the skill folder (the last two identical; a test checks).
@@ -58,7 +63,7 @@ an agent session: releasing is the owner's.
   pass before committing (GitHub Actions runs both on every pull request). With `pytest-xdist`
   installed (test-only; the engine stays standard library), `-n auto` runs it on every core, as CI
   does; tests must stay independent under it: own `tmp_path`, nothing written into the repo tree.
-- Domain vocabulary: `CONTEXT.md`. Decisions: `docs/adr/`. Current plan: `docs/plan-v5.md`.
+- Domain vocabulary: `CONTEXT.md`. Decisions: `docs/adr/`. Current work: GitHub issues.
 - A rule for writing items is written once, in the rulebook (`references/standards.md`; rules 2, 8, 8's
   Listening section, 12 and the lint in `standards_region.md`, `standards_kits.md`, `standards_listening.md`,
   `standards_positions.md`, `standards_lint.md`); briefs cite its number, and send their role to the file that holds it.
