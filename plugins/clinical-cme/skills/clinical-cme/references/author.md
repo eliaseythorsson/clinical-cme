@@ -175,6 +175,8 @@ fact key, the item's tags, one line of context and its source with date, at most
 only facts whose key is not in the plan's `card_facts` (the learner has those already); a known
 fact whose checked source now says something different gets its card again under the same key,
 marked `update: yes` (rule 13).
+The plan's `cards_rewrite`, when present, lists suspended cards to write again as
+`<!-- card: rewrite -->`, each an update of its fact key (`update: yes`; rule 13, Rewrites).
 
 ### The kits' `## Figures` section
 

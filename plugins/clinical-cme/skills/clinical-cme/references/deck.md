@@ -65,7 +65,8 @@ reason to read the deck then.
 - **Never write cards into the deck's database** and never read its `cards` into the
   conversation: the deck page adds them from the files `close` wrote. A card retyped can carry a
   wrong dose; the files cannot.
-- The summary is the only database document Claude reads, and only at the close.
+- The summary is the only database document Claude reads, and only at the close. It names cards by fact key
+  and tag only (§5), never by their text.
 - A failed deck publish: say so in one line and attach `cards.anki` instead; the round's cards
   stay in its session document. Never report cards as in the deck when the publish failed.
 - The deck's own settings (new cards a day, retention) and the learner's reviews belong to the
@@ -76,6 +77,7 @@ reason to read the deck then.
   says something different) keeps its fact key and id: the deck page replaces the card's text
   and restarts it as new (its reviews start again; a flag or a suspension is settled by the
   rewrite, and a retired card comes back to review: the learner retired the old text). An update read twice changes nothing.
+  A rewrite of a suspended card (§5) is such an update.
 
 ## 4. What the learner does on the deck page
 
@@ -95,3 +97,29 @@ Said here so Claude can answer a learner's question; none of it involves Claude.
   4 Easy; a cell starting with `=`, `+`, `-`, `@`, a tab or a CR gets a leading `'` so a
   spreadsheet opens it as text), or an Anki file like the one `close` writes (a retired card tagged
   `clinical-cme::retired`; Anki imports no review history).
+
+## 5. What the reviews feed back (#106)
+
+The deck page keeps in its summary, besides the counts, by fact key and tag only: the cards
+failed in review with their lapses (`lapsed`), the cards set aside (`suspended`, with the reason)
+and recall by topic (`recall_by_topic`). `close --deck` does the rest; Claude passes the summary
+as read and adds nothing.
+
+- **Struggling cards.** A card failed `STRUGGLING_LAPSES` times (4) or more in review is
+  struggling; the threshold is in `cme.py` only. The close opens a **candidate gap** on its topic
+  (source `deck`, dated that day, so it rests like any new gap), unless the topic has an open gap
+  already, was stopped by the learner or has left the blueprint; one per topic, and a card again
+  only after as many lapses more. A later round tests the fact in context, as a retest. The
+  topic's own schedule is untouched: retention does not steer it.
+- **This card is wrong.** On the back of a card the learner can flag it (a second tap confirms).
+  The card is **suspended** (`suspended: "flagged"`), out of review, until it is rewritten. The
+  close puts it on the list to rewrite; the next plan names it in `cards_rewrite` (at most 6 a
+  round); the author writes it again (`standards_cards.md`, Rewrites), the checker verifies it
+  like any card, `save` releases it as an update (§3, one fact, one card), and the deck page puts it in
+  place of the suspended card, restarted as new. A suspended card whose rewrite
+  was sent is not asked for again while the deck has not taken it in.
+- **The main page** shows, as of the last close that read the summary, about how many cards are
+  due, how many are struggling and recall by topic already tested (Progress, **Your
+  flashcards**), never which topic a struggling card brings back.
+- `close` prints only counts (`deck.struggling`, `deck.gaps_opened`, `deck.to_rewrite`); say
+  nothing of them to the learner unless asked.

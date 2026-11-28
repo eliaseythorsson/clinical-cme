@@ -63,6 +63,10 @@ h1{font-size:1.25rem;font-weight:600;letter-spacing:-.02em;margin:0}
 .btn:disabled{opacity:.45;cursor:default}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .status{font-size:.8rem;color:var(--muted);min-height:1.2em}
+/* #106: "This card is wrong", quiet until needed, asked twice */
+.flag{align-self:flex-start;font:inherit;font-size:.8rem;color:var(--muted);background:none;border:0;padding:6px 0;
+  text-decoration:underline;text-underline-offset:3px;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.flag.armed{color:var(--again);font-weight:600}
 .status.err{color:var(--again)}
 /* #107: tag filter and cram, retire, the More panel (settings, export, retired cards) */
 .tools{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
@@ -120,6 +124,7 @@ h1{font-size:1.25rem;font-weight:600;letter-spacing:-.02em;margin:0}
         <div class="context" id="context"></div>
         <div class="source" id="source"></div>
         <div class="row" id="retire-box" hidden><button class="mini" id="retire" type="button">Retire this card</button><span class="note">You know it well: it leaves review, kept under More with Bring back.</span></div>
+        <button class="flag" id="flag" type="button">This card is wrong</button>
       </div>
     </div>
   </main>
@@ -242,8 +247,13 @@ var DeckCore = (function(){
                          log: [],
                          flag: null,        // #106: "this card is wrong", set on this page
                          retired: false,    // #107: taken out of review by the learner, with Bring back
-                         suspended: false});// set aside by the engine (a flag, a changed source)
+                         suspended: false});// set aside until rewritten: "flagged" (#106), "source_changed" (#108)
     return card;
+  }
+  // #106: "This card is wrong": the card is set aside until the next preparation rewrites it;
+  // the rewrite comes back as an update (#105's merge), which settles the flag and the suspension
+  function flag(card, today){
+    return Object.assign({}, card, {flag: {on: today}, suspended: "flagged"});
   }
   // What to write for one card of a round's file, given the deck's card of that id (or none):
   // a new card, or null (already in the deck: a close run again, or the same fact from an
@@ -296,6 +306,31 @@ var DeckCore = (function(){
     out.log = (Array.isArray(card.log) ? card.log.slice() : []).concat([[today, g, next.elapsed, next.ivl]]);
     return out;
   }
+  // #106: what the close reads back besides the counts, by fact key and blueprint tag only (no
+  // card text): the cards failed in review (FSRS lapses; the engine decides which are struggling),
+  // the cards set aside until rewritten, and recall by topic over the last RECALL_DAYS days
+  // (scheduled reviews only: a second look the same day is not a test of memory).
+  const LIST_MAX = 200, RECALL_DAYS = 90;
+  function feedback(cards, today){
+    const keep = (c) => ({fact: c.fact || null, topic: c.topic || null, subtopic: c.subtopic || null});
+    const lapsed = cards.filter(c => active(c) && c.lapses > 0 && c.fact)
+                        .sort((a, b) => b.lapses - a.lapses || (a.id < b.id ? -1 : 1)).slice(0, LIST_MAX)
+                        .map(c => Object.assign(keep(c), {lapses: c.lapses}));
+    const suspended = cards.filter(c => c && !c.retired && c.suspended && c.fact)
+                           .sort((a, b) => (a.id < b.id ? -1 : 1)).slice(0, LIST_MAX)
+                           .map(c => Object.assign(keep(c), {reason: String(c.suspended === true ? "flagged" : c.suspended),
+                                                             tags: Array.isArray(c.tags) ? c.tags.map(String) : []}));
+    const from = FSRS.addDays(today, -RECALL_DAYS), recall = {};
+    for (const c of cards) {
+      if (!c || !c.topic || !Array.isArray(c.log)) continue;
+      for (const r of c.log) {
+        if (!Array.isArray(r) || !(r[2] > 0) || String(r[0]) < from) continue;
+        const t = recall[c.topic] || (recall[c.topic] = [0, 0]);
+        t[0] += 1; if (r[1] > 1) t[1] += 1;
+      }
+    }
+    return {lapsed, suspended, recall_by_topic: recall, recall_days: RECALL_DAYS};
+  }
   // The small document Claude reads at the close (deck/summary): counts only, no card text.
   function summary(cards, today, set, merged){
     const act = cards.filter(active);
@@ -308,7 +343,7 @@ var DeckCore = (function(){
     return {format: 1, updated: today, total: cards.length, new: fresh,
             new_left: Math.max(0, set.new_per_day - newDoneOn(cards, today)), new_per_day: set.new_per_day,
             retention: set.retention, due_from: today, due_cum: cum,
-            merged: (merged || []).slice(-MERGED_KEEP)};
+            merged: (merged || []).slice(-MERGED_KEEP), ...feedback(cards, today)};
   }
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   // the cloze as HTML: every part escaped; the blank as […] (or its hint) until revealed
@@ -329,7 +364,7 @@ var DeckCore = (function(){
       i % 2 ? `<a href="${esc(part)}" target="_blank" rel="noopener noreferrer">${esc(part)}</a>` : esc(part)).join("");
   }
   const ivlText = (d) => d <= 0 ? "today" : d < 30 ? d + "d" : d < 365 ? Math.round(d / 30) + "mo" : (d / 365).toFixed(1) + "y";
-  return {DEFAULTS, CONTENT, settings, fromRound, merge, queue, review, summary, active, isNew, newDoneOn,
+  return {DEFAULTS, CONTENT, settings, fromRound, merge, flag, feedback, queue, review, summary, active, isNew, newDoneOn,
           esc, clozeHTML, sourceHTML, ivlText};
 })();
 </script>
@@ -536,6 +571,7 @@ var DeckComforts = (function(){
     $("tags").innerHTML = tags.join("");
     $("cloze").innerHTML = DeckCore.clozeHTML(cur.cloze, false);
     $("bar-show").hidden = false; $("bar-rate").hidden = true; $("retire-box").hidden = true;
+    unarm();
   }
   function reveal(){
     if (!cur || !$("back").hidden) return;
@@ -562,6 +598,29 @@ var DeckComforts = (function(){
       scheduleSummary();
     } catch (e) {
       status("Could not save this review. Check the connection and rate it again.", true);
+    } finally { busy = false; }
+    if (!$("status").className.includes("err")) showCard();
+  }
+
+  // #106: "This card is wrong". The first tap asks, the second sets the card aside (suspended,
+  // "flagged"): out of review until the next round's preparation rewrites it and the source check
+  // verifies it again; the rewrite comes back as a new card.
+  let armed = false;
+  function unarm(){ armed = false; $("flag").textContent = "This card is wrong"; $("flag").className = "flag"; }
+  async function flagCard(){
+    if (!cur || busy || $("back").hidden) return;
+    if (!armed) { armed = true; $("flag").textContent = "Set this card aside to be rewritten? Tap again"; $("flag").className = "flag armed"; return; }
+    busy = true;
+    today = localDay();
+    const next = DeckCore.flag(cur, today);
+    try {
+      await Store.putCard(next);
+      cards = cards.map(c => c.id === next.id ? next : c);
+      if (cramList) cramList = cramList.filter(c => c.id !== next.id);     // flagged in a cram (#107): out of it too
+      status("Set aside. It is rewritten and checked again when your next round is prepared, then comes back as a new card.");
+      scheduleSummary();
+    } catch (e) {
+      status("Could not set the card aside. Check the connection and try again.", true);
     } finally { busy = false; }
     if (!$("status").className.includes("err")) showCard();
   }
@@ -673,6 +732,7 @@ var DeckComforts = (function(){
     $("tags").innerHTML = (cur.tags || []).map(t => `<span class="tag">${DeckCore.esc(t)}</span>`).join("");
     $("cloze").innerHTML = DeckCore.clozeHTML(cur.cloze, false);
     $("bar-show").hidden = false; $("bar-rate").hidden = true;
+    unarm();
   }
   function cramRate(g){
     cramList = DeckComforts.cramNext(cramList, g);
@@ -749,6 +809,7 @@ var DeckComforts = (function(){
   $("export-csv").addEventListener("click", () => exportFile("csv"));
   $("export-anki").addEventListener("click", () => exportFile("anki"));
   $("more-open").addEventListener("click", () => { $("more").hidden = !$("more").hidden; $("more-open").setAttribute("aria-expanded", String(!$("more").hidden)); });
+  $("flag").addEventListener("click", flagCard);
   for (const g of [1, 2, 3, 4]) $("rate-" + g).addEventListener("click", () => rate(g));
   document.addEventListener("keydown", (e) => {
     if (e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName || "")) return;
