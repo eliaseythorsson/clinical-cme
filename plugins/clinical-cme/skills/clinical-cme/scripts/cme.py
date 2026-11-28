@@ -10558,7 +10558,7 @@ def draft_figure_notes(work):
     out = {}
     for kit in KIT_FOR.values():
         kp = in_work(work, kit)
-        sec = figure_section(read_text(kp)) if kp else None
+        sec = figure_section(CARD_RE.sub("", read_text(kp))) if kp else None     # never a card (rule 13)
         for f in (sec or {}).get("findings") or []:
             el = "%s decisive" % f["item"] if f["element"] == "decisive" else "%s.%d" % (f["item"], f["element"])
             notes = out.setdefault(f["item"], [])
