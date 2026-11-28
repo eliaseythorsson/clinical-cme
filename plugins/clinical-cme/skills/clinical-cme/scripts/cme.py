@@ -9798,6 +9798,7 @@ CARDS_REWRITE_MAX = 6                   # suspended cards one plan asks the auth
 REWRITE_ITEM = "REWRITE"                # `<!-- card: rewrite -->`: a card rewritten, naming no item
 DECK_FEEDBACK_KEYS = ("review", "rewrite", "rewrite_sent", "struggled")   # the ledger's `deck`, beside #104's
 DECK_LIST_MAX = 200
+SUSPEND_REASONS = ("flagged", "source_changed")   # a suspended card's `suspended`: #106, #108
 
 
 def deck_fact_list(raw, need=()):
@@ -9841,14 +9842,16 @@ def deck_struggling_gaps(st, cards, today):
     live = bp_live_topics(st)
     bpt = bp_topics(st)
     number_gaps(st)
-    ids = {g.get("id") for g in st["gaps"] + st["resolved"] if g.get("id")}
+    # by id, the topic of every gap open or closed: an id is the card's own gap only on the card's
+    # topic (an id freed by a round undone can be taken again by a gap elsewhere)
+    ids = {g.get("id"): g.get("topic") for g in st["gaps"] + st["resolved"] if g.get("id")}
     opened = []
     for c in cards:
         tid = c.get("topic")
         t = st["topics"].get(tid) if isinstance(tid, str) else None
         was = seen.get(c["fact"]) if isinstance(seen.get(c["fact"]), dict) else None
         back = None
-        if was and was.get("gap") in ids:   # had its gap (open or closed): again only after as many lapses more
+        if was and was.get("gap") in ids and ids[was.get("gap")] == tid:   # had its gap (open or closed): again only after as many lapses more
             if c["lapses"] < int(was.get("lapses") or 0) + STRUGGLING_LAPSES:
                 continue
         elif was:
@@ -9864,7 +9867,7 @@ def deck_struggling_gaps(st, cards, today):
         if c.get("subtopic"):
             g["subtopic"] = c["subtopic"]
         st["gaps"].append(g)
-        ids.add(gid)
+        ids[gid] = tid
         seen[c["fact"]] = {"lapses": c["lapses"], "gap": gid, "date": iso(today)}
         opened.append(g)
     led["struggled"] = seen
@@ -9883,7 +9886,7 @@ def deck_feedback(st, summary, today):
     rewritten = {f: sid for f, sid in (led.get("rewrite_sent") or {}).items() if sid not in merged}
     suspended = deck_fact_list(summary.get("suspended"))
     led["rewrite_sent"] = rewritten
-    led["rewrite"] = [{"fact": e["fact"], "reason": str(e.get("reason") or "flagged")[:20],
+    led["rewrite"] = [{"fact": e["fact"], "reason": e.get("reason") if e.get("reason") in SUSPEND_REASONS else "flagged",
                        "tags": [str(t)[:40] for t in e.get("tags") or [] if isinstance(t, str)][:4]}
                       for e in suspended if e["fact"] not in rewritten]
     struggling = deck_struggling(summary)

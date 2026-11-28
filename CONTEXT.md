@@ -208,11 +208,11 @@ _Avoid_: deck tab (the deck is not part of the main page), card store
 
 **Struggling card**:
 A card failed about four times or more in the deck (`STRUGGLING_LAPSES` lapses, kept in the engine alone); at the close that reads the deck's summary it becomes a **candidate gap** on its topic (source `deck`), tested in context by a later round, unless the topic already has an open gap or was stopped. Retention by topic is shown on the main page but does not steer the schedule.
+_Avoid_: leech (Anki's word; fine with a learner who uses Anki), weak card
 
 **Suspended card**:
 A card set aside by the engine, out of review, until it is rewritten (`suspended` holds the reason: `flagged`, the learner tapped **This card is wrong** on the deck page; `source_changed`, #108). The next plan lists its fact key (`cards_rewrite`), the author writes it again as a **rewrite** card, the checker verifies it like any card, and it takes the old card's place in the deck, restarted as new.
 _Avoid_: retired card (that is the learner's choice), deleted card
-_Avoid_: leech (Anki's word; fine with a learner who uses Anki), weak card
 
 **Retired card**:
 A card the learner took out of review on the deck page (offered after four correct reviews in a row and an interval of at least 21 days); kept, with **Bring back**, which returns it to its schedule as it was. Not a stop: a topic's schedule is untouched.
