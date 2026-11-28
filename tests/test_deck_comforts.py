@@ -193,12 +193,37 @@ def test_the_page_exports_through_the_runtimes_downloads(tmp_path):
     assert not [w for w in out["writes"] if w.startswith("cards/")]
 
 
-def page_with_downloads(tmp_path, db, actions):
+@pytest.mark.parametrize("value, neutral", [
+    ("=HYPERLINK(\"https://x\",\"y\")", "'=HYPERLINK(\"https://x\",\"y\")"),
+    ("+1+cmd|' /C calc'!A0", "'+1+cmd|' /C calc'!A0"), ("-2+3", "'-2+3"), ("@SUM(A1)", "'@SUM(A1)"),
+    ("  =1+1", "'  =1+1"), ("\t=1", "'\t=1"), ("\r=1", "'\r=1"),
+    ("a = b", "a = b"), ("0.5 mg", "0.5 mg"), ("2026-08-01", "2026-08-01"),
+])
+def test_the_csv_neutralises_cells_a_spreadsheet_would_run(tmp_path, value, neutral):
+    card = tricky(1, cloze=value, context=value, source=value, tags=[value.strip() or "x"])
+    text = core(tmp_path, "DeckComforts.csv(%s)" % json.dumps([card]))
+    row = next(csv.DictReader(io.StringIO(text, newline="")))
+    assert row["cloze"] == row["context"] == row["source"] == neutral
+    assert row["id"] == card["id"] and row["reviews"] == ""
+
+
+@pytest.mark.parametrize("code, hidden, said", [
+    ("declined", False, ""), ("unavailable", True, "Export is not available here."),
+    ("host_unavailable", False, "This app cannot save files"), ("rate_limited", False, "A save is already waiting"),
+])
+def test_a_refused_export_is_handled(tmp_path, code, hidden, said):
+    db = db_of(reviewed(1, GOOD4))
+    out = page_with_downloads(tmp_path, db, ["more-open", "export-csv"], downloads=code)
+    assert out["saved"] == [] and out["ids"]["export-box"]["hidden"] is hidden
+    assert out["ids"]["status"]["text"].startswith(said)
+
+
+def page_with_downloads(tmp_path, db, actions, downloads=True):
     import subprocess
     from test_deck import DECK, HARNESS
     from test_page import node
     spec = tmp_path / "spec-downloads.json"
-    spec.write_text(json.dumps({"db": db, "files": None, "today": TODAY, "actions": actions, "downloads": True}))
+    spec.write_text(json.dumps({"db": db, "files": None, "today": TODAY, "actions": actions, "downloads": downloads}))
     r = subprocess.run([node(), HARNESS, DECK, "page", str(spec)], capture_output=True, text=True, timeout=60)
     assert r.returncode == 0, r.stderr
     return json.loads(r.stdout)

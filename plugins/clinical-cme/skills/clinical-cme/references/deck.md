@@ -86,5 +86,6 @@ Said here so Claude can answer a learner's question; none of it involves Claude.
   summary carries them, so the main page's count follows.
 - **Export** (under **More**): a CSV of every card with its review history (`reviews`:
   `date:rating:elapsed days:interval days`, `;` between reviews; 1 Again, 2 Hard, 3 Good,
-  4 Easy), or an Anki file like the one `close` writes (a retired card tagged
+  4 Easy; a cell starting with `=`, `+`, `-`, `@`, a tab or a CR gets a leading `'` so a
+  spreadsheet opens it as text), or an Anki file like the one `close` writes (a retired card tagged
   `clinical-cme::retired`; Anki imports no review history).

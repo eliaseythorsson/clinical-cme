@@ -7,7 +7,8 @@
 //     The whole page against a stub DOM, a database held in memory and the round files of a
 //     folder. spec: {db: {<path>: <doc>} | null (no database), files: <folder> | null,
 //     today: "YYYY-MM-DD", actions: ["show-answer", "rate-3", …] (element ids clicked in turn),
-//     downloads: true (the runtime offers downloads)}. An action may also be
+//     downloads: true (the runtime offers downloads) or an error code
+//     its saves reject with}. An action may also be
 //     {set: <id>, value: <v>} (a field set, then "change"), or {click: <id>, data_id: <v>}
 //     (a click on a child carrying data-id, as the retired list's Bring back).
 //     Prints {ids: {<id>: {text, html, hidden, href, value, disabled}}, db: {<path>: <doc>},
@@ -95,7 +96,11 @@ async function fetch_(p){
   const text = fs.readFileSync(file, "utf8");
   return {ok: true, status: 200, json: async () => JSON.parse(text)};
 }
-const downloads = {save: async (f) => { saved.push({filename: f.filename, data: f.data}); }};
+// downloads: true saves; a string is the error code every save rejects with (as the runtime's)
+const downloads = {save: async (f) => {
+  if (typeof spec.downloads === "string") throw {code: spec.downloads, message: spec.downloads};
+  saved.push({filename: f.filename, data: f.data}); return {status: "saved"};
+}};
 const claude = {use: (name) => name === "db" && db ? Promise.resolve(db)
                  : name === "downloads" && spec.downloads ? Promise.resolve(downloads) : Promise.resolve(null)};
 const ctx = vm.createContext({console, document, fetch: fetch_, setTimeout: setTimeout_, clearTimeout: clearTimeout_,

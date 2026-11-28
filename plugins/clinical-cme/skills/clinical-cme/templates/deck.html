@@ -378,8 +378,11 @@ var DeckComforts = (function(){
   const CSV_COLUMNS = ["id", "fact", "cloze", "context", "source", "date", "tags", "topic", "subtopic", "item", "type",
                        "from_gap", "session", "released", "added", "state", "due", "stability", "difficulty", "reps",
                        "lapses", "retired", "retired_on", "suspended", "flag", "reviews"];
+  // A cell a spreadsheet would run as a formula (starting with = + - @, a tab or a CR, after any
+  // spaces) gets a leading apostrophe, so it opens as text (CSV injection).
   function csvField(v){
-    const s = v === null || v === undefined || v === false ? "" : typeof v === "object" ? JSON.stringify(v) : String(v);
+    let s = v === null || v === undefined || v === false ? "" : typeof v === "object" ? JSON.stringify(v) : String(v);
+    if (/^\s*[=+\-@]|^[\t\r]/.test(s)) s = "'" + s;
     return /[",\r\n]|^\s|\s$/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
   }
   function csv(cards){
@@ -702,7 +705,18 @@ var DeckComforts = (function(){
     const file = kind === "csv"
       ? {filename: `clinical-cme-deck-${today}.csv`, data: "\ufeff" + DeckComforts.csv(all)}
       : {filename: `clinical-cme-deck-${today}-anki.txt`, data: DeckComforts.anki(all)};
-    try { await downloads.save(file); status(""); } catch (e) { status("The export was not saved.", true); }
+    try { await downloads.save(file); status(""); }
+    catch (e) {
+      const code = e && e.code;
+      if (code === "declined") return status("");
+      if (code === "rate_limited") return status("A save is already waiting for your answer; try again in a moment.", true);
+      if (code === "host_unavailable") return status("This app cannot save files: open the deck in a browser or on a computer to export.", true);
+      if (["unavailable", "not_granted", "capability_disabled", "capability_removed"].includes(code)) {
+        downloads = null; $("export-box").hidden = true;
+        return status("Export is not available here.", true);
+      }
+      status("The export was not saved.", true);
+    }
   }
 
   $("show-answer").addEventListener("click", reveal);
