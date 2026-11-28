@@ -194,8 +194,8 @@ graded. If answers are missing, ask once; proceed if the learner says so.
   `answer --part notes`, and return to the case.
 - The learner stops here or later (read each message first: a stop goes to `answer --part notes`,
   never in as an answer) → close the round without the case: turn 4's final feedback without it
-  (gap summary, reading, Listening for the topics answered, reflection prompt), saved with the items
-  answered. Say "the case is set aside unread and comes back in a later round" (never "sealed": rule 11).
+  (gap summary, reading, Listening for the topics answered, the Under the hood note if the draft
+  has one, reflection prompt), saved with the items answered. Say "the case is set aside unread and comes back in a later round" (never "sealed": rule 11).
 
 ### Turn 3. Stage 1 answer in → Stage 2 (unfolding cases)
 
@@ -219,7 +219,7 @@ graded. If answers are missing, ask once; proceed if the learner says so.
    not yet: no short questions, or `case_first`; `listening.md` too).
 3. **Send the final feedback** from the draft (`feedback_guide.md` §2 part 2: glossary line → case
    reveal → case → gap summary for the whole round with mastery 0–5 per topic and the coding line
-   → up to two reading pointers → with `listening.on`, an episode per topic (`listening.md`) → the reflection prompt).
+   → up to two reading pointers → with `listening.on`, an episode per topic (`listening.md`) → the Under the hood note, if the draft has one → the reflection prompt).
 4. **Behind the scenes, in one batch**: write `<work>/feedback.md` (exactly as sent); file change
    requests and anything else to log with `answer --part notes`; complete the form with the
    grading, `reading`, `listening` and `figures` only (`save` fills in the rest, times included).

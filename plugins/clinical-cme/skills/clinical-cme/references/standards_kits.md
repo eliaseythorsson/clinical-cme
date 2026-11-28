@@ -45,7 +45,8 @@ How they are written:
    so the checker can name the blocks a correction touches. The examiner sees those flags in the
    draft.
 4. **Within the item**: blocks sit in their item's section (`## Q1` in `kit_questions.md`; the
-   case's sections below), and a block names no other item and nothing of the case.
+   case's sections below), and a block names no other item and nothing of the case. The one
+   exception is the Under the hood note (below), which sits in the kit of the round's last part.
 
 `kit_questions.md`: one section per question, headed with its key id (`## Q1`, `## Q2`, …),
 holding that question's blocks.
@@ -77,6 +78,30 @@ block; one that is missed never uses it.
 not a block. Up to two for the round, in the form of `feedback_guide.md` §2 E (the exact
 section, why it fits, a reading time) with the document's link and the key id of the topic it
 serves, each marked `(verify)` until the checker has confirmed that the section exists.
+
+**Under the hood** (`## Under the hood`, in `kit_case.md`, or in `kit_questions.md` when the
+round has no case; only when the plan has `under_the_hood` true): **one note per round** on the
+underlying knowledge behind a decision the round tested — how a test is measured, how a dose
+was derived, how a breakpoint is set, how an analyser classifies cells — for the item whose
+mechanism most changes what the learner does. It is the block `<id> hood`, where `<id>` is that
+item's key id (`<!-- block: Q2 hood -->`, `<!-- block: case hood -->`), and it is written like
+every block (points 1 and 3 above), with these limits:
+
+1. **Its first line is its heading**, `**Under the hood: <what it explains>**`; no Markdown
+   heading (`#`) inside it.
+2. **At most 150 words**, the heading included: the mechanism, only as far as the decision needs
+   it, in the profile's pitch (rule 4).
+3. **It ends with a paragraph that starts `**How this changes what you do:**`**: the bedside
+   decision the mechanism changes, in one to three sentences.
+4. **Checked**: its mechanism and the practice it ends with are on the verification list of the
+   sealed file beside that kit, the line ending with `[Q2 hood]`, so the checker confirms them
+   like any other claim.
+5. **Skipped** with one line in the section, `none: <why>`, when no mechanism behind a decision
+   of the round really changes one; never a note for its own sake. It never becomes a card
+   (ADR 0017).
+
+The note is sealed with the kit; the final feedback gives it last, before the reflection prompt
+(`feedback_guide.md` §2 E3), and the learner's page lists it under "Reading, listening & figures".
 
 **Listening** (`## Listening`, the last section of both kits; left out only when the plan
 has `listening` false): the candidate podcast episodes, three per topic, from which each topic

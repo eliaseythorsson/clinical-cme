@@ -938,6 +938,23 @@ def figures_status(st):
     return dict(FIGURE_CAPS[usage_mode(st["config"])], on=figures_on(st))
 
 
+def under_the_hood_this_round(st, items):
+    """Is an Under the hood note expected in the round being planned (ADR 0017; rule 8,
+    standards_kits.md)? The one place that decides it: the plan carries the answer as
+    `under_the_hood`, and the lint and the draft go by the plan. `items` are the round's chosen
+    items. For now every round expects one (the author may still skip it with a `none:` line
+    when no mechanism changes a decision); a round with a basis question will have none (#112),
+    and the learner's setting, resolved through the usage presets (ADR 0015), will turn it off
+    (#113)."""
+    return True
+
+
+def under_the_hood_expected(plan):
+    """Does the plan ask for an Under the hood note? Only a plan that says so: a round planned
+    before the note existed has no `under_the_hood` and is linted as it was."""
+    return (plan or {}).get("under_the_hood") is True
+
+
 def podcast_sources(value, where="podcast_sources"):
     """The learner's podcast sources in their one form: {"trusted": [shows], "avoid": [shows]},
     each a list of names without blanks or repeats. None (never asked) reads as two empty lists.
@@ -2910,6 +2927,8 @@ def briefed(st, el, chosen, mix, opts, rng):
         "figures": figures_status(st),
         # the cards the author may write per item, by type (rule 13, standards_cards.md)
         "card_caps": card_caps(st),
+        # the Under the hood note (rule 8): whether the last kit of the round holds one
+        "under_the_hood": under_the_hood_this_round(st, chosen),
         # what the author pitches to (standards.md rule 4): the learner's own paragraphs, never
         # the labels derived from them
         "profile": dict({k: st["profile"][k] for k in ("journey", "aim", "subspecialty", "practice_setting")},
@@ -5388,29 +5407,36 @@ def page_session(doc):
 
 
 # The library (issue #51): the reading pointers, listening picks and figure links (ADR 0016) of
-# past sessions, as the page's "Reading, listening & figures" view lists them. Only what a saved
-# session document holds goes in, so nothing of it can be about a coming round; the reasons
-# (`why`) stay in the session document, since they are written about what the learner missed.
+# past sessions, and their Under the hood notes (#111), as the page's "Reading, listening &
+# figures" view lists them. Only what a saved session document holds goes in, so nothing of it
+# can be about a coming round; the reasons (`why`) stay in the session document, since they are
+# written about what the learner missed. A note has no link and no minutes: its own text (`text`)
+# is shown on the page instead, as safe Markdown.
 PAGE_LIBRARY_MAX = 100
-PAGE_LIBRARY_KINDS = {"reading": ("section",), "listening": ("show",), "figures": ("source", "look")}  # kind: its own fields
+PAGE_LIBRARY_KINDS = {"reading": ("section",), "listening": ("show",), "figures": ("source", "look"),
+                      "under_the_hood": ("text",)}                                   # kind: its own fields
 PAGE_LIBRARY_BASE = ("session", "date", "kind", "topic", "label", "title", "link", "minutes")
+PAGE_LIBRARY_UNLINKED = ("under_the_hood",)
 
 
 def page_library_entry(e):
     """One library entry in its fixed form, or None for anything that is not one."""
     if not isinstance(e, dict) or e.get("kind") not in PAGE_LIBRARY_KINDS or not e.get("session"):
         return None
-    if not (isinstance(e.get("title"), str) and isinstance(e.get("link"), str)):
+    linked = e["kind"] not in PAGE_LIBRARY_UNLINKED
+    if not (isinstance(e.get("title"), str) and isinstance(e.get("link" if linked else "text"), str)):
         return None
-    return {k: e.get(k) for k in PAGE_LIBRARY_BASE + PAGE_LIBRARY_KINDS[e["kind"]]}
+    base = [k for k in PAGE_LIBRARY_BASE if linked or k not in ("link", "minutes")]
+    return {k: e.get(k) for k in base + list(PAGE_LIBRARY_KINDS[e["kind"]])}
 
 
 def page_library_of(doc):
     """The library entries of one session document: its `reading` list, then its `listening`,
-    then its `figures` (a figure's title is the finding it shows)."""
+    then its `figures` (a figure's title is the finding it shows), then its Under the hood note."""
     out = []
     for kind in PAGE_LIBRARY_KINDS:
         items = doc.get(kind)
+        items = [items] if isinstance(items, dict) else items
         for it in items if isinstance(items, list) else []:
             if isinstance(it, dict):
                 it = dict(it, title=it.get("finding")) if kind == "figures" else it
@@ -8301,6 +8327,14 @@ BLOCK_ITEM_KINDS = {"mcq": ("reveal", "model", "distractors", "hit", "missed"),
                     "case": ("reveal", "model", "differential", "pearls")}
 BLOCK_DEEPER = "deeper"
 KIT_DEEPER = BLOCK_DEEPER
+# The Under the hood note (rule 8, standards_kits.md; ADR 0017): one per round, in the kit of the
+# round's last part (kit_case.md when the round has a case), under "## Under the hood", as the
+# block `<id> hood` (the key id of the item whose decision it serves), or a line "none: why".
+KIT_HOOD = "Under the hood"
+BLOCK_HOOD = "hood"
+HOOD_MAX_WORDS = 150
+HOOD_CLOSE = "How this changes what you do"
+HOOD_MARKUP = " \t*_#>`"
 KIT_QUESTION_HEADING_RE = re.compile(r"^[ \t]{0,3}#{1,6}[ \t]*[*_`]*(Q[1-9][0-9]?)\b", re.I | re.M)
 LISTEN_BULLET_RE = re.compile(r"^[ \t>]*(?:[-*+]|\d+[.)])?[ \t]*")
 LISTEN_TOPIC_RE = re.compile(r"^[*_`]*(Q[1-9][0-9]?|case)[*_`]*[ \t]*(?:\||$)", re.I)
@@ -8615,10 +8649,105 @@ def block_problems(sealed, kit, sealed_text, kit_text, plan):
             problems.append("%s, key %s: no prepared block %s (finished text between '<!-- block: %s -->' and "
                             "'<!-- /block -->'; references/standards_kits.md rule 8)"
                             % (kit, kid, ", ".join(missing), missing[0]))
-    stray = [b for b in blocks if b not in allowed]
+    stray = [b for b in blocks if b not in allowed and not is_hood_block(b)]   # the note: hood_problems
     if stray:
         problems.append("%s: prepared blocks for no item, element or kind of this round: %s"
                         % (kit, ", ".join(stray)))
+    return problems
+
+
+def is_hood_block(bid):
+    return bid.rsplit(" ", 1)[-1] == BLOCK_HOOD
+
+
+def final_kit(has_case):
+    """The kit of the round's last part, which holds the Reading notes and the Under the hood note."""
+    return "kit_case.md" if has_case else "kit_questions.md"
+
+
+def hood_parts(text):
+    """An Under the hood block split into (title, body): the title is its first line without its
+    markup and the words "Under the hood" before it ("" when the line does not start with them),
+    the body the rest, (verify) marks taken out."""
+    lines = VERIFY_MARK_RE.sub("", text or "").strip().split("\n", 1)
+    head = lines[0].strip(HOOD_MARKUP)
+    title = ""
+    if head.lower().startswith(KIT_HOOD.lower()):
+        title = head[len(KIT_HOOD):].strip(HOOD_MARKUP + ":-–— ")
+    return title, (lines[1].strip() if len(lines) > 1 else "")
+
+
+def hood_flaws(text):
+    """What is wrong with the form of an Under the hood block, in words that name no content."""
+    flaws = []
+    first = (text or "").strip().split("\n", 1)[0].strip(HOOD_MARKUP)
+    if not first.lower().startswith(KIT_HOOD.lower()):
+        flaws.append("its first line is not its heading, 'Under the hood: <what it explains>'")
+    if re.search(r"^[ \t]{0,3}#{1,6}[ \t]", text or "", re.M):
+        flaws.append("a Markdown heading ('#') inside it")
+    words = len(re.findall(r"\S+", VERIFY_MARK_RE.sub("", text or "")))
+    if words > HOOD_MAX_WORDS:
+        flaws.append("%d words, at most %d" % (words, HOOD_MAX_WORDS))
+    last = re.split(r"\n[ \t]*\n", (text or "").strip())[-1].strip(HOOD_MARKUP)
+    if not last.lower().startswith(HOOD_CLOSE.lower()):
+        flaws.append("its last paragraph does not start '%s'" % HOOD_CLOSE)
+    return flaws
+
+
+def hood_problems(files, plan=None):
+    """Rule 8, the Under the hood note: with the plan's `under_the_hood` true, the kit of the
+    round's last part has a section "Under the hood" holding one block `<key id> hood` for an
+    item of the round, in form, or a line "none: why"; no other kit holds one, and with
+    `under_the_hood` false no kit does. Names files, key ids and counts only."""
+    has_case = bool(present_blocks(files.get("sealed_case.md")).get("case"))
+    if plan and plan.get("counts"):
+        has_case = bool(plan["counts"].get("case"))
+    last = final_kit(has_case)
+    expected = under_the_hood_expected(plan)
+    ids = set()
+    for sealed in KIT_FOR:
+        if files.get(sealed):
+            ids.update(parse_key_headers(files[sealed], sealed)[0])
+    problems = []
+    for kit in KIT_FOR.values():
+        if kit not in files:
+            continue
+        hood = [b for b in parse_blocks(files[kit], kit)[0] if is_hood_block(b)]
+        if hood and not expected:
+            problems.append("%s: this round has no Under the hood note (the plan's under_the_hood is not true): "
+                            "remove %s" % (kit, ", ".join(hood)))
+        elif hood and kit != last:
+            problems.append("%s: the Under the hood note goes in %s, the kit of the round's last part"
+                            % (kit, last))
+    if not expected or last not in files:
+        return problems
+    body = kit_section(files[last], KIT_HOOD)
+    if body is None:
+        return problems + ["%s: section 'Under the hood' missing (a heading '## %s', then the note as one block "
+                           "'<!-- block: Q1 hood -->' or a line 'none: why'; references/standards_kits.md rule 8)"
+                           % (last, KIT_HOOD)]
+    # the note's blocks are read from the whole kit, so that one with a heading inside (which ends
+    # the section early) is named for its flaw, not taken for a missing note
+    blocks = {b: t for b, t in parse_blocks(CARD_RE.sub("", files[last]), last)[0].items() if is_hood_block(b)}
+    if CARD_OPEN_RE.search(body):
+        problems.append("%s: a card in 'Under the hood': the note never becomes cards (cards go under '## Cards'; "
+                        "references/standards_cards.md rule 13)" % last)
+    none = any(re.match(r"none[ \t]*:", LISTEN_BULLET_RE.sub("", l, count=1).strip(HOOD_MARKUP), re.I)
+               for l in body.splitlines())
+    if len(blocks) > 1:
+        problems.append("%s: %d Under the hood notes, one per round" % (last, len(blocks)))
+    elif not blocks and not none:
+        problems.append("%s: 'Under the hood' holds no note: one block '<!-- block: Q1 hood -->' (the key id of the "
+                        "item whose decision it serves), or a line 'none: why' when no mechanism changes a decision"
+                        % last)
+    for bid, text in blocks.items():
+        kid = bid.split(" ")[0]
+        if "." in kid or kid not in ids:
+            problems.append("%s: %s names no item of this round (the key id of the item whose decision the note "
+                            "serves)" % (last, bid))
+        flaws = hood_flaws(text)
+        if flaws:
+            problems.append("%s: %s: %s (references/standards_kits.md rule 8)" % (last, bid, "; ".join(flaws)))
     return problems
 
 
@@ -8662,6 +8791,7 @@ def kit_problems(files, plan=None, kits_required=True):
                 problems.append("%s: Listening has no line for %s (one line per topic: '%s | points: …')"
                                 % (kit, ", ".join(missing), missing[0]))
     problems.extend(round_cards(files, caps=(plan or {}).get("card_caps"))[1])      # rule 13
+    problems.extend(hood_problems(files, plan))
     return problems
 
 
@@ -10567,6 +10697,24 @@ def draft_figure_notes(work):
     return out
 
 
+def hood_block_of(work, has_case, plan, answered, blocks=None):
+    """The id of the round's Under the hood block, from the kit of its last part (rule 8), or None
+    when there is none (skipped, the plan asks for none, or a round prepared before the note).
+    Only the final message carries it, so it is never read before the round's last answers are
+    in; and only for an item the learner answered (`answered`, key ids of the grading form): a
+    round stopped before its case gives nothing away of the case set aside."""
+    if not under_the_hood_expected(plan):
+        return None
+    kp = in_work(work, final_kit(has_case))
+    if not kp:
+        return None
+    found = [b for b, t in parse_blocks(CARD_RE.sub("", read_text(kp)), final_kit(has_case))[0].items()
+             if is_hood_block(b) and t and b.split(" ")[0] in answered]
+    if blocks is not None:
+        found = [b for b in found if blocks.get(b)]
+    return found[0] if found else None
+
+
 def write_draft(work, part):
     """Write the draft of one feedback message (DRAFT_FILES) from the marked grading form and
     the kits' blocks. Returns what `draft` prints: file, blocks used, live parts, flags."""
@@ -10659,6 +10807,14 @@ def write_draft(work, part):
                 if body and body.strip():
                     lines += ["<!-- notes: Listening -->", body.strip(), "<!-- /notes -->"]
             lines.append(live("Listening: one episode per topic, the candidate that matches the learner's gap"))
+        hood = hood_block_of(work, has_case, plan, {key_id(it["key"]) for it in rnd["items"]
+                                                     if isinstance(it, dict) and it.get("key")}, blocks)
+        if hood:                                        # last before the reflection prompt (feedback_guide.md §2 E3)
+            for claim, status in flags.get(hood, []):
+                lines.append("<!-- check: claim %s of the evidence file is %s: correct or qualify it here -->"
+                             % (claim, status))
+            lines += ["", "<!-- block: %s -->" % hood, VERIFY_MARK_RE.sub("", blocks[hood]), "<!-- /block -->"]
+            used.append(hood)
         lines.append(live("the reflection prompt"))
     common = common_abbreviations() or set()
     seen = []
@@ -10724,6 +10880,27 @@ def prepared_feedback(work, warnings):
                             "`draft`, and write the feedback from it (grading.md section 2)")
         return None
     return out
+
+
+def under_the_hood_note(work, rnd):
+    """What `save` keeps in the session document of the round's Under the hood note (ADR 0017):
+    {"item", "topic", "title", "text"}, the prepared and source-checked text, when the final
+    draft offered it and the final feedback as sent carries it (not left out). None otherwise:
+    no note this round, no final draft, or the round ended before its last part."""
+    dp, sp = in_work(work, DRAFT_FILES["final"]), in_work(work, FEEDBACK_FILE)
+    if not dp or not sp:
+        return None
+    answered = {key_id(it.get("key") or ""): it for it in rnd.get("items") or [] if isinstance(it, dict)}
+    hood = [(b, t) for b, t in parse_blocks(read_text(dp), DRAFT_FILES["final"])[0].items()
+            if is_hood_block(b) and b.split(" ")[0] in answered]
+    if not hood or block_use(hood[0][1], shingles(read_text(sp))) == "discarded":
+        return None
+    bid, text = hood[0]
+    kid = bid.split(" ")[0]
+    topic = next((it.get("topic") for it in rnd.get("items") or []
+                  if isinstance(it, dict) and key_id(it.get("key") or "") == kid), None)
+    title, body = hood_parts(text)
+    return {"item": kid, "topic": topic, "title": title or KIT_HOOD, "text": body}
 
 
 def reflection_guide(items, ask_sources):
@@ -10974,6 +11151,7 @@ def cmd_save(args):
             warnings.append("the %s as sent still holds the draft's comment lines or a [live: …] part: "
                             "logged as sent (grading.md section 2)" % label)
     adapted = prepared_feedback(work, warnings)
+    hood = under_the_hood_note(work, rnd)
     res = record_round(st, copy.deepcopy(rnd), today, again)
     if again is None:               # before any file is written: a save interrupted after the ledger can run again
         info["saved"] = {"session": sid, "gen": [gen_before, st["gen"]]}
@@ -10988,6 +11166,8 @@ def cmd_save(args):
         doc["listening"] = listening
     if figures is not None:
         doc["figures"] = figures
+    if hood is not None:
+        doc["under_the_hood"] = hood            # the round's Under the hood note, as sent (rule 8)
     if adapted is not None:
         doc["prepared_feedback"] = adapted      # the log only: never in the feedback, never in the ledger
     if cards is not None:
@@ -11011,6 +11191,8 @@ def cmd_save(args):
             rec["figures"] = len(figures)
         if cards is not None:
             rec["cards"] = {"released": len(cards[0]), "sealed": cards[1]}
+        if hood is not None:
+            rec["under_the_hood"] = True
         if adapted is not None:
             rec["prepared_feedback"] = {k: (v if isinstance(v, int) else len(v)) for k, v in adapted.items()}
         save_json(rnd, os.path.join(work, RECORD_FILE))     # the round record as recorded, beside round.json

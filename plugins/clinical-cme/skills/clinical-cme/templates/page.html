@@ -229,6 +229,8 @@ dl.kv dt:first-of-type,dl.kv dt:first-of-type + dd{border-top:0}
 .lib-item .s{color:var(--muted);font-size:.84rem;overflow-wrap:anywhere}
 .lib-item.done a{color:var(--muted);text-decoration:line-through}
 .lib-item .chip{font-family:var(--sans)}
+.lib-note summary{cursor:pointer;color:var(--accent);font-size:.84rem}
+.lib-note .md{margin-top:6px;font-size:.95rem}
 .lib-done{font-size:.82rem;padding:6px 11px;min-height:36px;white-space:nowrap}
 .lib-done[aria-pressed="true"]{background:var(--good-bg);color:var(--good);border-color:transparent}
 .notice{color:var(--muted);font-size:.85rem;line-height:1.55;padding:0 4px}
@@ -302,7 +304,7 @@ dl.kv dt:first-of-type,dl.kv dt:first-of-type + dd{border-top:0}
 
   <section class="panel" id="v-library" role="tabpanel" aria-labelledby="tab-library" hidden>
     <div class="section-h"><h2>Reading, listening &amp; figures</h2><span class="aside" id="lib-count"></span></div>
-    <p class="note" id="lib-note">The reading pointers, podcast episodes and figures from your feedback, newest session first. Links open in a new tab (a figure marked “sign-in” needs a free account there); what you mark as viewed or done is remembered in this browser only.</p>
+    <p class="note" id="lib-note">The reading pointers, podcast episodes, figures and Under the hood notes from your feedback, newest session first. Links open in a new tab (a figure marked “sign-in” needs a free account there); what you mark as viewed or done is remembered in this browser only.</p>
     <div id="lib-list"></div>
   </section>
 
@@ -601,8 +603,9 @@ dl.kv dt:first-of-type,dl.kv dt:first-of-type + dd{border-top:0}
   }
 
   // ---- reading, listening & figures --------------------------------------------------------
-  // The file's `library`: the reading pointers, podcast picks and figure links of past sessions,
-  // newest first. A link is made only of an http(s) address (webLink), never of anything else.
+  // The file's `library`: the reading pointers, podcast picks, figure links and Under the hood
+  // notes of past sessions, newest first. A link is made only of an http(s) address (webLink),
+  // never of anything else; a note has no link: its text is shown as safe Markdown (md).
   // Done / not done is a convenience of this browser: kept in its own storage where there is
   // one (otherwise for this visit only) and never written to the store.
   const DONE_KEY = "cme-library-done";
@@ -634,14 +637,16 @@ dl.kv dt:first-of-type,dl.kv dt:first-of-type + dd{border-top:0}
         box = document.createElement("div"); box.className = "list";
         g.appendChild(box); list.appendChild(g);
       }
-      const isDone = !!done[libKey(x)], href = webLink(x.link), listen = x.kind === "listening", fig = x.kind === "figures";
+      const isDone = !!done[libKey(x)], listen = x.kind === "listening", fig = x.kind === "figures", hood = x.kind === "under_the_hood";
+      const href = hood ? "" : webLink(x.link);
       const row = document.createElement("div"); row.className = "lib-item" + (isDone ? " done" : "");
       const body = document.createElement("div"); body.className = "body";
-      const detail = (fig ? [x.source, x.look ? "look at: " + x.look : ""]
+      const detail = (hood ? [] : fig ? [x.source, x.look ? "look at: " + x.look : ""]
         : [listen ? x.show : x.section, x.minutes ? "about " + x.minutes + " min" : ""]).filter(Boolean).join(" · ");
-      body.innerHTML = `<span class="chips"><span class="chip">${fig ? "See" : listen ? "Listen" : "Read"}</span>${x.label || x.topic ? `<span class="chip note">${esc(x.label || x.topic)}</span>` : ""}</span>
+      body.innerHTML = `<span class="chips"><span class="chip">${hood ? "Under the hood" : fig ? "See" : listen ? "Listen" : "Read"}</span>${x.label || x.topic ? `<span class="chip note">${esc(x.label || x.topic)}</span>` : ""}</span>
         ${href ? `<a href="${esc(href)}" target="_blank" rel="noopener noreferrer">${esc(x.title || href)}</a>` : `<span class="t">${esc(x.title || "")}</span>`}
-        ${detail ? `<span class="s">${esc(detail)}</span>` : ""}`;
+        ${detail ? `<span class="s">${esc(detail)}</span>` : ""}
+        ${hood && x.text ? `<details class="lib-note"><summary>Read the note</summary><div class="md">${md(x.text)}</div></details>` : ""}`;
       const b = document.createElement("button");
       b.type = "button"; b.className = "btn lib-done"; b.id = "lib-done-" + i;
       b.setAttribute("aria-pressed", String(isDone));

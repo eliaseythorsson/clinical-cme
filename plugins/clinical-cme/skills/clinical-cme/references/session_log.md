@@ -45,8 +45,10 @@ and answered; a round without a case has no case sections. Write "None." under a
 nothing to report. `save` adds the metadata from the round record (id, date, title, summary,
 tags, topics, score, format, drill), the reading pointers as the document's `reading` list,
 when the round had a Listening section the picks as its `listening` list, and, with figures on,
-the figure links the feedback gave as its `figures` list (`state_schema.md` §2; the page shows
-all three under "Reading, listening & figures"). Each figure is listed with its item and rubric
+the figure links the feedback gave as its `figures` list, and, when the final feedback as sent
+carries the round's Under the hood note, the note as its `under_the_hood` (`{"item", "topic",
+"title", "text"}`, the prepared text) (`state_schema.md` §2; the page shows all four under
+"Reading, listening & figures"). Each figure is listed with its item and rubric
 element, the finding, the link, the source (`sign_in` when its page needs one), what to look at,
 and whether it was prepared with the round (`found: kit`) or found after the answers (`search`);
 the link also stays inline in the feedback as sent, beside the row it belongs to:

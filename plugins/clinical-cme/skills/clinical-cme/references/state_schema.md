@@ -211,6 +211,11 @@ Economy 1, prepared and found together). `start` and `settings` print `figures`:
 "prepared", "round"}`, the plan carries the same for the author, and `usage` has `figures` as it
 takes effect. Turning it on or off changes what a kit holds (§8).
 
+Under the hood (ADR 0017): the plan carries `under_the_hood`, true when the round's last kit is
+to hold an Under the hood note (`standards_kits.md` rule 8). One function in `cme.py`
+(`under_the_hood_this_round`) decides it; for now it is true for every round. A plan without the
+key (a round planned before the note) asks for none.
+
 The learner's date (issue #84): every date the engine records (a round's, a gap's, a due
 date, the three-day rest, sessions per week) is the learner's local date, never the sandbox's.
 A job's date is fixed once, when the job is opened (`open`, `start`, `init`), and noted in
@@ -980,7 +985,9 @@ and review documents the learner opens, and the ledger when the learner exports.
              {"session": "S0004", "date": "2026-11-20", "kind": "listening", "topic": "GI-06", "label": "…",
               "title": "…", "link": "https://open.spotify.com/episode/…", "minutes": 52, "show": "…"},
              {"session": "S0004", "date": "2026-11-20", "kind": "figures", "topic": "GI-06", "label": "…",
-              "title": "the finding", "link": "https://…", "minutes": null, "source": "…", "look": "…"}],
+              "title": "the finding", "link": "https://…", "minutes": null, "source": "…", "look": "…"},
+             {"session": "S0004", "date": "2026-11-20", "kind": "under_the_hood", "topic": "GI-06", "label": "…",
+              "title": "…", "text": "the note, Markdown"}],
  "positions": [{"id": "P0001", "topic": "GI-06", "label": "…", "point": "…", "text": "the learner's words",
                 "set": "2026-11-20", "confirmed": "2026-11-20"}],
  "settings": {"session_length": 35, "per_week": 3, "region": "International", "units": {"labs": "SI", "gases": "mmHg"},
@@ -1023,10 +1030,12 @@ and review documents the learner opens, and the ledger when the learner exports.
   profile's paragraphs is in the file.
 - `library`: what the page's "Reading, listening & figures" view lists, the `reading` pointers,
   `listening` picks and `figures` of saved session documents (§2), newest session first and in
-  the order the feedback gave them: the session and its date, the `kind`, the topic with its
-  label, the title (a figure's finding), the link, the minutes (none for a figure), and the
-  `section` (reading), the `show` (listening) or the `source` and `look` (figures). The page
-  makes a link only of an http(s) address. The
+  the order the feedback gave them, then the session's Under the hood note (`under_the_hood`):
+  the session and its date, the `kind`, the topic with its label, the title (a figure's finding),
+  the link, the minutes (none for a figure), and the `section` (reading), the `show` (listening)
+  or the `source` and `look` (figures); a note has no link and no minutes but its `text`, which
+  the page shows as safe Markdown under a "Read the note" toggle. The page makes a link only of
+  an http(s) address. The
   reasons stay in the session document. It is carried on from the page file like `sessions`
   (`rebuild-page` reads it from the session files) and holds the last 100 entries. Nothing
   in it comes from the plan, a prepared round or the gaps: only from sessions already saved.

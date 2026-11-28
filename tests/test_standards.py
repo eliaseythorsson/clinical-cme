@@ -206,6 +206,10 @@ def test_the_kit_sections_of_the_rulebook_are_the_ones_the_lint_requires():
     # "Listening" is a section of both kits, required unless the plan has listening off (issue #50)
     assert "`## Q1`" in rule and "`## Listening`" in rule and cme.KIT_LISTENING == "Listening"
     assert "Listening" not in cme.KIT_CASE_SECTIONS and "slot: issue #50" not in rule
+    # "Under the hood" is the last kit's section, required when the plan asks for the note (#111)
+    assert "**Under the hood** (`## Under the hood`" in rule and cme.KIT_HOOD == "Under the hood"
+    assert "`**How this changes what you do:**`" in rule and "At most 150 words" in rule
+    assert cme.HOOD_MAX_WORDS == 150 and cme.KIT_HOOD not in cme.KIT_CASE_SECTIONS
 
 
 # ---------------------------------------------------------------- the lint: definite problems block
