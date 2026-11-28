@@ -90,6 +90,7 @@ references/prepare_only.md    prepare-only sessions and overnight (always-ready)
 references/unprepared.md      a round that was not prepared: written at the session
 references/requests.md        requests other than a round, testing mode, round variants
 templates/page.html           the learner's page, published at setup
+templates/deck.html           the flashcard deck (CME Flashcards), published at the first close with cards
 templates/blueprint.json      default internal/hospital-medicine curriculum, two levels (also blueprint.md)
 templates/guideline_checks.json  central check records of the default blueprint's guideline citations
 templates/resource_library.md dependable sources by domain

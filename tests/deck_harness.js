@@ -1,0 +1,99 @@
+// Runs templates/deck.html's scripts under node for tests/test_deck.py (issue #104).
+//
+//   node deck_harness.js <deck.html> core <snippet.js>
+//     The FSRS and DeckCore scripts alone; the snippet is evaluated with them in scope and its
+//     value printed as JSON.
+//   node deck_harness.js <deck.html> page <spec.json>
+//     The whole page against a stub DOM, a database held in memory and the round files of a
+//     folder. spec: {db: {<path>: <doc>} | null (no database), files: <folder> | null,
+//     today: "YYYY-MM-DD", actions: ["show-answer", "rate-3", …] (element ids clicked in turn)}.
+//     Prints {ids: {<id>: {text, html, hidden, href}}, db: {<path>: <doc>}, writes: [path…],
+//     fetched: [path…]}.
+const fs = require("fs");
+const path = require("path");
+const vm = require("vm");
+const [pagePath, mode, arg] = process.argv.slice(2);
+const html = fs.readFileSync(pagePath, "utf8");
+const script = (id) => {
+  const m = html.match(new RegExp(`<script id="${id}">([\\s\\S]*?)</script>`));
+  if (!m) throw new Error("no script " + id);
+  return m[1];
+};
+if (/<script[^>]*\bsrc=/i.test(html)) throw new Error("the deck loads a script from elsewhere");
+
+if (mode === "core") {
+  const ctx = vm.createContext({console});
+  vm.runInContext(script("fsrs") + "\n" + script("deck-core") + "\nthis.FSRS = FSRS; this.DeckCore = DeckCore;", ctx);
+  const out = vm.runInContext(fs.readFileSync(arg, "utf8"), ctx);
+  process.stdout.write(JSON.stringify(out));
+  process.exit(0);
+}
+
+const spec = JSON.parse(fs.readFileSync(arg, "utf8"));
+const docs = spec.db ? JSON.parse(JSON.stringify(spec.db)) : null;
+const writes = [], fetched = [];
+const snap = (id, data) => ({id, exists: data != null, data: () => data == null ? undefined : JSON.parse(JSON.stringify(data))});
+const db = docs && {
+  collection: (p) => ({get: async () => {
+    const ids = Object.keys(docs).filter(k => k.startsWith(p + "/") && k.split("/").length === p.split("/").length + 1).sort();
+    const list = ids.map(k => snap(k.split("/").pop(), docs[k]));
+    return {docs: list, size: list.length, empty: !list.length};
+  }}),
+  doc: (p) => ({
+    get: async () => snap(p.split("/").pop(), docs[p]),
+    set: async (data) => { docs[p] = JSON.parse(JSON.stringify(data)); writes.push(p); },
+  }),
+};
+
+// stub DOM: elements by id, made on first use; markup-hidden elements start hidden
+const hiddenAtStart = new Set([...html.matchAll(/<[a-z][^>]*\bid="([^"]+)"[^>]*>/g)].filter(m => /\shidden[\s>=]/.test(m[0])).map(m => m[1]));
+const els = {};
+function el(id){
+  return els[id] || (els[id] = {id, textContent: "", innerHTML: "", className: "", hidden: hiddenAtStart.has(id), href: "",
+    _on: {}, addEventListener(ev, fn){ (this._on[ev] = this._on[ev] || []).push(fn); }});
+}
+const docListeners = {};
+const document = {getElementById: el, visibilityState: "visible",
+  addEventListener: (ev, fn) => { (docListeners[ev] = docListeners[ev] || []).push(fn); }};
+
+// timers: run only when the harness flushes them (the 10 s limit on loading never fires)
+let timers = [], seq = 0;
+const setTimeout_ = (fn, ms) => { const id = ++seq; timers.push({id, fn, ms: ms || 0}); return id; };
+const clearTimeout_ = (id) => { timers = timers.filter(t => t.id !== id); };
+
+// the learner's local date
+const RealDate = Date;
+const [y, mo, d] = spec.today.split("-").map(Number);
+class FakeDate extends RealDate { constructor(...a){ if (a.length) super(...a); else super(y, mo - 1, d, 12, 0, 0); } }
+FakeDate.UTC = RealDate.UTC; FakeDate.now = () => new FakeDate().getTime();
+
+async function fetch_(p){
+  fetched.push(p);
+  const file = spec.files ? path.join(spec.files, decodeURIComponent(p)) : null;
+  if (!file || !fs.existsSync(file)) return {ok: false, status: 404, json: async () => { throw new Error("404"); }};
+  const text = fs.readFileSync(file, "utf8");
+  return {ok: true, status: 200, json: async () => JSON.parse(text)};
+}
+const claude = {use: (name) => name === "db" && db ? Promise.resolve(db) : Promise.resolve(null)};
+const ctx = vm.createContext({console, document, fetch: fetch_, setTimeout: setTimeout_, clearTimeout: clearTimeout_,
+                              Date: FakeDate, JSON, Math, Promise, Map, Set, Number, String, Array, Object});
+ctx.window = ctx; ctx.claude = claude;
+
+const settle = async () => { for (let i = 0; i < 50; i++) await new Promise(r => setImmediate(r)); };
+(async () => {
+  vm.runInContext(script("fsrs") + "\n" + script("deck-core") + "\n" + script("deck-ui"), ctx);
+  await settle();
+  for (const a of spec.actions || []) {
+    for (const fn of el(a)._on.click || []) fn();
+    await settle();
+  }
+  // the summary written a moment after the last review
+  while (timers.some(t => t.ms < 10000)) {
+    const due = timers.filter(t => t.ms < 10000); timers = timers.filter(t => t.ms >= 10000);
+    for (const t of due) t.fn();
+    await settle();
+  }
+  const ids = {};
+  for (const [id, e] of Object.entries(els)) ids[id] = {text: e.textContent, html: e.innerHTML, hidden: e.hidden, href: e.href};
+  process.stdout.write(JSON.stringify({ids, db: docs, writes, fetched}));
+})().catch(e => { console.error(e && e.stack || e); process.exit(1); });

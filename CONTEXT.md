@@ -191,7 +191,7 @@ The checker's decision on one card, written as one line in its evidence file und
 _Avoid_: card status written in the kit, approved card
 
 **Deck**:
-The learner's cards and every review of them, kept in a standalone artifact (**CME Flashcards**) with its own page `db`, reached from the main page's **Review cards** button; Claude reads it only at close/save, never at `start`. A folder-store learner gets each round's cards as an Anki file instead.
+The learner's cards and every review of them, kept in a standalone artifact (**CME Flashcards**) with its own page `db`, reached from the main page's **Review cards** button; Claude reads it only at close/save, never at `start`, and then only its **deck summary** (`deck/summary`: counts, no card text); the round's cards reach it as files the deck page adds, each once by its card id. A folder-store learner gets each round's cards as an Anki file instead.
 _Avoid_: deck tab (the deck is not part of the main page), card store
 
 **Struggling card**:
