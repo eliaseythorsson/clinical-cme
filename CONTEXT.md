@@ -207,7 +207,7 @@ One short note per round (≤150 words) on the underlying knowledge behind a dec
 _Avoid_: deeper block (that is evidence depth: the studies behind a recommendation), mechanism card, background
 
 **Basis question**:
-An item, in about one round in five and unannounced, that asks the basis of a decision inside a clinical setting ("the auto-diff flags atypical lymphocytes: what is the machine measuring, and what do you do now?"); graded like a focused question, a miss is a gap on the clinical tag. It replaces an item of the round, never adds one.
+An item, in about one round in five and unannounced, that asks the basis of a decision inside a clinical setting ("the auto-diff flags atypical lymphocytes: what is the machine measuring, and what do you do now?"); a focused question of the round turned into one (rule 14), graded like a focused question, a miss is a gap on the clinical tag. It replaces an item of the round, never adds one. Drawn by the plan (p = 0.2), never in two rounds in a row; when the author skips one (no item fits) the round **owes** it, and the next round that can have one has one for certain (a make-up).
 _Avoid_: basic science question, extra question
 
 **Visual finding**:

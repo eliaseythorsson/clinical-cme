@@ -84,6 +84,11 @@ the checked evidence:
 - An answer that follows one of the learner's position notes (`given.positions`; rule 12 of
   `standards.md`, `disputes.md` §2) is not a miss on that point: mark it hit, with no gap and no error.
 
+- An item with `given.basis` is a basis question (`standards.md` rule 14): marked, scored and
+  coded like any focused question. A miss is a gap on that item's own topic, written on the
+  decision and what it rests on (`save` opens one there if you write none). The feedback names
+  no kind of question.
+
 Mastery and the coding may wait until after the draft, but not the marks.
 
 ### 2.2 The draft

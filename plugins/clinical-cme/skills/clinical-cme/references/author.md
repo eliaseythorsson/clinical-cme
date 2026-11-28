@@ -43,7 +43,8 @@ the conversation, and the keys must be good enough for another clinician to grad
    `depth` where the learner has answered the topic well before (rule 8, "Deeper"), a
    `drill` if one applies, `separation` notes, and `already_used` stems and cases; and for the
    round: `case_format`, units, `guideline_region`, `specialty`, `feedback_depth`, the learner's profile (their own two paragraphs: rule 4),
-   `recent_cases_any_topic`, `listening`, `podcast_sources`, `figures` and `under_the_hood`.
+   `recent_cases_any_topic`, `listening`, `podcast_sources`, `figures`, `under_the_hood` and
+   `basis_question`.
 
 Planning notes:
 
@@ -89,6 +90,9 @@ Planning notes:
   `kit_questions.md` without a case) gets `## Under the hood`: one note for the item whose
   mechanism most changes a decision, or a `none:` line when none does, and its claims on the
   verification list (rule 8). Choose that item once all the items are written.
+- With a `basis_question` in the plan, one item marked `basis_candidate` is written as a basis
+  question, or the skip is recorded, as its `how` line says (rule 14). Choose the item before
+  writing the short questions; the round then has no `## Under the hood`.
 - Every vignette and stem is clearly different from `already_used` and
   `recent_cases_any_topic`: patient, setting, presentation, twist.
 - With `usage` in the plan and its `evidence` `keys` (the learner chose Economy usage), the

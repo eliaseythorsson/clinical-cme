@@ -31,6 +31,7 @@ it at any time.
 | 11 | Text for the learner speaks plainly (in `feedback_guide.md` §6.3) | `save` warns; the simulation's standards check fails the run |
 | 12 | The learner's position notes | – (nothing a lint can check) |
 | 13 | Cards | lint, blocking (form, caps, fact key, tags, no author-written `status`); every card source-checked (`evidence_check.md` §8, one retry); `present` never prints a card, `save` releases only the graded items' cards the checker verified |
+| 14 | Basis questions | lint, blocking (one per planned round or the skip line, never unplanned, unannounced in the text to present); `save` records it, a miss opens a gap on its topic |
 
 Numbers are never reused or renumbered: a new rule gets the next number, a withdrawn one
 keeps its number with the word "withdrawn". How the lint works: last section (`standards_lint.md`).
@@ -223,6 +224,7 @@ stem_summary: New AF after hip surgery, when to anticoagulate
 | `setting` | – | – | required | where the case takes place ("ED") |
 | `presentation` | – | – | required | the presenting problem ("confusion after a marathon") |
 | `diagnosis` | – | – | required | the final diagnosis |
+| `basis` | – | optional | – | `yes` on the one focused question written as the plan's `basis_question` (rule 14); otherwise leave the line out |
 | `twist` | – | – | optional | what makes this case different from others on the topic |
 | `domain` | optional | optional | optional | the domain code, only when the topic ID does not start with it |
 | `retests` | optional | optional | optional | the plan's `retest_gap.id`, on an item written on that gap's decision point; otherwise leave the line out |
@@ -308,6 +310,36 @@ marked down on it.
 Written in `standards_cards.md`, so that a checker reads it without the rest of the rulebook:
 the cloze flashcards the author writes in the kits for every important fact an item touches,
 sealed until their item is graded.
+
+## Rule 14. Basis questions
+
+About one round in five, the plan's `basis_question` turns one focused question into a **basis
+question**: the decision is asked together with what it rests on, inside its clinical setting
+("the auto-diff flags atypical lymphocytes: what is the machine measuring, and what do you do
+now?"; ADR 0017). It **replaces** that item, never adds one, so the round's mix and time stay.
+
+1. **Which item**: one of those the plan marks `basis_candidate` (a focused question with no
+   drill and no gap to retest), the one whose decision rests most on how something works: how
+   a test is measured, how a dose was derived, how a breakpoint is set, how an analyser
+   classifies cells. Its topic, sub-topic and aspect stay the plan's.
+2. **The stem** is a focused question like any other (`case_design.md` §11): a vignette and one
+   free-text decision, whose answer needs the mechanism ("what is it measuring, and what do you
+   do now?"). Never a textbook question cut loose from a patient, and **unannounced**: nothing
+   the learner reads names the kind of question (rule 11).
+3. **The rubric** (rule 9) has two to four elements, at least one for the **basis** (what the
+   test measures, what the dose was derived from, in the words a clinician would use) and at
+   least one for the **decision** it changes; each element can be marked against an answer.
+   The kit's blocks are those of a focused question (rule 8); the round has **no Under the
+   hood note** (the plan's `under_the_hood` is false).
+4. **The key header** carries `basis: yes` (rule 9); no other item does.
+5. **Skipped** only when no candidate has a mechanism that changes its decision: then
+   `kit_questions.md` gets a section `## Basis question` with the one line `none: <why>`, and no
+   header carries `basis`. The engine owes the round's share and makes it up: the next round
+   that can have one has one for certain (`make_up`), still never in two rounds in a row.
+
+Graded like any focused question (`grading.md` §2.1); a miss is a **gap on the item's own
+topic**, the clinical tag, not on a topic of lab methods or pharmacology: `save` opens it when the
+examiner wrote none there.
 
 ## The lint
 

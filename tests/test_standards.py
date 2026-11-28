@@ -20,7 +20,7 @@ BRIEFS = ["author.md", "case_design.md", "evidence_check.md", "feedback_guide.md
 RULES = ["Blinding", "Guideline region", "Units and drug names", "Pitch", "Abbreviations",
          "One time anchor per case", "Crux tests are requested, not given", "What a kit contains",
          "Key headers", "Results the learner did not see", "Text for the learner speaks plainly",
-         "The learner's position notes", "Cards"]
+         "The learner's position notes", "Cards", "Basis questions"]
 
 
 def read(path):
