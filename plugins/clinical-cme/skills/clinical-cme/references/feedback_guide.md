@@ -43,10 +43,10 @@ Two messages, each sent the moment its part is graded, each opening with the glo
   summary, no reading list, no reflection prompt, and nothing about the case (rule 1.5 of
   `standards.md`). The case is sent straight after it.
 - **Part 2, after the case's last answer**: glossary line, A (for the case), C, D for the
-  **whole round** (short questions included), E, E2, F.
+  **whole round** (short questions included), E, E2, E3, F.
 
-A round without a case has one message: A, B, B2, D, E, E2, F. With `case_first`, one message
-at the end: A, C, B, B2, D, E, E2, F (`draft --part all`). Either starts with its glossary
+A round without a case has one message: A, B, B2, D, E, E2, E3, F. With `case_first`, one message
+at the end: A, C, B, B2, D, E, E2, E3, F (`draft --part all`). Either starts with its glossary
 line. Leave out any section the round did not have. The draft (`grading.md` §2.2) is already in this order.
 
 ### A. Reveal
@@ -163,6 +163,16 @@ a section of its own: each link sits **inline, beside what it belongs to**.
 Each figure given also goes into `round.json` as `figures`, one entry each, with `found` `kit`
 or `search` (its shape is in the form): `save` writes them into the session document and the
 page lists them under "Reading, listening & figures". None given → an empty list.
+
+### E3. Under the hood (when the draft carries the note)
+The round's one note on the mechanism behind a decision it tested (rule 8, `standards_kits.md`),
+last before the reflection prompt, prepared and source-checked like the other blocks: send it
+under its heading, adapted only where the answers or the evidence check call for it; drop it
+only where the learner's own answer already explained the mechanism. A round whose author
+skipped it, or the questions' message of a round with a case, has none; a round stopped
+before its case has it only when it serves a question answered (the draft leaves a note on the
+case out: the case comes back unread). `save` keeps the note as
+sent in the session document, and the learner's page lists it under "Reading, listening & figures".
 
 ### F. Reflection prompt (ends the final message)
 See `grading.md` §3. The round is recorded right after this message (reflection pending) and updated when

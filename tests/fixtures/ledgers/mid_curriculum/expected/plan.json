@@ -291,5 +291,6 @@
  "session_minutes": 20,
  "show_coding": true,
  "specialty": "Internal/hospital medicine",
- "testing": false
+ "testing": false,
+ "under_the_hood": true
 }

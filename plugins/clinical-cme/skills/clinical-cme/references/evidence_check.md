@@ -12,7 +12,7 @@ may reach the conversation they see.
 
 The rules a checker works to are in four files of the rulebook (`standards.md`), each read whole:
 `standards_region.md` (rule 2), `standards_kits.md` (rule 8: prepared blocks, reading pointers,
-`deeper` blocks, the Figures section), `standards_listening.md` (rule 8's Listening section) and
+`deeper` blocks, the Figures section, the Under the hood note), `standards_listening.md` (rule 8's Listening section) and
 `standards_positions.md` (rule 12: position notes).
 
 A third kind of checker, the **tag checker**, has its own brief: `tag_check.md`.
@@ -57,6 +57,10 @@ the section each reading pointer names exists (rule 8, when the kit is beside th
 A list line that names a study for a kit's `deeper` block (rule 8) is checked like any other
 claim, from the paper's own abstract or full text: its population, comparison, primary result
 and the design feature the note relies on.
+A list line that names a kit's Under the hood note (`[Q2 hood]`, rule 8) is checked like any
+other claim: the mechanism as the note states it (how the test measures, how the dose or the
+breakpoint was derived), from a primary or reference source, and the practice its closing
+paragraph says follows from it, against rule 2.
 A list line that asks whether guidance on a point has changed since a date (a learner's
 position note, `standards_positions.md` rule 12) gets **changed** only for a change on that exact point
 published after that date, with the source and its date; otherwise **confirmed** (unchanged).
@@ -71,8 +75,8 @@ they chose fewer sources checked for less of their Claude usage.
 - **`full`**: everything in §1, by every route in §3.
 - **`keys`**: only the claims the keys rest on: for each item, the one fact that makes its key
   right (an MCQ's correct option; a focused question's or the case's decisive recommendation,
-  threshold or dose), never the background, a pearl, a reading pointer or a figure the key does
-  not turn on. At most **four searches and four fetches per list file**, each in one parallel
+  threshold or dose), and the practice the Under the hood note's closing paragraph states (one
+  claim), never the background, a pearl, a reading pointer or a figure the key does not turn on. At most **four searches and four fetches per list file**, each in one parallel
   batch; a claim whose source was not reached gets **one** other route (the first of §3 for its
   kind) before it is "not verified". The retry pass works within the same caps. Write the
   file exactly as §4 says, counting only the claims you checked. There are no listening

@@ -97,6 +97,8 @@ final feedback), and prints counts only. The draft holds, in the order of `feedb
 - the kit's reading pointers and listening candidates as notes, for the final message, and,
   beside each item that has them, its figures (`<!-- notes: Figures, Q2 -->`; `feedback_guide.md`
   §2, Figures);
+- its Under the hood note as a block (`<!-- block: Q2 hood -->`), last in the final message before the
+  reflection prompt (`feedback_guide.md` §2 E3);
 - `[live: …]` where only you can write, and a `<!-- check: … -->` line above a block that
   states a claim the evidence file does not confirm, or when a key was contradicted.
 

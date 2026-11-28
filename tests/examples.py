@@ -281,6 +281,13 @@ def listening_section(kids, candidates=3):
 FIGURES_NONE = "## Figures\nnone: SEALED no visual finding is a rubric element or a decisive datum here\n"
 
 
+def hood_section(kid):
+    """The kit's "## Under the hood" section (rule 8): one note for the item `kid`, in form."""
+    return ("## Under the hood\n<!-- block: %s hood -->\n**Under the hood: SEALED how the test is measured**\n\n"
+            "SEALED mechanism behind the decision of %s.\n\n**How this changes what you do:** SEALED the practice.\n"
+            "<!-- /block -->\n" % (kid, kid))
+
+
 RUBRIC_SIZE = {"focused": 2, "case": 3}         # the elements of the example rubric blocks above
 
 
@@ -300,7 +307,8 @@ def sealed_files(st, plan):
     outside the present and bank blocks and carries the word SEALED; each key starts with its
     key header (with its rubric block for a focused question and the case), and the kits have the sections of the rulebook (references/standards_kits.md, rule 8),
     the "Listening" section among them unless the plan has listening off, a "Figures" section saying
-    no finding qualifies unless the plan has figures off, and the prepared blocks
+    no finding qualifies unless the plan has figures off, the "Under the hood" note in the last kit
+    when the plan asks for one, and the prepared blocks
     of every item, with a `deeper` block for an item the plan gives an evidence depth."""
     listening = plan.get("listening") is not False
     figures = (plan.get("figures") or {}).get("on") is not False
@@ -321,6 +329,8 @@ def sealed_files(st, plan):
                                             for i, (it, key) in enumerate(zip(shorts, keys)))
         if not case:
             files["kit_questions.md"] += "## Reading\nSEALED reading pointer (verify)\n"
+            if plan.get("under_the_hood"):
+                files["kit_questions.md"] += hood_section("Q1")
         if figures:
             files["kit_questions.md"] += FIGURES_NONE
         if listening:
@@ -335,6 +345,8 @@ def sealed_files(st, plan):
         files["kit_case.md"] = "".join("## %s\nSEALED feedback notes for the case: Example diagnosis: %s\n\n"
                                        % (name, label) for name in cme.KIT_CASE_SECTIONS)
         files["kit_case.md"] += "## Blocks\n%s\n" % prepared_blocks("case", "case", case)
+        if plan.get("under_the_hood"):
+            files["kit_case.md"] += hood_section("case")
         if figures:
             files["kit_case.md"] += FIGURES_NONE
         if listening:
