@@ -178,6 +178,34 @@ One of up to three episodes per topic that the checker finds when the round is p
 **Podcast sources**:
 The shows the learner trusts and the shows to avoid; asked once, and always respected.
 
+**Card**:
+A cloze flashcard for one fact to memorise (a dose per kg and its maximum, a rate, how a drug is drawn up and given, a threshold, an organism), written by the author at preparation with the key, source-checked against the learner's guideline region, sealed in the kit and released only when its item is graded. One blank, scheduled on its own (FSRS); it carries a fact key, the item's tags, one line of clinical context and its source with date (ADR 0017).
+_Avoid_: flashcard note, note (that is Anki's word for what holds several cards), Under the hood (never cards)
+
+**Fact key**:
+The stable name of the one fact a card tests, `<drug or subject>/<context>/<what>` (`levetiracetam/status-epilepticus/dose`); the author reads the deck's fact keys at preparation and writes only new facts, or updates the card whose source now says otherwise.
+_Avoid_: card id (a card's id is the deck's; one fact key, one card), topic id
+
+**Deck**:
+The learner's cards and every review of them, kept in a standalone artifact (**CME Flashcards**) with its own page `db`, reached from the main page's **Review cards** button; Claude reads it only at close/save, never at `start`. A folder-store learner gets each round's cards as an Anki file instead.
+_Avoid_: deck tab (the deck is not part of the main page), card store
+
+**Struggling card**:
+A card failed about four times or more in the deck; at close/save it becomes a candidate gap on its tag, tested in context by a later round. Retention by tag is shown but does not steer the schedule.
+_Avoid_: leech (Anki's word; fine with a learner who uses Anki), weak card
+
+**Retired card**:
+A card the learner took out of review on the deck page (offered after four correct reviews in a row and an interval of at least 21 days); kept, with **Bring back**. Not a stop: a topic's schedule is untouched.
+_Avoid_: deleted card, suspended card (that is a card set aside by the engine, e.g. flagged wrong or its source changed), stop
+
+**Under the hood note**:
+One short note per round (≤150 words) on the underlying knowledge behind a decision the round tested (how a test is measured, how a dose was derived, how a breakpoint is set), ending with *How this changes what you do*; written and source-checked at preparation, sealed in the kit, shown at the end of the feedback and listed in the library. Skipped when no mechanism changes a decision, and in a round with a basis question. Never becomes cards.
+_Avoid_: deeper block (that is evidence depth: the studies behind a recommendation), mechanism card, background
+
+**Basis question**:
+An item, in about one round in five and unannounced, that asks the basis of a decision inside a clinical setting ("the auto-diff flags atypical lymphocytes: what is the machine measuring, and what do you do now?"); graded like a focused question, a miss is a gap on the clinical tag. It replaces an item of the round, never adds one.
+_Avoid_: basic science question, extra question
+
 **Rest**:
 The minimum of three days before a tested topic or a new gap can come back.
 
