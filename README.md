@@ -76,5 +76,3 @@ CLAUDE.md              working notes for agents in this repo
 
 Licences: content CC BY-NC 4.0, code MIT ([`LICENSE.md`](LICENSE.md)). Self-directed learning,
 not accredited CME. Content can contain errors; feedback cites sources.
-
-<!-- access test, not to be merged -->
