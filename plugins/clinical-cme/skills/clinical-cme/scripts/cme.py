@@ -45,7 +45,7 @@ import zlib
 
 SCHEMA = 4
 SKILL_VERSION = "7.1.0"
-PAGE_VERSION = "5.7.0"   # templates/page.html carries <meta name="cme-page-version" content="5.7.0">
+PAGE_VERSION = "5.7.1"   # templates/page.html carries <meta name="cme-page-version" content="5.7.1">
 
 DEFAULT_CONFIG = {
     # The mix a new learner starts with: one focused question and the case, about 35 minutes
@@ -6197,9 +6197,42 @@ def read_tag_results(paths):
     return results, bad, missing
 
 
+# The text a checker brings back from the web (source, note) is shipped with the plugin and read by
+# every install's assistant: it is kept to one line of plain text, with no markup and no control
+# characters, so it can carry a finding but not a page or a hidden block (security review 2026-11-28).
+TAG_SOURCE_MAX, TAG_NOTE_MAX, TAG_NAME_MAX = 300, 400, 80
+MARKUP_RE = re.compile(r"<\s*[A-Za-z/!?]|`|\]\(|[\x00-\x08\x0b-\x1f\x7f​-‏‪-‮⁠-⁤﻿]")
+TAG_NAME_RE = re.compile(r"^[^\s|<>\[\]`*_][^|<>\[\]`]{0,%d}$" % (TAG_NAME_MAX - 1))
+
+
+def plain_line(text, n):
+    """One line of plain text, at most n characters: control and invisible characters dropped, an
+    HTML tag's opening '<' made harmless, backticks and link brackets removed; None when empty."""
+    if text is None:
+        return None
+    s = re.sub(r"[\x00-\x1f\x7f​-‏‪-‮⁠-⁤﻿]", " ", str(text))
+    s = re.sub(r"<(\s*[A-Za-z/!?])", r"‹\1", s).replace("`", "'").replace("](", "] (")
+    s = re.sub(r"\s+", " ", s).strip()
+    return clip(s, n) or None
+
+
+def tag_text_problem(value, n):
+    """Why a record's source or note could not ship as it is (None when it can)."""
+    if value is None:
+        return None
+    if not isinstance(value, str):
+        return "is not text"
+    if len(value) > n:
+        return "is longer than %d characters" % n
+    if MARKUP_RE.search(value):
+        return "holds markup or control characters"
+    return None
+
+
 def parse_tag_results(text):
     """The checker's `Tag: <tag> | <status> | <superseded_by> | <source> | <note>` lines: ({tag: result},
-    the number of lines that could not be read: an unknown status, or "superseded" without its successor)."""
+    the number of lines that could not be read: an unknown status, "superseded" without its successor,
+    or a tag or successor that is not a plain tag name). Source and note are made plain_line."""
     out, bad = {}, 0
     for m in TAG_LINE_RE.finditer(text or ""):
         cells = [c.strip().strip("`*_").strip() for c in m.group(1).split("|")]
@@ -6209,9 +6242,12 @@ def parse_tag_results(text):
         if not tag or status not in GUIDELINE_STATUSES or (status == "superseded" and (not by or by == tag)):
             bad += 1
             continue
+        if not TAG_NAME_RE.match(tag) or (status == "superseded" and not TAG_NAME_RE.match(by)):
+            bad += 1
+            continue
         out[tag] = {"status": status, "superseded_by": by if status == "superseded" else None,
-                    "source": clip(cells[3] if cells[3].lower() not in KEY_EMPTY else None, 300),
-                    "note": clip(" | ".join(c for c in cells[4:] if c) or None, 400)}
+                    "source": plain_line(cells[3] if cells[3].lower() not in KEY_EMPTY else None, TAG_SOURCE_MAX),
+                    "note": plain_line(" | ".join(c for c in cells[4:] if c) or None, TAG_NOTE_MAX)}
     return out, bad
 
 
@@ -6483,6 +6519,15 @@ def central_problems(doc, today, bp_path=None):
                 out.append("%s: superseded_by on a record that is %s" % (where, r.get("status")))
             if r.get("since") is not None and parse_date(r["since"]) is None:
                 out.append("%s: since %r is not a date" % (where, r["since"]))
+            if not TAG_NAME_RE.match(r["tag"]):
+                out.append("%s: the tag is not a plain tag name" % where)
+            if r.get("superseded_by") and not (isinstance(r["superseded_by"], str)
+                                               and TAG_NAME_RE.match(r["superseded_by"])):
+                out.append("%s: superseded_by is not a plain tag name" % where)
+            for field, n in (("source", TAG_SOURCE_MAX), ("note", TAG_NOTE_MAX)):
+                why = tag_text_problem(r.get(field), n)
+                if why:
+                    out.append("%s: %s %s" % (where, field, why))
         idx = guideline_records(s)
         for tag in sorted(idx):
             t, seen = tag, set()

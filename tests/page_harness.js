@@ -78,7 +78,9 @@ const stored = opts.includes("--storage") ? JSON.parse(fs.readFileSync(optValue(
 const refuse = () => { throw new Error("storage is not available"); };
 const localStorage = opts.includes("--no-storage") ? {getItem: refuse, setItem: refuse, removeItem: refuse}
   : {getItem: (k) => k in stored ? stored[k] : null, setItem: (k, v) => { stored[k] = String(v); }, removeItem: (k) => { delete stored[k]; }};
-const window = {document, fetch, claude, localStorage, addEventListener: () => undefined, matchMedia: () => ({matches: false, addEventListener: () => undefined})};
+const window = {document, fetch, claude, localStorage, addEventListener: () => undefined, matchMedia: () => ({matches: false, addEventListener: () => undefined}),
+  // a library the page carries (marked) sets itself on the global object, which a browser's window is
+  get marked() { return globalThis.marked; }};
 const location = {hash: ""};
 const requestAnimationFrame = (f) => f();
 const run = new Function("window", "document", "fetch", "location", "requestAnimationFrame", "history", "navigator", "claude",

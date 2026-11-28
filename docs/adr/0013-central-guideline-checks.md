@@ -63,7 +63,11 @@ Decided with the learner on 2026-11-27 (issue #91), before the public marketplac
   for (only the tags its list asked; others are reported as `not_listed`), validates and writes; `--validate` refuses a file that cannot ship. A monthly scheduled
   cloud session follows `docs/maintaining-guidelines.md` and commits the template to `main`
   after the tests pass; since `plugin.json` has no version, the commit reaches installs on the
-  next update. **Spreading**: the monthly run passes `--share 3` (at most 131 tags per set). The
+  next update. *Amended 2026-11-28 (security review):* the session that reads the web no longer
+  writes to the repo. The scheduled run only checks and hands the results over in a Claude Doc;
+  a session with the owner files them, and they reach `main` through a pull request (rulesets on
+  `main` refuse direct pushes). Source and note are kept to one line of plain text, and a records
+  file holding markup cannot ship. **Spreading**: the monthly run passes `--share 3` (at most 131 tags per set). The
   seed dated every record 2026-11-27, so without it about 780 checks would fall due together
   around 2027-02-26; a third a month makes each run the same size and checks each tag about
   every three months (the 90-day rule then holds within a month's slack). It is a command of `cme.py` rather than a repo script, so it reuses the parser,
