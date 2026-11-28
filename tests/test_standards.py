@@ -544,7 +544,7 @@ ROLE_READS = {
     "author.md": ["standards.md", "standards_region.md", "standards_kits.md", "standards_listening.md",
                   "standards_positions.md", "standards_cards.md", "case_design.md", "feedback_guide.md"],
     "evidence_check.md": ["standards_region.md", "standards_kits.md", "standards_listening.md",
-                          "standards_positions.md"],
+                          "standards_positions.md", "standards_cards.md"],
     "tag_check.md": ["evidence_check.md", "standards_region.md"],
 }
 

@@ -142,16 +142,33 @@ def closed(rnd):
     return rnd.close()
 
 
+CHECKED_SOURCE = "BSG guideline on iron deficiency anaemia, section 4"
+
+
+def verdicts(*facts):
+    """The checker's card verdicts in an evidence file (evidence_check.md §8, issue #103): verified."""
+    return "## Cards\n\n" + "".join("- %s | verified | %s | 2021-05\n" % (f, CHECKED_SOURCE) for f in facts)
+
+
+def checked(rnd, *facts):
+    """Every card verified by the checker (all `facts` when none are named)."""
+    facts = facts or ("ferritin/iron-deficiency/threshold", "lumbar-puncture/thunderclap-headache/timing",
+                      "secretitis/excision/margin") + tuple("drug/setting/fact-%d" % n for n in range(4))
+    rnd.write("evidence_questions.md", verdicts(*facts))
+    rnd.write("evidence_case.md", verdicts(*facts))
+    return rnd
+
+
 def with_cards(rnd, grades=GRADES):
     play(rnd, grades=grades)
     rnd.write("kit_questions.md", kit_q(*Q_CARDS))
     rnd.write("kit_case.md", kit_c(*C_CARDS))
-    return rnd
+    return checked(rnd)
 
 
 def test_save_releases_the_cards_of_the_items_graded_into_the_session_document(rnd):
     out = with_cards(rnd).save()
-    assert out["cards"] == {"released": 3, "sealed": 0}
+    assert out["cards"] == {"released": 3, "sealed": 0, "dropped": 0, "unchecked": 0}
     doc = rnd.read_json("publish", "data", "sessions", "S0001.json")
     cards = doc["cards"]
     assert [c["item"] for c in cards] == ["Q1", "case", "Q2"]      # the gaps' cards first
@@ -161,8 +178,8 @@ def test_save_releases_the_cards_of_the_items_graded_into_the_session_document(r
     assert (q1["from_gap"], q1["gap"]) == (True, "G0001")           # the item retested a gap
     assert q2["from_gap"] is False
     assert q1["fact"] == "ferritin/iron-deficiency/threshold" and q1["tags"] == ["HEME-01", "extra-tag"]
-    assert (q1["status"], q1["session"], q1["source"], q1["date"]) == ("unverified", "S0001",
-                                                                       "BSG guideline on iron deficiency anaemia", "2021")
+    # the source and date on the card's back are those the checker verified (issue #103)
+    assert (q1["status"], q1["session"], q1["source"], q1["date"]) == ("verified", "S0001", CHECKED_SOURCE, "2021-05")
     # the ledger and the page never hold them
     assert not secrets(json.dumps(rnd.read_json("publish", "data", "state.json")))
     assert not secrets(json.dumps(rnd.read_json("publish", "data", "page.json")))
@@ -172,7 +189,7 @@ def test_a_round_stopped_before_its_case_keeps_the_case_cards_sealed(rnd):
     stopped = dict(GRADES, items=GRADES["items"][:2], gaps=[])
     out = with_cards(rnd, grades=stopped).save()
     assert out["keys"]["not_graded"] == ["case"]
-    assert out["cards"] == {"released": 2, "sealed": 1}
+    assert out["cards"] == {"released": 2, "sealed": 1, "dropped": 0, "unchecked": 0}
     doc = rnd.read_json("publish", "data", "sessions", "S0001.json")
     assert [c["item"] for c in doc["cards"]] == ["Q1", "Q2"]
     assert "secretitis" not in json.dumps(doc["cards"])
@@ -186,7 +203,7 @@ def test_a_card_beyond_its_cap_or_malformed_is_left_out_at_save_with_a_warning(r
     rnd.write("kit_questions.md", kit_q(*[card("Q1", "drug/setting/fact-%d" % n) for n in range(4)],
                                         card("Q2", "bad key", topic="NEURO-04")))
     out = rnd.save()
-    assert out["cards"] == {"released": 4, "sealed": 0}       # three for Q1, the case's one
+    assert out["cards"] == {"released": 4, "sealed": 0, "dropped": 0, "unchecked": 0}       # three for Q1, the case's one
     assert any("2 card(s) of the items graded were left out" in w for w in out["warnings"])
 
 
@@ -214,8 +231,7 @@ def test_close_writes_the_released_cards_as_an_anki_import_file(rnd):
     assert len(rows) == 3 and all(len(r) == 4 for r in rows)
     q1 = rows[0]
     assert q1[0].count("{{c1::") == 1 and "CARD-SECRET" in q1[0]
-    assert q1[1] == ("CARD-CONTEXT the first test in microcytic anaemia. — Source: BSG guideline on iron "
-                     "deficiency anaemia (2021)")
+    assert q1[1] == "CARD-CONTEXT the first test in microcytic anaemia. — Source: %s (2021-05)" % CHECKED_SOURCE
     assert q1[2].split() == ["clinical-cme", "HEME-01", "extra-tag", "clinical-cme::gap"]
     assert len({r[3] for r in rows}) == 3
     # the same fact key gives the same GUID, so importing it again updates the note
@@ -267,7 +283,7 @@ def test_a_draft_never_copies_a_card(rnd):
 def test_save_and_close_run_again_release_each_card_once(rnd):
     with_cards(rnd).save()
     out = rnd.save()
-    assert out["cards"] == {"released": 3, "sealed": 0}
+    assert out["cards"] == {"released": 3, "sealed": 0, "dropped": 0, "unchecked": 0}
     doc = rnd.read_json("publish", "data", "sessions", "S0001.json")
     assert sorted(c["fact"] for c in doc["cards"]) == sorted({c["fact"] for c in doc["cards"]})
     first = closed(rnd)
@@ -286,9 +302,9 @@ def test_save_takes_the_caps_from_the_ledger(rnd, monkeypatch):
     monkeypatch.setattr(cme, "card_caps", lambda st=None: seen.append(st) or {"mcq": 1, "focused": 6, "case": 10})
     rnd_items = {"items": [{"key": "Q1", "topic": "HEME-01"}, {"key": "case", "topic": "GEN-11"}]}
     ledger = {"profile": {}}
-    released, sealed = cme.release_cards(rnd.path, rnd_items, {"Q1", "case"}, "S0001", cme.dt.date(2026, 11, 28),
+    released, counts = cme.release_cards(rnd.path, rnd_items, {"Q1", "case"}, "S0001", cme.dt.date(2026, 11, 28),
                                          [], ledger)
-    assert [c["item"] for c in released] == ["Q1", "case"] and sealed == 0     # one for Q1: its cap
+    assert [c["item"] for c in released] == ["Q1", "case"] and counts["sealed"] == 0     # one for Q1: its cap
     assert seen == [ledger]
 
 

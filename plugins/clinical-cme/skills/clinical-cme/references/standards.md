@@ -30,7 +30,7 @@ it at any time.
 | 10 | Results the learner did not see (in `feedback_guide.md` §6.2) | – (the simulation's quality scorer) |
 | 11 | Text for the learner speaks plainly (in `feedback_guide.md` §6.3) | `save` warns; the simulation's standards check fails the run |
 | 12 | The learner's position notes | – (nothing a lint can check) |
-| 13 | Cards | lint, blocking (form, caps, fact key, tags); `present` never prints a card, `save` releases only the graded items' cards |
+| 13 | Cards | lint, blocking (form, caps, fact key, tags, no author-written `status`); every card source-checked (`evidence_check.md` §8, one retry); `present` never prints a card, `save` releases only the graded items' cards the checker verified |
 
 Numbers are never reused or renumbered: a new rule gets the next number, a withdrawn one
 keeps its number with the word "withdrawn". How the lint works: last section (`standards_lint.md`).

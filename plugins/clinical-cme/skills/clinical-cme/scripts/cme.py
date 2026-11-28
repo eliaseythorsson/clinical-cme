@@ -6996,6 +6996,19 @@ def cmd_finish_prepare(args):
                 missing, len(asked["lists"]))
         out["tag_checks"] = tagged
     flagged = [name for name, counts in checked.items() if needs_recheck(counts)]
+    # the cards' source check (issue #103): the checker's verdict on every card of its part, or the
+    # card is never released; a verdict missing, out of form or given up too soon sends it back once
+    carded = {}
+    if not args.no_evidence:
+        kit_cards = {}
+        for c in round_cards(files, caps=plan.get("card_caps"))[0]:
+            kit_cards.setdefault(c["kit"], []).append(c)
+        for sealed, kit in KIT_FOR.items():
+            if kit_cards.get(kit) and EVIDENCE_FOR[sealed] in files:
+                carded[EVIDENCE_FOR[sealed]] = card_checks(kit_cards[kit], files[EVIDENCE_FOR[sealed]])
+        if carded:
+            out["cards"] = carded
+    recard = [name for name, counts in carded.items() if cards_need_recheck(counts)]
     # listening candidates are the checker's (it searched for them): a kit whose candidates are
     # not three episodes in form sends its checker back once, not the author
     relisten = [EVIDENCE_FOR[sealed] for sealed, kit in KIT_FOR.items()
@@ -7008,7 +7021,7 @@ def cmd_finish_prepare(args):
     out["revise"] = bool(total or any(r["rule"] != 8 for r in lint["review"])
                          or (tagged or {}).get("items_changed")) and not args.revised
     recheck = [] if args.revised else [n for n in EVIDENCE_FOR.values()
-                                       if n in flagged or n in relisten or n in refigure]
+                                       if n in flagged or n in relisten or n in refigure or n in recard]
     if not args.no_evidence:
         out["recheck"] = recheck
     figure_lines = [l for l in lint_lines(lint) if "Figures section" in l]
@@ -7021,6 +7034,9 @@ def cmd_finish_prepare(args):
                                for name in flagged]
     # never a block (ADR 0016): listed as warnings, but for the checker's part while it is sent back
     retrying = bool(recheck) and not args.revised
+    if not retrying:        # the cards that will not be released: counts only, never which
+        warnings = warnings + [cards_line(name, counts) for name, counts in carded.items()
+                               if counts["verified"] < counts["cards"]]
     warnings = warnings + ["figures: %s" % line for line in figure_lines
                            if not (retrying and "verified figure" in line)]
     warnings = warnings + lint["notes"]
@@ -7030,8 +7046,9 @@ def cmd_finish_prepare(args):
         steps = []
         if recheck:
             steps.append("start the checker once more for %s (same prompt; it finds its own file and retries "
-                         "only what is not verified, the listening candidates that are not complete and the "
-                         "figures not in form, references/evidence_check.md §3, §6 and §7) and wait for it"
+                         "only what is not verified, the cards without a verdict or dropped for a source not "
+                         "reached, the listening candidates that are not complete and the figures not in form, "
+                         "references/evidence_check.md §3, §6, §7 and §8) and wait for it"
                          % " and ".join(recheck))
         if out["revise"] or flagged:
             steps.append("start the author once more with Parts `revise` on this folder (it reads the evidence "
@@ -7927,8 +7944,11 @@ COMMANDS = (
      'made, which of its prepared blocks reached the feedback as sent as prepared, changed or not '
      'at all (`prepared_feedback`: in the session document only, `session_log.md` §2; counts in the '
      'output). The cards of the items graded leave the kits for the session document (`cards`, '
-     '`standards_cards.md` rule 13; §2); a card of an item never reached (a stop) stays sealed. '
-     'Prints counts only: `cards` (`released`, `sealed`).'),
+     '`standards_cards.md` rule 13; §2) only when the checker verified them (a `verified` line in '
+     "the part's evidence file, `evidence_check.md` §8; its source and date go on the card); a card "
+     'dropped by the check, or without a verdict, is never released, and a card of an item never '
+     'reached (a stop) stays sealed. Prints counts only: `cards` (`released`, `sealed`, `dropped`, '
+     '`unchecked`).'),
     ('`close --work W [--reflection J] [--session ID]`',
      'Second save: the reflection is applied and part B goes into the session document, with the '
      'page file. It continues from the current ledger: the one `save` wrote in this job, or, for '
@@ -7993,7 +8013,12 @@ COMMANDS = (
      "blocks without a `Tried:` line; `not_verified` is the larger of the line's number and the "
      'blocks so marked), `not_verified_total`, `claims_total`, `recheck` (the evidence files that'
      " go back to their checker: more than a third of the file's claims not verified, or any "
-     '`untried`), `revise` and `stashed`. Nothing contradicted, no judgement call and no file to '
+     '`untried`; also a part whose cards are not settled, see `cards`), `revise` and `stashed`. With '
+     "cards in a part's kit (rule 13), `cards` per evidence file: `cards`, `verified`, `dropped`, "
+     '`missing` (no verdict line, `evidence_check.md` §8), `out_of_form`, `untried` (dropped without '
+     'a `tried:` part) and `unreached` (dropped for any reason but a contradiction); any of the '
+     'first three, or more than a third `unreached`, sends that file back to its checker once; a '
+     'card not verified then is never released (a warning, counts only). Nothing contradicted, no judgement call and no file to '
      'recheck → the round is packed and joins the publish set as `data/prepared.json` (§8) in the'
      ' same command. Otherwise → `"stashed": false` and a `next` line: the checker retries the '
      'files in `recheck` once, then the author revises once (`"revise": true` when a key is '
@@ -8167,7 +8192,8 @@ WORK_FILES = (
     ('`sealed_questions.md`, `sealed_case.md`, `kit_*.md`, `evidence_*.md`',
      'the author and the checker, or `start` from a prepared round',
      '`present`, the examiner once a part is answered, `save` (the `present` blocks; the cards of '
-     'the items graded, from the kits)'),
+     "the items graded, from the kits, released only with the checker's `verified` line in the "
+     'evidence file)'),
     ('`answers.md`',
      '`answer`, one block per part (`<!-- answers: questions -->` … `<!-- /answers -->`)',
      '`save` (questions, case, final, notes), `close` (reflection)'),
@@ -8813,15 +8839,25 @@ def kit_problems(files, plan=None, kits_required=True):
 # `present` never prints a kit; `save` releases into the session document only the cards of the
 # items graded (a card of an item never reached stays sealed); `close` writes them as an
 # Anki-importable file. A card's shape as released (CARD_SHAPE) leaves room for what later issues
-# add: the source check (`status`, #103), the deck's fact-key dedupe (#105), suspension by
-# guideline tag (#108).
+# add: the deck's fact-key dedupe (#105), suspension by guideline tag (#108).
+#
+# The source check (issue #103): the checker is the only route by which a card becomes `verified`.
+# It writes one verdict line per card into its evidence file, under "## Cards"
+# (references/evidence_check.md §8), keyed by the card's fact key:
+#
+#   - levetiracetam/status-epilepticus/dose | verified | NICE NG217, section 1.4 | 2022-04
+#   - ferritin/iron-deficiency/threshold | dropped | contradicted: the region's guideline says 30 | tried: BSG page (reached)
+#
+# An author may not write a card's status (a `status` line in a kit is a blocking problem); `save`
+# releases only a card verified there, with the checker's source and date, and never a dropped one.
 
 CARD_RE = re.compile(r"<!--[ \t]*card:[ \t]*([A-Za-z0-9_]+)[ \t]*-->[ \t]*\n(.*?)\n?[ \t]*<!--[ \t]*/card[ \t]*-->", re.S)
 CARD_OPEN_RE = re.compile(r"<!--\s*card\b")
 CARD_REQUIRED = ("fact", "cloze", "context", "tags", "source", "date")
-CARD_OPTIONAL = ("guideline", "status")
-# the source check's verdict on a card (#103 releases only `verified`); the author writes none
-CARD_STATUSES = ("unverified", "verified")
+CARD_OPTIONAL = ("guideline",)
+# the source check's verdict on a card, written by the checker in its evidence file (never in the
+# kit): `save` releases a card only when it is `verified` there, and never a `dropped` one
+CARD_VERDICTS = ("verified", "dropped")
 FACT_KEY_RE = re.compile(r"^[a-z0-9]+(?:[-_.+][a-z0-9]+)*(?:/[a-z0-9]+(?:[-_.+][a-z0-9]+)*){2}$")
 CLOZE_RE = re.compile(r"\{\{c(\d+)::(.*?)\}\}", re.S)
 CARD_DATE_RE = re.compile(r"^\d{4}(?:-\d{2}(?:-\d{2})?)?$")
@@ -8849,7 +8885,10 @@ def parse_cards(text, where="kit"):
                 continue
             m = re.match(r"^[-*]?[ \t]*([A-Za-z_ ]+?)[ \t]*:[ \t]*(.*)$", line)
             name = m.group(1).strip().lower().replace(" ", "_") if m else None
-            if not m or name not in CARD_REQUIRED + CARD_OPTIONAL:
+            if m and name == "status":
+                bad.append("'status' is the checker's verdict, written in its evidence file "
+                           "(references/evidence_check.md §8), never in the kit")
+            elif not m or name not in CARD_REQUIRED + CARD_OPTIONAL:
                 bad.append("a line that is not one of the fields (%s)" % ", ".join(CARD_REQUIRED + CARD_OPTIONAL))
             elif name in card:
                 bad.append("'%s' twice" % name)
@@ -8879,8 +8918,6 @@ def card_flaws(card):
             flaws.append("'cloze' has a blank that is not closed")
     if card.get("date") and not CARD_DATE_RE.match(card["date"]):
         flaws.append("'date' (the source's date) is not YYYY, YYYY-MM or YYYY-MM-DD")
-    if card.get("status") and card["status"].lower() not in CARD_STATUSES:
-        flaws.append("'status' is not one of %s" % ", ".join(CARD_STATUSES))
     return flaws
 
 
@@ -8935,20 +8972,88 @@ def round_cards(files, headers=None, caps=None):
     return cards, problems
 
 
+def card_verdict(text, fact):
+    """The checker's verdict on the card with fact key `fact`, from its evidence file `text`
+    (evidence_check.md §8; the last line for that key, if the file was written twice):
+    {"verdict": "verified", "source", "date"}, {"verdict": "dropped", "reason", "contradicted"},
+    or {"verdict": None, "problem": "missing" | "out of form" | "untried"} (a drop without its
+    `tried:` part: no other route was attempted)."""
+    found = re.findall(r"^[ \t]*[-*][ \t]*`?%s`?[ \t]*\|(.*)$" % re.escape(fact or ""), text or "", re.M)
+    if not fact or not found:
+        return {"verdict": None, "problem": "missing"}
+    parts = [p.strip(" \t*_`") for p in found[-1].split("|")]
+    verdict = parts[0].lower()
+    if verdict not in CARD_VERDICTS:
+        return {"verdict": None, "problem": "out of form"}
+    if verdict == "verified":
+        if len(parts) == 3 and parts[1] and CARD_DATE_RE.match(parts[2]):
+            return {"verdict": "verified", "source": parts[1], "date": parts[2]}
+    elif verdict == "dropped":
+        if len(parts) >= 2 and parts[1]:
+            tried = [p for p in parts[2:] if re.match(r"tried[ \t]*:[ \t]*\S", p, re.I)]
+            contradicted = bool(re.match(r"contradicted\b", parts[1], re.I))
+            if not tried:
+                return {"verdict": None, "problem": "untried"}
+            return {"verdict": "dropped", "reason": parts[1], "contradicted": contradicted}
+    return {"verdict": None, "problem": "out of form"}
+
+
+def card_checks(cards, text):
+    """How the checker's evidence file `text` settled the cards `cards` (one part's): counts only,
+    {"cards", "verified", "dropped", "missing", "out_of_form", "untried", "unreached"}, where
+    `unreached` counts the drops for any reason but a contradiction (their source not reached)."""
+    out = dict.fromkeys(("verified", "dropped", "missing", "out_of_form", "untried", "unreached"), 0)
+    out["cards"] = len(cards)
+    for c in cards:
+        v = card_verdict(text, c.get("fact"))
+        if v["verdict"]:
+            out[v["verdict"]] += 1
+            if v["verdict"] == "dropped" and not v["contradicted"]:
+                out["unreached"] += 1
+        else:
+            out[v["problem"].replace(" ", "_")] += 1
+    return out
+
+
+def cards_need_recheck(counts):
+    """Does this part go back to its checker for its cards (one retry pass, as for its claims)? Yes
+    when a card has no verdict in form, was dropped without another route tried, or more than a
+    third of them was dropped for a source not reached (NOT_VERIFIED_MAX)."""
+    num, den = NOT_VERIFIED_MAX
+    return bool(counts["missing"] or counts["out_of_form"] or counts["untried"]
+                or counts["unreached"] * den > counts["cards"] * num)
+
+
+def cards_line(name, counts):
+    """A warning on a part's cards that will not be released: counts only."""
+    held = []
+    for key, words in (("dropped", "dropped by the source check"), ("missing", "without a verdict"),
+                       ("out_of_form", "with a verdict out of form"), ("untried", "dropped without another route tried")):
+        if counts[key]:
+            held.append("%d %s" % (counts[key], words))
+    return "%s: %d of %d card(s) will not be released (%s)" % (
+        name, counts["cards"] - counts["verified"], counts["cards"], ", ".join(held))
+
+
 def release_cards(work, rnd, graded, sid, today, warnings, st=None):
     """The cards `save` releases into the session document: those of the items graded
-    (`graded`: their key ids), each in CARD_SHAPE, cards from a gap first. A card that is
-    malformed, or beyond its item's cap, is left out with a warning (the lint blocks both in a
-    round prepared ahead). Returns (released, sealed): `sealed` counts the cards of items never
-    reached, which stay in the kit. None when the kits hold no card."""
-    files = {n: read_text(p) for n, p in ((n, in_work(work, n)) for n in SEALED_FILES + tuple(KIT_FOR.values())) if p}
+    (`graded`: their key ids) that the checker verified (issue #103: its evidence file's verdict,
+    evidence_check.md §8, is the only route to `verified`), each in CARD_SHAPE with the source and
+    date the checker recorded, cards from a gap first. A card that is malformed, or beyond its
+    item's cap, is left out with a warning (the lint blocks both in a round prepared ahead); a card
+    the checker dropped is never released, nor one without a verdict in form (a warning).
+    Returns (released, counts): `counts` holds `released`, `sealed` (the cards of items never
+    reached, which stay in the kit), `dropped` and `unchecked`. None when the kits hold no card."""
+    files = {n: read_text(p) for n, p in ((n, in_work(work, n)) for n in SEALED_FILES + tuple(KIT_FOR.values())
+                                          + tuple(EVIDENCE_FOR.values())) if p}
     caps = card_caps(st)
     cards, _ = round_cards(files, caps=caps)
     if not cards:
         return None
+    evidence = {kit: files.get(EVIDENCE_FOR[sealed]) for sealed, kit in KIT_FOR.items()}
     items = {it.get("key"): it for it in rnd.get("items") or [] if isinstance(it, dict) and it.get("key")}
     gap_topics = {g.get("topic") for g in rnd.get("gaps") or [] if isinstance(g, dict)}
-    taken, released, sealed, left_out = {}, [], 0, 0
+    taken, released, sealed, left_out, dropped, unchecked = {}, [], 0, 0, 0, 0
     for c in cards:
         if c["item"] not in graded:
             sealed += 1
@@ -8960,6 +9065,13 @@ def release_cards(work, rnd, graded, sid, today, warnings, st=None):
         if taken[c["item"]] > caps.get(c.get("type"), taken[c["item"]]):
             left_out += 1
             continue
+        verdict = card_verdict(evidence.get(c["kit"]), c["fact"])
+        if verdict["verdict"] == "dropped":
+            dropped += 1
+            continue
+        if verdict["verdict"] != "verified":
+            unchecked += 1
+            continue
         it = items.get(c["item"]) or {}
         tags = list(c["tags"])
         for t in (c.get("subtopic"),):
@@ -8967,8 +9079,9 @@ def release_cards(work, rnd, graded, sid, today, warnings, st=None):
                 tags.append(t)
         out = {"fact": c["fact"], "item": c["item"], "type": c.get("type"), "topic": it.get("topic") or c.get("topic"),
                "subtopic": it.get("subtopic") or c.get("subtopic"), "tags": tags, "context": c["context"],
-               "cloze": c["cloze"], "source": c["source"], "date": c["date"], "guideline": c.get("guideline"),
-               "status": (c.get("status") or CARD_STATUSES[0]).lower(),
+               # the back shows the source and date the checker verified the fact against
+               "cloze": c["cloze"], "source": verdict["source"], "date": verdict["date"],
+               "guideline": c.get("guideline"), "status": "verified",
                # a card on a gap the item retested, or on a gap it opened, is queued first
                "from_gap": bool(it.get("retests") or (it.get("topic") or c.get("topic")) in gap_topics),
                "gap": it.get("retests"), "session": sid, "released": iso(today)}
@@ -8976,8 +9089,11 @@ def release_cards(work, rnd, graded, sid, today, warnings, st=None):
     if left_out:
         warnings.append("%d card(s) of the items graded were left out: malformed or beyond the item's cap "
                         "(`cme.py keys` names them; references/standards_cards.md, rule 13)" % left_out)
+    if unchecked:
+        warnings.append("%d card(s) of the items graded were not released: no source check verified them "
+                        "(a verdict line in the part's evidence file, references/evidence_check.md §8)" % unchecked)
     released.sort(key=lambda c: not c["from_gap"])
-    return released, sealed
+    return released, {"released": len(released), "sealed": sealed, "dropped": dropped, "unchecked": unchecked}
 
 
 def anki_text(cards):
@@ -11190,7 +11306,7 @@ def cmd_save(args):
         if figures is not None:
             rec["figures"] = len(figures)
         if cards is not None:
-            rec["cards"] = {"released": len(cards[0]), "sealed": cards[1]}
+            rec["cards"] = cards[1]
         if hood is not None:
             rec["under_the_hood"] = True
         if adapted is not None:

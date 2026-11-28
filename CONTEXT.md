@@ -186,6 +186,10 @@ _Avoid_: flashcard note, note (that is Anki's word for what holds several cards)
 The stable name of the one fact a card tests, `<drug or subject>/<context>/<what>` (`levetiracetam/status-epilepticus/dose`); the author reads the deck's fact keys at preparation and writes only new facts, or updates the card whose source now says otherwise.
 _Avoid_: card id (a card's id is the deck's; one fact key, one card), topic id
 
+**Card verdict**:
+The checker's decision on one card, written as one line in its evidence file under `## Cards`: **verified**, with the source and date it checked the fact against (they go on the card's back), or **dropped**, with the reason and the routes tried. The only route by which a card becomes verified: the author never writes a card's status, and a card dropped or without a verdict is never released (issue #103; `evidence_check.md` §8).
+_Avoid_: card status written in the kit, approved card
+
 **Deck**:
 The learner's cards and every review of them, kept in a standalone artifact (**CME Flashcards**) with its own page `db`, reached from the main page's **Review cards** button; Claude reads it only at close/save, never at `start`. A folder-store learner gets each round's cards as an Anki file instead.
 _Avoid_: deck tab (the deck is not part of the main page), card store

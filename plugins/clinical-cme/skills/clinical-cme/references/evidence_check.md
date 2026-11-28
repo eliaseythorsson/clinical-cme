@@ -10,10 +10,11 @@ The check runs either when a round is prepared ahead (nobody is waiting) or whil
 is answering questions whose topics are hidden from them. Nothing about the content
 may reach the conversation they see.
 
-The rules a checker works to are in four files of the rulebook (`standards.md`), each read whole:
+The rules a checker works to are in five files of the rulebook (`standards.md`), each read whole:
 `standards_region.md` (rule 2), `standards_kits.md` (rule 8: prepared blocks, reading pointers,
-`deeper` blocks, the Figures section, the Under the hood note), `standards_listening.md` (rule 8's Listening section) and
-`standards_positions.md` (rule 12: position notes).
+`deeper` blocks, the Figures section, the Under the hood note), `standards_listening.md` (rule 8's
+Listening section), `standards_positions.md` (rule 12: position notes) and `standards_cards.md`
+(rule 13: cards).
 
 A third kind of checker, the **tag checker**, has its own brief: `tag_check.md`.
 
@@ -37,8 +38,9 @@ A third kind of checker, the **tag checker**, has its own brief: `tag_check.md`.
   candidates (§6) and the figures (§7) come after the file is written, in the same batches.
 - **The output file already exists** → this is the retry pass: read it, keep every block that
   is settled, and work only on the claims marked "not verified" (and any block still
-  missing), by routes not yet on their `Tried:` line. Then write the whole file again, once,
-  with its end lines recounted. Then complete the listening candidates (§6) of every topic
+  missing), and on the cards that have no verdict in form or were dropped for a source not
+  reached (§8), by routes not yet on their `Tried:` line or `tried:` part. Then write the whole
+  file again, once, with its end lines recounted. Then complete the listening candidates (§6) of every topic
   that has fewer than three in form and no `none:` line, and the figures (§7) of every finding
   that has no figure in form and no `none found` line.
 
@@ -64,7 +66,7 @@ paragraph says follows from it, against rule 2.
 A list line that asks whether guidance on a point has changed since a date (a learner's
 position note, `standards_positions.md` rule 12) gets **changed** only for a change on that exact point
 published after that date, with the source and its date; otherwise **confirmed** (unchanged).
-Nothing else, apart from the listening candidates of §6 and the figures of §7.
+Nothing else, apart from the cards of §8, the listening candidates of §6 and the figures of §7.
 
 ### 1.1 Scope: `full` or `keys`
 
@@ -82,7 +84,11 @@ they chose fewer sources checked for less of their Claude usage.
   file exactly as §4 says, counting only the claims you checked. There are no listening
   candidates (with Economy the kits have no `## Listening` section). Figures stay (§7): the
   author names at most one finding for the whole round, and it gets one search and one fetch
-  on top of the caps.
+  on top of the caps. **Cards stay too** (§8): every card is checked with either scope. A card
+  whose fact a source already fetched for the claims settles needs nothing more; any other gets
+  one search and one fetch on top of the caps, in the same batches, by the first route of §3 for
+  its kind, and a card not reached then is dropped with that route on its `tried:` part (the
+  retry pass takes the next route).
 
 ## 2. How
 
@@ -138,6 +144,10 @@ only); publisher page (paywall)`.
 **Note:** anything that changes the key or the grading (optional).
 ```
 
+After the last claim block, and before the two end lines, comes the `## Cards` section with one
+verdict line per card of the kit (§8), when the kit has cards. The cards are not claims: they are
+not numbered, and the end lines do not count them.
+
 Write **Blocks:** for every claim that names blocks: where the status is not "confirmed", the
 examiner sees the flag above each of those blocks and corrects it before sending. You do not
 edit the blocks.
@@ -174,8 +184,12 @@ honestly. What the script then does:
 Same steps and the same routes (§3), run only **after that part's answers are in** (a search
 names the topic, and the learner can see your searches): one batch of searches, one batch of
 fetches, then grade. With `usage.evidence` `keys`, §1.1's scope and caps hold for you too.
-No file is needed; cite from what you fetched. This is for a part that
-has **no evidence file**. Where a file exists, its list is not run again: search only for
+No file is needed for the claims; cite from what you fetched. The **cards** (§8) are the
+exception: no card is released without a verdict line, so check the graded items' cards in the
+same batches and write their verdicts, in §8's form, into the part's evidence file (create it,
+holding only the `## Cards` section, if there is none) before `save`. Where a file exists but
+lacks a card's verdict (the checker ran before the kit was written), add the missing lines to its
+`## Cards` section the same way. This is for a part that has **no evidence file**. Where a file exists, its list is not run again: search only for
 what the answers raise (`grading.md` §1).
 
 Listening follows the same rule: the examiner searches for an episode only once the part's
@@ -266,3 +280,55 @@ embedded, and the items never show an image (ADR 0016).
 `cme.py finish-prepare` checks the lines: a finding without a figure in form and without
 `none found`, or a figure line out of form, sends you back once (the retry pass above). After
 that the round is kept as it is, with a warning: the Figures section never stops a round.
+
+## 8. Cards: every card source-checked
+
+Do this with the claims, in the same batches: it is part of the output file, not an extra. It
+applies when the kit beside the list file has a `## Cards` section (rule 13,
+`standards_cards.md`). A card is a fact the learner will drill for months, so it is checked like
+a key: **you are the only one who can make a card `verified`**. The author never writes a card's
+status (the lint refuses one), and `cme.py save` releases a card only when your file has a
+`verified` line for it; a card you drop, or leave without a line, is never released.
+
+1. **Read the cards.** Each has its fact key (`fact:`), the cloze sentence with its one blank,
+   the clinical context, and the source and date the author cites. What you check is the
+   sentence **as it reads with the blank filled in**: the dose and its maximum, the rate, the
+   threshold, the organisms, in the setting the sentence gives.
+2. **Check it against the learner's guideline region** (rule 2, `standards_region.md`): the
+   body that region's guidance names first (for a drug, the SmPC from the EMA or on eMC, a
+   national formulary; for Europe and an antimicrobial, EUCAST or ESCMID; otherwise the society's
+   guideline), not only the source the author cites. The routes are those of §3 for the kind of
+   source (a drug fact: the regulator's product text, then the national formulary; a guideline
+   recommendation: the society's document, then its PubMed record and the routes for its text;
+   a paper: PubMed abstract, Europe PMC, the publisher's open-access copy, the DOI page).
+3. **Decide**, one verdict per card:
+   - **verified**: a source you reached states the fact as the filled-in sentence gives it, and
+     it is current guidance in the learner's region. Record **that** source and its date: they
+     go on the card's back, so name the document as a reader would look for it (body, title,
+     section, table or recommendation number; a link may follow it). This may be a newer or
+     other source than the author's.
+   - **dropped**: anything else, with the reason in a few words: `contradicted: …` (the source
+     says otherwise, or the region's guidance differs; say what it says), `not reached` (every
+     route for its kind was tried), `outdated: …`, `not a stable fact: …`. A drop always has its
+     `tried:` part: the routes taken, in order, each with its outcome. A wrong card is worse than
+     no card: when in doubt, drop it. Never correct a card yourself.
+4. **Write the verdicts** in the `## Cards` section of your output file (§4), one line per card
+   of the kit, in the kit's order, the fact key exactly as the card has it, no `|` inside a
+   field:
+
+   ```
+   ## Cards
+
+   - levetiracetam/status-epilepticus/dose | verified | NICE NG217, Epilepsies in children, young people and adults, status epilepticus section — https://www.nice.org.uk/guidance/ng217 | 2022-04
+   - ferritin/iron-deficiency/threshold | dropped | contradicted: the region's guideline sets a different threshold (give it) | tried: the society's guideline (reached)
+   - amoxicillin/otitis-media/duration | dropped | not reached | tried: SmPC on eMC (error); EMA (no text); national formulary (sign-in)
+   ```
+
+   The date is `YYYY`, `YYYY-MM` or `YYYY-MM-DD`: the source's own date (its publication or last
+   revision), not today's.
+
+`cme.py finish-prepare` reads the lines and prints counts only. A card without a line, a line out
+of form, a drop without `tried:`, or more than a third of the kit's cards dropped for anything but
+a contradiction sends you back once (the retry pass above: only those cards, by routes not yet
+tried). After that pass the round is kept as it is, and a card still without a `verified` line is
+never released.
