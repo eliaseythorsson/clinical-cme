@@ -8,7 +8,8 @@ SKILL.md) cite it by number ("rule 5") and do not restate it.
 
 Who reads what: the **author** all of it, with the parts a checker needs kept in their own
 files so that it reads them alone: rule 2 (`standards_region.md`), rule 8 (`standards_kits.md`,
-its Listening section in `standards_listening.md`) and rule 12 (`standards_positions.md`); the
+its Listening section in `standards_listening.md`), rule 12 (`standards_positions.md`) and rule 13
+(`standards_cards.md`); the
 **checker** those four files only; the **examiner** none of it
 before grading, and all of it when it writes items itself. What binds the feedback is in
 `feedback_guide.md`: rules 5.3, 10 and 11 are written there, and the author reads them there for
@@ -29,6 +30,7 @@ it at any time.
 | 10 | Results the learner did not see (in `feedback_guide.md` §6.2) | – (the simulation's quality scorer) |
 | 11 | Text for the learner speaks plainly (in `feedback_guide.md` §6.3) | `save` warns; the simulation's standards check fails the run |
 | 12 | The learner's position notes | – (nothing a lint can check) |
+| 13 | Cards | lint, blocking (form, caps, fact key, tags); `present` never prints a card, `save` releases only the graded items' cards |
 
 Numbers are never reused or renumbered: a new rule gets the next number, a withdrawn one
 keeps its number with the word "withdrawn". How the lint works: last section (`standards_lint.md`).
@@ -300,6 +302,12 @@ machinery. It binds the items and the results bank as much as the feedback.
 Written in `standards_positions.md`, so that a checker reads it without the rest of the
 rulebook: no item is keyed on a point the learner holds a position on, and they are never
 marked down on it.
+
+## Rule 13. Cards
+
+Written in `standards_cards.md`, so that a checker reads it without the rest of the rulebook:
+the cloze flashcards the author writes in the kits for every important fact an item touches,
+sealed until their item is graded.
 
 ## The lint
 

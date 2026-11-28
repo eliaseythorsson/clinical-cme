@@ -58,6 +58,10 @@ blocks were used as prepared, which were changed and which were left out: `{"off
 record of how far the feedback was adapted to the answer; it is never written into the feedback,
 and the ledger does not keep it.
 
+When the kits hold cards (`standards_cards.md` rule 13), `save` also releases the cards of the
+items graded into the document's `cards` list (`state_schema.md` §2); an item never reached keeps
+its cards sealed. `close` writes them as an Anki file for the learner.
+
 - **Title**: "presentation — diagnosis or main point", under about 90 characters.
 - **Summary**: one or two sentences on the main teaching, not the score.
 - **Tags** (lowercase, hyphenated): the blueprint ID of every item, the final diagnosis, two to

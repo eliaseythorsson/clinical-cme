@@ -65,8 +65,8 @@ an agent session: releasing is the owner's.
   does; tests must stay independent under it: own `tmp_path`, nothing written into the repo tree.
 - Domain vocabulary: `CONTEXT.md`. Decisions: `docs/adr/`. Current work: GitHub issues.
 - A rule for writing items is written once, in the rulebook (`references/standards.md`; rules 2, 8, 8's
-  Listening section, 12 and the lint in `standards_region.md`, `standards_kits.md`, `standards_listening.md`,
-  `standards_positions.md`, `standards_lint.md`); briefs cite its number, and send their role to the file that holds it.
+  Listening section, 12, 13 and the lint in `standards_region.md`, `standards_kits.md`, `standards_listening.md`,
+  `standards_positions.md`, `standards_cards.md`, `standards_lint.md`); briefs cite its number, and send their role to the file that holds it.
   After changing `KEY_*` in `cme.py`, paste `cme.py key-table` into rule 9 (a test compares them).
 - After changing a command or a work-folder file, paste `cme.py command-table` and `cme.py file-table`
   into `state_schema.md` §6 and §6.1 (a test compares them).

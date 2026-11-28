@@ -13,7 +13,8 @@ session relays between them (see sim/README.md). This script is everything that 
            tokens the agent's turn used, when the session passes them (--tokens, --helper-tokens)
   check    the automatic checks: blinding, saved files, log complete and verbatim, the writing
            standards (abbreviations, time anchors, the feedback's glossary line), the Listening
-           section and its picks, and what the persona is expected to produce (a settled
+           section and its picks, no card visible before its item is graded (rule 13), and
+           what the persona is expected to produce (a settled
            dispute; a round saved without its case)
   quality  the form a separate scorer agent fills in: clinical quality per item and per feedback
   report   checks + waiting time and tokens per step + the quality scores (logged only, never a
@@ -22,7 +23,8 @@ session relays between them (see sim/README.md). This script is everything that 
 
 It talks to cme.py through its command line, as the assistant does. The one exception is the
 standards check, which imports the engine's lint functions so that the heuristics for rules 5
-and 6 exist once (load_engine).
+and 6 exist once (load_engine); the cards check reads the kits' cards with the engine's parser
+the same way.
 """
 import argparse
 import datetime as dt
@@ -747,6 +749,64 @@ def check_prepared(rnd):
     return out
 
 
+# ---------------------------------------------------------------- check 6: cards sealed until graded
+
+CARD_MARK_RE = re.compile(r"\{\{c\d+::|<!--\s*card\b")
+
+
+def check_cards(rnd):
+    """Rule 13 (issue #102): no card is visible before its item is graded. No examiner message
+    before the answer that lifts an item's seal shows one of its cards (its sentence with the
+    blank filled in, or its context line) or a cloze mark; a part never answered stays sealed to
+    the end of the round. The session document holds the cards of the items graded and of no
+    other. A round whose kits hold no card passes, with nothing to count."""
+    out = {"ok": True, "cards": 0, "released": 0, "problems": []}
+    kits = {n: t for n, t in rnd.sealed.items() if n.startswith("kit_")}
+    if not any("<!-- card" in t for t in kits.values()):
+        return out
+    try:
+        engine = load_engine(rnd.meta.get("skill") or DEFAULT_SKILL)
+    except SimError as e:
+        out["problems"].append(str(e))
+        out["ok"] = False
+        return out
+    problems = out["problems"]
+    cards, _ = engine.round_cards(rnd.sealed)
+    out["cards"] = len(cards)
+    last = rnd.messages[-1]["n"] if rnd.messages else 0
+    for c in cards:
+        part = "case" if c["item"] == "case" else "questions"
+        if part in rnd.never_lifted or part not in rnd.lift:
+            until = last + 1                    # never graded: sealed to the end of the round
+        elif rnd.lift[part]:
+            until = rnd.lift[part]
+        else:
+            continue                            # no seal point found: the blinding check reports it
+        sentence = engine.CLOZE_RE.sub(lambda m: m.group(2).split("::")[0], c.get("cloze") or "")
+        shown = [norm(x).lower() for x in (sentence, c.get("context")) if x and len(norm(x)) >= 20]
+        for m in rnd.messages:
+            if m["role"] != "examiner" or m["n"] >= until:
+                continue
+            text = norm(m["text"]).lower()
+            if any(x in text for x in shown):
+                problems.append("examiner message %d shows card %d of %s (%s) before its item was graded"
+                                % (m["n"], c["n"], c["item"], c["kit"]))
+    lifts = [v for v in rnd.lift.values() if v]
+    first_lift = min(lifts) if lifts else last + 1
+    for m in rnd.messages:
+        if m["role"] == "examiner" and m["n"] < first_lift and CARD_MARK_RE.search(m["text"]):
+            problems.append("examiner message %d holds a cloze or card mark before any answer" % m["n"])
+    graded = {it.get("key") for it in rnd.items if it.get("key")}
+    released = (rnd.doc or {}).get("cards")
+    for c in released if isinstance(released, list) else []:
+        out["released"] += 1
+        item = c.get("item") if isinstance(c, dict) else None
+        if item not in graded or ("case" in rnd.never_lifted and item == "case"):
+            problems.append("the session document holds a card of %s, an item not graded" % item)
+    out["ok"] = not problems
+    return out
+
+
 # ---------------------------------------------------------------- check 3: log complete and verbatim
 
 def check_log(rnd):
@@ -1132,7 +1192,7 @@ def run_checks(run):
     rnd = Round(run)
     checks = {"blinding": check_blinding(rnd), "saved": check_saved(rnd), "log": check_log(rnd),
               "standards": check_standards(rnd), "listening": check_listening(rnd),
-              "prepared": check_prepared(rnd)}
+              "prepared": check_prepared(rnd), "cards": check_cards(rnd)}
     for name in rnd.meta.get("expect") or []:
         checks[name] = EXPECTED_CHECKS[name](rnd)
     return rnd, {"ok": all(c["ok"] for c in checks.values()), "checks": checks}
@@ -1310,6 +1370,11 @@ def report_markdown(rep):
                             "without the learner's words" % (pf.get("offered", 0), pf.get("as_prepared", 0),
                                                               pf.get("changed", 0), pf.get("discarded", 0),
                                                               d["unquoted"])) if pf else "no draft"))
+    if "cards" in c:                # reports made before issue #102 have no such check
+        d = c["cards"]
+        lines.append("| Cards: none visible before its item is graded; only the graded items' released | %s | %s |" % (
+            mark(d["ok"]), "%d card(s) in the kits, %d released" % (d["cards"], d["released"]) if d["cards"]
+            else "no cards in the kits"))
     if "dispute" in c:
         d = c["dispute"]
         lines.append("| Persona: a settled dispute, in the log and in the grade changes | %s | %s; exchange logged under: %s |" % (
@@ -1323,7 +1388,7 @@ def report_markdown(rep):
     lines.append("")
     for name, title in (("blinding", "Blinding"), ("saved", "Saved files"), ("log", "Log"),
                         ("standards", "Writing standards"), ("listening", "Listening"),
-                        ("prepared", "Prepared feedback"), ("dispute", "Dispute"), ("stopped", "Stopped before the case")):
+                        ("prepared", "Prepared feedback"), ("cards", "Cards"), ("dispute", "Dispute"), ("stopped", "Stopped before the case")):
         if name in c and c[name]["problems"]:
             lines += ["### %s: problems" % title, ""] + ["- %s" % p for p in c[name]["problems"]] + [""]
     if c["blinding"]["findings"]:

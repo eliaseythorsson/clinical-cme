@@ -178,7 +178,7 @@ def test_persona_expecting_an_unknown_check_is_refused(tmp_path):
 
 def test_weak_overconfident_round_passes_the_checks_and_its_confident_misses_are_counted(play):
     out, rep = play(Weak).report()
-    assert out["ok"] is True and out["checks"] == {"blinding": True, "saved": True, "log": True, "standards": True, "listening": True, "prepared": True}
+    assert out["ok"] is True and out["checks"] == {"blinding": True, "saved": True, "log": True, "standards": True, "listening": True, "prepared": True, "cards": True}
     assert rep["persona"] == "weak-overconfident" and rep["round"]["confident_misses"] == 2
 
 
@@ -186,7 +186,7 @@ def test_dispute_round_holds_a_settled_dispute_in_the_log_and_the_grade_changes(
     s = play(Disputes)
     out, rep = s.report()
     assert out["ok"] is True
-    assert out["checks"] == {"blinding": True, "saved": True, "log": True, "standards": True, "listening": True, "prepared": True, "dispute": True}
+    assert out["checks"] == {"blinding": True, "saved": True, "log": True, "standards": True, "listening": True, "prepared": True, "cards": True, "dispute": True}
     d = rep["checks"]["dispute"]
     assert d["grade_changes"] == [GRADE_CHANGE] and d["logged_in"] == ["discussion"]
     # the ledger and the session document say the same
@@ -227,9 +227,11 @@ def test_stopped_round_is_saved_without_the_case_and_its_topic_is_still_due(play
     s = play(Stops)
     out, rep = s.report()
     assert out["ok"] is True
-    assert out["checks"] == {"blinding": True, "saved": True, "log": True, "standards": True, "listening": True, "prepared": True, "stopped": True}
+    assert out["checks"] == {"blinding": True, "saved": True, "log": True, "standards": True, "listening": True, "prepared": True, "cards": True, "stopped": True}
     st = rep["checks"]["stopped"]
     assert st["case_topic"] == "GEN-11" and st["items_saved"] == 2
+    # the case's card stays sealed: only the questions' cards are released (issue #102)
+    assert rep["checks"]["cards"] == {"ok": True, "cards": 3, "released": 2, "problems": []}
     assert st["case_topic_schedule"] == {"last": None, "attempts": 0, "step": 0, "due": None}   # never tested: still to come
     assert rep["round"]["shape"] == "1 MCQ, 1 focused"
     ledger = json.load(open(os.path.join(s.store, "data", "state.json")))

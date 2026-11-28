@@ -20,7 +20,7 @@ BRIEFS = ["author.md", "case_design.md", "evidence_check.md", "feedback_guide.md
 RULES = ["Blinding", "Guideline region", "Units and drug names", "Pitch", "Abbreviations",
          "One time anchor per case", "Crux tests are requested, not given", "What a kit contains",
          "Key headers", "Results the learner did not see", "Text for the learner speaks plainly",
-         "The learner's position notes"]
+         "The learner's position notes", "Cards"]
 
 
 def read(path):
@@ -534,11 +534,11 @@ def test_internal_terms_found_and_clinical_text_passes():
 # Where each rule's text lives: in the rulebook itself, or in a file of its own that a checker
 # reads alone (rules 10 and 11 are written in feedback_guide.md, which binds the feedback).
 RULE_HOMES = {2: "standards_region.md", 8: "standards_kits.md", 10: "feedback_guide.md",
-              11: "feedback_guide.md", 12: "standards_positions.md"}
+              11: "feedback_guide.md", 12: "standards_positions.md", 13: "standards_cards.md"}
 # What each role reads, as its brief tells it (asserted below), besides the brief itself.
 ROLE_READS = {
     "author.md": ["standards.md", "standards_region.md", "standards_kits.md", "standards_listening.md",
-                  "standards_positions.md", "case_design.md", "feedback_guide.md"],
+                  "standards_positions.md", "standards_cards.md", "case_design.md", "feedback_guide.md"],
     "evidence_check.md": ["standards_region.md", "standards_kits.md", "standards_listening.md",
                           "standards_positions.md"],
     "tag_check.md": ["evidence_check.md", "standards_region.md"],
