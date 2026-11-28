@@ -63,7 +63,8 @@ and the ledger does not keep it.
 When the kits hold cards (`standards_cards.md` rule 13), `save` also releases the cards of the
 items graded that the source check verified into the document's `cards` list (`state_schema.md`
 §2), with the source and date the checker recorded; a card it dropped, or that has no verdict,
-is never released, and an item never reached keeps its cards sealed. `close` writes them as an Anki file for the learner.
+is never released, and an item never reached keeps its cards sealed. `close` writes them as an
+Anki file and, for a page store, as the round's file for the learner's flashcard deck (`deck.md`).
 
 - **Title**: "presentation — diagnosis or main point", under about 90 characters.
 - **Summary**: one or two sentences on the main teaching, not the score.

@@ -63,7 +63,7 @@ publish --work <work>`; refused: `publishing.md` §1). No learner data in the sk
 | `references/coding.md`, `references/listening.md` | Coding the items; with `listening.on`, the final feedback's Listening section. Before the final feedback, which carries the coding line and the episodes: turn 2 behind the scenes when a case follows; turn 2 before step 3 with no case; turn 4 before step 3 with no short questions or `case_first` |
 | `references/evidence_depth.md`, `references/disputes.md` | `answer` prints a `depth` above 1 for an item; a disputed grade, a score or a gap the learner sets, a **stop** of a topic ("I know this, stop bringing it back"; not the learner ending the round), or `positions` from `answer` |
 | `references/store.md` | Before the first message only when turn 1 says so; setup, a failed save, recovery, export |
-| `references/session_log.md`, `references/preparing.md`, `references/prepare_only.md`, `references/unprepared.md` | Writing `B.md` (`session_log.md` §3), errata, addendum, search, teaching export; after the close (`preparing.md` §2); "prepare only" sessions and overnight preparation (`prepare_only.md`); a round that was not prepared (`unprepared.md`) |
+| `references/session_log.md`, `references/preparing.md`, `references/prepare_only.md`, `references/unprepared.md`, `references/deck.md` | Writing `B.md` (`session_log.md` §3), errata, addendum, search, teaching export; after the close (`preparing.md` §2); the flashcard deck at the close, when `save` printed `cards.deck` or `deck_owed` (`deck.md`); "prepare only" sessions and overnight preparation (`prepare_only.md`); a round that was not prepared (`unprepared.md`) |
 | `references/state_schema.md` | Only the one section needed, by its line range (`grep -n '^##'`): commands §6, spacing and blocks §4, a form that is unclear §2–3 |
 | `references/requests.md`, `references/onboarding.md` | Any request that is not a round (§1); testing mode (§2); case first and other variants (§3); first run, settings at setup, FAQ (`onboarding.md` §5) |
 | `references/progress_review.md`, `references/analysis_framework.md` | When a review is due or requested; the deep review (§2) |
@@ -239,15 +239,15 @@ graded. If answers are missing, ask once; proceed if the learner says so.
 2. First `cme.py answer --work <work> --part reflection`: its **reflection form** says all this
    step needs. Then, in one batch, fill in `<work>/reflection.json` and write `<work>/B.md`
    (discussion verbatim, grade changes, coded analysis, errata from `errata_to_log`). Then
-   `python3 cme.py close --work <work>`, which prints everything the close message needs.
+   `python3 cme.py close --work <work>` (`save` printed `cards.deck` or `deck_owed` → `deck.md`), which prints all the close needs.
 3. **Close** in one message, sent before the store is written: what was saved (topics tested,
    score, session ID, the number of items due over the next few days, not their names; "1
    correction to an earlier session was added to your log" if errata were written); in one
    line how the reflection changed the plan, without dates per topic; when the next session
    fits the target frequency. `next_block` → its `line` word for word; `time_hint` → one line;
-   `cards` → attach `cards.anki` (the round's cards for Anki). `speed_settings_new` →
+   `deck` → one line on the new cards in their deck (`deck.md`); `cards` alone → attach `cards.anki`. `speed_settings_new` →
    `preparing.md` §5. `testing` → `requests.md` §2. No reminders, no other round unless asked.
-4. **Behind the scenes**: publish the `files` that `close` printed; if that write fails, tell
+4. **Behind the scenes**: publish the `files` that `close` printed (and `deck.files` to the deck); if a write fails, tell
    the learner at once. Then prepare the next round, saying nothing about it: `preparing.md`
    §2. If the discussion continues afterwards, append it (`session_log.md` §4) and publish.
 

@@ -30,6 +30,10 @@ One more document lives outside the files: the round mix the learner sets on the
 either of their two paragraphs when they rewrite it there (`state_schema.md` §7.1), is kept by the page as its own settings document, `cme/prefs`. The page
 writes it; the skill only reads it.
 
+A page-store learner's flashcards live in a second artifact of theirs, **CME Flashcards** (the
+deck, with its own page database), made at the first close that releases cards and read only at
+a close (`deck.md`); it is not part of the store and `start` never reads it.
+
 The engine handles the store; you only carry files. You read the store's files into a local
 folder, the **store copy** (any names: `cme.py` recognises each document by its content);
 `cme.py open` (or `start --store`) sets up a **work folder** on it; every command that writes

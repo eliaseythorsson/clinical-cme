@@ -1738,7 +1738,9 @@ LEDGER_SHAPE = (
     ("mappings", list, []),                  # the blueprint mappings applied (issue #81)
 )
 # Kept only while it means something: absent is a value of its own (see content_gen).
-LEDGER_OPTIONAL = {"content_gen": int, "applied_steps": list, "guidelines_gen": int}
+# `deck`: the flashcard deck (#104), from the first save that releases cards on a page store:
+# {url, sessions: rounds sent, owed: rounds with cards not sent yet, due, as_of}.
+LEDGER_OPTIONAL = {"content_gen": int, "applied_steps": list, "guidelines_gen": int, "deck": dict}
 # The types of the settings and the profile, read off their defaults; a null default declares
 # the type the value has once set.
 CONFIG_NULLABLE = {"round_set_at": str, "usage_set_at": str}
@@ -5590,6 +5592,14 @@ def page_put_review(lists, doc):
     lists["reviews"] = [x for x in lists["reviews"] if x.get("date") != e["date"]] + [e]
 
 
+def page_deck(st):
+    """The page file's `deck`: {url, cards_due, as_of}, or null while the learner has no deck."""
+    d = st.get("deck")
+    if not isinstance(d, dict) or not d.get("url"):
+        return None
+    return {"url": d["url"], "cards_due": d.get("due"), "as_of": d.get("as_of")}
+
+
 def page_doc(st, lists=None):
     """The page file for ledger `st`: what the page may show and nothing else. `lists` are the
     session and review entries carried on (page_lists); the ledger adds the sessions and reviews
@@ -5688,6 +5698,9 @@ def page_doc(st, lists=None):
         "block": block,
         "reviews": sorted(reviews.values(), key=lambda r: r.get("date") or "", reverse=True),
         "next_review": review.get("next_due"),
+        # the flashcard deck (#104): its link and the due count as of the last close that read it
+        # (cards are released facts: the count names no coming topic)
+        "deck": page_deck(st),
         "library": library[:PAGE_LIBRARY_MAX],
         # the learner's own position notes, in their words (issue #75): what they hold, never what
         # a coming round tests; listed without the dates on which they lapse
@@ -8070,8 +8083,11 @@ COMMANDS = (
      "the part's evidence file, `evidence_check.md` §8; its source and date go on the card); a card "
      'dropped by the check, or without a verdict, is never released, and a card of an item never '
      'reached (a stop) stays sealed. Prints counts only: `cards` (`released`, `sealed`, `dropped`, '
-     '`unchecked`).'),
-    ('`close --work W [--reflection J] [--session ID]`',
+     '`unchecked`; `deck`: a page store, whose close sends them to the flashcard deck). A page store '
+     'keeps the round as owed to the deck (ledger `deck.owed`, §1) until a close sends it; `deck_owed` '
+     'names earlier rounds still owed (a close that never ran), whose session files the close needs in '
+     'the store copy (`deck.md`).'),
+    ('`close --work W [--reflection J] [--session ID] [--deck J]`',
      'Second save: the reflection is applied and part B goes into the session document, with the '
      'page file. It continues from the current ledger: the one `save` wrote in this job, or, for '
      'a reflection given at a later session, the ledger as read; the session document then comes '
@@ -8083,7 +8099,16 @@ COMMANDS = (
      'reflection) and prints `time_hint` once five rounds are timed (§6.2): one line of the '
      "closing message. When the session document holds released cards, writes them as an "
      "Anki-importable file, `W/anki/clinical-cme-cards-<id>.txt`, and prints `cards` (`count`, `from_gap`, `anki`: "
-     "its path), to offer to the learner at the close."),
+     "its path), to offer to the learner at the close. A page store also sends them to the "
+     "flashcard deck (`deck.md`): `--deck J` is `{\"url\": <the deck's link>, \"summary\": <its "
+     "`deck/summary` document as read, or null>}`; it writes `W/deck/` (the deck page, "
+     "`cards/index.json`, `cards/<id>.json`), keeps the link, the rounds sent and the due snapshot "
+     "in the ledger (`deck`, §1) for the page file (§7), and prints `deck` (`title`, `url`, `create`: "
+     "no deck known yet, `cards`, `due`, `as_of`, `files`: to publish to the deck). Run again, it "
+     "lists the round once and writes the same files. It also sends the cards of earlier rounds still "
+     "owed (`deck_owed` of `save`) whose session file this job has (publish set or store copy; then "
+     "`deck.rounds` lists every round sent); one not read stays owed and is named in `deck.owed`. "
+     "Without cards to send, `--deck` updates the snapshot only. A folder store gets the Anki file alone."),
     ('`override --work W [--scores J] [--close-gaps J] [--stops J] [--session ID]`',
      "After the close: a score the learner sets themselves, a gap closed at the learner's request"
      ' and a stop with its position note (the entries of `learner_scores`, `learner_closed_gaps` '
@@ -8363,6 +8388,10 @@ WORK_FILES = (
      "`close`: the round's released cards as an Anki-importable file, `clinical-cme-cards-<id>.txt` "
      "(tab-separated, Cloze note type)",
      'the learner, offered at the close'),
+    ('`deck/`',
+     "`close`, page store: the files for the flashcard deck artifact, `index.html` (the deck page), "
+     "`cards/index.json` (the rounds sent) and `cards/<id>.json` (the round's cards with their deck ids)",
+     'the assistant, published to the deck (`deck.md`)'),
     ('`close_from.json`',
      '`close`: the round as it stood before its reflection, and its entry as `close` left it, so '
      'that `close` can be run again (§3.1)',
@@ -9298,9 +9327,164 @@ def anki_text(cards):
         tags = ["clinical-cme"] + [re.sub(r"\s+", "_", str(t)) for t in c.get("tags") or [] if str(t).strip()]
         if c.get("from_gap"):
             tags.append("clinical-cme::gap")
-        guid = "cme-" + hashlib.sha1(str(c.get("fact")).encode("utf-8")).hexdigest()[:16]
-        row([flat(c.get("cloze")), back, " ".join(tags), guid])
+        row([flat(c.get("cloze")), back, " ".join(tags), deck_card_id(c.get("fact"))])
     return buf.getvalue()
+
+
+# ---------------------------------------------------------------- the deck (#104, ADR 0017)
+#
+# A page-store learner's cards go into a standalone artifact, CME Flashcards
+# (templates/deck.html), which schedules them with FSRS and keeps them and every review in its
+# own page `db`. Claude reads the deck only at the close, never at `start`: the small summary
+# the deck page writes (`deck/summary`: counts, no card text) comes in with `close --deck`, and
+# the due count it gives is kept in the ledger (`deck`) for the main page's Review cards button.
+# `close` writes the round's cards as files for the deck artifact (`W/deck/`: `index.html`,
+# `cards/index.json`, `cards/<id>.json`); the deck page adds a card it does not hold yet, keyed on
+# its id (from the fact key), so a close run again, or a file read twice, adds nothing. A
+# folder or carried store has no deck: the Anki file only.
+
+DECK_TITLE = "CME Flashcards"
+DECK_DIR = "deck"                       # in the work folder: what close writes for the deck artifact
+DECK_TEMPLATE = os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, "templates", "deck.html")
+DECK_SCHEMA = 1
+DECK_NEW_PER_DAY = 15                   # the deck page's default (deck.html DeckCore.DEFAULTS)
+DECK_SESSIONS_KEPT = 60                 # round files the deck's index lists (a deck not opened for longer misses the oldest)
+DECK_URL_RE = re.compile(r"^https://[^\s<>\"']+$")
+
+
+def deck_card_id(fact):
+    """A card's id in the deck, from its fact key: the same as its Anki GUID, so one fact is one
+    card in both (`cme-` and 16 hex digits)."""
+    return "cme-" + hashlib.sha1(str(fact).encode("utf-8")).hexdigest()[:16]
+
+
+def deck_card(c):
+    """A released card (CARD_SHAPE) as the deck's round file carries it: its id first."""
+    return dict({"id": deck_card_id(c.get("fact"))}, **{k: c.get(k) for k in CARD_SHAPE})
+
+
+def deck_due(summary, today, sid=None, added=0):
+    """About how many cards are due on `today` (the snapshot the main page shows): the reviews
+    due by then from the deck page's summary (`due_from`, `due_cum`: cumulative counts per day),
+    plus new cards up to the day's allowance, with this round's `added` cards while the summary
+    does not count them yet (`merged` lacks `sid`); `sid` may instead be {round: cards added} for
+    several rounds sent at once. No summary (a deck just made): the new cards alone."""
+    if not isinstance(summary, dict):
+        return min(sum(int(n or 0) for n in sid.values()) if isinstance(sid, dict) else int(added or 0), DECK_NEW_PER_DAY)
+
+    def num(v, default=0):
+        return int(v) if isinstance(v, (int, float)) and not isinstance(v, bool) and v >= 0 else default
+    per_day = num(summary.get("new_per_day"), DECK_NEW_PER_DAY)
+    cum = [num(x) for x in summary["due_cum"]] if isinstance(summary.get("due_cum"), list) else []
+    start = parse_date(summary.get("due_from") or summary.get("updated") or "")
+    reviews = 0
+    if cum:
+        k = (today - start).days if start else 0
+        reviews = cum[min(max(k, 0), len(cum) - 1)]
+    fresh = num(summary.get("new"))
+    merged = summary.get("merged") if isinstance(summary.get("merged"), list) else []
+    rounds = sid if isinstance(sid, dict) else {sid: added} if sid else {}
+    fresh += sum(int(n or 0) for s, n in rounds.items() if s not in merged)
+    allowance = per_day if not start or today > start else min(per_day, num(summary.get("new_left"), per_day))
+    return reviews + min(fresh, allowance)
+
+
+def deck_input(raw):
+    """`close --deck`: {"url": the deck artifact's link, "summary": its `deck/summary` document
+    as read, or null}. Checked: a link only if https, a summary only if an object."""
+    d = load_json_arg(raw) if raw else None
+    if d is None:
+        return None
+    if not isinstance(d, dict):
+        die("--deck takes {\"url\": <the deck's link>, \"summary\": <its deck/summary document, or null>}")
+    url = d.get("url")
+    if url is not None and not (isinstance(url, str) and DECK_URL_RE.match(url.strip())):
+        die("--deck: url must be the deck artifact's https link")
+    summary = d.get("summary")
+    return {"url": url.strip() if url else None, "summary": summary if isinstance(summary, dict) else None}
+
+
+def deck_ledger(st):
+    """The ledger's `deck`, normalised: {url, sessions: the rounds sent, owed: rounds with released
+    cards not sent yet, due, as_of}."""
+    led = st.get("deck") if isinstance(st.get("deck"), dict) else {}
+    ids = lambda v: [x for x in v or [] if isinstance(x, str)]
+    return {"url": led.get("url"), "sessions": ids(led.get("sessions")), "owed": ids(led.get("owed")),
+            "due": led.get("due"), "as_of": led.get("as_of")}
+
+
+def deck_owe(st, sid):
+    """`save`, page store: round `sid` released cards; they are owed to the deck until a close sends
+    them. A round whose close never runs (its reflection skipped) is sent by a later close."""
+    led = deck_ledger(st)
+    if sid not in led["sessions"] and sid not in led["owed"]:
+        led["owed"].append(sid)
+    st["deck"] = led
+
+
+def deck_owed(st, sid):
+    """The earlier rounds (not `sid`) whose cards have not reached the deck."""
+    return [x for x in deck_ledger(st)["owed"] if x != sid] if isinstance(st.get("deck"), dict) else []
+
+
+def write_deck(work, info, st, sid, cards, deck, today):
+    """The cards for the deck: files in `W/deck/` (the deck page, the index of round files, a file
+    per round sent) and the ledger's `deck` (its link, the rounds sent, the due snapshot). It sends
+    this round's cards and those of earlier rounds still owed (a close that never ran) whose
+    session document this job has (`store_file`); one it does not have stays owed and is named
+    in `owed`. Run again for the same round, it writes the same files and lists each round once.
+    None when there is nothing to send and no deck to refresh."""
+    led = deck_ledger(st)
+    rounds, still = [], []
+    if cards:
+        rounds.append((sid, cards))
+    for o in led["owed"]:
+        if o == sid:
+            continue
+        path = store_file(work, info, session_path(o))
+        if not path:
+            still.append(o)
+            continue
+        got = load_json(path).get("cards")
+        if isinstance(got, list) and got:
+            rounds.append((o, got))
+    if not rounds and (deck is None or not isinstance(st.get("deck"), dict)):
+        if isinstance(st.get("deck"), dict):        # nothing to send: an owed round without cards is dropped
+            st["deck"] = dict(led, owed=still)
+        return None
+    for o, _ in rounds:
+        if o not in led["sessions"]:
+            led["sessions"].append(o)
+    led["sessions"] = led["sessions"][-DECK_SESSIONS_KEPT:]
+    led["owed"] = still
+    if deck and deck.get("url"):
+        led["url"] = deck["url"]
+    if deck is not None:
+        led["due"] = deck_due(deck.get("summary"), today, {o: len(c) for o, c in rounds})
+        led["as_of"] = iso(today)
+    st["deck"] = led
+    files = []
+    if rounds:
+        root = os.path.join(work, DECK_DIR)
+        os.makedirs(os.path.join(root, "cards"), exist_ok=True)
+
+        def put(rel, text):
+            path = os.path.abspath(os.path.join(root, rel))
+            with open(path, "w", encoding="utf-8", newline="\n") as fh:
+                fh.write(text)
+            files.append({"path": path, "as": rel})
+        put("index.html", read_text(DECK_TEMPLATE))
+        put("cards/index.json", json.dumps({"schema": DECK_SCHEMA, "sessions": led["sessions"]}, ensure_ascii=False, indent=1) + "\n")
+        for o, c in rounds:
+            put("cards/%s.json" % o, json.dumps({"schema": DECK_SCHEMA, "session": o, "cards": [deck_card(x) for x in c]},
+                                                ensure_ascii=False, indent=1) + "\n")
+    out = {"title": DECK_TITLE, "url": led["url"], "create": not led["url"], "cards": sum(len(c) for _, c in rounds),
+           "due": led["due"], "as_of": led["as_of"], "files": files}
+    if len(rounds) > 1 or rounds and rounds[0][0] != sid:
+        out["rounds"] = [o for o, _ in rounds]
+    if still:
+        out["owed"] = still
+    return out
 
 
 def presented_text(files):
@@ -11483,6 +11667,9 @@ def cmd_save(args):
         doc["prepared_feedback"] = adapted      # the log only: never in the feedback, never in the ledger
     if cards is not None:
         doc["cards"] = cards[0]                 # the session document only: `close` writes the Anki file
+    if cards and cards[0] and store_kind(info) == "page":
+        deck_owe(st, sid)                       # owed to the deck until a close sends it (#104)
+    owed = deck_owed(st, sid) if store_kind(info) == "page" else []
 
     def then(rec, path):
         page_warnings = list(rec.get("warnings") or [])
@@ -11501,7 +11688,12 @@ def cmd_save(args):
         if figures is not None:
             rec["figures"] = len(figures)
         if cards is not None:
-            rec["cards"] = cards[1]
+            rec["cards"] = dict(cards[1])
+            # `deck`: a page store, whose close sends the cards to the flashcard deck (references/deck.md)
+            if cards[0] and store_kind(info) == "page":
+                rec["cards"]["deck"] = True
+        if owed:                # earlier rounds whose close never ran: their cards go with this close
+            rec["deck_owed"] = owed
         if hood is not None:
             rec["under_the_hood"] = True
         if adapted is not None:
@@ -11559,6 +11751,7 @@ def cmd_close(args):
     gen_before = st.get("gen")
     times = stamped(work, "close", args.at, once=True)      # the reflection arrived: the round's clock stops
     measured = measured_time(times, sid)
+    deck = deck_input(args.deck)         # the deck as read at the close (#104), before anything is written
     refl = reflection_from_form(load_json_arg(reflection) or {})       # the reflection form, without its scaffolding
     res = reflect_round(st, refl, today, sid, measured, base)
     md_path = in_work(work, PART_B_FILE)
@@ -11605,6 +11798,10 @@ def cmd_close(args):
             fh.write(anki_text(doc["cards"]))
         res["cards"] = {"count": len(doc["cards"]), "from_gap": sum(1 for c in doc["cards"] if c.get("from_gap")),
                         "anki": anki}
+    if store_kind(info) == "page":                  # the deck (#104): its files, the due snapshot
+        sent = write_deck(work, info, st, sid, doc.get("cards") or [], deck, today)
+        if sent is not None:
+            res["deck"] = sent
 
     def then(ref, path):
         page_warn = ref.pop("warnings", [])
@@ -11814,7 +12011,7 @@ def build_parser():
     s.add_argument("--block", required=True)
     s = command("draft", cmd_draft); s.add_argument("--part", required=True, choices=DRAFT_PARTS)
     s = command("save", cmd_save)
-    s = command("close", cmd_close); s.add_argument("--reflection"); s.add_argument("--session")
+    s = command("close", cmd_close); s.add_argument("--reflection"); s.add_argument("--session"); s.add_argument("--deck")
     s = command("addendum", cmd_addendum); s.add_argument("--md", required=True); s.add_argument("--session")
     s = command("override", cmd_override); s.add_argument("--scores"); s.add_argument("--close-gaps")
     s.add_argument("--stops")

@@ -56,6 +56,8 @@ h1{font-weight:600;font-size:1.75rem;letter-spacing:-.025em;line-height:1.1;marg
 .btn:hover{border-color:var(--faint)}
 .btn.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
 .btn.primary:hover{filter:brightness(1.06)}
+.head-actions{display:flex;flex-wrap:wrap;gap:8px}
+a.btn{text-decoration:none}
 .btn:disabled{opacity:.45;cursor:default;filter:none}
 .btn svg{width:15px;height:15px}
 
@@ -251,10 +253,13 @@ dl.kv dt:first-of-type,dl.kv dt:first-of-type + dd{border-top:0}
       <div class="sub" id="block" hidden></div>
       <div class="meter block-meter" id="block-meter" role="progressbar" aria-label="Rounds done in this block" hidden><i id="block-bar"></i></div>
     </div>
+    <div class="head-actions">
+    <a class="btn primary" id="deck" href="#" target="_blank" rel="noopener noreferrer" hidden>Review cards</a>
     <button class="btn" id="export" type="button" hidden>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 19h14"/></svg>
       Export data
     </button>
+    </div>
   </header>
 
   <div class="export-warn" id="export-warn" role="status" hidden>
@@ -486,6 +491,16 @@ dl.kv dt:first-of-type,dl.kv dt:first-of-type + dd{border-top:0}
       <polygon points="${x(0)},${H - p} ${pts.join(" ")} ${x(vals.length - 1)},${H - p}" fill="var(--accent)" opacity=".1"/>
       <polyline points="${pts.join(" ")}" fill="none" stroke="var(--accent)" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
       <circle cx="${x(vals.length - 1)}" cy="${y(last)}" r="2.6" fill="var(--accent)"/>`;
+  }
+  // The flashcard deck is its own page: a link to it, with the due count as of the last close
+  // that read it (a snapshot; the deck itself is never read here).
+  function renderDeck(){
+    const d = page && page.deck, a = $("deck");
+    const url = d && /^https:\/\//i.test(String(d.url || "").trim()) ? String(d.url).trim() : "";
+    if (!url) { a.hidden = true; return; }
+    a.href = url;
+    a.textContent = typeof d.cards_due === "number" && d.as_of ? `Review cards (~${d.cards_due} due as of ${shortDate(d.as_of)})` : "Review cards";
+    a.hidden = false;
   }
   function renderTiles(){
     if (!page) return;
@@ -927,7 +942,7 @@ dl.kv dt:first-of-type,dl.kv dt:first-of-type + dd{border-top:0}
     let ok = false;
     try { ok = await loadFiles(); } catch (e) { ok = false; }
     if (!ok) { page = null; $("s-list").innerHTML = `<div class="empty">No ledger yet. Say “set up clinical CME” in a chat with your assistant to create it.</div>`; }
-    renderTiles(); renderProgress(); renderPositions(); renderSettings(); renderAbout();
+    renderTiles(); renderProgress(); renderPositions(); renderSettings(); renderAbout(); renderDeck();
     if (ok) renderList();
     renderReviews(); renderLibrary();
     loadPrefs();

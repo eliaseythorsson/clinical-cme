@@ -1,0 +1,459 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<!-- clinical-cme flashcard deck. Content licence: CC BY-NC 4.0 (https://creativecommons.org/licenses/by-nc/4.0/), Elias Eythorsson. -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>CME Flashcards</title>
+<meta name="cme-deck-version" content="1.0.0">
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="CME Cards">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#0e6b62">
+<style>
+/* One card at a time, the rating buttons where a thumb reaches them. Same palette as the
+   Clinical CME page; system fonts only, so the page needs nothing from another server. */
+:root{
+  --bg:#f3f5f4; --panel:#ffffff; --ink:#17201e; --muted:#5f6b68; --faint:#8a9592;
+  --line:#e2e7e5; --accent:#0e6b62; --accent-ink:#ffffff; --soft:#e6f0ee;
+  --again:#b33838; --hard:#a86a12; --good:#2b7a4b; --easy:#2a5d9f;
+  --sans:system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --read:Georgia, "Times New Roman", serif;
+  --r:14px;
+}
+@media (prefers-color-scheme: dark){:root{
+  --bg:#0f1414; --panel:#161d1d; --ink:#e4ebe9; --muted:#9aa7a4; --faint:#6f7c79;
+  --line:#243030; --accent:#6cc7b8; --accent-ink:#0b1715; --soft:#1a2b29;
+  --again:#ef8582; --hard:#e2b162; --good:#6fcf98; --easy:#8db4ef; color-scheme:dark}}
+*{box-sizing:border-box}
+[hidden]{display:none !important}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:16px;line-height:1.5;
+  -webkit-font-smoothing:antialiased;min-height:100vh;min-height:100dvh;
+  padding:max(14px,env(safe-area-inset-top,0px)) max(14px,env(safe-area-inset-right,0px)) 0 max(14px,env(safe-area-inset-left,0px))}
+.wrap{max-width:640px;margin:0 auto;display:flex;flex-direction:column;gap:14px;min-height:calc(100dvh - 14px)}
+header{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap}
+h1{font-size:1.25rem;font-weight:600;letter-spacing:-.02em;margin:0}
+.counts{display:flex;gap:12px;font-size:.85rem;color:var(--muted);font-variant-numeric:tabular-nums}
+.counts b{color:var(--ink);font-weight:600}
+.note{font-size:.85rem;color:var(--muted)}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:22px 20px;
+  display:flex;flex-direction:column;gap:14px;flex:1 1 auto;min-height:40vh}
+.tags{display:flex;flex-wrap:wrap;gap:6px}
+.tag{font-size:.72rem;color:var(--muted);background:var(--soft);border-radius:999px;padding:2px 9px}
+.tag.gap{color:var(--accent);font-weight:600}
+.cloze{font-family:var(--read);font-size:1.3rem;line-height:1.5;overflow-wrap:anywhere}
+.blank{display:inline-block;min-width:3.5em;border-bottom:2px solid var(--accent);color:var(--faint);text-align:center;padding:0 .2em}
+.answer{color:var(--accent);font-weight:600;border-bottom:2px solid var(--accent);padding:0 .1em}
+.back{border-top:1px solid var(--line);padding-top:12px;display:flex;flex-direction:column;gap:8px;font-size:.92rem}
+.context{color:var(--ink)}
+.source{color:var(--muted);font-size:.82rem;overflow-wrap:anywhere}
+.source a{color:var(--accent)}
+.empty{color:var(--muted);text-align:center;margin:auto 0;padding:24px 8px}
+.empty h2{font-size:1.1rem;color:var(--ink);margin:0 0 6px}
+.bar{position:sticky;bottom:0;background:var(--bg);padding:10px 0 max(14px,env(safe-area-inset-bottom,0px));display:flex;gap:8px}
+.btn{font:inherit;flex:1 1 0;min-height:56px;border-radius:12px;border:1px solid var(--line);background:var(--panel);color:var(--ink);
+  font-weight:600;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;
+  -webkit-tap-highlight-color:transparent;touch-action:manipulation}
+.btn small{font-weight:500;font-size:.72rem;color:var(--muted)}
+.btn.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.btn.r1{color:var(--again)} .btn.r2{color:var(--hard)} .btn.r3{color:var(--good)} .btn.r4{color:var(--easy)}
+.btn:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.status{font-size:.8rem;color:var(--muted);min-height:1.2em}
+.status.err{color:var(--again)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>CME Flashcards</h1>
+    <div class="counts" aria-live="polite">
+      <span>Due <b id="n-due">–</b></span><span>New <b id="n-new">–</b></span><span>Cards <b id="n-total">–</b></span>
+    </div>
+  </header>
+  <main class="card" id="card" aria-live="polite">
+    <div class="empty" id="empty"><h2 id="empty-h">Loading your cards…</h2><p id="empty-p"></p></div>
+    <div id="face" hidden>
+      <div class="tags" id="tags"></div>
+      <div class="cloze" id="cloze"></div>
+      <div class="back" id="back" hidden>
+        <div class="context" id="context"></div>
+        <div class="source" id="source"></div>
+      </div>
+    </div>
+  </main>
+  <div class="status" id="status" role="status"></div>
+  <div class="bar" id="bar-show" hidden>
+    <button class="btn primary" id="show-answer" type="button">Show answer</button>
+  </div>
+  <div class="bar" id="bar-rate" hidden>
+    <button class="btn r1" id="rate-1" type="button">Again<small id="ivl-1"></small></button>
+    <button class="btn r2" id="rate-2" type="button">Hard<small id="ivl-2"></small></button>
+    <button class="btn r3" id="rate-3" type="button">Good<small id="ivl-3"></small></button>
+    <button class="btn r4" id="rate-4" type="button">Easy<small id="ivl-4"></small></button>
+  </div>
+</div>
+
+<!-- FSRS-5 with its default parameters: the scheduling arithmetic alone, no page and no storage,
+     so that tests/test_deck.py runs it as it stands here (with node) and checks it against fixed
+     intervals and a Python mirror. -->
+<script id="fsrs">
+var FSRS = (function(){
+  "use strict";
+  // FSRS-5 default weights (open-spaced-repetition, fsrs-rs 1.x / ts-fsrs 4.x)
+  const W = [0.40255, 1.18385, 3.173, 15.69105, 7.1949, 0.5345, 1.4604, 0.0046, 1.54575, 0.1192,
+             1.01925, 1.9395, 0.11, 0.29605, 2.2698, 0.2315, 2.9898, 0.51655, 0.6621];
+  const DECAY = -0.5, FACTOR = 19 / 81;          // R(t, S) = (1 + FACTOR·t/S)^DECAY; R(S, S) = 0.9
+  const S_MIN = 0.01, MAX_IVL = 36500;
+  const clampD = (d) => Math.min(10, Math.max(1, d));
+  const retrievability = (t, s) => Math.pow(1 + FACTOR * t / s, DECAY);
+  const initStability = (g) => Math.max(S_MIN, W[g - 1]);
+  const initDifficulty = (g) => clampD(W[4] - Math.exp(W[5] * (g - 1)) + 1);
+  function nextDifficulty(d, g){
+    const delta = -W[6] * (g - 3);
+    const damped = d + delta * (10 - d) / 9;                     // linear damping (FSRS-5)
+    return clampD(W[7] * initDifficulty(4) + (1 - W[7]) * damped); // mean reversion to D0(Easy)
+  }
+  function recallStability(d, s, r, g){
+    const hard = g === 2 ? W[15] : 1, easy = g === 4 ? W[16] : 1;
+    return Math.max(S_MIN, s * (1 + Math.exp(W[8]) * (11 - d) * Math.pow(s, -W[9]) * (Math.exp(W[10] * (1 - r)) - 1) * hard * easy));
+  }
+  function forgetStability(d, s, r){
+    const f = W[11] * Math.pow(d, -W[12]) * (Math.pow(s + 1, W[13]) - 1) * Math.exp(W[14] * (1 - r));
+    return Math.max(S_MIN, Math.min(f, s / Math.exp(W[17] * W[18])));   // never above the short-term ceiling
+  }
+  const shortTermStability = (s, g) => Math.max(S_MIN, s * Math.exp(W[17] * (g - 3 + W[18])));
+  // days until R falls to the target retention; at 0.9 it is the stability itself
+  function interval(s, retention){
+    const ivl = s / FACTOR * (Math.pow(retention, 1 / DECAY) - 1);
+    return Math.min(MAX_IVL, Math.max(1, Math.round(ivl)));
+  }
+  const dayNum = (iso) => Math.round(Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10)) / 864e5);
+  const addDays = (iso, n) => { const d = new Date(Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10) + n)); return d.toISOString().slice(0, 10); };
+  // The card's memory after rating g (1 Again, 2 Hard, 3 Good, 4 Easy) on day `today`
+  // (YYYY-MM-DD, the learner's local date). The card: {state, s, d, last, reps, lapses}.
+  // Again sends the card back into today's queue (interval 0); the others give at least a day,
+  // Hard ≤ Good ≤ Easy in days.
+  function memory(card, g, today){
+    const isNew = !card || card.state === "new" || !(card.s > 0);
+    if (isNew) return {s: initStability(g), d: initDifficulty(g), t: 0};
+    const t = card.last ? Math.max(0, dayNum(today) - dayNum(card.last)) : 0;
+    const d = clampD(card.d || initDifficulty(3));
+    let s;
+    if (t === 0) s = shortTermStability(card.s, g);              // a second look the same day
+    else {
+      const r = retrievability(t, card.s);
+      s = g === 1 ? forgetStability(d, card.s, r) : recallStability(d, card.s, r, g);
+    }
+    return {s, d: nextDifficulty(d, g), t};
+  }
+  function preview(card, today, retention){
+    const out = {};
+    let prev = 0;
+    for (const g of [1, 2, 3, 4]) {
+      const m = memory(card, g, today);
+      let ivl = g === 1 ? 0 : interval(m.s, retention);
+      if (g > 2 && ivl <= prev) ivl = prev + 1;                    // Good after Hard, Easy after Good
+      if (g > 1) prev = ivl;
+      out[g] = Object.assign(m, {ivl});
+    }
+    return out;
+  }
+  function schedule(card, g, today, retention){
+    const m = preview(card, today, retention || 0.9)[g];
+    const was = (card && card.state) || "new";
+    const state = g === 1 ? (was === "review" || was === "relearning" ? "relearning" : "learning") : "review";
+    return {state, s: +m.s.toFixed(4), d: +m.d.toFixed(4), last: today, due: addDays(today, m.ivl), ivl: m.ivl,
+            reps: ((card && card.reps) || 0) + 1, lapses: ((card && card.lapses) || 0) + (g === 1 && was === "review" ? 1 : 0),
+            elapsed: m.t};
+  }
+  return {W, DECAY, FACTOR, retrievability, initStability, initDifficulty, nextDifficulty, recallStability,
+          forgetStability, shortTermStability, interval, memory, preview, schedule, addDays, dayNum};
+})();
+</script>
+
+<!-- What the deck does with its cards, without the page or the storage: building a card from a
+     round's file, merging, the day's queue, the summary Claude reads at the close. -->
+<script id="deck-core">
+var DeckCore = (function(){
+  "use strict";
+  const DEFAULTS = {new_per_day: 15, retention: 0.9};
+  const SUMMARY_DAYS = 30, MERGED_KEEP = 60;
+  // the card fields a round's file may give (CARD_SHAPE in cme.py, with the deck's id)
+  const CONTENT = ["id", "fact", "item", "type", "topic", "subtopic", "tags", "context", "cloze", "source", "date",
+                   "guideline", "status", "from_gap", "gap", "session", "released"];
+  const ID_RE = /^(?!\.\.?$)[A-Za-z0-9_.~:@+-]{1,120}$/;    // a db path segment, never "." or ".."
+  function settings(doc){
+    const s = Object.assign({}, DEFAULTS);
+    if (doc && Number.isFinite(+doc.new_per_day) && +doc.new_per_day >= 0) s.new_per_day = Math.min(200, Math.round(+doc.new_per_day));
+    if (doc && Number.isFinite(+doc.retention) && +doc.retention >= 0.7 && +doc.retention <= 0.99) s.retention = +doc.retention;
+    return s;
+  }
+  // A card from a round's file, as the deck stores it: its content, a new schedule, no reviews.
+  function fromRound(c, today, n){
+    if (!c || typeof c !== "object" || !ID_RE.test(String(c.id || "")) || typeof c.cloze !== "string") return null;
+    const card = {};
+    for (const k of CONTENT) card[k] = c[k] === undefined ? null : c[k];
+    card.tags = Array.isArray(c.tags) ? c.tags.map(String) : [];
+    card.from_gap = !!c.from_gap;
+    card.n = Number.isInteger(n) ? n : 0;          // its place in the round's file (gap cards first)
+    Object.assign(card, {state: "new", due: null, s: null, d: null, last: null, reps: 0, lapses: 0, added: today,
+                         log: [],
+                         flag: null,        // #106: "this card is wrong", set on this page
+                         retired: false,    // #107: taken out of review by the learner, with Bring back
+                         suspended: false});// set aside by the engine (a flag, a changed source)
+    return card;
+  }
+  // What to write for one card of a round's file, given the deck's card of that id (or none):
+  // a new card, or null (already in the deck: a close run again, or the same fact from an
+  // earlier round). #105 adds the update of a card whose source changed (`update: true`).
+  function merge(existing, incoming, today, n){
+    if (existing) return null;
+    return fromRound(incoming, today, n);
+  }
+  const active = (c) => c && !c.retired && !c.suspended && !c.flag;
+  const isNew = (c) => !c.state || c.state === "new";
+  const firstReview = (c) => Array.isArray(c.log) && c.log.length ? c.log[0][0] : null;
+  const newDoneOn = (cards, day) => cards.filter(c => firstReview(c) === day).length;
+  // The day's queue: due reviews (oldest due first), then new cards up to the day's allowance,
+  // cards from a gap first, then in the order they were released. `opts.tag` keeps one tag
+  // (#107's filter and cram use it).
+  function queue(cards, today, set, opts){
+    const o = opts || {};
+    const pool = cards.filter(c => active(c) && (!o.tag || (c.tags || []).includes(o.tag)));
+    // a card failed today (Again) comes back after the others
+    const due = pool.filter(c => !isNew(c) && c.due && c.due <= today)
+                    .sort((a, b) => (a.last === today) - (b.last === today) || (a.due < b.due ? -1 : a.due > b.due ? 1 : 0)
+                                    || (a.id < b.id ? -1 : 1));
+    const left = Math.max(0, set.new_per_day - newDoneOn(cards, today));
+    const fresh = pool.filter(isNew).sort((a, b) =>
+      (b.from_gap ? 1 : 0) - (a.from_gap ? 1 : 0) || String(a.released || "").localeCompare(String(b.released || ""))
+      || String(a.session || "").localeCompare(String(b.session || "")) || (a.n || 0) - (b.n || 0));
+    return due.concat(fresh.slice(0, left));
+  }
+  // The card after rating g today, with the review in its log: [date, rating, elapsed days, interval]
+  function review(card, g, today, set){
+    const next = FSRS.schedule(card, g, today, set.retention);
+    const out = Object.assign({}, card, {state: next.state, s: next.s, d: next.d, last: next.last, due: next.due,
+                                         reps: next.reps, lapses: next.lapses});
+    out.log = (Array.isArray(card.log) ? card.log.slice() : []).concat([[today, g, next.elapsed, next.ivl]]);
+    return out;
+  }
+  // The small document Claude reads at the close (deck/summary): counts only, no card text.
+  function summary(cards, today, set, merged){
+    const act = cards.filter(active);
+    const cum = [];
+    for (let k = 0; k < SUMMARY_DAYS; k++) {
+      const day = FSRS.addDays(today, k);
+      cum.push(act.filter(c => !isNew(c) && c.due && c.due <= day).length);
+    }
+    const fresh = act.filter(isNew).length;
+    return {format: 1, updated: today, total: cards.length, new: fresh,
+            new_left: Math.max(0, set.new_per_day - newDoneOn(cards, today)), new_per_day: set.new_per_day,
+            retention: set.retention, due_from: today, due_cum: cum,
+            merged: (merged || []).slice(-MERGED_KEEP)};
+  }
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  // the cloze as HTML: every part escaped; the blank as […] (or its hint) until revealed
+  function clozeHTML(text, reveal){
+    const re = /\{\{c\d+::([\s\S]*?)(?:::([\s\S]*?))?\}\}/g;
+    let out = "", at = 0, m;
+    while ((m = re.exec(String(text || "")))) {
+      out += esc(text.slice(at, m.index));
+      out += reveal ? `<span class="answer">${esc(m[1])}</span>` : `<span class="blank">[${esc(m[2] || "…")}]</span>`;
+      at = m.index + m[0].length;
+    }
+    return out + esc(String(text || "").slice(at));
+  }
+  // a source line: text escaped, https addresses alone as links (the runtime's rule for links
+  // found in stored data); any other address stays text
+  function sourceHTML(text){
+    return String(text || "").split(/(https:\/\/[^\s<>"']+)/i).map((part, i) =>
+      i % 2 ? `<a href="${esc(part)}" target="_blank" rel="noopener noreferrer">${esc(part)}</a>` : esc(part)).join("");
+  }
+  const ivlText = (d) => d <= 0 ? "today" : d < 30 ? d + "d" : d < 365 ? Math.round(d / 30) + "mo" : (d / 365).toFixed(1) + "y";
+  return {DEFAULTS, CONTENT, settings, fromRound, merge, queue, review, summary, active, isNew, newDoneOn,
+          esc, clozeHTML, sourceHTML, ivlText};
+})();
+</script>
+
+<script id="deck-ui">
+(function(){
+  "use strict";
+  // ---- Storage: every call to the artifact runtime is in this one object --------------------
+  // The cards and their reviews live in the page's own database (`db`, declared as
+  // {"db": {}, "user": {}}): `cards/<id>` per card (content, schedule, review log),
+  // `deck/summary` (counts Claude reads at the close), `deck/settings` (#107). The round files
+  // Claude publishes beside this page (`cards/index.json`, `cards/<session>.json`) are fetched
+  // as files. Runtime API: claude.use("db") → db.collection(path).get() → {docs: [{id, data()}]},
+  // db.doc(path).get() → {exists, data()}, db.doc(path).set(data); a query returns at most 1000
+  // documents (limit 1–1000), so the cards are listed in pages (orderBy/where/limit on `id`).
+  const Store = {
+    db: null,
+    async open(){
+      const use = (window.claude && claude.use) ? claude.use("db") : null;
+      if (!use) return null;
+      let timer;
+      const timeout = new Promise(res => { timer = setTimeout(() => res(null), 10000); });
+      try { this.db = await Promise.race([use, timeout]); } catch (e) { this.db = null; } finally { clearTimeout(timer); }
+      return this.db;
+    },
+    // A query returns at most 1000 documents: the cards are read in pages ordered by their id.
+    async listCards(){
+      const out = [], PAGE = 500;
+      let after = null;
+      for (;;) {
+        let q = this.db.collection("cards").orderBy("id");
+        if (after !== null) q = q.where("id", ">", after);
+        const snap = await q.limit(PAGE).get();
+        const docs = snap && snap.docs ? snap.docs : [];
+        for (const d of docs) { const c = d.data(); if (c && typeof c === "object") out.push(c); }
+        if (docs.length < PAGE) return out;
+        const last = docs[docs.length - 1].data();
+        if (!last || typeof last.id !== "string" || last.id === after) return out;
+        after = last.id;
+      }
+    },
+    async getDoc(path){ const s = await this.db.doc(path).get(); return s && s.exists ? s.data() : null; },
+    async setDoc(path, data){ await this.db.doc(path).set(data); },
+    putCard(card){ return this.setDoc("cards/" + card.id, card); },
+    async file(path){
+      const r = await fetch(path, {cache: "no-store"});
+      if (!r.ok) throw new Error(path + " " + r.status);
+      return r.json();
+    },
+  };
+
+  const $ = (id) => document.getElementById(id);
+  const pad = (n) => String(n).padStart(2, "0");
+  const localDay = () => { const n = new Date(); return n.getFullYear() + "-" + pad(n.getMonth() + 1) + "-" + pad(n.getDate()); };
+  const clone = (o) => JSON.parse(JSON.stringify(o));
+  let today = localDay();
+  let cards = [], set = DeckCore.settings(null), merged = [], q = [], cur = null, busy = false, lastSummary = null, summaryTimer = null;
+
+  const status = (text, err) => { $("status").textContent = text || ""; $("status").className = "status" + (err ? " err" : ""); };
+  function counts(){
+    const reviewsDue = q.filter(c => !DeckCore.isNew(c)).length;
+    $("n-due").textContent = String(reviewsDue);
+    $("n-new").textContent = String(q.length - reviewsDue);
+    $("n-total").textContent = String(cards.length);
+  }
+  function empty(h, p){
+    $("face").hidden = true; $("bar-show").hidden = true; $("bar-rate").hidden = true;
+    $("empty").hidden = false; $("empty-h").textContent = h; $("empty-p").textContent = p || "";
+  }
+  function showCard(){
+    q = DeckCore.queue(cards, today, set);
+    counts();
+    cur = q[0] || null;
+    if (!cards.length) return empty("No cards yet", "Cards from your rounds arrive here after each round's close: the facts each question rested on, one blank per card.");
+    if (!cur) {
+      const tomorrow = DeckCore.queue(cards, FSRS.addDays(today, 1), set).length;
+      return empty("All done for today", tomorrow ? `About ${tomorrow} card${tomorrow === 1 ? "" : "s"} tomorrow.` : "Nothing due tomorrow.");
+    }
+    $("empty").hidden = true; $("face").hidden = false; $("back").hidden = true;
+    const tags = (cur.from_gap ? [`<span class="tag gap">gap</span>`] : []).concat((cur.tags || []).map(t => `<span class="tag">${DeckCore.esc(t)}</span>`));
+    $("tags").innerHTML = tags.join("");
+    $("cloze").innerHTML = DeckCore.clozeHTML(cur.cloze, false);
+    $("bar-show").hidden = false; $("bar-rate").hidden = true;
+  }
+  function reveal(){
+    if (!cur || !$("back").hidden) return;
+    $("cloze").innerHTML = DeckCore.clozeHTML(cur.cloze, true);
+    $("context").textContent = cur.context || "";
+    const when = cur.date ? ` (${DeckCore.esc(cur.date)})` : "";
+    $("source").innerHTML = cur.source ? "Source: " + DeckCore.sourceHTML(cur.source) + when : "";
+    $("back").hidden = false;
+    const pv = FSRS.preview(cur, today, set.retention);
+    for (const g of [1, 2, 3, 4]) $("ivl-" + g).textContent = DeckCore.ivlText(pv[g].ivl);
+    $("bar-show").hidden = true; $("bar-rate").hidden = false;
+  }
+  async function rate(g){
+    if (!cur || busy || $("back").hidden) return;
+    busy = true;
+    today = localDay();          // a review after midnight counts on the new day
+    const next = DeckCore.review(cur, g, today, set);
+    try {
+      await Store.putCard(next);
+      cards = cards.map(c => c.id === next.id ? next : c);
+      status("");
+      scheduleSummary();
+    } catch (e) {
+      status("Could not save this review. Check the connection and rate it again.", true);
+    } finally { busy = false; }
+    if (!$("status").className.includes("err")) showCard();
+  }
+
+  // The summary for the close: written when it changed, a moment after the last review, and when
+  // the page is left; one write at a time.
+  async function writeSummary(){
+    clearTimeout(summaryTimer); summaryTimer = null;
+    const sm = DeckCore.summary(cards, today, set, merged);
+    if (lastSummary && JSON.stringify(lastSummary) === JSON.stringify(sm)) return;
+    try { await Store.setDoc("deck/summary", sm); lastSummary = sm; } catch (e) { /* next review or visit */ }
+  }
+  function scheduleSummary(){ clearTimeout(summaryTimer); summaryTimer = setTimeout(writeSummary, 2500); }
+
+  // New cards from the round files Claude published beside the page: each card written once,
+  // keyed on its id (a close run again, or a file read twice, adds nothing).
+  async function mergeRounds(){
+    let index = null;
+    try { index = await Store.file("cards/index.json"); } catch (e) { return 0; }
+    const sessions = index && Array.isArray(index.sessions) ? index.sessions.filter(s => /^[A-Za-z0-9_-]{1,40}$/.test(String(s))) : [];
+    const have = new Map(cards.map(c => [c.id, c]));
+    // only a round the summary lists as merged is skipped: a visit that stopped part-way through
+    // a round's file finishes it next time (the cards it added are skipped by id)
+    const done = new Set(merged);
+    let added = 0;
+    for (const sid of sessions) {
+      if (done.has(sid)) continue;
+      let file = null;
+      try { file = await Store.file("cards/" + encodeURIComponent(sid) + ".json"); } catch (e) { continue; }
+      const list = file && Array.isArray(file.cards) ? file.cards : [];
+      for (let n = 0; n < list.length; n++) {
+        const card = DeckCore.merge(have.get(list[n] && list[n].id), list[n], today, n);
+        if (!card) continue;
+        await Store.putCard(card);
+        have.set(card.id, card); cards.push(card); added++;
+      }
+      merged.push(sid); done.add(sid);
+    }
+    return added;
+  }
+
+  async function load(){
+    const db = await Store.open();
+    if (!db) return empty("Your cards could not be reached", "Open this page in the Claude app, signed in, to review your cards; your reviews are kept with the page.");
+    try {
+      cards = await Store.listCards();
+      set = DeckCore.settings(await Store.getDoc("deck/settings"));
+      lastSummary = await Store.getDoc("deck/summary");
+      merged = lastSummary && Array.isArray(lastSummary.merged) ? lastSummary.merged.map(String) : [];
+    } catch (e) {
+      return empty("Your cards could not be loaded", "Try again in a moment.");
+    }
+    try { const n = await mergeRounds(); if (n) status(`${n} new card${n === 1 ? "" : "s"} from your last round${n === 1 ? "" : "s"}.`); }
+    catch (e) { status("Some new cards could not be added; they will be added on your next visit.", true); }
+    showCard();
+    await writeSummary();
+  }
+
+  $("show-answer").addEventListener("click", reveal);
+  for (const g of [1, 2, 3, 4]) $("rate-" + g).addEventListener("click", () => rate(g));
+  document.addEventListener("keydown", (e) => {
+    if (e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName || "")) return;
+    if (e.key === " " || e.key === "Enter") { if ($("back").hidden) { e.preventDefault(); reveal(); } }
+    else if (["1", "2", "3", "4"].includes(e.key)) rate(+e.key);
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") { if (summaryTimer) writeSummary(); }
+    else if (localDay() !== today) { today = localDay(); showCard(); scheduleSummary(); }   // left open overnight
+  });
+  load();
+})();
+</script>
+</body>
+</html>
