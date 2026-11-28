@@ -1,5 +1,5 @@
 """One version source (issue #56): SKILL_VERSION in cme.py. Every place that states the version says
-the same, and PAGE_VERSION has its note in the skill's README and its <meta> in the page. A bump
+the same, and PAGE_VERSION has its note in the skill's CHANGELOG.md and its <meta> in the page. A bump
 changes SKILL_VERSION and then whatever this test names."""
 import json
 import os
@@ -30,15 +30,15 @@ def test_every_place_that_states_the_version_states_skill_version():
     for where, (text, rx) in places.items():
         found = re.findall(rx, text, re.M)
         assert found == [v], "%s states %s, SKILL_VERSION is %s" % (where, found, v)
-    # the skill README's newest "What is new" is this version's major.minor
-    news = re.findall(r"^## What is new in version ([\d.]+)$", read(SKILL, "README.md"), re.M)
+    # the changelog's newest "What is new" is this version's major.minor
+    news = re.findall(r"^## What is new in version ([\d.]+)$", read(SKILL, "CHANGELOG.md"), re.M)
     assert news and cme.version_key(news[0]) == cme.version_key(v)[:len(cme.version_key(news[0]))]
 
 
 def test_page_version_has_its_meta_and_its_note():
     p = cme.PAGE_VERSION
     assert cme.PAGE_VERSION_RE.search(read(SKILL, "templates", "page.html")).group(1) == p
-    notes = re.findall(r"^## Page update ([\d.]+)$", read(SKILL, "README.md"), re.M)
+    notes = re.findall(r"^## Page update ([\d.]+)$", read(SKILL, "CHANGELOG.md"), re.M)
     assert notes and notes[0] == p, "the newest page note is %s, PAGE_VERSION is %s" % (notes[:1], p)
     assert cme.version_key(p) <= cme.version_key(cme.SKILL_VERSION)
 

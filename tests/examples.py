@@ -1,7 +1,7 @@
 """Example ledgers and the scripted rounds played on them (issue #6).
 
-The example ledgers in tests/ledgers/ are synthetic: no learner ever answered them. They are
-frozen inputs, as a learner's ledger written by an older version would be; tests/ledgers/build.py
+The example ledgers in tests/fixtures/ledgers/ are synthetic: no learner ever answered them. They are
+frozen inputs, as a learner's ledger written by an older version would be; tests/fixtures/ledgers/build.py
 made them and is only run again to add a new one.
 
 Each ledger has a fixed date. On that date the tests plan a round, record a scripted round for
@@ -10,7 +10,7 @@ ledger's expected/ folder. To accept a deliberate change to planning, scheduling
 
     CME_UPDATE_EXPECTED=1 python3 -m pytest -q tests/test_examples.py
 
-and review the diff of tests/ledgers/*/expected/ like any other change.
+and review the diff of tests/fixtures/ledgers/*/expected/ like any other change.
 """
 import argparse
 import copy
@@ -25,7 +25,7 @@ spec = importlib.util.spec_from_file_location("cme", CME)
 cme = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(cme)
 
-LEDGERS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ledgers")
+LEDGERS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures", "ledgers")
 
 # name -> the date on which the tests plan and play the next round
 LEDGERS = {

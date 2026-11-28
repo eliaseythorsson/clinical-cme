@@ -23,7 +23,7 @@ CME = os.path.join(SKILL, "scripts", "cme.py")
 SIM = os.path.join(ROOT, "sim", "simulate.py")
 # The default blueprint as it was before the two-level one (issue #82), frozen: most tests plan on a
 # fresh ledger and expect its topics. Tests of the shipped default read DEFAULT_BLUEPRINT.
-BLUEPRINT = os.path.join(ROOT, "tests", "one_level", "blueprint.json")
+BLUEPRINT = os.path.join(ROOT, "tests", "fixtures", "one_level", "blueprint.json")
 DEFAULT_BLUEPRINT = os.path.join(SKILL, "templates", "blueprint.json")
 
 SUBPROCESS = os.environ.get("CME_TEST_SUBPROCESS") == "1"

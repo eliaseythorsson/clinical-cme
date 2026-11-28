@@ -1,6 +1,6 @@
 """Build the example ledgers in this folder (see tests/examples.py). Synthetic data only.
 
-    python3 tests/ledgers/build.py [name ...]
+    python3 tests/fixtures/ledgers/build.py [name ...]
 
 The ledgers are frozen inputs: run this to add a new example, not to refresh the old ones (a
 rebuilt ledger reflects today's engine, and the point of the old ones is that they do not).
@@ -12,7 +12,7 @@ The era ledgers in eras/ (issue #83: one per shape an older engine wrote, read b
 are built from the `new_state` of the engine of that era, taken from git, with the same small
 synthetic history added to each; they need a clone with that history:
 
-    python3 tests/ledgers/build.py --era NAME
+    python3 tests/fixtures/ledgers/build.py --era NAME
     CME_UPDATE_EXPECTED=1 python3 -m pytest -q tests/test_eras.py
 """
 import copy
@@ -24,7 +24,7 @@ import subprocess
 import sys
 import tempfile
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 import examples                                    # noqa: E402
 from conftest import BLUEPRINT                     # noqa: E402

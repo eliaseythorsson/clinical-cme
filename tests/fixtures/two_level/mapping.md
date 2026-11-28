@@ -1,6 +1,6 @@
 # mid_curriculum onto the two-level sample
 
-Synthetic (tests/ledgers/mid_curriculum). The same mapping as mapping.json, as a markdown table.
+Synthetic (tests/fixtures/ledgers/mid_curriculum). The same mapping as mapping.json, as a markdown table.
 
 | Session | Item | Recorded under | What it asked | Goes to |
 |---|---|---|---|---|
