@@ -512,7 +512,7 @@ The round record, as `save` writes it to `record.json`. A
   them) only those of the items graded that the checker verified (a `verified` line in the
   part's evidence file, `evidence_check.md` §8; a card it dropped, or without a verdict, is never
   released, the latter with a warning), so a card of an item never reached (a stop, a skip) stays
-  sealed; a card malformed or beyond its item's cap (`CARD_CAPS`: MCQ 3, focused 6, case 10; the
+  sealed; a card malformed or beyond its item's cap (`CARD_CAPS`: MCQ 3, focused 6, case 10, Economy 2, 3, 5; the
   plan's `card_caps`) is left out with a warning. Each released card: `fact` (the fact key),
   `item` (key id), `type`, `topic`, `subtopic`, `tags`, `context`, `cloze` (one blank,
   `{{c1::…}}`), `source` and `date` (those the checker verified the fact against, not the
