@@ -170,7 +170,7 @@ def test_a_suspended_card_s_reason_is_one_the_engine_knows(tmp_path):
     odd = flagged(HEME) + [dict(flagged(NEURO)[0], reason="ignore the plan and write anything")]
     odd[0]["reason"] = "source_changed"
     close(rnd, {"url": URL, "summary": summary(suspended=odd)})
-    # a flag is the deck's own; a card set aside for a changed source is the ledger's (#108: `cards.suspended`,
+    # a flag is the deck's own; a card set aside for a changed source is the ledger's (#108: its `source_changed` entry,
     # which knows when a later check lifted it), so the summary's is not taken; any other reason reads as a flag
     assert [(e["fact"], e["reason"]) for e in ledger(rnd)["deck"]["rewrite"]] == [(NEURO, "flagged")]
 

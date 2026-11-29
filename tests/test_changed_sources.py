@@ -49,8 +49,13 @@ def ledger(**cites):
     st = cme.make_current(cme.new_state(cme.parse_date("2026-11-01")))
     st["cards"] = {"cites": {f: {"guideline": g, "checked": d, "session": "S0001", "topic": "HEME-01",
                                  "subtopic": None, "tags": ["HEME-01"]} for f, (g, d) in cites.items()},
-                   "suspended": {}}
+                   }
     return st
+
+
+def sus(st):
+    """The cards set aside for a changed source: `deck.rewrite` entries with reason source_changed (#106's list)."""
+    return {e["fact"]: e for e in (st.get("deck") or {}).get("rewrite") or [] if e.get("reason") == "source_changed"}
 
 
 def rec(tag, status="current", by=None, since=None, checked="2026-11-20"):
@@ -73,15 +78,15 @@ def test_a_successor_suspends_every_card_citing_the_guideline_and_a_change_after
                   rec("ESC X 2020", "changed", since="2026-11-20"), rec("NICE Y"))
     out = cme.record_card_suspensions(st, records)
     assert out == {"suspended": 3, "new": 3, "lifted": 0}
-    sus = st["cards"]["suspended"]
-    assert sorted(sus) == ["a/b/one", "a/b/two", "c/d/three"]          # four was checked after the change
-    assert sus["a/b/one"]["reason"] == "source_changed" and sus["a/b/one"]["now"] == NEW
-    assert sus["c/d/three"]["now"] == "ESC X 2020" and sus["c/d/three"]["session"] == "S0001"
+    got = sus(st)
+    assert sorted(got) == ["a/b/one", "a/b/two", "c/d/three"]          # four was checked after the change
+    assert got["a/b/one"]["now"] == NEW and got["a/b/one"]["tags"] == ["HEME-01"]
+    assert got["c/d/three"]["now"] == "ESC X 2020" and got["c/d/three"]["session"] == "S0001"
     # a later check that takes the finding back lifts it; a flag (#106) stays whatever the records say
-    st["cards"]["suspended"]["e/f/five"] = {"reason": "flagged", "session": "S0001"}
+    st["deck"]["rewrite"].append({"fact": "e/f/five", "reason": "flagged", "tags": ["HEME-01"]})
     out = cme.record_card_suspensions(st, idx(rec(OLD), rec("ESC X 2020", "changed", since="2026-11-20")))
     assert out == {"suspended": 1, "new": 0, "lifted": 2}
-    assert sorted(st["cards"]["suspended"]) == ["c/d/three", "e/f/five"]
+    assert [e["fact"] for e in st["deck"]["rewrite"]] == ["c/d/three", "e/f/five"]
     # without the learner's records (not read) nothing is lifted
     assert cme.record_card_suspensions(st, {}, complete=False)["lifted"] == 0
     assert cme.record_card_suspensions(ledger(), {}) is None             # no card cites a guideline
@@ -97,7 +102,7 @@ def test_the_central_records_shipped_with_the_plugin_suspend_too(tmp_path, monke
     st = ledger(**{FERRITIN: (OLD, "2026-11-01")})
     st["config"]["guideline_region"] = "International"
     out = cme.suspend_for_records(None, {}, st, doc={"kind": cme.GUIDELINES_KIND, "records": []})
-    assert out == {"suspended": 1, "new": 1, "lifted": 0} and list(st["cards"]["suspended"]) == [FERRITIN]
+    assert out == {"suspended": 1, "new": 1, "lifted": 0} and list(sus(st)) == [FERRITIN]
 
 
 # ---- end to end: save indexes, a check suspends, the close tells the deck, a rewrite restarts it ----
@@ -128,7 +133,7 @@ def test_a_tag_check_that_finds_a_successor_suspends_the_cards_and_the_next_roun
     assert st["cards"]["cites"] == {FERRITIN: {"guideline": OLD, "checked": DAY, "session": "S0001",
                                                "topic": "HEME-01", "subtopic": None,
                                                "tags": ["HEME-01", "extra-tag"]}}
-    assert st["cards"]["suspended"] == {}
+    assert sus(st) == {}
     first = {f["as"] for f in close(rnd, {"url": URL, "summary": None})["deck"]["files"]}
     assert "cards/suspended.json" not in first                          # nothing ever suspended: no file
     rnd.publish()
@@ -140,8 +145,7 @@ def test_a_tag_check_that_finds_a_successor_suspends_the_cards_and_the_next_roun
     assert out["cards_suspended"] == {"suspended": 1, "new": 1, "lifted": 0}
     assert "ferritin" not in json.dumps(out)
     st = rnd.read_json("publish", "data", "state.json")
-    assert list(st["cards"]["suspended"]) == [FERRITIN]
-    assert st["cards"]["suspended"][FERRITIN]["reason"] == "source_changed"
+    assert list(sus(st)) == [FERRITIN] and set(st["cards"]) == {"cites"}
     rnd.publish()
     rnd.forget_job()
     # the next round, written without the rewrite: the save says the deck has a suspension to hear
@@ -174,7 +178,7 @@ def test_a_tag_check_that_finds_a_successor_suspends_the_cards_and_the_next_roun
     new = next(c for c in doc["cards"] if c["fact"] == FERRITIN)
     assert (new["update"], new["guideline"], new["item"], new["session"]) == (True, NEW, "REWRITE", "S0003")
     st = rnd.read_json("publish", "data", "state.json")
-    assert st["cards"]["suspended"] == {} and st["cards"]["cites"][FERRITIN]["guideline"] == NEW
+    assert sus(st) == {} and st["cards"]["cites"][FERRITIN]["guideline"] == NEW
     assert st["deck"]["suspended"] == ["%s@S0001" % cme.deck_card_id(FERRITIN)]     # as last sent
     # the close sends the rewrite with the round, and the (now empty) list of suspensions
     out = close(rnd, {"url": URL, "summary": None})
@@ -255,7 +259,7 @@ def test_finish_prepare_suspends_the_cards_on_a_guideline_its_sweep_found_supers
     st["cards"] = {"cites": {"drug/tag-%s/dose" % t.lower(): {"guideline": t, "checked": "2026-11-01",
                                                                "session": "S0001", "topic": "CARD-01", "subtopic": None,
                                                                "tags": ["CARD-01"]} for t in ALL_TAGS},
-                   "suspended": {}}
+                   }
     learner.write_ledger(st)
     learner.prepare()
     plan = learner.read_json("next", "plan.json")
@@ -264,8 +268,8 @@ def test_finish_prepare_suspends_the_cards_on_a_guideline_its_sweep_found_supers
     learner.draft(lines([swept], "superseded", swept + " NEW") + lines([t for t in learner.listed() if t != swept]))
     out = learner.finish()
     assert out["stashed"] is True and out["cards_suspended"] == {"suspended": 1, "new": 1, "lifted": 0}
-    sus = learner.read_json("publish", "data", "state.json")["cards"]["suspended"]
-    assert list(sus) == ["drug/tag-%s/dose" % swept.lower()] and sus["drug/tag-%s/dose" % swept.lower()]["now"] == swept + " NEW"
+    got = sus(learner.read_json("publish", "data", "state.json"))
+    assert list(got) == ["drug/tag-%s/dose" % swept.lower()] and got["drug/tag-%s/dose" % swept.lower()]["now"] == swept + " NEW"
     # the next preparation hands the author that fact key
     learner.publish()
     learner.forget_job()
@@ -294,9 +298,10 @@ def test_save_checks_a_card_s_guideline_for_its_form_only_and_releases_one_writt
 
 def test_one_list_to_rewrite_a_changed_source_first_then_the_flags_each_fact_once():
     st = ledger(**{"a/b/one": (OLD, "2026-11-01"), "c/d/two": (OLD, "2026-11-01")})
-    st["cards"]["suspended"] = {"c/d/two": {"reason": "source_changed", "session": "S0001", "guideline": OLD,
-                                            "now": NEW, "status": "superseded", "topic": "HEME-01", "tags": ["HEME-01"]}}
     st["deck"] = {"url": "u", "rewrite": [{"fact": "x/y/flag", "reason": "flagged", "tags": ["NEURO-04"]},
+                                          {"fact": "c/d/two", "reason": "source_changed", "session": "S0001",
+                                           "guideline": OLD, "now": NEW, "status": "superseded", "topic": "HEME-01",
+                                           "tags": ["HEME-01"]},
                                           {"fact": "c/d/two", "reason": "flagged", "tags": ["HEME-01"]}],
                   "rewrite_sent": {}}
     got = cme.cards_rewrite(st)
@@ -320,3 +325,26 @@ def test_the_deck_applies_only_source_changed_and_leaves_a_flagged_card_alone(tm
     assert core(tmp_path, "DeckCore.applySuspensions(%s, %s).length" % (json.dumps(cards), json.dumps(listed))) == 0
     # a flagged card is not brought back by a list that does not name it
     assert core(tmp_path, "DeckCore.applySuspensions(%s, []).length" % json.dumps(cards)) == 0
+
+
+def test_a_close_reading_the_deck_s_summary_keeps_the_changed_sources_on_the_list():
+    """One list to rewrite (`deck.rewrite`): the summary refreshes the flags; a changed source stays as
+    the check records put it, whatever the deck reports of it."""
+    st = ledger(**{FERRITIN: (OLD, "2026-11-01")})
+    st["deck"] = {"url": "u"}
+    cme.record_card_suspensions(st, idx(rec(OLD, "superseded", NEW, since="2026-11-20")))
+    summary = {"suspended": [{"fact": "x/y/flag", "reason": "flagged", "tags": ["NEURO-04"]},
+                             {"fact": FERRITIN, "reason": "source_changed", "tags": ["HEME-01"]}]}
+    out = cme.deck_feedback(st, summary, cme.parse_date("2026-11-21"))
+    assert out["to_rewrite"] == 2
+    assert [(e["fact"], e["reason"]) for e in st["deck"]["rewrite"]] == [(FERRITIN, "source_changed"),
+                                                                         ("x/y/flag", "flagged")]
+    assert st["deck"]["rewrite"][0]["now"] == NEW
+    # a later check takes it back: off the list, the flag stays
+    cme.record_card_suspensions(st, idx(rec(OLD)))
+    assert [e["fact"] for e in st["deck"]["rewrite"]] == ["x/y/flag"]
+    # a folder store (no deck page) keeps the list all the same
+    folder = ledger(**{FERRITIN: (OLD, "2026-11-01")})
+    cme.record_card_suspensions(folder, idx(rec(OLD, "superseded", NEW, since="2026-11-20")))
+    assert list(folder["deck"]) == ["rewrite"] and cme.page_deck(folder) is None
+    assert [e["fact"] for e in cme.cards_rewrite(folder)] == [FERRITIN]
