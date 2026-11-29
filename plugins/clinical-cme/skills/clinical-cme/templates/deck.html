@@ -222,7 +222,7 @@ var DeckCore = (function(){
   const SUMMARY_DAYS = 30, MERGED_KEEP = 60;
   // the card fields a round's file may give (CARD_SHAPE in cme.py, with the deck's id)
   const CONTENT = ["id", "fact", "item", "type", "topic", "subtopic", "tags", "context", "cloze", "source", "date",
-                   "guideline", "status", "from_gap", "gap", "session", "released"];
+                   "guideline", "status", "from_gap", "gap", "session", "released", "update"];
   const ID_RE = /^(?!\.\.?$)[A-Za-z0-9_.~:@+-]{1,120}$/;    // a db path segment, never "." or ".."
   function settings(doc){
     const s = Object.assign({}, DEFAULTS);
@@ -247,10 +247,26 @@ var DeckCore = (function(){
   }
   // What to write for one card of a round's file, given the deck's card of that id (or none):
   // a new card, or null (already in the deck: a close run again, or the same fact from an
-  // earlier round). #105 adds the update of a card whose source changed (`update: true`).
+  // earlier round), or (#105) the card rewritten: an update (`update: true`) from a later round
+  // than the one the deck holds replaces its content and restarts it as new, under the same
+  // fact key and id. A flag or a suspension is settled by the rewrite, and a retired card comes
+  // back to review: retiring said "I know this" of the old text, and what changed is what the
+  // learner must now learn (Retire is offered again once the new text is known). The same
+  // update read twice changes nothing (its round is the card's).
   function merge(existing, incoming, today, n){
-    if (existing) return null;
-    return fromRound(incoming, today, n);
+    if (!existing) return fromRound(incoming, today, n);
+    if (!incoming || incoming.update !== true || incoming.id !== existing.id || !newer(incoming, existing)) return null;
+    const card = fromRound(incoming, today, n);
+    if (!card) return null;
+    card.added = existing.added || today;
+    card.updated = today;
+    return card;
+  }
+  // is round file card `a` from a later round than the deck's card `b`? (released date, then round id)
+  function newer(a, b){
+    const ra = String(a.released || ""), rb = String(b.released || "");
+    if (ra !== rb) return ra > rb;
+    return String(a.session || "") > String(b.session || "");
   }
   const active = (c) => c && !c.retired && !c.suspended && !c.flag;
   const isNew = (c) => !c.state || c.state === "new";
@@ -577,10 +593,13 @@ var DeckComforts = (function(){
       try { file = await Store.file("cards/" + encodeURIComponent(sid) + ".json"); } catch (e) { continue; }
       const list = file && Array.isArray(file.cards) ? file.cards : [];
       for (let n = 0; n < list.length; n++) {
-        const card = DeckCore.merge(have.get(list[n] && list[n].id), list[n], today, n);
+        const was = have.get(list[n] && list[n].id);
+        const card = DeckCore.merge(was, list[n], today, n);
         if (!card) continue;
         await Store.putCard(card);
-        have.set(card.id, card); cards.push(card); added++;
+        if (was) cards = cards.map(c => c.id === card.id ? card : c);      // an update (#105): same id, new again
+        else cards.push(card);
+        have.set(card.id, card); added++;
       }
       merged.push(sid); done.add(sid);
     }

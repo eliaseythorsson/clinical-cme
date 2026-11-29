@@ -187,8 +187,16 @@ A cloze flashcard for one fact to memorise (a dose per kg and its maximum, a rat
 _Avoid_: flashcard note, note (that is Anki's word for what holds several cards), Under the hood (never cards)
 
 **Fact key**:
-The stable name of the one fact a card tests, `<drug or subject>/<context>/<what>` (`levetiracetam/status-epilepticus/dose`); the author reads the deck's fact keys at preparation and writes only new facts, or updates the card whose source now says otherwise.
+The stable name of the one fact a card tests, `<drug or subject>/<context>/<what>` (`levetiracetam/status-epilepticus/dose`); the author reads the learner's fact keys at preparation (the plan's `card_facts`, from the **fact-key index**) and writes only new facts, or an **updated card** where the checked source now says otherwise.
 _Avoid_: card id (a card's id is the deck's; one fact key, one card), topic id
+
+**Fact-key index**:
+The fact keys of every card released so far, with the rounds that released them, kept in the ledger (`card_facts`) by `save`; the plan gives them to the author, grouped by subject, so preparation never reads the deck. A card whose key is in it is refused unless it is an updated card (issue #105).
+_Avoid_: deck list, card list (the index holds keys, never a card's text)
+
+**Updated card**:
+A card written again under a fact key the learner already has, marked `update: yes`, because its checked source now says something different; in the deck it replaces the old card's text under the same key and id and restarts as new (a flag or suspension is settled, and a retired card returns to review: it was retired on the old text).
+_Avoid_: duplicate card, new version (one fact key, one card)
 
 **Card verdict**:
 The checker's decision on one card, written as one line in its evidence file under `## Cards`: **verified**, with the source and date it checked the fact against (they go on the card's back), or **dropped**, with the reason and the routes tried. The only route by which a card becomes verified: the author never writes a card's status, and a card dropped or without a verdict is never released (issue #103; `evidence_check.md` §8).
