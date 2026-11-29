@@ -3123,6 +3123,9 @@ def briefed(st, el, chosen, mix, opts, rng):
         # a card `update: yes` when the checked source now says something different; {} with
         # flashcards off (#113: no card is written)
         "card_facts": {} if caps_off(card_caps(st)) else card_facts_for_author(st),
+        # the suspended cards to rewrite (#106, deck.md §5), each an update of its fact key: only
+        # when there are any, and never with flashcards off
+        **({"cards_rewrite": cards_rewrite(st)} if cards_rewrite(st) and not caps_off(card_caps(st)) else {}),
         # the Under the hood note (rule 8): whether the last kit of the round holds one
         "under_the_hood": under_the_hood_this_round(st, chosen, basis),
         # the basis question (rule 14): None, or {why, how} for one of the items marked basis_candidate
@@ -5711,7 +5714,23 @@ def page_deck(st):
     d = st.get("deck")
     if not isinstance(d, dict) or not d.get("url"):
         return None
-    return {"url": d["url"], "cards_due": d.get("due"), "as_of": d.get("as_of")}
+    out = {"url": d["url"], "cards_due": d.get("due"), "as_of": d.get("as_of")}
+    out.update(page_deck_review(st, d.get("review")))
+    return out
+
+
+def page_deck_review(st, rev):
+    """#106: what the page shows of the deck's reviews as of the last close that read them: how
+    many cards are struggling, and recall by topic, only for topics already tested, in the order
+    of their ids (never by recall, never marking the topics a struggling card will bring back)."""
+    if not isinstance(rev, dict):
+        return {"struggling": None, "recall": [], "recall_days": None}
+    rows = []
+    for tid, (n, ok) in sorted((rev.get("recall") or {}).items()):
+        t = st["topics"].get(tid)
+        if n and t and (t.get("last") or t.get("mastery") is not None):
+            rows.append({"topic": tid, "label": t.get("label"), "reviews": n, "recalled": round(100.0 * ok / n)})
+    return {"struggling": rev.get("struggling"), "recall": rows, "recall_days": rev.get("recall_days")}
 
 
 def page_doc(st, lists=None):
@@ -8209,7 +8228,9 @@ COMMANDS = (
      '`unchecked`; `repeated`, `updated` when any; `deck`: a page store, whose close sends them to the '
      'flashcard deck). A card whose fact key the learner already has (ledger `card_facts`, §1) is '
      'released only when marked `update: yes`; `save` keeps the fact keys it released in `card_facts` '
-     '(run again, it takes its round out first), which the plan gives the author. A page store '
+     '(run again, it takes its round out first), which the plan gives the author. A rewrite of a '
+     'suspended card (`<!-- card: rewrite -->`, the plan\'s `cards_rewrite`, `deck.md` §5) is such an '
+     'update, released whatever was graded. A page store '
      'keeps the round as owed to the deck (ledger `deck.owed`, §1) until a close sends it; `deck_owed` '
      'names earlier rounds still owed (a close that never ran), whose session files the close needs in '
      'the store copy (`deck.md`).'),
@@ -8234,7 +8255,11 @@ COMMANDS = (
      "lists the round once and writes the same files. It also sends the cards of earlier rounds still "
      "owed (`deck_owed` of `save`) whose session file this job has (publish set or store copy; then "
      "`deck.rounds` lists every round sent); one not read stays owed and is named in `deck.owed`. "
-     "Without cards to send, `--deck` updates the snapshot only. A folder store gets the Anki file alone."),
+     "Without cards to send, `--deck` updates the snapshot only. With the summary it also feeds the "
+     "reviews back (`deck.md` §5): a struggling card (STRUGGLING_LAPSES lapses) opens a candidate gap "
+     "on its topic, suspended cards go on the list the next plan gives as `cards_rewrite`, and the page "
+     "file gets the struggling count and recall by topic; prints counts only (`deck.struggling`, "
+     "`deck.gaps_opened`, `deck.to_rewrite`). A folder store gets the Anki file alone."),
     ('`override --work W [--scores J] [--close-gaps J] [--stops J] [--session ID]`',
      "After the close: a score the learner sets themselves, a gap closed at the learner's request"
      ' and a stop with its position note (the entries of `learner_scores`, `learner_closed_gaps` '
@@ -9148,7 +9173,11 @@ def kit_problems(files, plan=None, kits_required=True):
             if missing:
                 problems.append("%s: Listening has no line for %s (one line per topic: '%s | points: …')"
                                 % (kit, ", ".join(missing), missing[0]))
-    problems.extend(round_cards(files, caps=(plan or {}).get("card_caps"), known=plan_fact_keys(plan))[1])  # rule 13
+    rewrite = None if plan is None else [e.get("fact") for e in plan.get("cards_rewrite") or [] if isinstance(e, dict)]
+    known = plan_fact_keys(plan)
+    if known is not None and rewrite:
+        known |= set(rewrite)           # a suspended card's key is known: its rewrite is an update (#106)
+    problems.extend(round_cards(files, caps=(plan or {}).get("card_caps"), known=known, rewrite=rewrite)[1])  # rule 13
     problems.extend(hood_problems(files, plan))
     problems.extend(basis_problems(files, plan))     # rule 14
     return problems
@@ -9256,7 +9285,7 @@ def card_flaws(card):
     return flaws
 
 
-def round_cards(files, headers=None, caps=None, known=None):
+def round_cards(files, headers=None, caps=None, known=None, rewrite=None):
     """Every card of a round's kits, checked: ([card], [problems]). Each card gets `kit`, its
     item's `type`, `topic` and `subtopic` from the key header, and `_flaws`. The problems (rule
     13) name files, key ids and card numbers only: a card in a sealed file (cards belong in the
@@ -9264,7 +9293,10 @@ def round_cards(files, headers=None, caps=None, known=None):
     item's topic among its tags, more cards for an item than its type allows, two cards with one
     fact key. With `known` (the fact keys the learner already has cards for, #105) also a card
     whose fact key is known and is not marked `update: yes` (`_repeat`: never released), and one
-    marked as an update of a fact key no card has (`_no_original`: released as a new card)."""
+    marked as an update of a fact key no card has (`_no_original`: released as a new card). A card `rewrite` (REWRITE_ITEM, #106) names
+    no item: it rewrites a suspended card as an update of its fact key (`update: yes`), its
+    topic is its first tag, and with `rewrite` (the plan's fact keys to rewrite) its fact key
+    must be one of them; it is never a repeat."""
     problems, cards = [], []
     for sealed in SEALED_FILES:
         if CARD_OPEN_RE.search(files.get(sealed) or ""):
@@ -9286,7 +9318,14 @@ def round_cards(files, headers=None, caps=None, known=None):
             c["kit"] = kit
             h = headers.get(c["item"])
             flaws = card_flaws(c)
-            if h is None or (c["item"] == "case") != (kit == "kit_case.md"):
+            if c["item"] == REWRITE_ITEM:   # a suspended card rewritten (#106): no item, no cap
+                tags = c.get("tags") or []
+                c.update(type=None, topic=tags[0] if tags else None, subtopic=tags[1] if len(tags) > 1 else None)
+                if rewrite is not None and c.get("fact") not in rewrite:
+                    flaws.append("a rewrite whose fact key is not in the plan's cards_rewrite")
+                if (c.get("update") or "").lower() != "yes":    # one notion of update (#105)
+                    flaws.append("a rewrite is an update of its fact key: mark it 'update: yes'")
+            elif h is None or (c["item"] == "case") != (kit == "kit_case.md"):
                 flaws.append("it names %s, which is not an item of %s" % (c["item"], sealed))
             else:
                 c.update(type=h.get("type"), topic=h.get("topic"), subtopic=h.get("subtopic"))
@@ -9295,9 +9334,10 @@ def round_cards(files, headers=None, caps=None, known=None):
             c["_flaws"] = flaws
             if flaws:
                 problems.append("%s, card %d (%s): %s" % (kit, c["n"], c["item"], "; ".join(flaws)))
-            elif known is not None:
+            elif known is not None and c["item"] != REWRITE_ITEM:
                 problems.extend(card_repeat(c, known, kit))
-            per_item.setdefault(c["item"], []).append(c)
+            if c["item"] != REWRITE_ITEM:
+                per_item.setdefault(c["item"], []).append(c)
             if c.get("fact"):
                 facts.setdefault(c["fact"], []).append("%s card %d" % (kit, c["n"]))
             cards.append(c)
@@ -9479,6 +9519,22 @@ def release_cards(work, rnd, graded, sid, today, warnings, st=None):
     gap_topics = {g.get("topic") for g in rnd.get("gaps") or [] if isinstance(g, dict)}
     taken, released, sealed, left_out, dropped, unchecked, repeated = {}, [], 0, 0, 0, 0, 0
     for c in cards:
+        if c["item"] == REWRITE_ITEM:       # a suspended card rewritten (#106): released with the round, verified only
+            v = card_verdict(evidence.get(c["kit"]), c.get("fact")) if not c["_flaws"] else {"verdict": None}
+            if v["verdict"] == "verified":
+                out = {"fact": c["fact"], "item": REWRITE_ITEM, "type": None, "topic": c.get("topic"),
+                       "subtopic": c.get("subtopic"), "tags": list(c["tags"]), "context": c["context"],
+                       "cloze": c["cloze"], "source": v["source"], "date": v["date"], "guideline": c.get("guideline"),
+                       "status": "verified", "from_gap": False, "gap": None, "session": sid,
+                       "released": iso(today), "update": True}
+                released.append({k: out[k] for k in CARD_SHAPE})       # counted in `updated`
+            elif v["verdict"] == "dropped":
+                dropped += 1
+            elif c["_flaws"]:
+                left_out += 1
+            else:
+                unchecked += 1
+            continue
         if c["item"] not in graded:
             sealed += 1
             continue
@@ -9638,8 +9694,10 @@ def deck_ledger(st):
     cards not sent yet, due, as_of}."""
     led = st.get("deck") if isinstance(st.get("deck"), dict) else {}
     ids = lambda v: [x for x in v or [] if isinstance(x, str)]
-    return {"url": led.get("url"), "sessions": ids(led.get("sessions")), "owed": ids(led.get("owed")),
-            "due": led.get("due"), "as_of": led.get("as_of")}
+    out = {"url": led.get("url"), "sessions": ids(led.get("sessions")), "owed": ids(led.get("owed")),
+           "due": led.get("due"), "as_of": led.get("as_of")}
+    out.update({k: led[k] for k in DECK_FEEDBACK_KEYS if k in led})       # #106
+    return out
 
 
 def deck_owe(st, sid):
@@ -9714,6 +9772,145 @@ def write_deck(work, info, st, sid, cards, deck, today):
     if still:
         out["owed"] = still
     return out
+
+
+# ---------------------------------------------------------------- reviews feed back (#106, ADR 0017)
+#
+# At the close the deck's summary (`deck/summary`, read with `close --deck`) also carries, by fact
+# key and blueprint tag only (never card text): the cards failed in review with their lapses
+# (`lapsed`), the cards set aside until rewritten (`suspended`: flagged wrong on the deck page,
+# or, #108, their source changed) and recall by topic over the last few months
+# (`recall_by_topic`: {topic: [reviews, recalled]}). From it:
+#   - a STRUGGLING card (STRUGGLING_LAPSES lapses or more: this is the one place the threshold is
+#     kept; the deck page reports lapses and never judges) becomes a candidate gap on its topic,
+#     tested in context by a later round, unless that topic has an open gap already, was stopped
+#     by the learner or has left the blueprint. The gap is dated today, so it rests like any new
+#     gap; the topic's own schedule is untouched (retention does not steer it).
+#   - a suspended card is to be REWRITTEN at the next preparation: the plan lists its fact key
+#     (`cards_rewrite`), the author writes it again under `## Cards` as `<!-- card: rewrite -->`,
+#     the checker verifies it like any card, and `save` releases it as an update (`update: true`)
+#     that the deck page puts in place of the suspended card, restarted as new.
+#   - the main page shows retention by topic, the struggling count and the due count as of that
+#     close (page file `deck`), never which topics a round will bring.
+
+STRUGGLING_LAPSES = 4                   # lapses in the deck that make a card struggling (#106)
+CARDS_REWRITE_MAX = 6                   # suspended cards one plan asks the author to rewrite; the rest next round
+REWRITE_ITEM = "REWRITE"                # `<!-- card: rewrite -->`: a card rewritten, naming no item
+DECK_FEEDBACK_KEYS = ("review", "rewrite", "rewrite_sent", "struggled")   # the ledger's `deck`, beside #104's
+DECK_LIST_MAX = 200
+SUSPEND_REASONS = ("flagged", "source_changed")   # a suspended card's `suspended`: #106, #108
+
+
+def deck_fact_list(raw, need=()):
+    """The entries of a summary list (`lapsed`, `suspended`) that name a fact key in form."""
+    out = []
+    for e in raw if isinstance(raw, list) else []:
+        if isinstance(e, dict) and isinstance(e.get("fact"), str) and FACT_KEY_RE.match(e["fact"]) \
+                and all(e.get(k) is not None for k in need):
+            out.append(e)
+    return out[:DECK_LIST_MAX]
+
+
+def deck_struggling(summary):
+    """The struggling cards of a deck summary: [{fact, topic, subtopic, lapses}], most lapses first."""
+    def lapses(e):
+        v = e.get("lapses")
+        return int(v) if isinstance(v, (int, float)) and not isinstance(v, bool) and v > 0 else 0
+    got = [dict(e, lapses=lapses(e)) for e in deck_fact_list((summary or {}).get("lapsed"))]
+    return sorted((e for e in got if e["lapses"] >= STRUGGLING_LAPSES), key=lambda e: (-e["lapses"], e["fact"]))
+
+
+def deck_recall(summary):
+    """{topic: [reviews, recalled]} from a deck summary, cleaned."""
+    out = {}
+    raw = (summary or {}).get("recall_by_topic")
+    for tid, v in (raw.items() if isinstance(raw, dict) else []):
+        if isinstance(tid, str) and tid and isinstance(v, list) and len(v) == 2 \
+                and all(isinstance(x, int) and not isinstance(x, bool) and x >= 0 for x in v) and v[0] >= v[1]:
+            out[tid] = list(v)
+    return out
+
+
+def deck_struggling_gaps(st, cards, today):
+    """Open a candidate gap for each struggling card (deck_struggling) whose topic can take one:
+    the topic was tested (it is in the ledger), is still in the blueprint, was not stopped by the
+    learner and has no open gap; one per topic, a card once per STRUGGLING_LAPSES more lapses. A
+    gap this close opened before (`struggled`, by fact key) that a round undone and applied again
+    took out is put back with its id. Returns the gaps opened."""
+    led = st["deck"]
+    seen = dict(led.get("struggled") or {})
+    live = bp_live_topics(st)
+    bpt = bp_topics(st)
+    number_gaps(st)
+    # by id, the topic of every gap open or closed: an id is the card's own gap only on the card's
+    # topic (an id freed by a round undone can be taken again by a gap elsewhere)
+    ids = {g.get("id"): g.get("topic") for g in st["gaps"] + st["resolved"] if g.get("id")}
+    opened = []
+    for c in cards:
+        tid = c.get("topic")
+        t = st["topics"].get(tid) if isinstance(tid, str) else None
+        was = seen.get(c["fact"]) if isinstance(seen.get(c["fact"]), dict) else None
+        back = None
+        if was and was.get("gap") in ids and ids[was.get("gap")] == tid:   # had its gap (open or closed): again only after as many lapses more
+            if c["lapses"] < int(was.get("lapses") or 0) + STRUGGLING_LAPSES:
+                continue
+        elif was:
+            back = was.get("gap")           # its gap was taken out with a round undone: put back
+        if t is None or (tid in bpt and tid not in live) or t.get("stopped") \
+                or any(g.get("topic") == tid for g in st["gaps"]):
+            continue
+        gid = gap_id_for(st, tid, {tid: back} if back else None)
+        g = {"id": gid, "topic": tid,
+             "gap": clip("A flashcard on this topic failed %d times in review (%s); test this fact inside a "
+                         "clinical decision." % (c["lapses"], c["fact"]), CLIP_GAP),
+             "self": None, "source": ["deck"], "date": iso(today), "opened": iso(today), "fact": c["fact"]}
+        if c.get("subtopic"):
+            g["subtopic"] = c["subtopic"]
+        st["gaps"].append(g)
+        ids[gid] = tid
+        seen[c["fact"]] = {"lapses": c["lapses"], "gap": gid, "date": iso(today)}
+        opened.append(g)
+    led["struggled"] = seen
+    return opened
+
+
+def deck_feedback(st, summary, today):
+    """`close --deck` with the deck's summary (page store, a deck in the ledger): struggling cards
+    become candidate gaps, suspended cards go on the list to rewrite (less those whose rewrite
+    was sent and not yet merged by the deck page), and the snapshot for the main page is kept
+    (`deck.review`). Prints counts only. None without a summary."""
+    if not isinstance(summary, dict) or not isinstance(st.get("deck"), dict):
+        return None
+    led = st["deck"]
+    merged = set(x for x in summary.get("merged") or [] if isinstance(x, str))
+    rewritten = {f: sid for f, sid in (led.get("rewrite_sent") or {}).items() if sid not in merged}
+    suspended = deck_fact_list(summary.get("suspended"))
+    led["rewrite_sent"] = rewritten
+    led["rewrite"] = [{"fact": e["fact"], "reason": e.get("reason") if e.get("reason") in SUSPEND_REASONS else "flagged",
+                       "tags": [str(t)[:40] for t in e.get("tags") or [] if isinstance(t, str)][:4]}
+                      for e in suspended if e["fact"] not in rewritten]
+    struggling = deck_struggling(summary)
+    opened = deck_struggling_gaps(st, struggling, today)
+    led["review"] = {"struggling": len(struggling), "suspended": len(suspended), "recall": deck_recall(summary),
+                     "recall_days": summary.get("recall_days") if isinstance(summary.get("recall_days"), int) else None}
+    return {"struggling": len(struggling), "gaps_opened": len(opened), "to_rewrite": len(led["rewrite"])}
+
+
+def cards_rewrite(st):
+    """The plan's `cards_rewrite`: the suspended cards the author rewrites in this round (at most
+    CARDS_REWRITE_MAX), by fact key with the reason and the card's tags; [] for none."""
+    led = st.get("deck") if isinstance(st.get("deck"), dict) else {}
+    done = led.get("rewrite_sent") or {}
+    return [dict(e) for e in led.get("rewrite") or [] if isinstance(e, dict) and e.get("fact") not in done][:CARDS_REWRITE_MAX]
+
+
+def deck_rewritten(st, sid, cards):
+    """`save`, page store: the rewrites this round released, by fact key, so that the next plan does
+    not ask for them again while the deck page has not merged them."""
+    facts = [c["fact"] for c in cards or [] if c.get("update") and c.get("item") == REWRITE_ITEM]
+    if not facts or not isinstance(st.get("deck"), dict):
+        return
+    st["deck"]["rewrite_sent"] = dict(st["deck"].get("rewrite_sent") or {}, **{f: sid for f in facts})
 
 
 def presented_text(files):
@@ -11910,6 +12107,7 @@ def cmd_save(args):
     note_card_facts(st, sid, cards[0] if cards else [])     # the fact-key index for the author (#105)
     if cards and cards[0] and store_kind(info) == "page":
         deck_owe(st, sid)                       # owed to the deck until a close sends it (#104)
+        deck_rewritten(st, sid, cards[0])       # rewrites sent: not asked for again (#106)
     owed = deck_owed(st, sid) if store_kind(info) == "page" else []
 
     def then(rec, path):
@@ -12043,6 +12241,9 @@ def cmd_close(args):
         sent = write_deck(work, info, st, sid, doc.get("cards") or [], deck, today)
         if sent is not None:
             res["deck"] = sent
+        fed = deck_feedback(st, (deck or {}).get("summary"), today)     # reviews feed back (#106)
+        if fed is not None:
+            res.setdefault("deck", {"title": DECK_TITLE, "url": st["deck"].get("url"), "files": []}).update(fed)
 
     def then(ref, path):
         page_warn = ref.pop("warnings", [])

@@ -367,8 +367,10 @@ def test_close_writes_the_rounds_cards_for_the_deck_and_the_snapshot_for_the_pag
     # the Anki file is still written, and the deck files are not in the store's publish set
     assert os.path.isfile(out["cards"]["anki"]) and not [f for f in out["files"] if "deck" in f["as"]]
     ledger = rnd.read_json("publish", "data", "state.json")
-    assert ledger["deck"] == {"url": URL, "sessions": ["S0001"], "owed": [], "due": 14, "as_of": DAY}
-    assert rnd.read_json("publish", "data", "page.json")["deck"] == {"url": URL, "cards_due": 14, "as_of": DAY}
+    assert {k: ledger["deck"][k] for k in ("url", "sessions", "owed", "due", "as_of")} == {
+        "url": URL, "sessions": ["S0001"], "owed": [], "due": 14, "as_of": DAY}
+    assert rnd.read_json("publish", "data", "page.json")["deck"] == {     # #106: the reviews' snapshot beside it
+        "url": URL, "cards_due": 14, "as_of": DAY, "struggling": 0, "recall": [], "recall_days": None}
     assert cme.deck_card_id("a/b/c") == cme.anki_text([{"fact": "a/b/c", "cloze": "{{c1::x}}"}]).split("\t")[-1].strip()
 
 

@@ -66,6 +66,15 @@ checked the fact against (these go on the card's back, and may differ from the o
 or `dropped` with the reason. Never write a `status` line in a card: the lint refuses it. A card
 the check drops, or leaves without a verdict, is never released; you do not rewrite it.
 
+**Rewrites.** When the plan has `cards_rewrite` (cards the learner flagged wrong on their deck,
+or whose source changed), write each listed fact again, from its source, in the first kit of the
+round under `## Cards`, as `<!-- card: rewrite -->` instead of an item id, with the same fact key,
+the card's tags as listed (its topic id first) and `update: yes`: a rewrite is an update of that
+fact key (the listed keys count as known). It names no item and has no cap; the lint refuses a
+rewrite whose fact key the plan does not list or that is not marked `update: yes`. It is checked
+like any card, released with the round once verified (whatever items were graded) as an update,
+and takes the old card's place in the deck, restarted as new.
+
 `cme.py keys` and `finish-prepare` block a card that is malformed (a `status` line included),
 names no item of its kit, lacks its item's topic among its tags, goes over its item's cap,
 repeats a fact key, or repeats one of the plan's `card_facts` without `update: yes`; they name the file, the key and the card's number, never its text.
