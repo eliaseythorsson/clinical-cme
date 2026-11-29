@@ -58,6 +58,11 @@ card the learner asked for is to be released at the close (`request-card` printe
    page, and can sit on a phone's home screen (Share → Add to Home Screen, or the browser
    menu's Add to Home screen).
 
+**Cards from past rounds** (`backfill.md`) reach the deck the same way, from `finish-backfill`
+(`--deck` as here, steps 1–2; its `deck.files` published as in step 4), as the round file
+`cards/backfill.json`; each is marked `backfill`, and the deck page queues new cards from a gap
+first, then the rounds' new cards, then these.
+
 A close without cards (`save` printed none of `cards.deck`, `deck_owed` and `deck_suspend`) needs no deck step. With a deck in the
 page file it may still pass `--deck` (url and summary) to refresh the count; that is the only
 reason to read the deck then.

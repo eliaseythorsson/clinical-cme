@@ -227,7 +227,7 @@ var DeckCore = (function(){
   const SUMMARY_DAYS = 30, MERGED_KEEP = 60;
   // the card fields a round's file may give (CARD_SHAPE in cme.py, with the deck's id)
   const CONTENT = ["id", "fact", "item", "type", "topic", "subtopic", "tags", "context", "cloze", "source", "date",
-                   "guideline", "status", "from_gap", "gap", "session", "released", "update"];
+                   "guideline", "status", "from_gap", "gap", "session", "released", "update", "backfill"];
   const ID_RE = /^(?!\.\.?$)[A-Za-z0-9_.~:@+-]{1,120}$/;    // a db path segment, never "." or ".."
   function settings(doc){
     const s = Object.assign({}, DEFAULTS);
@@ -242,6 +242,7 @@ var DeckCore = (function(){
     for (const k of CONTENT) card[k] = c[k] === undefined ? null : c[k];
     card.tags = Array.isArray(c.tags) ? c.tags.map(String) : [];
     card.from_gap = !!c.from_gap;
+    card.backfill = !!c.backfill;                  // #110: a card from past rounds, queued behind the rounds' new cards
     card.n = Number.isInteger(n) ? n : 0;          // its place in the round's file (gap cards first)
     Object.assign(card, {state: "new", due: null, s: null, d: null, last: null, reps: 0, lapses: 0, added: today,
                          log: [],
@@ -301,7 +302,8 @@ var DeckCore = (function(){
   const firstReview = (c) => Array.isArray(c.log) && c.log.length ? c.log[0][0] : null;
   const newDoneOn = (cards, day) => cards.filter(c => firstReview(c) === day).length;
   // The day's queue: due reviews (oldest due first), then new cards up to the day's allowance,
-  // cards from a gap first, then in the order they were released. `opts.tag` keeps one tag
+  // cards from a gap first, then the rounds' cards, then the cards from past rounds (#110's
+  // backfill, whenever it was run), each in the order they were released. `opts.tag` keeps one tag
   // (#107's filter and cram use it).
   function queue(cards, today, set, opts){
     const o = opts || {};
@@ -312,7 +314,8 @@ var DeckCore = (function(){
                                     || (a.id < b.id ? -1 : 1));
     const left = Math.max(0, set.new_per_day - newDoneOn(cards, today));
     const fresh = pool.filter(isNew).sort((a, b) =>
-      (b.from_gap ? 1 : 0) - (a.from_gap ? 1 : 0) || String(a.released || "").localeCompare(String(b.released || ""))
+      (b.from_gap ? 1 : 0) - (a.from_gap ? 1 : 0) || (a.backfill ? 1 : 0) - (b.backfill ? 1 : 0)
+      || String(a.released || "").localeCompare(String(b.released || ""))
       || String(a.session || "").localeCompare(String(b.session || "")) || (a.n || 0) - (b.n || 0));
     return due.concat(fresh.slice(0, left));
   }
