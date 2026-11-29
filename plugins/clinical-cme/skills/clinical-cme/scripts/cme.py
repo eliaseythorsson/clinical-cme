@@ -8295,14 +8295,17 @@ COMMANDS = (
      "reviews back (`deck.md` §5): a struggling card (STRUGGLING_LAPSES lapses) opens a candidate gap "
      "on its topic, suspended cards go on the list the next plan gives as `cards_rewrite`, and the page "
      "file gets the struggling count and recall by topic; prints counts only (`deck.struggling`, "
-     "`deck.gaps_opened`, `deck.to_rewrite`). A folder store gets the Anki file alone. "
+     "`deck.gaps_opened`, `deck.to_rewrite`, `deck.flagged_new`: cards flagged wrong since the last "
+     "close that read the summary). A folder store gets the Anki file alone. "
      "A requested card (`request-card`) asked for, or verified, after `save` joins the round's cards here "
      "(`cards.requested`, `cards.requested_now`: added by this close), and its fact key the ledger's "
      "`card_facts`. "
      "When the cards suspended for a changed source (ledger `deck.rewrite`, reason `source_changed`, issue #108) differ from "
      "the list last sent (`deck.suspended`), or whenever it writes files and some are suspended, it writes "
      "`W/deck/cards/suspended.json` (`{schema, cards: [{id, fact, session, reason}]}`), which the deck "
-     "page applies, and prints `deck.suspended` (how many)."),
+     "page applies, and prints `deck.suspended` (how many). In testing mode with flashcards on it prints "
+     "`testing_cards` (`released`, `flagged_since_last`, `ask`: the close message asks the cards question; "
+     "`requests.md` §2)."),
     ('`override --work W [--scores J] [--close-gaps J] [--stops J] [--session ID]`',
      "After the close: a score the learner sets themselves, a gap closed at the learner's request"
      ' and a stop with its position note (the entries of `learner_scores`, `learner_closed_gaps` '
@@ -8450,7 +8453,8 @@ COMMANDS = (
      ' also written to `W/verify.json`.'),
     ('`testing-note --work W --feedback J`',
      "Testing mode: the learner's quick feedback and `W/verify.json`, as `data/testing/<id>.json`"
-     " for this job's round."),
+     " for this job's round, with `cards_check` (the close's `testing_cards`: cards released, "
+     "flagged since the last close; null without it)."),
     ('`stats --work W`',
      'Review figures: period, previous period, all time; gaps, calibration, teaching points '
      'unchecked, blind spots; `timing` (medians of the last timed rounds: minutes, answering, '
@@ -10095,7 +10099,7 @@ def write_deck(work, info, st, sid, cards, deck, today):
 STRUGGLING_LAPSES = 4                   # lapses in the deck that make a card struggling (#106)
 CARDS_REWRITE_MAX = 6                   # suspended cards one plan asks the author to rewrite; the rest next round
 REWRITE_ITEM = "REWRITE"                # `<!-- card: rewrite -->`: a card rewritten, naming no item
-DECK_FEEDBACK_KEYS = ("review", "rewrite", "rewrite_sent", "struggled")   # the ledger's `deck`, beside #104's
+DECK_FEEDBACK_KEYS = ("review", "rewrite", "rewrite_sent", "struggled", "flagged")   # the ledger's `deck`, beside #104's
 DECK_LIST_MAX = 200
 FLAGGED, SOURCE_CHANGED = "flagged", "source_changed"
 SUSPEND_REASONS = (FLAGGED, SOURCE_CHANGED)   # a suspended card's `suspended`: #106, #108
@@ -10174,7 +10178,29 @@ def deck_struggling_gaps(st, cards, today):
     return opened
 
 
-def deck_feedback(st, summary, today):
+EARLIER = "earlier"                     # deck.flagged: seen flagged before this ledger kept the round
+
+
+def deck_flagged_since(led, suspended, rewritten, sid):
+    """How many cards the learner flagged wrong since the last close that read the summary (#114,
+    testing mode): the flagged cards this close is the first to see. The ledger's `deck.flagged`
+    keeps {fact key: the round whose close first saw it flagged}, for the cards flagged now (a
+    flag settled by its rewrite leaves it, so a card flagged again counts again); a rewrite sent
+    and not yet taken in is the old flag. The same close run again counts the same."""
+    now = [e["fact"] for e in suspended if e.get("reason") in (None, FLAGGED)]
+    was = led.get("flagged") if isinstance(led.get("flagged"), dict) else {}
+    # seen before: by an earlier close (`flagged`; before #114, on the list to rewrite), or its
+    # rewrite is on its way
+    before = set(f for f, r in was.items() if isinstance(r, str) and r != sid)
+    before |= set(rewritten) | set(e.get("fact") for e in led.get("rewrite") or [] if isinstance(e, dict)
+                                   and e.get("reason") in (None, FLAGGED) and "flagged" not in led)
+    seen = {f: (was[f] if f in before and isinstance(was.get(f), str) else EARLIER if f in before else sid)
+            for f in now}
+    led["flagged"] = seen
+    return sum(1 for f in now if seen[f] == sid)
+
+
+def deck_feedback(st, summary, today, sid=None):
     """`close --deck` with the deck's summary (page store, a deck in the ledger): struggling cards
     become candidate gaps, suspended cards go on the list to rewrite (less those whose rewrite
     was sent and not yet merged by the deck page), and the snapshot for the main page is kept
@@ -10183,8 +10209,9 @@ def deck_feedback(st, summary, today):
         return None
     led = st["deck"]
     merged = set(x for x in summary.get("merged") or [] if isinstance(x, str))
-    rewritten = {f: sid for f, sid in (led.get("rewrite_sent") or {}).items() if sid not in merged}
+    rewritten = {f: r for f, r in (led.get("rewrite_sent") or {}).items() if r not in merged}
     suspended = deck_fact_list(summary.get("suspended"))
+    flagged_new = deck_flagged_since(led, suspended, rewritten, sid)
     led["rewrite_sent"] = rewritten
     # the deck's own suspensions (a flag) from the summary; one set aside for a changed source stays
     # as the check records put it (#108: they also know when a later check lifted it)
@@ -10198,7 +10225,8 @@ def deck_feedback(st, summary, today):
     opened = deck_struggling_gaps(st, struggling, today)
     led["review"] = {"struggling": len(struggling), "suspended": len(suspended), "recall": deck_recall(summary),
                      "recall_days": summary.get("recall_days") if isinstance(summary.get("recall_days"), int) else None}
-    return {"struggling": len(struggling), "gaps_opened": len(opened), "to_rewrite": len(led["rewrite"])}
+    return {"struggling": len(struggling), "gaps_opened": len(opened), "to_rewrite": len(led["rewrite"]),
+            "flagged_new": flagged_new}
 
 
 def cards_rewrite(st, moved=None, recs=None, cap=CARDS_REWRITE_MAX):
@@ -12804,9 +12832,14 @@ def cmd_close(args):
         sent = write_deck(work, info, st, sid, doc.get("cards") or [], deck, today)
         if sent is not None:
             res["deck"] = sent
-        fed = deck_feedback(st, (deck or {}).get("summary"), today)     # reviews feed back (#106)
+        fed = deck_feedback(st, (deck or {}).get("summary"), today, sid)     # reviews feed back (#106)
         if fed is not None:
             res.setdefault("deck", {"title": DECK_TITLE, "url": st["deck"].get("url"), "files": []}).update(fed)
+    else:
+        fed = None
+    cards_check = testing_cards(st, doc, fed)       # testing mode (#114): the cards question, the flags
+    if cards_check is not None:
+        res["testing_cards"] = cards_check
 
     def then(ref, path):
         page_warn = ref.pop("warnings", [])
@@ -12815,6 +12848,10 @@ def cmd_close(args):
         save_json({"session": sid, "round": base, "gen": [gen_before, st["gen"]],
                    "entry": next(s for s in st["sessions"] if s.get("id") == sid)}, os.path.join(work, CLOSE_FROM_FILE))
         info["closed"] = sid
+        if cards_check is not None:
+            info["testing_cards"] = dict(cards_check, session=sid)     # for `testing-note`
+        else:
+            info.pop("testing_cards", None)
         save_json(info, os.path.join(work, WORK_FILE))
         if times.get("session") == sid:
             save_json(times, os.path.join(work, TIMES_FILE))
@@ -12871,6 +12908,19 @@ def job_session(work, info, st, session=None):
     return log[-1].get("id")
 
 
+def testing_cards(st, doc, fed):
+    """Testing mode (#114): what `close` prints as `testing_cards` and `testing-note` keeps with the
+    note: `released`, the cards this round released, and `flagged_since_last`, the cards flagged
+    wrong on the deck page since the last close that read its summary (null when this close read
+    none: a folder store, or no deck yet). `ask` says whether the close message asks the cards
+    question (the round released cards). None when testing mode or flashcards are off."""
+    if not st["config"].get("testing") or not flashcards_on(st):
+        return None
+    released = len(doc.get("cards") or [])
+    return {"released": released, "flagged_since_last": fed.get("flagged_new") if fed else None,
+            "ask": released > 0}
+
+
 def cmd_testing_note(args):
     """Testing mode: the learner's quick feedback and the store check (<work>/verify.json, when
     `verify` was run), added to the publish set as data/testing/<id>.json."""
@@ -12880,8 +12930,12 @@ def cmd_testing_note(args):
     sid = job_session(work, info, st, args.session)
     fb = load_json_arg(args.feedback) or {}
     ver = in_work(work, VERIFY_FILE)
+    cards = info.get("testing_cards") if isinstance(info.get("testing_cards"), dict) else None
     note = {"session": sid, "date": iso(today), "skill_version": SKILL_VERSION,
-            "feedback": fb, "store_check": load_json(ver) if ver else None}
+            "feedback": fb, "store_check": load_json(ver) if ver else None,
+            # the cards question's context (#114): what the round released, the flags since the last close
+            "cards_check": {k: cards.get(k) for k in ("released", "flagged_since_last")}
+            if cards and cards.get("session") == sid else None}
     commit(work, info, {"ok": True, "session": sid}, files=[("data/testing/%s.json" % sid, note)], indent=1, ascii=True)
 
 

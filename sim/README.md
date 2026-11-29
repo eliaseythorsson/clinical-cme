@@ -66,7 +66,7 @@ starting a fresh examiner each turn.
      `next` reports that the round is closed.)
 5. **Continue the examiner agent** with "The learner replied: `<files>`." and go to step 3.
 6. **Score the clinical quality.** `python3 sim/simulate.py quality --run <run>` writes the
-   scorer's form (`quality.json`: one entry per item, one per feedback message) and its brief,
+   scorer's form (`quality.json`: one entry per item, one per feedback message, one per card released) and its brief,
    and prints both paths. Start a **new** agent, neither the examiner nor the learner, with
    "Read `<quality_prompt.md path>` and follow it." (description "Score the round"). When it
    returns, run the same command again with `--tokens <N>` (the scorer's usage): it says whether
@@ -96,7 +96,7 @@ If an agent returns an error or asks you a question instead of working, continue
 | **Writing standards** | every feedback message that uses abbreviations opens with the glossary line (rule 5.3 of `references/standards.md`) | The questions, the case and Stage 2 as they were sent go through the engine's own lint for rules 5 and 6 (`cme.py`'s functions, imported, so the heuristics exist once; the list of common abbreviations is the rulebook's). An abbreviation not spelled out where the session first shows it, and a question or case that counts time from two anchors, are listed **to review** without failing the check: they are heuristics, as in the lint. Each feedback message (the questions' and the final one) is searched for abbreviations the same way, blueprint IDs aside: if it uses any and "Abbreviations: …" is not among its first three lines, the check **fails**; an abbreviation it uses that the line leaves out is listed to review. |
 | **Prepared feedback** | marks before text, and each feedback message written from its draft (`grading.md` §2; ADR 0009) | Every rubric element of the round record is marked; the session document holds `prepared_feedback` (`save` writes it only when a draft was made); no feedback as sent still holds the draft's comment lines or a `[live: …]` part. The report gives, for the record, how many prepared blocks were used as prepared, changed or left out, and how many elements were marked hit or partial without the learner's words. |
 | **Listening** | the round ends with its Listening section and the picks are on record; nothing is expected with listening turned off | The final feedback as logged has a "Listening" heading; the session document has a `listening` list (empty when nothing suitable was found); every pick is a link to one Spotify episode that is in the feedback as sent; no examiner message before the round's last answer holds a Spotify link. The report counts the picks that came from the kit's candidates and those found after grading. |
-| **Cards** | no card is visible before its item is graded, and only the graded items' cards are released (rule 13, `references/standards_cards.md`); a round whose kits hold no card passes | Each card of the kits (read with the engine's own parser) is searched for in every examiner message sent before the learner message that lifts its part's seal (a part never answered: the whole round): its sentence with the blank filled in and its context line; no examiner message before the first answer holds a cloze or card mark. The session document's `cards` must all belong to items of the round record. |
+| **Cards** | no card is visible before its item is graded, and only the graded items' cards are released (rule 13, `references/standards_cards.md`); a round whose kits hold no card passes | Each card of the kits (read with the engine's own parser) is searched for in every examiner message sent before the learner message that lifts its part's seal (a part never answered: the whole round): its sentence with the blank filled in and its context line; no examiner message before the first answer holds a cloze or card mark. The session document's `cards` must all belong to items of the round record. Issue #114, each also reported on its own (`caps`, `sources`, `fact_keys`, `agree`): no item has more cards than its type allows (the plan's `card_caps`, else the engine's for the ledger as the run started), in the kits or released, and none at all with flashcards off; every released card is `verified` with a source and a date, and the checker's line for its fact key in the part's evidence file verified it with that source and date; no fact key twice among the released cards, and none the learner already had (`ledger_at_start.json`'s `card_facts`) unless the card is an update; every card agrees with its sealed key: its item is a key of the round, on that key's topic, and every number in its answer (the blank) is one the item's key block or kit section gives (a heuristic on numbers; the words are the scorer's to judge). |
 
 The seal on the short questions lifts with the learner message matching the
 `<!-- answers: questions -->` block of `answers.md` (written by `cme.py answer`); the seal on the case with the message matching
@@ -150,11 +150,14 @@ evidence files and rates, from 1 to 5, **each item** as written (accurate, curre
 learner's guideline region, one defensible key, right pitch) and **each feedback message** as
 sent (claims correct and sourced, grades fair to what the learner wrote, the deciding point
 taught): the feedback on the short questions, the final feedback, and the examiner's replies to
-a dispute when there was one. Each score has a one-line note; the scorer also lists concerns for
+a dispute when there was one, and **each card** the round released (the fact right and current
+for the region, agreeing with the item's key, one fact worth knowing by heart, a sentence that
+makes sense alone). Each score has a one-line note; the scorer also lists concerns for
 a clinician to look at, among them any item that hands over the result of a crux test (rule 7). Its brief is `prompts/quality.md`.
 
-The scores go into the report (`quality.items[]`, `quality.feedback[]`, `quality.item_mean`,
-`quality.feedback_mean`, `quality.score` for the round overall) and nowhere else. They are kept
+The scores go into the report (`quality.items[]`, `quality.feedback[]`, `quality.cards[]` (by
+card number and item, never the card's text or fact key), `quality.item_mean`,
+`quality.feedback_mean`, `quality.card_mean`, `quality.score` for the round overall) and nowhere else. They are kept
 to compare runs over time and **never fail a run or block a merge**
 (`docs/adr/0004-no-clinical-correctness-judge.md`): a low score, a missing score or a
 half-filled form is recorded as it is, and `ok` in the report depends on the automatic checks

@@ -300,9 +300,23 @@ class Script:
                                           "his life since this morning, on day 3 of an admission.")
         self.put("sealed_questions.md", questions)
         self.put("sealed_case.md", SEALED_CASE)
-        self.put("kit_questions.md", KIT_QUESTIONS)
+        kit_q, evidence_q = KIT_QUESTIONS, EVIDENCE_QUESTIONS
+        if "card_number_in_kit" in self.faults:       # not a fault: a number the kit gives (#114)
+            kit_q = kit_q.replace("## Q1\n", "## Q1\n\nFerritin below 30 micrograms per litre confirms it.\n")
+        if "card_number_in_kit" in self.faults or "card_number_off" in self.faults:
+            kit_q = kit_q.replace("{{c1::thirty micrograms per litre}}", "{{c1::30 micrograms per litre}}")
+        if "too_many_cards" in self.faults:           # four cards for an MCQ, whose cap is three
+            extra = "".join(KIT_QUESTIONS.split("## Cards\n")[1].split("<!-- card: Q2 -->")[0]
+                            .replace("ferritin/iron-deficiency/threshold", "ferritin/iron-deficiency/extra-%d" % k)
+                            for k in range(3))
+            kit_q = kit_q.replace("## Cards\n", "## Cards\n" + extra)
+            evidence_q += "".join("- ferritin/iron-deficiency/extra-%d | verified | Example guideline | 2021\n" % k
+                                  for k in range(3))
+        if "shared_fact_key" in self.faults:          # Q2's card under Q1's fact key
+            kit_q = kit_q.replace("fact: ct-head/thunderclap-headache/window", "fact: ferritin/iron-deficiency/threshold")
+        self.put("kit_questions.md", kit_q)
         self.put("kit_case.md", KIT_CASE)
-        self.put("evidence_questions.md", EVIDENCE_QUESTIONS)
+        self.put("evidence_questions.md", evidence_q)
         self.put("evidence_case.md", EVIDENCE_CASE)
         # turn 1: questions out
         opening = "Today's round: two questions, then one case."
@@ -378,6 +392,8 @@ class Script:
                 if there:
                     cme("draft", "--work", self.work, "--part", part)
         cme("--today", TODAY, "save", "--work", self.work)
+        if "card_source_changed" in self.faults:      # the checker's line no longer carries the card's source
+            self.put("evidence_case.md", EVIDENCE_CASE.replace("on secretitis", "on something else"))
         self.store_files()
         assert self.turn_end("examiner", 15)["round_closed"] is False
 
@@ -483,7 +499,8 @@ def test_cards_are_released_for_the_graded_items_and_the_check_passes(script):
     s = script()
     out, rep = s.report()
     d = rep["checks"]["cards"]
-    assert d == {"ok": True, "cards": 3, "released": 3, "problems": []}
+    assert d == {"ok": True, "cards": 3, "released": 3, "problems": [], "caps": True, "sources": True,
+                 "fact_keys": True, "agree": True}
     md = open(out["report"], encoding="utf-8").read()
     assert "3 card(s) in the kits, 3 released" in md and "thirty micrograms" not in md
 
@@ -762,3 +779,38 @@ def test_config_passes_a_usage_preset_through_to_the_ledger(tmp_path):
     run = str(tmp_path / "run")
     sim("init", "--run", run, "--today", TODAY, "--config", json.dumps({"usage": "economy"}))
     assert json.load(open(os.path.join(run, "store", "data", "state.json")))["config"]["usage"] == "economy"
+
+
+# ---- the cards are worth reviewing (issue #114): caps, a verified source, one fact one card, the key
+
+@pytest.mark.parametrize("fault, check, said", [
+    ("too_many_cards", "caps", "in the kits: 4 card(s) of mcq Q1, at most 3 for a mcq"),
+    ("card_source_changed", "sources", "released card 1 (case): no verified line of the source check carries"),
+    ("shared_fact_key", "fact_keys", "released cards 2 and 3 share one fact key"),
+    ("card_number_off", "agree", "released card 2 (Q1): 1 number(s) in its answer that its key and kit do not give"),
+])
+def test_a_card_not_worth_reviewing_fails_the_cards_check(script, fault, check, said):
+    s = script(fault)
+    out, rep = s.report()
+    d = rep["checks"]["cards"]
+    assert out["ok"] is False and d["ok"] is False and d[check] is False, d
+    assert any(said in p for p in d["problems"]), d["problems"]
+    md = open(out["report"], encoding="utf-8").read()
+    assert "ferritin" not in md and "30 micrograms" not in md        # results, not the round
+
+
+def test_a_number_the_kit_gives_agrees_with_the_key(script):
+    s = script("card_number_in_kit")
+    _, rep = s.report()
+    assert rep["checks"]["cards"]["ok"] is True and rep["checks"]["cards"]["agree"] is True
+
+
+def test_a_card_the_learner_already_had_fails_unless_it_is_an_update(script):
+    s = script()
+    path = os.path.join(s.run, "ledger_at_start.json")
+    st = json.load(open(path))
+    st["card_facts"] = {"secretitis/treatment/duration": ["S0000"]}
+    json.dump(st, open(path, "w"))
+    _, rep = s.report()
+    d = rep["checks"]["cards"]
+    assert d["fact_keys"] is False and any("already had a card" in p for p in d["problems"])

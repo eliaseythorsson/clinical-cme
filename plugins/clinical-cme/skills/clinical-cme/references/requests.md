@@ -57,7 +57,10 @@ On while the skill is being tested (`config.testing`; `testing` true in the `sta
 
 - **Close message**: after everything else, a rule and four quick questions: "Testing check
   (about 30 seconds): 1. Waiting: fine / noticeable / annoying, and at which step? 2. The
-  items, 1–5? 3. The feedback, 1–5? 4. Anything else, in a line?"
+  items, 1–5? 3. The feedback, 1–5? 4. Anything else, in a line?" When `close` printed
+  `testing_cards` with `ask` true (the round released cards, flashcards on), one more before
+  the last: "The cards from this round, 1–5, and a line if you like?" Without it (no cards
+  released, flashcards off) leave it out. The flag count it carries is not asked or said.
 - **Store check**, behind the scenes after every publish and the `finish-prepare` of the
   closing turn, last of all: read the store again as at the start, plus
   `data/sessions/<id>.json` and, when the publish set held it, `data/guidelines.json`, into a
@@ -67,7 +70,9 @@ On while the skill is being tested (`config.testing`; `testing` true in the `sta
   once in one line which files did not save, and follow `store.md` §6.
 - **The learner's answers** (their next message, any form; "skip" is fine): `python3 cme.py
   testing-note --work <work> --feedback '{"waiting": "…", "waiting_step": "…", "items": N,
-  "feedback": N, "note": "…"}'` (the session and the store check are taken from the work
+  "feedback": N, "cards": N, "cards_note": "…", "note": "…"}'` (`cards` and `cards_note` only
+  when the cards question was asked; the session, the store check and the close's
+  `testing_cards`, cards released and flagged since the last close, are taken from the work
   folder) → publish its `files`. Reply "Noted, thanks." A dispute or comment on content in
   the same message is handled as discussion, as usual.
 

@@ -423,7 +423,7 @@ The reference text a role reads in one turn of a round (examiner turns 1–5, au
 _Avoid_: context size (that includes the conversation)
 
 **Testing mode**:
-A learner setting that adds a short feedback check and a store-integrity check at the end of each round.
+A learner setting that adds a short feedback check and a store-integrity check at the end of each round. With flashcards on and cards released, the check also asks for a 1–5 rating of the round's cards, and the testing note keeps it with the count of cards flagged wrong on the deck page since the last close (#114).
 
 **Example ledger**:
 A synthetic ledger kept with the tests (fresh, mid-curriculum, overdue, unreflected, stale prepared round, drilled), with the expected plan, due dates and applied round saved beside it.

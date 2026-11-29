@@ -136,7 +136,7 @@ def fill_form(run, score=4, **changes):
     """What the scorer agent does: fill in the form the harness wrote."""
     path = os.path.join(run, "quality.json")
     form = json.load(open(path, encoding="utf-8"))
-    for row in form["items"] + form["feedback"]:
+    for row in form["items"] + form["feedback"] + form.get("cards", []):
         row.update(score=score, note="note on %s" % row["id"])
     form.update(scorer_model="model-q", overall={"score": score, "note": "sound round"})
     form.update(changes)
@@ -231,7 +231,8 @@ def test_stopped_round_is_saved_without_the_case_and_its_topic_is_still_due(play
     st = rep["checks"]["stopped"]
     assert st["case_topic"] == "GEN-11" and st["items_saved"] == 2
     # the case's card stays sealed: only the questions' cards are released (issue #102)
-    assert rep["checks"]["cards"] == {"ok": True, "cards": 3, "released": 2, "problems": []}
+    assert rep["checks"]["cards"] == {"ok": True, "cards": 3, "released": 2, "problems": [], "caps": True,
+                                        "sources": True, "fact_keys": True, "agree": True}
     assert st["case_topic_schedule"] == {"last": None, "attempts": 0, "step": 0, "due": None}   # never tested: still to come
     assert rep["round"]["shape"] == "1 MCQ, 1 focused"
     ledger = json.load(open(os.path.join(s.store, "data", "state.json")))
@@ -301,10 +302,10 @@ def test_quality_scores_are_recorded_per_item_and_per_feedback(play):
     assert q["items"][0]["topic"] == "HEME-01" and len(q["items"][0]["note"]) <= 200     # one line, clipped
     assert q["item_mean"] == 3.33 and q["feedback_mean"] == 4.0 and q["score"] == 4
     assert q["scorer_model"] == "model-q" and q["concerns"] == ["Q1: the ferritin threshold looks dated"]
-    assert q["problems"] == [] and out["quality"] == {"item_mean": 3.33, "feedback_mean": 4.0, "score": 4}
+    assert q["problems"] == [] and out["quality"] == {"item_mean": 3.33, "feedback_mean": 4.0, "score": 4, "card_mean": 4.0}
     md = open(out["report"], encoding="utf-8").read()
     assert "## Clinical quality" in md and "| Item | Q1 (mcq, HEME-01) | 2 |" in md
-    assert "| Feedback | final | 4 |" in md and "items 3.33/5 (n=3), feedback 4.0/5 (n=2), overall 4/5" in md
+    assert "| Feedback | final | 4 |" in md and "items 3.33/5 (n=3), feedback 4.0/5 (n=2), cards 4.0/5 (n=3), overall 4/5" in md
 
 
 def test_low_or_missing_quality_scores_never_fail_a_run(play):
@@ -368,3 +369,23 @@ def test_an_upheld_dispute_is_settled_with_the_grade_as_it_stood(play):
     out, rep = play(Disputes, "upheld").report()
     assert out["checks"]["dispute"] is True, rep["checks"]["dispute"]["problems"]
     assert rep["checks"]["dispute"]["grade_changes"] == [dict(GRADE_CHANGE, to=4, outcome="upheld")]
+
+
+def test_the_scorer_rates_every_released_card_logged_only(play):
+    # issue #114: the cards are rated like the items; a low or missing card score never fails a run
+    s = play(Script)
+    form = json.load(open(sim_json("quality", "--run", s.run)["form"]))
+    assert [(r["id"], r["item"]) for r in form["cards"]] == [("card 1", "case"), ("card 2", "Q1"), ("card 3", "Q2")]
+    assert all(r["score"] is None and r["fact"] for r in form["cards"])
+    form = fill_form(s.run)
+    form["cards"][0].update(score=1, note="the duration is dated")
+    form["cards"][2]["score"] = None
+    json.dump(form, open(os.path.join(s.run, "quality.json"), "w"))
+    out, rep = s.report()
+    q = rep["quality"]
+    assert out["ok"] is True and q["card_mean"] == 2.5 and q["problems"] == ["cards card 3 has no score"]
+    assert [(r["id"], r["item"], r["score"]) for r in q["cards"]] == [("card 1", "case", 1), ("card 2", "Q1", 4)]
+    md = open(out["report"], encoding="utf-8").read()
+    assert "| Card | card 1 (case) | 1 | the duration is dated |" in md and "secretitis/" not in md
+    rows = json.loads(sim("history", "--reports", s.reports, "--json").stdout)
+    assert rows[-1]["quality_cards"] == 2.5

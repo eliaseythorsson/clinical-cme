@@ -13,10 +13,12 @@ session relays between them (see sim/README.md). This script is everything that 
            tokens the agent's turn used, when the session passes them (--tokens, --helper-tokens)
   check    the automatic checks: blinding, saved files, log complete and verbatim, the writing
            standards (abbreviations, time anchors, the feedback's glossary line), the Listening
-           section and its picks, no card visible before its item is graded (rule 13), and
+           section and its picks, no card visible before its item is graded (rule 13), the
+           cards within caps, verified, one fact key each and agreeing with the key (#114), and
            what the persona is expected to produce (a settled
            dispute; a round saved without its case)
-  quality  the form a separate scorer agent fills in: clinical quality per item and per feedback
+  quality  the form a separate scorer agent fills in: clinical quality per item, per feedback
+           and per card released
   report   checks + waiting time and tokens per step + the quality scores (logged only, never a
            pass bar), written to sim/reports/ for comparison with later runs
   history  one line per saved report, to compare runs over time
@@ -759,8 +761,12 @@ def check_cards(rnd):
     before the answer that lifts an item's seal shows one of its cards (its sentence with the
     blank filled in, or its context line) or a cloze mark; a part never answered stays sealed to
     the end of the round. The session document holds the cards of the items graded and of no
-    other. A round whose kits hold no card passes, with nothing to count."""
-    out = {"ok": True, "cards": 0, "released": 0, "problems": []}
+    other. Issue #114, each also reported on its own: no item over its cap (`caps`), a verified
+    source on every card released (`sources`), one fact key per card (`fact_keys`) and every card
+    agreeing with its sealed key (`agree`). A round whose kits hold no card passes, with nothing
+    to count."""
+    out = {"ok": True, "cards": 0, "released": 0, "problems": [],
+           "caps": True, "sources": True, "fact_keys": True, "agree": True}
     kits = {n: t for n, t in rnd.sealed.items() if n.startswith("kit_")}
     if not any("<!-- card" in t for t in kits.values()):
         return out
@@ -798,13 +804,156 @@ def check_cards(rnd):
             problems.append("examiner message %d holds a cloze or card mark before any answer" % m["n"])
     graded = {it.get("key") for it in rnd.items if it.get("key")}
     released = (rnd.doc or {}).get("cards")
-    for c in released if isinstance(released, list) else []:
+    released = [c for c in released if isinstance(c, dict)] if isinstance(released, list) else []
+    for c in released:
         out["released"] += 1
-        item = c.get("item") if isinstance(c, dict) else None
+        item = c.get("item")
         if item not in graded or ("case" in rnd.never_lifted and item == "case"):
             problems.append("the session document holds a card of %s, an item not graded" % item)
+    # issue #114: the cards are worth reviewing
+    for name, check in (("caps", card_caps_problems), ("sources", card_source_problems),
+                        ("fact_keys", card_fact_key_problems), ("agree", card_key_problems)):
+        found = check(rnd, engine, cards, released)
+        out[name] = not found
+        problems.extend(found)
     out["ok"] = not problems
     return out
+
+
+# The card checks of issue #114, each on the round's kits (`cards`, parsed by the engine) and the
+# cards the session document released. Their problems name the item and the card's place, never
+# its text or fact key: the report holds results, not the round.
+
+def round_caps(rnd, engine):
+    """The cards allowed per item type in this round: the plan's `card_caps`, else the engine's for
+    the ledger as the run started (as the round was prepared)."""
+    caps = rnd.plan.get("card_caps")
+    if isinstance(caps, dict) and caps:
+        return caps
+    return engine.card_caps(engine.make_current(json.loads(json.dumps(rnd.start_state))) if rnd.start_state else None)
+
+
+def card_caps_problems(rnd, engine, cards, released):
+    """No item has more cards than its type allows (rule 13), in the kit or released; with
+    flashcards off, no card at all. A rewrite (`<!-- card: rewrite -->`) has no cap."""
+    caps, problems = round_caps(rnd, engine), []
+    if engine.caps_off(caps) and (cards or released):
+        return ["flashcards are off (card_caps 0), yet the round has %d card(s) in its kits and %d released"
+                % (len(cards), len(released))]
+    for where, group in (("in the kits", cards), ("released", released)):
+        per = {}
+        for c in group:
+            if c.get("item") != engine.REWRITE_ITEM and c.get("type") in caps:
+                per.setdefault((c["item"], c["type"]), []).append(c)
+        for (item, kind), mine in sorted(per.items()):
+            if len(mine) > caps[kind]:
+                problems.append("%s: %d card(s) of %s %s, at most %d for a %s" % (where, len(mine), kind, item, caps[kind], kind))
+    return problems
+
+
+def card_source_problems(rnd, engine, cards, released):
+    """Every released card is verified, with a source and a date in form, and the checker's own
+    line in the part's evidence file (evidence_check.md §8) verified it with that source and date."""
+    evidence = {}
+    for sealed, kit in engine.KIT_FOR.items():
+        path = rp(rnd.work, engine.EVIDENCE_FOR[sealed])
+        evidence[kit] = read(path) if os.path.isfile(path) else ""
+    kit_of = {c.get("fact"): c.get("kit") for c in cards}
+    problems = []
+    for n, c in enumerate(released, 1):
+        what = "released card %d (%s)" % (n, c.get("item"))
+        if c.get("status") != "verified" or not str(c.get("source") or "").strip() \
+                or not engine.CARD_DATE_RE.match(str(c.get("date") or "")):
+            problems.append("%s: not verified with a source and its date" % what)
+            continue
+        texts = [evidence[kit_of[c.get("fact")]]] if kit_of.get(c.get("fact")) in evidence else list(evidence.values())
+        verdicts = [engine.card_verdict(t, c.get("fact")) for t in texts]
+        if not any(v["verdict"] == "verified" and v["source"] == c["source"] and v["date"] == c["date"] for v in verdicts):
+            problems.append("%s: no verified line of the source check carries its source and date" % what)
+    return problems
+
+
+def card_fact_key_problems(rnd, engine, cards, released):
+    """One fact, one card: no fact key twice among the cards released, and none the learner already
+    had (the ledger as the run started, `card_facts`) unless the card is an update."""
+    problems, seen = [], {}
+    known = engine.card_fact_keys(rnd.start_state) if rnd.start_state else set()
+    for n, c in enumerate(released, 1):
+        fact = c.get("fact")
+        if not fact or not engine.FACT_KEY_RE.match(fact):
+            problems.append("released card %d (%s): no fact key in form" % (n, c.get("item")))
+            continue
+        if fact in seen:
+            problems.append("released cards %d and %d share one fact key" % (seen[fact], n))
+        seen.setdefault(fact, n)
+        if fact in known and not c.get("update"):
+            problems.append("released card %d (%s): the learner already had a card with its fact key, and it is "
+                            "not an update" % (n, c.get("item")))
+    return problems
+
+
+NUMBER_RE = re.compile(r"\d+(?:[.,]\d+)*")
+
+
+def numbers(text):
+    """The numbers of a text, with thousands separators taken out: "4,500" and "4500" are one."""
+    return {m.group(0).replace(",", "") for m in NUMBER_RE.finditer(text or "")}
+
+
+def item_key_text(rnd, engine, item):
+    """What the sealed key says of one item: its block in the sealed file (to the next key, present
+    block or heading; for the case also its results bank) and its section of the kit (the case: the
+    whole kit), less the kit's Cards and Listening sections."""
+    sealed = "sealed_case.md" if item == "case" else "sealed_questions.md"
+    text = rnd.sealed.get(sealed) or ""
+    parts = []
+    for m in engine.KEY_RE.finditer(text):
+        if engine.key_id(m.group(1)) == item:
+            rest = text[m.end():]
+            stop = re.search(r"<!--\s*(?:key:|present:)|^#{1,6}\s", rest, re.M)
+            parts.append(m.group(2) + "\n" + rest[:stop.start() if stop else len(rest)])
+    if item == "case":
+        parts += [b for _, b in engine.BANK_RE.findall(text)]
+    kit = rnd.sealed.get(engine.KIT_FOR[sealed]) or ""
+    heads = list(engine.HEADING_RE.finditer(kit))
+    for i, h in enumerate(heads):
+        title = h.group(1).strip().strip("*_`").strip().lower()
+        body = kit[h.end():heads[i + 1].start() if i + 1 < len(heads) else len(kit)]
+        if title.startswith("cards") or title.startswith("listening"):
+            continue
+        if item == "case" or title == item.lower() or title.startswith(item.lower() + " "):
+            parts.append(body)
+    if item == "case" and not heads:
+        parts.append(kit)
+    return "\n".join(parts)
+
+
+def card_key_problems(rnd, engine, cards, released):
+    """Every card agrees with the sealed key: its item is a key of the round, on that key's topic,
+    and every number in its answer (the blank: a dose, a threshold, a duration) is one the item's
+    key or kit gives. A heuristic on numbers only: a card whose answer has none passes on its item
+    and topic; the quality scorer reads the words (logged only)."""
+    headers = {}
+    for sealed in engine.SEALED_FILES:
+        headers.update(engine.parse_key_headers(rnd.sealed.get(sealed) or "", sealed)[0])
+    problems = []
+    for n, c in enumerate(released, 1):
+        item = c.get("item")
+        if item == engine.REWRITE_ITEM:
+            continue                        # a rewrite names no item: it is checked against its source alone
+        what = "released card %d (%s)" % (n, item)
+        h = headers.get(item)
+        if h is None:
+            problems.append("%s: its item is not a key of the round" % what)
+            continue
+        if h.get("topic") and c.get("topic") != h["topic"]:
+            problems.append("%s: its topic is not its key's" % what)
+        blank = engine.CLOZE_RE.search(c.get("cloze") or "")
+        said = numbers(blank.group(2).split("::")[0]) if blank else set()
+        missing = said - numbers(item_key_text(rnd, engine, item))
+        if missing:
+            problems.append("%s: %d number(s) in its answer that its key and kit do not give" % (what, len(missing)))
+    return problems
 
 
 # ---------------------------------------------------------------- check 3: log complete and verbatim
@@ -1231,7 +1380,11 @@ def quality_form(rnd):
     if (rnd.session or {}).get("grade_changes") or not empty_section(rnd.b.get("discussion")):
         feedback.append({"id": "dispute", "what": "the examiner's replies to the learner's challenge or discussion",
                          "score": None, "note": ""})
-    return {"session": rnd.sid, "scorer_model": None, "items": items, "feedback": feedback,
+    # issue #114: every card the round released, rated like an item (logged only)
+    released = [c for c in (rnd.doc or {}).get("cards") or [] if isinstance(c, dict)]
+    cards = [{"id": "card %d" % n, "item": c.get("item"), "fact": c.get("fact"), "score": None, "note": ""}
+             for n, c in enumerate(released, 1)]
+    return {"session": rnd.sid, "scorer_model": None, "items": items, "feedback": feedback, "cards": cards,
             "overall": {"score": None, "note": ""}, "concerns": []}
 
 
@@ -1255,8 +1408,8 @@ def load_quality(rnd):
         return {"problems": ["quality.json is not valid JSON"], "items": [], "feedback": []}
     want = quality_form(rnd)
     problems = []
-    out = {"scorer_model": got.get("scorer_model"), "items": [], "feedback": []}
-    for group, keep in (("items", ("id", "type", "topic", "answered")), ("feedback", ("id",))):
+    out = {"scorer_model": got.get("scorer_model"), "items": [], "feedback": [], "cards": []}
+    for group, keep in (("items", ("id", "type", "topic", "answered")), ("feedback", ("id",)), ("cards", ("id", "item"))):
         rows = [r for r in got.get(group) or [] if isinstance(r, dict)]
         for w in want[group]:
             r = next((x for x in rows if x.get("id") == w["id"]), None)
@@ -1308,8 +1461,9 @@ def cmd_quality(args):
         return 0
     q = load_quality(rnd)
     print(json.dumps({"ok": not q["problems"], "form": path, "items_scored": len(q["items"]),
-                      "feedback_scored": len(q["feedback"]), "item_mean": q.get("item_mean"),
-                      "feedback_mean": q.get("feedback_mean"), "problems": q["problems"],
+                      "feedback_scored": len(q["feedback"]), "cards_scored": len(q["cards"]),
+                      "item_mean": q.get("item_mean"), "feedback_mean": q.get("feedback_mean"),
+                      "card_mean": q.get("card_mean"), "problems": q["problems"],
                       "note": "logged only: these scores never fail a run"}, indent=1))
     return 0
 
@@ -1372,9 +1526,13 @@ def report_markdown(rep):
                                                               d["unquoted"])) if pf else "no draft"))
     if "cards" in c:                # reports made before issue #102 have no such check
         d = c["cards"]
-        lines.append("| Cards: none visible before its item is graded; only the graded items' released | %s | %s |" % (
-            mark(d["ok"]), "%d card(s) in the kits, %d released" % (d["cards"], d["released"]) if d["cards"]
-            else "no cards in the kits"))
+        subs = [(k, w) for k, w in (("caps", "caps"), ("sources", "verified sources"), ("fact_keys", "unique fact keys"),
+                                     ("agree", "agree with the key")) if k in d]       # #114
+        lines.append("| Cards: none visible before its item is graded; only the graded items' released%s | %s | %s |" % (
+            "; within caps, verified, one fact key each, agreeing with the key" if subs else "",
+            mark(d["ok"]), ("%d card(s) in the kits, %d released" % (d["cards"], d["released"]) +
+                            ("".join("; %s %s" % (w, "pass" if d[k] else "FAIL") for k, w in subs) if subs else ""))
+            if d["cards"] else "no cards in the kits"))
     if "dispute" in c:
         d = c["dispute"]
         lines.append("| Persona: a settled dispute, in the log and in the grade changes | %s | %s; exchange logged under: %s |" % (
@@ -1437,8 +1595,11 @@ def report_markdown(rep):
                                                               "" if r.get("answered", True) else ", not answered", r["score"], cell(r.get("note"))))
         for r in q.get("feedback") or []:
             lines.append("| Feedback | %s | %d | %s |" % (r["id"], r["score"], cell(r.get("note"))))
-        lines += ["", "Mean: items %s, feedback %s." % (q.get("item_mean") if q.get("item_mean") is not None else "–",
-                                                         q.get("feedback_mean") if q.get("feedback_mean") is not None else "–"), ""]
+        for r in q.get("cards") or []:
+            lines.append("| Card | %s (%s) | %d | %s |" % (r["id"], r.get("item") or "?", r["score"], cell(r.get("note"))))
+        mean = lambda k: q.get(k) if q.get(k) is not None else "–"
+        lines += ["", "Mean: items %s, feedback %s%s." % (mean("item_mean"), mean("feedback_mean"),
+                                                           ", cards %s" % mean("card_mean") if q.get("cards") else ""), ""]
         if q.get("concerns"):
             lines += ["For a clinician to look at:", ""] + ["- %s" % x for x in q["concerns"]] + [""]
         if q.get("problems"):
@@ -1456,6 +1617,8 @@ def quality_line(q):
         parts.append("items %s/5 (n=%d)" % (q["item_mean"], len(q["items"])))
     if q.get("feedback_mean") is not None:
         parts.append("feedback %s/5 (n=%d)" % (q["feedback_mean"], len(q["feedback"])))
+    if q.get("card_mean") is not None:
+        parts.append("cards %s/5 (n=%d)" % (q["card_mean"], len(q.get("cards") or [])))
     if q.get("score") is not None:
         parts.append("overall %s/5" % q["score"])
     return (", ".join(parts) or "not scored") + (" — " + q["note"].replace("|", "/") if q.get("note") else "")
@@ -1513,7 +1676,8 @@ def cmd_report(args):
                       "checks": {k2: v["ok"] for k2, v in res["checks"].items()},
                       "longest_wait_s": rep["timings"]["longest_wait_s"],
                       "cost_to_learner": rep["tokens"]["cost_to_learner"],
-                      "quality": {k: quality.get(k) for k in ("item_mean", "feedback_mean", "score")} if quality else None},
+                      "quality": {k: quality.get(k) for k in ("item_mean", "feedback_mean", "score")
+                                  + (("card_mean",) if quality.get("cards") else ())} if quality else None},
                      indent=1))
     return 0
 
@@ -1538,7 +1702,8 @@ def cmd_history(args):
         rows.append({"report": n[:-5], "persona": r.get("persona"), "skill_version": r.get("skill_version"),
                      "commit": r.get("commit"), "checks": "pass" if not failed else "FAIL: " + ", ".join(failed),
                      "round_score": (r.get("round") or {}).get("score"), "quality_items": q.get("item_mean"),
-                     "quality_feedback": q.get("feedback_mean"), "quality_overall": q.get("score"),
+                     "quality_feedback": q.get("feedback_mean"), "quality_cards": q.get("card_mean"),
+                     "quality_overall": q.get("score"),
                      "longest_wait_s": (r.get("timings") or {}).get("longest_wait_s"),
                      "cost_to_learner": (r.get("tokens") or {}).get("cost_to_learner")})
     if args.json:
