@@ -1839,11 +1839,14 @@ LEDGER_SHAPE = (
 )
 # Kept only while it means something: absent is a value of its own (see content_gen).
 # `deck`: the flashcard deck (#104), from the first save that releases cards on a page store:
-# {url, sessions: rounds sent, owed: rounds with cards not sent yet, due, as_of}.
+# {url, sessions: rounds sent, owed: rounds with cards not sent yet, due, as_of}; a folder store
+# has one holding only `rewrite`, when a changed source set cards aside (#108).
 # `card_facts`: the fact keys of the cards released so far (#105), {fact key: [rounds that released it]},
 # from the first save that releases a card: the author's list of facts not to write again.
+# `cards` (#108): {cites: {fact key: the guideline tag a released card rests on, ...}}; the cards
+# set aside for a changed source are `deck.rewrite` entries (reason source_changed); see card_ledger.
 LEDGER_OPTIONAL = {"content_gen": int, "applied_steps": list, "guidelines_gen": int, "deck": dict,
-                   "card_facts": dict}
+                   "card_facts": dict, "cards": dict}
 # The types of the settings and the profile, read off their defaults; a null default declares
 # the type the value has once set.
 CONFIG_NULLABLE = {"round_set_at": str, "usage_set_at": str, "extras_set_at": str}
@@ -6790,6 +6793,9 @@ def cmd_tag_checks(args):
             die("no results file among %s" % ", ".join(args.results))
         counts = file_tag_results(st, doc, results, today, base)
         out.update({"filed": len(results), "unreadable": bad, "files_missing": missing, "by_status": counts})
+        suspended = record_card_suspensions(st, guideline_records(effective_guidelines(st, doc, central)))
+        if suspended and (suspended["suspended"] or suspended["lifted"]):
+            out["cards_suspended"] = suspended          # the cards citing a guideline that moved on (#108)
     commit(work, info, out, st, today, NEUTRAL, guidelines=doc, then=lambda out, _: dict(out, gen=st["gen"]))
 
 
@@ -7040,6 +7046,13 @@ def cmd_prepare(args):
     out = os.path.join(folder, PLAN_FILE)
     summary = plan_summary(plan, out)
     tags = prepare_tag_checks(work, info, st, plan, today, folder)
+    if not caps_off(card_caps(st)):     # the cards to write again, with what the records read now say (#108)
+        rewrites = cards_rewrite(st, *moved_card_sources(work, info, st), cap=None)
+        plan.pop("cards_rewrite", None)
+        if rewrites:
+            plan["cards_rewrite"] = rewrites[:CARDS_REWRITE_MAX]
+            summary["cards_rewrite"] = {"count": len(plan["cards_rewrite"]),
+                                        "waiting": len(rewrites) - len(plan["cards_rewrite"])}
     plan["prepared"] = {"gen": content_gen(st), "made": iso(today), "session_id": st.get("next_id")}
     save_json(plan, out)
     if tags is not None:
@@ -7326,13 +7339,19 @@ def cmd_finish_prepare(args):
         else:
             file_tag_results(st, doc, results, today_from(args), effective_guidelines(st, doc))
             tagged["filed"] = len(results)
+    # the cards citing a guideline the records now say moved on are suspended (#108)
+    suspended = suspend_for_records(work, info, st, doc)
+    if suspended and (suspended["suspended"] or suspended["lifted"]):
+        out["cards_suspended"] = suspended
 
     def stashed(out, _):
         publish_json(work, PREPARED_PATH, prepared_doc(st, plan, files, has))
         out.update({"gen": content_gen(st), "has": has, "stashed": True})
         return out
     # the guideline records filed with the round: a write that cannot alter it
-    commit(work, info, out, st, today_from(args), None if doc is None else NEUTRAL, guidelines=doc, then=stashed)
+    moved = bool(suspended and (suspended["new"] or suspended["lifted"]))
+    commit(work, info, out, st, today_from(args), None if doc is None and not moved else NEUTRAL,
+           guidelines=doc, then=stashed)
 
 
 def cmd_present(args):
@@ -8246,7 +8265,11 @@ COMMANDS = (
      'update, released whatever was graded. A page store '
      'keeps the round as owed to the deck (ledger `deck.owed`, §1) until a close sends it; `deck_owed` '
      'names earlier rounds still owed (a close that never ran), whose session files the close needs in '
-     'the store copy (`deck.md`).'),
+     'the store copy (`deck.md`). Each released card citing a guideline (`guideline`, rule 13) goes into '
+     'the ledger\'s index `cards.cites` (§1, issue #108); a card released as an update (a rewrite too) '
+     'ends its suspension for a changed source (its `deck.rewrite` entry). `deck_suspend`: a '
+     'page store with a deck, how many suspensions (or their ends) the deck has not been sent yet; the '
+     'close then has a deck step even without cards.'),
     ('`close --work W [--reflection J] [--session ID] [--deck J]`',
      'Second save: the reflection is applied and part B goes into the session document, with the '
      'page file. It continues from the current ledger: the one `save` wrote in this job, or, for '
@@ -8275,7 +8298,11 @@ COMMANDS = (
      "`deck.gaps_opened`, `deck.to_rewrite`). A folder store gets the Anki file alone. "
      "A requested card (`request-card`) asked for, or verified, after `save` joins the round's cards here "
      "(`cards.requested`, `cards.requested_now`: added by this close), and its fact key the ledger's "
-     "`card_facts`."),
+     "`card_facts`. "
+     "When the cards suspended for a changed source (ledger `deck.rewrite`, reason `source_changed`, issue #108) differ from "
+     "the list last sent (`deck.suspended`), or whenever it writes files and some are suspended, it writes "
+     "`W/deck/cards/suspended.json` (`{schema, cards: [{id, fact, session, reason}]}`), which the deck "
+     "page applies, and prints `deck.suspended` (how many)."),
     ('`override --work W [--scores J] [--close-gaps J] [--stops J] [--session ID]`',
      "After the close: a score the learner sets themselves, a gap closed at the learner's request"
      ' and a stop with its position note (the entries of `learner_scores`, `learner_closed_gaps` '
@@ -8309,7 +8336,12 @@ COMMANDS = (
      'not cover; `all`; `off`, none. Prints `tag_checks` (`count`, `kind`: rolling or review, '
      '`checkers` and `review_checkers`: `list` and `results` paths, `review_count`, `sweeps`, '
      '`central`: the set read; `skipped` when the store holds records this job did not read: the '
-     'central records then still overlay the plan).'),
+     'central records then still overlay the plan). The plan\'s `cards_rewrite` (the cards to write '
+     'again, at most 6; `deck.md` §5, §6) also takes, first, the cards set aside for a changed source '
+     '(issue #108: those the ledger holds suspended, and those the records read now say rest on a '
+     'guideline that moved on; the oldest round first, each with the tag cited and the one cited '
+     '`now`, what the record says, topic and tags); `cards_rewrite` is printed (`count`, `waiting`: '
+     'those left for a later round). A plan `start` makes takes the ledger\'s, without reading the records.'),
     ('`finish-prepare --work W [--revised] [--no-evidence]`',
      'After the checkers: finish preparing the round planned in `W/next/plan.json` and drafted in'
      ' `W/next`. First lints it against the rulebook (`standards_lint.md`). **Blocking**: '
@@ -8349,7 +8381,12 @@ COMMANDS = (
      'lines (`W/next/tag_results_<n>.md`, `tag_check.md`) and prints `tag_checks` (counts by '
      'status; `items_changed`: tags of the items found changed or superseded, which sends the author '
      'back once, `revise`); when the round is stashed it files them as `tag-checks --results` does. '
-     'Missing results hold nothing up: those tags come due again. The review sweep is not read here.'),
+     'Missing results hold nothing up: those tags come due again. The review sweep is not read here. '
+     'With released cards citing a guideline (ledger `cards.cites`, issue #108), it then suspends every '
+     'one whose guideline the records (the ones filed, or the store\'s read now, with the central '
+     'records) say is superseded, or changed after the card was checked, and lifts a suspension whose '
+     'finding was taken back (ledger `deck.rewrite`, reason `source_changed`; a content-neutral write); prints '
+     '`cards_suspended` (`suspended`, `new`, `lifted`) when any is.'),
     ('`tag-checks --work W [--list DIR [--due review\\|rolling]] [--results F …] [--sweep N]`',
      "The guideline tags' check records (`data/guidelines.json`, issue #90, read with the shipped "
      'central records, issue #91). Alone: what they say of the blueprint\'s tags (`tags`, '
@@ -8367,7 +8404,8 @@ COMMANDS = (
      'own; a tag found changed or superseded keeps the day of that finding (`since`); no erratum is '
      'written. `--sweep N`: the rolling sweep\'s share, 1/N, N from 12 to 16. Either writes the records '
      'and the ledger (`guidelines_gen`; the prepared round stays) into the publish set. Refused when '
-     'the store holds records this job did not read.'),
+     'the store holds records this job did not read. `--results` also suspends the cards citing a '
+     'guideline that moved on, as `finish-prepare` does (`cards_suspended`, issue #108).'),
     ('`central-checks [--file F] [--blueprint B] [--region SET] [--list DIR [--share N] [--days D]] [--results F …] [--validate]`',
      "The maintainer's job on the default blueprint's central tag records (issue #91, ADR 0013; "
      '`docs/maintaining-guidelines.md` in the repo); no work folder, no ledger. `F`: the records file, '
@@ -8561,7 +8599,8 @@ WORK_FILES = (
      'the learner, offered at the close'),
     ('`deck/`',
      "`close`, page store: the files for the flashcard deck artifact, `index.html` (the deck page), "
-     "`cards/index.json` (the rounds sent) and `cards/<id>.json` (the round's cards with their deck ids)",
+     "`cards/index.json` (the rounds sent), `cards/<id>.json` (the round's cards with their deck ids) "
+     "and `cards/suspended.json` (the cards set aside for a changed source, issue #108)",
      'the assistant, published to the deck (`deck.md`)'),
     ('`close_from.json`',
      '`close`: the round as it stood before its reflection, and its entry as `close` left it, so '
@@ -9193,11 +9232,12 @@ def kit_problems(files, plan=None, kits_required=True):
             if missing:
                 problems.append("%s: Listening has no line for %s (one line per topic: '%s | points: …')"
                                 % (kit, ", ".join(missing), missing[0]))
-    rewrite = None if plan is None else [e.get("fact") for e in plan.get("cards_rewrite") or [] if isinstance(e, dict)]
+    rewrite = None if plan is None else [e for e in plan.get("cards_rewrite") or [] if isinstance(e, dict)]
     known = plan_fact_keys(plan)
     if known is not None and rewrite:
-        known |= set(rewrite)           # a suspended card's key is known: its rewrite is an update (#106)
-    problems.extend(round_cards(files, caps=(plan or {}).get("card_caps"), known=known, rewrite=rewrite)[1])  # rule 13
+        known |= {e.get("fact") for e in rewrite}   # a suspended card's key is known: its rewrite is an update (#106)
+    problems.extend(round_cards(files, caps=(plan or {}).get("card_caps"), known=known, rewrite=rewrite,
+                                plan=plan)[1])  # rule 13
     problems.extend(hood_problems(files, plan))
     problems.extend(basis_problems(files, plan))     # rule 14
     return problems
@@ -9305,7 +9345,7 @@ def card_flaws(card):
     return flaws
 
 
-def round_cards(files, headers=None, caps=None, known=None, rewrite=None, graded=None):
+def round_cards(files, headers=None, caps=None, known=None, rewrite=None, graded=None, plan=None):
     """Every card of a round's kits, checked: ([card], [problems]). Each card gets `kit`, its
     item's `type`, `topic` and `subtopic` from the key header, and `_flaws`. The problems (rule
     13) name files, key ids and card numbers only: a card in a sealed file (cards belong in the
@@ -9313,13 +9353,18 @@ def round_cards(files, headers=None, caps=None, known=None, rewrite=None, graded
     item's topic among its tags, more cards for an item than its type allows, two cards with one
     fact key. With `known` (the fact keys the learner already has cards for, #105) also a card
     whose fact key is known and is not marked `update: yes` (`_repeat`: never released), and one
-    marked as an update of a fact key no card has (`_no_original`: released as a new card). A card `rewrite` (REWRITE_ITEM, #106) names
-    no item: it rewrites a suspended card as an update of its fact key (`update: yes`), its
-    topic is its first tag, and with `rewrite` (the plan's fact keys to rewrite) its fact key
-    must be one of them; it is never a repeat. When `files` holds the learner's requested cards
+    marked as an update of a fact key no card has (`_no_original`: released as a new card). A card
+    `rewrite` (REWRITE_ITEM, #106/#108) names no item: it rewrites a suspended card as an update of
+    its fact key (`update: yes`), and with `rewrite` (the plan's `cards_rewrite`: entries, or fact
+    keys) its fact key must be one of them (rewrite_flaws); it is never a repeat. With the round's
+    `plan` (#108, the lint): a card's `guideline` checked against the tags its item's sub-topic
+    cites; without it (`save`) only its form. When `files` holds the learner's requested cards
     (REQUEST_FILE, #109), they follow the kits' cards, checked by `requested_cards` against the
     items `graded` (None: every item) and, with `known`, by the same `card_repeat`."""
     problems, cards = [], []
+    cited = plan_subtopic_tags(plan)
+    rewrites = None if rewrite is None else {(e.get("fact") if isinstance(e, dict) else e): (e if isinstance(e, dict) else {})
+                                             for e in rewrite if isinstance(e, (dict, str))}
     for sealed in SEALED_FILES:
         if CARD_OPEN_RE.search(files.get(sealed) or ""):
             problems.append("%s holds a card: cards go in the kit (%s), under '## Cards' (rule 13)"
@@ -9340,19 +9385,15 @@ def round_cards(files, headers=None, caps=None, known=None, rewrite=None, graded
             c["kit"] = kit
             h = headers.get(c["item"])
             flaws = card_flaws(c)
-            if c["item"] == REWRITE_ITEM:   # a suspended card rewritten (#106): no item, no cap
-                tags = c.get("tags") or []
-                c.update(type=None, topic=tags[0] if tags else None, subtopic=tags[1] if len(tags) > 1 else None)
-                if rewrite is not None and c.get("fact") not in rewrite:
-                    flaws.append("a rewrite whose fact key is not in the plan's cards_rewrite")
-                if (c.get("update") or "").lower() != "yes":    # one notion of update (#105)
-                    flaws.append("a rewrite is an update of its fact key: mark it 'update: yes'")
+            if c["item"] == REWRITE_ITEM:   # a suspended card rewritten (#106, #108): no item, no cap
+                flaws.extend(rewrite_flaws(c, rewrites))
             elif h is None or (c["item"] == "case") != (kit == "kit_case.md"):
                 flaws.append("it names %s, which is not an item of %s" % (c["item"], sealed))
             else:
                 c.update(type=h.get("type"), topic=h.get("topic"), subtopic=h.get("subtopic"))
                 if h.get("topic") and h["topic"] not in (c.get("tags") or []):
                     flaws.append("'tags' does not hold its item's topic id")
+                flaws.extend(guideline_flaws(c, cited.get(h.get("subtopic")) if plan else None))
             c["_flaws"] = flaws
             if flaws:
                 problems.append("%s, card %d (%s): %s" % (kit, c["n"], c["item"], "; ".join(flaws)))
@@ -9704,7 +9745,11 @@ def release_cards(work, rnd, graded, sid, today, warnings, st=None):
             warnings.append("flashcards are off in the settings: the %d requested card(s) are not released "
                             "(references/requests.md §4)" % (len(held) - kit))
         return None
-    cards, _ = round_cards(files, caps=caps, known=known_fact_keys(work, st, sid), graded=graded)
+    plan_path = in_work(work, PLAN_FILE)
+    plan = load_json(plan_path) if plan_path else None
+    # the rewrites the plan asked for (#106, #108); the guideline is checked for its form only here
+    rewrite = (plan or {}).get("cards_rewrite") if isinstance((plan or {}).get("cards_rewrite"), list) else None
+    cards, _ = round_cards(files, caps=caps, known=known_fact_keys(work, st, sid), rewrite=rewrite, graded=graded)
     if not cards:
         return None
     evidence = {kit: files.get(EVIDENCE_FOR[sealed]) for sealed, kit in KIT_FOR.items()}
@@ -9719,7 +9764,7 @@ def release_cards(work, rnd, graded, sid, today, warnings, st=None):
             if v["verdict"] == "verified":
                 out = {"fact": c["fact"], "item": REWRITE_ITEM, "type": None, "topic": c.get("topic"),
                        "subtopic": c.get("subtopic"), "tags": list(c["tags"]), "context": c["context"],
-                       "cloze": c["cloze"], "source": v["source"], "date": v["date"], "guideline": c.get("guideline"),
+                       "cloze": c["cloze"], "source": v["source"], "date": v["date"], "guideline": card_guideline(c),
                        "status": "verified", "from_gap": False, "gap": None, "session": sid,
                        "released": iso(today), "update": True, "requested": False}
                 released.append({k: out[k] for k in CARD_SHAPE})       # counted in `updated`
@@ -9772,7 +9817,7 @@ def release_cards(work, rnd, graded, sid, today, warnings, st=None):
                "subtopic": it.get("subtopic") or c.get("subtopic"), "tags": tags, "context": c["context"],
                # the back shows the source and date the checker verified the fact against
                "cloze": c["cloze"], "source": verdict["source"], "date": verdict["date"],
-               "guideline": c.get("guideline"), "status": "verified",
+               "guideline": card_guideline(c), "status": "verified",
                # a card on a gap the item retested, or on a gap it opened, is queued first
                "from_gap": bool(it.get("retests") or (it.get("topic") or c.get("topic")) in gap_topics),
                "gap": it.get("retests"), "session": sid, "released": iso(today),
@@ -9940,6 +9985,8 @@ def deck_ledger(st):
     out = {"url": led.get("url"), "sessions": ids(led.get("sessions")), "owed": ids(led.get("owed")),
            "due": led.get("due"), "as_of": led.get("as_of")}
     out.update({k: led[k] for k in DECK_FEEDBACK_KEYS if k in led})       # #106
+    if ids(led.get("suspended")):       # #108: the suspensions last sent (`<id>@<round>`), see deck_suspend_owed
+        out["suspended"] = ids(led.get("suspended"))
     return out
 
 
@@ -9966,6 +10013,8 @@ def write_deck(work, info, st, sid, cards, deck, today):
     None when there is nothing to send and no deck to refresh."""
     led = deck_ledger(st)
     rounds, still = [], []
+    suspended = deck_suspensions(st)            # #108: sent whenever the deck gets files, and when it changed
+    moved = sent_suspensions(suspended) != led.get("suspended", []) and bool(led["url"] or cards)
     if cards:
         rounds.append((sid, cards))
     for o in led["owed"]:
@@ -9978,7 +10027,7 @@ def write_deck(work, info, st, sid, cards, deck, today):
         got = load_json(path).get("cards")
         if isinstance(got, list) and got:
             rounds.append((o, got))
-    if not rounds and (deck is None or not isinstance(st.get("deck"), dict)):
+    if not rounds and not moved and (deck is None or not isinstance(st.get("deck"), dict)):
         if isinstance(st.get("deck"), dict):        # nothing to send: an owed round without cards is dropped
             st["deck"] = dict(led, owed=still)
         return None
@@ -9994,7 +10043,7 @@ def write_deck(work, info, st, sid, cards, deck, today):
         led["as_of"] = iso(today)
     st["deck"] = led
     files = []
-    if rounds:
+    if rounds or moved:
         root = os.path.join(work, DECK_DIR)
         os.makedirs(os.path.join(root, "cards"), exist_ok=True)
 
@@ -10008,12 +10057,19 @@ def write_deck(work, info, st, sid, cards, deck, today):
         for o, c in rounds:
             put("cards/%s.json" % o, json.dumps({"schema": DECK_SCHEMA, "session": o, "cards": [deck_card(x) for x in c]},
                                                 ensure_ascii=False, indent=1) + "\n")
+        if suspended or moved:          # the list in force; never written for a deck that never had one
+            put(DECK_SUSPENDED_FILE, json.dumps({"schema": DECK_SCHEMA, "cards": suspended}, ensure_ascii=False, indent=1) + "\n")
+        led.pop("suspended", None)
+        if suspended:
+            led["suspended"] = sent_suspensions(suspended)
     out = {"title": DECK_TITLE, "url": led["url"], "create": not led["url"], "cards": sum(len(c) for _, c in rounds),
            "due": led["due"], "as_of": led["as_of"], "files": files}
     if len(rounds) > 1 or rounds and rounds[0][0] != sid:
         out["rounds"] = [o for o, _ in rounds]
     if still:
         out["owed"] = still
+    if moved or suspended:
+        out["suspended"] = len(suspended)
     return out
 
 
@@ -10041,7 +10097,8 @@ CARDS_REWRITE_MAX = 6                   # suspended cards one plan asks the auth
 REWRITE_ITEM = "REWRITE"                # `<!-- card: rewrite -->`: a card rewritten, naming no item
 DECK_FEEDBACK_KEYS = ("review", "rewrite", "rewrite_sent", "struggled")   # the ledger's `deck`, beside #104's
 DECK_LIST_MAX = 200
-SUSPEND_REASONS = ("flagged", "source_changed")   # a suspended card's `suspended`: #106, #108
+FLAGGED, SOURCE_CHANGED = "flagged", "source_changed"
+SUSPEND_REASONS = (FLAGGED, SOURCE_CHANGED)   # a suspended card's `suspended`: #106, #108
 
 
 def deck_fact_list(raw, need=()):
@@ -10129,9 +10186,14 @@ def deck_feedback(st, summary, today):
     rewritten = {f: sid for f, sid in (led.get("rewrite_sent") or {}).items() if sid not in merged}
     suspended = deck_fact_list(summary.get("suspended"))
     led["rewrite_sent"] = rewritten
-    led["rewrite"] = [{"fact": e["fact"], "reason": e.get("reason") if e.get("reason") in SUSPEND_REASONS else "flagged",
-                       "tags": [str(t)[:40] for t in e.get("tags") or [] if isinstance(t, str)][:4]}
-                      for e in suspended if e["fact"] not in rewritten]
+    # the deck's own suspensions (a flag) from the summary; one set aside for a changed source stays
+    # as the check records put it (#108: they also know when a later check lifted it)
+    changed = [e for e in led.get("rewrite") or [] if isinstance(e, dict) and e.get("reason") == SOURCE_CHANGED]
+    have = {e.get("fact") for e in changed}
+    led["rewrite"] = changed + [{"fact": e["fact"], "reason": FLAGGED,
+                                 "tags": [str(t)[:40] for t in e.get("tags") or [] if isinstance(t, str)][:4]}
+                                for e in suspended if e["fact"] not in rewritten and e.get("reason") != SOURCE_CHANGED
+                                and e["fact"] not in have]
     struggling = deck_struggling(summary)
     opened = deck_struggling_gaps(st, struggling, today)
     led["review"] = {"struggling": len(struggling), "suspended": len(suspended), "recall": deck_recall(summary),
@@ -10139,12 +10201,24 @@ def deck_feedback(st, summary, today):
     return {"struggling": len(struggling), "gaps_opened": len(opened), "to_rewrite": len(led["rewrite"])}
 
 
-def cards_rewrite(st):
+def cards_rewrite(st, moved=None, recs=None, cap=CARDS_REWRITE_MAX):
     """The plan's `cards_rewrite`: the suspended cards the author rewrites in this round (at most
-    CARDS_REWRITE_MAX), by fact key with the reason and the card's tags; [] for none."""
+    CARDS_REWRITE_MAX; [] for none), each an update of its fact key. First those set aside for a
+    changed source (#108: `deck.rewrite`'s `source_changed` entries, and `moved`, what the records read by
+    `prepare` say moved on since, the oldest round first), with the tag the card cited and the one
+    cited now, what the record says, topic and tags; then those flagged wrong on the deck page
+    (#106: `deck.rewrite`, less the rewrites sent and not yet merged), with their tags."""
     led = st.get("deck") if isinstance(st.get("deck"), dict) else {}
     done = led.get("rewrite_sent") or {}
-    return [dict(e) for e in led.get("rewrite") or [] if isinstance(e, dict) and e.get("fact") not in done][:CARDS_REWRITE_MAX]
+    found = dict(card_ledger(st)["suspended"])
+    for f, v in (moved or {}).items():
+        found.setdefault(f, v)
+    out = [source_rewrite(f, found[f], card_ledger(st)["cites"].get(f) or {}, recs)
+           for f in sorted(found, key=lambda f: (str(found[f].get("session") or ""), f))]
+    have = {e["fact"] for e in out}
+    out += [dict(e) for e in led.get("rewrite") or [] if isinstance(e, dict) and e.get("fact") not in done
+            and e.get("fact") not in have and e.get("reason") != SOURCE_CHANGED]
+    return out if cap is None else out[:cap]
 
 
 def deck_rewritten(st, sid, cards):
@@ -10154,6 +10228,240 @@ def deck_rewritten(st, sid, cards):
     if not facts or not isinstance(st.get("deck"), dict):
         return
     st["deck"]["rewrite_sent"] = dict(st["deck"].get("rewrite_sent") or {}, **{f: sid for f in facts})
+
+
+# ---------------------------------------------------------------- changed sources (#108, ADR 0017)
+#
+# A card that rests on a guideline names it (`guideline:`, one of the tags its item's sub-topic
+# cites, as cited now; `none` when the fact rests on another source); with a plan the lint holds
+# the author to it. `save` keeps, per released card citing a guideline, a small index in the
+# ledger (`cards.cites`: fact key -> the tag, the day its round was prepared, i.e. source-checked,
+# its round, topic and tags). When a guideline check (the central records shipped with the plugin,
+# ADR 0013, or the learner's own sweep, ADR 0011) finds that tag superseded, or changed in place
+# after the card was checked, every card citing it is **suspended** ("source_changed"): recorded
+# in the ledger (`deck.rewrite`, beside #106's flags) by `finish-prepare` and `tag-checks --results`, the commands
+# that read the records. The next close writes the suspensions as a file beside the round files
+# (`W/deck/cards/suspended.json`, ADR 0018: the deck is only ever written through published
+# files), which the deck page applies; the next `prepare` hands the author the fact keys to write
+# again (the plan's `cards_rewrite`, shared with #106's flagged cards; `<!-- card: rewrite -->`
+# blocks marked `update: yes`, source-checked like any card), and `save` releases each rewrite as
+# an update (#105): the same fact key, so the same deck id, which the deck page restarts as new. A suspension is derived from the records each time, so a
+# later check that takes the finding back lifts it.
+
+CARD_GUIDELINE_NONE = ("none", "-")     # `guideline: none`: the fact rests on another source
+DECK_SUSPENDED_FILE = "cards/suspended.json"
+
+
+def plan_subtopic_tags(plan):
+    """{sub-topic id: the guideline tags its decision points cite, as handed to the author (overlaid)}."""
+    out = {}
+    for c in (plan or {}).get("items") or []:
+        sub = c.get("subtopic") if isinstance(c, dict) else None
+        if isinstance(sub, dict) and sub.get("id"):
+            out[sub["id"]] = list(dict.fromkeys(t for p in sub.get("points") or [] for t in point_tags(p)))
+    return out
+
+
+def card_guideline(card):
+    """The guideline tag a card cites, or None (none written, or `none`)."""
+    g = str(card.get("guideline") or "").strip()
+    return None if not g or g.lower() in CARD_GUIDELINE_NONE else g
+
+
+def guideline_flaws(card, tags):
+    """A card's `guideline` against the tags its item's sub-topic cites (`tags`; None: not known, then
+    only its form). Names no tag: the problems reach the conversation."""
+    g, written = card_guideline(card), str(card.get("guideline") or "").strip()
+    if g and not TAG_NAME_RE.match(g):
+        return ["'guideline' is not a plain tag name"]
+    if tags is None:
+        return []
+    if tags and not written:
+        return ["'guideline' missing: its item's sub-topic cites guideline tags (plan.json); write the one "
+                "the fact rests on, or 'guideline: none' when it rests on another source"]
+    if g and g not in tags:
+        return ["'guideline' is not one of the tags its item's sub-topic cites (plan.json, as cited now)"]
+    return []
+
+
+def rewrite_flaws(card, rewrites):
+    """A rewrite block (`<!-- card: rewrite -->`, #106/#108) against `rewrites`, the plan's
+    `cards_rewrite` by fact key (None: not known, at a save without the plan's list). It names no
+    item: its topic is the one of the card it replaces (the entry's, else its first tag). It is an
+    update of its fact key (`update: yes`, #105), and a rewrite for a changed source names the tag
+    the plan gives as cited now (`now`), or `none`. Names no tag: the problems reach the conversation."""
+    e = None if rewrites is None else rewrites.get(card.get("fact"))
+    tags = card.get("tags") or []
+    e = e if isinstance(e, dict) else {}
+    card.update(type=None, topic=e.get("topic") or (tags[0] if tags else None),
+                subtopic=e.get("subtopic") if e.get("topic") else (tags[1] if len(tags) > 1 else None))
+    flaws = []
+    if rewrites is not None and card.get("fact") not in rewrites:
+        flaws.append("a rewrite whose fact key is not in the plan's cards_rewrite")
+    if (card.get("update") or "").lower() != "yes":     # one notion of update (#105)
+        flaws.append("a rewrite is an update of its fact key: mark it 'update: yes'")
+    if e.get("topic") and e["topic"] not in tags:
+        flaws.append("'tags' does not hold the topic id of the card it rewrites")
+    g = card_guideline(card)
+    if g and not TAG_NAME_RE.match(g):
+        flaws.append("'guideline' is not a plain tag name")
+    elif e.get("reason") == SOURCE_CHANGED and e.get("now"):
+        if not str(card.get("guideline") or "").strip():
+            flaws.append("'guideline' missing: write the tag the plan gives as cited now, or 'guideline: none'")
+        elif g and g != e["now"]:
+            flaws.append("'guideline' is not the tag the plan gives as cited now (plan.json cards_rewrite)")
+    return flaws
+
+
+def card_ledger(st):
+    """The index and the suspensions for a changed source, normalised: {"cites": {fact: {guideline,
+    checked, session, topic, subtopic, tags}}} from the ledger's `cards`, and "suspended": {fact:
+    {reason, tags, session, guideline, now, ...}}, the `source_changed` entries of the list to
+    rewrite (`deck.rewrite`, #106: one list, a flag beside a changed source)."""
+    led = st.get("cards") if isinstance(st.get("cards"), dict) else {}
+    cites = led.get("cites") if isinstance(led.get("cites"), dict) else {}
+    deck = st.get("deck") if isinstance(st.get("deck"), dict) else {}
+    sus = {e["fact"]: {k: v for k, v in e.items() if k != "fact"} for e in deck.get("rewrite") or []
+           if isinstance(e, dict) and isinstance(e.get("fact"), str) and e.get("reason") == SOURCE_CHANGED}
+    return {"cites": {k: x for k, x in cites.items() if isinstance(x, dict)}, "suspended": sus}
+
+
+def put_card_ledger(st, led):
+    """Writes card_ledger's view back: `cards.cites`, and the `source_changed` entries of
+    `deck.rewrite` (oldest round first), beside the flags kept as they are."""
+    if led["cites"]:
+        st["cards"] = {"cites": led["cites"]}
+    else:
+        st.pop("cards", None)
+    sus = {f: v for f, v in led["suspended"].items() if v.get("reason") == SOURCE_CHANGED}
+    deck = st.get("deck") if isinstance(st.get("deck"), dict) else None
+    if deck is None and not sus:
+        return
+    if deck is None:            # a folder store (no deck page): the list to rewrite all the same
+        deck = st["deck"] = {}
+    flags = [e for e in deck.get("rewrite") or [] if isinstance(e, dict) and e.get("reason") != SOURCE_CHANGED]
+    deck["rewrite"] = [dict({"fact": f}, **sus[f]) for f in sorted(sus, key=lambda f: (str(sus[f].get("session") or ""), f))] + flags
+
+
+def note_card_sources(st, released, plan, today):
+    """`save`: the released cards into the ledger's index of what each cites (a card without a
+    guideline leaves it); a card released again (a rewrite) is no longer suspended. `checked`: the
+    day the round was prepared, when its checker verified the cards (the day of the save for a round
+    written at the session)."""
+    if not released:
+        return
+    made = parse_date(((plan or {}).get("prepared") or {}).get("made")) or today
+    led = card_ledger(st)
+    for c in released:
+        led["suspended"].pop(c["fact"], None)
+        if c.get("guideline"):
+            led["cites"][c["fact"]] = {"guideline": c["guideline"], "checked": iso(min(made, today)),
+                                       "session": c.get("session"), "topic": c.get("topic"),
+                                       "subtopic": c.get("subtopic"), "tags": list(c.get("tags") or [])}
+        else:
+            led["cites"].pop(c["fact"], None)
+    put_card_ledger(st, led)
+
+
+def changed_card_sources(st, idx):
+    """The cards whose guideline the records `idx` (effective: central and the learner's) say has
+    moved on: superseded (a successor down the chain), or changed in place after the card was
+    checked (the finding's `since`). {fact: what the suspension records}."""
+    out = {}
+    for fact, e in card_ledger(st)["cites"].items():
+        tag = e.get("guideline")
+        r = idx.get(tag) or {}
+        since = r.get("since") or r.get("last_checked")
+        if r.get("status") == "superseded" and r.get("superseded_by"):
+            pass
+        elif not (r.get("status") == "changed" and since and since > str(e.get("checked") or "")):
+            continue
+        out[fact] = {"reason": SOURCE_CHANGED, "session": e.get("session"), "guideline": tag,
+                     "status": r["status"], "now": current_tag(tag, idx), "since": since,
+                     "topic": e.get("topic"), "subtopic": e.get("subtopic"), "tags": e.get("tags") or []}
+    return out
+
+
+def record_card_suspensions(st, idx, complete=True):
+    """The suspensions for a changed source, recorded in the ledger from the records `idx`: every card
+    citing a guideline they say moved on is suspended, and one whose finding was taken back (a later
+    check) is no longer. `complete`: `idx` holds the learner's records too; without them (the records
+    file not read) nothing is lifted. Another reason (#106's flag) is left as it is. Returns counts
+    ({suspended, new, lifted}), or None when no released card cites a guideline."""
+    led = card_ledger(st)
+    if not led["cites"] and not led["suspended"]:
+        return None
+    before = {f for f, v in led["suspended"].items() if v.get("reason") == SOURCE_CHANGED}
+    found = changed_card_sources(st, idx)
+    keep = {f: v for f, v in led["suspended"].items() if v.get("reason") != SOURCE_CHANGED or not complete}
+    for f, v in found.items():
+        if f not in keep or keep[f].get("reason") == SOURCE_CHANGED:
+            keep[f] = v
+    led["suspended"] = keep
+    put_card_ledger(st, led)
+    now = {f for f, v in keep.items() if v.get("reason") == SOURCE_CHANGED}
+    return {"suspended": len(now), "new": len(now - before), "lifted": len(before - now)}
+
+
+def suspend_for_records(work, info, st, doc=None):
+    """`finish-prepare`: the suspensions from the records as they stand once the round's tag results
+    are filed (`doc`, or the store's records file read now; the shipped central records always).
+    Returns record_card_suspensions' counts, or None."""
+    if not card_ledger(st)["cites"] and not card_ledger(st)["suspended"]:
+        return None
+    complete = True
+    if doc is None:
+        doc, _ = load_guidelines(work, info, st) if blueprint_tags(st) else (None, None)
+        complete = doc is not None
+    return record_card_suspensions(st, guideline_records(effective_guidelines(st, doc)), complete)
+
+
+def moved_card_sources(work, info, st):
+    """`prepare`: the cards the records read now (central, and the learner's if read) say rest on a
+    guideline that moved on, before `finish-prepare` records them (changed_card_sources), with
+    the records, so that the rewrite can say what changed; ({}, {}) when no card cites one."""
+    if not card_ledger(st)["cites"]:
+        return {}, {}
+    doc = load_guidelines(work, info, st)[0] if blueprint_tags(st) else None
+    recs = guideline_records(effective_guidelines(st, doc))
+    return changed_card_sources(st, recs), recs
+
+
+def source_rewrite(fact, v, e, recs=None):
+    """One entry of the plan's `cards_rewrite` for a card set aside for a changed source (#108):
+    `v` its suspension, `e` its line of the index (`cards.cites`), `recs` the records read now."""
+    r = (recs or {}).get(v.get("guideline")) or {}
+    out = {"fact": fact, "reason": v.get("reason") or SOURCE_CHANGED, "tags": list(v.get("tags") or e.get("tags") or []),
+           "topic": v.get("topic") or e.get("topic"), "subtopic": v.get("subtopic") or e.get("subtopic"),
+           "guideline": v.get("guideline"), "now": v.get("now") or v.get("guideline"), "status": v.get("status"),
+           "since": v.get("since")}
+    if r.get("note") or r.get("source"):
+        out.update(note=r.get("note"), record_source=r.get("source"))
+    return out
+
+
+def deck_suspensions(st):
+    """What the deck sets aside, as `cards/suspended.json` lists it: per suspended card its deck id,
+    fact key, the round of the version suspended (a rewritten card, from a later round, is not) and
+    the reason."""
+    return [{"id": deck_card_id(f), "fact": f, "session": v.get("session"), "reason": v.get("reason")}
+            for f, v in sorted(card_ledger(st)["suspended"].items()) if v.get("reason") == SOURCE_CHANGED]
+
+
+def sent_suspensions(suspended):
+    """The suspensions as the ledger's `deck.suspended` keeps them, to tell whether a close has
+    something new to send: `<deck id>@<round>`."""
+    return sorted("%s@%s" % (x["id"], x.get("session")) for x in suspended)
+
+
+def deck_suspend_owed(st):
+    """`save`, page store with a deck: how many suspensions (or lifts) the deck has not been sent
+    yet; the close then has a deck step even without cards (deck.md)."""
+    led = deck_ledger(st)
+    if not led["url"]:
+        return 0
+    now, sent = set(sent_suspensions(deck_suspensions(st))), set(led.get("suspended", []))
+    return len(now ^ sent)
 
 
 def presented_text(files):
@@ -12353,6 +12661,9 @@ def cmd_save(args):
         deck_owe(st, sid)                       # owed to the deck until a close sends it (#104)
         deck_rewritten(st, sid, cards[0])       # rewrites sent: not asked for again (#106)
     owed = deck_owed(st, sid) if store_kind(info) == "page" else []
+    if cards:                                   # what each card cites, for a changed source (#108)
+        note_card_sources(st, cards[0], load_json(plan_path) if plan_path else None, today)
+    suspend = deck_suspend_owed(st) if store_kind(info) == "page" else 0
 
     def then(rec, path):
         page_warnings = list(rec.get("warnings") or [])
@@ -12377,6 +12688,8 @@ def cmd_save(args):
                 rec["cards"]["deck"] = True
         if owed:                # earlier rounds whose close never ran: their cards go with this close
             rec["deck_owed"] = owed
+        if suspend:             # cards to set aside in the deck, or to bring back: the close sends the list (#108)
+            rec["deck_suspend"] = suspend
         if hood is not None:
             rec["under_the_hood"] = True
         if adapted is not None:

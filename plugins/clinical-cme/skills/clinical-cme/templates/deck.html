@@ -278,6 +278,24 @@ var DeckCore = (function(){
     if (ra !== rb) return ra > rb;
     return String(a.session || "") > String(b.session || "");
   }
+  // #108: the suspensions the engine sent (cards/suspended.json: [{id, session, reason}], reason
+  // "source_changed": a flag is this page's own). A card listed for the version it holds (its
+  // round) is set aside; a card set aside for a changed source and no longer listed comes back. A
+  // card already set aside (a flag, #106) is left as it is. Returns the cards that changed.
+  function applySuspensions(cards, list){
+    const want = new Map();
+    for (const x of Array.isArray(list) ? list : []) if (x && x.id && x.reason === "source_changed") want.set(String(x.id), x);
+    const out = [];
+    for (const c of cards) {
+      const w = want.get(c.id);
+      if (w && (w.session == null || w.session === c.session)) {
+        if (!c.suspended) out.push(Object.assign({}, c, {suspended: String(w.reason)}));
+      } else if (c.suspended === "source_changed") {
+        out.push(Object.assign({}, c, {suspended: false}));
+      }
+    }
+    return out;
+  }
   const active = (c) => c && !c.retired && !c.suspended && !c.flag;
   const isNew = (c) => !c.state || c.state === "new";
   const firstReview = (c) => Array.isArray(c.log) && c.log.length ? c.log[0][0] : null;
@@ -364,7 +382,7 @@ var DeckCore = (function(){
       i % 2 ? `<a href="${esc(part)}" target="_blank" rel="noopener noreferrer">${esc(part)}</a>` : esc(part)).join("");
   }
   const ivlText = (d) => d <= 0 ? "today" : d < 30 ? d + "d" : d < 365 ? Math.round(d / 30) + "mo" : (d / 365).toFixed(1) + "y";
-  return {DEFAULTS, CONTENT, settings, fromRound, merge, flag, feedback, queue, review, summary, active, isNew, newDoneOn,
+  return {DEFAULTS, CONTENT, settings, fromRound, merge, flag, feedback, applySuspensions, queue, review, summary, active, isNew, newDoneOn,
           esc, clozeHTML, sourceHTML, ivlText};
 })();
 </script>
@@ -665,6 +683,19 @@ var DeckComforts = (function(){
     return added;
   }
 
+  // The cards the engine set aside because their source changed, and those it brings back
+  // (#108): cards/suspended.json, beside the round files. No file (a deck from before it): nothing.
+  async function applySuspended(){
+    let file = null;
+    try { file = await Store.file("cards/suspended.json"); } catch (e) { return 0; }
+    const changed = DeckCore.applySuspensions(cards, file && file.cards);
+    for (const card of changed) {
+      await Store.putCard(card);
+      cards = cards.map(c => c.id === card.id ? card : c);
+    }
+    return changed.filter(c => c.suspended).length;
+  }
+
   async function load(){
     const db = await Store.open();
     if (!db) return empty("Your cards could not be reached", "Open this page in the Claude app, signed in, to review your cards; your reviews are kept with the page.");
@@ -678,6 +709,10 @@ var DeckComforts = (function(){
     }
     try { const n = await mergeRounds(); if (n) status(`${n} new card${n === 1 ? "" : "s"} from your last round${n === 1 ? "" : "s"}.`); }
     catch (e) { status("Some new cards could not be added; they will be added on your next visit.", true); }
+    try {
+      const n = await applySuspended();
+      if (n) status(($("status").textContent ? $("status").textContent + " " : "") + `${n} card${n === 1 ? " is" : "s are"} set aside: the guideline ${n === 1 ? "it rests" : "they rest"} on has changed. ${n === 1 ? "It comes" : "They come"} back rewritten after your next round.`);
+    } catch (e) { /* applied on the next visit */ }
     await initComforts();
     showCard();
     await writeSummary();

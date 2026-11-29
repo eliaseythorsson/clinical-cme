@@ -54,4 +54,5 @@ and what the central lines say ships to every install. `cme.py finish-prepare` (
 superseded tag is cited as its successor from then on (the learner's blueprint itself is never
 rewritten), and the teaching earlier rounds based on a changed or superseded tag is queued for
 the review's guideline-change check (`analysis_framework.md` §2.3), which raises an erratum only
-where that teaching actually differs. A tag missing from the file simply comes due again.
+where that teaching actually differs. The learner's flashcards that cite a changed or superseded
+tag are set aside by the engine until rewritten at the next preparation: nothing more for you to write. A tag missing from the file simply comes due again.
