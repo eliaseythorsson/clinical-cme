@@ -211,7 +211,7 @@ A card failed about four times or more in the deck (`STRUGGLING_LAPSES` lapses, 
 _Avoid_: leech (Anki's word; fine with a learner who uses Anki), weak card
 
 **Suspended card**:
-A card set aside by the engine, out of review, until it is rewritten (`suspended` holds the reason: `flagged`, the learner tapped **This card is wrong** on the deck page; `source_changed`, #108). The next plan lists its fact key (`cards_rewrite`), the author writes it again as a **rewrite** card, the checker verifies it like any card, and it takes the old card's place in the deck, restarted as new.
+A card set aside by the engine, out of review, until it is rewritten (`suspended` holds the reason: `flagged`, the learner tapped **This card is wrong** on the deck page; `source_changed`, #108). The next plan lists its fact key (`cards_rewrite`), the author writes it again as a **rewrite** card (`<!-- card: rewrite -->`, marked `update: yes`: a rewrite is an **Updated card** of that fact key, under the same rules), the checker verifies it like any card, and it takes the old card's place in the deck, restarted as new.
 _Avoid_: retired card (that is the learner's choice), deleted card
 
 **Retired card**:
