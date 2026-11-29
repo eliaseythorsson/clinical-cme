@@ -19,7 +19,8 @@ snapshot as of the last close that read the deck.
 
 ## 2. At the close
 
-When `save` printed `cards.deck` (a page store, cards released) or `deck_owed`:
+When `save` printed `cards.deck` (a page store, cards released) or `deck_owed`, or a card the
+learner asked for is to be released at the close (`request-card` printed `deck`; `requests.md` §4):
 
 0. **`deck_owed`** names earlier rounds whose cards never reached the deck (their close never
    ran: the reflection was skipped). Read each one's session file, `data/sessions/<id>.json`,

@@ -202,6 +202,10 @@ _Avoid_: duplicate card, new version (one fact key, one card)
 The checker's decision on one card, written as one line in its evidence file under `## Cards`: **verified**, with the source and date it checked the fact against (they go on the card's back), or **dropped**, with the reason and the routes tried. The only route by which a card becomes verified: the author never writes a card's status, and a card dropped or without a verdict is never released (issue #103; `evidence_check.md` §8).
 _Avoid_: card status written in the kit, approved card
 
+**Requested card**:
+A card the learner asks for in a round ("make a card for …"): written by the examiner by rule 13, only once the item it comes from is graded (blinding), in the work folder's `requested_cards.md` rather than a kit, naming that item or `round` with a graded item's topic among its tags; checked by the same lint, verdict and fact-key rules as the round's cards and released with them, at `save` or, when asked for after it, at `close` (issue #109; `requests.md` §4).
+_Avoid_: custom card, learner card (the learner never writes it)
+
 **Deck**:
 The learner's cards and every review of them, kept in a standalone artifact (**CME Flashcards**) with its own page `db`, reached from the main page's **Review cards** button; Claude reads it only at close/save, never at `start`, and then only its **deck summary** (`deck/summary`: counts, no card text); the round's cards reach it as files the deck page adds, each once by its card id. A folder-store learner gets each round's cards as an Anki file instead.
 _Avoid_: deck tab (the deck is not part of the main page), card store

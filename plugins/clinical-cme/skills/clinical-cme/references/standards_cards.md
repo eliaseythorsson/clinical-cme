@@ -80,3 +80,12 @@ names no item of its kit, lacks its item's topic among its tags, goes over its i
 repeats a fact key, or repeats one of the plan's `card_facts` without `update: yes`; they name the file, the key and the card's number, never its text.
 `finish-prepare` then counts the checker's verdicts and sends the checker back once for a card
 without one; `save` releases only the `verified`.
+
+**Requested cards.** A card the learner asks for in a round (`requests.md` §4) is written by the
+examiner after its item is graded, in `requested_cards.md` rather than a kit, by this same rule:
+it names a graded item, or `round` with a graded item's topic among its tags, and no tag is the
+topic of an item not graded yet; at most 10 a round. None with flashcards off. A fact key the
+learner already has a card for (or one on the plan's `cards_rewrite`) is refused unless marked
+`update: yes`, as in a kit.
+`cme.py request-card` checks it as the lint checks a kit's; the checker's verdict goes in
+`evidence_requests.md`, and only a `verified` one is released, with the round's cards.
