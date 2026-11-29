@@ -8414,9 +8414,10 @@ COMMANDS = (
      'After the author and the checker: counts the verdicts of `evidence_backfill.md` (`evidence_check.md` '
      '§8) and, when a card has none in form or too many were dropped unreached, prints `recheck` and '
      'releases nothing (the checker once more, then `--revised`). Otherwise releases the cards the checker '
-     'verified, under the caps and the fact-key rules of a round (a card malformed, over a cap or on a '
-     'fact the learner has is left out, with a warning): their fact keys join `card_facts` (round '
-     '`backfill`), the ledger keeps `card_backfill` (never run again), the Anki file '
+     'verified, under the caps of the usage mode in force and the fact-key rules of a round (a card '
+     'malformed, over a cap or on a fact the learner has is left out, with a warning; of two cards on one '
+     'fact key the first is kept): their fact keys join `card_facts` (round `backfill`), the ledger keeps '
+     '`card_backfill` (never run again; another job applied again on it is refused), the Anki file '
      '`W/anki/clinical-cme-cards-backfill.txt` is written, and a page store\'s deck gets them as '
      '`cards/backfill.json` (`--deck` as for `close`; `deck.files` to publish), each marked `backfill` so '
      'the deck queues them behind the rounds\' new cards; no gap mark. The prepared round is kept. Run '
@@ -10715,21 +10716,26 @@ def backfill_lint(text, plan, known):
     return cards, problems
 
 
-def backfill_release(cards, evidence, plan, today):
+def backfill_release(cards, evidence, plan, today, caps=None, most=None):
     """The verified cards of a backfill, in CARD_SHAPE with `backfill` true, ordered by the round
-    they come from (never by why the item was chosen), and the counts: released, dropped,
-    unchecked, repeated, left_out (malformed or over a cap)."""
-    items = {i["id"]: i for i in (plan or {}).get("items") or [] if isinstance(i, dict)}
-    caps = (plan or {}).get("card_caps") or card_caps()
-    most = (plan or {}).get("max_cards") or 0
+    they come from (never by why the item was chosen), the counts: released, dropped, unchecked,
+    repeated, left_out (malformed or over a cap), and how many of `repeated` were a second card on
+    a fact key already released in this backfill (the first kept, as `release_cards` does, #114).
+    `caps` (per item, by type) and `most` (in all) default to the plan's."""
+    caps = caps or (plan or {}).get("card_caps") or card_caps()
+    most = (plan or {}).get("max_cards") or 0 if most is None else most
     counts = dict.fromkeys(("released", "dropped", "unchecked", "repeated", "left_out"), 0)
-    taken, out = {}, []
+    taken, out, facts_out, twice = {}, [], set(), 0
     for c in cards:
         if c["_flaws"]:
             counts["left_out"] += 1
             continue
         if c.get("_repeat"):
             counts["repeated"] += 1
+            continue
+        if c["fact"] in facts_out:          # one fact key, one card: the first released is kept
+            counts["repeated"] += 1
+            twice += 1
             continue
         taken[c["item"]] = taken.get(c["item"], 0) + 1
         if taken[c["item"]] > caps.get(c.get("type"), taken[c["item"]]) or len(out) >= most:
@@ -10747,13 +10753,14 @@ def backfill_release(cards, evidence, plan, today):
                 "source": v["source"], "date": v["date"], "guideline": c.get("guideline"), "status": "verified",
                 "from_gap": False, "gap": None, "session": c.get("session"), "released": iso(today), "update": False,
                 "requested": False}
+        facts_out.add(c["fact"])
         out.append(dict({k: card[k] for k in CARD_SHAPE}, backfill=True,
                         _order=(str(c.get("round_date") or ""), str(c.get("session") or ""), c["n"])))
     out.sort(key=lambda x: x["_order"])
     for c in out:
         c.pop("_order")
     counts["released"] = len(out)
-    return out, counts
+    return out, counts, twice
 
 
 def backfill_under_way(work):
@@ -10863,9 +10870,11 @@ def cmd_finish_backfill(args):
     refuse_newer(st, work)
     if caps_off(card_caps(st)):
         die("flashcards are off in the learner's settings: no cards from past rounds")
-    if isinstance(st.get("card_backfill"), dict) and not info.get("backfilled"):
-        die("cards from past rounds were made on %s already: running it again adds nothing"
-            % st["card_backfill"].get("date"))
+    made = st.get("card_backfill")
+    # once per learner: only this job may run it again (the same result); another job, one that
+    # ran on an older read of the store and is applied again on the new one, adds nothing
+    if isinstance(made, dict) and made.get("job") != info.get("job"):
+        die("cards from past rounds were made on %s already: running it again adds nothing" % made.get("date"))
     plan_path = backfill_path(work, PLAN_FILE)
     if not os.path.isfile(plan_path):
         die("no backfill plan in %s: run `backfill --work %s` first" % (backfill_path(work), work))
@@ -10889,7 +10898,11 @@ def cmd_finish_backfill(args):
                           "next": "start the checker once more with the same prompt, then run finish-backfill "
                                   "again with --revised"}, indent=1))
         return 0
-    released, counts = backfill_release(cards, evidence, plan, today)
+    # the caps of the usage mode in force now (the settings may have changed since `backfill`)
+    most = BACKFILL_CARDS_MAX[usage_mode(st["config"])]
+    if isinstance(plan.get("max_cards"), int):
+        most = min(most, plan["max_cards"])
+    released, counts, twice = backfill_release(cards, evidence, plan, today, caps=card_caps(st), most=most)
     page = store_kind(info) == "page"
     if page and released and deck is None:
         die("a page store sends the cards to the deck: pass --deck as at the close (references/deck.md §2)")
@@ -10899,9 +10912,14 @@ def cmd_finish_backfill(args):
     if counts["dropped"] or counts["unchecked"]:
         warnings.append("%d card(s) not released: dropped by the source check or without a verdict"
                         % (counts["dropped"] + counts["unchecked"]))
+    if twice:
+        warnings.append("%d card(s) were not released: their fact key is on a card released earlier in this "
+                        "backfill; the first was kept (one fact key, one card: references/standards_cards.md, "
+                        "rule 13)" % twice)
     note_card_facts(st, BACKFILL_ID, released)
     note_card_sources(st, released, None, today)    # a card resting on a guideline is suspended if it changes (#108)
-    st["card_backfill"] = {"date": iso(today), "items": len(plan.get("items") or []), "cards": len(released)}
+    st["card_backfill"] = {"date": iso(today), "items": len(plan.get("items") or []), "cards": len(released),
+                           "job": info.get("job")}
     out = {"ok": True, "released": True, "cards": counts}
     if released:
         os.makedirs(os.path.join(work, ANKI_DIR), exist_ok=True)
@@ -10915,8 +10933,6 @@ def cmd_finish_backfill(args):
                 out["deck"] = sent
     if warnings:
         out["warnings"] = warnings
-    info["backfilled"] = True
-    save_json(info, os.path.join(work, WORK_FILE))
     # the prepared round stays: a card it holds on a fact now carded is not released at its save
     commit(work, info, lambda: dict(out, gen=st["gen"]), st, today, NEUTRAL, indent=1)
 
@@ -11159,7 +11175,7 @@ ROUND_FILES = PREPARED_FILES + (ANSWERS_FILE, STAGE2_FILE, FEEDBACK_QUESTIONS_FI
                                 RECORD_FILE, REFLECTION_FILE, PART_A_FILE, PART_B_FILE, CLOSE_FROM_FILE,
                                 VERIFY_FILE, PLAN_FILE, TIMES_FILE, NEXT_DIR, ANKI_DIR, REQUEST_FILE,
                                 REQUEST_EVIDENCE) + OLD_WORK_FILES
-JOB_FILES = ROUND_FILES + ("backfill", WORK_FILE, PUBLISH_FILE, PUBLISH_DIR, KEPT_DIR, STEPS_DIR, LEDGER_READ_FILE)
+JOB_FILES = ROUND_FILES + (BACKFILL_DIR, WORK_FILE, PUBLISH_FILE, PUBLISH_DIR, KEPT_DIR, STEPS_DIR, LEDGER_READ_FILE)
 REFLECTION_HEADING_RE = re.compile(r"^###\s+Reflection\b", re.M)
 ANSWER_MARK_RE = re.compile(r"<!--\s*/?\s*answers\b")
 # The write order of the publish set: log entries before the page file that lists them, the

@@ -246,7 +246,8 @@ def test_the_cards_are_checked_deduped_capped_and_released_once(tmp_path):
     out = w.finish()
     assert out["cards"] == {"released": len(plan["items"]), "dropped": 1, "unchecked": 0, "repeated": 1, "left_out": 1}
     ledger = w.read_json("publish", "data", "state.json")
-    assert ledger["card_backfill"] == {"date": TODAY, "items": len(plan["items"]), "cards": len(plan["items"])}
+    assert dict(ledger["card_backfill"], job=None) == {"date": TODAY, "items": len(plan["items"]),
+                                                       "cards": len(plan["items"]), "job": None}
     assert set(facts) <= set(ledger["card_facts"]) and all(ledger["card_facts"][f] == ["backfill"] for f in facts)
     assert ledger["card_facts"]["known/past/fact"] == ["S0099"]
     anki = open(out["anki"], encoding="utf-8").read()
@@ -335,3 +336,52 @@ def test_the_deck_page_merges_the_backfill_file_once(tmp_path):
     assert first["db"]["deck/summary"]["merged"] == ["backfill"]
     again = page(tmp_path, db=first["db"], files=files)
     assert not [x for x in again["writes"] if x.startswith("cards/")]
+
+
+# ---- one fact key, one card; caps in force; once across jobs (review of #129) ---------------------
+
+def test_two_cards_on_one_fact_key_release_the_first_only(tmp_path):
+    w = Backfill(tmp_path).setup()
+    w.backfill()
+    plan = w.plan()
+    a, b = plan["items"][0], plan["items"][1]
+    w.write_cards([card(a["id"], "drug-twin/past/fact", topic=a["topic"]),
+                   card(b["id"], "drug-twin/past/fact", topic=b["topic"])])
+    lint = w.run("--today", TODAY, "backfill", "--work", w.path, "--lint", ok=False)
+    assert lint.returncode == 1 and "one fact key, one card" in lint.stdout
+    out = w.finish()
+    assert out["cards"]["released"] == 1 and out["cards"]["repeated"] == 1
+    assert any("released earlier in this backfill" in x for x in out["warnings"])
+    anki = open(out["anki"], encoding="utf-8").read()
+    assert anki.count("\n") - 6 == 1
+    assert w.read_json("publish", "data", "state.json")["card_facts"]["drug-twin/past/fact"] == ["backfill"]
+
+
+def test_economy_set_after_the_selection_caps_the_release(tmp_path):
+    w = Backfill(tmp_path).setup()
+    w.backfill()
+    plan = w.plan()
+    assert plan["max_cards"] == 40
+    w.run_json("--today", TODAY, "settings", "--work", w.path, "--config", '{"usage": "economy"}')
+    mcq = next(i for i in plan["items"] if i["type"] == "mcq")
+    w.write_cards([card(mcq["id"], "drug-eco/past/fact-%d" % k, topic=mcq["topic"]) for k in range(3)])
+    out = w.finish()
+    assert out["cards"]["released"] == 2 and out["cards"]["left_out"] == 1     # Economy: 2 per MCQ
+
+
+def test_a_second_job_on_an_older_read_adds_nothing_when_applied_again(tmp_path):
+    """Two jobs ran the backfill on the same read of the store; the first published. The second's
+    publish applies it again on the store as saved, where the cards were made: refused."""
+    a = Backfill(tmp_path / "a").setup()
+    b = Backfill(tmp_path / "b")
+    os.makedirs(b.path)
+    b.run_json("--today", TODAY, "open", "--work", b.path, "--store", a.store())
+    for w in (a, b):
+        w.backfill()
+        w.write_cards(cards_for(w.plan()))
+        w.finish()
+    a.publish()
+    made = json.load(open(a.store("data", "state.json")))["card_backfill"]
+    r = b.run("publish", "--work", b.path, "--to", a.store(), ok=False)
+    assert r.returncode != 0 and "adds nothing" in r.stdout + r.stderr
+    assert json.load(open(a.store("data", "state.json")))["card_backfill"] == made
