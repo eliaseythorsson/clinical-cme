@@ -5,6 +5,48 @@ describe the skill; **page update** entries describe the learner's page, which u
 at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 [eliaseythorsson/clinical-cme](https://github.com/eliaseythorsson/clinical-cme/issues).
 
+## Page update 5.8.0
+
+- The library section is **Reading, listening & figures**: figure links (viewed / not viewed)
+  and the round's **Under the hood** note (done / not done) sit beside reading and listening.
+- A **Review cards (~N due as of <date>)** button opens the flashcard deck (shown only for a
+  web link); Progress gains **Your flashcards** (due, struggling, recall by tested topic), a
+  snapshot as of the last save that names no coming topic.
+- Settings gains **Extras**: flashcards, podcast picks, Under the hood and basis questions on or
+  off (a switch you set is yours; the rest follow Full / Economy).
+
+## What is new in version 7.2
+
+Built on 2026-11-28/29 from the flashcards and Under the hood design (#100, ADR 0017) and #95.
+
+For learners:
+- **Flashcards (#102–#110).** Each round's author writes cloze cards for the facts its items turn
+  on (doses, rates, thresholds, organisms), the checker verifies every one against your region's
+  sources, and they are released only when their item is graded. They go to a new **CME
+  Flashcards** page (deck 1.0.0: FSRS scheduling, 90% target retention, 15 new a day, retire,
+  tag filter and cram, CSV/Anki export, settings), linked from your page and usable on a phone;
+  a folder store gets an Anki file. No duplicate cards across rounds; a card whose source
+  changes, or that you flag as wrong, is set aside and rewritten; cards you keep failing become
+  gaps tested in a later round. Ask "make a card for …" in any round, and run a one-off backfill
+  of cards from past rounds.
+- **Under the hood (#111).** One short note per round on the mechanism behind a decision the
+  round tested (how a test is measured, how a dose was derived), shown at the end of the
+  feedback; never cards.
+- **Basis questions (#112).** About one round in five, unannounced, one focused question asks the
+  basis of a decision inside a clinical setting; a miss is a gap on the clinical topic.
+- **Figures (#95).** Visual findings that decide an item or a rubric row get links to real
+  figures (Radiopaedia, LITFL, DermNet, open-access reports), verified by the checker; links
+  only, never images in the items.
+- **Switches (#113).** Flashcards (Economy: smaller caps), podcast picks (off in Economy), Under
+  the hood, basis questions and figures can each be turned on or off.
+
+Technical: ADRs 0016 (figures are links only), 0017 (flashcards and Under the hood), 0018 (cards
+reach the deck as files); rule 13 `standards_cards.md`, rule 14 basis questions; checker card
+verdicts (`evidence_check.md` §8); ledger `card_facts`, `deck`, `cards.cites`,
+`card_backfill`; commands `request-card`, `backfill`, `finish-backfill`, `close --deck`;
+`templates/deck.html`; testing mode asks about each round's cards; simulation checks caps,
+verified sources, unique fact keys and agreement with the key (#114).
+
 ## Page update 5.7.1
 
 - Security: session text and progress reviews are shown as Markdown only. HTML inside them is

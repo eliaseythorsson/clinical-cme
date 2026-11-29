@@ -6,7 +6,7 @@ case, graded against current guidelines with cited sources, followed by a one-mi
 that drives spaced repetition. Every round is logged in full, and a periodic progress review
 looks for patterns in your clinical reasoning.
 
-Current version: **7.1.0**. Documentation: [skill README](skills/clinical-cme/README.md) ·
+Current version: **7.2.0**. Documentation: [skill README](skills/clinical-cme/README.md) ·
 [changelog](skills/clinical-cme/CHANGELOG.md).
 
 ## Install
