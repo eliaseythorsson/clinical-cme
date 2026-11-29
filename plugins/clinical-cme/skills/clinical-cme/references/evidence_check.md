@@ -337,6 +337,11 @@ file holding only the `## Cards` section, one line per card in the file's order;
 the same lines (§5). `cme.py request-card` counts them; `save` and `close` release only the
 `verified`.
 
+**Cards from past rounds** (Scope `cards`; `backfill.md`): the list file is a kit of cards alone
+(`kit_backfill.md`), with the plan beside it (`plan.json`: the learner's `guideline_region`). Do
+this section only, for every card of the list, and write an output file with the `## Cards`
+section alone; `cme.py finish-backfill` reads it as `finish-prepare` does, below.
+
 `cme.py finish-prepare` reads the lines and prints counts only. A card without a line, a line out
 of form, a drop without `tried:`, or more than a third of the kit's cards dropped for anything but
 a contradiction sends you back once (the retry pass above: only those cards, by routes not yet

@@ -210,6 +210,10 @@ _Avoid_: custom card, learner card (the learner never writes it)
 The learner's cards and every review of them, kept in a standalone artifact (**CME Flashcards**) with its own page `db`, reached from the main page's **Review cards** button; Claude reads it only at close/save, never at `start`, and then only its **deck summary** (`deck/summary`: counts, no card text); the round's cards reach it as files the deck page adds, each once by its card id. A folder-store learner gets each round's cards as an Anki file instead.
 _Avoid_: deck tab (the deck is not part of the main page), card store
 
+**Cards from past rounds**:
+Cards written once, on request, for items the learner played before cards existed (`cme.py backfill`, issue #110): the items on an open gap and those of a **recurring decision** (one sub-topic, or one topic where the items name none, tested in three rounds or more), two of each at most, only where the round's session document kept the item's stem and key; written by the author, checked and deduplicated like a round's cards, and queued in the deck behind the rounds' new cards. Chosen from the ledger alone, never from a prepared round; a second run adds nothing.
+_Avoid_: backfill cards (in speech with the learner), old cards, imported cards
+
 **Struggling card**:
 A card failed about four times or more in the deck (`STRUGGLING_LAPSES` lapses, kept in the engine alone); at the close that reads the deck's summary it becomes a **candidate gap** on its topic (source `deck`), tested in context by a later round, unless the topic already has an open gap or was stopped. Retention by topic is shown on the main page but does not steer the schedule.
 _Avoid_: leech (Anki's word; fine with a learner who uses Anki), weak card
