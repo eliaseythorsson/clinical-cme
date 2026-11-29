@@ -72,7 +72,8 @@ Nothing else, apart from the cards of §8, the listening candidates of §6 and t
 
 The prompt names the scope (`Scope: full` or `Scope: keys`; none named: `full`). It is the
 learner's usage setting (Full or Economy, `usage.evidence` in the `start` output): with Economy
-they chose fewer sources checked for less of their Claude usage.
+they chose fewer sources checked for less of their Claude usage. `Scope: cards` is a card the
+learner asked for in a round: only the cards of the list file, §8's last paragraph.
 
 - **`full`**: everything in §1, by every route in §3.
 - **`keys`**: only the claims the keys rest on: for each item, the one fact that makes its key
@@ -327,6 +328,14 @@ status (the lint refuses one), and `cme.py save` releases a card only when your 
 
    The date is `YYYY`, `YYYY-MM` or `YYYY-MM-DD`: the source's own date (its publication or last
    revision), not today's.
+
+**Cards the learner asked for** (`requests.md` §4; Scope `cards`): the list file is
+`requested_cards.md` itself, cards only, no claims. Check each card as above and write an output
+file holding only the `## Cards` section, one line per card in the file's order; no `Checked:` or
+`Keys contradicted:` lines, no listening, no figures. The file exists already (an earlier request)
+→ keep its lines and add those of the cards that have none. Without helpers the examiner writes
+the same lines (§5). `cme.py request-card` counts them; `save` and `close` release only the
+`verified`.
 
 `cme.py finish-prepare` reads the lines and prints counts only. A card without a line, a line out
 of form, a drop without `tried:`, or more than a third of the kit's cards dropped for anything but

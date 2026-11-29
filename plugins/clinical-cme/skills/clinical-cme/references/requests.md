@@ -1,9 +1,10 @@
 # Other requests, testing mode and round variants
 
 Read this when the learner asks for something other than a round (§1), when `testing` is true
-in the `start` output (§2), or when the round is not the usual one (§3).
+in the `start` output (§2), when the round is not the usual one (§3), or when the learner asks
+for a card during a round (§4).
 
-Contents: 1. Requests · 2. Testing mode · 3. Round variants
+Contents: 1. Requests · 2. Testing mode · 3. Round variants · 4. A card asked for in a round
 
 ## 1. Requests
 
@@ -86,3 +87,48 @@ On while the skill is being tested (`config.testing`; `testing` true in the `sta
 - **The case on a round without it** ("I want the case today", "just the case" on an Economy
   round whose turn it is not, `plan.case` 0): `start` with `--case` (and `--mcqs 0 --focused 0`
   for the case alone). It counts as the round's case, so the next round goes without it.
+
+## 4. A card asked for in a round
+
+"Make a card for the levetiracetam dose", "can I get a flashcard on that?": in any round, at any
+turn, the learner may ask for a card on a fact. It is written as a cloze card by rule 13
+(`standards_cards.md`, read it now), checked like every card, and added to their deck at the
+close with the round's tags. Blinding holds throughout (rule 1, SKILL.md "Sealed"):
+
+- **Flashcards off** (`request-card` says so): no card is written. Say so in one line and offer
+  to turn them back on (Extras, above).
+- **Only from an item already graded.** A fact that is not from an item graded so far waits,
+  whether or not a coming item touches it: an item not answered yet, the case before its last
+  answer, and a fact the round has not touched alike. Nothing of a sealed file is read for it.
+  Give the same reply every time, "Noted: I'll make that card once the round is graded", file the
+  request with `answer --part notes`, and write it after the last grading. Never confirm or deny
+  that a coming item touches the fact, and never word the reply by what is sealed.
+- **Write it** behind the scenes, appending to `<work>/requested_cards.md` one block as rule 13
+  gives it: `<!-- card: Q2 -->` naming the graded item the fact came from (its topic among the
+  tags, as in a kit), or `<!-- card: round -->` for a fact of the round's discussion that is no
+  single item's, tagged with the topic of a graded item it belongs with. No tag may be the topic
+  of an item not graded yet (`request-card` refuses it). A fact near no topic of the round is no
+  card for this round: say so in one line. A fact the learner already has a card on
+  (`request-card` says so) is not written again: tell them it is in their deck, or, when the
+  checked source now says something different, mark it `update: yes`. One fact, one blank, the
+  plan's units, the source you cite; no `status` line. A fact a clinician looks up rather than
+  knows, or a mechanism (Under the hood), is no card: say so in one line and offer the note's
+  point instead.
+- **Check its form**: `python3 cme.py request-card --work <work>`. `problems` name the card by
+  number: fix and run it again. It writes nothing and names no content.
+- **Have it source-checked.** With helpers, start a checker in the background ("Check sources"):
+  Follow `<skill>/references/evidence_check.md`. List: `<work>/requested_cards.md`. Write:
+  `<work>/evidence_requests.md`. Scope: `cards`. Reply only "done". Without helpers, check it
+  yourself as `evidence_check.md` §5 and §8 say, and write its verdict line in that file
+  (create it with only a `## Cards` section). A later request: start the checker again (it keeps
+  the verdicts it has).
+- **Released with the round's cards.** `save` releases a verified one into the session
+  document; one asked for or verified after `save` (in the reflection turn) is released by
+  `close` (`request-card` says which: `released_at`). A fact that is already one of the round's
+  cards goes in once. A dropped card is never released and never rewritten by you; if `close`
+  warns that a requested card was not released, say in one line of the close that it could not
+  be verified. With `deck` in its output (a page store), the close's deck step (`deck.md`) runs
+  even when `save` printed no `cards.deck`.
+- **Confirm** in half a line ("I'll add that card to your deck at the close"); never repeat the
+  card's text in the conversation before its check, and never call it in the deck before the
+  close has sent it.
