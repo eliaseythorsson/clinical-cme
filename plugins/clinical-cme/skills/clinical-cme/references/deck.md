@@ -123,8 +123,9 @@ as read and adds nothing.
 - **The main page** shows, as of the last close that read the summary, about how many cards are
   due, how many are struggling and recall by topic already tested (Progress, **Your
   flashcards**), never which topic a struggling card brings back.
-- `close` prints only counts (`deck.struggling`, `deck.gaps_opened`, `deck.to_rewrite`); say
-  nothing of them to the learner unless asked.
+- `close` prints only counts (`deck.struggling`, `deck.gaps_opened`, `deck.to_rewrite`, and
+  `deck.flagged_new`, the cards flagged wrong since the last close that read the summary, which
+  testing mode keeps with its note, `requests.md` §2); say nothing of them to the learner unless asked.
 
 ## 6. Cards set aside: a changed source (#108)
 

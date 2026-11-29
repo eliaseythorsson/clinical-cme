@@ -328,3 +328,12 @@ def test_a_card_released_at_the_close_joins_the_fact_key_index(rnd):
     again = rnd.close()                                           # run again: still once
     assert again["cards"]["requested_now"] == 0
     assert rnd.read_json("publish", "data", "state.json")["card_facts"][ASKED] == ["S0001"]
+
+
+def test_two_requested_cards_on_one_fact_key_release_one(rnd):
+    # the in-round rule of `release_cards` holds for requests too: one fact key, one card
+    with_cards(rnd)
+    ask(rnd, card("Q1", ASKED), card("Q1", ASKED), checked=(ASKED,))
+    out = rnd.save()
+    assert out["cards"]["released"] == 4 and out["cards"]["requested"] == 1
+    assert [c["fact"] for c in session_cards(rnd)].count(ASKED) == 1

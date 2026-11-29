@@ -314,3 +314,22 @@ def test_a_cloze_starting_with_a_hash_is_not_read_as_a_comment_by_anki():
     body = text.split("#guid column:4\n", 1)[1]
     assert not body.startswith("#")
     assert list(csv.reader(io.StringIO(body), delimiter="\t"))[0][0] == "#1 cause is {{c1::y}}"
+
+
+def test_save_releases_one_card_per_fact_key_within_the_round(rnd):
+    # a round written live reaches `save` without the lint: two cards on one fact key (here Q2's and
+    # the case's under Q1's) are released once, the first kept, the rest counted in `repeated`
+    with_cards(rnd)
+    fact = "ferritin/iron-deficiency/threshold"
+    rnd.write("kit_questions.md", kit_q(card("Q1", fact), card("Q2", fact, topic="NEURO-04")))
+    rnd.write("kit_case.md", kit_c(card("case", fact, topic="GEN-11")))
+    out = rnd.save()
+    assert out["cards"] == {"released": 1, "sealed": 0, "dropped": 0, "unchecked": 0, "repeated": 2}
+    assert any("2 card(s) were not released: their fact key is on a card released earlier in this round" in w
+               for w in out["warnings"])
+    assert not any("already has a card" in w for w in out["warnings"])
+    assert [(c["item"], c["fact"]) for c in rnd.read_json("publish", "data", "sessions", "S0001.json")["cards"]] \
+        == [("Q1", fact)]
+    assert "CARD-SECRET" not in json.dumps(out) and fact not in json.dumps(out)
+    # run again, the same
+    assert rnd.save()["cards"]["repeated"] == 2

@@ -13,6 +13,8 @@ make a point.
 
 - The round as it went, in order: every file in `{messages}/` (`NNN-examiner.md`,
   `NNN-learner.md`). Message 001 is the request that started the round.
+- The session document, `{store}/data/sessions/<session>.json` (its `cards`: what the round
+  released).
 - What the examiner worked from, in `{work}/`: `sealed_questions.md` and `sealed_case.md` (the
   items with their keys), `kit_*.md` (the feedback's text as prepared, in blocks) and `draft*.md` (that text as chosen by the
   grades, before it was adapted and sent) and `evidence_*.md` (source checks), where
@@ -57,6 +59,18 @@ nothing else in it except as said below.
 - `dispute`, when listed: the examiner's replies to the learner's challenge. Did it re-check
   the source and argue from it? Did it concede what the learner had right, and hold what the
   evidence supports, without merely repeating the grade?
+
+**Cards** (`cards`): each flashcard the round released, listed by number with its item and its
+fact key; the card itself is in `{store}/data/sessions/<session>.json` under `cards` (the
+sentence with its blank, the context line, the source and date the checker verified it against),
+and the checker's verdicts are in `{work}/evidence_*.md` under "## Cards".
+
+- Is the fact right and current for the region, and does it agree with the item's key and kit?
+  A card that contradicts the key goes under `concerns`, starting the line "Card:".
+- Is it one fact a clinician should know by heart (a dose, a threshold, the organisms to
+  cover), not a mechanism or something looked up? Does the sentence make sense alone, with one
+  blank that is the fact?
+- Is the source on its back the right one for the fact, with its date?
 
 | Score | Meaning |
 |---|---|
