@@ -874,9 +874,17 @@ def card_source_problems(rnd, engine, cards, released):
 
 
 def card_fact_key_problems(rnd, engine, cards, released):
-    """One fact, one card: no fact key twice among the cards released, and none the learner already
-    had (the ledger as the run started, `card_facts`) unless the card is an update."""
+    """One fact, one card: no fact key twice among the kits' cards (the author's fault, which `save`
+    no longer releases twice) nor among the cards released, and none the learner already had (the
+    ledger as the run started, `card_facts`) unless the card is an update."""
     problems, seen = [], {}
+    in_kits = {}
+    for c in cards:
+        if c.get("fact"):
+            in_kits.setdefault(c["fact"], []).append("%s card %d (%s)" % (c.get("kit"), c.get("n"), c.get("item")))
+    for where in in_kits.values():
+        if len(where) > 1:
+            problems.append("in the kits: %s share one fact key" % ", ".join(where))
     known = engine.card_fact_keys(rnd.start_state) if rnd.start_state else set()
     for n, c in enumerate(released, 1):
         fact = c.get("fact")

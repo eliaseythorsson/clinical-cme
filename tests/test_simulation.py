@@ -786,7 +786,7 @@ def test_config_passes_a_usage_preset_through_to_the_ledger(tmp_path):
 @pytest.mark.parametrize("fault, check, said", [
     ("too_many_cards", "caps", "in the kits: 4 card(s) of mcq Q1, at most 3 for a mcq"),
     ("card_source_changed", "sources", "released card 1 (case): no verified line of the source check carries"),
-    ("shared_fact_key", "fact_keys", "released cards 2 and 3 share one fact key"),
+    ("shared_fact_key", "fact_keys", "in the kits: kit_questions.md card 1 (Q1), kit_questions.md card 2 (Q2) share one fact key"),
     ("card_number_off", "agree", "released card 2 (Q1): 1 number(s) in its answer that its key and kit do not give"),
 ])
 def test_a_card_not_worth_reviewing_fails_the_cards_check(script, fault, check, said):
@@ -814,3 +814,15 @@ def test_a_card_the_learner_already_had_fails_unless_it_is_an_update(script):
     _, rep = s.report()
     d = rep["checks"]["cards"]
     assert d["fact_keys"] is False and any("already had a card" in p for p in d["problems"])
+
+
+def test_a_fact_key_released_twice_fails_the_cards_check(script):
+    # `save` releases one card per fact key; a session document that holds two still fails
+    s = script()
+    path = os.path.join(s.store, "data", "sessions", "S0001.json")
+    doc = json.load(open(path))
+    doc["cards"].append(dict(doc["cards"][1]))
+    json.dump(doc, open(path, "w"))
+    _, rep = s.report()
+    d = rep["checks"]["cards"]
+    assert d["fact_keys"] is False and "released cards 2 and 4 share one fact key" in d["problems"]
