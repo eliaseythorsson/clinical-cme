@@ -8066,25 +8066,38 @@ COMMANDS = (
      'block whose claim the evidence file does not confirm; the final message also gets the '
      "kit's reading and listening notes. Writes `W/draft_questions.md` (the questions' feedback, "
      'with a case still to come) or `W/draft.md` (the final feedback; `all`: every item, as with '
-     '`case_first`). Prints counts only: `blocks`, `live`, `checks`, `no_prepared_text`, '
-     '`sent_as`, and `cards_unverified` (the cards of these items with no verdict in the part\'s '
+     '`case_first`). A round the learner stopped before its case (`turn --label stop`, a `stop` stamp '
+     'in `W/times.json`) gets its final draft from `questions`, `case_set_aside` printed: nothing of the '
+     "case's kit or evidence file but an Under the hood note on an item answered, and, when the "
+     "questions' feedback went out already, only the closing parts. Prints counts only: `blocks`, "
+     '`live`, `checks`, `no_prepared_text`, `sent_as`, and `cards_unverified` (the cards of these items with no verdict in the part\'s '
      'evidence file: check them and write their lines, `evidence_check.md` §5 and §8, before '
      '`save`, which never releases them otherwise).'),
     ('`sent --work W --part questions\\|questions_feedback\\|case\\|stage2\\|feedback\\|close [--at '
      'T]`',
      'Not part of a normal round. Notes when a message went out, where the engine cannot tell '
-     '(§6.2): no file was written as sent, or it was written late.'),
-    ('`turn --work W [--label answer\\|notes\\|reflection \\| --sent] [--store DIR [--version V] [--prefs J] '
+     '(§6.2): no file was written as sent, or it was written late. Its stamp carries `by: sent` (said '
+     'to be out, not only printed), which `turn` reads, whoever ran it.'),
+    ('`turn --work W [--label answer\\|notes\\|reflection\\|stop\\|dispute\\|card-request \\| --sent] '
+     '[--store DIR [--version V] [--prefs J] '
      '[--utc-offset H]] [--deck J]`',
      'One step of a round (ADR 0020; `scripts/turn.py`), for every round shape: short questions, a '
      'one-step or unfolding case, both, and `case_first`. Reads the round\'s **phase** from the work '
      'folder (`start`, `writing`, `asked`, `questions` (case_first: the short questions to send after '
      'Stage 1), `case` (the case out, its answer awaited), `stage2` (Stage 2 to send), `final` (the final '
      'answers awaited), `marking`, `questions_feedback` (the questions\' feedback, then the case), '
-     '`feedback`, `saving`, `reflection`, `closing`, `closed`), whatever started it. With `--store` it '
+     '`feedback`, `saving`, `reflection`, `closing`, `closed`, `stopped` (the learner stopped before any '
+     'item could be graded: nothing is recorded)), whatever started it: the older commands included, the '
+     'first message counted as out once `sent` stamped it or the learner wrote. With `--store` it '
      'starts the round (`start`); with `--label` it files the learner\'s message on standard input under '
-     'that label (`answer`, to the part the phase awaits; refused in one line where the phase does not '
-     'take it); with `--sent` it files the text just sent (on standard input): the first message and the '
+     'that label, refused in one line (why, and the labels the phase takes) where the phase does not take '
+     'it: `answer` (to the part the phase awaits), `notes`, `reflection`; `stop` (the learner ends the '
+     'round: filed as notes, a `stop` stamp; with short questions answered the round is graded, saved and '
+     'closed on them, the case set aside unread, with none nothing is recorded); `dispute` (once a grade '
+     'has gone out: filed as notes, `disputes.md` to read, and the reply, given to `--sent`, filed after '
+     'it); `card-request` (filed as notes; written once an item is graded, then checked as `request-card` '
+     'checks it at the next `turn`, with a checker for its verdict); with `--sent` it files the text just '
+     'sent (on standard input): the first message and the '
      'questions after Stage 1 are checked to hold the text as presented, the questions\' feedback is '
      'written as `W/feedback_questions.md` without the case that follows it, Stage 2 as `W/stage2.md`, '
      'the final feedback as `W/feedback.md`, and the time each went out is noted (`sent`); with neither '
@@ -8478,7 +8491,7 @@ WORK_FILES = (
      '`testing-note`'),
     ('`times.json`',
      '`start`, `present`, `answer`, `sent`, `save`, `close`: when each step of the round happened'
-     ' (§6.2); `turn` through them (`filed` on the first part\'s stamp once `turn --sent` filed it)',
+     ' (§6.2); `turn` through them, and `stop` when the learner stopped the round (`turn --label stop`)',
      '`save`, `close`'),
     ('`anki/`',
      "`close`: the round's released cards as an Anki-importable file, `clinical-cme-cards-<id>.txt` "
@@ -12007,7 +12020,7 @@ def cmd_sent(args):
     doc = read_times(args.work)
     what = "sent:" + args.part
     doc["stamps"] = [e for e in doc["stamps"] if e.get("what") != what]
-    e = {"what": what, "at": stamp_time(args.at)}
+    e = {"what": what, "at": stamp_time(args.at), "by": "sent"}    # said to be out, not only printed (#140)
     name = dict(SENT_FILES).get(args.part)
     if name and in_work(args.work, name):
         e["words"] = len(read_text(in_work(args.work, name)).split())
@@ -12513,20 +12526,31 @@ def write_draft(work, part):
     plan_path = in_work(work, PLAN_FILE)
     plan = (load_json(plan_path) if plan_path else None) or {}
     has_case = bool((plan.get("counts") or {}).get("case")) if plan.get("counts") else bool(in_work(work, SEALED_FILES[1]))
-    final = part != "questions" or not has_case
+    # the learner stopped the round before the case (issue #140): the questions' draft is the final
+    # one, and the case is set aside unread; only an Under the hood note on an item answered is read
+    set_aside = part == "questions" and has_case and round_stopped(work)
+    final = part != "questions" or not has_case or set_aside
+    answered = {key_id(it["key"]) for it in rnd["items"] if isinstance(it, dict) and it.get("key")}
     blocks, flags, contradicted = {}, {}, 0
     for sealed, kit in KIT_FOR.items():
-        if not final and sealed == SEALED_FILES[1]:     # the case is still sealed: nothing of its kit or evidence
-            continue
+        case_part = sealed == SEALED_FILES[1]
+        if case_part and (not final or set_aside and not in_work(work, kit)):
+            continue                                    # the case is still sealed: nothing of its kit or evidence
         kp = in_work(work, kit)
         if kp:
-            blocks.update(parse_blocks(CARD_RE.sub("", read_text(kp)), kit)[0])     # never a card (rule 13)
+            got = parse_blocks(CARD_RE.sub("", read_text(kp)), kit)[0]                # never a card (rule 13)
+            if case_part and set_aside:                 # set aside: its Under the hood note on an item answered only
+                got = {b: t for b, t in got.items() if is_hood_block(b) and b.split(" ")[0] in answered}
+            blocks.update(got)
         ep = in_work(work, EVIDENCE_FOR[sealed])
         if ep:
             text = read_text(ep)
             for k, v in evidence_flags(text).items():
-                flags.setdefault(k, []).extend(v)
-            contradicted += contradicted_keys(text) or 0
+                if not (case_part and set_aside) or k in blocks:
+                    flags.setdefault(k, []).extend(v)
+            if not (case_part and set_aside):
+                contradicted += contradicted_keys(text) or 0
+    told = set_aside and bool(in_work(work, FEEDBACK_QUESTIONS_FILE))    # the questions' feedback went out already
     name = DRAFT_FILES["final" if final else "questions"]
     used, lines = [], ["<!-- draft: prepared text chosen by your marks. Write each [live: ...] part, rewrite or "
                        "drop any block the answer calls for, then send it without these comment lines "
@@ -12536,7 +12560,11 @@ def write_draft(work, part):
                      "guidance, and correct the key and its blocks -->" % contradicted)
     glossary = len(lines)
     lines.append("")
-    for it in items:                                    # A. the reveal, for every item of the part
+    if told:                # stopped after the questions' feedback: the closing parts of the final feedback only
+        items_shown = []
+    else:
+        items_shown = items
+    for it in items_shown:                              # A. the reveal, for every item of the part
         bid = block_id(it["key"], None, "reveal")
         if blocks.get(bid):
             lines += ["<!-- block: %s -->" % bid, VERIFY_MARK_RE.sub("", blocks[bid]), "<!-- /block -->"]
@@ -12547,7 +12575,7 @@ def write_draft(work, part):
     if part == "all" and (plan.get("item_order") or rnd.get("item_order")) == "case_first":
         order["case"] = -1
     figure_notes = draft_figure_notes(work) if "figures" in rnd else {}
-    for it in sorted(items, key=lambda x: order.get(x.get("type"), 3)):
+    for it in sorted(items_shown, key=lambda x: order.get(x.get("type"), 3)):
         lines += [""] + draft_item(it, blocks, flags, used)
         if "figures" in rnd:            # links beside the rubric row or briefing they belong to (ADR 0016)
             notes = figure_notes.get(it["key"])
@@ -12560,23 +12588,25 @@ def write_draft(work, part):
     if not final:
         lines.append(live("one line on the score so far") + " The case follows.")
     else:
+        if set_aside:
+            lines.append(live("one line: the case is set aside unread and comes back in a later round (never "
+                              "\"sealed\": rule 11)"))
         lines.append(live("the gap summary for the whole round: new gaps, prior gaps re-tested, transfer, "
                           "calibration, mastery 0-5 per topic with a one-line reason, the coding line"))
-        reading_kit = "kit_case.md" if in_work(work, "kit_case.md") else "kit_questions.md"
+        reading_kit = "kit_case.md" if in_work(work, "kit_case.md") and not set_aside else "kit_questions.md"
         kp = in_work(work, reading_kit)
         body = CARD_RE.sub("", kit_section(read_text(kp), KIT_READING) or "") if kp else None
         if body and body.strip():
             lines += ["<!-- notes: Reading -->", VERIFY_MARK_RE.sub("", body.strip()), "<!-- /notes -->"]
         lines.append(live("Further reading: at most two pointers, from the notes above where they fit"))
         if "listening" in rnd:
-            for kit in KIT_FOR.values():
-                kp = in_work(work, kit)
+            for sealed, kit in KIT_FOR.items():
+                kp = in_work(work, kit) if not (set_aside and sealed == SEALED_FILES[1]) else None
                 body = CARD_RE.sub("", kit_section(read_text(kp), KIT_LISTENING) or "") if kp else None
                 if body and body.strip():
                     lines += ["<!-- notes: Listening -->", body.strip(), "<!-- /notes -->"]
             lines.append(live("Listening: one episode per topic, the candidate that matches the learner's gap"))
-        hood = hood_block_of(work, has_case, plan, {key_id(it["key"]) for it in rnd["items"]
-                                                     if isinstance(it, dict) and it.get("key")}, blocks)
+        hood = hood_block_of(work, has_case, plan, answered, blocks)
         if hood:                                        # last before the reflection prompt (feedback_guide.md §2 E3)
             for claim, status in flags.get(hood, []):
                 lines.append("<!-- check: claim %s of the evidence file is %s: correct or qualify it here -->"
@@ -12596,6 +12626,8 @@ def write_draft(work, part):
         fh.write("\n".join(lines) + "\n")
     out = {"ok": True, "file": name, "part": part, "final": final, "blocks": len(used),
            "sent_as": DRAFT_SENT[name], "live": sum(l.count("[live:") for l in lines)}
+    if set_aside:
+        out["case_set_aside"] = True
     missing = [l for l in lines if l.startswith("[live: no prepared text")]
     if missing:
         out["no_prepared_text"] = len(missing)
@@ -12605,6 +12637,12 @@ def write_draft(work, part):
     if unsettled:                                   # the examiner writes their verdicts before `save` (#103)
         out["cards_unverified"] = unsettled
     return out
+
+
+def round_stopped(work):
+    """Did the learner stop the round open in `work` before its end (`turn --label stop`, issue
+    #140)? The stop is a `stop` stamp in the round's times.json."""
+    return any(e.get("what") == "stop" for e in read_times(work)["stamps"])
 
 
 def work_flashcards_on(work):
@@ -13340,7 +13378,7 @@ def cmd_review_doc(args):
 
 # ---------------------------------------------------------------- the round's turns (scripts/turn.py)
 
-TURN_LABELS = ("answer", "notes", "reflection")     # what the assistant calls a learner's message (ADR 0020)
+TURN_LABELS = ("answer", "notes", "reflection", "stop", "dispute", "card-request")   # a learner's message (ADR 0020)
 
 
 def cmd_turn(args):

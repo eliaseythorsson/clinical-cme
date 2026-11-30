@@ -90,3 +90,43 @@ Rejected:
   questions' draft with a case to follow reads nothing of the case's kit or evidence file (not
   even the count of its keys contradicted), and a round prepared ahead with `case_first` starts
   with the case, as `requests.md` §3 says.
+
+## Note, 2026-11-30: every label, and rounds already in progress (#140)
+
+- **Six labels, each checked against the phase.** `answer`, `notes`, `reflection`, `stop`,
+  `dispute`, `card-request`. Each phase takes a fixed list, narrowed by what the round's files
+  hold: a `dispute` only once a grade has gone out (`feedback_questions.md` or `feedback.md`
+  exists), neither `answer` nor `stop` once the learner stopped, and no `stop` once every answer
+  is in. A label refused gets one line: the phase, why, and the labels it takes (`expect`, when
+  `turn` waits, is the same list). Every label but `answer` and `reflection` is filed with
+  `answer --part notes`, as SKILL.md files them today; `dispute` and `card-request` behind a first
+  line naming them, so the reply to a dispute and a card that waited can be found again.
+- **`stop` is the learner ending the round**, not the Stop of a topic ("I know this, stop
+  bringing it back"), which amends the record and is a `dispute` (disputes.md covers both). A
+  stop is the round's one new mark: a `stop` stamp in `times.json`, which round timing passes
+  over. With short questions answered, the phase becomes the questions' marking, and `draft
+  --part questions` gives the final draft (`case_set_aside`): nothing of the case's kit or
+  evidence file but an Under the hood note on an item answered (as `hood_block_of` already
+  allowed), the reading and listening notes from the questions' kit, a live line that the case
+  is set aside unread and comes back, and, when the questions' feedback went out already, only
+  the closing parts. The round is then saved and closed as any other, and `save` leaves the
+  case's header ungraded, so its topic stays due, as today's protocol does. With nothing
+  answered (no short questions, or a case not finished) nothing is recorded: the new phase
+  `stopped` takes no message and lets `turn --store` start the next round. Today's protocol said
+  nothing of a stop before any answer; recording nothing keeps the ledger honest and the items
+  due.
+- **A dispute's reply is filed by `turn --sent`**: while the last thing filed is a dispute, the
+  next sent text is its reply, whatever else the phase awaits, so the exchange is in the log in
+  order.
+- **A card request** gets the same reply while no item is graded ("Noted: …", requests.md §4,
+  so nothing is worded by what is sealed), and a reminder to write it at the round's last
+  grading; once written, every `turn` with nothing given runs `request-card`'s checks on it and
+  names a checker for its verdicts while none is written. `save` and `close` release it as before.
+- **Rounds begun with the older commands.** The first message counts as out when its stamp was
+  set by `sent` (whoever ran it: `sent` now writes `by: sent` on its stamps) or when the learner
+  has written since. `turn` no longer writes the `filed` mark (one written earlier still counts),
+  so running `cme.py sent` by hand cannot make a later `turn --sent` look like the first message.
+  A first part only printed by `present` and never said to be out is printed again, as before.
+  Tests play a questions round and a case round begun with the older commands and finished with
+  `turn`, and a stop, against the same rounds run wholly either way, and compare the ledger and
+  the session document with times and job ids taken out.

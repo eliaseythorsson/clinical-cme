@@ -7,6 +7,21 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 
 ## Unreleased
 
+- **`turn` takes every kind of message, and rounds already under way** (#140, ADR 0020). A
+  learner's message can now be labelled `stop`, `dispute` or `card-request` as well as `answer`,
+  `notes` and `reflection`; each phase takes the labels that make sense there and refuses the
+  others in one line that says why and which it takes. A stop goes in as notes, never as an
+  answer: with the short questions answered the round is graded, saved and closed on them, the
+  case set aside unread to come back in a later round (`draft` gives the final draft without
+  anything of the case, only its closing parts when the questions' feedback went out already);
+  with nothing answered nothing is recorded and the next round can start. A dispute is taken once
+  a grade has gone out, points to `disputes.md`, and the reply is filed after it. A card request
+  gets "Noted: I'll make that card once the round is graded" until an item is graded, then is
+  written, checked as `request-card` checks it, and sent to its checker. A round begun with the
+  older commands carries on under `turn`: the first message counts as out once `sent` stamped it
+  (its stamp now says `by: sent`) or the learner has written, so running `cme.py sent` by hand no
+  longer makes a later `turn --sent` look like the first message. SKILL.md is unchanged until
+  #141.
 - **`turn` runs rounds with a case** (#139, ADR 0020). The one-call-per-step `cme.py turn` now
   takes every round shape: the short questions then a one-step or an unfolding case, the case
   alone, and case first. It sends the questions' feedback with the case and files the feedback
