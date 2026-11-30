@@ -318,3 +318,63 @@ def test_turn_runs_as_a_real_process_too(tmp_path):
     t.process = True
     out = t.begin()
     assert out["ok"] and out["phase"] == "writing"
+
+
+# ---------------------------------------------------------------- run again (review of #146)
+
+def test_turn_run_again_before_the_first_message_is_filed_prints_it_again(t):
+    """`present` already noted the first part as out; a `turn` with nothing given before `--sent`
+    must not lose the text (nor skip the `--sent` that starts the helpers)."""
+    o = play(t, until="start")
+    t.write("sealed_questions.md", Q_KEYS)
+    first = t.turn("--at", at("08:01"))
+    again = t.turn()
+    assert again["phase"] == "asked" and again["next"]["present"] == first["next"]["present"]
+    assert again["next"]["then"] == "turn --sent"
+    sent = t.turn("--sent", "--at", at("08:02"), input=sent_first(o["start"], first))
+    assert "fix" not in sent["next"]
+    assert t.turn()["next"] == {"then": "wait", "expect": ["answer", "notes"]}
+    assert t.turn("--sent", input="again", ok=False).returncode == 2      # never filed twice
+    plan = t.read_json("plan.json")
+    assert_blind({"again": dict(again, next=dict(again["next"], present=None))}, topics_of(plan),
+                 extra=("Iron deficiency", "Thunderclap", "HEME-01", "NEURO-04"))
+
+
+def test_turn_run_again_in_a_prepared_round_before_sent_prints_the_questions_again(tmp_path):
+    t = Turns(tmp_path).setup()
+    plan = prepared_store(t)
+    start = t.begin()
+    again = t.turn()
+    assert again["next"]["present"] == start["next"]["present"] and again["next"]["then"] == "turn --sent"
+    assert_blind({"again": dict(again, next=dict(again["next"], present=None))}, topics_of(plan))
+
+
+def test_the_close_run_again_after_it_was_sent_asks_for_no_second_close(t):
+    play(t)
+    stamps = len(t.read_json("times.json")["stamps"])
+    out = t.turn()
+    assert out["phase"] == "closed" and out["next"]["then"] == "done"
+    assert "send" not in out["next"] and out["next"]["publish"]["files"]
+    assert t.read_json("publish", "data", "state.json")["sessions"][-1]["id"] == "S0001"
+    assert len(t.read_json("publish", "data", "state.json")["sessions"]) == 1
+    assert len(t.read_json("times.json")["stamps"]) >= stamps
+
+
+def test_the_feedback_and_the_close_are_filed_once(t):
+    play(t, until="asked")
+    t.turn("--label", "answer", input=ANSWERS)
+    t.write("round.json", fill(t.read_json("round.json")))
+    t.turn()
+    t.turn("--sent", "--at", at("08:14"), input=FEEDBACK)
+    r = t.turn("--sent", input="another feedback", ok=False)
+    assert r.returncode == 2 and "phase (saving)" in json.loads(r.stdout)["error"]
+    with open(t.p("feedback.md"), encoding="utf-8") as fh:
+        assert fh.read() == FEEDBACK
+    assert [e["at"] for e in t.read_json("times.json")["stamps"] if e["what"] == "sent:feedback"] == [at("08:14")]
+    t.turn()
+    t.turn("--label", "reflection", input=REFLECTION)
+    fill_reflection(t)
+    t.turn()
+    t.turn("--sent", "--at", at("08:30"), input="Saved.")
+    assert t.turn("--sent", "--at", at("08:40"), input="Saved again.", ok=False).returncode == 2
+    assert [e["at"] for e in t.read_json("times.json")["stamps"] if e["what"] == "sent:close"] == [at("08:30")]

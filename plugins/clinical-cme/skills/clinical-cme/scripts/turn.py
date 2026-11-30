@@ -282,9 +282,12 @@ def turn_on(E, args, ph):
         code, text = call(E, ["present", "--work", work, "--block", ph["first"] or "questions"], at=args.at)
         if code:
             return {"fix": [error_of(text)], "then": "turn"}
-        return {"present": text.strip(), "send": "the lines `say` gave at the start, then `present` exactly as "
-                "printed", "then": "turn --sent"}
+        return presenting(text)
     if p == ASKED:
+        if not first_filed(E, work, ph["first"]):      # printed (or started prepared) but not filed as sent:
+            code, text = call(E, ["present", "--work", work, "--block", ph["first"] or "questions"])
+            if not code:                               # print it again rather than lose it
+                return presenting(text)
         return {"then": "wait"}
     if p in (MARKING, FEEDBACK):
         return drafted(E, work)
@@ -293,6 +296,12 @@ def turn_on(E, args, ph):
     if p in (CLOSING, CLOSED):             # run again after a correction to B.md or the reflection form
         return closed(E, work, args)
     return {}
+
+
+def presenting(text):
+    """The first part, printed by `present`: the text the learner is to see, and nothing else of it."""
+    return {"present": text.strip(), "send": "the lines `say` gave at the start, then `present` exactly as printed",
+            "then": "turn --sent"}
 
 
 def drafted(E, work):
@@ -362,6 +371,10 @@ def closed(E, work, args):
         nxt.setdefault("read", []).append(ref("requests.md", "testing mode: the close's check", "§2"))
     if out.get("warnings"):
         nxt["fix"] = list(out["warnings"])
+    if any(e.get("what") == "sent:close" for e in E.read_times(work)["stamps"]):
+        for k in ("send", "say"):                  # run again after a correction: publish it, never a second close
+            nxt.pop(k, None)
+        nxt["then"] = "done"
     nxt.setdefault("read", []).extend(publishing_reads(out))
     if not nxt["read"]:
         del nxt["read"]
@@ -491,7 +504,7 @@ def turn_sent(E, args, ph, message):
         step(E, ["sent", "--work", work, "--part", "feedback"], at=args.at)
         nxt = {"mark": completing(work), "then": "turn"}
         return "sent:feedback", nxt
-    if p == CLOSED:
+    if p == CLOSED and not any(e.get("what") == "sent:close" for e in E.read_times(work)["stamps"]):
         step(E, ["sent", "--work", work, "--part", "close"], at=args.at)
         return "sent:close", {"read": [ref("preparing.md", "after the close: prepare the next round", "§2")],
                               "then": "done"}
