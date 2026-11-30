@@ -5,6 +5,15 @@ describe the skill; **page update** entries describe the learner's page, which u
 at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 [eliaseythorsson/clinical-cme](https://github.com/eliaseythorsson/clinical-cme/issues).
 
+## Page update 5.8.1
+
+- **Done marks in Reading, listening & figures now follow you across devices.** They were kept
+  in each browser's own storage, so a mark made on the phone did not show on the computer. They
+  are now kept in the page's own database (`cme/library-done`, beside `cme/prefs`), never in
+  the store; the browser keeps a copy, shown at once and used when the database cannot be
+  reached. Marks a browser already held are added to the database the first time it opens
+  the updated page, and returning to the page shows marks made elsewhere since.
+
 ## Page update 5.8.0
 
 - The library section is **Reading, listening & figures**: figure links (viewed / not viewed)

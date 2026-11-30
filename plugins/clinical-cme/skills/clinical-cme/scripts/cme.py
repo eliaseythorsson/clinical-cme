@@ -46,7 +46,7 @@ import zlib
 
 SCHEMA = 4
 SKILL_VERSION = "7.2.0"
-PAGE_VERSION = "5.8.0"   # templates/page.html carries <meta name="cme-page-version" content="5.8.0">
+PAGE_VERSION = "5.8.1"   # templates/page.html carries <meta name="cme-page-version" content="5.8.1">
 
 DEFAULT_CONFIG = {
     # The mix a new learner starts with: one focused question and the case, about 35 minutes
