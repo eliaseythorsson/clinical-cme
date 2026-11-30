@@ -8,9 +8,9 @@ Contents: 1. Requests · 2. Testing mode · 3. Round variants · 4. A card asked
 
 ## 1. Requests
 
-Every request that changes something has the same path: read the store (SKILL.md, turn 1,
-step 1) → `python3 cme.py --today <learner's date> open --work <work> --store <work>/store --version <version read>
---utc-offset <H>` (SKILL.md, turn 1, step 2) →
+Every request that changes something has the same path: read the store (SKILL.md, "Starting a
+round", step 1) → `python3 cme.py --today <learner's date> open --work <work> --store <work>/store --version <version read>
+--utc-offset <H>` (as that step 2 dates a round) →
 the command for the request, with `--work <work>` → publish its `files` (`publishing.md`) →
 confirm in one line. A change of settings is `python3 cme.py settings --work <work> --config
 '{…}' --profile '{…}'`. The output's `prepared` says whether the round prepared ahead was
@@ -26,7 +26,7 @@ the changed ledger.
 | **Theme** ("pick another", "cardiology next") | `cme.py theme --work <work> --another` or `--set "<area>"` → publish its `files`; send its `say` (`state_schema.md` §4.1). |
 | **Region or specialty** ("use UK guidelines", "my specialty is geriatrics") | `settings --config '{"guideline_region": "UK"}'` or `--profile '{"specialty": "Geriatrics"}'` (the learner's own words are fine; add `lab_units` or `blood_gas_units` only if they ask); confirm from the `guideline_region` and `specialty` it prints. Both apply from the next round. A specialty outside the current blueprint also needs a blueprint for it: a checked one from `blueprints/`, else offer to draft one (`onboarding.md` §3), pass it with `--blueprint`, and offer once to share the draft (`blueprints/README.md`). |
 | **Where you are, where you're aiming** ("I'm a fellow now", "make it harder", "aim at the exam in May", "what do you have on my level?") | The learner's own words are the setting: ask the open question of `onboarding.md` §2 if they gave only a wish ("harder"), then `settings --profile '{"journey": "<their paragraph, word for word>"}'` (or `"aim"`), with the labels you derive in the same call (`"journey_label"`, `"aim_tags"`: last row). Never rephrase, never set a level from scores. What is stored now is `pitch` in the `start` or `open` output. The page's Settings tab has an Update box for each. |
-| **Round mix** ("add a focused question to my rounds", "no more MCQs", "drop the case") | `settings --config '{"focused": 1}'` (or `mcqs`, `case`; at least one item stays); confirm with the new mix and its time estimate (`round` in what `settings` prints: about 5 min per MCQ, 10 per focused question, 25 for the case, 15 for a one-step case), and mention that the page's Settings tab has the same switches. For one round only, use the `start` options instead (SKILL.md, turn 1) and leave the settings alone. |
+| **Round mix** ("add a focused question to my rounds", "no more MCQs", "drop the case") | `settings --config '{"focused": 1}'` (or `mcqs`, `case`; at least one item stays); confirm with the new mix and its time estimate (`round` in what `settings` prints: about 5 min per MCQ, 10 per focused question, 25 for the case, 15 for a one-step case), and mention that the page's Settings tab has the same switches. For one round only, use the one-off options instead (§3; on `turn --store`) and leave the settings alone. |
 | **Listening** ("listening off", "no podcasts", and back on; "I trust The Curbsiders", "never Example Show") | `settings --config '{"listening": false}'` (or true), or `--profile '{"podcast_sources": {"trusted": ["The Curbsiders"], "avoid": ["Example Show"]}}'` (send only the list that changes; a list replaces the one before it, so add to what `listening` in the output shows). Confirm from the `listening` it prints. Both change what a prepared round holds, so it is set aside. |
 | **Figures** ("no figures", "figures off", and back on) | `settings --config '{"figures": false}'` (or true). Confirm from the `figures` it prints: with Economy usage they stay on, one per round. It changes what a prepared round holds, so it is set aside. |
 | **Evidence depth** ("skip the trial details", "no deep dives", and back on; "why did Q2 get the trial design?") | `settings --config '{"evidence_ladder": false}'` (or true). On (the default), an item answered well on a topic the learner keeps answering well gets the studies behind the recommendation, then their design, then where the evidence is disputed (`evidence_depth.md`); off, every item gets the same feedback as a new topic. It changes what a kit holds, so the prepared round is set aside. To explain a depth: the topic was answered well that many times in a row. |
@@ -83,15 +83,15 @@ On while the skill is being tested (`config.testing`; `testing` true in the `sta
   short questions after its Stage 1, Stage 2 last, and all feedback in one final message
   (`feedback.md` only, from `draft --part all`; `feedback_guide.md` §2). The coding and the
   Listening section come only in that message: read `coding.md` (and `listening.md`) before it.
-- **No short questions**: the case is the first part. Turn 1 sends it (`present --block
-  case`), and turns 3–5 follow.
-- **A specific topic by name**: allowed, but not blind; say so in one line and proceed. Run
-  `start` with `--no-prepared` for that round.
+- **No short questions**: the case is the first part; the first message sends it, and Stage 2,
+  the final answers, the feedback and the reflection follow (`turn` reads the shape).
+- **A specific topic by name**: allowed, but not blind; say so in one line and proceed. Start
+  that round with `--no-prepared` (`turn --store … --no-prepared`).
 - **A specific area, or a different mix, for this round only** ("a cardiology round", "just
-  focused questions today"): the `start` options `--domain CODE`, `--mcqs N`, `--focused N`,
-  `--no-case`, `--no-new`. The domain is then known to the learner; the questions are not.
+  focused questions today"): the one-off options `--domain CODE`, `--mcqs N`, `--focused N`,
+  `--no-case`, `--no-new`, given to `turn --store` (as to `start`). The domain is then known to the learner; the questions are not.
 - **The case on a round without it** ("I want the case today", "just the case" on an Economy
-  round whose turn it is not, `plan.case` 0): `start` with `--case` (and `--mcqs 0 --focused 0`
+  round whose turn it is not, `plan.case` 0): `turn --store` with `--case` (and `--mcqs 0 --focused 0`
   for the case alone). It counts as the round's case, so the next round goes without it.
 
 ## 4. A card asked for in a round
@@ -106,8 +106,9 @@ close with the round's tags. Blinding holds throughout (rule 1, SKILL.md "Sealed
 - **Only from an item already graded.** A fact that is not from an item graded so far waits,
   whether or not a coming item touches it: an item not answered yet, the case before its last
   answer, and a fact the round has not touched alike. Nothing of a sealed file is read for it.
-  Give the same reply every time, "Noted: I'll make that card once the round is graded", file the
-  request with `answer --part notes`, and write it after the last grading. Never confirm or deny
+  Give the same reply every time, "Noted: I'll make that card once the round is graded" (label the
+  message `card-request`: `turn` files it and gives that line), and write it after the last
+  grading (`turn` reminds you then, in `next.write`). Never confirm or deny
   that a coming item touches the fact, and never word the reply by what is sealed.
 - **Write it** behind the scenes, appending to `<work>/requested_cards.md` one block as rule 13
   gives it: `<!-- card: Q2 -->` naming the graded item the fact came from (its topic among the
@@ -120,9 +121,10 @@ close with the round's tags. Blinding holds throughout (rule 1, SKILL.md "Sealed
   plan's units, the source you cite; no `status` line. A fact a clinician looks up rather than
   knows, or a mechanism (Under the hood), is no card: say so in one line and offer the note's
   point instead.
-- **Check its form**: `python3 cme.py request-card --work <work>`. `problems` name the card by
-  number: fix and run it again. It writes nothing and names no content.
-- **Have it source-checked.** With helpers, start a checker in the background ("Check sources"):
+- **Check its form**: `turn` runs `request-card` at its next call once the card is written;
+  `next.fix` names a problem by card number: fix it and run `turn` again (outside `turn`: `python3
+  cme.py request-card --work <work>`). It writes nothing and names no content.
+- **Have it source-checked.** With helpers, start the checker `next.helpers` gives, in the background ("Check sources"):
   Follow `<skill>/references/evidence_check.md`. List: `<work>/requested_cards.md`. Write:
   `<work>/evidence_requests.md`. Scope: `cards`. Reply only "done". Without helpers, check it
   yourself as `evidence_check.md` §5 and §8 say, and write its verdict line in that file

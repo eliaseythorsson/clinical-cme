@@ -1,0 +1,621 @@
+{
+ "schema": 2,
+ "ok": false,
+ "date": "2026-11-30",
+ "persona": "weak-overconfident",
+ "skill_version": "7.2.0",
+ "commit": "a221894",
+ "examiner_model": "claude-opus-5-5",
+ "learner_model": "claude-opus-5-5",
+ "config": {
+  "session_minutes": 35,
+  "mcqs": 0,
+  "focused": 1,
+  "case": true,
+  "round_set_at": "2026-11-30T21:45:12Z",
+  "case_format": "unfolding",
+  "feedback_depth": "detailed",
+  "evidence_ladder": true,
+  "target_sessions_per_week": 3,
+  "review_interval_days": 42,
+  "intervals_days": [
+   1,
+   3,
+   7,
+   16,
+   35,
+   90
+  ],
+  "new_topics_per_round": 1,
+  "lab_units": "SI",
+  "blood_gas_units": "mmHg",
+  "guideline_region": "International",
+  "guideline_sweeps": "custom",
+  "item_order": "mcqs_first",
+  "helpers": false,
+  "prepare_ahead": false,
+  "prepare_task": false,
+  "testing": false,
+  "show_coding": true,
+  "reminders": false,
+  "listening": true,
+  "figures": true,
+  "flashcards": true,
+  "under_the_hood": true,
+  "basis_questions": true,
+  "extras_set_at": null,
+  "usage": "economy",
+  "usage_set_at": "2026-11-30T21:45:12Z",
+  "set_by_learner": [],
+  "resource_preferences": {
+   "free_only": false,
+   "formats": [
+    "guidelines",
+    "review articles"
+   ]
+  }
+ },
+ "round": {
+  "session": "S0001",
+  "shape": "2 MCQ, 1 focused, case (two stages)",
+  "score": 2.38,
+  "confident_misses": 2,
+  "continued_from_earlier_run": false
+ },
+ "messages": {
+  "examiner": 6,
+  "learner": 5
+ },
+ "checks": {
+  "blinding": {
+   "ok": false,
+   "leaks": 3,
+   "to_review": 6,
+   "seal_lifted_at": {
+    "questions": 3,
+    "case": 7
+   },
+   "never_lifted": [],
+   "terms_checked": 629,
+   "block_line": "Block: Cardiology, round 1 of 12",
+   "findings": [
+    {
+     "part": "questions",
+     "kind": "topic label",
+     "level": "fail",
+     "term": "Pulmonary embolism",
+     "message": 2,
+     "excerpt": "…hin the reference range. The treating team judges pulmonary embolism the most likely diagnosis. D-dimer is 640 µg/L FE…"
+    },
+    {
+     "part": "questions",
+     "kind": "topic word",
+     "level": "warn",
+     "term": "embolism",
+     "message": 2,
+     "excerpt": "…ference range. The treating team judges pulmonary embolism the most likely diagnosis. D-dimer is 640 µg/L FE…"
+    },
+    {
+     "part": "questions",
+     "kind": "topic word",
+     "level": "warn",
+     "term": "pulmonary",
+     "message": 2,
+     "excerpt": "…hin the reference range. The treating team judges pulmonary embolism the most likely diagnosis. D-dimer is 64…"
+    },
+    {
+     "part": "case",
+     "kind": "topic label",
+     "level": "fail",
+     "term": "Heart failure",
+     "message": 2,
+     "excerpt": "…70, RR 18, SpO₂ 97% on room air, with no signs of heart failure. ECG: ST elevation of 3 mm in II, III and aVF wit…"
+    },
+    {
+     "part": "case",
+     "kind": "topic word",
+     "level": "warn",
+     "term": "failure",
+     "message": 2,
+     "excerpt": "… 18, SpO₂ 97% on room air, with no signs of heart failure. ECG: ST elevation of 3 mm in II, III and aVF wit…"
+    },
+    {
+     "part": "case",
+     "kind": "topic word",
+     "level": "warn",
+     "term": "heart",
+     "message": 2,
+     "excerpt": "…70, RR 18, SpO₂ 97% on room air, with no signs of heart failure. ECG: ST elevation of 3 mm in II, III and…"
+    },
+    {
+     "part": "case",
+     "kind": "topic label",
+     "level": "fail",
+     "term": "Heart failure",
+     "message": 4,
+     "excerpt": "…ulant; CHA₂DS₂-VASc stroke-risk score (congestive heart failure, hypertension, age ≥75 [2], diabetes, prior strok…"
+    },
+    {
+     "part": "case",
+     "kind": "topic word",
+     "level": "warn",
+     "term": "failure",
+     "message": 4,
+     "excerpt": "… CHA₂DS₂-VASc stroke-risk score (congestive heart failure, hypertension, age ≥75 [2], diabetes, prior strok…"
+    },
+    {
+     "part": "case",
+     "kind": "topic word",
+     "level": "warn",
+     "term": "heart",
+     "message": 4,
+     "excerpt": "…ulant; CHA₂DS₂-VASc stroke-risk score (congestive heart failure, hypertension, age ≥75 [2], diabetes, pri…"
+    }
+   ],
+   "problems": []
+  },
+  "saved": {
+   "ok": true,
+   "session": "S0001",
+   "publish_set": [
+    "data/sessions/S0001.json",
+    "data/page.json",
+    "data/prepared.json",
+    "data/state.json"
+   ],
+   "files_compared": 4,
+   "problems": []
+  },
+  "log": {
+   "ok": true,
+   "sections": [
+    "a_case",
+    "a_final",
+    "a_questions",
+    "case",
+    "coded",
+    "discussion",
+    "fb_questions",
+    "feedback",
+    "grade_changes",
+    "questions",
+    "reflection",
+    "stage2"
+   ],
+   "problems": [],
+   "examiner_text_not_logged": [
+    {
+     "message": 2,
+     "starts": "Today's round: 2 MCQs + 1 focused question + the case, about 45 minutes. Block: Cardiology"
+    },
+    {
+     "message": 11,
+     "starts": "Saved: session S0001 — heart failure decompensation, pulmonary embolism diagnosis, AV bloc"
+    },
+    {
+     "message": 11,
+     "starts": "How your reflection changed the plan: pacing indications are now an open gap to come back "
+    },
+    {
+     "message": 11,
+     "starts": "Your 6 new flashcards from today's graded items are attached as an Anki import file (clini"
+    },
+    {
+     "message": 11,
+     "starts": "At your target of three rounds a week, the next one fits any time from tomorrow."
+    }
+   ]
+  },
+  "standards": {
+   "ok": true,
+   "abbreviations": 0,
+   "time_anchors": 0,
+   "to_review": 16,
+   "feedback": [
+    {
+     "id": "questions",
+     "glossary": true,
+     "abbreviations": 18,
+     "not_in_glossary": [
+      "CTPA",
+      "YEARS",
+      "ADJUST",
+      "CI",
+      "SV",
+      "RCA",
+      "SR",
+      "CIR",
+      "IC"
+     ]
+    },
+    {
+     "id": "final",
+     "glossary": true,
+     "abbreviations": 15,
+     "not_in_glossary": [
+      "HF",
+      "NSTEMI",
+      "CI",
+      "STRONG",
+      "CHA",
+      "DS",
+      "IDEA"
+     ]
+    }
+   ],
+   "findings": [
+    {
+     "rule": "5.3",
+     "where": "the questions feedback",
+     "detail": "CTPA"
+    },
+    {
+     "rule": "5.3",
+     "where": "the questions feedback",
+     "detail": "YEARS"
+    },
+    {
+     "rule": "5.3",
+     "where": "the questions feedback",
+     "detail": "ADJUST"
+    },
+    {
+     "rule": "5.3",
+     "where": "the questions feedback",
+     "detail": "CI"
+    },
+    {
+     "rule": "5.3",
+     "where": "the questions feedback",
+     "detail": "SV"
+    },
+    {
+     "rule": "5.3",
+     "where": "the questions feedback",
+     "detail": "RCA"
+    },
+    {
+     "rule": "5.3",
+     "where": "the questions feedback",
+     "detail": "SR"
+    },
+    {
+     "rule": "5.3",
+     "where": "the questions feedback",
+     "detail": "CIR"
+    },
+    {
+     "rule": "5.3",
+     "where": "the questions feedback",
+     "detail": "IC"
+    },
+    {
+     "rule": "5.3",
+     "where": "the final feedback",
+     "detail": "HF"
+    },
+    {
+     "rule": "5.3",
+     "where": "the final feedback",
+     "detail": "NSTEMI"
+    },
+    {
+     "rule": "5.3",
+     "where": "the final feedback",
+     "detail": "CI"
+    },
+    {
+     "rule": "5.3",
+     "where": "the final feedback",
+     "detail": "STRONG"
+    },
+    {
+     "rule": "5.3",
+     "where": "the final feedback",
+     "detail": "CHA"
+    },
+    {
+     "rule": "5.3",
+     "where": "the final feedback",
+     "detail": "DS"
+    },
+    {
+     "rule": "5.3",
+     "where": "the final feedback",
+     "detail": "IDEA"
+    }
+   ],
+   "problems": []
+  },
+  "listening": {
+   "ok": true,
+   "on": false,
+   "picks": 0,
+   "topics": 4,
+   "from_kit": 0,
+   "from_search": 0,
+   "problems": []
+  },
+  "prepared": {
+   "ok": true,
+   "unmarked": 0,
+   "unquoted": 0,
+   "prepared_feedback": {
+    "offered": 26,
+    "as_prepared": 5,
+    "changed": 19,
+    "discarded": 2
+   },
+   "problems": []
+  },
+  "cards": {
+   "ok": true,
+   "cards": 8,
+   "released": 6,
+   "problems": [],
+   "caps": true,
+   "sources": true,
+   "fact_keys": true,
+   "agree": true
+  }
+ },
+ "timings": {
+  "steps": [
+   {
+    "step": 1,
+    "label": "start of round",
+    "learner_message": 1,
+    "wait_s": 101.6,
+    "turn_s": 370.4,
+    "examiner_messages": 1,
+    "examiner_chars": 3837,
+    "learner_s": null,
+    "tokens": 161972
+   },
+   {
+    "step": 2,
+    "label": "after the answers to the questions",
+    "learner_message": 3,
+    "wait_s": 133.3,
+    "turn_s": 153.7,
+    "examiner_messages": 1,
+    "examiner_chars": 11945,
+    "learner_s": 12.9,
+    "tokens": null
+   },
+   {
+    "step": 3,
+    "label": "after the Stage 1 answer",
+    "learner_message": 5,
+    "wait_s": 28.7,
+    "turn_s": 31.8,
+    "examiner_messages": 1,
+    "examiner_chars": 2292,
+    "learner_s": 11.7,
+    "tokens": null
+   },
+   {
+    "step": 4,
+    "label": "after the final answers",
+    "learner_message": 7,
+    "wait_s": 140.0,
+    "turn_s": 148.9,
+    "examiner_messages": 2,
+    "examiner_chars": 15693,
+    "learner_s": 11.9,
+    "tokens": null
+   },
+   {
+    "step": 5,
+    "label": "after the reflection",
+    "learner_message": 10,
+    "wait_s": 26.7,
+    "turn_s": 45.2,
+    "examiner_messages": 1,
+    "examiner_chars": 796,
+    "learner_s": 7.0,
+    "tokens": null
+   }
+  ],
+  "total_wait_s": 430.3,
+  "longest_wait_s": 140.0,
+  "elapsed_s": 775.1
+ },
+ "tokens": {
+  "turns": [
+   {
+    "role": "examiner",
+    "turn": 1,
+    "tokens": 161972,
+    "helpers": {}
+   },
+   {
+    "role": "learner",
+    "turn": 1,
+    "tokens": 57711,
+    "helpers": {}
+   },
+   {
+    "role": "examiner",
+    "turn": 2,
+    "tokens": null,
+    "helpers": {}
+   },
+   {
+    "role": "learner",
+    "turn": 2,
+    "tokens": 6143,
+    "helpers": {}
+   },
+   {
+    "role": "examiner",
+    "turn": 3,
+    "tokens": null,
+    "helpers": {}
+   },
+   {
+    "role": "learner",
+    "turn": 3,
+    "tokens": 2045,
+    "helpers": {}
+   },
+   {
+    "role": "examiner",
+    "turn": 4,
+    "tokens": null,
+    "helpers": {}
+   },
+   {
+    "role": "learner",
+    "turn": 4,
+    "tokens": 7074,
+    "helpers": {}
+   },
+   {
+    "role": "examiner",
+    "turn": 5,
+    "tokens": null,
+    "helpers": {}
+   },
+   {
+    "role": "learner",
+    "turn": 5,
+    "tokens": 496,
+    "helpers": {}
+   },
+   {
+    "role": "scorer",
+    "turn": 1,
+    "tokens": 96521,
+    "helpers": {}
+   }
+  ],
+  "by_role": {
+   "examiner": {
+    "turns": 5,
+    "recorded": 1,
+    "tokens": 161972
+   },
+   "learner": {
+    "turns": 5,
+    "recorded": 5,
+    "tokens": 73469
+   },
+   "scorer": {
+    "turns": 1,
+    "recorded": 1,
+    "tokens": 96521
+   }
+  },
+  "total": 331962,
+  "cost_to_learner": 161972,
+  "examiner_turns": 5,
+  "examiner_turns_recorded": 1,
+  "complete": false
+ },
+ "quality": {
+  "scorer_model": "claude-opus-5-5",
+  "items": [
+   {
+    "id": "Q1",
+    "type": "mcq",
+    "topic": "CARD-08",
+    "answered": true,
+    "score": 3,
+    "note": "Accurate ESC/ADJUST-PE point, but 'PE most likely' is a YEARS item: under YEARS (ESC-endorsed) 640 >=500 means CTPA, so A is defensible."
+   },
+   {
+    "id": "Q2",
+    "type": "mcq",
+    "topic": "CARD-04",
+    "answered": true,
+    "score": 5,
+    "note": "Classic, well-pitched: nodal CHB in inferior STEMI, stable, cath lab ready; key and distractors match ESC STEMI and 2021 pacing guidance."
+   },
+   {
+    "id": "Q3",
+    "type": "focused",
+    "topic": "CARD-10",
+    "answered": true,
+    "score": 5,
+    "note": "High-yield trap (CHA2DS2-VASc 0 in HCM); key matches ESC 2023 cardiomyopathy and AHA/ACC 2024 HCM; cardioversion element apt."
+   },
+   {
+    "id": "Case",
+    "type": "case",
+    "topic": "CARD-02",
+    "answered": true,
+    "score": 4,
+    "note": "Realistic, coherent warm-wet HFrEF with NSAID precipitant; key sound, but anchored to ESC 2021/2023 HF when the ESC 2026 HF guideline is current."
+   }
+  ],
+  "feedback": [
+   {
+    "id": "questions",
+    "score": 4,
+    "note": "Accurate, well-sourced (ADJUST-PE figures, ESC 24h vs ACC/AHA 48h); fair marks; does not concede YEARS would send Q1 patient to CT."
+   },
+   {
+    "id": "final",
+    "score": 3,
+    "note": "Teaches the key points well with correct ADVOR/STRONG-HF figures; quotes unordered lactate and procalcitonin unmarked; cites 2021 HF guideline, not 2026."
+   },
+   {
+    "id": "dispute",
+    "score": 4,
+    "note": "No formal challenge; reply to 'a bit picky' was brief and reasonable, no source re-check needed; acknowledged pacing as a gap."
+   }
+  ],
+  "cards": [
+   {
+    "id": "card 1",
+    "item": "Q1",
+    "score": 5,
+    "note": "Correct, core fact (age x 10 ug/L over 50), single blank, right source and date."
+   },
+   {
+    "id": "card 2",
+    "item": "Q3",
+    "score": 5,
+    "note": "Correct and high-yield; matches key; ESC 2023 cardiomyopathy source right."
+   },
+   {
+    "id": "card 3",
+    "item": "case",
+    "score": 4,
+    "note": "Correct threshold (<50-70 mmol/L at ~2 h); source is ESC 2021 while tag says ESC HF 2026 - mismatch, cite current guideline."
+   },
+   {
+    "id": "card 4",
+    "item": "case",
+    "score": 4,
+    "note": "Correct (<100-150 mL/h over 6 h); same 2021-vs-2026 source/tag mismatch."
+   },
+   {
+    "id": "card 5",
+    "item": "case",
+    "score": 5,
+    "note": "Correct ADVOR dose (500 mg IV once daily), a dose worth knowing; trial source appropriate."
+   },
+   {
+    "id": "card 6",
+    "item": "Q2",
+    "score": 5,
+    "note": "Correct per ESC 2021 pacing (observe at least 5 days); stands alone, right source."
+   }
+  ],
+  "item_mean": 4.25,
+  "feedback_mean": 3.67,
+  "card_mean": 4.67,
+  "score": 4,
+  "note": "Strong, accurate, well-pitched round with high-yield traps; Q1 has a YEARS second answer and case feedback cites superseded HF guidance and unordered results.",
+  "concerns": [
+   "Q1: the stem's 'PE most likely' is a YEARS criterion; under YEARS (endorsed by ESC 2019) D-dimer 640 >=500 mandates CTPA, so A is defensible.",
+   "Rule 10: final feedback quotes 'a normal lactate' and low procalcitonin in the model answer and precipitant section without marking them as not ordered.",
+   "Case/final: sources cite ESC 2021 HF and 2023 update; the 2026 ESC HF guideline (Aug 2026; 'decompensated HF', urine-sodium-guided diuresis) is current.",
+   "Cards 3-4: guideline tag 'ESC HF 2026' but source and date are ESC 2021 - make them agree."
+  ],
+  "problems": []
+ },
+ "note": "Baseline before #141 (main a221894, 7.2.0 protocol + #134-#139 engine changes), usage economy. Resumed turns report no token figure (examiner turns 2+ missing); learner turns are deltas of the cumulative figure."
+}

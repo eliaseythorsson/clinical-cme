@@ -74,8 +74,8 @@ Anki file and, for a page store, as the round's file for the learner's flashcard
 
 ## 3. Part B (`B.md`, after the reflection)
 
-Write `B.md` from "Discussion" on. The reflection is added with `cme.py answer --part
-reflection`, and `close` puts it above the rest as the first section; a `B.md` that already has
+Write `B.md` from "Discussion" on. The reflection is added when it is filed (`turn --label
+reflection`, or `cme.py answer --part reflection`), and `close` puts it above the rest as the first section; a `B.md` that already has
 a "Reflection" heading is kept as it is.
 
 ```markdown

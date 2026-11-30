@@ -402,10 +402,11 @@ def test_the_page_shows_the_hint_and_what_the_estimate_is_based_on(tmp_path):
 def test_the_protocol_has_no_step_for_typing_a_time():
     with open(os.path.join(SKILL, "SKILL.md"), encoding="utf-8") as fh:
         text = fh.read()
-    assert "started_at" not in text and "time_hint" in text
+    # the close's time hint comes through `turn`'s `say` since #141 (test_turn.py)
+    assert "started_at" not in text and "time_hint" not in text
     assert len(text.splitlines()) <= 260
-    turn = lambda n: text.split("### Turn %d." % n)[1].split("### Turn")[0]
-    # the answer is filed first in its turn (it times the arrival), before the grading and the message
-    for n, part in ((2, "--part questions"), (3, "--part case"), (4, "--part final"), (5, "--part reflection")):
-        first_step = turn(n).split("\n2. ")[0]
-        assert part in first_step or n == 5 and part in turn(n), (n, part)
+    # every learner message is filed first in its turn (it times the arrival), before the grading and the message
+    flat = " ".join(text.split())
+    assert "Every message from the learner: label it, file it first" in flat
+    assert "before anything else in the turn: it times the round" in flat
+    assert "`turn --sent` (the message just sent, on standard input, exactly as sent, straight after sending)" in flat

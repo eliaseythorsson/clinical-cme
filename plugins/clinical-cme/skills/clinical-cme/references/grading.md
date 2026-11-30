@@ -2,16 +2,18 @@
 
 How the examiner grades a part once its answers are in: verifying, the marks, the draft and what
 is written live, the reflection prompt and the log. What the feedback says is in
-`feedback_guide.md`. Read both before grading (SKILL.md, turn 1), with the grading form `answer`
-writes (`round.json`, its `_form` says how to fill it); of the round's own files, the sealed
-file, the evidence file and the draft, as the turn says. The rest only when the round calls for
+`feedback_guide.md`. Read both before grading (`next.read` names them once the first message is
+out), with the grading form the answers' filing writes (`round.json`, its `_form` says how to fill
+it); of the round's own files, the sealed file, the evidence file and the draft, as `next` names
+them (`open`, `draft`). In a round `turn` names each file below in `next.read` when its trigger
+holds: The rest only when the round calls for
 it:
 
 | Read | When |
 |---|---|
 | `evidence_depth.md` | `answer` prints a `depth` above 1 for an item: how far behind the recommendation its feedback goes |
 | `listening.md` | `listening.on` in the `start` output: the Listening section of the final feedback |
-| `coding.md` | coding the items, before the final feedback (its coding line): behind the scenes of turn 2 when a case follows, else before the final feedback is written (SKILL.md, turns 2 and 4) |
+| `coding.md` | coding the items, before the final feedback (its coding line): behind the scenes once the questions are answered when a case follows, else before the final feedback is written |
 | `disputes.md` | a disputed grade, a score or a gap the learner sets, "stop bringing it back", or `positions` printed for an item |
 
 The rules for writing items are in the rulebook (`standards.md`); the few that bind the
@@ -23,8 +25,9 @@ them.
 1. **Verify** against the checked evidence (§1).
 2. **Mark the form before any prepared text is used** (§2.1): every rubric element hit, partial
    or missed, each tied to the learner's words; an MCQ right or wrong.
-3. **`cme.py draft --work <work> --part questions|case|all`** puts the prepared text your marks
-   call for into the feedback's order (§2.2).
+3. **`cme.py draft --work <work> --part questions|case|all`**, which `turn` runs once the form is
+   marked (`next.draft` names the file), puts the prepared text your marks call for into the
+   feedback's order (§2.2).
 4. **Write the live parts and adapt the rest** (§2.3), then send. Score and code in the form
    (`feedback_guide.md` §2, `coding.md`).
 
@@ -94,7 +97,8 @@ Mastery and the coding may wait until after the draft, but not the marks.
 ### 2.2 The draft
 
 `python3 cme.py draft --work <work> --part questions` (`case` for the case, `all` for one
-message with everything, as with `case_first`) refuses while a mark is blank. Then it writes
+message with everything, as with `case_first`; in a round `turn` runs it, with the right part)
+refuses while a mark is blank (`next.fix`). Then it writes
 `draft_questions.md` (the questions' feedback, with a case still to come) or `draft.md` (the
 final feedback), and prints counts only. The draft holds, in the order of `feedback_guide.md` §2:
 
@@ -174,9 +178,10 @@ on the list for this week."
 
 ## 4. The log needs the feedback verbatim
 
-Part A of the log copies both feedback messages exactly as sent (`session_log.md` §2): write
-part 1 to `feedback_questions.md` and part 2 to `feedback.md` in the work folder right after
-sending each, while the learner reads; `cme.py save` finds them there. Keep tables and headings
+Part A of the log copies both feedback messages exactly as sent (`session_log.md` §2): give each
+to `turn --sent` right after sending it, while the learner reads; it writes part 1 to
+`feedback_questions.md` (without the case that follows it) and part 2 to `feedback.md` in the
+work folder, where `cme.py save` finds them. Keep tables and headings
 in plain Markdown so the copy renders well on the page.
 
 `save` also compares each draft with the message as sent and records in the session document,

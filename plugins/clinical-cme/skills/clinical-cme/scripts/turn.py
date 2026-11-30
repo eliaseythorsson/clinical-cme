@@ -19,8 +19,8 @@ helper's brief carries their paths, for that helper), and Stage 2's `next` gives
 and its "Add if not ordered" tests, which hold no key.
 
 Every learner message carries one of eight labels (#140): `answer`, `notes`, `reflection`, `end-round`
-(the learner ends the round: it closes on the short questions answered, the case set aside unread, or
-records nothing), `dispute` (disputes.md; its reply filed by the next `--sent`), `set-score` (a score
+(the learner ends the round: it closes on the short questions answered, the case set aside (unread, or
+left ungraded once seen), or records nothing), `dispute` (disputes.md; its reply filed by the next `--sent`), `set-score` (a score
 the learner sets or a gap they close, disputes.md §1), `topic-stop` (the learner's **Stop** of a
 topic, "I know this, stop bringing it back", disputes.md §2) and `card-request` (requests.md §4). A
 label the phase does not take is refused in one line. "Stop" is CONTEXT.md's Stop of a topic, never
@@ -336,6 +336,14 @@ def turn_start(E, args):
     for opt in ("version", "prefs", "utc_offset"):
         if getattr(args, opt, None) is not None:
             argv += ["--" + opt.replace("_", "-"), getattr(args, opt)]
+    for name, _, kind in E.PLAN_OPTIONS:          # the one-off options of a round (requests.md §3), as `start`'s
+        value = getattr(args, name, None)
+        if kind is bool and value:
+            argv.append("--" + name.replace("_", "-"))
+        elif kind is not bool and value is not None:
+            argv += ["--" + name.replace("_", "-"), str(value)]
+    if getattr(args, "no_prepared", False):
+        argv.append("--no-prepared")
     out = step(E, argv, today=args.today, at=args.at)
     nxt = {"keep": {k: out.get(k) for k in KEEP if k in out}}
     if isinstance(nxt["keep"].get("prepared"), dict):
@@ -493,11 +501,11 @@ def drafted(E, work, part="questions"):
     if out.get("case_set_aside"):           # the learner ended the round before the case (#140)
         told = bool(E.in_work(work, E.FEEDBACK_QUESTIONS_FILE))
         nxt["send"] = ("the final feedback without the case, written from the draft: its [live: …] parts written, "
-                       "without the draft's comment lines: %sone line that the case is set aside unread and comes "
-                       "back in a later round (never \"sealed\": rule 11), the gap summary, reading, Listening for "
-                       "the topics answered, the Under the hood note if the draft has one, the reflection prompt "
-                       "(feedback_guide.md §2)" % ("the questions' feedback went out already, so nothing of it "
-                                                   "again; " if told else "the questions' feedback, "))
+                       "without the draft's comment lines: %sone line: \"%s\" (never \"sealed\": rule 11), the gap "
+                       "summary, reading, Listening for the topics answered, the Under the hood note if the draft has "
+                       "one, the reflection prompt (feedback_guide.md §2)" % (
+                           "the questions' feedback went out already, so nothing of it again; " if told
+                           else "the questions' feedback, ", E.set_aside_line(work)))
     elif out.get("final"):
         nxt["send"] = ("the final feedback, written from the draft: its [live: …] parts written, any block the "
                        "answers call for rewritten or dropped, without the draft's comment lines; the gap summary "
@@ -989,9 +997,9 @@ def behind_the_scenes(E, work, shape, flags):
 
 def ending(E, args, ph, message):
     """The learner ends the round before its end ("I have to stop here"): the message goes in as notes,
-    never as an answer (SKILL.md, turn 2), and the round closes on what was answered. With short
-    questions answered it is graded, saved and closed on them alone, the case set aside unread to come
-    back in a later round; with nothing answered nothing is recorded."""
+    never as an answer, and the round closes on what was answered. With short questions answered it is
+    graded, saved and closed on them alone, the case set aside to come back in a later round (unread, or
+    left ungraded once the learner has seen it: `set_aside_line`); with nothing answered nothing is recorded."""
     work = args.work
     step(E, ["answer", "--work", work, "--part", "notes", "--text=" + message.strip("\n")], at=args.at)
     E.stamp(work, END_STAMP, args.at, once=True)
@@ -1002,7 +1010,7 @@ def ending(E, args, ph, message):
                                                         "the round's items come"),
                          "as": "in your words, nothing of the round's content; never \"sealed\" (rule 11)"}],
                 "send": "the line in `say`, alone", "then": "done"}
-    say = [{"line": "The case is set aside unread and comes back in a later round.",
+    say = [{"line": E.set_aside_line(work),
             "as": "in the final feedback, in these words or close to them; never \"sealed\" (rule 11)"}]
     if E.in_work(work, E.DRAFT_FILES["questions"]) or E.in_work(work, E.FEEDBACK_QUESTIONS_FILE):
         nxt = drafted(E, work, "questions")          # the questions are marked: the final draft, without the case
@@ -1041,7 +1049,9 @@ def disputing(E, args, ph, message):
             "say so plainly and correct the model answer and the score; where the grade stands, say why with the "
             "specific source; never defend a grade by repeating it (disputes.md)")
     if p == REFLECTION:
-        send += "; end it by asking for the reflection: the round closes only when that arrives"
+        send += ("; end it by asking for the reflection: the round closes only when that arrives. If this message "
+                 "is the reflection too, ask for nothing: after `turn --sent`, file the same message again with "
+                 "`--label reflection`")
     elif p in (CASE, STAGE2, FINAL):
         send += "; briefly, then back to the case"
     nxt["send"] = send

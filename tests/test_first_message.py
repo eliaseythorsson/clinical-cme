@@ -235,28 +235,28 @@ def test_the_opening_line_of_a_new_block_and_of_a_round_written_now(work):
     assert out["opening"].startswith("Today's round: 1 MCQ, about ")
 
 
-# ---------------------------------------------------------------- the protocol (SKILL.md, turn 1)
+# ---------------------------------------------------------------- the protocol (SKILL.md, starting a round)
 
 def turn_1():
+    """SKILL.md's "Starting a round" (#141: the first turn of a round, run through `turn --store`)."""
     with open(os.path.join(SKILL, "SKILL.md"), encoding="utf-8") as fh:
         text = fh.read()
-    return " ".join(text[text.index("### Turn 1."):text.index("### Turn 2.")].split())
+    return " ".join(text[text.index("### Starting a round"):text.index("### Every message from the learner")].split())
 
 
 def test_turn_1_sends_the_questions_before_any_reference_reading():
     text = turn_1()
     before, after = text.split("**Send the first message**")
-    after = after[after.index("**Behind the scenes**"):]
     assert "no reference" in before and "One shell call" in before and "one parallel batch" in before
-    # the guides for grading and publishing are read behind the scenes, after the message is out
-    # the examiner's one brief (#77): neither the rulebook nor the analysis framework before grading
-    # (#92: the brief in two files, grading and what the feedback says; publishing out of store.md)
-    for name in ("grading.md", "feedback_guide.md", "publishing.md"):
-        assert name not in before and "`%s`" % name in after, name
-    for name in ("standards.md", "analysis_framework.md", "coding.md", "disputes.md", "state_schema.md"):
+    assert "turn --work <work> --store <work>/store" in before
+    # the guides for grading and publishing are read behind the scenes, after the message is out: since
+    # #141 the engine names them in `next.read` after `turn --sent` (test_turn.py checks it does)
+    for name in ("grading.md", "feedback_guide.md", "publishing.md", "standards.md", "analysis_framework.md",
+                 "coding.md", "disputes.md", "state_schema.md"):
         assert name not in text, name
+    assert "`turn --sent`" in after and "behind the scenes" in after
     # before the message, a reference is named only for the cases that are not a prepared round
     assert "only if a step fails or the store is not the page" in before
-    # what the message is made of comes from the one `start` call
-    for field in ("`opening`", "`present`", "`prepared.unchecked`"):
-        assert field in text
+    # what the message is made of comes from the one `turn --store` call
+    for field in ("`next.say`", "`next.present`"):
+        assert field in after

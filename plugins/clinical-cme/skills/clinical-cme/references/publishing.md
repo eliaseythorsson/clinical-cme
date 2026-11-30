@@ -8,8 +8,9 @@ Every job, whatever it is (a round, a settings change, preparing a round, a revi
 
 1. **Read** the store's files into `<work>/store/` (a folder: nothing to read, the folder is its
    own store copy) and note the version the read reports.
-2. **Open**: `python3 cme.py --today <date> start --work <work> --store <work>/store --version
-   <version> --utc-offset <H>` for a round, `open` with the same options for anything else
+2. **Open**: `python3 cme.py --today <date> turn --work <work> --store <work>/store --version
+   <version> --utc-offset <H>` for a round (it runs `start`), `open --work <work> --store
+   <work>/store` with the same options for anything else
    (`<date>`, `<H>`: the learner's local date and UTC offset in hours from the app's message
    timestamp, each left out when there is none; never asked). Every later command takes only
    `--work <work>`.

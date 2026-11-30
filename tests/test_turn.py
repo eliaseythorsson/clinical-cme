@@ -408,3 +408,25 @@ def test_a_folder_store_has_no_deck_the_close_attaches_the_anki_file_alone(t):
 def test_a_close_without_cards_attaches_nothing(t):
     nxt = play(t)["close"]["next"]
     assert "attach" not in nxt and "attach" not in nxt["publish"] and "attach" not in nxt["send"]
+
+
+def test_turn_store_takes_starts_one_off_options_for_this_round_only(t):
+    """#141: SKILL.md starts every round with `turn --store`, so `start`'s one-off options (requests.md
+    §3) go through it: here one MCQ and no focused question, the settings left as they were."""
+    out = t.begin("--mcqs", "1", "--focused", "0", "--no-prepared")
+    assert out["phase"] == "writing"
+    counts = t.read_json("plan.json")["counts"]
+    assert counts["mcqs"] == 1 and not counts.get("focused") and not counts.get("case")
+    assert "1 MCQ" in out["next"]["say"][0]["line"]
+
+
+def test_turn_store_takes_the_case_for_this_round_and_names_nothing_of_it(t):
+    """#141: "I want the case today" (requests.md §3) is `turn --store … --case`: the round's case is
+    planned and written now, and `next` names nothing of it (no topic, no sealed file)."""
+    out = t.begin("--case", "--mcqs", "0", "--focused", "0")
+    plan = t.read_json("plan.json")
+    assert out["phase"] == "writing" and plan["counts"] == {"mcqs": 0, "focused": 0, "case": 1}
+    text = json.dumps(out["next"])
+    assert "sealed_case" not in text and "kit_case" not in text and "evidence_case" not in text
+    case = next(it for it in plan["items"] if it["slot"] == "case")
+    assert case["topic"] not in text and case["label"].split(" (")[0] not in text

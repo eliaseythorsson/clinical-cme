@@ -3,7 +3,7 @@ older commands began. The labels are `answer`, `notes`, `reflection`, `end-round
 the round), `dispute` (a grade or a teaching point disputed: disputes.md), `set-score` and `topic-stop`
 (a score or gap the learner sets, their Stop of a topic: disputes.md §1, §2) and `card-request`
 (requests.md §4); each is filed where the phase takes it and refused in one line
-where it does not. A stop closes the round on what was answered, the case set aside unread; with
+where it does not. A stop closes the round on what was answered, the case set aside; with
 nothing answered nothing is recorded. The phase is read from the round's files alone, so a round
 begun with `start`, `present`, `answer` … and finished with `turn` records what either way records."""
 import copy
@@ -236,18 +236,23 @@ def case_topic(t):
 CASE_WORDS = ("feedback notes for the case", "Example diagnosis", "episode on case", "SEALED KEY: Diagnosis")
 
 
-def assert_closed_without_the_case(t, at_start):
+SEEN = "The case is left ungraded, and its topic comes back in a later round."
+UNSEEN = "The case is set aside unread and comes back in a later round."
+
+
+def assert_closed_without_the_case(t, at_start, seen=True):
     st = t.read_json("publish", "data", "state.json")
     s = st["sessions"][-1]
     assert sorted(i["type"] for i in s["items"]) == ["focused", "mcq"] and s["reflection"]
     topic = case_topic(t)
     assert st["topics"].get(topic) == at_start["topics"].get(topic)     # the case's topic: as it was, still due
     assert not s.get("case")
-    # nothing of the case reached the draft or the feedback: it comes back unread
+    # nothing of the case reached the draft or the feedback; "unread" only when the learner never saw it (#141)
     draft = open(t.p("draft.md"), encoding="utf-8").read()
     for word in CASE_WORDS:
         assert word not in draft
-    assert "set aside unread" in draft
+    assert (SEEN if seen else UNSEEN).rstrip(".") in draft
+    assert ("set aside unread" in draft) is not seen
     return s
 
 
@@ -258,7 +263,7 @@ def test_a_stop_during_the_case_closes_the_round_on_the_questions_the_case_set_a
     out = t.turn("--label", "end-round", input=STOP)
     assert out["filed"] == "end-round:notes" and out["phase"] == "feedback"
     nxt = out["next"]
-    assert nxt["say"][0]["line"] == "The case is set aside unread and comes back in a later round."
+    assert nxt["say"][0]["line"] == SEEN and SEEN in nxt["send"]       # the learner has read the case (#141)
     assert nxt["result"]["case_set_aside"] is True and nxt["then"] == "turn --sent"
     assert "nothing of it again" in nxt["send"]               # the questions' feedback went out already
     draft = open(t.p("draft.md"), encoding="utf-8").read()
@@ -285,6 +290,7 @@ def test_a_stop_after_the_questions_answers_before_their_feedback_sends_them_in_
     at_start = ledger(t)
     out = t.turn("--label", "end-round", input=STOP)
     assert out["phase"] == "marking" and out["next"]["mark"]["form"] == t.p("round.json")
+    assert out["next"]["say"][0]["line"] == UNSEEN                   # the case never went out
     names = [os.path.basename(r["file"]) for r in out["next"]["read"]]
     assert "coding.md" in names and "listening.md" in names        # the final feedback is next
     for o in [out]:
@@ -297,7 +303,7 @@ def test_a_stop_after_the_questions_answers_before_their_feedback_sends_them_in_
     draft = open(t.p("draft.md"), encoding="utf-8").read()
     assert "<!-- block: Q1" in draft                     # the questions' feedback goes out in the final one
     finish(t, out)
-    assert_closed_without_the_case(t, at_start)
+    assert_closed_without_the_case(t, at_start, seen=False)
     assert not os.path.exists(t.p("feedback_questions.md"))
 
 
@@ -374,6 +380,8 @@ def test_a_dispute_without_the_reflection_asks_for_it_and_the_round_closes_only_
     reach(t, "reflection")
     out = t.turn("--label", "dispute", input=TEXT["dispute"])
     assert out["phase"] == "reflection" and "asking for the reflection" in out["next"]["send"]
+    # a reflection that also disputes: the reply asks for nothing, the same message is filed again (#141)
+    assert "If this message is the reflection too, ask for nothing" in out["next"]["send"]
     assert out["next"]["mark"]["form"] == t.p("reflection.json")
     out = t.turn("--sent", input="The grade stands: the guideline says C (source).")
     assert out["phase"] == "reflection" and out["next"]["expect"][0] == "reflection"
