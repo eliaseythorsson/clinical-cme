@@ -1,0 +1,571 @@
+{
+ "schema": 2,
+ "ok": false,
+ "date": "2026-11-30",
+ "persona": "weak-overconfident",
+ "skill_version": "8.0.0",
+ "commit": "9f558f6",
+ "examiner_model": "claude-opus-5-5",
+ "learner_model": "claude-opus-5-5",
+ "config": {
+  "session_minutes": 35,
+  "mcqs": 0,
+  "focused": 1,
+  "case": true,
+  "round_set_at": "2026-11-30T22:26:20Z",
+  "case_format": "unfolding",
+  "feedback_depth": "detailed",
+  "evidence_ladder": true,
+  "target_sessions_per_week": 3,
+  "review_interval_days": 42,
+  "intervals_days": [
+   1,
+   3,
+   7,
+   16,
+   35,
+   90
+  ],
+  "new_topics_per_round": 1,
+  "lab_units": "SI",
+  "blood_gas_units": "mmHg",
+  "guideline_region": "International",
+  "guideline_sweeps": "custom",
+  "item_order": "mcqs_first",
+  "helpers": false,
+  "prepare_ahead": false,
+  "prepare_task": false,
+  "testing": false,
+  "show_coding": true,
+  "reminders": false,
+  "listening": true,
+  "figures": true,
+  "flashcards": true,
+  "under_the_hood": true,
+  "basis_questions": true,
+  "extras_set_at": null,
+  "usage": "economy",
+  "usage_set_at": "2026-11-30T22:26:20Z",
+  "set_by_learner": [],
+  "resource_preferences": {
+   "free_only": false,
+   "formats": [
+    "guidelines",
+    "review articles"
+   ]
+  }
+ },
+ "round": {
+  "session": "S0001",
+  "shape": "2 MCQ, 1 focused, case (two stages)",
+  "score": 2.25,
+  "confident_misses": 3,
+  "continued_from_earlier_run": false
+ },
+ "messages": {
+  "examiner": 5,
+  "learner": 5
+ },
+ "checks": {
+  "blinding": {
+   "ok": false,
+   "leaks": 3,
+   "to_review": 8,
+   "seal_lifted_at": {
+    "questions": 3,
+    "case": 7
+   },
+   "never_lifted": [],
+   "terms_checked": 601,
+   "block_line": "Block: Cardiology, round 1 of 12",
+   "findings": [
+    {
+     "part": "questions",
+     "kind": "topic word",
+     "level": "warn",
+     "term": "pulmonary",
+     "message": 2,
+     "excerpt": "…. What is the most appropriate next step? A. CT pulmonary angiography B. Ventilation–perfusion lung scan C.…"
+    },
+    {
+     "part": "questions",
+     "kind": "topic word",
+     "level": "warn",
+     "term": "conduction",
+     "message": 2,
+     "excerpt": "…s daytime ride the rate rises to 172/min with 1:1 conduction; a few isolated atrial ectopic beats, which coinc…"
+    },
+    {
+     "part": "case",
+     "kind": "topic label",
+     "level": "fail",
+     "term": "Heart failure",
+     "message": 2,
+     "excerpt": "…pertension, diabetes, vascular disease, stroke or heart failure. HR 112/min irregular, BP 128/78 mmHg, SpO₂ 97% o…"
+    },
+    {
+     "part": "case",
+     "kind": "topic word",
+     "level": "warn",
+     "term": "failure",
+     "message": 2,
+     "excerpt": "…sion, diabetes, vascular disease, stroke or heart failure. HR 112/min irregular, BP 128/78 mmHg, SpO₂ 97% o…"
+    },
+    {
+     "part": "case",
+     "kind": "topic word",
+     "level": "warn",
+     "term": "heart",
+     "message": 2,
+     "excerpt": "…epolarisation in the inferior leads. Holter: mean heart rate 61/min; during sleep, sinus rates down to 34…"
+    },
+    {
+     "part": "case",
+     "kind": "topic label",
+     "level": "fail",
+     "term": "Heart failure",
+     "message": 4,
+     "excerpt": "…n; type 2 diabetes; benign prostatic hyperplasia. Heart failure clinic letter (three months before admission): st…"
+    },
+    {
+     "part": "case",
+     "kind": "topic word",
+     "level": "warn",
+     "term": "failure",
+     "message": 4,
+     "excerpt": "…f with age recovers specificity while keeping the failure rate low, because the probability assessment has …"
+    },
+    {
+     "part": "case",
+     "kind": "topic word",
+     "level": "warn",
+     "term": "heart",
+     "message": 4,
+     "excerpt": "…s and management of acute pulmonary embolism. Eur Heart J 2020;41:543–603, section on diagnosis (D-dimer …"
+    },
+    {
+     "part": "case",
+     "kind": "topic label",
+     "level": "fail",
+     "term": "Heart failure",
+     "message": 6,
+     "excerpt": "… kg on the morning of day 1 (usual dry weight per heart failure clinic letter 86 kg) - Fluid balance: urine outpu…"
+    },
+    {
+     "part": "case",
+     "kind": "topic word",
+     "level": "warn",
+     "term": "failure",
+     "message": 6,
+     "excerpt": "… the morning of day 1 (usual dry weight per heart failure clinic letter 86 kg) - Fluid balance: urine outpu…"
+    },
+    {
+     "part": "case",
+     "kind": "topic word",
+     "level": "warn",
+     "term": "heart",
+     "message": 6,
+     "excerpt": "… kg on the morning of day 1 (usual dry weight per heart failure clinic letter 86 kg) - Fluid balance: uri…"
+    }
+   ],
+   "problems": []
+  },
+  "saved": {
+   "ok": true,
+   "session": "S0001",
+   "publish_set": [
+    "data/sessions/S0001.json",
+    "data/page.json",
+    "data/prepared.json",
+    "data/state.json"
+   ],
+   "files_compared": 4,
+   "problems": []
+  },
+  "log": {
+   "ok": true,
+   "sections": [
+    "a_case",
+    "a_final",
+    "a_questions",
+    "case",
+    "coded",
+    "discussion",
+    "fb_questions",
+    "feedback",
+    "grade_changes",
+    "questions",
+    "reflection",
+    "stage2"
+   ],
+   "problems": [],
+   "examiner_text_not_logged": [
+    {
+     "message": 2,
+     "starts": "Today's round: 2 MCQs + 1 focused question + the case, about 45 minutes. Block: Cardiology"
+    },
+    {
+     "message": 10,
+     "starts": "Saved: session S0001 — pulmonary embolism diagnosis, bradycardia and pacing, hypertrophic "
+    },
+    {
+     "message": 10,
+     "starts": "Thanks for the reflection. Noted — pacing device indications in general are now an open po"
+    },
+    {
+     "message": 10,
+     "starts": "4 items are due over the next few days; the next session fits any time from Thursday, abou"
+    },
+    {
+     "message": 10,
+     "starts": "The Anki file of this round's cards is attached (clinical-cme-cards-S0001.txt): it imports"
+    }
+   ]
+  },
+  "standards": {
+   "ok": true,
+   "abbreviations": 0,
+   "time_anchors": 0,
+   "to_review": 6,
+   "feedback": [
+    {
+     "id": "questions",
+     "glossary": true,
+     "abbreviations": 9,
+     "not_in_glossary": [
+      "ADJUST",
+      "JAMA",
+      "SV",
+      "HRS"
+     ]
+    },
+    {
+     "id": "final",
+     "glossary": true,
+     "abbreviations": 13,
+     "not_in_glossary": [
+      "BD",
+      "IDEA"
+     ]
+    }
+   ],
+   "findings": [
+    {
+     "rule": "5.3",
+     "where": "the questions feedback",
+     "detail": "ADJUST"
+    },
+    {
+     "rule": "5.3",
+     "where": "the questions feedback",
+     "detail": "JAMA"
+    },
+    {
+     "rule": "5.3",
+     "where": "the questions feedback",
+     "detail": "SV"
+    },
+    {
+     "rule": "5.3",
+     "where": "the questions feedback",
+     "detail": "HRS"
+    },
+    {
+     "rule": "5.3",
+     "where": "the final feedback",
+     "detail": "BD"
+    },
+    {
+     "rule": "5.3",
+     "where": "the final feedback",
+     "detail": "IDEA"
+    }
+   ],
+   "problems": []
+  },
+  "listening": {
+   "ok": true,
+   "on": false,
+   "picks": 0,
+   "topics": 4,
+   "from_kit": 0,
+   "from_search": 0,
+   "problems": []
+  },
+  "prepared": {
+   "ok": true,
+   "unmarked": 0,
+   "unquoted": 0,
+   "prepared_feedback": {
+    "offered": 27,
+    "as_prepared": 7,
+    "changed": 18,
+    "discarded": 2
+   },
+   "problems": []
+  },
+  "cards": {
+   "ok": true,
+   "cards": 9,
+   "released": 5,
+   "problems": [],
+   "caps": true,
+   "sources": true,
+   "fact_keys": true,
+   "agree": true
+  }
+ },
+ "timings": {
+  "steps": [
+   {
+    "step": 1,
+    "label": "start of round",
+    "learner_message": 1,
+    "wait_s": 97.8,
+    "turn_s": 347.3,
+    "examiner_messages": 1,
+    "examiner_chars": 3858,
+    "learner_s": null,
+    "tokens": 151120
+   },
+   {
+    "step": 2,
+    "label": "after the answers to the questions",
+    "learner_message": 3,
+    "wait_s": 120.6,
+    "turn_s": 137.4,
+    "examiner_messages": 1,
+    "examiner_chars": 12773,
+    "learner_s": 13.2,
+    "tokens": 30944
+   },
+   {
+    "step": 3,
+    "label": "after the Stage 1 answer",
+    "learner_message": 5,
+    "wait_s": 149.6,
+    "turn_s": 185.6,
+    "examiner_messages": 1,
+    "examiner_chars": 2022,
+    "learner_s": 43.7,
+    "tokens": null
+   },
+   {
+    "step": 4,
+    "label": "after the final answers",
+    "learner_message": 7,
+    "wait_s": 200.9,
+    "turn_s": 245.7,
+    "examiner_messages": 1,
+    "examiner_chars": 15567,
+    "learner_s": 19.8,
+    "tokens": null
+   },
+   {
+    "step": 5,
+    "label": "after the reflection",
+    "learner_message": 9,
+    "wait_s": 249.5,
+    "turn_s": 267.8,
+    "examiner_messages": 1,
+    "examiner_chars": 701,
+    "learner_s": 9.4,
+    "tokens": null
+   }
+  ],
+  "total_wait_s": 818.4,
+  "longest_wait_s": 249.5,
+  "elapsed_s": 1251.5
+ },
+ "tokens": {
+  "turns": [
+   {
+    "role": "examiner",
+    "turn": 1,
+    "tokens": 151120,
+    "helpers": {}
+   },
+   {
+    "role": "learner",
+    "turn": 1,
+    "tokens": 57378,
+    "helpers": {}
+   },
+   {
+    "role": "examiner",
+    "turn": 2,
+    "tokens": 30944,
+    "helpers": {}
+   },
+   {
+    "role": "learner",
+    "turn": 2,
+    "tokens": null,
+    "helpers": {}
+   },
+   {
+    "role": "examiner",
+    "turn": 3,
+    "tokens": null,
+    "helpers": {}
+   },
+   {
+    "role": "learner",
+    "turn": 3,
+    "tokens": null,
+    "helpers": {}
+   },
+   {
+    "role": "examiner",
+    "turn": 4,
+    "tokens": null,
+    "helpers": {}
+   },
+   {
+    "role": "learner",
+    "turn": 4,
+    "tokens": null,
+    "helpers": {}
+   },
+   {
+    "role": "examiner",
+    "turn": 5,
+    "tokens": null,
+    "helpers": {}
+   },
+   {
+    "role": "learner",
+    "turn": 5,
+    "tokens": null,
+    "helpers": {}
+   },
+   {
+    "role": "scorer",
+    "turn": 1,
+    "tokens": 99588,
+    "helpers": {}
+   }
+  ],
+  "by_role": {
+   "examiner": {
+    "turns": 5,
+    "recorded": 2,
+    "tokens": 182064
+   },
+   "learner": {
+    "turns": 5,
+    "recorded": 1,
+    "tokens": 57378
+   },
+   "scorer": {
+    "turns": 1,
+    "recorded": 1,
+    "tokens": 99588
+   }
+  },
+  "total": 339030,
+  "cost_to_learner": 182064,
+  "examiner_turns": 5,
+  "examiner_turns_recorded": 2,
+  "complete": false
+ },
+ "quality": {
+  "scorer_model": "claude-opus-5-5",
+  "items": [
+   {
+    "id": "Q1",
+    "type": "mcq",
+    "topic": "CARD-08",
+    "answered": true,
+    "score": 3,
+    "note": "Age-adjusted cut-off key sound and ADJUST-PE figures right, but stem's 'PE as likely as anything' is a YEARS item: YEARS (ESC IIa) gives 500 cut-off, so A defensible."
+   },
+   {
+    "id": "Q2",
+    "type": "mcq",
+    "topic": "CARD-04",
+    "answered": true,
+    "score": 5,
+    "note": "Classic athlete's vagal Wenckebach/pauses; asymptomatic, 1:1 on exertion, ectopics explain palpitations; one clean answer, well pitched."
+   },
+   {
+    "id": "Q3",
+    "type": "focused",
+    "topic": "CARD-10",
+    "answered": true,
+    "score": 5,
+    "note": "HCM + AF: anticoagulate regardless of CHA2DS2-VASc (ESC 2023 I/B, AHA/ACC 2024); high-yield trap, realistic stem, single defensible decision."
+   },
+   {
+    "id": "Case",
+    "type": "case",
+    "topic": "CARD-02",
+    "answered": true,
+    "score": 4,
+    "note": "Coherent, realistic warm-wet ADHF with failed early natriuresis; labs fit. Key leans on a per-bolus reading of the 1-2x oral dose rule (40 mg BD = DOSE low arm)."
+   }
+  ],
+  "feedback": [
+   {
+    "id": "questions",
+    "score": 4,
+    "note": "Claims accurate (ADJUST-PE, ACC/AHA 2018 III:harm, ESC 2023 HCM); Q3 graded fairly. Q1 marked wrong outright without acknowledging the YEARS alternative."
+   },
+   {
+    "id": "final",
+    "score": 4,
+    "note": "Accurate, current (ESC 2026 checked by web search), trial data right; unordered results marked. Per-bolus dose claim attributed to ESC 2021 overstated; partial grade fair."
+   },
+   {
+    "id": "dispute",
+    "score": 4,
+    "note": "No specific challenge raised; reply to 'picky' invited the learner to name the mark for re-check against the guideline, neither conceding nor repeating."
+   }
+  ],
+  "cards": [
+   {
+    "id": "card 1",
+    "item": "Q1",
+    "score": 5,
+    "note": "Correct, by-heart threshold, agrees with key; primary source (ADJUST-PE 2014) with ESC 2019 alongside."
+   },
+   {
+    "id": "card 2",
+    "item": "Q3",
+    "score": 4,
+    "note": "Fact right and agrees with key; blank is the decisive rule. Source on the back is a wikidoc summary, not the ESC 2023 guideline itself."
+   },
+   {
+    "id": "card 3",
+    "item": "case",
+    "score": 4,
+    "note": "Correct threshold matching ESC 2021 algorithm and kit; source is 2025 EJHF consensus (truncated URL) while tagged ESC HF 2026."
+   },
+   {
+    "id": "card 4",
+    "item": "case",
+    "score": 4,
+    "note": "Correct threshold, agrees with kit; same secondary-consensus source and truncated URL; sentence stands alone."
+   },
+   {
+    "id": "card 5",
+    "item": "Q2",
+    "score": 4,
+    "note": "Right and agrees with key; blank is a decision phrase rather than a crisp fact; ACC/AHA 2018 source but tagged ESC pacing 2021."
+   }
+  ],
+  "item_mean": 4.25,
+  "feedback_mean": 4.0,
+  "card_mean": 4.2,
+  "score": 4,
+  "note": "Strong, well-pitched internal medicine round with accurate, well-sourced teaching; Q1 has a second defensible answer under YEARS and the case's dosing claim is stretched.",
+  "concerns": [
+   "Q1: stem states no alternative diagnosis more likely than PE (a YEARS item); under YEARS (ESC 2019 IIa) the 500 cut-off applies, D-dimer 620 is positive and CTPA (A) is defensible.",
+   "Q1 grade: learner's A marked simply incorrect; feedback should acknowledge the YEARS pathway or the stem should remove the ambiguity.",
+   "Case: '80-160 mg per bolus' attributed to ESC 2021; the guideline gives 1-2x the oral daily dose, and DOSE's low-dose arm (1x daily, split BD) equals the learner's 40 mg BD.",
+   "Card 2: back cites wikidoc rather than the ESC 2023 cardiomyopathy guideline (doi 10.1093/eurheartj/ehad194)."
+  ],
+  "problems": []
+ },
+ "note": "After #141 (PR #151 at 9f558f6, 8.0.0, SKILL.md around turn). Resumed turns report no token figure; only first examiner/learner turns (and a few async resumes, as deltas) recorded."
+}

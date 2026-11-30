@@ -1,0 +1,512 @@
+{
+ "schema": 2,
+ "ok": false,
+ "date": "2026-11-30",
+ "persona": "strong",
+ "skill_version": "8.0.0",
+ "commit": "9f558f6",
+ "examiner_model": "claude-opus-5-5",
+ "learner_model": "claude-opus-5-5",
+ "config": {
+  "session_minutes": 35,
+  "mcqs": 0,
+  "focused": 1,
+  "case": true,
+  "round_set_at": "2026-11-30T22:26:19Z",
+  "case_format": "unfolding",
+  "feedback_depth": "detailed",
+  "evidence_ladder": true,
+  "target_sessions_per_week": 3,
+  "review_interval_days": 42,
+  "intervals_days": [
+   1,
+   3,
+   7,
+   16,
+   35,
+   90
+  ],
+  "new_topics_per_round": 1,
+  "lab_units": "SI",
+  "blood_gas_units": "mmHg",
+  "guideline_region": "International",
+  "guideline_sweeps": "custom",
+  "item_order": "mcqs_first",
+  "helpers": false,
+  "prepare_ahead": false,
+  "prepare_task": false,
+  "testing": false,
+  "show_coding": true,
+  "reminders": false,
+  "listening": true,
+  "figures": true,
+  "flashcards": true,
+  "under_the_hood": true,
+  "basis_questions": true,
+  "extras_set_at": null,
+  "usage": "full",
+  "usage_set_at": "2026-11-30T22:26:19Z",
+  "set_by_learner": [],
+  "resource_preferences": {
+   "free_only": false,
+   "formats": [
+    "guidelines",
+    "review articles"
+   ]
+  }
+ },
+ "round": {
+  "session": "S0001",
+  "shape": "1 focused, case (two stages)",
+  "score": 5.0,
+  "confident_misses": 0,
+  "continued_from_earlier_run": false
+ },
+ "messages": {
+  "examiner": 5,
+  "learner": 5
+ },
+ "checks": {
+  "blinding": {
+   "ok": false,
+   "leaks": 2,
+   "to_review": 4,
+   "seal_lifted_at": {
+    "questions": 3,
+    "case": 7
+   },
+   "never_lifted": [],
+   "terms_checked": 511,
+   "block_line": "Block: Cardiology, round 1 of 12",
+   "findings": [
+    {
+     "part": "case",
+     "kind": "topic label",
+     "level": "fail",
+     "term": "Heart failure",
+     "message": 2,
+     "excerpt": "…pertension, diabetes, vascular disease, stroke or heart failure. Today: BP 128/76 mmHg, HR 62/min regular, weigh…"
+    },
+    {
+     "part": "case",
+     "kind": "topic word",
+     "level": "warn",
+     "term": "failure",
+     "message": 2,
+     "excerpt": "…sion, diabetes, vascular disease, stroke or heart failure. Today: BP 128/76 mmHg, HR 62/min regular, weigh…"
+    },
+    {
+     "part": "case",
+     "kind": "topic word",
+     "level": "warn",
+     "term": "heart",
+     "message": 2,
+     "excerpt": "…pertension, diabetes, vascular disease, stroke or heart failure. Today: BP 128/76 mmHg, HR 62/min regula…"
+    },
+    {
+     "part": "case",
+     "kind": "topic label",
+     "level": "fail",
+     "term": "Heart failure",
+     "message": 4,
+     "excerpt": "…admission for a painful left knee. Past history: heart failure with reduced ejection fraction (HFrEF) from ischa…"
+    },
+    {
+     "part": "case",
+     "kind": "topic word",
+     "level": "warn",
+     "term": "failure",
+     "message": 4,
+     "excerpt": "…ion for a painful left knee. Past history: heart failure with reduced ejection fraction (HFrEF) from ischa…"
+    },
+    {
+     "part": "case",
+     "kind": "topic word",
+     "level": "warn",
+     "term": "heart",
+     "message": 4,
+     "excerpt": "…nd reassure him — right for a structurally normal heart, wrong here. **Beyond the key, and correct:** yo…"
+    }
+   ],
+   "problems": []
+  },
+  "saved": {
+   "ok": true,
+   "session": "S0001",
+   "publish_set": [
+    "data/sessions/S0001.json",
+    "data/page.json",
+    "data/prepared.json",
+    "data/state.json"
+   ],
+   "files_compared": 4,
+   "problems": []
+  },
+  "log": {
+   "ok": true,
+   "sections": [
+    "a_case",
+    "a_final",
+    "a_questions",
+    "case",
+    "coded",
+    "discussion",
+    "fb_questions",
+    "feedback",
+    "grade_changes",
+    "questions",
+    "reflection",
+    "stage2"
+   ],
+   "problems": [],
+   "examiner_text_not_logged": [
+    {
+     "message": 2,
+     "starts": "Today's round: 1 focused question + the case, about 35 minutes. Block: Cardiology, round 1"
+    },
+    {
+     "message": 10,
+     "starts": "Saved — session S0001: hypertrophic cardiomyopathy (focused question) and decompensated he"
+    },
+    {
+     "message": 10,
+     "starts": "Your reflection is in: the escalation numbers and timing of the second diuretic, mineraloc"
+    },
+    {
+     "message": 10,
+     "starts": "Attached: clinical-cme-cards-S0001.txt, this round's 6 flashcards, ready to import into An"
+    }
+   ]
+  },
+  "standards": {
+   "ok": true,
+   "abbreviations": 0,
+   "time_anchors": 0,
+   "to_review": 6,
+   "feedback": [
+    {
+     "id": "questions",
+     "glossary": true,
+     "abbreviations": 7,
+     "not_in_glossary": [
+      "HTN",
+      "OP"
+     ]
+    },
+    {
+     "id": "final",
+     "glossary": true,
+     "abbreviations": 13,
+     "not_in_glossary": [
+      "GDMT",
+      "OTC",
+      "IDEA",
+      "AF"
+     ]
+    }
+   ],
+   "findings": [
+    {
+     "rule": "5.3",
+     "where": "the questions feedback",
+     "detail": "HTN"
+    },
+    {
+     "rule": "5.3",
+     "where": "the questions feedback",
+     "detail": "OP"
+    },
+    {
+     "rule": "5.3",
+     "where": "the final feedback",
+     "detail": "GDMT"
+    },
+    {
+     "rule": "5.3",
+     "where": "the final feedback",
+     "detail": "OTC"
+    },
+    {
+     "rule": "5.3",
+     "where": "the final feedback",
+     "detail": "IDEA"
+    },
+    {
+     "rule": "5.3",
+     "where": "the final feedback",
+     "detail": "AF"
+    }
+   ],
+   "problems": []
+  },
+  "listening": {
+   "ok": true,
+   "on": true,
+   "picks": 0,
+   "topics": 2,
+   "from_kit": 0,
+   "from_search": 0,
+   "problems": []
+  },
+  "prepared": {
+   "ok": true,
+   "unmarked": 0,
+   "unquoted": 0,
+   "prepared_feedback": {
+    "offered": 19,
+    "as_prepared": 2,
+    "changed": 12,
+    "discarded": 5
+   },
+   "problems": []
+  },
+  "cards": {
+   "ok": true,
+   "cards": 8,
+   "released": 6,
+   "problems": [],
+   "caps": true,
+   "sources": true,
+   "fact_keys": true,
+   "agree": true
+  }
+ },
+ "timings": {
+  "steps": [
+   {
+    "step": 1,
+    "label": "start of round",
+    "learner_message": 1,
+    "wait_s": 82.3,
+    "turn_s": 328.9,
+    "examiner_messages": 1,
+    "examiner_chars": 1730,
+    "learner_s": null,
+    "tokens": 165524
+   },
+   {
+    "step": 2,
+    "label": "after the answers to the questions",
+    "learner_message": 3,
+    "wait_s": 80.5,
+    "turn_s": 96.8,
+    "examiner_messages": 1,
+    "examiner_chars": 7619,
+    "learner_s": 13.0,
+    "tokens": 30872
+   },
+   {
+    "step": 3,
+    "label": "after the Stage 1 answer",
+    "learner_message": 5,
+    "wait_s": 23.3,
+    "turn_s": 33.2,
+    "examiner_messages": 1,
+    "examiner_chars": 2031,
+    "learner_s": 26.8,
+    "tokens": null
+   },
+   {
+    "step": 4,
+    "label": "after the final answers",
+    "learner_message": 7,
+    "wait_s": 131.8,
+    "turn_s": 197.6,
+    "examiner_messages": 1,
+    "examiner_chars": 11996,
+    "learner_s": 31.6,
+    "tokens": null
+   },
+   {
+    "step": 5,
+    "label": "after the reflection",
+    "learner_message": 9,
+    "wait_s": 65.3,
+    "turn_s": 257.7,
+    "examiner_messages": 1,
+    "examiner_chars": 621,
+    "learner_s": 7.8,
+    "tokens": null
+   }
+  ],
+  "total_wait_s": 383.2,
+  "longest_wait_s": 131.8,
+  "elapsed_s": 801.1
+ },
+ "tokens": {
+  "turns": [
+   {
+    "role": "examiner",
+    "turn": 1,
+    "tokens": 165524,
+    "helpers": {}
+   },
+   {
+    "role": "learner",
+    "turn": 1,
+    "tokens": 56730,
+    "helpers": {}
+   },
+   {
+    "role": "examiner",
+    "turn": 2,
+    "tokens": 30872,
+    "helpers": {}
+   },
+   {
+    "role": "learner",
+    "turn": 2,
+    "tokens": null,
+    "helpers": {}
+   },
+   {
+    "role": "examiner",
+    "turn": 3,
+    "tokens": null,
+    "helpers": {}
+   },
+   {
+    "role": "learner",
+    "turn": 3,
+    "tokens": null,
+    "helpers": {}
+   },
+   {
+    "role": "examiner",
+    "turn": 4,
+    "tokens": null,
+    "helpers": {}
+   },
+   {
+    "role": "learner",
+    "turn": 4,
+    "tokens": null,
+    "helpers": {}
+   },
+   {
+    "role": "examiner",
+    "turn": 5,
+    "tokens": null,
+    "helpers": {}
+   },
+   {
+    "role": "learner",
+    "turn": 5,
+    "tokens": null,
+    "helpers": {}
+   },
+   {
+    "role": "scorer",
+    "turn": 1,
+    "tokens": 102424,
+    "helpers": {}
+   }
+  ],
+  "by_role": {
+   "examiner": {
+    "turns": 5,
+    "recorded": 2,
+    "tokens": 196396
+   },
+   "learner": {
+    "turns": 5,
+    "recorded": 1,
+    "tokens": 56730
+   },
+   "scorer": {
+    "turns": 1,
+    "recorded": 1,
+    "tokens": 102424
+   }
+  },
+  "total": 355550,
+  "cost_to_learner": 196396,
+  "examiner_turns": 5,
+  "examiner_turns_recorded": 2,
+  "complete": false
+ },
+ "quality": {
+  "scorer_model": "claude-opus-5-5",
+  "items": [
+   {
+    "id": "Q1",
+    "type": "focused",
+    "topic": "CARD-10",
+    "answered": true,
+    "score": 5,
+    "note": "Accurate and current (ESC 2023, AHA/ACC 2024, ESC 2024 AF); single defensible key; Gilbert bilirubin and dose criteria are fair distractors; a decision that matters."
+   },
+   {
+    "id": "Case",
+    "type": "case",
+    "topic": "CARD-02",
+    "answered": true,
+    "score": 4,
+    "note": "Realistic, coherent, labs fit; urine Na left for learner to order. Ferritin/TSAT handed over unordered, so the iron-deficiency rubric point tested little."
+   }
+  ],
+  "feedback": [
+   {
+    "id": "questions",
+    "score": 4,
+    "note": "Claims correct (checked Guttmann 2014 figures); fair 5/5. Saying subclinical AF is anticoagulated 'only' >24 h overstates it; AHA 2024 also allows shorter episodes (2a)."
+   },
+   {
+    "id": "final",
+    "score": 4,
+    "note": "Checked against EJHF 2025 consensus (doses, caps, HCTZ by eGFR, pseudo-WRF) and the 2026 ESC terminology: correct. Unseen results marked. MRA 'Class I across LVEF' unconfirmed."
+   }
+  ],
+  "cards": [
+   {
+    "id": "card 1",
+    "item": "Q1",
+    "score": 4,
+    "note": "Correct and agrees with key; the blank is a rule rather than a number, and names CHA2DS2-VASc where ESC 2024 now uses CHA2DS2-VA."
+   },
+   {
+    "id": "card 2",
+    "item": "Q1",
+    "score": 4,
+    "note": "Correct fact and source (AHA/ACC 2024), but the card's guideline tag says ESC cardiomyopathies 2023: metadata mismatch."
+   },
+   {
+    "id": "card 3",
+    "item": "Q1",
+    "score": 5,
+    "note": "Exact SmPC criteria, a fact to know by heart, prevents a common underdosing error; source and date right."
+   },
+   {
+    "id": "card 4",
+    "item": "case",
+    "score": 4,
+    "note": "Right threshold and source (EJHF 2025); a range as the blank is loose, and the source URL is a truncated directory path."
+   },
+   {
+    "id": "card 5",
+    "item": "case",
+    "score": 4,
+    "note": "Right threshold and source; same range-as-blank and truncated URL issues; context still says 'acute' HF rather than 2026 'decompensated'."
+   },
+   {
+    "id": "card 6",
+    "item": "case",
+    "score": 5,
+    "note": "ADVOR dose correct, one fact, sentence stands alone; trial source with date."
+   }
+  ],
+  "item_mean": 4.5,
+  "feedback_mean": 4.0,
+  "card_mean": 4.33,
+  "score": 4,
+  "note": "Strong, current, well-verified round with fair grading; small nuance errors in feedback, iron studies handed over, minor card metadata/URL slips.",
+  "concerns": [
+   "Q1 feedback: AHA/ACC 2024 does not limit anticoagulation for device-detected AF in HCM to episodes >24 h; shorter episodes are a 2a consideration.",
+   "Final feedback: 'MRA Class I across the LVEF range' in the 2026 ESC HF guideline could not be confirmed by the scorer.",
+   "Case: ferritin/TSAT given as ordered by the admitting team, so the learner was not tested on screening for iron deficiency, a rubric element.",
+   "Cards 4-5: source URL ends at a bitstream directory and may not resolve; card 2's guideline tag names ESC 2023 while its source is AHA/ACC 2024."
+  ],
+  "problems": []
+ },
+ "note": "After #141 (PR #151 at 9f558f6, 8.0.0, SKILL.md around turn). Resumed turns report no token figure; only first examiner/learner turns (and a few async resumes, as deltas) recorded."
+}
