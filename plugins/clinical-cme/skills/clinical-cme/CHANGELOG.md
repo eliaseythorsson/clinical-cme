@@ -13,6 +13,13 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
   reads the central guideline records. Nothing changes for learners: every command a round, a
   setup or a review uses is where it was. `cme.py` opens with a module map, and each command's
   handler sits in its section.
+- **Flashcard deck 1.1.0: deck guards (#137).** The deck page's Anki export takes its header
+  from the engine (`ANKI_HEADER` in `cme.py`, filled into the page when the close writes it), so
+  the exported file and the close's Anki file start with the same lines; the template as it
+  stands offers no Anki export. The deck's summary now carries the page's version, and the close
+  republishes the deck page only when the skill's is newer (a deck never opened, or one from
+  before 1.1.0, gets it once); a deck already current gets only its new card files. A test
+  checks the engine's fallback of 15 new cards a day against the deck page's defaults.
 
 ## Page update 5.8.1
 
