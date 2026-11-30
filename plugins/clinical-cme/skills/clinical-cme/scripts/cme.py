@@ -17,15 +17,65 @@ W/publish.json ({"version": the store version read, "files": […]}). The assist
 whatever the set lists; it is cumulative, so a failed publish is covered by the next one.
 
 A job is one work folder. The commands, what each takes and prints, and the files of the work
-folder are tabled once, in COMMANDS, MAINTENANCE_COMMANDS and WORK_FILES below: `cme.py
-command-table` and `cme.py file-table` print them as references/state_schema.md (§6, §6.1)
-holds them. A round in short: start → present → answer (which writes the grading form,
+folder are tabled once, in COMMANDS, MAINTENANCE_COMMANDS and WORK_FILES below: the repo's
+`maintain.py command-table` and `maintain.py file-table` print them as references/state_schema.md
+(§6, §6.1) holds them. A round in short: start → present → answer (which writes the grading form,
 round.json) → save → answer --part reflection (the reflection form) → close.
 
 The learner's date: `open`, `start` and `init` fix the job's date, from `--today YYYY-MM-DD`
 (before the command; the learner's local date), else profile.utc_offset, else UTC, and note it in
 work.json; every later command of the job reads it there (a `--today` given to it still wins).
 """
+# Module map: the sections of this file, in order (each opens with a `# ----…` line of its
+# title), and after `->` the commands whose handlers (`cmd_<name>`) it holds: a command's handler
+# sits in the section it belongs to. `main`, last, builds the parser and dispatches. The
+# maintainer's tools (the pasted tables, blueprint-md, central-checks) are not here: they are the
+# repo's maintain.py. tests/test_module_map.py keeps this map and the file in step.
+#
+#   utilities
+#   usage: full or economy (issue #93, ADR 0015)
+#   blueprint
+#   scheduling
+#   sub-topics (issue #81)
+#   status
+#   the engine that wrote the ledger (issue #83)
+#   the ledger's shape and the load step (issue #83)
+#   plan
+#   themed blocks (ADR 0003)
+#   the plan of a round (issue #85: in three parts)
+#   record
+#   a round in the ledger: record, amend, undo
+#   position notes (issue #75)
+#   what the learner sets themselves -> override
+#   stats -> stats
+#   review, position, snooze, settings, theme -> review, position, snooze, settings, theme
+#   a mapping onto a two-level blueprint (issue #81) -> apply-mapping
+#   init, blueprint export, validate -> init, blueprint-export, validate
+#   store layout, fast path
+#   the page file
+#   open and start: the neutral status and the first message -> open, start
+#   guideline tags (issue #90) -> tag-checks
+#   prepared round (drafted ahead) -> prepare, finish-prepare, present
+#   the round's text: present blocks, part A, its extras, the page upgrade
+#   structured keys
+#   the command and file tables
+#   the lint of a written round -> keys
+#   cards (rule 13; issue #102, ADR 0017)
+#   cards the learner asks for (#109) -> request-card
+#   the deck (#104, ADR 0017)
+#   reviews feed back (#106, ADR 0017)
+#   changed sources (#108, ADR 0017)
+#   cards from past rounds (#110) -> backfill, finish-backfill
+#   the work folder
+#   the commit step (issue #85)
+#   the store: recognise, publish, rebase (issue #57) -> publish
+#   the round's clock (issue #47) -> sent
+#   the grading and reflection forms
+#   the draft: prepared text by the marks -> draft
+#   the round's commands: answer, save, close -> answer, save, close
+#   testing mode: verify, testing-note -> verify, testing-note
+#   log documents: addendum, review-doc; rebuild-page, import -> addendum, rebuild-page, import, review-doc
+#   main
 import argparse
 import base64
 import contextlib
@@ -4223,6 +4273,66 @@ def reflect_round(st, refl, today, session=None, measured=None, base=None):
     return out
 
 
+# ---------------------------------------------------------------- position notes (issue #75)
+#
+# What the learner holds on one decision point of a topic, in their own words, said with a stop.
+# Every later round on the topic carries it to the author (no item is keyed on that point) and to
+# the examiner (the learner is not marked down on it). It ends when the learner drops it, when a
+# progress review drops it, or when no review has confirmed it for POSITION_LAPSE_DAYS.
+
+def position_input(req):
+    """(point, text) of the position note a stop request carries, or None."""
+    p = (req or {}).get("position")
+    if not p:
+        return None
+    p = {"text": p} if isinstance(p, str) else p
+    point = clip((p.get("point") or "").strip(), 160) if isinstance(p, dict) else ""
+    text = (p.get("text") or "").strip() if isinstance(p, dict) else ""
+    if not point or not text:
+        die("a position note needs 'point' (the one decision point, in a few words) and 'text' "
+            "(what the learner holds, in their own words)")
+    return point, clip(text, 600)
+
+
+def set_position(st, tid, point, text, date, sid, source):
+    """Keep the learner's position note on topic `tid`; the same note said again is kept once."""
+    pos = st["positions"]
+    same = next((p for p in pos if p.get("topic") == tid and p.get("point") == point and p.get("text") == text), None)
+    if same:
+        return same
+    p = {"id": "P%04d" % (max([id_num(x.get("id")) for x in pos] + [0]) + 1), "topic": tid, "point": point,
+         "text": text, "set": date, "confirmed": date, "session": sid, "from": source}
+    pos.append(p)
+    return p
+
+
+def position_lapses(p):
+    d = parse_date(p.get("confirmed") or p.get("set"))
+    return d + dt.timedelta(days=POSITION_LAPSE_DAYS) if d else None
+
+
+def standing_positions(st, today, tid=None):
+    """The position notes in force on `today` (on topic `tid`), oldest first."""
+    return [p for p in st["positions"] if (tid is None or p.get("topic") == tid)
+            and (position_lapses(p) is None or position_lapses(p) >= today)]
+
+
+def lapse_positions(st, today):
+    """Take the notes no review has confirmed for POSITION_LAPSE_DAYS out of the ledger."""
+    keep = standing_positions(st, today)
+    gone = [p for p in st["positions"] if p not in keep]
+    st["positions"] = keep
+    return gone
+
+
+def position_for_round(p):
+    """A note as the author and the examiner get it."""
+    out = {k: p[k] for k in ("id", "point", "text", "set") if p.get(k)}
+    if p.get("reopened"):
+        out["reopened"] = p["reopened"]
+    return out
+
+
 # ---------------------------------------------------------------- what the learner sets themselves
 
 def find_item(items, req, sid):
@@ -4291,66 +4401,6 @@ def stop_changes(st, said, sid, date, source):
             p = set_position(st, ch["topic"], note[0], note[1], date, sid, source)
             ch["position"] = {k: p[k] for k in ("id", "point", "text")}
         out.append(ch)
-    return out
-
-
-# ---------------------------------------------------------------- position notes (issue #75)
-#
-# What the learner holds on one decision point of a topic, in their own words, said with a stop.
-# Every later round on the topic carries it to the author (no item is keyed on that point) and to
-# the examiner (the learner is not marked down on it). It ends when the learner drops it, when a
-# progress review drops it, or when no review has confirmed it for POSITION_LAPSE_DAYS.
-
-def position_input(req):
-    """(point, text) of the position note a stop request carries, or None."""
-    p = (req or {}).get("position")
-    if not p:
-        return None
-    p = {"text": p} if isinstance(p, str) else p
-    point = clip((p.get("point") or "").strip(), 160) if isinstance(p, dict) else ""
-    text = (p.get("text") or "").strip() if isinstance(p, dict) else ""
-    if not point or not text:
-        die("a position note needs 'point' (the one decision point, in a few words) and 'text' "
-            "(what the learner holds, in their own words)")
-    return point, clip(text, 600)
-
-
-def set_position(st, tid, point, text, date, sid, source):
-    """Keep the learner's position note on topic `tid`; the same note said again is kept once."""
-    pos = st["positions"]
-    same = next((p for p in pos if p.get("topic") == tid and p.get("point") == point and p.get("text") == text), None)
-    if same:
-        return same
-    p = {"id": "P%04d" % (max([id_num(x.get("id")) for x in pos] + [0]) + 1), "topic": tid, "point": point,
-         "text": text, "set": date, "confirmed": date, "session": sid, "from": source}
-    pos.append(p)
-    return p
-
-
-def position_lapses(p):
-    d = parse_date(p.get("confirmed") or p.get("set"))
-    return d + dt.timedelta(days=POSITION_LAPSE_DAYS) if d else None
-
-
-def standing_positions(st, today, tid=None):
-    """The position notes in force on `today` (on topic `tid`), oldest first."""
-    return [p for p in st["positions"] if (tid is None or p.get("topic") == tid)
-            and (position_lapses(p) is None or position_lapses(p) >= today)]
-
-
-def lapse_positions(st, today):
-    """Take the notes no review has confirmed for POSITION_LAPSE_DAYS out of the ledger."""
-    keep = standing_positions(st, today)
-    gone = [p for p in st["positions"] if p not in keep]
-    st["positions"] = keep
-    return gone
-
-
-def position_for_round(p):
-    """A note as the author and the examiner get it."""
-    out = {k: p[k] for k in ("id", "point", "text", "set") if p.get(k)}
-    if p.get("reopened"):
-        out["reopened"] = p["reopened"]
     return out
 
 
@@ -4778,7 +4828,7 @@ def cmd_stats(args):
     print(json.dumps(out, indent=1, ensure_ascii=False))
 
 
-# ---------------------------------------------------------------- review, snooze, settings
+# ---------------------------------------------------------------- review, position, snooze, settings, theme
 
 def cmd_review(args):
     today = today_from(args)
@@ -5403,7 +5453,7 @@ def cmd_apply_mapping(args):
     commit(work, info, lambda: dict(out, gen=st["gen"]), st, today, ROUND)
 
 
-# ---------------------------------------------------------------- init, blueprint
+# ---------------------------------------------------------------- init, blueprint export, validate
 
 def read_blueprint(path):
     try:
@@ -5491,12 +5541,6 @@ def cmd_init(args):
         return out
     # the first write of the ledger: generation 1, no prepared round
     commit(work, info, report, st, today, ROUND, fresh_page=bool(args.start_over), then=then)
-
-
-def cmd_blueprint_md(args):
-    bp = blueprint_from_md(open(args.file, encoding="utf-8").read())
-    save_json(bp, args.out)
-    print(json.dumps({"ok": True, "out": args.out, "domains": list(bp), "topics": sum(len(v["topics"]) for v in bp.values())}))
 
 
 BLUEPRINT_REPO = "https://github.com/eliaseythorsson/clinical-cme"
@@ -5865,6 +5909,8 @@ def page_doc(st, lists=None):
     }
 
 
+# ---------------------------------------------------------------- open and start: the neutral status and the first message
+
 def status_dict(st, path, today):
     cfg = st["config"]
     topics = st["topics"]
@@ -6078,32 +6124,6 @@ def opening_line(status, plan, today):
     return line
 
 
-# ---------------------------------------------------------------- prepared round (drafted ahead)
-
-def pack(obj):
-    """Not readable at a glance: the prepared round sits in the learner's own store."""
-    return base64.b64encode(zlib.compress(json.dumps(obj, ensure_ascii=False).encode("utf-8"), 9)).decode("ascii")
-
-
-def unpack(text):
-    return json.loads(zlib.decompress(base64.b64decode(text)).decode("utf-8"))
-
-
-def mix_in_force(st):
-    """The round mix in force, with the usage preset's where the learner has not set one:
-    {"mcqs", "focused", "case": bool, "case_every"}."""
-    cfg = effective_config(st["config"])
-    return {"mcqs": int(cfg["mcqs"]), "focused": int(cfg["focused"]), "case": bool(cfg["case"]),
-            "case_every": cfg["case_every"]}
-
-
-def plan_counts(st, args=None):
-    """The next round's mix: {"mcqs", "focused", "case": 1 or 0}; the mix in force, with the case
-    left out of a round whose turn it is not (case_in_turn)."""
-    mix = mix_in_force(st)
-    return {"mcqs": mix["mcqs"], "focused": mix["focused"], "case": 1 if mix["case"] and case_in_turn(st) else 0}
-
-
 # ---------------------------------------------------------------- guideline tags (issue #90)
 #
 # A decision point of the blueprint ends with the guideline it rests on, in brackets ("[ESC ACS
@@ -6121,8 +6141,8 @@ def plan_counts(st, args=None):
 # record overlays it wherever the engine hands decision points to the author (ADR 0011).
 #
 # Central checks (issue #91, ADR 0013): the default blueprint's tags are checked once, in the repo,
-# per supported region (templates/guideline_checks.json, `central-checks`), and ship with plugin
-# updates. A learner's tag reads the newer of the shipped record and their own; the tags their
+# per supported region (templates/guideline_checks.json, kept by the repo's `maintain.py
+# central-checks`; the engine only reads them), and ship with plugin updates. A learner's tag reads the newer of the shipped record and their own; the tags their
 # blueprint shares with the default blueprint (same sub-topic id, same tag) are not swept per
 # learner unless `config.guideline_sweeps` is "all" (the round's own items' tags are still checked
 # when the newest record is older than TAG_FRESH_DAYS).
@@ -6801,211 +6821,30 @@ def cmd_tag_checks(args):
     commit(work, info, out, st, today, NEUTRAL, guidelines=doc, then=lambda out, _: dict(out, gen=st["gen"]))
 
 
-# ---- the maintainer's job on the central records (issue #91; docs/maintaining-guidelines.md)
+# ---------------------------------------------------------------- prepared round (drafted ahead)
 
-CENTRAL_FILE_RE = re.compile(r"^([a-z0-9-]+)_(checks|results)_(\d+)\.md$")
-
-
-def central_slug(name):
-    return re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-") or "set"
+def pack(obj):
+    """Not readable at a glance: the prepared round sits in the learner's own store."""
+    return base64.b64encode(zlib.compress(json.dumps(obj, ensure_ascii=False).encode("utf-8"), 9)).decode("ascii")
 
 
-def central_problems(doc, today, bp_path=None):
-    """What is wrong with a central records document ([] when it can ship)."""
-    out = []
-    if not isinstance(doc, dict) or doc.get("kind") != CENTRAL_KIND:
-        return ["kind is not %s" % CENTRAL_KIND]
-    sets = doc.get("sets")
-    if not isinstance(sets, dict) or not sets:
-        return ["no sets"]
-    seen_alias, slugs = {}, {}
-    for name, s in sets.items():
-        if not isinstance(s, dict):
-            out.append("%s: not an object" % name)
-            continue
-        if central_slug(name) in slugs:
-            out.append("%s: its file prefix %s is %s's too" % (name, central_slug(name), slugs[central_slug(name)]))
-        slugs[central_slug(name)] = name
-        regions = s.get("regions")
-        if not isinstance(regions, list) or not regions or not all(isinstance(r, str) and r.strip() for r in regions):
-            out.append("%s: regions must be a non-empty list of names" % name)
-            regions = []
-        for r in regions:
-            if region_key(r) in seen_alias:
-                out.append("%s: region %r is %s's too" % (name, r, seen_alias[region_key(r)]))
-            seen_alias[region_key(r)] = name
-        recs = s.get("records")
-        if not isinstance(recs, list):
-            out.append("%s: records must be a list" % name)
-            continue
-        tags = set()
-        for i, r in enumerate(recs):
-            where = "%s: record %d" % (name, i + 1)
-            if not isinstance(r, dict) or not isinstance(r.get("tag"), str) or not r["tag"].strip():
-                out.append("%s has no tag" % where)
-                continue
-            where = "%s: %s" % (name, r["tag"])
-            if r["tag"] in tags:
-                out.append("%s is recorded twice" % where)
-            tags.add(r["tag"])
-            if r.get("status") not in GUIDELINE_STATUSES:
-                out.append("%s: status %r" % (where, r.get("status")))
-            d = r.get("last_checked")
-            if d is not None and (parse_date(d) is None or parse_date(d) > today):
-                out.append("%s: last_checked %r is not a date up to today" % (where, d))
-            if r.get("status") == "superseded" and (not r.get("superseded_by") or r["superseded_by"] == r["tag"]):
-                out.append("%s: superseded without its successor" % where)
-            if r.get("status") != "superseded" and r.get("superseded_by"):
-                out.append("%s: superseded_by on a record that is %s" % (where, r.get("status")))
-            if r.get("since") is not None and parse_date(r["since"]) is None:
-                out.append("%s: since %r is not a date" % (where, r["since"]))
-            if not TAG_NAME_RE.match(r["tag"]):
-                out.append("%s: the tag is not a plain tag name" % where)
-            if r.get("superseded_by") and not (isinstance(r["superseded_by"], str)
-                                               and TAG_NAME_RE.match(r["superseded_by"])):
-                out.append("%s: superseded_by is not a plain tag name" % where)
-            for field, n in (("source", TAG_SOURCE_MAX), ("note", TAG_NOTE_MAX)):
-                why = tag_text_problem(r.get(field), n)
-                if why:
-                    out.append("%s: %s %s" % (where, field, why))
-        idx = guideline_records(s)
-        for tag in sorted(idx):
-            t, seen = tag, set()
-            while (idx.get(t) or {}).get("status") == "superseded" and idx[t].get("superseded_by"):
-                if t in seen:
-                    out.append("%s: %s supersedes itself down its chain" % (name, tag))
-                    break
-                seen.add(t)
-                t = idx[t]["superseded_by"]
-    if not default_pairs(bp_path):
-        out.append("the default blueprint (%s) has no tagged decision points" % (bp_path or DEFAULT_BLUEPRINT_PATH))
-    return out
+def unpack(text):
+    return json.loads(zlib.decompress(base64.b64decode(text)).decode("utf-8"))
 
 
-def central_due(s, tags, today, days, share=None):
-    """The tags of one set to check: the default blueprint's tags as cited now (down the set's chain),
-    not checked within `days`, never-checked first, then the oldest; at most ceil(len(tags) / share)
-    when `share` is given."""
-    idx = guideline_records(s)
-    now = sorted({current_tag(t, idx) for t in tags})
-    due = sorted((t for t in now if tag_stale(idx.get(t), today, days)), key=lambda t: tag_age(idx, t))
-    if share:
-        due = due[:int(math.ceil(len(now) / float(share)))]
-    return now, sorted(due)
+def mix_in_force(st):
+    """The round mix in force, with the usage preset's where the learner has not set one:
+    {"mcqs", "focused", "case": bool, "case_every"}."""
+    cfg = effective_config(st["config"])
+    return {"mcqs": int(cfg["mcqs"]), "focused": int(cfg["focused"]), "case": bool(cfg["case"]),
+            "case_every": cfg["case_every"]}
 
 
-def central_summary(doc, tags, today, days):
-    out = {}
-    for name, s in central_sets(doc).items():
-        idx = guideline_records(s)
-        now, due = central_due(s, tags, today, days)
-        out[name] = {"regions": s.get("regions"), "updated": s.get("updated"), "tags": len(now),
-                     "records": len(idx), "never_checked": sum(1 for t in now if not (idx.get(t) or {}).get("last_checked")),
-                     "due": len(due), "by_status": {k: sum(1 for t in now if (idx.get(t) or {}).get("status") == k
-                                                          and idx[t].get("last_checked")) for k in GUIDELINE_STATUSES},
-                     "superseded": sorted(t for t, r in idx.items() if r.get("status") == "superseded")}
-    return out
-
-
-def write_central_list(path, name, s, tags, today):
-    idx = guideline_records(s)
-    lines = ["# Guideline tags to check (central records, set %s)" % name, "",
-             "Region: %s · Specialty: %s (the default blueprint) · Date: %s"
-             % (" / ".join(s.get("regions") or [name]), DEFAULT_PROFILE["specialty"], iso(today)),
-             "Brief: references/tag_check.md. Write one line per tag into the output file:",
-             "`Tag: <tag> | current|changed|superseded|uncertain | <the newer guideline, or -> | <source link> | <note>`",
-             ""]
-    for t in sorted(tags):
-        r = idx.get(t) or {}
-        lines.append("- %s — %s" % (t, "last checked %s: %s" % (r["last_checked"], r.get("status"))
-                                    if r.get("last_checked") else "never checked"))
-    with open(path, "w", encoding="utf-8") as fh:
-        fh.write("\n".join(lines) + "\n")
-
-
-def cmd_central_checks(args):
-    """The maintainer's job on the default blueprint's central tag records
-    (templates/guideline_checks.json; --file for another copy). Alone: per set, what they say.
-    --list DIR: per set (or --region), the tags due (not checked within --days, 90; never-checked
-    first, then the oldest; at most ceil(N / --share) per set when given, else all due) written into
-    DIR as <set>_checks_<n>.md lists of at most 40, each beside its <set>_results_<n>.md.
-    --results F (repeatable): the checkers' `Tag:` lines filed into the set the file's name (or
-    --region) names, each checked today; the file is then validated and written. --validate: the
-    file's problems (refused when any)."""
-    today = given_today(args) or dt.date.today()
-    path = args.file or GUIDELINE_SEED
-    doc = load_json(path)
-    st = {"blueprint": read_blueprint(args.blueprint or DEFAULT_BLUEPRINT_PATH)}
-    tags = sorted(blueprint_tags(st))
-    sets = central_sets(doc)
-    if args.region and args.region not in sets:
-        die("no set %r in %s (sets: %s)" % (args.region, path, ", ".join(sorted(sets))))
-    if args.validate or not (args.list or args.results):
-        problems = central_problems(doc, today, args.blueprint)
-        if args.validate and problems:
-            die("%s cannot ship: %s" % (path, "; ".join(problems)))
-        print(json.dumps({"ok": True, "file": os.path.abspath(path), "valid": not problems, "problems": problems,
-                          "blueprint_tags": len(tags), "sets": central_summary(doc, tags, today, args.days)},
-                         ensure_ascii=False))
-        return
-    if args.list:
-        if args.share is not None and args.share < 1:
-            die("--share is N in ceil(tags / N), N at least 1")
-        os.makedirs(args.list, exist_ok=True)
-        for name in os.listdir(args.list):
-            if CENTRAL_FILE_RE.match(name):
-                os.remove(os.path.join(args.list, name))
-        checkers, counts = [], {}
-        for name, s in sets.items():
-            if args.region and name != args.region:
-                continue
-            _, due = central_due(s, tags, today, args.days, args.share)
-            counts[name] = len(due)
-            for n, chunk in enumerate(tag_chunks(due), 1):
-                stem = os.path.join(args.list, "%s_%%s_%d.md" % (central_slug(name), n))
-                write_central_list(stem % "checks", name, s, chunk, today)
-                checkers.append({"set": name, "list": os.path.abspath(stem % "checks"),
-                                 "results": os.path.abspath(stem % "results")})
-        print(json.dumps({"ok": True, "count": sum(counts.values()), "due": counts, "checkers": checkers},
-                         ensure_ascii=False))
-        return
-    by_slug = {central_slug(n): n for n in sets}
-    filed, missing, bad_total, not_listed = {}, [], 0, []
-    for f in args.results:
-        m = CENTRAL_FILE_RE.match(os.path.basename(f))
-        name = args.region or (by_slug.get(m.group(1)) if m else None)
-        if name is None:
-            die("%s: name the set with --region, or keep the results file's name (<set>_results_<n>.md)" % f)
-        if not os.path.isfile(f):
-            missing.append(f)
-            continue
-        results, bad = parse_tag_results(read_text(f))
-        bad_total += bad
-        s = sets[name]
-        # only the tags asked: those on the paired list when it is there, else the set's tags as cited now
-        lst = os.path.join(os.path.dirname(f), os.path.basename(f).replace("_results_", "_checks_"))
-        if m and os.path.isfile(lst):
-            asked = {line[2:].split(" — ")[0].strip() for line in read_text(lst).splitlines() if line.startswith("- ")}
-        else:
-            asked = set(central_due(s, tags, today, -1)[0])
-        for t in sorted(set(results) - asked):
-            not_listed.append(t)
-            del results[t]
-        counts = file_tag_results(None, s, results, today)
-        s["updated"] = iso(today)
-        acc = filed.setdefault(name, {s_: 0 for s_ in GUIDELINE_STATUSES})
-        for k, v in counts.items():
-            acc[k] += v
-    if not filed:
-        die("no results file among %s" % ", ".join(args.results))
-    doc["updated"] = iso(today)
-    problems = central_problems(doc, today, args.blueprint)
-    if problems:
-        die("the results would leave %s unable to ship (nothing written): %s" % (path, "; ".join(problems)))
-    save_json(doc, path)
-    print(json.dumps({"ok": True, "file": os.path.abspath(path), "filed": filed, "unreadable": bad_total,
-                      "not_listed": not_listed, "files_missing": missing, "sets": central_summary(doc, tags, today, args.days)},
-                     ensure_ascii=False))
+def plan_counts(st, args=None):
+    """The next round's mix: {"mcqs", "focused", "case": 1 or 0}; the mix in force, with the case
+    left out of a round whose turn it is not (case_in_turn)."""
+    mix = mix_in_force(st)
+    return {"mcqs": mix["mcqs"], "focused": mix["focused"], "case": 1 if mix["case"] and case_in_turn(st) else 0}
 
 
 def cmd_prepare(args):
@@ -7464,6 +7303,8 @@ def take_prepared(args, st, today, path, work, plan_path):
     return {"used": True, "made": doc.get("made"), "summary": summary, "ready": written,
             "present": first, "present_block": "questions" if q_text else "case"}
 
+
+# ---------------------------------------------------------------- the round's text: present blocks, part A, its extras, the page upgrade
 
 PRESENT_RE = re.compile(r"<!--\s*present:\s*([a-z0-9_]+)\s*-->\s*\n(.*?)\n?\s*<!--\s*/present\s*-->", re.S)
 BANK_RE = re.compile(r"<!--\s*(bank)\s*-->\s*\n(.*?)\n?\s*<!--\s*/bank\s*-->", re.S)
@@ -8069,7 +7910,7 @@ def rubric_problems(paths):
 
 
 # What each field holds, for the table of references/standards.md (rule 9). The table there is
-# printed by `key-table` from the KEY_* definitions above and these notes; tests/test_standards.py
+# printed by the repo's `maintain.py key-table` from the KEY_* definitions above and these notes; tests/test_standards.py
 # fails when the two differ, so the rulebook cannot drift from what the engine reads.
 KEY_FIELD_NOTES = {
     "type": "`mcq`, `focused` or `case`",
@@ -8091,46 +7932,12 @@ KEY_FIELD_NOTES = {
     "basis": "`yes` on the one focused question written as the plan's `basis_question` (rule 14); "
              "otherwise leave the line out",
 }
-KEY_TABLE_OPEN = "<!-- key-header-table: generated by `cme.py key-table`; do not edit by hand -->"
-KEY_TABLE_CLOSE = "<!-- /key-header-table -->"
-
-
-def key_header_fields():
-    """Every field a key header can have, in the order of the table."""
-    seen = []
-    for f in (KEY_COMMON + tuple(f for t in KEY_TYPES for f in KEY_REQUIRED[t])
-              + tuple(f for t in KEY_TYPES for f in KEY_OPTIONAL[t]) + KEY_ANY):
-        if f not in seen:
-            seen.append(f)
-    return seen
-
-
-def key_header_table():
-    """The key-header table of the rulebook, as Markdown, from the KEY_* definitions."""
-    def cell(field, typ):
-        if field in KEY_COMMON or field in KEY_REQUIRED[typ]:
-            return "required"
-        if field in KEY_OPTIONAL[typ] or field in KEY_ANY:
-            return "optional"
-        return "–"
-    lines = ["| Field | MCQ | Focused question | Case | What to write |", "|---|---|---|---|---|"]
-    for f in key_header_fields():
-        lines.append("| `%s` | %s | %s | %s | %s |" % (f, cell(f, "mcq"), cell(f, "focused"), cell(f, "case"),
-                                                       KEY_FIELD_NOTES[f]))
-    return "\n".join(lines)
-
-
-def cmd_key_table(args):
-    """Print the key-header table for references/standards.md (between its two markers)."""
-    sys.stdout.write("%s\n%s\n%s\n" % (KEY_TABLE_OPEN, key_header_table(), KEY_TABLE_CLOSE))
-
-
 # ---------------------------------------------------------------- the command and file tables
 #
 # The command table (§6) and the work-folder file table (§6.1) of references/state_schema.md are
-# printed from these rows by `command-table` and `file-table`, between their markers, as
-# `key-table` prints rule 9; tests/test_tables.py fails when a copy differs, or when a command of
-# the parser is missing from the table. The cells are Markdown, as they stand in the table.
+# printed from these rows by the repo's `maintain.py command-table` and `file-table`, between their
+# markers, as its `key-table` prints rule 9; tests/test_tables.py fails when a copy differs, or when
+# a command of the parser is missing from the table. The engine never reads them. The cells are Markdown, as they stand in the table.
 
 COMMANDS = (
     ('`open --work W --store DIR [--version V] [--prefs J] [--utc-offset H] [--reread]`',
@@ -8442,23 +8249,6 @@ COMMANDS = (
      'and the ledger (`guidelines_gen`; the prepared round stays) into the publish set. Refused when '
      'the store holds records this job did not read. `--results` also suspends the cards citing a '
      'guideline that moved on, as `finish-prepare` does (`cards_suspended`, issue #108).'),
-    ('`central-checks [--file F] [--blueprint B] [--region SET] [--list DIR [--share N] [--days D]] [--results F …] [--validate]`',
-     "The maintainer's job on the default blueprint's central tag records (issue #91, ADR 0013; "
-     '`docs/maintaining-guidelines.md` in the repo); no work folder, no ledger. `F`: the records file, '
-     'by default the skill\'s `templates/guideline_checks.json` (one set per supported region, '
-     '`sets.<name>`: `regions`, `updated`, `records`); `B`: the blueprint whose tags they answer for, '
-     'by default `templates/blueprint.json`. Alone: per set `tags`, `records`, `never_checked`, '
-     '`due`, `by_status`, `superseded`, and `valid` with the `problems`; writes nothing. `--list '
-     'DIR`: per set (or only `--region`), the tags as cited now not checked within `D` days (90), '
-     'never-checked first, then the oldest, all of them or at most ceil(tags/N) per set with '
-     '`--share N`, in lists of at most 40 (`DIR/<set>_checks_<n>.md` → `<set>_results_<n>.md`, one '
-     'checker each, `tag_check.md`); prints `count`, `due` per set and `checkers`. '
-     '`--results F` (once per file): the `Tag:` lines filed into the set the file\'s name names (or '
-     '`--region`), only for the tags its list asked (others skipped, `not_listed`), each checked today, as `tag-checks --results` files them; the file is validated, '
-     'then written (refused, nothing written, when it would not validate). `--validate`: refused '
-     '(exit 2) when the file has a problem (a record without a tag or twice, an unknown status, a '
-     'date not up to today, superseded without its successor, a chain that loops, a region named '
-     'by two sets).'),
     ('`keys DIR\\|SEALED… [--plan PLAN]`',
      "The author's check before finishing: the key headers and rubric blocks of sealed files "
      "(`standards.md` rule 9) and, for a folder, the kits' sections (rule 8; a kit not written yet is not a problem "
@@ -8467,12 +8257,6 @@ COMMANDS = (
      "type matches the plan's counts. `review` lists the lint's judgement calls as counts per "
      'file; the findings go to `lint.md` in the folder (`details`). Exit code 1 when there is a '
      'problem; `review` alone does not fail it.'),
-    ('`key-table`',
-     "Prints the key-header table of `standards.md` rule 9 from the engine's `KEY_*` definitions;"
-     " a test fails when the rulebook's copy differs."),
-    ('`command-table`, `file-table`',
-     "Print this table and the work-folder table of §6.1 from the engine's own rows; a test fails "
-     'when the copy here differs, or when a command is missing from the table.'),
     ('`publish --work W [--to DIR]`',
      "Publish the job's publish set through its store's adapter. A folder store (or `--to DIR`, "
      "for a new learner's first files): the engine writes every file into the folder at its store "
@@ -8555,8 +8339,6 @@ MAINTENANCE_COMMANDS = (
     ('`rebuild-page ROOT`',
      'Rebuild `ROOT/data/page.json` (§7) from the session and review files and the ledger of a '
      "folder in the store's layout; `reindex` is its old name and still works."),
-    ('`blueprint-md FILE --out BP.json`',
-     'Convert a Markdown blueprint.'),
     ('`validate STATE` (or `validate --work W`)',
      'Check the ledger, as the load step reads it, against its declared shape (top-level fields, settings,'
      ' profile) and its own references; `upgrades` names the upgrade steps the stored ledger still needs.'),
@@ -8660,49 +8442,6 @@ WORK_FILES = (
      '`open`, `start`: the files of an earlier job in the same folder, set aside',
      'nobody'),
 )
-COMMAND_TABLE_OPEN = "<!-- command-table: generated by `cme.py command-table`; do not edit by hand -->"
-COMMAND_TABLE_CLOSE = "<!-- /command-table -->"
-FILE_TABLE_OPEN = "<!-- file-table: generated by `cme.py file-table`; do not edit by hand -->"
-FILE_TABLE_CLOSE = "<!-- /file-table -->"
-
-
-def markdown_table(head, rows):
-    return "\n".join(["| %s |" % " | ".join(head), "|%s" % ("---|" * len(head))]
-                     + ["| %s |" % " | ".join(r) for r in rows])
-
-
-def command_table():
-    """The command tables of state_schema.md §6, as Markdown: the protocol's, then the maintenance tools'."""
-    return "\n".join([markdown_table(("Command", "Use"), COMMANDS), "",
-                      "Maintenance tools, outside the protocol; they take their own files and folders:", "",
-                      markdown_table(("Command", "Use"), MAINTENANCE_COMMANDS)])
-
-
-def file_table():
-    """The work-folder file table of state_schema.md §6.1, as Markdown."""
-    return markdown_table(("File", "Written by", "Read by"), WORK_FILES)
-
-
-def command_names():
-    """The command each row of the command tables documents."""
-    names = []
-    for r in COMMANDS + MAINTENANCE_COMMANDS:
-        for n in re.findall(r"`([a-z][a-z-]*)", r[0]):
-            if n not in names:
-                names.append(n)
-    return names
-
-
-def cmd_command_table(args):
-    """Print the command tables for references/state_schema.md §6 (between their two markers)."""
-    sys.stdout.write("%s\n%s\n%s\n" % (COMMAND_TABLE_OPEN, command_table(), COMMAND_TABLE_CLOSE))
-
-
-def cmd_file_table(args):
-    """Print the work-folder file table for references/state_schema.md §6.1 (between its two markers)."""
-    sys.stdout.write("%s\n%s\n%s\n" % (FILE_TABLE_OPEN, file_table(), FILE_TABLE_CLOSE))
-
-
 # ---------------------------------------------------------------- the lint of a written round
 #
 # The rulebook (references/standards.md) holds the rules for writing items. What can be checked
@@ -9282,6 +9021,205 @@ def kit_problems(files, plan=None, kits_required=True):
     problems.extend(hood_problems(files, plan))
     problems.extend(basis_problems(files, plan))     # rule 14
     return problems
+
+
+def presented_text(files):
+    """The text the learner is shown, in the order of a session: [(file, block, text)]. The
+    results bank counts: Stage 2 is assembled from it."""
+    out = []
+    q = present_blocks(files.get("sealed_questions.md")).get("questions")
+    if q:
+        out.append(("sealed_questions.md", "questions", q))
+    case = files.get("sealed_case.md")
+    c = present_blocks(case).get("case")
+    if c:
+        out.append(("sealed_case.md", "case", c))
+        bank = "\n".join(v for _, v in BANK_RE.findall(case or "")).strip()
+        if bank:
+            out.append(("sealed_case.md", "bank", bank))
+    return out
+
+
+def undefined_abbreviations(blocks_in_order, common):
+    """Rule 5 as a heuristic: all-caps tokens of two to six letters (a plural s allowed) that are
+    not on the rulebook's list and, where the session first shows them, have neither an expansion
+    in brackets after them ("ABC (…)") nor stand in brackets after one ("… (ABC)").
+    [(file, block, token)], each token once."""
+    seen, found = set(), []
+    for name, block, text in blocks_in_order:
+        for m in ABBREVIATION_RE.finditer(text):
+            token = m.group(1)
+            if token in seen:
+                continue
+            seen.add(token)
+            if token in common or ROMAN_RE.match(token):
+                continue
+            if re.match(r"s?[ \t]*\(", text[m.end(1):]) or re.search(r"\([ \t]*$", text[:m.start(1)]):
+                continue
+            found.append((name, block, token))
+    return found
+
+
+def mixed_time_anchors(blocks_in_order):
+    """Rule 6 as a heuristic: one case (or one short question) that counts time both from now
+    ("3 hours ago", "since this morning") and from a numbered day ("day 3", "hospital day").
+    [(file, where, [phrases from now], [phrases by day])]."""
+    units = []
+    case = [(n, t) for n, b, t in blocks_in_order if n == "sealed_case.md"]
+    for name, block, text in blocks_in_order:
+        if block == "questions":
+            for i, part in enumerate([p for p in QUESTION_START_RE.split(text) if p.strip()], 1):
+                m = re.match(r"[ \t>*_#]*(?:Question|Q)[ \t]*(\d+)", part)
+                units.append((name, "question %s" % (m.group(1) if m else i), part))
+    if case:
+        units.append(("sealed_case.md", "the case (present block and bank)", "\n".join(t for _, t in case)))
+    found = []
+    for name, where, text in units:
+        now = sorted({m.group(0).lower() for m in TIME_NOW_RE.finditer(text)})
+        day = sorted({m.group(0).lower() for m in TIME_DAY_RE.finditer(text)})
+        if now and day:
+            found.append((name, where, now, day))
+    return found
+
+
+def lint_round(files, plan=None, kits_required=True, standards=None, candidates=False):
+    """Lint a written round ({file name: text}) against the rulebook: {"blocking": [...],
+    "review": [...], "notes": [...]}. Key headers are checked separately (check_key_headers).
+    `candidates`: the checker has run, so the listening candidates in the kits are looked at
+    too (before it, the author's "Listening" sections hold only their topic lines), and the
+    figures under the "Figures" sections' finding lines. `figures`: what the Figures sections'
+    check found (ADR 0016), warnings that never block and never send the author back."""
+    lint = {"blocking": kit_problems(files, plan, kits_required), "review": [], "notes": [],
+            "figures": figure_findings(files, plan, candidates)}
+    shown = presented_text(files)
+    common = common_abbreviations(standards)
+    if common is None:
+        lint["notes"].append("the abbreviation list of references/standards.md (rule 5) could not be read: "
+                             "abbreviations were not checked")
+    else:
+        for name, block, token in undefined_abbreviations(shown, common):
+            lint["review"].append({"rule": 5, "file": name, "where": "%s block" % block, "detail": token})
+    for name, where, now, day in mixed_time_anchors(shown):
+        lint["review"].append({"rule": 6, "file": name, "where": where,
+                               "detail": "from now: %s; by numbered day: %s"
+                                         % (", ".join('"%s"' % x for x in now), ", ".join('"%s"' % x for x in day))})
+    if candidates:
+        lint["review"] += listening_findings(files, plan)
+    return lint
+
+
+def lint_lines(lint):
+    """The judgement calls as lines that name no content: file, rule and a count."""
+    lines = []
+    for name in sorted({r["file"] for r in lint.get("figures") or []}):
+        for by in ("author", "checker"):
+            n = sum(1 for r in lint["figures"] if r["file"] == name and r["by"] == by)
+            if n:
+                lines.append("%s: %d place%s in the Figures section %s (references/standards_kits.md, rule 8; "
+                             "a warning only)" % (name, n, "" if n == 1 else "s",
+                                                  "out of form" if by == "author" else "without one verified figure "
+                                                  "in form"))
+    for name in sorted({r["file"] for r in lint["review"]}):
+        n5 = sum(1 for r in lint["review"] if r["file"] == name and r["rule"] == 5)
+        n6 = sum(1 for r in lint["review"] if r["file"] == name and r["rule"] == 6)
+        if n5:
+            lines.append("%s: %d abbreviation%s not spelled out at first use (references/standards.md, rule 5)"
+                         % (name, n5, "" if n5 == 1 else "s"))
+        n8 = sum(1 for r in lint["review"] if r["file"] == name and r["rule"] == 8)
+        if n6:
+            lines.append("%s: time anchors look mixed in %d place%s (references/standards.md, rule 6)"
+                         % (name, n6, "" if n6 == 1 else "s"))
+        if n8:
+            lines.append("%s: the listening candidates of %d topic%s are not three episodes in form "
+                         "(references/standards_listening.md, rule 8)" % (name, n8, "" if n8 == 1 else "s"))
+    return lines
+
+
+def lint_summary(lint, details=None):
+    out = {"abbreviations": sum(1 for r in lint["review"] if r["rule"] == 5),
+           "time_anchors": sum(1 for r in lint["review"] if r["rule"] == 6)}
+    if any(r["rule"] == 8 for r in lint["review"]):
+        out["listening"] = sum(1 for r in lint["review"] if r["rule"] == 8)
+    if lint.get("figures"):
+        out["figures"] = len(lint["figures"])
+    if lint["review"] or lint.get("figures"):
+        out["where"] = lint_lines(lint)
+        if details:
+            out["details"] = details
+    return out
+
+
+def write_lint_details(folder, lint):
+    """Write what the lint found to <folder>/lint.md for the author (it names content, so it is
+    never printed), or remove an earlier one when nothing is found. Returns the path or None."""
+    path = os.path.join(folder, LINT_FILE)
+    if not lint["review"] and not lint.get("figures"):
+        if os.path.exists(path):
+            os.remove(path)
+        return None
+    titles = {5: "Rule 5: abbreviations not spelled out at first use in the presented text",
+              6: "Rule 6: more than one time anchor in one case or question",
+              8: "Rule 8: listening candidates that are not three episodes in form (for the checker, "
+                 "evidence_check.md §6; the author changes nothing here)"}
+    lines = ["# Lint: judgement calls (references/standards.md)", "",
+             "Sealed like the keys: this file names content. Only the author reads it.",
+             "Each line is a heuristic's finding: correct the text where the rule is broken, leave it "
+             "where the finding is wrong.", ""]
+    for rule in (5, 6, 8):
+        rows = [r for r in lint["review"] if r["rule"] == rule]
+        if rows:
+            lines += ["## %s" % titles[rule], ""]
+            lines += ["- %s, %s: %s" % (r["file"], r["where"], r["detail"]) for r in rows]
+            lines.append("")
+    for by, title in (("author", "Figures: finding lines (the author's; a warning, never a block)"),
+                      ("checker", "Figures: the figures under them (for the checker, evidence_check.md §7; the "
+                                  "author changes nothing here)")):
+        rows = [r for r in lint.get("figures") or [] if r["by"] == by]
+        if rows:
+            lines += ["## %s" % title, ""]
+            lines += ["- %s, %s: %s" % (r["file"], r["where"], r["detail"]) for r in rows]
+            lines.append("")
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write("\n".join(lines))
+    return os.path.abspath(path)
+
+
+def cmd_keys(args):
+    """The author's last step (`finish-prepare` runs the same checks before it stashes): check the
+    key headers of sealed files and, for a folder, the kits' sections and the lint's judgement
+    calls. Prints which keys each file has, `problems` (what would stop `finish-prepare`) and
+    `review` (counts of what the lint would send back; the findings themselves go to lint.md in
+    the folder); never a topic or any other value."""
+    paths, folder = [], None
+    for p in args.paths:
+        if os.path.isdir(p):
+            folder = folder or p
+            paths += [os.path.join(p, n) for n in SEALED_FILES if os.path.isfile(os.path.join(p, n))]
+        elif os.path.isfile(p):
+            paths.append(p)
+        else:
+            die("not found: %s" % p)
+    if not paths:
+        die("no sealed files (%s) in %s" % (", ".join(SEALED_FILES), ", ".join(args.paths)))
+    plan = load_json(args.plan) if args.plan else None
+    by_file, problems = check_key_headers(paths, plan)
+    files = {os.path.basename(p): read_text(p) for p in paths}
+    if folder:
+        for kit in KIT_FOR.values():
+            if os.path.isfile(os.path.join(folder, kit)):
+                files[kit] = read_text(os.path.join(folder, kit))
+    # a kit not written yet (Parts: questions) is no problem here; finish-prepare requires it
+    lint = lint_round(files, plan, kits_required=False)
+    problems = problems + lint["blocking"]
+    out = {"ok": not problems, "keys": by_file, "problems": problems, "review": lint_lines(lint)}
+    if folder:
+        details = write_lint_details(folder, lint)
+        if details:
+            out["details"] = details
+    if lint["notes"]:
+        out["warnings"] = lint["notes"]
+    print(json.dumps(out, indent=1, ensure_ascii=False))
+    return 0 if not problems else 1
 
 
 # ---------------------------------------------------------------- cards (rule 13; issue #102, ADR 0017)
@@ -10937,212 +10875,13 @@ def cmd_finish_backfill(args):
     commit(work, info, lambda: dict(out, gen=st["gen"]), st, today, NEUTRAL, indent=1)
 
 
-def presented_text(files):
-    """The text the learner is shown, in the order of a session: [(file, block, text)]. The
-    results bank counts: Stage 2 is assembled from it."""
-    out = []
-    q = present_blocks(files.get("sealed_questions.md")).get("questions")
-    if q:
-        out.append(("sealed_questions.md", "questions", q))
-    case = files.get("sealed_case.md")
-    c = present_blocks(case).get("case")
-    if c:
-        out.append(("sealed_case.md", "case", c))
-        bank = "\n".join(v for _, v in BANK_RE.findall(case or "")).strip()
-        if bank:
-            out.append(("sealed_case.md", "bank", bank))
-    return out
-
-
-def undefined_abbreviations(blocks_in_order, common):
-    """Rule 5 as a heuristic: all-caps tokens of two to six letters (a plural s allowed) that are
-    not on the rulebook's list and, where the session first shows them, have neither an expansion
-    in brackets after them ("ABC (…)") nor stand in brackets after one ("… (ABC)").
-    [(file, block, token)], each token once."""
-    seen, found = set(), []
-    for name, block, text in blocks_in_order:
-        for m in ABBREVIATION_RE.finditer(text):
-            token = m.group(1)
-            if token in seen:
-                continue
-            seen.add(token)
-            if token in common or ROMAN_RE.match(token):
-                continue
-            if re.match(r"s?[ \t]*\(", text[m.end(1):]) or re.search(r"\([ \t]*$", text[:m.start(1)]):
-                continue
-            found.append((name, block, token))
-    return found
-
-
-def mixed_time_anchors(blocks_in_order):
-    """Rule 6 as a heuristic: one case (or one short question) that counts time both from now
-    ("3 hours ago", "since this morning") and from a numbered day ("day 3", "hospital day").
-    [(file, where, [phrases from now], [phrases by day])]."""
-    units = []
-    case = [(n, t) for n, b, t in blocks_in_order if n == "sealed_case.md"]
-    for name, block, text in blocks_in_order:
-        if block == "questions":
-            for i, part in enumerate([p for p in QUESTION_START_RE.split(text) if p.strip()], 1):
-                m = re.match(r"[ \t>*_#]*(?:Question|Q)[ \t]*(\d+)", part)
-                units.append((name, "question %s" % (m.group(1) if m else i), part))
-    if case:
-        units.append(("sealed_case.md", "the case (present block and bank)", "\n".join(t for _, t in case)))
-    found = []
-    for name, where, text in units:
-        now = sorted({m.group(0).lower() for m in TIME_NOW_RE.finditer(text)})
-        day = sorted({m.group(0).lower() for m in TIME_DAY_RE.finditer(text)})
-        if now and day:
-            found.append((name, where, now, day))
-    return found
-
-
-def lint_round(files, plan=None, kits_required=True, standards=None, candidates=False):
-    """Lint a written round ({file name: text}) against the rulebook: {"blocking": [...],
-    "review": [...], "notes": [...]}. Key headers are checked separately (check_key_headers).
-    `candidates`: the checker has run, so the listening candidates in the kits are looked at
-    too (before it, the author's "Listening" sections hold only their topic lines), and the
-    figures under the "Figures" sections' finding lines. `figures`: what the Figures sections'
-    check found (ADR 0016), warnings that never block and never send the author back."""
-    lint = {"blocking": kit_problems(files, plan, kits_required), "review": [], "notes": [],
-            "figures": figure_findings(files, plan, candidates)}
-    shown = presented_text(files)
-    common = common_abbreviations(standards)
-    if common is None:
-        lint["notes"].append("the abbreviation list of references/standards.md (rule 5) could not be read: "
-                             "abbreviations were not checked")
-    else:
-        for name, block, token in undefined_abbreviations(shown, common):
-            lint["review"].append({"rule": 5, "file": name, "where": "%s block" % block, "detail": token})
-    for name, where, now, day in mixed_time_anchors(shown):
-        lint["review"].append({"rule": 6, "file": name, "where": where,
-                               "detail": "from now: %s; by numbered day: %s"
-                                         % (", ".join('"%s"' % x for x in now), ", ".join('"%s"' % x for x in day))})
-    if candidates:
-        lint["review"] += listening_findings(files, plan)
-    return lint
-
-
-def lint_lines(lint):
-    """The judgement calls as lines that name no content: file, rule and a count."""
-    lines = []
-    for name in sorted({r["file"] for r in lint.get("figures") or []}):
-        for by in ("author", "checker"):
-            n = sum(1 for r in lint["figures"] if r["file"] == name and r["by"] == by)
-            if n:
-                lines.append("%s: %d place%s in the Figures section %s (references/standards_kits.md, rule 8; "
-                             "a warning only)" % (name, n, "" if n == 1 else "s",
-                                                  "out of form" if by == "author" else "without one verified figure "
-                                                  "in form"))
-    for name in sorted({r["file"] for r in lint["review"]}):
-        n5 = sum(1 for r in lint["review"] if r["file"] == name and r["rule"] == 5)
-        n6 = sum(1 for r in lint["review"] if r["file"] == name and r["rule"] == 6)
-        if n5:
-            lines.append("%s: %d abbreviation%s not spelled out at first use (references/standards.md, rule 5)"
-                         % (name, n5, "" if n5 == 1 else "s"))
-        n8 = sum(1 for r in lint["review"] if r["file"] == name and r["rule"] == 8)
-        if n6:
-            lines.append("%s: time anchors look mixed in %d place%s (references/standards.md, rule 6)"
-                         % (name, n6, "" if n6 == 1 else "s"))
-        if n8:
-            lines.append("%s: the listening candidates of %d topic%s are not three episodes in form "
-                         "(references/standards_listening.md, rule 8)" % (name, n8, "" if n8 == 1 else "s"))
-    return lines
-
-
-def lint_summary(lint, details=None):
-    out = {"abbreviations": sum(1 for r in lint["review"] if r["rule"] == 5),
-           "time_anchors": sum(1 for r in lint["review"] if r["rule"] == 6)}
-    if any(r["rule"] == 8 for r in lint["review"]):
-        out["listening"] = sum(1 for r in lint["review"] if r["rule"] == 8)
-    if lint.get("figures"):
-        out["figures"] = len(lint["figures"])
-    if lint["review"] or lint.get("figures"):
-        out["where"] = lint_lines(lint)
-        if details:
-            out["details"] = details
-    return out
-
-
-def write_lint_details(folder, lint):
-    """Write what the lint found to <folder>/lint.md for the author (it names content, so it is
-    never printed), or remove an earlier one when nothing is found. Returns the path or None."""
-    path = os.path.join(folder, LINT_FILE)
-    if not lint["review"] and not lint.get("figures"):
-        if os.path.exists(path):
-            os.remove(path)
-        return None
-    titles = {5: "Rule 5: abbreviations not spelled out at first use in the presented text",
-              6: "Rule 6: more than one time anchor in one case or question",
-              8: "Rule 8: listening candidates that are not three episodes in form (for the checker, "
-                 "evidence_check.md §6; the author changes nothing here)"}
-    lines = ["# Lint: judgement calls (references/standards.md)", "",
-             "Sealed like the keys: this file names content. Only the author reads it.",
-             "Each line is a heuristic's finding: correct the text where the rule is broken, leave it "
-             "where the finding is wrong.", ""]
-    for rule in (5, 6, 8):
-        rows = [r for r in lint["review"] if r["rule"] == rule]
-        if rows:
-            lines += ["## %s" % titles[rule], ""]
-            lines += ["- %s, %s: %s" % (r["file"], r["where"], r["detail"]) for r in rows]
-            lines.append("")
-    for by, title in (("author", "Figures: finding lines (the author's; a warning, never a block)"),
-                      ("checker", "Figures: the figures under them (for the checker, evidence_check.md §7; the "
-                                  "author changes nothing here)")):
-        rows = [r for r in lint.get("figures") or [] if r["by"] == by]
-        if rows:
-            lines += ["## %s" % title, ""]
-            lines += ["- %s, %s: %s" % (r["file"], r["where"], r["detail"]) for r in rows]
-            lines.append("")
-    with open(path, "w", encoding="utf-8") as fh:
-        fh.write("\n".join(lines))
-    return os.path.abspath(path)
-
-
-def cmd_keys(args):
-    """The author's last step (`finish-prepare` runs the same checks before it stashes): check the
-    key headers of sealed files and, for a folder, the kits' sections and the lint's judgement
-    calls. Prints which keys each file has, `problems` (what would stop `finish-prepare`) and
-    `review` (counts of what the lint would send back; the findings themselves go to lint.md in
-    the folder); never a topic or any other value."""
-    paths, folder = [], None
-    for p in args.paths:
-        if os.path.isdir(p):
-            folder = folder or p
-            paths += [os.path.join(p, n) for n in SEALED_FILES if os.path.isfile(os.path.join(p, n))]
-        elif os.path.isfile(p):
-            paths.append(p)
-        else:
-            die("not found: %s" % p)
-    if not paths:
-        die("no sealed files (%s) in %s" % (", ".join(SEALED_FILES), ", ".join(args.paths)))
-    plan = load_json(args.plan) if args.plan else None
-    by_file, problems = check_key_headers(paths, plan)
-    files = {os.path.basename(p): read_text(p) for p in paths}
-    if folder:
-        for kit in KIT_FOR.values():
-            if os.path.isfile(os.path.join(folder, kit)):
-                files[kit] = read_text(os.path.join(folder, kit))
-    # a kit not written yet (Parts: questions) is no problem here; finish-prepare requires it
-    lint = lint_round(files, plan, kits_required=False)
-    problems = problems + lint["blocking"]
-    out = {"ok": not problems, "keys": by_file, "problems": problems, "review": lint_lines(lint)}
-    if folder:
-        details = write_lint_details(folder, lint)
-        if details:
-            out["details"] = details
-    if lint["notes"]:
-        out["warnings"] = lint["notes"]
-    print(json.dumps(out, indent=1, ensure_ascii=False))
-    return 0 if not problems else 1
-
-
 # ---------------------------------------------------------------- the work folder
 #
 # One job is worked on in one scratch folder: a round, or a settings change, a theme change,
 # a review, or preparing the next round. `open` (or `start --store`) notes there where the
 # local copy of the learner's store is; from then on every command needs only `--work`.
 #
-# Every file there has a fixed name: WORK_FILES (above, with the command tables) says which
+# Every file there has a fixed name: WORK_FILES (with the command tables, above) says which
 # command writes each and who reads it.
 #
 # The current ledger of a job is the one in the publish set, or the one read while nothing
@@ -12800,6 +12539,8 @@ def cmd_draft(args):
     print(json.dumps(write_draft(work, args.part), ensure_ascii=False))
 
 
+# ---------------------------------------------------------------- the round's commands: answer, save, close
+
 def shingles(text, n=3):
     words = re.findall(r"[a-z0-9\u00c0-\u024f]+(?:[.,/-][a-z0-9]+)*", (text or "").lower())
     return {tuple(words[i:i + n]) for i in range(max(1, len(words) - n + 1))} if words else set()
@@ -13309,6 +13050,8 @@ def cmd_close(args):
     commit(work, info, {}, st, today, ROUND, counted=True, session=doc, keep_prepared=True, then=then, indent=1)
 
 
+# ---------------------------------------------------------------- testing mode: verify, testing-note
+
 def same_content(a, b):
     if a.endswith(".json"):
         try:
@@ -13384,6 +13127,8 @@ def cmd_testing_note(args):
             if cards and cards.get("session") == sid else None}
     commit(work, info, {"ok": True, "session": sid}, files=[("data/testing/%s.json" % sid, note)], indent=1, ascii=True)
 
+
+# ---------------------------------------------------------------- log documents: addendum, review-doc; rebuild-page, import
 
 def cmd_addendum(args):
     """Append a discussion that continued after the close to a session document (default: the
@@ -13530,16 +13275,9 @@ def build_parser():
     s.add_argument("--lint", action="store_true")
     s = command("finish-backfill", cmd_finish_backfill); s.add_argument("--revised", action="store_true")
     s.add_argument("--deck")
-    s = command("central-checks", cmd_central_checks, work=False); s.add_argument("--file")
-    s.add_argument("--blueprint"); s.add_argument("--region"); s.add_argument("--list")
-    s.add_argument("--results", action="append"); s.add_argument("--share", type=int)
-    s.add_argument("--days", type=int, default=TAG_FRESH_DAYS); s.add_argument("--validate", action="store_true")
     s = command("tag-checks", cmd_tag_checks); s.add_argument("--list"); s.add_argument("--results", action="append")
     s.add_argument("--due", choices=("review", "rolling"), default="review"); s.add_argument("--sweep", type=int)
     s = command("keys", cmd_keys, work=False); s.add_argument("paths", nargs="+"); s.add_argument("--plan")
-    s = command("key-table", cmd_key_table, work=False)
-    s = command("command-table", cmd_command_table, work=False)
-    s = command("file-table", cmd_file_table, work=False)
     s = command("verify", cmd_verify); s.add_argument("--store", required=True)
     s = command("publish", cmd_publish); s.add_argument("--to")
     s = command("testing-note", cmd_testing_note); s.add_argument("--feedback", required=True); s.add_argument("--session")
@@ -13561,7 +13299,6 @@ def build_parser():
     for name in ("rebuild-page", "reindex"):        # reindex: the name it had while the page read an index
         s = command(name, cmd_rebuild_page, work=False); s.add_argument("root")
     s = command("import", cmd_import, work=False); s.add_argument("export"); s.add_argument("--out-dir", required=True)
-    s = command("blueprint-md", cmd_blueprint_md, work=False); s.add_argument("file"); s.add_argument("--out", required=True)
 
     for p in sub.choices.values():
         p.add_argument("--today", dest="today_sub")

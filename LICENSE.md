@@ -5,8 +5,9 @@ skill folder carry the same terms in their own `LICENSE.md`.
 
 ## Code: MIT
 
-`plugins/clinical-cme/skills/clinical-cme/scripts/cme.py`, the test suite (`tests/`) and the
-simulation harness code (`sim/*.py`) are released under the MIT License:
+`plugins/clinical-cme/skills/clinical-cme/scripts/cme.py`, the maintenance script (`maintain.py`),
+the test suite (`tests/`) and the simulation harness code (`sim/*.py`) are released under the MIT
+License:
 
 > MIT License
 >

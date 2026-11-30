@@ -354,7 +354,7 @@ What is known of one guideline tag: when it was last checked, its status (curren
 _Avoid_: guideline cache
 
 **Central records**:
-The tag check records of the default blueprint, kept once in the repo per supported region set (`templates/guideline_checks.json`: International, Europe) and shipped with every plugin update; kept current by the maintainer's monthly job (`cme.py central-checks`, `docs/maintaining-guidelines.md`). A learner's region reads a set by its name or alias, or `<country>/<family>` by its family; any other region reads International.
+The tag check records of the default blueprint, kept once in the repo per supported region set (`templates/guideline_checks.json`: International, Europe) and shipped with every plugin update; kept current by the maintainer's monthly job (`maintain.py central-checks`, `docs/maintaining-guidelines.md`). A learner's region reads a set by its name or alias, or `<country>/<family>` by its family; any other region reads International.
 _Avoid_: seed (it was one before #91), shared cache
 
 **Covered tag**:
@@ -421,6 +421,13 @@ The one sentence, from five timed rounds, comparing the learner's median round w
 The learner's field of practice, which sets the pitch of items and which guideline applies; asked at setup, default internal/hospital medicine.
 
 ## Development
+
+**Maintenance script**:
+`maintain.py` at the repo root: the maintainer's commands (the key, command and file tables pasted into the docs, `blueprint-md`, `central-checks`), with the same names, options and output they had in the engine. It imports the engine by path and never ships; the engine keeps only what a learner's assistant runs (ADR 0019).
+_Avoid_: maintenance tools (in `state_schema.md` §6 that names the engine's own `import`, `rebuild-page`, `validate`), dev script
+
+**Module map**:
+The comment at the top of `cme.py` naming its sections in order and the commands whose handlers each holds; a test keeps it in step with the file.
 
 **Reading load**:
 The reference text a role reads in one turn of a round (examiner turns 1–5, author, checker), counted in characters of whole files opened; every learner pays it in every round, so each reference is a small file read whole by the turn that needs it (`docs/reading-load.md`).

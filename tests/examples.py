@@ -19,11 +19,15 @@ import importlib.util
 import json
 import os
 
-from conftest import CME
+from conftest import CME, MAINTAIN
 
 spec = importlib.util.spec_from_file_location("cme", CME)
 cme = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(cme)
+# the maintainer's tools (issue #134): the pasted tables and central-checks; it loads its own engine
+spec = importlib.util.spec_from_file_location("maintain", MAINTAIN)
+maintain = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(maintain)
 
 LEDGERS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures", "ledgers")
 

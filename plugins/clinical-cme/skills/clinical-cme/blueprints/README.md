@@ -26,7 +26,7 @@ files and the learner sends them:
 
 ## What is checked before one is added
 
-- The shape the engine reads: `cme.py blueprint-md` / `read_blueprint` accept it, and
+- The shape the engine reads: `read_blueprint` (and the repo's `maintain.py blueprint-md`) accept it, and
   `cme.py init --blueprint <file>` builds a ledger from it (`tests/test_blueprints.py` runs this
   on every file here).
 - Areas, weights and topics against the specialty's published core-competency or board outline,

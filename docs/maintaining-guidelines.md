@@ -21,11 +21,13 @@ that can change what ships, and what it brings back passes the engine's checks (
 reduced to one line of plain text; a records file holding markup cannot ship) and the owner's eyes
 before it lands (security review 2026-11-28).
 
-All paths below are relative to the repo root. `$CME` stands for the engine; set it in every
-shell you run commands in (a fresh shell does not keep it):
+All paths below are relative to the repo root. The job's commands are the **maintenance
+script**, `maintain.py` at the repo root (not the shipped engine `cme.py`, which no longer has
+`central-checks`; issue #134). `$MAINTAIN` stands for it; set it in every shell you run commands in
+(a fresh shell does not keep it):
 
 ```
-CME="python3 plugins/clinical-cme/skills/clinical-cme/scripts/cme.py"
+MAINTAIN="python3 maintain.py"
 ```
 
 ## The rules the job applies
@@ -52,8 +54,9 @@ CME="python3 plugins/clinical-cme/skills/clinical-cme/scripts/cme.py"
 
    ```
    git clone --depth 1 https://github.com/eliaseythorsson/clinical-cme /tmp/cme-repo && cd /tmp/cme-repo
-   python3 -m py_compile plugins/clinical-cme/skills/clinical-cme/scripts/cme.py
-   $CME central-checks --validate
+   python3 -m py_compile plugins/clinical-cme/skills/clinical-cme/scripts/cme.py maintain.py
+   MAINTAIN="python3 maintain.py"
+   $MAINTAIN central-checks --validate
    ```
 
    `--validate` must print `"valid": true`. If it does not, stop (see "When something fails").
@@ -62,7 +65,7 @@ CME="python3 plugins/clinical-cme/skills/clinical-cme/scripts/cme.py"
 2. **List the tags due**, into a folder outside the clone:
 
    ```
-   $CME central-checks --list /tmp/gc-lists --share 3
+   $MAINTAIN central-checks --list /tmp/gc-lists --share 3
    ```
 
    The output has `count`, `due` per set and `checkers`: one entry per list, with `set`, `list`
@@ -103,7 +106,7 @@ Within about a week of the check (the engine records the filing day as the day c
    ```
    git checkout main && git pull --ff-only
    git checkout -b guideline-checks/<YYYY-MM-DD of the check>
-   $CME central-checks --validate
+   $MAINTAIN central-checks --validate
    ```
 
 2. **Recreate the results files** from the doc: for each heading, a file of that exact name in
@@ -113,7 +116,7 @@ Within about a week of the check (the engine records the filing day as the day c
 3. **File them**, all files in one command:
 
    ```
-   $CME central-checks --results /tmp/gc-lists/international_results_1.md --results /tmp/gc-lists/europe_results_1.md …
+   $MAINTAIN central-checks --results /tmp/gc-lists/international_results_1.md --results /tmp/gc-lists/europe_results_1.md …
    ```
 
    (one `--results` per file; the set is read from the file's name). Each `Tag:` line is filed as
@@ -125,7 +128,7 @@ Within about a week of the check (the engine records the filing day as the day c
 4. **Run the tests and check the change.**
 
    ```
-   $CME central-checks --validate
+   $MAINTAIN central-checks --validate
    python3 -m pytest -q -n auto tests          # or without -n auto when pytest-xdist is missing
    git status --short
    ```
@@ -173,7 +176,7 @@ Within about a week of the check (the engine records the filing day as the day c
 When enough learners use a region the sets do not cover, add a set to
 `templates/guideline_checks.json`: a new key under `sets` with `regions` (its names and aliases;
 a name must not belong to another set), `about`, `updated` and `records` (`[]`, or a copy of the
-closest set's records if those were checked for it too). `$CME central-checks --validate`, the
+closest set's records if those were checked for it too). `$MAINTAIN central-checks --validate`, the
 tests, and a pull request as in Part B. The next monthly run checks all its tags; a learner whose
 region reads the new set stops sweeping the default blueprint's tags at their next preparation. A
 learner whose region is `<country>/<family>` reads the family's set (`Norway/Europe` → Europe).
