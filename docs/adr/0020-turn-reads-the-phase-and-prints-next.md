@@ -1,0 +1,65 @@
+# One engine call per step of a round: `turn` reads the phase and prints `next`
+
+A round used to run on a five-turn recipe in SKILL.md: the assistant chose which command to run
+with which part or block, routed on a dozen output flags, and wrote the files "exactly as sent"
+at the right moment for the round's clock. Each of those choices was a place to slip (the wrong
+`--part`, a file written late, a reference read too early or never), and the recipe was paid for
+in reading load every round. Decided with the owner in the architecture review of 2026-11-30
+(issues #138–#141): the procedure moves into the engine behind one command, and SKILL.md keeps
+only the judgement.
+
+- **One command, `cme.py turn --work W`.** It takes the learner's message on standard input with
+  a **label** the assistant gives it (`--label answer|notes|reflection`; #140 adds `stop`,
+  `dispute`, `card-request`), or the text the assistant has just sent (`--sent`), or nothing (take
+  the step the round is waiting for); `--store …` starts a round. It files what it is given, runs
+  the existing commands as its internal steps (`start`, `present`, `answer`, `sent`, `draft`,
+  `save`, `close`) and prints one `next`.
+- **The phase is read from the work folder, never kept by `turn`.** `work.json`, `plan.json`,
+  `times.json`, `answers.md`, the drafts and the files written as sent say where the round
+  stands, so a round started by the old commands (an update mid-round) carries on under `turn`
+  (#140), and a rebase still finds every writing step noted as its own command. The phases of a
+  round of short questions: `start` (nothing open, or the last round closed), `writing` (planned,
+  the first part not out), `asked` (the questions out, their answers awaited), `marking` (answers
+  filed: mark the form, then the draft), `feedback` (the draft written: write and send the
+  feedback), `saving` (the final feedback filed as sent: complete the form, then save),
+  `reflection` (saved: the reflection awaited), `closing` (the reflection filed: its form and
+  part B, then close), `closed`. #139 adds the case's: the questions' feedback with the case out,
+  Stage 1 answered (the bank to send), the final answers. The only mark `turn` leaves of its own
+  is `filed` on the first part's `sent:` stamp in `times.json`, so a second `--sent` is told
+  from the first.
+- **`next` fields**, each present only when there is something to do, in the order they are
+  done: `helpers` (role, model, background or wait, the brief with paths only), `read`
+  (references whose trigger the engine knows from state: the examiner's briefs after the first
+  message, coding and listening before the final feedback, evidence depth above 1, position
+  notes, part B, the deck, publishing's §5 when the page is in the publish set; never a trigger
+  only the learner's words set off: a dispute, a stop, a score the learner sets), `open` (work
+  files whose part is answered), `verify`, `mark` (the form and what to fill), `write`, `fix` (a
+  gap in the form, a refused draft, a save's warnings), `say` (lines, word for word or in the
+  assistant's words), `present` (exactly as printed), `send` (what the message is), `publish`
+  (`files`, `store`, `run` for a folder store), `end` (the turn's last line), `then` (`turn`,
+  `turn --sent`, `wait` with `expect`: the labels the next message may take, `done`), plus
+  `result` (the step's own output, once its part is answered) and `keep` (what `start` gave that
+  the feedback uses).
+- **Blind by construction.** Before a part's answers are filed, `next` holds the text presented
+  and paths and counts, never a key, a topic, a rubric line or a stem beyond `present` (a test
+  plays prepared and written-now rounds and searches every output).
+- **What stays the assistant's**: marking, the live parts of the feedback, labelling the
+  learner's messages, starting helpers, publishing (the page through its artifact tools; a folder
+  with the `run` line `next` gives).
+- **Its own file.** The round logic is `scripts/turn.py`, beside `cme.py`, standard library;
+  `cme.py turn` compiles it and hands it the engine's namespace, so it runs the same as a process
+  and in the tests' process and writes no bytecode into the skill. `cme.py` keeps only the
+  subcommand and its table row.
+- **Sliced.** #138 runs rounds of short questions only (a round with a case is refused after its
+  start, with a line saying so); #139 the case; #140 every label and rounds already in progress;
+  #141 rewrites SKILL.md around `turn` and releases 8.0.0. Until then SKILL.md and every existing
+  command are unchanged.
+
+Rejected:
+
+- **A state machine kept in its own file.** It would drift from the files the commands write and
+  could not take over a round the old commands began; the work folder already says everything.
+- **`turn` marking or publishing itself.** Marking is judgement against the evidence (principle
+  5); publishing to a page needs the app's tools, which only the assistant holds.
+- **Growing `cme.py` with the round logic.** It is already ~13,000 lines; a module of its own
+  keeps the round readable and the engine's commands its steps.
