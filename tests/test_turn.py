@@ -14,6 +14,7 @@ from examples import cme
 from test_finish_prepare import evidence
 from test_first_message import any_topic
 from test_forms import fill
+from test_cards import Q_CARDS, kit_q, verdicts
 from test_keys import Q_KEYS
 
 DAY = "2026-11-01"
@@ -38,8 +39,10 @@ class Turns(Work):
         r = self.run(*(("--today", today) if today else ()), "turn", "--work", self.path, *extra, input=input, ok=ok)
         return json.loads(r.stdout) if ok else r
 
+    page = True         # the store a page (read with a version); False: a folder
+
     def begin(self, *extra):
-        return self.turn("--store", self.store(), "--version", "3", *extra, today=DAY)
+        return self.turn("--store", self.store(), *(("--version", "3") if self.page else ()), *extra, today=DAY)
 
 
 @pytest.fixture
@@ -60,12 +63,16 @@ def fill_reflection(t):
     t.write("B.md", "### Discussion (verbatim)\n\nNone.\n\n### Grade changes\n\nNone.\n\n### Coded analysis\n\nTEST 2.\n")
 
 
-def play(t, until=None):
-    """A round written now, through `turn` alone; returns every output by step name."""
+def play(t, until=None, cards=False, deck=None):
+    """A round written now, through `turn` alone; returns every output by step name. `cards`: the
+    author wrote cards and the checker verified them; `deck`: the close's `--deck` (a page store)."""
     outs = {"start": t.begin("--at", at("08:00"))}
     if until == "start":
         return outs
     t.write("sealed_questions.md", Q_KEYS)                  # the author's work
+    if cards:
+        t.write("kit_questions.md", kit_q(*Q_CARDS))
+        t.write("evidence_questions.md", verdicts(*[c.split("\n")[1][len("fact: "):] for c in Q_CARDS]))
     outs["present"] = t.turn("--at", at("08:01"))
     outs["sent_first"] = t.turn("--sent", "--at", at("08:02"), input=sent_first(outs["start"], outs["present"]))
     if until == "asked":
@@ -78,7 +85,7 @@ def play(t, until=None):
     outs["save"] = t.turn("--at", at("08:15"))
     outs["reflection"] = t.turn("--label", "reflection", "--at", at("08:20"), input=REFLECTION)
     fill_reflection(t)
-    outs["close"] = t.turn("--at", at("08:21"))
+    outs["close"] = t.turn("--at", at("08:21"), *(("--deck", json.dumps(deck)) if deck is not None else ()))
     outs["sent_close"] = t.turn("--sent", input="Saved: S0001, score 5.")
     return outs
 
@@ -378,3 +385,31 @@ def test_the_feedback_and_the_close_are_filed_once(t):
     t.turn("--sent", "--at", at("08:30"), input="Saved.")
     assert t.turn("--sent", "--at", at("08:40"), input="Saved again.", ok=False).returncode == 2
     assert [e["at"] for e in t.read_json("times.json")["stamps"] if e["what"] == "sent:close"] == [at("08:30")]
+
+
+# ---------------------------------------------------------------- the Anki file at the close (#132)
+
+def test_the_close_names_the_anki_file_to_attach_beside_the_deck_on_a_page_store(t):
+    o = play(t, cards=True, deck={"url": "https://claude.ai/public/artifacts/0b4e-deck", "summary": None})
+    nxt = o["close"]["next"]
+    anki = nxt["result"]["cards"]["anki"]
+    assert os.path.isfile(anki) and os.path.basename(anki) == "clinical-cme-cards-S0001.txt"
+    assert nxt["publish"]["attach"] == [anki] and nxt["publish"]["deck"]       # the deck first, the file too
+    assert "publish.attach" in nxt["send"] and "attached" in nxt["send"]
+    assert any("deck" in s["line"] for s in nxt["say"])
+    # the close sent: run again after a correction, nothing is attached a second time
+    assert "attach" not in t.turn()["next"]["publish"]
+
+
+def test_a_folder_store_has_no_deck_the_close_attaches_the_anki_file_alone(t):
+    t.page = False
+    o = play(t, cards=True)
+    assert o["close"]["next"]["publish"]["store"] == "folder"
+    nxt = o["close"]["next"]
+    assert "deck" not in nxt["publish"] and nxt["publish"]["attach"] == [nxt["result"]["cards"]["anki"]]
+    assert "publish.attach" in nxt["send"]
+
+
+def test_a_close_without_cards_attaches_nothing(t):
+    nxt = play(t)["close"]["next"]
+    assert "attach" not in nxt["publish"] and "attach" not in nxt["send"]

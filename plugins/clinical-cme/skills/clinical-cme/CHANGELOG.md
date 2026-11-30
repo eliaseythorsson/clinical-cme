@@ -37,6 +37,15 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
   steps and prints one `next`: what to read, what to send, which form to mark, what to fix, which
   helpers to start and what to publish. This first slice runs a round of short questions only;
   nothing changes for rounds yet (SKILL.md still follows the recipe until 8.0.0).
+- **The Anki file reaches the learner at the close** (#132). The round's Anki file is written in
+  the work folder, which the learner cannot open; `close` now prints its delivery step
+  (`cards.deliver`: the file to attach, to the close message), and on a page store the deck comes
+  first with the file attached as well. `turn`'s `next` at the close lists the file under
+  `publish.attach` and its `send` says to attach it; a close run again after it was sent attaches
+  nothing twice.
+- **Feedback checks that a reason is this patient's** (#132). Before crediting a reason the
+  learner gives, the examiner checks it comes from this item's patient, not another item's
+  (`feedback_guide.md` §2).
 
 ## Page update 5.8.1
 

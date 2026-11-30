@@ -401,6 +401,17 @@ def test_close_run_again_sends_the_round_once(tmp_path):
     assert not [w for w in out["writes"] if w.startswith("cards/")]
 
 
+def test_a_page_stores_close_puts_the_deck_first_with_the_anki_file_attached(tmp_path):
+    # issue #132: the deck is primary; the Anki file goes with the close message all the same
+    rnd = page_round(tmp_path)
+    rnd.save()
+    out = close(rnd, {"url": URL, "summary": SUMMARY})
+    deliver = out["cards"]["deliver"]
+    assert deliver["attach"] == out["cards"]["anki"] and deliver["deck"] is True
+    assert deliver["to"] == "the close message"
+    assert "deck" in deliver["step"] and out["cards"]["anki"] in deliver["step"]
+
+
 def test_a_round_whose_close_never_ran_reaches_the_deck_with_a_later_close(tmp_path):
     rnd = page_round(tmp_path)
     rnd.save()                                  # S0001: cards released, the learner leaves before the reflection

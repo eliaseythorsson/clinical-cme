@@ -9,7 +9,10 @@ and keeps every card and every review in its own page database. It works on a ph
 be added to its home screen. The main page links to it: **Review cards (~N due as of <date>)**.
 
 A folder store or carried files have no deck: the learner gets each round's cards as the Anki
-file `close` writes (`cards.anki`), as before.
+file `close` writes (`cards.anki`), as before. With a deck, the deck comes first and the same
+file goes with the close as well, for those who use Anki. Either way the file is in the work
+folder, which the learner cannot open: it reaches them only attached to the close message, as
+`cards.deliver` says (#132).
 
 ## 1. When Claude reads the deck
 
@@ -56,7 +59,8 @@ card the learner asked for is to be released at the close (`request-card` printe
    `cards/suspended.json`; the deck page adds the new cards to its database the
    next time it is opened, each once, keyed on the card's id. A close run again writes the same
    files and adds nothing twice.
-5. **Tell the learner** in one line of the close: how many new cards are in their deck. The
+5. **Tell the learner** in one line of the close: how many new cards are in their deck, with the
+   Anki file attached (`cards.deliver`). The
    first time, add that the deck is theirs and private, opens from **Review cards** on their
    page, and can sit on a phone's home screen (Share → Add to Home Screen, or the browser
    menu's Add to Home screen).
@@ -77,7 +81,7 @@ reason to read the deck then.
   wrong dose; the files cannot.
 - The summary is the only database document Claude reads, and only at the close. It names cards by fact key
   and tag only (§5), never by their text.
-- A failed deck publish: say so in one line and attach `cards.anki` instead; the round's cards
+- A failed deck publish: say so in one line; the attached `cards.anki` holds them; the round's cards
   stay in its session document. Never report cards as in the deck when the publish failed.
 - The deck's own settings (new cards a day, retention) and the learner's reviews belong to the
   deck page: Claude does not change them.
