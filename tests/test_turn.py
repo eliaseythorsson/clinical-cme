@@ -1,7 +1,8 @@
 """Issue #138 (ADR 0020): `cme.py turn`, one engine call per step of a round. It reads the round's
 phase from the work folder, files the learner's message under the label the assistant gave it or
 the text the assistant just sent, runs the engine's commands as its internal steps and prints one
-`next`. This slice: a round of short questions only, start to close."""
+`next`. Here: a round of short questions only, start to close; rounds with a case are in
+test_turn_case.py (#139)."""
 import json
 import os
 import re
@@ -169,16 +170,6 @@ def test_the_first_message_not_holding_the_questions_as_presented_is_flagged(t):
     t.turn()
     out = t.turn("--sent", input="Today's round: something else entirely.")
     assert "exactly as `present` printed" in out["next"]["fix"][0]
-
-
-def test_a_round_with_a_case_is_left_to_the_protocol(tmp_path):
-    t = Turns(tmp_path)
-    t.init(today=DAY, config={"mcqs": 1, "focused": 0, "case": True})
-    out = t.begin()
-    assert out["next"]["then"] == "protocol"
-    t.write("sealed_questions.md", Q_KEYS)
-    r = t.turn("--label", "answer", input="Q1 B", ok=False)
-    assert r.returncode == 2 and "#139" in json.loads(r.stdout)["error"]
 
 
 def test_a_running_round_is_not_started_again_and_no_round_is_not_carried_on(t):

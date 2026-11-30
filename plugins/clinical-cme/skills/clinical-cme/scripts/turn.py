@@ -9,9 +9,14 @@ send, which form to mark, what to fix, which helpers to start, what to publish, 
 comes after. What stays the assistant's: marking, the live parts of the feedback, labelling the
 learner's messages, starting helpers, publishing.
 
-This first slice runs a round of short questions only (no case). Nothing in a `next` printed
-before a part's answers are filed carries that part's content beyond the text presented: before
-the answers, `next` names files by path and gives counts, never a key, a topic or a stem.
+It runs every round shape: short questions only (#138), and rounds with a case (#139): the
+questions then a one-step or an unfolding case (Stage 1, the results bank for Stage 2, the final
+answers), the case alone, and `case_first`. Nothing in a `next` printed before a part's answers
+are filed carries that part's content beyond the text presented: before the answers, `next` names
+files by path and gives counts, never a key, a topic or a stem. The case stays sealed until its
+last answer: before then no `next` names its sealed file, its kit or its evidence file (only a
+helper's brief carries their paths, for that helper), and Stage 2's `next` gives the results bank
+and its "Add if not ordered" tests, which hold no key.
 
 Standard library, Python 3.8+. cme.py loads this file (`cmd_turn`) and hands `run` the engine's
 namespace, so the same code runs as its own process and inside the tests' process.
@@ -36,20 +41,30 @@ CME = os.path.join(SKILL, "scripts", "cme.py")
 START = "start"             # no round open in the work folder (or the last one closed: a new one may start)
 WRITING = "writing"         # planned; the first part not out yet (being written now, or not presented)
 ASKED = "asked"             # the short questions are out; their answers are awaited
+QUESTIONS = "questions"     # case_first: Stage 1 is answered; the short questions go out next
+CASE = "case"               # the case is out (Stage 1, or the whole one-step case); its answer is awaited
+STAGE2 = "stage2"           # Stage 1 is answered: Stage 2, assembled from the results bank, to send
+FINAL = "final"             # Stage 2 is out; the final answers are awaited
 MARKING = "marking"         # the answers are filed; the grading form is to be marked, then drafted
-FEEDBACK = "feedback"       # the draft is written; the feedback is to be written from it and sent
+QFEEDBACK = "questions_feedback"   # the questions' draft is written (a case follows): their feedback, then the case
+FEEDBACK = "feedback"       # the final draft is written; the feedback is to be written from it and sent
 SAVING = "saving"           # the final feedback is filed as sent; the form to complete, then saved
 REFLECTION = "reflection"   # saved; the reflection is awaited
 CLOSING = "closing"         # the reflection is filed; its form and part B to fill, then closed
 CLOSED = "closed"           # closed: the close message to send, then the next round prepared
-PHASES = (START, WRITING, ASKED, MARKING, FEEDBACK, SAVING, REFLECTION, CLOSING, CLOSED)
+PHASES = (START, WRITING, ASKED, QUESTIONS, CASE, STAGE2, FINAL, MARKING, QFEEDBACK, FEEDBACK, SAVING, REFLECTION,
+          CLOSING, CLOSED)
 
 # what each phase waits for: the engine call that moves it on ("wait": a message from the learner)
-AFTER = {START: "turn --store", WRITING: "turn", ASKED: "wait", MARKING: "turn", FEEDBACK: "turn --sent",
+AFTER = {START: "turn --store", WRITING: "turn", ASKED: "wait", QUESTIONS: "turn --sent", CASE: "wait",
+         STAGE2: "turn --sent", FINAL: "wait", MARKING: "turn", QFEEDBACK: "turn --sent", FEEDBACK: "turn --sent",
          SAVING: "turn", REFLECTION: "wait", CLOSING: "turn", CLOSED: "done"}
-# the labels a learner's message may carry in each phase (this slice)
-EXPECT = {ASKED: ["answer", "notes"], MARKING: ["answer", "notes"], FEEDBACK: ["notes"], SAVING: ["notes"],
-          REFLECTION: ["reflection", "notes"], CLOSING: ["reflection", "notes"]}
+# the labels a learner's message may carry in each phase (#140 adds stop, dispute, card-request)
+EXPECT = {ASKED: ["answer", "notes"], QUESTIONS: ["notes"], CASE: ["answer", "notes"], STAGE2: ["notes"],
+          FINAL: ["answer", "notes"], MARKING: ["answer", "notes"], QFEEDBACK: ["notes"], FEEDBACK: ["notes"],
+          SAVING: ["notes"], REFLECTION: ["reflection", "notes"], CLOSING: ["reflection", "notes"]}
+# the part an answer completes, by the phase it arrives in (MARKING: the part last answered, added to)
+ANSWER_PART = {ASKED: "questions", CASE: "case", FINAL: "final"}
 
 KEEP = ("helpers", "prepared", "testing", "speed_settings_new", "pending_errata_count", "listening", "figures",
         "usage", "guideline_region", "specialty", "pitch")
@@ -121,13 +136,65 @@ def plan_of(E, work):
         return {}
 
 
+def shape_of(E, work):
+    """The round's shape from its plan: {"case", "shorts", "unfolding", "case_first"}."""
+    plan = plan_of(E, work)
+    counts = plan.get("counts") or {}
+    if counts:
+        case, shorts = bool(counts.get("case")), bool(counts.get("mcqs") or counts.get("focused"))
+    else:
+        case, shorts = bool(E.in_work(work, E.SEALED_FILES[1])), bool(E.in_work(work, E.SEALED_FILES[0]))
+    return {"case": case, "shorts": shorts, "unfolding": case and plan.get("case_format") != "discriminate",
+            "case_first": case and shorts and plan.get("item_order") == "case_first"}
+
+
 def has_case(E, work):
-    counts = plan_of(E, work).get("counts") or {}
-    return bool(counts.get("case")) if counts else bool(E.in_work(work, E.SEALED_FILES[1]))
+    return shape_of(E, work)["case"]
+
+
+def steps_of(shape, first):
+    """The round's steps up to its final draft, in order: (the phase while the step is awaited, what
+    shows it done). What shows it done is a `sent:<part>` stamp, an answered part or a file written."""
+    first = first or ("questions" if shape["shorts"] and not shape["case_first"] else "case")
+    out = [(WRITING, "sent:" + first)]
+    case_steps = [(CASE, "answer:case")]
+    if shape["unfolding"]:
+        case_steps += [(STAGE2, "file:" + "stage2.md"), (FINAL, "answer:final")]
+    if not shape["case"]:
+        out += [(ASKED, "answer:questions")]
+    elif first == "case" and shape["shorts"]:            # case_first: the questions after Stage 1, Stage 2 last
+        out += [case_steps[0], (QUESTIONS, "sent:questions"), (ASKED, "answer:questions")] + case_steps[1:]
+    elif first == "case":                                # the case alone
+        out += case_steps
+    else:                                                # the questions, their feedback with the case, the case
+        out += [(ASKED, "answer:questions"), (MARKING, "file:draft_questions.md"),
+                (QFEEDBACK, "file:feedback_questions.md")] + case_steps
+    return out + [(MARKING, "file:draft.md")]
+
+
+def done(E, work, what, sent, parts):
+    kind, name = what.split(":", 1)
+    if kind == "sent":
+        return what in sent
+    if kind == "answer":
+        return name in parts
+    return bool(E.in_work(work, name))
+
+
+def marking_part(shape, work, E):
+    """The part the grading form is marked for and the draft written: `questions`, `case` or `all`."""
+    if not shape["case"]:
+        return "questions"
+    if shape["case_first"]:
+        return "all"
+    if shape["shorts"] and not E.in_work(work, E.DRAFT_FILES["questions"]):
+        return "questions"
+    return "case"
 
 
 def read_phase(E, work):
-    """The round's phase from the work folder: {"phase", "session", "first", "parts", "case"}."""
+    """The round's phase from the work folder: {"phase", "session", "first", "parts", "case", "shape",
+    "part"} (`part`: what is marked and drafted, while marking and writing the feedback)."""
     info = E.work_info(work) if os.path.isdir(work) else {}
     sid = info.get("session_id")
     times = E.read_times(work) if info else {"stamps": []}
@@ -135,7 +202,8 @@ def read_phase(E, work):
     if not info or not E.in_work(work, E.PLAN_FILE) or times.get("session") != sid:
         out["phase"] = START
         return out
-    out["case"] = has_case(E, work)
+    out["shape"] = shape = shape_of(E, work)
+    out["case"] = shape["case"]
     out["parts"] = parts = [name for name, _ in E.answer_blocks(E.in_work(work, E.ANSWERS_FILE))]
     saved = (info.get("saved") or {}).get("session") == sid
     sent = {e.get("what") for e in times["stamps"]}
@@ -149,12 +217,12 @@ def read_phase(E, work):
         out["phase"] = SAVING
     elif E.in_work(work, E.DRAFT_FILES["final"]):
         out["phase"] = FEEDBACK
-    elif "questions" in parts:
-        out["phase"] = MARKING
-    elif "sent:%s" % out["first"] in sent:
-        out["phase"] = ASKED
     else:
-        out["phase"] = WRITING
+        out["phase"] = next(p for p, what in steps_of(shape, out["first"]) if not done(E, work, what, sent, parts))
+    if out["phase"] in (MARKING, FEEDBACK):
+        out["part"] = marking_part(shape, work, E)
+    elif out["phase"] == QFEEDBACK:
+        out["part"] = "questions"
     return out
 
 
@@ -180,9 +248,6 @@ def run(E, args):
         filed, nxt = None, turn_start(E, args)
     elif ph["phase"] == START:
         E.die("no round is open in the work folder %s: start one with `turn --work %s --store DIR`" % (work, work))
-    elif ph["case"]:
-        E.die("this round has a case: `turn` runs rounds of short questions only so far (#139); carry it on "
-              "with the commands of SKILL.md's protocol")
     elif args.label:
         filed, nxt = turn_message(E, args, ph, args.label, message)
     elif args.sent:
@@ -212,6 +277,10 @@ def turn_start(E, args):
             argv += ["--" + opt.replace("_", "-"), getattr(args, opt)]
     out = step(E, argv, today=args.today, at=args.at)
     nxt = {"keep": {k: out.get(k) for k in KEEP if k in out}}
+    if isinstance(nxt["keep"].get("prepared"), dict):
+        # which sealed files are ready or unchecked is `turn`'s to act on (the helpers it starts): kept
+        # out, so no `next` names the case's files before its last answer
+        nxt["keep"]["prepared"] = {k: v for k, v in nxt["keep"]["prepared"].items() if k not in ("ready", "unchecked")}
     if out.get("onboarding_needed"):
         return {"read": [ref("onboarding.md", "a new learner: setup first")],
                 "then": "turn --store, once the learner is set up"}
@@ -233,22 +302,24 @@ def turn_start(E, args):
         nxt["send"] = "the lines in `say`, then `present` exactly as printed"
         nxt["then"] = "turn --sent"
     else:       # a round written now: the first part before anything is sent (unprepared.md)
-        nxt.update(writing(E, args.work, out.get("helpers"), (out.get("usage") or {}).get("author")))
-        nxt["send"] = "nothing yet: `say` goes out with the questions, once `turn` prints them"
-    if (out.get("plan") or {}).get("case"):
-        nxt["fix"] = ["this round has a case: `turn` runs rounds of short questions only so far (#139); carry it "
-                      "on with SKILL.md's protocol from turn 1, step 3"]
-        nxt["then"] = "protocol"
+        first = E.read_times(args.work).get("first_block") or "questions"
+        nxt.update(writing(E, args.work, first, out.get("helpers"), (out.get("usage") or {}).get("author")))
+        nxt["send"] = "nothing yet: `say` goes out with the %s, once `turn` prints %s" % (
+            ("questions", "them") if first == "questions" else ("case", "it"))
     return nxt
 
 
-def writing(E, work, helpers, model):
-    """The first part is not written yet: who writes it."""
+def writing(E, work, first, helpers, model):
+    """The first part (`questions`, or `case` when it goes first) is not written yet: who writes it.
+    The case's sealed file is never named here: the case stays sealed until its last answer."""
     nxt = {"read": [ref("unprepared.md", "the round was not prepared: the first part is written now")]}
     if helpers:
-        nxt["helpers"] = [author(work, "questions", model, wait=True)]
-    nxt["fix"] = ["the short questions are not written yet (%s): have them written, then run `turn`"
-                  % os.path.join(os.path.abspath(work), E.SEALED_FILES[0])]
+        nxt["helpers"] = [author(work, first, model, wait=True)]
+    if first == "questions":
+        nxt["fix"] = ["the short questions are not written yet (%s): have them written, then run `turn`"
+                      % os.path.join(os.path.abspath(work), E.SEALED_FILES[0])]
+    else:
+        nxt["fix"] = ["the case is not written yet: have it written (Parts: case), then run `turn`"]
     nxt["then"] = "turn"
     return nxt
 
@@ -275,22 +346,29 @@ def checker(E, work, sealed, scope):
 def turn_on(E, args, ph):
     """`turn` with nothing to file: take the step the phase is waiting for."""
     p, work = ph["phase"], args.work
+    first = ph["first"] or "questions"
     if p == WRITING:
-        if not E.in_work(work, E.SEALED_FILES[0]):
+        if not E.in_work(work, E.SEALED_FILES[first != "questions"]):
             flags = ledger_flags(E, work)
-            return writing(E, work, flags["helpers"], flags["author"])
-        code, text = call(E, ["present", "--work", work, "--block", ph["first"] or "questions"], at=args.at)
+            return writing(E, work, first, flags["helpers"], flags["author"])
+        code, text = call(E, ["present", "--work", work, "--block", first], at=args.at)
         if code:
             return {"fix": [error_of(text)], "then": "turn"}
         return presenting(text)
-    if p == ASKED:
-        if not first_filed(E, work, ph["first"]):      # printed (or started prepared) but not filed as sent:
-            code, text = call(E, ["present", "--work", work, "--block", ph["first"] or "questions"])
+    if p in (ASKED, CASE):
+        if not first_filed(E, work, first):            # printed (or started prepared) but not filed as sent:
+            code, text = call(E, ["present", "--work", work, "--block", first])
             if not code:                               # print it again rather than lose it
                 return presenting(text)
         return {"then": "wait"}
-    if p in (MARKING, FEEDBACK):
-        return drafted(E, work)
+    if p == QUESTIONS:
+        return questions_next(E, work)
+    if p == STAGE2:
+        return stage2_next(E, work)
+    if p == FINAL:
+        return {"then": "wait"}
+    if p in (MARKING, QFEEDBACK, FEEDBACK):
+        return drafted(E, work, ph["part"])
     if p in (SAVING, REFLECTION):          # run again after a fix: the round is recorded again (save §3.1)
         return saved(E, work, args)
     if p in (CLOSING, CLOSED):             # run again after a correction to B.md or the reflection form
@@ -304,25 +382,40 @@ def presenting(text):
             "then": "turn --sent"}
 
 
-def drafted(E, work):
-    code, out = call(E, ["draft", "--work", work, "--part", "questions"])
+def drafted(E, work, part="questions"):
+    """The draft of the part's feedback (`draft --part`): the final feedback, or with a case to follow,
+    the questions' feedback and then the case exactly as printed."""
+    code, out = call(E, ["draft", "--work", work, "--part", part])
     if code:
-        return {"mark": grading_form(work), "fix": [error_of(out)], "then": "turn"}
-    nxt = {"draft": os.path.join(os.path.abspath(work), out["file"]), "result": trimmed(out),
-           "send": "the final feedback, written from the draft: its [live: …] parts written, any block the "
-                   "answers call for rewritten or dropped, without the draft's comment lines; the gap summary "
-                   "and the reflection prompt included (feedback_guide.md §2)",
-           "then": "turn --sent"}
+        return {"mark": grading_form(work, part), "fix": [error_of(out)], "then": "turn"}
+    nxt = {"draft": os.path.join(os.path.abspath(work), out["file"]), "result": trimmed(out), "then": "turn --sent"}
+    if out.get("final"):
+        nxt["send"] = ("the final feedback, written from the draft: its [live: …] parts written, any block the "
+                       "answers call for rewritten or dropped, without the draft's comment lines; the gap summary "
+                       "for the whole round and the reflection prompt included (feedback_guide.md §2%s)"
+                       % (" part 2" if part != "questions" else ""))
+    else:                       # a case follows: the questions' feedback, then the case in the same message
+        code, text = call(E, ["present", "--work", work, "--block", "case"])
+        if code:
+            nxt["fix"] = [error_of(text)]
+        else:
+            nxt["present"] = text.strip()
+        nxt["send"] = ("the questions' feedback, written from the draft (its [live: …] parts written, without the "
+                       "draft's comment lines; nothing that touches the case; it ends \"The case follows.\"; "
+                       "feedback_guide.md §2), then `present` exactly as printed, in one message")
     if out.get("cards_unverified"):
-        nxt["fix"] = ["%d card(s) of these items have no verdict in the evidence file: check them and write "
-                      "their lines before the save (evidence_check.md §5 and §8)" % out["cards_unverified"]]
+        nxt.setdefault("fix", []).append("%d card(s) of these items have no verdict in the evidence file: check them "
+                                         "and write their lines before the save (evidence_check.md §5 and §8)"
+                                         % out["cards_unverified"])
     return nxt
 
 
-def grading_form(work):
-    return {"form": os.path.join(os.path.abspath(work), "round.json"),
-            "what": "every MCQ's `correct` and every rubric element hit, partial or missed with the learner's "
-                    "words, before any prepared text is used (grading.md §2.1)"}
+def grading_form(work, part="questions"):
+    what = ("every MCQ's `correct` and every rubric element hit, partial or missed with the learner's words, "
+            "before any prepared text is used (grading.md §2.1)")
+    if part != "questions":
+        what += "; the case's rubric by stage"
+    return {"form": os.path.join(os.path.abspath(work), "round.json"), "what": what}
 
 
 def saved(E, work, args):
@@ -425,34 +518,60 @@ def turn_message(E, args, ph, label, message):
     if label not in EXPECT.get(p, []):
         E.die("a message labelled %s does not fit the round now (phase %s); this phase takes: %s"
               % (label, p, ", ".join(EXPECT.get(p, [])) or "no message"))
-    part = {"answer": "questions", "notes": "notes", "reflection": "reflection"}[label]
+    if label == "answer":
+        part = ANSWER_PART.get(p) or next((x for x in reversed(ph["parts"]) if x in ANSWER_PART.values()),
+                                          "questions")
+    else:
+        part = {"notes": "notes", "reflection": "reflection"}[label]
     out = step(E, ["answer", "--work", work, "--part", part, "--text", message], at=args.at)
     filed = "%s:%s" % (label, part)
     if label == "notes":
         return filed, {"then": AFTER[p]}
     if label == "reflection":
         return filed, reflecting(E, work, out)
-    return filed, answered(E, work, out)
+    now = read_phase(E, work)
+    if now["phase"] == STAGE2:              # Stage 1 answered: the bank, never the case's key
+        return filed, stage2_next(E, work)
+    if now["phase"] == QUESTIONS:           # case_first: Stage 1 answered, the short questions go out
+        return filed, questions_next(E, work)
+    if now["phase"] == MARKING:
+        return filed, answered(E, work, out, now["part"], now["shape"])
+    return filed, {"then": AFTER[now["phase"]]}
 
 
-def answered(E, work, out):
-    """The short questions' answers are in: what grading them needs. Their seal lifts now."""
+SEALED_OF = {"questions": (0,), "case": (1,), "all": (0, 1)}
+
+
+def answered(E, work, out, part="questions", shape=None):
+    """The last answers of `part` (`questions`, `case` or `all`) are in: what grading them needs. Their
+    seal lifts now, and only theirs: the questions' answers with a case to follow open nothing of the case."""
     folder, flags = os.path.abspath(work), ledger_flags(E, work)
-    sealed = E.SEALED_FILES[0]
-    evidence = E.EVIDENCE_FOR[sealed]
-    opened = [os.path.join(folder, sealed)]
-    if E.in_work(work, evidence):
-        opened.append(os.path.join(folder, evidence))
-    read = [ref("coding.md", "coding the items; no case follows, so before the final feedback")]
-    if flags["listening"]:
+    shape = shape or {"case": False, "shorts": True, "case_first": False}
+    sealed = [E.SEALED_FILES[i] for i in SEALED_OF[part] if E.in_work(work, E.SEALED_FILES[i])]
+    opened, unchecked = [], []
+    for name in sealed:
+        opened.append(os.path.join(folder, name))
+        if E.in_work(work, E.EVIDENCE_FOR[name]):
+            opened.append(os.path.join(folder, E.EVIDENCE_FOR[name]))
+        else:
+            unchecked.append(name)
+    read = []
+    # coding (and listening) before the final feedback, which carries the coding line and the episodes
+    if part == "questions" and shape["case"]:
+        read.append(ref("coding.md", "coding the items; a case follows, so behind the scenes this turn"))
+    elif part == "questions" or part == "all" or not shape["shorts"]:
+        read.append(ref("coding.md", "coding the items, before the final feedback"))
+    if flags["listening"] and read:
         read.append(ref("listening.md", "listening is on: the final feedback's Listening section"))
-    if any((d or {}).get("level", 1) > 1 for d in (out.get("depth") or {}).values()):
+    given = out_given(E, work, out, part)
+    if any((d or {}).get("level", 1) > 1 for d in given["depth"]):
         read.append(ref("evidence_depth.md", "an item has an evidence depth above 1"))
-    if out.get("positions"):
+    if given["positions"]:
         read.append(ref("disputes.md", "the learner has position notes on these topics"))
-    nxt = {"open": opened, "read": read, "mark": grading_form(work), "result": trimmed(out)}
-    if not E.in_work(work, evidence):
-        nxt["verify"] = ("no evidence file: run the questions' verification list now (grading.md §1)"
+    nxt = {"open": opened, "read": read, "mark": grading_form(work, part), "result": trimmed(out)}
+    if unchecked:
+        nxt["verify"] = ("no evidence file for %s: run its verification list now (grading.md §1)"
+                         % " or ".join("the questions" if n == E.SEALED_FILES[0] else "the case" for n in unchecked)
                          + ("" if flags["helpers"] else ", as evidence_check.md §5 says"))
         if not flags["helpers"]:
             read.append(ref("evidence_check.md", "no checker ran: you check the evidence yourself", "§5"))
@@ -461,8 +580,61 @@ def answered(E, work, out):
     if (out.get("form") or {}).get("rubric_missing"):
         nxt["fix"] = ["the key of %s has no rubric block: mark against the key's best answer"
                       % ", ".join(out["form"]["rubric_missing"])]
+    if not read:
+        del nxt["read"]
     nxt["then"] = "turn"
     return nxt
+
+
+def out_given(E, work, out, part):
+    """Evidence depths and position notes for the items graded now: from what `answer` printed, and with
+    every part graded at once (case_first) from the grading form, where `answer` noted the earlier part's."""
+    depth = list((out.get("depth") or {}).values())
+    positions = bool(out.get("positions"))
+    if part == "all":
+        try:
+            form = E.load_json(os.path.join(work, "round.json")) or {}
+        except E.CmeError:
+            form = {}
+        for it in form.get("items") or []:
+            given = (it.get(E.FORM_GIVEN) or {}) if isinstance(it, dict) else {}
+            if given.get("depth"):
+                depth.append(given["depth"])
+            positions = positions or bool(given.get("positions"))
+    return {"depth": depth, "positions": positions}
+
+
+ADD_RE = re.compile(r"^[ \t>*_`-]*Add if not ordered[ \t*_`]*:[ \t*_`]*(.+?)\s*$", re.M | re.I)
+
+
+def stage2_next(E, work):
+    """Stage 1 is answered: Stage 2 goes out, assembled from the results bank (`present --block bank`),
+    the only part of the case read before its final answers. It holds no key and no diagnosis."""
+    code, text = call(E, ["present", "--work", work, "--block", "bank"])
+    if code:
+        return {"fix": [error_of(text) + ": Stage 2 cannot be assembled without the results bank; have the "
+                        "case's author add it, then run `turn`"], "then": "turn"}
+    bank = text.strip()
+    nxt = {"bank": bank}
+    add = [m.group(1) for m in ADD_RE.finditer(bank)]
+    if add:
+        nxt["add_if_not_ordered"] = add
+    nxt["send"] = ("Stage 2, assembled from `bank`, without grading, comment, hint or reaction: the results of "
+                   "every test the learner ordered (normal, non-specific and abnormal alike); the tests "
+                   "`add_if_not_ordered` names that the learner did not order, as \"Results also available "
+                   "(ordered by the admitting team)\"; the course; the Stage 2 questions. A test not in the bank "
+                   "gets a realistic result written now, consistent with the bank")
+    nxt["then"] = "turn --sent"
+    return nxt
+
+
+def questions_next(E, work):
+    """case_first: Stage 1 is answered and the short questions go out, exactly as printed."""
+    code, text = call(E, ["present", "--work", work, "--block", "questions"])
+    if code:
+        return {"fix": [error_of(text)], "then": "turn"}
+    return {"present": text.strip(), "send": "`present` exactly as printed, without comment on the case",
+            "then": "turn --sent"}
 
 
 def reflecting(E, work, out):
@@ -502,11 +674,18 @@ def turn_sent(E, args, ph, message):
     """File what the assistant has just sent: the log's copy where the round keeps one, and the
     round's clock from it."""
     p, work = ph["phase"], args.work
-    if p == ASKED and not first_filed(E, work, ph["first"]):
+    if p in (ASKED, CASE) and not first_filed(E, work, ph["first"]):
         return "sent:%s" % ph["first"], first_sent(E, work, args, ph, message)
+    if p == QUESTIONS:
+        return "sent:questions", questions_sent(E, work, args, message)
+    if p == QFEEDBACK:
+        return "sent:questions_feedback", questions_feedback_sent(E, work, args, message)
+    if p == STAGE2:
+        write(work, E.STAGE2_FILE, message)
+        step(E, ["sent", "--work", work, "--part", "stage2"], at=args.at)
+        return "sent:stage2", {"end": "Answer when ready.", "then": "wait"}
     if p == FEEDBACK:
-        with open(os.path.join(work, E.FEEDBACK_FILE), "w", encoding="utf-8", newline="") as fh:
-            fh.write(message)
+        write(work, E.FEEDBACK_FILE, message)
         step(E, ["sent", "--work", work, "--part", "feedback"], at=args.at)
         nxt = {"mark": completing(work), "then": "turn"}
         return "sent:feedback", nxt
@@ -515,6 +694,51 @@ def turn_sent(E, args, ph, message):
         return "sent:close", {"read": [ref("preparing.md", "after the close: prepare the next round", "§2")],
                               "then": "done"}
     E.die("nothing is waiting to be sent in this phase (%s): `turn --sent` follows a message `next` asked for" % p)
+
+
+def write(work, name, text):
+    with open(os.path.join(work, name), "w", encoding="utf-8", newline="") as fh:
+        fh.write(text)
+
+
+def questions_feedback_sent(E, work, args, message):
+    """The questions' feedback and the case went out in one message: the feedback is filed as sent
+    (feedback_questions.md), without the case, which the log takes from its present block."""
+    code, case = call(E, ["present", "--work", work, "--block", "case"])
+    case = case.strip() if not code else ""
+    head = case.splitlines()[0].strip() if case else ""
+    nxt = {}
+    if case and case in message:
+        feedback = message[:message.index(case)]
+    elif head and head in message:
+        feedback = message[:message.index(head)]
+        if normal(case) not in normal(message):
+            nxt["fix"] = ["the case as sent differs from what `present` printed: send nothing again; grade what "
+                          "the learner saw"]
+    else:
+        feedback = message
+        nxt["fix"] = ["the message as sent does not hold the case exactly as `present` printed it: send nothing "
+                      "again; grade what the learner saw"]
+    write(work, E.FEEDBACK_QUESTIONS_FILE, feedback.rstrip() + "\n")
+    step(E, ["sent", "--work", work, "--part", "questions_feedback"], at=args.at)
+    nxt["mark"] = {"form": os.path.join(os.path.abspath(work), "round.json"),
+                   "what": "the questions' scores and coding (coding.md), to be finished after the case"}
+    nxt["end"] = "Answer when ready."
+    nxt["then"] = "wait"
+    return nxt
+
+
+def questions_sent(E, work, args, message):
+    """case_first: the short questions are out after Stage 1."""
+    nxt = {}
+    code, text = call(E, ["present", "--work", work, "--block", "questions"])
+    if not code and normal(text) not in normal(message):
+        nxt["fix"] = ["the message as sent does not hold the short questions exactly as `present` printed them: "
+                      "send nothing again; grade what the learner saw"]
+    step(E, ["sent", "--work", work, "--part", "questions"], at=args.at)
+    nxt["end"] = "Answer when ready."
+    nxt["then"] = "wait"
+    return nxt
 
 
 def first_filed(E, work, first):
@@ -537,13 +761,7 @@ def first_sent(E, work, args, ph, message):
             e["filed"] = "turn"         # the message itself was filed: the next --sent is another one
     E.save_json(times, os.path.join(work, E.TIMES_FILE))
     flags = ledger_flags(E, work)
-    helpers = []
-    if flags["helpers"]:
-        for sealed in E.SEALED_FILES:
-            if E.in_work(work, sealed) and not E.in_work(work, E.EVIDENCE_FOR[sealed]):
-                helpers.append(checker(E, work, sealed, flags["evidence"]))
-        if not E.in_work(work, "kit_questions.md"):
-            helpers.append(author(work, "case", flags["author"], wait=False))     # the kits, behind the scenes (unprepared.md)
+    helpers = behind_the_scenes(E, work, ph.get("shape") or shape_of(E, work), flags) if flags["helpers"] else []
     if helpers:
         nxt["helpers"] = helpers
     read = [ref("grading.md", "the examiner's brief, before grading"),
@@ -555,3 +773,25 @@ def first_sent(E, work, args, ph, message):
     nxt["end"] = "Answer when ready."
     nxt["then"] = "wait"
     return nxt
+
+
+def behind_the_scenes(E, work, shape, flags):
+    """The helpers to start once the first message is out (unprepared.md): a checker for each sealed
+    file without its evidence file, and an author for what the round still lacks, the short questions
+    before the case; a checker for a sealed file an author is still to write starts after that author.
+    Their briefs carry paths for the helper, and nothing of any file's content."""
+    helpers, later = [], []
+    for sealed in E.SEALED_FILES:
+        if E.in_work(work, sealed) and not E.in_work(work, E.EVIDENCE_FOR[sealed]):
+            helpers.append(checker(E, work, sealed, flags["evidence"]))
+    if shape["shorts"] and not E.in_work(work, E.SEALED_FILES[0]):          # case_first, written now
+        helpers.append(author(work, "questions", flags["author"], wait=True))
+        later.append(E.SEALED_FILES[0])
+    if shape["case"] and not E.in_work(work, E.SEALED_FILES[1]):            # the case with both kits
+        helpers.append(author(work, "case", flags["author"], wait=True))
+        later.append(E.SEALED_FILES[1])
+    elif not shape["case"] and not E.in_work(work, "kit_questions.md"):    # the kits, behind the scenes
+        helpers.append(author(work, "case", flags["author"], wait=False))
+    for sealed in later:
+        helpers.append(dict(checker(E, work, sealed, flags["evidence"]), after="the author above is done"))
+    return helpers

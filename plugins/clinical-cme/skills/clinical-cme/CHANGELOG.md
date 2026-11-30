@@ -7,6 +7,15 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 
 ## Unreleased
 
+- **`turn` runs rounds with a case** (#139, ADR 0020). The one-call-per-step `cme.py turn` now
+  takes every round shape: the short questions then a one-step or an unfolding case, the case
+  alone, and case first. It sends the questions' feedback with the case and files the feedback
+  alone as sent; after Stage 1 it gives the results bank and its "Add if not ordered" tests for
+  Stage 2 (never a key) and files Stage 2 as sent; and it opens the case only once its last answer
+  is in. Before then nothing it prints names the case's files, except a helper's brief. Two fixes
+  on the way: the questions' draft no longer reads the case's kit or evidence file while the case
+  is still to come, and a round prepared ahead with case first now starts with the case. SKILL.md
+  is unchanged until #141.
 - **A new release no longer locks your other devices** (#136, ADR 0021). The ledger now carries a
   format number (`ledger_format`, 1) beside the release stamp. An engine refuses to write only a
   ledger of a newer *format* than its own ("update the plugin to continue", with nothing written
