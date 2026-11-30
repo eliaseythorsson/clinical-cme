@@ -1,7 +1,8 @@
 """Issue #140 (ADR 0020): `cme.py turn` takes every kind of learner message, and carries on rounds the
-older commands began. The labels are `answer`, `notes`, `reflection`, `stop` (the learner ends the
-round), `dispute` (a grade or a teaching point disputed, a score set, a topic stopped: disputes.md)
-and `card-request` (requests.md §4); each is filed where the phase takes it and refused in one line
+older commands began. The labels are `answer`, `notes`, `reflection`, `end-round` (the learner ends
+the round), `dispute` (a grade or a teaching point disputed: disputes.md), `set-score` and `topic-stop`
+(a score or gap the learner sets, their Stop of a topic: disputes.md §1, §2) and `card-request`
+(requests.md §4); each is filed where the phase takes it and refused in one line
 where it does not. A stop closes the round on what was answered, the case set aside unread; with
 nothing answered nothing is recorded. The phase is read from the round's files alone, so a round
 begun with `start`, `present`, `answer` … and finished with `turn` records what either way records."""
@@ -21,11 +22,12 @@ from test_turn import ANSWERS, DAY, FEEDBACK, NO_CASE, REFLECTION, Turns, at, fi
 from test_turn_case import FEEDBACK_Q, FINAL, SHAPES, STAGE1, authored, learner as case_learner
 from test_requested_cards import ASKED
 
-LABELS = ("answer", "reflection", "notes", "stop", "dispute", "card-request")
+LABELS = ("answer", "reflection", "notes", "end-round", "dispute", "set-score", "topic-stop", "card-request")
 TEXT = {"answer": "Q1 B", "reflection": REFLECTION, "notes": "A note on the round.",
-        "stop": "Sorry, I have to stop here.", "dispute": "I think Q1 was right: the guideline says B.",
+        "end-round": "Sorry, I have to stop here.", "dispute": "I think Q1 was right: the guideline says B.",
+        "set-score": "Record Q1 as 4.", "topic-stop": "I know this one, stop bringing it back.",
         "card-request": "Can I get a card on the ferritin cut-off?"}
-STOP = TEXT["stop"]
+STOP = TEXT["end-round"]
 
 
 # ---------------------------------------------------------------- reaching a phase
@@ -103,24 +105,24 @@ def snapshot(src, dst):
 
 # the states, how to reach them, and the labels each takes (the expected table, written out here)
 STATES = {
-    "writing": ("questions_only", "writing", 1, None, ["notes", "stop", "card-request"]),
-    "asked": ("questions_only", "asked", 2, None, ["answer", "notes", "stop", "card-request"]),
-    "marking": ("questions_only", "marking", 1, None, ["answer", "notes", "card-request"]),
-    "feedback": ("questions_only", "feedback", 1, None, ["notes", "card-request"]),
-    "saving": ("questions_only", "saving", 1, None, ["notes", "dispute", "card-request"]),
-    "reflection": ("questions_only", "reflection", 1, None, ["reflection", "notes", "dispute", "card-request"]),
-    "closing": ("questions_only", "closing", 1, None, ["reflection", "notes", "dispute", "card-request"]),
+    "writing": ("questions_only", "writing", 1, None, ["notes", "end-round", "topic-stop", "card-request"]),
+    "asked": ("questions_only", "asked", 2, None, ["answer", "notes", "end-round", "topic-stop", "card-request"]),
+    "marking": ("questions_only", "marking", 1, None, ["answer", "notes", "topic-stop", "card-request"]),
+    "feedback": ("questions_only", "feedback", 1, None, ["notes", "topic-stop", "card-request"]),
+    "saving": ("questions_only", "saving", 1, None, ["notes", "dispute", "set-score", "topic-stop", "card-request"]),
+    "reflection": ("questions_only", "reflection", 1, None, ["reflection", "notes", "dispute", "set-score", "topic-stop", "card-request"]),
+    "closing": ("questions_only", "closing", 1, None, ["reflection", "notes", "dispute", "set-score", "topic-stop", "card-request"]),
     "closed": ("questions_only", "closed", 2, None, []),
-    "marking_questions": ("questions_unfolding", "marking", 1, None, ["answer", "notes", "stop", "card-request"]),
-    "questions_feedback": ("questions_unfolding", "questions_feedback", 1, None, ["notes", "stop", "card-request"]),
-    "case": ("questions_unfolding", "case", 1, None, ["answer", "notes", "stop", "dispute", "card-request"]),
-    "stage2": ("questions_unfolding", "stage2", 1, None, ["notes", "stop", "dispute", "card-request"]),
-    "final": ("questions_unfolding", "final", 1, None, ["answer", "notes", "stop", "dispute", "card-request"]),
-    "marking_case": ("questions_unfolding", "marking", 2, None, ["answer", "notes", "dispute", "card-request"]),
-    "feedback_case": ("questions_unfolding", "feedback", 1, None, ["notes", "dispute", "card-request"]),
-    "case_first_case": ("case_first", "case", 2, None, ["answer", "notes", "stop", "card-request"]),
-    "case_first_questions": ("case_first", "questions", 1, None, ["notes", "stop", "card-request"]),
-    "case_first_asked": ("case_first", "asked", 1, None, ["answer", "notes", "stop", "card-request"]),
+    "marking_questions": ("questions_unfolding", "marking", 1, None, ["answer", "notes", "end-round", "topic-stop", "card-request"]),
+    "questions_feedback": ("questions_unfolding", "questions_feedback", 1, None, ["notes", "end-round", "topic-stop", "card-request"]),
+    "case": ("questions_unfolding", "case", 1, None, ["answer", "notes", "end-round", "dispute", "set-score", "topic-stop", "card-request"]),
+    "stage2": ("questions_unfolding", "stage2", 1, None, ["notes", "end-round", "dispute", "set-score", "topic-stop", "card-request"]),
+    "final": ("questions_unfolding", "final", 1, None, ["answer", "notes", "end-round", "dispute", "set-score", "topic-stop", "card-request"]),
+    "marking_case": ("questions_unfolding", "marking", 2, None, ["answer", "notes", "dispute", "set-score", "topic-stop", "card-request"]),
+    "feedback_case": ("questions_unfolding", "feedback", 1, None, ["notes", "dispute", "set-score", "topic-stop", "card-request"]),
+    "case_first_case": ("case_first", "case", 2, None, ["answer", "notes", "end-round", "topic-stop", "card-request"]),
+    "case_first_questions": ("case_first", "questions", 1, None, ["notes", "end-round", "topic-stop", "card-request"]),
+    "case_first_asked": ("case_first", "asked", 1, None, ["answer", "notes", "end-round", "topic-stop", "card-request"]),
 }
 
 
@@ -175,17 +177,17 @@ def test_the_labels_a_waiting_phase_expects_are_the_ones_it_takes(states, tmp_pa
         assert out["next"]["expect"] == STATES[state][4]
 
 
-def test_the_stopped_phase_takes_no_message_and_lets_a_new_round_start(tmp_path):
+def test_the_ended_phase_takes_no_message_and_lets_a_new_round_start(tmp_path):
     t = questions_only(tmp_path)
     reach(t, "asked", nth=2)
-    t.turn("--label", "stop", input=STOP)
+    t.turn("--label", "end-round", input=STOP)
     for label in LABELS:
         r = t.turn("--label", label, input=TEXT[label], ok=False)
         err = json.loads(r.stdout)["error"]
-        assert r.returncode == 2 and "phase stopped" in err and "turn --store" in err and "\n" not in err
+        assert r.returncode == 2 and "phase ended" in err and "turn --store" in err and "\n" not in err
 
 
-# ---------------------------------------------------------------- stop
+# ---------------------------------------------------------------- end-round
 
 def ledger(t):
     return t.read_json("store", "data", "state.json")
@@ -195,8 +197,8 @@ def test_a_stop_during_the_questions_before_any_answer_records_nothing(tmp_path)
     t = questions_only(tmp_path)
     reach(t, "asked", nth=2)
     at_start = ledger(t)
-    out = t.turn("--label", "stop", input=STOP)
-    assert out["phase"] == "stopped" and out["filed"] == "stop:notes" and out["next"]["then"] == "done"
+    out = t.turn("--label", "end-round", input=STOP)
+    assert out["phase"] == "ended" and out["filed"] == "end-round:notes" and out["next"]["then"] == "done"
     assert "nothing is recorded" in out["next"]["say"][0]["line"]
     assert "sealed" not in out["next"]["say"][0]["line"]
     # the stop went in as notes, never as an answer, and nothing was saved
@@ -212,8 +214,8 @@ def test_a_stop_during_the_questions_before_any_answer_records_nothing(tmp_path)
 def test_a_stop_before_the_first_part_is_out_records_nothing(tmp_path):
     t = questions_only(tmp_path)
     t.begin()
-    out = t.turn("--label", "stop", input=STOP)
-    assert out["phase"] == "stopped" and out["next"]["then"] == "done"
+    out = t.turn("--label", "end-round", input=STOP)
+    assert out["phase"] == "ended" and out["next"]["then"] == "done"
 
 
 def finish(t, out, files_=None):
@@ -253,8 +255,8 @@ def test_a_stop_during_the_case_closes_the_round_on_the_questions_the_case_set_a
     t = learner(tmp_path, "questions_unfolding")
     out = reach(t, "case")
     at_start = ledger(t)
-    out = t.turn("--label", "stop", input=STOP)
-    assert out["filed"] == "stop:notes" and out["phase"] == "feedback"
+    out = t.turn("--label", "end-round", input=STOP)
+    assert out["filed"] == "end-round:notes" and out["phase"] == "feedback"
     nxt = out["next"]
     assert nxt["say"][0]["line"] == "The case is set aside unread and comes back in a later round."
     assert nxt["result"]["case_set_aside"] is True and nxt["then"] == "turn --sent"
@@ -271,7 +273,7 @@ def test_a_stop_at_stage_2_closes_the_round_alike(tmp_path):
     t = learner(tmp_path, "questions_unfolding")
     reach(t, "final")
     at_start = ledger(t)
-    out = t.turn("--label", "stop", input=STOP)
+    out = t.turn("--label", "end-round", input=STOP)
     assert out["phase"] == "feedback"
     finish(t, out)
     assert_closed_without_the_case(t, at_start)
@@ -281,7 +283,7 @@ def test_a_stop_after_the_questions_answers_before_their_feedback_sends_them_in_
     t = learner(tmp_path, "questions_unfolding")
     reach(t, "marking")
     at_start = ledger(t)
-    out = t.turn("--label", "stop", input=STOP)
+    out = t.turn("--label", "end-round", input=STOP)
     assert out["phase"] == "marking" and out["next"]["mark"]["form"] == t.p("round.json")
     names = [os.path.basename(r["file"]) for r in out["next"]["read"]]
     assert "coding.md" in names and "listening.md" in names        # the final feedback is next
@@ -304,7 +306,7 @@ def test_a_case_first_stop_with_the_questions_answered_closes_on_them(tmp_path):
     reach(t, "stage2")
     assert "questions" in [n for n, _ in cme.answer_blocks(t.p("answers.md"))]
     at_start = ledger(t)
-    out = t.turn("--label", "stop", input=STOP)
+    out = t.turn("--label", "end-round", input=STOP)
     assert out["phase"] == "marking"
     t.write("round.json", fill(t.read_json("round.json")))
     out = t.turn()
@@ -315,8 +317,8 @@ def test_a_case_first_stop_with_the_questions_answered_closes_on_them(tmp_path):
 def test_a_case_first_stop_before_the_questions_are_answered_records_nothing(tmp_path):
     t = learner(tmp_path, "case_first")
     reach(t, "questions")
-    out = t.turn("--label", "stop", input=STOP)
-    assert out["phase"] == "stopped" and not os.path.exists(t.p("publish", "data", "state.json"))
+    out = t.turn("--label", "end-round", input=STOP)
+    assert out["phase"] == "ended" and not os.path.exists(t.p("publish", "data", "state.json"))
 
 
 def old_stop(tmp_path, final_text):
@@ -337,7 +339,7 @@ def old_stop(tmp_path, final_text):
 def test_a_stop_records_what_todays_protocol_records(tmp_path):
     a = learner(tmp_path / "turn", "questions_unfolding")
     reach(a, "case")
-    out = a.turn("--label", "stop", input=STOP)
+    out = a.turn("--label", "end-round", input=STOP)
     finish(a, out)
     b = old_stop(tmp_path / "old", FEEDBACK)
     assert normal_ledger(a) == normal_ledger(b)
@@ -475,8 +477,7 @@ def test_flashcards_off_a_card_request_says_so(tmp_path):
 
 # ---------------------------------------------------------------- rounds the older commands began
 
-VOLATILE = {"minutes", "timing", "started_at", "ended_at", "at", "_at", "gen", "written_at", "saved_at",
-            "updated", "_stamp", "engine", "time_hint"}
+VOLATILE = {"minutes", "timing", "at", "time_hint"}
 
 
 def scrub(x):
@@ -571,7 +572,7 @@ def test_sent_run_by_hand_after_turn_still_reads_the_first_message_as_out(tmp_pa
     t.run("sent", "--work", t.path, "--part", "questions", "--at", at("08:03"))
     r = t.turn("--sent", input=sent_first(o["start"], o["present"]), ok=False)
     assert r.returncode == 2 and "nothing is waiting to be sent" in json.loads(r.stdout)["error"]
-    assert t.turn()["next"] == {"then": "wait", "expect": ["answer", "notes", "stop", "card-request"]}
+    assert t.turn()["next"] == {"then": "wait", "expect": ["answer", "notes", "end-round", "topic-stop", "card-request"]}
     stamp = [e for e in t.read_json("times.json")["stamps"] if e["what"] == "sent:questions"]
     assert stamp == [{"what": "sent:questions", "at": at("08:03"), "by": "sent"}]
 
@@ -606,3 +607,102 @@ def test_a_case_round_begun_with_the_older_commands_continues_under_turn(tmp_pat
         out = advance(b, out, {})
     assert normal_ledger(a) == normal_ledger(b)
     assert normal_doc(a) == normal_doc(b)
+
+
+# ---------------------------------------------------------------- review of #150
+
+def test_a_prepared_round_stopped_before_any_answer_comes_back_whole_at_the_next_start(tmp_path):
+    from test_turn import prepared_store
+    t = Turns(tmp_path).setup()
+    prepared_store(t)
+    start = t.begin()
+    assert start["phase"] == "asked" and start["next"]["keep"]["prepared"]["used"] is True
+    t.turn("--sent", input="\n\n".join([s["line"] for s in start["next"]["say"]] + [start["next"]["present"]]))
+    assert t.turn("--label", "end-round", input=STOP)["phase"] == "ended"
+    again = t.turn("--store", t.store(), "--version", "3", "--at", at("09:00"))
+    assert again["phase"] == "asked" and again["next"]["keep"]["prepared"]["used"] is True
+    assert again["next"]["present"] == start["next"]["present"]
+    assert not os.path.exists(t.p("answers.md"))
+    assert "end_round" not in [e["what"] for e in t.read_json("times.json")["stamps"]]
+    # and the round runs as any other: the first message is filed as the first message
+    out = t.turn("--sent", input="\n\n".join([s["line"] for s in again["next"]["say"]] + [again["next"]["present"]]))
+    assert out["filed"] == "sent:questions"
+
+
+def test_a_note_before_the_first_message_is_out_does_not_count_as_it_being_out(tmp_path):
+    t = questions_only(tmp_path)
+    out = t.begin()
+    t.turn("--label", "notes", input="Only ten minutes today, please.")
+    for name, text in {"sealed_questions.md": Q_KEYS}.items():
+        t.write(name, text)
+    out = t.turn()
+    assert out["phase"] == "asked" and out["next"]["then"] == "turn --sent"
+    out = t.turn("--sent", input=out["next"]["present"])
+    assert out["filed"] == "sent:questions" and out["next"]["then"] == "wait"
+
+
+def test_stop_bringing_it_back_is_a_topic_stop_never_the_end_of_the_round(tmp_path):
+    """CONTEXT.md's Stop is the learner's of a topic: done without arguing, an entry in the reflection
+    form's `learner_stops`, never a dispute outcome; the round goes on (the end of a round is `end-round`)."""
+    t = learner(tmp_path, "questions_unfolding")
+    reach(t, "case")
+    out = t.turn("--label", "topic-stop", input=TEXT["topic-stop"])
+    nxt = out["next"]
+    assert out["filed"] == "topic-stop:notes" and out["phase"] == "case" and nxt["then"] == "wait"
+    assert [(os.path.basename(r["file"]), r.get("section")) for r in nxt["read"]] == [("disputes.md", "§2")]
+    assert "without arguing" in nxt["send"] and "re-check" not in nxt["send"]
+    assert "`learner_stops`" in nxt["mark"]["what"] and "never a `grade_changes` outcome" in nxt["mark"]["what"]
+    assert "end_round" not in [e["what"] for e in t.read_json("times.json")["stamps"]]
+    for word in CASE_WORDS + ("sealed_case.md", "kit_case.md", "evidence_case.md"):
+        assert word not in json.dumps(out)
+    # a score set waits for a grade, as a dispute does; after one it is taken alike (§1)
+    out = t.turn("--label", "set-score", input=TEXT["set-score"])
+    assert "`learner_scores`" in out["next"]["mark"]["what"]
+    assert [r.get("section") for r in out["next"]["read"]] == ["§1"]
+    # the reflection's turn reminds of both, with their lists
+    while out["phase"] != "reflection":
+        out = advance(t, out, {})
+    out = t.turn("--label", "reflection", input=REFLECTION)
+    what = out["next"]["mark"]["what"]
+    assert "`learner_stops`" in what and "`learner_scores`" in what and "`grade_changes`" not in what.split("from earlier")[1]
+    assert "disputes.md" in [os.path.basename(r["file"]) for r in out["next"]["read"]]
+
+
+def test_a_score_set_before_any_grade_is_refused_in_one_line(tmp_path):
+    t = questions_only(tmp_path)
+    reach(t, "asked", nth=2)
+    r = t.turn("--label", "set-score", input=TEXT["set-score"], ok=False)
+    err = json.loads(r.stdout)["error"]
+    assert r.returncode == 2 and "no grade has gone out" in err and "\n" not in err
+
+
+def test_no_step_is_taken_while_a_disputes_reply_is_not_filed(tmp_path):
+    """The reply goes out alone: `turn` writes no draft (and so no feedback to send with it) until
+    `turn --sent` filed the reply, so the reply is never filed in the final feedback's place."""
+    t = learner(tmp_path, "questions_unfolding")
+    reach(t, "final")
+    out = t.turn("--label", "answer", input=FINAL)
+    assert out["phase"] == "marking"
+    out = t.turn("--label", "dispute", input=TEXT["dispute"])
+    assert "a message of its own" in out["next"]["send"]
+    t.write("round.json", fill(t.read_json("round.json")))
+    out = t.turn()
+    assert out["phase"] == "marking" and out["next"]["then"] == "turn --sent" and "not filed yet" in out["next"]["fix"][0]
+    assert not os.path.exists(t.p("draft.md"))
+    out = t.turn("--sent", input="Upheld: the guideline says C (source).")
+    assert out["filed"] == "sent:dispute"
+    out = t.turn()
+    assert out["phase"] == "feedback" and os.path.exists(t.p("draft.md"))
+
+
+def test_a_reply_sent_with_the_final_feedback_can_be_filed_as_the_feedback_too(tmp_path):
+    t = learner(tmp_path, "questions_unfolding")
+    reach(t, "feedback")
+    t.turn("--label", "dispute", input=TEXT["dispute"])
+    both = "Upheld, with the source.\n\n" + FEEDBACK
+    out = t.turn("--sent", input=both)
+    assert out["filed"] == "sent:dispute" and "final feedback" in out["next"]["fix"][0]
+    out = t.turn("--sent", input=both)
+    assert out["filed"] == "sent:feedback"
+    with open(t.p("feedback.md"), encoding="utf-8") as fh:
+        assert fh.read() == both

@@ -8066,8 +8066,8 @@ COMMANDS = (
      'block whose claim the evidence file does not confirm; the final message also gets the '
      "kit's reading and listening notes. Writes `W/draft_questions.md` (the questions' feedback, "
      'with a case still to come) or `W/draft.md` (the final feedback; `all`: every item, as with '
-     '`case_first`). A round the learner stopped before its case (`turn --label stop`, a `stop` stamp '
-     'in `W/times.json`) gets its final draft from `questions`, `case_set_aside` printed: nothing of the '
+     '`case_first`). A round the learner ended before its case (`turn --label end-round`, an `end_round` '
+     'stamp in `W/times.json`) gets its final draft from `questions`, `case_set_aside` printed: nothing of the '
      "case's kit or evidence file but an Under the hood note on an item answered, and, when the "
      "questions' feedback went out already, only the closing parts. Prints counts only: `blocks`, "
      '`live`, `checks`, `no_prepared_text`, `sent_as`, and `cards_unverified` (the cards of these items with no verdict in the part\'s '
@@ -8078,7 +8078,8 @@ COMMANDS = (
      'Not part of a normal round. Notes when a message went out, where the engine cannot tell '
      '(§6.2): no file was written as sent, or it was written late. Its stamp carries `by: sent` (said '
      'to be out, not only printed), which `turn` reads, whoever ran it.'),
-    ('`turn --work W [--label answer\\|notes\\|reflection\\|stop\\|dispute\\|card-request \\| --sent] '
+    ('`turn --work W [--label answer\\|notes\\|reflection\\|end-round\\|dispute\\|set-score\\|topic-stop\\|card-request '
+     '\\| --sent] '
      '[--store DIR [--version V] [--prefs J] '
      '[--utc-offset H]] [--deck J]`',
      'One step of a round (ADR 0020; `scripts/turn.py`), for every round shape: short questions, a '
@@ -8086,16 +8087,19 @@ COMMANDS = (
      'folder (`start`, `writing`, `asked`, `questions` (case_first: the short questions to send after '
      'Stage 1), `case` (the case out, its answer awaited), `stage2` (Stage 2 to send), `final` (the final '
      'answers awaited), `marking`, `questions_feedback` (the questions\' feedback, then the case), '
-     '`feedback`, `saving`, `reflection`, `closing`, `closed`, `stopped` (the learner stopped before any '
+     '`feedback`, `saving`, `reflection`, `closing`, `closed`, `ended` (the learner ended the round before any '
      'item could be graded: nothing is recorded)), whatever started it: the older commands included, the '
-     'first message counted as out once `sent` stamped it or the learner wrote. With `--store` it '
+     'first message counted as out once `sent` stamped it or the learner answered it. With `--store` it '
      'starts the round (`start`); with `--label` it files the learner\'s message on standard input under '
      'that label, refused in one line (why, and the labels the phase takes) where the phase does not take '
-     'it: `answer` (to the part the phase awaits), `notes`, `reflection`; `stop` (the learner ends the '
-     'round: filed as notes, a `stop` stamp; with short questions answered the round is graded, saved and '
+     'it: `answer` (to the part the phase awaits), `notes`, `reflection`; `end-round` (the learner ends the '
+     'round: filed as notes, an `end_round` stamp; with short questions answered the round is graded, saved and '
      'closed on them, the case set aside unread, with none nothing is recorded); `dispute` (once a grade '
-     'has gone out: filed as notes, `disputes.md` to read, and the reply, given to `--sent`, filed after '
-     'it); `card-request` (filed as notes; written once an item is graded, then checked as `request-card` '
+     'has gone out: filed as notes, `disputes.md` to read, and the reply, sent alone and given to `--sent`, '
+     'filed after it; `turn` takes no step until it is); `set-score` (a score the learner sets or a gap '
+     'they close, once a grade has gone out) and `topic-stop` (the learner\'s **Stop** of a topic, "stop '
+     'bringing it back"): filed as notes, `disputes.md` §1 or §2, done without arguing, an entry in the '
+     'reflection form, which the reflection\'s turn reminds of; `card-request` (filed as notes; written once an item is graded, then checked as `request-card` '
      'checks it at the next `turn`, with a checker for its verdict); with `--sent` it files the text just '
      'sent (on standard input): the first message and the '
      'questions after Stage 1 are checked to hold the text as presented, the questions\' feedback is '
@@ -8491,7 +8495,7 @@ WORK_FILES = (
      '`testing-note`'),
     ('`times.json`',
      '`start`, `present`, `answer`, `sent`, `save`, `close`: when each step of the round happened'
-     ' (§6.2); `turn` through them, and `stop` when the learner stopped the round (`turn --label stop`)',
+     ' (§6.2); `turn` through them, and `end_round` when the learner ended the round (`turn --label end-round`)',
      '`save`, `close`'),
     ('`anki/`',
      "`close`: the round's released cards as an Anki-importable file, `clinical-cme-cards-<id>.txt` "
@@ -12526,9 +12530,9 @@ def write_draft(work, part):
     plan_path = in_work(work, PLAN_FILE)
     plan = (load_json(plan_path) if plan_path else None) or {}
     has_case = bool((plan.get("counts") or {}).get("case")) if plan.get("counts") else bool(in_work(work, SEALED_FILES[1]))
-    # the learner stopped the round before the case (issue #140): the questions' draft is the final
+    # the learner ended the round before the case (issue #140): the questions' draft is the final
     # one, and the case is set aside unread; only an Under the hood note on an item answered is read
-    set_aside = part == "questions" and has_case and round_stopped(work)
+    set_aside = part == "questions" and has_case and round_ended(work)
     final = part != "questions" or not has_case or set_aside
     answered = {key_id(it["key"]) for it in rnd["items"] if isinstance(it, dict) and it.get("key")}
     blocks, flags, contradicted = {}, {}, 0
@@ -12639,10 +12643,10 @@ def write_draft(work, part):
     return out
 
 
-def round_stopped(work):
-    """Did the learner stop the round open in `work` before its end (`turn --label stop`, issue
-    #140)? The stop is a `stop` stamp in the round's times.json."""
-    return any(e.get("what") == "stop" for e in read_times(work)["stamps"])
+def round_ended(work):
+    """Did the learner end the round open in `work` before its end (`turn --label end-round`, issue
+    #140)? It is an `end_round` stamp in the round's times.json."""
+    return any(e.get("what") == "end_round" for e in read_times(work)["stamps"])
 
 
 def work_flashcards_on(work):
@@ -13378,7 +13382,7 @@ def cmd_review_doc(args):
 
 # ---------------------------------------------------------------- the round's turns (scripts/turn.py)
 
-TURN_LABELS = ("answer", "notes", "reflection", "stop", "dispute", "card-request")   # a learner's message (ADR 0020)
+TURN_LABELS = ("answer", "notes", "reflection", "end-round", "dispute", "set-score", "topic-stop", "card-request")   # a learner's message (ADR 0020)
 
 
 def cmd_turn(args):

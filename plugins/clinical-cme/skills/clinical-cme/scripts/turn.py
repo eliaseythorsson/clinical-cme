@@ -18,11 +18,14 @@ last answer: before then no `next` names its sealed file, its kit or its evidenc
 helper's brief carries their paths, for that helper), and Stage 2's `next` gives the results bank
 and its "Add if not ordered" tests, which hold no key.
 
-Every learner message carries one of six labels (#140): `answer`, `notes`, `reflection`, `stop` (the
-learner ends the round: it closes on the short questions answered, the case set aside unread, or
-records nothing), `dispute` (disputes.md; its reply filed by the next `--sent`) and `card-request`
-(requests.md §4). A label the phase does not take is refused in one line. Rounds the older commands
-began carry on: nothing here depends on a mark of `turn`'s own but the `stop` stamp.
+Every learner message carries one of eight labels (#140): `answer`, `notes`, `reflection`, `end-round`
+(the learner ends the round: it closes on the short questions answered, the case set aside unread, or
+records nothing), `dispute` (disputes.md; its reply filed by the next `--sent`), `set-score` (a score
+the learner sets or a gap they close, disputes.md §1), `topic-stop` (the learner's **Stop** of a
+topic, "I know this, stop bringing it back", disputes.md §2) and `card-request` (requests.md §4). A
+label the phase does not take is refused in one line. "Stop" is CONTEXT.md's Stop of a topic, never
+the end of a round. Rounds the older commands began carry on: nothing here depends on a mark of
+`turn`'s own but the `end_round` stamp.
 
 Standard library, Python 3.8+. cme.py loads this file (`cmd_turn`) and hands `run` the engine's
 namespace, so the same code runs as its own process and inside the tests' process.
@@ -43,7 +46,8 @@ CME = os.path.join(SKILL, "scripts", "cme.py")
 #
 # Read from the work folder (work.json, plan.json, times.json, answers.md and the files written
 # as sent), never kept by `turn` itself: whatever started the round, its phase is what its files say.
-# A stop is the one mark of `turn`'s own: a `stop` stamp in times.json (#140).
+# The end of a round the learner asked for is the one mark of `turn`'s own: an `end_round` stamp in
+# times.json (#140).
 
 START = "start"             # no round open in the work folder (or the last one closed: a new one may start)
 WRITING = "writing"         # planned; the first part not out yet (being written now, or not presented)
@@ -59,30 +63,32 @@ SAVING = "saving"           # the final feedback is filed as sent; the form to c
 REFLECTION = "reflection"   # saved; the reflection is awaited
 CLOSING = "closing"         # the reflection is filed; its form and part B to fill, then closed
 CLOSED = "closed"           # closed: the close message to send, then the next round prepared
-STOPPED = "stopped"         # the learner stopped the round before any item could be graded: nothing is recorded
+ENDED = "ended"             # the learner ended the round before any item could be graded: nothing is recorded
 PHASES = (START, WRITING, ASKED, QUESTIONS, CASE, STAGE2, FINAL, MARKING, QFEEDBACK, FEEDBACK, SAVING, REFLECTION,
-          CLOSING, CLOSED, STOPPED)
+          CLOSING, CLOSED, ENDED)
 
 # what each phase waits for: the engine call that moves it on ("wait": a message from the learner)
 AFTER = {START: "turn --store", WRITING: "turn", ASKED: "wait", QUESTIONS: "turn --sent", CASE: "wait",
          STAGE2: "turn --sent", FINAL: "wait", MARKING: "turn", QFEEDBACK: "turn --sent", FEEDBACK: "turn --sent",
-         SAVING: "turn", REFLECTION: "wait", CLOSING: "turn", CLOSED: "done", STOPPED: "done"}
+         SAVING: "turn", REFLECTION: "wait", CLOSING: "turn", CLOSED: "done", ENDED: "done"}
 # the labels a learner's message may carry in each phase (`takes` narrows them by what the round
-# holds: a dispute once a grade has gone out, no answer or stop once the learner stopped)
-LABELS = ("answer", "reflection", "notes", "stop", "dispute", "card-request")
-EXPECT = {WRITING: ["notes", "stop", "card-request"],
-          ASKED: ["answer", "notes", "stop", "card-request"],
-          QUESTIONS: ["notes", "stop", "card-request"],
-          CASE: ["answer", "notes", "stop", "dispute", "card-request"],
-          STAGE2: ["notes", "stop", "dispute", "card-request"],
-          FINAL: ["answer", "notes", "stop", "dispute", "card-request"],
-          MARKING: ["answer", "notes", "stop", "dispute", "card-request"],
-          QFEEDBACK: ["notes", "stop", "card-request"],
-          FEEDBACK: ["notes", "dispute", "card-request"],
-          SAVING: ["notes", "dispute", "card-request"],
-          REFLECTION: ["reflection", "notes", "dispute", "card-request"],
-          CLOSING: ["reflection", "notes", "dispute", "card-request"],
-          CLOSED: [], STOPPED: []}
+# holds: a dispute or a score set once a grade has gone out, no answer or end-round once the learner
+# ended the round)
+LABELS = ("answer", "reflection", "notes", "end-round", "dispute", "set-score", "topic-stop", "card-request")
+EXPECT = {WRITING: ["notes", "end-round", "topic-stop", "card-request"],
+          ASKED: ["answer", "notes", "end-round", "topic-stop", "card-request"],
+          QUESTIONS: ["notes", "end-round", "topic-stop", "card-request"],
+          CASE: ["answer", "notes", "end-round", "dispute", "set-score", "topic-stop", "card-request"],
+          STAGE2: ["notes", "end-round", "dispute", "set-score", "topic-stop", "card-request"],
+          FINAL: ["answer", "notes", "end-round", "dispute", "set-score", "topic-stop", "card-request"],
+          MARKING: ["answer", "notes", "end-round", "dispute", "set-score", "topic-stop", "card-request"],
+          QFEEDBACK: ["notes", "end-round", "topic-stop", "card-request"],
+          FEEDBACK: ["notes", "dispute", "set-score", "topic-stop", "card-request"],
+          SAVING: ["notes", "dispute", "set-score", "topic-stop", "card-request"],
+          REFLECTION: ["reflection", "notes", "dispute", "set-score", "topic-stop", "card-request"],
+          CLOSING: ["reflection", "notes", "dispute", "set-score", "topic-stop", "card-request"],
+          CLOSED: [], ENDED: []}
+AFTER_GRADE = ("dispute", "set-score")      # taken once a grade has gone out
 # why a label does not fit a phase: one line each, the first that holds
 NOT_NOW = {
     "answer": {WRITING: "nothing is out for the learner to answer yet",
@@ -94,20 +100,27 @@ NOT_NOW = {
                REFLECTION: "the round is graded: the reflection is labelled reflection, anything else notes",
                CLOSING: "the round is graded: the reflection is labelled reflection, anything else notes"},
     "reflection": "the reflection comes after the final feedback, once the round is saved",
-    "stop": "every answer of the round is in, so nothing is left to stop: the round is saved and closed as usual "
-            "(a reflection the learner skips is labelled reflection, in their words)",
+    "end-round": "every answer of the round is in, so nothing is left to end: the round is saved and closed as "
+                 "usual (a reflection the learner skips is labelled reflection, in their words; \"stop bringing "
+                 "it back\" is a topic-stop)",
     "dispute": "no grade has gone out yet in this round: a challenge to an item before its feedback is noted "
                "(label it notes)",
+    "set-score": "no grade has gone out yet in this round: a score or a gap the learner sets comes after the "
+                 "feedback (label it notes)",
+    "topic-stop": None,
     "card-request": None,
     "notes": None,
 }
 CLOSED_WHY = ("the round is closed: a dispute, a score or a stop of a topic now is an amendment (disputes.md: "
               "`override`), and a discussion after the close is appended with `addendum` (session_log.md §4)")
-STOPPED_WHY = ("the learner stopped this round before any item could be graded and nothing is recorded: the next "
-               "round starts with `turn --store`")
+ENDED_WHY = ("the learner ended this round before any item could be graded and nothing is recorded: the next "
+             "round starts with `turn --store`")
 DISPUTE_HEAD = "Dispute, the learner's words:"
 REPLY_HEAD = "Dispute, the reply as sent:"
+SET_HEAD = "Score or gap set by the learner, their words:"
+TOPIC_STOP_HEAD = "Stop of a topic, the learner's words:"
 CARD_HEAD = "Card request, the learner's words:"
+END_STAMP = "end_round"         # times.json: the learner ended the round (cme.py's round_ended reads it)
 # the part an answer completes, by the phase it arrives in (MARKING: the part last answered, added to)
 ANSWER_PART = {ASKED: "questions", CASE: "case", FINAL: "final"}
 
@@ -252,7 +265,7 @@ def read_phase(E, work):
     out["parts"] = parts = [name for name, _ in E.answer_blocks(E.in_work(work, E.ANSWERS_FILE))]
     saved = (info.get("saved") or {}).get("session") == sid
     sent = {e.get("what") for e in times["stamps"]}
-    out["stopped"] = stopped = "stop" in sent         # `turn --label stop`: the round ends without the rest
+    out["ended"] = ended = END_STAMP in sent           # `turn --label end-round`: the round ends without the rest
     if info.get("closed") == sid:
         out["phase"] = CLOSED
     elif saved and "reflection" in parts:
@@ -263,12 +276,12 @@ def read_phase(E, work):
         out["phase"] = SAVING
     elif E.in_work(work, E.DRAFT_FILES["final"]):
         out["phase"] = FEEDBACK
-    elif stopped:       # graded on the short questions answered, or nothing to grade: nothing is recorded
-        out["phase"] = MARKING if "questions" in parts else STOPPED
+    elif ended:         # graded on the short questions answered, or nothing to grade: nothing is recorded
+        out["phase"] = MARKING if "questions" in parts else ENDED
     else:
         out["phase"] = next(p for p, what in steps_of(shape, out["first"]) if not done(E, work, what, sent, parts))
     if out["phase"] in (MARKING, FEEDBACK):
-        out["part"] = "questions" if stopped else marking_part(shape, work, E)
+        out["part"] = "questions" if ended else marking_part(shape, work, E)
     elif out["phase"] == QFEEDBACK:
         out["part"] = "questions"
     return out
@@ -290,7 +303,7 @@ def run(E, args):
     if args.store:
         if message is not None:
             E.die("--store starts a round: give the learner's message or the sent text in a later turn")
-        if ph["phase"] not in (START, CLOSED, STOPPED):
+        if ph["phase"] not in (START, CLOSED, ENDED):
             E.die("a round is under way in this work folder (phase %s): carry it on with `turn`, or use "
                   "another work folder" % ph["phase"])
         filed, nxt = None, turn_start(E, args)
@@ -400,6 +413,9 @@ def turn_on(E, args, ph):
 def step_on(E, args, ph):
     p, work = ph["phase"], args.work
     first = ph["first"] or "questions"
+    if dispute_pending(E, work) and p not in (CLOSED, ENDED):
+        return {"fix": ["the reply to the learner's dispute is not filed yet: send it in a message of its own, then "
+                        "`turn --sent` with it; the round's next step comes after"], "then": "turn --sent"}
     if p == WRITING:
         if not E.in_work(work, E.SEALED_FILES[first != "questions"]):
             flags = ledger_flags(E, work)
@@ -474,7 +490,7 @@ def drafted(E, work, part="questions"):
     if code:
         return {"mark": grading_form(work, part), "fix": [error_of(out)], "then": "turn"}
     nxt = {"draft": os.path.join(os.path.abspath(work), out["file"]), "result": trimmed(out), "then": "turn --sent"}
-    if out.get("case_set_aside"):           # the learner stopped before the case (#140)
+    if out.get("case_set_aside"):           # the learner ended the round before the case (#140)
         told = bool(E.in_work(work, E.FEEDBACK_QUESTIONS_FILE))
         nxt["send"] = ("the final feedback without the case, written from the draft: its [live: …] parts written, "
                        "without the draft's comment lines: %sone line that the case is set aside unread and comes "
@@ -606,16 +622,17 @@ def ledger_flags(E, work):
 # ---------------------------------------------------------------- a message from the learner
 
 def takes(E, work, ph):
-    """The labels the learner's next message may carry now: the phase's, less a dispute before any
-    grade has gone out, and an answer or a stop once the learner stopped the round."""
+    """The labels the learner's next message may carry now: the phase's, less a dispute or a score set
+    before any grade has gone out, and an answer or an end-round once the learner ended the round."""
     p = ph["phase"]
     out = list(EXPECT.get(p, []))
-    if "dispute" in out and not (E.in_work(work, E.FEEDBACK_QUESTIONS_FILE) or E.in_work(work, E.FEEDBACK_FILE)):
-        out.remove("dispute")
-    if ph.get("stopped"):
-        out = [x for x in out if x not in ("answer", "stop")]
-    if "stop" in out and p == MARKING and not (ph.get("part") == "questions" and (ph.get("shape") or {}).get("case")):
-        out.remove("stop")          # every answer is in: nothing is left to stop
+    if not (E.in_work(work, E.FEEDBACK_QUESTIONS_FILE) or E.in_work(work, E.FEEDBACK_FILE)):
+        out = [x for x in out if x not in AFTER_GRADE]
+    if ph.get("ended"):
+        out = [x for x in out if x not in ("answer", "end-round")]
+    if "end-round" in out and p == MARKING and not (ph.get("part") == "questions"
+                                                    and (ph.get("shape") or {}).get("case")):
+        out.remove("end-round")     # every answer is in: nothing is left to end
     return out
 
 
@@ -624,10 +641,10 @@ def why_not(ph, label):
     p = ph["phase"]
     if p == CLOSED:
         return CLOSED_WHY
-    if p == STOPPED:
-        return STOPPED_WHY
-    if ph.get("stopped") and label in ("answer", "stop"):
-        return ("the learner stopped the round: it closes on the short questions answered; a later answer is "
+    if p == ENDED:
+        return ENDED_WHY
+    if ph.get("ended") and label in ("answer", "end-round"):
+        return ("the learner ended the round: it closes on the short questions answered; a later answer is "
                 "noted, not graded (label it notes)")
     why = NOT_NOW.get(label)
     if isinstance(why, dict):
@@ -642,10 +659,12 @@ def turn_message(E, args, ph, label, message):
     if label not in allowed:
         E.die("a message labelled %s does not fit the round now (phase %s): %s; this phase takes: %s"
               % (label, p, why_not(ph, label), ", ".join(allowed) or "no message"))
-    if label == "stop":
-        return "stop:notes", stopping(E, args, ph, message)
+    if label == "end-round":
+        return "end-round:notes", ending(E, args, ph, message)
     if label == "dispute":
         return "dispute:notes", disputing(E, args, ph, message)
+    if label in ("set-score", "topic-stop"):
+        return label + ":notes", setting(E, args, ph, label, message)
     if label == "card-request":
         return "card-request:notes", card_request(E, args, ph, message)
     if label == "answer":
@@ -675,7 +694,7 @@ SEALED_OF = {"questions": (0,), "case": (1,), "all": (0, 1)}
 def answered(E, work, out, part="questions", shape=None, from_form=False):
     """The last answers of `part` (`questions`, `case` or `all`) are in: what grading them needs. Their
     seal lifts now, and only theirs: the questions' answers with a case to follow open nothing of the case.
-    `from_form`: depths and position notes from the grading form (a stop, after the answers were filed)."""
+    `from_form`: depths and position notes from the grading form (an end-round, after the answers were filed)."""
     folder, flags = os.path.abspath(work), ledger_flags(E, work)
     shape = shape or {"case": False, "shorts": True, "case_first": False}
     sealed = [E.SEALED_FILES[i] for i in SEALED_OF[part] if E.in_work(work, E.SEALED_FILES[i])]
@@ -796,6 +815,11 @@ def reflecting(E, work, out):
                       "what": "part B: discussion verbatim, grade changes, coded analysis, errata from the save's "
                               "`errata_to_log` (session_log.md §3)"}],
            "read": [ref("session_log.md", "writing part B", "§3")], "result": trimmed(out)}
+    earlier = settled_earlier(E, work)
+    if earlier:             # settled or set earlier in the round: their entries go into this form
+        nxt["mark"] = dict(nxt["mark"], what=nxt["mark"]["what"] + "; from earlier in the round (the notes): "
+                           + "; ".join(earlier) + " (disputes.md)")
+        nxt["read"].append(ref("disputes.md", "a dispute, a score or gap set or a topic stopped earlier in the round"))
     if flags["deck"]:
         nxt["read"].append(ref("deck.md", "the close sends cards (or their suspensions) to the deck", "§2"))
         nxt["then"] = "turn --deck '<{\"url\": …, \"summary\": …}>'"
@@ -829,7 +853,13 @@ def turn_sent(E, args, ph, message):
     if dispute_pending(E, work):            # the reply to a dispute: filed with it, the exchange in the log
         step(E, ["answer", "--work", work, "--part", "notes", "--text=" + REPLY_HEAD + "\n" + message.strip("\n")],
              at=args.at)
-        return "sent:dispute", {"then": AFTER[p]}
+        nxt = {"then": AFTER[p]}
+        if AFTER[p] == "turn --sent":       # the phase's own message comes next, filed apart
+            nxt["fix"] = ["if this message also held the %s, give the same message to `turn --sent` once more: it "
+                          "is filed as that as well" % {QUESTIONS: "short questions", STAGE2: "Stage 2",
+                                                         QFEEDBACK: "questions' feedback and the case",
+                                                         FEEDBACK: "final feedback"}.get(p, "round's next message")]
+        return "sent:dispute", nxt
     if p in (ASKED, CASE) and not first_filed(E, work, ph["first"]):
         return "sent:%s" % ph["first"], first_sent(E, work, args, ph, message)
     if p == QUESTIONS:
@@ -899,12 +929,13 @@ def questions_sent(E, work, args, message):
 
 def first_filed(E, work, first):
     """Is the first message known to be out, not only printed? Its stamp was set by `sent` (`turn --sent`,
-    or the command run by hand; `filed` is the mark `turn` set before #140), or the learner has written
-    since. Read from the round's files alone, so a round begun with the older commands is read alike."""
+    or the command run by hand; `filed` is the mark `turn` set before #140), or the learner has answered
+    it since (a note, which may come before the part is out, does not count). Read from the round's
+    files alone, so a round begun with the older commands is read alike."""
     if any(e.get("what") == "sent:%s" % first and (e.get("by") == "sent" or e.get("filed"))
            for e in E.read_times(work)["stamps"]):
         return True
-    return bool(E.answer_blocks(E.in_work(work, E.ANSWERS_FILE)))
+    return any(name in ANSWER_PART.values() for name, _ in E.answer_blocks(E.in_work(work, E.ANSWERS_FILE)))
 
 
 def first_sent(E, work, args, ph, message):
@@ -953,21 +984,22 @@ def behind_the_scenes(E, work, shape, flags):
     return helpers
 
 
-# ---------------------------------------------------------------- stop, dispute, card request (#140)
+# ---------------------------------------------------------------- end-round, dispute, set-score, topic-stop,
+# card request (#140)
 
-def stopping(E, args, ph, message):
+def ending(E, args, ph, message):
     """The learner ends the round before its end ("I have to stop here"): the message goes in as notes,
     never as an answer (SKILL.md, turn 2), and the round closes on what was answered. With short
     questions answered it is graded, saved and closed on them alone, the case set aside unread to come
     back in a later round; with nothing answered nothing is recorded."""
     work = args.work
     step(E, ["answer", "--work", work, "--part", "notes", "--text=" + message.strip("\n")], at=args.at)
-    E.stamp(work, "stop", args.at, once=True)
+    E.stamp(work, END_STAMP, args.at, once=True)
     now = read_phase(E, work)
-    if now["phase"] == STOPPED:
-        return {"say": [{"line": "Stopped here: nothing was answered yet, so nothing is recorded, and %s back in "
-                                 "a later round." % ("these questions come" if not now["case"] else
-                                                     "the round's items come"),
+    if now["phase"] == ENDED:
+        return {"say": [{"line": "Stopped here: nothing could be graded yet, so nothing is recorded, and %s back "
+                                 "in a later round." % ("these questions come" if not now["case"] else
+                                                        "the round's items come"),
                          "as": "in your words, nothing of the round's content; never \"sealed\" (rule 11)"}],
                 "send": "the line in `say`, alone", "then": "done"}
     say = [{"line": "The case is set aside unread and comes back in a later round.",
@@ -986,28 +1018,28 @@ def dispute_pending(E, work):
 
 
 def disputing(E, args, ph, message):
-    """A grade or a teaching point disputed (or a score set, a gap closed, a topic stopped:
-    disputes.md): filed now, settled in the reply, which `turn --sent` files after it."""
+    """A grade or a teaching point disputed (disputes.md): filed now, settled in the reply, which
+    `turn --sent` files after it. A score set, a gap closed or a topic stopped is not argued: `setting`."""
     p, work = ph["phase"], args.work
     folder = os.path.abspath(work)
     step(E, ["answer", "--work", work, "--part", "notes", "--text=" + DISPUTE_HEAD + "\n" + message.strip("\n")],
          at=args.at)
-    nxt = {"read": [ref("disputes.md", "the learner disputes a grade or a teaching point, sets a score, closes "
-                                        "a gap or stops a topic")]}
+    nxt = {"read": [ref("disputes.md", "the learner disputes a grade or a teaching point")]}
     if p in (REFLECTION, CLOSING):
         nxt["mark"] = {"form": os.path.join(folder, "reflection.json"),
                        "what": "a `grade_changes` entry for it whatever the outcome, with the new score in `items` "
-                               "when it changed; a score set, a gap closed or a stop of a topic in its own list "
-                               "(disputes.md)%s" % ("" if p == CLOSING else ", once the reflection form is written")}
+                               "when it changed (disputes.md)%s" % ("" if p == CLOSING else
+                                                                    ", once the reflection form is written")}
     else:
         nxt["mark"] = {"form": os.path.join(folder, "round.json"),
                        "what": "the corrected marks and score where the learner is right, before the save; its "
                                "`grade_changes` entry, whatever the outcome, goes into the reflection form later "
                                "(disputes.md)"}
-    send = ("your reply, settling it now: re-check the point against the primary source; where the learner is "
-            "right, or both positions are defensible, say so plainly and correct the model answer and the score; "
-            "where the grade stands, say why with the specific source; never defend a grade by repeating it "
-            "(disputes.md)")
+    send = ("your reply, settling it now, in a message of its own (never with a part of the round or a feedback "
+            "message: `turn --sent` files it as the reply, and `turn` takes no step until it is filed): re-check "
+            "the point against the primary source; where the learner is right, or both positions are defensible, "
+            "say so plainly and correct the model answer and the score; where the grade stands, say why with the "
+            "specific source; never defend a grade by repeating it (disputes.md)")
     if p == REFLECTION:
         send += "; end it by asking for the reflection: the round closes only when that arrives"
     elif p in (CASE, STAGE2, FINAL):
@@ -1015,6 +1047,44 @@ def disputing(E, args, ph, message):
     nxt["send"] = send
     nxt["then"] = "turn --sent"
     return nxt
+
+
+SET_LISTS = {"set-score": "`learner_scores` (a score) or `learner_closed_gaps` (a gap)", "topic-stop": "`learner_stops`"}
+
+
+def setting(E, args, ph, label, message):
+    """A score the learner sets, a gap they close (disputes.md §1) or their Stop of a topic ("I know
+    this, stop bringing it back", §2): their record, so it is done without arguing and never written as
+    a dispute outcome. Filed now; it goes into the reflection form, the same before or after the save."""
+    p, work = ph["phase"], args.work
+    head = SET_HEAD if label == "set-score" else TOPIC_STOP_HEAD
+    step(E, ["answer", "--work", work, "--part", "notes", "--text=" + head + "\n" + message.strip("\n")],
+         at=args.at)
+    section = "§1" if label == "set-score" else "§2"
+    nxt = {"read": [ref("disputes.md", "a score or a gap the learner sets" if label == "set-score"
+                        else "the learner's stop of a topic (\"I know this, stop bringing it back\")", section)]}
+    entry = "an entry in %s, never a `grade_changes` outcome (disputes.md %s)" % (SET_LISTS[label], section)
+    nxt["mark"] = {"form": os.path.join(os.path.abspath(work), "reflection.json"),
+                   "what": entry + ("" if p == CLOSING else ", once the reflection form is written (the turn that "
+                                                            "files the reflection reminds you)")}
+    send = "one line that it is done, without arguing and without changing your grading (disputes.md %s)" % section
+    if p == REFLECTION:
+        send += "; end it by asking for the reflection: the round closes only when that arrives"
+    elif p in (CASE, STAGE2, FINAL, ASKED, QUESTIONS):
+        send += "; nothing of an item not graded yet, then back to the round"
+    nxt["send"] = send
+    nxt["then"] = AFTER[p]
+    return nxt
+
+
+def settled_earlier(E, work):
+    """Disputes, scores and gaps set and topics stopped earlier in the round (filed as notes behind
+    their header lines): each needs its entry in the reflection form."""
+    heads = {DISPUTE_HEAD: "`grade_changes` (one per dispute settled, whatever the outcome)",
+             SET_HEAD: SET_LISTS["set-score"], TOPIC_STOP_HEAD: SET_LISTS["topic-stop"]}
+    blocks = E.answer_blocks(E.in_work(work, E.ANSWERS_FILE))
+    return [want for head, want in heads.items()
+            if any(name == "notes" and text.startswith(head) for name, text in blocks)]
 
 
 def card_request(E, args, ph, message):

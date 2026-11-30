@@ -106,8 +106,8 @@ def test_a_questions_only_round_runs_start_to_close_through_turn_alone(t):
     assert [o[k]["next"]["then"] for k in ("start", "present", "sent_first", "answer", "unmarked", "draft",
                                             "sent_feedback", "save", "reflection", "close", "sent_close")] == [
         "turn", "turn --sent", "wait", "turn", "turn", "turn --sent", "turn", "wait", "turn", "turn --sent", "done"]
-    assert o["sent_first"]["next"]["expect"] == ["answer", "notes", "stop", "card-request"]
-    assert o["save"]["next"]["expect"] == ["reflection", "notes", "dispute", "card-request"]
+    assert o["sent_first"]["next"]["expect"] == ["answer", "notes", "end-round", "topic-stop", "card-request"]
+    assert o["save"]["next"]["expect"] == ["reflection", "notes", "dispute", "set-score", "topic-stop", "card-request"]
     # the marks come before the draft: the refusal is a `fix`, the form named
     assert "marks before text" in o["unmarked"]["next"]["fix"][0]
     assert o["unmarked"]["next"]["mark"]["form"] == t.p("round.json")
@@ -333,7 +333,7 @@ def test_turn_run_again_before_the_first_message_is_filed_prints_it_again(t):
     assert again["next"]["then"] == "turn --sent"
     sent = t.turn("--sent", "--at", at("08:02"), input=sent_first(o["start"], first))
     assert "fix" not in sent["next"]
-    assert t.turn()["next"] == {"then": "wait", "expect": ["answer", "notes", "stop", "card-request"]}
+    assert t.turn()["next"] == {"then": "wait", "expect": ["answer", "notes", "end-round", "topic-stop", "card-request"]}
     assert t.turn("--sent", input="again", ok=False).returncode == 2      # never filed twice
     plan = t.read_json("plan.json")
     assert_blind({"again": dict(again, next=dict(again["next"], present=None))}, topics_of(plan),

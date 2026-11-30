@@ -60,7 +60,7 @@ One call of the state engine for one step of a round (`cme.py turn`, ADR 0020): 
 _Avoid_: step (that is one engine command inside a turn), the learner's turn (that is their message)
 
 **Phase**:
-Where a round stands, as the state engine reads it from the work folder alone: `start`, `writing`, `asked`, `marking`, `feedback`, `saving`, `reflection`, `closing`, `closed`, `stopped` (the learner ended the round before any item could be graded: nothing recorded), and with a case `case` (the case out, its answer awaited), `stage2` (Stage 2 to send), `final` (the final answers awaited), `questions_feedback` (the questions' feedback, then the case) and, with `case_first`, `questions` (the short questions to send after Stage 1). Never kept apart from the round's files, so whatever started a round, its phase is the same.
+Where a round stands, as the state engine reads it from the work folder alone: `start`, `writing`, `asked`, `marking`, `feedback`, `saving`, `reflection`, `closing`, `closed`, `ended` (the learner ended the round before any item could be graded: nothing recorded), and with a case `case` (the case out, its answer awaited), `stage2` (Stage 2 to send), `final` (the final answers awaited), `questions_feedback` (the questions' feedback, then the case) and, with `case_first`, `questions` (the short questions to send after Stage 1). Never kept apart from the round's files, so whatever started a round, its phase is the same.
 _Avoid_: state (that is the ledger), status
 
 **Next**:
@@ -68,8 +68,8 @@ What a turn prints for the assistant to do now, in order: helpers to start, refe
 _Avoid_: instructions, plan (that is `plan.json`)
 
 **Message label**:
-What the assistant calls a learner's message when it hands it to a turn: `answer`, `notes`, `reflection`, `stop` (the learner ends the round before its end: it closes on the short questions answered, the case set aside unread, or records nothing when none was answered), `dispute` (a grade or a teaching point disputed, a score set, a gap closed or a topic's **Stop**: `disputes.md`; taken once a grade has gone out) or `card-request` (a card asked for in a round). Labelling is judgement and stays the assistant's; the turn refuses, in one line, a label the phase does not take, saying why and which labels it takes.
-_Avoid_: calling the learner's "I know this, stop bringing it back" a `stop` label (that is a `dispute`: it amends the record, it does not end the round)
+What the assistant calls a learner's message when it hands it to a turn: `answer`, `notes`, `reflection`, `end-round` (the learner ends the round before its end, "I have to stop here": it closes on the short questions answered, the case set aside unread, or records nothing when none was answered), `dispute` (a grade or a teaching point disputed: `disputes.md`; taken once a grade has gone out, its reply sent alone), `set-score` (a score the learner sets or a gap they close, `disputes.md` §1; once a grade has gone out), `topic-stop` (the learner's **Stop** of a topic, `disputes.md` §2) or `card-request` (a card asked for in a round). Labelling is judgement and stays the assistant's; the turn refuses, in one line, a label the phase does not take, saying why and which labels it takes.
+_Avoid_: a `stop` label (a **Stop** is always of a topic: the learner ending the round is `end-round`); `dispute` for a score set or a topic stopped (they are not argued and are never a dispute outcome)
 _Avoid_: intent, message type
 
 **Sent text**:
