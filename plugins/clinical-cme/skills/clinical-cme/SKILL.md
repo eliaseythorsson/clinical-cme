@@ -134,12 +134,13 @@ folder, files what you give it, takes the engine's steps and prints `phase` and 
 what `next` holds, in its order: start its `helpers`; read its `read`; open its `open`; `verify`;
 mark the form in `mark`; write the files in `write`; correct what `fix` names; send what `send`
 describes (with `say`'s lines as each `as` says, `present` exactly as printed, Stage 2 from
-`bank`, and the files in `attach` attached to that message); publish `publish`; end your
-message with `end`. Then `then`: `turn` (again, once the marks, files or fixes are done),
-`turn --sent` (the message just sent, on standard input, exactly as sent, straight after
-sending), `wait` (the learner's next message; `expect` lists the labels it may take) or `done`.
-`keep` holds what the feedback uses (`listening`, `figures`, `usage`, `pitch`, …); `result` is
-the step's own output once its part is answered. **Send first, file afterwards**: before a
+`bank`, and the files in `attach` attached to that message; `say` without `send` is your whole
+reply); publish `publish`; end your message with `end`. Then `then`: `turn` (again, once the
+marks, files or fixes are done; `turn --deck '…'` as `deck.md` §2 says), `turn --sent` (the
+message just sent, on standard input, exactly as sent, straight after sending), `wait` (the
+learner's next message; `expect` lists the labels it may take) or `done`. `keep` holds what the
+feedback uses (`listening`, `figures`, `usage`, `pitch`, …: what the references call "the
+`start` output"); `result` is the step's own output once its part is answered. **Send first, file afterwards**: before a
 message, only filing the learner's and what that message needs; the rest behind the scenes.
 
 ### Starting a round
@@ -184,8 +185,8 @@ standard input, exactly as written) before anything else in the turn: it times t
 | `reflection` | the reflection, or the learner skipping it |
 
 A label the phase does not take is refused in one line saying why and which labels it takes:
-choose again. A reflection that also disputes a grade: `dispute` first, its reply, then the same
-message as `reflection`.
+choose again. A reflection that also disputes a grade: `dispute` first, its reply (not asking
+for the reflection), then the same message as `reflection`.
 
 ### What you judge
 

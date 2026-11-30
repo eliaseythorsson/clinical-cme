@@ -380,6 +380,8 @@ def test_a_dispute_without_the_reflection_asks_for_it_and_the_round_closes_only_
     reach(t, "reflection")
     out = t.turn("--label", "dispute", input=TEXT["dispute"])
     assert out["phase"] == "reflection" and "asking for the reflection" in out["next"]["send"]
+    # a reflection that also disputes: the reply asks for nothing, the same message is filed again (#141)
+    assert "If this message is the reflection too, ask for nothing" in out["next"]["send"]
     assert out["next"]["mark"]["form"] == t.p("reflection.json")
     out = t.turn("--sent", input="The grade stands: the guideline says C (source).")
     assert out["phase"] == "reflection" and out["next"]["expect"][0] == "reflection"

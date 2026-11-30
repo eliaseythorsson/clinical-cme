@@ -1049,7 +1049,9 @@ def disputing(E, args, ph, message):
             "say so plainly and correct the model answer and the score; where the grade stands, say why with the "
             "specific source; never defend a grade by repeating it (disputes.md)")
     if p == REFLECTION:
-        send += "; end it by asking for the reflection: the round closes only when that arrives"
+        send += ("; end it by asking for the reflection: the round closes only when that arrives. If this message "
+                 "is the reflection too, ask for nothing: after `turn --sent`, file the same message again with "
+                 "`--label reflection`")
     elif p in (CASE, STAGE2, FINAL):
         send += "; briefly, then back to the case"
     nxt["send"] = send
