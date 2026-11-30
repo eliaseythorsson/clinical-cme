@@ -9,8 +9,8 @@ in reading load every round. Decided with the owner in the architecture review o
 only the judgement.
 
 - **One command, `cme.py turn --work W`.** It takes the learner's message on standard input with
-  a **label** the assistant gives it (`--label answer|notes|reflection`; #140 adds `stop`,
-  `dispute`, `card-request`), or the text the assistant has just sent (`--sent`), or nothing (take
+  a **label** the assistant gives it (`--label answer|notes|reflection`; #140 adds `end-round`,
+  `dispute`, `set-score`, `topic-stop`, `card-request`), or the text the assistant has just sent (`--sent`), or nothing (take
   the step the round is waiting for); `--store …` starts a round. It files what it is given, runs
   the existing commands as its internal steps (`start`, `present`, `answer`, `sent`, `draft`,
   `save`, `close`) and prints one `next`.
@@ -90,3 +90,54 @@ Rejected:
   questions' draft with a case to follow reads nothing of the case's kit or evidence file (not
   even the count of its keys contradicted), and a round prepared ahead with `case_first` starts
   with the case, as `requests.md` §3 says.
+
+## Note, 2026-11-30: every label, and rounds already in progress (#140)
+
+- **Eight labels, each checked against the phase.** `answer`, `notes`, `reflection`,
+  `end-round`, `dispute`, `set-score`, `topic-stop`, `card-request`. Each phase takes a fixed
+  list, narrowed by what the round's files hold: a `dispute` or a `set-score` only once a grade
+  has gone out (`feedback_questions.md` or `feedback.md` exists), neither `answer` nor
+  `end-round` once the learner ended the round, and no `end-round` once every answer is in. A label refused gets one line: the phase, why, and the labels it takes (`expect`, when
+  `turn` waits, is the same list). Every label but `answer` and `reflection` is filed with
+  `answer --part notes`, as SKILL.md files them today; `dispute`, `set-score`, `topic-stop` and
+  `card-request` behind a first line naming them, so the reply to a dispute, the reflection form's
+  entries and a card that waited can be found again (the learner's words stay whole after it, as
+  the log's verbatim check needs).
+- **`end-round` is the learner ending the round.** CONTEXT.md's **Stop** ("I know this, stop
+  bringing it back") is always of a topic and has its own label, `topic-stop`; the review of #150
+  renamed the builder's `stop` label (and its phase `stopped`, which the ledger's `stopped` on a
+  topic would have shadowed) so that the word never means two things to the assistant. A score set
+  or a gap closed (`set-score`) and a topic stopped (`topic-stop`) are not disputes: done without
+  arguing, an entry in the reflection form's `learner_scores`/`learner_closed_gaps` or
+  `learner_stops`, never a `grade_changes` outcome (disputes.md §1–2); the reflection's turn names
+  every such entry, and each dispute's, still to write. An end of the round is the round's one new
+  mark: an `end_round` stamp in `times.json`, which round timing passes over.
+  With short questions answered, the phase becomes the questions' marking, and `draft
+  --part questions` gives the final draft (`case_set_aside`): nothing of the case's kit or
+  evidence file but an Under the hood note on an item answered (as `hood_block_of` already
+  allowed), the reading and listening notes from the questions' kit, a live line that the case
+  is set aside unread and comes back, and, when the questions' feedback went out already, only
+  the closing parts. The round is then saved and closed as any other, and `save` leaves the
+  case's header ungraded, so its topic stays due, as today's protocol does. With nothing
+  answered (no short questions, or a case not finished) nothing is recorded: the new phase
+  `ended` takes no message and lets `turn --store` start the next round. Today's protocol said
+  nothing of a round ended before any answer; recording nothing keeps the ledger honest and the items
+  due.
+- **A dispute's reply is filed by `turn --sent`, and goes out alone**: while the last thing
+  filed is a dispute, the next sent text is its reply, whatever else the phase awaits, so the
+  exchange is in the log in order; `turn` takes no step (no draft, no save) until the reply is
+  filed, so the final feedback cannot be written into the same message. A reply that went out with
+  the phase's own message anyway is filed as the reply, and `fix` says to give the same message to
+  `turn --sent` again, which files it as that message too: nothing is lost.
+- **A card request** gets the same reply while no item is graded ("Noted: …", requests.md §4,
+  so nothing is worded by what is sealed), and a reminder to write it at the round's last
+  grading; once written, every `turn` with nothing given runs `request-card`'s checks on it and
+  names a checker for its verdicts while none is written. `save` and `close` release it as before.
+- **Rounds begun with the older commands.** The first message counts as out when its stamp was
+  set by `sent` (whoever ran it: `sent` now writes `by: sent` on its stamps) or when the learner
+  has answered it since (a note, which may come before the part is out, does not count). `turn` no longer writes the `filed` mark (one written earlier still counts),
+  so running `cme.py sent` by hand cannot make a later `turn --sent` look like the first message.
+  A first part only printed by `present` and never said to be out is printed again, as before.
+  Tests play a questions round and a case round begun with the older commands and finished with
+  `turn`, and a stop, against the same rounds run wholly either way, and compare the ledger and
+  the session document with times and job ids taken out.

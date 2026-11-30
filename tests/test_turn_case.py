@@ -172,7 +172,7 @@ def test_questions_and_an_unfolding_case_run_start_to_close_through_turn_alone(t
     d = dict(o)
     assert [x[1]["next"]["then"] for x in o if x[0] == "sent_stage2"] == ["wait"]
     assert d["answer_case"]["next"]["then"] == "turn --sent"
-    assert d["sent_questions_feedback"]["next"]["expect"] == ["answer", "notes"]
+    assert d["sent_questions_feedback"]["next"]["expect"] == ["answer", "notes", "end-round", "dispute", "set-score", "topic-stop", "card-request"]
 
 
 def test_questions_and_a_one_step_case(tmp_path):
@@ -421,7 +421,7 @@ def test_a_message_that_does_not_fit_a_case_phase_is_refused(tmp_path):
     assert t.turn("--label", "reflection", input="x", ok=False).returncode == 2
     assert t.turn("--sent", input="x", ok=False).returncode == 2
     out = t.turn("--label", "notes", input="a note")
-    assert out["phase"] == "case" and out["next"] == {"then": "wait", "expect": ["answer", "notes"]}
+    assert out["phase"] == "case" and out["next"] == {"then": "wait", "expect": ["answer", "notes", "end-round", "dispute", "set-score", "topic-stop", "card-request"]}
 
 
 def test_answering_in_marking_adds_to_the_part_last_answered(tmp_path):
