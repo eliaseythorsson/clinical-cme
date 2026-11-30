@@ -5,14 +5,61 @@ describe the skill; **page update** entries describe the learner's page, which u
 at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 [eliaseythorsson/clinical-cme](https://github.com/eliaseythorsson/clinical-cme/issues).
 
-## Unreleased
+## What is new in version 8.0.0
 
+Released 2026-11-30, from the architecture review of that day (#134, #136–#141 and #132). The
+version goes to 8 because the way the assistant runs a round changed underneath, even though a
+round looks the same to you.
+
+For learners:
+- **Rounds run the same, more reliably.** The assistant used to follow a long recipe for each
+  step of a round (which command, in what order, which file to write when). That recipe now
+  lives in the engine: at every step the assistant asks it where the round stands and what comes
+  next, and keeps for itself only what needs judgement: presenting, marking your answers against
+  the evidence, writing the feedback, and understanding what your message is. Fewer places for a
+  step to be missed, and less for the assistant to read each round.
+- **What you say is understood for what it is.** Each of your messages is taken as an answer, a
+  remark for the log, your reflection, a disputed grade, a score you set ("record it as 4"), a
+  topic you want to stop seeing ("I know this, stop bringing it back"), a request for a
+  flashcard, or you ending the round ("I have to stop here"). "Stop bringing it back" never
+  ends the round, and ending the round never stops a topic.
+- **Ending a round early.** If you stop after answering the short questions, the round is graded,
+  saved and closed on them; the case comes back in a later round ("set aside unread" if you
+  never saw it, "left ungraded" if you had already read it). If you stop before answering
+  anything, nothing is recorded and the questions come back.
+- **A dispute gets its own reply**, settled against the source before the round goes on, and is
+  kept in your log in order.
+- **Your Anki file comes with the close.** Each round's flashcards are attached as an Anki file
+  to the closing message, so you never have to look for it (on the page store the cards go to
+  your CME Flashcards deck as well).
+- **Updating no longer locks your other devices.** Your ledger now carries a format number:
+  a device on an older release keeps working as long as the format is the same, and is asked
+  to update only when a release really changes the ledger. One last time: **a device still on
+  7.2 or older must be updated once** before it can save rounds written by 8.0.
+- **Flashcard deck 1.1.0.** The deck's Anki export now starts with the same lines as the close's
+  Anki file, and the deck page is republished only when the skill has a newer one.
+- Feedback checks that a reason you give is about this patient, not another question's.
+
+Technical (each with its issue):
+
+- **SKILL.md around `turn`** (#141, ADR 0020). The round section is now judgement plus `next`:
+  starting a round (`turn --store`, which takes `start`'s one-off options too), labelling and
+  filing each learner message first (`turn --label`), what the assistant judges (presenting,
+  marking, the live feedback, the reflection, the close) and publishing; the five-turn recipe is
+  gone and the reading table keeps for rounds only the triggers the learner's words set off
+  (dispute, set score, stop, card request); the rest come from `next.read`. SKILL.md 260 → 236
+  lines. References that described the old command sequence (`grading.md`, `unprepared.md`,
+  `requests.md`, `publishing.md`, `deck.md`, `session_log.md`, `listening.md`, `store.md`,
+  `prepare_only.md`, `preparing.md`) and the simulation's examiner prompt now point at `turn`.
+  The line for a round the learner ended says "set aside unread" only when the case never went
+  out; a case the learner had seen is "left ungraded" (`set_aside_line`). The older commands all
+  still work, and a round begun with them carries on under `turn`.
 - **`turn` takes every kind of message, and rounds already under way** (#140, ADR 0020). A
   learner's message can now be labelled `end-round`, `dispute`, `set-score`, `topic-stop` or
   `card-request` as well as `answer`, `notes` and `reflection`; each phase takes the labels that
   make sense there and refuses the others in one line that says why and which it takes. Ending the
   round ("I have to stop here") goes in as notes, never as an answer: with the short questions
-  answered the round is graded, saved and closed on them, the case set aside unread to come back in
+  answered the round is graded, saved and closed on them, the case set aside to come back in
   a later round (`draft` gives the final draft without anything of the case, only its closing parts
   when the questions' feedback went out already); with nothing answered nothing is recorded and the
   next round can start. "I know this, stop bringing it back" is a `topic-stop`, never the end of the
@@ -24,7 +71,7 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
   its checker. A round begun with the older commands carries on under `turn`: the first message
   counts as out once `sent` stamped it (its stamp now says `by: sent`) or the learner answered it,
   so running `cme.py sent` by hand no longer makes a later `turn --sent` look like the first
-  message. SKILL.md is unchanged until #141.
+  message.
 - **`turn` runs rounds with a case** (#139, ADR 0020). The one-call-per-step `cme.py turn` now
   takes every round shape: the short questions then a one-step or an unfolding case, the case
   alone, and case first. It sends the questions' feedback with the case and files the feedback
@@ -34,8 +81,7 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
   on the way: the questions' draft no longer reads the case's kit or evidence file while the case
   is still to come, and a round prepared ahead with case first now starts with the case. A case
   first round written at the session gets its questions' kit from the questions' author
-  (`author.md` §2), and a part graded without its kit says so at marking. SKILL.md is unchanged
-  until #141.
+  (`author.md` §2), and a part graded without its kit says so at marking.
 - **A new release no longer locks your other devices** (#136, ADR 0021). The ledger now carries a
   format number (`ledger_format`, 1) beside the release stamp. An engine refuses to write only a
   ledger of a newer *format* than its own ("update the plugin to continue", with nothing written
@@ -64,8 +110,7 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
   work folder, files the learner's message (labelled answer, notes or reflection) or the text just
   sent (the log's copy and the round's clock come from it), runs the existing commands as its own
   steps and prints one `next`: what to read, what to send, which form to mark, what to fix, which
-  helpers to start and what to publish. This first slice runs a round of short questions only;
-  nothing changes for rounds yet (SKILL.md still follows the recipe until 8.0.0).
+  helpers to start and what to publish. This first slice ran a round of short questions only.
 - **The Anki file reaches the learner at the close** (#132). The round's Anki file is written in
   the work folder, which the learner cannot open; `close` now prints its delivery step
   (`cards.deliver`: the file to attach, to the close message), and on a page store the deck comes

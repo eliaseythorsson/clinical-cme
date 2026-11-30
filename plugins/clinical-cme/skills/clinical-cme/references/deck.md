@@ -30,8 +30,8 @@ card the learner asked for is to be released at the close (`request-card` printe
    from the store into the store copy before running `close`; `close` sends their cards with
    this round's. One not read stays owed (`deck.owed` in the output) for a later close.
 
-1. **Find the deck** in the learner's artifact list (the one read in turn 1 holds it; list again
-   if needed): the title **CME Flashcards**. Never create a second one; two with that title →
+1. **Find the deck** in the learner's artifact list (the one read at the start of the round holds it; list
+   again if needed): the title **CME Flashcards**. Never create a second one; two with that title →
    ask the learner which one is theirs.
 2. **Found**: read its summary, one call: the database document `deck/summary` of the deck
    artifact (counts only, no card text). `--deck` is
@@ -43,7 +43,9 @@ card the learner asked for is to be released at the close (`request-card` printe
    rounds, scheduled for review."; then declare what it uses: `{"db": {}, "user": {},
    "downloads": {}}` (`downloads` for its Export). `--deck`
    is `{"url": "<its link>", "summary": null}`.
-3. Run `close --work <work> --deck '<json>'`. It prints `deck`: `files` to publish to the deck,
+3. Run `turn --work <work> --deck '<json>'` (in a round, as `next.then` says; outside one `close
+   --work <work> --deck '<json>'`): it runs `close` with it. It prints `deck` (through `turn`: `next.result.deck`,
+   its files also under `next.publish.deck`): `files` to publish to the deck,
    `cards` (how many), `due` and `as_of` (the snapshot the main page shows); `rounds` when
    earlier rounds' cards went too, `owed` for rounds still not sent (their session file was not
    read).

@@ -622,7 +622,7 @@ def test_start_never_reads_the_deck(tmp_path, monkeypatch):
     # nothing of the deck in what start prints, and no deck step in the turn-1 reading list
     assert "deck" not in json.dumps(out).lower()
     skill = open(os.path.join(SKILL, "SKILL.md"), encoding="utf-8").read()
-    turn1 = skill[skill.index("### Turn 1"):skill.index("### Turn 2")]
+    turn1 = skill[skill.index("### Starting a round"):skill.index("### Every message from the learner")]
     assert "deck" not in turn1.lower() and "CME Flashcards" not in turn1
 
 

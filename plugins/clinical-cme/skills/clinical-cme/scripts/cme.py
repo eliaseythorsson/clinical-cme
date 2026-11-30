@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Elias Eythorsson. The skill's content (SKILL.md, references, templates) is CC BY-NC 4.0: LICENSE.md.
-"""clinical-cme v7.2.0 state engine (standard library only, Python 3.8+).
+"""clinical-cme v8.0.0 state engine (standard library only, Python 3.8+).
 
 The learner's scheduling memory is ONE JSON document, the ledger (state.json); each round also
 has a session document, and the page file (data/page.json) holds exactly what the learner's
@@ -96,7 +96,7 @@ import tempfile
 import zlib
 
 SCHEMA = 4
-SKILL_VERSION = "7.2.0"
+SKILL_VERSION = "8.0.0"
 PAGE_VERSION = "5.8.1"   # templates/page.html carries <meta name="cme-page-version" content="5.8.1">
 
 DEFAULT_CONFIG = {
@@ -8081,7 +8081,7 @@ COMMANDS = (
     ('`turn --work W [--label answer\\|notes\\|reflection\\|end-round\\|dispute\\|set-score\\|topic-stop\\|card-request '
      '\\| --sent] '
      '[--store DIR [--version V] [--prefs J] '
-     '[--utc-offset H]] [--deck J]`',
+     '[--utc-offset H] [plan options] [--no-prepared]] [--deck J]`',
      'One step of a round (ADR 0020; `scripts/turn.py`), for every round shape: short questions, a '
      'one-step or unfolding case, both, and `case_first`. Reads the round\'s **phase** from the work '
      'folder (`start`, `writing`, `asked`, `questions` (case_first: the short questions to send after '
@@ -8090,11 +8090,12 @@ COMMANDS = (
      '`feedback`, `saving`, `reflection`, `closing`, `closed`, `ended` (the learner ended the round before any '
      'item could be graded: nothing is recorded)), whatever started it: the older commands included, the '
      'first message counted as out once `sent` stamped it or the learner answered it. With `--store` it '
-     'starts the round (`start`); with `--label` it files the learner\'s message on standard input under '
+     'starts the round (`start`, with its one-off options: `--mcqs`, `--focused`, `--domain`, `--case`, '
+     '`--no-case`, `--no-prepared` and the rest); with `--label` it files the learner\'s message on standard input under '
      'that label, refused in one line (why, and the labels the phase takes) where the phase does not take '
      'it: `answer` (to the part the phase awaits), `notes`, `reflection`; `end-round` (the learner ends the '
      'round: filed as notes, an `end_round` stamp; with short questions answered the round is graded, saved and '
-     'closed on them, the case set aside unread, with none nothing is recorded); `dispute` (once a grade '
+     'closed on them, the case set aside (unread, or left ungraded once seen), with none nothing is recorded); `dispute` (once a grade '
      'has gone out: filed as notes, `disputes.md` to read, and the reply, sent alone and given to `--sent`, '
      'filed after it; `turn` takes no step until it is); `set-score` (a score the learner sets or a gap '
      'they close, once a grade has gone out) and `topic-stop` (the learner\'s **Stop** of a topic, "stop '
@@ -12531,7 +12532,7 @@ def write_draft(work, part):
     plan = (load_json(plan_path) if plan_path else None) or {}
     has_case = bool((plan.get("counts") or {}).get("case")) if plan.get("counts") else bool(in_work(work, SEALED_FILES[1]))
     # the learner ended the round before the case (issue #140): the questions' draft is the final
-    # one, and the case is set aside unread; only an Under the hood note on an item answered is read
+    # one, and the case is set aside (unread, or left ungraded once seen); only an Under the hood note on an item answered is read
     set_aside = part == "questions" and has_case and round_ended(work)
     final = part != "questions" or not has_case or set_aside
     answered = {key_id(it["key"]) for it in rnd["items"] if isinstance(it, dict) and it.get("key")}
@@ -12593,8 +12594,7 @@ def write_draft(work, part):
         lines.append(live("one line on the score so far") + " The case follows.")
     else:
         if set_aside:
-            lines.append(live("one line: the case is set aside unread and comes back in a later round (never "
-                              "\"sealed\": rule 11)"))
+            lines.append(live("one line: %s (never \"sealed\": rule 11)" % set_aside_line(work).rstrip(".")))
         lines.append(live("the gap summary for the whole round: new gaps, prior gaps re-tested, transfer, "
                           "calibration, mastery 0-5 per topic with a one-line reason, the coding line"))
         reading_kit = "kit_case.md" if in_work(work, "kit_case.md") and not set_aside else "kit_questions.md"
@@ -12647,6 +12647,26 @@ def round_ended(work):
     """Did the learner end the round open in `work` before its end (`turn --label end-round`, issue
     #140)? It is an `end_round` stamp in the round's times.json."""
     return any(e.get("what") == "end_round" for e in read_times(work)["stamps"])
+
+
+def case_seen(work):
+    """Has the learner seen the case of the round open in `work` (Stage 1 at least)? It went out with
+    the questions' feedback, or first (case_first, or the case alone), or the learner answered it."""
+    times = read_times(work)
+    have = {e.get("what") for e in times["stamps"]}
+    if in_work(work, FEEDBACK_QUESTIONS_FILE) or "sent:questions_feedback" in have:
+        return True
+    if times.get("first_block") == "case" and "sent:case" in have:
+        return True
+    return any(name in ("case", "final") for name, _ in answer_blocks(in_work(work, ANSWERS_FILE)))
+
+
+def set_aside_line(work):
+    """The line of the final feedback when the learner ended the round before the case was done
+    (issue #140): "unread" only when the case never went out (#141); one they saw is left ungraded."""
+    if case_seen(work):
+        return "The case is left ungraded, and its topic comes back in a later round."
+    return "The case is set aside unread and comes back in a later round."
 
 
 def work_flashcards_on(work):
@@ -13399,6 +13419,17 @@ def cmd_turn(args):
 
 # ---------------------------------------------------------------- main
 
+def round_options(s):
+    """The round's one-off options, then --no-prepared, then the flags: `start`'s, and `turn --store`'s."""
+    for name, _, kind in PLAN_OPTIONS:
+        if kind is not bool:
+            s.add_argument("--" + name.replace("_", "-"), **({"type": int} if kind is int else {}))
+    s.add_argument("--no-prepared", action="store_true")
+    for name, _, kind in PLAN_OPTIONS:
+        if kind is bool:
+            s.add_argument("--" + name.replace("_", "-"), action="store_true")
+
+
 def build_parser():
     """The command line: every command with its options (the table of them: COMMANDS)."""
     ap = argparse.ArgumentParser(prog="cme.py", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -13417,13 +13448,7 @@ def build_parser():
     s.add_argument("--prefs"); s.add_argument("--reread", action="store_true")
     s = command("start", cmd_start); s.add_argument("--store"); s.add_argument("--version"); s.add_argument("--prefs")
     s.add_argument("--utc-offset")
-    for name, _, kind in PLAN_OPTIONS:          # the round's one-off options, then --no-prepared, then the flags
-        if kind is not bool:
-            s.add_argument("--" + name.replace("_", "-"), **({"type": int} if kind is int else {}))
-    s.add_argument("--no-prepared", action="store_true")
-    for name, _, kind in PLAN_OPTIONS:
-        if kind is bool:
-            s.add_argument("--" + name.replace("_", "-"), action="store_true")
+    round_options(s)
     s = command("answer", cmd_answer); s.add_argument("--part", required=True, choices=ANSWER_PARTS)
     s.add_argument("--file"); s.add_argument("--text")
     s = command("sent", cmd_sent); s.add_argument("--part", required=True, choices=SENT_PARTS)
@@ -13433,6 +13458,7 @@ def build_parser():
     s = command("turn", cmd_turn); s.add_argument("--label", choices=TURN_LABELS); s.add_argument("--sent", action="store_true")
     s.add_argument("--store"); s.add_argument("--version"); s.add_argument("--prefs"); s.add_argument("--utc-offset")
     s.add_argument("--deck")
+    round_options(s)                            # `turn --store`: the same one-off options as `start` (#141)
     s = command("request-card", cmd_request_card)
     s = command("save", cmd_save)
     s = command("close", cmd_close); s.add_argument("--reflection"); s.add_argument("--session"); s.add_argument("--deck")

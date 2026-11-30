@@ -9,7 +9,7 @@ steps of the preparation itself are those of `preparing.md` §2; what is made re
 A session whose whole job is to make sure a round is ready. The learner is not there: ask
 nothing, and never write anything about the round's content.
 
-1. Read the store as at the start of a round (SKILL.md, turn 1, step 1: `state.json`,
+1. Read the store as at the start of a round (SKILL.md, "Starting a round", step 1: `state.json`,
    `page.json`, `prepared.json`, and `cme/prefs` when it exists) and `data/guidelines.json`,
    then `python3 cme.py open --work <work> --store <work>/store --version <version read>`
    (plus `--prefs '<the cme/prefs JSON>'`, so the round is written for the mix and the

@@ -6,7 +6,8 @@ store there are, which tools reach them, and how to read and write them quickly 
 data through the conversation.
 
 **Not before the first message of a round.** When the learner's store is the page and it reads
-without trouble, SKILL.md turn 1 has all a session start needs: list, read, `start`, send.
+without trouble, SKILL.md's "Starting a round" has all a session start needs: list, read,
+`turn --store`, send.
 Open this file before that message only when a step there fails or the store is another kind
 (§3); read `publishing.md` behind the scenes afterwards, before the first publish.
 

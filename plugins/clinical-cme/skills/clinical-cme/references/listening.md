@@ -19,8 +19,8 @@ learner did, and the Spotify link on its own. How each pick is chosen, topic by 
    the one that matches the learner's gap is the pick.
 3. **No candidate covers it** (an unforeseen gap, or a kit without candidates) → search for
    an episode on that specific gap: allowed now, since the part's answers are in (rule 1.3;
-   the short questions' topics from turn 2 on, behind the scenes; the case's only after its
-   last answer). One batch of searches for all such topics and one batch of fetches, by the
+   the short questions' topics once they are answered, behind the scenes; the case's only after
+   its last answer). One batch of searches for all such topics and one batch of fetches, by the
    routes of `evidence_check.md` §6, and the same verification: only an episode whose own
    Spotify page was reached, with the title and the length read from it. Never build or
    guess a link.

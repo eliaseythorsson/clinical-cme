@@ -156,8 +156,9 @@ def test_the_examiner_reads_one_brief_before_grading():
     author's too) before grading; coding, disputes, evidence depth and listening when needed."""
     skill = read(SKILL_MD)
     row = next(line for line in skill.splitlines() if line.startswith("| `references/grading.md`, `references/feedback_guide.md`"))
-    assert "nothing else before grading" in row
-    for name in ("standards.md", "analysis_framework.md", "coding.md", "disputes.md"):
+    # #141: in a round the engine names them (`next.read`, tested in test_turn.py), nothing else before grading
+    assert "nothing else before grading" in row and "`next.read`" in row and "never before the first message" in row
+    for name in ("standards.md", "analysis_framework.md", "disputes.md"):
         row = next(line for line in skill.splitlines() if "`references/%s`" % name in line)
         assert "before grading" not in row.lower(), name
     grading = read(os.path.join(REFERENCES, "grading.md"))
@@ -200,7 +201,7 @@ def test_prepared_feedback_is_described_where_each_reader_looks_for_it():
     assert "<!-- block: Q4.2 missed -->" in rule8 and "`n missed`, `n partial` and `n hit`" in rule8
     assert "cme.py draft" in flat(doc("grading.md")) and "`prepared_feedback`" in doc("session_log.md")
     assert "**Blocks:**" in doc("evidence_check.md") and "prepared blocks" in doc("author.md")
-    assert "draft --work <work> --part questions" in flat(read(SKILL_MD))
+    assert "`next.draft`" in flat(read(SKILL_MD))            # `turn` runs `draft` (#141)
     examiner = read(os.path.join(ROOT, "sim", "prompts", "examiner.md"))
     assert "cme.py draft" in examiner and "`quote`" in examiner
     context = read(os.path.join(ROOT, "CONTEXT.md"))

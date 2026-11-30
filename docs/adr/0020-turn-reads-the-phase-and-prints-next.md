@@ -141,3 +141,24 @@ Rejected:
   Tests play a questions round and a case round begun with the older commands and finished with
   `turn`, and a stop, against the same rounds run wholly either way, and compare the ledger and
   the session document with times and job ids taken out.
+
+## Note, 2026-11-30: SKILL.md around `turn`, release 8.0.0 (#141)
+
+- **SKILL.md's round is the loop plus judgement.** "A round" says once how to act on `next` (its
+  fields in order, then `then`), how a round starts (the store read, `turn --store`, the first
+  message, `turn --sent`), that every learner message is labelled and filed first (a table of the
+  eight labels), what the assistant judges (presenting, marking, the feedback's live parts and
+  order, the reflection, the close) and publishing. The five turns and their command sequences
+  are gone; the blinding rules ("Roles", "Sealed") stay in SKILL.md, worded on `next.open`,
+  `next.present` and `next.bank`.
+- **The reading table** lists every reference once, but for rounds names only the triggers the
+  learner's words set off (a dispute, a score set, a stop of a topic, a card request); every other
+  reference a round needs is read when `next.read` names it.
+- **`turn --store` takes `start`'s one-off options** (`--mcqs`, `--focused`, `--domain`, `--case`,
+  `--no-case`, `--no-prepared`, …), so a round for one area or one mix starts the same way.
+- **The line for a round the learner ended** says the case is "set aside unread" only when it never
+  went out; once the learner has seen it (it went with the questions' feedback, or first, or was
+  answered) it is "left ungraded, and its topic comes back in a later round" (`set_aside_line` in
+  `cme.py`, used by `draft` and by `turn`), as the review of #150 asked.
+- The older commands are unchanged and still documented in the command table; `turn` runs them
+  as its steps, and a round begun with them carries on under `turn`.

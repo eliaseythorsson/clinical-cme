@@ -1,4 +1,4 @@
-# clinical-cme (version 7.2.0)
+# clinical-cme (version 8.0.0)
 
 Blinded clinical self-assessment rounds for physicians, run by Claude. Each round mixes
 single-best-answer MCQs, focused questions (a short case ending in one free-text decision) and a
@@ -54,10 +54,11 @@ search and scheduled tasks are used where the environment offers them.
 ## Contents
 
 ```
-SKILL.md                      the round protocol: what needs judgement (presenting, grading,
-                              feedback); the rest is in the references
+SKILL.md                      the round protocol: what needs judgement (presenting, labelling the
+                              learner's messages, grading, feedback); the procedure is `turn`'s
 CHANGELOG.md                  what changed in each version and page update
-scripts/cme.py                the state engine (start, present, save, close, prepare, finish-prepare, stats …)
+scripts/cme.py                the state engine (turn, start, present, save, close, prepare, finish-prepare, stats …)
+scripts/turn.py               a round's steps: `cme.py turn` reads the phase and prints `next`
 references/store.md           the store: documents, tools, kinds of store, setup, recovery, export
 references/publishing.md      reading the store and publishing what a job wrote (every job)
 references/state_schema.md    ledger layout, round and reflection JSON, spacing rules, commands

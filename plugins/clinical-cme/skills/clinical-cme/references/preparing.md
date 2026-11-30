@@ -103,7 +103,7 @@ review is saved"); the same commands then plan from the ledger the review wrote.
    are missing hold nothing up: those tags come due again.
 
 Say nothing about any of it. If anything here still fails, leave it: the next session writes or
-checks what is missing (SKILL.md, turn 1). With `testing` true, run the store check last of all
+checks what is missing (`unprepared.md`). With `testing` true, run the store check last of all
 (`requests.md` §2).
 
 If the session cannot send a message and keep working, prepare the next round before the close
