@@ -2,12 +2,13 @@
 // learner's store, and prints what happened as JSON:
 //   {text: <all rendered text and HTML>, ids: {<element id>: <its text/HTML>}, styles, hidden,
 //    fetched: [<every path the page asked for>], saved: [<downloads the page made>]}
-//    db: [<every document the page wrote to its database, as {path, data}>],
+//    db: [<every document the page wrote to its database, as {path, data}>], db_docs: {<path>: <its document at the end>},
 //    storage: <the browser storage (localStorage) as the page left it, or null without one>}
 // Usage: node page_harness.js <page.html> <store folder> [--downloads] [--db [file]] [--storage file | --no-storage] [--set id=text,…] [--toggle id,id,…] [--click id,id,…]
 // --downloads: the page is given the downloads capability (its Export button);
 // --db: the page is given its database (where it keeps cme/prefs); with a JSON file, that is
 //   the cme/prefs document it finds there;
+// --db-done <file>: with --db, the cme/library-done document (the library's done marks) found there;
 // --storage: the JSON file holds what the browser storage has when the page loads ({key: text});
 //   --no-storage: the browser refuses storage (every use throws);
 // --click: after the page has loaded, click these elements in turn (an element the page made
@@ -28,11 +29,14 @@ const toggles = optValue("--toggle").split(",").filter(Boolean);
 const typed = Object.fromEntries(optValue("--set").split(",").filter(Boolean).map(x => [x.split("=")[0], decodeURIComponent(x.split("=").slice(1).join("="))]));
 const withDb = opts.includes("--db");
 const dbFile = withDb && optValue("--db") && !optValue("--db").startsWith("--") ? optValue("--db") : null;
-let dbDoc = dbFile ? JSON.parse(fs.readFileSync(dbFile, "utf8")) : null;
+// one document per path: cme/prefs from --db <file>, cme/library-done from --db-done <file>
+const dbDocs = {};
+if (dbFile) dbDocs["cme/prefs"] = JSON.parse(fs.readFileSync(dbFile, "utf8"));
+if (optValue("--db-done")) dbDocs["cme/library-done"] = JSON.parse(fs.readFileSync(optValue("--db-done"), "utf8"));
 const dbWrites = [];
 const db = {doc: (p) => ({
-  get: async () => ({exists: dbDoc != null, data: () => dbDoc}),
-  set: async (data) => { dbDoc = JSON.parse(JSON.stringify(data)); dbWrites.push({path: p, data: dbDoc}); },
+  get: async () => ({exists: dbDocs[p] != null, data: () => dbDocs[p]}),
+  set: async (data) => { dbDocs[p] = JSON.parse(JSON.stringify(data)); dbWrites.push({path: p, data: dbDocs[p]}); },
 })};
 
 // elements the markup hides from the start (<… id="x" … hidden>)
@@ -113,7 +117,7 @@ const wait = (ms) => new Promise((res) => setTimeout(res, ms));
     if (Object.keys(e.style).length) styles[id] = e.style;
   }
   const text = all.map(e => String(e.textContent || "") + "\n" + String(e.innerHTML || "")).join("\n");
-  process.stdout.write(JSON.stringify({text, ids, styles, hidden, fetched, fetched_on_load: loaded, saved, db: dbWrites,
+  process.stdout.write(JSON.stringify({text, ids, styles, hidden, fetched, fetched_on_load: loaded, saved, db: dbWrites, db_docs: dbDocs,
     storage: opts.includes("--no-storage") ? null : stored}));
   process.exit(0);
 })();

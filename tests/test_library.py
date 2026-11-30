@@ -1,8 +1,10 @@
 """Issue #51: reading and listening on the page. The examiner lists the feedback's further-reading
 pointers in round.json as `reading`, beside the `listening` picks of issue #50; `save` writes both
 into the session document; the page file carries them as `library` (newest first, capped, carried
-on like the session list), and the page lists them under "Reading & listening" with a done mark
-kept in the viewer's own browser. The library holds only what saved sessions hold, so it is as
+on like the session list), and the page lists them under "Reading & listening" with a done mark.
+Since page 5.8.1 the marks are kept in the page's own database (`cme/library-done`), so every
+device sees the same ones, with the browser's storage as a copy for when it cannot be reached;
+never in the store. The library holds only what saved sessions hold, so it is as
 blind as the rest of the page file."""
 import copy
 import json
@@ -231,13 +233,15 @@ def page_store(tmp_path, lib=LIBRARY):
     return store_with(tmp_path / "store", page=page)
 
 
-def test_template_has_the_view_and_keeps_done_marks_out_of_the_store():
+def test_template_has_the_view_and_keeps_done_marks_in_the_page_database():
     html = page_text()
     assert 'id="tab-library"' in html and 'id="v-library"' in html and "Reading, listening &amp; figures" in html
     assert 'target="_blank" rel="noopener noreferrer"' in html
-    # browser storage is used for the done marks only, and every use is guarded
+    # browser storage is used for the done marks only (a copy, and whether it has reached the
+    # database), and every use is guarded
     uses = [line for line in html.splitlines() if "localStorage" in line]
-    assert len(uses) == 2 and all("try {" in line and "catch (e)" in line for line in uses)
+    assert len(uses) == 4 and all("try {" in line and "catch (e)" in line for line in uses)
+    assert '"cme/library-done"' in html and "remembered in this browser only" not in html
     assert "sessionStorage" not in html
 
 
@@ -258,9 +262,9 @@ def test_the_page_lists_reading_and_listening_by_session_and_topic(tmp_path):
         assert secret not in out["text"]
 
 
-def test_done_is_toggled_and_kept_in_the_browser_only(tmp_path):
+def test_without_a_database_done_is_toggled_and_kept_in_the_browser(tmp_path):
     store = page_store(tmp_path)
-    out = render(store, "--db", "--click", "lib-done-0")
+    out = render(store, "--click", "lib-done-0")
     assert out["ids"]["lib-done-0"] == "✓ Done" and out["ids"]["lib-done-1"] == "Mark done"
     assert out["ids"]["c-library"] == "2" and out["ids"]["lib-count"] == "2 of 3 to do"
     assert json.loads(out["storage"]["cme-library-done"]) == {KEY: 1}
@@ -317,3 +321,80 @@ def test_a_page_from_the_last_version_is_replaced_with_the_first_save(work):
     work.open(today="2026-11-20")
     later = work.run_json("--today", "2026-11-20", "settings", "--work", work.path, "--config", '{"reminders": true}')
     assert "index.html" not in [f["as"] for f in later["files"]] and "page_upgraded" not in later
+
+
+# ---------------------------------------------------------------- done marks shared across devices (page 5.8.1)
+
+def done_doc(tmp_path, keys, name="done.json"):
+    f = tmp_path / name
+    f.write_text(json.dumps({"done": keys, "updated": "2026-11-30T10:00:00.000Z"}), encoding="utf-8")
+    return str(f)
+
+
+def storage(tmp_path, marks, synced=False, name="storage.json"):
+    f = tmp_path / name
+    data = {"cme-library-done": json.dumps(marks)}
+    if synced:
+        data["cme-library-done-synced"] = "1"
+    f.write_text(json.dumps(data), encoding="utf-8")
+    return str(f)
+
+
+LISTEN_KEY = "S0002|listening|" + LINK
+
+
+def test_a_mark_made_on_one_device_shows_on_another(tmp_path):
+    store = page_store(tmp_path)
+    phone = render(store, "--db", "--no-storage", "--click", "lib-done-1")
+    assert phone["ids"]["lib-done-1"] == "✓ Done"
+    assert [w["path"] for w in phone["db"]] == ["cme/library-done"]
+    assert phone["db_docs"]["cme/library-done"]["done"] == [LISTEN_KEY]
+    assert phone["fetched"] == ["data/page.json"]                              # nothing written to the store
+    # the computer: a fresh browser with nothing of its own finds the phone's mark
+    shared = tmp_path / "shared.json"
+    shared.write_text(json.dumps(phone["db_docs"]["cme/library-done"]), encoding="utf-8")
+    computer = render(store, "--db", "--db-done", str(shared))
+    assert computer["ids"]["lib-done-1"] == "✓ Done" and computer["ids"]["lib-done-0"] == "Mark done"
+    assert computer["ids"]["lib-count"] == "2 of 3 to do"
+    assert computer["db"] == []                                                # reading writes nothing
+    assert json.loads(computer["storage"]["cme-library-done"]) == {LISTEN_KEY: 1}   # copy for offline use
+
+
+def test_undoing_on_one_device_undoes_everywhere_and_keeps_other_marks(tmp_path):
+    store = page_store(tmp_path)
+    remote = done_doc(tmp_path, [KEY, LISTEN_KEY])
+    # this browser's copy is stale (only KEY) but already synced: the database wins
+    out = render(store, "--db", "--db-done", remote, "--storage", storage(tmp_path, {KEY: 1}, synced=True),
+                 "--click", "lib-done-0")
+    assert out["ids"]["lib-done-0"] == "Mark done" and out["ids"]["lib-done-1"] == "✓ Done"
+    assert out["db_docs"]["cme/library-done"]["done"] == [LISTEN_KEY]
+    assert json.loads(out["storage"]["cme-library-done"]) == {LISTEN_KEY: 1}
+
+
+def test_marks_a_browser_kept_before_5_8_1_are_added_to_the_database_once(tmp_path):
+    store = page_store(tmp_path)
+    remote = done_doc(tmp_path, [LISTEN_KEY])
+    old = storage(tmp_path, {KEY: 1})                                          # no synced flag: from before 5.8.1
+    out = render(store, "--db", "--db-done", remote, "--storage", old)
+    assert sorted(out["db_docs"]["cme/library-done"]["done"]) == sorted([LISTEN_KEY, KEY])
+    assert len(out["db"]) == 1 and out["storage"]["cme-library-done-synced"] == "1"
+    assert out["ids"]["lib-count"] == "1 of 3 to do"
+    # once synced, a mark this browser still holds is not pushed back after another device undid it
+    again = render(store, "--db", "--db-done", done_doc(tmp_path, [LISTEN_KEY], "later.json"),
+                   "--storage", storage(tmp_path, {KEY: 1, LISTEN_KEY: 1}, synced=True, name="s2.json"))
+    assert again["db"] == [] and again["ids"]["lib-done-0"] == "Mark done"
+
+
+def test_nothing_is_written_when_there_are_no_marks(tmp_path):
+    out = render(page_store(tmp_path), "--db")
+    assert out["db"] == [] and "cme/library-done" not in out["db_docs"]
+    assert out["storage"].get("cme-library-done-synced") == "1"
+
+
+def test_a_damaged_done_document_reads_as_empty(tmp_path):
+    store = page_store(tmp_path)
+    bad = tmp_path / "bad.json"
+    bad.write_text(json.dumps({"done": "not a list"}), encoding="utf-8")
+    out = render(store, "--db", "--db-done", str(bad), "--click", "lib-done-0")
+    assert out["ids"]["lib-done-0"] == "✓ Done"                                # a damaged document reads as empty
+    assert out["db_docs"]["cme/library-done"]["done"] == [KEY]

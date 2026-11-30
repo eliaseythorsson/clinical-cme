@@ -1157,7 +1157,11 @@ and review documents the learner opens, and the ledger when the learner exports.
   (`rebuild-page` reads it from the session files) and holds the last 100 entries. Nothing
   in it comes from the plan, a prepared round or the gaps: only from sessions already saved.
   A page file from before 5.4 has no `library`, and the view says so in one line. Whether an
-  entry is done is kept by the page in the viewer's own browser, never in the store.
+  entry is done is kept by the page in its own database, never in the store: one document,
+  `cme/library-done`, `{"done": ["<session>|<kind>|<link>", …], "updated": "<ISO time>"}`, so
+  every device sees the same marks (page 5.8.1; before, each browser kept its own). The browser's
+  storage keeps a copy for when the database cannot be reached; marks a browser held before
+  5.8.1 are added to the document once. The engine never reads it.
 
 - `deck`: the learner's flashcard deck (`deck.md`), null until a close has sent it cards: its
   link and about how many cards were due (`cards_due`, null when the deck was not read) as of the

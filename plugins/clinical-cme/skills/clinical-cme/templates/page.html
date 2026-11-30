@@ -6,7 +6,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Clinical CME</title>
 <meta name="claude:viewport-fit-sides" content="cover">
-<meta name="cme-page-version" content="5.8.0">
+<meta name="cme-page-version" content="5.8.1">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&family=Newsreader:opsz,wght@6..72,400;6..72,500&display=swap">
@@ -220,7 +220,7 @@ dl.kv dt,dl.kv dd{margin:0;padding:9px 0;border-top:1px solid var(--line)}
 dl.kv dt{color:var(--muted)}
 dl.kv dd{overflow-wrap:anywhere}
 dl.kv dt:first-of-type,dl.kv dt:first-of-type + dd{border-top:0}
-/* reading, listening & figures: one simple list per session, a done mark kept in this browser */
+/* reading, listening & figures: one simple list per session, a done mark kept with the page (every device) */
 .lib-group{display:flex;flex-direction:column;gap:8px}
 .lib-h{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;font-size:.84rem;color:var(--muted);padding:0 4px}
 .lib-h b{color:var(--ink);font-weight:500;overflow-wrap:anywhere}
@@ -314,7 +314,7 @@ dl.kv dt:first-of-type,dl.kv dt:first-of-type + dd{border-top:0}
 
   <section class="panel" id="v-library" role="tabpanel" aria-labelledby="tab-library" hidden>
     <div class="section-h"><h2>Reading, listening &amp; figures</h2><span class="aside" id="lib-count"></span></div>
-    <p class="note" id="lib-note">The reading pointers, podcast episodes, figures and Under the hood notes from your feedback, newest session first. Links open in a new tab (a figure marked “sign-in” needs a free account there); what you mark as viewed or done is remembered in this browser only.</p>
+    <p class="note" id="lib-note">The reading pointers, podcast episodes, figures and Under the hood notes from your feedback, newest session first. Links open in a new tab (a figure marked “sign-in” needs a free account there); what you mark as viewed or done is kept with this page, so it shows on every device you open it on.</p>
     <div id="lib-list"></div>
   </section>
 
@@ -676,12 +676,60 @@ dl.kv dt:first-of-type,dl.kv dt:first-of-type + dd{border-top:0}
   // The file's `library`: the reading pointers, podcast picks, figure links and Under the hood
   // notes of past sessions, newest first. A link is made only of an http(s) address (webLink),
   // never of anything else; a note has no link: its text is shown as safe Markdown (md).
-  // Done / not done is a convenience of this browser: kept in its own storage where there is
-  // one (otherwise for this visit only) and never written to the store.
-  const DONE_KEY = "cme-library-done";
-  let done = {};
+  // Done / not done is kept in the page's own database, in one document of its own
+  // (cme/library-done: {done: [<entry key>, …], updated}), so every device that opens the page
+  // sees the same marks; never in the store. This browser's storage keeps a copy, shown at once
+  // and used when the database cannot be reached (without storage: for this visit only). Marks
+  // a browser kept before page 5.8.1 are added to the database once, the first time it is reached.
+  const DONE_KEY = "cme-library-done", DONE_SYNCED = "cme-library-done-synced", DONE_DOC = "cme/library-done";
+  let done = {}, doneSynced = false;
   try { const raw = window.localStorage.getItem(DONE_KEY); const o = raw ? JSON.parse(raw) : null; if (o && typeof o === "object") done = o; } catch (e) { done = {}; }
+  try { doneSynced = window.localStorage.getItem(DONE_SYNCED) === "1"; } catch (e) { doneSynced = false; }
   const keepDone = () => { try { window.localStorage.setItem(DONE_KEY, JSON.stringify(done)); } catch (e) { /* no storage here: this visit only */ } };
+  const markSynced = () => { try { window.localStorage.setItem(DONE_SYNCED, "1"); } catch (e) { /* asked again next visit */ } };
+  const asDone = (list) => Object.fromEntries(list.map(k => [k, 1]));
+  const inTime = (p) => Promise.race([p, new Promise((res, rej) => setTimeout(() => rej(new Error("timeout")), 10000))]);
+  async function readDone(){
+    const snap = await inTime(dbRef.doc(DONE_DOC).get());
+    const d = snap && snap.exists ? snap.data() : null;
+    return d && Array.isArray(d.done) ? d.done.filter(k => typeof k === "string") : [];
+  }
+  const writeDone = (list) => inTime(dbRef.doc(DONE_DOC).set({done: list, updated: new Date().toISOString()}));
+  // The database's marks become the page's; this browser's earlier marks are added to them once.
+  let syncing = null;
+  function syncDone(){
+    if (!dbRef) return Promise.resolve();
+    if (syncing) return syncing;
+    syncing = (async () => {
+      try {
+        let list = await readDone();
+        if (!doneSynced) {
+          const extra = Object.keys(done).filter(k => !list.includes(k));
+          if (extra.length) { list = list.concat(extra); await writeDone(list); }
+          doneSynced = true; markSynced();
+        }
+        done = asDone(list); keepDone(); renderLibrary();
+      } catch (e) { /* the database is out of reach: this browser's marks stand */ }
+    })().finally(() => { syncing = null; });
+    return syncing;
+  }
+  // A tap shows at once; the change is then made on the database's latest marks, so a mark made
+  // meanwhile on another device is kept.
+  async function toggleDone(key){
+    const want = !done[key];
+    if (want) done[key] = 1; else delete done[key];
+    keepDone(); renderLibrary();
+    if (!dbRef) return;
+    try {
+      if (!doneSynced) await syncDone();
+      const list = (await readDone()).filter(k => k !== key);
+      if (want) list.push(key);
+      await writeDone(list);
+      done = asDone(list); keepDone(); renderLibrary();
+    } catch (e) { /* kept in this browser; the database gets it with the next mark made here */ }
+  }
+  // back on the page (another tab, the phone unlocked): show marks made on other devices since
+  try { document.addEventListener("visibilitychange", () => { if (!document.hidden) syncDone(); }); } catch (e) {}
   const libKey = (x) => [x.session, x.kind, x.link].join("|");
   const webLink = (u) => /^https?:\/\//i.test(String(u || "")) ? String(u) : "";
   function renderLibrary(){
@@ -722,10 +770,7 @@ dl.kv dt:first-of-type,dl.kv dt:first-of-type + dd{border-top:0}
       b.setAttribute("aria-pressed", String(isDone));
       b.setAttribute("aria-label", (isDone ? (fig ? "Viewed: " : "Done: ") : (fig ? "Mark as viewed: " : "Mark as done: ")) + (x.title || ""));
       b.textContent = isDone ? (fig ? "✓ Viewed" : "✓ Done") : (fig ? "Mark viewed" : "Mark done");
-      b.addEventListener("click", () => {
-        if (done[libKey(x)]) delete done[libKey(x)]; else done[libKey(x)] = 1;
-        keepDone(); renderLibrary();
-      });
+      b.addEventListener("click", () => toggleDone(libKey(x)));
       row.appendChild(body); row.appendChild(b); box.appendChild(row);
     });
   }
@@ -1021,6 +1066,7 @@ dl.kv dt:first-of-type,dl.kv dt:first-of-type + dd{border-top:0}
       }
     } catch (e) { prefs = null; }
     initUsage(); initExtras(); initMix(); renderSettings(); renderAbout();
+    syncDone();
   }
 
   // ---- loading -------------------------------------------------------------------------------
