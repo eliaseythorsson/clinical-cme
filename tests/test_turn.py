@@ -394,11 +394,13 @@ def test_the_close_names_the_anki_file_to_attach_beside_the_deck_on_a_page_store
     nxt = o["close"]["next"]
     anki = nxt["result"]["cards"]["anki"]
     assert os.path.isfile(anki) and os.path.basename(anki) == "clinical-cme-cards-S0001.txt"
-    assert nxt["publish"]["attach"] == [anki] and nxt["publish"]["deck"]       # the deck first, the file too
-    assert "publish.attach" in nxt["send"] and "attached" in nxt["send"]
+    assert nxt["attach"] == [anki] and nxt["publish"]["deck"]       # the deck first, the file too
+    assert "attach" not in nxt["publish"]                         # it goes with the message, not to the store
+    assert "`attach`" in nxt["send"] and "attached" in nxt["send"]
     assert any("deck" in s["line"] for s in nxt["say"])
     # the close sent: run again after a correction, nothing is attached a second time
-    assert "attach" not in t.turn()["next"]["publish"]
+    again = t.turn()["next"]
+    assert "attach" not in again and "attach" not in again["publish"] and again["then"] == "done"
 
 
 def test_a_folder_store_has_no_deck_the_close_attaches_the_anki_file_alone(t):
@@ -406,10 +408,10 @@ def test_a_folder_store_has_no_deck_the_close_attaches_the_anki_file_alone(t):
     o = play(t, cards=True)
     assert o["close"]["next"]["publish"]["store"] == "folder"
     nxt = o["close"]["next"]
-    assert "deck" not in nxt["publish"] and nxt["publish"]["attach"] == [nxt["result"]["cards"]["anki"]]
-    assert "publish.attach" in nxt["send"]
+    assert "deck" not in nxt["publish"] and nxt["attach"] == [nxt["result"]["cards"]["anki"]]
+    assert "`attach`" in nxt["send"]
 
 
 def test_a_close_without_cards_attaches_nothing(t):
     nxt = play(t)["close"]["next"]
-    assert "attach" not in nxt["publish"] and "attach" not in nxt["send"]
+    assert "attach" not in nxt and "attach" not in nxt["publish"] and "attach" not in nxt["send"]

@@ -369,18 +369,17 @@ def closed(E, work, args):
         nxt["say"] = say
     if out.get("deck"):
         nxt["publish"]["deck"] = out["deck"].get("files") or []
-    if deliver:
-        nxt["publish"]["attach"] = [deliver["attach"]]
-        nxt["send"] += ("; with the file in `publish.attach` attached to this message (it is in the work folder, "
+    if deliver:                                    # goes with the message, not to the store (ADR 0020)
+        nxt["attach"] = [deliver["attach"]]
+        nxt["send"] += ("; with the file in `attach` attached to this message (it is in the work folder, "
                         "which the learner cannot open: never say it is in their folder)")
     if out.get("testing_cards") or ledger_flags(E, work)["testing"]:
         nxt.setdefault("read", []).append(ref("requests.md", "testing mode: the close's check", "§2"))
     if out.get("warnings"):
         nxt["fix"] = list(out["warnings"])
     if any(e.get("what") == "sent:close" for e in E.read_times(work)["stamps"]):
-        for k in ("send", "say"):                  # run again after a correction: publish it, never a second close
-            nxt.pop(k, None)
-        nxt["publish"].pop("attach", None)         # the file went with the close
+        for k in ("send", "say", "attach"):        # run again after a correction: publish it, never a second close
+            nxt.pop(k, None)                       # (the Anki file went with the close)
         nxt["then"] = "done"
     nxt.setdefault("read", []).extend(publishing_reads(out))
     if not nxt["read"]:

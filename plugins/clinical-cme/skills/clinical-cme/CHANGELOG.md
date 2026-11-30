@@ -41,7 +41,7 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
   the work folder, which the learner cannot open; `close` now prints its delivery step
   (`cards.deliver`: the file to attach, to the close message), and on a page store the deck comes
   first with the file attached as well. `turn`'s `next` at the close lists the file under
-  `publish.attach` and its `send` says to attach it; a close run again after it was sent attaches
+  `attach` (beside `send`: it goes with the message, not to the store) and its `send` says to attach it; a close run again after it was sent attaches
   nothing twice.
 - **Feedback checks that a reason is this patient's** (#132). Before crediting a reason the
   learner gives, the examiner checks it comes from this item's patient, not another item's
