@@ -7313,6 +7313,8 @@ def take_prepared(args, st, today, path, work, plan_path):
         return no("it was not prepared for this round of the block")
     q_text = present_blocks(files.get("sealed_questions.md")).get("questions")
     c_text = present_blocks(files.get("sealed_case.md")).get("case")
+    if plan.get("item_order") == "case_first" and c_text:      # the case goes out first (requests.md §3)
+        q_text = None
     first = q_text or c_text
     if not first:
         return no("unreadable")
@@ -8074,24 +8076,29 @@ COMMANDS = (
      '(§6.2): no file was written as sent, or it was written late.'),
     ('`turn --work W [--label answer\\|notes\\|reflection \\| --sent] [--store DIR [--version V] [--prefs J] '
      '[--utc-offset H]] [--deck J]`',
-     'One step of a round (ADR 0020; `scripts/turn.py`), so far for a round of short questions only (a '
-     'round with a case is left to the commands above after its start). Reads the round\'s **phase** from '
-     'the work folder (`start`, `writing`, `asked`, `marking`, `feedback`, `saving`, `reflection`, '
-     '`closing`, `closed`), whatever started it. With `--store` it starts the round (`start`); with '
-     '`--label` it files the learner\'s message on standard input under that label (`answer`; refused in '
-     'one line where the phase does not take it); with `--sent` it files the text just sent (on standard '
-     'input): the first message is checked to hold the questions as presented, the final feedback is '
-     'written as `W/feedback.md`, and the time each went out is noted (`sent`); with neither it takes the '
-     'step the phase waits for (`present`, `draft`, `save`, `close`, each as its own command would, '
-     'steps noted alike). Prints `phase`, `filed` and `next`: `read` (references whose trigger the '
+     'One step of a round (ADR 0020; `scripts/turn.py`), for every round shape: short questions, a '
+     'one-step or unfolding case, both, and `case_first`. Reads the round\'s **phase** from the work '
+     'folder (`start`, `writing`, `asked`, `questions` (case_first: the short questions to send after '
+     'Stage 1), `case` (the case out, its answer awaited), `stage2` (Stage 2 to send), `final` (the final '
+     'answers awaited), `marking`, `questions_feedback` (the questions\' feedback, then the case), '
+     '`feedback`, `saving`, `reflection`, `closing`, `closed`), whatever started it. With `--store` it '
+     'starts the round (`start`); with `--label` it files the learner\'s message on standard input under '
+     'that label (`answer`, to the part the phase awaits; refused in one line where the phase does not '
+     'take it); with `--sent` it files the text just sent (on standard input): the first message and the '
+     'questions after Stage 1 are checked to hold the text as presented, the questions\' feedback is '
+     'written as `W/feedback_questions.md` without the case that follows it, Stage 2 as `W/stage2.md`, '
+     'the final feedback as `W/feedback.md`, and the time each went out is noted (`sent`); with neither '
+     'it takes the step the phase waits for (`present`, `draft`, `save`, `close`, each as its own command '
+     'would, steps noted alike). Prints `phase`, `filed` and `next`: `read` (references whose trigger the '
      'engine knows), `open` (work files whose part is answered), `say`, `present` (exactly as '
-     'printed), `send`, `attach` (files that go with the message `send` describes, never to the store: '
+     'printed), `bank` and `add_if_not_ordered` (Stage 2: the results bank, never a key), `send`, `attach` (files that go with the message `send` describes, never to the store: '
      'the close\'s Anki file), `mark` (the form and what to fill), `write`, `verify`, `fix` (a gap in the '
-     'form, a refused draft, a save\'s warnings), `helpers` (role, model, brief), `publish` (`files`, '
+     'form, a refused draft, a save\'s warnings), `helpers` (role, model, brief, `after` for one that waits on another), `publish` (`files`, '
      '`store`, `run` for a folder), `result` (the step\'s own output, once its part is answered), '
      '`keep`, `end` (the turn\'s last line), `then` (`turn`, `turn --sent`, `wait` with `expect`: the '
      'labels the next message may carry, `done`). Before a part\'s answers are filed, nothing in `next` '
-     'carries that part\'s content beyond the text presented.'),
+     'carries that part\'s content beyond the text presented; before the case\'s last answer nothing names '
+     'its sealed file, kit or evidence file but a helper\'s brief.'),
     ('`request-card --work W`',
      "A card the learner asks for in a round (\"make a card for …\", `requests.md` §4): checks "
      "`W/requested_cards.md` as the lint checks a kit's cards (`standards_cards.md` rule 13), "
@@ -12509,6 +12516,8 @@ def write_draft(work, part):
     final = part != "questions" or not has_case
     blocks, flags, contradicted = {}, {}, 0
     for sealed, kit in KIT_FOR.items():
+        if not final and sealed == SEALED_FILES[1]:     # the case is still sealed: nothing of its kit or evidence
+            continue
         kp = in_work(work, kit)
         if kp:
             blocks.update(parse_blocks(CARD_RE.sub("", read_text(kp)), kit)[0])     # never a card (rule 13)

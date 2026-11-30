@@ -108,7 +108,10 @@ Planning notes:
 - `Parts: questions`: `sealed_questions.md` only, as fast as you can — the learner is waiting
   for it.
 - `Parts: case`: `sealed_case.md` and `kit_case.md`, and `kit_questions.md` if it is not in
-  the output folder yet.
+  the output folder yet and `sealed_questions.md` is (never a kit for questions not written).
+- Case first, written at the session (the plan's `item_order` `case_first`): `Parts: case`
+  comes first, with no short questions yet, then `Parts: questions` writes `sealed_questions.md`
+  and, after it, `kit_questions.md`, keeping both clear of the case already written.
 - `Parts: headers` or `Parts: revise`: a pass back after `cme.py finish-prepare`, on a round
   already written: follow `author_revise.md` (same folder) for that part, and nothing below.
 

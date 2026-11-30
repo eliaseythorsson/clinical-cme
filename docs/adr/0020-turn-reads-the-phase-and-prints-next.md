@@ -64,3 +64,29 @@ Rejected:
   5); publishing to a page needs the app's tools, which only the assistant holds.
 - **Growing `cme.py` with the round logic.** It is already ~13,000 lines; a module of its own
   keeps the round readable and the engine's commands its steps.
+
+## Note, 2026-11-30: the case (#139)
+
+`turn` now runs every round shape with a case, on the same design:
+
+- **The steps of a shape, read in order.** The phase before the final draft is the first step of
+  the round's shape not yet done, each shown done by a file the round already writes: a `sent:`
+  stamp, a part in `answers.md`, or a file written as sent. The shapes: the questions, their
+  feedback with the case, then the case (`mcqs_first`); the case alone; and `case_first` (the
+  case, the questions after its Stage 1, Stage 2 last, one feedback from `draft --part all`). An
+  unfolding case adds Stage 2 and the final answers. New phases: `case`, `stage2`, `final`,
+  `questions_feedback` and, for `case_first`, `questions`. An `answer` goes to the part its phase
+  awaits (`questions`, `case`, `final`).
+- **Stage 2's `next`** gives `bank` (what `present --block bank` prints) and
+  `add_if_not_ordered` (the tests on the bank's "Add if not ordered" line), with how to assemble
+  the message; `turn --sent` files it as `stage2.md`. The questions' feedback and the case go out
+  in one message; `turn --sent` files the feedback without the case as `feedback_questions.md`
+  (the log takes the case from its present block) and flags a message that does not hold the case
+  as printed.
+- **Blinding, extended.** Before the case's last answer no `next` names the case's sealed file,
+  kit or evidence file, except a helper's brief, which carries paths for that helper (an author
+  writing the case, a checker started after it with `after`). `keep.prepared` leaves out the list
+  of ready and unchecked files, which `turn` acts on itself. Two engine fixes follow from it: the
+  questions' draft with a case to follow reads nothing of the case's kit or evidence file (not
+  even the count of its keys contradicted), and a round prepared ahead with `case_first` starts
+  with the case, as `requests.md` §3 says.
