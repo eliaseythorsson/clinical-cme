@@ -30,8 +30,12 @@ updated, even when the release changed nothing an older engine could get wrong i
   to bump `LEDGER_FORMAT` and update the snapshot.
 - **Settings and profile fields are not in the snapshot.** An older engine keeps a setting it
   does not know as it is (the load step fills, never drops), so a new setting needs no bump unless
-  it comes with an upgrade step, which the snapshot does catch. A change of meaning that the
-  snapshot cannot see (the same field read another way) is a bump by judgement.
+  it comes with an upgrade step, which the snapshot does catch. What the snapshot cannot see is
+  a bump by judgement: a change of meaning (the same field read another way), and a new key an
+  older engine would have to maintain inside a record or a top-level dict (a session, a topic,
+  `deck`, `cards`), since only the top level is declared. The page file (`data/page.json`) an
+  older engine writes beside the ledger is its own shape: a page that needs a field an older
+  engine does not write must read its absence.
 - **`schema` stays 4**, for the reason ADR 0003 gives: raising it would make an older engine
   refuse to read at all.
 

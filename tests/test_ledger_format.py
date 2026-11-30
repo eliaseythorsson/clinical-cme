@@ -12,7 +12,8 @@ When this test fails because you changed the ledger's shape, an upgrade step or 
 
 The snapshot lists only what an older engine could not keep right. A new setting or profile field
 needs no bump (an older engine keeps a setting it does not know as it is), unless it comes with an
-upgrade step."""
+upgrade step. Only the top level is declared: a new key an older engine would have to maintain
+inside a record or a top-level dict (a session, a topic, `deck`, `cards`) is a bump by judgement."""
 import copy
 import json
 import os

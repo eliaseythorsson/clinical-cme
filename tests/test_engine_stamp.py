@@ -93,6 +93,34 @@ def test_a_round_on_a_ledger_from_a_newer_release_of_the_same_format_is_saved(wo
     assert out["ok"] and work.read_json("publish", "data", "state.json")["sessions"][-1]["id"] == "S0001"
 
 
+def test_settings_and_fields_from_a_newer_release_of_the_same_format_are_kept(work):
+    """Why the snapshot leaves settings and profile fields out (ADR 0021): an engine writing a
+    ledger from a newer release of its format keeps what it does not know, as it was."""
+    work.init()
+    st = work.read_ledger()
+    st["skill_version"] = NEWER
+    st["config"]["a_setting_from_a_newer_release"] = {"on": True}
+    st["profile"]["a_profile_field_from_a_newer_release"] = "kept"
+    work.write_ledger(st)
+    work.open(today="2026-11-02")
+    work.run("--today", "2026-11-02", "settings", "--work", work.path, "--config", '{"lab_units": "SI"}')
+    written = work.read_json("publish", "data", "state.json")
+    assert written["config"]["a_setting_from_a_newer_release"] == {"on": True}
+    assert written["profile"]["a_profile_field_from_a_newer_release"] == "kept"
+    assert written["config"]["lab_units"] == "SI"
+
+
+def test_turn_on_a_ledger_of_a_newer_format_starts_nothing_and_writes_nothing(work):
+    """`turn` writes the ledger only through the engine's own commands (#138), so the format check holds."""
+    work.init()
+    stamp(work, NEWER)
+    before = work.read_ledger()
+    msg = error(work.run("--today", "2026-11-02", "turn", "--work", work.path, "--store", work.store(), ok=False))
+    assert "update the plugin" in msg and "Nothing was written" in msg
+    assert not os.path.exists(work.pub("data", "state.json"))
+    assert work.read_ledger() == before
+
+
 def test_a_newer_ledger_is_read_but_not_written(work):
     work.init()
     stamp(work, NEWER)
