@@ -21,7 +21,9 @@ learner answers. If `prepared.ready` lists some files, only what is missing is w
   wait, then start the case's checker in the background. Without: write them yourself
   (`author.md` §3; `standards_kits.md` rule 8), the case first. A kit not finished when its part's
   answers arrive is not waited for: the draft marks the blocks it lacks, and the examiner
-  writes them (`grading.md` §2.3).
+  writes them (`grading.md` §2.3). With `case_first` the case is the first part (Parts `case`:
+  the case and its kit), and the short questions with their kit come behind the scenes (Parts
+  `questions`, waited for, before Stage 1's answer), then their checker.
 - **Evidence**: a checker is started in the background for every sealed file without an
   evidence file. Without helpers, the examiner runs each part's verification list only after
   that part's answers are in (`evidence_check.md` §5), and writes the verdicts on that part's

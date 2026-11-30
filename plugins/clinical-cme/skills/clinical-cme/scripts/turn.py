@@ -580,6 +580,11 @@ def answered(E, work, out, part="questions", shape=None):
     if (out.get("form") or {}).get("rubric_missing"):
         nxt["fix"] = ["the key of %s has no rubric block: mark against the key's best answer"
                       % ", ".join(out["form"]["rubric_missing"])]
+    nokit = [E.KIT_FOR[n] for n in sealed if not E.in_work(work, E.KIT_FOR[n])]
+    if nokit:                   # an author not done, or none: the examiner writes those blocks (unprepared.md)
+        nxt.setdefault("fix", []).append(
+            "no kit (%s): the draft marks every block it lacks `[live: no prepared text …]`; write those parts "
+            "yourself from the key (grading.md §2.3)" % ", ".join(os.path.join(folder, k) for k in nokit))
     if not read:
         del nxt["read"]
     nxt["then"] = "turn"

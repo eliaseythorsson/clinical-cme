@@ -430,3 +430,74 @@ def test_answering_in_marking_adds_to_the_part_last_answered(tmp_path):
     out = t.turn("--label", "answer", input="And I would also refer.")
     assert out["filed"] == "answer:case"
     assert re.findall(r"<!-- answers: (\w+) -->", open(t.p("answers.md"), encoding="utf-8").read()) == ["case", "case"]
+
+
+# ---------------------------------------------------------------- review: the engine fixes for the old commands
+
+def test_start_alone_with_a_prepared_case_first_round_presents_the_case(tmp_path):
+    """The `take_prepared` fix holds for SKILL.md's `start` too, not only through `turn`."""
+    t = learner(tmp_path, "case_first")
+    prepared(t)
+    out = t.start(DAY)
+    assert out["prepared"]["used"] is True and out["prepared"]["present_block"] == "case"
+    assert "An example patient presents" in out["present"]
+    assert "Q1" not in out["present"].split("\n", 1)[0]
+    # the prepared mcqs_first round still starts with the questions
+    (tmp_path / "mf").mkdir()
+    t2 = learner(tmp_path / "mf", "questions_unfolding")
+    prepared(t2)
+    assert t2.start(DAY)["prepared"]["present_block"] == "questions"
+
+
+def test_draft_questions_alone_ignores_the_case_evidence_and_the_final_draft_reads_it(tmp_path):
+    """`draft --part questions` as SKILL.md's turn 2 runs it: nothing of the case's evidence file;
+    `draft --part case` later still flags the case's contradicted key."""
+    t = learner(tmp_path, "questions_one_step")
+    t.begin()
+    for name, text in authored(t).items():
+        t.write(name, text)
+    t.write("evidence_case.md", evidence(contradicted=1))
+    t.run("answer", "--work", t.path, "--part", "questions", "--text", "Q1 B")
+    t.write("round.json", fill(t.read_json("round.json")))
+    assert t.run_json("draft", "--work", t.path, "--part", "questions")["final"] is False
+    with open(t.p("draft_questions.md"), encoding="utf-8") as fh:
+        assert "contradicted" not in fh.read()
+    t.run("answer", "--work", t.path, "--part", "case", "--text", FINAL)
+    t.write("round.json", fill(t.read_json("round.json")))
+    t.run_json("draft", "--work", t.path, "--part", "case")
+    with open(t.p("draft.md"), encoding="utf-8") as fh:
+        assert "1 key(s) contradicted" in fh.read()
+
+
+def test_a_part_graded_without_its_kit_is_named_in_fix(tmp_path):
+    """Case first, written now, the questions' author not done: the examiner is told at marking."""
+    t = learner(tmp_path, "case_first_one_step")
+    t.begin()
+    files_ = authored(t)
+    t.write("sealed_case.md", files_["sealed_case.md"])
+    t.write("kit_case.md", files_["kit_case.md"])
+    t.turn()
+    t.turn("--sent", input="x")
+    t.write("sealed_questions.md", files_["sealed_questions.md"])       # the kit never came
+    t.turn("--label", "answer", input=STAGE1)
+    t.turn("--sent", input=t.turn()["next"]["present"])
+    out = t.turn("--label", "answer", input="Q1 B")
+    assert out["phase"] == "marking"
+    assert any("no kit" in f and "kit_questions.md" in f and "kit_case.md" not in f for f in out["next"]["fix"])
+
+
+@pytest.mark.parametrize("shape,phase", [
+    ("questions_unfolding", "asked"), ("questions_unfolding", "questions_feedback"),
+    ("questions_unfolding", "case"), ("questions_unfolding", "stage2"), ("questions_unfolding", "final"),
+    ("case_first", "questions"), ("case_first", "asked"), ("case_first", "stage2"),
+])
+def test_turn_run_again_in_a_phase_files_nothing_twice(tmp_path, shape, phase):
+    t = learner(tmp_path, shape)
+    drive_until(t, phase)
+    before = (open(t.p("answers.md"), encoding="utf-8").read() if os.path.exists(t.p("answers.md")) else "",
+              [e["what"] for e in t.read_json("times.json")["stamps"]], sorted(os.listdir(t.path)))
+    for _ in range(2):
+        assert t.turn()["phase"] == phase
+    after = (open(t.p("answers.md"), encoding="utf-8").read() if os.path.exists(t.p("answers.md")) else "",
+             [e["what"] for e in t.read_json("times.json")["stamps"]], sorted(os.listdir(t.path)))
+    assert after == before
