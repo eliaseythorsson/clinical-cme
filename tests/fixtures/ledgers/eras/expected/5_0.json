@@ -278,6 +278,7 @@
  "block": null,
  "blocks": [],
  "skill_version": "7.2.0",
+ "ledger_format": 1,
  "positions": [],
  "mappings": []
 }

@@ -38,7 +38,7 @@ work.json; every later command of the job reads it there (a `--today` given to i
 #   scheduling
 #   sub-topics (issue #81)
 #   status
-#   the engine that wrote the ledger (issue #83)
+#   the engine stamp and the ledger format (issues #83, #136)
 #   the ledger's shape and the load step (issue #83)
 #   plan
 #   themed blocks (ADR 0003)
@@ -1778,14 +1778,25 @@ def review_status(state, today):
     return False, iso(due)
 
 
-# ---------------------------------------------------------------- the engine that wrote the ledger (issue #83)
+# ---------------------------------------------------------------- the engine stamp and the ledger format (issues #83, #136)
 #
-# Every write stamps the ledger with the version of the skill whose engine wrote it
-# (STAMP_KEY). An engine never writes a ledger stamped by a newer one: an older plugin on a
-# second device would drop or misread what the newer one added. A ledger without a stamp, or
-# with one it cannot read, is from an older engine. Reading is never refused.
+# Every write stamps the ledger with the version of the skill whose engine wrote it (STAMP_KEY,
+# the engine stamp: information only, for recovery and support) and with this engine's ledger
+# format (FORMAT_KEY, LEDGER_FORMAT; ADR 0021). The format decides who may write: an engine never
+# writes a ledger of a newer format than its own, where an older engine would drop or misread
+# what the newer one added. A ledger of the same format from a newer release is written as usual,
+# so a release does not lock a learner's other devices until each updates. A ledger without a
+# format, or with one that is not a whole number, is format 0 (written before #136). Reading is
+# never refused.
+#
+# LEDGER_FORMAT goes up whenever a release adds something an older writer would leave wrong: a
+# top-level field (LEDGER_SHAPE, LEDGER_OPTIONAL), an upgrade step (UPGRADES), a change to the card
+# shape (CARD_SHAPE). tests/test_ledger_format.py keeps a snapshot of those beside the number and
+# fails when they change without a bump.
 
 STAMP_KEY = "skill_version"
+FORMAT_KEY = "ledger_format"
+LEDGER_FORMAT = 1
 
 
 def version_key(v):
@@ -1802,27 +1813,50 @@ def version_key(v):
     return tuple(out)
 
 
+def ledger_format(st):
+    """The ledger's format: its FORMAT_KEY when a whole number of 0 or more, else 0."""
+    v = st.get(FORMAT_KEY) if isinstance(st, dict) else None
+    return v if isinstance(v, int) and not isinstance(v, bool) and v >= 0 else 0
+
+
 def newer_engine(st):
-    """The stamp of a ledger last written by a newer engine than this one, else None."""
+    """The format of a ledger written by an engine of a newer ledger format than this one's (one
+    this engine must not write), else None."""
+    f = ledger_format(st)
+    return f if f > LEDGER_FORMAT else None
+
+
+def stamp_ledger(st):
+    """Stamp a ledger this engine writes: its release and its ledger format."""
+    st[STAMP_KEY] = SKILL_VERSION
+    st[FORMAT_KEY] = LEDGER_FORMAT
+    return st
+
+
+def newer_line(st):
+    """The one line the learner is told about a ledger of a newer format."""
     stamp = st.get(STAMP_KEY) if isinstance(st, dict) else None
-    key = version_key(stamp)
-    return stamp if key and key > version_key(SKILL_VERSION) else None
+    return ("This record was last saved by a newer version of the skill (%s, ledger format %d; this one is "
+            "%s, format %d): update the plugin to continue."
+            % (stamp if isinstance(stamp, str) and stamp.strip() else "unknown version", ledger_format(st),
+               SKILL_VERSION, LEDGER_FORMAT))
 
 
-def newer_line(stamp):
-    """The one line the learner is told."""
-    return ("This record was last saved by a newer version of the skill (%s; this one is %s): "
-            "update the plugin to continue." % (stamp, SKILL_VERSION))
+def newer_version(st):
+    """What `open` and `validate` report of a ledger of a newer format (`newer_version`), else None."""
+    if not newer_engine(st):
+        return None
+    return {"ledger": st.get(STAMP_KEY), "format": ledger_format(st), "this": SKILL_VERSION,
+            "this_format": LEDGER_FORMAT, "say": newer_line(st)}
 
 
 def refuse_newer(st, work=None):
-    """Stop before anything is written when the ledger was last written by a newer engine. With
-    a round's files in the work folder (answers given), the message says they are kept and how
+    """Stop before anything is written when the ledger is of a newer format than this engine's.
+    With a round's files in the work folder (answers given), the message says they are kept and how
     the round is saved once the plugin is updated (store.md §6)."""
-    stamp = newer_engine(st)
-    if not stamp:
+    if not newer_engine(st):
         return
-    msg = newer_line(stamp) + " Nothing was written; the page and read-only requests still work."
+    msg = newer_line(st) + " Nothing was written; the page and read-only requests still work."
     if work and in_work(work, ANSWERS_FILE):
         msg += (" The round is not lost and must not be reported as saved: its files stay in the work folder %s. "
                 "Once the plugin is updated, read the store again, run `open --work %s --store DIR --reread` "
@@ -1837,16 +1871,17 @@ def refuse_newer(st, work=None):
 # Every command reads the ledger through one step, make_current (current_ledger and open_work
 # for a work folder; the maintenance tools and `validate` too): check it, run the named upgrade
 # steps (UPGRADES) in order, fill what it lacks from the one declaration of the ledger's shape
-# (LEDGER_SHAPE, with DEFAULT_CONFIG and DEFAULT_PROFILE), and stamp this engine's version.
+# (LEDGER_SHAPE, with DEFAULT_CONFIG and DEFAULT_PROFILE), and stamp this engine's version and
+# ledger format.
 # Code after it reads a current ledger, with no default of its own for a ledger field. ADR
 # 0003 holds: nothing is migrated as an act of its own; the step runs on every read, is a no-op
 # on a current ledger, and what it filled is stored with the next write (it is not a write:
-# `gen` stays). A ledger stamped by a newer engine is filled for reading only: no upgrade step
-# runs and it keeps its stamp, so a command that would write it is still refused (refuse_newer).
+# `gen` stays). A ledger of a newer format is filled for reading only: no upgrade step runs and it
+# keeps its stamp and format, so a command that would write it is still refused (refuse_newer).
 # Filled are the settings and the top-level fields; the records of history (sessions, topics,
 # gaps, blocks) are read as they were written, by readers that know what older engines wrote.
-# `schema` stays 4: the engine stamp says which engine wrote a ledger, and an older engine that
-# met a schema 5 would refuse to read it at all, where the stamp lets it read and not write.
+# `schema` stays 4: the ledger format says which engines may write a ledger, and an older engine
+# that met a schema 5 would refuse to read it at all, where the format lets it read and not write.
 
 
 def check_schema(st):
@@ -1869,7 +1904,8 @@ NUMBER = (int, float)
 # older one without it) gets. Order: as a new ledger is written.
 LEDGER_SHAPE = (
     ("schema", int, SCHEMA),
-    (STAMP_KEY, str, SKILL_VERSION),         # the engine stamp
+    (STAMP_KEY, str, SKILL_VERSION),         # the engine stamp (information only)
+    (FORMAT_KEY, int, LEDGER_FORMAT),        # the ledger format: who may write it (ADR 0021)
     ("gen", int, 0),                         # counts every write (content_gen: see LEDGER_OPTIONAL)
     ("created", (str, NONE), None),
     ("updated", (str, NONE), None),
@@ -2065,7 +2101,7 @@ def make_current(st):
             step(st)
     fill_defaults(st)
     if not newer:
-        st[STAMP_KEY] = SKILL_VERSION
+        stamp_ledger(st)
     return st
 
 
@@ -5605,6 +5641,7 @@ def cmd_validate(args):
     raw = load_json(path)
     check_schema(raw)
     upgrades = [] if newer_engine(raw) else upgrades_needed(raw)
+    newer = newer_version(raw)
     st = make_current(raw)
     problems = shape_problems(st)
     seen = set()
@@ -5634,8 +5671,8 @@ def cmd_validate(args):
     size = os.path.getsize(path)
     out = {"ok": not problems, "bytes": size, "sessions": len(st["sessions"]),
            "previous": len(st["previous"]), "topics": len(st["topics"]), "upgrades": upgrades, "problems": problems}
-    if newer_engine(raw):
-        out["newer_version"] = {"ledger": newer_engine(raw), "this": SKILL_VERSION, "say": newer_line(newer_engine(raw))}
+    if newer:
+        out["newer_version"] = newer
     print(json.dumps(out))
     return 0 if not problems else 1
 
@@ -7958,7 +7995,7 @@ COMMANDS = (
      'publish set, drafts of a next round),'
      ' its files are first moved to `W/earlier/<n>/` (`earlier_set_aside`). Prints neutral '
      'status: `gen`, `next_id`, counts, `review_due`, `testing`, the block; never a topic. '
-     'With `newer_version` the ledger was last written by a newer version of the skill (`say`: '
+     'With `newer_version` the ledger is of a newer ledger format than this engine\'s (`say`: '
      'the line for the learner): read-only requests go on, and every command that would write the '
      'ledger (`start` and `prepare` too) stops with nothing written (§1, `store.md` §6). '
      '`--reread`: the same job on a fresh read after a refused publish (`publishing.md`): the '
@@ -11110,11 +11147,11 @@ def publish_ledger(work, info, st, out, session=None, review=None, empty_prepare
     """Put the ledger `st` into the publish set with what goes with it: the page file (with a new
     session or review document, which is put there too), an emptied prepared round when the
     change makes the prepared one unusable, and the page if the learner's is out of date.
-    The ledger is stamped with this engine's version; one stamped by a newer engine is refused
+    The ledger is stamped with this engine's version and format; one of a newer format is refused
     (refuse_newer), with nothing written. Notes `page_upgraded` and warnings in `out`; returns
     the ledger's local path."""
     refuse_newer(st, work)          # before any file goes into the publish set
-    st[STAMP_KEY] = SKILL_VERSION
+    stamp_ledger(st)
     add_token(st, info)
     path = publish_json(work, STATE_PATH, st)
     publish_page(work, info, st, session=session, review=review, fresh=fresh_page)
@@ -11477,7 +11514,7 @@ def new_job_id():
 
 def stamp_token(work, info, token):
     """Add a step's token to the ledger of the publish set (the current ledger, when the step wrote
-    none). Not to a ledger stamped by a newer engine, which this one never writes."""
+    none). Not to a ledger of a newer format, which this one never writes."""
     path = in_work(work, os.path.join(PUBLISH_DIR, *STATE_PATH.split("/"))) or info.get("state")
     if not path or not os.path.isfile(path):
         return
@@ -11486,7 +11523,7 @@ def stamp_token(work, info, token):
         return
     tokens = [t for t in st.get("applied_steps") or [] if t != token] + [token]
     st["applied_steps"] = tokens[-APPLIED_STEPS_MAX:]
-    st[STAMP_KEY] = SKILL_VERSION
+    stamp_ledger(st)
     publish_json(work, STATE_PATH, st)
 
 
@@ -11807,8 +11844,7 @@ def open_work(work, store, version, prefs, today=None, reread=False, at=None, of
     if by_content:                  # saved by the read tool under other names: found by what they hold
         extra["recognised"] = by_content
     if newer_engine(st):            # read-only requests go on; a command that writes is refused
-        extra["newer_version"] = {"ledger": newer_engine(st), "this": SKILL_VERSION,
-                                  "say": newer_line(newer_engine(st))}
+        extra["newer_version"] = newer_version(st)
     earlier = in_work(work, os.path.join(PUBLISH_DIR, *STATE_PATH.split("/")))
     earlier_gen = None
     if earlier:
