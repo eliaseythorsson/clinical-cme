@@ -9,7 +9,7 @@ import copy
 import json
 
 import examples
-from examples import cme
+from examples import cme, maintain
 from test_forms import answered, fill, finish, form, item
 from test_keys import CASE_KEY, Q_KEYS
 from test_work_folder import rnd  # noqa: F401  (the fixture)
@@ -201,7 +201,7 @@ def test_no_basis_question_where_the_plan_has_none():
     bad = Q_KEYS.replace("aspect: testing\n", "aspect: testing\nbasis: maybe\n")
     assert any("'basis' is 'yes'" in p for p in cme.parse_key_headers(bad)[1])
     # the header field is in the rule 9 table, for focused questions only
-    assert "| `basis` | – | optional | – |" in cme.key_header_table()
+    assert "| `basis` | – | optional | – |" in maintain.key_header_table()
 
 
 def test_finish_prepare_lints_a_whole_round_with_a_basis_question():

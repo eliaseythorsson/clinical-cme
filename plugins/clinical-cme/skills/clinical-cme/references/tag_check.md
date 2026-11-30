@@ -12,7 +12,7 @@ check (the tags the next round's items rest on, and a share of the tags the lear
 sweeps, oldest first; before a progress review, every swept tag not checked within 30 days), in
 lists of at most 40, one tag checker per list, all started together. The default blueprint's
 tags are checked centrally instead, by the same brief: the maintainer's job
-(`cme.py central-checks`, run monthly in the plugin's repo) writes lists per region set
+(`maintain.py central-checks`, run monthly in the plugin's repo) writes lists per region set
 (`<set>_checks_<n>.md` → `<set>_results_<n>.md`) and ships the results with the plugin. Your
 list's first lines give the guideline region (for a central list, the set's names) and
 specialty. A tag check is not an evidence check:
@@ -50,7 +50,7 @@ assistant makes its tag `uncertain`, with that said in the note. The note is one
 text in your own words, at most 400 characters (the source at most 300); a successor is a plain
 tag name. The script makes every line so and does not file a successor that is not a tag name,
 and what the central lines say ships to every install. `cme.py finish-prepare` (or
-`tag-checks --results` at a review; `central-checks --results` for a central list) files the lines: each tag counts as checked today, a
+`tag-checks --results` at a review; `maintain.py central-checks --results` for a central list) files the lines: each tag counts as checked today, a
 superseded tag is cited as its successor from then on (the learner's blueprint itself is never
 rewritten), and the teaching earlier rounds based on a changed or superseded tag is queued for
 the review's guideline-change check (`analysis_framework.md` §2.3), which raises an erratum only

@@ -56,6 +56,7 @@ tests/                         pytest suite for the engine, the page and the sim
 sim/                           simulated rounds: an examiner agent and a learner persona
 CONTEXT.md                     glossary of the project's terms
 CLAUDE.md                      working rules for agents in this repository
+maintain.py                    the maintainer's tools (pasted tables, blueprint-md, central-checks)
 ```
 
 ## Development
@@ -77,7 +78,7 @@ go in [GitHub Issues](https://github.com/eliaseythorsson/clinical-cme/issues).
 ## Licence
 
 Content (instructions, references, templates, blueprints, documentation) is licensed
-[CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/); code (`cme.py`, tests,
+[CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/); code (`cme.py`, `maintain.py`, tests,
 simulation scripts) is MIT. See [LICENSE.md](LICENSE.md).
 
 Self-directed learning, not accredited CME. Content can contain errors; feedback cites its

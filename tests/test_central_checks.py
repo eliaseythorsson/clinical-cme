@@ -3,7 +3,7 @@ in the repo (templates/guideline_checks.json, one set per supported region), and
 plugin. A learner's install reads per tag the newer of the shipped record and their own; the tags
 their blueprint shares with the default blueprint are not swept per learner unless
 `config.guideline_sweeps` is "all" ("off": nothing swept); their own tags keep #90's sweeps. The
-maintainer's command `central-checks` lists the tags due, files the checkers' results into the
+maintainer's command `central-checks` (the repo's maintain.py, issue #134) lists the tags due, files the checkers' results into the
 template and validates it."""
 import datetime as dt
 import json
@@ -12,8 +12,8 @@ import os
 
 import pytest
 
-from conftest import CME, DEFAULT_BLUEPRINT, Work, run_script
-from examples import cme
+from conftest import DEFAULT_BLUEPRINT, MAINTAIN, Work, run_script
+from examples import cme, maintain
 
 DAY = "2026-11-27"
 TODAY = dt.date(2026, 11, 27)
@@ -66,7 +66,7 @@ def rec(tag, day, status="current", by=None, since=None):
 
 def test_the_shipped_template_is_valid_and_holds_international_and_europe():
     doc = shipped()
-    assert doc["kind"] == cme.CENTRAL_KIND and cme.central_problems(doc, TODAY) == []
+    assert doc["kind"] == cme.CENTRAL_KIND and maintain.central_problems(doc, TODAY) == []
     assert {"International", "Europe"} <= set(doc["sets"])
     for s in doc["sets"].values():
         assert len(s["records"]) > 250 and s["updated"]
@@ -257,7 +257,7 @@ def test_a_learner_on_any_other_region_reads_international_and_sweeps_only_with_
 # ---------------------------------------------------------------- the maintainer's job
 
 def central(tmp_path, *args, ok=True):
-    r = run_script(CME, ["--today", DAY, "central-checks", "--file", os.path.join(str(tmp_path), "gc.json")]
+    r = run_script(MAINTAIN, ["--today", DAY, "central-checks", "--file", os.path.join(str(tmp_path), "gc.json")]
                    + list(args), cwd=str(tmp_path))
     if ok:
         assert r.returncode == 0, r.stdout + r.stderr
@@ -303,7 +303,7 @@ def test_central_checks_lists_the_due_tags_never_checked_first_in_lists_of_forty
     with open(out["checkers"][0]["list"]) as fh:
         assert [l.endswith("never checked\n") for l in fh if l.startswith("- ")] == [True] * 33
     # 30 days later, nothing checked: still the never-checked; after 100 days every tag is due
-    later = run_script(CME, ["--today", "2027-03-07", "central-checks", "--file", str(copy_ / "gc.json"),
+    later = run_script(MAINTAIN, ["--today", "2027-03-07", "central-checks", "--file", str(copy_ / "gc.json"),
                              "--list", str(copy_ / "l2"), "--region", "International"])
     assert json.loads(later.stdout)["due"] == {"International": 391}
 

@@ -56,7 +56,7 @@ Decided with the learner on 2026-11-27 (issue #91), before the public marketplac
 - **The review's queue** (`teaching_to_recheck`) is derived from the same merged records, so a
   tag found superseded centrally queues the teaching of the learner's earlier rounds on it for
   the review's guideline-change check, as a learner's own finding does.
-- **The maintainer's job.** `cme.py central-checks` works on the template (or `--file`): alone it
+- **The maintainer's job.** `cme.py central-checks` (since #134 `maintain.py central-checks` at the repo root, ADR 0019) works on the template (or `--file`): alone it
   summarises and validates; `--list DIR` writes the tags due (not checked within 90 days,
   never-checked first, then the oldest; all of them, or ceil(N/`--share`) per set) in lists of
   at most 40 per set; `--results` files the checkers' `Tag:` lines into the set the file is named

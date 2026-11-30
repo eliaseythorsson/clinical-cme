@@ -20,6 +20,7 @@ import pytest
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SKILL = os.path.join(ROOT, "plugins", "clinical-cme", "skills", "clinical-cme")
 CME = os.path.join(SKILL, "scripts", "cme.py")
+MAINTAIN = os.path.join(ROOT, "maintain.py")      # the maintainer's tools, outside the plugin (issue #134)
 SIM = os.path.join(ROOT, "sim", "simulate.py")
 # The default blueprint as it was before the two-level one (issue #82), frozen: most tests plan on a
 # fresh ledger and expect its topics. Tests of the shipped default read DEFAULT_BLUEPRINT.

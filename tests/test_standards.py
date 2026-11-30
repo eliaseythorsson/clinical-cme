@@ -10,8 +10,8 @@ import shutil
 
 import pytest
 
-from conftest import SKILL, run_script
-from examples import cme
+from conftest import MAINTAIN, SKILL, run_script
+from examples import cme, maintain
 from test_finish_prepare import Next, edit
 
 REFERENCES = os.path.join(SKILL, "references")
@@ -155,24 +155,24 @@ def test_the_glossary_line_opens_every_feedback_message():
 
 def table_in_the_rulebook():
     text = read(STANDARDS)
-    assert text.count(cme.KEY_TABLE_OPEN) == 1 and text.count(cme.KEY_TABLE_CLOSE) == 1
-    return text.split(cme.KEY_TABLE_OPEN)[1].split(cme.KEY_TABLE_CLOSE)[0].strip()
+    assert text.count(maintain.KEY_TABLE_OPEN) == 1 and text.count(maintain.KEY_TABLE_CLOSE) == 1
+    return text.split(maintain.KEY_TABLE_OPEN)[1].split(maintain.KEY_TABLE_CLOSE)[0].strip()
 
 
 def test_the_table_in_the_rulebook_is_the_one_cme_py_generates():
-    assert table_in_the_rulebook() == cme.key_header_table(), \
-        "run `python3 plugins/clinical-cme/skills/clinical-cme/scripts/cme.py key-table` and paste its output into standards.md"
+    assert table_in_the_rulebook() == maintain.key_header_table(), \
+        "run `python3 maintain.py key-table` and paste its output into standards.md"
 
 
 def test_the_key_table_command_prints_it():
-    r = run_script(cme.__file__, ["key-table"])
+    r = run_script(MAINTAIN, ["key-table"])
     assert r.returncode == 0 and r.stdout.strip() == "%s\n%s\n%s" % (
-        cme.KEY_TABLE_OPEN, cme.key_header_table(), cme.KEY_TABLE_CLOSE)
+        maintain.KEY_TABLE_OPEN, maintain.key_header_table(), maintain.KEY_TABLE_CLOSE)
 
 
 def test_the_table_follows_the_key_definitions():
     rows = {}
-    for line in cme.key_header_table().splitlines()[2:]:
+    for line in maintain.key_header_table().splitlines()[2:]:
         cells = [c.strip() for c in line.strip("|").split("|")]
         rows[cells[0].strip("`")] = dict(zip(cme.KEY_TYPES, cells[1:4]))
     every = set(cme.KEY_COMMON) | set(cme.KEY_ANY)
@@ -188,9 +188,10 @@ def test_the_table_follows_the_key_definitions():
 
 
 def test_a_changed_definition_changes_the_table(monkeypatch):
-    monkeypatch.setattr(cme, "KEY_OPTIONAL", {"mcq": (), "focused": (), "case": ()})
-    monkeypatch.setattr(cme, "KEY_REQUIRED", dict(cme.KEY_REQUIRED, case=cme.KEY_REQUIRED["case"] + ("twist",)))
-    assert cme.key_header_table() != table_in_the_rulebook()
+    engine = maintain.cme            # the engine the maintenance script prints the table from
+    monkeypatch.setattr(engine, "KEY_OPTIONAL", {"mcq": (), "focused": (), "case": ()})
+    monkeypatch.setattr(engine, "KEY_REQUIRED", dict(engine.KEY_REQUIRED, case=engine.KEY_REQUIRED["case"] + ("twist",)))
+    assert maintain.key_header_table() != table_in_the_rulebook()
 
 
 def test_the_header_the_parser_accepts_is_the_one_in_the_rulebook():

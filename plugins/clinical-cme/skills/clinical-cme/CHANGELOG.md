@@ -5,6 +5,15 @@ describe the skill; **page update** entries describe the learner's page, which u
 at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 [eliaseythorsson/clinical-cme](https://github.com/eliaseythorsson/clinical-cme/issues).
 
+## Unreleased
+
+- **The maintainer's tools left the shipped engine** (#134, ADR 0019). `key-table`,
+  `command-table`, `file-table`, `blueprint-md` and `central-checks` are now `maintain.py` at the
+  root of the repo, with the same options and output; `cme.py` no longer offers them and only
+  reads the central guideline records. Nothing changes for learners: every command a round, a
+  setup or a review uses is where it was. `cme.py` opens with a module map, and each command's
+  handler sits in its section.
+
 ## Page update 5.8.1
 
 - **Done marks in Reading, listening & figures now follow you across devices.** They were kept
