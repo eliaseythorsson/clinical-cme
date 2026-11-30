@@ -130,9 +130,10 @@ its store and continue, or start a fresh ledger in it only if the learner asks t
   session file) as downloads. At the next session, save them as a carry-over
   (`publishing.md` §3) after checking their `gen` is higher than the store's.
 - **A record saved by a newer version** (`open` reports `newer_version`, or a command stops with
-  "update the plugin to continue"): another device has a newer version of the skill, and this
-  one must not write the ledger. Tell the learner the line as given (`say`), and that the page,
-  past cases, stats and export still work here. Nothing was written. If a round was under way
+  "update the plugin to continue"): another device saved the ledger with a version of the skill
+  whose ledger format is newer than this one's (a release on its own does not stop this: only a
+  newer ledger format does), and this one must not write the ledger. Tell the learner the line as
+  given (`say`), and that the page, past cases, stats and export still work here. Nothing was written. If a round was under way
   (`save` or `close` stopped): never report it as saved; its files stay in the work folder.
   Once the plugin is updated, read the store again, run `open --work <work> --store <work>/store
   --reread` and the stopped command again, then publish. If the conversation ends before that,

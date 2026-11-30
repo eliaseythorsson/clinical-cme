@@ -7,6 +7,15 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 
 ## Unreleased
 
+- **A new release no longer locks your other devices** (#136, ADR 0021). The ledger now carries a
+  format number (`ledger_format`, 1) beside the release stamp. An engine refuses to write only a
+  ledger of a newer *format* than its own ("update the plugin to continue", with nothing written
+  and a round's files kept, as before); a ledger saved by a newer release of the same format is
+  saved as usual. Reading is never refused. The release stamp stays, as information only. The
+  format goes up only when a release adds something an older engine would leave wrong (a new
+  ledger field, an upgrade step, a change to the card shape); a snapshot test enforces it.
+  Ledgers without a format read as format 0 and are written as 1. Devices still on 7.2 or older
+  know only the release stamp, so they need one last update after this release.
 - **The maintainer's tools left the shipped engine** (#134, ADR 0019). `key-table`,
   `command-table`, `file-table`, `blueprint-md` and `central-checks` are now `maintain.py` at the
   root of the repo, with the same options and output; `cme.py` no longer offers them and only

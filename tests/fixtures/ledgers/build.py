@@ -136,7 +136,7 @@ ERAS = {
     "4_3": "8019a72",                     # speed settings and testing mode
     "5_0": "31b1e02",                     # paragraphs, listening, blocks; no engine stamp
     "6_0": "89805ff",                     # the engine stamp: a current ledger
-    "newer": "89805ff",                   # stamped by an engine newer than this one
+    "newer": "89805ff",                   # stamped by an engine of a newer ledger format than this one
 }
 SCRIPT = "skills/clinical-cme/scripts/cme.py"     # its path in those commits (issue #56 moved it under plugins/)
 
@@ -191,6 +191,7 @@ def build_era(era):
             del st["config"][k]
     if era == "newer":
         st["skill_version"] = "99.0.0"
+        st["ledger_format"] = 2         # the ledger format (issue #136): newer than this engine's
         st["config"]["a_setting_from_the_future"] = True
     os.makedirs(ERAS_DIR, exist_ok=True)
     cme.save_json(st, os.path.join(ERAS_DIR, era + ".json"))

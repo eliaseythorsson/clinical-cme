@@ -1,0 +1,141 @@
+{
+ "ledger_format": 1,
+ "fields": {
+  "schema": [
+   "int"
+  ],
+  "skill_version": [
+   "str"
+  ],
+  "ledger_format": [
+   "int"
+  ],
+  "gen": [
+   "int"
+  ],
+  "created": [
+   "null",
+   "str"
+  ],
+  "updated": [
+   "null",
+   "str"
+  ],
+  "next_id": [
+   "str"
+  ],
+  "profile": [
+   "dict"
+  ],
+  "config": [
+   "dict"
+  ],
+  "review": [
+   "dict"
+  ],
+  "blueprint": [
+   "dict"
+  ],
+  "topics": [
+   "dict"
+  ],
+  "gaps": [
+   "list"
+  ],
+  "resolved": [
+   "list"
+  ],
+  "sessions": [
+   "list"
+  ],
+  "previous": [
+   "list"
+  ],
+  "agg": [
+   "dict"
+  ],
+  "reviews": [
+   "list"
+  ],
+  "drills": [
+   "list"
+  ],
+  "errata": [
+   "list"
+  ],
+  "pending_errata": [
+   "list"
+  ],
+  "teaching_point_checks": [
+   "dict"
+  ],
+  "unreflected": [
+   "null",
+   "str"
+  ],
+  "block": [
+   "dict",
+   "null"
+  ],
+  "blocks": [
+   "list"
+  ],
+  "positions": [
+   "list"
+  ],
+  "mappings": [
+   "list"
+  ]
+ },
+ "optional_fields": {
+  "content_gen": [
+   "int"
+  ],
+  "applied_steps": [
+   "list"
+  ],
+  "guidelines_gen": [
+   "int"
+  ],
+  "deck": [
+   "dict"
+  ],
+  "card_facts": [
+   "dict"
+  ],
+  "cards": [
+   "dict"
+  ],
+  "card_backfill": [
+   "dict"
+  ]
+ },
+ "upgrade_steps": [
+  "settings_of_4_2",
+  "paragraphs",
+  "blueprint_shape",
+  "one_code_per_area",
+  "old_default_region",
+  "set_by_learner"
+ ],
+ "card_shape": [
+  "fact",
+  "item",
+  "type",
+  "topic",
+  "subtopic",
+  "tags",
+  "context",
+  "cloze",
+  "source",
+  "date",
+  "guideline",
+  "status",
+  "from_gap",
+  "gap",
+  "session",
+  "released",
+  "update",
+  "requested"
+ ]
+}

@@ -101,11 +101,15 @@ The learner's schedule, gaps, coded results and settings (`state.json`).
 _Avoid_: state (in conversation with the learner)
 
 **Engine stamp**:
-The version of the skill whose state engine last wrote the ledger (`skill_version` in it), set on every write. An engine never writes a ledger stamped by a newer one: it says "update the plugin" and only reads. A ledger without a stamp counts as older.
-_Avoid_: schema version (that is `schema`, which stays 4: the stamp, not the schema, tells engines apart)
+The version of the skill whose state engine last wrote the ledger (`skill_version` in it), set on every write. Information only (recovery, support): it does not decide who may write the ledger; the **ledger format** does. An engine writes a ledger from a newer release of the same format as usual (ADR 0021).
+_Avoid_: schema version (that is `schema`, which stays 4)
+
+**Ledger format**:
+A whole number in the ledger (`ledger_format`), set on every write to the writing engine's `LEDGER_FORMAT`, that decides who may write it: an engine never writes a ledger of a newer format than its own (it says "update the plugin" and only reads; reading is never refused). A ledger without one counts as format 0. It goes up whenever a release adds something an older writer would leave wrong: a top-level field, an upgrade step, a change to the card shape; a snapshot test keeps the record (ADR 0021).
+_Avoid_: schema version (`schema` stays 4: an older engine would refuse to read a new one at all); release version (that is the engine stamp)
 
 **Load step**:
-The one way every command reads the ledger (`make_current`): check it, run the upgrade steps, fill what it lacks from the declared shape, stamp the engine version. Not a write (`gen` stays); what it filled is stored with the next write. A ledger stamped by a newer engine is only filled, for reading.
+The one way every command reads the ledger (`make_current`): check it, run the upgrade steps, fill what it lacks from the declared shape, stamp the engine version and the ledger format. Not a write (`gen` stays); what it filled is stored with the next write. A ledger of a newer ledger format is only filled, for reading.
 _Avoid_: migration (nothing is migrated as an act of its own, ADR 0003)
 
 **Declared shape**:
