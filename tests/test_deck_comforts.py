@@ -179,6 +179,17 @@ def test_the_anki_export_is_the_engines_anki_file(tmp_path):
     assert gone == cme.anki_text(cards[:1]).replace("HEME-01\t", "HEME-01 clinical-cme::retired\t")
 
 
+def test_the_template_unfilled_offers_no_anki_export(tmp_path):
+    # the Anki header is the engine's, filled in when the close writes the page (#137): the
+    # template as it stands has none, so it hides the Anki export and saves nothing for it
+    from test_deck import DECK
+    db = db_of(reviewed(1, GOOD4))
+    out = page_with_downloads(tmp_path, db, ["more-open", "export-anki", "export-csv"], deck=DECK)
+    assert out["ids"]["export-anki"]["hidden"] and not out["ids"]["export-csv"]["hidden"]
+    assert [f["filename"] for f in out["saved"]] == ["clinical-cme-deck-%s.csv" % TODAY]
+    assert not page_with_downloads(tmp_path, db, ["more-open"])["ids"]["export-anki"]["hidden"]
+
+
 def test_the_page_exports_through_the_runtimes_downloads(tmp_path):
     db = db_of(reviewed(1, GOOD4), stored_card(2))
     out = page(tmp_path, db=db)
@@ -218,13 +229,14 @@ def test_a_refused_export_is_handled(tmp_path, code, hidden, said):
     assert out["ids"]["status"]["text"].startswith(said)
 
 
-def page_with_downloads(tmp_path, db, actions, downloads=True):
+def page_with_downloads(tmp_path, db, actions, downloads=True, deck=None):
     import subprocess
-    from test_deck import DECK, HARNESS
+    from test_deck import HARNESS, published
     from test_page import node
     spec = tmp_path / "spec-downloads.json"
     spec.write_text(json.dumps({"db": db, "files": None, "today": TODAY, "actions": actions, "downloads": downloads}))
-    r = subprocess.run([node(), HARNESS, DECK, "page", str(spec)], capture_output=True, text=True, timeout=60)
+    r = subprocess.run([node(), HARNESS, deck or published(tmp_path), "page", str(spec)], capture_output=True, text=True,
+                       timeout=60)
     assert r.returncode == 0, r.stderr
     return json.loads(r.stdout)
 

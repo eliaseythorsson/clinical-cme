@@ -5,7 +5,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>CME Flashcards</title>
-<meta name="cme-deck-version" content="1.0.0">
+<meta name="cme-deck-version" content="1.1.0">
 <meta name="claude:viewport-fit-sides" content="cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -223,6 +223,10 @@ var FSRS = (function(){
 <script id="deck-core">
 var DeckCore = (function(){
   "use strict";
+  // the page's version, as its <meta name="cme-deck-version">; the summary carries it, so the close
+  // republishes this page only when the skill's is newer (cme.py DECK_VERSION, #137)
+  const VERSION = "1.1.0";
+  // the engine's fallbacks are these (cme.py DECK_NEW_PER_DAY; tests/test_deck.py compares them)
   const DEFAULTS = {new_per_day: 15, retention: 0.9};
   const SUMMARY_DAYS = 30, MERGED_KEEP = 60;
   // the card fields a round's file may give (CARD_SHAPE in cme.py, with the deck's id)
@@ -361,7 +365,7 @@ var DeckCore = (function(){
       cum.push(act.filter(c => !isNew(c) && c.due && c.due <= day).length);
     }
     const fresh = act.filter(isNew).length;
-    return {format: 1, updated: today, total: cards.length, new: fresh,
+    return {format: 1, version: VERSION, updated: today, total: cards.length, new: fresh,
             new_left: Math.max(0, set.new_per_day - newDoneOn(cards, today)), new_per_day: set.new_per_day,
             retention: set.retention, due_from: today, due_cum: cum,
             merged: (merged || []).slice(-MERGED_KEEP), ...feedback(cards, today)};
@@ -385,7 +389,7 @@ var DeckCore = (function(){
       i % 2 ? `<a href="${esc(part)}" target="_blank" rel="noopener noreferrer">${esc(part)}</a>` : esc(part)).join("");
   }
   const ivlText = (d) => d <= 0 ? "today" : d < 30 ? d + "d" : d < 365 ? Math.round(d / 30) + "mo" : (d / 365).toFixed(1) + "y";
-  return {DEFAULTS, CONTENT, settings, fromRound, merge, flag, feedback, applySuspensions, queue, review, summary, active, isNew, newDoneOn,
+  return {VERSION, DEFAULTS, CONTENT, settings, fromRound, merge, flag, feedback, applySuspensions, queue, review, summary, active, isNew, newDoneOn,
           esc, clozeHTML, sourceHTML, ivlText};
 })();
 </script>
@@ -474,8 +478,10 @@ var DeckComforts = (function(){
   // Anki: the engine's file (cme.py anki_text), the same header lines and columns: Text, Back
   // Extra, tags, GUID (the card's id, from its fact key, so that an import updates a note);
   // a retired card carries the tag clinical-cme::retired. Anki's text import takes no review
-  // history: the CSV carries it.
-  const ANKI_HEAD = "#separator:tab\n#html:false\n#notetype:Cloze\n#deck:Clinical CME\n#tags column:3\n#guid column:4\n";
+  // history: the CSV carries it. The header is the engine's (cme.py ANKI_HEADER), filled in
+  // when the close writes this page (#137); the template as it stands offers no Anki export.
+  const ANKI_HEAD = "{{ANKI_HEADER}}";
+  const ankiReady = ANKI_HEAD[0] === "#";             // filled: the header's first line
   const flat = (t) => String(t || "").replace(/\s+/g, " ").trim();
   // as Python's csv writer (tab, minimal quoting): a field with a quote is quoted, quotes doubled;
   // the Text field also when it starts with '#' (Anki would read a comment) or is empty
@@ -502,7 +508,7 @@ var DeckComforts = (function(){
     return {new_per_day: n, retention: Math.round(r * 10) / 1000, updated: today || null};
   }
   return {RETIRE_STREAK, RETIRE_MIN_IVL, CSV_COLUMNS, canRetire, retire, bringBack, tagList, cram, cramNext,
-          csv, csvField, anki, settingsDoc, byRelease};
+          csv, csvField, anki, ankiReady, settingsDoc, byRelease};
 })();
 </script>
 
@@ -651,6 +657,9 @@ var DeckComforts = (function(){
   async function writeSummary(){
     clearTimeout(summaryTimer); summaryTimer = null;
     const sm = DeckCore.summary(cards, today, set, merged);
+    // the template as published at creation (no Anki header filled in) is not the close's page:
+    // it reports no version, so the next close replaces it even if its own publish failed (#137)
+    if (!DeckComforts.ankiReady) sm.version = null;
     if (lastSummary && JSON.stringify(lastSummary) === JSON.stringify(sm)) return;
     try { await Store.setDoc("deck/summary", sm); lastSummary = sm; } catch (e) { /* next review or visit */ }
   }
@@ -728,6 +737,7 @@ var DeckComforts = (function(){
     $("set-retention").value = String(Math.round(set.retention * 100));
     downloads = await Store.downloads();
     $("export-box").hidden = !downloads;
+    $("export-anki").hidden = !DeckComforts.ankiReady;
   }
   // the tag list (the chosen tag kept while it has cards) and the retired cards
   function renderComforts(){
@@ -817,7 +827,7 @@ var DeckComforts = (function(){
     await writeSummary();
   }
   async function exportFile(kind){
-    if (!downloads) return;
+    if (!downloads || (kind === "anki" && !DeckComforts.ankiReady)) return;
     const all = cards.slice().sort(DeckComforts.byRelease);
     const file = kind === "csv"
       ? {filename: `clinical-cme-deck-${today}.csv`, data: "\ufeff" + DeckComforts.csv(all)}

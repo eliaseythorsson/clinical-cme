@@ -8095,6 +8095,7 @@ COMMANDS = (
      "its path), to offer to the learner at the close. A page store also sends them to the "
      "flashcard deck (`deck.md`): `--deck J` is `{\"url\": <the deck's link>, \"summary\": <its "
      "`deck/summary` document as read, or null>}`; it writes `W/deck/` (the deck page, "
+     "unless the summary's `version` is DECK_VERSION or newer, "
      "`cards/index.json`, `cards/<id>.json`), keeps the link, the rounds sent and the due snapshot "
      "in the ledger (`deck`, §1) for the page file (§7), and prints `deck` (`title`, `url`, `create`: "
      "no deck known yet, `cards`, `due`, `as_of`, `files`: to publish to the deck). Run again, it "
@@ -8417,8 +8418,8 @@ WORK_FILES = (
      "(tab-separated, Cloze note type); `finish-backfill`: `clinical-cme-cards-backfill.txt`",
      'the learner, offered at the close'),
     ('`deck/`',
-     "`close` and `finish-backfill`, page store: the files for the flashcard deck artifact, `index.html` (the deck page), "
-     "`cards/index.json` (the rounds sent), `cards/<id>.json` (the round's cards with their deck ids) "
+     "`close` and `finish-backfill`, page store: the files for the flashcard deck artifact, `index.html` (the deck page, with the Anki header filled in; "
+     "only when the deck's is older or not known), `cards/index.json` (the rounds sent), `cards/<id>.json` (the round's cards with their deck ids) "
      "and `cards/suspended.json` (the cards set aside for a changed source, issue #108)",
      'the assistant, published to the deck (`deck.md`)'),
     ('`backfill/`',
@@ -9870,12 +9871,17 @@ def requested_at_close(work, doc, sid, today, warnings, st):
     return len(new)
 
 
+# The header of every Anki file: the close's and the deck page's export (filled into the deck page
+# when the close writes it, deck_page; #137), so the two cannot drift apart.
+ANKI_HEADER = "#separator:tab\n#html:false\n#notetype:Cloze\n#deck:Clinical CME\n#tags column:3\n#guid column:4\n"
+
+
 def anki_text(cards):
     """The cards as a file Anki imports (File > Import): tab-separated, plain text, the Cloze note
     type; columns Text, Back Extra (the context line and the source with its date), tags, and a
     GUID made from the fact key, so that a card imported again updates its note."""
     buf = io.StringIO()
-    buf.write("#separator:tab\n#html:false\n#notetype:Cloze\n#deck:Clinical CME\n#tags column:3\n#guid column:4\n")
+    buf.write(ANKI_HEADER)
     writer = csv.writer(buf, delimiter="\t", lineterminator="\n")
 
     def row(fields):
@@ -9914,7 +9920,10 @@ DECK_TITLE = "CME Flashcards"
 DECK_DIR = "deck"                       # in the work folder: what close writes for the deck artifact
 DECK_TEMPLATE = os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, "templates", "deck.html")
 DECK_SCHEMA = 1
-DECK_NEW_PER_DAY = 15                   # the deck page's default (deck.html DeckCore.DEFAULTS)
+DECK_VERSION = "1.1.0"                  # templates/deck.html carries <meta name="cme-deck-version" content="1.1.0">
+DECK_VERSION_RE = re.compile(r'<meta\s+name="cme-deck-version"\s+content="([0-9.]+)"')
+DECK_ANKI_SLOT = '"{{ANKI_HEADER}}"'     # in deck.html: where deck_page fills in ANKI_HEADER
+DECK_NEW_PER_DAY = 15                   # the deck page's default (DeckCore.DEFAULTS; tests/test_deck.py compares)
 DECK_SESSIONS_KEPT = 60                 # round files the deck's index lists (a deck not opened for longer misses the oldest)
 DECK_URL_RE = re.compile(r"^https://[^\s<>\"']+$")
 
@@ -9923,6 +9932,23 @@ def deck_card_id(fact):
     """A card's id in the deck, from its fact key: the same as its Anki GUID, so one fact is one
     card in both (`cme-` and 16 hex digits)."""
     return "cme-" + hashlib.sha1(str(fact).encode("utf-8")).hexdigest()[:16]
+
+
+def deck_page():
+    """The deck page as the close publishes it: the template with the Anki header filled in."""
+    text = read_text(DECK_TEMPLATE)
+    if text.count(DECK_ANKI_SLOT) != 1:
+        die("templates/deck.html: no single %s to fill" % DECK_ANKI_SLOT)
+    return text.replace(DECK_ANKI_SLOT, json.dumps(ANKI_HEADER))
+
+
+def deck_page_current(summary):
+    """Whether the learner's deck page is this skill's or newer, by the version its summary reports
+    (the page writes it, deck 1.1.0 on): as the main page's upgrade (page_upgrade), the page is
+    republished only when the skill's is newer. No summary, or none with a version (a deck just
+    made, never opened, or older than 1.1.0): not known to be current."""
+    v = summary.get("version") if isinstance(summary, dict) else None
+    return isinstance(v, str) and version_tuple(v) >= version_tuple(DECK_VERSION)
 
 
 def deck_card(c):
@@ -10003,8 +10029,8 @@ def deck_owed(st, sid):
 
 
 def write_deck(work, info, st, sid, cards, deck, today):
-    """The cards for the deck: files in `W/deck/` (the deck page, the index of round files, a file
-    per round sent) and the ledger's `deck` (its link, the rounds sent, the due snapshot). It sends
+    """The cards for the deck: files in `W/deck/` (the deck page when the deck's is not current,
+    deck_page_current; the index of round files, a file per round sent) and the ledger's `deck` (its link, the rounds sent, the due snapshot). It sends
     this round's cards and those of earlier rounds still owed (a close that never ran) whose
     session document this job has (`store_file`); one it does not have stays owed and is named
     in `owed`. Run again for the same round, it writes the same files and lists each round once.
@@ -10050,7 +10076,8 @@ def write_deck(work, info, st, sid, cards, deck, today):
             with open(path, "w", encoding="utf-8", newline="\n") as fh:
                 fh.write(text)
             files.append({"path": path, "as": rel})
-        put("index.html", read_text(DECK_TEMPLATE))
+        if not deck_page_current((deck or {}).get("summary")):     # #137: a deck already current is left alone
+            put("index.html", deck_page())
         put("cards/index.json", json.dumps({"schema": DECK_SCHEMA, "sessions": led["sessions"]}, ensure_ascii=False, indent=1) + "\n")
         for o, c in rounds:
             put("cards/%s.json" % o, json.dumps({"schema": DECK_SCHEMA, "session": o, "cards": [deck_card(x) for x in c]},

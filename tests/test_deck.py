@@ -26,19 +26,29 @@ PAGE = os.path.join(SKILL, "templates", "page.html")
 HARNESS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "deck_harness.js")
 
 
-def core(tmp_path, snippet):
+def published(tmp_path):
+    """The deck page as the close publishes it (the template with the Anki header filled in, #137)."""
+    f = tmp_path / "deck-page.html"
+    if not f.exists():
+        f.write_text(cme.deck_page(), encoding="utf-8")
+    return str(f)
+
+
+def core(tmp_path, snippet, deck=None):
     f = tmp_path / "snippet.js"
     f.write_text(snippet, encoding="utf-8")
-    r = subprocess.run([node(), HARNESS, DECK, "core", str(f)], capture_output=True, text=True, timeout=60)
+    r = subprocess.run([node(), HARNESS, deck or published(tmp_path), "core", str(f)], capture_output=True, text=True,
+                       timeout=60)
     assert r.returncode == 0, r.stderr
     return json.loads(r.stdout)
 
 
-def page(tmp_path, db, files=None, today="2026-11-28", actions=()):
+def page(tmp_path, db, files=None, today="2026-11-28", actions=(), deck=None):
     spec = tmp_path / ("spec-%d.json" % len(list(tmp_path.glob("spec-*.json"))))
     spec.write_text(json.dumps({"db": db, "files": str(files) if files else None, "today": today,
                                 "actions": list(actions)}), encoding="utf-8")
-    r = subprocess.run([node(), HARNESS, DECK, "page", str(spec)], capture_output=True, text=True, timeout=60)
+    r = subprocess.run([node(), HARNESS, deck or published(tmp_path), "page", str(spec)], capture_output=True, text=True,
+                       timeout=60)
     assert r.returncode == 0, r.stderr
     return json.loads(r.stdout)
 
@@ -358,7 +368,7 @@ def test_close_writes_the_rounds_cards_for_the_deck_and_the_snapshot_for_the_pag
     assert (deck["due"], deck["as_of"]) == (7 + 7, DAY)        # 7 reviews due, 4 + 3 new cards
     assert sorted(f["as"] for f in deck["files"]) == ["cards/S0001.json", "cards/index.json", "index.html"]
     files = {f["as"]: f["path"] for f in deck["files"]}
-    assert open(files["index.html"], encoding="utf-8").read() == open(DECK, encoding="utf-8").read()
+    assert open(files["index.html"], encoding="utf-8").read() == cme.deck_page()
     assert json.load(open(files["cards/index.json"])) == {"schema": 1, "sessions": ["S0001"]}
     sent = json.load(open(files["cards/S0001.json"]))
     doc = rnd.read_json("publish", "data", "sessions", "S0001.json")
@@ -450,6 +460,92 @@ def test_the_first_close_with_cards_makes_the_deck(tmp_path):
     assert rnd.read_json("publish", "data", "page.json")["deck"] is None
     out = close(rnd, {"url": URL, "summary": None})     # made now, never opened: the new cards alone
     assert (out["deck"]["create"], out["deck"]["due"]) == (False, 3)
+
+
+# ---- deck guards (#137): shared defaults, one Anki header, the page republished only when newer ------
+
+def test_the_engines_deck_fallbacks_are_the_deck_pages_defaults(tmp_path):
+    got = core(tmp_path, "({defaults: DeckCore.DEFAULTS, summary: DeckCore.summary([], '2026-11-28', "
+                         "DeckCore.settings(null), [])})")
+    assert got["defaults"]["new_per_day"] == cme.DECK_NEW_PER_DAY
+    assert got["summary"]["new_per_day"] == cme.DECK_NEW_PER_DAY
+    # a deck never opened (no summary) and one whose summary gives no allowance are counted the same
+    assert cme.deck_due(None, cme.parse_date(DAY), added=40) == cme.DECK_NEW_PER_DAY
+    bare = {k: v for k, v in SUMMARY.items() if k != "new_per_day"}
+    assert cme.deck_due(bare, cme.parse_date(DAY), "S0009", 40) == 7 + cme.DECK_NEW_PER_DAY
+
+
+def test_the_deck_version_is_one_number_in_page_summary_and_engine(tmp_path):
+    text = open(DECK, encoding="utf-8").read()
+    assert cme.DECK_VERSION_RE.search(text).group(1) == cme.DECK_VERSION
+    got = core(tmp_path, "({v: DeckCore.VERSION, s: DeckCore.summary([], '2026-11-28', DeckCore.settings(null), [])})")
+    assert got["v"] == got["s"]["version"] == cme.DECK_VERSION
+    notes = re.findall(r"deck (\d+\.\d+\.\d+)", open(os.path.join(SKILL, "CHANGELOG.md"), encoding="utf-8").read())
+    assert notes and notes[0] == cme.DECK_VERSION, "the newest deck version in CHANGELOG.md is %s" % notes[:1]
+
+
+def test_the_anki_header_is_written_once_and_both_files_carry_it(tmp_path):
+    # one definition: the engine's; the template only holds the place it is filled into
+    text = open(DECK, encoding="utf-8").read()
+    assert not [line for line in cme.ANKI_HEADER.splitlines() if line in text] and text.count(cme.DECK_ANKI_SLOT) == 1
+    rnd = page_round(tmp_path)
+    rnd.save()
+    out = close(rnd, {"url": URL, "summary": None})
+    files = {f["as"]: f["path"] for f in out["deck"]["files"]}
+    sent = json.load(open(files["cards/S0001.json"], encoding="utf-8"))["cards"]
+    # the deck page the close wrote, run under node, exports what the close's Anki file holds
+    exported = core(tmp_path, "DeckComforts.anki(%s)" % json.dumps(sent), deck=files["index.html"])
+    anki = open(out["cards"]["anki"], encoding="utf-8").read()
+    head = cme.ANKI_HEADER.count("\n")
+    assert exported.splitlines()[:head] == anki.splitlines()[:head] == cme.ANKI_HEADER.splitlines()
+    assert exported == anki
+
+
+@pytest.mark.parametrize("summary, sent", [
+    (None, True),                                            # a deck never opened: its page is not known
+    (SUMMARY, True),                                         # a page before 1.1.0 reports no version
+    (dict(SUMMARY, version="1.0.0"), True),                  # older: republished
+    (dict(SUMMARY, version="0.9"), True),
+    (dict(SUMMARY, version=7), True),                        # not a version: not known to be current
+    (dict(SUMMARY, version=cme.DECK_VERSION), False),        # current: left alone
+    (dict(SUMMARY, version="99.0.0"), False),                # newer (a later skill published it): left alone
+])
+def test_close_republishes_the_deck_page_only_when_the_skills_is_newer(tmp_path, summary, sent):
+    rnd = page_round(tmp_path)
+    rnd.save()
+    out = close(rnd, {"url": URL, "summary": summary})
+    names = sorted(f["as"] for f in out["deck"]["files"])
+    assert names == ["cards/S0001.json", "cards/index.json"] + (["index.html"] if sent else [])
+    assert out["deck"]["cards"] == 3
+    # a deck already current that is opened on these files adds the round's cards all the same
+    if not sent:
+        got = page(tmp_path, db={}, files=os.path.join(rnd.path, "deck"))
+        assert len([k for k in got["db"] if k.startswith("cards/")]) == 3
+
+
+def test_the_page_the_close_writes_reports_its_version_so_the_next_close_leaves_it(tmp_path):
+    rnd = page_round(tmp_path)
+    rnd.save()
+    first = close(rnd, {"url": URL, "summary": None})
+    assert "index.html" in [f["as"] for f in first["deck"]["files"]]
+    opened = page(tmp_path, db={}, files=os.path.join(rnd.path, "deck"), deck=os.path.join(rnd.path, "deck", "index.html"))
+    summary = opened["db"]["deck/summary"]
+    assert summary["version"] == cme.DECK_VERSION
+    again = close(rnd, {"url": URL, "summary": summary})
+    assert "index.html" not in [f["as"] for f in again["deck"]["files"]]
+
+
+def test_the_template_published_at_creation_reports_no_version_so_a_failed_publish_heals(tmp_path):
+    # the deck is made from the raw template; if the close's publish then fails and the learner
+    # opens that template, its summary must not pass as current, or the Anki export stays hidden
+    rnd = page_round(tmp_path)
+    rnd.save()
+    close(rnd, {"url": URL, "summary": None})
+    raw = page(tmp_path, db={}, files=os.path.join(rnd.path, "deck"), deck=DECK)
+    summary = raw["db"]["deck/summary"]
+    assert summary["version"] is None
+    again = close(rnd, {"url": URL, "summary": summary})
+    assert "index.html" in [f["as"] for f in again["deck"]["files"]]
 
 
 @pytest.mark.parametrize("deck", [{"url": "http://claude.ai/x"}, {"url": "javascript:alert(1)"}, ["x"]])
