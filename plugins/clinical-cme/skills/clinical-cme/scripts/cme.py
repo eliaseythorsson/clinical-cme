@@ -8085,7 +8085,8 @@ COMMANDS = (
      'step the phase waits for (`present`, `draft`, `save`, `close`, each as its own command would, '
      'steps noted alike). Prints `phase`, `filed` and `next`: `read` (references whose trigger the '
      'engine knows), `open` (work files whose part is answered), `say`, `present` (exactly as '
-     'printed), `send`, `mark` (the form and what to fill), `write`, `verify`, `fix` (a gap in the '
+     'printed), `send`, `attach` (files that go with the message `send` describes, never to the store: '
+     'the close\'s Anki file), `mark` (the form and what to fill), `write`, `verify`, `fix` (a gap in the '
      'form, a refused draft, a save\'s warnings), `helpers` (role, model, brief), `publish` (`files`, '
      '`store`, `run` for a folder), `result` (the step\'s own output, once its part is answered), '
      '`keep`, `end` (the turn\'s last line), `then` (`turn`, `turn --sent`, `wait` with `expect`: the '
@@ -8149,7 +8150,9 @@ COMMANDS = (
      'reflection) and prints `time_hint` once five rounds are timed (§6.2): one line of the '
      "closing message. When the session document holds released cards, writes them as an "
      "Anki-importable file, `W/anki/clinical-cme-cards-<id>.txt`, and prints `cards` (`count`, `from_gap`, `anki`: "
-     "its path), to offer to the learner at the close. A page store also sends them to the "
+     "its path; `deliver`: the delivery step, `attach` (the file), `to` (the close message), `deck` (a "
+     "page store's deck comes first, the file attached as well) and `step` in words: the work folder is "
+     "not the learner's, so the file reaches them only attached). A page store also sends them to the "
      "flashcard deck (`deck.md`): `--deck J` is `{\"url\": <the deck's link>, \"summary\": <its "
      "`deck/summary` document as read, or null>}`; it writes `W/deck/` (the deck page, "
      "unless the summary's `version` is DECK_VERSION or newer, "
@@ -13003,6 +13006,20 @@ def cmd_save(args):
     commit(work, info, {}, st, today, ROUND, counted=True, session=doc, then=then, indent=1)
 
 
+def anki_delivery(anki, deck):
+    """The close's delivery step for the round's Anki file (#132): the work folder is the
+    assistant's, never the learner's, so the file reaches them only attached to the close
+    message. A page store's deck comes first; the file goes with it, for those who use Anki."""
+    where = ("%s (in the work folder, which the learner cannot open: never say the file is in their "
+             "folder or store)" % anki)
+    if deck:
+        step = ("the cards go to the deck first (deck.md §2): one line on them in their deck; attach the "
+                "Anki file to the close message as well, for Anki: %s" % where)
+    else:
+        step = "attach the Anki file to the close message, with one line that it imports into Anki: %s" % where
+    return {"attach": anki, "to": "the close message", "deck": bool(deck), "step": step}
+
+
 def cmd_close(args):
     """Second save after the reflection: apply the reflection, add part B to the session
     document, update the page file, all into the publish set. It continues from the current ledger
@@ -13107,6 +13124,8 @@ def cmd_close(args):
             res.setdefault("deck", {"title": DECK_TITLE, "url": st["deck"].get("url"), "files": []}).update(fed)
     else:
         fed = None
+    if res.get("cards"):                            # the file reaches the learner only attached (#132)
+        res["cards"]["deliver"] = anki_delivery(res["cards"]["anki"], "deck" in res)
     cards_check = testing_cards(st, doc, fed)       # testing mode (#114): the cards question, the flags
     if cards_check is not None:
         res["testing_cards"] = cards_check

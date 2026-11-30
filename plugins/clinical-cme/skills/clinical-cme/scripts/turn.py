@@ -354,10 +354,12 @@ def closed(E, work, args):
         say.append({"line": out["next_block"].get("line"), "as": "word for word"})
     if out.get("time_hint"):
         say.append({"line": out["time_hint"], "as": "one line"})
+    deliver = (out.get("cards") or {}).get("deliver")      # the Anki file, attached to the close (#132)
     if out.get("deck"):
         say.append({"line": "the new cards are in their deck (deck.md)", "as": "one line, in your words"})
-    elif out.get("cards"):
-        say.append({"line": "attach the Anki file: %s" % out["cards"].get("anki"), "as": "attach it"})
+    if deliver:
+        say.append({"line": "the Anki file of this round's cards is attached%s: it imports into Anki"
+                    % (" as well" if out.get("deck") else ""), "as": "one line, in your words"})
     nxt = {"result": trimmed(out),
            "send": "the close, in one message: what was saved (topics tested, score, session ID, the number of "
                    "items due over the next few days), in one line how the reflection changed the plan, when the "
@@ -367,13 +369,17 @@ def closed(E, work, args):
         nxt["say"] = say
     if out.get("deck"):
         nxt["publish"]["deck"] = out["deck"].get("files") or []
+    if deliver:                                    # goes with the message, not to the store (ADR 0020)
+        nxt["attach"] = [deliver["attach"]]
+        nxt["send"] += ("; with the file in `attach` attached to this message (it is in the work folder, "
+                        "which the learner cannot open: never say it is in their folder)")
     if out.get("testing_cards") or ledger_flags(E, work)["testing"]:
         nxt.setdefault("read", []).append(ref("requests.md", "testing mode: the close's check", "§2"))
     if out.get("warnings"):
         nxt["fix"] = list(out["warnings"])
     if any(e.get("what") == "sent:close" for e in E.read_times(work)["stamps"]):
-        for k in ("send", "say"):                  # run again after a correction: publish it, never a second close
-            nxt.pop(k, None)
+        for k in ("send", "say", "attach"):        # run again after a correction: publish it, never a second close
+            nxt.pop(k, None)                       # (the Anki file went with the close)
         nxt["then"] = "done"
     nxt.setdefault("read", []).extend(publishing_reads(out))
     if not nxt["read"]:

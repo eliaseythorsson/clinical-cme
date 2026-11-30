@@ -294,6 +294,17 @@ def test_save_and_close_run_again_release_each_card_once(rnd):
     assert os.listdir(os.path.dirname(again["cards"]["anki"])) == ["clinical-cme-cards-S0001.txt"]
 
 
+def test_close_names_the_anki_files_delivery_a_folder_store_attaches_it(rnd):
+    # issue #132: the file is in the work folder, which the learner cannot open: close says to attach it
+    with_cards(rnd).save()
+    out = closed(rnd)
+    deliver = out["cards"]["deliver"]
+    assert deliver["attach"] == out["cards"]["anki"] and os.path.isfile(deliver["attach"])
+    assert deliver["to"] == "the close message" and deliver["deck"] is False
+    assert "attach" in deliver["step"] and out["cards"]["anki"] in deliver["step"]
+    assert "work folder" in deliver["step"]
+
+
 def test_save_takes_the_caps_from_the_ledger(rnd, monkeypatch):
     # the seam for issue #113: the caps `save` applies come from card_caps(ledger)
     with_cards(rnd)

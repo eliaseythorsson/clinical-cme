@@ -245,7 +245,7 @@ graded. If answers are missing, ask once; proceed if the learner says so.
    correction to an earlier session was added to your log" if errata were written); in one
    line how the reflection changed the plan, without dates per topic; when the next session
    fits the target frequency. `next_block` → its `line` word for word; `time_hint` → one line;
-   `deck` → one line on the new cards in their deck (`deck.md`); `cards` alone → attach `cards.anki`. `speed_settings_new` →
+   `deck` → one line on the new cards in their deck (`deck.md`); `cards` → attach the file `cards.deliver` names (in the work folder, never the learner's), with a deck too. `speed_settings_new` →
    `preparing.md` §5. `testing` → `requests.md` §2. No reminders, no other round unless asked.
 4. **Behind the scenes**: publish the `files` that `close` printed (and `deck.files` to the deck); if a write fails, tell
    the learner at once. Then prepare the next round, saying nothing about it: `preparing.md`

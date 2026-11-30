@@ -90,6 +90,13 @@ An answer outside the key that is defensible on current evidence is credited, an
 corrected in the feedback ("your answer is also acceptable because …"); never grade down
 an answer only for not matching the wording of the key.
 
+**A reason counts only if it is this patient's** (any item, the case's too). Before you credit
+or endorse a reason the learner gives (a comorbidity, a drug, a result, an age), check that it
+is in this item's stem or in the results this patient's case gave. In a round of several items a
+detail can travel from another item's patient (a comorbidity of the first question's patient
+given as the reason for a choice in the case). Then do not endorse it: say in one line that this
+patient does not have it, and grade the reasoning without it.
+
 ### C. Case
 1. **The rubric, every time**, by stage, as for a focused question: Stage 1 reasoning
    (differential, discriminating tests, predicted results, interim management) apart from

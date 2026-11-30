@@ -35,7 +35,8 @@ only the judgement.
   only the learner's words set off: a dispute, a stop, a score the learner sets), `open` (work
   files whose part is answered), `verify`, `mark` (the form and what to fill), `write`, `fix` (a
   gap in the form, a refused draft, a save's warnings), `say` (lines, word for word or in the
-  assistant's words), `present` (exactly as printed), `send` (what the message is), `publish`
+  assistant's words), `present` (exactly as printed), `send` (what the message is), `attach`
+  (files that go with that message, never to the store: the close's Anki file, #132), `publish`
   (`files`, `store`, `run` for a folder store), `end` (the turn's last line), `then` (`turn`,
   `turn --sent`, `wait` with `expect`: the labels the next message may take, `done`), plus
   `result` (the step's own output, once its part is answered) and `keep` (what `start` gave that
