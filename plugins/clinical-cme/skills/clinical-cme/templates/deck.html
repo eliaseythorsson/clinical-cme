@@ -657,6 +657,9 @@ var DeckComforts = (function(){
   async function writeSummary(){
     clearTimeout(summaryTimer); summaryTimer = null;
     const sm = DeckCore.summary(cards, today, set, merged);
+    // the template as published at creation (no Anki header filled in) is not the close's page:
+    // it reports no version, so the next close replaces it even if its own publish failed (#137)
+    if (!DeckComforts.ankiReady) sm.version = null;
     if (lastSummary && JSON.stringify(lastSummary) === JSON.stringify(sm)) return;
     try { await Store.setDoc("deck/summary", sm); lastSummary = sm; } catch (e) { /* next review or visit */ }
   }

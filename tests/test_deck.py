@@ -535,6 +535,19 @@ def test_the_page_the_close_writes_reports_its_version_so_the_next_close_leaves_
     assert "index.html" not in [f["as"] for f in again["deck"]["files"]]
 
 
+def test_the_template_published_at_creation_reports_no_version_so_a_failed_publish_heals(tmp_path):
+    # the deck is made from the raw template; if the close's publish then fails and the learner
+    # opens that template, its summary must not pass as current, or the Anki export stays hidden
+    rnd = page_round(tmp_path)
+    rnd.save()
+    close(rnd, {"url": URL, "summary": None})
+    raw = page(tmp_path, db={}, files=os.path.join(rnd.path, "deck"), deck=DECK)
+    summary = raw["db"]["deck/summary"]
+    assert summary["version"] is None
+    again = close(rnd, {"url": URL, "summary": summary})
+    assert "index.html" in [f["as"] for f in again["deck"]["files"]]
+
+
 @pytest.mark.parametrize("deck", [{"url": "http://claude.ai/x"}, {"url": "javascript:alert(1)"}, ["x"]])
 def test_close_refuses_a_deck_link_that_is_not_https(tmp_path, deck):
     rnd = page_round(tmp_path)

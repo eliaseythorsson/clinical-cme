@@ -50,7 +50,8 @@ card the learner asked for is to be released at the close (`request-card` printe
    before Export) gets the full set declared first, keeping anything else declared; that makes a
    new version, so pin the publish to it. They are the deck page itself (only when the deck's
    is older than the skill's, or not known: its summary reports its version; the engine fills
-   in the Anki header, so the page it wrote replaces the template published at creation), the index, the card
+   in the Anki header, so the page it wrote replaces the template published at creation, which
+   reports no version and is replaced at a later close if this publish fails), the index, the card
    file of each round sent and, when some cards are set aside for a changed source (§6),
    `cards/suspended.json`; the deck page adds the new cards to its database the
    next time it is opened, each once, keyed on the card's id. A close run again writes the same
