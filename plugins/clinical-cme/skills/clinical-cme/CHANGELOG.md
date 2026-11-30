@@ -21,6 +21,13 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
   before 1.1.0, gets it once; so does a deck still showing the template it was made from, which
   reports no version); a deck already current gets only its new card files. A test
   checks the engine's fallback of 15 new cards a day against the deck page's defaults.
+- **`turn`, one engine call per step of a round** (#138, ADR 0020). The round's logic starts to move
+  out of the five-turn recipe into the engine: `cme.py turn` reads where the round stands from the
+  work folder, files the learner's message (labelled answer, notes or reflection) or the text just
+  sent (the log's copy and the round's clock come from it), runs the existing commands as its own
+  steps and prints one `next`: what to read, what to send, which form to mark, what to fix, which
+  helpers to start and what to publish. This first slice runs a round of short questions only;
+  nothing changes for rounds yet (SKILL.md still follows the recipe until 8.0.0).
 
 ## Page update 5.8.1
 

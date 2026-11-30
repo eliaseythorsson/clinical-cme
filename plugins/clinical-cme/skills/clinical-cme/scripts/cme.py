@@ -75,6 +75,7 @@ work.json; every later command of the job reads it there (a `--today` given to i
 #   the round's commands: answer, save, close -> answer, save, close
 #   testing mode: verify, testing-note -> verify, testing-note
 #   log documents: addendum, review-doc; rebuild-page, import -> addendum, rebuild-page, import, review-doc
+#   the round's turns (scripts/turn.py) -> turn
 #   main
 import argparse
 import base64
@@ -8034,6 +8035,25 @@ COMMANDS = (
      'T]`',
      'Not part of a normal round. Notes when a message went out, where the engine cannot tell '
      '(§6.2): no file was written as sent, or it was written late.'),
+    ('`turn --work W [--label answer\\|notes\\|reflection \\| --sent] [--store DIR [--version V] [--prefs J] '
+     '[--utc-offset H]] [--deck J]`',
+     'One step of a round (ADR 0020; `scripts/turn.py`), so far for a round of short questions only (a '
+     'round with a case is left to the commands above after its start). Reads the round\'s **phase** from '
+     'the work folder (`start`, `writing`, `asked`, `marking`, `feedback`, `saving`, `reflection`, '
+     '`closing`, `closed`), whatever started it. With `--store` it starts the round (`start`); with '
+     '`--label` it files the learner\'s message on standard input under that label (`answer`; refused in '
+     'one line where the phase does not take it); with `--sent` it files the text just sent (on standard '
+     'input): the first message is checked to hold the questions as presented, the final feedback is '
+     'written as `W/feedback.md`, and the time each went out is noted (`sent`); with neither it takes the '
+     'step the phase waits for (`present`, `draft`, `save`, `close`, each as its own command would, '
+     'steps noted alike). Prints `phase`, `filed` and `next`: `read` (references whose trigger the '
+     'engine knows), `open` (work files whose part is answered), `say`, `present` (exactly as '
+     'printed), `send`, `mark` (the form and what to fill), `write`, `verify`, `fix` (a gap in the '
+     'form, a refused draft, a save\'s warnings), `helpers` (role, model, brief), `publish` (`files`, '
+     '`store`, `run` for a folder), `result` (the step\'s own output, once its part is answered), '
+     '`keep`, `end` (the turn\'s last line), `then` (`turn`, `turn --sent`, `wait` with `expect`: the '
+     'labels the next message may carry, `done`). Before a part\'s answers are filed, nothing in `next` '
+     'carries that part\'s content beyond the text presented.'),
     ('`request-card --work W`',
      "A card the learner asks for in a round (\"make a card for …\", `requests.md` §4): checks "
      "`W/requested_cards.md` as the lint checks a kit's cards (`standards_cards.md` rule 13), "
@@ -8374,7 +8394,7 @@ WORK_FILES = (
      '`answer`, one block per part (`<!-- answers: questions -->` … `<!-- /answers -->`)',
      '`save` (questions, case, final, notes), `close` (reflection)'),
     ('`feedback_questions.md`, `stage2.md`, `feedback.md`',
-     'the examiner: each message exactly as sent',
+     'the examiner: each message exactly as sent (`turn --sent`: `feedback.md`, as given)',
      '`save`'),
     ('`draft_questions.md`, `draft.md`',
      '`draft`: the feedback\'s prepared text chosen by the marks, with the live parts to write',
@@ -8411,7 +8431,7 @@ WORK_FILES = (
      '`testing-note`'),
     ('`times.json`',
      '`start`, `present`, `answer`, `sent`, `save`, `close`: when each step of the round happened'
-     ' (§6.2)',
+     ' (§6.2); `turn` through them (`filed` on the first part\'s stamp once `turn --sent` filed it)',
      '`save`, `close`'),
     ('`anki/`',
      "`close`: the round's released cards as an Anki-importable file, `clinical-cme-cards-<id>.txt` "
@@ -13254,6 +13274,23 @@ def cmd_review_doc(args):
     commit(work, info, {"ok": True, "doc": "reviews/%s" % date}, st, review=doc)
 
 
+# ---------------------------------------------------------------- the round's turns (scripts/turn.py)
+
+TURN_LABELS = ("answer", "notes", "reflection")     # what the assistant calls a learner's message (ADR 0020)
+
+
+def cmd_turn(args):
+    """One step of a round from the learner's message or the text just sent: the round logic lives
+    in turn.py beside this file (ADR 0020), compiled and run here with this engine's namespace, so
+    it works as a process and in the tests' process alike, and writes nothing into the skill."""
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "turn.py")
+    module = {"__name__": "cme_turn", "__file__": path, "__builtins__": __builtins__}
+    with open(path, "r", encoding="utf-8") as fh:
+        exec(compile(fh.read(), path, "exec", dont_inherit=True), module)
+    import types
+    return module["run"](types.SimpleNamespace(**globals()), args)
+
+
 # ---------------------------------------------------------------- main
 
 def build_parser():
@@ -13287,6 +13324,9 @@ def build_parser():
     s = command("present", cmd_present, work=False); s.add_argument("files", nargs="*"); s.add_argument("--work")
     s.add_argument("--block", required=True)
     s = command("draft", cmd_draft); s.add_argument("--part", required=True, choices=DRAFT_PARTS)
+    s = command("turn", cmd_turn); s.add_argument("--label", choices=TURN_LABELS); s.add_argument("--sent", action="store_true")
+    s.add_argument("--store"); s.add_argument("--version"); s.add_argument("--prefs"); s.add_argument("--utc-offset")
+    s.add_argument("--deck")
     s = command("request-card", cmd_request_card)
     s = command("save", cmd_save)
     s = command("close", cmd_close); s.add_argument("--reflection"); s.add_argument("--session"); s.add_argument("--deck")
@@ -13329,7 +13369,7 @@ def build_parser():
 
     for p in sub.choices.values():
         p.add_argument("--today", dest="today_sub")
-    for name in ("start", "answer", "sent", "present", "save", "close"):     # the round's clock: another time than now
+    for name in ("start", "answer", "sent", "present", "save", "close", "turn"):     # the round's clock: another time than now
         sub.choices[name].add_argument("--at")
     return ap
 

@@ -1,0 +1,320 @@
+"""Issue #138 (ADR 0020): `cme.py turn`, one engine call per step of a round. It reads the round's
+phase from the work folder, files the learner's message under the label the assistant gave it or
+the text the assistant just sent, runs the engine's commands as its internal steps and prints one
+`next`. This slice: a round of short questions only, start to close."""
+import json
+import os
+import re
+
+import pytest
+
+import examples
+from conftest import SKILL, Work
+from examples import cme
+from test_finish_prepare import evidence
+from test_first_message import any_topic
+from test_forms import fill
+from test_keys import Q_KEYS
+
+DAY = "2026-11-01"
+NO_CASE = {"mcqs": 1, "focused": 1, "case": False}
+ANSWERS = "Q1 B sure\nQ2: lumbar puncture, CT sensitivity falls after six hours"
+FEEDBACK = "Abbreviations: LP, lumbar puncture.\n\nQ1 — correct.\n\nQ2 — LP after a late normal CT, well reasoned.\n"
+REFLECTION = "Comfort 4 and 4. Own rating 3. Solid: anaemia. Shaky: headache work-up."
+
+
+def at(hhmm):
+    return "%sT%s:00Z" % (DAY, hhmm)
+
+
+class Turns(Work):
+    """A learner with a questions-only mix, and the assistant's side of `turn`."""
+
+    def setup(self, config=None):
+        self.init(today=DAY, config=dict(NO_CASE, **(config or {})))
+        return self
+
+    def turn(self, *extra, input=None, ok=True, today=None):
+        r = self.run(*(("--today", today) if today else ()), "turn", "--work", self.path, *extra, input=input, ok=ok)
+        return json.loads(r.stdout) if ok else r
+
+    def begin(self, *extra):
+        return self.turn("--store", self.store(), "--version", "3", *extra, today=DAY)
+
+
+@pytest.fixture
+def t(tmp_path):
+    return Turns(tmp_path).setup()
+
+
+def sent_first(out_start, out_present):
+    """The first message as the assistant sends it: the `say` lines, then `present`."""
+    return "\n\n".join([s["line"] for s in out_start["next"]["say"]] + [out_present["next"]["present"]])
+
+
+def fill_reflection(t):
+    r = t.read_json("reflection.json")
+    r["topic_comfort"] = {k: 4 for k in r["topic_comfort"]}
+    r["performance"], r["solid"], r["gaps"] = 3, "anaemia", "headache work-up"
+    t.write("reflection.json", r)
+    t.write("B.md", "### Discussion (verbatim)\n\nNone.\n\n### Grade changes\n\nNone.\n\n### Coded analysis\n\nTEST 2.\n")
+
+
+def play(t, until=None):
+    """A round written now, through `turn` alone; returns every output by step name."""
+    outs = {"start": t.begin("--at", at("08:00"))}
+    if until == "start":
+        return outs
+    t.write("sealed_questions.md", Q_KEYS)                  # the author's work
+    outs["present"] = t.turn("--at", at("08:01"))
+    outs["sent_first"] = t.turn("--sent", "--at", at("08:02"), input=sent_first(outs["start"], outs["present"]))
+    if until == "asked":
+        return outs
+    outs["answer"] = t.turn("--label", "answer", "--at", at("08:10"), input=ANSWERS)
+    outs["unmarked"] = t.turn()
+    t.write("round.json", fill(t.read_json("round.json")))
+    outs["draft"] = t.turn()
+    outs["sent_feedback"] = t.turn("--sent", "--at", at("08:14"), input=FEEDBACK)
+    outs["save"] = t.turn("--at", at("08:15"))
+    outs["reflection"] = t.turn("--label", "reflection", "--at", at("08:20"), input=REFLECTION)
+    fill_reflection(t)
+    outs["close"] = t.turn("--at", at("08:21"))
+    outs["sent_close"] = t.turn("--sent", input="Saved: S0001, score 5.")
+    return outs
+
+
+def files(nxt):
+    return [os.path.basename(r["file"]) for r in nxt.get("read") or []]
+
+
+# ---------------------------------------------------------------- the whole round
+
+def test_a_questions_only_round_runs_start_to_close_through_turn_alone(t):
+    o = play(t)
+    phases = {k: v["phase"] for k, v in o.items()}
+    assert phases == {"start": "writing", "present": "asked", "sent_first": "asked", "answer": "marking",
+                      "unmarked": "marking", "draft": "feedback", "sent_feedback": "saving", "save": "reflection",
+                      "reflection": "closing", "close": "closed", "sent_close": "closed"}
+    assert [o[k]["next"]["then"] for k in ("start", "present", "sent_first", "answer", "unmarked", "draft",
+                                            "sent_feedback", "save", "reflection", "close", "sent_close")] == [
+        "turn", "turn --sent", "wait", "turn", "turn", "turn --sent", "turn", "wait", "turn", "turn --sent", "done"]
+    assert o["sent_first"]["next"]["expect"] == ["answer", "notes"]
+    assert o["save"]["next"]["expect"] == ["reflection", "notes"]
+    # the marks come before the draft: the refusal is a `fix`, the form named
+    assert "marks before text" in o["unmarked"]["next"]["fix"][0]
+    assert o["unmarked"]["next"]["mark"]["form"] == t.p("round.json")
+    assert o["draft"]["next"]["draft"] == t.p("draft.md")
+    # recorded and closed as the commands would have
+    st = t.read_json("publish", "data", "state.json")
+    s = st["sessions"][-1]
+    assert s["id"] == "S0001" and [i["type"] for i in s["items"]] == ["mcq", "focused"]
+    assert s["self_performance"] == 3 and s["reflection"] and st["unreflected"] is None
+    assert [f["as"] for f in o["save"]["next"]["publish"]["files"]][-1] == "data/state.json"
+    assert o["save"]["next"]["publish"]["store"] == "page"
+    assert o["save"]["next"]["end"] == "Saved so far; your reflection completes the record."
+    assert o["close"]["next"]["publish"]["files"] and o["close"]["next"]["result"]["session_id"] == "S0001"
+    assert files(o["sent_close"]["next"]) == ["preparing.md"]
+    # the round's steps are the job's steps, as the commands run alone note them (a rebase replays them)
+    assert [s["cmd"] for s in t.read_json("work.json")["steps"]] == ["save", "close"]
+
+
+def test_sent_text_is_the_logs_copy_and_times_the_round(t):
+    o = play(t)
+    with open(t.p("feedback.md"), encoding="utf-8") as fh:
+        assert fh.read() == FEEDBACK
+    doc = t.read_json("publish", "data", "sessions", "S0001.json")
+    assert FEEDBACK.strip() in doc["transcript"]
+    assert sent_first(o["start"], o["present"]).split("\n\n")[-1].strip() in doc["transcript"]
+    stamps = {e["what"]: e["at"] for e in t.read_json("times.json")["stamps"]}
+    assert stamps["sent:questions"] == at("08:02")            # when the first message went out, from --sent
+    assert stamps["answer:questions"] == at("08:10")
+    assert stamps["sent:feedback"] == at("08:14")
+    assert stamps["answer:reflection"] == at("08:20")
+    assert s_minutes(t) == 20                                 # 08:02 → 08:21 answering, waiting and reading
+    assert o["sent_feedback"]["filed"] == "sent:feedback" and o["sent_first"]["filed"] == "sent:questions"
+
+
+def s_minutes(t):
+    return t.read_json("publish", "data", "state.json")["sessions"][-1]["minutes"]
+
+
+def test_a_message_that_does_not_fit_the_phase_is_refused_in_one_line(t):
+    play(t, until="asked")
+    r = t.turn("--label", "reflection", input="Comfort 4", ok=False)
+    assert r.returncode == 2
+    err = json.loads(r.stdout)["error"]
+    assert "\n" not in err and "phase asked" in err and "answer, notes" in err
+    assert t.turn("--sent", input="anything", ok=False).returncode == 2
+    assert t.turn("--label", "answer", input="", ok=False).returncode == 2
+    assert not os.path.exists(t.p("round.json"))
+
+
+def test_notes_are_filed_without_moving_the_round(t):
+    play(t, until="asked")
+    out = t.turn("--label", "notes", input="Can I change Q1 to C?")
+    assert out["phase"] == "asked" and out["filed"] == "notes:notes" and out["next"]["then"] == "wait"
+    assert "<!-- answers: notes -->\nCan I change Q1 to C?" in open(t.p("answers.md"), encoding="utf-8").read()
+
+
+def test_the_first_message_not_holding_the_questions_as_presented_is_flagged(t):
+    o = play(t, until="start")
+    t.write("sealed_questions.md", Q_KEYS)
+    t.turn()
+    out = t.turn("--sent", input="Today's round: something else entirely.")
+    assert "exactly as `present` printed" in out["next"]["fix"][0]
+
+
+def test_a_round_with_a_case_is_left_to_the_protocol(tmp_path):
+    t = Turns(tmp_path)
+    t.init(today=DAY, config={"mcqs": 1, "focused": 0, "case": True})
+    out = t.begin()
+    assert out["next"]["then"] == "protocol"
+    t.write("sealed_questions.md", Q_KEYS)
+    r = t.turn("--label", "answer", input="Q1 B", ok=False)
+    assert r.returncode == 2 and "#139" in json.loads(r.stdout)["error"]
+
+
+def test_a_running_round_is_not_started_again_and_no_round_is_not_carried_on(t):
+    assert t.turn(ok=False).returncode == 2                   # nothing open
+    play(t, until="asked")
+    r = t.turn("--store", t.store(), ok=False)
+    assert r.returncode == 2 and "under way" in json.loads(r.stdout)["error"]
+
+
+# ---------------------------------------------------------------- next.read
+
+def test_next_read_lists_the_references_whose_triggers_hold(t):
+    o = play(t)
+    assert files(o["start"]["next"]) == ["unprepared.md"]
+    assert files(o["sent_first"]["next"]) == ["grading.md", "feedback_guide.md", "publishing.md"]
+    # no case follows: coding before the final feedback; listening is on for this learner
+    assert files(o["answer"]["next"]) == ["coding.md", "listening.md"]
+    assert files(o["reflection"]["next"]) == ["session_log.md"]
+    for r in sum((v["next"].get("read") or [] for v in o.values()), []):
+        assert os.path.isfile(r["file"]) and r["file"].startswith(os.path.join(SKILL, "references"))
+    # what only the learner's words set off is never in it
+    named = set(sum((files(v["next"]) for v in o.values()), []))
+    assert not named & {"disputes.md", "drills.md"}
+    assert "evidence_depth.md" not in named               # every item at depth 1 on a fresh ledger
+
+
+def test_listening_off_drops_its_reference(tmp_path):
+    t = Turns(tmp_path).setup(config={"listening": False})
+    play(t, until="asked")
+    out = t.turn("--label", "answer", input=ANSWERS)
+    assert files(out["next"]) == ["coding.md"]
+
+
+def test_answered_reads_depth_and_positions_from_what_answer_printed():
+    turn = load_turn()
+    E = engine_stub()
+    out = {"depth": {"Q1": {"level": 2}}, "positions": {"Q2": [{"point": "x"}]}}
+    nxt = turn.answered(E, "/nonexistent-work", out)
+    names = [os.path.basename(r["file"]) for r in nxt["read"]]
+    assert "evidence_depth.md" in names and "disputes.md" in names
+
+
+# ---------------------------------------------------------------- blinding
+
+SECRETS = ("SEALED", "SECRET", "KEY Q", "RUBRIC-", "Ferritin", "stem_summary", "Correct:")
+
+
+def prepared_store(t):
+    """A questions-only round prepared into the store, as the last close leaves it."""
+    t.open(today=DAY)
+    t.run("--today", DAY, "prepare", "--work", t.path)
+    st = t.read_ledger()
+    plan = any_topic(st, t.read_json("next", "plan.json"))
+    for name, text in examples.sealed_files(st, plan).items():
+        t.write(os.path.join("next", name), text)
+    t.write(os.path.join("next", "evidence_questions.md"), evidence(0))
+    assert t.run_json("finish-prepare", "--work", t.path)["stashed"] is True
+    t.publish()
+    t.forget_job()
+    return plan
+
+
+def topics_of(plan):
+    return [it["topic"] for it in plan["items"] if it.get("topic")]
+
+
+def assert_blind(outs, plan_topics, extra=()):
+    for name, out in outs.items():
+        text = json.dumps(out, ensure_ascii=False)
+        for word in SECRETS + tuple(plan_topics) + tuple(extra):
+            assert word not in text, (name, word)
+
+
+def test_no_next_before_the_answers_carries_the_questions_content_prepared_round(tmp_path):
+    t = Turns(tmp_path).setup()
+    plan = prepared_store(t)
+    start = t.begin()
+    assert start["phase"] == "asked" and start["next"]["keep"]["prepared"]["used"] is True
+    present = start["next"]["present"]
+    assert "Example stem 1" in present
+    sent = t.turn("--sent", input="\n\n".join([s["line"] for s in start["next"]["say"]] + [present]))
+    notes = t.turn("--label", "notes", input="Is Q1 about anaemia?")
+    on = t.turn()
+    outs = {"start": start, "sent": sent, "notes": notes, "on": on}
+    # the presented text is allowed once, in `present`; nothing else of the part, anywhere
+    start_rest = dict(start, next=dict(start["next"], present=None))
+    assert_blind(dict(outs, start=start_rest), topics_of(plan))
+    # the sealed files are named by path only, for helpers to read, never opened into `next`
+    for h in sent["next"].get("helpers") or []:
+        assert "sealed_questions.md" in h["brief"] or "author.md" in h["brief"]
+    # once the answers are filed the seal lifts for this part: `next` may point into it
+    answered = t.turn("--label", "answer", input="Q1 B")
+    assert t.p("sealed_questions.md") in answered["next"]["open"]
+    assert t.p("evidence_questions.md") in answered["next"]["open"]
+
+
+def test_no_next_before_the_answers_carries_the_questions_content_written_round(t):
+    o = play(t, until="asked")
+    plan = t.read_json("plan.json")
+    o = dict(o, present=dict(o["present"], next=dict(o["present"]["next"], present=None)))
+    assert_blind(o, topics_of(plan), extra=("Iron deficiency", "Thunderclap", "HEME-01", "NEURO-04"))
+
+
+# ---------------------------------------------------------------- the module
+
+def load_turn():
+    path = os.path.join(SKILL, "scripts", "turn.py")
+    module = {"__name__": "turn_under_test", "__file__": path}
+    exec(compile(open(path, encoding="utf-8").read(), path, "exec"), module)
+    return type("Turn", (), module)
+
+
+def engine_stub():
+    class E:
+        SEALED_FILES = cme.SEALED_FILES
+        EVIDENCE_FOR = cme.EVIDENCE_FOR
+        CmeError = cme.CmeError
+
+        @staticmethod
+        def in_work(work, name):
+            return None
+
+        @staticmethod
+        def work_info(work):
+            return {}
+
+        @staticmethod
+        def current_ledger(work, info):
+            raise cme.CmeError("none")
+    return E
+
+
+def test_the_round_logic_is_its_own_file_beside_the_engine_and_ships_with_the_skill():
+    path = os.path.join(SKILL, "scripts", "turn.py")
+    assert os.path.isfile(path)
+    src = open(path, encoding="utf-8").read()
+    imports = set(re.findall(r"^import (\w+)|^from (\w+)", src, re.M))
+    assert {a or b for a, b in imports} <= {"contextlib", "io", "json", "os", "re", "sys"}
+    assert "cmd_turn" in open(cme.__file__, encoding="utf-8").read()
+
+
+def test_turn_runs_as_a_real_process_too(tmp_path):
+    t = Turns(tmp_path).setup()
+    t.process = True
+    out = t.begin()
+    assert out["ok"] and out["phase"] == "writing"

@@ -55,6 +55,26 @@ _Avoid_: template
 **Live part**:
 What the examiner writes once the answers are in: the opening in the learner's own words, verdicts, calibration, transfer, the sibling line, the gap summary and coding line, credit for a defensible answer outside the key and corrections to the key, the glossary line, the reading and listening picks.
 
+**Turn**:
+One call of the state engine for one step of a round (`cme.py turn`, ADR 0020): it files what it is given (a learner's message with its label, or the text just sent), runs the engine's commands that step needs, and prints `next`.
+_Avoid_: step (that is one engine command inside a turn), the learner's turn (that is their message)
+
+**Phase**:
+Where a round stands, as the state engine reads it from the work folder alone: `start`, `writing`, `asked`, `marking`, `feedback`, `saving`, `reflection`, `closing`, `closed` (the case adds its own, #139). Never kept apart from the round's files, so whatever started a round, its phase is the same.
+_Avoid_: state (that is the ledger), status
+
+**Next**:
+What a turn prints for the assistant to do now, in order: helpers to start, references to read (only those whose trigger the engine knows), files to open, the form to mark, what to fix, what to say and present, what to send, what to publish, the turn's last line, and the call that follows. Before a part's answers are filed it carries nothing of that part beyond the text presented.
+_Avoid_: instructions, plan (that is `plan.json`)
+
+**Message label**:
+What the assistant calls a learner's message when it hands it to a turn: `answer`, `notes` or `reflection` (later also `stop`, `dispute`, `card-request`). Labelling is judgement and stays the assistant's; the turn refuses, in one line, a label the phase does not take.
+_Avoid_: intent, message type
+
+**Sent text**:
+A message as the assistant sent it, handed to a turn straight after sending (`turn --sent`): the engine keeps the log's copy where the round has one and takes the time it went out from it.
+_Avoid_: output, reply
+
 ## People and roles
 
 **Learner**:
