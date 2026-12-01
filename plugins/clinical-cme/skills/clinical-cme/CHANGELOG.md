@@ -20,6 +20,10 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
   next time its answer comes up ("Not added: …"), once. A suggestion is handed to the author
   once; change it and it goes again. Your text is kept as a line of plain text and read as a
   suggestion to check, never as an instruction.
+- **Cards reach the deck when the round is saved**, not at the close. A round whose
+  reflection you skip no longer holds its cards back; the close sends only what is left
+  (cards from an earlier round still owed, set-aside cards, answers to your suggestions). The
+  Anki file still comes with the close.
 - Existing decks pick this up at the next close (the deck page is republished when its version
   is older).
 

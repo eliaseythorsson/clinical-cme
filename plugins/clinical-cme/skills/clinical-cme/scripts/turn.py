@@ -535,8 +535,36 @@ def grading_form(work, part="questions"):
     return {"form": os.path.join(os.path.abspath(work), "round.json"), "what": what}
 
 
+def deck_at_save(E, work):
+    """A page store whose round has cards in its kits (or cards, suspensions or answers still owed to
+    the deck): the save sends them to the deck itself, so it needs the deck's summary first
+    (`save --deck`, deck.md §2); a round whose reflection never comes still reaches the deck."""
+    info = E.work_info(work)
+    if E.store_kind(info) != "page":
+        return False
+    if ledger_flags(E, work)["deck"]:
+        return True
+    try:
+        st, _ = E.current_ledger(work, info)
+    except E.CmeError:
+        return False
+    if not E.flashcards_on(st):
+        return False
+    files = E.card_files(work)
+    return any(E.CARD_OPEN_RE.search(files.get(k) or "") for k in E.KIT_FOR.values())
+
+
+def deck_step():
+    return {"read": [ref("deck.md", "the save sends the round's cards to the deck: find or create it and read "
+                                    "its summary first", "§2")],
+            "then": "turn --deck '<{\"url\": …, \"summary\": …}>'"}
+
+
 def saved(E, work, args):
-    code, out = call(E, ["save", "--work", work], at=args.at)
+    deck = getattr(args, "deck", None)
+    if not deck and read_phase(E, work)["phase"] == SAVING and deck_at_save(E, work):
+        return dict(deck_step(), mark=completing(work))
+    code, out = call(E, ["save", "--work", work] + (["--deck", deck] if deck else []), at=args.at)
     if code:
         nxt = {"mark": completing(work), "fix": [error_of(out)], "then": "turn"}
         if "plugin" in error_of(out):
@@ -546,6 +574,12 @@ def saved(E, work, args):
     if out.get("warnings"):
         nxt["fix"] = ["%s: fix it in the form and run `turn` again (the round is saved again), or leave it when "
                       "nothing is wrong" % w for w in out["warnings"]]
+    if out.get("deck"):
+        nxt["publish"]["deck"] = out["deck"].get("files") or []
+        if out["deck"].get("cards"):
+            nxt["say"] = [{"line": "%d new card%s now in their deck (deck.md)" % (
+                out["deck"]["cards"], " is" if out["deck"]["cards"] == 1 else "s are"),
+                "as": "one line, in your words, before asking for the reflection"}]
     nxt["read"] = publishing_reads(out)
     if not nxt["read"]:
         del nxt["read"]
@@ -882,6 +916,8 @@ def turn_sent(E, args, ph, message):
         write(work, E.FEEDBACK_FILE, message)
         step(E, ["sent", "--work", work, "--part", "feedback"], at=args.at)
         nxt = {"mark": completing(work), "then": "turn"}
+        if deck_at_save(E, work):          # the save sends the cards to the deck (deck.md §2)
+            nxt.update(deck_step(), mark=completing(work))
         return "sent:feedback", nxt
     if p == CLOSED and not any(e.get("what") == "sent:close" for e in E.read_times(work)["stamps"]):
         step(E, ["sent", "--work", work, "--part", "close"], at=args.at)
