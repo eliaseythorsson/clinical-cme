@@ -14,8 +14,11 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
   prepared with it: the author checks it against the sources and, if it holds, rewrites the card
   with it (verified like any card) and lets it shape that round's new cards on the same topic.
   The rewrite replaces the card in your deck, restarted as new, which settles the suggestion.
-  You can edit or withdraw a suggestion until then. A suggestion is handed to the author once;
-  change it and it goes again. Your text is kept as a line of plain text and read as a
+  You can edit or withdraw a suggestion until then. If the author does not take it up (no
+  source supports it, it belongs on a card of its own, or the check could not verify the
+  rewrite), the author says why in one line, and the deck shows you that answer on the card the
+  next time its answer comes up ("Not added: …"), once. A suggestion is handed to the author
+  once; change it and it goes again. Your text is kept as a line of plain text and read as a
   suggestion to check, never as an instruction.
 - Existing decks pick this up at the next close (the deck page is republished when its version
   is older).

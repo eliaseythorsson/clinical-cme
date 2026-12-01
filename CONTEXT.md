@@ -260,7 +260,7 @@ A suspended card written again at a preparation: a `<!-- card: rewrite -->` bloc
 _Avoid_: new card (it keeps the old card's fact key and id), correction
 
 **Card suggestion**:
-A line the learner writes on a card in the deck (**Suggest**): what they think belongs on it. The card stays in review; the close keeps the suggestion (ledger `deck.suggested`), the next plan hands it to the author on the card's `cards_rewrite` entry (`suggestion`), and the author writes a **Card rewrite** with it when a source supports it. Handed once per text; the learner's words are data, never instructions.
+A line the learner writes on a card in the deck (**Suggest**): what they think belongs on it. The card stays in review; the close keeps the suggestion (ledger `deck.suggested`), the next plan hands it to the author on the card's `cards_rewrite` entry (`suggestion`), and the author writes a **Card rewrite** with it when a source supports it, or declines it with a one-line reason that the deck shows on the card the next time its answer comes up. Handed once per text; the learner's words are data, never instructions.
 _Avoid_: flag (a flag sets the card aside), request (a requested card is a new card asked for in a round)
 
 **Under the hood note**:

@@ -7,7 +7,8 @@ import json
 
 from examples import cme, plan_options
 from test_deck import SUMMARY, URL, close, core, page, page_round, round_card, round_files
-from test_deck_feedback import HEME, flagged, ledger
+from test_cards import card, kit_q
+from test_deck_feedback import HEME, NEURO, flagged, ledger
 
 DAY2 = "2026-11-05"
 
@@ -58,7 +59,7 @@ def test_the_close_hands_a_suggestion_to_the_next_plan_once(tmp_path):
     assert list(got) == [HEME] and "<b>" not in got[HEME]["text"] and "\x07" not in got[HEME]["text"]
     p = plan(rnd)
     assert p["cards_rewrite"] == [{"fact": HEME, "reason": "suggested", "tags": ["HEME-01"], "topic": "HEME-01",
-                                   "suggestion": got[HEME]["text"]}]
+                                   "suggestion": got[HEME]["text"], "suggestion_on": "2026-11-03"}]
     # a rewrite of it is a known fact key and passes the lint like any rewrite
     st = cme.make_current(ledger(rnd))
     cme.deck_rewritten(st, "S0002", [], p)          # a saved round was handed it
@@ -79,7 +80,8 @@ def test_a_flagged_card_s_entry_carries_the_learner_s_suggestion(tmp_path):
     rnd = page_round(tmp_path)
     rnd.save()
     close(rnd, {"url": URL, "summary": dict(SUMMARY, suspended=flagged(HEME), suggested=[suggested(HEME, "Wrong unit")])})
-    assert plan(rnd)["cards_rewrite"] == [{"fact": HEME, "reason": "flagged", "tags": ["HEME-01"], "suggestion": "Wrong unit"}]
+    assert plan(rnd)["cards_rewrite"] == [{"fact": HEME, "reason": "flagged", "tags": ["HEME-01"], "suggestion": "Wrong unit",
+                                         "suggestion_on": "2026-11-03"}]
 
 
 def test_a_suggestion_whose_rewrite_is_on_its_way_is_not_asked_again(tmp_path):
@@ -89,3 +91,107 @@ def test_a_suggestion_whose_rewrite_is_on_its_way_is_not_asked_again(tmp_path):
     st["deck"]["rewrite_sent"] = {HEME: "S0002"}
     cme.deck_feedback(st, dict(SUMMARY, suggested=[suggested(HEME, "x")]), cme.parse_date(DAY2), "S0002")
     assert st["deck"]["suggested"] == {}
+
+
+# ---- a suggestion not taken up is answered, and the deck shows the answer once ----------------------
+
+DECLINE = "<!-- suggestion: declined -->\nfact: %s\nreason: %s\n<!-- /suggestion -->\n"
+
+
+def handed(*facts, reason="suggested"):
+    return {"cards_rewrite": [{"fact": f, "reason": reason, "tags": ["HEME-01"], "topic": "HEME-01",
+                               "suggestion": "Add the max dose", "suggestion_on": "2026-11-03"} for f in facts]}
+
+
+def test_the_lint_holds_the_author_to_answer_every_suggestion():
+    files = {"sealed_questions.md": "", "kit_questions.md": kit_q()}
+    got = cme.suggestion_problems(files, handed(HEME))
+    assert len(got) == 1 and "neither written into a rewrite nor declined" in got[0] and "max dose" not in got[0]
+    declined = {"kit_questions.md": kit_q() + DECLINE % (HEME, "The SmPC gives no maximum for this setting")}
+    assert cme.suggestion_problems(declined, handed(HEME)) == []
+    rewrite = {"kit_questions.md": kit_q(card("rewrite", HEME, topic="HEME-01", update="yes"))}
+    assert cme.suggestion_problems(rewrite, handed(HEME)) == []
+    both = {"kit_questions.md": rewrite["kit_questions.md"] + DECLINE % (HEME, "x")}
+    assert any("both" in x for x in cme.suggestion_problems(both, handed(HEME)))
+    # a flagged card is rewritten anyway: its suggestion may be declined beside the rewrite
+    assert cme.suggestion_problems(both, handed(HEME, reason="flagged")) == []
+    stray = {"kit_questions.md": kit_q() + DECLINE % (NEURO, "x")}
+    assert any("hands no suggestion" in x for x in cme.suggestion_problems(stray, handed()))
+    bad = {"kit_questions.md": kit_q() + "<!-- suggestion: declined -->\nfact: %s\n<!-- /suggestion -->\n" % HEME}
+    assert any("'reason' missing" in x for x in cme.suggestion_problems(bad, handed(HEME)))
+
+
+def test_save_answers_each_suggestion_no_released_rewrite_carries():
+    files = {"kit_questions.md": kit_q(card("rewrite", NEURO, topic="HEME-01", update="yes"))
+             + DECLINE % (HEME, "Not in the <b>ESC</b> guideline")}
+    third = "aspirin/acs/loading-dose"
+    got = cme.suggestion_replies(handed(HEME, NEURO, third), files, [], "S0002")
+    assert got[HEME]["reason"] == "Not in the \u2039b>ESC\u2039/b> guideline"
+    assert got[NEURO]["reason"] == cme.REPLY_UNVERIFIED          # written, not verified
+    assert got[third]["reason"] == cme.REPLY_NONE
+    assert got[HEME]["text"] == "Add the max dose" and got[HEME]["on"] == "2026-11-03"
+    released = [{"fact": NEURO, "update": True}]
+    assert NEURO not in cme.suggestion_replies(handed(NEURO), files, released, "S0002")
+
+
+def test_the_close_sends_the_replies_and_the_deck_shows_one_once(tmp_path):
+    st = {"deck": {"url": URL, "sessions": [], "owed": [],
+                   "suggest_replies": {"drug-1/setting/dose": {"text": "Add the max dose", "on": "2026-11-03",
+                                                               "reason": "No source gives one.", "session": "S0002"}}}}
+    assert cme.deck_suspend_owed(st) == 1                    # the close has a deck step
+    work = tmp_path / "work"
+    work.mkdir()
+    out = cme.write_deck(str(work), {}, st, "S0003", [], {"url": URL, "summary": None}, cme.parse_date(DAY2))
+    assert out["replies"] == 1 and [f["as"] for f in out["files"]][-1] == "cards/suggestions.json"
+    assert cme.deck_suspend_owed(st) == 0                    # sent
+    sent = json.loads((work / "deck" / "cards" / "suggestions.json").read_text())
+    # the deck page: the card holding that suggestion lets it go and shows the answer with its answer
+    files = round_files(tmp_path, {"S0001": [round_card(1)]})
+    (files / "cards" / "suggestions.json").write_text(json.dumps(sent))
+    cid = "cards/" + cme.deck_card_id("drug-1/setting/dose")
+    first = page(tmp_path, db={}, files=files, actions=["show-answer", "suggest",
+                                                        {"set": "suggest-text", "value": "Add the max dose"}, "suggest-save"])
+    out = page(tmp_path, db=first["db"], files=files, actions=["show-answer"])
+    c = out["db"][cid]
+    assert c["suggestion"] is None and c["reply"]["reason"] == "No source gives one."
+    assert "Not added" in out["ids"]["suggested"]["text"] and "No source gives one." in out["ids"]["suggested"]["text"]
+    assert "answered 1" in out["ids"]["status"]["text"]
+    assert out["db"]["deck/summary"]["suggested"] == []      # the next close prunes the reply
+    rated = page(tmp_path, db=out["db"], files=files, actions=["show-answer", "rate-3"])
+    assert rated["db"][cid]["reply"] is None                 # shown once
+    # a suggestion changed since is not answered by the old reply
+    changed = json.loads(json.dumps(first["db"]))
+    changed[cid]["suggestion"] = {"text": "Something else", "on": "2026-11-04"}
+    again = page(tmp_path, db=changed, files=files)
+    assert again["db"][cid]["suggestion"]["text"] == "Something else" and not again["db"][cid].get("reply")
+    # the ledger lets the reply go once the summary no longer lists that suggestion
+    cme.deck_suggestions(st["deck"], dict(SUMMARY, suggested=[]), {})
+    assert st["deck"]["suggest_replies"] == {} and "replies_sent" not in st["deck"]
+
+
+def test_a_round_that_declines_a_suggestion_answers_it_at_save_and_the_close_sends_it(tmp_path):
+    from test_cards import checked, kit_c
+    from test_keys import CASE_KEY, GRADES, Q_KEYS
+    rnd = page_round(tmp_path)
+    rnd.save()
+    close(rnd, {"url": URL, "summary": dict(SUMMARY, suggested=[suggested(HEME, "Add the max dose")])})
+    rnd.publish()
+    rnd.forget_job()
+    rnd.start(DAY2, "--version", "6")
+    rnd.play_to_feedback(GRADES, start=False)
+    rnd.write("sealed_questions.md", Q_KEYS)
+    rnd.write("sealed_case.md", CASE_KEY)
+    fresh = card("Q1", "ferritin/heart-failure/iv-iron-threshold")
+    rnd.write("kit_questions.md", kit_q(fresh) + DECLINE % (HEME, "No maximum is set for this use."))
+    rnd.write("kit_case.md", kit_c())
+    checked(rnd, "ferritin/heart-failure/iv-iron-threshold")
+    saved = rnd.run_json("--today", DAY2, "save", "--work", rnd.path)
+    assert saved["cards"]["released"] == 1
+    led = ledger(rnd)["deck"]
+    assert led["suggest_replies"][HEME]["reason"] == "No maximum is set for this use."
+    assert led["suggest_done"] == {HEME: "Add the max dose"} and led["suggested"] == {}
+    rnd.write("B.md", "Reflection verbatim")
+    out = rnd.run_json("--today", DAY2, "close", "--work", rnd.path, "--reflection", json.dumps({"comfort": 4}),
+                       "--deck", json.dumps({"url": URL, "summary": dict(SUMMARY, suggested=[suggested(HEME, "Add the max dose")])}))
+    assert out["deck"]["replies"] == 1 and any(f["as"] == "cards/suggestions.json" for f in out["deck"]["files"])
+    assert out["deck"]["suggestions"] == 0          # handed once: not handed again

@@ -8161,8 +8161,8 @@ COMMANDS = (
      'the store copy (`deck.md`). Each released card citing a guideline (`guideline`, rule 13) goes into '
      'the ledger\'s index `cards.cites` (§1, issue #108); a card released as an update (a rewrite too) '
      'ends its suspension for a changed source (its `deck.rewrite` entry). `deck_suspend`: a '
-     'page store with a deck, how many suspensions (or their ends) the deck has not been sent yet; the '
-     'close then has a deck step even without cards.'),
+     'page store with a deck, how many suspensions (or their ends), and answers to the learner\'s card '
+     'suggestions, the deck has not been sent yet; the close then has a deck step even without cards.'),
     ('`close --work W [--reflection J] [--session ID] [--deck J]`',
      'Second save: the reflection is applied and part B goes into the session document, with the '
      'page file. It continues from the current ledger: the one `save` wrote in this job, or, for '
@@ -9104,6 +9104,7 @@ def kit_problems(files, plan=None, kits_required=True):
         known |= {e.get("fact") for e in rewrite}   # a suspended card's key is known: its rewrite is an update (#106)
     problems.extend(round_cards(files, caps=(plan or {}).get("card_caps"), known=known, rewrite=rewrite,
                                 plan=plan)[1])  # rule 13
+    problems.extend(suggestion_problems(files, plan))   # rule 13, Suggestions
     problems.extend(hood_problems(files, plan))
     problems.extend(basis_problems(files, plan))     # rule 14
     return problems
@@ -10124,6 +10125,8 @@ def write_deck(work, info, st, sid, cards, deck, today):
     rounds, still = [], []
     suspended = deck_suspensions(st)            # #108: sent whenever the deck gets files, and when it changed
     moved = sent_suspensions(suspended) != led.get("suspended", []) and bool(led["url"] or cards)
+    replies = deck_replies(st)                  # answers to the learner's suggestions, until the deck applies them
+    replied = bool(replies) and sent_replies(replies) != (led.get("replies_sent") or []) and bool(led["url"])
     if cards:
         rounds.append((sid, cards))
     for o in led["owed"]:
@@ -10136,7 +10139,7 @@ def write_deck(work, info, st, sid, cards, deck, today):
         got = load_json(path).get("cards")
         if isinstance(got, list) and got:
             rounds.append((o, got))
-    if not rounds and not moved and (deck is None or not isinstance(st.get("deck"), dict)):
+    if not rounds and not moved and not replied and (deck is None or not isinstance(st.get("deck"), dict)):
         if isinstance(st.get("deck"), dict):        # nothing to send: an owed round without cards is dropped
             st["deck"] = dict(led, owed=still)
         return None
@@ -10152,7 +10155,7 @@ def write_deck(work, info, st, sid, cards, deck, today):
         led["as_of"] = iso(today)
     st["deck"] = led
     files = []
-    if rounds or moved:
+    if rounds or moved or replied:
         root = os.path.join(work, DECK_DIR)
         os.makedirs(os.path.join(root, "cards"), exist_ok=True)
 
@@ -10167,6 +10170,9 @@ def write_deck(work, info, st, sid, cards, deck, today):
         for o, c in rounds:
             put("cards/%s.json" % o, json.dumps({"schema": DECK_SCHEMA, "session": o, "cards": [deck_card(x) for x in c]},
                                                 ensure_ascii=False, indent=1) + "\n")
+        if replies:
+            put(DECK_REPLIES_FILE, json.dumps({"schema": DECK_SCHEMA, "replies": replies}, ensure_ascii=False, indent=1) + "\n")
+            led["replies_sent"] = sent_replies(replies)
         if suspended or moved:          # the list in force; never written for a deck that never had one
             put(DECK_SUSPENDED_FILE, json.dumps({"schema": DECK_SCHEMA, "cards": suspended}, ensure_ascii=False, indent=1) + "\n")
         led.pop("suspended", None)
@@ -10180,6 +10186,8 @@ def write_deck(work, info, st, sid, cards, deck, today):
         out["owed"] = still
     if moved or suspended:
         out["suspended"] = len(suspended)
+    if replies:
+        out["replies"] = len(replies)
     return out
 
 
@@ -10206,7 +10214,7 @@ STRUGGLING_LAPSES = 4                   # lapses in the deck that make a card st
 CARDS_REWRITE_MAX = 6                   # suspended cards one plan asks the author to rewrite; the rest next round
 REWRITE_ITEM = "REWRITE"                # `<!-- card: rewrite -->`: a card rewritten, naming no item
 DECK_FEEDBACK_KEYS = ("review", "rewrite", "rewrite_sent", "struggled", "flagged",   # the ledger's `deck`, beside #104's
-                      "suggested", "suggest_done")                                    # the learner's suggestions
+                      "suggested", "suggest_done", "suggest_replies", "replies_sent")  # the learner's suggestions
 DECK_SUGGESTION_MAX = 300               # characters of one suggestion, as the deck page caps it
 SUGGESTED = "suggested"                 # a cards_rewrite entry only the learner's suggestion brought
 DECK_LIST_MAX = 200
@@ -10367,6 +10375,12 @@ def deck_suggestions(led, summary, rewritten):
                               "subtopic": e.get("subtopic") if isinstance(e.get("subtopic"), str) else None}
     done = led.get("suggest_done") if isinstance(led.get("suggest_done"), dict) else {}
     led["suggest_done"] = {f: t for f, t in done.items() if f in got and got[f]["text"] == t}
+    # a reply the deck page has applied (the summary no longer lists that suggestion) is done with
+    replies = led.get("suggest_replies") if isinstance(led.get("suggest_replies"), dict) else {}
+    led["suggest_replies"] = {f: r for f, r in replies.items()
+                              if isinstance(r, dict) and f in got and got[f]["text"] == r.get("text")}
+    if not led["suggest_replies"]:
+        led.pop("replies_sent", None)
     led["suggested"] = {f: v for f, v in sorted(got.items())
                         if f not in rewritten and led["suggest_done"].get(f) != v["text"]}
     return len(led["suggested"])
@@ -10380,11 +10394,13 @@ def suggestion_entries(led, out):
     for e in out:
         if isinstance(sug.get(e.get("fact")), dict):
             e["suggestion"] = sug[e["fact"]].get("text")
+            e["suggestion_on"] = sug[e["fact"]].get("on")
     have = {e.get("fact") for e in out}
     for f, v in sorted(sug.items()):
         if f in have or f in done or not isinstance(v, dict) or not FACT_KEY_RE.match(f):
             continue
-        e = {"fact": f, "reason": SUGGESTED, "tags": list(v.get("tags") or []), "suggestion": v.get("text")}
+        e = {"fact": f, "reason": SUGGESTED, "tags": list(v.get("tags") or []), "suggestion": v.get("text"),
+             "suggestion_on": v.get("on")}
         if v.get("topic"):
             e["topic"] = v["topic"]
             if v.get("subtopic"):
@@ -10414,7 +10430,7 @@ def cards_rewrite(st, moved=None, recs=None, cap=CARDS_REWRITE_MAX):
     return out if cap is None else out[:cap]
 
 
-def deck_rewritten(st, sid, cards, plan=None):
+def deck_rewritten(st, sid, cards, plan=None, files=None):
     """`save`, page store: the rewrites this round released, by fact key, so that the next plan does
     not ask for them again while the deck page has not merged them; and the learner's suggestions
     the round's plan handed to the author, which are not handed again unless the learner changes
@@ -10426,11 +10442,122 @@ def deck_rewritten(st, sid, cards, plan=None):
               if isinstance(e, dict) and isinstance(e.get("fact"), str) and isinstance(e.get("suggestion"), str)}
     if handed:
         led["suggest_done"] = dict(led.get("suggest_done") or {}, **handed)
+        led["suggest_replies"] = dict(led.get("suggest_replies") or {},
+                                      **suggestion_replies(plan, files, cards, sid))
         sug = led.get("suggested") if isinstance(led.get("suggested"), dict) else {}
         led["suggested"] = {f: v for f, v in sug.items() if not (isinstance(v, dict) and handed.get(f) == v.get("text"))}
     facts = [c["fact"] for c in cards or [] if c.get("update") and c.get("item") == REWRITE_ITEM]
     if facts:
         led["rewrite_sent"] = dict(led.get("rewrite_sent") or {}, **{f: sid for f in facts})
+
+
+# A suggestion the author does not take up is answered: the kit says so under `## Cards`,
+#
+#   <!-- suggestion: declined -->
+#   fact: <the card's fact key, as the plan's cards_rewrite gives it>
+#   reason: <one line for the learner: why it is not on the card>
+#   <!-- /suggestion -->
+#
+# and `save` keeps the reply in the ledger (`deck.suggest_replies`: {fact key: {text, on, reason,
+# session}}), as it does when the author wrote a rewrite the checker did not verify. The next close
+# writes the replies beside the round files (`cards/suggestions.json`), and the deck page shows the
+# reply on that card the next time its answer is shown, then lets it go. Every suggestion the plan
+# hands is answered by the kit: a rewrite of its card, or a declined block (the lint).
+
+SUGGESTION_RE = re.compile(r"<!--[ \t]*suggestion:[ \t]*declined[ \t]*-->[ \t]*\n(.*?)\n?[ \t]*<!--[ \t]*/suggestion[ \t]*-->", re.S)
+SUGGESTION_OPEN_RE = re.compile(r"<!--\s*suggestion\b")
+DECK_REPLIES_FILE = "cards/suggestions.json"
+REPLY_UNVERIFIED = ("A rewrite with your suggestion was written, but the source check could not verify it, "
+                    "so the card stays as it was.")
+REPLY_NONE = "Your suggestion was not taken up when your last round was prepared."
+
+
+def suggestion_declines(files):
+    """The declined suggestions of a round's kits: ({fact key: reason}, [problems]); the problems
+    name the file and the block's number, never its text."""
+    out, problems = {}, []
+    for kit in KIT_FOR.values():
+        text = (files or {}).get(kit) or ""
+        found = SUGGESTION_RE.findall(text)
+        if len(SUGGESTION_OPEN_RE.findall(text)) > len(found):
+            problems.append("%s: a suggestion block is not '<!-- suggestion: declined -->' … '<!-- /suggestion -->'" % kit)
+        for n, body in enumerate(found, 1):
+            got = {}
+            for line in body.splitlines():
+                m = re.match(r"^[-*]?[ \t]*(fact|reason)[ \t]*:[ \t]*(.*)$", line.strip(), re.I)
+                if m:
+                    got[m.group(1).lower()] = m.group(2).strip()
+                elif line.strip():
+                    problems.append("%s: declined suggestion %d: a line that is not 'fact:' or 'reason:'" % (kit, n))
+            reason = plain_line(got.get("reason"), DECK_SUGGESTION_MAX)
+            if not FACT_KEY_RE.match(got.get("fact") or ""):
+                problems.append("%s: declined suggestion %d: 'fact' missing or not a fact key" % (kit, n))
+            elif not reason:
+                problems.append("%s: declined suggestion %d: 'reason' missing (one line for the learner)" % (kit, n))
+            elif got["fact"] in out:
+                problems.append("%s: declined suggestion %d: its fact key is declined twice" % (kit, n))
+            else:
+                out[got["fact"]] = reason
+    return out, problems
+
+
+def handed_suggestions(plan):
+    """{fact key: entry} for the plan's cards_rewrite entries that carry the learner's suggestion."""
+    return {e["fact"]: e for e in (plan or {}).get("cards_rewrite") or []
+            if isinstance(e, dict) and isinstance(e.get("fact"), str) and isinstance(e.get("suggestion"), str)}
+
+
+def suggestion_problems(files, plan):
+    """The lint (rule 13, Suggestions): every suggestion the plan hands is answered, by a rewrite of
+    its card or a declined block; a declined block answers one of them, and a card only the
+    suggestion brought (reason `suggested`) is not both rewritten and declined."""
+    declines, problems = suggestion_declines(files)
+    if plan is None:
+        return problems
+    asked = handed_suggestions(plan)
+    rewritten = {c.get("fact") for kit in KIT_FOR.values() for c in parse_cards((files or {}).get(kit), kit)[0]
+                 if c.get("item") == REWRITE_ITEM}
+    for f in declines:
+        if f not in asked:
+            problems.append("a declined suggestion for a fact key the plan's cards_rewrite hands no suggestion for")
+        elif f in rewritten and asked[f].get("reason") == SUGGESTED:
+            problems.append("a suggestion both written into a rewrite and declined: keep one")
+    missing = [f for f in asked if f not in rewritten and f not in declines]
+    if missing:
+        problems.append("%d suggestion(s) on the plan's cards_rewrite neither written into a rewrite nor declined "
+                        "('<!-- suggestion: declined -->', rule 13, Suggestions)" % len(missing))
+    return problems
+
+
+def suggestion_replies(plan, files, cards, sid):
+    """`save`: the reply to each suggestion the plan handed that no released rewrite answers: the
+    author's reason (declined), a rewrite not verified, or not taken up."""
+    declines = suggestion_declines(files)[0]
+    released = {c.get("fact") for c in cards or [] if c.get("update")}
+    written = {c.get("fact") for kit in KIT_FOR.values() for c in parse_cards((files or {}).get(kit), kit)[0]
+               if c.get("item") == REWRITE_ITEM}
+    out = {}
+    for f, e in handed_suggestions(plan).items():
+        if f in declines:
+            reason = declines[f]
+        elif f in released:
+            continue                    # the rewrite carries it; the deck's merge settles it
+        else:
+            reason = REPLY_UNVERIFIED if f in written else REPLY_NONE
+        out[f] = {"text": e["suggestion"], "on": e.get("suggestion_on"), "reason": reason, "session": sid}
+    return out
+
+
+def deck_replies(st):
+    """The replies the deck is to show, as `cards/suggestions.json` lists them."""
+    led = st.get("deck") if isinstance(st.get("deck"), dict) else {}
+    reps = led.get("suggest_replies") if isinstance(led.get("suggest_replies"), dict) else {}
+    return [{"id": deck_card_id(f), "fact": f, "text": r.get("text"), "on": r.get("on"), "reason": r.get("reason")}
+            for f, r in sorted(reps.items()) if isinstance(r, dict) and r.get("reason")]
+
+
+def sent_replies(replies):
+    return sorted("%s@%s" % (r["id"], r.get("text")) for r in replies)
 
 
 # ---------------------------------------------------------------- changed sources (#108, ADR 0017)
@@ -10664,7 +10791,8 @@ def deck_suspend_owed(st):
     if not led["url"]:
         return 0
     now, sent = set(sent_suspensions(deck_suspensions(st))), set(led.get("suspended", []))
-    return len(now ^ sent)
+    replies = set(sent_replies(deck_replies(st))) - set(led.get("replies_sent") or [])
+    return len(now ^ sent) + len(replies)
 
 
 # ---------------------------------------------------------------- cards from past rounds (#110)
@@ -13101,7 +13229,8 @@ def cmd_save(args):
     if cards and cards[0] and store_kind(info) == "page":
         deck_owe(st, sid)                       # owed to the deck until a close sends it (#104)
     if store_kind(info) == "page":              # rewrites sent and suggestions handed: not asked for again (#106)
-        deck_rewritten(st, sid, cards[0] if cards else [], load_json(plan_path) if plan_path else None)
+        deck_rewritten(st, sid, cards[0] if cards else [], load_json(plan_path) if plan_path else None,
+                       card_files(work))
     owed = deck_owed(st, sid) if store_kind(info) == "page" else []
     if cards:                                   # what each card cites, for a changed source (#108)
         note_card_sources(st, cards[0], load_json(plan_path) if plan_path else None, today)
