@@ -8129,7 +8129,7 @@ COMMANDS = (
      "round's cards is released once. A fact key the learner already has a card for (`card_facts`, or a "
      "card to rewrite, the plan's `cards_rewrite`) is refused unless the card is marked `update: yes`, as "
      "in a kit (#105). With flashcards off it stops: no card is written or released."),
-    ('`save --work W`',
+    ('`save --work W [--deck J]`',
      'First save after the final feedback: the round is recorded in the ledger from the grading '
      'form as filled in (`W/round.json`, §2; a blank score stops it, nothing recorded), the session '
      'document is written (part A assembled in the order of the round from the sealed `present` '
@@ -8162,7 +8162,11 @@ COMMANDS = (
      'the ledger\'s index `cards.cites` (§1, issue #108); a card released as an update (a rewrite too) '
      'ends its suspension for a changed source (its `deck.rewrite` entry). `deck_suspend`: a '
      'page store with a deck, how many suspensions (or their ends), and answers to the learner\'s card '
-     'suggestions, the deck has not been sent yet; the close then has a deck step even without cards.'),
+     'suggestions, the deck has not been sent yet; the close then has a deck step even without cards. '
+     'With `--deck J` (as for `close`; a page store) `save` sends them itself: it writes the deck\'s files '
+     'and reads its summary back as the close does, and prints `deck` (`files` to publish, `cards`, `due`, '
+     '`as_of`, the feedback counts); the round is then not owed, so its cards reach the deck even if the '
+     'reflection never comes.'),
     ('`close --work W [--reflection J] [--session ID] [--deck J]`',
      'Second save: the reflection is applied and part B goes into the session document, with the '
      'page file. It continues from the current ledger: the one `save` wrote in this job, or, for '
@@ -13231,9 +13235,18 @@ def cmd_save(args):
     if store_kind(info) == "page":              # rewrites sent and suggestions handed: not asked for again (#106)
         deck_rewritten(st, sid, cards[0] if cards else [], load_json(plan_path) if plan_path else None,
                        card_files(work))
-    owed = deck_owed(st, sid) if store_kind(info) == "page" else []
     if cards:                                   # what each card cites, for a changed source (#108)
         note_card_sources(st, cards[0], load_json(plan_path) if plan_path else None, today)
+    # `--deck` (a page store): the cards go to the deck now, not at the close, so that a round whose
+    # reflection never comes still reaches it; its summary feeds back as at the close
+    deck = deck_input(getattr(args, "deck", None)) if store_kind(info) == "page" else None
+    sent_deck = fed = None
+    if deck is not None:
+        sent_deck = write_deck(work, info, st, sid, cards[0] if cards else [], deck, today)
+        fed = deck_feedback(st, deck.get("summary"), today, sid)
+        if fed is not None:
+            sent_deck = dict(sent_deck or {"title": DECK_TITLE, "url": st["deck"].get("url"), "files": []}, **fed)
+    owed = deck_owed(st, sid) if store_kind(info) == "page" else []
     suspend = deck_suspend_owed(st) if store_kind(info) == "page" else 0
 
     def then(rec, path):
@@ -13255,12 +13268,23 @@ def cmd_save(args):
         if cards is not None:
             rec["cards"] = dict(cards[1])
             # `deck`: a page store, whose close sends the cards to the flashcard deck (references/deck.md)
-            if cards[0] and store_kind(info) == "page":
+            if cards[0] and store_kind(info) == "page" and sid in deck_ledger(st)["owed"]:
                 rec["cards"]["deck"] = True
         if owed:                # earlier rounds whose close never ran: their cards go with this close
             rec["deck_owed"] = owed
         if suspend:             # cards to set aside in the deck, or to bring back: the close sends the list (#108)
             rec["deck_suspend"] = suspend
+        if sent_deck is not None:               # sent now (`--deck`): files to publish to the deck
+            rec["deck"] = sent_deck
+        if deck is not None and sid not in deck_ledger(st)["owed"]:
+            info["deck_sent"] = sid             # the close does not send this round's cards again
+        else:
+            info.pop("deck_sent", None)
+        if fed is not None:                     # for the close's testing-mode check (#114)
+            info["deck_fed"] = dict(fed, session=sid)
+        else:
+            info.pop("deck_fed", None)
+        save_json(info, os.path.join(work, WORK_FILE))
         if hood is not None:
             rec["under_the_hood"] = True
         if adapted is not None:
@@ -13386,7 +13410,8 @@ def cmd_close(args):
             res["cards"]["requested"] = sum(1 for c in doc["cards"] if c.get("requested"))
             res["cards"]["requested_now"] = asked
     if store_kind(info) == "page":                  # the deck (#104): its files, the due snapshot
-        sent = write_deck(work, info, st, sid, doc.get("cards") or [], deck, today)
+        mine = [] if info.get("deck_sent") == sid else doc.get("cards") or []     # the save sent them (`save --deck`)
+        sent = write_deck(work, info, st, sid, mine, deck, today)
         if sent is not None:
             res["deck"] = sent
         fed = deck_feedback(st, (deck or {}).get("summary"), today, sid)     # reviews feed back (#106)
@@ -13396,6 +13421,8 @@ def cmd_close(args):
         fed = None
     if res.get("cards"):                            # the file reaches the learner only attached (#132)
         res["cards"]["deliver"] = anki_delivery(res["cards"]["anki"], "deck" in res)
+    if fed is None and isinstance(info.get("deck_fed"), dict) and info["deck_fed"].get("session") == sid:
+        fed = info["deck_fed"]                      # the save read the deck's summary (`save --deck`)
     cards_check = testing_cards(st, doc, fed)       # testing mode (#114): the cards question, the flags
     if cards_check is not None:
         res["testing_cards"] = cards_check
@@ -13659,7 +13686,7 @@ def build_parser():
     s.add_argument("--deck")
     round_options(s)                            # `turn --store`: the same one-off options as `start` (#141)
     s = command("request-card", cmd_request_card)
-    s = command("save", cmd_save)
+    s = command("save", cmd_save); s.add_argument("--deck")
     s = command("close", cmd_close); s.add_argument("--reflection"); s.add_argument("--session"); s.add_argument("--deck")
     s = command("addendum", cmd_addendum); s.add_argument("--md", required=True); s.add_argument("--session")
     s = command("override", cmd_override); s.add_argument("--scores"); s.add_argument("--close-gaps")

@@ -83,10 +83,11 @@ def play(t, until=None, cards=False, deck=None):
     t.write("round.json", fill(t.read_json("round.json")))
     outs["draft"] = t.turn()
     outs["sent_feedback"] = t.turn("--sent", "--at", at("08:14"), input=FEEDBACK)
-    outs["save"] = t.turn("--at", at("08:15"))
+    deck_args = ("--deck", json.dumps(deck)) if deck is not None else ()
+    outs["save"] = t.turn("--at", at("08:15"), *deck_args)    # a page store's save sends the cards (deck.md §2)
     outs["reflection"] = t.turn("--label", "reflection", "--at", at("08:20"), input=REFLECTION)
     fill_reflection(t)
-    outs["close"] = t.turn("--at", at("08:21"), *(("--deck", json.dumps(deck)) if deck is not None else ()))
+    outs["close"] = t.turn("--at", at("08:21"))
     outs["sent_close"] = t.turn("--sent", input="Saved: S0001, score 5.")
     return outs
 
@@ -384,13 +385,15 @@ def test_the_feedback_and_the_close_are_filed_once(t):
 
 def test_the_close_names_the_anki_file_to_attach_beside_the_deck_on_a_page_store(t):
     o = play(t, cards=True, deck={"url": "https://claude.ai/public/artifacts/0b4e-deck", "summary": None})
+    saved = o["save"]["next"]
+    assert saved["publish"]["deck"] and any("deck" in s["line"] for s in saved["say"])   # sent at the save
+    assert "deck" not in o["close"]["next"]["publish"]              # nothing left for the close to send
     nxt = o["close"]["next"]
     anki = nxt["result"]["cards"]["anki"]
     assert os.path.isfile(anki) and os.path.basename(anki) == "clinical-cme-cards-S0001.txt"
-    assert nxt["attach"] == [anki] and nxt["publish"]["deck"]       # the deck first, the file too
+    assert nxt["attach"] == [anki]                                # the file still goes with the close
     assert "attach" not in nxt["publish"]                         # it goes with the message, not to the store
     assert "`attach`" in nxt["send"] and "attached" in nxt["send"]
-    assert any("deck" in s["line"] for s in nxt["say"])
     # the close sent: run again after a correction, nothing is attached a second time
     again = t.turn()["next"]
     assert "attach" not in again and "attach" not in again["publish"] and again["then"] == "done"
@@ -430,3 +433,24 @@ def test_turn_store_takes_the_case_for_this_round_and_names_nothing_of_it(t):
     assert "sealed_case" not in text and "kit_case" not in text and "evidence_case" not in text
     case = next(it for it in plan["items"] if it["slot"] == "case")
     assert case["topic"] not in text and case["label"].split(" (")[0] not in text
+
+
+def test_a_page_store_s_save_asks_for_the_deck_first_and_sends_the_cards_without_the_reflection(t):
+    """The cards reach the deck at the save, so a round whose reflection never comes is not held
+    back: `turn` asks for the deck's summary before saving, and the save sends the cards."""
+    o = play(t, until="asked", cards=True)
+    t.turn("--label", "answer", "--at", at("08:10"), input=ANSWERS)
+    t.write("round.json", fill(t.read_json("round.json")))
+    t.turn()
+    fed = t.turn("--sent", "--at", at("08:14"), input=FEEDBACK)["next"]
+    assert fed["then"].startswith("turn --deck") and "deck.md" in files(fed) and fed["mark"]
+    again = t.turn("--at", at("08:15"))                     # run without it: asked again, nothing saved
+    assert again["phase"] == "saving" and again["next"]["then"].startswith("turn --deck")
+    out = t.turn("--at", at("08:15"), "--deck", json.dumps({"url": "https://claude.ai/public/artifacts/0b4e-deck",
+                                                            "summary": None}))
+    assert out["phase"] == "reflection"
+    sent = out["next"]["result"]["deck"]
+    assert sent["cards"] == len(Q_CARDS) and any(f["as"] == "cards/S0001.json" for f in sent["files"])
+    led = json.load(open(t.pub("data", "state.json")))["deck"]
+    assert led["owed"] == [] and "S0001" in led["sessions"]  # not owed: no close needed for the deck
+    assert "deck" not in out["next"]["result"].get("cards", {})

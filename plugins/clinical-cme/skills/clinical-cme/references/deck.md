@@ -16,13 +16,20 @@ folder, which the learner cannot open: it reaches them only attached to the clos
 
 ## 1. When Claude reads the deck
 
-**Only at the close, never at `start`** (the start stays within its ≤10 s). Before the close,
-nothing of the deck is read: not its database, not its files. The main page's count is a
-snapshot as of the last close that read the deck.
+**At the save (and at the close only for what is left), never at `start`** (the start stays
+within its ≤10 s). In a round run with `turn`, a page store whose kits hold cards (or with cards,
+suspensions or answers still owed to the deck) sends them **with the save**: after the final
+feedback `next` names this section and `then` is `turn --deck '<json>'`, so the cards reach the
+deck even when the reflection never comes. The steps are the same as below; `turn --deck` runs
+`save --deck` instead of `close --deck`, its output is `next.result.deck` (files under
+`next.publish.deck`), and `next.say` has the line for the learner, said before asking for the
+reflection. The close then needs a deck step only when `save` still printed `cards.deck`,
+`deck_owed` or `deck_suspend`. Nothing else of the deck is read: not its database, not its files.
+The main page's count is a snapshot as of the last save or close that read the deck.
 
-## 2. At the close
+## 2. At the save or the close
 
-When `save` printed `cards.deck` (a page store, cards released), `deck_owed` or `deck_suspend`, or a
+When `turn` asks for it at the save (§1), or when `save` printed `cards.deck` (a page store, cards released and not yet sent), `deck_owed` or `deck_suspend`, or a
 card the learner asked for is to be released at the close (`request-card` printed `deck`; `requests.md` §4):
 
 0. **`deck_owed`** names earlier rounds whose cards never reached the deck (their close never
@@ -44,7 +51,7 @@ card the learner asked for is to be released at the close (`request-card` printe
    "downloads": {}}` (`downloads` for its Export). `--deck`
    is `{"url": "<its link>", "summary": null}`.
 3. Run `turn --work <work> --deck '<json>'` (in a round, as `next.then` says; outside one `close
-   --work <work> --deck '<json>'`): it runs `close` with it. It prints `deck` (through `turn`: `next.result.deck`,
+   --work <work> --deck '<json>'`): it runs `save` (at the save) or `close` with it. It prints `deck` (through `turn`: `next.result.deck`,
    its files also under `next.publish.deck`): `files` to publish to the deck,
    `cards` (how many), `due` and `as_of` (the snapshot the main page shows); `rounds` when
    earlier rounds' cards went too, `owed` for rounds still not sent (their session file was not
@@ -81,7 +88,7 @@ reason to read the deck then.
 - **Never write cards into the deck's database** and never read its `cards` into the
   conversation: the deck page adds them from the files `close` wrote. A card retyped can carry a
   wrong dose; the files cannot.
-- The summary is the only database document Claude reads, and only at the close. It names cards by fact key
+- The summary is the only database document Claude reads, and only at the save or the close. It names cards by fact key
   and tag only (§5), never by their text.
 - A failed deck publish: say so in one line; the attached `cards.anki` holds them; the round's cards
   stay in its session document. Never report cards as in the deck when the publish failed.
