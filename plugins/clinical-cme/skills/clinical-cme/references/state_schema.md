@@ -97,7 +97,11 @@ update `save` releases ends its card's `source_changed` entry), `rewrite_sent`
 them out until the summary's `merged` lists that round) and `struggled` ({fact key: {`lapses`, `gap`,
 `date`}}: the candidate gap each struggling card had) and `flagged` ({fact key: the round whose
 close first saw the card flagged wrong, or `earlier`}: the cards flagged now; from it `close`
-counts the cards flagged since the last close, `deck.flagged_new`, for testing mode, #114). The page file shows it as `deck` (§7):
+counts the cards flagged since the last close, `deck.flagged_new`, for testing mode, #114),
+`suggested` ({fact key: {`text`, `on`, `tags`, `topic`, `subtopic`}}: the learner's suggestions
+from the last summary read, waiting for a plan; the plan's `cards_rewrite` carries each as
+`suggestion`) and `suggest_done` ({fact key: text}: suggestions a saved round's plan handed to
+the author, not handed again while the summary lists the same text). The page file shows it as `deck` (§7):
 the link, the counts and recall by topic tested, never a fact key or a gap. `suspended` (#108,
 only while there are some): the suspensions for a changed source last sent to the deck
 (`<deck id>@<round>`), so that `save` knows whether a close has a list to send (`deck_suspend`).

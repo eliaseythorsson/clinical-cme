@@ -5,7 +5,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>CME Flashcards</title>
-<meta name="cme-deck-version" content="1.1.0">
+<meta name="cme-deck-version" content="1.2.0">
 <meta name="claude:viewport-fit-sides" content="cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -67,6 +67,12 @@ h1{font-size:1.25rem;font-weight:600;letter-spacing:-.02em;margin:0}
 .flag{align-self:flex-start;font:inherit;font-size:.8rem;color:var(--muted);background:none;border:0;padding:6px 0;
   text-decoration:underline;text-underline-offset:3px;cursor:pointer;-webkit-tap-highlight-color:transparent}
 .flag.armed{color:var(--again);font-weight:600}
+/* Suggest: what the learner thinks belongs on this card, for the author's next rewrite */
+.card-links{display:flex;gap:18px;flex-wrap:wrap}
+.suggest-box{display:flex;flex-direction:column;gap:8px}
+.suggest-box textarea{font:inherit;font-size:.9rem;border:1px solid var(--line);border-radius:10px;background:var(--panel);
+  color:var(--ink);padding:8px 10px;min-height:5.5em;resize:vertical;width:100%}
+.suggested{font-size:.82rem;color:var(--muted);overflow-wrap:anywhere}
 .status.err{color:var(--again)}
 /* #107: tag filter and cram, retire, the More panel (settings, export, retired cards) */
 .tools{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
@@ -124,7 +130,16 @@ h1{font-size:1.25rem;font-weight:600;letter-spacing:-.02em;margin:0}
         <div class="context" id="context"></div>
         <div class="source" id="source"></div>
         <div class="row" id="retire-box" hidden><button class="mini" id="retire" type="button">Retire this card</button><span class="note">You know it well: it leaves review, kept under More with Bring back.</span></div>
-        <button class="flag" id="flag" type="button">This card is wrong</button>
+        <div class="suggested" id="suggested" hidden></div>
+        <div class="suggest-box" id="suggest-box" hidden>
+          <label class="note" for="suggest-text">What should this card also say? Your next round's author checks it against the sources and rewrites the card if it holds.</label>
+          <textarea id="suggest-text" maxlength="300" placeholder="e.g. add the maximum dose; say it is for adults over 50 kg"></textarea>
+          <div class="row"><button class="mini" id="suggest-save" type="button">Send suggestion</button><button class="mini" id="suggest-cancel" type="button">Cancel</button><button class="mini" id="suggest-clear" type="button" hidden>Withdraw it</button></div>
+        </div>
+        <div class="card-links">
+          <button class="flag" id="suggest" type="button">Suggest</button>
+          <button class="flag" id="flag" type="button">This card is wrong</button>
+        </div>
       </div>
     </div>
   </main>
@@ -225,7 +240,7 @@ var DeckCore = (function(){
   "use strict";
   // the page's version, as its <meta name="cme-deck-version">; the summary carries it, so the close
   // republishes this page only when the skill's is newer (cme.py DECK_VERSION, #137)
-  const VERSION = "1.1.0";
+  const VERSION = "1.2.0";
   // the engine's fallbacks are these (cme.py DECK_NEW_PER_DAY; tests/test_deck.py compares them)
   const DEFAULTS = {new_per_day: 15, retention: 0.9};
   const SUMMARY_DAYS = 30, MERGED_KEEP = 60;
@@ -251,6 +266,7 @@ var DeckCore = (function(){
     Object.assign(card, {state: "new", due: null, s: null, d: null, last: null, reps: 0, lapses: 0, added: today,
                          log: [],
                          flag: null,        // #106: "this card is wrong", set on this page
+                         suggestion: null,  // the learner's suggestion for this card: {text, on}; a rewrite settles it
                          retired: false,    // #107: taken out of review by the learner, with Bring back
                          suspended: false});// set aside until rewritten: "flagged" (#106), "source_changed" (#108)
     return card;
@@ -259,6 +275,16 @@ var DeckCore = (function(){
   // the rewrite comes back as an update (#105's merge), which settles the flag and the suspension
   function flag(card, today){
     return Object.assign({}, card, {flag: {on: today}, suspended: "flagged"});
+  }
+  // Suggest: what the learner thinks belongs on this card, one line of at most SUGGEST_MAX
+  // characters. The card stays in review; the next preparation's author weighs it (and the
+  // checker verifies any rewrite), and the rewrite, merged as an update, settles it. Empty text
+  // withdraws it. Returns the card as it is to be stored.
+  const SUGGEST_MAX = 300;
+  function suggest(card, text, today){
+    const t = String(text ?? "").replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff]/g, " ")
+                                .replace(/\s+/g, " ").trim().slice(0, SUGGEST_MAX);
+    return Object.assign({}, card, {suggestion: t ? {text: t, on: today} : null});
   }
   // What to write for one card of a round's file, given the deck's card of that id (or none):
   // a new card, or null (already in the deck: a close run again, or the same fact from an
@@ -345,6 +371,12 @@ var DeckCore = (function(){
                            .sort((a, b) => (a.id < b.id ? -1 : 1)).slice(0, LIST_MAX)
                            .map(c => Object.assign(keep(c), {reason: String(c.suspended === true ? "flagged" : c.suspended),
                                                              tags: Array.isArray(c.tags) ? c.tags.map(String) : []}));
+    // the learner's suggestions (their own words, never the card's text), for the next author
+    const suggested = cards.filter(c => c && !c.retired && c.fact && c.suggestion && c.suggestion.text)
+                           .sort((a, b) => (a.id < b.id ? -1 : 1)).slice(0, LIST_MAX)
+                           .map(c => Object.assign(keep(c), {text: String(c.suggestion.text).slice(0, SUGGEST_MAX),
+                                                             on: c.suggestion.on || null,
+                                                             tags: Array.isArray(c.tags) ? c.tags.map(String) : []}));
     const from = FSRS.addDays(today, -RECALL_DAYS), recall = {};
     for (const c of cards) {
       if (!c || !c.topic || !Array.isArray(c.log)) continue;
@@ -354,7 +386,7 @@ var DeckCore = (function(){
         t[0] += 1; if (r[1] > 1) t[1] += 1;
       }
     }
-    return {lapsed, suspended, recall_by_topic: recall, recall_days: RECALL_DAYS};
+    return {lapsed, suspended, suggested, recall_by_topic: recall, recall_days: RECALL_DAYS};
   }
   // The small document Claude reads at the close (deck/summary): counts only, no card text.
   function summary(cards, today, set, merged){
@@ -389,7 +421,7 @@ var DeckCore = (function(){
       i % 2 ? `<a href="${esc(part)}" target="_blank" rel="noopener noreferrer">${esc(part)}</a>` : esc(part)).join("");
   }
   const ivlText = (d) => d <= 0 ? "today" : d < 30 ? d + "d" : d < 365 ? Math.round(d / 30) + "mo" : (d / 365).toFixed(1) + "y";
-  return {VERSION, DEFAULTS, CONTENT, settings, fromRound, merge, flag, feedback, applySuspensions, queue, review, summary, active, isNew, newDoneOn,
+  return {VERSION, DEFAULTS, CONTENT, SUGGEST_MAX, settings, fromRound, merge, flag, suggest, feedback, applySuspensions, queue, review, summary, active, isNew, newDoneOn,
           esc, clozeHTML, sourceHTML, ivlText};
 })();
 </script>
@@ -453,7 +485,7 @@ var DeckComforts = (function(){
   // (rating 1 Again, 2 Hard, 3 Good, 4 Easy).
   const CSV_COLUMNS = ["id", "fact", "cloze", "context", "source", "date", "tags", "topic", "subtopic", "item", "type",
                        "from_gap", "session", "released", "added", "state", "due", "stability", "difficulty", "reps",
-                       "lapses", "retired", "retired_on", "suspended", "flag", "reviews"];
+                       "lapses", "retired", "retired_on", "suspended", "flag", "suggestion", "reviews"];
   // A cell a spreadsheet would run as a formula (starting with = + - @, a tab or a CR, after any
   // spaces) gets a leading apostrophe, so it opens as text (CSV injection).
   function csvField(v){
@@ -469,7 +501,7 @@ var DeckComforts = (function(){
                  from_gap: c.from_gap ? "yes" : "", session: c.session, released: c.released, added: c.added,
                  state: c.state || "new", due: c.due, stability: c.s, difficulty: c.d, reps: c.reps || 0,
                  lapses: c.lapses || 0, retired: c.retired ? "yes" : "", retired_on: c.retired_on,
-                 suspended: c.suspended, flag: c.flag,
+                 suspended: c.suspended, flag: c.flag, suggestion: c.suggestion ? c.suggestion.text : "",
                  reviews: log(c).filter(Array.isArray).map(r => r.slice(0, 4).join(":")).join(";")};
       rows.push(CSV_COLUMNS.map(k => csvField(v[k])).join(","));
     }
@@ -599,6 +631,7 @@ var DeckComforts = (function(){
     $("cloze").innerHTML = DeckCore.clozeHTML(cur.cloze, false);
     $("bar-show").hidden = false; $("bar-rate").hidden = true; $("retire-box").hidden = true;
     unarm();
+    closeSuggest();
   }
   function reveal(){
     if (!cur || !$("back").hidden) return;
@@ -610,6 +643,7 @@ var DeckComforts = (function(){
     const pv = FSRS.preview(cur, today, set.retention);
     for (const g of [1, 2, 3, 4]) $("ivl-" + g).textContent = cramList ? "" : DeckCore.ivlText(pv[g].ivl);
     $("retire-box").hidden = !!cramList || !DeckComforts.canRetire(cur);
+    showSuggested();
     $("bar-show").hidden = true; $("bar-rate").hidden = false;
   }
   async function rate(g){
@@ -650,6 +684,42 @@ var DeckComforts = (function(){
       status("Could not set the card aside. Check the connection and try again.", true);
     } finally { busy = false; }
     if (!$("status").className.includes("err")) showCard();
+  }
+
+  // Suggest: a box under the answer for what the learner thinks belongs on this card. The card
+  // stays in review; the suggestion is kept on it until the next round's rewrite settles it.
+  function showSuggested(){
+    const s = cur && cur.suggestion;
+    $("suggested").hidden = !s;
+    $("suggested").textContent = s ? `Your suggestion (${s.on || "sent"}): ${s.text}. It goes to the author with your next round.` : "";
+    $("suggest").textContent = s ? "Edit suggestion" : "Suggest";
+  }
+  function closeSuggest(){ $("suggest-box").hidden = true; }
+  function openSuggest(){
+    if (!cur || busy || $("back").hidden) return;
+    if (!$("suggest-box").hidden) return closeSuggest();
+    $("suggest-text").value = cur.suggestion ? cur.suggestion.text : "";
+    $("suggest-clear").hidden = !cur.suggestion;
+    $("suggest-box").hidden = false;
+    if ($("suggest-text").focus) $("suggest-text").focus();
+  }
+  async function saveSuggestion(text){
+    if (!cur || busy) return;
+    busy = true;
+    today = localDay();
+    const next = DeckCore.suggest(cur, text, today);
+    try {
+      await Store.putCard(next);
+      cards = cards.map(c => c.id === next.id ? next : c);
+      if (cramList) cramList = cramList.map(c => c.id === next.id ? next : c);
+      cur = next;
+      status(next.suggestion ? "Thanks. Your suggestion goes to the author with your next round: if a source supports it, the card comes back rewritten."
+                             : "Suggestion withdrawn.");
+      closeSuggest(); showSuggested();
+      scheduleSummary();
+    } catch (e) {
+      status("Could not save your suggestion. Check the connection and try again.", true);
+    } finally { busy = false; }
   }
 
   // The summary for the close: written when it changed, a moment after the last review, and when
@@ -781,6 +851,7 @@ var DeckComforts = (function(){
     $("cloze").innerHTML = DeckCore.clozeHTML(cur.cloze, false);
     $("bar-show").hidden = false; $("bar-rate").hidden = true;
     unarm();
+    closeSuggest();
   }
   function cramRate(g){
     cramList = DeckComforts.cramNext(cramList, g);
@@ -858,6 +929,10 @@ var DeckComforts = (function(){
   $("export-anki").addEventListener("click", () => exportFile("anki"));
   $("more-open").addEventListener("click", () => { $("more").hidden = !$("more").hidden; $("more-open").setAttribute("aria-expanded", String(!$("more").hidden)); });
   $("flag").addEventListener("click", flagCard);
+  $("suggest").addEventListener("click", openSuggest);
+  $("suggest-cancel").addEventListener("click", closeSuggest);
+  $("suggest-save").addEventListener("click", () => saveSuggestion($("suggest-text").value));
+  $("suggest-clear").addEventListener("click", () => saveSuggestion(""));
   for (const g of [1, 2, 3, 4]) $("rate-" + g).addEventListener("click", () => rate(g));
   document.addEventListener("keydown", (e) => {
     if (e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName || "")) return;

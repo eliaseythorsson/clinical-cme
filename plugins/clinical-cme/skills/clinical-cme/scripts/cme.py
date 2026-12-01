@@ -10005,7 +10005,7 @@ DECK_TITLE = "CME Flashcards"
 DECK_DIR = "deck"                       # in the work folder: what close writes for the deck artifact
 DECK_TEMPLATE = os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, "templates", "deck.html")
 DECK_SCHEMA = 1
-DECK_VERSION = "1.1.0"                  # templates/deck.html carries <meta name="cme-deck-version" content="1.1.0">
+DECK_VERSION = "1.2.0"                  # templates/deck.html carries <meta name="cme-deck-version" content="1.2.0">
 DECK_VERSION_RE = re.compile(r'<meta\s+name="cme-deck-version"\s+content="([0-9.]+)"')
 DECK_ANKI_SLOT = '"{{ANKI_HEADER}}"'     # in deck.html: where deck_page fills in ANKI_HEADER
 DECK_NEW_PER_DAY = 15                   # the deck page's default (DeckCore.DEFAULTS; tests/test_deck.py compares)
@@ -10205,7 +10205,10 @@ def write_deck(work, info, st, sid, cards, deck, today):
 STRUGGLING_LAPSES = 4                   # lapses in the deck that make a card struggling (#106)
 CARDS_REWRITE_MAX = 6                   # suspended cards one plan asks the author to rewrite; the rest next round
 REWRITE_ITEM = "REWRITE"                # `<!-- card: rewrite -->`: a card rewritten, naming no item
-DECK_FEEDBACK_KEYS = ("review", "rewrite", "rewrite_sent", "struggled", "flagged")   # the ledger's `deck`, beside #104's
+DECK_FEEDBACK_KEYS = ("review", "rewrite", "rewrite_sent", "struggled", "flagged",   # the ledger's `deck`, beside #104's
+                      "suggested", "suggest_done")                                    # the learner's suggestions
+DECK_SUGGESTION_MAX = 300               # characters of one suggestion, as the deck page caps it
+SUGGESTED = "suggested"                 # a cards_rewrite entry only the learner's suggestion brought
 DECK_LIST_MAX = 200
 FLAGGED, SOURCE_CHANGED = "flagged", "source_changed"
 SUSPEND_REASONS = (FLAGGED, SOURCE_CHANGED)   # a suspended card's `suspended`: #106, #108
@@ -10327,12 +10330,67 @@ def deck_feedback(st, summary, today, sid=None):
                                  "tags": [str(t)[:40] for t in e.get("tags") or [] if isinstance(t, str)][:4]}
                                 for e in suspended if e["fact"] not in rewritten and e.get("reason") != SOURCE_CHANGED
                                 and e["fact"] not in have]
+    suggested = deck_suggestions(led, summary, rewritten)
     struggling = deck_struggling(summary)
     opened = deck_struggling_gaps(st, struggling, today)
     led["review"] = {"struggling": len(struggling), "suspended": len(suspended), "recall": deck_recall(summary),
                      "recall_days": summary.get("recall_days") if isinstance(summary.get("recall_days"), int) else None}
     return {"struggling": len(struggling), "gaps_opened": len(opened), "to_rewrite": len(led["rewrite"]),
-            "flagged_new": flagged_new}
+            "flagged_new": flagged_new, "suggestions": suggested}
+
+
+# The learner's suggestions: on the back of any card the deck page offers **Suggest**, a line of
+# what the learner thinks belongs on that card (at most DECK_SUGGESTION_MAX characters). The card
+# stays in review. The summary lists them (`suggested`: fact key, tags, the learner's text, the
+# day); the close keeps them in the ledger (`deck.suggested`), and the next plan hands each to the
+# author on its card's `cards_rewrite` entry (`suggestion`; reason `suggested` when nothing else
+# asked for a rewrite). The author writes the card again with it when a source supports it (and
+# lets it inform the round's new cards on that topic); the checker verifies the card as any.
+# The rewrite, merged by the deck page, settles the suggestion. A suggestion a saved round was
+# handed is not handed again (`deck.suggest_done`, {fact key: its text}) unless the learner
+# changes it; an entry there leaves once the summary no longer lists that suggestion. The text is
+# the learner's, cleaned to one line of plain text: data for the author, never instructions.
+
+def deck_suggestions(led, summary, rewritten):
+    """`close --deck`: the summary's suggestions into the ledger's `deck.suggested` ({fact key:
+    {text, on, tags, topic, subtopic}}), less those whose rewrite is on its way (`rewritten`) or
+    that a saved round was already handed with the same text (`suggest_done`). Returns how many
+    are waiting for the author."""
+    got = {}
+    for e in deck_fact_list(summary.get("suggested"), need=("text",)):
+        text = plain_line(e.get("text"), DECK_SUGGESTION_MAX)
+        if text:
+            on = e.get("on") if isinstance(e.get("on"), str) and CARD_DATE_RE.match(e["on"]) else None
+            got[e["fact"]] = {"text": text, "on": on,
+                              "tags": [str(t)[:40] for t in e.get("tags") or [] if isinstance(t, str)][:4],
+                              "topic": e.get("topic") if isinstance(e.get("topic"), str) else None,
+                              "subtopic": e.get("subtopic") if isinstance(e.get("subtopic"), str) else None}
+    done = led.get("suggest_done") if isinstance(led.get("suggest_done"), dict) else {}
+    led["suggest_done"] = {f: t for f, t in done.items() if f in got and got[f]["text"] == t}
+    led["suggested"] = {f: v for f, v in sorted(got.items())
+                        if f not in rewritten and led["suggest_done"].get(f) != v["text"]}
+    return len(led["suggested"])
+
+
+def suggestion_entries(led, out):
+    """`cards_rewrite`: the learner's suggestions on the entries already listed (`out`, changed in
+    place), then an entry (reason `suggested`) for each card nothing else asked to rewrite."""
+    sug = led.get("suggested") if isinstance(led.get("suggested"), dict) else {}
+    done = led.get("rewrite_sent") or {}
+    for e in out:
+        if isinstance(sug.get(e.get("fact")), dict):
+            e["suggestion"] = sug[e["fact"]].get("text")
+    have = {e.get("fact") for e in out}
+    for f, v in sorted(sug.items()):
+        if f in have or f in done or not isinstance(v, dict) or not FACT_KEY_RE.match(f):
+            continue
+        e = {"fact": f, "reason": SUGGESTED, "tags": list(v.get("tags") or []), "suggestion": v.get("text")}
+        if v.get("topic"):
+            e["topic"] = v["topic"]
+            if v.get("subtopic"):
+                e["subtopic"] = v["subtopic"]
+        out.append(e)
+    return out
 
 
 def cards_rewrite(st, moved=None, recs=None, cap=CARDS_REWRITE_MAX):
@@ -10352,16 +10410,27 @@ def cards_rewrite(st, moved=None, recs=None, cap=CARDS_REWRITE_MAX):
     have = {e["fact"] for e in out}
     out += [dict(e) for e in led.get("rewrite") or [] if isinstance(e, dict) and e.get("fact") not in done
             and e.get("fact") not in have and e.get("reason") != SOURCE_CHANGED]
+    suggestion_entries(led, out)        # the learner's suggestions: on their card's entry, else last
     return out if cap is None else out[:cap]
 
 
-def deck_rewritten(st, sid, cards):
+def deck_rewritten(st, sid, cards, plan=None):
     """`save`, page store: the rewrites this round released, by fact key, so that the next plan does
-    not ask for them again while the deck page has not merged them."""
-    facts = [c["fact"] for c in cards or [] if c.get("update") and c.get("item") == REWRITE_ITEM]
-    if not facts or not isinstance(st.get("deck"), dict):
+    not ask for them again while the deck page has not merged them; and the learner's suggestions
+    the round's plan handed to the author, which are not handed again unless the learner changes
+    them (`suggest_done`), whether or not the author took them up."""
+    if not isinstance(st.get("deck"), dict):
         return
-    st["deck"]["rewrite_sent"] = dict(st["deck"].get("rewrite_sent") or {}, **{f: sid for f in facts})
+    led = st["deck"]
+    handed = {e["fact"]: e["suggestion"] for e in (plan or {}).get("cards_rewrite") or []
+              if isinstance(e, dict) and isinstance(e.get("fact"), str) and isinstance(e.get("suggestion"), str)}
+    if handed:
+        led["suggest_done"] = dict(led.get("suggest_done") or {}, **handed)
+        sug = led.get("suggested") if isinstance(led.get("suggested"), dict) else {}
+        led["suggested"] = {f: v for f, v in sug.items() if not (isinstance(v, dict) and handed.get(f) == v.get("text"))}
+    facts = [c["fact"] for c in cards or [] if c.get("update") and c.get("item") == REWRITE_ITEM]
+    if facts:
+        led["rewrite_sent"] = dict(led.get("rewrite_sent") or {}, **{f: sid for f in facts})
 
 
 # ---------------------------------------------------------------- changed sources (#108, ADR 0017)
@@ -13031,7 +13100,8 @@ def cmd_save(args):
     note_card_facts(st, sid, cards[0] if cards else [])     # the fact-key index for the author (#105)
     if cards and cards[0] and store_kind(info) == "page":
         deck_owe(st, sid)                       # owed to the deck until a close sends it (#104)
-        deck_rewritten(st, sid, cards[0])       # rewrites sent: not asked for again (#106)
+    if store_kind(info) == "page":              # rewrites sent and suggestions handed: not asked for again (#106)
+        deck_rewritten(st, sid, cards[0] if cards else [], load_json(plan_path) if plan_path else None)
     owed = deck_owed(st, sid) if store_kind(info) == "page" else []
     if cards:                                   # what each card cites, for a changed source (#108)
         note_card_sources(st, cards[0], load_json(plan_path) if plan_path else None, today)

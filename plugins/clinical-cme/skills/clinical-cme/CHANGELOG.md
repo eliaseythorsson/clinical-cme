@@ -5,6 +5,21 @@ describe the skill; **page update** entries describe the learner's page, which u
 at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 [eliaseythorsson/clinical-cme](https://github.com/eliaseythorsson/clinical-cme/issues).
 
+## Flashcard deck 1.2.0: Suggest
+
+- **Suggest on every card.** Under the answer of each card in your deck there is now a
+  **Suggest** link beside "This card is wrong": write a line of what you think belongs on that
+  card (a maximum dose, the population it applies to, a caveat). The card stays in review. At
+  your next round's close your suggestion goes into your record, and the round after that is
+  prepared with it: the author checks it against the sources and, if it holds, rewrites the card
+  with it (verified like any card) and lets it shape that round's new cards on the same topic.
+  The rewrite replaces the card in your deck, restarted as new, which settles the suggestion.
+  You can edit or withdraw a suggestion until then. A suggestion is handed to the author once;
+  change it and it goes again. Your text is kept as a line of plain text and read as a
+  suggestion to check, never as an instruction.
+- Existing decks pick this up at the next close (the deck page is republished when its version
+  is older).
+
 ## What is new in version 8.0.0
 
 Released 2026-11-30, from the architecture review of that day (#134, #136–#141 and #132). The
