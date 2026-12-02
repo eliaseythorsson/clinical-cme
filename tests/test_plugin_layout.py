@@ -77,7 +77,7 @@ def not_regular_files(entries):
     return [p for p, mode in entries if mode not in ("100644", "100755")]
 
 
-def is_image(path, data):
+def is_image(data):
     """A complete PNG, JPEG, GIF or WebP image, judged by its bytes, not its name."""
     if data.startswith(b"\x89PNG\r\n\x1a\n"):
         return data.rstrip(b"\x00").endswith(b"IEND\xaeB`\x82")
@@ -105,7 +105,7 @@ def uninspectable(files):
     for p, data in files:
         if data.startswith(b"version https://git-lfs.github.com/spec/"):
             bad.append(p)
-        elif not (is_text(data) or is_image(p, data)
+        elif not (is_text(data) or is_image(data)
                   or os.path.splitext(p)[1].lower() in FONT_EXTENSIONS):
             bad.append(p)
     return bad
@@ -113,7 +113,7 @@ def uninspectable(files):
 
 def over_review_limit(files):
     """Files over 256 KiB that are not images or fonts: these are held for a reviewer."""
-    return sorted(p for p, data in files if len(data) > REVIEW_LIMIT and not is_image(p, data)
+    return sorted(p for p, data in files if len(data) > REVIEW_LIMIT and not is_image(data)
                   and os.path.splitext(p)[1].lower() not in FONT_EXTENSIONS)
 
 
@@ -182,9 +182,13 @@ def test_files_over_256_kib_are_only_the_known_exceptions():
     over = over_review_limit(contents(committed()))
     new = [p for p in over if p not in KNOWN_OVER_LIMIT]
     gone = [p for p in KNOWN_OVER_LIMIT if p not in over]
-    assert new == [], ("over 256 KiB, so the directory holds the plugin for a reviewer: %s. Make "
-                       "them smaller, or list them in KNOWN_OVER_LIMIT with the issue that will" % new)
-    assert gone == [], "now under 256 KiB: take %s out of KNOWN_OVER_LIMIT" % gone
+    assert new == [], (
+        "%s: over 256 KiB, and the directory holds a plugin with such a file for a reviewer. Make "
+        "the file smaller or split it. If it has to stay large for now, add it to KNOWN_OVER_LIMIT "
+        "at the top of tests/test_plugin_layout.py, with the issue that will shrink it." % new)
+    assert gone == [], (
+        "%s: now 256 KiB or less, so the directory no longer holds the plugin for it. Delete its "
+        "entry from KNOWN_OVER_LIMIT at the top of tests/test_plugin_layout.py." % gone)
 
 
 def test_repository_has_no_gitattributes_the_portal_refuses():

@@ -98,7 +98,7 @@ templates/blueprint.json      default internal/hospital-medicine curriculum, two
 templates/guideline_checks.json  central check records of the default blueprint's guideline citations
 templates/resource_library.md dependable sources by domain
 blueprints/                   checked blueprints for other specialties, and how one is contributed
-LICENSE.md                    content CC BY-NC 4.0, cme.py MIT
+LICENSE.md                    content CC BY-NC 4.0, scripts/ (cme.py, turn.py) MIT
 ```
 
 ## Sharing and licence
@@ -106,7 +106,7 @@ LICENSE.md                    content CC BY-NC 4.0, cme.py MIT
 The folder can be given to colleagues as it is: install the plugin (step by step in the
 [plugin README](https://github.com/eliaseythorsson/clinical-cme/blob/main/plugins/clinical-cme/README.md))
 or copy this `clinical-cme` folder into a skills directory. Content is licensed CC BY-NC 4.0 and
-the engine (`scripts/cme.py`) MIT; see [LICENSE.md](LICENSE.md).
+the engine (`scripts/`: `cme.py` and `turn.py`) MIT; see [LICENSE.md](LICENSE.md).
 
 Self-directed learning, not accredited CME. Content can contain errors; feedback cites its
 sources so that every point can be checked.
