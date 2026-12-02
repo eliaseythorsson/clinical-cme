@@ -320,7 +320,7 @@ Built overnight on 2026-11-27 from the queue in issue #87, before the learner's 
 ## What is new in version 5.0
 
 Built from four real rounds in testing mode and an architecture review (issues #41–#57 on
-GitHub; plan in `docs/archive/plan-v5.md`).
+GitHub; the plan, since removed from the repo, is [in its history](https://github.com/eliaseythorsson/clinical-cme/blob/608b5f4e384258273a41cdb5c8aea2dc6291c22b/docs/archive/plan-v5.md)).
 
 - **Themed blocks.** Rounds run in blocks of 12 on one domain (two rounds per topic for a domain
   of fewer than four; 60% theme, 25% due repeats, 15% wildcard; 45/40/15 while six or more topics are overdue; the case on the theme), with a

@@ -38,9 +38,9 @@ evidence-based feedback, reflection-informed spaced repetition and periodic reas
 - `sim/` — simulation harness (`simulate.py`, personas, saved reports); run with `/simulate`,
   procedure in `sim/README.md`. Run folders (`sim/runs/`) are never committed
 - `docs/` — `maintaining-guidelines.md` (the monthly guideline job; the scheduled task points at
-  this path), `default-blueprint.md`, measurements, `adr/` (architecture decision records),
-  `agents/` (config read by the engineering skills, see below) and `archive/` (dated records
-  kept for history, not maintained); `docs/README.md` lists them
+  this path), `default-blueprint.md`, measurements, `adr/` (architecture decision records) and
+  `agents/` (config read by the engineering skills, see below); `docs/README.md` lists them.
+  Superseded plans are not kept: git history has them
 
 ## Distribution
 

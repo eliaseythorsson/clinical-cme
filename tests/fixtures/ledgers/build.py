@@ -1,9 +1,12 @@
 """Build the example ledgers in this folder (see tests/examples.py). Synthetic data only.
 
-    python3 tests/fixtures/ledgers/build.py [name ...]
+    python3 tests/fixtures/ledgers/build.py [--out DIR] [name ...]
 
 The ledgers are frozen inputs: run this to add a new example, not to refresh the old ones (a
-rebuilt ledger reflects today's engine, and the point of the old ones is that they do not).
+rebuilt ledger reflects today's engine, and the point of the old ones is that they do not). So
+without names it builds only the examples in tests/examples.py that have no ledger yet; a name
+given builds that one again. `--out DIR` writes into DIR/<name>/ instead of this folder
+(tests/test_build_fixtures.py builds every example into a temporary folder that way).
 After building, save the expected outputs:
 
     CME_UPDATE_EXPECTED=1 python3 -m pytest -q tests/test_examples.py
@@ -15,10 +18,12 @@ synthetic history added to each; they need a clone with that history:
     python3 tests/fixtures/ledgers/build.py --era NAME
     CME_UPDATE_EXPECTED=1 python3 -m pytest -q tests/test_eras.py
 """
+import contextlib
 import copy
 import datetime as dt
 import json
 import importlib.util
+import io
 import os
 import subprocess
 import sys
@@ -81,20 +86,26 @@ def play_without_drilldown_limit(st, dates):
 
 
 def prepared_for(st, made):
-    """data/prepared.json as `prepare` and `stash` write it on the day `made`."""
-    with tempfile.TemporaryDirectory() as tmp:
-        state = os.path.join(tmp, "ledger.json")
-        cme.save_json(st, state)
-        plan = os.path.join(tmp, "plan.json")
-        assert cme.main(["--today", made, "prepare", state, "--out", plan]) == 0
-        for name, text in examples.sealed_files(st, cme.load_json(plan)).items():
-            with open(os.path.join(tmp, name), "w", encoding="utf-8") as fh:
+    """data/prepared.json as a prepare-only job writes it on the day `made`: `open` on a folder
+    store holding the ledger, `prepare`, the round drafted into next/, then `finish-prepare`
+    (without an evidence check, as the ledger's era had none) packs it into the publish set."""
+    with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stdout(io.StringIO()):
+        store, work = os.path.join(tmp, "store"), os.path.join(tmp, "work")
+        os.makedirs(os.path.join(store, "data"))
+        cme.save_json(st, os.path.join(store, "data", "state.json"))
+        assert cme.main(["--today", made, "open", "--work", work, "--store", store]) == 0
+        assert cme.main(["--today", made, "prepare", "--work", work]) == 0
+        folder = os.path.join(work, cme.NEXT_DIR)
+        plan = cme.load_json(os.path.join(folder, cme.PLAN_FILE))
+        for name, text in examples.sealed_files(st, plan).items():
+            with open(os.path.join(folder, name), "w", encoding="utf-8") as fh:
                 fh.write(text)
-        assert cme.main(["stash", state, "--plan", plan, "--dir", tmp, "--out-dir", os.path.join(tmp, "out")]) == 0
-        return cme.load_json(os.path.join(tmp, "out", cme.PREPARED_PATH))
+        assert cme.main(["--today", made, "finish-prepare", "--work", work, "--no-evidence"]) == 0
+        return cme.load_json(os.path.join(work, "publish", cme.PREPARED_PATH))
 
 
-def build(name):
+def build(name, out=None):
+    """Build the example `name` into `out`/<name>/ (default: this folder)."""
     prepared = None
     if name == "fresh":
         st = new_ledger("2026-11-20")
@@ -119,10 +130,11 @@ def build(name):
                                            "2026-10-13", "2026-10-16", "2026-10-19"])
     else:
         raise SystemExit("unknown example ledger: %s" % name)
-    os.makedirs(os.path.dirname(examples.ledger_path(name)), exist_ok=True)
-    cme.save_json(st, examples.ledger_path(name))
+    folder = os.path.join(out or examples.LEDGERS_DIR, name)
+    os.makedirs(folder, exist_ok=True)
+    cme.save_json(st, os.path.join(folder, "ledger.json"))
     if prepared:
-        cme.save_json(prepared, examples.prepared_path(name))
+        cme.save_json(prepared, os.path.join(folder, "prepared.json"))
     print("built %s: %d rounds, %d topics, %d open gaps" % (name, len(st["sessions"]), len(st["topics"]), len(st["gaps"])))
 
 
@@ -203,5 +215,14 @@ if __name__ == "__main__":
         for era_name in sys.argv[2:] or list(ERAS):
             build_era(era_name)
     else:
-        for ledger_name in sys.argv[1:] or list(examples.LEDGERS):
-            build(ledger_name)
+        argv, out_dir = sys.argv[1:], None
+        if argv[:1] == ["--out"]:
+            if len(argv) < 2:
+                raise SystemExit("--out needs a folder")
+            out_dir, argv = os.path.abspath(argv[1]), argv[2:]
+        names = argv or [n for n in examples.LEDGERS
+                         if not os.path.exists(os.path.join(out_dir or examples.LEDGERS_DIR, n, "ledger.json"))]
+        if not names:
+            print("every example ledger is built already; name one to build it again")
+        for ledger_name in names:
+            build(ledger_name, out_dir)

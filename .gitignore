@@ -5,6 +5,12 @@ __pycache__/
 .DS_Store
 *.zip
 .scratch/
+.venv/
+
+# Editors
+.idea/
+.vscode/
+*.swp
 
 # Learner data must never be committed
 data/
