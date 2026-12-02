@@ -41,7 +41,17 @@ def test_every_example_is_built_the_same_way_twice(tmp_path, capsys):
     for name in examples.LEDGERS:
         ledger = os.path.join(first, name, "ledger.json")
         assert cme.main(["validate", ledger]) == 0, capsys.readouterr().out
-        assert cme.load_json(ledger)["profile"]["display_name"] == "Example learner"
+        st = cme.load_json(ledger)
+        assert st["profile"]["display_name"] == "Example learner"
+        # a rebuilt ledger differs from the frozen one, so its expected output would too; but its
+        # scripted round must still be one the engine takes without warnings, as tests/test_examples.py
+        # checks for the committed ledgers. Not for `unreflected`: examples.play reflects its waiting
+        # round from the `_round` that the frozen (5.0) ledger keeps and today's engine no longer writes
+        if st["unreflected"] is not None:
+            assert st["unreflected"] == st["sessions"][-1]["id"] and st["sessions"][-1]["reflection"] is None
+            continue
+        applied = examples.play(name, cme.make_current(st))["applied"]
+        assert applied["record"]["warnings"] == [] and applied["reflect"]["warnings"] == [], name
     st = cme.load_json(os.path.join(first, "stale_prepared", "ledger.json"))
     prepared = cme.load_json(os.path.join(first, "stale_prepared", "prepared.json"))
     assert prepared["made"] == examples.PREPARED_MADE
