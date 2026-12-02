@@ -14,17 +14,22 @@ The snapshot lists only what an older engine could not keep right. A new setting
 needs no bump (an older engine keeps a setting it does not know as it is), unless it comes with an
 upgrade step. Only the top level is declared: a new key an older engine would have to maintain
 inside a record or a top-level dict (a session, a topic, `deck`, `cards`) is a bump by judgement."""
+
 import copy
 import json
 import os
 
 from examples import cme
 
-SNAPSHOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures", "ledger_format.json")
+SNAPSHOT = os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), "fixtures", "ledger_format.json"
+)
 UPDATE = os.environ.get("CME_UPDATE_EXPECTED") == "1"
-HOW = ("bump LEDGER_FORMAT in cme.py to %d, then update the snapshot with "
-       "`CME_UPDATE_EXPECTED=1 python3 -m pytest -q tests/test_ledger_format.py` and review its diff "
-       "(see the docstring of tests/test_ledger_format.py)")
+HOW = (
+    "bump LEDGER_FORMAT in cme.py to %d, then update the snapshot with "
+    "`CME_UPDATE_EXPECTED=1 python3 -m pytest -q tests/test_ledger_format.py` and review its diff "
+    "(see the docstring of tests/test_ledger_format.py)"
+)
 
 
 def type_names(types):
@@ -50,7 +55,11 @@ def differences(old, new):
         a, b = old.get(part) or {}, new.get(part) or {}
         out += ["%s: %s added" % (part, k) for k in b if k not in a]
         out += ["%s: %s removed" % (part, k) for k in a if k not in b]
-        out += ["%s: %s changed type (%s -> %s)" % (part, k, a[k], b[k]) for k in a if k in b and a[k] != b[k]]
+        out += [
+            "%s: %s changed type (%s -> %s)" % (part, k, a[k], b[k])
+            for k in a
+            if k in b and a[k] != b[k]
+        ]
     for part in ("upgrade_steps", "card_shape"):
         if old.get(part) != new.get(part):
             out.append("%s: %s -> %s" % (part, old.get(part), new.get(part)))
@@ -64,13 +73,17 @@ def problems(old, new):
     if fmt_new < fmt_old:
         return ["LEDGER_FORMAT went down (%d -> %d): it only ever goes up" % (fmt_old, fmt_new)]
     if changed and fmt_new == fmt_old:
-        return ["the ledger changed without a bump of LEDGER_FORMAT (still %d), so an engine of format %d "
-                "would write it and leave the change wrong: %s. To fix: %s"
-                % (fmt_new, fmt_old, "; ".join(changed), HOW % (fmt_old + 1))]
+        return [
+            "the ledger changed without a bump of LEDGER_FORMAT (still %d), so an engine of format %d "
+            "would write it and leave the change wrong: %s. To fix: %s"
+            % (fmt_new, fmt_old, "; ".join(changed), HOW % (fmt_old + 1))
+        ]
     if fmt_new != fmt_old:
-        return ["LEDGER_FORMAT is %d but the snapshot records %d%s: update the snapshot with "
-                "`CME_UPDATE_EXPECTED=1 python3 -m pytest -q tests/test_ledger_format.py`"
-                % (fmt_new, fmt_old, " (changed: %s)" % "; ".join(changed) if changed else "")]
+        return [
+            "LEDGER_FORMAT is %d but the snapshot records %d%s: update the snapshot with "
+            "`CME_UPDATE_EXPECTED=1 python3 -m pytest -q tests/test_ledger_format.py`"
+            % (fmt_new, fmt_old, " (changed: %s)" % "; ".join(changed) if changed else "")
+        ]
     return []
 
 
@@ -96,6 +109,7 @@ def test_a_new_ledger_carries_the_format_and_reading_an_older_one_writes_it_as_c
 
 
 # The check itself: each kind of change fails without a bump, says what to do, and passes with one.
+
 
 def changed(edit):
     new = copy.deepcopy(current())
@@ -130,7 +144,11 @@ def test_a_change_with_a_bump_asks_only_for_the_snapshot_and_the_format_never_go
         new = changed(edit)
         new["ledger_format"] += 1
         found = problems(snap, new)
-        assert len(found) == 1 and "update the snapshot" in found[0] and "without a bump" not in found[0], what
+        assert (
+            len(found) == 1
+            and "update the snapshot" in found[0]
+            and "without a bump" not in found[0]
+        ), what
         assert problems(new, new) == []
     down = dict(snap, ledger_format=snap["ledger_format"] - 1)
     assert "only ever goes up" in problems(snap, down)[0]

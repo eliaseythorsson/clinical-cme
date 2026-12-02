@@ -3,12 +3,13 @@ this round, 1-5", when the round released cards and flashcards are on, and the t
 the answer with the cards released and the cards flagged wrong on the deck page since the last
 close (the deck summary read at the close, #106). The simulation's card checks are in
 test_simulation.py."""
+
 import json
 
 from examples import cme
 from test_cards import C_CARDS, Q_CARDS, checked, kit_c, kit_q
-from test_keys import CASE_KEY, GRADES, Q_KEYS
 from test_deck import SUMMARY, URL, close
+from test_keys import CASE_KEY, GRADES, Q_KEYS
 from test_work_folder import DAY, Round
 
 HEME = "ferritin/iron-deficiency/threshold"
@@ -16,7 +17,10 @@ NEURO = "lumbar-puncture/thunderclap-headache/timing"
 
 
 def flagged(*facts, reason="flagged"):
-    return [{"fact": f, "topic": "HEME-01", "subtopic": None, "reason": reason, "tags": ["HEME-01"]} for f in facts]
+    return [
+        {"fact": f, "topic": "HEME-01", "subtopic": None, "reason": reason, "tags": ["HEME-01"]}
+        for f in facts
+    ]
 
 
 def make_round(tmp_path, config=None, version="5", cards=True):
@@ -34,7 +38,9 @@ def make_round(tmp_path, config=None, version="5", cards=True):
 
 
 def note(rnd, feedback):
-    rnd.run_json("--today", DAY, "testing-note", "--work", rnd.path, "--feedback", json.dumps(feedback))
+    rnd.run_json(
+        "--today", DAY, "testing-note", "--work", rnd.path, "--feedback", json.dumps(feedback)
+    )
     return rnd.read_json("publish", "data", "testing", "S0001.json")
 
 
@@ -44,7 +50,13 @@ def test_the_close_asks_the_cards_question_and_the_note_keeps_it_with_the_flags(
     out = close(rnd, {"url": URL, "summary": dict(SUMMARY, suspended=flagged(HEME, NEURO))})
     assert out["testing_cards"] == {"released": 3, "flagged_since_last": 2, "ask": True}
     assert out["deck"]["flagged_new"] == 2
-    fb = {"waiting": "fine", "items": 4, "feedback": 4, "cards": 3, "cards_note": "one card too long"}
+    fb = {
+        "waiting": "fine",
+        "items": 4,
+        "feedback": 4,
+        "cards": 3,
+        "cards_note": "one card too long",
+    }
     got = note(rnd, fb)
     assert got["feedback"] == fb and got["cards_check"] == {"released": 3, "flagged_since_last": 2}
     # the close run again (after a correction) counts the same flags, not none

@@ -3,19 +3,21 @@ phase from the work folder, files the learner's message under the label the assi
 the text the assistant just sent, runs the engine's commands as its internal steps and prints one
 `next`. Here: a round of short questions only, start to close; rounds with a case are in
 test_turn_case.py (#139)."""
+
 import json
 import os
 import re
+from pathlib import Path
 
 import pytest
 
 import examples
 from conftest import SKILL, Work
 from examples import cme
+from test_cards import Q_CARDS, kit_q, verdicts
 from test_finish_prepare import evidence
 from test_first_message import any_topic
 from test_forms import fill
-from test_cards import Q_CARDS, kit_q, verdicts
 from test_keys import Q_KEYS
 
 DAY = "2026-11-01"
@@ -37,13 +39,23 @@ class Turns(Work):
         return self
 
     def turn(self, *extra, input=None, ok=True, today=None):
-        r = self.run(*(("--today", today) if today else ()), "turn", "--work", self.path, *extra, input=input, ok=ok)
+        r = self.run(
+            *(("--today", today) if today else ()),
+            "turn",
+            "--work",
+            self.path,
+            *extra,
+            input=input,
+            ok=ok,
+        )
         return json.loads(r.stdout) if ok else r
 
-    page = True         # the store a page (read with a version); False: a folder
+    page = True  # the store a page (read with a version); False: a folder
 
     def begin(self, *extra):
-        return self.turn("--store", self.store(), *(("--version", "3") if self.page else ()), *extra, today=DAY)
+        return self.turn(
+            "--store", self.store(), *(("--version", "3") if self.page else ()), *extra, today=DAY
+        )
 
 
 @pytest.fixture
@@ -53,7 +65,9 @@ def t(tmp_path):
 
 def sent_first(out_start, out_present):
     """The first message as the assistant sends it: the `say` lines, then `present`."""
-    return "\n\n".join([s["line"] for s in out_start["next"]["say"]] + [out_present["next"]["present"]])
+    return "\n\n".join(
+        [s["line"] for s in out_start["next"]["say"]] + [out_present["next"]["present"]]
+    )
 
 
 def fill_reflection(t):
@@ -61,7 +75,10 @@ def fill_reflection(t):
     r["topic_comfort"] = {k: 4 for k in r["topic_comfort"]}
     r["performance"], r["solid"], r["gaps"] = 3, "anaemia", "headache work-up"
     t.write("reflection.json", r)
-    t.write("B.md", "### Discussion (verbatim)\n\nNone.\n\n### Grade changes\n\nNone.\n\n### Coded analysis\n\nTEST 2.\n")
+    t.write(
+        "B.md",
+        "### Discussion (verbatim)\n\nNone.\n\n### Grade changes\n\nNone.\n\n### Coded analysis\n\nTEST 2.\n",
+    )
 
 
 def play(t, until=None, cards=False, deck=None):
@@ -70,12 +87,16 @@ def play(t, until=None, cards=False, deck=None):
     outs = {"start": t.begin("--at", at("08:00"))}
     if until == "start":
         return outs
-    t.write("sealed_questions.md", Q_KEYS)                  # the author's work
+    t.write("sealed_questions.md", Q_KEYS)  # the author's work
     if cards:
         t.write("kit_questions.md", kit_q(*Q_CARDS))
-        t.write("evidence_questions.md", verdicts(*[c.split("\n")[1][len("fact: "):] for c in Q_CARDS]))
+        t.write(
+            "evidence_questions.md", verdicts(*[c.split("\n")[1][len("fact: ") :] for c in Q_CARDS])
+        )
     outs["present"] = t.turn("--at", at("08:01"))
-    outs["sent_first"] = t.turn("--sent", "--at", at("08:02"), input=sent_first(outs["start"], outs["present"]))
+    outs["sent_first"] = t.turn(
+        "--sent", "--at", at("08:02"), input=sent_first(outs["start"], outs["present"])
+    )
     if until == "asked":
         return outs
     outs["answer"] = t.turn("--label", "answer", "--at", at("08:10"), input=ANSWERS)
@@ -84,7 +105,9 @@ def play(t, until=None, cards=False, deck=None):
     outs["draft"] = t.turn()
     outs["sent_feedback"] = t.turn("--sent", "--at", at("08:14"), input=FEEDBACK)
     deck_args = ("--deck", json.dumps(deck)) if deck is not None else ()
-    outs["save"] = t.turn("--at", at("08:15"), *deck_args)    # a page store's save sends the cards (deck.md §2)
+    outs["save"] = t.turn(
+        "--at", at("08:15"), *deck_args
+    )  # a page store's save sends the cards (deck.md §2)
     outs["reflection"] = t.turn("--label", "reflection", "--at", at("08:20"), input=REFLECTION)
     fill_reflection(t)
     outs["close"] = t.turn("--at", at("08:21"))
@@ -98,17 +121,66 @@ def files(nxt):
 
 # ---------------------------------------------------------------- the whole round
 
+
 def test_a_questions_only_round_runs_start_to_close_through_turn_alone(t):
     o = play(t)
     phases = {k: v["phase"] for k, v in o.items()}
-    assert phases == {"start": "writing", "present": "asked", "sent_first": "asked", "answer": "marking",
-                      "unmarked": "marking", "draft": "feedback", "sent_feedback": "saving", "save": "reflection",
-                      "reflection": "closing", "close": "closed", "sent_close": "closed"}
-    assert [o[k]["next"]["then"] for k in ("start", "present", "sent_first", "answer", "unmarked", "draft",
-                                            "sent_feedback", "save", "reflection", "close", "sent_close")] == [
-        "turn", "turn --sent", "wait", "turn", "turn", "turn --sent", "turn", "wait", "turn", "turn --sent", "done"]
-    assert o["sent_first"]["next"]["expect"] == ["answer", "notes", "end-round", "topic-stop", "card-request"]
-    assert o["save"]["next"]["expect"] == ["reflection", "notes", "dispute", "set-score", "topic-stop", "card-request"]
+    assert phases == {
+        "start": "writing",
+        "present": "asked",
+        "sent_first": "asked",
+        "answer": "marking",
+        "unmarked": "marking",
+        "draft": "feedback",
+        "sent_feedback": "saving",
+        "save": "reflection",
+        "reflection": "closing",
+        "close": "closed",
+        "sent_close": "closed",
+    }
+    assert [
+        o[k]["next"]["then"]
+        for k in (
+            "start",
+            "present",
+            "sent_first",
+            "answer",
+            "unmarked",
+            "draft",
+            "sent_feedback",
+            "save",
+            "reflection",
+            "close",
+            "sent_close",
+        )
+    ] == [
+        "turn",
+        "turn --sent",
+        "wait",
+        "turn",
+        "turn",
+        "turn --sent",
+        "turn",
+        "wait",
+        "turn",
+        "turn --sent",
+        "done",
+    ]
+    assert o["sent_first"]["next"]["expect"] == [
+        "answer",
+        "notes",
+        "end-round",
+        "topic-stop",
+        "card-request",
+    ]
+    assert o["save"]["next"]["expect"] == [
+        "reflection",
+        "notes",
+        "dispute",
+        "set-score",
+        "topic-stop",
+        "card-request",
+    ]
     # the marks come before the draft: the refusal is a `fix`, the form named
     assert "marks before text" in o["unmarked"]["next"]["fix"][0]
     assert o["unmarked"]["next"]["mark"]["form"] == t.p("round.json")
@@ -121,7 +193,10 @@ def test_a_questions_only_round_runs_start_to_close_through_turn_alone(t):
     assert [f["as"] for f in o["save"]["next"]["publish"]["files"]][-1] == "data/state.json"
     assert o["save"]["next"]["publish"]["store"] == "page"
     assert o["save"]["next"]["end"] == "Saved so far; your reflection completes the record."
-    assert o["close"]["next"]["publish"]["files"] and o["close"]["next"]["result"]["session_id"] == "S0001"
+    assert (
+        o["close"]["next"]["publish"]["files"]
+        and o["close"]["next"]["result"]["session_id"] == "S0001"
+    )
     assert files(o["sent_close"]["next"]) == ["preparing.md"]
     # the round's steps are the job's steps, as the commands run alone note them (a rebase replays them)
     assert [s["cmd"] for s in t.read_json("work.json")["steps"]] == ["save", "close"]
@@ -135,12 +210,15 @@ def test_sent_text_is_the_logs_copy_and_times_the_round(t):
     assert FEEDBACK.strip() in doc["transcript"]
     assert sent_first(o["start"], o["present"]).split("\n\n")[-1].strip() in doc["transcript"]
     stamps = {e["what"]: e["at"] for e in t.read_json("times.json")["stamps"]}
-    assert stamps["sent:questions"] == at("08:02")            # when the first message went out, from --sent
+    assert stamps["sent:questions"] == at("08:02")  # when the first message went out, from --sent
     assert stamps["answer:questions"] == at("08:10")
     assert stamps["sent:feedback"] == at("08:14")
     assert stamps["answer:reflection"] == at("08:20")
-    assert s_minutes(t) == 20                                 # 08:02 → 08:21 answering, waiting and reading
-    assert o["sent_feedback"]["filed"] == "sent:feedback" and o["sent_first"]["filed"] == "sent:questions"
+    assert s_minutes(t) == 20  # 08:02 → 08:21 answering, waiting and reading
+    assert (
+        o["sent_feedback"]["filed"] == "sent:feedback"
+        and o["sent_first"]["filed"] == "sent:questions"
+    )
 
 
 def s_minutes(t):
@@ -161,12 +239,16 @@ def test_a_message_that_does_not_fit_the_phase_is_refused_in_one_line(t):
 def test_notes_are_filed_without_moving_the_round(t):
     play(t, until="asked")
     out = t.turn("--label", "notes", input="Can I change Q1 to C?")
-    assert out["phase"] == "asked" and out["filed"] == "notes:notes" and out["next"]["then"] == "wait"
-    assert "<!-- answers: notes -->\nCan I change Q1 to C?" in open(t.p("answers.md"), encoding="utf-8").read()
+    assert (
+        out["phase"] == "asked" and out["filed"] == "notes:notes" and out["next"]["then"] == "wait"
+    )
+    assert "<!-- answers: notes -->\nCan I change Q1 to C?" in Path(t.p("answers.md")).read_text(
+        encoding="utf-8"
+    )
 
 
 def test_the_first_message_not_holding_the_questions_as_presented_is_flagged(t):
-    o = play(t, until="start")
+    play(t, until="start")
     t.write("sealed_questions.md", Q_KEYS)
     t.turn()
     out = t.turn("--sent", input="Today's round: something else entirely.")
@@ -174,13 +256,14 @@ def test_the_first_message_not_holding_the_questions_as_presented_is_flagged(t):
 
 
 def test_a_running_round_is_not_started_again_and_no_round_is_not_carried_on(t):
-    assert t.turn(ok=False).returncode == 2                   # nothing open
+    assert t.turn(ok=False).returncode == 2  # nothing open
     play(t, until="asked")
     r = t.turn("--store", t.store(), ok=False)
     assert r.returncode == 2 and "under way" in json.loads(r.stdout)["error"]
 
 
 # ---------------------------------------------------------------- next.read
+
 
 def test_next_read_lists_the_references_whose_triggers_hold(t):
     o = play(t)
@@ -194,7 +277,7 @@ def test_next_read_lists_the_references_whose_triggers_hold(t):
     # what only the learner's words set off is never in it
     named = set(sum((files(v["next"]) for v in o.values()), []))
     assert not named & {"disputes.md", "drills.md"}
-    assert "evidence_depth.md" not in named               # every item at depth 1 on a fresh ledger
+    assert "evidence_depth.md" not in named  # every item at depth 1 on a fresh ledger
 
 
 def test_listening_off_drops_its_reference(tmp_path):
@@ -251,7 +334,9 @@ def test_no_next_before_the_answers_carries_the_questions_content_prepared_round
     assert start["phase"] == "asked" and start["next"]["keep"]["prepared"]["used"] is True
     present = start["next"]["present"]
     assert "Example stem 1" in present
-    sent = t.turn("--sent", input="\n\n".join([s["line"] for s in start["next"]["say"]] + [present]))
+    sent = t.turn(
+        "--sent", input="\n\n".join([s["line"] for s in start["next"]["say"]] + [present])
+    )
     notes = t.turn("--label", "notes", input="Is Q1 about anaemia?")
     on = t.turn()
     outs = {"start": start, "sent": sent, "notes": notes, "on": on}
@@ -271,15 +356,18 @@ def test_no_next_before_the_answers_carries_the_questions_content_written_round(
     o = play(t, until="asked")
     plan = t.read_json("plan.json")
     o = dict(o, present=dict(o["present"], next=dict(o["present"]["next"], present=None)))
-    assert_blind(o, topics_of(plan), extra=("Iron deficiency", "Thunderclap", "HEME-01", "NEURO-04"))
+    assert_blind(
+        o, topics_of(plan), extra=("Iron deficiency", "Thunderclap", "HEME-01", "NEURO-04")
+    )
 
 
 # ---------------------------------------------------------------- the module
 
+
 def load_turn():
     path = os.path.join(SKILL, "scripts", "turn.py")
     module = {"__name__": "turn_under_test", "__file__": path}
-    exec(compile(open(path, encoding="utf-8").read(), path, "exec"), module)
+    exec(compile(Path(path).read_text(encoding="utf-8"), path, "exec"), module)
     return type("Turn", (), module)
 
 
@@ -302,16 +390,17 @@ def engine_stub():
         @staticmethod
         def current_ledger(work, info):
             raise cme.CmeError("none")
+
     return E
 
 
 def test_the_round_logic_is_its_own_file_beside_the_engine_and_ships_with_the_skill():
     path = os.path.join(SKILL, "scripts", "turn.py")
     assert os.path.isfile(path)
-    src = open(path, encoding="utf-8").read()
+    src = Path(path).read_text(encoding="utf-8")
     imports = set(re.findall(r"^import (\w+)|^from (\w+)", src, re.M))
     assert {a or b for a, b in imports} <= {"contextlib", "io", "json", "os", "re", "sys"}
-    assert "cmd_turn" in open(cme.__file__, encoding="utf-8").read()
+    assert "cmd_turn" in Path(cme.__file__).read_text(encoding="utf-8")
 
 
 def test_turn_runs_as_a_real_process_too(tmp_path):
@@ -322,6 +411,7 @@ def test_turn_runs_as_a_real_process_too(tmp_path):
 
 
 # ---------------------------------------------------------------- run again (review of #146)
+
 
 def test_turn_run_again_before_the_first_message_is_filed_prints_it_again(t):
     """`present` already noted the first part as out; a `turn` with nothing given before `--sent`
@@ -334,11 +424,17 @@ def test_turn_run_again_before_the_first_message_is_filed_prints_it_again(t):
     assert again["next"]["then"] == "turn --sent"
     sent = t.turn("--sent", "--at", at("08:02"), input=sent_first(o["start"], first))
     assert "fix" not in sent["next"]
-    assert t.turn()["next"] == {"then": "wait", "expect": ["answer", "notes", "end-round", "topic-stop", "card-request"]}
-    assert t.turn("--sent", input="again", ok=False).returncode == 2      # never filed twice
+    assert t.turn()["next"] == {
+        "then": "wait",
+        "expect": ["answer", "notes", "end-round", "topic-stop", "card-request"],
+    }
+    assert t.turn("--sent", input="again", ok=False).returncode == 2  # never filed twice
     plan = t.read_json("plan.json")
-    assert_blind({"again": dict(again, next=dict(again["next"], present=None))}, topics_of(plan),
-                 extra=("Iron deficiency", "Thunderclap", "HEME-01", "NEURO-04"))
+    assert_blind(
+        {"again": dict(again, next=dict(again["next"], present=None))},
+        topics_of(plan),
+        extra=("Iron deficiency", "Thunderclap", "HEME-01", "NEURO-04"),
+    )
 
 
 def test_turn_run_again_in_a_prepared_round_before_sent_prints_the_questions_again(tmp_path):
@@ -346,7 +442,10 @@ def test_turn_run_again_in_a_prepared_round_before_sent_prints_the_questions_aga
     plan = prepared_store(t)
     start = t.begin()
     again = t.turn()
-    assert again["next"]["present"] == start["next"]["present"] and again["next"]["then"] == "turn --sent"
+    assert (
+        again["next"]["present"] == start["next"]["present"]
+        and again["next"]["then"] == "turn --sent"
+    )
     assert_blind({"again": dict(again, next=dict(again["next"], present=None))}, topics_of(plan))
 
 
@@ -371,28 +470,37 @@ def test_the_feedback_and_the_close_are_filed_once(t):
     assert r.returncode == 2 and "phase (saving)" in json.loads(r.stdout)["error"]
     with open(t.p("feedback.md"), encoding="utf-8") as fh:
         assert fh.read() == FEEDBACK
-    assert [e["at"] for e in t.read_json("times.json")["stamps"] if e["what"] == "sent:feedback"] == [at("08:14")]
+    assert [
+        e["at"] for e in t.read_json("times.json")["stamps"] if e["what"] == "sent:feedback"
+    ] == [at("08:14")]
     t.turn()
     t.turn("--label", "reflection", input=REFLECTION)
     fill_reflection(t)
     t.turn()
     t.turn("--sent", "--at", at("08:30"), input="Saved.")
     assert t.turn("--sent", "--at", at("08:40"), input="Saved again.", ok=False).returncode == 2
-    assert [e["at"] for e in t.read_json("times.json")["stamps"] if e["what"] == "sent:close"] == [at("08:30")]
+    assert [e["at"] for e in t.read_json("times.json")["stamps"] if e["what"] == "sent:close"] == [
+        at("08:30")
+    ]
 
 
 # ---------------------------------------------------------------- the Anki file at the close (#132)
 
+
 def test_the_close_names_the_anki_file_to_attach_beside_the_deck_on_a_page_store(t):
-    o = play(t, cards=True, deck={"url": "https://claude.ai/public/artifacts/0b4e-deck", "summary": None})
+    o = play(
+        t, cards=True, deck={"url": "https://claude.ai/public/artifacts/0b4e-deck", "summary": None}
+    )
     saved = o["save"]["next"]
-    assert saved["publish"]["deck"] and any("deck" in s["line"] for s in saved["say"])   # sent at the save
-    assert "deck" not in o["close"]["next"]["publish"]              # nothing left for the close to send
+    assert saved["publish"]["deck"] and any(
+        "deck" in s["line"] for s in saved["say"]
+    )  # sent at the save
+    assert "deck" not in o["close"]["next"]["publish"]  # nothing left for the close to send
     nxt = o["close"]["next"]
     anki = nxt["result"]["cards"]["anki"]
     assert os.path.isfile(anki) and os.path.basename(anki) == "clinical-cme-cards-S0001.txt"
-    assert nxt["attach"] == [anki]                                # the file still goes with the close
-    assert "attach" not in nxt["publish"]                         # it goes with the message, not to the store
+    assert nxt["attach"] == [anki]  # the file still goes with the close
+    assert "attach" not in nxt["publish"]  # it goes with the message, not to the store
     assert "`attach`" in nxt["send"] and "attached" in nxt["send"]
     # the close sent: run again after a correction, nothing is attached a second time
     again = t.turn()["next"]
@@ -438,31 +546,42 @@ def test_turn_store_takes_the_case_for_this_round_and_names_nothing_of_it(t):
 def test_a_page_store_s_save_asks_for_the_deck_first_and_sends_the_cards_without_the_reflection(t):
     """The cards reach the deck at the save, so a round whose reflection never comes is not held
     back: `turn` asks for the deck's summary before saving, and the save sends the cards."""
-    o = play(t, until="asked", cards=True)
+    play(t, until="asked", cards=True)
     t.turn("--label", "answer", "--at", at("08:10"), input=ANSWERS)
     t.write("round.json", fill(t.read_json("round.json")))
     t.turn()
     fed = t.turn("--sent", "--at", at("08:14"), input=FEEDBACK)["next"]
     assert fed["then"].startswith("turn --deck") and "deck.md" in files(fed) and fed["mark"]
-    again = t.turn("--at", at("08:15"))                     # run without it: asked again, nothing saved
+    again = t.turn("--at", at("08:15"))  # run without it: asked again, nothing saved
     assert again["phase"] == "saving" and again["next"]["then"].startswith("turn --deck")
-    out = t.turn("--at", at("08:15"), "--deck", json.dumps({"url": "https://claude.ai/public/artifacts/0b4e-deck",
-                                                            "summary": None}))
+    out = t.turn(
+        "--at",
+        at("08:15"),
+        "--deck",
+        json.dumps({"url": "https://claude.ai/public/artifacts/0b4e-deck", "summary": None}),
+    )
     assert out["phase"] == "reflection"
     sent = out["next"]["result"]["deck"]
-    assert sent["cards"] == len(Q_CARDS) and any(f["as"] == "cards/S0001.json" for f in sent["files"])
-    led = json.load(open(t.pub("data", "state.json")))["deck"]
-    assert led["owed"] == [] and "S0001" in led["sessions"]  # not owed: no close needed for the deck
+    assert sent["cards"] == len(Q_CARDS) and any(
+        f["as"] == "cards/S0001.json" for f in sent["files"]
+    )
+    led = json.loads(Path(t.pub("data", "state.json")).read_text())["deck"]
+    assert (
+        led["owed"] == [] and "S0001" in led["sessions"]
+    )  # not owed: no close needed for the deck
     assert "deck" not in out["next"]["result"].get("cards", {})
-
-
 
 
 def checker_models(t):
     """The checkers `turn` asks for once the author has written the questions."""
     outs = play(t, until="asked")
     start = outs["start"]
-    models = [h["model"] for o in outs.values() for h in o["next"].get("helpers") or [] if h["role"] == "checker"]
+    models = [
+        h["model"]
+        for o in outs.values()
+        for h in o["next"].get("helpers") or []
+        if h["role"] == "checker"
+    ]
     authors = [h["model"] for h in start["next"].get("helpers") or [] if h["role"] == "author"]
     return start["next"]["keep"]["usage"]["min_model"], models, authors
 
@@ -472,7 +591,12 @@ def test_the_checker_runs_on_the_usage_preset_s_model_and_the_author_on_the_exam
     with Economy; `next.keep.usage.min_model` is the lowest model (tier and version) the preset is meant for, and the
     examiner warns before a round started below it."""
     floor, checkers, authors = checker_models(t)
-    assert floor == "Claude Opus 5.5" and checkers and set(checkers) == {"opus"} and set(authors) <= {"examiner"}
+    assert (
+        floor == "Claude Opus 5.5"
+        and checkers
+        and set(checkers) == {"opus"}
+        and set(authors) <= {"examiner"}
+    )
 
 
 def test_economy_checks_on_sonnet_and_is_meant_for_sonnet_or_above(tmp_path):

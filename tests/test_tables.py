@@ -2,6 +2,7 @@
 from the engine's rows by the repo's maintain.py and compared here, as the key-header table of
 rule 9 is (issue #76): the command list is written once, in cme.py, and cannot drift from the
 parser. The maintainer's commands are maintain.py's, not the shipped engine's (issue #134)."""
+
 import os
 
 from conftest import MAINTAIN, SKILL, run_script
@@ -18,36 +19,62 @@ def between(opening, closing):
 
 
 def test_the_command_table_in_the_schema_is_the_one_cme_py_generates():
-    assert between(maintain.COMMAND_TABLE_OPEN, maintain.COMMAND_TABLE_CLOSE) == maintain.command_table(), \
-        "run `python3 maintain.py command-table` and paste its output into state_schema.md §6"
+    assert (
+        between(maintain.COMMAND_TABLE_OPEN, maintain.COMMAND_TABLE_CLOSE)
+        == maintain.command_table()
+    ), "run `python3 maintain.py command-table` and paste its output into state_schema.md §6"
 
 
 def test_the_file_table_in_the_schema_is_the_one_cme_py_generates():
-    assert between(maintain.FILE_TABLE_OPEN, maintain.FILE_TABLE_CLOSE) == maintain.file_table(), \
+    assert between(maintain.FILE_TABLE_OPEN, maintain.FILE_TABLE_CLOSE) == maintain.file_table(), (
         "run `python3 maintain.py file-table` and paste its output into state_schema.md §6.1"
+    )
 
 
 def test_the_commands_print_the_tables_between_their_markers():
     for name, opening, table, closing in (
-            ("command-table", maintain.COMMAND_TABLE_OPEN, maintain.command_table(), maintain.COMMAND_TABLE_CLOSE),
-            ("file-table", maintain.FILE_TABLE_OPEN, maintain.file_table(), maintain.FILE_TABLE_CLOSE)):
+        (
+            "command-table",
+            maintain.COMMAND_TABLE_OPEN,
+            maintain.command_table(),
+            maintain.COMMAND_TABLE_CLOSE,
+        ),
+        ("file-table", maintain.FILE_TABLE_OPEN, maintain.file_table(), maintain.FILE_TABLE_CLOSE),
+    ):
         r = run_script(MAINTAIN, [name])
         assert r.returncode == 0 and r.stdout.strip() == "%s\n%s\n%s" % (opening, table, closing)
 
 
 def test_every_command_of_the_parser_is_in_the_table_and_no_other():
     import argparse
+
     sub = next(a for a in cme.build_parser()._actions if isinstance(a, argparse._SubParsersAction))
-    parsers = set(sub.choices) - {"reindex"}        # the old name of rebuild-page, named in its row
+    parsers = set(sub.choices) - {"reindex"}  # the old name of rebuild-page, named in its row
     assert set(maintain.command_names()) == parsers
 
 
 def test_every_fixed_file_name_of_the_work_folder_is_in_the_file_table():
     table = maintain.file_table()
-    for name in (cme.WORK_FILE, cme.PLAN_FILE, cme.ANSWERS_FILE, cme.FEEDBACK_QUESTIONS_FILE, cme.STAGE2_FILE,
-                 cme.FEEDBACK_FILE, cme.ROUND_FILE, cme.RECORD_FILE, cme.PART_A_FILE, cme.REFLECTION_FILE,
-                 cme.PART_B_FILE, cme.NEXT_DIR, cme.PUBLISH_DIR, cme.PUBLISH_FILE, cme.VERIFY_FILE, cme.TIMES_FILE,
-                 cme.CLOSE_FROM_FILE, cme.EARLIER_DIR) + cme.SEALED_FILES:
+    for name in (
+        cme.WORK_FILE,
+        cme.PLAN_FILE,
+        cme.ANSWERS_FILE,
+        cme.FEEDBACK_QUESTIONS_FILE,
+        cme.STAGE2_FILE,
+        cme.FEEDBACK_FILE,
+        cme.ROUND_FILE,
+        cme.RECORD_FILE,
+        cme.PART_A_FILE,
+        cme.REFLECTION_FILE,
+        cme.PART_B_FILE,
+        cme.NEXT_DIR,
+        cme.PUBLISH_DIR,
+        cme.PUBLISH_FILE,
+        cme.VERIFY_FILE,
+        cme.TIMES_FILE,
+        cme.CLOSE_FROM_FILE,
+        cme.EARLIER_DIR,
+    ) + cme.SEALED_FILES:
         assert "`%s" % name in table, name
 
 
@@ -56,7 +83,10 @@ MOVED = ("key-table", "command-table", "file-table", "blueprint-md", "central-ch
 
 def subcommands(parser):
     import argparse
-    return set(next(a for a in parser._actions if isinstance(a, argparse._SubParsersAction)).choices)
+
+    return set(
+        next(a for a in parser._actions if isinstance(a, argparse._SubParsersAction)).choices
+    )
 
 
 def test_the_maintainers_commands_are_the_maintenance_scripts_not_the_engines():

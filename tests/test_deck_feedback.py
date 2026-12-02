@@ -6,21 +6,34 @@ schedule alone; a flagged card is suspended until the next preparation rewrites 
 `cards_rewrite`, a `<!-- card: rewrite -->` block, checked like any card), and the rewrite takes
 its place in the deck, restarted as new; the main page shows the snapshot without naming a
 coming topic."""
+
 import copy
 import datetime as dt
 import json
 import os
 import re
+from pathlib import Path
 
 from examples import cme, plan_options
-from test_cards import C_CARDS, Q_CARDS, card, checked, kit_c, kit_q
+from test_cards import card, checked, kit_c, kit_q
+from test_deck import (
+    DECK,
+    SUMMARY,
+    URL,
+    close,
+    core,
+    page,
+    page_round,
+    round_card,
+    round_files,
+    stored_card,
+)
 from test_keys import CASE_KEY, GRADES, Q_KEYS
-from test_deck import DECK, SUMMARY, URL, close, core, page, page_round, round_card, round_files, stored_card
 from test_work_folder import DAY
 
-HEME = "ferritin/iron-deficiency/threshold"           # Q1's card, topic HEME-01
-NEURO = "lumbar-puncture/thunderclap-headache/timing"   # Q2's card, topic NEURO-04
-CASE = "secretitis/excision/margin"                     # the case's card, topic GEN-11 (an open gap)
+HEME = "ferritin/iron-deficiency/threshold"  # Q1's card, topic HEME-01
+NEURO = "lumbar-puncture/thunderclap-headache/timing"  # Q2's card, topic NEURO-04
+CASE = "secretitis/excision/margin"  # the case's card, topic GEN-11 (an open gap)
 
 
 def lapsed(fact, topic, lapses, subtopic=None):
@@ -37,19 +50,28 @@ def ledger(rnd):
 
 # ---- the deck page reports; the engine judges ------------------------------------------------------
 
+
 def test_the_struggling_threshold_is_kept_in_one_place(monkeypatch):
     assert cme.STRUGGLING_LAPSES == 4
-    text = open(DECK, encoding="utf-8").read()
+    text = Path(DECK).read_text(encoding="utf-8")
     # the page reports every lapsed card and never compares lapses with a threshold of its own
     assert not re.search(r"lapses\s*(>=|>)\s*[1-9]", text) and "c.lapses > 0" in text
-    got = {"lapsed": [lapsed(HEME, "HEME-01", 4), lapsed(NEURO, "NEURO-04", 3), {"fact": "Not a key", "lapses": 9}]}
+    got = {
+        "lapsed": [
+            lapsed(HEME, "HEME-01", 4),
+            lapsed(NEURO, "NEURO-04", 3),
+            {"fact": "Not a key", "lapses": 9},
+        ]
+    }
     assert [c["fact"] for c in cme.deck_struggling(got)] == [HEME]
     monkeypatch.setattr(cme, "STRUGGLING_LAPSES", 3)
     assert [c["fact"] for c in cme.deck_struggling(got)] == [HEME, NEURO]
 
 
 def test_the_summary_reports_lapses_flags_and_recall_by_topic_without_card_text(tmp_path):
-    out = core(tmp_path, """
+    out = core(
+        tmp_path,
+        """
       const set = DeckCore.settings(null);
       let a = DeckCore.fromRound(%s, "2026-10-01", 0), b = DeckCore.fromRound(%s, "2026-10-01", 1);
       a = DeckCore.review(a, 3, "2026-10-01", set);              // new: not a test of memory
@@ -58,13 +80,27 @@ def test_the_summary_reports_lapses_flags_and_recall_by_topic_without_card_text(
       a = DeckCore.review(a, 3, "2026-10-20", set);
       const f = DeckCore.flag(b, "2026-11-20");
       const sm = DeckCore.summary([a, f], "2026-11-28", set, []);
-      [sm.lapsed, sm.suspended, sm.recall_by_topic, sm.recall_days, DeckCore.queue([a, f], "2026-12-30", set).map(c => c.id),
-       f.flag, f.suspended]""" % (json.dumps(round_card(1)), json.dumps(round_card(2))))
+      [sm.lapsed, sm.suspended, sm.recall_by_topic, sm.recall_days,
+       DeckCore.queue([a, f], "2026-12-30", set).map(c => c.id),
+       f.flag, f.suspended]"""
+        % (json.dumps(round_card(1)), json.dumps(round_card(2))),
+    )
     lapses, suspended, recall, days, queue, flag, reason = out
-    assert lapses == [{"fact": "drug-1/setting/dose", "topic": "HEME-01", "subtopic": None, "lapses": 1}]
-    assert suspended == [{"fact": "drug-2/setting/dose", "topic": "HEME-01", "subtopic": None, "reason": "flagged",
-                          "tags": ["HEME-01"]}]
-    assert recall == {"HEME-01": [3, 2]} and days == 90       # the first look of a new card is not counted
+    assert lapses == [
+        {"fact": "drug-1/setting/dose", "topic": "HEME-01", "subtopic": None, "lapses": 1}
+    ]
+    assert suspended == [
+        {
+            "fact": "drug-2/setting/dose",
+            "topic": "HEME-01",
+            "subtopic": None,
+            "reason": "flagged",
+            "tags": ["HEME-01"],
+        }
+    ]
+    assert (
+        recall == {"HEME-01": [3, 2]} and days == 90
+    )  # the first look of a new card is not counted
     assert queue == [cme.deck_card_id("drug-1/setting/dose")]  # a flagged card is out of review
     assert flag == {"on": "2026-11-20"} and reason == "flagged"
     assert "Give" not in json.dumps(out) and "ctx" not in json.dumps(out)
@@ -77,24 +113,33 @@ def test_this_card_is_wrong_on_the_deck_page_asks_once_more_then_sets_it_aside(t
     assert not once["db"][first]["suspended"] and "Tap again" in once["ids"]["flag"]["text"]
     out = page(tmp_path, db={}, files=files, actions=["show-answer", "flag", "flag"])
     flagged = out["db"][first]
-    assert flagged["suspended"] == "flagged" and flagged["flag"] == {"on": "2026-11-28"} and flagged["log"] == []
+    assert (
+        flagged["suspended"] == "flagged"
+        and flagged["flag"] == {"on": "2026-11-28"}
+        and flagged["log"] == []
+    )
     assert "rewritten" in out["ids"]["status"]["text"]
-    assert out["ids"]["n-new"]["text"] == "1"                 # the other card only
+    assert out["ids"]["n-new"]["text"] == "1"  # the other card only
     assert out["db"]["deck/summary"]["suspended"][0]["fact"] == "drug-1/setting/dose"
     assert "Give" not in json.dumps(out["db"]["deck/summary"])
 
 
 # ---- the close: struggling cards become candidate gaps ---------------------------------------------
 
-def test_a_struggling_card_becomes_a_candidate_gap_on_its_tag_and_the_schedule_is_untouched(tmp_path):
+
+def test_a_struggling_card_becomes_a_candidate_gap_on_its_tag_and_the_schedule_is_untouched(
+    tmp_path,
+):
     rnd = page_round(tmp_path)
     rnd.save()
     close(rnd, {"url": URL, "summary": SUMMARY})
     before = ledger(rnd)
-    sm = summary(lapsed=[lapsed(CASE, "GEN-11", 9), lapsed(HEME, "HEME-01", 5), lapsed(NEURO, "NEURO-04", 3)])
+    sm = summary(
+        lapsed=[lapsed(CASE, "GEN-11", 9), lapsed(HEME, "HEME-01", 5), lapsed(NEURO, "NEURO-04", 3)]
+    )
     out = close(rnd, {"url": URL, "summary": sm})
     assert (out["deck"]["struggling"], out["deck"]["gaps_opened"]) == (2, 1)
-    assert "HEME" not in json.dumps(out["deck"]) and HEME not in json.dumps(out)   # counts only
+    assert "HEME" not in json.dumps(out["deck"]) and HEME not in json.dumps(out)  # counts only
     after = ledger(rnd)
     new = [g for g in after["gaps"] if g not in before["gaps"]]
     assert len(new) == 1
@@ -102,25 +147,48 @@ def test_a_struggling_card_becomes_a_candidate_gap_on_its_tag_and_the_schedule_i
     assert (g["topic"], g["source"], g["date"], g["fact"]) == ("HEME-01", ["deck"], DAY, HEME)
     assert g["id"] not in [x["id"] for x in before["gaps"]] and "5 times" in g["gap"]
     # GEN-11 keeps its own open gap (one gap a topic); NEURO-04 is below the threshold
-    assert [x for x in after["gaps"] if x["topic"] == "GEN-11"] == [x for x in before["gaps"] if x["topic"] == "GEN-11"]
+    assert [x for x in after["gaps"] if x["topic"] == "GEN-11"] == [
+        x for x in before["gaps"] if x["topic"] == "GEN-11"
+    ]
     assert not [x for x in after["gaps"] if x["topic"] == "NEURO-04"]
+
     # retention does not steer the schedule: every topic keeps its date and step
-    strip = lambda st: {t: (v["due"], v["step"]) for t, v in st["topics"].items()}
+    def strip(st):
+        return {t: (v["due"], v["step"]) for t, v in st["topics"].items()}
+
     assert strip(after) == strip(before)
     # the close run again, or the next close with the same summary: no second gap
     again = close(rnd, {"url": URL, "summary": sm})
-    by_id = lambda gs: sorted(gs, key=lambda x: x["id"])
+
+    def by_id(gs):
+        return sorted(gs, key=lambda x: x["id"])
+
     assert again["deck"]["gaps_opened"] == 0 and by_id(ledger(rnd)["gaps"]) == by_id(after["gaps"])
     # four lapses more: a candidate again, once its gap is closed
     st = ledger(rnd)
-    st["resolved"].append(dict(next(x for x in st["gaps"] if x["topic"] == "HEME-01"), resolved=DAY))
+    st["resolved"].append(
+        dict(next(x for x in st["gaps"] if x["topic"] == "HEME-01"), resolved=DAY)
+    )
     st["gaps"] = [x for x in st["gaps"] if x["topic"] != "HEME-01"]
     st = cme.make_current(st)
     led = st["deck"]
-    assert cme.deck_struggling_gaps(st, cme.deck_struggling({"lapsed": [lapsed(HEME, "HEME-01", 8)]}),
-                                    cme.parse_date(DAY)) == []
-    assert len(cme.deck_struggling_gaps(st, cme.deck_struggling({"lapsed": [lapsed(HEME, "HEME-01", 9)]}),
-                                        cme.parse_date(DAY))) == 1 and led["struggled"][HEME]["lapses"] == 9
+    assert (
+        cme.deck_struggling_gaps(
+            st, cme.deck_struggling({"lapsed": [lapsed(HEME, "HEME-01", 8)]}), cme.parse_date(DAY)
+        )
+        == []
+    )
+    assert (
+        len(
+            cme.deck_struggling_gaps(
+                st,
+                cme.deck_struggling({"lapsed": [lapsed(HEME, "HEME-01", 9)]}),
+                cme.parse_date(DAY),
+            )
+        )
+        == 1
+        and led["struggled"][HEME]["lapses"] == 9
+    )
 
 
 def test_a_candidate_gap_rests_like_any_new_gap_and_skips_a_stopped_topic(tmp_path):
@@ -133,16 +201,25 @@ def test_a_candidate_gap_rests_like_any_new_gap_and_skips_a_stopped_topic(tmp_pa
     st["topics"]["HEME-01"].update(last=DAY, due=(day + dt.timedelta(days=30)).isoformat())
     st["topics"]["NEURO-04"]["stopped"] = DAY
     due = {t: v["due"] for t, v in st["topics"].items()}
-    cards = cme.deck_struggling({"lapsed": [lapsed(HEME, "HEME-01", 4), lapsed(NEURO, "NEURO-04", 7)]})
+    cards = cme.deck_struggling(
+        {"lapsed": [lapsed(HEME, "HEME-01", 4), lapsed(NEURO, "NEURO-04", 7)]}
+    )
     opened = cme.deck_struggling_gaps(st, cards, day)
-    assert [g["topic"] for g in opened] == ["HEME-01"]            # the learner's stop holds
+    assert [g["topic"] for g in opened] == ["HEME-01"]  # the learner's stop holds
     assert {t: v["due"] for t, v in st["topics"].items()} == due
-    eligible = lambda d: cme.Eligible(copy.deepcopy(st), cme.plan_options(plan_options()), d)
-    assert "HEME-01" not in eligible(day + dt.timedelta(days=1)).gap_ids                     # resting
-    assert "HEME-01" in eligible(day + dt.timedelta(days=cme.MIN_RETURN_DAYS)).gap_ids         # then retested
+
+    def eligible(d):
+        return cme.Eligible(copy.deepcopy(st), cme.plan_options(plan_options()), d)
+
+    assert "HEME-01" not in eligible(day + dt.timedelta(days=1)).gap_ids  # resting
+    assert (
+        "HEME-01" in eligible(day + dt.timedelta(days=cme.MIN_RETURN_DAYS)).gap_ids
+    )  # then retested
 
 
-def test_a_candidate_gap_taken_out_by_a_round_undone_comes_back_even_when_its_id_was_taken(tmp_path):
+def test_a_candidate_gap_taken_out_by_a_round_undone_comes_back_even_when_its_id_was_taken(
+    tmp_path,
+):
     # the deck's gaps sit outside the round's undo record: a round undone and applied again on the
     # topic can take the gap out without a trace, and its id can go to a gap elsewhere meanwhile
     rnd = page_round(tmp_path)
@@ -152,10 +229,10 @@ def test_a_candidate_gap_taken_out_by_a_round_undone_comes_back_even_when_its_id
     day = cme.parse_date(DAY)
     cards = cme.deck_struggling({"lapsed": [lapsed(HEME, "HEME-01", 5)]})
     gid = cme.deck_struggling_gaps(st, cards, day)[0]["id"]
-    st["gaps"] = [g for g in st["gaps"] if g["id"] != gid]            # taken out by an undo
+    st["gaps"] = [g for g in st["gaps"] if g["id"] != gid]  # taken out by an undo
     assert [g["id"] for g in cme.deck_struggling_gaps(copy.deepcopy(st), cards, day)] == [gid]
     other = dict(next(g for g in st["gaps"] if g["topic"] == "GEN-11"), id=gid, topic="NEURO-04")
-    st["gaps"].append(other)                                           # the id went to a gap elsewhere
+    st["gaps"].append(other)  # the id went to a gap elsewhere
     back = cme.deck_struggling_gaps(st, cards, day)
     assert [g["topic"] for g in back] == ["HEME-01"] and back[0]["id"] != gid
     # closed (resolved under its id, on its topic): not opened again until as many lapses more
@@ -172,13 +249,19 @@ def test_a_suspended_card_s_reason_is_one_the_engine_knows(tmp_path):
     close(rnd, {"url": URL, "summary": summary(suspended=odd)})
     # a flag is the deck's own; a card set aside for a changed source is the ledger's (#108: its `source_changed` entry,
     # which knows when a later check lifted it), so the summary's is not taken; any other reason reads as a flag
-    assert [(e["fact"], e["reason"]) for e in ledger(rnd)["deck"]["rewrite"]] == [(NEURO, "flagged")]
+    assert [(e["fact"], e["reason"]) for e in ledger(rnd)["deck"]["rewrite"]] == [
+        (NEURO, "flagged")
+    ]
 
 
 # ---- flagged cards: suspended until rewritten at the next preparation --------------------------------
 
+
 def flagged(*facts):
-    return [{"fact": f, "topic": "HEME-01", "subtopic": None, "reason": "flagged", "tags": ["HEME-01"]} for f in facts]
+    return [
+        {"fact": f, "topic": "HEME-01", "subtopic": None, "reason": "flagged", "tags": ["HEME-01"]}
+        for f in facts
+    ]
 
 
 def test_a_flagged_card_is_rewritten_at_the_next_preparation_checked_and_restarts_as_new(tmp_path):
@@ -197,18 +280,25 @@ def test_a_flagged_card_is_rewritten_at_the_next_preparation_checked_and_restart
     rewrite = card("rewrite", HEME, topic="HEME-01", update="yes")
     files = {"sealed_questions.md": "", "kit_questions.md": kit_q(rewrite)}
     assert cme.round_cards(files, rewrite=[HEME])[1] == []
-    stray = cme.round_cards({"kit_questions.md": kit_q(card("rewrite", NEURO, topic="NEURO-04", update="yes"))},
-                           rewrite=[HEME])[1]
+    stray = cme.round_cards(
+        {"kit_questions.md": kit_q(card("rewrite", NEURO, topic="NEURO-04", update="yes"))},
+        rewrite=[HEME],
+    )[1]
     assert len(stray) == 1 and "cards_rewrite" in stray[0] and "lumbar" not in stray[0]
     assert cme.round_cards(files, rewrite=[HEME])[0][0]["topic"] == "HEME-01"
     # one notion of update (#105): a rewrite not marked `update: yes` is refused
-    bare = cme.round_cards({"kit_questions.md": kit_q(card("rewrite", HEME, topic="HEME-01"))}, rewrite=[HEME])[1]
+    bare = cme.round_cards(
+        {"kit_questions.md": kit_q(card("rewrite", HEME, topic="HEME-01"))}, rewrite=[HEME]
+    )[1]
     assert len(bare) == 1 and "update: yes" in bare[0]
     # the plan's cards_rewrite keys count as known (a ledger whose index predates #105 lacks them),
     # and an ordinary card on a listed key is an update too
     p = dict(plan, card_facts={})
     assert [x for x in cme.kit_problems(files, p, kits_required=False) if "card" in x.lower()] == []
-    files2 = {"sealed_questions.md": "", "kit_questions.md": kit_q(card("rewrite", HEME, topic="HEME-01"))}
+    files2 = {
+        "sealed_questions.md": "",
+        "kit_questions.md": kit_q(card("rewrite", HEME, topic="HEME-01")),
+    }
     assert any("update: yes" in x for x in cme.kit_problems(files2, p, kits_required=False))
 
 
@@ -224,58 +314,100 @@ def test_save_releases_a_verified_rewrite_and_the_deck_puts_it_in_place_restarte
     rnd.write("sealed_questions.md", Q_KEYS)
     rnd.write("sealed_case.md", CASE_KEY)
     rewrite = card("rewrite", "aspirin/acs/loading-dose", topic="HEME-01", update="yes")
-    fresh = card("Q1", "ferritin/heart-failure/iv-iron-threshold")     # a new fact (#105: the first round's are known)
+    fresh = card(
+        "Q1", "ferritin/heart-failure/iv-iron-threshold"
+    )  # a new fact (#105: the first round's are known)
     rnd.write("kit_questions.md", kit_q(fresh, rewrite))
     rnd.write("kit_case.md", kit_c())
     checked(rnd, "ferritin/heart-failure/iv-iron-threshold", "aspirin/acs/loading-dose")
     saved = rnd.run_json("--today", "2026-11-05", "save", "--work", rnd.path)
-    assert saved["cards"]["updated"] == 1 and saved["cards"]["released"] == 2 and "rewritten" not in saved["cards"]
+    assert (
+        saved["cards"]["updated"] == 1
+        and saved["cards"]["released"] == 2
+        and "rewritten" not in saved["cards"]
+    )
     doc = rnd.read_json("publish", "data", "sessions", "S0002.json")
     new = next(c for c in doc["cards"] if c["fact"] == "aspirin/acs/loading-dose")
     assert new["update"] is True and new["item"] == "REWRITE" and new["status"] == "verified"
     assert all(c["update"] is False for c in doc["cards"] if c is not new)
     led = ledger(rnd)["deck"]
     assert led["rewrite_sent"] == {"aspirin/acs/loading-dose": "S0002"}
-    assert ledger(rnd)["card_facts"]["aspirin/acs/loading-dose"] == ["S0002"]       # #105's index
+    assert ledger(rnd)["card_facts"]["aspirin/acs/loading-dose"] == ["S0002"]  # #105's index
     # the next plan does not ask for it again while the deck has not taken it in
-    assert "cards_rewrite" not in cme.plan_round(cme.make_current(ledger(rnd)), plan_options(),
-                                                 cme.parse_date("2026-11-08"))
+    assert "cards_rewrite" not in cme.plan_round(
+        cme.make_current(ledger(rnd)), plan_options(), cme.parse_date("2026-11-08")
+    )
     # the deck page (#105's merge): the suspended card is replaced, restarted as new, flag and suspension cleared
     base = round_card(7, fact="aspirin/acs/loading-dose")
-    old = dict(stored_card(7), **{k: base[k] for k in ("id", "fact")}, suspended="flagged", flag={"on": "2026-11-02"},
-               state="review", reps=6, lapses=2, log=[["2026-10-01", 3, 0, 3]], session="S0000",
-               released="2026-09-30")
+    old = dict(
+        stored_card(7),
+        **{k: base[k] for k in ("id", "fact")},
+        suspended="flagged",
+        flag={"on": "2026-11-02"},
+        state="review",
+        reps=6,
+        lapses=2,
+        log=[["2026-10-01", 3, 0, 3]],
+        session="S0000",
+        released="2026-09-30",
+    )
     db = {"cards/" + old["id"]: old}
     sent = {"S0002": [dict(cme.deck_card(c)) for c in doc["cards"]]}
     out = page(tmp_path, db=db, files=round_files(tmp_path, sent), today="2026-11-06")
     got = out["db"]["cards/" + old["id"]]
-    assert (got["state"], got["reps"], got["lapses"], got["log"], got["suspended"], got["flag"]) == ("new", 0, 0, [], False, None)
-    assert got["cloze"] == new["cloze"] and got["updated"] == "2026-11-06" and "prior_log" not in got
+    assert (
+        got["state"],
+        got["reps"],
+        got["lapses"],
+        got["log"],
+        got["suspended"],
+        got["flag"],
+    ) == ("new", 0, 0, [], False, None)
+    assert (
+        got["cloze"] == new["cloze"] and got["updated"] == "2026-11-06" and "prior_log" not in got
+    )
     # read again (a summary that lost the round): nothing changes
     db2 = dict(out["db"], **{"deck/summary": dict(out["db"]["deck/summary"], merged=[])})
     again = page(tmp_path, db=db2, files=round_files(tmp_path, sent), today="2026-11-06")
     assert not [w for w in again["writes"] if w.startswith("cards/")]
     # once the deck has merged the round, the rewrite is done: no longer asked, no longer pending
     rnd.write("B.md", "Reflection verbatim")
-    close_out = rnd.run_json("--today", "2026-11-05", "close", "--work", rnd.path, "--reflection",
-                             json.dumps({"comfort": 4}), "--deck",
-                             json.dumps({"url": URL, "summary": summary(merged=["S0002"], suspended=[])}))
+    close_out = rnd.run_json(
+        "--today",
+        "2026-11-05",
+        "close",
+        "--work",
+        rnd.path,
+        "--reflection",
+        json.dumps({"comfort": 4}),
+        "--deck",
+        json.dumps({"url": URL, "summary": summary(merged=["S0002"], suspended=[])}),
+    )
     assert close_out["deck"]["to_rewrite"] == 0 and ledger(rnd)["deck"]["rewrite_sent"] == {}
 
 
 # ---- the main page: the snapshot, blinded -----------------------------------------------------------
 
+
 def test_the_page_file_carries_the_deck_summary_and_the_page_names_no_coming_topic(tmp_path):
     from test_page import render, store_with
+
     rnd = page_round(tmp_path)
     rnd.save()
-    sm = summary(lapsed=[lapsed(HEME, "HEME-01", 6)], suspended=flagged(NEURO),
-                 recall_by_topic={"HEME-01": [10, 7], "NEURO-04": [4, 4], "XYZ-99": [3, 1]}, recall_days=90)
+    sm = summary(
+        lapsed=[lapsed(HEME, "HEME-01", 6)],
+        suspended=flagged(NEURO),
+        recall_by_topic={"HEME-01": [10, 7], "NEURO-04": [4, 4], "XYZ-99": [3, 1]},
+        recall_days=90,
+    )
     close(rnd, {"url": URL, "summary": sm})
     deck = rnd.read_json("publish", "data", "page.json")["deck"]
     assert deck["cards_due"] == 14 and deck["as_of"] == DAY and deck["struggling"] == 1
     # recall only on topics already tested (XYZ-99 never was), in the order of their ids
-    assert [(r["topic"], r["recalled"], r["reviews"]) for r in deck["recall"]] == [("HEME-01", 70, 10), ("NEURO-04", 100, 4)]
+    assert [(r["topic"], r["recalled"], r["reviews"]) for r in deck["recall"]] == [
+        ("HEME-01", 70, 10),
+        ("NEURO-04", 100, 4),
+    ]
     text = json.dumps(deck)
     assert HEME not in text and NEURO not in text and "gap" not in text.lower()
     gap = next(g for g in ledger(rnd)["gaps"] if "deck" in g["source"])
@@ -283,15 +415,15 @@ def test_the_page_file_carries_the_deck_summary_and_the_page_names_no_coming_top
     # the page shows it
     store = store_with(tmp_path / "with")
     pf = os.path.join(store, "data", "page.json")
-    data = json.load(open(pf))
+    data = json.loads(Path(pf).read_text())
     data["deck"] = deck
-    json.dump(data, open(pf, "w"))
+    Path(pf).write_text(json.dumps(data))
     out = render(store)
     assert not out["hidden"]["cards-wrap"]
     note = out["ids"]["cards-note"]
     assert "About 14 cards due" in note and "1 card is struggling" in note and "unannounced" in note
     assert "HEME-01" in out["ids"]["cards-recall"] and "70%" in out["ids"]["cards-recall"]
-    assert "struggl" not in out["ids"]["cards-recall"].lower()     # no topic is marked
-    data["deck"] = {"url": URL, "cards_due": 3, "as_of": DAY}       # a page file from before #106
-    json.dump(data, open(pf, "w"))
+    assert "struggl" not in out["ids"]["cards-recall"].lower()  # no topic is marked
+    data["deck"] = {"url": URL, "cards_due": 3, "as_of": DAY}  # a page file from before #106
+    Path(pf).write_text(json.dumps(data))
     assert render(store)["hidden"]["cards-wrap"]

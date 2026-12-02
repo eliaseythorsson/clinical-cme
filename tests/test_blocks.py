@@ -2,6 +2,7 @@
 the short questions are shared 60/25/15 between the theme, due repeats and a wildcard; the case
 is on the theme; the learner is told the theme and the position and nothing more; a ledger
 written before blocks keeps everything and starts its first block with the next round."""
+
 import copy
 import datetime as dt
 import json
@@ -15,16 +16,21 @@ from conftest import SKILL
 from examples import LEDGERS, cme
 
 # the example ledgers written before blocks (`drilled`, issue #18, is in the middle of one)
-ledgers = pytest.mark.parametrize("name", [n for n in LEDGERS if "block" not in examples.load_ledger(n, raw=True)])
+ledgers = pytest.mark.parametrize(
+    "name", [n for n in LEDGERS if "block" not in examples.load_ledger(n, raw=True)]
+)
 SHARES = dict(cme.BLOCK_SHARES)
 
 
 def topic_for(st, item, taken):
     try:
         return examples.topic_for(st, item, taken)
-    except AssertionError:      # every topic of the domain is tested: the author revisits one
-        return next(tid for tid, info in sorted(cme.bp_topics(st).items())
-                    if info["domain"] == item["domain"] and tid not in taken)
+    except AssertionError:  # every topic of the domain is tested: the author revisits one
+        return next(
+            tid
+            for tid, info in sorted(cme.bp_topics(st).items())
+            if info["domain"] == item["domain"] and tid not in taken
+        )
 
 
 def play_rounds(st, start, n, every=3, **options):
@@ -33,7 +39,7 @@ def play_rounds(st, start, n, every=3, **options):
     for k in range(n):
         day = start + dt.timedelta(days=every * k)
         plan = cme.plan_round(st, examples.plan_options(**options), day)
-        for it in plan["items"]:                     # the author settles the items left to a domain
+        for it in plan["items"]:  # the author settles the items left to a domain
             if not it.get("topic"):
                 it["topic"] = topic_for(st, it, {x.get("topic") for x in plan["items"]})
         rnd = examples.round_for(st, plan)
@@ -48,6 +54,7 @@ def fresh():
 
 
 # ---- the mix
+
 
 def test_mix_is_60_25_15_over_a_block_within_rounding():
     for shorts in range(0, 17):
@@ -85,10 +92,13 @@ def test_with_a_large_backlog_repeats_get_40_percent_from_the_themes_share():
 
 def test_the_wildcards_share_holds_however_often_the_backlog_comes_and_goes():
     import itertools
+
     for shorts in (3, 4, 6):
         for seq in itertools.product((False, True), repeat=cme.BLOCK_LENGTH):
             total = sum(cme.block_mix(shorts, n, b)["wildcard"] for n, b in enumerate(seq, 1))
-            assert total == sum(cme.block_mix(shorts, n)["wildcard"] for n in range(1, cme.BLOCK_LENGTH + 1))
+            assert total == sum(
+                cme.block_mix(shorts, n)["wildcard"] for n in range(1, cme.BLOCK_LENGTH + 1)
+            )
 
 
 def overdue_ledger(n_due):
@@ -97,8 +107,16 @@ def overdue_ledger(n_due):
     off = sorted(tid for tid, info in cme.bp_topics(st).items() if info["domain"] != "CARD")
     for tid in off[:n_due]:
         t = cme.ensure_topic(st, tid)
-        t.update({"last": "2026-08-01", "due": "2026-08-10", "attempts": 1, "mastery": 3, "step": 1,
-                  "history": [["2026-08-01", 3, None, "not_rated"]]})
+        t.update(
+            {
+                "last": "2026-08-01",
+                "due": "2026-08-10",
+                "attempts": 1,
+                "mastery": 3,
+                "step": 1,
+                "history": [["2026-08-01", 3, None, "not_rated"]],
+            }
+        )
     return st, today
 
 
@@ -121,8 +139,9 @@ def test_a_backlog_is_worked_off_faster(monkeypatch):
         backlog = set(st["topics"])
         plans = play_rounds(st, today, rounds)
         return len({it.get("topic") for p in plans for it in p["items"]} & backlog)
+
     faster = retested(8)
-    monkeypatch.setattr(cme, "BACKLOG_OVERDUE", 10 ** 6)          # the shares as before issue #79
+    monkeypatch.setattr(cme, "BACKLOG_OVERDUE", 10**6)  # the shares as before issue #79
     assert faster >= retested(8) + 3
 
 
@@ -163,7 +182,7 @@ def test_no_topic_comes_back_within_the_rest_even_inside_the_theme():
     last = {}
     for k, plan in enumerate(play_rounds(st, today, cme.BLOCK_LENGTH, every=2)):
         for it in plan["items"]:
-            assert k - last.get(it["topic"], -9) >= 2       # two-day rounds: never in consecutive rounds
+            assert k - last.get(it["topic"], -9) >= 2  # two-day rounds: never in consecutive rounds
             last[it["topic"]] = k
 
 
@@ -177,6 +196,7 @@ def test_a_one_off_domain_round_overrides_the_theme_and_still_counts():
 
 # ---- the ledger tracks the block
 
+
 def test_planning_does_not_write_the_block_and_recording_does():
     st, today = fresh()
     before = copy.deepcopy(st)
@@ -185,8 +205,16 @@ def test_planning_does_not_write_the_block_and_recording_does():
     assert plan["block"]["starts"] is True and plan["block"]["round"] == 1
     play_rounds(st, today, 1)
     assert st["block"]["theme"] == plan["block"]["theme"]
-    assert (st["block"]["round"], st["block"]["length"], st["block"]["started"]) == (1, 12, cme.iso(today))
-    assert st["sessions"][-1]["block"] == {"theme": plan["block"]["theme"], "round": 1, "length": 12}
+    assert (st["block"]["round"], st["block"]["length"], st["block"]["started"]) == (
+        1,
+        12,
+        cme.iso(today),
+    )
+    assert st["sessions"][-1]["block"] == {
+        "theme": plan["block"]["theme"],
+        "round": 1,
+        "length": 12,
+    }
 
 
 def test_reflecting_does_not_count_the_round_twice():
@@ -214,18 +242,23 @@ def test_status_after_the_last_round_of_a_block_names_the_next_theme():
     st, today = fresh()
     play_rounds(st, today, cme.BLOCK_LENGTH)
     status = cme.block_status(st)
-    assert status["starts"] is True and status["round"] == 1 and status["theme"] != st["block"]["theme"]
+    assert (
+        status["starts"] is True
+        and status["round"] == 1
+        and status["theme"] != st["block"]["theme"]
+    )
 
 
 # ---- the first theme, and the next
 
+
 def test_proposed_theme_is_the_weakest_and_then_the_longest_unvisited():
     st, _ = fresh()
-    assert cme.propose_theme(st)["theme"] == "CARD"          # nothing known: weight, then blueprint order
-    st["profile"]["domain_self_ratings"] = {"RENAL": 1}      # the learner says where they are weakest
+    assert cme.propose_theme(st)["theme"] == "CARD"  # nothing known: weight, then blueprint order
+    st["profile"]["domain_self_ratings"] = {"RENAL": 1}  # the learner says where they are weakest
     assert cme.propose_theme(st)["theme"] == "RENAL"
     st["block"] = {"theme": "RENAL", "round": 12, "length": 12}
-    assert cme.propose_theme(st)["theme"] != "RENAL"         # not the same theme twice running
+    assert cme.propose_theme(st)["theme"] != "RENAL"  # not the same theme twice running
     # RENAL had its block two blocks ago: it still waits, although it is the weakest
     st["blocks"] = [{"theme": "RENAL"}]
     st["block"] = {"theme": "CARD", "round": 12, "length": 12}
@@ -242,29 +275,47 @@ def test_proposal_gives_a_reason_and_any_area_with_topics_can_be_proposed():
     assert p["reason"] == "Cardiology: nothing tested yet, not yet a theme"
     assert set(p["ranking"]) == {d for d, info in st["blueprint"].items() if info["topics"]}
     assert cme.propose_theme(st, exclude=["CARD"])["theme"] == "PULM"
-    st["blueprint"]["OBST"] = {"name": "Obstetric medicine", "weight": 1.0,
-                               "topics": {"OBST-01": "Pre-eclampsia", "OBST-02": "Peripartum cardiomyopathy",
-                                          "OBST-03": "VTE in pregnancy"}}
+    st["blueprint"]["OBST"] = {
+        "name": "Obstetric medicine",
+        "weight": 1.0,
+        "topics": {
+            "OBST-01": "Pre-eclampsia",
+            "OBST-02": "Peripartum cardiomyopathy",
+            "OBST-03": "VTE in pregnancy",
+        },
+    }
     st["profile"]["domain_self_ratings"] = {"OBST": 1}
     assert cme.propose_theme(st)["theme"] == "OBST"
-    assert cme.block_status(st)["length"] == 6 and cme.block_status(st)["line"].endswith("round 1 of 6")
+    assert cme.block_status(st)["length"] == 6 and cme.block_status(st)["line"].endswith(
+        "round 1 of 6"
+    )
 
 
 def test_block_length_is_two_rounds_per_topic_below_four_topics():
     st, _ = fresh()
-    st["blueprint"]["TINY"] = {"name": "Tiny", "weight": 0.6, "topics": {"TINY-01": "a", "TINY-02": "b"}}
+    st["blueprint"]["TINY"] = {
+        "name": "Tiny",
+        "weight": 0.6,
+        "topics": {"TINY-01": "a", "TINY-02": "b"},
+    }
     assert cme.block_length(st, "TINY") == 4
-    assert cme.block_length(st, "RHEUM") == cme.BLOCK_LENGTH          # four topics: a full block
-    assert cme.block_length(st, "TOX") == cme.BLOCK_LENGTH            # five, once EMRG joined it
+    assert cme.block_length(st, "RHEUM") == cme.BLOCK_LENGTH  # four topics: a full block
+    assert cme.block_length(st, "TOX") == cme.BLOCK_LENGTH  # five, once EMRG joined it
     assert cme.start_block(st, "TINY")["length"] == 4
     assert not hasattr(cme, "MIN_THEME_TOPICS")
 
 
 def test_a_short_block_runs_its_rounds_and_then_proposes_the_next_theme():
     st, today = fresh()
-    st["blueprint"]["OBST"] = {"name": "Obstetric medicine", "weight": 1.0,
-                               "topics": {"OBST-01": "Pre-eclampsia", "OBST-02": "Peripartum cardiomyopathy",
-                                          "OBST-03": "VTE in pregnancy"}}
+    st["blueprint"]["OBST"] = {
+        "name": "Obstetric medicine",
+        "weight": 1.0,
+        "topics": {
+            "OBST-01": "Pre-eclampsia",
+            "OBST-02": "Peripartum cardiomyopathy",
+            "OBST-03": "VTE in pregnancy",
+        },
+    }
     st["profile"]["domain_self_ratings"] = {"OBST": 1}
     plans = play_rounds(st, today, 6)
     assert [p["block"]["round"] for p in plans] == [1, 2, 3, 4, 5, 6]
@@ -277,12 +328,13 @@ def test_a_short_block_runs_its_rounds_and_then_proposes_the_next_theme():
 
 # ---- measured weakness (issue #80)
 
+
 def test_mastery_factor_rises_as_the_mean_falls():
     f = cme.mastery_factor
     assert f(None) == 1.0 and f(3.5) == 1.0
     assert f(2.5) == pytest.approx(1.5) and f(4.5) == pytest.approx(0.7)
-    assert f(1.0) == pytest.approx(1.5) and f(5.0) == pytest.approx(0.7)       # clamped
-    assert f(3.0) == pytest.approx(1.25) and f(4.0) == pytest.approx(0.85)     # linear between
+    assert f(1.0) == pytest.approx(1.5) and f(5.0) == pytest.approx(0.7)  # clamped
+    assert f(3.0) == pytest.approx(1.25) and f(4.0) == pytest.approx(0.85)  # linear between
     assert all(f(a / 10.0) >= f(b / 10.0) for a, b in zip(range(10, 50), range(11, 51)))
 
 
@@ -292,21 +344,25 @@ def set_mastery(st, tid, mastery):
 
 def test_a_clearly_weaker_lighter_area_overtakes_a_stronger_heavier_one():
     st, _ = fresh()
-    for d in ("CARD", "ID", "RENAL", "GEN"):           # the other heavy areas: strong
+    for d in ("CARD", "ID", "RENAL", "GEN"):  # the other heavy areas: strong
         set_mastery(st, d + "-01", 4.5)
-    set_mastery(st, "PULM-01", 4.5); set_mastery(st, "PULM-02", 4.5)
-    set_mastery(st, "ENDO-01", 2.5); set_mastery(st, "ENDO-02", 2.5)
+    set_mastery(st, "PULM-01", 4.5)
+    set_mastery(st, "PULM-02", 4.5)
+    set_mastery(st, "ENDO-01", 2.5)
+    set_mastery(st, "ENDO-02", 2.5)
     p = cme.propose_theme(st)
     ranking = p["ranking"]
-    assert ranking.index("ENDO") < ranking.index("PULM")       # 0.6 x 1.5 = 0.9 > 1.0 x 0.7
+    assert ranking.index("ENDO") < ranking.index("PULM")  # 0.6 x 1.5 = 0.9 > 1.0 x 0.7
     assert p["reason"].startswith("Endocrinology: mean 2.5 of 5 over 2 topics tested")
     # at the issue's example (Pulmonary 3.5, Endocrinology 2.5) weight still leads
-    set_mastery(st, "PULM-01", 3.5); set_mastery(st, "PULM-02", 3.5)
+    set_mastery(st, "PULM-01", 3.5)
+    set_mastery(st, "PULM-02", 3.5)
     ranking = cme.propose_theme(st)["ranking"]
-    assert ranking.index("PULM") < ranking.index("ENDO")       # 1.0 x 1.0 > 0.6 x 1.5
+    assert ranking.index("PULM") < ranking.index("ENDO")  # 1.0 x 1.0 > 0.6 x 1.5
 
 
 # ---- one code per area: the duplicate TOX/EMRG merged (issue #80)
+
 
 def test_the_default_blueprint_has_each_area_once_and_md_and_json_agree():
     with open(os.path.join(SKILL, "templates", "blueprint.json"), encoding="utf-8") as fh:
@@ -316,7 +372,14 @@ def test_the_default_blueprint_has_each_area_once_and_md_and_json_agree():
     assert md == js and "EMRG" not in js
     names = [info["name"] for info in js.values()]
     assert len(names) == len(set(names))
-    assert list(js["TOX"]["topics"]) == ["TOX-01", "TOX-02", "TOX-03", "EMRG-02", "TOX-04", "EMRG-01"]
+    assert list(js["TOX"]["topics"]) == [
+        "TOX-01",
+        "TOX-02",
+        "TOX-03",
+        "EMRG-02",
+        "TOX-04",
+        "EMRG-01",
+    ]
 
 
 def test_a_ledger_with_tox_and_emrg_is_migrated_on_load():
@@ -328,12 +391,15 @@ def test_a_ledger_with_tox_and_emrg_is_migrated_on_load():
     st = cme.make_current(copy.deepcopy(raw))
     assert "EMRG" not in st["blueprint"] and len(st["blueprint"]["TOX"]["topics"]) == 5
     assert st["topics"]["EMRG-02"]["domain"] == "TOX"
-    assert st["profile"]["domain_self_ratings"]["TOX"] == 2 and "EMRG" not in st["profile"]["domain_self_ratings"]
+    assert (
+        st["profile"]["domain_self_ratings"]["TOX"] == 2
+        and "EMRG" not in st["profile"]["domain_self_ratings"]
+    )
     assert st["profile"]["domain_emphasis"] == {"TOX": 1.5}
     assert st["block"]["theme"] == "TOX" and st["block"]["declined"] == ["TOX", "CARD"]
     assert st["blocks"][0]["theme"] == "TOX"
     again = copy.deepcopy(st)
-    assert cme.make_current(again) == st                     # a no-op afterwards
+    assert cme.make_current(again) == st  # a no-op afterwards
     assert cme.canon_domain(st, "EMRG") == "TOX" and cme.find_domain(st, "EMRG") == "TOX"
     assert cme.topic_domain(st, "EMRG-01") == "TOX"
     # a one-off round on the old code is a round on the merged area
@@ -354,13 +420,22 @@ def test_a_block_can_be_started_on_a_chosen_theme():
     cme.start_block(st, "GI", chosen="learner")
     plan = cme.plan_round(st, examples.plan_options(), today + dt.timedelta(days=9))
     assert plan["block"]["line"] == "Block: Gastroenterology & Hepatology, round 1 of 12"
-    assert st["blocks"] == [{"theme": old, "started": cme.iso(today), "last": cme.iso(today + dt.timedelta(days=3)),
-                             "round": 2, "length": 12, "chosen": "auto"}]
+    assert st["blocks"] == [
+        {
+            "theme": old,
+            "started": cme.iso(today),
+            "last": cme.iso(today + dt.timedelta(days=3)),
+            "round": 2,
+            "length": 12,
+            "chosen": "auto",
+        }
+    ]
     with pytest.raises(cme.CmeError):
         cme.start_block(st, "NOPE")
 
 
 # ---- what the learner is told
+
 
 @ledgers
 def test_opening_line_names_the_theme_and_position_and_nothing_else(name, work):
@@ -373,7 +448,9 @@ def test_opening_line_names_the_theme_and_position_and_nothing_else(name, work):
     assert m and m.group(1) in names and m.group(2) == "1"
     # a block that starts also gives its reason (issue #17): domain level, like the theme itself
     assert out["block"]["starts"] is True and out["block"]["reason"].startswith(m.group(1) + ": ")
-    assert {k: v for k, v in out["block"].items() if k != "reason"} == {k: v for k, v in plan["block"].items() if k not in ("mix", "backlog")}
+    assert {k: v for k, v in out["block"].items() if k != "reason"} == {
+        k: v for k, v in plan["block"].items() if k not in ("mix", "backlog")
+    }
     assert out["plan"]["block"] == out["block"]["line"]
     assert set(out["block"]) == {"theme", "name", "round", "length", "starts", "line", "reason"}
     labels = {it["label"] for it in plan["items"] if it.get("label")}
@@ -382,11 +459,14 @@ def test_opening_line_names_the_theme_and_position_and_nothing_else(name, work):
 
 # ---- a ledger from before blocks
 
+
 @ledgers
-def test_ledger_written_before_blocks_keeps_everything_and_starts_its_first_block(name, capsys, tmp_path):
+def test_ledger_written_before_blocks_keeps_everything_and_starts_its_first_block(
+    name, capsys, tmp_path
+):
     assert "block" not in examples.load_ledger(name, raw=True)
     st = examples.load_ledger(name)
-    assert st["block"] is None and st["blocks"] == []        # the load step's defaults: no block yet
+    assert st["block"] is None and st["blocks"] == []  # the load step's defaults: no block yet
     before = copy.deepcopy(st)
     today = examples.today_of(name)
     plan = cme.plan_round(st, examples.plan_options(), today)
@@ -397,11 +477,12 @@ def test_ledger_written_before_blocks_keeps_everything_and_starts_its_first_bloc
 
     def plain(s):
         return {k: v for k, v in s.items() if k not in ("_snapshot", "_round", "reflection")}
+
     assert [plain(s) for s in st["sessions"][:-1]] == [plain(s) for s in before["sessions"]]
     assert st["previous"] == before["previous"]
     for tid, t in before["topics"].items():
         if tid not in tested:
-            assert st["topics"][tid] == t                    # due dates and history untouched
+            assert st["topics"][tid] == t  # due dates and history untouched
     kept = {g["topic"]: g["gap"] for g in st["gaps"]}
     for g in before["gaps"]:
         if g["topic"] not in tested:

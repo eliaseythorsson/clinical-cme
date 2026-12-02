@@ -1,10 +1,19 @@
 """Testing mode: the setting, the store check and the feedback note."""
+
 import json
 import os
 import re
 import shutil
 
-CME = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "plugins", "clinical-cme", "skills", "clinical-cme", "scripts", "cme.py")
+CME = os.path.join(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+    "plugins",
+    "clinical-cme",
+    "skills",
+    "clinical-cme",
+    "scripts",
+    "cme.py",
+)
 
 
 def skill_version():
@@ -45,8 +54,8 @@ def test_verify_passes_on_a_correct_save(work):
 def test_verify_catches_stale_ledger_and_missing_session(work):
     work.init()
     work.save_round("2026-11-01")
-    check = reread(work, only=("data/state.json", "data/page.json"))     # as the save left the store
-    work.close_round("2026-11-01")                                        # the close was never written
+    check = reread(work, only=("data/state.json", "data/page.json"))  # as the save left the store
+    work.close_round("2026-11-01")  # the close was never written
     res = work.run_json("verify", "--work", work.path, "--store", check)
     assert not res["ok"]
     assert "data/state.json" in res["mismatched"]
@@ -77,10 +86,25 @@ def test_testing_note_takes_the_session_and_the_store_check_from_the_work_folder
     work.save_round("2026-11-01")
     work.close_round("2026-11-01")
     work.run("verify", "--work", work.path, "--store", reread(work))
-    fb = {"waiting": "noticeable", "waiting_step": "case feedback", "items": 4, "feedback": 5, "note": "good"}
-    out = work.run_json("--today", "2026-11-03", "testing-note", "--work", work.path, "--feedback", json.dumps(fb))
+    fb = {
+        "waiting": "noticeable",
+        "waiting_step": "case feedback",
+        "items": 4,
+        "feedback": 5,
+        "note": "good",
+    }
+    out = work.run_json(
+        "--today", "2026-11-03", "testing-note", "--work", work.path, "--feedback", json.dumps(fb)
+    )
     assert out["session"] == "S0001"
-    assert [f["as"] for f in out["files"]][:2] == ["data/sessions/S0001.json", "data/testing/S0001.json"]
+    assert [f["as"] for f in out["files"]][:2] == [
+        "data/sessions/S0001.json",
+        "data/testing/S0001.json",
+    ]
     assert out["files"][-1]["as"] == "data/state.json"
     note = work.read_json("publish", "data", "testing", "S0001.json")
-    assert note["feedback"] == fb and note["store_check"]["ok"] and note["skill_version"] == skill_version()
+    assert (
+        note["feedback"] == fb
+        and note["store_check"]["ok"]
+        and note["skill_version"] == skill_version()
+    )
