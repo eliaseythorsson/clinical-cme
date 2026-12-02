@@ -6,6 +6,7 @@
   used the skill before. Run the setup (about five minutes): welcome (§1) → settings (§2) →
   create the ledger and the page (§3) → reminders and first round (§4).
 - **On request**: "set up", "how does this work", "FAQ", "change my settings".
+- **A tool missing** (code execution, Python, artifact tools, web search): `missing_tools.md`.
 
 Ask before assuming someone is new: "I can't find your Clinical CME data. Have you used this
 before? If you have, paste the link of your Clinical CME page, tell me the folder your CME files

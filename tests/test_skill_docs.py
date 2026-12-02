@@ -207,3 +207,40 @@ def test_prepared_feedback_is_described_where_each_reader_looks_for_it():
     context = read(os.path.join(ROOT, "CONTEXT.md"))
     for term in ("**Prepared block**", "**Marks before text**", "**Draft**", "**Live part**"):
         assert term in context, term
+
+
+def test_a_missing_tool_gets_a_fixed_message_that_names_the_fix():
+    """Issue #158: each missing capability has one fixed learner-facing message, of two sentences
+    or fewer, naming the exact setting or step; they are written once, in `missing_tools.md` (a
+    small file read whole, #92), and SKILL.md points there. The code-execution one is also quoted
+    in SKILL.md, the only file the assistant can read when it has no code tool, and the two copies
+    match."""
+    section = read(os.path.join(REFERENCES, "missing_tools.md"))
+    messages = {}
+    for item in re.split(r"\n- ", section)[1:]:
+        case = re.match(r"\*\*(.+?)\*\*", item).group(1)
+        messages[case] = flat(re.search(r'"(.+?)"(?=\s|$)', item, re.S).group(1))
+    assert set(messages) == {"No code execution", "A shell, but no Python 3.8 or newer",
+                             "No artifact tools", "No web search"}
+    for case, message in messages.items():
+        sentences = [s for s in re.split(r"(?<=[.?!])\s+(?=[A-Z])", message) if s]
+        assert len(sentences) <= 2, (case, sentences)
+    assert "**Code execution and file creation** in Settings → Capabilities" in messages["No code execution"]
+    assert "**Create and edit files**" in messages["No code execution"]
+    assert "Python 3.8 or newer" in messages["A shell, but no Python 3.8 or newer"]
+    assert "python.org" in messages["A shell, but no Python 3.8 or newer"]
+    assert "claude.ai or in the Claude desktop app" in messages["No artifact tools"]
+    assert "folder or in files you keep" in messages["No artifact tools"]
+    # the "+" menu is the classic chat's; the newer experience has no switch, so the message says which
+    assert "in the classic chat: click **+**" in messages["No web search"]
+    assert "**Web search**" in messages["No web search"] and "Owner" in messages["No web search"]
+
+    skill = flat(read(SKILL_MD))
+    assert messages["No code execution"] in skill
+    assert "The skill cannot run here; say so in one line" not in skill
+    tools = skill.split("## Tools and files", 1)[1].split("If tools load on demand", 1)[0]
+    assert tools.count("`missing_tools.md`") >= 3       # Python, artifact tools, web search
+    assert "`missing_tools.md`" in read(os.path.join(REFERENCES, "store.md"))
+    assert "`missing_tools.md`" in read(os.path.join(REFERENCES, "onboarding.md"))
+    # no pointer into a section of the large onboarding file for this (#92: split, not pointed into)
+    assert "## 6." not in read(os.path.join(REFERENCES, "onboarding.md"))
