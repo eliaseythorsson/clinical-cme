@@ -47,7 +47,8 @@ The skill holds no personal data. Each learner's first run creates their own sto
 
 ## Requirements
 
-Python 3.8 or later in the session (standard library only). Supported in the Claude app and in
+Python 3.8 or later in the session (standard library only); in the Claude app, **Code execution
+and file creation** on under Settings → Capabilities. Supported in the Claude app and in
 Claude Code; other assistants and the API on its own are not supported. Helper agents, web
 search and scheduled tasks are used where the environment offers them.
 
@@ -101,10 +102,10 @@ LICENSE.md                    content CC BY-NC 4.0, cme.py MIT
 
 ## Sharing and licence
 
-The folder can be given to colleagues as it is: install the plugin (see the
-[repository README](https://github.com/eliaseythorsson/clinical-cme#install)) or copy this
-`clinical-cme` folder into a skills directory. Content is licensed CC BY-NC 4.0 and the engine
-(`scripts/cme.py`) MIT; see [LICENSE.md](LICENSE.md).
+The folder can be given to colleagues as it is: install the plugin (step by step in the
+[plugin README](https://github.com/eliaseythorsson/clinical-cme/blob/main/plugins/clinical-cme/README.md))
+or copy this `clinical-cme` folder into a skills directory. Content is licensed CC BY-NC 4.0 and
+the engine (`scripts/cme.py`) MIT; see [LICENSE.md](LICENSE.md).
 
 Self-directed learning, not accredited CME. Content can contain errors; feedback cites its
 sources so that every point can be checked.

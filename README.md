@@ -27,9 +27,14 @@ Current version: **8.1.0** · [Changelog](plugins/clinical-cme/skills/clinical-c
 
 ## Install
 
-- **Claude app:** in the plugin directory, find **clinical-cme** and click **Install**. Or add the
-  marketplace: Customize → Plugins → Add marketplace → `eliaseythorsson/clinical-cme`, then
-  **Install**. New versions arrive as plugin updates.
+The [plugin README](plugins/clinical-cme/README.md) is the step-by-step guide for physicians:
+what to turn on first, how to install, the first round, and what to do if something goes wrong.
+In short:
+
+- **Claude app** (desktop or claude.ai, any paid plan): turn on **Code execution and file
+  creation** under Settings → Capabilities. Then Customize → Plugins → Add → Add marketplace →
+  `eliaseythorsson/clinical-cme`, and add **clinical-cme** from the Discover tab. Once the plugin
+  is listed in Claude's plugin directory, it can be added from Discover directly.
 - **Claude Code:**
 
   ```
@@ -40,9 +45,8 @@ Current version: **8.1.0** · [Changelog](plugins/clinical-cme/skills/clinical-c
 - **Without plugins:** copy `plugins/clinical-cme/skills/clinical-cme/` into a skills folder, or
   zip and upload it.
 
-Then say **"set up CME"** or **"quiz me"**. The plugin holds no personal data; each learner's
-first run creates their own private store. Full or Economy, and where each runs, are described
-in the [plugin README](plugins/clinical-cme/README.md).
+Then start a new chat and say **"set up CME"**. The plugin holds no personal data; each learner's
+first run creates their own private store. New versions arrive as plugin updates.
 
 ## Repository layout
 
