@@ -12,8 +12,8 @@ authors:
     given-names: Elias
 repository-code: "https://github.com/eliaseythorsson/clinical-cme"
 url: "https://github.com/eliaseythorsson/clinical-cme/blob/main/docs/how-it-works.md"
-# Two licences by part, not a choice between them: code (scripts/cme.py, maintain.py, tests,
-# sim/*.py) is MIT; content (SKILL.md, references, templates, blueprints, docs) is CC BY-NC 4.0.
+# Two licences by part, not a choice between them: code (scripts/cme.py, scripts/turn.py,
+# maintain.py, tests, sim/*.py) is MIT; content (SKILL.md, references, templates, blueprints, docs) is CC BY-NC 4.0.
 # See LICENSE.md. (CFF reads a list of licences as "or"; this file cannot say "by part".)
 license:
   - MIT

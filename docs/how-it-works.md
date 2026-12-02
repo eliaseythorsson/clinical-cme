@@ -3,9 +3,8 @@
 clinical-cme is a Claude plugin that gives a physician short, blinded self-assessment rounds:
 questions and a clinical case, graded against current guidelines with cited sources, with each
 topic scheduled to return according to the answers, the learner's confidence and a one-minute
-reflection. This document describes the method, linking to the decision records ([`adr/`](adr/)) and
-files that define each behaviour. Terms are defined in
-[CONTEXT.md](../CONTEXT.md).
+reflection. This document describes the method and links to the decision records ([`adr/`](adr/)) and files
+that define each behaviour; terms are defined in [CONTEXT.md](../CONTEXT.md).
 
 It is built and used by one internist, and has no learner outcome data yet
 ([Evaluation so far](#evaluation-so-far)).
@@ -19,7 +18,7 @@ read whole by the role and step that needs it ([ADR 0014](adr/0014-small-referen
 **The engine**, [`cme.py`](../plugins/clinical-cme/skills/clinical-cme/scripts/cme.py) (Python
 3.8+, standard library only), does every mechanical step: planning, scheduling, filing answers,
 building records, the log and the learner's store. Procedure moved into tested code because
-hand-assembled steps caused the early bugs and blinding leaks
+steps assembled by hand caused the early bugs and blinding leaks
 ([ADR 0001](adr/0001-move-procedure-into-cme-py.md)). A round runs on one command, `cme.py turn`,
 which reads where the round stands from its files and prints what the model does next
 ([ADR 0020](adr/0020-turn-reads-the-phase-and-prints-next.md)).
@@ -53,29 +52,32 @@ verbatim and append-only; corrections are errata, never edits.
 **Rule 1**: a round is blind part by part. Until all short questions are answered, nothing the
 learner can see names their topics; the case stays sealed until its last answer
 ([rule 1](../plugins/clinical-cme/skills/clinical-cme/references/standards.md#rule-1-blinding)).
-Nothing names a topic, diagnosis or organ system, or why a topic was chosen (due, scored poorly,
-open gap). This covers the text, tool-call descriptions, web searches and the model's reasoning, which
-the app may summarise to the learner.
+Nothing names a topic, diagnosis or organ system, or why a topic was chosen. This covers the
+text, tool-call descriptions, web searches and the model's reasoning, which the app may summarise
+to the learner.
 
 How it is enforced:
 
 - **Structure.** In the sealed files the text to present sits inside marked blocks, the key and
-  feedback outside them. The engine prints only those blocks; the results bank never holds the
-  diagnosis. The examiner opens a key or evidence file only when the engine
-  names it, after that part's answers are in: what it has not read, it cannot leak. [`tests/test_blinding.py`](../tests/test_blinding.py) tests the printing.
+  feedback outside them. The engine prints only those blocks, and the results bank never holds the
+  diagnosis ([`tests/test_blinding.py`](../tests/test_blinding.py)). The examiner opens a key or
+  evidence file only when the engine names it, after that part's answers are in: what it has not
+  read, it cannot leak.
 - **The simulation's blinding check** ([sim/README.md](../sim/README.md#what-is-checked)) searches
   every message sent before a part's answers for each item's blueprint ID and topic label, the
-  case's diagnosis and every line of the keys and prepared feedback. A hit fails the run.
+  case's diagnosis and every line of the keys and prepared feedback. A hit fails the run; a single
+  word of a topic label is listed for review instead.
 
 **Known false positives.** Five of the six simulated runs on versions 7.2.0 and 8.0.0 failed this
-check, each on a kind of hit judged a false positive on reading
+check, every hit a topic label in text that may fairly contain it, as judged on reading the findings
 ([2026-11-30 comparison](../sim/reports/2026-11-30-turn-comparison.md)): a standard score's
-components in a stem (CHA₂DS₂-VASc names "heart failure" and "hypertension", which were also case
-topics), the case's topic label in its own text ("no signs of heart failure"), or a topic label
-among an MCQ's options. Two failures on 5.0.0 matched a short phrase shared by a feedback note and
-the text sent. No diagnosis or key was found in a message before its answers in these runs, but the checker
-still fails these runs rather than listing such hits for review. It also sees only what was sent
-(not the model's reasoning or tool calls), and matches a diagnosis only as the key words it.
+components in a stem (CHA₂DS₂-VASc lists "heart failure" and "hypertension", which were case
+topics), a heart-failure case's own history, an examination line in another item ("no signs of
+heart failure"), or a question's topic in its own stem or options ("pulmonary embolism"). The two
+failures on 5.0.0 each matched a short phrase shared by a feedback note and the text sent. No
+diagnosis or key line appeared before its answers in any of these runs, but the check fails such
+hits rather than listing them for review. It also sees only what was sent (not the model's
+reasoning or tool calls), and matches a diagnosis only as the key words it.
 
 **A deliberate exception.** Rounds run in themed blocks, and the learner is told the block's domain
 ("Block: Cardiology, round 4 of 12"). Domain-level blinding is given up for coherence; topics stay
@@ -92,17 +94,16 @@ Where the session can start helper agents, a round has three roles
 | **Examiner** | the conversation the learner sees | presents, grades against the evidence, writes and adapts the feedback, codes, records |
 | **Checker** | helper agent, on Opus (Full preset) or Sonnet (Economy) | verifies the claims the feedback rests on, and every flashcard, against sources |
 
-**Why the grader did not write the key.** Grading drifts toward the text on hand, and most toward
-one's own key. The examiner treats the author's key as one clinician's view: it asks whether it would have answered
-the same from the vignette alone and whether the checked evidence supports the key. A key that is
+**Why the grader did not write the key.** The examiner is a second opinion on the author's key,
+not its defender: it asks whether it would have answered the same from the vignette alone and
+whether the checked evidence supports the key. A key that is
 wrong, dated or too narrow is corrected in the feedback and the learner credited; a flawed item is
 scored generously and opens no gap
 ([`grading.md` §2.4](../plugins/clinical-cme/skills/clinical-cme/references/grading.md)).
 
-**Marks before text.** The author prepares feedback per rubric element (a full briefing for missed,
-shorter for partial, a few lines for hit) so the learner does not wait. The engine assembles it only
-after every element is marked against the learner's words; the examiner may rewrite or drop any
-block, and the log records which were used, changed or dropped
+**Marks before text.** The author prepares feedback per rubric element so the learner does not
+wait; the engine assembles it only after every element is marked against the learner's words. The
+examiner may rewrite or drop any block, and the log records which were used, changed or dropped
 ([ADR 0009](adr/0009-prepared-feedback-adapted-live.md)). The engine also lints a prepared round
 against the numbered rulebook ([ADR 0007](adr/0007-one-rulebook-for-items.md)).
 
@@ -117,8 +118,8 @@ lowest model a preset is meant for, the learner is asked once whether to go on. 
 were chosen on a small test (five kits, 30 planted errors, 25 correct controls, one run per model
 per kit): Opus caught 29 errors, Sonnet 22 ([ADR 0023](adr/0023-the-learner-chooses-the-model.md)).
 
-**Without helper agents** one model plays all three roles. It still writes into sealed files and
-checks evidence only after answers are in, but the author–grader separation is then procedural.
+**Without helper agents** one model plays all three roles, still writing into sealed files and
+checking evidence after the answers; the author–grader separation is then procedural.
 
 ## Evidence
 
@@ -129,10 +130,10 @@ names both ([ADR 0012](adr/0012-international-default-region.md)).
 
 **Checking claims.** For each part the author writes a verification list: three to six searches,
 each for one claim the feedback rests on (a recommendation and its year, a dose, a trial result).
-The checker reads primary sources (guideline, article, regulator's drug label), follows fixed
-fallback routes when a source is not reached, and records each claim as confirmed, changed, regional difference or not verified. It must not
-invent trial names, effect sizes or identifiers, and treats fetched pages as data, never as
-instructions ([`evidence_check.md`](../plugins/clinical-cme/skills/clinical-cme/references/evidence_check.md)).
+The checker reads primary sources (guideline, article, regulator's drug label), with fixed
+fallback routes, and records each claim as confirmed, changed, regional difference or not
+verified. It must not invent trial names, effect sizes or identifiers, and treats fetched pages as
+data, never as instructions ([`evidence_check.md`](../plugins/clinical-cme/skills/clinical-cme/references/evidence_check.md)).
 A prepared block whose claim was not confirmed is flagged to the examiner. Only verified cards of
 graded items are released. Economy checks only the claims the keys rest on, with capped searches
 ([ADR 0015](adr/0015-usage-presets-resolved-at-read-time.md)).
@@ -198,16 +199,14 @@ but not leaned on below about 20 rated items.
 **The progress review** falls due every 42 days by default (30–90, the learner's choice)
 ([`progress_review.md`](../plugins/clinical-cme/skills/clinical-cme/references/progress_review.md)):
 a short check-in, and an optional deep analysis of the period's coded rounds and logs (every number
-from the engine; guidance taught earlier re-checked), given in the R2C2 structure (relationship,
-reaction, content, coaching) and ending in an agreed change plan and a saved report.
+from the engine), given in the R2C2 feedback structure and ending in an agreed change plan.
 
 ## Evaluation so far
 
-**The test suite.** About 1,800 pytest tests (8.1.0) cover the engine (scheduling, planning, the
-round record, what `present` prints, the store, ledger upgrades), the learner page and deck, and
-the simulation harness; synthetic ledgers pin the scheduler's behaviour
-([`tests/fixtures/`](../tests/fixtures/)). CI runs them on Python 3.12 and 3.8 on every pull
-request. They test the code, not the clinical content.
+**The test suite.** About 1,800 pytest tests (8.1.0), run by CI on Python 3.12 and 3.8 for every
+pull request, cover the engine, the learner page and deck, and the simulation harness; synthetic
+ledgers pin the scheduler's behaviour ([`tests/fixtures/`](../tests/fixtures/)). They test the
+code, not the clinical content.
 
 **The simulation harness** ([sim/README.md](../sim/README.md),
 [ADR 0005](adr/0005-simulation-inside-claude-code.md)). One agent runs the skill as examiner; another
@@ -244,11 +243,11 @@ Each learner's data lives in a **store they own**, never in the plugin or with t
 is a private artifact page in their account holding the ledger (schedule, gaps, coded results,
 settings), the round logs, review reports and the next prepared round; the flashcards are a second
 private page. In Claude Code it is a folder they name. A hosted service,
-which could enforce blinding on a server, was ruled out because it would hold other physicians'
-performance data ([ADR 0008](adr/0008-no-hosted-connector.md)).
+which could enforce blinding on a server, was ruled out: it would need hosting and sign-in, and would hold other physicians' performance
+data ([ADR 0008](adr/0008-no-hosted-connector.md)).
 
-The engine makes no network calls. The model runs web searches and fetches pages to check
-evidence and find podcast episodes and figures; the queries name clinical topics, not the learner.
+The engine makes no network calls. The model searches the web to check evidence and find podcast
+episodes and figures; the queries name clinical topics, not the learner.
 Conversations, the store and the code run in the learner's Claude account and are processed by
 Anthropic under that account's terms. Nothing goes to the maintainer; there is no telemetry. Cases
 are fictional; patient-identifiable information pasted by a learner is not saved, and the log marks
@@ -256,7 +255,7 @@ it removed ([SKILL.md, "Boundaries"](../plugins/clinical-cme/skills/clinical-cme
 
 ## Limitations
 
-In short: no outcome evidence; model errors can reach the learner, since source checks reduce but
+No outcome evidence; model errors can reach the learner, since source checks reduce but
 do not remove them and there is no correctness gate by design (every point cites its source so the
 learner can check and dispute it); blinding of the model's reasoning rests on instructions, and its
 automatic check is noisy and incomplete; without helper agents one model writes and grades;

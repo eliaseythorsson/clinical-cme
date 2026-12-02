@@ -56,12 +56,12 @@ an agent session: releasing is the owner's.
 ## Working rules
 
 - The version is `SKILL_VERSION` in `cme.py`; a bump also touches the `SKILL.md` heading, the
-  skill's `README.md` heading and the "Current version" lines of the root and plugin READMEs and
-  this file (`tests/test_version.py` compares them all), with a "What is new in version" entry at
+  skill's `README.md` heading, the "Current version" lines of the root and plugin READMEs and
+  this file, and `version:` in `CITATION.cff` (`tests/test_version.py` compares them all), with a "What is new in version" entry at
   the top of the skill's `CHANGELOG.md`; and `PAGE_VERSION` when the page changes (its `<meta>`
   in `page.html` and a "Page update" entry in `CHANGELOG.md`).
 - Licences: content (SKILL.md, references, templates, blueprints, docs) CC BY-NC 4.0; code
-  (`cme.py`, `maintain.py`, tests, `sim/*.py`) MIT. The licence files are `LICENSE.md` at the root, in the
+  (`cme.py`, `turn.py`, `maintain.py`, tests, `sim/*.py`) MIT. The licence files are `LICENSE.md` at the root, in the
   plugin and in the skill folder (the last two identical; a test checks).
 - `python3 -m py_compile plugins/clinical-cme/skills/clinical-cme/scripts/cme.py` and `python3 -m pytest -q tests` must
   pass before committing (GitHub Actions runs both on every pull request). With `pytest-xdist`
