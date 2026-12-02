@@ -163,13 +163,14 @@ request → `requests.md`.
    H` (D, H: the learner's local date and UTC offset in hours from the app's message timestamp,
    never asked, each left out without it; plus `--prefs '<cme/prefs JSON>'` if any, and here
    too the one-round options of `requests.md` §3). `next.read` naming `onboarding.md` → setup first.
-3. **The model check**, only when your model's tier is below `next.keep.usage.min_model` (Haiku
-   < Sonnet < Opus < Mythos-class, such as Fable: Full is meant for Opus or above, Economy for
-   Sonnet or above). Send instead of the first message only: "Your <Full/Economy> rounds are
-   meant for <Opus/Sonnet> or above; this conversation runs on <your model>, which writes and
-   grades less well. Start a new conversation in a stronger model, or say **go on** to have this
-   round here." File nothing; on "go on", send the first message; otherwise stop (nothing was
-   saved). Once a conversation. At or above the tier, the model is never mentioned.
+3. **The model check**, only when your model is below `next.keep.usage.min_model`: a lower tier
+   (Haiku < Sonnet < Opus < Mythos-class, such as Fable), or the same tier at a lower version (Full
+   is meant for Claude Opus 5.5 or above, Economy for Claude Sonnet 5.5 or above). Send instead of
+   the first message only: "Your <Full/Economy> rounds are meant for <min_model> or above; this
+   conversation runs on <your model>, which writes and grades less well. Start a new conversation
+   in a stronger model, or say **go on** to have this round here." File nothing; on "go on", send
+   the first message; otherwise stop (nothing was saved). Once a conversation. At or above it, or
+   when you cannot tell, the model is never mentioned.
 4. **Send the first message**: `next.say`'s lines (the opening word for word; after a long gap at
    most add "Welcome back — N items are waiting; we'll start with the most overdue", without
    scolding or enlarging the round), then `next.present` exactly as printed. Nothing else about

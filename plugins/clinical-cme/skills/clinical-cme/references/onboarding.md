@@ -182,8 +182,9 @@ usage, a short wait before each feedback. With helpers → `helpers` true; Singl
 false. `prepare_ahead` stays true unless the learner asks otherwise.
 
 Model, one line, not a question (ADR 0023): "Rounds run on the model you start the conversation
-in, and the questions and grading are only as good as that model: Full is meant for Opus or
-above, Economy for Sonnet or above. If you start a round below that, I'll check with you first."
+in, and the questions and grading are only as good as that model: Full is meant for Claude
+Opus 5.5 or above, Economy for Claude Sonnet 5.5 or above. If you start a round below that, I'll
+check with you first."
 
 **Batch 3 — where you stand** (free text is fine): the domain list with a 1–5 self-rating per
 domain, or the two or three strongest and weakest areas; resource preferences (free only?);
@@ -356,9 +357,9 @@ With helpers off, one assistant does all three.
 **Which model runs my rounds?** The one you start the conversation in, which writes and grades
 your round. Only the source check has a set model: Opus with Full, Sonnet with Economy (in a test
 on 30 planted errors, Sonnet passed none as correct but checked less thoroughly; Opus caught
-nearly all). Full is meant for Opus or above, Economy for Sonnet or above: a round started on a
-smaller model (Haiku, or Sonnet with Full) asks you first whether to go on or start again in a
-stronger model.
+nearly all). Full is meant for Claude Opus 5.5 or above, Economy for Claude Sonnet 5.5 or above: a round
+started on anything below (Haiku, an older Sonnet or Opus, or Sonnet with Full) asks you first
+whether to go on or start again in a stronger model.
 
 **Why did my round start with a pause this time?** The prepared round is used only if nothing
 changed since it was written (the round mix, a setting that changes the questions, a review) and you did not ask for

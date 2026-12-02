@@ -61,4 +61,4 @@ The page gets a Full/Economy control (`cme/prefs` `usage`, applied once by its `
 `config.usage_set_at`, as the paragraphs are): a page update, without a version bump here.
 
 Update (8.1.0): the author runs on the model the learner started the conversation in; the
-preset sets the checker's model (Opus/Sonnet) and the lowest tier it is meant for (ADR 0023).
+preset sets the checker's model (Opus/Sonnet) and the lowest model it is meant for (ADR 0023).

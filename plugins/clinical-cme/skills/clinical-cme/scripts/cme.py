@@ -947,11 +947,12 @@ EXTRAS = {"flashcards": "Flashcards", "listening": "Podcast picks", "under_the_h
 # per preset (ADR 0023): who writes the items (`examiner`: always the examiner's own model, the one
 # the learner started the conversation in), which model checks the sources (`checker`, measured
 # 2026-12-02: Sonnet safe but less complete, Opus catches nearly all), the lowest model tier the
-# preset is meant for (`min_model`: a round started below it is warned about first, SKILL.md) and
+# preset is meant for (`min_model`, tier and version: a round started below it is warned about
+# first, SKILL.md; `checker` names a tier, the session starts its newest model of it) and
 # what the evidence check covers (`full`: the whole verification list, evidence_check.md; `keys`:
 # only the claims the keys rest on, capped, §1.1)
-USAGE_WORK = {"full": {"author": "examiner", "checker": "opus", "min_model": "opus", "evidence": "full"},
-              "economy": {"author": "examiner", "checker": "sonnet", "min_model": "sonnet", "evidence": "keys"}}
+USAGE_WORK = {"full": {"author": "examiner", "checker": "opus", "min_model": "Claude Opus 5.5", "evidence": "full"},
+              "economy": {"author": "examiner", "checker": "sonnet", "min_model": "Claude Sonnet 5.5", "evidence": "keys"}}
 CASE_EVERY = {"economy": 2}         # the preset's mix has the case every Nth round (case_in_turn)
 # Flashcards (issue #102, ADR 0017): the most cards the author may write per item, by the item's
 # type and the usage mode (issue #113). The one place they are set: the plan carries them to the

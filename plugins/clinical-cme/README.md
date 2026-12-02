@@ -37,7 +37,7 @@ or under Settings on your page.
 |---|---|---|
 | Evidence checked | Every claim the feedback rests on | The facts the answer keys turn on |
 | Podcast picks and deeper evidence | Yes | No |
-| Meant for (a smaller model is warned about) | Opus or above | Sonnet or above |
+| Meant for (anything below is warned about) | Claude Opus 5.5 or above | Claude Sonnet 5.5 or above |
 | Sources checked on | Opus | Sonnet |
 | Default round | Your chosen mix | 2 MCQs and a focused question; the full case every other round |
 | Best for | Plans with high usage limits | Everyone else |

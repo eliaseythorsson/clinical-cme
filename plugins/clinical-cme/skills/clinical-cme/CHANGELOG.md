@@ -13,8 +13,9 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 - **The source check has a set model: Opus with Full, Sonnet with Economy.** In a test on 30
   planted errors (subtle and obvious), no model passed a wrong fact as correct; Opus and Fable
   caught 29, Sonnet 22, the rest left unchecked rather than wrongly confirmed.
-- **A warning before a round below your setting's model.** Full is meant for Opus or above,
-  Economy for Sonnet or above. A round started on Haiku (or on Sonnet with Full) asks you first
+- **A warning before a round below your setting's model.** Full is meant for Claude Opus 5.5 or
+  above, Economy for Claude Sonnet 5.5 or above. A round started below (Haiku, an older version,
+  or Sonnet with Full) asks you first
   whether to go on or start again in a stronger model; nothing is saved until you say go on.
 - No change to the ledger's format.
 

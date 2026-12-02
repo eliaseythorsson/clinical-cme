@@ -1,4 +1,4 @@
-# The learner chooses the round's model; each preset sets its checker and its lowest tier
+# The learner chooses the round's model; each preset sets its checker and its lowest model
 
 Status: accepted (2026-12-02, version 8.1.0). Supersedes the author's and checker's model in
 ADR 0015.
@@ -19,13 +19,17 @@ Fable 5.2 because of it, without having chosen to.
   caught 29 each; Sonnet 5.5 caught 22, skipped the card checks in 2 of 5 kits and lost more
   controls as "not reached". Sonnet is safe but less complete, so it suits Economy; Fable adds
   nothing over Opus for this job and is slower.
-- **Each preset has a lowest tier** (`usage.min_model`: Full `opus`, Economy `sonnet`). When the
-  conversation's model is a lower tier (Haiku < Sonnet < Opus < Mythos-class), the examiner asks
+- **Each preset has a lowest model, tier and version** (`usage.min_model`: Full `Claude Opus 5.5`,
+  Economy `Claude Sonnet 5.5`, the versions tested). When the conversation's model is a lower tier
+  (Haiku < Sonnet < Opus < Mythos-class) or the same tier at a lower version, the examiner asks
   before the first message whether to go on or start again in a stronger model. Nothing is
-  filed or saved before the answer; at or above the tier the model is never mentioned. The tier
+  filed or saved before the answer; at or above it the model is never mentioned. The
   comparison is the examiner's judgement, not the engine's: model names change faster than
   releases. A per-learner "my model" setting was built and dropped the same day: the usage
   preset already says what the learner wants.
+
+- The checker is named by tier (`opus`, `sonnet`): the helper tool starts the newest model of a
+  tier and cannot pin a version. `min_model` is raised in a release when a newer version is tested.
 
 Consequences: Full's author cost now follows the learner's own model choice. The measurements in
 `docs/usage-measurement.md` were taken with the author on the most capable model; they describe
