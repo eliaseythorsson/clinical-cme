@@ -8,6 +8,6 @@
 | [usage-measurement.md](usage-measurement.md) | Measured usage of Full and Economy rounds |
 | [adr/](adr/) | Architecture decision records, one per decision |
 | [agents/](agents/) | Configuration read by the engineering skills (issue tracker, labels, domain docs) |
-| [archive/](archive/) | Dated records kept for history; not maintained |
 
-The vocabulary used throughout is defined in [CONTEXT.md](../CONTEXT.md).
+The vocabulary used throughout is defined in [CONTEXT.md](../CONTEXT.md). Older plans and dated
+records are not kept here: they are in the git history (the last ones were removed in issue #161).
