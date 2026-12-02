@@ -143,6 +143,21 @@ its store and continue, or start a fresh ledger in it only if the learner asks t
   `earlier/`). At the
   next session, with the plugin updated, `open` a work folder on a fresh read, copy them into
   it and run `save` (then `close`).
+- **A round that stopped before its end** (a usage limit, a closed chat, a work folder that is
+  gone): nothing of a round reaches the store before its save, and the save's publish holds the
+  answers, the feedback and the record together. Where the work folder is still there, `turn
+  --work <work>` carries on (with nothing given it runs the waiting step again and prints its
+  publish once more; a publish that landed already is recognised on the reread, `publishing.md`).
+  Otherwise read the store as at a start and run `turn --store … --resume`: `say` opens with one
+  line, word for word, on what became of the round, and the rest is a round as usual. In the same
+  conversation, when `next.keep.prepared.used` is true, the round is the one that stopped, and
+  its messages are in the conversation: send nothing again and drop the `--resume` line; file
+  what was exchanged, in order, as each `next` asks for it, with `--at` the time of each message
+  where you know it: every message you sent with `turn --sent` instead of sending it (a feedback
+  once the form is marked again and `turn` has drafted it), every message of the learner's with
+  its label; then carry on from where it stopped. A round
+  written at its session cannot be picked up (its sealed files were in the work folder): the
+  `--resume` line says so, and the new round goes out as usual.
 - **Session saved without a reflection** (the learner left after the feedback): nothing to do.
   `start` reports `last_session.unreflected`; the next `save` finalises it as "reflection
   skipped". If the learner wants to add the reflection at the start of the next session

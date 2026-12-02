@@ -300,6 +300,8 @@ def run(E, args):
         if not message.strip():
             E.die("turn %s needs the text on standard input" % ("--label " + args.label if args.label else "--sent"))
     ph = read_phase(E, work)
+    if getattr(args, "resume", False) and not args.store:
+        E.die("--resume goes with --store: it starts the round again from the store")
     if args.store:
         if message is not None:
             E.die("--store starts a round: give the learner's message or the sent text in a later turn")
@@ -308,7 +310,9 @@ def run(E, args):
                   "another work folder" % ph["phase"])
         filed, nxt = None, turn_start(E, args)
     elif ph["phase"] == START:
-        E.die("no round is open in the work folder %s: start one with `turn --work %s --store DIR`" % (work, work))
+        E.die("no round is open in the work folder %s: start one with `turn --work %s --store DIR` (a round that "
+              "stopped in this conversation or another, its work folder gone: add `--resume`, store.md §6)"
+              % (work, work))
     elif args.label:
         filed, nxt = turn_message(E, args, ph, args.label, message)
     elif args.sent:
@@ -354,6 +358,9 @@ def turn_start(E, args):
         return {"read": [ref("onboarding.md", "a new learner: setup first")],
                 "then": "turn --store, once the learner is set up"}
     say = [{"line": out["opening"], "as": "word for word"}]
+    resumed = resume_line(out) if getattr(args, "resume", False) else None
+    if resumed:
+        say.insert(0, {"line": resumed, "as": "word for word"})
     if out.get("round_mix"):
         say.append({"line": out["round_mix"]["say"], "as": "word for word"})
     elif (out.get("page_settings_applied") or {}).get("mix") or (out.get("page_settings_applied") or {}).get("usage"):
@@ -361,7 +368,7 @@ def turn_start(E, args):
     if out.get("review_due"):
         say.append({"line": "A progress review is due: offer it in one line, by default after the round.",
                     "as": "in your words"})
-    if (out.get("last_session") or {}).get("unreflected"):
+    if (out.get("last_session") or {}).get("unreflected") and not resumed:
         say.append({"line": "The last round was saved without its reflection, and stays so.", "as": "in your words"})
     for w in out.get("warnings") or []:
         say.append({"line": w, "as": "one line, in your words"})
@@ -376,6 +383,33 @@ def turn_start(E, args):
         nxt["send"] = "nothing yet: `say` goes out with the %s, once `turn` prints %s" % (
             ("questions", "them") if first == "questions" else ("case", "it"))
     return nxt
+
+
+# `turn --store --resume`: the learner says a round stopped before its end (a usage limit, a closed
+# chat, a work folder gone). Nothing of a round reaches the store before its save, so what the store
+# holds now says how far that round got; one line tells the learner which.
+RESUME_SAVED = ("The round that stopped was saved before it did; only its reflection is missing, and it "
+                "stays so.")
+RESUME_SAME = ("The round that stopped was not saved, so it starts again with the same questions: paste the "
+               "answers you gave there (you can copy them from that conversation), or answer now if you had not "
+               "answered yet.")
+RESUME_FULL = "The round that stopped was saved in full, its reflection too; this is the next one."
+RESUME_NEW = ("The round that stopped was not saved and cannot be picked up here, so this is a new round on "
+              "the topics that are due; nothing of the stopped one was recorded.")
+
+
+def resume_line(out):
+    """The one line for a round restarted after one stopped: saved without its reflection, the same
+    prepared round again (the answers given there can be given again), saved in full today, or a new
+    round (one written at its session lived only in that conversation's work folder)."""
+    last = out.get("last_session") or {}
+    if last.get("unreflected"):
+        return RESUME_SAVED
+    if (out.get("prepared") or {}).get("used"):
+        return RESUME_SAME
+    if last.get("date") and last.get("date") == out.get("date"):
+        return RESUME_FULL
+    return RESUME_NEW
 
 
 def writing(E, work, first, helpers, model):

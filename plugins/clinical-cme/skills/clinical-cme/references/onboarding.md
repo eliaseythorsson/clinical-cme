@@ -413,6 +413,16 @@ reply "skip" to save without a reflection. If you stop after the short questions
 time for the case") and they are saved on their own; if you simply leave mid-round, nothing is
 recorded and the same topics come back next time.
 
+**I ran out of usage in the middle of a round (or closed the chat). What now?** Once your usage
+is back, open the same conversation and say "continue": the round usually carries on where it
+stopped. If that conversation cannot go on, start a new one and say "my last round stopped,
+continue it". The assistant tells you in one line where it stands. If the round was saved (that
+happens just after the final feedback), nothing is lost but the reflection, if that was still to
+come. If it was not saved yet: a round that was prepared ahead starts again with the same
+questions, so paste the answers you gave in the old conversation (do not answer afresh if you
+had already seen the feedback); a round written during that session starts again as a new round
+on the same topics.
+
 **What if I fall behind?** Nothing breaks: overdue topics come first at your normal round size,
 and while six or more are overdue, repeats get more of each round until fewer are left.
 
