@@ -121,20 +121,24 @@ mix, always take precedence.
 The plugin holds no personal data and sends nothing to its author. It uses only these:
 
 - **Web search and page fetching**, to check the guidelines and studies the feedback cites
-  against their sources. The searches are about clinical topics, never about you.
+  against their sources, and that each figure and podcast episode it suggests is on the page it
+  links to. The searches are about clinical topics, never about you.
 - **Your own Clinical CME page**, a private page in your own Claude account where your record
   is kept. Nobody else sees it unless you share it.
 - **Your own CME Flashcards page**, with flashcards on: a second private page in your account
   that holds your cards.
 - **Google Fonts**: your Clinical CME page loads its typefaces from Google's font service when
   you open it, as many websites do. Nothing from your record goes with that request.
-- **Links Claude only shows you**: sources, reading, figures (for example on Radiopaedia) and,
-  with podcast picks on, Spotify episodes. Nothing is sent to those sites unless you open a link.
+- **Links in the feedback**: sources, reading, figures (for example on Radiopaedia) and, with
+  podcast picks on, Spotify episodes. Claude opens these pages only to check them, as above; your
+  own browser contacts those sites only when you open a link.
 
 Reminders and preparing rounds overnight, if you ask for them, use scheduled tasks in your own
 Claude account. If setup drafts an outline for a specialty the plugin does not yet cover, Claude
 offers once to save it as a file you may send to the project; it holds nothing about you, and
-nothing is sent unless you send it. Never enter information that could identify a patient.
+nothing is sent unless you send it. A teaching case made from a past round, if you ask for one,
+is a document or file in your own account. Never enter information that could identify a
+patient.
 
 ## Claude Code
 
@@ -150,8 +154,8 @@ It needs Python 3.8 or later. Other assistants and the API on its own are not su
 
 ## Licence
 
-Content (instructions, references, templates, blueprints) CC BY-NC 4.0; the engine
-(`scripts/cme.py`) MIT. See [LICENSE.md](LICENSE.md).
+Content (instructions, references, templates, blueprints) CC BY-NC 4.0; the engine (the
+Python scripts in `skills/clinical-cme/scripts/`) MIT. See [LICENSE.md](LICENSE.md).
 
 Self-directed learning, not accredited CME. Content can contain errors; feedback cites its
 sources so that every point can be checked.
