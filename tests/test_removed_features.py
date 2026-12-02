@@ -61,8 +61,10 @@ def test_old_output_folders_are_gone_from_the_engine_and_from_a_round(work):
         source = fh.read()
     for name in OLD_FOLDERS[:-1]:
         assert '"%s"' % name not in source and "/%s" % name not in source, name
-    sub = next(a for a in cme.build_parser()._actions if isinstance(a, argparse._SubParsersAction))
+    parser = cme.build_parser()
+    sub = next(a for a in parser._actions if isinstance(a, argparse._SubParsersAction))
     for flag in ("--out-dir", "--work-dir", "--prepared", "--written"):
+        assert flag not in parser._option_string_actions, flag
         used_by = {name for name, p in sub.choices.items() if flag in p._option_string_actions}
         assert used_by <= {"import"}, flag  # only the import tool keeps one
     work.init()

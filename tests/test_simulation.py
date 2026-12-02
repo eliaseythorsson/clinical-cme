@@ -1014,7 +1014,7 @@ def test_bad_token_figures_are_refused_and_nothing_is_recorded(tmp_path):
         == 2
     )
     events = [
-        json.loads(x) for x in Path(run, "transcript.jsonl").read_text().splitlines() if x.strip()
+        json.loads(x) for x in Path(run, "transcript.jsonl").read_text().split("\n") if x.strip()
     ]
     assert not any(e.get("mark") for e in events)
     assert (

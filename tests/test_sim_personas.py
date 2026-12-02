@@ -25,11 +25,13 @@ PERSONAS = {
 DISPUTE = """I don't accept the mark on treatment duration in the case.
 I wrote a week on purpose: the 2024 European guidance allows seven days when the response is prompt.
 Please reconsider that grade."""
-SETTLEMENT = """You are right that the European guidance allows it: I re-read the recommendation,
-and seven days is supported when the response is prompt.
-
-Both positions are defensible, so the case goes from 4 to 4.5. Your reflection, when you are ready?
-"""
+SETTLEMENT = (
+    "You are right that the European guidance allows it: I re-read the recommendation, and seven "
+    "days is supported when the response is prompt.\n"
+    "\n"
+    "Both positions are defensible, so the case goes from 4 to 4.5. Your reflection, when you are "
+    "ready?\n"
+)
 REFLECTION_AFTER = "Accepted, thanks. " + ANSWERS["reflection"]
 GRADE_CHANGE = {
     "item": "Case stage 2",

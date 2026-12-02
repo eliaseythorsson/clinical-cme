@@ -376,7 +376,7 @@ def test_central_checks_lists_the_due_tags_never_checked_first_in_lists_of_forty
         text = fh.read()
     assert "Region: International" in text and "never checked" in text
     assert all(
-        sum(1 for line in Path(c["list"]).read_text().splitlines() if line.startswith("- ")) <= 40
+        sum(1 for line in Path(c["list"]).read_text().split("\n") if line.startswith("- ")) <= 40
         for c in out["checkers"]
     )
     # a share per run: ceil(391 / 12) = 33 of the 91 due, the never-checked first; one set only
