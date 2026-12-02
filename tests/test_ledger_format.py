@@ -26,7 +26,7 @@ SNAPSHOT = os.path.join(
 )
 UPDATE = os.environ.get("CME_UPDATE_EXPECTED") == "1"
 HOW = (
-    "bump LEDGER_FORMAT in cme.py to %d, then update the snapshot with "
+    "bump LEDGER_FORMAT in cme_engine/ledger.py to %d, then update the snapshot with "
     "`CME_UPDATE_EXPECTED=1 python3 -m pytest -q tests/test_ledger_format.py` and review its diff "
     "(see the docstring of tests/test_ledger_format.py)"
 )
@@ -134,7 +134,9 @@ def test_each_change_without_a_bump_fails_and_says_what_to_do():
         assert len(found) == 1, what
         msg = found[0]
         assert "without a bump of LEDGER_FORMAT" in msg, what
-        assert "bump LEDGER_FORMAT in cme.py to %d" % (snap["ledger_format"] + 1) in msg, what
+        assert (
+            "bump LEDGER_FORMAT in cme_engine/ledger.py to %d" % (snap["ledger_format"] + 1) in msg
+        ), what
         assert "CME_UPDATE_EXPECTED=1" in msg, what
 
 

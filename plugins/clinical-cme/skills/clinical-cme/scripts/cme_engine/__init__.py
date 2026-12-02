@@ -1,0 +1,118 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Elias Eythorsson. The skill's content (SKILL.md, references, templates)
+# is CC BY-NC 4.0: LICENSE.md.
+"""clinical-cme v8.1.0 state engine (standard library only, Python 3.8+).
+
+The assistant runs it as `python3 <skill>/scripts/cme.py <command>`: that file only calls main
+(main.py). The engine is this package, one module per part, as the module map below lists.
+
+The learner's scheduling memory is ONE JSON document, the ledger (state.json); each round also
+has a session document, and the page file (data/page.json) holds exactly what the learner's
+page may show. The engine never talks to a store or to any assistant tool: the assistant reads
+the learner's store into a local folder (the store copy; see references/store.md), opens a work
+folder on it, and from then on every command takes only that work folder, `--work W`.
+
+Every command that writes puts its files into the publish set, W/publish/ (store paths:
+data/state.json, data/sessions/…), and prints the whole set as `files` ({"as": store path,
+"path": local file}, in write order, the ledger last) with `publish`, the path of its manifest
+W/publish.json ({"version": the store version read, "files": […]}). The assistant publishes
+whatever the set lists; it is cumulative, so a failed publish is covered by the next one.
+
+A job is one work folder. The commands, what each takes and prints, and the files of the work
+folder are tabled once, in COMMANDS, MAINTENANCE_COMMANDS and WORK_FILES (tables.py): the repo's
+`maintain.py command-table` and `maintain.py file-table` print them as references/state_schema.md
+(§6, §6.1) holds them. A round in short: start → present → answer (which writes the grading form,
+round.json) → save → answer --part reflection (the reflection form) → close.
+
+The learner's date: `open`, `start` and `init` fix the job's date, from `--today YYYY-MM-DD`
+(before the command; the learner's local date), else profile.utc_offset, else UTC, and note it in
+work.json; every later command of the job reads it there (a `--today` given to it still wins).
+"""
+
+# Module map: the package's modules in import order, each importing only from those above it
+# (tests/test_module_map.py), then under each the sections it holds, in order (each opens with
+# a `# ----…` line of its title), and after `->` the commands whose handlers (`cmd_<name>`) a
+# section holds: a command's handler sits in the section it belongs to. main.py, last, builds the
+# parser and dispatches. The maintainer's tools (the pasted tables, blueprint-md, central-checks)
+# are not here: they are the repo's maintain.py. The same test keeps this map and the modules in
+# step; why the engine is a package and how its modules were cut: ADR 0024.
+#
+#   constants.py
+#     the defaults and the constants
+#   layout.py
+#     store layout, fast path
+#   utilities.py
+#     utilities
+#   usage.py
+#     usage: full or economy (issue #93, ADR 0015)
+#   blueprint.py
+#     blueprint
+#   scheduling.py
+#     scheduling
+#     sub-topics (issue #81)
+#     status
+#   ledger.py
+#     engine stamp and ledger format (issues #83, #136)
+#     the ledger's shape and the load step (issue #83)
+#   themed_blocks.py
+#     themed blocks (ADR 0003)
+#   page.py
+#     the page file
+#   work.py
+#     the work folder
+#   round_text.py
+#     round text: present, part A, extras, page upgrade
+#   keys.py
+#     structured keys
+#   tables.py
+#     the command and file tables
+#   store.py
+#     the commit step (issue #85)
+#     the store: recognise, publish, rebase (issue #57)
+#   record.py
+#     record
+#     a round in the ledger: record, amend, undo
+#     position notes (issue #75)
+#     what the learner sets themselves -> override
+#   guidelines.py
+#     guideline tags (issue #90)
+#   cards.py
+#     cards (rule 13; issue #102, ADR 0017)
+#     cards the learner asks for (#109) -> request-card
+#     the deck (#104, ADR 0017)
+#     reviews feed back (#106, ADR 0017)
+#     changed sources (#108, ADR 0017) -> tag-checks
+#   lint.py
+#     the lint of a written round -> keys
+#   clock.py
+#     the round's clock (issue #47) -> sent
+#   plan.py
+#     the plan of a round (issue #85: in three parts)
+#   prepared.py
+#     prepared round (drafted ahead) -> prepare, finish-prepare, present
+#   start.py
+#     open and start: neutral status and first message -> start
+#   stats.py
+#     stats -> stats
+#   settings.py
+#     review, position, snooze, settings, theme -> review, position, snooze, settings, theme
+#   mapping.py
+#     a mapping onto a two-level blueprint (issue #81) -> apply-mapping
+#   init.py
+#     init, blueprint export, validate -> init, blueprint-export, validate
+#   backfill.py
+#     cards from past rounds (#110) -> backfill, finish-backfill
+#   forms.py
+#     the grading and reflection forms
+#   draft.py
+#     the draft: prepared text by the marks -> draft
+#   testing.py
+#     testing mode: verify, testing-note -> verify, testing-note
+#   round_commands.py
+#     the round's commands: answer, save, close -> answer, save, close
+#   logs.py
+#     logs: addendum, review-doc; rebuild-page, import -> addendum, rebuild-page, import, review-doc
+#   main.py
+#     open and publish, which run steps again (issue #57) -> open, publish
+#     the round's turns (scripts/turn.py) -> turn
+#     main

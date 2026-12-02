@@ -6,7 +6,7 @@ import os
 
 import pytest
 
-from conftest import SKILL
+from conftest import SKILL, engine_source
 from examples import cme
 
 REMOVED_COMMANDS = [
@@ -57,8 +57,7 @@ def test_legacy_scripts_are_not_shipped():
 
 
 def test_old_output_folders_are_gone_from_the_engine_and_from_a_round(work):
-    with open(os.path.join(SKILL, "scripts", "cme.py"), encoding="utf-8") as fh:
-        source = fh.read()
+    source = engine_source()
     for name in OLD_FOLDERS[:-1]:
         assert '"%s"' % name not in source and "/%s" % name not in source, name
     parser = cme.build_parser()

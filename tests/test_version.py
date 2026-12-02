@@ -1,6 +1,7 @@
-"""One version source (issue #56): SKILL_VERSION in cme.py. Every place that states the version says
-the same, and PAGE_VERSION has its note in the skill's CHANGELOG.md and its <meta> in the page. A bump
-changes SKILL_VERSION and then whatever this test names."""
+"""One version source (issue #56): SKILL_VERSION in the engine (cme_engine/constants.py). Every
+place that states the version says the same, and PAGE_VERSION has its note in the skill's
+CHANGELOG.md and its <meta> in the page. A bump changes SKILL_VERSION and then whatever this test
+names."""
 
 import json
 import os
@@ -26,8 +27,8 @@ def test_every_place_that_states_the_version_states_skill_version():
             read(SKILL, "README.md"),
             r"^# clinical-cme \(version ([\d.]+)\)$",
         ),
-        "cme.py docstring": (
-            read(SKILL, "scripts", "cme.py"),
+        "the engine's docstring": (
+            read(SKILL, "scripts", "cme_engine", "__init__.py"),
             r'^"""clinical-cme v([\d.]+) state engine',
         ),
         "plugin README": (read(PLUGIN, "README.md"), r"^Current version: \*\*([\d.]+)\*\*"),

@@ -1,0 +1,473 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Elias Eythorsson. The skill's content (SKILL.md, references, templates)
+# is CC BY-NC 4.0: LICENSE.md.
+"""Review, position, snooze, settings and theme."""
+
+import copy
+import datetime as dt
+import json
+
+from .blueprint import migrate_domains, read_blueprint
+from .constants import CONTENT_NEUTRAL_CONFIG, CONTENT_NEUTRAL_PROFILE, EXTRAS
+from .ledger import fill_defaults, to_previous
+from .page import position_lapses
+from .record import lapse_positions, position_for_round, standing_positions
+from .start import status_block
+from .store import NEUTRAL, ROUND, commit, written
+from .themed_blocks import (
+    based_on,
+    block_end,
+    change_theme,
+    domain_name,
+    mix_estimate,
+    propose_theme,
+    time_hint,
+)
+from .usage import (
+    GUIDELINE_SWEEPS,
+    PRESET_KEYS,
+    USAGE_MODES,
+    effective_config,
+    extras_status,
+    figures_status,
+    guideline_context,
+    listening_status,
+    mix_in_force,
+    note_set_by_learner,
+    podcast_sources,
+    usage_status,
+)
+from .utilities import (
+    canon_domain,
+    check_paragraphs,
+    check_round_mix,
+    clip,
+    deep_merge,
+    die,
+    id_num,
+    iso,
+    labels_needed,
+    load_json_arg,
+    mix_text,
+    now_ts,
+    parse_date,
+    set_paragraphs,
+    today_from,
+    utc_offset,
+)
+from .work import current_ledger, job
+
+# ---------------------------------------------------------------- review, position, snooze, settings, theme
+
+
+def cmd_review(args):
+    today = today_from(args)
+    work, info = job(args)
+    st, _ = current_ledger(work, info)
+    rv = load_json_arg(args.review) or {}
+    prof, cfg = st["profile"], st["config"]
+    if rv.get("config_changes"):
+        deep_merge(cfg, rv["config_changes"])
+    if rv.get("profile_changes"):
+        was = copy.deepcopy(prof)
+        deep_merge(prof, rv["profile_changes"])
+        set_paragraphs(prof, was, rv["profile_changes"])
+        check_paragraphs(prof)
+    fill_defaults(st)  # a null given reads as it does in a stored ledger
+    for d, r in (rv.get("domain_self_ratings") or {}).items():
+        prof["domain_self_ratings"][canon_domain(st, d.upper())] = r
+    for d, e in (rv.get("domain_emphasis") or {}).items():
+        prof["domain_emphasis"][canon_domain(st, d.upper())] = e
+    warnings = []
+    iv = int(cfg["review_interval_days"])
+    if not 30 <= iv <= 90:
+        warnings.append("review_interval_days %d is outside the recommended 30–90" % iv)
+    next_due = today + dt.timedelta(days=iv)
+    entry = {
+        "date": iso(today),
+        "doc": rv.get("doc") or rv.get("report_file"),
+        "period_start": st["review"]["period_start"],
+        "sessions": len(st["sessions"]),
+        "headline": clip(rv.get("headline") or (rv.get("analysis") or {}).get("headline"), 400),
+        "summary": clip(rv.get("summary"), 400),
+        "goals": rv.get("goals"),
+        "change_plan": rv.get("change_plan"),
+        "deep_analysis": bool(rv.get("deep_analysis")),
+        "learner_feedback": rv.get("learner_feedback"),
+        "config_changes": rv.get("config_changes"),
+        "key_figures": rv.get("key_figures") or rv.get("stats"),
+    }
+    if "drill_targets" in rv:
+        drills = []
+        for d in rv["drill_targets"] or []:
+            if not d.get("code"):
+                die("each drill target needs a 'code' such as bias:premature_closure")
+            drills.append(
+                {
+                    "code": d["code"],
+                    "description": d.get("description"),
+                    "rate": max(0.0, min(1.0, float(d.get("rate", 0.33)))),
+                    "set": iso(today),
+                    "until": d.get("until") or iso(next_due),
+                }
+            )
+        st["drills"] = drills
+        entry["drill_targets"] = drills
+    checks = st["teaching_point_checks"]
+    n = max([id_num(e.get("id")) for e in st["errata"] + st["pending_errata"]] + [0]) + 1
+    new_errata = []
+    for c in rv.get("teaching_point_checks") or []:
+        if not c.get("id") or c.get("status") not in (
+            "current",
+            "changed",
+            "superseded",
+            "uncertain",
+        ):
+            die("teaching_point_checks need 'id' and status current|changed|superseded|uncertain")
+        checks[c["id"]] = {
+            "checked": iso(today),
+            "status": c["status"],
+            "note": clip(c.get("note"), 300),
+            "source": clip(c.get("source"), 200),
+        }
+        if c["status"] in ("changed", "superseded"):
+            e = {
+                "id": "E%04d" % n,
+                "corrects": c["id"].split(".")[0],
+                "point_id": c["id"],
+                "point": clip(c.get("point"), 300),
+                "correction": clip(c.get("note"), 400),
+                "source": clip(c.get("source"), 200),
+                "found": iso(today),
+                "found_at": "review",
+            }
+            n += 1
+            st["pending_errata"].append(e)
+            checks[c["id"]]["erratum"] = e["id"]
+            new_errata.append(e["id"])
+    entry["errata_found"] = new_errata
+    pos = rv.get("positions") or {}
+    if pos:
+        held = {p.get("id"): p for p in st["positions"]}
+        for pid in list(pos.get("keep") or []) + list(pos.get("drop") or []):
+            if pid not in held:
+                die("no position note %s (notes: %s)" % (pid, ", ".join(held) or "none"))
+        for pid in pos.get("keep") or []:
+            held[pid]["confirmed"] = iso(today)
+        st["positions"] = [
+            p for p in st["positions"] if p.get("id") not in set(pos.get("drop") or [])
+        ]
+        entry["positions"] = {
+            "kept": list(pos.get("keep") or []),
+            "dropped": list(pos.get("drop") or []),
+        }
+    lapsed = lapse_positions(st, today)
+    if lapsed:
+        entry.setdefault("positions", {})["lapsed"] = [p["id"] for p in lapsed]
+    st["reviews"].append(entry)
+    # close the period: current sessions become the previous period
+    st["previous"] = [to_previous(s) for s in st["sessions"]]
+    st["sessions"] = []
+    st["unreflected"] = None
+    st["review"] = {
+        "last": iso(today),
+        "next_due": iso(next_due),
+        "period_start": iso(today + dt.timedelta(days=1)),
+    }
+
+    def report():
+        return {
+            "ok": True,
+            "gen": st["gen"],
+            "reviews": len(st["reviews"]),
+            "next_review_due": iso(next_due),
+            "drills": st["drills"],
+            "positions": entry.get("positions"),
+            "pending_errata": [e["id"] for e in st["pending_errata"]],
+            "warnings": warnings,
+        }
+
+    commit(work, info, report, st, today, ROUND, log=True, then=written, indent=1)
+
+
+def cmd_position(args):
+    """The learner's position notes (issue #75). Alone: the notes in force, writing nothing.
+    `--drop ID`: the learner takes a note back (at any time). `--reopened ID`: the checker found
+    that guidance on that point changed since the note was written and the examiner raised it
+    once more; it is not raised again. The ledger and the page file go into the publish set."""
+    today = today_from(args)
+    work, info = job(args)
+    st, _ = current_ledger(work, info)
+    held = {p.get("id"): p for p in standing_positions(st, today)}
+
+    def listed():
+        return [
+            dict(position_for_round(p), topic=p.get("topic"), lapses=iso(position_lapses(p)))
+            for p in standing_positions(st, today)
+        ]
+
+    if not args.drop and not args.reopened:
+        print(json.dumps({"ok": True, "positions": listed()}, indent=1, ensure_ascii=False))
+        return
+    for pid in [x for x in (args.drop, args.reopened) if x]:
+        if pid not in held:
+            die("no position note %s in force (notes: %s)" % (pid, ", ".join(held) or "none"))
+    if args.reopened:
+        if held[args.reopened].get("reopened"):
+            die(
+                "position note %s was raised once more already, on %s: it is not raised again"
+                % (args.reopened, held[args.reopened]["reopened"])
+            )
+        held[args.reopened]["reopened"] = iso(today)
+    if args.drop:
+        st["positions"] = [p for p in st["positions"] if p.get("id") != args.drop]
+    lapse_positions(st, today)
+    # a round prepared ahead stays usable: it was written to respect the note, and the examiner
+    # reads the notes from the ledger when grading
+    commit(
+        work,
+        info,
+        lambda: {
+            "ok": True,
+            "gen": st["gen"],
+            "dropped": args.drop,
+            "reopened": args.reopened,
+            "positions": listed(),
+        },
+        st,
+        today,
+        NEUTRAL,
+        indent=1,
+    )
+
+
+def cmd_snooze(args):
+    today = today_from(args)
+    work, info = job(args)
+    st, _ = current_ledger(work, info)
+    st["review"]["next_due"] = iso(today + dt.timedelta(days=args.days))
+    # when the review is due does not change a round: the prepared one stays
+    commit(
+        work,
+        info,
+        lambda: {"ok": True, "gen": st["gen"], "next_review_due": st["review"]["next_due"]},
+        st,
+        today,
+        NEUTRAL,
+    )
+
+
+def changed_keys(before, after):
+    return sorted(k for k in set(before) | set(after) if before.get(k) != after.get(k))
+
+
+def round_estimate(st):
+    """What settings and init print about the round: the mix, its estimate and, once rounds
+    are timed, what the estimate rests on (`basis`) and the hint."""
+    mix, minutes, n = mix_estimate(st)
+    force = mix_in_force(st)
+    out = {"mix": mix_text(force if force["case_every"] > 1 else mix), "estimated_minutes": minutes}
+    if force["case_every"] > 1:
+        out["next_round"] = mix_text(
+            mix
+        )  # the estimate is for the next round, with or without its case
+    if n:
+        out["basis"] = based_on(n)
+    hint = time_hint(st)
+    if hint:
+        out["time_hint"] = hint["text"]
+    return out
+
+
+def settings_in_effect(st, section):
+    """The config or the profile of a ledger with listening and the podcast sources in the
+    form they take effect in, for comparing two versions of the settings."""
+    out = dict(st[section])
+    if section == "config":
+        out = effective_config(out)  # the usage preset's settings as they take effect
+        out["listening"] = out["listening"] is not False
+        for k in ("figures", "flashcards", "under_the_hood", "basis_questions"):
+            out[k] = out.get(k) is not False
+        out["evidence_ladder"] = bool(out["evidence_ladder"])
+    else:
+        out["podcast_sources"] = podcast_sources(out["podcast_sources"], "profile.podcast_sources")
+    return out
+
+
+def check_setting_changes(changes):
+    """Refuse a settings change the engine would not store as given: an on/off setting that is
+    not true or false (null included), and a session length that is not a positive number of
+    minutes (null leaves the length to the default, 20, as in a stored ledger)."""
+    if not isinstance(changes, dict):
+        die("config changes must be a JSON object")
+    for k in (
+        "listening",
+        "evidence_ladder",
+        "figures",
+        "flashcards",
+        "under_the_hood",
+        "basis_questions",
+    ):
+        if k in changes and not isinstance(changes[k], bool):
+            die("config.%s must be true or false" % k)
+    if "guideline_sweeps" in changes and changes["guideline_sweeps"] not in GUIDELINE_SWEEPS:
+        die("config.guideline_sweeps must be one of %s" % ", ".join(GUIDELINE_SWEEPS))
+    if "usage" in changes and changes["usage"] not in USAGE_MODES:
+        die("config.usage must be one of %s" % ", ".join(USAGE_MODES))
+    mine = changes.get("set_by_learner", [])
+    if not isinstance(mine, list) or any(k not in PRESET_KEYS for k in mine):
+        die("config.set_by_learner must be a list of settings among %s" % ", ".join(PRESET_KEYS))
+    v = changes.get("session_minutes")
+    if v is not None and (isinstance(v, bool) or not isinstance(v, (int, float)) or v <= 0):
+        die("config.session_minutes must be a positive number of minutes")
+
+
+def cmd_settings(args):
+    """Change settings: the changed ledger goes into the publish set, with the page file and the
+    page if it is out of date, so a settings change is one command. A change that can alter
+    what a round contains also empties the prepared round; one that cannot (CONTENT_NEUTRAL_*)
+    keeps it. `prepared` in the output says which, and why."""
+    today = today_from(args)
+    work, info = job(args)
+    st, _ = current_ledger(work, info)
+    was = copy.deepcopy({k: st.get(k) for k in ("config", "profile", "blueprint")})
+    cfg_changes = load_json_arg(args.config) if args.config else {}
+    prof_changes = load_json_arg(args.profile) if args.profile else {}
+    check_setting_changes(cfg_changes or {})
+    deep_merge(st["config"], cfg_changes or {})
+    note_set_by_learner(st["config"], cfg_changes or {})
+    if "usage" in (cfg_changes or {}) and "usage_set_at" not in cfg_changes:
+        st["config"]["usage_set_at"] = (
+            now_ts()
+        )  # a later page setting of the usage is judged against it
+    if any(k in EXTRAS for k in cfg_changes or {}) and "extras_set_at" not in cfg_changes:
+        st["config"]["extras_set_at"] = now_ts()  # and one of the extras against this
+    if "utc_offset" in (prof_changes or {}):
+        utc_offset(prof_changes["utc_offset"])
+    deep_merge(st["profile"], prof_changes or {})
+    fill_defaults(st)  # a null given reads as it does in a stored ledger
+    set_paragraphs(st["profile"], was["profile"] or {}, prof_changes or {})
+    check_paragraphs(st["profile"])
+    if "podcast_sources" in (prof_changes or {}):
+        st["profile"]["podcast_sources"] = podcast_sources(
+            st["profile"]["podcast_sources"], "profile.podcast_sources"
+        )
+    if any(k in (cfg_changes or {}) for k in ("mcqs", "focused", "case")):
+        check_round_mix(st["config"])
+        if "round_set_at" not in cfg_changes:
+            st["config"]["round_set_at"] = (
+                now_ts()
+            )  # a new value: any earlier page setting is now superseded
+    if "review_interval_days" in (cfg_changes or {}):
+        anchor = (
+            parse_date(st["review"]["last"]) or parse_date(st["review"]["period_start"]) or today
+        )
+        st["review"]["next_due"] = iso(
+            anchor + dt.timedelta(days=int(st["config"]["review_interval_days"]))
+        )
+    if args.blueprint:
+        st["blueprint"] = read_blueprint(args.blueprint)
+        migrate_domains(st)
+    # what changed decides whether the round prepared ahead still stands: the values, not the
+    # keys that were sent (setting a value it already has changes nothing). Listening and the
+    # podcast sources are compared as they take effect: a ledger without them has listening on
+    # and no sources, so saying so again changes nothing.
+    affects = [
+        k
+        for k in changed_keys(settings_in_effect(was, "config"), settings_in_effect(st, "config"))
+        if k not in CONTENT_NEUTRAL_CONFIG
+    ]
+    affects += [
+        "profile." + k
+        for k in changed_keys(settings_in_effect(was, "profile"), settings_in_effect(st, "profile"))
+        if k not in CONTENT_NEUTRAL_PROFILE
+    ]
+    if args.blueprint and st["blueprint"] != was["blueprint"]:
+        affects.append("blueprint")
+
+    def report():
+        out = {
+            "ok": True,
+            "gen": st["gen"],
+            "config": st["config"],
+            "review": st["review"],
+            **guideline_context(st),
+            "listening": listening_status(st),
+            "figures": figures_status(st),
+            "extras": extras_status(st),
+            "usage": usage_status(st),
+        }
+        out["round"] = round_estimate(st)  # what to confirm a new mix with
+        if any(k in (prof_changes or {}) for k in ("journey", "aim", "journey_label", "aim_tags")):
+            out["profile"] = {
+                k: st["profile"][k] for k in ("journey", "journey_label", "aim", "aim_tags")
+            }
+        if labels_needed(st):
+            out["labels_needed"] = labels_needed(st)
+        out["prepared"] = (
+            {
+                "kept": False,
+                "changed": affects,
+                "why": "set aside: %s can change what a round contains, so the next round is "
+                "planned and written at its start" % ", ".join(affects),
+            }
+            if affects
+            else {
+                "kept": True,
+                "why": "kept: nothing that changes what a round contains was changed",
+            }
+        )
+        return out
+
+    commit(work, info, report, st, today, ROUND if affects else NEUTRAL)
+
+
+def cmd_theme(args):
+    """The learner changes the theme of the block: `--set DOMAIN` (an id, a name or part of one)
+    or `--another` (the next proposal). With neither, prints the block, the proposal and the
+    domains to choose from, and writes nothing. Like `settings`, the changed ledger goes into
+    the publish set."""
+    today = today_from(args)
+    work, info = job(args)
+    st, _ = current_ledger(work, info)
+    if not args.set and not args.another:
+        p = propose_theme(st) or {"ranking": []}
+        bp = st["blueprint"]
+        order = p["ranking"] + [d for d in bp if d not in p["ranking"]]
+        print(
+            json.dumps(
+                {
+                    "ok": True,
+                    "changed": False,
+                    "block": status_block(st),
+                    "next_block": block_end(st),
+                    "choices": [
+                        {
+                            "id": d,
+                            "name": domain_name(st, d),
+                            "topics": len((bp[d] or {}).get("topics") or {}),
+                        }
+                        for d in order
+                    ],
+                },
+                ensure_ascii=False,
+            )
+        )
+        return
+    if args.set and args.another:
+        die("theme takes --set DOMAIN or --another, not both")
+    res = change_theme(st, theme=args.set, another=args.another)
+    block = status_block(st)
+    out = {
+        "ok": True,
+        "changed": res["changed"],
+        "block": block,
+        "was": res["was"],
+        "say": ("New block: %s. Round 1 of %d." % (res["reason"], block["length"]))
+        if res["changed"]
+        else "%s is already the theme. %s." % (block["name"], block["line"]),
+    }
+    if not res["changed"]:
+        print(json.dumps(out, ensure_ascii=False))
+        return
+    commit(work, info, lambda: dict(out, gen=st["gen"]), st, today, ROUND)

@@ -4,8 +4,8 @@ The clinical-cme skill is under two licences.
 
 ## Code: MIT
 
-The state engine, `scripts/cme.py` and `scripts/turn.py` (in the plugin: under
-`skills/clinical-cme/scripts/`), is released under the MIT License:
+The state engine, everything in `scripts/` (`cme.py`, the package `cme_engine/` and `turn.py`; in
+the plugin: under `skills/clinical-cme/scripts/`), is released under the MIT License:
 
 > MIT License
 >

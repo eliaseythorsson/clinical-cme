@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from conftest import MAINTAIN, SKILL, run_script
+from conftest import MAINTAIN, SKILL, engine_modules, engine_source, load_engine, run_script
 from examples import cme, maintain
 from test_finish_prepare import Next, edit
 
@@ -68,7 +68,7 @@ def test_the_rulebook_has_its_numbered_rules():
 
 def test_every_rule_number_cited_anywhere_exists():
     numbers = {int(n) for n in re.findall(r"^## Rule (\d+)\.", read(STANDARDS), re.M)}
-    paths = [os.path.join(SKILL, "SKILL.md"), cme.__file__]
+    paths = [os.path.join(SKILL, "SKILL.md"), cme.__file__] + engine_modules()
     paths += glob.glob(os.path.join(REFERENCES, "*.md"))
     for path in paths:
         for first, last in re.findall(r"\brules? (\d+)(?:\.\d+)?(?:[–-](\d+))?", flat(read(path))):
@@ -607,7 +607,7 @@ def test_the_list_of_common_abbreviations_is_read_from_the_rulebook():
     assert not {"DOAC", "AKI", "ARNI"} & common
     assert cme.STANDARDS_FILE == STANDARDS
     # the engine keeps no second copy of the list
-    source = read(cme.__file__)
+    source = engine_source()
     assert '"ECG"' not in source and "'ECG'" not in source
 
 
@@ -670,13 +670,7 @@ def test_rules_10_and_11_in_rulebook():
 
 
 def test_ecg_terms_and_societies_need_no_spelling_out():
-    import importlib.util
-
-    spec = importlib.util.spec_from_file_location(
-        "cme_std", os.path.join(SKILL, "scripts", "cme.py")
-    )
-    cme = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(cme)
+    cme = load_engine()
     common = cme.common_abbreviations()
     for token in ("PR", "QRS", "ST", "QT", "ESC", "NICE", "INR", "ALT", "MCQ", "IV", "ECG"):
         assert token in common
@@ -685,13 +679,7 @@ def test_ecg_terms_and_societies_need_no_spelling_out():
 
 
 def test_internal_terms_found_and_clinical_text_passes():
-    import importlib.util
-
-    spec = importlib.util.spec_from_file_location(
-        "cme_std2", os.path.join(SKILL, "scripts", "cme.py")
-    )
-    cme = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(cme)
+    cme = load_engine()
     assert cme.internal_terms("As rule 7 says, see standards.md and the kit.") == [
         "rule 7",
         "standards.md",

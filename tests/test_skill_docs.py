@@ -5,7 +5,7 @@ import glob
 import os
 import re
 
-from conftest import ROOT, SKILL
+from conftest import ROOT, SKILL, engine_modules
 
 SKILL_MD = os.path.join(SKILL, "SKILL.md")
 REFERENCES = os.path.join(SKILL, "references")
@@ -107,8 +107,10 @@ def test_section_pointers_into_the_split_references_exist():
         )
         for name in names
     }
-    paths = [SKILL_MD, os.path.join(SKILL, "scripts", "cme.py")] + glob.glob(
-        os.path.join(REFERENCES, "*.md")
+    paths = (
+        [SKILL_MD, os.path.join(SKILL, "scripts", "cme.py")]
+        + engine_modules()
+        + glob.glob(os.path.join(REFERENCES, "*.md"))
     )
     paths += glob.glob(os.path.join(ROOT, "sim", "prompts", "*.md"))
     pattern = r"(%s)`?\s+(?:§|section )(\d+(?:\.\d+)?)(?:–(\d+(?:\.\d+)?))?" % "|".join(
@@ -173,11 +175,9 @@ def test_listening_is_described_where_each_reader_looks_for_it():
 def test_evidence_depth_is_described_where_each_reader_looks_for_it():
     """The examiner's rule in the feedback guide, the kit's notes in the rulebook, the author's
     and the checker's briefs, the setting, the figures in the schema; the names are the engine's."""
-    import importlib.util
+    from conftest import load_engine
 
-    spec = importlib.util.spec_from_file_location("cme", os.path.join(SKILL, "scripts", "cme.py"))
-    cme = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(cme)
+    cme = load_engine()
 
     def doc(name):
         return read(os.path.join(REFERENCES, name))

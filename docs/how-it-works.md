@@ -15,8 +15,10 @@ It is built and used by one internist, and has no learner outcome data yet
 feedback, coding reasoning. Its instructions are
 [SKILL.md](../plugins/clinical-cme/skills/clinical-cme/SKILL.md) and small reference files, each
 read whole by the role and step that needs it ([ADR 0014](adr/0014-small-references-read-whole.md)).
-**The engine**, [`cme.py`](../plugins/clinical-cme/skills/clinical-cme/scripts/cme.py) (Python
-3.8+, standard library only), does every mechanical step: planning, scheduling, filing answers,
+**The engine**, [`cme.py`](../plugins/clinical-cme/skills/clinical-cme/scripts/cme.py) and the
+package it runs, [`cme_engine/`](../plugins/clinical-cme/skills/clinical-cme/scripts/cme_engine/__init__.py)
+(Python 3.8+, standard library only; [ADR 0024](adr/0024-the-engine-is-a-package.md)), does every
+mechanical step: planning, scheduling, filing answers,
 building records, the log and the learner's store. Procedure moved into tested code because
 steps assembled by hand caused the early bugs and blinding leaks
 ([ADR 0001](adr/0001-move-procedure-into-cme-py.md)). A round runs on one command, `cme.py turn`,

@@ -1,5 +1,7 @@
 # Commits that only reformat code, skipped by `git blame` (GitHub reads this file by name; locally:
 # git config blame.ignoreRevsFile .git-blame-ignore-revs).
 
-# ruff format across the repo (issue #162)
-210a57f3ddbcc729731381e3b832cd6579f41cfe
+# ruff format across the repo (issue #162), squash-merged as #179: also carries that PR's
+# hand fixes for the remaining ruff findings (long lines split, imports sorted, unused names
+# removed), so blame skips those lines too
+7497c0c6d04fa57ec4bef934f891d8b5b18eec18

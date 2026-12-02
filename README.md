@@ -53,7 +53,8 @@ first run creates their own private store. New versions arrive as plugin updates
 ```
 plugins/clinical-cme/          the plugin (the only part that ships)
   .claude-plugin/plugin.json   plugin manifest
-  skills/clinical-cme/         the skill: SKILL.md, scripts/cme.py, references/, templates/, blueprints/
+  skills/clinical-cme/         the skill: SKILL.md, scripts/ (cme.py and its package cme_engine/),
+                               references/, templates/, blueprints/
 .claude-plugin/                marketplace manifest
 docs/                          maintenance procedure, design notes, decision records (docs/README.md)
 tests/                         pytest suite for the engine, the page and the simulation harness
@@ -72,8 +73,9 @@ analysis, evaluation so far and its limits, privacy) is described for researcher
 
 ## Development
 
-The engine (`cme.py`) is Python 3.8+ using only the standard library. The tests need `pytest`
-(and optionally `pytest-xdist`) and Node.js for the page tests:
+The engine (`cme.py` and the package beside it, `cme_engine/`) is Python 3.8+ using only the
+standard library. The tests need `pytest` (and optionally `pytest-xdist`) and Node.js for the page
+tests:
 
 ```
 python3 -m pip install pytest pytest-xdist
@@ -89,8 +91,8 @@ go in [GitHub Issues](https://github.com/eliaseythorsson/clinical-cme/issues).
 ## Licence
 
 Content (instructions, references, templates, blueprints, documentation) is licensed
-[CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/); code (`cme.py`, `maintain.py`, tests,
-simulation scripts) is MIT. See [LICENSE.md](LICENSE.md).
+[CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/); code (the engine in the skill's
+`scripts/`, `maintain.py`, tests, simulation scripts) is MIT. See [LICENSE.md](LICENSE.md).
 
 Self-directed learning, not accredited CME. Content can contain errors; feedback cites its
 sources so that every point can be checked.

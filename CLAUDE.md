@@ -12,10 +12,14 @@ evidence-based feedback, reflection-informed spaced repetition and periodic reas
 - `plugins/clinical-cme/skills/clinical-cme/` — the skill folder. Without plugins: copy this
   folder into a skills directory (or zip it for upload); it carries its own `LICENSE.md`.
   - `SKILL.md` — the protocol the assistant follows in a round; about 250 lines, only what
-    needs judgement (presenting, grading, feedback): procedure belongs in `cme.py`, the rest
+    needs judgement (presenting, grading, feedback): procedure belongs in the engine, the rest
     in `references/`
   - `README.md` and `CHANGELOG.md` — what the skill is, and what changed in each version and page update
-  - `scripts/cme.py` — the state engine (Python 3.8+, standard library only)
+  - `scripts/cme.py` — the state engine as the assistant runs it (`python3 <skill>/scripts/cme.py
+    <command>`, Python 3.8+, standard library only); it only calls `main` of the package beside
+    it, `scripts/cme_engine/`, which holds the code: one module per part, each importing only
+    from the modules above it, with the module map in its `__init__.py` (ADR 0024)
+  - `scripts/turn.py` — a round's steps, which `cme.py turn` loads (ADR 0020)
   - `references/` — store, schema, the rulebook (`standards.md`), case design, feedback, analysis, logging, review, onboarding,
     preparing ahead, other requests. Small files, each read whole by the role and turn that needs
     it (SKILL.md's table; #92, `docs/reading-load.md`): split a file rather than point into part of
@@ -28,10 +32,12 @@ evidence-based feedback, reflection-informed spaced repetition and periodic reas
 - `maintain.py` — the maintainer's tools, which do not ship (issue #134): `key-table`,
   `command-table`, `file-table` (the tables pasted into the docs), `blueprint-md` and
   `central-checks`. It imports the engine by path; the engine keeps only what a learner's
-  assistant runs, with a module map at its top (each command's handler in its section)
-- `tests/` — pytest suite for `cme.py` (`conftest.py` runs it the way the assistant does, its
-  `main(argv)` in the test process, isolated as a process would be; `CME_TEST_SUBPROCESS=1` runs
-  every call as a real process, as CI does on `main`)
+  assistant runs, with a module map in `cme_engine/__init__.py` (each command's handler in its
+  section)
+- `tests/` — pytest suite for the engine (`conftest.py` runs `cme.py` the way the assistant does,
+  its `main(argv)` in the test process with fresh modules of the package, isolated as a process
+  would be; `CME_TEST_SUBPROCESS=1` runs every call as a real process, as CI does on `main`;
+  `examples.cme` is the package's names as one namespace)
   - `tests/fixtures/` — synthetic test data: `ledgers/` (example ledgers with their expected plan,
     schedule and applied round; `tests/examples.py` says how to accept a deliberate change) and
     the small blueprints `one_level/` and `two_level/`
@@ -55,15 +61,17 @@ an agent session: releasing is the owner's.
 
 ## Working rules
 
-- The version is `SKILL_VERSION` in `cme.py`; a bump also touches the `SKILL.md` heading, the
-  skill's `README.md` heading, the "Current version" lines of the root and plugin READMEs and
-  this file, and `version:` in `CITATION.cff` (`tests/test_version.py` compares them all), with a "What is new in version" entry at
+- The version is `SKILL_VERSION` in `cme_engine/constants.py`; a bump also touches the engine's
+  docstring (`cme_engine/__init__.py`), the `SKILL.md` heading, the skill's `README.md` heading,
+  the "Current version" lines of the root and plugin READMEs and this file, and `version:` in
+  `CITATION.cff` (`tests/test_version.py` compares them all), with a "What is new in version" entry at
   the top of the skill's `CHANGELOG.md`; and `PAGE_VERSION` when the page changes (its `<meta>`
   in `page.html` and a "Page update" entry in `CHANGELOG.md`).
 - Licences: content (SKILL.md, references, templates, blueprints, docs) CC BY-NC 4.0; code
-  (`cme.py`, `turn.py`, `maintain.py`, tests, `sim/*.py`) MIT. The licence files are `LICENSE.md` at the root, in the
-  plugin and in the skill folder (the last two identical; a test checks).
-- `python3 -m py_compile plugins/clinical-cme/skills/clinical-cme/scripts/cme.py` and `python3 -m pytest -q tests` must
+  (the skill's `scripts/`: `cme.py`, `cme_engine/`, `turn.py`; `maintain.py`, tests, `sim/*.py`)
+  MIT, each file with an `SPDX-License-Identifier` line. The licence files are `LICENSE.md` at the
+  root, in the plugin and in the skill folder (the last two identical; a test checks).
+- `python3 -m py_compile` on `cme.py`, `turn.py`, `cme_engine/*.py` and `maintain.py`, and `python3 -m pytest -q tests` must
   pass before committing (GitHub Actions runs both on every pull request). With `pytest-xdist`
   installed (test-only; the engine stays standard library), `-n auto` runs it on every core, as CI
   does; tests must stay independent under it: own `tmp_path`, nothing written into the repo tree.
@@ -73,11 +81,14 @@ an agent session: releasing is the owner's.
 - A rule for writing items is written once, in the rulebook (`references/standards.md`; rules 2, 8, 8's
   Listening section, 12, 13 and the lint in `standards_region.md`, `standards_kits.md`, `standards_listening.md`,
   `standards_positions.md`, `standards_cards.md`, `standards_lint.md`); briefs cite its number, and send their role to the file that holds it.
-  After changing `KEY_*` in `cme.py`, paste `python3 maintain.py key-table` into rule 9 (a test compares them).
+  After changing `KEY_*` (in `cme_engine/keys.py`), paste `python3 maintain.py key-table` into rule 9 (a test compares them).
 - After changing a command or a work-folder file (the rows `COMMANDS`, `MAINTENANCE_COMMANDS` and
-  `WORK_FILES` in `cme.py`), paste `python3 maintain.py command-table` and `python3 maintain.py file-table`
+  `WORK_FILES` in `cme_engine/tables.py`), paste `python3 maintain.py command-table` and `python3 maintain.py file-table`
   into `state_schema.md` §6 and §6.1 (a test compares them). A new command's handler goes in the
-  section it belongs to, and the module map at the top of `cme.py` names it (a test compares them).
+  section it belongs to, and the module map in `cme_engine/__init__.py` names it (a test compares
+  them). A new module goes into the map in import order: it imports only from modules above it (a
+  test fails on an import that points up or a cycle). Every file over 256 KiB in the plugin is held
+  for the directory's review (`tests/test_plugin_layout.py`): split a module before it gets there.
 - Maintainer-only commands go into `maintain.py`, never into the shipped engine.
 - Never commit learner data (`data/`, `state.json`, session logs).
 

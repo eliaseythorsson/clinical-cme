@@ -459,7 +459,7 @@ The learner's field of practice, which sets the pitch of items and which guideli
 _Avoid_: maintenance tools (in `state_schema.md` §6 that names the engine's own `import`, `rebuild-page`, `validate`), dev script
 
 **Module map**:
-The comment at the top of `cme.py` naming its sections in order and the commands whose handlers each holds; a test keeps it in step with the file.
+The comment in the engine's `cme_engine/__init__.py` naming its modules in import order, the sections each holds and the commands whose handlers each section holds; a test keeps it in step with the modules and checks that each module imports only from those above it (ADR 0024).
 
 **Reading load**:
 The reference text a role reads in one turn of a round (examiner turns 1–5, author, checker), counted in characters of whole files opened; every learner pays it in every round, so each reference is a small file read whole by the turn that needs it (`docs/reading-load.md`).

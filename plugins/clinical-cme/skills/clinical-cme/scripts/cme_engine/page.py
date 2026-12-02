@@ -1,0 +1,412 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Elias Eythorsson. The skill's content (SKILL.md, references, templates)
+# is CC BY-NC 4.0: LICENSE.md.
+"""The page file, data/page.json: exactly what the learner's page may show."""
+
+import datetime as dt
+import json
+import os
+
+from .blueprint import bp_subtopics, subtopics_of
+from .constants import (
+    BLOCK_LENGTH,
+    EXTRAS,
+    MINUTES_PER,
+    PAGE_VERSION,
+    POSITION_LAPSE_DAYS,
+    ROUND_LIMITS,
+)
+from .layout import PAGE_SCHEMA
+from .scheduling import subtopic_status
+from .themed_blocks import (
+    domain_name,
+    mix_estimate,
+    next_case_format,
+    pace,
+    paced,
+    round_minutes,
+    time_hint,
+)
+from .usage import extras_status, guideline_context, mix_in_force, usage_mode
+from .utilities import id_num, parse_date
+
+# ---------------------------------------------------------------- the page file
+#
+# data/page.json is all the page reads of the store, apart from the session and review
+# documents it opens when asked. It is rebuilt from the ledger on every write, so the blinding
+# of the page is decided here and tested in Python: past sessions, topics already tested, the
+# round mix, the block's theme, reviews and settings. Never an open gap, a topic's due date, a
+# topic not yet tested, an active drill, the reason for a theme or the prepared round.
+
+
+def position_lapses(p):
+    d = parse_date(p.get("confirmed") or p.get("set"))
+    return d + dt.timedelta(days=POSITION_LAPSE_DAYS) if d else None
+
+
+PAGE_SESSION_KEYS = (
+    "id",
+    "date",
+    "title",
+    "summary",
+    "tags",
+    "topics",
+    "score",
+    "minutes",
+    "format",
+    "drill",
+    "reflected",
+)  # `minutes`: the active time of the round (idle time cut)
+
+
+def page_session(doc):
+    """What the page lists of one past session (from its session document or the ledger)."""
+    e = {k: doc.get(k) for k in PAGE_SESSION_KEYS}
+    e["tags"], e["topics"] = list(e["tags"] or []), list(e["topics"] or [])
+    if isinstance(e["drill"], dict):
+        e["drill"] = e["drill"].get("code")
+    if doc.get("url"):
+        e["url"] = doc["url"]
+    return e
+
+
+# The library (issue #51): the reading pointers, listening picks and figure links (ADR 0016) of
+# past sessions, and their Under the hood notes (#111), as the page's "Reading, listening &
+# figures" view lists them. Only what a saved session document holds goes in, so nothing of it
+# can be about a coming round; the reasons (`why`) stay in the session document, since they are
+# written about what the learner missed. A note has no link and no minutes: its own text (`text`)
+# is shown on the page instead, as safe Markdown.
+PAGE_LIBRARY_MAX = 100
+PAGE_LIBRARY_KINDS = {
+    "reading": ("section",),
+    "listening": ("show",),
+    "figures": ("source", "look"),
+    "under_the_hood": ("text",),
+}  # kind: its own fields
+PAGE_LIBRARY_BASE = ("session", "date", "kind", "topic", "label", "title", "link", "minutes")
+PAGE_LIBRARY_UNLINKED = ("under_the_hood",)
+
+
+def page_library_entry(e):
+    """One library entry in its fixed form, or None for anything that is not one."""
+    if not isinstance(e, dict) or e.get("kind") not in PAGE_LIBRARY_KINDS or not e.get("session"):
+        return None
+    linked = e["kind"] not in PAGE_LIBRARY_UNLINKED
+    if not (
+        isinstance(e.get("title"), str) and isinstance(e.get("link" if linked else "text"), str)
+    ):
+        return None
+    base = [k for k in PAGE_LIBRARY_BASE if linked or k not in ("link", "minutes")]
+    return {k: e.get(k) for k in base + list(PAGE_LIBRARY_KINDS[e["kind"]])}
+
+
+def page_library_of(doc):
+    """The library entries of one session document: its `reading` list, then its `listening`,
+    then its `figures` (a figure's title is the finding it shows), then its Under the hood note."""
+    out = []
+    for kind in PAGE_LIBRARY_KINDS:
+        items = doc.get(kind)
+        items = [items] if isinstance(items, dict) else items
+        for it in items if isinstance(items, list) else []:
+            if isinstance(it, dict):
+                it = dict(it, title=it.get("finding")) if kind == "figures" else it
+                out.append(
+                    page_library_entry(
+                        dict(it, session=doc.get("id"), date=doc.get("date"), kind=kind, label=None)
+                    )
+                )
+    return [e for e in out if e]
+
+
+def page_lists(path, old_index=None):
+    """The lists a page file carries from one write to the next, {"sessions", "reviews",
+    "library"}: from the page file at `path`, else from the index older versions kept
+    (`old_index`), else empty. The ledger drops old sessions (§5 of the schema), so these lists
+    are the only place their entries stay; a missing or damaged file loses nothing the ledger
+    or `rebuild-page` cannot put back."""
+    for p in (path, old_index):
+        if not p or not os.path.exists(p):
+            continue
+        try:
+            with open(p, encoding="utf-8") as fh:
+                doc = json.load(fh)
+        except (OSError, json.JSONDecodeError):
+            continue
+        if isinstance(doc, dict) and isinstance(doc.get("sessions"), list):
+            reviews, library = doc.get("reviews"), doc.get("library")
+            return {
+                "library": [
+                    e
+                    for e in map(page_library_entry, library if isinstance(library, list) else [])
+                    if e
+                ],
+                "sessions": [
+                    page_session(e) for e in doc["sessions"] if isinstance(e, dict) and e.get("id")
+                ],
+                "reviews": [
+                    {k: r.get(k) for k in ("date", "title", "headline")}
+                    for r in (reviews if isinstance(reviews, list) else [])
+                    if isinstance(r, dict) and r.get("date")
+                ],
+            }
+    return {"sessions": [], "reviews": [], "library": []}
+
+
+def page_put_session(lists, doc):
+    e = page_session(doc)
+    old = next((x for x in lists["sessions"] if x.get("id") == e["id"]), None)
+    if old and e.get("minutes") is None:
+        e["minutes"] = old.get("minutes")
+    lists["sessions"] = [x for x in lists["sessions"] if x.get("id") != e["id"]] + [e]
+    # the session's reading and listening, as its document has them now
+    lists["library"] = [
+        x for x in lists.get("library") or [] if x.get("session") != e["id"]
+    ] + page_library_of(doc)
+
+
+def page_put_review(lists, doc):
+    e = {"date": doc.get("date"), "title": doc.get("title"), "headline": doc.get("headline")}
+    lists["reviews"] = [x for x in lists["reviews"] if x.get("date") != e["date"]] + [e]
+
+
+def page_deck(st):
+    """The page file's `deck`: {url, cards_due, as_of}, or null while the learner has no deck."""
+    d = st.get("deck")
+    if not isinstance(d, dict) or not d.get("url"):
+        return None
+    out = {"url": d["url"], "cards_due": d.get("due"), "as_of": d.get("as_of")}
+    out.update(page_deck_review(st, d.get("review")))
+    return out
+
+
+def page_deck_review(st, rev):
+    """#106: what the page shows of the deck's reviews as of the last close that read them: how
+    many cards are struggling, and recall by topic, only for topics already tested, in the order
+    of their ids (never by recall, never marking the topics a struggling card will bring back)."""
+    if not isinstance(rev, dict):
+        return {"struggling": None, "recall": [], "recall_days": None}
+    rows = []
+    for tid, (n, ok) in sorted((rev.get("recall") or {}).items()):
+        t = st["topics"].get(tid)
+        if n and t and (t.get("last") or t.get("mastery") is not None):
+            rows.append(
+                {
+                    "topic": tid,
+                    "label": t.get("label"),
+                    "reviews": n,
+                    "recalled": round(100.0 * ok / n),
+                }
+            )
+    return {
+        "struggling": rev.get("struggling"),
+        "recall": rows,
+        "recall_days": rev.get("recall_days"),
+    }
+
+
+def page_doc(st, lists=None):
+    """The page file for ledger `st`: what the page may show and nothing else. `lists` are the
+    session and review entries carried on (page_lists); the ledger adds the sessions and reviews
+    they lack and is the authority on scores, minutes and whether a round was reflected on."""
+    cfg, prof = st["config"], st["profile"]
+    lists = lists or {"sessions": [], "reviews": [], "library": []}
+    sessions = {e["id"]: dict(e) for e in lists["sessions"]}
+    for s in st["previous"] + st["sessions"]:
+        if not s.get("id"):
+            continue
+        e = sessions.setdefault(s["id"], page_session(s))
+        if isinstance(s.get("minutes"), (int, float)):
+            e["minutes"] = s["minutes"]
+        if isinstance(s.get("score"), (int, float)):
+            e["score"] = s["score"]
+        e["reflected"] = s["id"] != st.get("unreflected")
+    sessions = sorted(
+        sessions.values(), key=lambda x: (x.get("date") or "", id_num(x.get("id"))), reverse=True
+    )
+    reviews = {r["date"]: dict(r) for r in lists["reviews"]}
+    for r in st["reviews"]:
+        if r.get("date") and r.get("doc") and r["date"] not in reviews:
+            reviews[r["date"]] = {
+                "date": r["date"],
+                "title": "CME progress review — %s" % r["date"],
+                "headline": r.get("headline"),
+            }
+    # topics already tested, most recently tested first: never the due date, never an order by it
+    topics = [
+        {
+            "id": tid,
+            "label": t.get("label"),
+            "mastery": t.get("mastery"),
+            "last": t.get("last"),
+            "calibration": t.get("calibration"),
+        }
+        for tid, t in st["topics"].items()
+        if t.get("last") or t.get("mastery") is not None
+    ]
+    # two levels (issue #81): under each disease, its sub-topics already tested, as recorded
+    sub_labels = bp_subtopics(st)
+    for t in topics:
+        subs = subtopic_status(st, t["id"])
+        if subs:
+            order = subtopics_of(st, t["id"])
+            t["subtopics"] = [
+                {
+                    "id": sid,
+                    "label": (sub_labels.get(sid) or {}).get("label"),
+                    "mastery": v["mastery"],
+                    "last": v["last"],
+                }
+                for sid, v in sorted(
+                    subs.items(),
+                    key=lambda kv: (order.index(kv[0]) if kv[0] in order else len(order), kv[0]),
+                )
+            ]
+    topics.sort(key=lambda t: t["id"])
+    topics.sort(key=lambda t: t["last"] or "", reverse=True)
+    # reading and listening of past sessions, newest session first and in the order the feedback
+    # gave them; a topic is named by the ledger's label once it has been tested (it always has)
+    labels = {t["id"]: t["label"] for t in topics}
+    library = [
+        dict(e, label=labels.get(e.get("topic")) or e.get("label"))
+        for e in lists.get("library") or []
+    ]
+    order = {id(e): n for n, e in enumerate(library)}
+    library.sort(
+        key=lambda e: (e.get("date") or "", id_num(e.get("session")), -order[id(e)]), reverse=True
+    )
+    mastery = [t["mastery"] for t in topics if isinstance(t["mastery"], (int, float))]
+    period = [s.get("score") for s in st["sessions"]]
+    scores = [x for x in period if isinstance(x, (int, float))]
+    mix, minutes, timed = mix_estimate(st)
+    factor, hint = pace(st)["factor"], time_hint(st)
+
+    def per(k):
+        return MINUTES_PER[k] if factor == 1.0 else round(MINUTES_PER[k] * factor, 2)
+
+    force = mix_in_force(st)
+    if (
+        force["case_every"] > 1
+    ):  # the usage preset's mix, the case every other round: shown with its case
+        mix = force
+        minutes = paced(
+            round_minutes(mix["mcqs"], mix["focused"], True, next_case_format(st)), factor
+        )
+    block = st.get("block")
+    if isinstance(block, dict) and block.get("theme"):
+        length = int(block.get("length") or BLOCK_LENGTH)
+        block = {
+            "theme": block["theme"],
+            "name": domain_name(st, block["theme"]),
+            "done": min(int(block.get("round") or 0), length),
+            "length": length,
+        }
+    else:
+        block = None
+    ratings = {}
+    for d, r in prof["domain_self_ratings"].items():
+        ratings[d] = r.get("rating") if isinstance(r, dict) else r
+    review = st["review"]
+    context = guideline_context(st)
+
+    def paragraph(key):
+        text = prof[key].strip() if isinstance(prof[key], str) else ""
+        return text or None
+
+    # where you are / where you're aiming: the learner's own words with the labels derived for
+    # display (null until the learner has written the paragraph)
+    level = (
+        {"label": prof["journey_label"], "text": paragraph("journey")}
+        if paragraph("journey")
+        else None
+    )
+    aim = (
+        {"tags": list(prof["aim_tags"] or []), "text": paragraph("aim")}
+        if paragraph("aim")
+        else None
+    )
+    return {
+        "schema": PAGE_SCHEMA,
+        "page_version": PAGE_VERSION,
+        "gen": st.get("gen"),
+        "updated": st.get("updated"),
+        "who": {
+            "name": prof["display_name"],
+            "role": prof["journey_label"] or prof.get("role"),
+            "specialty": context["specialty"],
+            "subspecialty": prof["subspecialty"],
+            "practice": list(prof["practice_setting"]),
+        },
+        "totals": {
+            "topics": len(topics),
+            "mean_mastery": round(sum(mastery) / len(mastery), 1) if mastery else None,
+            "since": review.get("period_start"),
+            "sessions": len(period),
+            "mean_score": round(sum(scores) / len(scores), 1) if scores else None,
+        },
+        "sessions": sessions,
+        "topics": topics,
+        # the mix in force and what it costs: the page shows `minutes`, and prices a mix the
+        # learner is choosing with `minutes_per` (the case already at the next round's format).
+        # Both are at the learner's own pace once rounds are timed (`timed_rounds` of them: the
+        # page then says "based on your last N rounds"); `time_hint` is the sentence on how
+        # their rounds compare with their budget, from HINT_MIN_ROUNDS timed rounds
+        "round": {
+            "mix": mix,
+            "set_at": cfg["round_set_at"],
+            "minutes": minutes,
+            "minutes_per": {
+                "mcq": per("mcq"),
+                "focused": per("focused"),
+                "case": per(next_case_format(st)),
+            },
+            "limits": {k: list(v) for k, v in ROUND_LIMITS.items()},
+            "timed_rounds": timed,
+            "time_hint": hint["text"] if hint else None,
+        },
+        "block": block,
+        "reviews": sorted(reviews.values(), key=lambda r: r.get("date") or "", reverse=True),
+        "next_review": review.get("next_due"),
+        # the flashcard deck (#104): its link and the due count as of the last close that read it
+        # (cards are released facts: the count names no coming topic)
+        "deck": page_deck(st),
+        "library": library[:PAGE_LIBRARY_MAX],
+        # the learner's own position notes, in their words (issue #75): what they hold, never what
+        # a coming round tests; listed without the dates on which they lapse
+        "positions": [
+            {
+                "id": p.get("id"),
+                "topic": p.get("topic"),
+                "label": labels.get(p.get("topic")),
+                "point": p.get("point"),
+                "text": p.get("text"),
+                "set": p.get("set"),
+                "confirmed": p.get("confirmed"),
+            }
+            for p in st["positions"]
+            if not position_lapses(p)
+            or position_lapses(p) >= (parse_date(st.get("updated")) or position_lapses(p))
+        ],
+        "settings": {
+            "session_length": cfg["session_minutes"],
+            "per_week": cfg["target_sessions_per_week"],
+            "region": context["guideline_region"],
+            "units": {"labs": cfg["lab_units"], "gases": cfg["blood_gas_units"]},
+            "case_style": cfg["case_format"],
+            "order": cfg["item_order"],
+            "feedback": cfg["feedback_depth"],
+            "coding_line": bool(cfg["show_coding"]),
+            "review_every_days": cfg["review_interval_days"],
+            "reminders": bool(cfg["reminders"]),
+            # full or economy (issue #93), and when it was last set: the page's `usage` setting goes by it
+            "usage": {"value": usage_mode(cfg), "set_at": cfg["usage_set_at"]},
+            # the extras as they take effect, and when one was last set: the page's `extras` goes by it
+            "extras": dict(
+                {k: v for k, v in extras_status(st).items() if k in EXTRAS},
+                set_at=cfg["extras_set_at"],
+            ),
+            "emphasis": dict(prof["domain_emphasis"]),
+            "self_ratings": ratings,
+            "level": level,
+            "aim": aim,  # {"label", "text"} and {"tags", "text"}
+        },
+    }

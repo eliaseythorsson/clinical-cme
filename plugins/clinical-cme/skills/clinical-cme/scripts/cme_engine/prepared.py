@@ -1,0 +1,700 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Elias Eythorsson. The skill's content (SKILL.md, references, templates)
+# is CC BY-NC 4.0: LICENSE.md.
+"""A prepared round, drafted ahead."""
+
+import base64
+import datetime as dt
+import json
+import os
+import re
+import sys
+import zlib
+
+from .cards import (
+    CARD_OPEN_RE,
+    CARD_RE,
+    CARDS_REWRITE_MAX,
+    NOT_VERIFIED_MAX,
+    card_checks,
+    cards_line,
+    cards_need_recheck,
+    cards_rewrite,
+    moved_card_sources,
+    round_cards,
+    suspend_for_records,
+)
+from .clock import read_times, stamp
+from .constants import PARAGRAPHS, PREPARED_MAX_AGE_DAYS
+from .guidelines import (
+    GUIDELINE_STATUSES,
+    NOT_READ,
+    effective_guidelines,
+    file_tag_results,
+    load_guidelines,
+    prepare_tag_checks,
+    read_tag_results,
+    round_tag_results,
+)
+from .keys import check_key_headers
+from .layout import PREPARED_PATH
+from .lint import lint_lines, lint_round, lint_summary, write_lint_details
+from .plan import plan_options_given, plan_round, plan_summary
+from .round_text import BANK_RE, PRESENT_RE, blocks, present_blocks
+from .store import NEUTRAL, ROUND, commit, published, write_ledger
+from .themed_blocks import block_status, plan_counts
+from .usage import (
+    apply_extras_pref,
+    apply_prefs,
+    apply_usage_pref,
+    caps_off,
+    card_caps,
+    speed_settings,
+)
+from .utilities import (
+    apply_paragraphs,
+    bump_gen,
+    content_gen,
+    die,
+    iso,
+    load_json,
+    page_rewrites,
+    parse_date,
+    save_json,
+    today_from,
+)
+from .work import (
+    EVIDENCE_FOR,
+    KIT_FOR,
+    NEXT_DIR,
+    PLAN_FILE,
+    PREPARED_FILES,
+    SEALED_FILES,
+    TIMES_FILE,
+    current_ledger,
+    in_work,
+    job,
+    publish_json,
+    refuse_newer,
+    store_file,
+)
+
+# ---------------------------------------------------------------- prepared round (drafted ahead)
+
+
+def pack(obj):
+    """Not readable at a glance: the prepared round sits in the learner's own store."""
+    return base64.b64encode(
+        zlib.compress(json.dumps(obj, ensure_ascii=False).encode("utf-8"), 9)
+    ).decode("ascii")
+
+
+def unpack(text):
+    return json.loads(zlib.decompress(base64.b64decode(text)).decode("utf-8"))
+
+
+def cmd_prepare(args):
+    """After the close (or in a prepare-only job): plan the NEXT round as of tomorrow from the
+    current ledger of the work folder, into <work>/next/plan.json, so that the whole round
+    (short questions, case, feedback notes) can be drafted now and the next session starts with
+    nothing to write. Prints counts only."""
+    today = today_from(args)
+    work, info = job(args)
+    st, _ = current_ledger(work, info)
+    refuse_newer(st)  # the round would be tied to a ledger this engine cannot write
+    # the round is written for the mix the next `start` will use: a mix set on the page and not
+    # yet in the ledger counts here too (in memory only; `start` and `save` apply it for good)
+    rewritten = page_rewrites(apply_prefs(st, info.get("prefs")))
+    cfg = st["config"]
+    why = None
+    if not cfg["prepare_ahead"]:
+        why = "prepare_ahead is off"
+    elif st.get("unreflected") and not args.allow_unreflected:
+        why = "the last session is still waiting for its reflection"
+    elif (
+        args.if_needed
+        and not rewritten
+        and prepared_fits(store_file(work, info, PREPARED_PATH), st, today)
+    ):
+        why = "a round is already prepared"
+    if why:
+        print(json.dumps({"ok": True, "prepare": False, "why": why}))
+        return
+    kept = {}
+    if rewritten:
+        # a paragraph written on the page is kept in the ledger here, with its labels cleared: the
+        # round is written for the new words and tied to the ledger that holds them. (A new mix
+        # is only planned with; `start` and `save` keep that.)
+        fresh, _ = current_ledger(work, info)
+        apply_paragraphs(fresh, info.get("prefs") or {}, [])
+        apply_usage_pref(fresh, info.get("prefs") or {}, [])
+        apply_extras_pref(fresh, info.get("prefs") or {}, [])
+        write_ledger(work, info, fresh, today, ROUND, kept)
+        bump_gen(st)  # the ledger planned with is that one, plus a mix still waiting
+    plan = plan_round(
+        st, None, today + dt.timedelta(days=1)
+    )  # no one-off options: the round as set
+    folder = os.path.join(work, NEXT_DIR)
+    os.makedirs(folder, exist_ok=True)
+    out = os.path.join(folder, PLAN_FILE)
+    summary = plan_summary(plan, out)
+    tags = prepare_tag_checks(work, info, st, plan, today, folder)
+    if not caps_off(
+        card_caps(st)
+    ):  # the cards to write again, with what the records read now say (#108)
+        rewrites = cards_rewrite(st, *moved_card_sources(work, info, st), cap=None)
+        plan.pop("cards_rewrite", None)
+        if rewrites:
+            plan["cards_rewrite"] = rewrites[:CARDS_REWRITE_MAX]
+            summary["cards_rewrite"] = {
+                "count": len(plan["cards_rewrite"]),
+                "waiting": len(rewrites) - len(plan["cards_rewrite"]),
+            }
+    plan["prepared"] = {"gen": content_gen(st), "made": iso(today), "session_id": st.get("next_id")}
+    save_json(plan, out)
+    if tags is not None:
+        summary["tag_checks"] = tags
+    summary.update(
+        {
+            "prepare": True,
+            "gen": content_gen(st),
+            "folder": os.path.abspath(folder),
+            "note": "Sealed: have the whole round drafted for this plan into this folder "
+            "(sealed_questions.md, sealed_case.md, kit_questions.md, kit_case.md), "
+            "have each sealed file checked (evidence_questions.md, evidence_case.md) and the "
+            "guideline tags of each list in tag_checks.checkers (one checker each), "
+            "then run finish-prepare --work on the same work folder.",
+        }
+    )
+    if rewritten:
+        summary.update(kept)
+        summary["page_settings_applied"] = {
+            k: "updated" for k, _, name in PARAGRAPHS if name in rewritten
+        }
+        published(work, info, summary)
+    print(json.dumps(summary, ensure_ascii=False))
+
+
+def prepared_round_files(plan, folder):
+    """The files drafted for a plan in `folder` that belong in the prepared round: (files, has,
+    warnings). Stops when the first part's sealed file is not usable."""
+    files = {}
+    for name in PREPARED_FILES:
+        path = os.path.join(folder, name)
+        if os.path.exists(path):
+            with open(path, encoding="utf-8") as fh:
+                text = fh.read()
+            if text.strip():
+                files[name] = text
+    counts = plan.get("counts") or {}
+    short = (counts.get("mcqs") or 0) + (counts.get("focused") or 0)
+    has, warnings = [], []
+    if present_blocks(files.get("sealed_questions.md")).get("questions"):
+        has.append("questions")
+    if present_blocks(files.get("sealed_case.md")).get("case"):
+        has.append("case")
+    if short and "questions" not in has:
+        die(
+            "sealed_questions.md with a <!-- present: questions --> … <!-- /present --> block is missing in %s"
+            % folder
+        )
+    if not short and "case" not in has:
+        die(
+            "sealed_case.md with a <!-- present: case --> … <!-- /present --> block is missing in %s"
+            % folder
+        )
+    if counts.get("case") and "case" not in has:
+        files.pop("sealed_case.md", None)
+        files.pop("kit_case.md", None)
+        files.pop("evidence_case.md", None)
+        warnings.append("no usable sealed_case.md: the case will be drafted at the next session")
+    if not counts.get("case"):
+        files.pop("sealed_case.md", None)
+        files.pop("kit_case.md", None)
+        files.pop("evidence_case.md", None)
+    if "questions" not in has:
+        files.pop("kit_questions.md", None)
+        files.pop("evidence_questions.md", None)
+    has += [n[:-3] for n in PREPARED_FILES[2:] if n in files]
+    return files, has, warnings
+
+
+def plan_for_prepared(st, plan_path):
+    plan = load_json(plan_path)
+    meta = plan.get("prepared") or {}
+    if meta.get("gen") != content_gen(st):
+        die(
+            "this plan was not made by `prepare` from this ledger (gen %s, ledger %s): run `prepare` again"
+            % (meta.get("gen"), content_gen(st))
+        )
+    return plan
+
+
+def prepared_doc(st, plan, files, has):
+    """The prepared round as it is kept in the store (data/prepared.json), packed."""
+    return {
+        "v": 2,
+        "gen": content_gen(st),
+        "made": (plan.get("prepared") or {}).get("made"),
+        "session_id": st.get("next_id"),
+        "counts": plan.get("counts") or {},
+        "has": has,
+        "payload": pack({"plan": plan, "files": files}),
+    }
+
+
+# The last two lines of an evidence file, as references/evidence_check.md §4 prescribes them.
+CHECKED_RE = re.compile(
+    r"^[ \t>*_`-]*Checked[ \t*_`]*:[ \t*_`]*(\S.*?),[ \t]*(\d+)[ \t]+claims?[ \t]*,"
+    r"[ \t]*(\d+)[ \t]+not[ \t]+verified[ \t*_`.]*$",
+    re.M | re.I,
+)
+EVIDENCE_BLOCK_RE = re.compile(r"^#{2,4}[ \t]+\d+[.)]", re.M)
+STATUS_RE = re.compile(r"^[ \t>*_`-]*Status[ \t*_`]*:[ \t*_`]*(.*)$", re.M | re.I)
+TRIED_RE = re.compile(r"^[ \t>*_`-]*Tried[ \t*_`]*:[ \t*_`]*\S", re.M | re.I)
+CONTRADICTED_RE = re.compile(
+    r"^[ \t>*_`-]*Keys contradicted[ \t*_`]*:[ \t*_`]*(\d+)[ \t*_`.]*$", re.M | re.I
+)
+
+
+def contradicted_keys(text):
+    """The number on an evidence file's `Keys contradicted: <n>` line (the last one, if the
+    file was written twice), or None when the file has no such line."""
+    found = CONTRADICTED_RE.findall(text or "")
+    return int(found[-1]) if found else None
+
+
+def checked_counts(text):
+    """What an evidence file says of its own check, from its `Checked: <date>, <n> claims, <n> not
+    verified` line (the last one, if the file was written twice) and the claim blocks under it:
+    {"claims", "not_verified", "untried"}, or None when the line is missing or cannot be read
+    (also when it counts no claims, or more not verified than claims).
+
+    `not_verified` is the larger of the line's number and the blocks whose status is "not
+    verified", so that a line that undercounts its own blocks is not believed; `untried` is how
+    many of those blocks have no `Tried:` line (no other route was attempted)."""
+    text = text or ""
+    lines = list(CHECKED_RE.finditer(text))
+    if not lines:
+        return None
+    claims, not_verified = int(lines[-1].group(2)), int(lines[-1].group(3))
+    if claims < 1 or not_verified > claims:
+        return None
+    body = text[lines[-2].end() if len(lines) > 1 else 0 : lines[-1].start()]
+    starts = [m.start() for m in EVIDENCE_BLOCK_RE.finditer(body)]
+    open_blocks = []
+    for i, at in enumerate(starts):
+        block = body[at : starts[i + 1] if i + 1 < len(starts) else len(body)]
+        status = STATUS_RE.search(block)
+        if status and re.match(r"not[ \t]+verified\b", status.group(1).strip(" \t*_`"), re.I):
+            open_blocks.append(block)
+    return {
+        "claims": claims,
+        "not_verified": min(claims, max(not_verified, len(open_blocks))),
+        "untried": sum(1 for b in open_blocks if not TRIED_RE.search(b)),
+    }
+
+
+def needs_recheck(counts):
+    """Does this part go back to its checker for one retry pass? Yes when more than a third of its
+    claims is not verified, or when a claim was given up without another route being tried."""
+    num, den = NOT_VERIFIED_MAX
+    return counts["not_verified"] * den > counts["claims"] * num or counts["untried"] > 0
+
+
+def not_verified_line(name, counts):
+    line = "%s: %d of %d claims not verified" % (name, counts["not_verified"], counts["claims"])
+    if counts["untried"]:
+        line += ", %d without a `Tried:` line" % counts["untried"]
+    return line
+
+
+def cmd_finish_prepare(args):
+    """After the checkers: lint the round drafted in <work>/next against the rulebook
+    (references/standards.md), read the evidence files' counts of contradicted keys and, when the
+    round is clean (or was revised), pack it and add it to the publish set as data/prepared.json.
+
+    Definite problems stop the command and nothing is stashed: a missing or malformed key header
+    (so that it is not found only at `save`, in the middle of the round), a missing kit or kit
+    section, and an evidence file that is missing, empty or without its two count lines (never
+    read as "nothing contradicted" or "everything verified").
+    Judgement calls go back once: an abbreviation that looks undefined, time anchors that look
+    mixed and a contradicted key to the author (`"revise": true`); a part with more than a third
+    of its claims not verified, or a claim given up without another route tried, to its checker
+    (`"recheck": [files]`), as are a kit's listening candidates that are not three episodes in
+    form. With --revised whatever is still found is accepted and listed under `warnings`.
+    Prints counts, file names and the names of keys, fields and kit sections only; what the lint
+    found is written to <work>/next/lint.md, which only the author reads."""
+    work, info = job(args)
+    folder = os.path.join(work, NEXT_DIR)
+    plan_path = os.path.join(folder, PLAN_FILE)
+    if not os.path.isfile(plan_path):
+        die("no plan in %s: run `prepare --work %s` first" % (folder, work))
+    st, _ = current_ledger(work, info)
+    plan = plan_for_prepared(st, plan_path)
+    files, has, warnings = prepared_round_files(plan, folder)
+    _, key_problems = check_key_headers(
+        [os.path.join(folder, n) for n in SEALED_FILES if n in files], plan
+    )
+    lint = lint_round(files, plan, kits_required=True, candidates=not args.no_evidence)
+    if key_problems or lint["blocking"]:
+        stops = []
+        if key_problems:
+            stops.append(
+                "the key headers are not complete in %s: %s" % (folder, "; ".join(key_problems))
+            )
+        if lint["blocking"]:
+            stops.append(
+                "the kits are not complete in %s: %s" % (folder, "; ".join(lint["blocking"]))
+            )
+        die(
+            "%s. Nothing was stashed. Have them corrected in the files (references/standards.md, rule 9 for "
+            "key headers, rule 8 for kits; `keys` runs this check alone), then run this command again"
+            % ". Also, ".join(stops)
+        )
+    out = {"ok": True}
+    if args.no_evidence:
+        # no checker was run (no helpers): the evidence is checked at the session, after the answers
+        for name in EVIDENCE_FOR.values():
+            files.pop(name, None)
+        has = [h for h in has if not h.startswith("evidence_")]
+        out.update({"evidence": "not checked", "contradicted": None})
+        total, checked = 0, {}
+    else:
+        per_file, checked, problems = {}, {}, []
+        for sealed, evidence in EVIDENCE_FOR.items():
+            if sealed not in files:
+                continue
+            path = os.path.join(folder, evidence)
+            if evidence not in files:
+                problems.append(
+                    "%s is %s" % (evidence, "empty" if os.path.exists(path) else "missing")
+                )
+                continue
+            n, counts = contradicted_keys(files[evidence]), checked_counts(files[evidence])
+            if counts is None:
+                problems.append(
+                    "%s has no readable `Checked: <date>, <n> claims, <n> not verified` line"
+                    % evidence
+                )
+            if n is None:
+                problems.append("%s has no `Keys contradicted: <n>` line" % evidence)
+            if n is not None and counts is not None:
+                per_file[evidence], checked[evidence] = n, counts
+        if problems:
+            die(
+                "the evidence check is not complete in %s: %s. Nothing was stashed. Run the checker for it "
+                "again (references/evidence_check.md), or pass --no-evidence if no checker is run in this session"
+                % (folder, "; ".join(problems))
+            )
+        total = sum(per_file.values())
+        out.update(
+            {
+                "evidence": per_file,
+                "contradicted": total,
+                "not_verified": checked,
+                "not_verified_total": sum(c["not_verified"] for c in checked.values()),
+                "claims_total": sum(c["claims"] for c in checked.values()),
+            }
+        )
+    # the guideline tags checked with the round (issue #90): counted now, filed when the round is stashed;
+    # a review sweep (review_checks_<n>.md) is never waited for: `tag-checks --results` files it afterwards
+    asked = plan.get("tag_checks") or {}
+    results, tagged = {}, None
+    if asked.get("lists"):
+        results, bad, missing = read_tag_results(round_tag_results(folder, asked))
+        tagged = {
+            "asked": asked.get("count") or 0,
+            "answered": len(results),
+            "unreadable": bad,
+            "by_status": {
+                s: sum(1 for r in results.values() if r["status"] == s) for s in GUIDELINE_STATUSES
+            },
+            "items_changed": sum(
+                1
+                for t in asked.get("items") or []
+                if (results.get(t) or {}).get("status") in ("changed", "superseded")
+            ),
+        }
+        if missing:
+            tagged["results_missing"] = (
+                "%d of %d: those tags come due again at the next preparation"
+                % (missing, len(asked["lists"]))
+            )
+        out["tag_checks"] = tagged
+    flagged = [name for name, counts in checked.items() if needs_recheck(counts)]
+    # the cards' source check (issue #103): the checker's verdict on every card of its part, or the
+    # card is never released; a verdict missing, out of form or given up too soon sends it back once
+    carded = {}
+    if not args.no_evidence:
+        kit_cards = {}
+        for c in round_cards(files, caps=plan.get("card_caps"))[0]:
+            kit_cards.setdefault(c["kit"], []).append(c)
+        for sealed, kit in KIT_FOR.items():
+            if kit_cards.get(kit) and EVIDENCE_FOR[sealed] in files:
+                carded[EVIDENCE_FOR[sealed]] = card_checks(
+                    kit_cards[kit], files[EVIDENCE_FOR[sealed]]
+                )
+        if carded:
+            out["cards"] = carded
+    recard = [name for name, counts in carded.items() if cards_need_recheck(counts)]
+    # listening candidates are the checker's (it searched for them): a kit whose candidates are
+    # not three episodes in form sends its checker back once, not the author
+    relisten = [
+        EVIDENCE_FOR[sealed]
+        for sealed, kit in KIT_FOR.items()
+        if any(r["rule"] == 8 and r["file"] == kit for r in lint["review"])
+    ]
+    # so are the figures under the Figures sections' finding lines (ADR 0016): one retry, then
+    # whatever is still found is a warning; the finding lines themselves (the author's) only warn
+    refigure = [
+        EVIDENCE_FOR[sealed]
+        for sealed, kit in KIT_FOR.items()
+        if any(r["by"] == "checker" and r["file"] == kit for r in lint["figures"])
+    ]
+    out["lint"] = lint_summary(lint, write_lint_details(folder, lint))
+    out["revise"] = (
+        bool(
+            total
+            or any(r["rule"] != 8 for r in lint["review"])
+            or (tagged or {}).get("items_changed")
+        )
+        and not args.revised
+    )
+    recheck = (
+        []
+        if args.revised
+        else [
+            n
+            for n in EVIDENCE_FOR.values()
+            if n in flagged or n in relisten or n in refigure or n in recard
+        ]
+    )
+    if not args.no_evidence:
+        out["recheck"] = recheck
+    figure_lines = [line for line in lint_lines(lint) if "Figures section" in line]
+    if args.revised:
+        out["revised"] = True
+        warnings = warnings + [
+            "accepted after one revision: %s" % line
+            for line in lint_lines(lint)
+            if line not in figure_lines
+        ]
+        warnings = warnings + [
+            "accepted after one retry: %s (references/evidence_check.md §3); state these "
+            "claims qualitatively or leave them out" % not_verified_line(name, checked[name])
+            for name in flagged
+        ]
+    # never a block (ADR 0016): listed as warnings, but for the checker's part while it is sent back
+    retrying = bool(recheck) and not args.revised
+    if not retrying:  # the cards that will not be released: counts only, never which
+        warnings = warnings + [
+            cards_line(name, counts)
+            for name, counts in carded.items()
+            if counts["verified"] < counts["cards"]
+        ]
+    warnings = warnings + [
+        "figures: %s" % line
+        for line in figure_lines
+        if not (retrying and "verified figure" in line)
+    ]
+    warnings = warnings + lint["notes"]
+    if warnings:
+        out["warnings"] = warnings
+    if out["revise"] or recheck:
+        steps = []
+        if recheck:
+            steps.append(
+                "start the checker once more for %s (same prompt; it finds its own file and retries "
+                "only what is not verified, the cards without a verdict or dropped for a source not "
+                "reached, the listening candidates that are not complete and the figures not in form, "
+                "references/evidence_check.md §3, §6, §7 and §8) and wait for it"
+                % " and ".join(recheck)
+            )
+        if out["revise"] or flagged:
+            steps.append(
+                "start the author once more with Parts `revise` on this folder (it reads the evidence "
+                "files, the tag results (tag_results_<n>.md) and lint.md there) and wait for it"
+            )
+        out.update(
+            {
+                "stashed": False,
+                "next": "%s, then run this command again with --revised" % "; then ".join(steps),
+            }
+        )
+        print(json.dumps(out, ensure_ascii=False))
+        return
+    doc = None
+    if results:
+        doc, how = load_guidelines(work, info, st)
+        if doc is None:
+            tagged["filed"], tagged["not_filed"] = 0, NOT_READ
+        else:
+            file_tag_results(st, doc, results, today_from(args), effective_guidelines(st, doc))
+            tagged["filed"] = len(results)
+    # the cards citing a guideline the records now say moved on are suspended (#108)
+    suspended = suspend_for_records(work, info, st, doc)
+    if suspended and (suspended["suspended"] or suspended["lifted"]):
+        out["cards_suspended"] = suspended
+
+    def stashed(out, _):
+        publish_json(work, PREPARED_PATH, prepared_doc(st, plan, files, has))
+        out.update({"gen": content_gen(st), "has": has, "stashed": True})
+        return out
+
+    # the guideline records filed with the round: a write that cannot alter it
+    moved = bool(suspended and (suspended["new"] or suspended["lifted"]))
+    commit(
+        work,
+        info,
+        out,
+        st,
+        today_from(args),
+        None if doc is None and not moved else NEUTRAL,
+        guidelines=doc,
+        then=stashed,
+    )
+
+
+def cmd_present(args):
+    """Print only the text the learner is to see (one present block) from the sealed files of
+    the work folder, so the assistant can send it without opening the keys. `--block bank`
+    prints the case's results bank (results, course, Stage 2 questions), which is all that is
+    needed to send Stage 2."""
+    files = list(args.files or [])
+    if not files:
+        if not args.work:
+            die("present needs --work WORK_FOLDER")
+        files = [p for p in (in_work(args.work, n) for n in SEALED_FILES) if p]
+        if not files:
+            die("no sealed files (%s) in the work folder %s" % (", ".join(SEALED_FILES), args.work))
+    pres = blocks(files, BANK_RE if args.block == "bank" else PRESENT_RE)
+    body = CARD_RE.sub("", pres.get(args.block) or "").strip()  # a card is never shown (rule 13)
+    if CARD_OPEN_RE.search(body):
+        die(
+            "the %s block holds a card marker that is not a whole card: nothing was printed. Cards go "
+            "in the kit, under '## Cards' (references/standards_cards.md, rule 13); run `cme.py keys`"
+            % args.block
+        )
+    if not body:
+        die("no <!-- present: %s --> block in %s" % (args.block, ", ".join(files)))
+    # the first part of a round written now goes out as soon as it is printed: note when
+    work = args.work or os.path.dirname(os.path.abspath(files[0]))
+    if (
+        os.path.isfile(os.path.join(work, TIMES_FILE))
+        and read_times(work).get("first_block") == args.block
+    ):
+        stamp(work, "sent:" + args.block, args.at, once=True)
+    sys.stdout.write(body.strip() + "\n")
+
+
+def prepared_fits(path, st, today):
+    """Is the prepared round in `path` still usable for this ledger with its normal mix?"""
+    if not path:
+        return False
+    try:
+        with open(path, encoding="utf-8") as fh:
+            doc = json.load(fh)
+    except (ValueError, OSError):
+        return False
+    made = parse_date(doc.get("made")) if isinstance(doc, dict) else None
+    return bool(
+        isinstance(doc, dict)
+        and doc.get("payload")
+        and doc.get("gen") == content_gen(st)
+        and doc.get("session_id") == st.get("next_id")
+        and doc.get("counts") == plan_counts(st)
+        and made
+        and 0 <= (today - made).days <= PREPARED_MAX_AGE_DAYS
+    )
+
+
+def take_prepared(args, st, today, path, work, plan_path):
+    """Use the round prepared at the last close (`path`, the store's data/prepared.json) if it
+    still fits: same mix, nothing that changes a round written to the ledger since
+    (content_gen), no one-off options, not too old, none of its topics tested today. Its plan
+    goes to `plan_path`, its files into the work folder. When it was written for another mix
+    than the ledger now asks for, `mix` in the answer is the mix it was written for."""
+
+    def no(why, **more):
+        return dict({"used": False, "why": why}, **more)
+
+    if not path or not os.path.exists(path):
+        return no("no prepared round")
+    try:
+        with open(path, encoding="utf-8") as fh:
+            doc = json.load(fh)
+    except (ValueError, OSError):
+        return no("unreadable")
+    if not isinstance(doc, dict) or not doc.get("payload"):
+        return no("no prepared round")
+    if plan_options_given(args):
+        return no("one-off options were given for this round")
+    if doc.get("counts") != plan_counts(st):  # before the generation: the more telling reason
+        return no("the round mix changed", mix=doc.get("counts") or {})
+    if doc.get("gen") != content_gen(st) or doc.get("session_id") != st.get("next_id"):
+        return no("the ledger changed since it was prepared")
+    made = parse_date(doc.get("made"))
+    if not made or (today - made).days > PREPARED_MAX_AGE_DAYS or made > today:
+        return no("too old")
+    try:
+        inner = unpack(doc["payload"])
+        plan = inner["plan"]
+        files = inner.get("files") or {"sealed_questions.md": inner["sealed"]}
+    except Exception:
+        return no("unreadable")
+    if (plan.get("counts") or {}) != plan_counts(
+        st
+    ):  # the plan itself, not only the label on the pack
+        return no("the round mix changed", mix=plan.get("counts") or {})
+    now, was = block_status(st) or {}, plan.get("block") or {}
+    if (now.get("theme"), now.get("round")) != (was.get("theme"), was.get("round")):
+        return no("it was not prepared for this round of the block")
+    q_text = present_blocks(files.get("sealed_questions.md")).get("questions")
+    c_text = present_blocks(files.get("sealed_case.md")).get("case")
+    if (
+        plan.get("item_order") == "case_first" and c_text
+    ):  # the case goes out first (requests.md §3)
+        q_text = None
+    first = q_text or c_text
+    if not first:
+        return no("unreadable")
+    for it in plan.get("items") or []:
+        t = st["topics"].get(it.get("topic") or "")
+        if t and parse_date(t.get("last")) == today:
+            return no("one of its topics was tested today")
+    plan["date"] = iso(today)
+    # settings that do not change the round may have changed since: the plan carries today's
+    plan.update(show_coding=st["config"]["show_coding"], **speed_settings(st))
+    plan["prepared"] = dict(plan.get("prepared") or {}, used=True)
+    save_json(plan, plan_path)
+    written = []
+    for name in PREPARED_FILES:
+        if files.get(name):
+            with open(os.path.join(work, name), "w", encoding="utf-8") as fh:
+                fh.write(files[name])
+            written.append(name)
+    items = plan.get("items") or []
+    counts = plan.get("counts") or {}
+    summary = {
+        "ok": True,
+        "out": plan_path,
+        "items": len(items),
+        "mcqs": counts.get("mcqs"),
+        "focused": counts.get("focused"),
+        "case": counts.get("case"),
+        "case_format": plan.get("case_format"),
+        "estimated_minutes": plan.get("estimated_minutes"),
+        **({"estimate_rounds": plan["estimate_rounds"]} if plan.get("estimate_rounds") else {}),
+        "item_order": plan.get("item_order"),
+        "session_id": st.get("next_id"),
+        "prepared": True,
+    }
+    return {
+        "used": True,
+        "made": doc.get("made"),
+        "summary": summary,
+        "ready": written,
+        "present": first,
+        "present_block": "questions" if q_text else "case",
+    }

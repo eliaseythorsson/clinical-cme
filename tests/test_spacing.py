@@ -5,16 +5,13 @@ share only as far as the answers in that domain bear it out."""
 import argparse
 import copy
 import datetime as dt
-import importlib.util
 import itertools
 
 import pytest
 
-from conftest import CME
+from conftest import load_engine
 
-spec = importlib.util.spec_from_file_location("cme", CME)
-cme = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(cme)
+cme = load_engine()
 
 DAY = dt.date(2026, 11, 2)
 INTERVALS = cme.DEFAULT_CONFIG["intervals_days"]

@@ -1,0 +1,320 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Elias Eythorsson. The skill's content (SKILL.md, references, templates)
+# is CC BY-NC 4.0: LICENSE.md.
+"""The defaults a new ledger starts with and the engine's constants."""
+
+import re
+
+# ---------------------------------------------------------------- the defaults and the constants
+
+SCHEMA = 4
+SKILL_VERSION = "8.1.0"
+PAGE_VERSION = "5.8.2"  # templates/page.html carries <meta name="cme-page-version" content="5.8.2">
+
+DEFAULT_CONFIG = {
+    # The mix a new learner starts with: one focused question and the case, about 35 minutes
+    # (MINUTES_PER). MCQs are the learner's choice (onboarding.md §2).
+    "session_minutes": 35,
+    "mcqs": 0,
+    "focused": 1,  # focused questions per round (mini-case, one free-text question)
+    "case": True,
+    "round_set_at": None,  # when the round mix (mcqs/focused/case) was last set; see apply_prefs
+    "case_format": "unfolding",  # unfolding | discriminate | alternate
+    "feedback_depth": "detailed",  # standard | detailed
+    "evidence_ladder": True,  # feedback goes further behind the recommendation the more often a
+    # topic is answered well (EVIDENCE_DEPTHS)
+    "target_sessions_per_week": 3,
+    "review_interval_days": 42,
+    "intervals_days": [1, 3, 7, 16, 35, 90],
+    "new_topics_per_round": 1,
+    "lab_units": "SI",
+    "blood_gas_units": "mmHg",
+    "guideline_region": "International",  # free text; asked at setup: whose guidelines items are written and graded
+    # against. International: the major European and US societies, differences
+    # flagged (standards.md rule 2); a skipped answer reads as it (issue #56)
+    "guideline_sweeps": "custom",  # which guideline tags this install sweeps for newer editions (issue #91):
+    # custom: only those the shipped central records do not cover; all; off
+    "item_order": "mcqs_first",  # mcqs_first: questions -> their feedback -> case -> its feedback
+    "helpers": True,  # helper agents where the app has them: an author drafts the items, a
+    # checker verifies the evidence; the conversation grades
+    "prepare_ahead": True,  # draft the whole next round after each close
+    "prepare_task": False,  # a scheduled task also prepares the round when none is ready
+    "testing": False,  # testing mode: feedback check + store check at the end of each round
+    "show_coding": True,
+    "reminders": False,
+    "listening": True,  # one podcast episode per topic at the end of a round (issue #50)
+    "figures": True,  # links to real figures of the visual findings the feedback teaches
+    # (issue #95, ADR 0016): links only, never an image in an item
+    # the extras (issue #113, EXTRAS): each on unless the learner (or their usage preset) turns it off
+    "flashcards": True,  # the author writes cards for the facts each item touches (rule 13)
+    "under_the_hood": True,  # one Under the hood note per round (rule 8)
+    "basis_questions": True,  # about one round in five, a basis question (rule 14)
+    "extras_set_at": None,  # when an extra was last set (setup, a chat, the page): see apply_prefs
+    "usage": "full",  # how much of the learner's Claude usage rounds take (issue #93, ADR 0015):
+    # full | economy (USAGE_PRESETS); read through effective_config
+    "usage_set_at": None,  # when `usage` was last set (setup, a chat, the page): see apply_prefs
+    "set_by_learner": [],  # the settings a usage preset decides that the learner set themselves:
+    # those keep their own value whatever the preset (PRESET_KEYS)
+    "resource_preferences": {"free_only": False, "formats": ["guidelines", "review articles"]},
+}
+DEFAULT_PROFILE = {
+    "display_name": None,
+    "specialty": "Internal/hospital medicine",
+    "subspecialty": None,
+    # Where you are / where you're aiming: the learner's own paragraphs, which the author pitches
+    # to (standards.md rule 4), and when each was last written (setup, a chat, or the page).
+    "journey": "",
+    "journey_set_at": None,
+    "aim": "",
+    "aim_set_at": None,
+    # Display only, derived by the assistant from the paragraphs; None: not derived yet.
+    "journey_label": None,
+    "aim_tags": None,
+    "practice_setting": [],
+    "goals": [],
+    "strengths": [],
+    "weaknesses": [],
+    "domain_self_ratings": {},
+    "domain_emphasis": {},
+    "notes": "",
+    "onboarded_at": None,
+    "podcast_sources": None,  # {"trusted": [shows], "avoid": [shows]}; None until the learner was asked
+    "utc_offset": None,  # hours from UTC (-8, 5.5): the fallback for the learner's date when the
+    # assistant does not pass it (issue #84); None: UTC
+}
+# The two open questions, word for word the same at setup (onboarding.md §2) and on the page.
+JOURNEY_QUESTION = (
+    "In a few sentences, describe where you are in your training or career and how you'd "
+    "rate your own knowledge and clinical skills: for example your stage, your specialty, "
+    "how independently you work, and what kinds of decisions you're comfortable making."
+)
+AIM_QUESTION = (
+    "What do you want these rounds to help you achieve? For example an exam you're preparing "
+    "for, the level you want to reach, where you want to be stronger, or anything else."
+)
+STAGE_LABELS = ("medical student", "intern", "resident", "fellow", "attending", "senior attending")
+AIM_TAGS = (
+    "exam",
+    "independent practice",
+    "specialist-level decisions outside own specialty",
+    "keep up to date",
+    "teach",
+)
+PARAGRAPHS = (
+    ("journey", "journey_label", "where you are"),
+    ("aim", "aim_tags", "where you're aiming"),
+)
+PARAGRAPH_MAX = 4000  # characters kept of a paragraph
+# Settings that cannot change what a round contains (its plan, its items, its keys, its feedback
+# notes): changing only these keeps the round prepared ahead. Every other setting, including one
+# this list has never heard of, sets it aside. `round_set_at` is here because it only dates the
+# mix: the mix itself (mcqs, focused, case) is not. See state_schema.md §8. `flashcards` is here
+# because a round's cards only add to it: a round prepared with them keeps them sealed when the
+# learner turns them off (`save` releases none), and one prepared without them has none (issue #113).
+CONTENT_NEUTRAL_CONFIG = (
+    "testing",
+    "reminders",
+    "prepare_task",
+    "prepare_ahead",
+    "helpers",
+    "show_coding",
+    "target_sessions_per_week",
+    "review_interval_days",
+    "round_set_at",
+    "guideline_sweeps",
+    "usage_set_at",
+    "set_by_learner",
+    "flashcards",
+    "extras_set_at",
+)
+# The labels are display only (never used to write an item), and the `_set_at` stamps only date
+# the paragraphs: the paragraphs themselves are not here.
+CONTENT_NEUTRAL_PROFILE = (
+    "display_name",
+    "onboarded_at",
+    "journey_label",
+    "aim_tags",
+    "journey_set_at",
+    "aim_set_at",
+    "utc_offset",
+)
+# Listening (issue #50; references/standards_listening.md, rule 8): a pick is one Spotify episode of
+# 15 to 90 minutes; a kit keeps three candidates per topic.
+SPOTIFY_EPISODE_RE = re.compile(r"^https://open\.spotify\.com/episode/[A-Za-z0-9]{22}$")
+LISTEN_MINUTES = (15, 90)
+LISTEN_CANDIDATES = 3
+LISTEN_SOURCES = ("kit", "search")
+# Further reading (issue #51; references/feedback_guide.md §2 E): at most two pointers a round,
+# each an http(s) link to the document with the section to read.
+READING_MAX = 2
+READING_LINK_RE = re.compile(r"^https?://[^\s/]+\.[^\s]+$")
+# Figures (issue #95, ADR 0016; references/standards_kits.md, rule 8's Figures section): a link to a
+# real figure of a visual finding that is a rubric element or the decisive datum of a short
+# question, never an image shown in an item. Caps per usage mode: `prepared`, the findings the
+# author may name for a round; `round`, the figures a round's feedback may give in all (None: the
+# prepared ones plus any the examiner finds for a gap the answer showed, ADR 0016).
+FIGURE_CAPS = {"full": {"prepared": 3, "round": None}, "economy": {"prepared": 1, "round": 1}}
+FIGURE_FOUND = ("kit", "search")  # prepared with the round; found by the examiner after the answers
+FIGURE_SIGN_IN = "(sign-in)"  # marks a source that is only a fallback: the page needs a sign-in
+SELF_RATING_FACTOR = {1: 1.6, 2: 1.3, 3: 1.0, 4: 0.8, 5: 0.6}
+MIN_RETURN_DAYS = 3  # no tested topic and no open gap comes back sooner than this (ADR 0003)
+# Drill-down limit (ADR 0003): no topic is in more than this many rounds in a row, and a topic
+# missed again once its drill-down is used up waits at least the pause before it comes back. A
+# theme topic seen in this many rounds of the block waits the pause after each further round on
+# it (issue #79).
+DRILLDOWN_MAX_ROUNDS = 2
+DRILLDOWN_PAUSE_DAYS = 7
+DRILLDOWN_BLOCK_ROUNDS = 2
+# Themed blocks (ADR 0003): a run of rounds on one domain. Shares are of a round's short questions,
+# in percent; the case is always on the theme.
+BLOCK_LENGTH = 12
+BLOCK_SHARES = (("theme", 60), ("repeat", 25), ("wildcard", 15))
+# A large backlog (issue #79): while this many topics are overdue, repeats take 40%, the extra
+# from the theme's share; the wildcard keeps its 15%. Same order of shares as BLOCK_SHARES.
+BACKLOG_OVERDUE = 6
+BACKLOG_SHARES = (("theme", 45), ("repeat", 40), ("wildcard", 15))
+# Any area can be a theme (issue #80): one with fewer than SHORT_BLOCK_TOPICS blueprint topics gets
+# a short block of SHORT_BLOCK_ROUNDS rounds per topic (three topics, six rounds).
+SHORT_BLOCK_TOPICS = 4
+SHORT_BLOCK_ROUNDS = 2
+# The measured weakness of an area in the theme proposal (issue #80): (mean current mastery of its
+# tested topics, factor), linear between the points and clamped outside them. Nothing tested: 1.0.
+THEME_MASTERY_FACTOR = ((2.5, 1.5), (3.5, 1.0), (4.5, 0.7))
+THEME_REST_BLOCKS = (
+    4  # a domain's pull as the next theme recovers over this many blocks after its own
+)
+# Evidence depth (evidence_depth.md): how far behind the recommendation the feedback on an
+# item goes when it is answered well. Earned per topic, and per aspect for a focused question:
+# (name, answered well this many times in a row before this round). An item that is missed, or
+# written on an open gap, is taught at the first depth whatever the topic had reached.
+EVIDENCE_DEPTHS = (("guidance", 0), ("studies", 1), ("design", 2), ("frontier", 4))
+CONFIDENCE_LEVELS = ("sure", "unsure", "guess")
+CONF_PROB = {"sure": 0.9, "unsure": 0.6, "guess": 0.3}
+MIN_SESSIONS_FOR_REVIEW = 3
+REVIEW_GRACE_DAYS = 21
+ART_MAX = {"DG": 2, "PR": 2, "DDX": 2, "TEST": 2, "META": 1, "MGMT": 2}
+ART_LABELS = {
+    "DG": "hypothesis-directed data gathering",
+    "PR": "problem representation",
+    "DDX": "prioritised differential",
+    "TEST": "high-value testing",
+    "META": "metacognition",
+    "MGMT": "management and disposition (extension)",
+}
+IDEA_MAX = {"I": 4, "D": 2, "E": 2, "A": 2}
+ERROR_CATEGORIES = ("knowledge", "data_gathering", "synthesis", "slip", "unclassified")
+KNOWLEDGE_TYPES = ("missing", "outdated", "misapplied", "numeric")
+SEVERITIES = ("minor", "important", "critical")
+BIASES = (
+    "anchoring",
+    "premature_closure",
+    "confirmation",
+    "availability",
+    "base_rate_neglect",
+    "representativeness",
+    "search_satisficing",
+    "framing",
+    "overconfidence",
+    "omission",
+    "commission",
+    "unpacking_failure",
+)
+DRILL_RESULTS = ("avoided", "partial", "fell_for")
+DISPUTE_OUTCOMES = ("learner_right", "both_defensible", "upheld")
+# A score the learner set themselves ("record it as 4") is not a dispute: the examiner did not
+# change its grading. `learner_override` is what rounds recorded by hand before 5.0 used.
+LEARNER_SET = "learner_set"
+LEARNER_SET_OUTCOMES = (LEARNER_SET, "learner_override")
+# The learner's stop (issue #75): "I know this, stop bringing it back". It sets the learner's
+# score (this one when they name none), closes the topic's gaps and schedules the topic at the
+# longest interval. A position note kept with it lapses when no progress review has confirmed
+# it for this many days.
+STOP_SCORE = 5
+POSITION_LAPSE_DAYS = 182
+ITEM_TYPES = ("case", "essay", "mcq", "focused")  # "essay" = the name older ledgers use for a case
+FOCUSED_ASPECTS = (
+    "diagnosis",
+    "interpretation",
+    "testing",
+    "management",
+    "disposition",
+    "prevention",
+    "prognosis",
+)
+# Drills that can be built into a mini-case (used only when the round has no full case).
+FOCUSED_DRILLS_EXCLUDED = ("bias:anchoring", "bias:search_satisficing", "art:PR", "art:DDX")
+ROUND_LIMITS = {"mcqs": (0, 10), "focused": (0, 6)}
+# Rough minutes per item, answering plus reading its feedback: the plan's estimate and the one
+# the page shows (round_minutes). A one-step case ("discriminate") is shorter than an unfolding one.
+MINUTES_PER = {"mcq": 5, "focused": 10, "unfolding": 25, "discriminate": 15}
+# Measured time (issue #47). A round is timed from the stamps the engine sets as the round goes
+# (round_timing); a stretch without any step longer than IDLE_GAP_MINUTES counts for that long
+# and the rest is cut. The estimates move from MINUTES_PER to the learner's own pace over
+# PACE_FULL_ROUNDS timed rounds; the hint appears from HINT_MIN_ROUNDS.
+IDLE_GAP_MINUTES = 15
+PACE_FULL_ROUNDS = 10
+HINT_MIN_ROUNDS = 5
+TIMED_MIN_MINUTES = 3  # below this the stamps were not set as the round went: not a timed round
+PACE_LIMITS = (0.25, 4.0)  # a round's minutes against the defaults for its mix, kept within reason
+READING_WPM = 200  # reading the short questions' feedback, when the case came in the same message
+LEGACY_MINUTES_CAP = (
+    180  # what older versions capped a whole session at: such a value is no measurement
+)
+GENERIC_WORDS = {
+    "acute",
+    "chronic",
+    "disease",
+    "disorder",
+    "disorders",
+    "management",
+    "issues",
+    "inpatient",
+    "outpatient",
+    "basics",
+    "common",
+    "general",
+    "emergencies",
+    "emergency",
+    "workup",
+    "assessment",
+    "syndrome",
+    "therapy",
+    "treatment",
+    "approach",
+    "patient",
+    "care",
+    "complications",
+    "severe",
+    "infection",
+    "infections",
+    "including",
+    "related",
+    "selection",
+    "control",
+    "medical",
+    "hospital",
+}
+
+# Caps that keep the state small (it is read and written whole every session).
+PREPARED_MAX_AGE_DAYS = 30
+CAP_SESSIONS = 50  # current-period sessions kept in full
+CAP_PREVIOUS = 60  # older sessions kept in compact form
+CAP_HISTORY = 8  # per-topic history rows
+CAP_RESOLVED = 40
+CAP_REVIEWS = 6
+CAP_BLOCKS = 24  # finished blocks kept (theme, dates, rounds)
+CAP_ERRATA = 40
+CLIP_GAP = 400
+CLIP_ELEMENT = 220
+CLIP_EVIDENCE = 140
+
+
+# The extras (issue #113): what a round adds to its items, each one switch, shown once at setup as a
+# checklist with its cost (onboarding.md) and on the page; decided by the usage preset unless the
+# learner set it (PRESET_KEYS). `listening` is the podcast picks. Each with what the learner reads.
+EXTRAS = {
+    "flashcards": "Flashcards",
+    "listening": "Podcast picks",
+    "under_the_hood": "Under the hood",
+    "basis_questions": "Basis questions",
+}

@@ -1,0 +1,559 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Elias Eythorsson. The skill's content (SKILL.md, references, templates)
+# is CC BY-NC 4.0: LICENSE.md.
+"""The ledger: the engine stamp and ledger format (issues #83, #136), its shape and the load step."""
+
+import copy
+import json
+import re
+
+from .blueprint import blueprint_shape, migrate_domains
+from .constants import (
+    CAP_ERRATA,
+    CAP_HISTORY,
+    CAP_PREVIOUS,
+    CAP_RESOLVED,
+    CAP_REVIEWS,
+    CAP_SESSIONS,
+    DEFAULT_CONFIG,
+    DEFAULT_PROFILE,
+    SCHEMA,
+    SKILL_VERSION,
+)
+from .scheduling import ensure_topic
+from .usage import MIX_KEYS, PRESET_KEYS, empty_agg
+from .utilities import die, iso, migrate_profile
+
+# ---------------------------------------------------------------- engine stamp and ledger format (issues #83, #136)
+#
+# Every write stamps the ledger with the version of the skill whose engine wrote it (STAMP_KEY,
+# the engine stamp: information only, for recovery and support) and with this engine's ledger
+# format (FORMAT_KEY, LEDGER_FORMAT; ADR 0021). The format decides who may write: an engine never
+# writes a ledger of a newer format than its own, where an older engine would drop or misread
+# what the newer one added. A ledger of the same format from a newer release is written as usual,
+# so a release does not lock a learner's other devices until each updates. A ledger without a
+# format, or with one that is not a whole number, is format 0 (written before #136). Reading is
+# never refused.
+#
+# LEDGER_FORMAT goes up whenever a release adds something an older writer would leave wrong: a
+# top-level field (LEDGER_SHAPE, LEDGER_OPTIONAL), an upgrade step (UPGRADES), a change to the card
+# shape (CARD_SHAPE). tests/test_ledger_format.py keeps a snapshot of those beside the number and
+# fails when they change without a bump.
+
+
+def note_utc_offset(st, offset):
+    """Record a UTC offset the assistant passed when it differs from the profile's: a change
+    that cannot alter what a round contains (NEUTRAL: the prepared round stands). True when
+    recorded, and the caller writes the ledger. Nothing is recorded in a ledger a newer engine wrote."""
+    if offset is None or newer_engine(st) or st["profile"].get("utc_offset") == offset:
+        return False
+    st["profile"]["utc_offset"] = offset
+    return True
+
+
+def new_state(today):
+    """A new learner's ledger: every field of LEDGER_SHAPE at its default, dated `today`."""
+    st = {key: fresh(default) for key, _, default in LEDGER_SHAPE}
+    st.update(created=iso(today), updated=iso(today))
+    st["review"]["period_start"] = iso(today)
+    return st
+
+
+STAMP_KEY = "skill_version"
+FORMAT_KEY = "ledger_format"
+LEDGER_FORMAT = 1
+
+
+def version_key(v):
+    """'5.10.2' -> (5, 10, 2): the leading digits of each dotted part, so a suffix ('5.1.0-rc1')
+    does not stop the comparison. () for anything else."""
+    if not isinstance(v, str):
+        return ()
+    out = []
+    for part in v.strip().split("."):
+        m = re.match(r"\d+", part)
+        if not m:
+            break
+        out.append(int(m.group()))
+    return tuple(out)
+
+
+def ledger_format(st):
+    """The ledger's format: its FORMAT_KEY when a whole number of 0 or more, else 0."""
+    v = st.get(FORMAT_KEY) if isinstance(st, dict) else None
+    return v if isinstance(v, int) and not isinstance(v, bool) and v >= 0 else 0
+
+
+def newer_engine(st):
+    """The format of a ledger written by an engine of a newer ledger format than this one's (one
+    this engine must not write), else None."""
+    f = ledger_format(st)
+    return f if f > LEDGER_FORMAT else None
+
+
+def stamp_ledger(st):
+    """Stamp a ledger this engine writes: its release and its ledger format."""
+    st[STAMP_KEY] = SKILL_VERSION
+    st[FORMAT_KEY] = LEDGER_FORMAT
+    return st
+
+
+def newer_line(st):
+    """The one line the learner is told about a ledger of a newer format."""
+    stamp = st.get(STAMP_KEY) if isinstance(st, dict) else None
+    return (
+        "This record was last saved by a newer version of the skill (%s, ledger format %d; this one is "
+        "%s, format %d): update the plugin to continue."
+        % (
+            stamp if isinstance(stamp, str) and stamp.strip() else "unknown version",
+            ledger_format(st),
+            SKILL_VERSION,
+            LEDGER_FORMAT,
+        )
+    )
+
+
+def newer_version(st):
+    """What `open` and `validate` report of a ledger of a newer format (`newer_version`), else None."""
+    if not newer_engine(st):
+        return None
+    return {
+        "ledger": st.get(STAMP_KEY),
+        "format": ledger_format(st),
+        "this": SKILL_VERSION,
+        "this_format": LEDGER_FORMAT,
+        "say": newer_line(st),
+    }
+
+
+# ---------------------------------------------------------------- the ledger's shape and the load step (issue #83)
+#
+# Every command reads the ledger through one step, make_current (current_ledger and open_work
+# for a work folder; the maintenance tools and `validate` too): check it, run the named upgrade
+# steps (UPGRADES) in order, fill what it lacks from the one declaration of the ledger's shape
+# (LEDGER_SHAPE, with DEFAULT_CONFIG and DEFAULT_PROFILE), and stamp this engine's version and
+# ledger format.
+# Code after it reads a current ledger, with no default of its own for a ledger field. ADR
+# 0003 holds: nothing is migrated as an act of its own; the step runs on every read, is a no-op
+# on a current ledger, and what it filled is stored with the next write (it is not a write:
+# `gen` stays). A ledger of a newer format is filled for reading only: no upgrade step runs and it
+# keeps its stamp and format, so a command that would write it is still refused (refuse_newer).
+# Filled are the settings and the top-level fields; the records of history (sessions, topics,
+# gaps, blocks) are read as they were written, by readers that know what older engines wrote.
+# `schema` stays 4: the ledger format says which engines may write a ledger, and an older engine
+# that met a schema 5 would refuse to read it at all, where the format lets it read and not write.
+
+
+def check_schema(st):
+    """The check of the load step: a version-4 ledger with the fields no ledger was ever without."""
+    if not isinstance(st, dict) or st.get("schema") != SCHEMA:
+        die("not a version-%d state file (schema=%r)." % (SCHEMA, (st or {}).get("schema")))
+    for k in ("profile", "config", "topics", "gaps", "sessions", "blueprint"):
+        if k not in st:
+            die("state lacks '%s'" % k)
+
+
+def fresh(default):
+    """A new copy of a declared default (a callable is called)."""
+    return default() if callable(default) else copy.deepcopy(default)
+
+
+NONE = type(None)
+NUMBER = (int, float)
+# The ledger's top-level fields: key, the types a value may have, the value a new ledger (and an
+# older one without it) gets. Order: as a new ledger is written.
+LEDGER_SHAPE = (
+    ("schema", int, SCHEMA),
+    (STAMP_KEY, str, SKILL_VERSION),  # the engine stamp (information only)
+    (FORMAT_KEY, int, LEDGER_FORMAT),  # the ledger format: who may write it (ADR 0021)
+    ("gen", int, 0),  # counts every write (content_gen: see LEDGER_OPTIONAL)
+    ("created", (str, NONE), None),
+    ("updated", (str, NONE), None),
+    ("next_id", str, "S0001"),
+    ("profile", dict, DEFAULT_PROFILE),
+    ("config", dict, DEFAULT_CONFIG),
+    ("review", dict, {"last": None, "next_due": None, "period_start": None}),
+    ("blueprint", dict, {}),
+    ("topics", dict, {}),
+    ("gaps", list, []),
+    ("resolved", list, []),
+    ("sessions", list, []),
+    ("previous", list, []),
+    ("agg", dict, empty_agg),
+    ("reviews", list, []),
+    ("drills", list, []),
+    ("errata", list, []),
+    ("pending_errata", list, []),
+    ("teaching_point_checks", dict, {}),
+    (
+        "unreflected",
+        (str, NONE),
+        None,
+    ),  # the id of the last session while its reflection is awaited
+    ("block", (dict, NONE), None),  # the current themed block, set when its first round is recorded
+    ("blocks", list, []),  # the finished blocks
+    ("positions", list, []),  # the learner's position notes (issue #75)
+    ("mappings", list, []),  # the blueprint mappings applied (issue #81)
+)
+# Kept only while it means something: absent is a value of its own (see content_gen).
+# `deck`: the flashcard deck (#104), from the first save that releases cards on a page store:
+# {url, sessions: rounds sent, owed: rounds with cards not sent yet, due, as_of}; a folder store
+# has one holding only `rewrite`, when a changed source set cards aside (#108).
+# `card_facts`: the fact keys of the cards released so far (#105), {fact key: [rounds that released it]},
+# from the first save that releases a card: the author's list of facts not to write again.
+# `cards` (#108): {cites: {fact key: the guideline tag a released card rests on, ...}}; the cards
+# set aside for a changed source are `deck.rewrite` entries (reason source_changed); see card_ledger.
+# `card_backfill`: the cards from past rounds were made (#110), {date, items, cards}: never again.
+LEDGER_OPTIONAL = {
+    "content_gen": int,
+    "applied_steps": list,
+    "guidelines_gen": int,
+    "deck": dict,
+    "card_facts": dict,
+    "cards": dict,
+    "card_backfill": dict,
+}
+# The types of the settings and the profile, read off their defaults; a null default declares
+# the type the value has once set.
+CONFIG_NULLABLE = {"round_set_at": str, "usage_set_at": str, "extras_set_at": str}
+PROFILE_NULLABLE = {
+    "display_name": str,
+    "subspecialty": str,
+    "journey_set_at": str,
+    "aim_set_at": str,
+    "journey_label": str,
+    "aim_tags": list,
+    "onboarded_at": str,
+    "podcast_sources": dict,
+    "utc_offset": NUMBER,
+}
+# A setting given as null (an older page, a hand edit) reads as the engine has always read it:
+# the counts as 0 and the switches as off; one not listed here reads null as its default.
+# `listening`, `figures` and the other extras are on unless they are false.
+CONFIG_NULL = {
+    "mcqs": 0,
+    "focused": 0,
+    "new_topics_per_round": 0,
+    "case": False,
+    "evidence_ladder": False,
+    "helpers": False,
+    "prepare_ahead": False,
+    "prepare_task": False,
+    "testing": False,
+    "show_coding": False,
+    "reminders": False,
+    "round_set_at": None,
+    "usage_set_at": None,
+    "extras_set_at": None,
+}
+# Settings whose empty value (0, "", []) means "not set": they read as the default.
+CONFIG_EMPTY = (
+    "review_interval_days",
+    "intervals_days",
+    "guideline_region",
+    "guideline_sweeps",
+    "usage",
+)
+PROFILE_EMPTY = ("specialty",)
+# A ledger written before the round mix and its length were settings of their own keeps what every
+# round had then, whatever a new learner's default becomes (upgrade step `settings_of_4_2`).
+LEGACY_CONFIG = {"mcqs": 3, "focused": 0, "case": True, "session_minutes": 20}
+
+
+def declared_type(default, nullable, key):
+    if default is None:
+        return (nullable.get(key, object), NONE)
+    if isinstance(default, bool):
+        return bool
+    if isinstance(default, (int, float)):
+        return NUMBER
+    return type(default)
+
+
+def blank(v):
+    """An empty value: null, 0, blank text, an empty list or dict (never false)."""
+    if v is None:
+        return True
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, (int, float)):
+        return v == 0
+    if isinstance(v, str):
+        return not v.strip()
+    return isinstance(v, (list, dict)) and not v
+
+
+def fill(target, defaults, null=None, empty=()):
+    """Add to `target` what it lacks of `defaults` (a dict within is filled the same way). A null
+    value reads as `null` gives it, else as the default; an empty one named in `empty` reads as
+    the default (and text there is trimmed). Returns `target`."""
+    null = null or {}
+    for k, default in defaults.items():
+        if k not in target:
+            target[k] = fresh(default)
+        elif target[k] is None:
+            target[k] = null[k] if k in null else fresh(default)
+        elif k in empty and blank(target[k]):
+            target[k] = fresh(default)
+        elif k in empty and isinstance(target[k], str):
+            target[k] = target[k].strip()
+        elif isinstance(default, dict) and default and isinstance(target[k], dict):
+            fill(target[k], default)
+    return target
+
+
+def upgrade_settings_of_4_2(st):
+    """Before 4.2 the round mix (mcqs, focused, case) and its length were not settings of their
+    own: a ledger without them keeps the mix every round had then, three MCQs and the case in 20
+    minutes. A missing or empty length reads as 20 whatever the ledger's era (it was the
+    default until 5.0, and what the statistics and the case format read for it); fill_defaults
+    reads it so too, after a settings change."""
+    cfg = st["config"] if isinstance(st.get("config"), dict) else {}
+    for k, v in LEGACY_CONFIG.items():
+        if k not in cfg or k == "session_minutes" and blank(cfg[k]):
+            cfg[k] = v
+    return st
+
+
+# Until issue #56 a ledger without a guideline region (missing, null or blank) read as "Iceland/Europe";
+# since, it reads as "International". A ledger last written by an engine of that era keeps the region
+# it was read with: the upgrade step `old_default_region` writes the old value into it. Its era test is
+# the engine stamp: none, or not newer than REGION_OLD_DEFAULT_UNTIL (the last version whose default
+# it was). A ledger made since is never left without one (`init` writes the default into it).
+REGION_OLD_DEFAULT = "Iceland/Europe"
+REGION_OLD_DEFAULT_UNTIL = "6.0.0"
+
+
+def upgrade_old_default_region(st):
+    """A ledger from before issue #56 that holds no guideline region of its own read as Iceland/Europe:
+    it keeps that, now written into it, so that its rounds do not change without the learner asking.
+    A no-op on a ledger that names a region, and on one from a later engine."""
+    cfg = st.get("config")
+    if not isinstance(cfg, dict) or not blank(cfg.get("guideline_region")):
+        return st
+    stamp = version_key(st.get(STAMP_KEY))
+    if not stamp or stamp <= version_key(REGION_OLD_DEFAULT_UNTIL):
+        cfg["guideline_region"] = REGION_OLD_DEFAULT
+    return st
+
+
+def upgrade_blueprint_shape(st):
+    """A two-level blueprint given with nested topics is flattened (issue #81); a one-level
+    blueprint stays as it is."""
+    if isinstance(st.get("blueprint"), dict):
+        blueprint_shape(st["blueprint"])
+    return st
+
+
+def upgrade_set_by_learner(st):
+    """A ledger from before the usage setting (issue #93) has no `set_by_learner`: what its learner
+    set themselves is read off the settings. Its round mix was chosen at setup (or is the mix of
+    its era), so the mix is theirs; a preset-decided setting that differs from the default was
+    set by them too. So a learner who moves to Economy keeps what they chose. Usage stays full."""
+    cfg = st.get("config")
+    if not isinstance(cfg, dict) or "set_by_learner" in cfg:
+        return st
+    mine = list(MIX_KEYS)
+    for k in PRESET_KEYS:
+        if k not in MIX_KEYS and k in cfg and cfg[k] is not None and cfg[k] != DEFAULT_CONFIG[k]:
+            mine.append(k)
+    cfg["set_by_learner"] = mine
+    return st
+
+
+# The upgrade steps, oldest first: each brings a ledger written before one change to what the
+# engine reads since, in place, and is a no-op afterwards. A new step goes at the end.
+UPGRADES = (
+    ("settings_of_4_2", upgrade_settings_of_4_2),  # the round mix as a setting of its own
+    ("paragraphs", migrate_profile),  # where you are / where you're aiming (issue #55)
+    (
+        "blueprint_shape",
+        upgrade_blueprint_shape,
+    ),  # two-level blueprint, flat in the ledger (issue #81)
+    ("one_code_per_area", migrate_domains),  # TOX and EMRG one area (issue #80)
+    (
+        "old_default_region",
+        upgrade_old_default_region,
+    ),  # no region of its own: Iceland/Europe kept (issue #56)
+    (
+        "set_by_learner",
+        upgrade_set_by_learner,
+    ),  # what the learner set, before the usage presets (issue #93)
+)
+
+
+def fill_defaults(st):
+    """Fill what the ledger lacks of its declared shape, the settings and the profile included
+    (CONFIG_NULL, CONFIG_EMPTY, PROFILE_EMPTY say how a null or empty value reads). Also run
+    after a change is merged into the settings or the profile, so that a null given there reads
+    the same. Returns `st`."""
+    for key, types, default in LEDGER_SHAPE:
+        if key not in st or st[key] is None and not isinstance(None, types):
+            st[key] = fresh(default)
+    if blank(
+        st["config"].get("session_minutes")
+    ):  # missing, null or empty: as upgrade_settings_of_4_2
+        st["config"]["session_minutes"] = LEGACY_CONFIG["session_minutes"]
+    fill(st["config"], DEFAULT_CONFIG, CONFIG_NULL, CONFIG_EMPTY)
+    fill(st["profile"], DEFAULT_PROFILE, empty=PROFILE_EMPTY)
+    fill(st["agg"], empty_agg())
+    rv = st["review"]
+    for k in ("last", "next_due", "period_start"):
+        rv.setdefault(k, None)
+    if not rv["period_start"]:
+        rv["period_start"] = st["created"]
+    return st
+
+
+def make_current(st):
+    """The load step: the ledger `st` as this engine reads it (see above). Changes `st` in place
+    and returns it; a no-op on a current ledger. Dies on what is not a ledger."""
+    check_schema(st)
+    newer = newer_engine(st)
+    if not newer:
+        for _, step in UPGRADES:
+            step(st)
+    fill_defaults(st)
+    if not newer:
+        stamp_ledger(st)
+    return st
+
+
+def upgrades_needed(st):
+    """The names of the upgrade steps that would change the stored ledger `st` (not changed)."""
+    out, cur = [], copy.deepcopy(st)
+    for name, step in UPGRADES:
+        before = json.dumps(cur, sort_keys=True)
+        step(cur)
+        if json.dumps(cur, sort_keys=True) != before:
+            out.append(name)
+    return out
+
+
+def shape_problems(st):
+    """What in a current ledger does not have its declared type: top-level fields, settings and
+    profile. Plain sentences; [] when everything fits."""
+    out = []
+
+    def check(where, v, types):
+        if types is NUMBER or types == NUMBER:
+            ok = isinstance(v, NUMBER) and not isinstance(v, bool)
+        else:
+            ok = isinstance(v, types) and not (isinstance(v, bool) and types is int)
+        if not ok:
+            names = types if isinstance(types, tuple) else (types,)
+            out.append(
+                "%s is %s, not %s"
+                % (
+                    where,
+                    type(v).__name__,
+                    " or ".join(
+                        "null" if t is NONE else t.__name__ for t in names if t is not object
+                    )
+                    or "set",
+                )
+            )
+
+    for key, types, _ in LEDGER_SHAPE:
+        check(key, st.get(key), types)
+    for key, types in LEDGER_OPTIONAL.items():
+        if key in st:
+            check(key, st[key], types)
+    for section, defaults, nullable in (
+        ("config", DEFAULT_CONFIG, CONFIG_NULLABLE),
+        ("profile", DEFAULT_PROFILE, PROFILE_NULLABLE),
+    ):
+        if isinstance(st.get(section), dict):
+            for k, default in defaults.items():
+                check(
+                    "%s.%s" % (section, k), st[section].get(k), declared_type(default, nullable, k)
+                )
+    return out
+
+
+def compact(state):
+    s = state
+    for g in s.get("gaps") or []:  # repair: every open gap belongs to a known topic
+        if g.get("topic") and g["topic"] not in s["topics"]:
+            ensure_topic(s, g["topic"])
+    while len(s["sessions"]) > CAP_SESSIONS:
+        s["previous"].append(to_previous(s["sessions"].pop(0)))
+    s["previous"] = s["previous"][-CAP_PREVIOUS:]
+    s["resolved"] = s["resolved"][-CAP_RESOLVED:]
+    s["reviews"] = s["reviews"][-CAP_REVIEWS:]
+    s["errata"] = s["errata"][-CAP_ERRATA:]
+    for t in s["topics"].values():
+        t["history"] = (t.get("history") or [])[-CAP_HISTORY:]
+
+
+def to_previous(sess):
+    """Compact form of a session for the previous-period list: coding without free text."""
+    items = []
+    for it in sess.get("items") or []:
+        c = it.get("coding") or {}
+        ci = {
+            "type": it.get("type"),
+            "topic": it.get("topic"),
+            "mastery": it.get("mastery"),
+            "confidence": it.get("confidence"),
+        }
+        for k in ("subtopic", "recorded_under"):
+            if it.get(k):
+                ci[k] = it[k]
+        if it.get("type") == "mcq":
+            ci["correct"] = it.get("correct")
+        if it.get("set_by") == "learner":
+            ci["graded"], ci["set_by"] = it.get("graded"), "learner"
+        if it.get("type") == "focused" and it.get("aspect"):
+            ci["aspect"] = it["aspect"]
+        cc = {}
+        if c.get("art"):
+            cc["art"] = c["art"]
+        if c.get("idea"):
+            cc["idea"] = c["idea"]
+        cc["errors"] = [
+            {
+                k: e.get(k)
+                for k in ("category", "knowledge_type", "art_domain", "severity", "bias")
+                if e.get(k)
+            }
+            for e in c.get("errors") or []
+        ]
+        ci["coding"] = cc
+        items.append(ci)
+    out = {
+        "id": sess.get("id"),
+        "date": sess.get("date"),
+        "title": sess.get("title"),
+        "topics": sess.get("topics"),
+        "score": sess.get("score"),
+        "minutes": sess.get("minutes"),
+        "mcqs": sess.get("mcqs"),
+        "mcq_correct": sess.get("mcq_correct"),
+        "focused": sess.get("focused") or 0,
+        "format": sess.get("format"),
+        "items": items,
+        "drill": sess.get("drill"),
+        "grade_changes": [
+            {k: g.get(k) for k in ("outcome", "from", "to") if g.get(k) is not None}
+            for g in sess.get("grade_changes") or []
+        ],
+        "reflection": {"skipped": bool((sess.get("reflection") or {}).get("skipped"))},
+    }
+    if isinstance(sess.get("timing"), dict):
+        out["timing"] = sess["timing"]
+    if sess.get("case"):
+        out["case"] = {
+            k: sess["case"].get(k)
+            for k in ("topic", "subtopic", "presentation", "diagnosis")
+            if sess["case"].get(k)
+        }
+    if sess.get("url"):
+        out["url"] = sess["url"]
+    if sess.get("block"):
+        out["block"] = sess["block"]
+    if sess.get("learner_closed_gaps"):
+        out["learner_closed_gaps"] = sess["learner_closed_gaps"]
+    if sess.get("stops"):
+        out["stops"] = sess["stops"]
+    return out

@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 
 import examples
-from conftest import SKILL, Work
+from conftest import SKILL, Work, engine_source
 from examples import cme
 from test_cards import Q_CARDS, kit_q, verdicts
 from test_finish_prepare import evidence
@@ -400,7 +400,7 @@ def test_the_round_logic_is_its_own_file_beside_the_engine_and_ships_with_the_sk
     src = Path(path).read_text(encoding="utf-8")
     imports = set(re.findall(r"^import (\w+)|^from (\w+)", src, re.M))
     assert {a or b for a, b in imports} <= {"contextlib", "io", "json", "os", "re", "sys"}
-    assert "cmd_turn" in Path(cme.__file__).read_text(encoding="utf-8")
+    assert "cmd_turn" in engine_source()
 
 
 def test_turn_runs_as_a_real_process_too(tmp_path):

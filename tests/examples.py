@@ -20,11 +20,9 @@ import importlib.util
 import json
 import os
 
-from conftest import CME, MAINTAIN
+from conftest import MAINTAIN, load_engine
 
-spec = importlib.util.spec_from_file_location("cme", CME)
-cme = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(cme)
+cme = load_engine()  # the engine's names, as one namespace (conftest.EngineView)
 # the maintainer's tools (issue #134): the pasted tables and central-checks; it loads its own engine
 spec = importlib.util.spec_from_file_location("maintain", MAINTAIN)
 maintain = importlib.util.module_from_spec(spec)
