@@ -5,6 +5,25 @@ describe the skill; **page update** entries describe the learner's page, which u
 at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 [eliaseythorsson/clinical-cme](https://github.com/eliaseythorsson/clinical-cme/issues).
 
+## What is new in version 8.1.0
+
+- **The model you start the conversation in runs your round** (ADR 0023): it writes the questions
+  and grades them. Before, Full asked for "the most capable model the session offers" for the
+  author, so a round could be written on a model you had not chosen.
+- **The source check has a set model: Opus with Full, Sonnet with Economy.** In a test on 30
+  planted errors (subtle and obvious), no model passed a wrong fact as correct; Opus and Fable
+  caught 29, Sonnet 22, the rest left unchecked rather than wrongly confirmed.
+- **A warning before a round below your setting's model.** Full is meant for Claude Opus 5.5 or
+  above, Economy for Claude Sonnet 5.5 or above. A round started below (Haiku, an older version,
+  or Sonnet with Full) asks you first
+  whether to go on or start again in a stronger model; nothing is saved until you say go on.
+- No change to the ledger's format.
+
+## Page update 5.8.2
+
+- The Full and Economy descriptions under Settings say which model checks the sources and which
+  conversation model each is meant for.
+
 ## Flashcard deck 1.2.0: Suggest
 
 - **Suggest on every card.** Under the answer of each card in your deck there is now a

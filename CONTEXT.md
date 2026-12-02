@@ -117,8 +117,11 @@ _Avoid_: migration (nothing is migrated as an act of its own, ADR 0003)
 The one statement of what a current ledger holds and the defaults an older one gets: `LEDGER_SHAPE` with `DEFAULT_CONFIG` and `DEFAULT_PROFILE`, and how a null or empty setting reads. `validate` checks a ledger against it.
 
 **Usage setting**:
-How much of the learner's Claude usage rounds take (`config.usage`): **Full**, the engine as it always was, or **Economy**, a preset that decides some settings (a smaller mix with the case every other round, no listening, no evidence depth, no guideline sweeps of their own) and has the items written on the examiner's own model and only the claims the keys rest on checked. Asked at setup; changed by asking or on the page (issue #93, ADR 0015).
+How much of the learner's Claude usage rounds take (`config.usage`): **Full**, the engine as it always was, or **Economy**, a preset that decides some settings (a smaller mix with the case every other round, no listening, no evidence depth, no guideline sweeps of their own) and only the claims the keys rest on checked. Each has its checker model and the lowest model it is meant for: see **Round model**. Asked at setup; changed by asking or on the page (issue #93, ADR 0015).
 _Avoid_: plan, tier (the learner's Claude plan is theirs and unknown to the skill), budget (that is the session's time)
+
+**Round model**:
+The model a round runs on: the one the conversation was started in, chosen by the learner. The author runs on it too; only the checker has a set model, Opus with Full and Sonnet with Economy. Each usage preset has a lowest model it is meant for, tier and version (Full: Claude Opus 5.5, Economy: Claude Sonnet 5.5); a round started below it is warned about first and goes on only when the learner says so (ADR 0023).
 
 **Effective settings**:
 The settings as they take effect: the ledger's settings with the usage preset in place of each one it decides that the learner did not set themselves (`set_by_learner`), resolved whenever they are read and never written into the ledger (`effective_config`).

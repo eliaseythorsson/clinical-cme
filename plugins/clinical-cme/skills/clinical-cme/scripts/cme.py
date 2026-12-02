@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Elias Eythorsson. The skill's content (SKILL.md, references, templates) is CC BY-NC 4.0: LICENSE.md.
-"""clinical-cme v8.0.0 state engine (standard library only, Python 3.8+).
+"""clinical-cme v8.1.0 state engine (standard library only, Python 3.8+).
 
 The learner's scheduling memory is ONE JSON document, the ledger (state.json); each round also
 has a session document, and the page file (data/page.json) holds exactly what the learner's
@@ -96,8 +96,8 @@ import tempfile
 import zlib
 
 SCHEMA = 4
-SKILL_VERSION = "8.0.0"
-PAGE_VERSION = "5.8.1"   # templates/page.html carries <meta name="cme-page-version" content="5.8.1">
+SKILL_VERSION = "8.1.0"
+PAGE_VERSION = "5.8.2"   # templates/page.html carries <meta name="cme-page-version" content="5.8.2">
 
 DEFAULT_CONFIG = {
     # The mix a new learner starts with: one focused question and the case, about 35 minutes
@@ -944,11 +944,15 @@ PRESET_KEYS = ("mcqs", "focused", "case", "evidence_ladder", "listening", "guide
 # learner set it (PRESET_KEYS). `listening` is the podcast picks. Each with what the learner reads.
 EXTRAS = {"flashcards": "Flashcards", "listening": "Podcast picks", "under_the_hood": "Under the hood",
           "basis_questions": "Basis questions"}
-# per preset: who writes the items (`most_capable`: the most capable model the session offers;
-# `examiner`: the examiner's own model) and what the evidence check covers (`full`: the whole
-# verification list, evidence_check.md; `keys`: only the claims the keys rest on, capped, §1.1)
-USAGE_WORK = {"full": {"author": "most_capable", "evidence": "full"},
-              "economy": {"author": "examiner", "evidence": "keys"}}
+# per preset (ADR 0023): who writes the items (`examiner`: always the examiner's own model, the one
+# the learner started the conversation in), which model checks the sources (`checker`, measured
+# 2026-12-02: Sonnet safe but less complete, Opus catches nearly all), the lowest model tier the
+# preset is meant for (`min_model`, tier and version: a round started below it is warned about
+# first, SKILL.md; `checker` names a tier, the session starts its newest model of it) and
+# what the evidence check covers (`full`: the whole verification list, evidence_check.md; `keys`:
+# only the claims the keys rest on, capped, §1.1)
+USAGE_WORK = {"full": {"author": "examiner", "checker": "opus", "min_model": "Claude Opus 5.5", "evidence": "full"},
+              "economy": {"author": "examiner", "checker": "sonnet", "min_model": "Claude Sonnet 5.5", "evidence": "keys"}}
 CASE_EVERY = {"economy": 2}         # the preset's mix has the case every Nth round (case_in_turn)
 # Flashcards (issue #102, ADR 0017): the most cards the author may write per item, by the item's
 # type and the usage mode (issue #113). The one place they are set: the plan carries them to the
@@ -3201,7 +3205,7 @@ def briefed(st, el, chosen, mix, opts, rng):
         "evidence_ladder": bool(effective_config(cfg)["evidence_ladder"]),
         **speed_settings(st),
         # with a usage preset other than full (issue #93): who writes the items and how far the
-        # evidence check goes (author.md; absent: full, the most capable model and the whole list)
+        # evidence check goes (author.md; absent: full, the examiner's model and the whole list)
         **({"usage": {k: v for k, v in usage_status(st).items() if k in ("mode", "author", "evidence")}}
            if usage_mode(cfg) != "full" else {}),
         # listening (rule 8): whether the kits get a "## Listening" section, and whose shows

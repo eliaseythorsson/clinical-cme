@@ -113,12 +113,10 @@ init` fills them in when they are left out.
 round looks like), asked word for word, with its two answers:
 
 > How much of your Claude usage should rounds use?
-> - **Full**: the strongest model writes the questions, more sources are checked, and each round
->   ends with podcast picks. Best on a plan with high usage limits.
-> - **Economy**: noticeably lower usage, and lower quality: the questions are not written by the
->   strongest model (the same model that grades them writes them, though never the assistant
->   that grades them) and fewer sources are checked. No podcast picks, and smaller rounds: 2 MCQs
->   and a focused question, with the full case every other round.
+> - **Full**: more sources are checked, and each round ends with podcast picks. Best on a plan
+>   with high usage limits.
+> - **Economy**: noticeably lower usage, and lower quality: fewer sources are checked, no podcast
+>   picks, and smaller rounds: 2 MCQs and a focused question, with the full case every other round.
 
 → `config.usage` `full` / `economy`. There is no default to accept silently: a learner who does
 not know their plan, or answers "not sure", gets **Economy**, said in one line ("Economy for now;
@@ -177,14 +175,16 @@ Where the app offers structured questions, ask the mix as one multiple-choice qu
 allowing several answers; if nothing is chosen, use the default.
 
 Helpers, one question (only where this session can start helper agents; otherwise keep the
-default and do not ask): **With helpers (default)** — a separate author writes each round on
-the most capable model (with Economy, on this conversation's model), a lighter helper checks
-the sources while you answer, and this conversation only grades, so the grader never marks its own questions and feedback follows
+default and do not ask): **With helpers (default)** — a separate author writes each round, a
+helper checks the sources while you answer, and this conversation only grades, so the grader never marks its own questions and feedback follows
 your answers at once · **Single assistant** — one assistant writes, checks and grades; less
 usage, a short wait before each feedback. With helpers → `helpers` true; Single → `helpers`
-false. `prepare_ahead` stays true unless the learner asks otherwise. Add in one line that the
-grading is only as good as the model the round is run with, so rounds are best run on the
-most capable model they have.
+false. `prepare_ahead` stays true unless the learner asks otherwise.
+
+Model, one line, not a question (ADR 0023): "Rounds run on the model you start the conversation
+in, and the questions and grading are only as good as that model: Full is meant for Claude
+Opus 5.5 or above, Economy for Claude Sonnet 5.5 or above. If you start a round below that, I'll
+check with you first."
 
 **Batch 3 — where you stand** (free text is fine): the domain list with a 1–5 self-rating per
 domain, or the two or three strongest and weakest areas; resource preferences (free only?);
@@ -281,13 +281,14 @@ Tell the learner (show this):
 ## 5. FAQ (answer on request)
 
 **What is the difference between Full and Economy?** How much of your Claude usage the rounds
-take. Full: the most capable model writes the questions, every claim the feedback rests on is
+take. Full: every claim the feedback rests on is
 checked against its source, each round ends with podcast picks, and repeat topics you answer
-well get the studies behind the recommendation. Economy uses noticeably less: the questions are
-written by the same model that grades them (a different assistant still grades them), only the
+well get the studies behind the recommendation. Economy uses noticeably less: only the
 facts the answer keys turn on are checked, there are no podcast picks or deeper evidence, and
 rounds are smaller (2 MCQs and a focused question, the case every other round). The quality is
-lower: the questions are not written by the strongest model, and fewer sources are checked.
+lower, as fewer sources are checked. The sources are checked on Opus with Full and on Sonnet with
+Economy; the rest runs on the model you start the conversation in (see "Which model runs my
+rounds?").
 Switch at any time: "use Full", "economy please", or Settings on your page. A setting you chose
 yourself (the round mix, listening) stays as you chose it either way.
 
@@ -346,12 +347,19 @@ start. To be sure a round is always ready, say "prepare my rounds overnight": a 
 scheduled task checks each night and prepares one only if none is ready.
 
 **Who writes the questions and who grades them?** With helpers on, three different assistants.
-An *author* on the most capable model (with Economy usage, the same model as the examiner) writes the round. The assistant you talk to *examines*:
+An *author* writes the round. The assistant you talk to *examines*:
 it grades your answers against the checked evidence, and treats the author's answer key as a
 colleague's opinion, not as the truth — if the key is wrong or too narrow, it says so and
-credits you. A lighter *checker* looks up and reports the sources; that needs care rather than
-depth, so it runs on a cheaper model to keep usage down. With helpers off, one assistant does
-all three.
+credits you. A *checker* looks up and reports the sources. The author and the examiner run on
+the model you started the conversation in; the checker on Opus with Full, on Sonnet with Economy.
+With helpers off, one assistant does all three.
+
+**Which model runs my rounds?** The one you start the conversation in, which writes and grades
+your round. Only the source check has a set model: Opus with Full, Sonnet with Economy (in a test
+on 30 planted errors, Sonnet passed none as correct but checked less thoroughly; Opus caught
+nearly all). Full is meant for Claude Opus 5.5 or above, Economy for Claude Sonnet 5.5 or above: a round
+started on anything below (Haiku, an older Sonnet or Opus, or Sonnet with Full) asks you first
+whether to go on or start again in a stronger model.
 
 **Why did my round start with a pause this time?** The prepared round is used only if nothing
 changed since it was written (the round mix, a setting that changes the questions, a review) and you did not ask for

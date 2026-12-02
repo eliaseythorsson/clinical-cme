@@ -216,7 +216,10 @@ whatever the preset, and the mix counts as one (one of its three set makes it al
 filled by the load step (upgrade step `set_by_learner`): its mix, chosen at setup, and each of
 the others whose value differs from the default. `usage_set_at` is when the usage was last set
 (setup, a chat, the page: §7.1). What the preset changes beyond the settings, who writes the items
-(`author`: `most_capable` or `examiner`, the examiner's own model) and how far the evidence check
+(`author`: always `examiner`, the examiner's own model, the one the learner started the
+conversation in; `checker`: the checker's model, `opus` or `sonnet`; `min_model`: the lowest
+model the preset is meant for, tier and version (`Claude Opus 5.5`, `Claude Sonnet 5.5`), below
+which the examiner warns first; ADR 0023) and how far the evidence check
 goes (`evidence`: `full`, or `keys`, `evidence_check.md` §1.1), is printed as `usage` by `start`,
 `open`, `settings` and `init`, with the preset's settings as they take effect, `case_every` and
 `kept` (the ones the learner set: `mix` for the mix); the plan has `usage` (`mode`, `author`,
@@ -1295,7 +1298,7 @@ aside. What counts is the values that changed, not the keys that were sent; `lis
 | Group | Settings | Prepared round |
 |---|---|---|
 | Cannot change what a round contains | config: `testing`, `reminders`, `prepare_task`, `prepare_ahead`, `helpers`, `show_coding`, `target_sessions_per_week`, `review_interval_days`, `guideline_sweeps`, `flashcards` (a round's cards only add to it: a prepared round turned off keeps them sealed) (and `round_set_at`, `usage_set_at`, `extras_set_at`, `set_by_learner` on their own: what they change shows in the settings they decide); profile: `display_name`, `onboarded_at`, the display labels `journey_label` and `aim_tags` (and `journey_set_at`, `aim_set_at` on their own), `utc_offset`. Also `snooze`. | kept, untouched; the next `start` uses it and puts today's `testing`, `helpers`, `prepare_ahead` and `show_coding` into its plan |
-| Can change the plan, the items or the feedback notes | everything else, including any setting not listed above: the mix (`mcqs`, `focused`, `case`), `session_minutes`, `case_format`, `item_order`, `feedback_depth`, `evidence_ladder`, `intervals_days`, `new_topics_per_round`, `lab_units`, `blood_gas_units`, `guideline_region`, `resource_preferences`, `listening`, `figures`, `usage` (the author's model and the evidence check; the settings its preset decides are compared as they take effect); every other profile field (the paragraphs `journey` and `aim`, from a chat or from the page; `specialty`, `subspecialty`, `practice_setting`, `goals`, `strengths`, `weaknesses`, `domain_self_ratings`, `domain_emphasis`, `notes`, `podcast_sources`); a blueprint that differs from the current one | set aside (emptied), and the output says which setting did it |
+| Can change the plan, the items or the feedback notes | everything else, including any setting not listed above: the mix (`mcqs`, `focused`, `case`), `session_minutes`, `case_format`, `item_order`, `feedback_depth`, `evidence_ladder`, `intervals_days`, `new_topics_per_round`, `lab_units`, `blood_gas_units`, `guideline_region`, `resource_preferences`, `listening`, `figures`, `usage` (the evidence check; the settings its preset decides are compared as they take effect); every other profile field (the paragraphs `journey` and `aim`, from a chat or from the page; `specialty`, `subspecialty`, `practice_setting`, `goals`, `strengths`, `weaknesses`, `domain_self_ratings`, `domain_emphasis`, `notes`, `podcast_sources`); a blueprint that differs from the current one | set aside (emptied), and the output says which setting did it |
 
 **The generation it is tied to.** `gen` counts every write of the ledger, also a change of the
 first group. A prepared round is therefore tied to `content_gen`: the generation of the last

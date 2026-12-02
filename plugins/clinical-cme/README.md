@@ -6,7 +6,7 @@ case, graded against current guidelines with cited sources, followed by a one-mi
 that drives spaced repetition. Every round is logged in full, and a periodic progress review
 looks for patterns in your clinical reasoning.
 
-Current version: **8.0.0**. Documentation: [skill README](skills/clinical-cme/README.md) ·
+Current version: **8.1.0**. Documentation: [skill README](skills/clinical-cme/README.md) ·
 [changelog](skills/clinical-cme/CHANGELOG.md).
 
 ## Install
@@ -35,9 +35,10 @@ or under Settings on your page.
 
 | | Full | Economy |
 |---|---|---|
-| Who writes the questions | The most capable model | The model that grades them (a separate assistant still grades) |
 | Evidence checked | Every claim the feedback rests on | The facts the answer keys turn on |
 | Podcast picks and deeper evidence | Yes | No |
+| Meant for (anything below is warned about) | Claude Opus 5.5 or above | Claude Sonnet 5.5 or above |
+| Sources checked on | Opus | Sonnet |
 | Default round | Your chosen mix | 2 MCQs and a focused question; the full case every other round |
 | Best for | Plans with high usage limits | Everyone else |
 

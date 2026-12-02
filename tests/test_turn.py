@@ -454,3 +454,27 @@ def test_a_page_store_s_save_asks_for_the_deck_first_and_sends_the_cards_without
     led = json.load(open(t.pub("data", "state.json")))["deck"]
     assert led["owed"] == [] and "S0001" in led["sessions"]  # not owed: no close needed for the deck
     assert "deck" not in out["next"]["result"].get("cards", {})
+
+
+
+
+def checker_models(t):
+    """The checkers `turn` asks for once the author has written the questions."""
+    outs = play(t, until="asked")
+    start = outs["start"]
+    models = [h["model"] for o in outs.values() for h in o["next"].get("helpers") or [] if h["role"] == "checker"]
+    authors = [h["model"] for h in start["next"].get("helpers") or [] if h["role"] == "author"]
+    return start["next"]["keep"]["usage"]["min_model"], models, authors
+
+
+def test_the_checker_runs_on_the_usage_preset_s_model_and_the_author_on_the_examiner_s(t):
+    """ADR 0023: the author is the conversation's own model; the checker is Opus with Full and Sonnet
+    with Economy; `next.keep.usage.min_model` is the lowest model (tier and version) the preset is meant for, and the
+    examiner warns before a round started below it."""
+    floor, checkers, authors = checker_models(t)
+    assert floor == "Claude Opus 5.5" and checkers and set(checkers) == {"opus"} and set(authors) <= {"examiner"}
+
+
+def test_economy_checks_on_sonnet_and_is_meant_for_sonnet_or_above(tmp_path):
+    floor, checkers, _ = checker_models(Turns(tmp_path).setup(config={"usage": "economy"}))
+    assert floor == "Claude Sonnet 5.5" and checkers and set(checkers) == {"sonnet"}
