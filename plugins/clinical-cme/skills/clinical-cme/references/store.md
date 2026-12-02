@@ -143,6 +143,27 @@ its store and continue, or start a fresh ledger in it only if the learner asks t
   `earlier/`). At the
   next session, with the plugin updated, `open` a work folder on a fresh read, copy them into
   it and run `save` (then `close`).
+- **A round that stopped before its end** (a usage limit, a closed chat, a work folder that is
+  gone): nothing of a round reaches the store before its save, and the save's publish holds the
+  answers, the feedback and the record together.
+  1. The work folder is still there: `turn --work <work>` carries on (with nothing given it runs
+     the waiting step again and prints its publish once more; a publish that landed already is
+     recognised on the reread, `publishing.md`).
+  2. The work folder is gone but this is the same conversation and the round was saved (its
+     reflection was asked for): take the reflection as below (**Session saved without a
+     reflection**), then the next round only if the learner wants one.
+  3. Otherwise read the store as at a start and run `turn --store … --resume`. `say` opens with
+     one line, word for word: the last round the store holds (in full, or without its
+     reflection), then what became of a round after it (the same prepared round again, or a new
+     round: a round written at its session cannot be picked up, its sealed files were in the
+     work folder). The store cannot tell which round stopped; the learner can. The rest is a
+     round as usual, except in the same conversation when `next.keep.prepared.used` is true and
+     `present` is what you sent before: it is the same round, and its messages are in the
+     conversation. Then drop the `--resume` line and send nothing again: file what was
+     exchanged, in order, as each `next` asks for it, with `--at` the time of each message where
+     you know it: every message you sent with `turn --sent` instead of sending it (a feedback
+     once the form is marked again and `turn` has drafted it), every message of the learner's
+     with its label; then carry on from where it stopped.
 - **Session saved without a reflection** (the learner left after the feedback): nothing to do.
   `start` reports `last_session.unreflected`; the next `save` finalises it as "reflection
   skipped". If the learner wants to add the reflection at the start of the next session

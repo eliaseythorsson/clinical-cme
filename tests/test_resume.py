@@ -1,0 +1,353 @@
+"""Issue #159: a round that stops before its end (a usage limit, a closed chat, a work folder that is
+gone) is finished or cleanly restarted in a new conversation, from the store alone.
+
+Nothing of a round reaches the store before its save; the save's publish holds the answers, the
+feedback and the record together. A round begun leaves no trace before then, so the store cannot
+tell which round stopped, and `turn --store --resume` opens `say` with one line on what it holds:
+the last round saved (in full, or without its reflection), then what became of a round after it
+(the same prepared round again, the answers given there given again; or a new round, for one
+written at its session). Each test drives a round with `turn` to a stopping point, drops the work
+folder (a new conversation: only the store is left) and starts again on the same store."""
+import os
+import shutil
+
+import pytest
+
+from test_forms import fill
+from test_keys import Q_KEYS
+from test_turn import DAY, REFLECTION, Turns, at, fill_reflection, load_turn, prepared_store
+from test_turn_case import FEEDBACK_Q, FINAL, SHAPES, STAGE1, prepared as prepared_case
+
+ANSWER_Q = "Q1 B sure\nQ2: lumbar puncture, CT sensitivity falls after six hours"
+_T = load_turn()
+
+
+class lines:
+    """The one line `--resume` opens `say` with (turn.py): what the store holds of the last saved
+    round, then what became of a round after it."""
+    SAME = _T.RESUME_SAME % _T.RESUME_ONLY
+    NEW = _T.RESUME_NEW % _T.RESUME_ONLY
+
+    @staticmethod
+    def after(last, then, when="today"):
+        return "%s %s" % (last % when, then % _T.RESUME_AFTER)
+
+    @classmethod
+    def all(cls):
+        firsts = (_T.RESUME_LAST_UNREFLECTED, _T.RESUME_LAST_FULL)
+        return {cls.SAME, cls.NEW} | {cls.after(f, t, w) for f in firsts
+                                      for t in (_T.RESUME_SAME, _T.RESUME_NEW) for w in ("today", DAY)}
+
+
+FEEDBACK = "Abbreviations: LP, lumbar puncture.\n\nQ1 correct.\n\nQ2 well reasoned.\n"
+
+
+class Round:
+    """The assistant's side of a round played through `turn`, phase by phase, as a list of steps.
+    Every message exchanged is logged as it happened: ("sent", text) for what the assistant sent,
+    (label, text) for the learner's. `replay` takes the messages from an earlier log instead of
+    writing them, as an assistant does that finds them in the conversation."""
+
+    def __init__(self, t, replay=None):
+        self.t, self.log, self.replay = t, [], list(replay or [])
+        self.clock, self.say = 0, []
+
+    def tick(self):
+        self.clock += 1
+        return at("08:%02d" % self.clock)
+
+    def message(self, kind, text):
+        if self.replay:
+            got = self.replay.pop(0)
+            assert got[0] == kind, (got, kind)
+            text = got[1]
+        self.log.append((kind, text))
+        return text
+
+    def send(self, text):
+        return self.t.turn("--sent", "--at", self.tick(), input=self.message("sent", text))
+
+    def learner(self, label, text):
+        return self.t.turn("--label", label, "--at", self.tick(), input=self.message(label, text))
+
+    def begin(self, *extra):
+        out = self.t.begin("--at", self.tick(), *extra)
+        self.say = [s["line"] for s in out["next"].get("say") or []]
+        return out
+
+    def step(self, out):
+        """One step of the round from `out`, the last `turn`'s output; returns the next output, or None
+        once the round is closed. A save or a close publishes into the folder store, as `next.publish`
+        asks."""
+        t, p, nxt = self.t, out["phase"], out["next"]
+        if p == "writing":                           # a round written now: the author writes its first part
+            t.write("sealed_questions.md", Q_KEYS)
+            return t.turn("--at", self.tick())
+        if p in ("asked", "case") and nxt.get("then") == "turn --sent":       # the first message
+            first = "\n\n".join([s for s in self.say if s not in lines.all()] + [nxt["present"]])
+            return self.send(first)
+        if p == "asked":
+            return self.learner("answer", ANSWER_Q)
+        if p == "case":
+            return self.learner("answer", STAGE1)
+        if p == "final":
+            return self.learner("answer", FINAL)
+        if p == "questions":
+            return self.send(nxt["present"])
+        if p == "stage2":
+            return self.send("Stage 2.\n\n" + nxt["bank"])
+        if p == "marking":
+            t.write("round.json", fill(t.read_json("round.json")))
+            return t.turn("--at", self.tick())
+        if p == "questions_feedback":
+            return self.send(FEEDBACK_Q + "\n\n" + nxt["present"])
+        if p == "feedback":
+            return self.send(FEEDBACK)
+        if p in ("saving", "closing"):
+            if p == "closing":
+                fill_reflection(t)
+            out = t.turn("--at", self.tick())
+            t.publish()
+            return out
+        if p == "reflection":
+            return self.learner("reflection", REFLECTION)
+        if p == "closed" and nxt.get("then") == "turn --sent":
+            return self.send("Saved: S0001.")
+        if p == "closed":
+            return None
+        raise AssertionError("phase %s" % p)
+
+    def play(self, out, steps=None):
+        """Play on from `out`: `steps` steps, or to the close. Returns the last output."""
+        n = 0
+        while out is not None and (steps is None or n < steps):
+            last, out, n = out, self.step(out), n + 1
+        return out if out is not None else last
+
+
+def new_conversation(t, name="new"):
+    """A new conversation on the same learner: a new work folder, the store as it stands now."""
+    n = Turns(os.path.join(os.path.dirname(t.path), name))
+    n.page = t.page
+    os.makedirs(n.path)
+    shutil.copytree(t.store(), n.store())
+    return n
+
+
+def learner_with(tmp_path, shape):
+    """A learner whose next round is prepared: questions only, or one of test_turn_case's shapes."""
+    t = Turns(os.path.join(str(tmp_path), "old"))
+    os.makedirs(t.path)
+    t.page = False
+    if shape == "questions":
+        t.setup()
+        prepared_store(t)
+    else:
+        t.init(today=DAY, config=dict(SHAPES[shape], case=True, session_minutes=60))
+        prepared_case(t)
+    return t
+
+
+def recorded(t):
+    """What the store holds of the learner's rounds: (the sessions as the ledger has them, without
+    times and job ids, and each session document's transcript)."""
+    st = t.read_ledger()
+    sessions = [{"id": s["id"], "items": [(i["type"], i.get("topic"), i.get("score")) for i in s["items"]],
+                 "reflected": bool(s.get("reflection"))} for s in st["sessions"]]
+    docs = {}
+    for s in st["sessions"]:
+        doc = t.read_json("store", "data", "sessions", "%s.json" % s["id"])
+        docs[s["id"]] = doc["transcript"]
+    return sessions, docs, st.get("unreflected")
+
+
+def full_round_steps(tmp_path, shape):
+    """How many steps an uninterrupted round takes before its save, and what it records."""
+    t = learner_with(tmp_path / "whole", shape)
+    r = Round(t)
+    out, n = r.begin(), 0
+    while out["phase"] != "saving":
+        out, n = r.step(out), n + 1
+    r.play(out)
+    return n, recorded(t), r.log
+
+
+SHAPES_PREPARED = ["questions", "questions_unfolding", "case_first"]
+
+
+# ---------------------------------------------------------------- not saved: the same prepared round again
+
+@pytest.mark.parametrize("shape", SHAPES_PREPARED)
+def test_a_prepared_round_stopped_before_its_save_comes_back_whole_and_the_answers_given_are_kept(tmp_path,
+                                                                                                    shape):
+    steps, whole, _ = full_round_steps(tmp_path, shape)
+    for stop in range(steps + 1):                  # every step up to the feedback sent, the save not run
+        base = tmp_path / ("stop%d" % stop)
+        t = learner_with(base, shape)
+        r = Round(t)
+        first = r.begin()
+        present = first["next"]["present"]
+        r.play(first, steps=stop)
+        before = recorded(t)
+        assert before[0] == [], "nothing of the round reaches the store before its save"
+
+        n = new_conversation(t)
+        out = n.begin("--resume", "--at", at("10:00"))
+        nxt = out["next"]
+        assert nxt["keep"]["prepared"]["used"] is True
+        assert out["phase"] == first["phase"] and nxt["present"] == present, "the same round, from its start"
+        assert nxt["say"][0] == {"line": lines.SAME, "as": "word for word"}
+        assert [s["line"] for s in nxt["say"]].count(lines.SAME) == 1
+        assert not set(s["line"] for s in nxt["say"][1:]) & lines.all(), "one line on the stopped round"
+        assert nxt["then"] == "turn --sent"
+
+        # the learner gives again what they gave there: the round records what the whole one did
+        again = Round(n, replay=r.log)
+        again.say = [s["line"] for s in nxt["say"]]
+        again.play(out)
+        assert recorded(n) == whole, "stopped after %d steps" % stop
+        answers = [text for kind, text in r.log if kind == "answer"]
+        transcript = recorded(n)[1]["S0001"]
+        assert all(a.splitlines()[0] in transcript for a in answers)
+
+
+def test_in_the_same_conversation_the_messages_already_exchanged_are_filed_not_sent_again(tmp_path):
+    """The work folder is gone but the conversation is not: the round starts again from the store and
+    the assistant files what was exchanged (store.md §6), so nothing goes out twice and the round
+    records what the uninterrupted one did."""
+    steps, whole, log = full_round_steps(tmp_path, "questions_unfolding")
+    t = learner_with(tmp_path / "cut", "questions_unfolding")
+    r = Round(t)
+    r.play(r.begin(), steps=steps)                 # the final feedback is out; the save never ran
+    assert recorded(t)[0] == []
+    n = new_conversation(t)
+    out = n.begin("--resume", "--at", at("10:00"))
+    assert out["next"]["keep"]["prepared"]["used"] is True
+    again = Round(n, replay=r.log)
+    again.say = [s["line"] for s in out["next"]["say"]]
+    again.play(out)
+    assert again.log == log[:len(again.log)] and again.log[:len(r.log)] == r.log
+    assert recorded(n) == whole
+
+
+# ---------------------------------------------------------------- not saved: a round written at its session
+
+def test_a_round_written_at_its_session_stopped_before_its_save_restarts_as_a_new_round_on_the_same_topics(
+        tmp_path):
+    for stop in range(0, 7):                     # writing, presented, sent, answered, marked, feedback sent
+        t = Turns(tmp_path / ("stop%d" % stop) / "old")
+        os.makedirs(t.path)
+        t.page = False
+        t.setup()
+        r = Round(t)
+        first = r.begin()
+        plan = t.read_json("plan.json")
+        out = r.play(first, steps=stop)
+        if out["phase"] in ("reflection", "closing", "closed"):
+            break
+        n = new_conversation(t)
+        out = n.begin("--resume", "--at", at("10:00"))
+        nxt = out["next"]
+        assert out["phase"] == "writing" and nxt["keep"]["prepared"]["used"] is False
+        assert nxt["say"][0] == {"line": lines.NEW, "as": "word for word"}
+        assert recorded(n)[0] == [], "nothing of the stopped round was recorded"
+        assert [i.get("topic") for i in n.read_json("plan.json")["items"]] == \
+            [i.get("topic") for i in plan["items"]], "the same topics come back"
+
+
+# ---------------------------------------------------------------- saved
+
+def test_a_round_stopped_after_its_save_keeps_everything_but_the_reflection(tmp_path):
+    t = Turns(tmp_path / "old")
+    os.makedirs(t.path)
+    t.page = False
+    t.setup()
+    r = Round(t)
+    out = r.begin()
+    while out["phase"] != "reflection":
+        out = r.step(out)                         # saved and published
+    for stopped_at in ("reflection", "reflection_filed"):
+        if stopped_at == "reflection_filed":     # the reflection filed, the close never ran
+            out = r.step(out)
+            assert out["phase"] == "closing"
+        n = new_conversation(t, "new_" + stopped_at)
+        sessions, docs, unreflected = recorded(n)
+        assert [s["id"] for s in sessions] == ["S0001"] and unreflected == "S0001"
+        assert ANSWER_Q.splitlines()[0] in docs["S0001"] and FEEDBACK.splitlines()[-1] in docs["S0001"]
+        nxt = n.begin("--resume", "--at", at("10:00"))["next"]
+        assert nxt["say"][0] == {"line": lines.after(_T.RESUME_LAST_UNREFLECTED, _T.RESUME_NEW), "as": "word for word"}
+        assert "The last round was saved without its reflection, and stays so." not in [s["line"] for s in nxt["say"]]
+
+
+def test_a_round_closed_in_full_is_said_so(tmp_path):
+    t = Turns(tmp_path / "old")
+    os.makedirs(t.path)
+    t.page = False
+    t.setup()
+    r = Round(t)
+    r.play(r.begin())
+    assert recorded(t)[0][0]["reflected"]
+    n = new_conversation(t)
+    nxt = n.begin("--resume", "--at", at("10:00"))["next"]
+    assert nxt["say"][0] == {"line": lines.after(_T.RESUME_LAST_FULL, _T.RESUME_NEW), "as": "word for word"}
+
+
+def test_a_second_round_the_same_day_stopped_before_its_save_is_not_said_to_be_saved(tmp_path):
+    """A round closed in full today, then a second one written at its session that stops before its
+    save: the store holds the same as when the first was cut after its close, so the line says what
+    the store holds (the last round kept in full) and that a round after it was not saved, never that
+    the round that stopped was saved."""
+    t = Turns(tmp_path / "first")
+    os.makedirs(t.path)
+    t.page = False
+    t.setup()
+    r = Round(t)
+    r.play(r.begin())
+    second = new_conversation(t, "second")
+    r2 = Round(second)
+    out = r2.begin()
+    assert out["next"]["keep"]["prepared"]["used"] is False
+    out = r2.play(out, steps=4)
+    assert out["phase"] not in ("reflection", "closing", "closed")
+    n = new_conversation(second, "third")
+    nxt = n.begin("--resume", "--at", at("10:00"))["next"]
+    line = lines.after(_T.RESUME_LAST_FULL, _T.RESUME_NEW)
+    assert nxt["say"][0] == {"line": line, "as": "word for word"}
+    assert "If a round stopped after that, it was not saved" in line
+    assert [s["id"] for s in recorded(n)[0]] == ["S0001"], "nothing of the second round was recorded"
+
+
+def test_the_work_folder_still_there_carries_the_round_on_and_publishes_the_save_again(tmp_path):
+    """The same conversation, its work folder kept: `turn` with nothing given runs the waiting step
+    again; a save that never reached the store is published then."""
+    t = Turns(tmp_path / "old")
+    os.makedirs(t.path)
+    t.page = False
+    t.setup()
+    r = Round(t)
+    out = r.begin()
+    while out["phase"] != "saving":
+        out = r.step(out)
+    t.turn("--at", r.tick())                      # saved, but the publish never happened
+    assert recorded(t)[0] == []
+    again = t.turn("--at", r.tick())
+    assert again["phase"] == "reflection" and again["next"]["publish"]["files"]
+    t.publish()
+    assert [s["id"] for s in recorded(t)[0]] == ["S0001"]
+
+
+# ---------------------------------------------------------------- the option itself
+
+def test_resume_goes_with_store_and_the_no_round_error_points_to_it(tmp_path):
+    t = Turns(tmp_path)
+    t.setup()
+    r = t.turn("--resume", ok=False)
+    assert r.returncode and "--resume goes with --store" in r.stdout + r.stderr
+    r = t.turn(ok=False)
+    assert "--resume" in r.stdout + r.stderr and "store.md §6" in r.stdout + r.stderr
+
+
+def test_without_resume_a_round_starts_as_before(tmp_path):
+    t = learner_with(tmp_path, "questions")
+    nxt = t.begin()["next"]
+    assert not set(s["line"] for s in nxt["say"]) & lines.all()

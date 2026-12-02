@@ -162,7 +162,8 @@ request → `requests.md`.
    cme.py --today D turn --work <work> --store <work>/store --version <version read> --utc-offset
    H` (D, H: the learner's local date and UTC offset in hours from the app's message timestamp,
    never asked, each left out without it; plus `--prefs '<cme/prefs JSON>'` if any, and here
-   too the one-round options of `requests.md` §3). `next.read` naming `onboarding.md` → setup first.
+   too the one-round options of `requests.md` §3; `--resume` when the learner says a round stopped
+   before its end, a usage limit or a closed chat: `store.md` §6). `next.read` naming `onboarding.md` → setup first.
 3. **The model check**, only when your model is below `next.keep.usage.min_model`: a lower tier
    (Haiku < Sonnet < Opus < Mythos-class, such as Fable), or the same tier at a lower version (Full
    is meant for Claude Opus 5.5 or above, Economy for Claude Sonnet 5.5 or above). Send instead of

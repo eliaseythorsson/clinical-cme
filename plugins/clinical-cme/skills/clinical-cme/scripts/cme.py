@@ -8085,7 +8085,7 @@ COMMANDS = (
     ('`turn --work W [--label answer\\|notes\\|reflection\\|end-round\\|dispute\\|set-score\\|topic-stop\\|card-request '
      '\\| --sent] '
      '[--store DIR [--version V] [--prefs J] '
-     '[--utc-offset H] [plan options] [--no-prepared]] [--deck J]`',
+     '[--utc-offset H] [plan options] [--no-prepared] [--resume]] [--deck J]`',
      'One step of a round (ADR 0020; `scripts/turn.py`), for every round shape: short questions, a '
      'one-step or unfolding case, both, and `case_first`. Reads the round\'s **phase** from the work '
      'folder (`start`, `writing`, `asked`, `questions` (case_first: the short questions to send after '
@@ -8095,7 +8095,10 @@ COMMANDS = (
      'item could be graded: nothing is recorded)), whatever started it: the older commands included, the '
      'first message counted as out once `sent` stamped it or the learner answered it. With `--store` it '
      'starts the round (`start`, with its one-off options: `--mcqs`, `--focused`, `--domain`, `--case`, '
-     '`--no-case`, `--no-prepared` and the rest); with `--label` it files the learner\'s message on standard input under '
+     '`--no-case`, `--no-prepared` and the rest; `--resume` when the learner says a round stopped before its '
+     'end, a usage limit or a closed chat: `say` opens with one line, read from the store: the last round saved '
+     '(in full, or without its reflection) and whether a round after it comes back with the same prepared '
+     'questions or as a new round, `store.md` §6); with `--label` it files the learner\'s message on standard input under '
      'that label, refused in one line (why, and the labels the phase takes) where the phase does not take '
      'it: `answer` (to the part the phase awaits), `notes`, `reflection`; `end-round` (the learner ends the '
      'round: filed as notes, an `end_round` stamp; with short questions answered the round is graded, saved and '
@@ -13687,7 +13690,7 @@ def build_parser():
     s = command("draft", cmd_draft); s.add_argument("--part", required=True, choices=DRAFT_PARTS)
     s = command("turn", cmd_turn); s.add_argument("--label", choices=TURN_LABELS); s.add_argument("--sent", action="store_true")
     s.add_argument("--store"); s.add_argument("--version"); s.add_argument("--prefs"); s.add_argument("--utc-offset")
-    s.add_argument("--deck")
+    s.add_argument("--deck"); s.add_argument("--resume", action="store_true")
     round_options(s)                            # `turn --store`: the same one-off options as `start` (#141)
     s = command("request-card", cmd_request_card)
     s = command("save", cmd_save); s.add_argument("--deck")

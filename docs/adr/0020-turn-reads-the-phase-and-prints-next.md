@@ -162,3 +162,20 @@ Rejected:
   `cme.py`, used by `draft` and by `turn`), as the review of #150 asked.
 - The older commands are unchanged and still documented in the command table; `turn` runs them
   as its steps, and a round begun with them carries on under `turn`.
+
+## Note, 2026-12-02: a round that stopped (#159)
+
+Nothing of a round reaches the store before its save, and the work folder lives in the
+conversation's sandbox, so a round cut off by a usage limit or a closed chat leaves the store as
+it was before the round, or with the round saved and its reflection missing. No progress document
+was added to the store. A round begun leaves no trace in the store before its save, so the store
+cannot tell which round stopped: the last one saved (cut at its reflection, or after its close) or
+a later one. `turn --store --resume` (the learner says a round stopped) therefore opens `say` with
+one line on what the store holds, not on which round stopped: the last round saved (in full, or
+without its reflection), then what became of a round after it: the same prepared round again (a
+save empties the prepared round, so one in use was never saved; the learner gives again the
+answers they gave there, which the old conversation still holds), or a new round (a round written
+at its session had its sealed files only in the lost work folder). In the same conversation the
+assistant knows which round stopped: a saved one takes its reflection by the late path, and a
+prepared one has the messages already exchanged filed instead of sent again (`store.md` §6).
+Tests: `test_resume.py`.
