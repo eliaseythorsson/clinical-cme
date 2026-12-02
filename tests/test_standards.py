@@ -8,6 +8,7 @@ import json
 import os
 import re
 import shutil
+from pathlib import Path
 
 import pytest
 
@@ -657,7 +658,7 @@ def test_a_rulebook_without_its_list_is_reported_not_guessed(tmp_path):
 
 
 def test_rules_10_and_11_in_rulebook():
-    text = open(os.path.join(SKILL, "references", "standards.md"), encoding="utf-8").read()
+    text = Path(os.path.join(SKILL, "references", "standards.md")).read_text(encoding="utf-8")
     assert "## Rule 10. Results the learner did not see" in text
     assert "## Rule 11. Text for the learner speaks plainly" in text
     assert (

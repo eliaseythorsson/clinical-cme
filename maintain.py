@@ -25,6 +25,7 @@ import math
 import os
 import re
 import sys
+from pathlib import Path
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 ENGINE = os.path.join(
@@ -89,7 +90,7 @@ def cmd_key_table(args):
     sys.stdout.write("%s\n%s\n%s\n" % (KEY_TABLE_OPEN, key_header_table(), KEY_TABLE_CLOSE))
 
 
-# ---------------------------------------------------------------- the command and file tables (state_schema.md §6, §6.1)
+# ---------------------------------------------------------------- command and file tables (state_schema.md §6, §6.1)
 #
 # Printed from the engine's own rows (COMMANDS, MAINTENANCE_COMMANDS, WORK_FILES in cme.py), between
 # their markers; tests/test_tables.py fails when the pasted copy differs, or when a command of the
@@ -152,7 +153,7 @@ def cmd_file_table(args):
 
 
 def cmd_blueprint_md(args):
-    bp = cme.blueprint_from_md(open(args.file, encoding="utf-8").read())
+    bp = cme.blueprint_from_md(Path(args.file).read_text(encoding="utf-8"))
     cme.save_json(bp, args.out)
     print(
         json.dumps(
@@ -166,8 +167,9 @@ def cmd_blueprint_md(args):
     )
 
 
-# ---------------------------------------------------------------- central-checks: the default blueprint's central tag records (issue #91, ADR 0013;
-# docs/maintaining-guidelines.md)
+# ---------------------------------------------------------------- central-checks (issue #91, ADR 0013)
+#
+# The default blueprint's central tag records; the procedure: docs/maintaining-guidelines.md.
 
 CENTRAL_FILE_RE = re.compile(r"^([a-z0-9-]+)_(checks|results)_(\d+)\.md$")
 

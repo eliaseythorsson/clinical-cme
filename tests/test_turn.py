@@ -7,16 +7,17 @@ test_turn_case.py (#139)."""
 import json
 import os
 import re
+from pathlib import Path
 
 import pytest
 
 import examples
 from conftest import SKILL, Work
 from examples import cme
+from test_cards import Q_CARDS, kit_q, verdicts
 from test_finish_prepare import evidence
 from test_first_message import any_topic
 from test_forms import fill
-from test_cards import Q_CARDS, kit_q, verdicts
 from test_keys import Q_KEYS
 
 DAY = "2026-11-01"
@@ -241,14 +242,13 @@ def test_notes_are_filed_without_moving_the_round(t):
     assert (
         out["phase"] == "asked" and out["filed"] == "notes:notes" and out["next"]["then"] == "wait"
     )
-    assert (
-        "<!-- answers: notes -->\nCan I change Q1 to C?"
-        in open(t.p("answers.md"), encoding="utf-8").read()
+    assert "<!-- answers: notes -->\nCan I change Q1 to C?" in Path(t.p("answers.md")).read_text(
+        encoding="utf-8"
     )
 
 
 def test_the_first_message_not_holding_the_questions_as_presented_is_flagged(t):
-    o = play(t, until="start")
+    play(t, until="start")
     t.write("sealed_questions.md", Q_KEYS)
     t.turn()
     out = t.turn("--sent", input="Today's round: something else entirely.")
@@ -367,7 +367,7 @@ def test_no_next_before_the_answers_carries_the_questions_content_written_round(
 def load_turn():
     path = os.path.join(SKILL, "scripts", "turn.py")
     module = {"__name__": "turn_under_test", "__file__": path}
-    exec(compile(open(path, encoding="utf-8").read(), path, "exec"), module)
+    exec(compile(Path(path).read_text(encoding="utf-8"), path, "exec"), module)
     return type("Turn", (), module)
 
 
@@ -397,10 +397,10 @@ def engine_stub():
 def test_the_round_logic_is_its_own_file_beside_the_engine_and_ships_with_the_skill():
     path = os.path.join(SKILL, "scripts", "turn.py")
     assert os.path.isfile(path)
-    src = open(path, encoding="utf-8").read()
+    src = Path(path).read_text(encoding="utf-8")
     imports = set(re.findall(r"^import (\w+)|^from (\w+)", src, re.M))
     assert {a or b for a, b in imports} <= {"contextlib", "io", "json", "os", "re", "sys"}
-    assert "cmd_turn" in open(cme.__file__, encoding="utf-8").read()
+    assert "cmd_turn" in Path(cme.__file__).read_text(encoding="utf-8")
 
 
 def test_turn_runs_as_a_real_process_too(tmp_path):
@@ -546,7 +546,7 @@ def test_turn_store_takes_the_case_for_this_round_and_names_nothing_of_it(t):
 def test_a_page_store_s_save_asks_for_the_deck_first_and_sends_the_cards_without_the_reflection(t):
     """The cards reach the deck at the save, so a round whose reflection never comes is not held
     back: `turn` asks for the deck's summary before saving, and the save sends the cards."""
-    o = play(t, until="asked", cards=True)
+    play(t, until="asked", cards=True)
     t.turn("--label", "answer", "--at", at("08:10"), input=ANSWERS)
     t.write("round.json", fill(t.read_json("round.json")))
     t.turn()
@@ -565,7 +565,7 @@ def test_a_page_store_s_save_asks_for_the_deck_first_and_sends_the_cards_without
     assert sent["cards"] == len(Q_CARDS) and any(
         f["as"] == "cards/S0001.json" for f in sent["files"]
     )
-    led = json.load(open(t.pub("data", "state.json")))["deck"]
+    led = json.loads(Path(t.pub("data", "state.json")).read_text())["deck"]
     assert (
         led["owed"] == [] and "S0001" in led["sessions"]
     )  # not owed: no close needed for the deck

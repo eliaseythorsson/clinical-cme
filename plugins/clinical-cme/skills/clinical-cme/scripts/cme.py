@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
-# Copyright (c) 2026 Elias Eythorsson. The skill's content (SKILL.md, references, templates) is CC BY-NC 4.0: LICENSE.md.
+# Copyright (c) 2026 Elias Eythorsson. The skill's content (SKILL.md, references, templates)
+# is CC BY-NC 4.0: LICENSE.md.
 """clinical-cme v8.1.0 state engine (standard library only, Python 3.8+).
 
 The learner's scheduling memory is ONE JSON document, the ledger (state.json); each round also
@@ -39,7 +40,7 @@ work.json; every later command of the job reads it there (a `--today` given to i
 #   scheduling
 #   sub-topics (issue #81)
 #   status
-#   the engine stamp and the ledger format (issues #83, #136)
+#   engine stamp and ledger format (issues #83, #136)
 #   the ledger's shape and the load step (issue #83)
 #   plan
 #   themed blocks (ADR 0003)
@@ -54,10 +55,10 @@ work.json; every later command of the job reads it there (a `--today` given to i
 #   init, blueprint export, validate -> init, blueprint-export, validate
 #   store layout, fast path
 #   the page file
-#   open and start: the neutral status and the first message -> open, start
+#   open and start: neutral status and first message -> open, start
 #   guideline tags (issue #90) -> tag-checks
 #   prepared round (drafted ahead) -> prepare, finish-prepare, present
-#   the round's text: present blocks, part A, its extras, the page upgrade
+#   round text: present, part A, extras, page upgrade
 #   structured keys
 #   the command and file tables
 #   the lint of a written round -> keys
@@ -75,7 +76,7 @@ work.json; every later command of the job reads it there (a `--today` given to i
 #   the draft: prepared text by the marks -> draft
 #   the round's commands: answer, save, close -> answer, save, close
 #   testing mode: verify, testing-note -> verify, testing-note
-#   log documents: addendum, review-doc; rebuild-page, import -> addendum, rebuild-page, import, review-doc
+#   logs: addendum, review-doc; rebuild-page, import -> addendum, rebuild-page, import, review-doc
 #   the round's turns (scripts/turn.py) -> turn
 #   main
 import argparse
@@ -83,8 +84,8 @@ import base64
 import contextlib
 import copy
 import csv
-import hashlib
 import datetime as dt
+import hashlib
 import io
 import json
 import math
@@ -537,7 +538,7 @@ def today_from(args):
 
 def load_json(path):
     try:
-        with open(path, "r", encoding="utf-8") as fh:
+        with open(path, encoding="utf-8") as fh:
             return json.load(fh)
     except FileNotFoundError:
         die("file not found: %s" % path)
@@ -933,10 +934,8 @@ def migrate_domains(st):
             tgt["topics"].setdefault(tid, label)
         for tid, group in (info.get("subtopics") or {}).items():
             tgt.setdefault("subtopics", {}).setdefault(tid, group)
-        try:
+        with contextlib.suppress(TypeError, ValueError):
             tgt["weight"] = max(float(tgt.get("weight", 0.6)), float(info.get("weight", 0.6)))
-        except (TypeError, ValueError):
-            pass
     prof = st.get("profile") if isinstance(st.get("profile"), dict) else {}
 
     def num(v):
@@ -1627,9 +1626,9 @@ def blueprint_shape(bp):
     if not isinstance(bp, dict):
         die("a blueprint is {area code: {name, weight, topics}}")
     seen, topic_ids = {}, set()
-    for d, info in bp.items():
+    for info in bp.values():
         if isinstance(info, dict):
-            topic_ids |= set((info.get("topics") or {}))
+            topic_ids |= set(info.get("topics") or {})
     for d, info in bp.items():
         if not isinstance(info, dict):
             continue
@@ -2092,7 +2091,7 @@ def review_status(state, today):
     return False, iso(due)
 
 
-# ---------------------------------------------------------------- the engine stamp and the ledger format (issues #83, #136)
+# ---------------------------------------------------------------- engine stamp and ledger format (issues #83, #136)
 #
 # Every write stamps the ledger with the version of the skill whose engine wrote it (STAMP_KEY,
 # the engine stamp: information only, for recovery and support) and with this engine's ledger
@@ -2574,10 +2573,8 @@ def domain_weights(state):
         if r is not None and d in shown:
             r = min(r, max(1, int(math.floor(shown[d][0] / shown[d][1] + 1e-9))))
         w *= SELF_RATING_FACTOR.get(r, 1.0)
-        try:
+        with contextlib.suppress(TypeError, ValueError):
             w *= float(emphasis.get(d, 1.0))
-        except (TypeError, ValueError):
-            pass
         eff[d] = max(w, 0.0)
     return eff
 
@@ -3370,9 +3367,7 @@ class Eligible:
             tid in self.resting or tid in self.drilled or tid in self.paused
         ) and not self.allow_repeat:
             return False
-        if self.restrict and topic_domain(self.st, tid, self.bpt) != self.restrict:
-            return False
-        return True
+        return not (self.restrict and topic_domain(self.st, tid, self.bpt) != self.restrict)
 
     @staticmethod
     def gap_rank(g):
@@ -3493,15 +3488,13 @@ def slotted(st, el, size, opts, rng):
             return False
         if level == 0 and not shared and domain in used_domains:
             return False
-        if (
+        return not (
             level <= 1
             and tid
             and any(
                 related(tid, c["topic"]) for c in chosen if c["slot"] != "case" and c.get("topic")
             )
-        ):
-            return False
-        return True
+        )
 
     def take(slot, level=0, new_only=False):
         sources = () if new_only else ((due_ids, "due"), (gap_ids, "gap"))
@@ -5870,7 +5863,7 @@ def amend_round(st, sid, scores, closes, date, today, stops=()):
         sess.setdefault("stops", []).append(dict(stop, outright=True))
     if (outright or outright_stops) and sess is not None:
         agg_add_session(st["agg"], sess)
-    for req, ch in said:
+    for _req, ch in said:
         t = st["topics"].get(ch["topic"]) or {}
         topics.setdefault(ch["topic"], {}).update(
             {"stopped": True, "step": t.get("step"), "due": t.get("due")}
@@ -6000,7 +5993,7 @@ def coding_analytics(log):
         }
 
     table, brier, exp_all, obs_all = {}, [], [], []
-    for s, it in items:
+    for _s, it in items:
         conf = (it.get("confidence") or "").lower()
         out = item_outcome(it)
         if conf in CONF_PROB and out is not None:
@@ -6185,7 +6178,10 @@ def timing_stats(st):
     rounds = timed_rounds(st)
     p = pace(st)
     hint = time_hint(st)
-    med = lambda k: median([float((s["timing"].get(k)) or 0) for s in rounds])
+
+    def med(k):
+        return median([float((s["timing"].get(k)) or 0) for s in rounds])
+
     return {
         "timed_rounds": len(rounds),
         "session_ids": [s.get("id") for s in rounds],
@@ -6822,9 +6818,10 @@ def read_mapping(path):
                 continue
             if cols is None or all(re.match(r"^:?-+:?$", c) for c in cells if c):
                 continue
-            cell = lambda name: (
-                cells[cols[name]] if name in cols and cols[name] < len(cells) else ""
-            )
+
+            def cell(name, cells=cells, cols=cols):  # this row's cells, bound now
+                return cells[cols[name]] if name in cols and cols[name] < len(cells) else ""
+
             to = re.search(BP_ID_RE, cell("goes to"))
             under = re.search(BP_ID_RE, cell("recorded under"))
             if not to:
@@ -7570,7 +7567,7 @@ def page_lists(path, old_index=None):
         if not p or not os.path.exists(p):
             continue
         try:
-            with open(p, "r", encoding="utf-8") as fh:
+            with open(p, encoding="utf-8") as fh:
                 doc = json.load(fh)
         except (OSError, json.JSONDecodeError):
             continue
@@ -7721,7 +7718,10 @@ def page_doc(st, lists=None):
     scores = [x for x in period if isinstance(x, (int, float))]
     mix, minutes, timed = mix_estimate(st)
     factor, hint = pace(st)["factor"], time_hint(st)
-    per = lambda k: MINUTES_PER[k] if factor == 1.0 else round(MINUTES_PER[k] * factor, 2)
+
+    def per(k):
+        return MINUTES_PER[k] if factor == 1.0 else round(MINUTES_PER[k] * factor, 2)
+
     force = mix_in_force(st)
     if (
         force["case_every"] > 1
@@ -7851,7 +7851,7 @@ def page_doc(st, lists=None):
     }
 
 
-# ---------------------------------------------------------------- open and start: the neutral status and the first message
+# ---------------------------------------------------------------- open and start: neutral status and first message
 
 
 def status_dict(st, path, today):
@@ -8134,22 +8134,24 @@ def opening_line(status, plan, today):
 # 2023]"; two or more separated by semicolons). The tags are a baseline: each distinct tag has a
 # check record (tag, last_checked, status, superseded_by, source, note) in a store file of its own,
 # data/guidelines.json, so that the ledger does not grow; the ledger keeps only the generation of
-# the last one written (`guidelines_gen`), so that a job that did not read it never publishes over it.
-# Tags are checked while the next round is prepared, never while the learner waits (`prepare` lists
-# them in chunks for checkers side by side, `finish-prepare` files the results): the tags of the
-# decision points the next round's items rest on unless checked within TAG_FRESH_DAYS, and a rolling
-# sweep of a fixed share of the whole set (ceil(N / sweep)), never-checked first, then the oldest;
-# in a preparation before a progress review falls due, every tag not checked within TAG_REVIEW_DAYS
-# instead, filed after the round is stashed. A tag found changed or superseded writes no erratum: the
-# review's guideline-change check gets the teaching that rested on it (guideline_recheck). A superseded tag is never written back into the learner's blueprint: the
+# the last one written (`guidelines_gen`), so that a job that did not read it never publishes over
+# it. Tags are checked while the next round is prepared, never while the learner waits (`prepare`
+# lists them in chunks for checkers side by side, `finish-prepare` files the results): the tags of
+# the decision points the next round's items rest on unless checked within TAG_FRESH_DAYS, and a
+# rolling sweep of a fixed share of the whole set (ceil(N / sweep)), never-checked first, then the
+# oldest; in a preparation before a progress review falls due, every tag not checked within
+# TAG_REVIEW_DAYS instead, filed after the round is stashed. A tag found changed or superseded
+# writes no erratum: the review's guideline-change check gets the teaching that rested on it
+# (guideline_recheck). A superseded tag is never written back into the learner's blueprint: the
 # record overlays it wherever the engine hands decision points to the author (ADR 0011).
 #
 # Central checks (issue #91, ADR 0013): the default blueprint's tags are checked once, in the repo,
 # per supported region (templates/guideline_checks.json, kept by the repo's `maintain.py
-# central-checks`; the engine only reads them), and ship with plugin updates. A learner's tag reads the newer of the shipped record and their own; the tags their
-# blueprint shares with the default blueprint (same sub-topic id, same tag) are not swept per
-# learner unless `config.guideline_sweeps` is "all" (the round's own items' tags are still checked
-# when the newest record is older than TAG_FRESH_DAYS).
+# central-checks`; the engine only reads them), and ship with plugin updates. A learner's tag reads
+# the newer of the shipped record and their own; the tags their blueprint shares with the default
+# blueprint (same sub-topic id, same tag) are not swept per learner unless `config.guideline_sweeps`
+# is "all" (the round's own items' tags are still checked when the newest record is older than
+# TAG_FRESH_DAYS).
 
 GUIDELINES_PATH = "data/guidelines.json"
 GUIDELINES_KIND = "guideline_checks"
@@ -8429,10 +8431,8 @@ def load_guidelines(work, info, st):
         shutil.copyfile(path, first)
     docs = []
     for p in dict.fromkeys(x for x in (path, first) if x and os.path.isfile(x)):
-        try:
+        with contextlib.suppress(CmeError):
             docs.append(load_json(p))
-        except CmeError:
-            pass
     doc, flag = merge_guidelines(docs), int(st.get("guidelines_gen") or 0)
     if doc is None:
         return (None, "not read") if flag else seeded_guidelines(st)
@@ -8824,11 +8824,14 @@ def guideline_summary(st, doc, how, today):
     pool = swept_pool(st, idx, central)
     covered = {current_tag(t, idx) for t in central["covered"]}
     recs = [idx[t] for t in tags if t in idx]
-    named = lambda s: [
-        {k: idx[t].get(k) for k in ("tag", "superseded_by", "last_checked", "note", "source")}
-        for t in sorted(set(raw) | set(tags))
-        if (idx.get(t) or {}).get("status") == s and (s == "superseded" or t in tags)
-    ]
+
+    def named(s):
+        return [
+            {k: idx[t].get(k) for k in ("tag", "superseded_by", "last_checked", "note", "source")}
+            for t in sorted(set(raw) | set(tags))
+            if (idx.get(t) or {}).get("status") == s and (s == "superseded" or t in tags)
+        ]
+
     div = sweep_divisor(doc)
     return {
         "records": how,
@@ -9149,7 +9152,7 @@ def prepared_round_files(plan, folder):
     for name in PREPARED_FILES:
         path = os.path.join(folder, name)
         if os.path.exists(path):
-            with open(path, "r", encoding="utf-8") as fh:
+            with open(path, encoding="utf-8") as fh:
                 text = fh.read()
             if text.strip():
                 files[name] = text
@@ -9446,7 +9449,7 @@ def cmd_finish_prepare(args):
     )
     if not args.no_evidence:
         out["recheck"] = recheck
-    figure_lines = [l for l in lint_lines(lint) if "Figures section" in l]
+    figure_lines = [line for line in lint_lines(lint) if "Figures section" in line]
     if args.revised:
         out["revised"] = True
         warnings = warnings + [
@@ -9567,7 +9570,7 @@ def prepared_fits(path, st, today):
     if not path:
         return False
     try:
-        with open(path, "r", encoding="utf-8") as fh:
+        with open(path, encoding="utf-8") as fh:
             doc = json.load(fh)
     except (ValueError, OSError):
         return False
@@ -9596,7 +9599,7 @@ def take_prepared(args, st, today, path, work, plan_path):
     if not path or not os.path.exists(path):
         return no("no prepared round")
     try:
-        with open(path, "r", encoding="utf-8") as fh:
+        with open(path, encoding="utf-8") as fh:
             doc = json.load(fh)
     except (ValueError, OSError):
         return no("unreadable")
@@ -9674,7 +9677,7 @@ def take_prepared(args, st, today, path, work, plan_path):
     }
 
 
-# ---------------------------------------------------------------- the round's text: present blocks, part A, its extras, the page upgrade
+# ---------------------------------------------------------------- round text: present, part A, extras, page upgrade
 
 PRESENT_RE = re.compile(
     r"<!--\s*present:\s*([a-z0-9_]+)\s*-->\s*\n(.*?)\n?\s*<!--\s*/present\s*-->", re.S
@@ -9697,7 +9700,7 @@ PART_A_SECTIONS = {
 def blocks(paths, rx):
     out = {}
     for p in paths or []:
-        with open(p, "r", encoding="utf-8") as fh:
+        with open(p, encoding="utf-8") as fh:
             for name, body in rx.findall(fh.read()):
                 out[name] = (out.get(name, "") + "\n\n" + body.strip()).strip()
     return out
@@ -9715,10 +9718,10 @@ def assemble_part_a(
     ans = blocks(answers, ANSWER_RE)
     fb = fbq = None
     if feedback:
-        with open(feedback, "r", encoding="utf-8") as fh:
+        with open(feedback, encoding="utf-8") as fh:
             fb = fh.read().strip()
     if feedback_questions:
-        with open(feedback_questions, "r", encoding="utf-8") as fh:
+        with open(feedback_questions, encoding="utf-8") as fh:
             fbq = fh.read().strip() or None
     mcq = [("questions", pres.get("questions")), ("a_questions", ans.get("questions"))]
     if fbq:
@@ -10447,8 +10450,9 @@ def rubric_problems(paths):
 
 
 # What each field holds, for the table of references/standards.md (rule 9). The table there is
-# printed by the repo's `maintain.py key-table` from the KEY_* definitions above and these notes; tests/test_standards.py
-# fails when the two differ, so the rulebook cannot drift from what the engine reads.
+# printed by the repo's `maintain.py key-table` from the KEY_* definitions above and these notes;
+# tests/test_standards.py fails when the two differ, so the rulebook cannot drift from what the
+# engine reads.
 KEY_FIELD_NOTES = {
     "type": "`mcq`, `focused` or `case`",
     "topic": "the blueprint ID (for a `new_in_domain` item, the one you chose)",
@@ -10474,7 +10478,8 @@ KEY_FIELD_NOTES = {
 # The command table (§6) and the work-folder file table (§6.1) of references/state_schema.md are
 # printed from these rows by the repo's `maintain.py command-table` and `file-table`, between their
 # markers, as its `key-table` prints rule 9; tests/test_tables.py fails when a copy differs, or when
-# a command of the parser is missing from the table. The engine never reads them. The cells are Markdown, as they stand in the table.
+# a command of the parser is missing from the table. The engine never reads them. The cells are
+# Markdown, as they stand in the table.
 
 COMMANDS = (
     (
@@ -10576,7 +10581,8 @@ COMMANDS = (
         "stamp in `W/times.json`) gets its final draft from `questions`, `case_set_aside` printed: nothing of the "
         "case's kit or evidence file but an Under the hood note on an item answered, and, when the "
         "questions' feedback went out already, only the closing parts. Prints counts only: `blocks`, "
-        "`live`, `checks`, `no_prepared_text`, `sent_as`, and `cards_unverified` (the cards of these items with no verdict in the part's "
+        "`live`, `checks`, `no_prepared_text`, `sent_as`, and `cards_unverified` (the cards of "
+        "these items with no verdict in the part's "
         "evidence file: check them and write their lines, `evidence_check.md` §5 and §8, before "
         "`save`, which never releases them otherwise).",
     ),
@@ -10588,7 +10594,8 @@ COMMANDS = (
         "to be out, not only printed), which `turn` reads, whoever ran it.",
     ),
     (
-        "`turn --work W [--label answer\\|notes\\|reflection\\|end-round\\|dispute\\|set-score\\|topic-stop\\|card-request "
+        "`turn --work W [--label "
+        "answer\\|notes\\|reflection\\|end-round\\|dispute\\|set-score\\|topic-stop\\|card-request "
         "\\| --sent] "
         "[--store DIR [--version V] [--prefs J] "
         "[--utc-offset H] [plan options] [--no-prepared] [--resume]] [--deck J]`",
@@ -10614,12 +10621,14 @@ COMMANDS = (
         "that label, refused in one line (why, and the labels the phase takes) where the phase does not take "
         "it: `answer` (to the part the phase awaits), `notes`, `reflection`; `end-round` (the learner ends the "
         "round: filed as notes, an `end_round` stamp; with short questions answered the round is graded, saved and "
-        "closed on them, the case set aside (unread, or left ungraded once seen), with none nothing is recorded); `dispute` (once a grade "
+        "closed on them, the case set aside (unread, or left ungraded once seen), with none "
+        "nothing is recorded); `dispute` (once a grade "
         "has gone out: filed as notes, `disputes.md` to read, and the reply, sent alone and given to `--sent`, "
         "filed after it; `turn` takes no step until it is); `set-score` (a score the learner sets or a gap "
         "they close, once a grade has gone out) and `topic-stop` (the learner's **Stop** of a topic, \"stop "
         'bringing it back"): filed as notes, `disputes.md` §1 or §2, done without arguing, an entry in the '
-        "reflection form, which the reflection's turn reminds of; `card-request` (filed as notes; written once an item is graded, then checked as `request-card` "
+        "reflection form, which the reflection's turn reminds of; `card-request` (filed as notes; "
+        "written once an item is graded, then checked as `request-card` "
         "checks it at the next `turn`, with a checker for its verdict); with `--sent` it files the text just "
         "sent (on standard input): the first message and the "
         "questions after Stage 1 are checked to hold the text as presented, the questions' feedback is "
@@ -10628,9 +10637,11 @@ COMMANDS = (
         "it takes the step the phase waits for (`present`, `draft`, `save`, `close`, each as its own command "
         "would, steps noted alike). Prints `phase`, `filed` and `next`: `read` (references whose trigger the "
         "engine knows), `open` (work files whose part is answered), `say`, `present` (exactly as "
-        "printed), `bank` and `add_if_not_ordered` (Stage 2: the results bank, never a key), `send`, `attach` (files that go with the message `send` describes, never to the store: "
+        "printed), `bank` and `add_if_not_ordered` (Stage 2: the results bank, never a key), "
+        "`send`, `attach` (files that go with the message `send` describes, never to the store: "
         "the close's Anki file), `mark` (the form and what to fill), `write`, `verify`, `fix` (a gap in the "
-        "form, a refused draft, a save's warnings), `helpers` (role, model, brief, `after` for one that waits on another), `publish` (`files`, "
+        "form, a refused draft, a save's warnings), `helpers` (role, model, brief, `after` for one "
+        "that waits on another), `publish` (`files`, "
         "`store`, `run` for a folder), `result` (the step's own output, once its part is answered), "
         "`keep`, `end` (the turn's last line), `then` (`turn`, `turn --sent`, `wait` with `expect`: the "
         "labels the next message may carry, `done`). Before a part's answers are filed, nothing in `next` "
@@ -10642,7 +10653,8 @@ COMMANDS = (
         'A card the learner asks for in a round ("make a card for …", `requests.md` §4): checks '
         "`W/requested_cards.md` as the lint checks a kit's cards (`standards_cards.md` rule 13), "
         "and that each names an item already graded (or `round`, with the topic of one among its "
-        "tags; no tag the topic of an item not graded yet), and counts the verdicts in `W/evidence_requests.md` (`evidence_check.md` §8). Writes "
+        "tags; no tag the topic of an item not graded yet), and counts the verdicts in "
+        "`W/evidence_requests.md` (`evidence_check.md` §8). Writes "
         "nothing. Prints `ok`, `cards`, `problems` (file, item id and card number only), `verdicts` "
         "(`verified`, `dropped`, `waiting`), `check` (the checker's list and output file), "
         "`released_at` (`save`, or `close` once the round is saved) and `deck` (a page store). A "
@@ -10675,7 +10687,8 @@ COMMANDS = (
         "released, when there were any; `deck`: a page store, whose close sends them to the "
         "flashcard deck). A card whose fact key the learner already has (ledger `card_facts`, §1) is "
         "released only when marked `update: yes`, and a second card on a fact key already released in the "
-        "round is left out (the first kept; counted in `repeated`); `save` keeps the fact keys it released in `card_facts` "
+        "round is left out (the first kept; counted in `repeated`); `save` keeps the fact keys it "
+        "released in `card_facts` "
         "(run again, it takes its round out first), which the plan gives the author. A rewrite of a "
         "suspended card (`<!-- card: rewrite -->`, the plan's `cards_rewrite`, `deck.md` §5) is such an "
         "update, released whatever was graded. A page store "
@@ -10725,7 +10738,8 @@ COMMANDS = (
         "A requested card (`request-card`) asked for, or verified, after `save` joins the round's cards here "
         "(`cards.requested`, `cards.requested_now`: added by this close), and its fact key the ledger's "
         "`card_facts`. "
-        "When the cards suspended for a changed source (ledger `deck.rewrite`, reason `source_changed`, issue #108) differ from "
+        "When the cards suspended for a changed source (ledger `deck.rewrite`, reason "
+        "`source_changed`, issue #108) differ from "
         "the list last sent (`deck.suspended`), or whenever it writes files and some are suspended, it writes "
         "`W/deck/cards/suspended.json` (`{schema, cards: [{id, fact, session, reason}]}`), which the deck "
         "page applies, and prints `deck.suspended` (how many). In testing mode with flashcards on it prints "
@@ -10800,7 +10814,8 @@ COMMANDS = (
         "`missing` (no verdict line, `evidence_check.md` §8), `out_of_form`, `untried` (dropped without "
         "a `tried:` part) and `unreached` (dropped for any reason but a contradiction); any of the "
         "first three, or more than a third `unreached`, sends that file back to its checker once; a "
-        "card not verified then is never released (a warning, counts only). Nothing contradicted, no judgement call and no file to "
+        "card not verified then is never released (a warning, counts only). Nothing contradicted, "
+        "no judgement call and no file to "
         "recheck → the round is packed and joins the publish set as `data/prepared.json` (§8) in the"
         ' same command. Otherwise → `"stashed": false` and a `next` line: the checker retries the '
         'files in `recheck` once, then the author revises once (`"revise": true` when a key is '
@@ -11106,8 +11121,10 @@ WORK_FILES = (
     ),
     (
         "`deck/`",
-        "`close` and `finish-backfill`, page store: the files for the flashcard deck artifact, `index.html` (the deck page, with the Anki header filled in; "
-        "only when the deck's is older or not known), `cards/index.json` (the rounds sent), `cards/<id>.json` (the round's cards with their deck ids) "
+        "`close` and `finish-backfill`, page store: the files for the flashcard deck artifact, "
+        "`index.html` (the deck page, with the Anki header filled in; "
+        "only when the deck's is older or not known), `cards/index.json` (the rounds sent), "
+        "`cards/<id>.json` (the round's cards with their deck ids) "
         "and `cards/suspended.json` (the cards set aside for a changed source, issue #108)",
         "the assistant, published to the deck (`deck.md`)",
     ),
@@ -11707,8 +11724,8 @@ def hood_problems(files, plan=None):
             "references/standards_cards.md rule 13)" % last
         )
     none = any(
-        re.match(r"none[ \t]*:", LISTEN_BULLET_RE.sub("", l, count=1).strip(HOOD_MARKUP), re.I)
-        for l in body.splitlines()
+        re.match(r"none[ \t]*:", LISTEN_BULLET_RE.sub("", line, count=1).strip(HOOD_MARKUP), re.I)
+        for line in body.splitlines()
     )
     if len(blocks) > 1:
         problems.append("%s: %d Under the hood notes, one per round" % (last, len(blocks)))
@@ -11741,8 +11758,8 @@ def basis_skipped(kit_questions):
     "Basis question" with a line "none: why" (rule 14)?"""
     body = kit_section(kit_questions, KIT_BASIS) if kit_questions is not None else None
     return body is not None and any(
-        re.match(r"none[ \t]*:", LISTEN_BULLET_RE.sub("", l, count=1).strip(HOOD_MARKUP), re.I)
-        for l in body.splitlines()
+        re.match(r"none[ \t]*:", LISTEN_BULLET_RE.sub("", line, count=1).strip(HOOD_MARKUP), re.I)
+        for line in body.splitlines()
     )
 
 
@@ -12133,7 +12150,7 @@ def cmd_keys(args):
 #
 #   <!-- card: Q1 -->
 #   fact: levetiracetam/status-epilepticus/dose
-#   cloze: In status epilepticus after two benzodiazepine doses, levetiracetam is given at {{c1::60 mg/kg IV, max 4500 mg}}.
+#   cloze: After two benzodiazepine doses in status epilepticus, give levetiracetam {{c1::60 mg/kg IV, max 4500 mg}}.
 #   context: Second-line drug when seizures continue after two benzodiazepine doses.
 #   tags: NEURO-04, NEURO-04b
 #   source: NICE NG217, epilepsies in children, young people and adults
@@ -12151,7 +12168,7 @@ def cmd_keys(args):
 # (references/evidence_check.md §8), keyed by the card's fact key:
 #
 #   - levetiracetam/status-epilepticus/dose | verified | NICE NG217, section 1.4 | 2022-04
-#   - ferritin/iron-deficiency/threshold | dropped | contradicted: the region's guideline says 30 | tried: BSG page (reached)
+#   - ferritin/iron-deficiency/threshold | dropped | contradicted: the guideline says 30 | tried: BSG page (reached)
 #
 # An author may not write a card's status (a `status` line in a kit is a blocking problem); `save`
 # releases only a card verified there, with the checker's source and date, and never a dropped one.
@@ -12676,16 +12693,14 @@ def card_verdict(text, fact):
     verdict = parts[0].lower()
     if verdict not in CARD_VERDICTS:
         return {"verdict": None, "problem": "out of form"}
-    if verdict == "verified":
-        if len(parts) >= 3 and parts[1] and CARD_DATE_RE.match(parts[2]):
-            return {"verdict": "verified", "source": parts[1], "date": parts[2]}
-    elif verdict == "dropped":
-        if len(parts) >= 2 and parts[1]:
-            tried = [p for p in parts[2:] if re.match(r"tried[ \t]*:[ \t]*\S", p, re.I)]
-            contradicted = bool(re.match(r"contradicted\b", parts[1], re.I))
-            if not tried:
-                return {"verdict": None, "problem": "untried"}
-            return {"verdict": "dropped", "reason": parts[1], "contradicted": contradicted}
+    if verdict == "verified" and len(parts) >= 3 and parts[1] and CARD_DATE_RE.match(parts[2]):
+        return {"verdict": "verified", "source": parts[1], "date": parts[2]}
+    if verdict == "dropped" and len(parts) >= 2 and parts[1]:
+        tried = [p for p in parts[2:] if re.match(r"tried[ \t]*:[ \t]*\S", p, re.I)]
+        contradicted = bool(re.match(r"contradicted\b", parts[1], re.I))
+        if not tried:
+            return {"verdict": None, "problem": "untried"}
+        return {"verdict": "dropped", "reason": parts[1], "contradicted": contradicted}
     return {"verdict": None, "problem": "out of form"}
 
 
@@ -13149,7 +13164,10 @@ def deck_ledger(st):
     """The ledger's `deck`, normalised: {url, sessions: the rounds sent, owed: rounds with released
     cards not sent yet, due, as_of}."""
     led = st.get("deck") if isinstance(st.get("deck"), dict) else {}
-    ids = lambda v: [x for x in v or [] if isinstance(x, str)]
+
+    def ids(v):
+        return [x for x in v or [] if isinstance(x, str)]
+
     out = {
         "url": led.get("url"),
         "sessions": ids(led.get("sessions")),
@@ -13183,11 +13201,12 @@ def deck_owed(st, sid):
 
 def write_deck(work, info, st, sid, cards, deck, today):
     """The cards for the deck: files in `W/deck/` (the deck page when the deck's is not current,
-    deck_page_current; the index of round files, a file per round sent) and the ledger's `deck` (its link, the rounds sent, the due snapshot). It sends
-    this round's cards and those of earlier rounds still owed (a close that never ran) whose
-    session document this job has (`store_file`); one it does not have stays owed and is named
-    in `owed`. Run again for the same round, it writes the same files and lists each round once.
-    None when there is nothing to send and no deck to refresh."""
+    deck_page_current; the index of round files, a file per round sent) and the ledger's `deck`
+    (its link, the rounds sent, the due snapshot). It sends this round's cards and those of earlier
+    rounds still owed (a close that never ran) whose session document this job has (`store_file`);
+    one it does not have stays owed and is named in `owed`. Run again for the same round, it writes
+    the same files and lists each round once. None when there is nothing to send and no deck to
+    refresh."""
     led = deck_ledger(st)
     rounds, still = [], []
     suspended = deck_suspensions(st)  # #108: sent whenever the deck gets files, and when it changed
@@ -13835,20 +13854,21 @@ def sent_replies(replies):
 # ---------------------------------------------------------------- changed sources (#108, ADR 0017)
 #
 # A card that rests on a guideline names it (`guideline:`, one of the tags its item's sub-topic
-# cites, as cited now; `none` when the fact rests on another source); with a plan the lint holds
-# the author to it. `save` keeps, per released card citing a guideline, a small index in the
-# ledger (`cards.cites`: fact key -> the tag, the day its round was prepared, i.e. source-checked,
-# its round, topic and tags). When a guideline check (the central records shipped with the plugin,
-# ADR 0013, or the learner's own sweep, ADR 0011) finds that tag superseded, or changed in place
-# after the card was checked, every card citing it is **suspended** ("source_changed"): recorded
-# in the ledger (`deck.rewrite`, beside #106's flags) by `finish-prepare` and `tag-checks --results`, the commands
-# that read the records. The next close writes the suspensions as a file beside the round files
-# (`W/deck/cards/suspended.json`, ADR 0018: the deck is only ever written through published
+# cites, as cited now; `none` when the fact rests on another source); with a plan the lint holds the
+# author to it. `save` keeps, per released card citing a guideline, a small index in the ledger
+# (`cards.cites`: fact key -> the tag, the day its round was prepared, i.e. source-checked, its
+# round, topic and tags). When a guideline check (the central records shipped with the plugin, ADR
+# 0013, or the learner's own sweep, ADR 0011) finds that tag superseded, or changed in place after
+# the card was checked, every card citing it is **suspended** ("source_changed"): recorded in the
+# ledger (`deck.rewrite`, beside #106's flags) by `finish-prepare` and `tag-checks --results`, the
+# commands that read the records. The next close writes the suspensions as a file beside the round
+# files (`W/deck/cards/suspended.json`, ADR 0018: the deck is only ever written through published
 # files), which the deck page applies; the next `prepare` hands the author the fact keys to write
 # again (the plan's `cards_rewrite`, shared with #106's flagged cards; `<!-- card: rewrite -->`
-# blocks marked `update: yes`, source-checked like any card), and `save` releases each rewrite as
-# an update (#105): the same fact key, so the same deck id, which the deck page restarts as new. A suspension is derived from the records each time, so a
-# later check that takes the finding back lifts it.
+# blocks marked `update: yes`, source-checked like any card), and `save` releases each rewrite as an
+# update (#105): the same fact key, so the same deck id, which the deck page restarts as new. A
+# suspension is derived from the records each time, so a later check that takes the finding back
+# lifts it.
 
 CARD_GUIDELINE_NONE = ("none", "-")  # `guideline: none`: the fact rests on another source
 DECK_SUSPENDED_FILE = "cards/suspended.json"
@@ -14236,7 +14256,7 @@ def backfill_candidates(st):
         for k, v in groups.items()
         if len({x["session"] for x in v}) >= BACKFILL_RECURRING_ROUNDS
     ]
-    for k, v in sorted(
+    for _k, v in sorted(
         recurring, key=lambda kv: (-len({x["session"] for x in kv[1]}), mean(kv[1]), kv[0])
     ):
         take(v, "recurring")
@@ -14705,7 +14725,9 @@ ROUND_FILE = "round.json"
 REFLECTION_FILE = "reflection.json"
 PART_A_FILE = "A.md"  # written by save: part A as it went into the session document
 PART_B_FILE = "B.md"
-CLOSE_FROM_FILE = "close_from.json"  # written by close: the round as it stood before its reflection (close can run again)
+CLOSE_FROM_FILE = (
+    "close_from.json"  # written by close: the round before its reflection (close can rerun)
+)
 OLD_WORK_FILES = (
     "before_save.json",
     "before_close.json",
@@ -14760,7 +14782,7 @@ PUBLISH_LAST = (PAGE_PATH, "index.html", GUIDELINES_PATH, PREPARED_PATH, STATE_P
 
 
 def read_text(path):
-    with open(path, "r", encoding="utf-8") as fh:
+    with open(path, encoding="utf-8") as fh:
         return fh.read()
 
 
@@ -15673,9 +15695,12 @@ def write_folder(work, info, folder):
     flat = os.path.isfile(os.path.join(folder, "state.json")) and not os.path.isfile(
         os.path.join(folder, *STATE_PATH.split("/"))
     )
-    place = lambda rel: os.path.join(
-        folder, *(rel[5:] if flat and rel.startswith("data/") else rel).split("/")
-    )
+
+    def place(rel):
+        return os.path.join(
+            folder, *(rel[5:] if flat and rel.startswith("data/") else rel).split("/")
+        )
+
     ledger = place(STATE_PATH)
     expected = info.get("wrote") or (info.get("read") or {}).get("sha")
     if file_sha(ledger) != expected:
@@ -16645,7 +16670,8 @@ def write_draft(work, part):
         else bool(in_work(work, SEALED_FILES[1]))
     )
     # the learner ended the round before the case (issue #140): the questions' draft is the final
-    # one, and the case is set aside (unread, or left ungraded once seen); only an Under the hood note on an item answered is read
+    # one, and the case is set aside (unread, or left ungraded once seen); only an Under the hood
+    # note on an item answered is read
     set_aside = part == "questions" and has_case and round_ended(work)
     final = part != "questions" or not has_case or set_aside
     answered = {key_id(it["key"]) for it in rnd["items"] if isinstance(it, dict) and it.get("key")}
@@ -16691,10 +16717,8 @@ def write_draft(work, part):
         )
     glossary = len(lines)
     lines.append("")
-    if told:  # stopped after the questions' feedback: the closing parts of the final feedback only
-        items_shown = []
-    else:
-        items_shown = items
+    # stopped after the questions' feedback: the closing parts of the final feedback only
+    items_shown = [] if told else items
     for it in items_shown:  # A. the reveal, for every item of the part
         bid = block_id(it["key"], None, "reveal")
         if blocks.get(bid):
@@ -16805,11 +16829,11 @@ def write_draft(work, part):
         "final": final,
         "blocks": len(used),
         "sent_as": DRAFT_SENT[name],
-        "live": sum(l.count("[live:") for l in lines),
+        "live": sum(line.count("[live:") for line in lines),
     }
     if set_aside:
         out["case_set_aside"] = True
-    missing = [l for l in lines if l.startswith("[live: no prepared text")]
+    missing = [line for line in lines if line.startswith("[live: no prepared text")]
     if missing:
         out["no_prepared_text"] = len(missing)
     if flags:
@@ -17733,7 +17757,7 @@ def cmd_testing_note(args):
     )
 
 
-# ---------------------------------------------------------------- log documents: addendum, review-doc; rebuild-page, import
+# ---------------------------------------------------------------- logs: addendum, review-doc; rebuild-page, import
 
 
 def cmd_addendum(args):
@@ -17888,7 +17912,7 @@ def cmd_turn(args):
     it works as a process and in the tests' process alike, and writes nothing into the skill."""
     path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "turn.py")
     module = {"__name__": "cme_turn", "__file__": path, "__builtins__": __builtins__}
-    with open(path, "r", encoding="utf-8") as fh:
+    with open(path, encoding="utf-8") as fh:
         exec(compile(fh.read(), path, "exec", dont_inherit=True), module)
     import types
 

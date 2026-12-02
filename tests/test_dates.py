@@ -1,7 +1,5 @@
 """A round keeps the date it was played on, whenever the reflection arrives."""
 
-import copy
-
 from conftest import Work
 
 
@@ -31,7 +29,10 @@ def test_late_reflection_schedules_like_same_day(tmp_path):
     late = closed_state(tmp_path / "b", "2026-11-01", "2026-11-03").read_json(
         "publish", "data", "state.json"
     )
-    due = lambda st: {t: v.get("due") for t, v in st["topics"].items() if v.get("attempts")}
+
+    def due(st):
+        return {t: v.get("due") for t, v in st["topics"].items() if v.get("attempts")}
+
     assert due(same) == due(late)
     assert {g["topic"]: g.get("date") for g in same["gaps"]} == {
         g["topic"]: g.get("date") for g in late["gaps"]

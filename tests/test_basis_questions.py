@@ -12,7 +12,7 @@ import json
 import examples
 from examples import cme, maintain
 from test_forms import answered, fill, finish, form, item
-from test_keys import CASE_KEY, Q_KEYS
+from test_keys import Q_KEYS
 from test_work_folder import rnd  # noqa: F401  (the fixture)
 
 DAY = examples.dt.date(2026, 11, 20)
@@ -69,7 +69,10 @@ def test_the_draw_comes_last_so_the_rest_of_the_plan_is_unchanged(monkeypatch):
     assert without["basis_question"] is None
     for k in ("counts", "estimated_minutes", "presentation_order"):
         assert with_basis[k] == without[k]
-    strip = lambda p: [{k: v for k, v in c.items() if k != "basis_candidate"} for c in p["items"]]
+
+    def strip(p):
+        return [{k: v for k, v in c.items() if k != "basis_candidate"} for c in p["items"]]
+
     assert strip(with_basis) == strip(without)
 
 
@@ -357,8 +360,8 @@ def test_the_record_survives_the_round_applied_again():
 
 
 def test_a_round_that_skips_its_basis_question_has_its_under_the_hood_note():
-    from test_under_the_hood import FILES, hood
     from test_prepared_feedback import KIT_CASE, KIT_QUESTIONS
+    from test_under_the_hood import FILES
 
     planned = {
         "under_the_hood": False,
@@ -393,8 +396,8 @@ def test_a_round_that_skips_its_basis_question_has_its_under_the_hood_note():
 
 
 def test_the_final_draft_offers_the_note_of_a_round_that_skipped_its_basis_question(rnd):
-    from test_under_the_hood import hood
     from test_prepared_feedback import KIT_CASE, KIT_QUESTIONS, draft, read
+    from test_under_the_hood import hood
 
     answered(rnd, "questions", "case", "final")
     basis_plan(rnd, why="chance")

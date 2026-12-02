@@ -17,7 +17,8 @@ import pytest
 from test_forms import fill
 from test_keys import Q_KEYS
 from test_turn import DAY, REFLECTION, Turns, at, fill_reflection, load_turn, prepared_store
-from test_turn_case import FEEDBACK_Q, FINAL, SHAPES, STAGE1, prepared as prepared_case
+from test_turn_case import FEEDBACK_Q, FINAL, SHAPES, STAGE1
+from test_turn_case import prepared as prepared_case
 
 ANSWER_Q = "Q1 B sure\nQ2: lumbar puncture, CT sensitivity falls after six hours"
 _T = load_turn()

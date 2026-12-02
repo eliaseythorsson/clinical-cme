@@ -22,9 +22,9 @@ synthetic history added to each; they need a clone with that history:
 import contextlib
 import copy
 import datetime as dt
-import json
 import importlib.util
 import io
+import json
 import os
 import subprocess
 import sys

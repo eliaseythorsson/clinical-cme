@@ -7,10 +7,12 @@ Nothing printed names content, and an item still sealed cannot be carded or tagg
 
 import json
 import os
+from pathlib import Path
 
 from examples import cme
 from test_cards import CHECKED_SOURCE, card, verdicts, with_cards
-from test_deck import SUMMARY, URL, close as deck_close, page_round
+from test_deck import SUMMARY, URL, page_round
+from test_deck import close as deck_close
 from test_work_folder import rnd  # noqa: F401  (the fixture)
 
 ASKED = "vancomycin/meningitis/trough"
@@ -48,8 +50,8 @@ def session_cards(rnd):
 def test_requested_cards_go_through_round_cards_so_every_card_rule_applies_to_them():
     """One function checks every card of the round: what it rejects (a later fact-key dedupe
     against the deck included, #105) is rejected for a requested card too."""
+    from test_cards import Q_CARDS, kit_q
     from test_keys import Q_KEYS
-    from test_cards import kit_q, Q_CARDS
 
     files = {
         "sealed_questions.md": Q_KEYS,
@@ -285,9 +287,8 @@ def test_a_card_asked_for_after_save_is_released_at_the_close(rnd):
         1,
     )
     assert any("1 requested card(s) not released" in w for w in out["warnings"])
-    assert (
-        "CARD-SECRET-%s" % ASKED.replace("/", "-")
-        in open(out["cards"]["anki"], encoding="utf-8").read()
+    assert "CARD-SECRET-%s" % ASKED.replace("/", "-") in Path(out["cards"]["anki"]).read_text(
+        encoding="utf-8"
     )
     doc = [c for c in session_cards(rnd) if c["requested"]]
     assert [(c["fact"], c["item"], c["topic"]) for c in doc] == [(ASKED, "case", "GEN-11")]
@@ -303,7 +304,9 @@ def test_a_requested_card_reaches_the_deck_of_a_page_store(tmp_path):
     rnd.save()
     out = deck_close(rnd, {"url": URL, "summary": SUMMARY})
     assert out["deck"]["cards"] == 4
-    sent = json.load(open({f["as"]: f["path"] for f in out["deck"]["files"]}["cards/S0001.json"]))
+    sent = json.loads(
+        Path({f["as"]: f["path"] for f in out["deck"]["files"]}["cards/S0001.json"]).read_text()
+    )
     asked = [c for c in sent["cards"] if c["fact"] == ASKED]
     assert (
         len(asked) == 1

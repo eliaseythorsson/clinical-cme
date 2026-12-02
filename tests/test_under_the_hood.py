@@ -8,14 +8,13 @@ and listening, with the same done mark."""
 
 import copy
 import json
-import os
 
 import examples
 from examples import cme
 from test_forms import answered, fill, form
 from test_keys import CASE_KEY, Q_KEYS
 from test_page import STATE, render, store_with
-from test_prepared_feedback import KIT_CASE, KIT_QUESTIONS, draft, read, text_of
+from test_prepared_feedback import KIT_CASE, KIT_QUESTIONS, draft, read
 from test_work_folder import rnd  # noqa: F401  (the fixture)
 
 NOTE = (

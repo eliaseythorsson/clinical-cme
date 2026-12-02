@@ -8,6 +8,7 @@ never a key."""
 import json
 import os
 import re
+from pathlib import Path
 
 import pytest
 
@@ -16,7 +17,7 @@ from examples import cme
 from test_finish_prepare import evidence
 from test_first_message import any_topic
 from test_forms import fill
-from test_turn import DAY, FEEDBACK, REFLECTION, Turns, at, fill_reflection, files
+from test_turn import DAY, FEEDBACK, REFLECTION, Turns, at, files, fill_reflection
 
 ADD = "Add if not ordered: CT abdomen; with: serum lactate"
 FEEDBACK_Q = "Abbreviations: none.\n\nQ1 — correct.\n\nQ2 — well reasoned.\n\nThe case follows."
@@ -405,8 +406,7 @@ def test_stage2_next_gives_the_bank_and_the_add_if_not_ordered_tests_never_a_key
 
 def test_stage2_is_printed_again_by_turn_with_nothing_given_and_notes_do_not_move_it(tmp_path):
     t = learner(tmp_path, "case_only")
-    for k, o in drive_until(t, "stage2"):
-        pass
+    _, o = drive_until(t, "stage2")[-1]  # the output at stage 2
     again = t.turn()
     assert again["phase"] == "stage2" and again["next"]["bank"] == o["next"]["bank"]
     notes = t.turn("--label", "notes", input="Can I also get a lactate?")
@@ -560,7 +560,7 @@ def test_answering_in_marking_adds_to_the_part_last_answered(tmp_path):
     out = t.turn("--label", "answer", input="And I would also refer.")
     assert out["filed"] == "answer:case"
     assert re.findall(
-        r"<!-- answers: (\w+) -->", open(t.p("answers.md"), encoding="utf-8").read()
+        r"<!-- answers: (\w+) -->", Path(t.p("answers.md")).read_text(encoding="utf-8")
     ) == ["case", "case"]
 
 
@@ -639,7 +639,7 @@ def test_turn_run_again_in_a_phase_files_nothing_twice(tmp_path, shape, phase):
     t = learner(tmp_path, shape)
     drive_until(t, phase)
     before = (
-        open(t.p("answers.md"), encoding="utf-8").read()
+        Path(t.p("answers.md")).read_text(encoding="utf-8")
         if os.path.exists(t.p("answers.md"))
         else "",
         [e["what"] for e in t.read_json("times.json")["stamps"]],
@@ -648,7 +648,7 @@ def test_turn_run_again_in_a_phase_files_nothing_twice(tmp_path, shape, phase):
     for _ in range(2):
         assert t.turn()["phase"] == phase
     after = (
-        open(t.p("answers.md"), encoding="utf-8").read()
+        Path(t.p("answers.md")).read_text(encoding="utf-8")
         if os.path.exists(t.p("answers.md"))
         else "",
         [e["what"] for e in t.read_json("times.json")["stamps"]],

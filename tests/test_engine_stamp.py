@@ -6,6 +6,7 @@ import json
 import os
 import re
 import shutil
+from pathlib import Path
 
 import pytest
 
@@ -209,11 +210,11 @@ def test_save_refused_mid_round_keeps_the_round_and_saves_after_the_update(work)
     play(work, "2026-11-02")
     stamp(work, NEWER)  # the store as read again
     work.open("--reread", today="2026-11-02")
-    kept = {n: open(work.p(n), encoding="utf-8").read() for n in ROUND_NAMES}
+    kept = {n: Path(work.p(n)).read_text(encoding="utf-8") for n in ROUND_NAMES}
     msg = error(work.run("--today", "2026-11-02", "save", "--work", work.path, ok=False))
     assert "update the plugin" in msg and "not lost" in msg and "--reread" in msg
     assert "store.md section 6" in msg and os.path.abspath(work.path) in msg
-    assert {n: open(work.p(n), encoding="utf-8").read() for n in ROUND_NAMES} == kept
+    assert {n: Path(work.p(n)).read_text(encoding="utf-8") for n in ROUND_NAMES} == kept
     assert not os.path.exists(work.p("record.json"))
     assert not os.path.exists(work.pub("data", "state.json"))
     assert "saved" not in work.read_json("work.json")

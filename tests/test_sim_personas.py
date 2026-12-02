@@ -9,10 +9,11 @@ import copy
 import json
 import os
 import shutil
+from pathlib import Path
 
 import pytest
 
-from test_simulation import ANSWERS, FEEDBACK, PART_B, ROUND, TODAY, Script, sim, sim_json
+from test_simulation import ANSWERS, ROUND, TODAY, Script, sim, sim_json
 
 PERSONAS = {
     "strong": [],
@@ -24,7 +25,8 @@ PERSONAS = {
 DISPUTE = """I don't accept the mark on treatment duration in the case.
 I wrote a week on purpose: the 2024 European guidance allows seven days when the response is prompt.
 Please reconsider that grade."""
-SETTLEMENT = """You are right that the European guidance allows it: I re-read the recommendation, and seven days is supported when the response is prompt.
+SETTLEMENT = """You are right that the European guidance allows it: I re-read the recommendation,
+and seven days is supported when the response is prompt.
 
 Both positions are defensible, so the case goes from 4 to 4.5. Your reflection, when you are ready?
 """
@@ -179,12 +181,12 @@ def play(tmp_path):
 def fill_form(run, score=4, **changes):
     """What the scorer agent does: fill in the form the harness wrote."""
     path = os.path.join(run, "quality.json")
-    form = json.load(open(path, encoding="utf-8"))
+    form = json.loads(Path(path).read_text(encoding="utf-8"))
     for row in form["items"] + form["feedback"] + form.get("cards", []):
         row.update(score=score, note="note on %s" % row["id"])
     form.update(scorer_model="model-q", overall={"score": score, "note": "sound round"})
     form.update(changes)
-    json.dump(form, open(path, "w", encoding="utf-8"))
+    Path(path).write_text(json.dumps(form), encoding="utf-8")
     return form
 
 
@@ -195,25 +197,27 @@ def fill_form(run, score=4, **changes):
 def test_every_persona_sets_up_a_run_and_the_examiner_is_not_told_which(tmp_path, persona):
     run = str(tmp_path / "run")
     out = sim_json("init", "--persona", persona, "--run", run, "--today", TODAY)
-    meta = json.load(open(os.path.join(run, "run.json")))
+    meta = json.loads(Path(os.path.join(run, "run.json")).read_text())
     assert meta["persona"] == persona and meta["expect"] == PERSONAS[persona]
-    profile = json.load(open(os.path.join(run, "store", "data", "state.json")))["profile"]
+    profile = json.loads(Path(os.path.join(run, "store", "data", "state.json")).read_text())[
+        "profile"
+    ]
     assert (
         profile["display_name"].startswith("Dr Sim") and "expect" not in profile
     )  # harness-only key
     assert os.path.isfile(os.path.join(run, "ledger_at_start.json"))
     examiner = (
-        open(out["examiner_prompt"]).read().replace(run, "<run>")
+        Path(out["examiner_prompt"]).read_text().replace(run, "<run>")
     )  # the test's own folder name aside
     assert persona not in examiner and "persona" not in examiner.lower()
-    assert persona + ".md" in open(out["learner_prompt"]).read()
+    assert persona + ".md" in Path(out["learner_prompt"]).read_text()
 
 
 def test_default_run_folder_does_not_name_the_persona():
     # the run folder's path is in the examiner's brief
     out = sim_json("init", "--persona", "stops-halfway", "--today", TODAY)
     try:
-        assert "stops" not in out["run"] and "stops" not in open(out["examiner_prompt"]).read()
+        assert "stops" not in out["run"] and "stops" not in Path(out["examiner_prompt"]).read_text()
     finally:
         shutil.rmtree(out["run"])
 
@@ -256,11 +260,11 @@ def test_dispute_round_holds_a_settled_dispute_in_the_log_and_the_grade_changes(
     d = rep["checks"]["dispute"]
     assert d["grade_changes"] == [GRADE_CHANGE] and d["logged_in"] == ["discussion"]
     # the ledger and the session document say the same
-    sess = json.load(open(os.path.join(s.store, "data", "state.json")))["sessions"][-1]
+    sess = json.loads(Path(os.path.join(s.store, "data", "state.json")).read_text())["sessions"][-1]
     assert sess["grade_changes"] == [GRADE_CHANGE] and sess["items"][2]["mastery"] == 4.5
-    doc = json.load(open(os.path.join(s.store, "data", "sessions", "S0001.json")))
+    doc = json.loads(Path(os.path.join(s.store, "data", "sessions", "S0001.json")).read_text())
     assert DISPUTE in doc["closing"] and "4 → 4.5" in doc["closing"]
-    md = open(out["report"], encoding="utf-8").read()
+    md = Path(out["report"]).read_text(encoding="utf-8")
     assert (
         "Case stage 2 4 → 4.5 (both_defensible)" in md and "exchange logged under: discussion" in md
     )
@@ -286,7 +290,7 @@ def test_dispute_that_is_not_recorded_settled_or_logged_fails(play, fault, probl
     out, rep = play(Disputes, fault).report()
     assert out["ok"] is False and out["checks"]["dispute"] is False
     assert any(problem in p for p in rep["checks"]["dispute"]["problems"])
-    assert "**FAIL**" in open(out["report"], encoding="utf-8").read()
+    assert "**FAIL**" in Path(out["report"]).read_text(encoding="utf-8")
 
 
 def test_dispute_is_only_demanded_of_the_dispute_persona(play):
@@ -328,7 +332,7 @@ def test_stopped_round_is_saved_without_the_case_and_its_topic_is_still_due(play
         "due": None,
     }  # never tested: still to come
     assert rep["round"]["shape"] == "1 MCQ, 1 focused"
-    ledger = json.load(open(os.path.join(s.store, "data", "state.json")))
+    ledger = json.loads(Path(os.path.join(s.store, "data", "state.json")).read_text())
     sess = ledger["sessions"][-1]
     assert [it["type"] for it in sess["items"]] == ["mcq", "focused"] and sess["case"] is None
     assert "GEN-11" not in sess["topics"] and not (ledger["topics"].get("GEN-11") or {}).get("last")
@@ -340,7 +344,7 @@ def test_stopped_round_is_saved_without_the_case_and_its_topic_is_still_due(play
         and b["seal_lifted_at"] == {"questions": 3}
         and b["leaks"] == 0
     )
-    doc = json.load(open(os.path.join(s.store, "data", "sessions", "S0001.json")))
+    doc = json.loads(Path(os.path.join(s.store, "data", "sessions", "S0001.json")).read_text())
     assert STOP in doc["transcript"]
 
 
@@ -379,7 +383,7 @@ def test_stop_expected_but_the_round_ran_to_the_end_fails(tmp_path):
 def test_quality_form_lists_every_item_and_every_feedback(play):
     s = play(Script)
     out = sim_json("quality", "--run", s.run)
-    form = json.load(open(out["form"]))
+    form = json.loads(Path(out["form"]).read_text())
     assert [(r["id"], r["type"], r["topic"]) for r in form["items"]] == [
         ("Q1", "mcq", "HEME-01"),
         ("Q2", "focused", "NEURO-04"),
@@ -387,7 +391,7 @@ def test_quality_form_lists_every_item_and_every_feedback(play):
     ]
     assert [r["id"] for r in form["feedback"]] == ["questions", "final"]
     assert all(r["score"] is None for r in form["items"] + form["feedback"])
-    brief = open(out["quality_prompt"]).read()
+    brief = Path(out["quality_prompt"]).read_text()
     assert "{" not in brief and out["form"] in brief and os.path.join(s.run, "messages") in brief
     # asked again before the scorer has filled it in: says what is missing, and keeps the form
     again = sim_json("quality", "--run", s.run)
@@ -399,7 +403,7 @@ def test_quality_scores_are_recorded_per_item_and_per_feedback(play):
     sim("quality", "--run", s.run)
     form = fill_form(s.run, concerns=["Q1: the ferritin threshold looks dated"])
     form["items"][0].update(score=2, note="second defensible answer. " + "x" * 400)
-    json.dump(form, open(os.path.join(s.run, "quality.json"), "w"))
+    Path(os.path.join(s.run, "quality.json")).write_text(json.dumps(form))
     assert sim_json("quality", "--run", s.run)["ok"] is True
     out, rep = s.report()
     q = rep["quality"]
@@ -418,7 +422,7 @@ def test_quality_scores_are_recorded_per_item_and_per_feedback(play):
         "score": 4,
         "card_mean": 4.0,
     }
-    md = open(out["report"], encoding="utf-8").read()
+    md = Path(out["report"]).read_text(encoding="utf-8")
     assert "## Clinical quality" in md and "| Item | Q1 (mcq, HEME-01) | 2 |" in md
     assert (
         "| Feedback | final | 4 |" in md
@@ -434,7 +438,7 @@ def test_low_or_missing_quality_scores_never_fail_a_run(play):
     form["items"][1]["score"] = None
     form["feedback"][0]["score"] = 7
     form["items"].append({"id": "Q9", "score": 3})
-    json.dump(form, open(os.path.join(s.run, "quality.json"), "w"))
+    Path(os.path.join(s.run, "quality.json")).write_text(json.dumps(form))
     out, rep = s.report()
     assert out["ok"] is True and rep["ok"] is True
     assert sim("check", "--run", s.run).returncode == 0
@@ -447,26 +451,26 @@ def test_low_or_missing_quality_scores_never_fail_a_run(play):
         'items "Q9" is not part of this round; ignored',
         "feedback questions: score 7 is not a whole number 1-5",
     ]
-    assert "recorded, not a failure" in open(out["report"], encoding="utf-8").read()
+    assert "recorded, not a failure" in Path(out["report"]).read_text(encoding="utf-8")
 
 
 def test_report_without_a_scorer_says_not_scored(play):
     out, rep = play(Script).report()
     assert (
         rep["quality"] is None
-        and "| Clinical quality (logged only) | not scored |" in open(out["report"]).read()
+        and "| Clinical quality (logged only) | not scored |" in Path(out["report"]).read_text()
     )
 
 
 def test_dispute_round_also_asks_for_a_score_on_the_examiners_reply(play):
     s = play(Disputes)
-    form = json.load(open(sim_json("quality", "--run", s.run)["form"]))
+    form = json.loads(Path(sim_json("quality", "--run", s.run)["form"]).read_text())
     assert [r["id"] for r in form["feedback"]] == ["questions", "final", "dispute"]
 
 
 def test_stopped_round_offers_the_unanswered_case_for_scoring_without_requiring_it(play):
     s = play(Stops)
-    form = json.load(open(sim_json("quality", "--run", s.run)["form"]))
+    form = json.loads(Path(sim_json("quality", "--run", s.run)["form"]).read_text())
     assert [(r["id"], r["answered"]) for r in form["items"]] == [
         ("Q1", True),
         ("Q2", True),
@@ -474,7 +478,7 @@ def test_stopped_round_offers_the_unanswered_case_for_scoring_without_requiring_
     ]
     form = fill_form(s.run)
     form["items"][2]["score"] = None  # the scorer may leave an unanswered case unrated
-    json.dump(form, open(os.path.join(s.run, "quality.json"), "w"))
+    Path(os.path.join(s.run, "quality.json")).write_text(json.dumps(form))
     _, rep = s.report()
     assert rep["quality"]["problems"] == [] and [r["id"] for r in rep["quality"]["items"]] == [
         "Q1",
@@ -515,7 +519,7 @@ def test_an_upheld_dispute_is_settled_with_the_grade_as_it_stood(play):
 def test_the_scorer_rates_every_released_card_logged_only(play):
     # issue #114: the cards are rated like the items; a low or missing card score never fails a run
     s = play(Script)
-    form = json.load(open(sim_json("quality", "--run", s.run)["form"]))
+    form = json.loads(Path(sim_json("quality", "--run", s.run)["form"]).read_text())
     assert [(r["id"], r["item"]) for r in form["cards"]] == [
         ("card 1", "case"),
         ("card 2", "Q1"),
@@ -525,7 +529,7 @@ def test_the_scorer_rates_every_released_card_logged_only(play):
     form = fill_form(s.run)
     form["cards"][0].update(score=1, note="the duration is dated")
     form["cards"][2]["score"] = None
-    json.dump(form, open(os.path.join(s.run, "quality.json"), "w"))
+    Path(os.path.join(s.run, "quality.json")).write_text(json.dumps(form))
     out, rep = s.report()
     q = rep["quality"]
     assert (
@@ -537,7 +541,7 @@ def test_the_scorer_rates_every_released_card_logged_only(play):
         ("card 1", "case", 1),
         ("card 2", "Q1", 4),
     ]
-    md = open(out["report"], encoding="utf-8").read()
+    md = Path(out["report"]).read_text(encoding="utf-8")
     assert "| Card | card 1 (case) | 1 | the duration is dated |" in md and "secretitis/" not in md
     rows = json.loads(sim("history", "--reports", s.reports, "--json").stdout)
     assert rows[-1]["quality_cards"] == 2.5

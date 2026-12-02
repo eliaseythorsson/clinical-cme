@@ -431,13 +431,13 @@ def prepared_blocks(kid, slot, planned):
 
 def sealed_files(st, plan):
     """{file name: text} for `plan`. Everything the learner must not see before answering sits
-    outside the present and bank blocks and carries the word SEALED; each key starts with its
-    key header (with its rubric block for a focused question and the case), and the kits have the sections of the rulebook (references/standards_kits.md, rule 8),
-    the "Listening" section among them unless the plan has listening off, a "Figures" section saying
-    no finding qualifies unless the plan has figures off, the "Under the hood" note in the last kit
-    when the plan asks for one, `basis: yes` on the basis question when the plan has one (rule 14),
-    and the prepared blocks
-    of every item, with a `deeper` block for an item the plan gives an evidence depth."""
+    outside the present and bank blocks and carries the word SEALED; each key starts with its key
+    header (with its rubric block for a focused question and the case), and the kits have the
+    sections of the rulebook (references/standards_kits.md, rule 8), the "Listening" section among
+    them unless the plan has listening off, a "Figures" section saying no finding qualifies unless
+    the plan has figures off, the "Under the hood" note in the last kit when the plan asks for one,
+    `basis: yes` on the basis question when the plan has one (rule 14), and the prepared blocks of
+    every item, with a `deeper` block for an item the plan gives an evidence depth."""
     listening = plan.get("listening") is not False
     figures = (plan.get("figures") or {}).get("on") is not False
     labels = cme.bp_topics(st)

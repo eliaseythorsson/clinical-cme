@@ -7,8 +7,8 @@ it again unless the learner changes it; the rewrite, merged by the deck page, se
 import json
 
 from examples import cme, plan_options
-from test_deck import SUMMARY, URL, close, core, page, page_round, round_card, round_files
 from test_cards import card, kit_q
+from test_deck import SUMMARY, URL, close, core, page, page_round, round_card, round_files
 from test_deck_feedback import HEME, NEURO, flagged, ledger
 
 DAY2 = "2026-11-05"
@@ -63,7 +63,9 @@ def test_a_suggestion_is_capped_and_a_rewrite_settles_it(tmp_path):
         """
       const c = DeckCore.fromRound(%s, "2026-11-01", 0);
       const s = DeckCore.suggest(c, "x".repeat(500), "2026-11-02");
-      const r = DeckCore.merge(s, Object.assign({}, %s, {update: true, released: "2026-12-09", session: "S0009"}), "2026-11-10", 0);
+      const r = DeckCore.merge(
+        s, Object.assign({}, %s, {update: true, released: "2026-12-09", session: "S0009"}),
+        "2026-11-10", 0);
       [s.suggestion.text.length, c.suggestion, r.suggestion]"""
         % (json.dumps(round_card(1)), json.dumps(round_card(1))),
     )

@@ -6,6 +6,7 @@ only a verified card, with the checker's source and date, and never a dropped on
 
 import json
 import os
+from pathlib import Path
 
 import pytest
 
@@ -159,7 +160,7 @@ def test_a_dropped_card_is_never_released_and_a_verified_one_carries_the_checker
     assert (cards[CASE_FACT]["source"], cards[CASE_FACT]["date"]) == ("Society X, 2024", "2024")
     assert no_content(json.dumps(out))
     rnd.write("B.md", "Reflection verbatim")
-    anki = open(rnd.close()["cards"]["anki"], encoding="utf-8").read()
+    anki = Path(rnd.close()["cards"]["anki"]).read_text(encoding="utf-8")
     assert (
         "CARD-SECRET-%s" % FERRITIN.replace("/", "-") not in anki
         and "Society X, 2024 (2024)" in anki
@@ -180,8 +181,8 @@ def test_a_verdict_out_of_form_or_given_up_untried_is_not_a_verification(rnd):
 def test_draft_tells_the_examiner_how_many_cards_of_the_part_still_need_a_verdict(rnd):
     """A round without a checker (`--no-evidence`, a live round with no helper): the examiner checks
     the graded items' cards and writes their lines before `save` (evidence_check.md §5, §8)."""
-    from test_prepared_feedback import KIT_QUESTIONS, draft, marked
     from test_forms import answered
+    from test_prepared_feedback import KIT_QUESTIONS, draft, marked
 
     answered(rnd, "questions")
     rnd.write(
@@ -211,12 +212,12 @@ def carded(nxt, checked=None, extra=""):
         path = os.path.join("next", sealed)
         if not os.path.exists(nxt.p(path)):
             continue
-        heads = cme.parse_key_headers(open(nxt.p(path), encoding="utf-8").read(), sealed)[0]
+        heads = cme.parse_key_headers(Path(nxt.p(path)).read_text(encoding="utf-8"), sealed)[0]
         cards = [
             card(kid, "drug/setting-%s/dose" % kid.lower(), topic=h["topic"])
             for kid, h in heads.items()
         ]
-        text = open(nxt.p(os.path.join("next", kit)), encoding="utf-8").read()
+        text = Path(nxt.p(os.path.join("next", kit))).read_text(encoding="utf-8")
         block = "## Cards\n\n%s\n" % "\n".join(cards)
         text = (
             text.replace("## Listening", block + "## Listening", 1)
@@ -334,7 +335,7 @@ def test_nothing_of_the_cards_is_printed(nxt):
 def test_the_checker_brief_covers_cards_in_both_scopes():
     from conftest import SKILL
 
-    text = open(os.path.join(SKILL, "references", "evidence_check.md"), encoding="utf-8").read()
+    text = Path(os.path.join(SKILL, "references", "evidence_check.md")).read_text(encoding="utf-8")
     section = text.split("## 8. Cards")[1]
     for words in (
         "| verified |",

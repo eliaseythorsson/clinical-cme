@@ -4,6 +4,7 @@ Both work on the work folder alone and write into its publish set (issue #52).""
 
 import json
 import os
+from pathlib import Path
 
 import pytest
 
@@ -709,7 +710,7 @@ def test_settings_takes_a_blueprint_and_keeps_the_sessions_listed_in_the_store(s
     assert out["ok"]
     assert store.read_json("publish", "data", "page.json")["sessions"][0]["title"] == "renamed"
     assert store.read_json("publish", "data", "state.json")["blueprint"] == cme.blueprint_from_md(
-        open(bp).read()
+        Path(bp).read_text()
     )
 
 

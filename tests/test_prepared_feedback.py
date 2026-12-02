@@ -10,7 +10,7 @@ import os
 
 from examples import cme
 from test_forms import answered, fill, form, item
-from test_keys import CASE_KEY, Q_KEYS
+from test_keys import Q_KEYS
 from test_work_folder import rnd  # noqa: F401  (the fixture)
 
 

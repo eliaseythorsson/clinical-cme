@@ -10,8 +10,8 @@ import json
 import pytest
 
 import examples
-from examples import cme
 from conftest import Work
+from examples import cme
 
 LATER = "2099-01-02T21:40:12.512Z"
 EARLIER = "2020-01-02T21:40:12.512Z"
@@ -151,7 +151,7 @@ def test_the_case_comes_every_other_round_by_whether_the_last_round_had_one():
     st = economy_from("mid_curriculum")
     today = examples.today_of("mid_curriculum")
     counts = []
-    for n in range(4):
+    for _n in range(4):
         plan = cme.plan_round(st, examples.plan_options(), today)
         counts.append(plan["counts"])
         assert plan["counts"] == cme.plan_counts(st)
@@ -194,9 +194,10 @@ def test_a_round_without_its_case_is_planned_as_the_same_round_with_no_case_and_
         guideline_sweeps="off",
     )
     same = cme.plan_round(full, examples.plan_options(no_case=True), today)
-    strip = lambda p: [
-        (i["slot"], i.get("topic"), i.get("domain"), i["reason_code"]) for i in p["items"]
-    ]
+
+    def strip(p):
+        return [(i["slot"], i.get("topic"), i.get("domain"), i["reason_code"]) for i in p["items"]]
+
     assert strip(economy) == strip(same)  # the topics it plays are the ones a no-case round plays
 
 
@@ -375,8 +376,9 @@ def test_the_page_shows_the_economy_mix_with_its_case_every_other_round(tmp_path
 def prepared_store(tmp_path_factory, usage):
     """A store whose next round was prepared under `usage`."""
     import os
-    from test_finish_prepare import DAY, Next
+
     from examples import sealed_files
+    from test_finish_prepare import DAY, Next
 
     w = Next(tmp_path_factory.mktemp("usage-" + usage))
     w.init(today=DAY, config={"usage": usage})

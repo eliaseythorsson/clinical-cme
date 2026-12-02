@@ -83,7 +83,8 @@ def test_retire_keeps_the_schedule_and_bring_back_restores_it(tmp_path):
       const c = %s, set = DeckCore.settings(null);
       const r = DeckComforts.retire(c, "2026-11-28"), b = DeckComforts.bringBack(r);
       const early = DeckComforts.retire(Object.assign({}, c, {log: c.log.slice(0, 3)}), "2026-11-28");
-      [r, b, early, DeckCore.queue([r], "2026-11-28", set).length, DeckCore.queue([b], "2026-11-28", set).map(x => x.id),
+      [r, b, early, DeckCore.queue([r], "2026-11-28", set).length,
+       DeckCore.queue([b], "2026-11-28", set).map(x => x.id),
        DeckCore.summary([r], "2026-11-28", set, []).due_cum[0]]"""
         % json.dumps(card),
     )
@@ -157,7 +158,6 @@ def test_a_cram_goes_through_every_card_of_the_tag_and_never_writes_review_state
     db = db_of(a, b, later, fresh, gone)
     before = page(tmp_path, db=db)["db"]  # the summary of a first visit, written
     actions = [{"set": "tag-filter", "value": "HEME-01"}, "cram"]
-    seen = []
     out = page(tmp_path, db=before, actions=actions)
     assert out["ids"]["cram-tag"]["text"] == "HEME-01" and out["ids"]["cram-left"]["text"] == "3"
     for g in (3, 1, 4, 2, 3):  # Again sends one to the end: 4 more to go
@@ -328,6 +328,7 @@ def test_a_refused_export_is_handled(tmp_path, code, hidden, said):
 
 def page_with_downloads(tmp_path, db, actions, downloads=True, deck=None):
     import subprocess
+
     from test_deck import HARNESS, published
     from test_page import node
 

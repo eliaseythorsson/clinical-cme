@@ -8,6 +8,7 @@ again, and the rewritten card, released as an update, keeps its fact key and res
 
 import json
 import os
+from pathlib import Path
 
 from examples import cme
 from test_cards import C_CARDS, Q_CARDS, card, checked, kit_c, kit_q, verdicts
@@ -234,7 +235,7 @@ def test_a_tag_check_that_finds_a_successor_suspends_the_cards_and_the_next_roun
     assert saved["deck_suspend"] == 1 and "updated" not in saved["cards"]
     out = close(rnd, {"url": URL, "summary": None})
     files = {f["as"]: f["path"] for f in out["deck"]["files"]}
-    assert json.load(open(files["cards/suspended.json"])) == {
+    assert json.loads(Path(files["cards/suspended.json"]).read_text()) == {
         "schema": 1,
         "cards": [
             {
@@ -295,7 +296,7 @@ def test_a_tag_check_that_finds_a_successor_suspends_the_cards_and_the_next_roun
     # the close sends the rewrite with the round, and the (now empty) list of suspensions
     out = close(rnd, {"url": URL, "summary": None})
     files = {f["as"]: f["path"] for f in out["deck"]["files"]}
-    assert json.load(open(files["cards/suspended.json"])) == {"schema": 1, "cards": []}
+    assert json.loads(Path(files["cards/suspended.json"]).read_text()) == {"schema": 1, "cards": []}
     assert "suspended" not in rnd.read_json("publish", "data", "state.json")["deck"]
     # the deck page, on the deck as it was left: the old card (suspended, reviewed) restarts as new
     # with the rewritten text, and is no longer set aside

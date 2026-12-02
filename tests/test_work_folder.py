@@ -6,16 +6,17 @@ set, whose manifest lists every changed store file in write order, the ledger la
 import json
 import os
 import shutil
+from pathlib import Path
 
 import pytest
 
 from conftest import (
     BLUEPRINT,
+    CME,
     REFLECTION,
     ROUND,
     SEALED_CASE,
     SEALED_QUESTIONS,
-    CME,
     Work,
     run_script,
 )
@@ -390,7 +391,7 @@ def test_write_order_puts_log_entries_first_and_the_ledger_last():
 def test_answer_appends_and_never_rewrites_what_is_there(rnd):
     rnd.start()
     assert rnd.answer("questions")["parts"] == ["questions"]
-    first = open(rnd.p("answers.md"), "rb").read()
+    first = Path(rnd.p("answers.md")).read_bytes()
     out = rnd.answer("case")
     assert out.pop("at").endswith("Z")  # when the answer arrived: the round's clock
     assert out == {
@@ -399,8 +400,8 @@ def test_answer_appends_and_never_rewrites_what_is_there(rnd):
         "chars": len(SAID["case"]),
         "parts": ["questions", "case"],
     }
-    assert open(rnd.p("answers.md"), "rb").read().startswith(first)
-    assert SAID["case"] in open(rnd.p("answers.md")).read()  # blank line and typos kept
+    assert Path(rnd.p("answers.md")).read_bytes().startswith(first)
+    assert SAID["case"] in Path(rnd.p("answers.md")).read_text()  # blank line and typos kept
 
 
 def test_answer_reads_a_file_or_standard_input_and_prints_no_content(rnd):
@@ -475,11 +476,11 @@ def test_answer_refuses_nothing_to_add_unknown_parts_and_marker_text(rnd):
 
 def test_save_does_not_touch_the_sealed_case_and_can_be_run_again(rnd):
     rnd.play_to_feedback()
-    before = open(rnd.p("sealed_case.md")).read()
+    before = Path(rnd.p("sealed_case.md")).read_text()
     first = rnd.save()
     ledger = rnd.read_json("publish", "data", "state.json")
     again = rnd.save()
-    assert open(rnd.p("sealed_case.md")).read() == before
+    assert Path(rnd.p("sealed_case.md")).read_text() == before
     assert first == again and rnd.read_json("publish", "data", "state.json") == ledger
     assert [s["id"] for s in ledger["sessions"]] == ["S0001"]
     assert rnd.read_ledger()["next_id"] == "S0001"  # the ledger read is unchanged
@@ -790,7 +791,7 @@ def test_init_sets_up_a_work_folder_without_a_store_and_the_first_round_can_star
     assert (
         names(out) == [PAGE_FILE, "index.html", PREPARED, STATE] and w.manifest()["version"] is None
     )
-    assert 'name="cme-page-version"' in open(w.pub("index.html"), encoding="utf-8").read()
+    assert 'name="cme-page-version"' in Path(w.pub("index.html")).read_text(encoding="utf-8")
     st = w.read_json("publish", "data", "state.json")
     assert st["config"]["mcqs"] == 2 and st["profile"]["onboarded_at"] == DAY
     started = w.run_json(

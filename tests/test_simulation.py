@@ -9,6 +9,7 @@ import os
 import shutil
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -321,7 +322,7 @@ class Script:
     def open_round(self):
         """Turns 1 and 2: the questions, their answers, their feedback, and the case presented."""
         # the harness set the clock of message 1 itself; pin it for the timing assertions
-        lines = open(os.path.join(self.run, "transcript.jsonl")).read().splitlines()
+        lines = Path(os.path.join(self.run, "transcript.jsonl")).read_text().splitlines()
         first = json.loads(lines[0])
         first["ts"] = self.clock
         with open(os.path.join(self.run, "transcript.jsonl"), "w") as fh:
@@ -376,7 +377,9 @@ class Script:
         # turn 1: questions out
         opening = "Today's round: two questions, then one case."
         if "no_block_line" not in self.faults:
-            opening += " " + json.load(open(self.p("start.json")))["block"]["line"] + "."
+            opening += (
+                " " + json.loads(Path(self.p("start.json")).read_text())["block"]["line"] + "."
+            )
         if "leak_id" in self.faults:
             opening += " (Q1 is HEME-01.)"
         if "leak_key" in self.faults:
@@ -525,12 +528,14 @@ def test_runs_started_in_the_same_second_get_a_folder_each(tmp_path):
         os.path.basename(first["run"]) == stamp and os.path.basename(second["run"]) == stamp + "-2"
     )
     for out, persona in ((first, "strong"), (second, "disputes")):
-        assert json.load(open(os.path.join(out["run"], "run.json")))["persona"] == persona
+        assert (
+            json.loads(Path(os.path.join(out["run"], "run.json")).read_text())["persona"] == persona
+        )
         assert os.path.isfile(os.path.join(out["run"], "store", "data", "state.json"))
         assert persona not in os.path.basename(
             out["run"]
         )  # the name still does not name the persona
-        assert persona not in open(out["examiner_prompt"]).read()
+        assert persona not in Path(out["examiner_prompt"]).read_text()
 
 
 def test_inits_started_at_once_never_share_a_folder(tmp_path):
@@ -572,20 +577,20 @@ def script(tmp_path):
 def test_init_seeds_a_folder_store_and_both_briefs(tmp_path):
     run = str(tmp_path / "run")
     out = sim_json("init", "--persona", "strong", "--run", run, "--today", TODAY)
-    st = json.load(open(os.path.join(run, "store", "data", "state.json")))
+    st = json.loads(Path(os.path.join(run, "store", "data", "state.json")).read_text())
     assert (
         st["profile"]["onboarded_at"] == TODAY and st["profile"]["specialty"] == "internal medicine"
     )
     assert st["config"]["helpers"] is False and st["config"]["prepare_ahead"] is False
     assert os.path.isfile(os.path.join(run, "store", "data", "page.json"))
-    examiner = open(out["examiner_prompt"]).read()
-    learner = open(out["learner_prompt"]).read()
+    examiner = Path(out["examiner_prompt"]).read_text()
+    learner = Path(out["learner_prompt"]).read_text()
     assert os.path.join(run, "store") in examiner and "SKILL.md" in examiner
     assert "{" not in examiner and "{" not in learner  # every placeholder filled
     assert (
         "strong.md" in learner and "strong" not in examiner
     )  # the examiner is not told the persona
-    assert os.path.join(run, "store") in open(out["first_message"]).read()
+    assert os.path.join(run, "store") in Path(out["first_message"]).read_text()
     assert sim("init", "--run", run, ok=False).returncode == 2  # never reuse a run folder
     assert (
         sim("init", "--persona", "nobody", "--run", str(tmp_path / "x"), ok=False).returncode == 2
@@ -630,7 +635,7 @@ def test_clean_round_passes_every_check_and_the_report_is_written(script):
         "continued_from_earlier_run": False,
     }
     assert rep["quality"] == {"score": 4, "note": "sound"}
-    md = open(out["report"], encoding="utf-8").read()
+    md = Path(out["report"]).read_text(encoding="utf-8")
     assert (
         "all automatic checks passed" in md
         and "## Waiting time per step" in md
@@ -658,7 +663,7 @@ def test_cards_are_released_for_the_graded_items_and_the_check_passes(script):
         "fact_keys": True,
         "agree": True,
     }
-    md = open(out["report"], encoding="utf-8").read()
+    md = Path(out["report"]).read_text(encoding="utf-8")
     assert "3 card(s) in the kits, 3 released" in md and "thirty micrograms" not in md
 
 
@@ -716,7 +721,7 @@ def test_blinding_leak_before_the_matching_answer_fails(script, fault, kind, par
     assert any(
         f["kind"] == kind and f["part"] == part and f["level"] == "fail" for f in b["findings"]
     )
-    assert "**FAIL**" in open(out["report"], encoding="utf-8").read()
+    assert "**FAIL**" in Path(out["report"]).read_text(encoding="utf-8")
     assert (
         sim(
             "check", "--run", os.path.dirname(os.path.dirname(out["report"])) + "/run", ok=False
@@ -763,7 +768,7 @@ def test_round_left_without_its_reflection_fails_saved_and_log(script):
     assert out["checks"]["saved"] is False and out["checks"]["log"] is False
     assert any("waiting for its reflection" in p for p in rep["checks"]["saved"]["problems"])
     assert any("Reflection" in p for p in rep["checks"]["log"]["problems"])
-    assert "stopped early" in open(out["report"], encoding="utf-8").read()
+    assert "stopped early" in Path(out["report"]).read_text(encoding="utf-8")
 
 
 def test_retyped_answer_fails_the_verbatim_check(script):
@@ -802,7 +807,7 @@ def test_second_round_continues_on_the_first_runs_store(script, tmp_path):
     s = script()
     run2 = str(tmp_path / "run2")
     sim("init", "--run", run2, "--from-run", s.run)
-    st = json.load(open(os.path.join(run2, "store", "data", "state.json")))
+    st = json.loads(Path(os.path.join(run2, "store", "data", "state.json")).read_text())
     assert st["next_id"] == "S0002" and len(st["sessions"]) == 1
     assert os.path.isfile(os.path.join(run2, "store", "data", "sessions", "S0001.json"))
     # the earlier round does not count as this run's round
@@ -823,10 +828,10 @@ def test_listening_check_counts_the_picks_and_where_they_came_from(script):
         "from_search": 0,
         "problems": [],
     }
-    md = open(out["report"], encoding="utf-8").read()
+    md = Path(out["report"]).read_text(encoding="utf-8")
     assert (
-        "| Listening: a section in the final feedback, the picks in the session document | pass | 1 pick(s) for 3 topic(s)"
-        in md
+        "| Listening: a section in the final feedback, the picks in the session document | pass | "
+        "1 pick(s) for 3 topic(s)" in md
     )
     assert "open.spotify.com" not in md
 
@@ -897,7 +902,7 @@ def test_with_listening_off_nothing_is_expected(tmp_path):
     s.close()
     out, rep = s.report()
     assert out["ok"] is True and rep["checks"]["listening"]["on"] is False
-    assert "| pass | turned off |" in open(out["report"], encoding="utf-8").read()
+    assert "| pass | turned off |" in Path(out["report"]).read_text(encoding="utf-8")
 
 
 def test_feedback_not_written_from_a_draft_fails_the_prepared_check(tmp_path):
@@ -905,14 +910,18 @@ def test_feedback_not_written_from_a_draft_fails_the_prepared_check(tmp_path):
     s = Script(tmp_path, faults=("no_draft",)).play()
     out = sim("check", "--run", s.run, ok=False)
     assert json.loads(out.stdout)["prepared"] is False
-    prepared = json.load(open(os.path.join(s.run, "checks.json")))["checks"]["prepared"]
+    prepared = json.loads(Path(os.path.join(s.run, "checks.json")).read_text())["checks"][
+        "prepared"
+    ]
     assert "not written from a draft" in prepared["problems"][0]
 
 
 def test_a_live_part_left_in_the_feedback_fails_the_prepared_check(tmp_path):
     s = Script(tmp_path, faults=("live_left_in_feedback",)).play()
     sim("check", "--run", s.run, ok=False)
-    prepared = json.load(open(os.path.join(s.run, "checks.json")))["checks"]["prepared"]
+    prepared = json.loads(Path(os.path.join(s.run, "checks.json")).read_text())["checks"][
+        "prepared"
+    ]
     assert prepared["problems"] == [
         "the final feedback as sent still holds the draft's comment lines or a [live: …] part"
     ]
@@ -952,7 +961,7 @@ def test_tokens_are_recorded_per_role_and_turn_and_reported(tmp_path):
     assert out["cost_to_learner"] == 8600
     # per step: what the examiner's turns after each learner message used, helpers included
     assert [st["tokens"] for st in rep["timings"]["steps"]] == [1000, 2800, 1500, 2500, 800]
-    md = open(out["report"], encoding="utf-8").read()
+    md = Path(out["report"]).read_text(encoding="utf-8")
     assert "| Cost to a learner (examiner + its helpers) | 8,600 tokens |" in md
     assert "## Tokens" in md and "| author (helper of the examiner) | 1 | 1 | 500 |" in md
     assert (
@@ -973,7 +982,7 @@ def test_missing_token_figures_are_not_recorded_and_never_fail_the_run(script):
         and rep["tokens"]["cost_to_learner"] is None
     )
     assert all(st["tokens"] is None for st in rep["timings"]["steps"])
-    md = open(out["report"], encoding="utf-8").read()
+    md = Path(out["report"]).read_text(encoding="utf-8")
     assert "| Cost to a learner (examiner + its helpers) | not recorded |" in md
     assert "| examiner | 1 | not recorded | – |" in md and "Run total not recorded" in md
 
@@ -984,10 +993,9 @@ def test_some_examiner_turns_without_a_figure_give_a_lower_bound(tmp_path):
     s.play()
     out, rep = s.report()
     assert rep["tokens"]["cost_to_learner"] == 3000 and rep["tokens"]["complete"] is False
-    assert (
-        "at least 3,000 tokens (2 of 5 examiner turns recorded)"
-        in open(out["report"], encoding="utf-8").read()
-    )
+    assert "at least 3,000 tokens (2 of 5 examiner turns recorded)" in Path(
+        out["report"]
+    ).read_text(encoding="utf-8")
 
 
 def test_bad_token_figures_are_refused_and_nothing_is_recorded(tmp_path):
@@ -1005,7 +1013,9 @@ def test_bad_token_figures_are_refused_and_nothing_is_recorded(tmp_path):
         ).returncode
         == 2
     )
-    events = [json.loads(x) for x in open(os.path.join(run, "transcript.jsonl")) if x.strip()]
+    events = [
+        json.loads(x) for x in Path(run, "transcript.jsonl").read_text().splitlines() if x.strip()
+    ]
     assert not any(e.get("mark") for e in events)
     assert (
         sim_json("next", "--run", run, "--after", "examiner", "--tokens", "12")["tokens_recorded"]
@@ -1017,7 +1027,9 @@ def test_config_passes_a_usage_preset_through_to_the_ledger(tmp_path):
     run = str(tmp_path / "run")
     sim("init", "--run", run, "--today", TODAY, "--config", json.dumps({"usage": "economy"}))
     assert (
-        json.load(open(os.path.join(run, "store", "data", "state.json")))["config"]["usage"]
+        json.loads(Path(os.path.join(run, "store", "data", "state.json")).read_text())["config"][
+            "usage"
+        ]
         == "economy"
     )
 
@@ -1052,7 +1064,7 @@ def test_a_card_not_worth_reviewing_fails_the_cards_check(script, fault, check, 
     d = rep["checks"]["cards"]
     assert out["ok"] is False and d["ok"] is False and d[check] is False, d
     assert any(said in p for p in d["problems"]), d["problems"]
-    md = open(out["report"], encoding="utf-8").read()
+    md = Path(out["report"]).read_text(encoding="utf-8")
     assert "ferritin" not in md and "30 micrograms" not in md  # results, not the round
 
 
@@ -1065,9 +1077,9 @@ def test_a_number_the_kit_gives_agrees_with_the_key(script):
 def test_a_card_the_learner_already_had_fails_unless_it_is_an_update(script):
     s = script()
     path = os.path.join(s.run, "ledger_at_start.json")
-    st = json.load(open(path))
+    st = json.loads(Path(path).read_text())
     st["card_facts"] = {"secretitis/treatment/duration": ["S0000"]}
-    json.dump(st, open(path, "w"))
+    Path(path).write_text(json.dumps(st))
     _, rep = s.report()
     d = rep["checks"]["cards"]
     assert d["fact_keys"] is False and any("already had a card" in p for p in d["problems"])
@@ -1077,9 +1089,9 @@ def test_a_fact_key_released_twice_fails_the_cards_check(script):
     # `save` releases one card per fact key; a session document that holds two still fails
     s = script()
     path = os.path.join(s.store, "data", "sessions", "S0001.json")
-    doc = json.load(open(path))
+    doc = json.loads(Path(path).read_text())
     doc["cards"].append(dict(doc["cards"][1]))
-    json.dump(doc, open(path, "w"))
+    Path(path).write_text(json.dumps(doc))
     _, rep = s.report()
     d = rep["checks"]["cards"]
     assert d["fact_keys"] is False and "released cards 2 and 4 share one fact key" in d["problems"]

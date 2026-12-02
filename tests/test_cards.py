@@ -7,6 +7,7 @@ import csv
 import io
 import json
 import os
+from pathlib import Path
 
 import pytest
 
@@ -240,7 +241,7 @@ def test_a_round_stopped_before_its_case_keeps_the_case_cards_sealed(rnd):
     assert "secretitis" not in json.dumps(doc["cards"])
     out = closed(rnd)
     assert out["cards"]["count"] == 2
-    assert "secretitis" not in open(out["cards"]["anki"], encoding="utf-8").read()
+    assert "secretitis" not in Path(out["cards"]["anki"]).read_text(encoding="utf-8")
 
 
 def test_a_card_beyond_its_cap_or_malformed_is_left_out_at_save_with_a_warning(rnd):
@@ -278,7 +279,7 @@ def test_close_writes_the_released_cards_as_an_anki_import_file(rnd):
     anki = out["cards"]["anki"]
     assert out["cards"]["count"] == 3 and out["cards"]["from_gap"] == 2
     assert anki == os.path.join(rnd.path, "anki", "clinical-cme-cards-S0001.txt")
-    text = open(anki, encoding="utf-8").read()
+    text = Path(anki).read_text(encoding="utf-8")
     head = [ln for ln in text.splitlines() if ln.startswith("#")]
     assert head == [
         "#separator:tab",
@@ -389,10 +390,10 @@ def test_save_and_close_run_again_release_each_card_once(rnd):
     doc = rnd.read_json("publish", "data", "sessions", "S0001.json")
     assert sorted(c["fact"] for c in doc["cards"]) == sorted({c["fact"] for c in doc["cards"]})
     first = closed(rnd)
-    text = open(first["cards"]["anki"], encoding="utf-8").read()
+    text = Path(first["cards"]["anki"]).read_text(encoding="utf-8")
     again = rnd.close()
     assert again["cards"] == first["cards"]
-    assert open(again["cards"]["anki"], encoding="utf-8").read() == text
+    assert Path(again["cards"]["anki"]).read_text(encoding="utf-8") == text
     assert os.listdir(os.path.dirname(again["cards"]["anki"])) == ["clinical-cme-cards-S0001.txt"]
 
 

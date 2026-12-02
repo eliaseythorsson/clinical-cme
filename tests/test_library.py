@@ -16,7 +16,7 @@ import pytest
 from conftest import ROUND
 from examples import cme
 from test_listening import LINK, PICKS
-from test_page import PAGE, STATE, SECRETS, page_text, render, store_with
+from test_page import PAGE, SECRETS, STATE, page_text, render, store_with
 from test_page_file import assert_blind
 
 READING = [
@@ -51,7 +51,7 @@ def library(work):
     return work.read_json("publish", "data", "page.json")["library"]
 
 
-# ---------------------------------------------------------------- the pointers: from round.json into the session document
+# ---------------------------------------------------------------- pointers: from round.json into the session document
 
 
 def test_save_writes_the_pointers_into_the_session_document_and_not_into_the_ledger(work):
@@ -114,7 +114,10 @@ def test_the_page_file_lists_reading_and_listening_of_the_saved_session(work):
     work.init()
     work.save_round("2026-11-02", dict(ROUND, reading=READING, listening=PICKS))
     st = work.read_json("publish", "data", "state.json")
-    label = lambda tid: st["topics"][tid]["label"]
+
+    def label(tid):
+        return st["topics"][tid]["label"]
+
     assert library(work) == [
         {
             "session": "S0001",

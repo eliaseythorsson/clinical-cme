@@ -7,23 +7,22 @@ where it does not. A stop closes the round on what was answered, the case set as
 nothing answered nothing is recorded. The phase is read from the round's files alone, so a round
 begun with `start`, `present`, `answer` … and finished with `turn` records what either way records."""
 
-import copy
 import json
 import os
 import shutil
+from pathlib import Path
 
 import pytest
 
-from conftest import SKILL
 from examples import cme
 from test_cards import card, verdicts
 from test_forms import fill
 from test_keys import Q_KEYS
+from test_requested_cards import ASKED
 from test_turn import (
     ANSWERS,
     DAY,
     FEEDBACK,
-    NO_CASE,
     REFLECTION,
     Turns,
     at,
@@ -31,8 +30,8 @@ from test_turn import (
     play,
     sent_first,
 )
-from test_turn_case import FEEDBACK_Q, FINAL, SHAPES, STAGE1, authored, learner as case_learner
-from test_requested_cards import ASKED
+from test_turn_case import FEEDBACK_Q, FINAL, SHAPES, STAGE1, authored
+from test_turn_case import learner as case_learner
 
 LABELS = (
     "answer",
@@ -132,7 +131,7 @@ def snapshot(src, dst):
         for name in names:
             path = os.path.join(root, name)
             if name.endswith((".json", ".md")):
-                text = open(path, encoding="utf-8").read()
+                text = Path(path).read_text(encoding="utf-8")
                 if str(src) in text:
                     with open(path, "w", encoding="utf-8") as fh:
                         fh.write(text.replace(str(src), str(dst)))
@@ -288,7 +287,7 @@ def test_each_label_is_taken_where_the_phase_allows_it_and_refused_in_one_line_e
     phase = STATES[state][1]
     allowed = STATES[state][4]
     before = {
-        n: open(t.p(n), encoding="utf-8").read()
+        n: Path(t.p(n)).read_text(encoding="utf-8")
         for n in ("answers.md", "times.json")
         if os.path.exists(t.p(n))
     }
@@ -296,7 +295,8 @@ def test_each_label_is_taken_where_the_phase_allows_it_and_refused_in_one_line_e
         out = t.turn("--label", label, input=TEXT[label])
         assert out["filed"].startswith(label + ":")
         assert (
-            open(t.p("answers.md"), encoding="utf-8").read().count(TEXT[label].split(":")[0]) >= 1
+            Path(t.p("answers.md")).read_text(encoding="utf-8").count(TEXT[label].split(":")[0])
+            >= 1
         )
     else:
         r = t.turn("--label", label, input=TEXT[label], ok=False)
@@ -304,7 +304,7 @@ def test_each_label_is_taken_where_the_phase_allows_it_and_refused_in_one_line_e
         err = json.loads(r.stdout)["error"]
         assert "\n" not in err and ("labelled %s" % label) in err and ("phase %s" % phase) in err
         assert ("this phase takes: %s" % (", ".join(allowed) or "no message")) in err
-        after = {n: open(t.p(n), encoding="utf-8").read() for n in before}
+        after = {n: Path(t.p(n)).read_text(encoding="utf-8") for n in before}
         assert after == before  # nothing filed, nothing stamped
 
 
@@ -403,7 +403,7 @@ def assert_closed_without_the_case(t, at_start, seen=True):
     )  # the case's topic: as it was, still due
     assert not s.get("case")
     # nothing of the case reached the draft or the feedback; "unread" only when the learner never saw it (#141)
-    draft = open(t.p("draft.md"), encoding="utf-8").read()
+    draft = Path(t.p("draft.md")).read_text(encoding="utf-8")
     for word in CASE_WORDS:
         assert word not in draft
     assert (SEEN if seen else UNSEEN).rstrip(".") in draft
@@ -423,7 +423,7 @@ def test_a_stop_during_the_case_closes_the_round_on_the_questions_the_case_set_a
     )  # the learner has read the case (#141)
     assert nxt["result"]["case_set_aside"] is True and nxt["then"] == "turn --sent"
     assert "nothing of it again" in nxt["send"]  # the questions' feedback went out already
-    draft = open(t.p("draft.md"), encoding="utf-8").read()
+    draft = Path(t.p("draft.md")).read_text(encoding="utf-8")
     assert (
         "<!-- block: Q1" not in draft
         and "the gap summary" in draft
@@ -470,7 +470,7 @@ def test_a_stop_after_the_questions_answers_before_their_feedback_sends_them_in_
     t.write("round.json", fill(t.read_json("round.json")))
     out = t.turn()
     assert out["phase"] == "feedback" and "the questions' feedback, " in out["next"]["send"]
-    draft = open(t.p("draft.md"), encoding="utf-8").read()
+    draft = Path(t.p("draft.md")).read_text(encoding="utf-8")
     assert "<!-- block: Q1" in draft  # the questions' feedback goes out in the final one
     finish(t, out)
     assert_closed_without_the_case(t, at_start, seen=False)

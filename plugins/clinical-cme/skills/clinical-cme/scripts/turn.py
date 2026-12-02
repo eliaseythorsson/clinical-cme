@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: MIT
-# Copyright (c) 2026 Elias Eythorsson. The skill's content (SKILL.md, references, templates) is CC BY-NC 4.0: LICENSE.md.
+# Copyright (c) 2026 Elias Eythorsson. The skill's content (SKILL.md, references, templates)
+# is CC BY-NC 4.0: LICENSE.md.
 """The round's turns: one engine call per step of a round (issue #138, ADR 0020).
 
 `cme.py turn --work W` works out where the round stands from the work folder alone (its
@@ -20,15 +21,16 @@ last answer: before then no `next` names its sealed file, its kit or its evidenc
 helper's brief carries their paths, for that helper), and Stage 2's `next` gives the results bank
 and its "Add if not ordered" tests, which hold no key.
 
-Every learner message carries one of eight labels (#140): `answer`, `notes`, `reflection`, `end-round`
-(the learner ends the round: it closes on the short questions answered, the case set aside (unread, or
-left ungraded once seen), or records nothing), `dispute` (disputes.md; its reply filed by the next `--sent`), `set-score` (a score
-the learner sets or a gap they close, disputes.md §1), `topic-stop` (the learner's **Stop** of a
-topic, "I know this, stop bringing it back", disputes.md §2) and `card-request` (requests.md §4). A
-label the phase does not take is refused in one line. "Stop" is CONTEXT.md's Stop of a topic, never
-the end of a round. Rounds the older commands began carry on: nothing here depends on a mark of
-`turn`'s own but the `end_round` stamp, and, before a round, work.json's `late_reflection`: the last
-saved round's reflection offered in a new conversation (#176).
+Every learner message carries one of eight labels (#140): `answer`, `notes`, `reflection`,
+`end-round` (the learner ends the round: it closes on the short questions answered, the case set
+aside (unread, or left ungraded once seen), or records nothing), `dispute` (disputes.md; its reply
+filed by the next `--sent`), `set-score` (a score the learner sets or a gap they close, disputes.md
+§1), `topic-stop` (the learner's **Stop** of a topic, "I know this, stop bringing it back",
+disputes.md §2) and `card-request` (requests.md §4). A label the phase does not take is refused in
+one line. "Stop" is CONTEXT.md's Stop of a topic, never the end of a round. Rounds the older
+commands began carry on: nothing here depends on a mark of `turn`'s own but the `end_round` stamp,
+and, before a round, work.json's `late_reflection`: the last saved round's reflection offered in a
+new conversation (#176).
 
 Standard library, Python 3.8+. cme.py loads this file (`cmd_turn`) and hands `run` the engine's
 namespace, so the same code runs as its own process and inside the tests' process.

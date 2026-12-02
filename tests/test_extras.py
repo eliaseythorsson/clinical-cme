@@ -13,7 +13,9 @@ import pytest
 
 import examples
 from examples import cme
-from test_basis_questions import CHANCE_SKIPPED, DAY as BASIS_DAY, MIX as BASIS_MIX, with_sessions
+from test_basis_questions import CHANCE_SKIPPED, with_sessions
+from test_basis_questions import DAY as BASIS_DAY
+from test_basis_questions import MIX as BASIS_MIX
 from test_cards import C_CARDS, Q_CARDS, closed, kit_c, kit_q, problems, with_cards
 from test_work_folder import rnd  # noqa: F401  (the fixture)
 

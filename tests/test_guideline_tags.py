@@ -242,7 +242,10 @@ def test_the_reviews_queue_is_derived_from_the_records_and_the_rounds():
     check: rounds held before the finding, on a sub-topic citing the tag, their teaching points not
     checked since; derived when asked, so nothing is lost if a publish stopped half-way."""
     st = state()
-    item = lambda sub: [{"type": "mcq", "topic": sub[:7], "subtopic": sub}]
+
+    def item(sub):
+        return [{"type": "mcq", "topic": sub[:7], "subtopic": sub}]
+
     st["previous"] = [{"id": "S0001", "date": "2026-09-01", "items": item("CARD-01a")}]
     st["sessions"] = [
         {

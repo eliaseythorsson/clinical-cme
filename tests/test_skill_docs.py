@@ -129,7 +129,10 @@ def test_listening_is_described_where_each_reader_looks_for_it():
     """Issue #50: the kit section in the rulebook, the search in the checker's brief, the
     selection rule in the feedback guide, the settings and the limits of Spotify."""
     refs = os.path.join(os.path.dirname(SKILL_MD), "references")
-    doc = lambda name: read(os.path.join(refs, name))
+
+    def doc(name):
+        return read(os.path.join(refs, name))
+
     # rule 8's Listening section, in its own file for the checkers (#92); rule 8 points there
     rule8 = doc("standards_kits.md")  # rule 8, in its own file (#92)
     assert "**Listening** (`## Listening`" in rule8 and "`standards_listening.md`" in rule8
@@ -175,7 +178,10 @@ def test_evidence_depth_is_described_where_each_reader_looks_for_it():
     spec = importlib.util.spec_from_file_location("cme", os.path.join(SKILL, "scripts", "cme.py"))
     cme = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(cme)
-    doc = lambda name: read(os.path.join(REFERENCES, name))
+
+    def doc(name):
+        return read(os.path.join(REFERENCES, name))
+
     guide = doc("feedback_guide.md")
     assert (
         "### 4.1 Evidence depth" in guide and "`evidence_depth.md`" in guide
@@ -281,7 +287,10 @@ def test_the_examiner_reads_one_brief_before_grading():
 def test_prepared_feedback_is_described_where_each_reader_looks_for_it():
     """Issue #78: the blocks in the rulebook, the draft in the brief, the record in the log, the
     checker's Blocks line, the simulation's examiner prompt."""
-    doc = lambda name: read(os.path.join(REFERENCES, name))
+
+    def doc(name):
+        return read(os.path.join(REFERENCES, name))
+
     rule8 = doc("standards_kits.md")  # rule 8, in its own file (#92)
     assert "<!-- block: Q4.2 missed -->" in rule8 and "`n missed`, `n partial` and `n hit`" in rule8
     assert "cme.py draft" in flat(doc("grading.md")) and "`prepared_feedback`" in doc(

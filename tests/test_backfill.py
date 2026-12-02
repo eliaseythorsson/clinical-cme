@@ -9,8 +9,7 @@ import copy
 import json
 import os
 import shutil
-
-import pytest
+from pathlib import Path
 
 import examples
 from conftest import Work
@@ -206,7 +205,7 @@ def test_basis_questions_carded_rounds_stopped_and_retired_topics_are_left_out()
 def test_an_established_learner_gets_a_few_dozen_cards_at_most():
     st = examples.load_ledger(LEDGER)
     got, _ = cme.backfill_candidates(st)
-    assert 10 <= len(got) and got[0]["why"] == "gap"
+    assert len(got) >= 10 and got[0]["why"] == "gap"
     assert cme.BACKFILL_CARDS_MAX == {"full": 40, "economy": 20} and cme.BACKFILL_ITEMS_MAX == 20
 
 
@@ -271,7 +270,10 @@ def test_a_prepared_round_is_neither_read_nor_changed(tmp_path):
     b = Backfill(tmp_path / "b").setup(prepared=secret)
     a.backfill()
     b.backfill()
-    strip = lambda p: dict(p, work=None, write=None, evidence=None)
+
+    def strip(p):
+        return dict(p, work=None, write=None, evidence=None)
+
     assert strip(a.plan()) == strip(b.plan())
     b.write_cards(cards_for(b.plan()))
     out = b.finish()
@@ -358,7 +360,7 @@ def test_the_cards_are_checked_deduped_capped_and_released_once(tmp_path):
         ledger["card_facts"][f] == ["backfill"] for f in facts
     )
     assert ledger["card_facts"]["known/past/fact"] == ["S0099"]
-    anki = open(out["anki"], encoding="utf-8").read()
+    anki = Path(out["anki"]).read_text(encoding="utf-8")
     assert anki.count("\n") - 6 == len(plan["items"]) and "clinical-cme::gap" not in anki
     # run again in the same job: the same result
     again = w.finish()
@@ -417,8 +419,8 @@ def test_a_page_store_sends_them_to_the_deck_marked_backfill(tmp_path):
     out = w.finish("--deck", json.dumps(DECK))
     sent = {f["as"]: f["path"] for f in out["deck"]["files"]}
     assert set(sent) == {"index.html", "cards/index.json", "cards/backfill.json"}
-    assert json.load(open(sent["cards/index.json"]))["sessions"] == ["backfill"]
-    got = json.load(open(sent["cards/backfill.json"]))["cards"]
+    assert json.loads(Path(sent["cards/index.json"]).read_text())["sessions"] == ["backfill"]
+    got = json.loads(Path(sent["cards/backfill.json"]).read_text())["cards"]
     assert len(got) == len(plan["items"]) and all(
         c["backfill"] is True and c["from_gap"] is False for c in got
     )
@@ -488,7 +490,7 @@ def test_two_cards_on_one_fact_key_release_the_first_only(tmp_path):
     out = w.finish()
     assert out["cards"]["released"] == 1 and out["cards"]["repeated"] == 1
     assert any("released earlier in this backfill" in x for x in out["warnings"])
-    anki = open(out["anki"], encoding="utf-8").read()
+    anki = Path(out["anki"]).read_text(encoding="utf-8")
     assert anki.count("\n") - 6 == 1
     assert w.read_json("publish", "data", "state.json")["card_facts"]["drug-twin/past/fact"] == [
         "backfill"
@@ -521,7 +523,7 @@ def test_a_second_job_on_an_older_read_adds_nothing_when_applied_again(tmp_path)
         w.write_cards(cards_for(w.plan()))
         w.finish()
     a.publish()
-    made = json.load(open(a.store("data", "state.json")))["card_backfill"]
+    made = json.loads(Path(a.store("data", "state.json")).read_text())["card_backfill"]
     r = b.run("publish", "--work", b.path, "--to", a.store(), ok=False)
     assert r.returncode != 0 and "adds nothing" in r.stdout + r.stderr
-    assert json.load(open(a.store("data", "state.json")))["card_backfill"] == made
+    assert json.loads(Path(a.store("data", "state.json")).read_text())["card_backfill"] == made

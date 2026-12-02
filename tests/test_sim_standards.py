@@ -5,13 +5,14 @@ line (rule 5.3). Scripted rounds, as in test_simulation.py: no LLM anywhere."""
 import importlib.util
 import json
 import os
+from pathlib import Path
 
 import pytest
 
-from conftest import ROOT, SKILL
+from conftest import SKILL
 from examples import cme
-from test_simulation import SIM, Script, sim
 from test_sim_personas import Stops
+from test_simulation import SIM, Script, sim
 
 
 def load_sim():
@@ -49,7 +50,7 @@ def test_a_clean_round_passes_with_nothing_to_review(played):
             {"id": "final", "glossary": False, "abbreviations": 0, "not_in_glossary": []},
         ],
     }
-    md = open(out["report"], encoding="utf-8").read()
+    md = Path(out["report"]).read_text(encoding="utf-8")
     assert (
         "| Writing standards: abbreviations, one time anchor, the feedback's glossary line (rules 5–6) | pass |"
         in md
@@ -66,7 +67,7 @@ def test_an_abbreviation_not_spelled_out_in_a_stem_is_listed_for_review_without_
     assert st["findings"] == [
         {"rule": "5.1", "where": "the questions as presented", "detail": "AKI"}
     ]
-    md = open(out["report"], encoding="utf-8").read()
+    md = Path(out["report"]).read_text(encoding="utf-8")
     assert (
         "### Writing standards: to review" in md
         and "| 5.1 | the questions as presented | AKI |" in md
@@ -120,7 +121,7 @@ def test_feedback_that_uses_abbreviations_without_the_glossary_line_fails(played
         "not_in_glossary": ["LP", "SBP"],
     }
     assert st["feedback"][1]["abbreviations"] == 0  # the final feedback uses none: no line needed
-    md = open(out["report"], encoding="utf-8").read()
+    md = Path(out["report"]).read_text(encoding="utf-8")
     assert "### Writing standards: problems" in md and "**FAIL**" in md
     assert sim("check", "--run", s.run, ok=False).returncode == 1
 
@@ -135,10 +136,9 @@ def test_the_glossary_line_passes_and_what_it_leaves_out_is_listed_for_review(pl
         "not_in_glossary": ["SBP"],
     }
     assert st["findings"] == [{"rule": "5.3", "where": "the questions feedback", "detail": "SBP"}]
-    assert (
-        "questions: 2 abbreviation(s), glossary line present, 1 not in it"
-        in open(out["report"], encoding="utf-8").read()
-    )
+    assert "questions: 2 abbreviation(s), glossary line present, 1 not in it" in Path(
+        out["report"]
+    ).read_text(encoding="utf-8")
 
 
 def test_a_glossary_line_on_feedback_without_abbreviations_is_no_problem(played):
@@ -190,11 +190,11 @@ def test_the_heuristics_are_the_engines_and_are_not_copied():
         "presented_text",
     ):
         assert getattr(engine, name).__code__.co_code == getattr(cme, name).__code__.co_code
-    source = open(SIM, encoding="utf-8").read()
+    source = Path(SIM).read_text(encoding="utf-8")
     for fragment in ("[A-Z]{2,6}", "hours?", "post-?op", "this\\s+morning"):
-        assert fragment in open(cme.__file__, encoding="utf-8").read() and fragment not in source, (
-            fragment
-        )
+        assert (
+            fragment in Path(cme.__file__).read_text(encoding="utf-8") and fragment not in source
+        ), fragment
 
 
 def test_a_skill_copy_with_an_edited_list_is_checked_with_its_own_list(tmp_path):
@@ -204,14 +204,14 @@ def test_a_skill_copy_with_an_edited_list_is_checked_with_its_own_list(tmp_path)
     skill = str(tmp_path / "skill")
     shutil.copytree(SKILL, skill, ignore=shutil.ignore_patterns("__pycache__"))
     path = os.path.join(skill, "references", "standards.md")
-    text = open(path, encoding="utf-8").read()
+    text = Path(path).read_text(encoding="utf-8")
     with open(path, "w", encoding="utf-8") as fh:
         fh.write(text.replace("IV, IM, SC,", "IV, IM, SC, AKI,"))
     s = Script(tmp_path, ["abbreviation_in_stem"]).play()
     meta_path = os.path.join(s.run, "run.json")
-    meta = json.load(open(meta_path, encoding="utf-8"))
+    meta = json.loads(Path(meta_path).read_text(encoding="utf-8"))
     meta["skill"] = skill
-    json.dump(meta, open(meta_path, "w", encoding="utf-8"))
+    Path(meta_path).write_text(json.dumps(meta), encoding="utf-8")
     _, rep = s.report()
     assert rep["checks"]["standards"]["findings"] == []
     assert not os.path.exists(

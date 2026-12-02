@@ -1,7 +1,8 @@
 """Drill-down limit (issue #18, ADR 0003): no topic is in more than two rounds in a row; in the
-theme a topic missed on its second round of the block (or after) then pauses (issue #79); a miss outside the theme gets one
-targeted retest and after that ordinary spacing. The example ledger `drilled` holds the old
-pattern (rounds by an engine with no limit, every repeat missed) and the tests show it capped."""
+theme a topic missed on its second round of the block (or after) then pauses (issue #79); a miss
+outside the theme gets one targeted retest and after that ordinary spacing. The example ledger
+`drilled` holds the old pattern (rounds by an engine with no limit, every repeat missed) and the
+tests show it capped."""
 
 import copy
 import datetime as dt

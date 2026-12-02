@@ -1,10 +1,7 @@
 """Region and specialty: defaults at setup, a one-line change later, and what the author and examiner see."""
 
-import json
-
 import pytest
 
-from conftest import BLUEPRINT
 from examples import cme
 
 
@@ -139,6 +136,7 @@ def test_no_iceland_default_in_the_shipped_plugin():
     # engine's upgrade step and the schema that documents it) and as a region the tag-check seed is for
     import glob
     import os
+
     from conftest import ROOT
 
     plugin = os.path.join(ROOT, "plugins", "clinical-cme")

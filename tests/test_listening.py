@@ -11,12 +11,18 @@ import os
 import pytest
 
 import examples
+from conftest import REFLECTION, ROUND
 from examples import cme, episode_link
 from test_finish_prepare import DAY, Next
-from test_prepared_kept import names, settings, stored_prepared, template, w  # noqa: F401 (fixtures)
+from test_prepared_kept import (  # noqa: F401 (fixtures)
+    names,
+    settings,
+    stored_prepared,
+    template,
+    w,
+)
 from test_standards import edit, read, refused
 from test_work_folder import Round
-from conftest import REFLECTION, ROUND
 
 LINK = "https://open.spotify.com/episode/4rOoJ6Egrf8K2IrywzwOMk"
 PICKS = [
@@ -83,7 +89,9 @@ def test_the_authors_check_wants_the_section_and_not_yet_the_candidates(nxt):
     # before the checker has run, the section holds its topic lines only
     text = (
         "\n".join(
-            l for l in read(nxt.p("next", "kit_questions.md")).splitlines() if "spotify" not in l
+            line
+            for line in read(nxt.p("next", "kit_questions.md")).splitlines()
+            if "spotify" not in line
         )
         + "\n"
     )
@@ -125,7 +133,7 @@ def test_a_malformed_candidate_sends_the_checker_back_once_and_is_then_accepted(
     nxt, old, new, says
 ):
     text = read(nxt.p("next", "kit_case.md"))
-    line = next(l for l in text.splitlines() if l.startswith(candidate("case", 1)))
+    line = next(ln for ln in text.splitlines() if ln.startswith(candidate("case", 1)))
     nxt.write(os.path.join("next", "kit_case.md"), text.replace(line, line.replace(old, new)))
     _, out = nxt.check().finish()
     assert out["stashed"] is False and not nxt.stashed()
@@ -152,7 +160,7 @@ def test_fewer_than_three_candidates_need_a_line_saying_so(nxt):
     text = read(nxt.p("next", "kit_questions.md"))
     nxt.write(
         os.path.join("next", "kit_questions.md"),
-        "\n".join(l for l in text.splitlines() if not l.startswith("- gone")) + "\n",
+        "\n".join(line for line in text.splitlines() if not line.startswith("- gone")) + "\n",
     )
     _, out = nxt.check().finish()
     assert out["recheck"] == ["evidence_questions.md"] and out["stashed"] is False
@@ -170,7 +178,7 @@ def test_fewer_than_three_candidates_need_a_line_saying_so(nxt):
 def test_a_topic_with_no_episode_at_all_passes_when_the_kit_says_so(nxt):
     text = read(nxt.p("next", "kit_case.md"))
     text = (
-        "\n".join(l for l in text.splitlines() if "spotify" not in l)
+        "\n".join(line for line in text.splitlines() if "spotify" not in line)
         + "\nnone: nothing of 15 to 90 minutes\n"
     )
     nxt.write(os.path.join("next", "kit_case.md"), text)
@@ -200,7 +208,10 @@ def test_a_show_the_learner_avoids_is_never_kept_as_a_candidate(tmp_path):
 def test_without_a_checker_the_candidates_are_not_counted(nxt):
     for kit in ("kit_questions.md", "kit_case.md"):
         text = (
-            "\n".join(l for l in read(nxt.p("next", kit)).splitlines() if "spotify" not in l) + "\n"
+            "\n".join(
+                line for line in read(nxt.p("next", kit)).splitlines() if "spotify" not in line
+            )
+            + "\n"
         )
         nxt.write(os.path.join("next", kit), text)
     _, out = nxt.finish("--no-evidence")

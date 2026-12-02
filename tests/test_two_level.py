@@ -198,7 +198,7 @@ def test_the_disease_comes_by_its_schedule_and_the_sub_topic_rotates_untested_fi
     st = fresh_two_level()
     day = DAY
     seen = []
-    for n in range(3):
+    for _n in range(3):
         p = plan(st, day, mcqs=0, focused=0, domain="CARD")
         case = p["items"][0]
         if case["topic"] != "CARD-03":

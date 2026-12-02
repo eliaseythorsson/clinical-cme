@@ -12,10 +12,10 @@ import datetime as dt
 import json
 import os
 import re
+from pathlib import Path
 
 from examples import cme, plan_options
-from test_cards import C_CARDS, Q_CARDS, card, checked, kit_c, kit_q
-from test_keys import CASE_KEY, GRADES, Q_KEYS
+from test_cards import card, checked, kit_c, kit_q
 from test_deck import (
     DECK,
     SUMMARY,
@@ -28,6 +28,7 @@ from test_deck import (
     round_files,
     stored_card,
 )
+from test_keys import CASE_KEY, GRADES, Q_KEYS
 from test_work_folder import DAY
 
 HEME = "ferritin/iron-deficiency/threshold"  # Q1's card, topic HEME-01
@@ -52,7 +53,7 @@ def ledger(rnd):
 
 def test_the_struggling_threshold_is_kept_in_one_place(monkeypatch):
     assert cme.STRUGGLING_LAPSES == 4
-    text = open(DECK, encoding="utf-8").read()
+    text = Path(DECK).read_text(encoding="utf-8")
     # the page reports every lapsed card and never compares lapses with a threshold of its own
     assert not re.search(r"lapses\s*(>=|>)\s*[1-9]", text) and "c.lapses > 0" in text
     got = {
@@ -79,7 +80,8 @@ def test_the_summary_reports_lapses_flags_and_recall_by_topic_without_card_text(
       a = DeckCore.review(a, 3, "2026-10-20", set);
       const f = DeckCore.flag(b, "2026-11-20");
       const sm = DeckCore.summary([a, f], "2026-11-28", set, []);
-      [sm.lapsed, sm.suspended, sm.recall_by_topic, sm.recall_days, DeckCore.queue([a, f], "2026-12-30", set).map(c => c.id),
+      [sm.lapsed, sm.suspended, sm.recall_by_topic, sm.recall_days,
+       DeckCore.queue([a, f], "2026-12-30", set).map(c => c.id),
        f.flag, f.suspended]"""
         % (json.dumps(round_card(1)), json.dumps(round_card(2))),
     )
@@ -149,12 +151,18 @@ def test_a_struggling_card_becomes_a_candidate_gap_on_its_tag_and_the_schedule_i
         x for x in before["gaps"] if x["topic"] == "GEN-11"
     ]
     assert not [x for x in after["gaps"] if x["topic"] == "NEURO-04"]
+
     # retention does not steer the schedule: every topic keeps its date and step
-    strip = lambda st: {t: (v["due"], v["step"]) for t, v in st["topics"].items()}
+    def strip(st):
+        return {t: (v["due"], v["step"]) for t, v in st["topics"].items()}
+
     assert strip(after) == strip(before)
     # the close run again, or the next close with the same summary: no second gap
     again = close(rnd, {"url": URL, "summary": sm})
-    by_id = lambda gs: sorted(gs, key=lambda x: x["id"])
+
+    def by_id(gs):
+        return sorted(gs, key=lambda x: x["id"])
+
     assert again["deck"]["gaps_opened"] == 0 and by_id(ledger(rnd)["gaps"]) == by_id(after["gaps"])
     # four lapses more: a candidate again, once its gap is closed
     st = ledger(rnd)
@@ -199,7 +207,10 @@ def test_a_candidate_gap_rests_like_any_new_gap_and_skips_a_stopped_topic(tmp_pa
     opened = cme.deck_struggling_gaps(st, cards, day)
     assert [g["topic"] for g in opened] == ["HEME-01"]  # the learner's stop holds
     assert {t: v["due"] for t, v in st["topics"].items()} == due
-    eligible = lambda d: cme.Eligible(copy.deepcopy(st), cme.plan_options(plan_options()), d)
+
+    def eligible(d):
+        return cme.Eligible(copy.deepcopy(st), cme.plan_options(plan_options()), d)
+
     assert "HEME-01" not in eligible(day + dt.timedelta(days=1)).gap_ids  # resting
     assert (
         "HEME-01" in eligible(day + dt.timedelta(days=cme.MIN_RETURN_DAYS)).gap_ids
@@ -404,9 +415,9 @@ def test_the_page_file_carries_the_deck_summary_and_the_page_names_no_coming_top
     # the page shows it
     store = store_with(tmp_path / "with")
     pf = os.path.join(store, "data", "page.json")
-    data = json.load(open(pf))
+    data = json.loads(Path(pf).read_text())
     data["deck"] = deck
-    json.dump(data, open(pf, "w"))
+    Path(pf).write_text(json.dumps(data))
     out = render(store)
     assert not out["hidden"]["cards-wrap"]
     note = out["ids"]["cards-note"]
@@ -414,5 +425,5 @@ def test_the_page_file_carries_the_deck_summary_and_the_page_names_no_coming_top
     assert "HEME-01" in out["ids"]["cards-recall"] and "70%" in out["ids"]["cards-recall"]
     assert "struggl" not in out["ids"]["cards-recall"].lower()  # no topic is marked
     data["deck"] = {"url": URL, "cards_due": 3, "as_of": DAY}  # a page file from before #106
-    json.dump(data, open(pf, "w"))
+    Path(pf).write_text(json.dumps(data))
     assert render(store)["hidden"]["cards-wrap"]

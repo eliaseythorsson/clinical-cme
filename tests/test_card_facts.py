@@ -6,13 +6,12 @@ is marked `update: yes`; an updated card keeps its key and restarts as new in th
 import copy
 import json
 import os
+from pathlib import Path
 
 import examples
-
 from examples import cme
 from test_cards import (
     C_CARDS,
-    GRADES as CARD_GRADES,
     Q_CARDS,
     card,
     checked,
@@ -20,6 +19,9 @@ from test_cards import (
     kit_q,
     problems,
     with_cards,
+)
+from test_cards import (
+    GRADES as CARD_GRADES,
 )
 from test_deck import core, page, round_card, round_files
 from test_keys import CASE_KEY, GRADES, Q_KEYS
@@ -231,7 +233,7 @@ def test_save_keeps_the_fact_keys_and_the_next_round_repeats_none(tmp_path):
         "--deck",
         json.dumps({"url": "https://claude.ai/x", "summary": None}),
     )
-    sent = json.load(open(os.path.join(rnd.path, "deck", "cards", "S0002.json")))
+    sent = json.loads(Path(os.path.join(rnd.path, "deck", "cards", "S0002.json")).read_text())
     lp = next(c for c in sent["cards"] if c["fact"].startswith("lumbar"))
     assert lp["update"] is True and lp["id"] == cme.deck_card_id(
         "lumbar-puncture/thunderclap-headache/timing"
@@ -280,7 +282,8 @@ def test_an_update_restarts_the_card_as_new_under_the_same_key(tmp_path):
       const upd = %s;
       const u = DeckCore.merge(flagged, upd, "2026-11-28", 2);
       const twice = DeckCore.merge(u, upd, "2026-11-29", 2);
-      const older = DeckCore.merge(u, Object.assign({}, upd, {session: "S0002", released: "2026-11-10"}), "2026-11-29", 0);
+      const older = DeckCore.merge(
+        u, Object.assign({}, upd, {session: "S0002", released: "2026-11-10"}), "2026-11-29", 0);
       const plain = DeckCore.merge(c, Object.assign({}, upd, {update: false}), "2026-11-28", 0);
       const fresh = DeckCore.merge(null, upd, "2026-11-28", 0);
       [c, u, twice, older, plain, fresh.state]"""

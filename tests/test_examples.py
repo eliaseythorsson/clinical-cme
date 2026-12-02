@@ -8,6 +8,7 @@ import datetime as dt
 import json
 import os
 import shutil
+from pathlib import Path
 
 import pytest
 
@@ -255,7 +256,7 @@ def test_plan_and_due_dates_do_not_depend_on_the_process(name, tmp_path):
         saved = json.loads(
             run_cme(["--today", today, "save", "--work", str(folder / "work")], seed)
         )
-        led = json.loads(open(saved["files"][-1]["path"], encoding="utf-8").read())
+        led = json.loads(Path(saved["files"][-1]["path"]).read_text(encoding="utf-8"))
         assert len(led.pop("applied_steps")) == 1  # this job's save (a random job id: issue #57)
         ledgers_after.append(json.dumps(led, sort_keys=True).encode("utf-8"))
     assert ledgers_after[0] == ledgers_after[1] == ledgers_after[2]

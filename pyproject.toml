@@ -20,6 +20,9 @@ ignore = [
     # for byte by the tests; rewriting them as f-strings would churn every message for no change
     # in behaviour
     "UP031",
+    # two branches with the same body are kept apart where each carries its own reason in a
+    # comment; merged, the condition mixes `and` with `or` and the reasons are lost
+    "SIM114",
 ]
 
 [tool.ruff.lint.per-file-ignores]

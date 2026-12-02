@@ -180,8 +180,7 @@ def committed():
         out = subprocess.run(
             ["git", "ls-files", "-s", "--", PLUGIN_REL],
             cwd=ROOT,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
+            capture_output=True,
             check=True,
         )
     except (OSError, subprocess.CalledProcessError):
@@ -239,8 +238,7 @@ def test_repository_has_no_gitattributes_the_portal_refuses():
         out = subprocess.run(
             ["git", "ls-files", "--", ":(glob)**/.gitattributes"],
             cwd=ROOT,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
+            capture_output=True,
             check=True,
         )
     except (OSError, subprocess.CalledProcessError):

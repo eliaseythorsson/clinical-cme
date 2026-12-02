@@ -9,7 +9,7 @@ import os
 
 import pytest
 
-from conftest import BLUEPRINT, CME, ROUND, REFLECTION
+from conftest import CME, REFLECTION, ROUND
 
 spec = importlib.util.spec_from_file_location("cme", CME)
 cme = importlib.util.module_from_spec(spec)

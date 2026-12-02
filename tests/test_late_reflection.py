@@ -13,7 +13,7 @@ import os
 
 import pytest
 
-from test_resume import ANSWER_Q, Round, _T, lines, new_conversation, recorded
+from test_resume import _T, ANSWER_Q, Round, lines, new_conversation, recorded
 from test_turn import REFLECTION, Turns, at, fill_reflection
 
 

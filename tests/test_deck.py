@@ -12,6 +12,7 @@ import math
 import os
 import re
 import subprocess
+from pathlib import Path
 
 import pytest
 
@@ -353,7 +354,7 @@ def test_card_text_is_escaped_and_only_web_links_are_links(tmp_path):
 
 
 def test_the_deck_page_carries_everything_it_runs():
-    text = open(DECK, encoding="utf-8").read()
+    text = Path(DECK).read_text(encoding="utf-8")
     assert not re.search(r"<script[^>]*\bsrc=", text, re.I)
     assert not re.search(r"<link[^>]*\bhref=\"https?:", text, re.I)
     assert 'name="viewport"' in text and "apple-mobile-web-app-capable" in text
@@ -535,9 +536,12 @@ def test_close_writes_the_rounds_cards_for_the_deck_and_the_snapshot_for_the_pag
         "index.html",
     ]
     files = {f["as"]: f["path"] for f in deck["files"]}
-    assert open(files["index.html"], encoding="utf-8").read() == cme.deck_page()
-    assert json.load(open(files["cards/index.json"])) == {"schema": 1, "sessions": ["S0001"]}
-    sent = json.load(open(files["cards/S0001.json"]))
+    assert Path(files["index.html"]).read_text(encoding="utf-8") == cme.deck_page()
+    assert json.loads(Path(files["cards/index.json"]).read_text()) == {
+        "schema": 1,
+        "sessions": ["S0001"],
+    }
+    sent = json.loads(Path(files["cards/S0001.json"]).read_text())
     doc = rnd.read_json("publish", "data", "sessions", "S0001.json")
     assert [c["id"] for c in sent["cards"]] == [cme.deck_card_id(c["fact"]) for c in doc["cards"]]
     assert [{k: v for k, v in c.items() if k != "id"} for c in sent["cards"]] == doc["cards"]
@@ -573,10 +577,10 @@ def test_close_run_again_sends_the_round_once(tmp_path):
     rnd = page_round(tmp_path)
     rnd.save()
     first = close(rnd, {"url": URL, "summary": SUMMARY})
-    texts = {f["as"]: open(f["path"], encoding="utf-8").read() for f in first["deck"]["files"]}
+    texts = {f["as"]: Path(f["path"]).read_text(encoding="utf-8") for f in first["deck"]["files"]}
     again = close(rnd, {"url": URL, "summary": SUMMARY})
     assert {
-        f["as"]: open(f["path"], encoding="utf-8").read() for f in again["deck"]["files"]
+        f["as"]: Path(f["path"]).read_text(encoding="utf-8") for f in again["deck"]["files"]
     } == texts
     assert rnd.read_json("publish", "data", "state.json")["deck"]["sessions"] == ["S0001"]
     assert again["deck"]["due"] == first["deck"]["due"]
@@ -705,7 +709,7 @@ def test_the_engines_deck_fallbacks_are_the_deck_pages_defaults(tmp_path):
 
 
 def test_the_deck_version_is_one_number_in_page_summary_and_engine(tmp_path):
-    text = open(DECK, encoding="utf-8").read()
+    text = Path(DECK).read_text(encoding="utf-8")
     assert cme.DECK_VERSION_RE.search(text).group(1) == cme.DECK_VERSION
     got = core(
         tmp_path,
@@ -713,7 +717,8 @@ def test_the_deck_version_is_one_number_in_page_summary_and_engine(tmp_path):
     )
     assert got["v"] == got["s"]["version"] == cme.DECK_VERSION
     notes = re.findall(
-        r"deck (\d+\.\d+\.\d+)", open(os.path.join(SKILL, "CHANGELOG.md"), encoding="utf-8").read()
+        r"deck (\d+\.\d+\.\d+)",
+        Path(os.path.join(SKILL, "CHANGELOG.md")).read_text(encoding="utf-8"),
     )
     assert notes and notes[0] == cme.DECK_VERSION, (
         "the newest deck version in CHANGELOG.md is %s" % notes[:1]
@@ -722,7 +727,7 @@ def test_the_deck_version_is_one_number_in_page_summary_and_engine(tmp_path):
 
 def test_the_anki_header_is_written_once_and_both_files_carry_it(tmp_path):
     # one definition: the engine's; the template only holds the place it is filled into
-    text = open(DECK, encoding="utf-8").read()
+    text = Path(DECK).read_text(encoding="utf-8")
     assert (
         not [line for line in cme.ANKI_HEADER.splitlines() if line in text]
         and text.count(cme.DECK_ANKI_SLOT) == 1
@@ -731,10 +736,10 @@ def test_the_anki_header_is_written_once_and_both_files_carry_it(tmp_path):
     rnd.save()
     out = close(rnd, {"url": URL, "summary": None})
     files = {f["as"]: f["path"] for f in out["deck"]["files"]}
-    sent = json.load(open(files["cards/S0001.json"], encoding="utf-8"))["cards"]
+    sent = json.loads(Path(files["cards/S0001.json"]).read_text(encoding="utf-8"))["cards"]
     # the deck page the close wrote, run under node, exports what the close's Anki file holds
     exported = core(tmp_path, "DeckComforts.anki(%s)" % json.dumps(sent), deck=files["index.html"])
-    anki = open(out["cards"]["anki"], encoding="utf-8").read()
+    anki = Path(out["cards"]["anki"]).read_text(encoding="utf-8")
     head = cme.ANKI_HEADER.count("\n")
     assert exported.splitlines()[:head] == anki.splitlines()[:head] == cme.ANKI_HEADER.splitlines()
     assert exported == anki
@@ -893,7 +898,7 @@ def test_start_never_reads_the_deck(tmp_path, monkeypatch):
         ]
     # nothing of the deck in what start prints, and no deck step in the turn-1 reading list
     assert "deck" not in json.dumps(out).lower()
-    skill = open(os.path.join(SKILL, "SKILL.md"), encoding="utf-8").read()
+    skill = Path(os.path.join(SKILL, "SKILL.md")).read_text(encoding="utf-8")
     turn1 = skill[
         skill.index("### Starting a round") : skill.index("### Every message from the learner")
     ]
@@ -908,16 +913,16 @@ def test_the_main_page_links_to_the_deck_with_the_snapshot(tmp_path):
 
     store = store_with(tmp_path / "with")
     pf = os.path.join(store, "data", "page.json")
-    data = json.load(open(pf))
+    data = json.loads(Path(pf).read_text())
     data["deck"] = {"url": URL, "cards_due": 14, "as_of": "2026-11-20"}
-    json.dump(data, open(pf, "w"))
+    Path(pf).write_text(json.dumps(data))
     out = render(store)
     assert (
         out["ids"]["deck"].startswith("Review cards (~14 due as of ") and not out["hidden"]["deck"]
     )
     data["deck"] = {"url": "javascript:alert(1)", "cards_due": 1, "as_of": "2026-11-20"}
-    json.dump(data, open(pf, "w"))
+    Path(pf).write_text(json.dumps(data))
     assert render(store)["hidden"]["deck"]
     data["deck"] = None
-    json.dump(data, open(pf, "w"))
+    Path(pf).write_text(json.dumps(data))
     assert render(store)["hidden"]["deck"]

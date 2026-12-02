@@ -16,7 +16,7 @@ import pytest
 from conftest import SKILL
 from examples import cme
 from test_finish_prepare import DAY, Next
-from test_page import PAGE, STATE, node, render, store_with
+from test_page import PAGE, STATE, render, store_with
 
 NEXT_DAY = "2026-11-03"
 LATER = "2099-01-02T21:40:12.512Z"  # a time on the page later than the setup of these tests (which is dated now)

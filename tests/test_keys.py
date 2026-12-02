@@ -263,7 +263,7 @@ def test_headers_are_read_leniently(rnd):
 
 def test_present_never_prints_a_header(rnd):
     play(rnd)
-    for name, block in (
+    for _name, block in (
         ("sealed_questions.md", "questions"),
         ("sealed_case.md", "case"),
         ("sealed_case.md", "bank"),

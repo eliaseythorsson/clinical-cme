@@ -8,8 +8,8 @@ import json
 
 from examples import cme
 from test_cards import C_CARDS, Q_CARDS, checked, kit_c, kit_q
-from test_keys import CASE_KEY, GRADES, Q_KEYS
 from test_deck import SUMMARY, URL, close
+from test_keys import CASE_KEY, GRADES, Q_KEYS
 from test_work_folder import DAY, Round
 
 HEME = "ferritin/iron-deficiency/threshold"

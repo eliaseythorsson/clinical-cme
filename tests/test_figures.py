@@ -15,7 +15,7 @@ import pytest
 from conftest import ROUND
 from examples import cme
 from test_finish_prepare import DAY, Next, edit, nxt  # noqa: F401  (the fixture)
-from test_forms import answered, form, item
+from test_forms import answered, form
 from test_library import library, page_store, session
 from test_page import render
 from test_prepared_feedback import KIT_CASE, KIT_QUESTIONS, draft, marked, read

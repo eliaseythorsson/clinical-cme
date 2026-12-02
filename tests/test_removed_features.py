@@ -9,7 +9,6 @@ import pytest
 from conftest import SKILL
 from examples import cme
 
-
 REMOVED_COMMANDS = [
     "migrate-v3",
     "unescape",

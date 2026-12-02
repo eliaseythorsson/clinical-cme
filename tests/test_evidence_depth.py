@@ -6,14 +6,14 @@ references/standards.md), and `answer` tells the examiner once the part's answer
 
 import copy
 import datetime as dt
-import json
 import os
+from pathlib import Path
 
 import pytest
 
 import examples
-from examples import cme
 from conftest import Work
+from examples import cme
 from test_finish_prepare import DAY, Next
 from test_standards import refused
 
@@ -127,7 +127,9 @@ def test_an_open_gap_or_a_retest_keeps_the_item_at_the_first_depth():
 
 
 def test_a_focused_question_goes_one_depth_beyond_what_its_aspect_has_earned():
-    focused = lambda aspect, m=5: item(m, typ="focused", aspect=aspect)
+    def focused(aspect, m=5):
+        return item(m, typ="focused", aspect=aspect)
+
     st = ledger([focused("management")], [focused("management")], [item()], [item()])
     assert level(st) == 4
     assert level(st, aspect="management") == 4  # two in a row on this aspect: design, plus one
@@ -209,7 +211,7 @@ def test_a_kit_without_deeper_notes_for_a_deep_item_blocks_the_stash(tmp_path, k
     deepen(nxt, kid)
     assert "%s, key %s: no prepared block %s deeper" % (kit, kid, kid) in refused(nxt)
     path = nxt.p("next", kit)
-    text = open(path, encoding="utf-8").read()
+    text = Path(path).read_text(encoding="utf-8")
     block = (
         "<!-- block: %s deeper -->\nSEALED the trial behind it, its comparator and endpoint.\n<!-- /block -->\n"
         % kid
@@ -229,7 +231,7 @@ def test_deeper_notes_without_their_block_do_not_count(tmp_path):
     nxt.check()
     deepen(nxt, "Q1")
     path = nxt.p("next", "kit_questions.md")
-    text = open(path, encoding="utf-8").read()
+    text = Path(path).read_text(encoding="utf-8")
     assert "## Q2" in text
     nxt.write(
         os.path.join("next", "kit_questions.md"),

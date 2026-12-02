@@ -130,7 +130,7 @@ class SimError(Exception):
 
 
 def read(path):
-    with open(path, "r", encoding="utf-8") as fh:
+    with open(path, encoding="utf-8") as fh:
         return fh.read()
 
 
@@ -250,7 +250,7 @@ def persona_parts(name):
     try:
         profile = json.loads(m.group(1)) if m else {}
     except ValueError as e:
-        raise SimError("the ledger profile in %s is not valid JSON: %s" % (path, e))
+        raise SimError("the ledger profile in %s is not valid JSON: %s" % (path, e)) from e
     if not isinstance(profile, dict):
         raise SimError("the ledger profile in %s must be a JSON object" % path)
     # `expect` is for the harness (which extra checks the persona's round must pass), not the ledger
@@ -1444,7 +1444,7 @@ def tokens(run):
 
 
 def count(n):
-    return "not recorded" if n is None else "{:,}".format(n)
+    return "not recorded" if n is None else f"{n:,}"
 
 
 def cost_line(tk):
@@ -1651,7 +1651,7 @@ def load_engine(skill):
         engine = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(engine)
     except Exception as e:  # an unreadable or broken engine is a finding, not a crash
-        raise SimError("cannot load %s for its lint functions: %s" % (path, e))
+        raise SimError("cannot load %s for its lint functions: %s" % (path, e)) from e
     finally:
         sys.dont_write_bytecode = keep
     missing = [
@@ -2038,7 +2038,10 @@ def secs(v):
 
 def report_markdown(rep):
     c = rep["checks"]
-    mark = lambda ok: "pass" if ok else "**FAIL**"
+
+    def mark(ok):
+        return "pass" if ok else "**FAIL**"
+
     lines = [
         "# Simulation report: %s, %s" % (rep["persona"], rep["date"]),
         "",
@@ -2080,7 +2083,8 @@ def report_markdown(rep):
         "",
         "| Check | Result | Detail |",
         "|---|---|---|",
-        "| Blinding: no topic, diagnosis or key shown before the matching answer | %s | %d leak(s); %d topic word(s) or domain name(s) to review; %d terms searched |"
+        "| Blinding: no topic, diagnosis or key shown before the matching answer | %s | %d "
+        "leak(s); %d topic word(s) or domain name(s) to review; %d terms searched |"
         % (
             mark(c["blinding"]["ok"]),
             c["blinding"]["leaks"],
@@ -2209,7 +2213,8 @@ def report_markdown(rep):
     if "stopped" in c:
         d = c["stopped"]
         lines.append(
-            "| Persona: round saved without the case, its topic still due | %s | %d item(s) saved; case topic %s, schedule %s |"
+            "| Persona: round saved without the case, its topic still due | %s | %d item(s) saved; "
+            "case topic %s, schedule %s |"
             % (
                 mark(d["ok"]),
                 d["items_saved"],
@@ -2314,7 +2319,10 @@ def report_markdown(rep):
         lines += tokens_markdown(rep["tokens"])
     q = rep.get("quality") or {}
     if q.get("items") or q.get("feedback") or q.get("problems"):
-        cell = lambda v: str(v if v is not None else "").replace("|", "/")
+
+        def cell(v):
+            return str(v if v is not None else "").replace("|", "/")
+
         lines += [
             "## Clinical quality",
             "",
@@ -2344,7 +2352,10 @@ def report_markdown(rep):
                 "| Card | %s (%s) | %d | %s |"
                 % (r["id"], r.get("item") or "?", r["score"], cell(r.get("note")))
             )
-        mean = lambda k: q.get(k) if q.get(k) is not None else "–"
+
+        def mean(k):
+            return q.get(k) if q.get(k) is not None else "–"
+
         lines += [
             "",
             "Mean: items %s, feedback %s%s."
@@ -2522,9 +2533,13 @@ def cmd_history(args):
     if args.json:
         print(json.dumps(rows, indent=1))
         return 0
-    show = lambda v: "–" if v is None else str(v)
+
+    def show(v):
+        return "–" if v is None else str(v)
+
     print(
-        "| Report | Persona | Version / commit | Checks | Round score | Quality: items | feedback | overall | Longest wait (s) | Cost to a learner (tokens) |"
+        "| Report | Persona | Version / commit | Checks | Round score | Quality: items | feedback "
+        "| overall | Longest wait (s) | Cost to a learner (tokens) |"
     )
     print("|---|---|---|---|---|---|---|---|---|---|")
     for r in rows:
