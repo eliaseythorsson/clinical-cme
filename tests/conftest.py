@@ -116,32 +116,30 @@ _loaded = [0]
 
 
 class EngineView:
-    """The engine's modules seen as the single file the tests were written against: `cme.name`
-    finds a top-level name in the module that defines it, and setting one (monkeypatch.setattr)
-    rebinds it in every module that holds it, as each module imports by name what it uses.
-    `__file__` is cme.py's, from which the tests find the skill's other files."""
+    """The engine's modules seen as the single file the tests were written against: every top-level
+    name is an attribute (the object of the module that defines it), and setting one
+    (monkeypatch.setattr) also rebinds it in every module that holds it, as each module imports by
+    name what it uses. `__file__` is cme.py's, from which the tests find the skill's other files."""
 
     def __init__(self, modules, file):
         object.__setattr__(self, "_modules", modules)
+        for module in modules:  # in import order: the defining module comes first
+            for name, value in vars(module).items():
+                if not name.startswith("__"):
+                    self.__dict__.setdefault(name, value)
         object.__setattr__(self, "__file__", file)
-
-    def __getattr__(self, name):
-        for module in self._modules:
-            if name in vars(module):
-                return vars(module)[name]
-        raise AttributeError(name)
 
     def __setattr__(self, name, value):
         held = [m for m in self._modules if name in vars(m)]
         for module in held or self._modules:
             setattr(module, name, value)
+        object.__setattr__(self, name, value)
 
     def __delattr__(self, name):
-        held = [m for m in self._modules if name in vars(m)]
-        if not held:
-            raise AttributeError(name)
-        for module in held:
-            delattr(module, name)
+        for module in self._modules:
+            if name in vars(module):
+                delattr(module, name)
+        object.__delattr__(self, name)
 
 
 def load_engine(skill=SKILL):
