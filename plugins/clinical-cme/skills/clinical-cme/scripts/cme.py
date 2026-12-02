@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Elias Eythorsson. The skill's content (SKILL.md, references, templates) is CC BY-NC 4.0: LICENSE.md.
-"""clinical-cme v8.0.0 state engine (standard library only, Python 3.8+).
+"""clinical-cme v8.1.0 state engine (standard library only, Python 3.8+).
 
 The learner's scheduling memory is ONE JSON document, the ledger (state.json); each round also
 has a session document, and the page file (data/page.json) holds exactly what the learner's
@@ -96,8 +96,8 @@ import tempfile
 import zlib
 
 SCHEMA = 4
-SKILL_VERSION = "8.0.0"
-PAGE_VERSION = "5.8.1"   # templates/page.html carries <meta name="cme-page-version" content="5.8.1">
+SKILL_VERSION = "8.1.0"
+PAGE_VERSION = "5.8.2"   # templates/page.html carries <meta name="cme-page-version" content="5.8.2">
 
 DEFAULT_CONFIG = {
     # The mix a new learner starts with: one focused question and the case, about 35 minutes
@@ -141,6 +141,10 @@ DEFAULT_CONFIG = {
     "usage": "full",                     # how much of the learner's Claude usage rounds take (issue #93, ADR 0015):
                                          # full | economy (USAGE_PRESETS); read through effective_config
     "usage_set_at": None,                # when `usage` was last set (setup, a chat, the page): see apply_prefs
+    "model": None,                       # the model the learner wants rounds run on (ADR 0023): rounds run on the
+                                         # model the conversation was started in, and a round started on a lower
+                                         # one is warned about first; None: not set yet, the first round's own
+                                         # model is recorded (note_model)
     "set_by_learner": [],                # the settings a usage preset decides that the learner set themselves:
                                          # those keep their own value whatever the preset (PRESET_KEYS)
     "resource_preferences": {"free_only": False, "formats": ["guidelines", "review articles"]},
@@ -177,7 +181,7 @@ PARAGRAPH_MAX = 4000     # characters kept of a paragraph
 # learner turns them off (`save` releases none), and one prepared without them has none (issue #113).
 CONTENT_NEUTRAL_CONFIG = ("testing", "reminders", "prepare_task", "prepare_ahead", "helpers", "show_coding",
                           "target_sessions_per_week", "review_interval_days", "round_set_at", "guideline_sweeps",
-                          "usage_set_at", "set_by_learner", "flashcards", "extras_set_at")
+                          "usage_set_at", "set_by_learner", "flashcards", "extras_set_at", "model")
 # The labels are display only (never used to write an item), and the `_set_at` stamps only date
 # the paragraphs: the paragraphs themselves are not here.
 CONTENT_NEUTRAL_PROFILE = ("display_name", "onboarded_at", "journey_label", "aim_tags",
@@ -408,6 +412,19 @@ def note_utc_offset(st, offset):
     if offset is None or newer_engine(st) or st["profile"].get("utc_offset") == offset:
         return False
     st["profile"]["utc_offset"] = offset
+    return True
+
+
+def note_model(st, model):
+    """Record the model the round runs on (`--model`) as the learner's choice when they have none
+    yet (ADR 0023): starting a conversation in a model says that is the model they want. A choice
+    already made is never changed here (only setup, a chat or `settings` change it). A change
+    that cannot alter what a round contains (NEUTRAL). True when recorded, and the caller writes
+    the ledger. Nothing is recorded in a ledger a newer engine wrote."""
+    model = " ".join(str(model or "").split())[:80]
+    if not model or newer_engine(st) or not blank(st["config"].get("model")):
+        return False
+    st["config"]["model"] = model
     return True
 
 
@@ -944,10 +961,11 @@ PRESET_KEYS = ("mcqs", "focused", "case", "evidence_ladder", "listening", "guide
 # learner set it (PRESET_KEYS). `listening` is the podcast picks. Each with what the learner reads.
 EXTRAS = {"flashcards": "Flashcards", "listening": "Podcast picks", "under_the_hood": "Under the hood",
           "basis_questions": "Basis questions"}
-# per preset: who writes the items (`most_capable`: the most capable model the session offers;
-# `examiner`: the examiner's own model) and what the evidence check covers (`full`: the whole
-# verification list, evidence_check.md; `keys`: only the claims the keys rest on, capped, §1.1)
-USAGE_WORK = {"full": {"author": "most_capable", "evidence": "full"},
+# per preset: who writes the items and what the evidence check covers (`full`: the whole
+# verification list, evidence_check.md; `keys`: only the claims the keys rest on, capped, §1.1).
+# The author is always on the examiner's own model, the one the learner started the conversation
+# in (`examiner`, ADR 0023): the skill never picks a model for the learner.
+USAGE_WORK = {"full": {"author": "examiner", "evidence": "full"},
               "economy": {"author": "examiner", "evidence": "keys"}}
 CASE_EVERY = {"economy": 2}         # the preset's mix has the case every Nth round (case_in_turn)
 # Flashcards (issue #102, ADR 0017): the most cards the author may write per item, by the item's
@@ -1009,7 +1027,7 @@ def usage_status(st):
     mine = set(cfg.get("set_by_learner") or [])
     kept = sorted({"mix" if k in MIX_KEYS else k for k in preset
                    if (mix_set_by_learner(cfg) if k in MIX_KEYS else k in mine)})
-    return dict(USAGE_WORK[mode], mode=mode, evidence_ladder=bool(eff["evidence_ladder"]),
+    return dict(USAGE_WORK[mode], mode=mode, model=cfg.get("model"), evidence_ladder=bool(eff["evidence_ladder"]),
                 listening=eff["listening"] is not False, guideline_sweeps=guideline_sweeps(st),
                 figures=eff.get("figures") is not False, case_every=eff["case_every"], kept=kept)
 
@@ -1938,7 +1956,7 @@ LEDGER_OPTIONAL = {"content_gen": int, "applied_steps": list, "guidelines_gen": 
                    "card_backfill": dict}
 # The types of the settings and the profile, read off their defaults; a null default declares
 # the type the value has once set.
-CONFIG_NULLABLE = {"round_set_at": str, "usage_set_at": str, "extras_set_at": str}
+CONFIG_NULLABLE = {"round_set_at": str, "usage_set_at": str, "extras_set_at": str, "model": str}
 PROFILE_NULLABLE = {"display_name": str, "subspecialty": str, "journey_set_at": str, "aim_set_at": str,
                     "journey_label": str, "aim_tags": list, "onboarded_at": str, "podcast_sources": dict,
                     "utc_offset": NUMBER}
@@ -1948,7 +1966,7 @@ PROFILE_NULLABLE = {"display_name": str, "subspecialty": str, "journey_set_at": 
 CONFIG_NULL = {"mcqs": 0, "focused": 0, "new_topics_per_round": 0, "case": False, "evidence_ladder": False,
                "helpers": False, "prepare_ahead": False, "prepare_task": False, "testing": False,
                "show_coding": False, "reminders": False, "round_set_at": None, "usage_set_at": None,
-               "extras_set_at": None}
+               "extras_set_at": None, "model": None}
 # Settings whose empty value (0, "", []) means "not set": they read as the default.
 CONFIG_EMPTY = ("review_interval_days", "intervals_days", "guideline_region", "guideline_sweeps", "usage")
 PROFILE_EMPTY = ("specialty",)
@@ -3201,7 +3219,7 @@ def briefed(st, el, chosen, mix, opts, rng):
         "evidence_ladder": bool(effective_config(cfg)["evidence_ladder"]),
         **speed_settings(st),
         # with a usage preset other than full (issue #93): who writes the items and how far the
-        # evidence check goes (author.md; absent: full, the most capable model and the whole list)
+        # evidence check goes (author.md; absent: full, the examiner's model and the whole list)
         **({"usage": {k: v for k, v in usage_status(st).items() if k in ("mode", "author", "evidence")}}
            if usage_mode(cfg) != "full" else {}),
         # listening (rule 8): whether the kits get a "## Listening" section, and whose shows
@@ -6060,6 +6078,9 @@ def cmd_start(args):
     if not args.store and note_utc_offset(st, offset):
         path, _ = write_ledger(work, info, st, today, NEUTRAL, extra)
         extra["utc_offset_recorded"] = offset
+    if note_model(st, getattr(args, "model", None)):
+        path, _ = write_ledger(work, info, st, today, NEUTRAL, extra)
+        extra["model_recorded"] = st["config"]["model"]
     prefs_warn = []
     prefs_changes = apply_prefs(st, info.get("prefs"), prefs_warn)
     rewritten = page_rewrites(prefs_changes)
@@ -8008,12 +8029,13 @@ COMMANDS = (
      "theirs). This job's round already in the store is not recorded twice; a round another "
      'device recorded from the same ledger is kept, and this one is renumbered and applied after '
      'it; a round prepared ahead on the ledger as it was is dropped.'),
-    ('`start --work W [--store DIR [--version V]] [--prefs J] [--utc-offset H] [plan options] [--no-prepared]`',
+    ('`start --work W [--store DIR [--version V]] [--prefs J] [--utc-offset H] [--model M] [plan options] [--no-prepared]`',
      'Start a round. With `--store` it does what `open` does first; without, it continues the job'
      ' that is open (a settings change or a late reflection earlier in the same conversation), '
      "from the ledger that job wrote. Either way it sets the job's date afresh and records "
      "`--utc-offset` as `open` does (with `--at`, the learner's date at that time; without "
-     "`--store`, `--today` or an offset, the open job's date). The plan is written to "
+     "`--store`, `--today` or an offset, the open job's date). `--model`: the model the round runs on, "
+     "recorded as `config.model` only when the learner has none yet (`model_recorded`; ADR 0023). The plan is written to "
      '`W/plan.json`. Prints the neutral '
      "status with the plan's counts (MCQs, focused, case, `estimated_minutes`, and "
      "`estimate_rounds` when the estimate is at the learner's own pace, §6.2) under `plan`, plus "
@@ -8081,7 +8103,7 @@ COMMANDS = (
     ('`turn --work W [--label answer\\|notes\\|reflection\\|end-round\\|dispute\\|set-score\\|topic-stop\\|card-request '
      '\\| --sent] '
      '[--store DIR [--version V] [--prefs J] '
-     '[--utc-offset H] [plan options] [--no-prepared]] [--deck J]`',
+     '[--utc-offset H] [--model M] [plan options] [--no-prepared]] [--deck J]`',
      'One step of a round (ADR 0020; `scripts/turn.py`), for every round shape: short questions, a '
      'one-step or unfolding case, both, and `case_first`. Reads the round\'s **phase** from the work '
      'folder (`start`, `writing`, `asked`, `questions` (case_first: the short questions to send after '
@@ -13673,7 +13695,7 @@ def build_parser():
     s.add_argument("--utc-offset")
     s.add_argument("--prefs"); s.add_argument("--reread", action="store_true")
     s = command("start", cmd_start); s.add_argument("--store"); s.add_argument("--version"); s.add_argument("--prefs")
-    s.add_argument("--utc-offset")
+    s.add_argument("--utc-offset"); s.add_argument("--model")
     round_options(s)
     s = command("answer", cmd_answer); s.add_argument("--part", required=True, choices=ANSWER_PARTS)
     s.add_argument("--file"); s.add_argument("--text")
@@ -13683,7 +13705,7 @@ def build_parser():
     s = command("draft", cmd_draft); s.add_argument("--part", required=True, choices=DRAFT_PARTS)
     s = command("turn", cmd_turn); s.add_argument("--label", choices=TURN_LABELS); s.add_argument("--sent", action="store_true")
     s.add_argument("--store"); s.add_argument("--version"); s.add_argument("--prefs"); s.add_argument("--utc-offset")
-    s.add_argument("--deck")
+    s.add_argument("--model"); s.add_argument("--deck")
     round_options(s)                            # `turn --store`: the same one-off options as `start` (#141)
     s = command("request-card", cmd_request_card)
     s = command("save", cmd_save); s.add_argument("--deck")

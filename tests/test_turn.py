@@ -454,3 +454,23 @@ def test_a_page_store_s_save_asks_for_the_deck_first_and_sends_the_cards_without
     led = json.load(open(t.pub("data", "state.json")))["deck"]
     assert led["owed"] == [] and "S0001" in led["sessions"]  # not owed: no close needed for the deck
     assert "deck" not in out["next"]["result"].get("cards", {})
+
+
+def test_the_round_s_model_is_recorded_as_the_learner_s_when_none_is_set_and_never_overwritten(t):
+    """ADR 0023: the learner chooses the model by starting the conversation in it. `turn --store
+    --model` records it when the ledger has none yet; a model already chosen stays, and `next.keep.usage`
+    carries it so the examiner can warn before a round on a lower model. Helpers run on the
+    examiner's own model, never one the skill picks."""
+    out = t.begin("--model", "Claude Fable 5.2", "--no-prepared")
+    assert out["next"]["keep"]["usage"]["model"] == "Claude Fable 5.2"
+    assert t.read_json("publish", "data", "state.json")["config"]["model"] == "Claude Fable 5.2"
+    assert {h["model"] for h in out["next"].get("helpers") or []} <= {"examiner"}
+    assert "most_capable" not in json.dumps(out) and "mid-tier" not in json.dumps(out)
+
+
+def test_a_model_already_chosen_is_not_changed_by_the_round_s_model(tmp_path):
+    t = Turns(tmp_path).setup(config={"model": "Claude Opus 5.5"})
+    out = t.begin("--model", "Claude Sonnet 5.5", "--no-prepared")
+    assert out["next"]["keep"]["usage"]["model"] == "Claude Opus 5.5"
+    assert not os.path.exists(t.pub("data", "state.json")) or \
+        t.read_json("publish", "data", "state.json")["config"]["model"] == "Claude Opus 5.5"

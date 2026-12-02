@@ -5,6 +5,26 @@ describe the skill; **page update** entries describe the learner's page, which u
 at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 [eliaseythorsson/clinical-cme](https://github.com/eliaseythorsson/clinical-cme/issues).
 
+## What is new in version 8.1.0
+
+- **You choose the model, never the skill** (ADR 0023). Rounds, and the helpers that write and
+  check them, run on the model you start the conversation in. Before, Full asked for "the most
+  capable model the session offers" for the author and a lighter one for the checker, so a
+  round could run on a model you had not chosen. Full and Economy now differ only in how many
+  sources are checked, podcast picks, deeper evidence and the round's size.
+- **Your model is a setting** (`config.model`). Setup notes the model it runs on (or the one you
+  name); a ledger without one takes the model of its next round. Change it by asking ("my model
+  is Claude Opus 5.5").
+- **A warning before a round on a lower model.** If you start a round in a less capable model
+  than yours, you are asked first whether to go on or start again in your model. Nothing is
+  saved until you say go on. The same or a more capable model is never mentioned.
+- No change to the ledger's format: older engines keep the new setting as it is.
+
+## Page update 5.8.2
+
+- The Full and Economy descriptions under Settings no longer say which model writes the
+  questions: the model is the one you start the conversation in.
+
 ## Flashcard deck 1.2.0: Suggest
 
 - **Suggest on every card.** Under the answer of each card in your deck there is now a

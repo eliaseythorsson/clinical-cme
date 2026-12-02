@@ -27,6 +27,8 @@ NEUTRAL_CONFIG = {
     "usage_set_at": "2026-11-01T08:00:00Z", "set_by_learner": ["listening"],
     # flashcards only add to a round (#113): turned off, the prepared round's cards stay sealed
     "flashcards": False, "extras_set_at": "2026-11-01T08:00:00Z",
+    # the model the learner wants rounds run on (ADR 0023): which model writes is the session's
+    "model": "Claude Opus 5.5",
 }
 CONTENT_CONFIG = {
     "session_minutes": 30, "mcqs": 2, "focused": 2, "case": False, "case_format": "discriminate",

@@ -333,7 +333,7 @@ def turn_start(E, args):
     """Start the round (`start --store`): what the first message needs, and nothing of its content
     beyond the text to present."""
     argv = ["start", "--work", args.work, "--store", args.store]
-    for opt in ("version", "prefs", "utc_offset"):
+    for opt in ("version", "prefs", "utc_offset", "model"):
         if getattr(args, opt, None) is not None:
             argv += ["--" + opt.replace("_", "-"), getattr(args, opt)]
     for name, _, kind in E.PLAN_OPTIONS:          # the one-off options of a round (requests.md §3), as `start`'s
@@ -395,7 +395,7 @@ def writing(E, work, first, helpers, model):
 
 def author(work, parts, model, wait):
     folder = os.path.abspath(work)
-    return {"role": "author", "description": "Prepare the round", "model": model or "most_capable", "background": not wait,
+    return {"role": "author", "description": "Prepare the round", "model": model or "examiner", "background": not wait,
             "wait": wait,
             "brief": "Follow %s. Plan: %s. Write into: %s. Parts: %s. Reply only \"done\"." % (
                 os.path.join(SKILL, "references", "author.md"), os.path.join(folder, "plan.json"), folder, parts)}
@@ -403,7 +403,7 @@ def author(work, parts, model, wait):
 
 def checker(E, work, sealed, scope):
     folder = os.path.abspath(work)
-    return {"role": "checker", "description": "Check sources", "model": "mid-tier", "background": True,
+    return {"role": "checker", "description": "Check sources", "model": "examiner", "background": True,
             "wait": False,
             "brief": "Follow %s. List: %s. Write: %s. Scope: %s. Reply only \"done\"." % (
                 os.path.join(SKILL, "references", "evidence_check.md"), os.path.join(folder, sealed),
@@ -468,7 +468,7 @@ def card_check(E, work, nxt):
     if waiting and not E.in_work(work, E.REQUEST_EVIDENCE):
         if ledger_flags(E, work)["helpers"]:
             nxt.setdefault("helpers", []).append({
-                "role": "checker", "description": "Check sources", "model": "mid-tier", "background": True,
+                "role": "checker", "description": "Check sources", "model": "examiner", "background": True,
                 "wait": False, "once": "unless one is checking these cards already",
                 "brief": "Follow %s. List: %s. Write: %s. Scope: cards. Reply only \"done\"." % (
                     os.path.join(SKILL, "references", "evidence_check.md"), os.path.join(folder, E.REQUEST_FILE),

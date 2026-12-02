@@ -1,5 +1,9 @@
 # Usage measurement, 2026-11-27 (issues #92, #93, #94)
 
+> Measured on 8.0.0, when Full ran the author on the most capable model. Since 8.1.0 every role
+> runs on the model the conversation was started in (ADR 0023).
+
+
 Simulated rounds (`sim/`), examiner and learner on Claude Opus 5.5, first round of a new learner,
 no prepared round and **no helper agents** (the simulation's examiner writes, checks and grades
 itself). Reports: `sim/reports/2026-11-27-strong-4` (Full), `-strong-5` (Economy),

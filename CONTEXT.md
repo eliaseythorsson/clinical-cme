@@ -117,8 +117,11 @@ _Avoid_: migration (nothing is migrated as an act of its own, ADR 0003)
 The one statement of what a current ledger holds and the defaults an older one gets: `LEDGER_SHAPE` with `DEFAULT_CONFIG` and `DEFAULT_PROFILE`, and how a null or empty setting reads. `validate` checks a ledger against it.
 
 **Usage setting**:
-How much of the learner's Claude usage rounds take (`config.usage`): **Full**, the engine as it always was, or **Economy**, a preset that decides some settings (a smaller mix with the case every other round, no listening, no evidence depth, no guideline sweeps of their own) and has the items written on the examiner's own model and only the claims the keys rest on checked. Asked at setup; changed by asking or on the page (issue #93, ADR 0015).
+How much of the learner's Claude usage rounds take (`config.usage`): **Full**, the engine as it always was, or **Economy**, a preset that decides some settings (a smaller mix with the case every other round, no listening, no evidence depth, no guideline sweeps of their own) and only the claims the keys rest on checked. Neither picks a model: see **Learner's model**. Asked at setup; changed by asking or on the page (issue #93, ADR 0015).
 _Avoid_: plan, tier (the learner's Claude plan is theirs and unknown to the skill), budget (that is the session's time)
+
+**Learner's model**:
+The model the learner wants rounds run on (`config.model`), a name such as "Claude Opus 5.5". The skill never picks a model: a round and its helpers run on the model the conversation was started in. Setup notes the setup conversation's model unless the learner names another; a ledger without one takes the model of its next round. A round started on a lower model is warned about first, and goes on only when the learner says so (ADR 0023).
 
 **Effective settings**:
 The settings as they take effect: the ledger's settings with the usage preset in place of each one it decides that the learner did not set themselves (`set_by_learner`), resolved whenever they are read and never written into the ledger (`effective_config`).
