@@ -6,6 +6,7 @@
   used the skill before. Run the setup (about five minutes): welcome (§1) → settings (§2) →
   create the ledger and the page (§3) → reminders and first round (§4).
 - **On request**: "set up", "how does this work", "FAQ", "change my settings".
+- **A tool missing** (code execution, Python, artifact tools, web search): §6 alone.
 
 Ask before assuming someone is new: "I can't find your Clinical CME data. Have you used this
 before? If you have, paste the link of your Clinical CME page, tell me the folder your CME files
@@ -420,3 +421,27 @@ and while six or more are overdue, repeats get more of each round until fewer ar
 
 **Does this count as CME credit?** Not on its own; the review can summarise time and topics for
 a self-directed-learning record. Check your regulator's rules.
+
+## 6. When a tool is missing (the messages to send)
+
+Send the message for the case word for word, as your whole first reply (the code-execution case)
+or as one line where the case arises; never a technical explanation. The setting names are
+Anthropic's (Help Center, December 2026); the newer settings layout renames the first.
+
+- **No code execution** (no shell or code tool at all; also in `SKILL.md`, which is all you can
+  read then): "To run CME rounds, turn on **Code execution and file creation** in Settings →
+  Capabilities (called **Create and edit files** in the newer settings layout). Then start a new
+  chat and say 'quiz me'."
+- **A shell, but no Python 3.8 or newer** (for example Claude Code on a computer without it):
+  "Clinical CME needs Python 3.8 or newer, which this computer does not have. Install the
+  current version from python.org (or ask your IT department to), then start a new session and
+  say 'quiz me'."
+- **No artifact tools** (the page cannot be read or published file to file, `store.md` §2):
+  "This chat can't reach your Clinical CME page, which keeps your record and opens on any device;
+  run your rounds at claude.ai or in the Claude desktop app to use it. If you'd rather stay here,
+  I'll keep your record in a folder or in files you keep and attach next time." Then a folder or
+  carried files (`publishing.md` §2–3); for a learner whose data is in the page, `store.md` §3
+  (Mismatch).
+- **No web search**, once, in the round's first feedback: "Web search isn't available in this
+  chat, so today's feedback is from my own knowledge and its sources were not checked. To have
+  them checked, click **+** at the lower left of the chat and choose **Web search**."

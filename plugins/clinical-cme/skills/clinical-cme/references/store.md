@@ -49,7 +49,7 @@ everything below that the session will need, and load it together.
 
 | Tool | Used for |
 |---|---|
-| A shell with a writable scratch folder and Python 3.8+ | every session (`cme.py`). Without it the skill cannot run; say so. |
+| A shell with a writable scratch folder and Python 3.8+ | every session (`cme.py`). Without it the skill cannot run; send `onboarding.md` §6's message. |
 | List the learner's artifacts | finding "Clinical CME" |
 | Read an artifact's files into local files (it returns paths, not the content) | reading the page store |
 | Publish local files to an artifact, keeping the files not named ("patch"), pinned to the version you read | writing the page store |
