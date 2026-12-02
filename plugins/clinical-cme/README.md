@@ -113,7 +113,7 @@ mix, always take precedence.
 | What you see | What to do |
 |---|---|
 | Claude says it cannot run the plugin, or cannot create files | Turn on **Code execution and file creation** in **Settings → Capabilities** (step 1), then start a new chat. |
-| You reached your usage limit in the middle of a round | Wait until your limit resets, then start a new chat and say **quiz me**. Your saved answers are kept. |
+| You reached your usage limit in the middle of a round | Wait until your limit resets, then say **continue** in the same chat. If that chat cannot go on, start a new chat and say **my last round stopped**: Claude tells you in one line what was saved. A round is saved just after its final feedback; one stopped before that starts again, and if it has the same questions, paste the answers you gave there. |
 | On another computer or phone, Claude cannot find your page | Sign in to the same Claude account, then paste the link of your Clinical CME page into the chat (open the page and copy its address). |
 
 ## 5. What it sends and fetches

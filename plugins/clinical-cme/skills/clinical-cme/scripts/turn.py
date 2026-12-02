@@ -386,30 +386,32 @@ def turn_start(E, args):
 
 
 # `turn --store --resume`: the learner says a round stopped before its end (a usage limit, a closed
-# chat, a work folder gone). Nothing of a round reaches the store before its save, so what the store
-# holds now says how far that round got; one line tells the learner which.
-RESUME_SAVED = ("The round that stopped was saved before it did; only its reflection is missing, and it "
-                "stays so.")
-RESUME_SAME = ("The round that stopped was not saved, so it starts again with the same questions: paste the "
-               "answers you gave there (you can copy them from that conversation), or answer now if you had not "
-               "answered yet.")
-RESUME_FULL = "The round that stopped was saved in full, its reflection too; this is the next one."
-RESUME_NEW = ("The round that stopped was not saved and cannot be picked up here, so this is a new round on "
-              "the topics that are due; nothing of the stopped one was recorded.")
+# chat, a work folder gone). Nothing of a round reaches the store before its save, and a round begun
+# leaves no trace there until then, so the store cannot tell which round stopped: the last one saved
+# (cut at its reflection or after its close) or a later one. The line says what the store holds,
+# never which round stopped: the last saved round, then what became of anything after it.
+RESUME_LAST_UNREFLECTED = ("Your last saved round, from %s, is complete except for its reflection, which "
+                           "stays missing.")
+RESUME_LAST_FULL = "Your last saved round, from %s, is complete, reflection included."
+RESUME_SAME = ("%s not saved and starts again here with the same questions: paste the answers you gave "
+               "there, or answer now if you had not answered yet.")
+RESUME_NEW = ("%s not saved and cannot be picked up here: this is a new round on the topics that are "
+              "due.")
+RESUME_AFTER, RESUME_ONLY = "If a round stopped after that, it was", "The round that stopped was"
 
 
 def resume_line(out):
-    """The one line for a round restarted after one stopped: saved without its reflection, the same
-    prepared round again (the answers given there can be given again), saved in full today, or a new
-    round (one written at its session lived only in that conversation's work folder)."""
+    """The one line for a round restarted after one stopped, from what the store holds: the last
+    saved round (without its reflection, or in full) and, for a round after it, the same prepared
+    round again (a save empties the prepared round, so one in use was never saved) or a new one (a
+    round written at its session lived only in that conversation's work folder)."""
     last = out.get("last_session") or {}
-    if last.get("unreflected"):
-        return RESUME_SAVED
-    if (out.get("prepared") or {}).get("used"):
-        return RESUME_SAME
-    if last.get("date") and last.get("date") == out.get("date"):
-        return RESUME_FULL
-    return RESUME_NEW
+    then = RESUME_SAME if (out.get("prepared") or {}).get("used") else RESUME_NEW
+    if not last.get("id"):
+        return then % RESUME_ONLY
+    when = "today" if last.get("date") == out.get("date") else last.get("date")
+    first = RESUME_LAST_UNREFLECTED if last.get("unreflected") else RESUME_LAST_FULL
+    return "%s %s" % (first % when, then % RESUME_AFTER)
 
 
 def writing(E, work, first, helpers, model):
