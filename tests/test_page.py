@@ -6,7 +6,6 @@ folder (tests/page_harness.js). That needs node: without it these tests are skip
 developer's machine and fail in CI."""
 
 import copy
-import importlib.util
 import json
 import os
 import re
@@ -15,7 +14,7 @@ import subprocess
 
 import pytest
 
-from conftest import CME, ROOT, SKILL, run_script
+from conftest import CME, ROOT, SKILL, load_engine, run_script
 
 PAGE = os.path.join(SKILL, "templates", "page.html")
 HARNESS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "page_harness.js")
@@ -102,10 +101,7 @@ SECRETS = (
 
 
 def load_cme():
-    spec = importlib.util.spec_from_file_location("cme_under_test", CME)
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
+    return load_engine()
 
 
 def page_text():

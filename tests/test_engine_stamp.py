@@ -10,10 +10,9 @@ from pathlib import Path
 
 import pytest
 
-from conftest import ANSWERS, CME, ROUND, SEALED_CASE, SEALED_QUESTIONS
+from conftest import ANSWERS, ROUND, SEALED_CASE, SEALED_QUESTIONS, engine_source
 
-with open(CME, encoding="utf-8") as fh:
-    _ENGINE = fh.read()
+_ENGINE = engine_source()
 SKILL_VERSION = re.search(r'^SKILL_VERSION = "([^"]+)"', _ENGINE, re.M).group(1)
 LEDGER_FORMAT = int(re.search(r"^LEDGER_FORMAT = (\d+)$", _ENGINE, re.M).group(1))
 

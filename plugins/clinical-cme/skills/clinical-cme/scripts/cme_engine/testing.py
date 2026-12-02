@@ -1,0 +1,105 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Elias Eythorsson. The skill's content (SKILL.md, references, templates)
+# is CC BY-NC 4.0: LICENSE.md.
+"""Testing mode: verify, testing-note."""
+
+import json
+import os
+
+from .constants import SKILL_VERSION
+from .store import commit, store_documents
+from .usage import flashcards_on
+from .utilities import CmeError, die, iso, load_json, load_json_arg, save_json, today_from
+from .work import (
+    VERIFY_FILE,
+    current_ledger,
+    in_work,
+    job,
+    job_session,
+    publish_set,
+    store_copy_file,
+)
+
+# ---------------------------------------------------------------- testing mode: verify, testing-note
+
+
+def same_content(a, b):
+    if a.endswith(".json"):
+        try:
+            return load_json(a) == load_json(b)
+        except CmeError:
+            return False
+    with open(a, "rb") as fa, open(b, "rb") as fb:
+        return fa.read() == fb.read()
+
+
+def cmd_verify(args):
+    """Testing mode: compare the publish set with what the store holds after the save (a fresh
+    read of the store in --store). Writes <work>/verify.json."""
+    work, info = job(args)
+    wanted = publish_set(work, info)
+    if not wanted:
+        die("verify: the publish set of %s is empty, nothing was written in this job" % work)
+    missing, mismatched = [], []
+    found = store_documents(args.store)[0]
+    for f in wanted:
+        got = found.get(f["as"]) or store_copy_file(args.store, f["as"])
+        if not got:
+            missing.append(f["as"])
+        elif not same_content(f["path"], got):
+            mismatched.append(f["as"])
+    res = {
+        "ok": not missing and not mismatched,
+        "checked": len(wanted),
+        "missing": missing,
+        "mismatched": mismatched,
+    }
+    save_json(res, os.path.join(work, VERIFY_FILE))
+    print(json.dumps(res, indent=1))
+
+
+def testing_cards(st, doc, fed):
+    """Testing mode (#114): what `close` prints as `testing_cards` and `testing-note` keeps with the
+    note: `released`, the cards this round released, and `flagged_since_last`, the cards flagged
+    wrong on the deck page since the last close that read its summary (null when this close read
+    none: a folder store, or no deck yet). `ask` says whether the close message asks the cards
+    question (the round released cards). None when testing mode or flashcards are off."""
+    if not st["config"].get("testing") or not flashcards_on(st):
+        return None
+    released = len(doc.get("cards") or [])
+    return {
+        "released": released,
+        "flagged_since_last": fed.get("flagged_new") if fed else None,
+        "ask": released > 0,
+    }
+
+
+def cmd_testing_note(args):
+    """Testing mode: the learner's quick feedback and the store check (<work>/verify.json, when
+    `verify` was run), added to the publish set as data/testing/<id>.json."""
+    today = today_from(args)
+    work, info = job(args)
+    st, _ = current_ledger(work, info)
+    sid = job_session(work, info, st, args.session)
+    fb = load_json_arg(args.feedback) or {}
+    ver = in_work(work, VERIFY_FILE)
+    cards = info.get("testing_cards") if isinstance(info.get("testing_cards"), dict) else None
+    note = {
+        "session": sid,
+        "date": iso(today),
+        "skill_version": SKILL_VERSION,
+        "feedback": fb,
+        "store_check": load_json(ver) if ver else None,
+        # the cards question's context (#114): what the round released, the flags since the last close
+        "cards_check": {k: cards.get(k) for k in ("released", "flagged_since_last")}
+        if cards and cards.get("session") == sid
+        else None,
+    }
+    commit(
+        work,
+        info,
+        {"ok": True, "session": sid},
+        files=[("data/testing/%s.json" % sid, note)],
+        indent=1,
+        ascii=True,
+    )

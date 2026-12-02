@@ -1,0 +1,518 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Elias Eythorsson. The skill's content (SKILL.md, references, templates)
+# is CC BY-NC 4.0: LICENSE.md.
+"""The draft: prepared text by the marks (ADR 0009)."""
+
+import json
+import os
+import re
+
+from .cards import CARD_RE, card_verdict, round_cards, work_flashcards_on
+from .clock import answer_blocks, read_times
+from .forms import FORM_GIVEN
+from .keys import RUBRIC_MARKS, key_headers
+from .lint import (
+    ABBREVIATION_RE,
+    BLOCK_DEEPER,
+    KIT_LISTENING,
+    KIT_READING,
+    ROMAN_RE,
+    VERIFY_MARK_RE,
+    block_id,
+    common_abbreviations,
+    figure_section,
+    final_kit,
+    is_hood_block,
+    kit_section,
+    parse_blocks,
+    under_the_hood_expected,
+)
+from .prepared import EVIDENCE_BLOCK_RE, STATUS_RE, contradicted_keys
+from .round_text import key_id
+from .utilities import die, load_json, read_text
+from .work import (
+    ANSWERS_FILE,
+    EVIDENCE_FOR,
+    FEEDBACK_FILE,
+    FEEDBACK_QUESTIONS_FILE,
+    KIT_FOR,
+    PLAN_FILE,
+    ROUND_FILE,
+    SEALED_FILES,
+    in_work,
+    job,
+)
+
+# ---------------------------------------------------------------- the draft: prepared text by the marks
+#
+# ADR 0009: the feedback is assembled from text written and source-checked when the round was
+# prepared (the kits' blocks, rule 8) and adapted live to the answer. Once the examiner has marked
+# the grading form, `draft` puts the blocks the marks call for into the feedback's order, with the
+# rubric as marked and the parts only the answer can prompt left as [live: …]. The examiner
+# writes those, rewrites or drops any block, and sends the result. `save` then compares the
+# blocks offered with the feedback as sent and records, in the session document only, which were
+# used as prepared, changed or left out (prepared_feedback).
+
+DRAFT_FILES = {"questions": "draft_questions.md", "final": "draft.md"}
+DRAFT_SENT = {"draft_questions.md": FEEDBACK_QUESTIONS_FILE, "draft.md": FEEDBACK_FILE}
+DRAFT_PARTS = ("questions", "case", "all")
+MARK_SIGNS = {"hit": "\u2713", "partial": "\u25d0", "missed": "\u2717"}
+BLOCKS_LINE_RE = re.compile(r"^[ \t>*_`-]*Blocks[ \t*_`]*:[ \t*_`]*(.*)$", re.M | re.I)
+BLOCK_REF_RE = re.compile(r"\b(Q[1-9][0-9]?|case)(?:\.(\d+))?[ \t]+([a-z]+)\b", re.I)
+LEFTOVER_RE = re.compile(r"<!--\s*/?\s*(?:block|draft|notes|check)\b|\[live:", re.I)
+
+
+def live(what):
+    return "[live: %s]" % what
+
+
+def evidence_flags(text):
+    """{block id: [(claim number, status)]} for the claims of an evidence file that are not
+    confirmed and name the prepared blocks that state them (`**Blocks:**`, evidence_check.md §4)."""
+    flags = {}
+    text = text or ""
+    starts = list(EVIDENCE_BLOCK_RE.finditer(text))
+    for i, m in enumerate(starts):
+        block = text[m.start() : starts[i + 1].start() if i + 1 < len(starts) else len(text)]
+        status = STATUS_RE.search(block)
+        refs = BLOCKS_LINE_RE.search(block)
+        if not status or not refs:
+            continue
+        st = status.group(1).strip(" \t*_`").lower()
+        if st.startswith("confirmed"):
+            continue
+        n = re.match(r"#{2,4}[ \t]+(\d+)", m.group(0))
+        for kid, el, kind in BLOCK_REF_RE.findall(refs.group(1)):
+            flags.setdefault(
+                block_id(key_id(kid), int(el) if el else None, kind.lower()), []
+            ).append((n.group(1) if n else "?", st.split(".")[0][:40]))
+    return flags
+
+
+def rubric_lines(rubric):
+    """The rubric as the learner sees it every time: element, mark, and the words that earned it."""
+    lines, stage = ["**Rubric**"], None
+    for e in rubric or []:
+        if not isinstance(e, dict):
+            continue
+        if e.get("stage") and e["stage"] != stage:
+            stage = e["stage"]
+            lines.append("Stage %d" % stage)
+        mark, quote = e.get("mark"), str(e.get("quote") or "").strip().strip('"\u201c\u201d')
+        words = (
+            '"%s"' % quote
+            if quote
+            else "not in your answer"
+            if mark == "missed"
+            else live("the learner's words that earned the mark")
+        )
+        lines.append("- %s %s \u2014 %s" % (MARK_SIGNS.get(mark, "?"), e.get("element"), words))
+    return lines
+
+
+def answered_well_today(it):
+    """Does the item get its `deeper` block: answered well by its marks (evidence_depth.md)?"""
+    if it.get("type") == "mcq":
+        return it.get("correct") is True and it.get("confidence") not in ("unsure", "guess")
+    marks = [e.get("mark") for e in it.get("rubric") or [] if isinstance(e, dict)]
+    mastery = it.get("mastery")
+    return "missed" not in marks and (mastery is None or mastery >= 4)
+
+
+def draft_item(it, blocks, flags, used):
+    """The draft of one item's feedback, in the order of feedback_guide.md §2."""
+    kid, typ = it.get("key"), it.get("type")
+    out = []
+
+    def put(kind, n=None):
+        bid = block_id(kid, n, kind)
+        text = blocks.get(bid)
+        if not text:
+            out.append(live("no prepared text for %s: write it from the checked evidence" % bid))
+            return
+        for claim, status in flags.get(bid, []):
+            out.append(
+                "<!-- check: claim %s of the evidence file is %s: correct or qualify it here -->"
+                % (claim, status)
+            )
+        out.extend(["<!-- block: %s -->" % bid, VERIFY_MARK_RE.sub("", text), "<!-- /block -->"])
+        used.append(bid)
+
+    title = {"mcq": "**%s**" % kid, "focused": "**%s (focused)**" % kid, "case": "**Case**"}.get(
+        typ, kid
+    )
+    out.append(title)
+    given = it.get(FORM_GIVEN) or {}
+    for p in given.get("positions") or []:
+        out.append(
+            live(
+                'the learner holds a position on "%s": an answer that follows it is no miss, and '
+                "the feedback does not reopen it" % p.get("point")
+            )
+        )
+    deep = (given.get("depth") or {}).get("level", 1) > 1 and answered_well_today(it)
+    if typ == "mcq":
+        out.append(
+            live(
+                "the correct letter, the learner's answer and the verdict, opening with their own words"
+            )
+        )
+        put("model")
+        put("distractors")
+        put("hit" if answered_well_today(it) else "missed")
+    else:
+        out.extend(rubric_lines(it.get("rubric")))
+        if not it.get("rubric"):
+            out.append(live("no rubric block in the key: mark the elements the key holds"))
+        out.append(live("the verdict and the mastery score, opening with the learner's own words"))
+        put("model")
+        if typ == "focused":
+            put("decisive")
+        for n, e in enumerate(it.get("rubric") or [], 1):
+            if isinstance(e, dict) and e.get("mark") in RUBRIC_MARKS:
+                put(e["mark"], n)
+        if typ == "case":
+            put("differential")
+    if deep:
+        put(BLOCK_DEEPER)
+    if typ == "case":
+        put("pearls")
+    if typ != "mcq":
+        out.append(
+            live(
+                "credit for anything defensible outside the key; where the evidence differs from "
+                "the key, say so and correct it"
+            )
+        )
+    sib = given.get("sibling")
+    if sib:
+        out.append(
+            live(
+                "the sibling line: one sentence tying this point to %s, answered on %s"
+                % (sib.get("label") or sib.get("subtopic"), sib.get("date"))
+            )
+        )
+    return out
+
+
+def draft_figure_notes(work):
+    """{key id: [lines]}: each finding of the kits' Figures sections with the figure verified for
+    it (or "none found"), for the draft's notes beside its item (ADR 0016)."""
+    out = {}
+    for kit in KIT_FOR.values():
+        kp = in_work(work, kit)
+        sec = (
+            figure_section(CARD_RE.sub("", read_text(kp))) if kp else None
+        )  # never a card (rule 13)
+        for f in (sec or {}).get("findings") or []:
+            el = (
+                "%s decisive" % f["item"]
+                if f["element"] == "decisive"
+                else "%s.%d" % (f["item"], f["element"])
+            )
+            notes = out.setdefault(f["item"], [])
+            notes.append("%s | %s" % (el, " | ".join(f["fields"])))
+            notes += ["- " + " | ".join(x) for x in f["figures"]] or ["- none found"]
+    return out
+
+
+def hood_block_of(work, has_case, plan, answered, blocks=None):
+    """The id of the round's Under the hood block, from the kit of its last part (rule 8), or None
+    when there is none (skipped, the plan asks for none, or a round prepared before the note).
+    Only the final message carries it, so it is never read before the round's last answers are
+    in; and only for an item the learner answered (`answered`, key ids of the grading form): a
+    round stopped before its case gives nothing away of the case set aside."""
+    kq = in_work(work, "kit_questions.md")
+    if not under_the_hood_expected(plan, read_text(kq) if kq else None):
+        return None
+    kp = in_work(work, final_kit(has_case))
+    if not kp:
+        return None
+    found = [
+        b
+        for b, t in parse_blocks(CARD_RE.sub("", read_text(kp)), final_kit(has_case))[0].items()
+        if is_hood_block(b) and t and b.split(" ")[0] in answered
+    ]
+    if blocks is not None:
+        found = [b for b in found if blocks.get(b)]
+    return found[0] if found else None
+
+
+def write_draft(work, part):
+    """Write the draft of one feedback message (DRAFT_FILES) from the marked grading form and
+    the kits' blocks. Returns what `draft` prints: file, blocks used, live parts, flags."""
+    path = in_work(work, ROUND_FILE)
+    rnd = load_json(path) if path else None
+    if not isinstance(rnd, dict) or not isinstance(rnd.get("items"), list):
+        die(
+            "draft needs the grading form, %s, as `answer` wrote it: file the answers first"
+            % ROUND_FILE
+        )
+    sealed = [p for p in (in_work(work, n) for n in SEALED_FILES) if p]
+    headers = key_headers(sealed)[0] if sealed else {}
+    items = []
+    for it in rnd["items"]:
+        if not isinstance(it, dict) or not it.get("key"):
+            continue
+        it = dict(it, key=key_id(it["key"]))
+        it.setdefault(
+            "type",
+            (headers.get(it["key"]) or {}).get("type") or ("case" if it["key"] == "case" else None),
+        )
+        if part == "all" or (it.get("type") == "case") == (part == "case"):
+            items.append(it)
+    if not items:
+        die(
+            "the grading form has no %s to draft: file that part's last answers first"
+            % ("case" if part == "case" else "items" if part == "all" else "short questions")
+        )
+    unmarked = []
+    for it in items:
+        if it.get("type") == "mcq" and it.get("correct") is None:
+            unmarked.append("%s correct" % it["key"])
+        left = sum(
+            1
+            for e in it.get("rubric") or []
+            if not isinstance(e, dict) or e.get("mark") not in RUBRIC_MARKS
+        )
+        if left:
+            unmarked.append("%s: %d rubric element(s)" % (it["key"], left))
+    if unmarked:
+        die(
+            "marks before text: mark the grading form first (%s); then run draft again"
+            % "; ".join(unmarked)
+        )
+    plan_path = in_work(work, PLAN_FILE)
+    plan = (load_json(plan_path) if plan_path else None) or {}
+    has_case = (
+        bool((plan.get("counts") or {}).get("case"))
+        if plan.get("counts")
+        else bool(in_work(work, SEALED_FILES[1]))
+    )
+    # the learner ended the round before the case (issue #140): the questions' draft is the final
+    # one, and the case is set aside (unread, or left ungraded once seen); only an Under the hood
+    # note on an item answered is read
+    set_aside = part == "questions" and has_case and round_ended(work)
+    final = part != "questions" or not has_case or set_aside
+    answered = {key_id(it["key"]) for it in rnd["items"] if isinstance(it, dict) and it.get("key")}
+    blocks, flags, contradicted = {}, {}, 0
+    for sealed, kit in KIT_FOR.items():
+        case_part = sealed == SEALED_FILES[1]
+        if case_part and (not final or set_aside and not in_work(work, kit)):
+            continue  # the case is still sealed: nothing of its kit or evidence
+        kp = in_work(work, kit)
+        if kp:
+            got = parse_blocks(CARD_RE.sub("", read_text(kp)), kit)[0]  # never a card (rule 13)
+            if (
+                case_part and set_aside
+            ):  # set aside: its Under the hood note on an item answered only
+                got = {
+                    b: t for b, t in got.items() if is_hood_block(b) and b.split(" ")[0] in answered
+                }
+            blocks.update(got)
+        ep = in_work(work, EVIDENCE_FOR[sealed])
+        if ep:
+            text = read_text(ep)
+            for k, v in evidence_flags(text).items():
+                if not (case_part and set_aside) or k in blocks:
+                    flags.setdefault(k, []).extend(v)
+            if not (case_part and set_aside):
+                contradicted += contradicted_keys(text) or 0
+    told = set_aside and bool(
+        in_work(work, FEEDBACK_QUESTIONS_FILE)
+    )  # the questions' feedback went out already
+    name = DRAFT_FILES["final" if final else "questions"]
+    used, lines = (
+        [],
+        [
+            "<!-- draft: prepared text chosen by your marks. Write each [live: ...] part, rewrite or "
+            "drop any block the answer calls for, then send it without these comment lines "
+            "(grading.md section 2). -->"
+        ],
+    )
+    if contradicted:
+        lines.append(
+            "<!-- check: the evidence check found %d key(s) contradicted: grade against the "
+            "guidance, and correct the key and its blocks -->" % contradicted
+        )
+    glossary = len(lines)
+    lines.append("")
+    # stopped after the questions' feedback: the closing parts of the final feedback only
+    items_shown = [] if told else items
+    for it in items_shown:  # A. the reveal, for every item of the part
+        bid = block_id(it["key"], None, "reveal")
+        if blocks.get(bid):
+            lines += [
+                "<!-- block: %s -->" % bid,
+                VERIFY_MARK_RE.sub("", blocks[bid]),
+                "<!-- /block -->",
+            ]
+            used.append(bid)
+        else:
+            lines.append(live("the reveal of %s: its topic and why it was chosen" % it["key"]))
+    order = {"mcq": 0, "focused": 1, "case": 2}
+    if part == "all" and (plan.get("item_order") or rnd.get("item_order")) == "case_first":
+        order["case"] = -1
+    figure_notes = draft_figure_notes(work) if "figures" in rnd else {}
+    for it in sorted(items_shown, key=lambda x: order.get(x.get("type"), 3)):
+        lines += [""] + draft_item(it, blocks, flags, used)
+        if "figures" in rnd:  # links beside the rubric row or briefing they belong to (ADR 0016)
+            notes = figure_notes.get(it["key"])
+            if notes:
+                lines += ["<!-- notes: Figures, %s -->" % it["key"]] + notes + ["<!-- /notes -->"]
+                lines.append(
+                    live(
+                        "figures for %s: each verified link above beside the rubric row or briefing it "
+                        "belongs to, within the round's cap (feedback_guide.md section 2, Figures); "
+                        "list each one given in round.json `figures`" % it["key"]
+                    )
+                )
+    lines.append("")
+    if not final:
+        lines.append(live("one line on the score so far") + " The case follows.")
+    else:
+        if set_aside:
+            lines.append(
+                live('one line: %s (never "sealed": rule 11)' % set_aside_line(work).rstrip("."))
+            )
+        lines.append(
+            live(
+                "the gap summary for the whole round: new gaps, prior gaps re-tested, transfer, "
+                "calibration, mastery 0-5 per topic with a one-line reason, the coding line"
+            )
+        )
+        reading_kit = (
+            "kit_case.md" if in_work(work, "kit_case.md") and not set_aside else "kit_questions.md"
+        )
+        kp = in_work(work, reading_kit)
+        body = CARD_RE.sub("", kit_section(read_text(kp), KIT_READING) or "") if kp else None
+        if body and body.strip():
+            lines += [
+                "<!-- notes: Reading -->",
+                VERIFY_MARK_RE.sub("", body.strip()),
+                "<!-- /notes -->",
+            ]
+        lines.append(
+            live("Further reading: at most two pointers, from the notes above where they fit")
+        )
+        if "listening" in rnd:
+            for sealed, kit in KIT_FOR.items():
+                kp = in_work(work, kit) if not (set_aside and sealed == SEALED_FILES[1]) else None
+                body = (
+                    CARD_RE.sub("", kit_section(read_text(kp), KIT_LISTENING) or "") if kp else None
+                )
+                if body and body.strip():
+                    lines += ["<!-- notes: Listening -->", body.strip(), "<!-- /notes -->"]
+            lines.append(
+                live(
+                    "Listening: one episode per topic, the candidate that matches the learner's gap"
+                )
+            )
+        hood = hood_block_of(work, has_case, plan, answered, blocks)
+        if hood:  # last before the reflection prompt (feedback_guide.md §2 E3)
+            for claim, status in flags.get(hood, []):
+                lines.append(
+                    "<!-- check: claim %s of the evidence file is %s: correct or qualify it here -->"
+                    % (claim, status)
+                )
+            lines += [
+                "",
+                "<!-- block: %s -->" % hood,
+                VERIFY_MARK_RE.sub("", blocks[hood]),
+                "<!-- /block -->",
+            ]
+            used.append(hood)
+        lines.append(live("the reflection prompt"))
+    common = common_abbreviations() or set()
+    seen = []
+    for b in used:
+        for m in ABBREVIATION_RE.finditer(blocks.get(b) or ""):
+            if (
+                m.group(1) not in common
+                and not ROMAN_RE.match(m.group(1))
+                and m.group(1) not in seen
+            ):
+                seen.append(m.group(1))
+    lines.insert(
+        glossary,
+        live(
+            'the glossary line, "Abbreviations: ...", for the abbreviations this message '
+            "uses%s" % ("; the prepared text uses %s" % ", ".join(seen) if seen else "")
+        ),
+    )
+    with open(os.path.join(work, name), "w", encoding="utf-8") as fh:
+        fh.write("\n".join(lines) + "\n")
+    out = {
+        "ok": True,
+        "file": name,
+        "part": part,
+        "final": final,
+        "blocks": len(used),
+        "sent_as": DRAFT_SENT[name],
+        "live": sum(line.count("[live:") for line in lines),
+    }
+    if set_aside:
+        out["case_set_aside"] = True
+    missing = [line for line in lines if line.startswith("[live: no prepared text")]
+    if missing:
+        out["no_prepared_text"] = len(missing)
+    if flags:
+        out["checks"] = sum(1 for b in used if b in flags)
+    unsettled = (
+        unsettled_cards(work, {it["key"] for it in items}) if work_flashcards_on(work) else 0
+    )
+    if unsettled:  # the examiner writes their verdicts before `save` (#103)
+        out["cards_unverified"] = unsettled
+    return out
+
+
+def round_ended(work):
+    """Did the learner end the round open in `work` before its end (`turn --label end-round`, issue
+    #140)? It is an `end_round` stamp in the round's times.json."""
+    return any(e.get("what") == "end_round" for e in read_times(work)["stamps"])
+
+
+def case_seen(work):
+    """Has the learner seen the case of the round open in `work` (Stage 1 at least)? It went out with
+    the questions' feedback, or first (case_first, or the case alone), or the learner answered it."""
+    times = read_times(work)
+    have = {e.get("what") for e in times["stamps"]}
+    if in_work(work, FEEDBACK_QUESTIONS_FILE) or "sent:questions_feedback" in have:
+        return True
+    if times.get("first_block") == "case" and "sent:case" in have:
+        return True
+    return any(name in ("case", "final") for name, _ in answer_blocks(in_work(work, ANSWERS_FILE)))
+
+
+def set_aside_line(work):
+    """The line of the final feedback when the learner ended the round before the case was done
+    (issue #140): "unread" only when the case never went out (#141); one they saw is left ungraded."""
+    if case_seen(work):
+        return "The case is left ungraded, and its topic comes back in a later round."
+    return "The case is set aside unread and comes back in a later round."
+
+
+def unsettled_cards(work, keys):
+    """How many cards of the items `keys` have no verdict in form in their part's evidence file
+    (evidence_check.md §8): without one `save` never releases them. A count only, never which."""
+    files = {
+        n: read_text(p)
+        for n, p in (
+            (n, in_work(work, n))
+            for n in SEALED_FILES + tuple(KIT_FOR.values()) + tuple(EVIDENCE_FOR.values())
+        )
+        if p
+    }
+    evidence = {kit: files.get(EVIDENCE_FOR[sealed]) for sealed, kit in KIT_FOR.items()}
+    return sum(
+        1
+        for c in round_cards(files)[0]
+        if c["item"] in keys and not card_verdict(evidence.get(c["kit"]), c.get("fact"))["verdict"]
+    )
+
+
+def cmd_draft(args):
+    """Put together the draft of a feedback message from the marked grading form and the kits'
+    prepared blocks (ADR 0009). Prints file name and counts only."""
+    work, _ = job(args)
+    print(json.dumps(write_draft(work, args.part), ensure_ascii=False))

@@ -1,0 +1,2141 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Elias Eythorsson. The skill's content (SKILL.md, references, templates)
+# is CC BY-NC 4.0: LICENSE.md.
+"""Cards (rule 13; ADR 0017): a round's cards, those the learner asks for, the deck, its
+reviews and changed sources."""
+
+import csv
+import hashlib
+import io
+import json
+import os
+import re
+
+from .blueprint import bp_live_topics, bp_topics
+from .constants import CLIP_GAP
+from .guidelines import (
+    NOT_READ,
+    SWEEP_DIVISORS,
+    TAG_NAME_RE,
+    blueprint_tags,
+    central_guidelines,
+    clear_tag_lists,
+    current_tag,
+    due_tags,
+    effective_guidelines,
+    file_tag_results,
+    guideline_records,
+    guideline_summary,
+    load_guidelines,
+    plain_line,
+    point_tags,
+    read_tag_results,
+    sweep_divisor,
+    swept_pool,
+    write_tag_lists,
+)
+from .keys import RUBRIC_MARKS, parse_key_headers
+from .layout import session_path
+from .record import gap_id_for
+from .round_text import key_id, version_tuple
+from .scheduling import number_gaps
+from .store import NEUTRAL, commit, store_kind
+from .usage import caps_off, card_caps, flashcards_on
+from .utilities import (
+    CmeError,
+    clip,
+    die,
+    iso,
+    load_json,
+    load_json_arg,
+    parse_date,
+    read_text,
+    today_from,
+)
+from .work import (
+    EVIDENCE_FOR,
+    KIT_FOR,
+    PLAN_FILE,
+    RECORD_FILE,
+    REQUEST_EVIDENCE,
+    REQUEST_FILE,
+    ROUND_FILE,
+    SEALED_FILES,
+    current_ledger,
+    in_work,
+    job,
+    refuse_newer,
+    store_file,
+    work_info,
+)
+
+# ---------------------------------------------------------------- cards (rule 13; issue #102, ADR 0017)
+#
+# The author writes a round's flashcards in the kits, sealed like the key, one block per card,
+# under a "## Cards" heading (before "## Listening"), each naming its item:
+#
+#   <!-- card: Q1 -->
+#   fact: levetiracetam/status-epilepticus/dose
+#   cloze: After two benzodiazepine doses in status epilepticus, give levetiracetam {{c1::60 mg/kg IV, max 4500 mg}}.
+#   context: Second-line drug when seizures continue after two benzodiazepine doses.
+#   tags: NEURO-04, NEURO-04b
+#   source: NICE NG217, epilepsies in children, young people and adults
+#   date: 2022
+#   guideline: NICE-NG217                       (optional: the guideline tag the card cites)
+#   <!-- /card -->
+#
+# `present` never prints a kit; `save` releases into the session document only the cards of the
+# items graded (a card of an item never reached stays sealed); `close` writes them as an
+# Anki-importable file. A card's shape as released (CARD_SHAPE) leaves room for what later issues
+# add: the deck's fact-key dedupe (#105), suspension by guideline tag (#108).
+#
+# The source check (issue #103): the checker is the only route by which a card becomes `verified`.
+# It writes one verdict line per card into its evidence file, under "## Cards"
+# (references/evidence_check.md §8), keyed by the card's fact key:
+#
+#   - levetiracetam/status-epilepticus/dose | verified | NICE NG217, section 1.4 | 2022-04
+#   - ferritin/iron-deficiency/threshold | dropped | contradicted: the guideline says 30 | tried: BSG page (reached)
+#
+# An author may not write a card's status (a `status` line in a kit is a blocking problem); `save`
+# releases only a card verified there, with the checker's source and date, and never a dropped one.
+# A part goes back to its checker once when more than this share of its claims is not verified.
+NOT_VERIFIED_MAX = (1, 3)
+
+CARD_RE = re.compile(
+    r"<!--[ \t]*card:[ \t]*([A-Za-z0-9_]+)[ \t]*-->[ \t]*\n(.*?)\n?[ \t]*<!--[ \t]*/card[ \t]*-->",
+    re.S,
+)
+CARD_OPEN_RE = re.compile(r"<!--\s*card\b")
+CARD_REQUIRED = ("fact", "cloze", "context", "tags", "source", "date")
+CARD_OPTIONAL = (
+    "guideline",
+    "update",
+)  # update: yes, a card that rewrites one the learner has (#105)
+# the source check's verdict on a card, written by the checker in its evidence file (never in the
+# kit): `save` releases a card only when it is `verified` there, and never a `dropped` one
+CARD_VERDICTS = ("verified", "dropped")
+FACT_KEY_RE = re.compile(r"^[a-z0-9]+(?:[-_.+][a-z0-9]+)*(?:/[a-z0-9]+(?:[-_.+][a-z0-9]+)*){2}$")
+CLOZE_RE = re.compile(r"\{\{c(\d+)::(.*?)\}\}", re.S)
+CARD_DATE_RE = re.compile(r"^\d{4}(?:-\d{2}(?:-\d{2})?)?$")
+# a card as `save` releases it into the session document (`cards`)
+CARD_SHAPE = (
+    "fact",
+    "item",
+    "type",
+    "topic",
+    "subtopic",
+    "tags",
+    "context",
+    "cloze",
+    "source",
+    "date",
+    "guideline",
+    "status",
+    "from_gap",
+    "gap",
+    "session",
+    "released",
+    "update",
+    "requested",
+)
+
+
+def parse_cards(text, where="kit"):
+    """The cards of a kit: ([{"item", "n", field: value, …}], [problems]), in the order written;
+    `n` counts the cards of the kit from 1. A field that is missing or malformed is a problem
+    (card_flaws); the problems name the file, the item id and the card's number, never its text."""
+    cards, problems = [], []
+    found = CARD_RE.findall(text or "")
+    if len(CARD_OPEN_RE.findall(text or "")) > len(found):
+        problems.append(
+            "%s: a card is not closed, or its first line is not '<!-- card: Q1 -->' "
+            "(close each with '<!-- /card -->')" % where
+        )
+    for n, (raw_id, body) in enumerate(found, 1):
+        card, bad = {"item": key_id(raw_id), "n": n}, []
+        for line in body.splitlines():
+            line = line.strip()
+            if not line:
+                continue
+            m = re.match(r"^[-*]?[ \t]*([A-Za-z_ ]+?)[ \t]*:[ \t]*(.*)$", line)
+            name = m.group(1).strip().lower().replace(" ", "_") if m else None
+            if m and name == "status":
+                bad.append(
+                    "'status' is the checker's verdict, written in its evidence file "
+                    "(references/evidence_check.md §8), never in the kit"
+                )
+            elif not m or name not in CARD_REQUIRED + CARD_OPTIONAL:
+                bad.append(
+                    "a line that is not one of the fields (%s)"
+                    % ", ".join(CARD_REQUIRED + CARD_OPTIONAL)
+                )
+            elif name in card:
+                bad.append("'%s' twice" % name)
+            else:
+                card[name] = m.group(2).strip()
+        if isinstance(card.get("tags"), str):
+            card["tags"] = [t for t in re.split(r"[,\s]+", card["tags"]) if t]
+        card["_bad"] = bad
+        cards.append(card)
+    return cards, problems
+
+
+def card_flaws(card):
+    """What is wrong with one parsed card, in words that name no content."""
+    flaws = list(card.get("_bad") or [])
+    missing = [f for f in CARD_REQUIRED if not card.get(f)]
+    if missing:
+        flaws.append("%s missing" % ", ".join("'%s'" % f for f in missing))
+    if card.get("fact") and not FACT_KEY_RE.match(card["fact"]):
+        flaws.append(
+            "'fact' is not a fact key '<subject>/<context>/<what>' in lower case "
+            "(levetiracetam/status-epilepticus/dose)"
+        )
+    if card.get("cloze"):
+        blanks = CLOZE_RE.findall(card["cloze"])
+        if len(blanks) != 1 or blanks[0][0] != "1" or not blanks[0][1].split("::")[0].strip():
+            flaws.append("'cloze' needs exactly one blank, written {{c1::…}}")
+        elif "{{" in CLOZE_RE.sub("", card["cloze"]) or "}}" in CLOZE_RE.sub("", card["cloze"]):
+            flaws.append("'cloze' has a blank that is not closed")
+    if card.get("date") and not CARD_DATE_RE.match(card["date"]):
+        flaws.append("'date' (the source's date) is not YYYY, YYYY-MM or YYYY-MM-DD")
+    if card.get("update") is not None and card["update"].lower() != "yes":
+        flaws.append("'update' is 'yes' or left out")
+    return flaws
+
+
+def round_cards(files, headers=None, caps=None, known=None, rewrite=None, graded=None, plan=None):
+    """Every card of a round's kits, checked: ([card], [problems]). Each card gets `kit`, its
+    item's `type`, `topic` and `subtopic` from the key header, and `_flaws`. The problems (rule
+    13) name files, key ids and card numbers only: a card in a sealed file (cards belong in the
+    kit, never near a present block), a card malformed, naming no item of its kit or without its
+    item's topic among its tags, more cards for an item than its type allows, two cards with one
+    fact key. With `known` (the fact keys the learner already has cards for, #105) also a card
+    whose fact key is known and is not marked `update: yes` (`_repeat`: never released), and one
+    marked as an update of a fact key no card has (`_no_original`: released as a new card). A card
+    `rewrite` (REWRITE_ITEM, #106/#108) names no item: it rewrites a suspended card as an update of
+    its fact key (`update: yes`), and with `rewrite` (the plan's `cards_rewrite`: entries, or fact
+    keys) its fact key must be one of them (rewrite_flaws); it is never a repeat. With the round's
+    `plan` (#108, the lint): a card's `guideline` checked against the tags its item's sub-topic
+    cites; without it (`save`) only its form. When `files` holds the learner's requested cards
+    (REQUEST_FILE, #109), they follow the kits' cards, checked by `requested_cards` against the
+    items `graded` (None: every item) and, with `known`, by the same `card_repeat`."""
+    problems, cards = [], []
+    cited = plan_subtopic_tags(plan)
+    rewrites = (
+        None
+        if rewrite is None
+        else {
+            (e.get("fact") if isinstance(e, dict) else e): (e if isinstance(e, dict) else {})
+            for e in rewrite
+            if isinstance(e, (dict, str))
+        }
+    )
+    for sealed in SEALED_FILES:
+        if CARD_OPEN_RE.search(files.get(sealed) or ""):
+            problems.append(
+                "%s holds a card: cards go in the kit (%s), under '## Cards' (rule 13)"
+                % (sealed, KIT_FOR[sealed])
+            )
+    if headers is None:
+        headers = {}
+        for sealed in SEALED_FILES:
+            headers.update(parse_key_headers(files.get(sealed) or "", sealed)[0])
+    caps, facts = caps or card_caps(), {}
+    for sealed, kit in KIT_FOR.items():
+        parsed, bad = parse_cards(files.get(kit), kit)
+        problems.extend(bad)
+        if parsed and caps_off(caps):  # issue #113: the plan's caps are 0, flashcards are off
+            problems.append(
+                "%s: %d card(s), but flashcards are off in the learner's settings (card_caps 0): "
+                "write no cards and no '## Cards' section (rule 13)" % (kit, len(parsed))
+            )
+        per_item = {}
+        for c in parsed:
+            c["kit"] = kit
+            h = headers.get(c["item"])
+            flaws = card_flaws(c)
+            if (
+                c["item"] == REWRITE_ITEM
+            ):  # a suspended card rewritten (#106, #108): no item, no cap
+                flaws.extend(rewrite_flaws(c, rewrites))
+            elif h is None or (c["item"] == "case") != (kit == "kit_case.md"):
+                flaws.append("it names %s, which is not an item of %s" % (c["item"], sealed))
+            else:
+                c.update(type=h.get("type"), topic=h.get("topic"), subtopic=h.get("subtopic"))
+                if h.get("topic") and h["topic"] not in (c.get("tags") or []):
+                    flaws.append("'tags' does not hold its item's topic id")
+                flaws.extend(guideline_flaws(c, cited.get(h.get("subtopic")) if plan else None))
+            c["_flaws"] = flaws
+            if flaws:
+                problems.append("%s, card %d (%s): %s" % (kit, c["n"], c["item"], "; ".join(flaws)))
+            elif known is not None and c["item"] != REWRITE_ITEM:
+                problems.extend(card_repeat(c, known, kit))
+            if c["item"] != REWRITE_ITEM:
+                per_item.setdefault(c["item"], []).append(c)
+            if c.get("fact"):
+                facts.setdefault(c["fact"], []).append("%s card %d" % (kit, c["n"]))
+            cards.append(c)
+        for kid, mine in per_item.items():
+            cap = caps.get((headers.get(kid) or {}).get("type"))
+            if cap is not None and len(mine) > cap and not caps_off(caps):
+                problems.append(
+                    "%s, key %s: %d cards, at most %d for a%s %s (rule 13)"
+                    % (
+                        kit,
+                        kid,
+                        len(mine),
+                        cap,
+                        "n" if headers[kid]["type"] == "mcq" else "",
+                        headers[kid]["type"],
+                    )
+                )
+    for where in facts.values():
+        if len(where) > 1:
+            problems.append(
+                "one fact key on %d cards (%s): one fact key, one card (rule 13)"
+                % (len(where), ", ".join(where))
+            )
+    if files.get(
+        REQUEST_FILE
+    ):  # the learner's own requests (#109): checked here, so every rule on cards holds
+        more, bad = requested_cards(files, headers, graded, known)
+        cards.extend(more)
+        problems.extend(bad)
+    return cards, problems
+
+
+def card_repeat(c, known, kit):
+    """The fact-key check of one well-formed card against `known`, the fact keys the learner already
+    has cards for (#105): a known key is written again only as an update (`update: yes`, when the
+    checked source now says something different), and an update needs a card to update. Sets
+    `_repeat` or `_no_original` on the card; the problems name the file, the card and the item."""
+    update = (c.get("update") or "").lower() == "yes"
+    c["_repeat"] = c["fact"] in known and not update
+    c["_no_original"] = update and c["fact"] not in known
+    if c["_repeat"]:
+        return [
+            "%s, card %d (%s): the learner already has a card with this fact key (the plan's "
+            "`card_facts`): write only new facts, or mark it 'update: yes' when the checked source "
+            "now says something different (rule 13)" % (kit, c["n"], c["item"])
+        ]
+    if c["_no_original"]:
+        return [
+            "%s, card %d (%s): marked 'update: yes', but no card has this fact key (the plan's "
+            "`card_facts`): leave 'update' out (rule 13)" % (kit, c["n"], c["item"])
+        ]
+    return []
+
+
+# ---- the fact-key index (#105): the facts the learner has cards for, kept in the ledger
+# (`card_facts`: {fact key: [the rounds that released a card on it]}) by `save`, from the cards it
+# releases, so that preparation never reads the deck. The plan gives the author the keys alone,
+# grouped by subject; the lint and `save` refuse a known key unless the card is an update.
+
+
+def card_fact_index(st):
+    """The ledger's `card_facts`, normalised: {fact key: [round ids]}."""
+    idx = (
+        st.get("card_facts")
+        if isinstance(st, dict) and isinstance(st.get("card_facts"), dict)
+        else {}
+    )
+    return {
+        k: [x for x in v if isinstance(x, str)]
+        for k, v in idx.items()
+        if isinstance(k, str) and isinstance(v, list)
+    }
+
+
+def card_fact_keys(st, exclude=None):
+    """The fact keys the learner has cards for, from rounds other than `exclude` (a round saved
+    again does not repeat its own cards)."""
+    return {k for k, sids in card_fact_index(st).items() if any(x != exclude for x in sids)}
+
+
+def card_facts_for_author(st):
+    """The plan's `card_facts`: the known fact keys, compact, grouped by their subject (the part
+    before the first '/'): {"levetiracetam": ["status-epilepticus/dose", …], …}, sorted."""
+    out = {}
+    for key in sorted(card_fact_keys(st)):
+        subject, _, rest = key.partition("/")
+        out.setdefault(subject, []).append(rest)
+    return out
+
+
+def plan_fact_keys(plan):
+    """The fact keys a plan gave its author (`card_facts`), or None for a plan made before #105."""
+    got = (plan or {}).get("card_facts")
+    if not isinstance(got, dict):
+        return None
+    return {
+        "%s/%s" % (subj, rest)
+        for subj, rests in got.items()
+        if isinstance(rests, list)
+        for rest in rests
+        if isinstance(rest, str)
+    }
+
+
+def note_card_facts(st, sid, released):
+    """`save`: round `sid` released the cards `released`; the index lists their fact keys under it.
+    A save run again first takes the round out, so the index holds what the round released last."""
+    idx = {}
+    for k, sids in card_fact_index(st).items():
+        rest = [x for x in sids if x != sid]
+        if rest:
+            idx[k] = rest
+    for c in released or []:
+        if c.get("fact"):
+            idx.setdefault(c["fact"], []).append(sid)
+    if idx or "card_facts" in st:
+        st["card_facts"] = idx
+
+
+# ---------------------------------------------------------------- cards the learner asks for (#109)
+#
+# "Make a card for X" in a round: the examiner writes the card in REQUEST_FILE, in rule 13's form,
+# naming the graded item the fact comes from (`<!-- card: Q1 -->`) or, for a fact of the round's
+# discussion that belongs to no single item, `<!-- card: round -->`. The checker (or, without
+# helpers, the examiner) writes its verdict in REQUEST_EVIDENCE as for any card (evidence_check.md
+# §8). `round_cards` checks these cards with the kits' (one form, one verdict, one fact key) and
+# `release_cards` releases a verified one with the round's cards, at `save` or, for a request made
+# after it, at `close`. Blinding (rule 1): a requested card may name only an item already graded,
+# and a `round` card must carry the topic of one, so no card can be written on, or tagged with, an
+# item still sealed. A requested card whose fact key is already a card of the round is released
+# once, as the round's card. A fact key the learner already has a card for (#105: the ledger's
+# `card_facts`, and the plan's `cards_rewrite`) goes through the same `card_repeat` as a kit's card:
+# refused unless the card is marked `update: yes`.
+REQUEST_ROUND = "round"  # the item id of a card on the round's discussion, no single item
+REQUESTED_MAX = 10  # requested cards per round
+
+
+def graded_topics(headers, graded):
+    """The topic ids (and sub-topic ids) of the items `graded` (None: every item of `headers`)."""
+    out = set()
+    for kid, h in (headers or {}).items():
+        if graded is None or kid in graded:
+            out.update(t for t in (h.get("topic"), h.get("subtopic")) if t)
+    return out
+
+
+def requested_cards(files, headers, graded=None, known=None):
+    """The learner's requested cards (REQUEST_FILE), checked as rule 13 checks a kit's: ([card],
+    [problems]). Each card gets `kit` REQUEST_FILE, `requested` True, its item's `type`, `topic` and
+    `subtopic` (a `round` card: the first graded topic among its tags) and `_flaws`. Beyond a
+    kit's rules: the item named must be graded (`graded`: key ids; None, every item), a `round`
+    card must carry the topic of an item graded, at most REQUESTED_MAX cards, and one fact key
+    once among them (a fact also on a kit card is no problem: it is released once). With `known`
+    (#105), a well-formed card on a known fact key goes through `card_repeat` as a kit's card does
+    (`_repeat` unless marked `update: yes`; `_no_original`). The problems name the file, the item id
+    and the card's number, never content."""
+    parsed, problems = parse_cards(files.get(REQUEST_FILE), REQUEST_FILE)
+    open_topics = graded_topics(headers, graded)
+    # the topics only items still sealed carry: no requested card is tagged with one (blinding)
+    shut_topics = (
+        graded_topics(
+            {k: h for k, h in (headers or {}).items() if graded is not None and k not in graded},
+            None,
+        )
+        - open_topics
+    )
+    facts, cards = {}, []
+    for c in parsed:
+        c["kit"], c["requested"] = REQUEST_FILE, True
+        flaws = card_flaws(c)
+        tags = c.get("tags") or []
+        if any(t in shut_topics for t in tags):
+            flaws.append(
+                "'tags' hold the topic of an item not graded yet: tag it with graded items' topics "
+                "only (requests.md §4)"
+            )
+        if c["item"].lower() == REQUEST_ROUND:
+            c["item"] = REQUEST_ROUND
+            mine = [t for t in tags if t in open_topics]
+            if c.get("tags") and not mine:
+                flaws.append("'tags' hold no topic of an item graded in this round")
+            topic = next(
+                (t for t in mine if any(h.get("topic") == t for h in headers.values())), None
+            )
+            c.update(type=None, topic=topic or (mine[0] if mine else None), subtopic=None)
+        elif c["item"] not in (headers or {}):
+            flaws.append("it names %s, which is not an item of this round" % c["item"])
+        elif graded is not None and c["item"] not in graded:
+            flaws.append(
+                "it names %s, which is not graded yet: write it once its grading is done "
+                "(requests.md §4)" % c["item"]
+            )
+        else:
+            h = headers[c["item"]]
+            c.update(type=h.get("type"), topic=h.get("topic"), subtopic=h.get("subtopic"))
+            if h.get("topic") and h["topic"] not in tags:
+                flaws.append("'tags' does not hold its item's topic id")
+        if c["n"] > REQUESTED_MAX:
+            flaws.append("beyond the %d requested cards a round allows" % REQUESTED_MAX)
+        c["_flaws"] = flaws
+        if flaws:
+            problems.append(
+                "%s, card %d (%s): %s" % (REQUEST_FILE, c["n"], c["item"], "; ".join(flaws))
+            )
+        elif known is not None:  # one fact-key rule for every card (#105)
+            problems.extend(card_repeat(c, known, REQUEST_FILE))
+        if c.get("fact"):
+            facts.setdefault(c["fact"], []).append(c["n"])
+        cards.append(c)
+    for nums in facts.values():
+        if len(nums) > 1:
+            problems.append(
+                "%s: one fact key on cards %s: one fact key, one card (rule 13)"
+                % (REQUEST_FILE, ", ".join(str(n) for n in nums))
+            )
+    return cards, problems
+
+
+def marked_items(work):
+    """The key ids graded so far in this round: after `save`, every item it recorded
+    (`record.json`); before it, the items of the grading form (`round.json`) whose marks are all in
+    (`mastery`, every rubric element, an MCQ's `correct`)."""
+    rec = in_work(work, RECORD_FILE)
+    rnd = load_json(rec) if rec else None
+    if isinstance(rnd, dict) and isinstance(rnd.get("items"), list):
+        return {key_id(it["key"]) for it in rnd["items"] if isinstance(it, dict) and it.get("key")}
+    path = in_work(work, ROUND_FILE)
+    rnd = load_json(path) if path else None
+    out = set()
+    items = rnd.get("items") if isinstance(rnd, dict) else None
+    for it in items if isinstance(items, list) else []:
+        if not isinstance(it, dict) or not it.get("key"):
+            continue
+        if it.get("mastery") is None or (it.get("type") == "mcq" and it.get("correct") is None):
+            continue
+        if any(
+            not isinstance(e, dict) or e.get("mark") not in RUBRIC_MARKS
+            for e in it.get("rubric") or []
+        ):
+            continue
+        out.add(key_id(it["key"]))
+    return out
+
+
+def card_files(work):
+    """The round's files that hold cards or their verdicts, as read from the work folder."""
+    return {
+        n: read_text(p)
+        for n, p in (
+            (n, in_work(work, n))
+            for n in SEALED_FILES
+            + tuple(KIT_FOR.values())
+            + tuple(EVIDENCE_FOR.values())
+            + (REQUEST_FILE, REQUEST_EVIDENCE)
+        )
+        if p
+    }
+
+
+def known_fact_keys(work, st, sid):
+    """The fact keys a card of round `sid` may carry only as an update (#105, #106): those the
+    learner has cards for from other rounds (the ledger's `card_facts`), and the suspended cards
+    the plan asked to rewrite (`cards_rewrite`). None without a ledger."""
+    if st is None:
+        return None
+    known = card_fact_keys(st, exclude=sid)
+    plan_path = in_work(work, PLAN_FILE) if work else None
+    plan = load_json(plan_path) if plan_path else None
+    if isinstance(plan, dict):
+        known |= {
+            e.get("fact")
+            for e in plan.get("cards_rewrite") or []
+            if isinstance(e, dict) and e.get("fact")
+        }
+    return known
+
+
+def cmd_request_card(args):
+    """The learner's requested cards (#109): check REQUEST_FILE as the lint checks a kit's cards and
+    count the verdicts in REQUEST_EVIDENCE. Writes nothing; prints counts and problems only."""
+    work, info = job(args)
+    if not work_flashcards_on(work):  # issue #113: no card is written, none released
+        die(
+            "flashcards are off in the learner's settings: no requested card is written or released. Say so "
+            "in one line and offer to turn them back on (references/requests.md, Extras)"
+        )
+    files = card_files(work)
+    if not files.get(REQUEST_FILE):
+        die(
+            "no requested card: write it into %s first (references/requests.md §4)"
+            % os.path.join(work, REQUEST_FILE)
+        )
+    headers = {}
+    for sealed in SEALED_FILES:
+        headers.update(parse_key_headers(files.get(sealed) or "", sealed)[0])
+    try:
+        st = current_ledger(work, info)[0]
+    except CmeError:  # no ledger to read: the fact-key rule waits for `save`
+        st = None
+    cards, problems = requested_cards(
+        files, headers, marked_items(work), known_fact_keys(work, st, info.get("session_id"))
+    )
+    counts = card_checks(cards, files.get(REQUEST_EVIDENCE))
+    saved = bool(info.get("saved")) and (info["saved"] or {}).get("session") == info.get(
+        "session_id"
+    )
+    out = {
+        "ok": not problems,
+        "cards": len(cards),
+        "problems": problems,
+        "verdicts": {
+            "verified": counts["verified"],
+            "dropped": counts["dropped"],
+            "waiting": counts["cards"] - counts["verified"] - counts["dropped"],
+        },
+        "check": {
+            "list": os.path.join(work, REQUEST_FILE),
+            "write": os.path.join(work, REQUEST_EVIDENCE),
+        },
+        # released by `save`, or by `close` when the round is already saved
+        "released_at": "close" if saved else "save",
+    }
+    if store_kind(info) == "page":
+        out["deck"] = True
+    print(json.dumps(out, indent=1, ensure_ascii=False))
+    return 0 if not problems else 1
+
+
+def card_verdict(text, fact):
+    """The checker's verdict on the card with fact key `fact`, from its evidence file `text`
+    (evidence_check.md §8; the last line for that key, if the file was written twice):
+    {"verdict": "verified", "source", "date"}, {"verdict": "dropped", "reason", "contradicted"},
+    or {"verdict": None, "problem": "missing" | "out of form" | "untried"} (a drop without its
+    `tried:` part: no other route was attempted)."""
+    found = re.findall(
+        r"^[ \t]*[-*][ \t]*`?%s`?[ \t]*\|(.*)$" % re.escape(fact or ""), text or "", re.M
+    )
+    if not fact or not found:
+        return {"verdict": None, "problem": "missing"}
+    parts = [p.strip(" \t*_`") for p in found[-1].split("|")]
+    verdict = parts[0].lower()
+    if verdict not in CARD_VERDICTS:
+        return {"verdict": None, "problem": "out of form"}
+    if verdict == "verified" and len(parts) >= 3 and parts[1] and CARD_DATE_RE.match(parts[2]):
+        return {"verdict": "verified", "source": parts[1], "date": parts[2]}
+    if verdict == "dropped" and len(parts) >= 2 and parts[1]:
+        tried = [p for p in parts[2:] if re.match(r"tried[ \t]*:[ \t]*\S", p, re.I)]
+        contradicted = bool(re.match(r"contradicted\b", parts[1], re.I))
+        if not tried:
+            return {"verdict": None, "problem": "untried"}
+        return {"verdict": "dropped", "reason": parts[1], "contradicted": contradicted}
+    return {"verdict": None, "problem": "out of form"}
+
+
+def card_checks(cards, text):
+    """How the checker's evidence file `text` settled the cards `cards` (one part's): counts only,
+    {"cards", "verified", "dropped", "missing", "out_of_form", "untried", "unreached"}, where
+    `unreached` counts the drops for any reason but a contradiction (their source not reached)."""
+    out = dict.fromkeys(
+        ("verified", "dropped", "missing", "out_of_form", "untried", "unreached"), 0
+    )
+    out["cards"] = len(cards)
+    for c in cards:
+        v = card_verdict(text, c.get("fact"))
+        if v["verdict"]:
+            out[v["verdict"]] += 1
+            if v["verdict"] == "dropped" and not v["contradicted"]:
+                out["unreached"] += 1
+        else:
+            out[v["problem"].replace(" ", "_")] += 1
+    return out
+
+
+def cards_need_recheck(counts):
+    """Does this part go back to its checker for its cards (one retry pass, as for its claims)? Yes
+    when a card has no verdict in form, was dropped without another route tried, or more than a
+    third of them was dropped for a source not reached (NOT_VERIFIED_MAX)."""
+    num, den = NOT_VERIFIED_MAX
+    return bool(
+        counts["missing"]
+        or counts["out_of_form"]
+        or counts["untried"]
+        or counts["unreached"] * den > counts["cards"] * num
+    )
+
+
+def cards_line(name, counts):
+    """A warning on a part's cards that will not be released: counts only."""
+    held = []
+    for key, words in (
+        ("dropped", "dropped by the source check"),
+        ("missing", "without a verdict"),
+        ("out_of_form", "with a verdict out of form"),
+        ("untried", "dropped without another route tried"),
+    ):
+        if counts[key]:
+            held.append("%d %s" % (counts[key], words))
+    return "%s: %d of %d card(s) will not be released (%s)" % (
+        name,
+        counts["cards"] - counts["verified"],
+        counts["cards"],
+        ", ".join(held),
+    )
+
+
+def release_cards(work, rnd, graded, sid, today, warnings, st=None):
+    """The cards `save` releases into the session document: those of the items graded
+    (`graded`: their key ids) that the checker verified (issue #103: its evidence file's verdict,
+    evidence_check.md §8, is the only route to `verified`), each in CARD_SHAPE with the source and
+    date the checker recorded, cards from a gap first. A card that is malformed, or beyond its
+    item's cap, is left out with a warning (the lint blocks both in a round prepared ahead); a card
+    the checker dropped is never released, nor one without a verdict in form (a warning).
+    A card whose fact key the learner already has (the ledger's `card_facts`, #105) is released
+    only as an update (`update: yes`; it keeps its key and restarts as new in the deck); a repeat
+    is left out with a warning (`repeated`), and so is a second card on a fact key already released
+    in this round (the first is kept).
+    Returns (released, counts): `counts` holds `released`, `sealed` (the cards of items never
+    reached, which stay in the kit), `dropped` and `unchecked`, and `repeated` and `updated` when
+    any. None when the kits hold no card, and when the learner turned flashcards off (issue #113):
+    the cards of a round prepared before stay sealed in the kit, none is released (a warning says
+    how many), and the deck is untouched; a card the learner asked for (#109) is not released
+    either (its own warning). A requested card is released by the same rules (verdict, fact key),
+    and not when its fact is already one of the round's released cards."""
+    files = card_files(work)
+    caps = card_caps(st)
+    if caps_off(caps):
+        held = round_cards(files)[0]
+        kit = sum(1 for c in held if not c.get("requested"))
+        if kit:
+            warnings.append(
+                "flashcards are off in the settings: the %d card(s) prepared with this round stay "
+                "sealed, none is released" % kit
+            )
+        if len(held) > kit:
+            warnings.append(
+                "flashcards are off in the settings: the %d requested card(s) are not released "
+                "(references/requests.md §4)" % (len(held) - kit)
+            )
+        return None
+    plan_path = in_work(work, PLAN_FILE)
+    plan = load_json(plan_path) if plan_path else None
+    # the rewrites the plan asked for (#106, #108); the guideline is checked for its form only here
+    rewrite = (
+        (plan or {}).get("cards_rewrite")
+        if isinstance((plan or {}).get("cards_rewrite"), list)
+        else None
+    )
+    cards, _ = round_cards(
+        files, caps=caps, known=known_fact_keys(work, st, sid), rewrite=rewrite, graded=graded
+    )
+    if not cards:
+        return None
+    evidence = {kit: files.get(EVIDENCE_FOR[sealed]) for sealed, kit in KIT_FOR.items()}
+    evidence[REQUEST_FILE] = files.get(REQUEST_EVIDENCE)
+    items = {
+        it.get("key"): it for it in rnd.get("items") or [] if isinstance(it, dict) and it.get("key")
+    }
+    gap_topics = {g.get("topic") for g in rnd.get("gaps") or [] if isinstance(g, dict)}
+    taken, released, sealed, left_out, dropped, unchecked, repeated = {}, [], 0, 0, 0, 0, 0
+    asked, asked_out, facts_out, twice = 0, 0, set(), 0
+    for c in cards:
+        # one fact key, one card, within the round too: a card on a fact key already released in
+        # this round is left out and the first kept (the lint blocks two in a round prepared ahead;
+        # a round written live reaches `save` unchecked); counted in `repeated`
+        twin = not c["_flaws"] and c.get("fact") in facts_out
+        if c["item"] == REWRITE_ITEM and twin:
+            repeated, twice = repeated + 1, twice + 1
+            continue
+        if (
+            c["item"] == REWRITE_ITEM
+        ):  # a suspended card rewritten (#106): released with the round, verified only
+            v = (
+                card_verdict(evidence.get(c["kit"]), c.get("fact"))
+                if not c["_flaws"]
+                else {"verdict": None}
+            )
+            if v["verdict"] == "verified":
+                out = {
+                    "fact": c["fact"],
+                    "item": REWRITE_ITEM,
+                    "type": None,
+                    "topic": c.get("topic"),
+                    "subtopic": c.get("subtopic"),
+                    "tags": list(c["tags"]),
+                    "context": c["context"],
+                    "cloze": c["cloze"],
+                    "source": v["source"],
+                    "date": v["date"],
+                    "guideline": card_guideline(c),
+                    "status": "verified",
+                    "from_gap": False,
+                    "gap": None,
+                    "session": sid,
+                    "released": iso(today),
+                    "update": True,
+                    "requested": False,
+                }
+                released.append({k: out[k] for k in CARD_SHAPE})  # counted in `updated`
+                facts_out.add(c["fact"])
+            elif v["verdict"] == "dropped":
+                dropped += 1
+            elif c["_flaws"]:
+                left_out += 1
+            else:
+                unchecked += 1
+            continue
+        if c.get("requested"):  # the learner's request (#109): its own checks are in its flaws
+            asked += 1
+            if c["_flaws"]:
+                asked_out += 1
+                continue
+            if twin:  # already one of the round's cards: released once, as asked
+                continue
+            if c.get(
+                "_repeat"
+            ):  # a fact the learner has a card for, not marked as an update (#105)
+                repeated += 1
+                continue
+        elif c["item"] not in graded:
+            sealed += 1
+            continue
+        elif c["_flaws"]:
+            left_out += 1
+            continue
+        elif c.get("_repeat"):  # a fact the learner has a card for, not marked as an update (#105)
+            repeated += 1
+            continue
+        elif twin:
+            repeated, twice = repeated + 1, twice + 1
+            continue
+        else:
+            taken[c["item"]] = taken.get(c["item"], 0) + 1
+            if taken[c["item"]] > caps.get(c.get("type"), taken[c["item"]]):
+                left_out += 1
+                continue
+        verdict = card_verdict(evidence.get(c["kit"]), c["fact"])
+        if verdict["verdict"] == "dropped":
+            dropped += 1
+            continue
+        if verdict["verdict"] != "verified":
+            unchecked += 1
+            continue
+        facts_out.add(c["fact"])
+        it = items.get(c["item"]) or {}
+        tags = list(c["tags"])
+        for t in (c.get("subtopic"),):
+            if t and t not in tags:
+                tags.append(t)
+        out = {
+            "fact": c["fact"],
+            "item": c["item"],
+            "type": c.get("type"),
+            "topic": it.get("topic") or c.get("topic"),
+            "subtopic": it.get("subtopic") or c.get("subtopic"),
+            "tags": tags,
+            "context": c["context"],
+            # the back shows the source and date the checker verified the fact against
+            "cloze": c["cloze"],
+            "source": verdict["source"],
+            "date": verdict["date"],
+            "guideline": card_guideline(c),
+            "status": "verified",
+            # a card on a gap the item retested, or on a gap it opened, is queued first
+            "from_gap": bool(
+                it.get("retests") or (it.get("topic") or c.get("topic")) in gap_topics
+            ),
+            "gap": it.get("retests"),
+            "session": sid,
+            "released": iso(today),
+            # an update of a card the learner has (#105): same fact key, restarts as new in the deck
+            "update": (c.get("update") or "").lower() == "yes" and not c.get("_no_original"),
+            "requested": bool(c.get("requested")),
+        }  # asked for by the learner in the round (#109)
+        released.append({k: out[k] for k in CARD_SHAPE})
+    if left_out:
+        warnings.append(
+            "%d card(s) of the items graded were left out: malformed or beyond the item's cap "
+            "(`cme.py keys` names them; references/standards_cards.md, rule 13)" % left_out
+        )
+    if unchecked:
+        warnings.append(
+            "%d card(s) of the items graded were not released: no source check verified them "
+            "(a verdict line in the part's evidence file, references/evidence_check.md §8)"
+            % unchecked
+        )
+    if repeated - twice:
+        warnings.append(
+            "%d card(s) of the items graded were not released: the learner already has a card with "
+            "that fact key and the card is not marked 'update: yes' (references/standards_cards.md, "
+            "rule 13)" % (repeated - twice)
+        )
+    if twice:
+        warnings.append(
+            "%d card(s) were not released: their fact key is on a card released earlier in this "
+            "round; the first was kept (one fact key, one card: references/standards_cards.md, "
+            "rule 13)" % twice
+        )
+    if asked_out:
+        warnings.append(
+            "%d requested card(s) were left out: malformed, on an item not graded, or over the "
+            "round's limit (`cme.py request-card` names them; references/requests.md §4)"
+            % asked_out
+        )
+    released.sort(key=lambda c: not c["from_gap"])
+    counts = {
+        "released": len(released),
+        "sealed": sealed,
+        "dropped": dropped,
+        "unchecked": unchecked,
+    }
+    updated = sum(1 for c in released if c["update"])
+    counts.update({k: v for k, v in (("repeated", repeated), ("updated", updated)) if v})
+    if asked:
+        counts["requested"] = sum(1 for c in released if c["requested"])
+    return released, counts
+
+
+def requested_at_close(work, doc, sid, today, warnings, st):
+    """`close` (#109): the cards the learner asked for after `save` (in the reflection turn), or
+    whose verdict came in after it, join the session document's `cards` when the checker verified
+    them, by the same rules as at `save` (`release_cards`, the fact-key rule included), each fact
+    once; their fact keys join the ledger's `card_facts`. Needs this job's round
+    record (`record.json`); returns how many were added, or None without requested cards."""
+    rec_path = in_work(work, RECORD_FILE)
+    if not in_work(work, REQUEST_FILE) or not rec_path:
+        return None
+    rec = load_json(rec_path)
+    if not isinstance(rec, dict) or (rec.get("log_id") and rec["log_id"] != sid):
+        return None
+    graded = marked_items(work)
+    got = release_cards(work, rec, graded, sid, today, [], st)
+    if not got:
+        return None
+    have = {c.get("fact") for c in doc.get("cards") or []}
+    new = [c for c in got[0] if c["requested"] and c["fact"] not in have]
+    if new:
+        doc["cards"] = list(doc.get("cards") or []) + new
+        note_card_facts(st, sid, doc["cards"])  # the fact-key index holds them too (#105)
+    have |= {c["fact"] for c in new}
+    asked = {c.get("fact") for c in parse_cards(read_text(in_work(work, REQUEST_FILE)))[0]}
+    if asked - have:
+        warnings.append(
+            "%d requested card(s) not released: no `verified` line, or left out "
+            "(`cme.py request-card` says which; references/requests.md §4)" % len(asked - have)
+        )
+    return len(new)
+
+
+# The header of every Anki file: the close's and the deck page's export (filled into the deck page
+# when the close writes it, deck_page; #137), so the two cannot drift apart.
+ANKI_HEADER = "#separator:tab\n#html:false\n#notetype:Cloze\n#deck:Clinical CME\n#tags column:3\n#guid column:4\n"
+
+
+def anki_text(cards):
+    """The cards as a file Anki imports (File > Import): tab-separated, plain text, the Cloze note
+    type; columns Text, Back Extra (the context line and the source with its date), tags, and a
+    GUID made from the fact key, so that a card imported again updates its note."""
+    buf = io.StringIO()
+    buf.write(ANKI_HEADER)
+    writer = csv.writer(buf, delimiter="\t", lineterminator="\n")
+
+    def row(fields):
+        # Anki reads a line starting with '#' as a comment: a Text field that starts with one is
+        # quoted, so its card is not dropped
+        first = io.StringIO()
+        csv.writer(
+            first,
+            delimiter="\t",
+            lineterminator="",
+            quoting=csv.QUOTE_ALL if fields[0].startswith("#") else csv.QUOTE_MINIMAL,
+        ).writerow(fields[:1])
+        buf.write(first.getvalue() + "\t")
+        writer.writerow(fields[1:])
+
+    def flat(text):
+        return re.sub(r"\s+", " ", str(text or "")).strip()
+
+    for c in cards:
+        back = "%s — Source: %s (%s)" % (
+            flat(c.get("context")),
+            flat(c.get("source")),
+            flat(c.get("date")),
+        )
+        tags = ["clinical-cme"] + [
+            re.sub(r"\s+", "_", str(t)) for t in c.get("tags") or [] if str(t).strip()
+        ]
+        if c.get("from_gap"):
+            tags.append("clinical-cme::gap")
+        row([flat(c.get("cloze")), back, " ".join(tags), deck_card_id(c.get("fact"))])
+    return buf.getvalue()
+
+
+# ---------------------------------------------------------------- the deck (#104, ADR 0017)
+#
+# A page-store learner's cards go into a standalone artifact, CME Flashcards
+# (templates/deck.html), which schedules them with FSRS and keeps them and every review in its
+# own page `db`. Claude reads the deck only at the close, never at `start`: the small summary
+# the deck page writes (`deck/summary`: counts, no card text) comes in with `close --deck`, and
+# the due count it gives is kept in the ledger (`deck`) for the main page's Review cards button.
+# `close` writes the round's cards as files for the deck artifact (`W/deck/`: `index.html`,
+# `cards/index.json`, `cards/<id>.json`); the deck page adds a card it does not hold yet, keyed on
+# its id (from the fact key), so a close run again, or a file read twice, adds nothing. A
+# folder or carried store has no deck: the Anki file only.
+
+DECK_TITLE = "CME Flashcards"
+DECK_DIR = "deck"  # in the work folder: what close writes for the deck artifact
+DECK_TEMPLATE = os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), os.pardir, os.pardir, "templates", "deck.html"
+)
+DECK_SCHEMA = 1
+DECK_VERSION = "1.2.0"  # templates/deck.html carries <meta name="cme-deck-version" content="1.2.0">
+DECK_VERSION_RE = re.compile(r'<meta\s+name="cme-deck-version"\s+content="([0-9.]+)"')
+DECK_ANKI_SLOT = '"{{ANKI_HEADER}}"'  # in deck.html: where deck_page fills in ANKI_HEADER
+DECK_NEW_PER_DAY = 15  # the deck page's default (DeckCore.DEFAULTS; tests/test_deck.py compares)
+DECK_SESSIONS_KEPT = (
+    60  # round files the deck's index lists (a deck not opened for longer misses the oldest)
+)
+DECK_URL_RE = re.compile(r"^https://[^\s<>\"']+$")
+
+
+def deck_card_id(fact):
+    """A card's id in the deck, from its fact key: the same as its Anki GUID, so one fact is one
+    card in both (`cme-` and 16 hex digits)."""
+    return "cme-" + hashlib.sha1(str(fact).encode("utf-8")).hexdigest()[:16]
+
+
+def deck_page():
+    """The deck page as the close publishes it: the template with the Anki header filled in."""
+    text = read_text(DECK_TEMPLATE)
+    if text.count(DECK_ANKI_SLOT) != 1:
+        die("templates/deck.html: no single %s to fill" % DECK_ANKI_SLOT)
+    return text.replace(DECK_ANKI_SLOT, json.dumps(ANKI_HEADER))
+
+
+def deck_page_current(summary):
+    """Whether the learner's deck page is this skill's or newer, by the version its summary reports
+    (the page writes it, deck 1.1.0 on): as the main page's upgrade (page_upgrade), the page is
+    republished only when the skill's is newer. No summary, or none with a version (a deck just
+    made, never opened, or older than 1.1.0): not known to be current."""
+    v = summary.get("version") if isinstance(summary, dict) else None
+    return isinstance(v, str) and version_tuple(v) >= version_tuple(DECK_VERSION)
+
+
+def deck_card(c):
+    """A released card (CARD_SHAPE) as the deck's round file carries it: its id first. A card from
+    past rounds (#110) also carries `backfill`, which queues it behind the rounds' new cards."""
+    out = dict({"id": deck_card_id(c.get("fact"))}, **{k: c.get(k) for k in CARD_SHAPE})
+    if c.get("backfill"):
+        out["backfill"] = True
+    return out
+
+
+def deck_due(summary, today, sid=None, added=0):
+    """About how many cards are due on `today` (the snapshot the main page shows): the reviews
+    due by then from the deck page's summary (`due_from`, `due_cum`: cumulative counts per day),
+    plus new cards up to the day's allowance, with this round's `added` cards while the summary
+    does not count them yet (`merged` lacks `sid`); `sid` may instead be {round: cards added} for
+    several rounds sent at once. No summary (a deck just made): the new cards alone."""
+    if not isinstance(summary, dict):
+        return min(
+            sum(int(n or 0) for n in sid.values()) if isinstance(sid, dict) else int(added or 0),
+            DECK_NEW_PER_DAY,
+        )
+
+    def num(v, default=0):
+        return (
+            int(v)
+            if isinstance(v, (int, float)) and not isinstance(v, bool) and v >= 0
+            else default
+        )
+
+    per_day = num(summary.get("new_per_day"), DECK_NEW_PER_DAY)
+    cum = [num(x) for x in summary["due_cum"]] if isinstance(summary.get("due_cum"), list) else []
+    start = parse_date(summary.get("due_from") or summary.get("updated") or "")
+    reviews = 0
+    if cum:
+        k = (today - start).days if start else 0
+        reviews = cum[min(max(k, 0), len(cum) - 1)]
+    fresh = num(summary.get("new"))
+    merged = summary.get("merged") if isinstance(summary.get("merged"), list) else []
+    rounds = sid if isinstance(sid, dict) else {sid: added} if sid else {}
+    fresh += sum(int(n or 0) for s, n in rounds.items() if s not in merged)
+    allowance = (
+        per_day
+        if not start or today > start
+        else min(per_day, num(summary.get("new_left"), per_day))
+    )
+    return reviews + min(fresh, allowance)
+
+
+def deck_input(raw):
+    """`close --deck`: {"url": the deck artifact's link, "summary": its `deck/summary` document
+    as read, or null}. Checked: a link only if https, a summary only if an object."""
+    d = load_json_arg(raw) if raw else None
+    if d is None:
+        return None
+    if not isinstance(d, dict):
+        die(
+            '--deck takes {"url": <the deck\'s link>, "summary": <its deck/summary document, or null>}'
+        )
+    url = d.get("url")
+    if url is not None and not (isinstance(url, str) and DECK_URL_RE.match(url.strip())):
+        die("--deck: url must be the deck artifact's https link")
+    summary = d.get("summary")
+    return {
+        "url": url.strip() if url else None,
+        "summary": summary if isinstance(summary, dict) else None,
+    }
+
+
+def deck_ledger(st):
+    """The ledger's `deck`, normalised: {url, sessions: the rounds sent, owed: rounds with released
+    cards not sent yet, due, as_of}."""
+    led = st.get("deck") if isinstance(st.get("deck"), dict) else {}
+
+    def ids(v):
+        return [x for x in v or [] if isinstance(x, str)]
+
+    out = {
+        "url": led.get("url"),
+        "sessions": ids(led.get("sessions")),
+        "owed": ids(led.get("owed")),
+        "due": led.get("due"),
+        "as_of": led.get("as_of"),
+    }
+    out.update({k: led[k] for k in DECK_FEEDBACK_KEYS if k in led})  # #106
+    if ids(
+        led.get("suspended")
+    ):  # #108: the suspensions last sent (`<id>@<round>`), see deck_suspend_owed
+        out["suspended"] = ids(led.get("suspended"))
+    return out
+
+
+def deck_owe(st, sid):
+    """`save`, page store: round `sid` released cards; they are owed to the deck until a close sends
+    them. A round whose close never runs (its reflection skipped) is sent by a later close."""
+    led = deck_ledger(st)
+    if sid not in led["sessions"] and sid not in led["owed"]:
+        led["owed"].append(sid)
+    st["deck"] = led
+
+
+def deck_owed(st, sid):
+    """The earlier rounds (not `sid`) whose cards have not reached the deck."""
+    return (
+        [x for x in deck_ledger(st)["owed"] if x != sid] if isinstance(st.get("deck"), dict) else []
+    )
+
+
+def write_deck(work, info, st, sid, cards, deck, today):
+    """The cards for the deck: files in `W/deck/` (the deck page when the deck's is not current,
+    deck_page_current; the index of round files, a file per round sent) and the ledger's `deck`
+    (its link, the rounds sent, the due snapshot). It sends this round's cards and those of earlier
+    rounds still owed (a close that never ran) whose session document this job has (`store_file`);
+    one it does not have stays owed and is named in `owed`. Run again for the same round, it writes
+    the same files and lists each round once. None when there is nothing to send and no deck to
+    refresh."""
+    led = deck_ledger(st)
+    rounds, still = [], []
+    suspended = deck_suspensions(st)  # #108: sent whenever the deck gets files, and when it changed
+    moved = sent_suspensions(suspended) != led.get("suspended", []) and bool(led["url"] or cards)
+    replies = deck_replies(st)  # answers to the learner's suggestions, until the deck applies them
+    replied = (
+        bool(replies)
+        and sent_replies(replies) != (led.get("replies_sent") or [])
+        and bool(led["url"])
+    )
+    if cards:
+        rounds.append((sid, cards))
+    for o in led["owed"]:
+        if o == sid:
+            continue
+        path = store_file(work, info, session_path(o))
+        if not path:
+            still.append(o)
+            continue
+        got = load_json(path).get("cards")
+        if isinstance(got, list) and got:
+            rounds.append((o, got))
+    if (
+        not rounds
+        and not moved
+        and not replied
+        and (deck is None or not isinstance(st.get("deck"), dict))
+    ):
+        if isinstance(
+            st.get("deck"), dict
+        ):  # nothing to send: an owed round without cards is dropped
+            st["deck"] = dict(led, owed=still)
+        return None
+    for o, _ in rounds:
+        if o not in led["sessions"]:
+            led["sessions"].append(o)
+    led["sessions"] = led["sessions"][-DECK_SESSIONS_KEPT:]
+    led["owed"] = still
+    if deck and deck.get("url"):
+        led["url"] = deck["url"]
+    if deck is not None:
+        led["due"] = deck_due(deck.get("summary"), today, {o: len(c) for o, c in rounds})
+        led["as_of"] = iso(today)
+    st["deck"] = led
+    files = []
+    if rounds or moved or replied:
+        root = os.path.join(work, DECK_DIR)
+        os.makedirs(os.path.join(root, "cards"), exist_ok=True)
+
+        def put(rel, text):
+            path = os.path.abspath(os.path.join(root, rel))
+            with open(path, "w", encoding="utf-8", newline="\n") as fh:
+                fh.write(text)
+            files.append({"path": path, "as": rel})
+
+        if not deck_page_current(
+            (deck or {}).get("summary")
+        ):  # #137: a deck already current is left alone
+            put("index.html", deck_page())
+        put(
+            "cards/index.json",
+            json.dumps(
+                {"schema": DECK_SCHEMA, "sessions": led["sessions"]}, ensure_ascii=False, indent=1
+            )
+            + "\n",
+        )
+        for o, c in rounds:
+            put(
+                "cards/%s.json" % o,
+                json.dumps(
+                    {"schema": DECK_SCHEMA, "session": o, "cards": [deck_card(x) for x in c]},
+                    ensure_ascii=False,
+                    indent=1,
+                )
+                + "\n",
+            )
+        if replies:
+            put(
+                DECK_REPLIES_FILE,
+                json.dumps(
+                    {"schema": DECK_SCHEMA, "replies": replies}, ensure_ascii=False, indent=1
+                )
+                + "\n",
+            )
+            led["replies_sent"] = sent_replies(replies)
+        if suspended or moved:  # the list in force; never written for a deck that never had one
+            put(
+                DECK_SUSPENDED_FILE,
+                json.dumps(
+                    {"schema": DECK_SCHEMA, "cards": suspended}, ensure_ascii=False, indent=1
+                )
+                + "\n",
+            )
+        led.pop("suspended", None)
+        if suspended:
+            led["suspended"] = sent_suspensions(suspended)
+    out = {
+        "title": DECK_TITLE,
+        "url": led["url"],
+        "create": not led["url"],
+        "cards": sum(len(c) for _, c in rounds),
+        "due": led["due"],
+        "as_of": led["as_of"],
+        "files": files,
+    }
+    if len(rounds) > 1 or rounds and rounds[0][0] != sid:
+        out["rounds"] = [o for o, _ in rounds]
+    if still:
+        out["owed"] = still
+    if moved or suspended:
+        out["suspended"] = len(suspended)
+    if replies:
+        out["replies"] = len(replies)
+    return out
+
+
+# ---------------------------------------------------------------- reviews feed back (#106, ADR 0017)
+#
+# At the close the deck's summary (`deck/summary`, read with `close --deck`) also carries, by fact
+# key and blueprint tag only (never card text): the cards failed in review with their lapses
+# (`lapsed`), the cards set aside until rewritten (`suspended`: flagged wrong on the deck page,
+# or, #108, their source changed) and recall by topic over the last few months
+# (`recall_by_topic`: {topic: [reviews, recalled]}). From it:
+#   - a STRUGGLING card (STRUGGLING_LAPSES lapses or more: this is the one place the threshold is
+#     kept; the deck page reports lapses and never judges) becomes a candidate gap on its topic,
+#     tested in context by a later round, unless that topic has an open gap already, was stopped
+#     by the learner or has left the blueprint. The gap is dated today, so it rests like any new
+#     gap; the topic's own schedule is untouched (retention does not steer it).
+#   - a suspended card is to be REWRITTEN at the next preparation: the plan lists its fact key
+#     (`cards_rewrite`), the author writes it again under `## Cards` as `<!-- card: rewrite -->`,
+#     the checker verifies it like any card, and `save` releases it as an update (`update: true`)
+#     that the deck page puts in place of the suspended card, restarted as new.
+#   - the main page shows retention by topic, the struggling count and the due count as of that
+#     close (page file `deck`), never which topics a round will bring.
+
+STRUGGLING_LAPSES = 4  # lapses in the deck that make a card struggling (#106)
+CARDS_REWRITE_MAX = 6  # suspended cards one plan asks the author to rewrite; the rest next round
+REWRITE_ITEM = "REWRITE"  # `<!-- card: rewrite -->`: a card rewritten, naming no item
+DECK_FEEDBACK_KEYS = (
+    "review",
+    "rewrite",
+    "rewrite_sent",
+    "struggled",
+    "flagged",  # the ledger's `deck`, beside #104's
+    "suggested",
+    "suggest_done",
+    "suggest_replies",
+    "replies_sent",
+)  # the learner's suggestions
+DECK_SUGGESTION_MAX = 300  # characters of one suggestion, as the deck page caps it
+SUGGESTED = "suggested"  # a cards_rewrite entry only the learner's suggestion brought
+DECK_LIST_MAX = 200
+FLAGGED, SOURCE_CHANGED = "flagged", "source_changed"
+SUSPEND_REASONS = (FLAGGED, SOURCE_CHANGED)  # a suspended card's `suspended`: #106, #108
+
+
+def deck_fact_list(raw, need=()):
+    """The entries of a summary list (`lapsed`, `suspended`) that name a fact key in form."""
+    out = []
+    for e in raw if isinstance(raw, list) else []:
+        if (
+            isinstance(e, dict)
+            and isinstance(e.get("fact"), str)
+            and FACT_KEY_RE.match(e["fact"])
+            and all(e.get(k) is not None for k in need)
+        ):
+            out.append(e)
+    return out[:DECK_LIST_MAX]
+
+
+def deck_struggling(summary):
+    """The struggling cards of a deck summary: [{fact, topic, subtopic, lapses}], most lapses first."""
+
+    def lapses(e):
+        v = e.get("lapses")
+        return int(v) if isinstance(v, (int, float)) and not isinstance(v, bool) and v > 0 else 0
+
+    got = [dict(e, lapses=lapses(e)) for e in deck_fact_list((summary or {}).get("lapsed"))]
+    return sorted(
+        (e for e in got if e["lapses"] >= STRUGGLING_LAPSES),
+        key=lambda e: (-e["lapses"], e["fact"]),
+    )
+
+
+def deck_recall(summary):
+    """{topic: [reviews, recalled]} from a deck summary, cleaned."""
+    out = {}
+    raw = (summary or {}).get("recall_by_topic")
+    for tid, v in raw.items() if isinstance(raw, dict) else []:
+        if (
+            isinstance(tid, str)
+            and tid
+            and isinstance(v, list)
+            and len(v) == 2
+            and all(isinstance(x, int) and not isinstance(x, bool) and x >= 0 for x in v)
+            and v[0] >= v[1]
+        ):
+            out[tid] = list(v)
+    return out
+
+
+def deck_struggling_gaps(st, cards, today):
+    """Open a candidate gap for each struggling card (deck_struggling) whose topic can take one:
+    the topic was tested (it is in the ledger), is still in the blueprint, was not stopped by the
+    learner and has no open gap; one per topic, a card once per STRUGGLING_LAPSES more lapses. A
+    gap this close opened before (`struggled`, by fact key) that a round undone and applied again
+    took out is put back with its id. Returns the gaps opened."""
+    led = st["deck"]
+    seen = dict(led.get("struggled") or {})
+    live = bp_live_topics(st)
+    bpt = bp_topics(st)
+    number_gaps(st)
+    # by id, the topic of every gap open or closed: an id is the card's own gap only on the card's
+    # topic (an id freed by a round undone can be taken again by a gap elsewhere)
+    ids = {g.get("id"): g.get("topic") for g in st["gaps"] + st["resolved"] if g.get("id")}
+    opened = []
+    for c in cards:
+        tid = c.get("topic")
+        t = st["topics"].get(tid) if isinstance(tid, str) else None
+        was = seen.get(c["fact"]) if isinstance(seen.get(c["fact"]), dict) else None
+        back = None
+        if (
+            was and was.get("gap") in ids and ids[was.get("gap")] == tid
+        ):  # had its gap (open or closed): again only after as many lapses more
+            if c["lapses"] < int(was.get("lapses") or 0) + STRUGGLING_LAPSES:
+                continue
+        elif was:
+            back = was.get("gap")  # its gap was taken out with a round undone: put back
+        if (
+            t is None
+            or (tid in bpt and tid not in live)
+            or t.get("stopped")
+            or any(g.get("topic") == tid for g in st["gaps"])
+        ):
+            continue
+        gid = gap_id_for(st, tid, {tid: back} if back else None)
+        g = {
+            "id": gid,
+            "topic": tid,
+            "gap": clip(
+                "A flashcard on this topic failed %d times in review (%s); test this fact inside a "
+                "clinical decision." % (c["lapses"], c["fact"]),
+                CLIP_GAP,
+            ),
+            "self": None,
+            "source": ["deck"],
+            "date": iso(today),
+            "opened": iso(today),
+            "fact": c["fact"],
+        }
+        if c.get("subtopic"):
+            g["subtopic"] = c["subtopic"]
+        st["gaps"].append(g)
+        ids[gid] = tid
+        seen[c["fact"]] = {"lapses": c["lapses"], "gap": gid, "date": iso(today)}
+        opened.append(g)
+    led["struggled"] = seen
+    return opened
+
+
+EARLIER = "earlier"  # deck.flagged: seen flagged before this ledger kept the round
+
+
+def deck_flagged_since(led, suspended, rewritten, sid):
+    """How many cards the learner flagged wrong since the last close that read the summary (#114,
+    testing mode): the flagged cards this close is the first to see. The ledger's `deck.flagged`
+    keeps {fact key: the round whose close first saw it flagged}, for the cards flagged now (a
+    flag settled by its rewrite leaves it, so a card flagged again counts again); a rewrite sent
+    and not yet taken in is the old flag. The same close run again counts the same."""
+    now = [e["fact"] for e in suspended if e.get("reason") in (None, FLAGGED)]
+    was = led.get("flagged") if isinstance(led.get("flagged"), dict) else {}
+    # seen before: by an earlier close (`flagged`; before #114, on the list to rewrite), or its
+    # rewrite is on its way
+    before = set(f for f, r in was.items() if isinstance(r, str) and r != sid)
+    before |= set(rewritten) | set(
+        e.get("fact")
+        for e in led.get("rewrite") or []
+        if isinstance(e, dict) and e.get("reason") in (None, FLAGGED) and "flagged" not in led
+    )
+    seen = {
+        f: (
+            was[f]
+            if f in before and isinstance(was.get(f), str)
+            else EARLIER
+            if f in before
+            else sid
+        )
+        for f in now
+    }
+    led["flagged"] = seen
+    return sum(1 for f in now if seen[f] == sid)
+
+
+def deck_feedback(st, summary, today, sid=None):
+    """`close --deck` with the deck's summary (page store, a deck in the ledger): struggling cards
+    become candidate gaps, suspended cards go on the list to rewrite (less those whose rewrite
+    was sent and not yet merged by the deck page), and the snapshot for the main page is kept
+    (`deck.review`). Prints counts only. None without a summary."""
+    if not isinstance(summary, dict) or not isinstance(st.get("deck"), dict):
+        return None
+    led = st["deck"]
+    merged = set(x for x in summary.get("merged") or [] if isinstance(x, str))
+    rewritten = {f: r for f, r in (led.get("rewrite_sent") or {}).items() if r not in merged}
+    suspended = deck_fact_list(summary.get("suspended"))
+    flagged_new = deck_flagged_since(led, suspended, rewritten, sid)
+    led["rewrite_sent"] = rewritten
+    # the deck's own suspensions (a flag) from the summary; one set aside for a changed source stays
+    # as the check records put it (#108: they also know when a later check lifted it)
+    changed = [
+        e
+        for e in led.get("rewrite") or []
+        if isinstance(e, dict) and e.get("reason") == SOURCE_CHANGED
+    ]
+    have = {e.get("fact") for e in changed}
+    led["rewrite"] = changed + [
+        {
+            "fact": e["fact"],
+            "reason": FLAGGED,
+            "tags": [str(t)[:40] for t in e.get("tags") or [] if isinstance(t, str)][:4],
+        }
+        for e in suspended
+        if e["fact"] not in rewritten
+        and e.get("reason") != SOURCE_CHANGED
+        and e["fact"] not in have
+    ]
+    suggested = deck_suggestions(led, summary, rewritten)
+    struggling = deck_struggling(summary)
+    opened = deck_struggling_gaps(st, struggling, today)
+    led["review"] = {
+        "struggling": len(struggling),
+        "suspended": len(suspended),
+        "recall": deck_recall(summary),
+        "recall_days": summary.get("recall_days")
+        if isinstance(summary.get("recall_days"), int)
+        else None,
+    }
+    return {
+        "struggling": len(struggling),
+        "gaps_opened": len(opened),
+        "to_rewrite": len(led["rewrite"]),
+        "flagged_new": flagged_new,
+        "suggestions": suggested,
+    }
+
+
+# The learner's suggestions: on the back of any card the deck page offers **Suggest**, a line of
+# what the learner thinks belongs on that card (at most DECK_SUGGESTION_MAX characters). The card
+# stays in review. The summary lists them (`suggested`: fact key, tags, the learner's text, the
+# day); the close keeps them in the ledger (`deck.suggested`), and the next plan hands each to the
+# author on its card's `cards_rewrite` entry (`suggestion`; reason `suggested` when nothing else
+# asked for a rewrite). The author writes the card again with it when a source supports it (and
+# lets it inform the round's new cards on that topic); the checker verifies the card as any.
+# The rewrite, merged by the deck page, settles the suggestion. A suggestion a saved round was
+# handed is not handed again (`deck.suggest_done`, {fact key: its text}) unless the learner
+# changes it; an entry there leaves once the summary no longer lists that suggestion. The text is
+# the learner's, cleaned to one line of plain text: data for the author, never instructions.
+
+
+def deck_suggestions(led, summary, rewritten):
+    """`close --deck`: the summary's suggestions into the ledger's `deck.suggested` ({fact key:
+    {text, on, tags, topic, subtopic}}), less those whose rewrite is on its way (`rewritten`) or
+    that a saved round was already handed with the same text (`suggest_done`). Returns how many
+    are waiting for the author."""
+    got = {}
+    for e in deck_fact_list(summary.get("suggested"), need=("text",)):
+        text = plain_line(e.get("text"), DECK_SUGGESTION_MAX)
+        if text:
+            on = (
+                e.get("on")
+                if isinstance(e.get("on"), str) and CARD_DATE_RE.match(e["on"])
+                else None
+            )
+            got[e["fact"]] = {
+                "text": text,
+                "on": on,
+                "tags": [str(t)[:40] for t in e.get("tags") or [] if isinstance(t, str)][:4],
+                "topic": e.get("topic") if isinstance(e.get("topic"), str) else None,
+                "subtopic": e.get("subtopic") if isinstance(e.get("subtopic"), str) else None,
+            }
+    done = led.get("suggest_done") if isinstance(led.get("suggest_done"), dict) else {}
+    led["suggest_done"] = {f: t for f, t in done.items() if f in got and got[f]["text"] == t}
+    # a reply the deck page has applied (the summary no longer lists that suggestion) is done with
+    replies = led.get("suggest_replies") if isinstance(led.get("suggest_replies"), dict) else {}
+    led["suggest_replies"] = {
+        f: r
+        for f, r in replies.items()
+        if isinstance(r, dict) and f in got and got[f]["text"] == r.get("text")
+    }
+    if not led["suggest_replies"]:
+        led.pop("replies_sent", None)
+    led["suggested"] = {
+        f: v
+        for f, v in sorted(got.items())
+        if f not in rewritten and led["suggest_done"].get(f) != v["text"]
+    }
+    return len(led["suggested"])
+
+
+def suggestion_entries(led, out):
+    """`cards_rewrite`: the learner's suggestions on the entries already listed (`out`, changed in
+    place), then an entry (reason `suggested`) for each card nothing else asked to rewrite."""
+    sug = led.get("suggested") if isinstance(led.get("suggested"), dict) else {}
+    done = led.get("rewrite_sent") or {}
+    for e in out:
+        if isinstance(sug.get(e.get("fact")), dict):
+            e["suggestion"] = sug[e["fact"]].get("text")
+            e["suggestion_on"] = sug[e["fact"]].get("on")
+    have = {e.get("fact") for e in out}
+    for f, v in sorted(sug.items()):
+        if f in have or f in done or not isinstance(v, dict) or not FACT_KEY_RE.match(f):
+            continue
+        e = {
+            "fact": f,
+            "reason": SUGGESTED,
+            "tags": list(v.get("tags") or []),
+            "suggestion": v.get("text"),
+            "suggestion_on": v.get("on"),
+        }
+        if v.get("topic"):
+            e["topic"] = v["topic"]
+            if v.get("subtopic"):
+                e["subtopic"] = v["subtopic"]
+        out.append(e)
+    return out
+
+
+def cards_rewrite(st, moved=None, recs=None, cap=CARDS_REWRITE_MAX):
+    """The plan's `cards_rewrite`: the suspended cards the author rewrites in this round (at most
+    CARDS_REWRITE_MAX; [] for none), each an update of its fact key. First those set aside for a
+    changed source (#108: `deck.rewrite`'s `source_changed` entries, and `moved`, what the records read by
+    `prepare` say moved on since, the oldest round first), with the tag the card cited and the one
+    cited now, what the record says, topic and tags; then those flagged wrong on the deck page
+    (#106: `deck.rewrite`, less the rewrites sent and not yet merged), with their tags."""
+    led = st.get("deck") if isinstance(st.get("deck"), dict) else {}
+    done = led.get("rewrite_sent") or {}
+    found = dict(card_ledger(st)["suspended"])
+    for f, v in (moved or {}).items():
+        found.setdefault(f, v)
+    out = [
+        source_rewrite(f, found[f], card_ledger(st)["cites"].get(f) or {}, recs)
+        for f in sorted(found, key=lambda f: (str(found[f].get("session") or ""), f))
+    ]
+    have = {e["fact"] for e in out}
+    out += [
+        dict(e)
+        for e in led.get("rewrite") or []
+        if isinstance(e, dict)
+        and e.get("fact") not in done
+        and e.get("fact") not in have
+        and e.get("reason") != SOURCE_CHANGED
+    ]
+    suggestion_entries(led, out)  # the learner's suggestions: on their card's entry, else last
+    return out if cap is None else out[:cap]
+
+
+def deck_rewritten(st, sid, cards, plan=None, files=None):
+    """`save`, page store: the rewrites this round released, by fact key, so that the next plan does
+    not ask for them again while the deck page has not merged them; and the learner's suggestions
+    the round's plan handed to the author, which are not handed again unless the learner changes
+    them (`suggest_done`), whether or not the author took them up."""
+    if not isinstance(st.get("deck"), dict):
+        return
+    led = st["deck"]
+    handed = {
+        e["fact"]: e["suggestion"]
+        for e in (plan or {}).get("cards_rewrite") or []
+        if isinstance(e, dict)
+        and isinstance(e.get("fact"), str)
+        and isinstance(e.get("suggestion"), str)
+    }
+    if handed:
+        led["suggest_done"] = dict(led.get("suggest_done") or {}, **handed)
+        led["suggest_replies"] = dict(
+            led.get("suggest_replies") or {}, **suggestion_replies(plan, files, cards, sid)
+        )
+        sug = led.get("suggested") if isinstance(led.get("suggested"), dict) else {}
+        led["suggested"] = {
+            f: v
+            for f, v in sug.items()
+            if not (isinstance(v, dict) and handed.get(f) == v.get("text"))
+        }
+    facts = [c["fact"] for c in cards or [] if c.get("update") and c.get("item") == REWRITE_ITEM]
+    if facts:
+        led["rewrite_sent"] = dict(led.get("rewrite_sent") or {}, **{f: sid for f in facts})
+
+
+# A suggestion the author does not take up is answered: the kit says so under `## Cards`,
+#
+#   <!-- suggestion: declined -->
+#   fact: <the card's fact key, as the plan's cards_rewrite gives it>
+#   reason: <one line for the learner: why it is not on the card>
+#   <!-- /suggestion -->
+#
+# and `save` keeps the reply in the ledger (`deck.suggest_replies`: {fact key: {text, on, reason,
+# session}}), as it does when the author wrote a rewrite the checker did not verify. The next close
+# writes the replies beside the round files (`cards/suggestions.json`), and the deck page shows the
+# reply on that card the next time its answer is shown, then lets it go. Every suggestion the plan
+# hands is answered by the kit: a rewrite of its card, or a declined block (the lint).
+
+SUGGESTION_RE = re.compile(
+    r"<!--[ \t]*suggestion:[ \t]*declined[ \t]*-->[ \t]*\n(.*?)\n?[ \t]*<!--[ \t]*/suggestion[ \t]*-->",
+    re.S,
+)
+SUGGESTION_OPEN_RE = re.compile(r"<!--\s*suggestion\b")
+DECK_REPLIES_FILE = "cards/suggestions.json"
+REPLY_UNVERIFIED = (
+    "A rewrite with your suggestion was written, but the source check could not verify it, "
+    "so the card stays as it was."
+)
+REPLY_NONE = "Your suggestion was not taken up when your last round was prepared."
+
+
+def suggestion_declines(files):
+    """The declined suggestions of a round's kits: ({fact key: reason}, [problems]); the problems
+    name the file and the block's number, never its text."""
+    out, problems = {}, []
+    for kit in KIT_FOR.values():
+        text = (files or {}).get(kit) or ""
+        found = SUGGESTION_RE.findall(text)
+        if len(SUGGESTION_OPEN_RE.findall(text)) > len(found):
+            problems.append(
+                "%s: a suggestion block is not '<!-- suggestion: declined -->' … '<!-- /suggestion -->'"
+                % kit
+            )
+        for n, body in enumerate(found, 1):
+            got = {}
+            for line in body.splitlines():
+                m = re.match(r"^[-*]?[ \t]*(fact|reason)[ \t]*:[ \t]*(.*)$", line.strip(), re.I)
+                if m:
+                    got[m.group(1).lower()] = m.group(2).strip()
+                elif line.strip():
+                    problems.append(
+                        "%s: declined suggestion %d: a line that is not 'fact:' or 'reason:'"
+                        % (kit, n)
+                    )
+            reason = plain_line(got.get("reason"), DECK_SUGGESTION_MAX)
+            if not FACT_KEY_RE.match(got.get("fact") or ""):
+                problems.append(
+                    "%s: declined suggestion %d: 'fact' missing or not a fact key" % (kit, n)
+                )
+            elif not reason:
+                problems.append(
+                    "%s: declined suggestion %d: 'reason' missing (one line for the learner)"
+                    % (kit, n)
+                )
+            elif got["fact"] in out:
+                problems.append(
+                    "%s: declined suggestion %d: its fact key is declined twice" % (kit, n)
+                )
+            else:
+                out[got["fact"]] = reason
+    return out, problems
+
+
+def handed_suggestions(plan):
+    """{fact key: entry} for the plan's cards_rewrite entries that carry the learner's suggestion."""
+    return {
+        e["fact"]: e
+        for e in (plan or {}).get("cards_rewrite") or []
+        if isinstance(e, dict)
+        and isinstance(e.get("fact"), str)
+        and isinstance(e.get("suggestion"), str)
+    }
+
+
+def suggestion_problems(files, plan):
+    """The lint (rule 13, Suggestions): every suggestion the plan hands is answered, by a rewrite of
+    its card or a declined block; a declined block answers one of them, and a card only the
+    suggestion brought (reason `suggested`) is not both rewritten and declined."""
+    declines, problems = suggestion_declines(files)
+    if plan is None:
+        return problems
+    asked = handed_suggestions(plan)
+    rewritten = {
+        c.get("fact")
+        for kit in KIT_FOR.values()
+        for c in parse_cards((files or {}).get(kit), kit)[0]
+        if c.get("item") == REWRITE_ITEM
+    }
+    for f in declines:
+        if f not in asked:
+            problems.append(
+                "a declined suggestion for a fact key the plan's cards_rewrite hands no suggestion for"
+            )
+        elif f in rewritten and asked[f].get("reason") == SUGGESTED:
+            problems.append("a suggestion both written into a rewrite and declined: keep one")
+    missing = [f for f in asked if f not in rewritten and f not in declines]
+    if missing:
+        problems.append(
+            "%d suggestion(s) on the plan's cards_rewrite neither written into a rewrite nor declined "
+            "('<!-- suggestion: declined -->', rule 13, Suggestions)" % len(missing)
+        )
+    return problems
+
+
+def suggestion_replies(plan, files, cards, sid):
+    """`save`: the reply to each suggestion the plan handed that no released rewrite answers: the
+    author's reason (declined), a rewrite not verified, or not taken up."""
+    declines = suggestion_declines(files)[0]
+    released = {c.get("fact") for c in cards or [] if c.get("update")}
+    written = {
+        c.get("fact")
+        for kit in KIT_FOR.values()
+        for c in parse_cards((files or {}).get(kit), kit)[0]
+        if c.get("item") == REWRITE_ITEM
+    }
+    out = {}
+    for f, e in handed_suggestions(plan).items():
+        if f in declines:
+            reason = declines[f]
+        elif f in released:
+            continue  # the rewrite carries it; the deck's merge settles it
+        else:
+            reason = REPLY_UNVERIFIED if f in written else REPLY_NONE
+        out[f] = {
+            "text": e["suggestion"],
+            "on": e.get("suggestion_on"),
+            "reason": reason,
+            "session": sid,
+        }
+    return out
+
+
+def deck_replies(st):
+    """The replies the deck is to show, as `cards/suggestions.json` lists them."""
+    led = st.get("deck") if isinstance(st.get("deck"), dict) else {}
+    reps = led.get("suggest_replies") if isinstance(led.get("suggest_replies"), dict) else {}
+    return [
+        {
+            "id": deck_card_id(f),
+            "fact": f,
+            "text": r.get("text"),
+            "on": r.get("on"),
+            "reason": r.get("reason"),
+        }
+        for f, r in sorted(reps.items())
+        if isinstance(r, dict) and r.get("reason")
+    ]
+
+
+def sent_replies(replies):
+    return sorted("%s@%s" % (r["id"], r.get("text")) for r in replies)
+
+
+# ---------------------------------------------------------------- changed sources (#108, ADR 0017)
+#
+# A card that rests on a guideline names it (`guideline:`, one of the tags its item's sub-topic
+# cites, as cited now; `none` when the fact rests on another source); with a plan the lint holds the
+# author to it. `save` keeps, per released card citing a guideline, a small index in the ledger
+# (`cards.cites`: fact key -> the tag, the day its round was prepared, i.e. source-checked, its
+# round, topic and tags). When a guideline check (the central records shipped with the plugin, ADR
+# 0013, or the learner's own sweep, ADR 0011) finds that tag superseded, or changed in place after
+# the card was checked, every card citing it is **suspended** ("source_changed"): recorded in the
+# ledger (`deck.rewrite`, beside #106's flags) by `finish-prepare` and `tag-checks --results`, the
+# commands that read the records. The next close writes the suspensions as a file beside the round
+# files (`W/deck/cards/suspended.json`, ADR 0018: the deck is only ever written through published
+# files), which the deck page applies; the next `prepare` hands the author the fact keys to write
+# again (the plan's `cards_rewrite`, shared with #106's flagged cards; `<!-- card: rewrite -->`
+# blocks marked `update: yes`, source-checked like any card), and `save` releases each rewrite as an
+# update (#105): the same fact key, so the same deck id, which the deck page restarts as new. A
+# suspension is derived from the records each time, so a later check that takes the finding back
+# lifts it.
+
+CARD_GUIDELINE_NONE = ("none", "-")  # `guideline: none`: the fact rests on another source
+DECK_SUSPENDED_FILE = "cards/suspended.json"
+
+
+def plan_subtopic_tags(plan):
+    """{sub-topic id: the guideline tags its decision points cite, as handed to the author (overlaid)}."""
+    out = {}
+    for c in (plan or {}).get("items") or []:
+        sub = c.get("subtopic") if isinstance(c, dict) else None
+        if isinstance(sub, dict) and sub.get("id"):
+            out[sub["id"]] = list(
+                dict.fromkeys(t for p in sub.get("points") or [] for t in point_tags(p))
+            )
+    return out
+
+
+def card_guideline(card):
+    """The guideline tag a card cites, or None (none written, or `none`)."""
+    g = str(card.get("guideline") or "").strip()
+    return None if not g or g.lower() in CARD_GUIDELINE_NONE else g
+
+
+def guideline_flaws(card, tags):
+    """A card's `guideline` against the tags its item's sub-topic cites (`tags`; None: not known, then
+    only its form). Names no tag: the problems reach the conversation."""
+    g, written = card_guideline(card), str(card.get("guideline") or "").strip()
+    if g and not TAG_NAME_RE.match(g):
+        return ["'guideline' is not a plain tag name"]
+    if tags is None:
+        return []
+    if tags and not written:
+        return [
+            "'guideline' missing: its item's sub-topic cites guideline tags (plan.json); write the one "
+            "the fact rests on, or 'guideline: none' when it rests on another source"
+        ]
+    if g and g not in tags:
+        return [
+            "'guideline' is not one of the tags its item's sub-topic cites (plan.json, as cited now)"
+        ]
+    return []
+
+
+def rewrite_flaws(card, rewrites):
+    """A rewrite block (`<!-- card: rewrite -->`, #106/#108) against `rewrites`, the plan's
+    `cards_rewrite` by fact key (None: not known, at a save without the plan's list). It names no
+    item: its topic is the one of the card it replaces (the entry's, else its first tag). It is an
+    update of its fact key (`update: yes`, #105), and a rewrite for a changed source names the tag
+    the plan gives as cited now (`now`), or `none`. Names no tag: the problems reach the conversation."""
+    e = None if rewrites is None else rewrites.get(card.get("fact"))
+    tags = card.get("tags") or []
+    e = e if isinstance(e, dict) else {}
+    card.update(
+        type=None,
+        topic=e.get("topic") or (tags[0] if tags else None),
+        subtopic=e.get("subtopic") if e.get("topic") else (tags[1] if len(tags) > 1 else None),
+    )
+    flaws = []
+    if rewrites is not None and card.get("fact") not in rewrites:
+        flaws.append("a rewrite whose fact key is not in the plan's cards_rewrite")
+    if (card.get("update") or "").lower() != "yes":  # one notion of update (#105)
+        flaws.append("a rewrite is an update of its fact key: mark it 'update: yes'")
+    if e.get("topic") and e["topic"] not in tags:
+        flaws.append("'tags' does not hold the topic id of the card it rewrites")
+    g = card_guideline(card)
+    if g and not TAG_NAME_RE.match(g):
+        flaws.append("'guideline' is not a plain tag name")
+    elif e.get("reason") == SOURCE_CHANGED and e.get("now"):
+        if not str(card.get("guideline") or "").strip():
+            flaws.append(
+                "'guideline' missing: write the tag the plan gives as cited now, or 'guideline: none'"
+            )
+        elif g and g != e["now"]:
+            flaws.append(
+                "'guideline' is not the tag the plan gives as cited now (plan.json cards_rewrite)"
+            )
+    return flaws
+
+
+def card_ledger(st):
+    """The index and the suspensions for a changed source, normalised: {"cites": {fact: {guideline,
+    checked, session, topic, subtopic, tags}}} from the ledger's `cards`, and "suspended": {fact:
+    {reason, tags, session, guideline, now, ...}}, the `source_changed` entries of the list to
+    rewrite (`deck.rewrite`, #106: one list, a flag beside a changed source)."""
+    led = st.get("cards") if isinstance(st.get("cards"), dict) else {}
+    cites = led.get("cites") if isinstance(led.get("cites"), dict) else {}
+    deck = st.get("deck") if isinstance(st.get("deck"), dict) else {}
+    sus = {
+        e["fact"]: {k: v for k, v in e.items() if k != "fact"}
+        for e in deck.get("rewrite") or []
+        if isinstance(e, dict)
+        and isinstance(e.get("fact"), str)
+        and e.get("reason") == SOURCE_CHANGED
+    }
+    return {"cites": {k: x for k, x in cites.items() if isinstance(x, dict)}, "suspended": sus}
+
+
+def put_card_ledger(st, led):
+    """Writes card_ledger's view back: `cards.cites`, and the `source_changed` entries of
+    `deck.rewrite` (oldest round first), beside the flags kept as they are."""
+    if led["cites"]:
+        st["cards"] = {"cites": led["cites"]}
+    else:
+        st.pop("cards", None)
+    sus = {f: v for f, v in led["suspended"].items() if v.get("reason") == SOURCE_CHANGED}
+    deck = st.get("deck") if isinstance(st.get("deck"), dict) else None
+    if deck is None and not sus:
+        return
+    if deck is None:  # a folder store (no deck page): the list to rewrite all the same
+        deck = st["deck"] = {}
+    flags = [
+        e
+        for e in deck.get("rewrite") or []
+        if isinstance(e, dict) and e.get("reason") != SOURCE_CHANGED
+    ]
+    deck["rewrite"] = [
+        dict({"fact": f}, **sus[f])
+        for f in sorted(sus, key=lambda f: (str(sus[f].get("session") or ""), f))
+    ] + flags
+
+
+def note_card_sources(st, released, plan, today):
+    """`save`: the released cards into the ledger's index of what each cites (a card without a
+    guideline leaves it); a card released again (a rewrite) is no longer suspended. `checked`: the
+    day the round was prepared, when its checker verified the cards (the day of the save for a round
+    written at the session)."""
+    if not released:
+        return
+    made = parse_date(((plan or {}).get("prepared") or {}).get("made")) or today
+    led = card_ledger(st)
+    for c in released:
+        led["suspended"].pop(c["fact"], None)
+        if c.get("guideline"):
+            led["cites"][c["fact"]] = {
+                "guideline": c["guideline"],
+                "checked": iso(min(made, today)),
+                "session": c.get("session"),
+                "topic": c.get("topic"),
+                "subtopic": c.get("subtopic"),
+                "tags": list(c.get("tags") or []),
+            }
+        else:
+            led["cites"].pop(c["fact"], None)
+    put_card_ledger(st, led)
+
+
+def changed_card_sources(st, idx):
+    """The cards whose guideline the records `idx` (effective: central and the learner's) say has
+    moved on: superseded (a successor down the chain), or changed in place after the card was
+    checked (the finding's `since`). {fact: what the suspension records}."""
+    out = {}
+    for fact, e in card_ledger(st)["cites"].items():
+        tag = e.get("guideline")
+        r = idx.get(tag) or {}
+        since = r.get("since") or r.get("last_checked")
+        if r.get("status") == "superseded" and r.get("superseded_by"):
+            pass
+        elif not (r.get("status") == "changed" and since and since > str(e.get("checked") or "")):
+            continue
+        out[fact] = {
+            "reason": SOURCE_CHANGED,
+            "session": e.get("session"),
+            "guideline": tag,
+            "status": r["status"],
+            "now": current_tag(tag, idx),
+            "since": since,
+            "topic": e.get("topic"),
+            "subtopic": e.get("subtopic"),
+            "tags": e.get("tags") or [],
+        }
+    return out
+
+
+def record_card_suspensions(st, idx, complete=True):
+    """The suspensions for a changed source, recorded in the ledger from the records `idx`: every card
+    citing a guideline they say moved on is suspended, and one whose finding was taken back (a later
+    check) is no longer. `complete`: `idx` holds the learner's records too; without them (the records
+    file not read) nothing is lifted. Another reason (#106's flag) is left as it is. Returns counts
+    ({suspended, new, lifted}), or None when no released card cites a guideline."""
+    led = card_ledger(st)
+    if not led["cites"] and not led["suspended"]:
+        return None
+    before = {f for f, v in led["suspended"].items() if v.get("reason") == SOURCE_CHANGED}
+    found = changed_card_sources(st, idx)
+    keep = {
+        f: v
+        for f, v in led["suspended"].items()
+        if v.get("reason") != SOURCE_CHANGED or not complete
+    }
+    for f, v in found.items():
+        if f not in keep or keep[f].get("reason") == SOURCE_CHANGED:
+            keep[f] = v
+    led["suspended"] = keep
+    put_card_ledger(st, led)
+    now = {f for f, v in keep.items() if v.get("reason") == SOURCE_CHANGED}
+    return {"suspended": len(now), "new": len(now - before), "lifted": len(before - now)}
+
+
+def suspend_for_records(work, info, st, doc=None):
+    """`finish-prepare`: the suspensions from the records as they stand once the round's tag results
+    are filed (`doc`, or the store's records file read now; the shipped central records always).
+    Returns record_card_suspensions' counts, or None."""
+    if not card_ledger(st)["cites"] and not card_ledger(st)["suspended"]:
+        return None
+    complete = True
+    if doc is None:
+        doc, _ = load_guidelines(work, info, st) if blueprint_tags(st) else (None, None)
+        complete = doc is not None
+    return record_card_suspensions(st, guideline_records(effective_guidelines(st, doc)), complete)
+
+
+def moved_card_sources(work, info, st):
+    """`prepare`: the cards the records read now (central, and the learner's if read) say rest on a
+    guideline that moved on, before `finish-prepare` records them (changed_card_sources), with
+    the records, so that the rewrite can say what changed; ({}, {}) when no card cites one."""
+    if not card_ledger(st)["cites"]:
+        return {}, {}
+    doc = load_guidelines(work, info, st)[0] if blueprint_tags(st) else None
+    recs = guideline_records(effective_guidelines(st, doc))
+    return changed_card_sources(st, recs), recs
+
+
+def source_rewrite(fact, v, e, recs=None):
+    """One entry of the plan's `cards_rewrite` for a card set aside for a changed source (#108):
+    `v` its suspension, `e` its line of the index (`cards.cites`), `recs` the records read now."""
+    r = (recs or {}).get(v.get("guideline")) or {}
+    out = {
+        "fact": fact,
+        "reason": v.get("reason") or SOURCE_CHANGED,
+        "tags": list(v.get("tags") or e.get("tags") or []),
+        "topic": v.get("topic") or e.get("topic"),
+        "subtopic": v.get("subtopic") or e.get("subtopic"),
+        "guideline": v.get("guideline"),
+        "now": v.get("now") or v.get("guideline"),
+        "status": v.get("status"),
+        "since": v.get("since"),
+    }
+    if r.get("note") or r.get("source"):
+        out.update(note=r.get("note"), record_source=r.get("source"))
+    return out
+
+
+def deck_suspensions(st):
+    """What the deck sets aside, as `cards/suspended.json` lists it: per suspended card its deck id,
+    fact key, the round of the version suspended (a rewritten card, from a later round, is not) and
+    the reason."""
+    return [
+        {"id": deck_card_id(f), "fact": f, "session": v.get("session"), "reason": v.get("reason")}
+        for f, v in sorted(card_ledger(st)["suspended"].items())
+        if v.get("reason") == SOURCE_CHANGED
+    ]
+
+
+def sent_suspensions(suspended):
+    """The suspensions as the ledger's `deck.suspended` keeps them, to tell whether a close has
+    something new to send: `<deck id>@<round>`."""
+    return sorted("%s@%s" % (x["id"], x.get("session")) for x in suspended)
+
+
+def deck_suspend_owed(st):
+    """`save`, page store with a deck: how many suspensions (or lifts) the deck has not been sent
+    yet; the close then has a deck step even without cards (deck.md)."""
+    led = deck_ledger(st)
+    if not led["url"]:
+        return 0
+    now, sent = set(sent_suspensions(deck_suspensions(st))), set(led.get("suspended", []))
+    replies = set(sent_replies(deck_replies(st))) - set(led.get("replies_sent") or [])
+    return len(now ^ sent) + len(replies)
+
+
+def work_flashcards_on(work):
+    """Are flashcards on in the ledger of the job open in `work` (issue #113)? True when it cannot
+    be read: the draft then asks for the cards' verdicts as before."""
+    try:
+        info = work_info(work)
+        return flashcards_on(current_ledger(work, info)[0]) if info else True
+    except CmeError:
+        return True
+
+
+def cmd_tag_checks(args):
+    """The guideline tags' check records (data/guidelines.json). Alone: what they say (counts, the tags
+    changed, superseded or uncertain, the teaching to re-check at the review), writing nothing.
+    --list DIR: the tags due (--due review: every tag not checked within 30 days; rolling: the rolling
+    sweep) written into DIR in chunks for checkers. --results F (repeatable): the checkers' `Tag:` lines
+    filed (a step: the records and the ledger into the publish set). --sweep N: the rolling sweep's
+    share, 1/N (12 to 16)."""
+    today = today_from(args)
+    work, info = job(args)
+    st, _ = current_ledger(work, info)
+    doc, how = load_guidelines(work, info, st)
+    if doc is None:
+        die(NOT_READ)
+    central = central_guidelines(st)
+    base = effective_guidelines(st, doc, central)
+    idx = guideline_records(base)
+    if args.list:
+        os.makedirs(args.list, exist_ok=True)
+        clear_tag_lists(args.list)
+        mine, sweep = due_tags(
+            st, idx, today, (), args.due, sweep_divisor(doc), swept_pool(st, idx, central)
+        )
+        checkers = write_tag_lists(args.list, "tag", st, idx, sweep, today) if sweep else []
+        print(json.dumps({"ok": True, "due": args.due, "count": len(sweep), "checkers": checkers}))
+        return
+    if not args.results and args.sweep is None:
+        print(
+            json.dumps(
+                dict({"ok": True}, **guideline_summary(st, doc, how, today)), ensure_ascii=False
+            )
+        )
+        return
+    refuse_newer(st)
+    out = {"ok": True}
+    if args.sweep is not None:
+        if not SWEEP_DIVISORS[0] <= args.sweep <= SWEEP_DIVISORS[1]:
+            die("--sweep is the rolling sweep's share 1/N, N from %d to %d" % SWEEP_DIVISORS)
+        doc["sweep"] = args.sweep
+        out["sweep"] = "1/%d" % args.sweep
+    if args.results:
+        results, bad, missing = read_tag_results(args.results)
+        if missing == len(args.results):
+            die("no results file among %s" % ", ".join(args.results))
+        counts = file_tag_results(st, doc, results, today, base)
+        out.update(
+            {
+                "filed": len(results),
+                "unreadable": bad,
+                "files_missing": missing,
+                "by_status": counts,
+            }
+        )
+        suspended = record_card_suspensions(
+            st, guideline_records(effective_guidelines(st, doc, central))
+        )
+        if suspended and (suspended["suspended"] or suspended["lifted"]):
+            out["cards_suspended"] = suspended  # the cards citing a guideline that moved on (#108)
+    commit(
+        work,
+        info,
+        out,
+        st,
+        today,
+        NEUTRAL,
+        guidelines=doc,
+        then=lambda out, _: dict(out, gen=st["gen"]),
+    )

@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from conftest import SKILL
+from conftest import SKILL, engine_source
 from examples import cme
 from test_sim_personas import Stops
 from test_simulation import SIM, Script, sim
@@ -192,9 +192,7 @@ def test_the_heuristics_are_the_engines_and_are_not_copied():
         assert getattr(engine, name).__code__.co_code == getattr(cme, name).__code__.co_code
     source = Path(SIM).read_text(encoding="utf-8")
     for fragment in ("[A-Z]{2,6}", "hours?", "post-?op", "this\\s+morning"):
-        assert (
-            fragment in Path(cme.__file__).read_text(encoding="utf-8") and fragment not in source
-        ), fragment
+        assert fragment in engine_source() and fragment not in source, fragment
 
 
 def test_a_skill_copy_with_an_edited_list_is_checked_with_its_own_list(tmp_path):
@@ -214,9 +212,11 @@ def test_a_skill_copy_with_an_edited_list_is_checked_with_its_own_list(tmp_path)
     Path(meta_path).write_text(json.dumps(meta), encoding="utf-8")
     _, rep = s.report()
     assert rep["checks"]["standards"]["findings"] == []
-    assert not os.path.exists(
-        os.path.join(skill, "scripts", "__pycache__")
-    )  # nothing written into the skill
+    for folder in (
+        "scripts",
+        os.path.join("scripts", "cme_engine"),
+    ):  # nothing written into the skill
+        assert not os.path.exists(os.path.join(skill, folder, "__pycache__"))
 
 
 def test_an_engine_without_the_lint_is_a_problem_not_a_crash(tmp_path):

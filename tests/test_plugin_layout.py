@@ -28,9 +28,7 @@ MAX_FILES = 512  # above this the plugin is held for review
 
 # Files over REVIEW_LIMIT that are known and accepted for now, each with the issue that removes it.
 # When the file shrinks below the limit, this test fails until its entry is taken out.
-KNOWN_OVER_LIMIT = {
-    "skills/clinical-cme/scripts/cme.py": "#164 splits the engine into a package",
-}
+KNOWN_OVER_LIMIT = {}
 
 SYSTEM_FILES = {".ds_store", "thumbs.db", "desktop.ini", "__macosx"}
 WINDOWS_DEVICES = (

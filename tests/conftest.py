@@ -3,9 +3,17 @@
 Every engine call goes through `run_script`: by default it runs the script's `main(argv)` in this
 process (issue #73), isolated the way a separate `python script.py …` process is; with
 CME_TEST_SUBPROCESS=1 in the environment every call is a real process, as the assistant runs it.
-The few tests that need a real process whatever the switch says pass `process=True`."""
+The few tests that need a real process whatever the switch says pass `process=True`.
+
+The engine is a package beside cme.py (scripts/cme_engine/, ADR 0024). `load_engine` gives the
+tests its names as one namespace, as they were when the engine was one file, and `engine_source`
+its text."""
 
 import builtins
+import glob
+import importlib.abc
+import importlib.machinery
+import importlib.util
 import io
 import json
 import os
@@ -21,6 +29,8 @@ import pytest
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SKILL = os.path.join(ROOT, "plugins", "clinical-cme", "skills", "clinical-cme")
 CME = os.path.join(SKILL, "scripts", "cme.py")
+PACKAGE = "cme_engine"  # the engine's package, beside cme.py (ADR 0024)
+ENGINE = os.path.join(SKILL, "scripts", PACKAGE)
 MAINTAIN = os.path.join(
     ROOT, "maintain.py"
 )  # the maintainer's tools, outside the plugin (issue #134)
@@ -48,6 +58,122 @@ def _code(script):
     return _compiled[key]
 
 
+class _CompiledOnce(importlib.machinery.SourceFileLoader):
+    """A module of the engine from its code compiled once per version of the file (`_code`), with
+    no bytecode written beside it."""
+
+    def get_code(self, fullname):
+        return _code(self.path)
+
+
+class _EngineFinder(importlib.abc.MetaPathFinder):
+    """Imports the engine package found in `folder` under the name `name`, into new modules each
+    time, from code compiled once: what a new process imports, without the cost of compiling the
+    whole engine again for every call."""
+
+    def __init__(self, name, folder):
+        self.name, self.folder = name, folder
+
+    def find_spec(self, fullname, path=None, target=None):
+        if fullname == self.name:
+            file, search = os.path.join(self.folder, "__init__.py"), [self.folder]
+        elif fullname.startswith(self.name + ".") and "." not in fullname[len(self.name) + 1 :]:
+            file, search = os.path.join(self.folder, fullname.split(".")[-1] + ".py"), None
+        else:
+            return None
+        if not os.path.isfile(file):
+            return None
+        return importlib.util.spec_from_file_location(
+            fullname, file, loader=_CompiledOnce(fullname, file), submodule_search_locations=search
+        )
+
+
+def _package_modules(name):
+    return {k: m for k, m in sys.modules.items() if k == name or k.startswith(name + ".")}
+
+
+def _fresh_package(script):
+    """While a script runs in this process: `import cme_engine` gives new modules of the package
+    beside that script (an installed copy's own, for a copy). Returns what `_restore_package`
+    needs to put sys.modules back as it was."""
+    finder = _EngineFinder(PACKAGE, os.path.join(os.path.dirname(script), PACKAGE))
+    saved = _package_modules(PACKAGE)
+    for k in saved:
+        del sys.modules[k]
+    sys.meta_path.insert(0, finder)
+    return finder, saved
+
+
+def _restore_package(state):
+    finder, saved = state
+    sys.meta_path.remove(finder)
+    for k in _package_modules(PACKAGE):
+        del sys.modules[k]
+    sys.modules.update(saved)
+
+
+_loaded = [0]
+
+
+class EngineView:
+    """The engine's modules seen as the single file the tests were written against: `cme.name`
+    finds a top-level name in the module that defines it, and setting one (monkeypatch.setattr)
+    rebinds it in every module that holds it, as each module imports by name what it uses.
+    `__file__` is cme.py's, from which the tests find the skill's other files."""
+
+    def __init__(self, modules, file):
+        object.__setattr__(self, "_modules", modules)
+        object.__setattr__(self, "__file__", file)
+
+    def __getattr__(self, name):
+        for module in self._modules:
+            if name in vars(module):
+                return vars(module)[name]
+        raise AttributeError(name)
+
+    def __setattr__(self, name, value):
+        held = [m for m in self._modules if name in vars(m)]
+        for module in held or self._modules:
+            setattr(module, name, value)
+
+    def __delattr__(self, name):
+        held = [m for m in self._modules if name in vars(m)]
+        if not held:
+            raise AttributeError(name)
+        for module in held:
+            delattr(module, name)
+
+
+def load_engine(skill=SKILL):
+    """The engine of this copy of the skill, loaded afresh under a name of its own, as an
+    EngineView; nothing is written into the skill."""
+    _loaded[0] += 1
+    name = "_engine_under_test_%d" % _loaded[0]
+    finder = _EngineFinder(name, os.path.join(skill, "scripts", PACKAGE))
+    sys.meta_path.insert(0, finder)
+    try:
+        main = importlib.import_module(name + ".main")
+    finally:
+        sys.meta_path.remove(finder)
+    return EngineView(main.MODULES + (main,), os.path.join(skill, "scripts", "cme.py"))
+
+
+def engine_modules(skill=SKILL):
+    """The paths of the package's modules."""
+    return sorted(glob.glob(os.path.join(skill, "scripts", PACKAGE, "*.py")))
+
+
+def engine_source(skill=SKILL):
+    """The engine's whole text: cme.py, then the package's modules."""
+    paths = [os.path.join(skill, "scripts", "cme.py")] + engine_modules(skill)
+    return "".join(_read(p) for p in paths)
+
+
+def _read(path):
+    with open(path, encoding="utf-8") as fh:
+        return fh.read()
+
+
 def _newlines(text):
     """What text mode (universal newlines) makes of a pipe's content, as subprocess.run(text=True)
     reads the child's output. (The child reads its standard input untranslated.)"""
@@ -69,11 +195,12 @@ def _show_warning(message, category, filename, lineno, file=None, line=None):
 
 
 def _in_process(script, args, cwd, input):
-    """`python script args` without a new process: a fresh module from the script (no state kept
-    from an earlier call), its own standard input (empty unless given), standard output and error
-    captured, argv, working folder, environment and warning filters as a new process has them and
-    all put back afterwards, and the exit status `sys.exit(main())` would leave, a traceback on
-    standard error and status 1 for an uncaught exception."""
+    """`python script args` without a new process: a fresh module from the script and fresh modules
+    of the engine package beside it (no state kept from an earlier call), its own standard input
+    (empty unless given), standard output and error captured, argv, working folder, environment,
+    warning filters and sys.dont_write_bytecode as a new process has them and all put back
+    afterwards, and the exit status `sys.exit(main())` would leave, a traceback on standard error
+    and status 1 for an uncaught exception."""
     name = "_under_test_" + os.path.splitext(os.path.basename(script))[0]
     module = types.ModuleType(name)
     module.__file__ = script
@@ -87,8 +214,10 @@ def _in_process(script, args, cwd, input):
         os.getcwd(),
         dict(os.environ),
         sys.modules.get(name),
+        sys.dont_write_bytecode,
     )
     sys.modules[name] = module
+    package = _fresh_package(script)
     try:
         sys.stdin = io.StringIO(input or "", newline="")
         sys.stdout, sys.stderr = out, err
@@ -119,6 +248,8 @@ def _in_process(script, args, cwd, input):
                 code = 1
             status = _exit_status(code, err)
     finally:
+        _restore_package(package)
+        sys.dont_write_bytecode = saved[7]
         sys.stdin, sys.stdout, sys.stderr, sys.argv = saved[:4]
         os.chdir(saved[4])
         if dict(os.environ) != saved[5]:

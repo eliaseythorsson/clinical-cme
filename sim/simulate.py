@@ -31,6 +31,7 @@ the same way.
 
 import argparse
 import datetime as dt
+import importlib
 import importlib.util
 import json
 import os
@@ -39,6 +40,7 @@ import shutil
 import subprocess
 import sys
 import time
+import types
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -1641,15 +1643,31 @@ EXPECTED_CHECKS = {"dispute": check_dispute, "stopped": check_stopped}
 
 
 def load_engine(skill):
-    """The skill's cme.py as a module, for its lint functions (rules 5 and 6 of
-    references/standards.md): the heuristics are written there once and not copied here. Nothing
-    is written into the skill's folder."""
+    """The skill's engine as one namespace, for its lint functions (rules 5 and 6 of
+    references/standards.md): the heuristics are written there once and not copied here. The
+    engine is the package scripts/cme_engine/ (ADR 0024), or scripts/cme.py itself in a copy from
+    before it. Nothing is written into the skill's folder."""
     path = os.path.join(skill, "scripts", "cme.py")
+    package = os.path.join(skill, "scripts", "cme_engine")
     keep, sys.dont_write_bytecode = sys.dont_write_bytecode, True
     try:
-        spec = importlib.util.spec_from_file_location("cme_engine_for_simulation", path)
-        engine = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(engine)
+        if os.path.isdir(package):
+            name = "cme_engine_for_simulation"
+            spec = importlib.util.spec_from_file_location(
+                name, os.path.join(package, "__init__.py"), submodule_search_locations=[package]
+            )
+            sys.modules[name] = importlib.util.module_from_spec(spec)
+            try:
+                spec.loader.exec_module(sys.modules[name])
+                main = importlib.import_module(name + ".main")
+                engine = types.SimpleNamespace(**main.namespace())
+            finally:  # the namespace holds the modules; the next load starts afresh
+                for k in [k for k in sys.modules if k == name or k.startswith(name + ".")]:
+                    del sys.modules[k]
+        else:
+            spec = importlib.util.spec_from_file_location("cme_engine_for_simulation", path)
+            engine = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(engine)
     except Exception as e:  # an unreadable or broken engine is a finding, not a crash
         raise SimError("cannot load %s for its lint functions: %s" % (path, e)) from e
     finally:

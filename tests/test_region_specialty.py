@@ -148,5 +148,5 @@ def test_no_iceland_default_in_the_shipped_plugin():
             assert "Icelandic" not in text, path
             if "Iceland" in text:
                 naming.add(os.path.basename(path))
-    assert naming <= {"cme.py", "state_schema.md", "guideline_checks.json", "CHANGELOG.md"}
+    assert naming <= {"ledger.py", "state_schema.md", "guideline_checks.json", "CHANGELOG.md"}
     assert cme.DEFAULT_CONFIG["guideline_region"] == "International"

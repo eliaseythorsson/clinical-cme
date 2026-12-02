@@ -1,0 +1,298 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Elias Eythorsson. The skill's content (SKILL.md, references, templates)
+# is CC BY-NC 4.0: LICENSE.md.
+"""Init, blueprint export and validate."""
+
+import datetime as dt
+import json
+import os
+import re
+
+from .blueprint import bp_live_topics, migrate_domains, read_blueprint
+from .constants import DEFAULT_CONFIG, EXTRAS, PARAGRAPHS, SKILL_VERSION
+from .layout import PAGE_PATH, STATE_PATH
+from .ledger import (
+    blank,
+    check_schema,
+    make_current,
+    new_state,
+    newer_engine,
+    newer_version,
+    shape_problems,
+    upgrades_needed,
+)
+from .round_text import PAGE_TEMPLATE
+from .settings import check_setting_changes, round_estimate
+from .store import ROUND, commit, written
+from .usage import extras_status, note_set_by_learner, podcast_sources, usage_status
+from .utilities import (
+    WORK_FILE,
+    check_paragraphs,
+    check_round_mix,
+    deep_merge,
+    die,
+    given_today,
+    iso,
+    labels_needed,
+    learner_today,
+    load_json,
+    load_json_arg,
+    now_ts,
+    parse_date,
+    read_text,
+    save_json,
+    today_from,
+    utc_offset,
+)
+from .work import (
+    PUBLISH_DIR,
+    current_ledger,
+    in_work,
+    job,
+    publish_text,
+    refuse_newer,
+    store_file,
+    work_info,
+)
+
+# ---------------------------------------------------------------- init, blueprint export, validate
+
+
+def cmd_init(args):
+    """Setup: the first ledger of a new learner, written into the publish set of the work folder
+    with its page file, no prepared round and the page. The work folder needs no store yet; if
+    one was read into it with `open` and already holds a ledger, --start-over is needed. The
+    date: --today, else the learner's date at the UTC offset given in the profile, else UTC
+    (never the date of an earlier job in the folder)."""
+    work = args.work
+    profile = load_json_arg(args.profile) or {}
+    if isinstance(profile, dict) and "utc_offset" in profile:
+        utc_offset(profile["utc_offset"])
+    today = (
+        given_today(args)
+        or learner_today(profile if isinstance(profile, dict) else {})
+        or dt.date.today()
+    )
+    os.makedirs(work, exist_ok=True)
+    info = work_info(work)
+    if info.get("state") and os.path.isfile(info["state"]) and not args.start_over:
+        die(
+            "the store read into this work folder already holds a ledger: change it with `settings`, "
+            "or pass --start-over if the learner asked to start again from nothing"
+        )
+    if info.get("state") and os.path.isfile(info["state"]):
+        refuse_newer(current_ledger(work, info)[0])  # never a way around the refusal
+    st = new_state(today)
+    deep_merge(st["profile"], profile)
+    cfg_changes = load_json_arg(args.config) or {}
+    check_setting_changes(cfg_changes)
+    deep_merge(st["config"], cfg_changes)
+    note_set_by_learner(
+        st["config"], cfg_changes
+    )  # what setup was told counts as the learner's own
+    if "usage" in cfg_changes:
+        st["config"]["usage_set_at"] = st["config"]["usage_set_at"] or now_ts()
+    if any(k in EXTRAS for k in cfg_changes):
+        st["config"]["extras_set_at"] = st["config"]["extras_set_at"] or now_ts()
+    if blank(
+        st["config"].get("guideline_region")
+    ):  # a skipped answer: today's default, never an older one
+        st["config"]["guideline_region"] = DEFAULT_CONFIG["guideline_region"]
+    make_current(
+        st
+    )  # a profile given in the old fields (role, goals, notes) is folded too; a null reads as always
+    check_paragraphs(st["profile"])
+    for key, _, _ in PARAGRAPHS:
+        if st["profile"][key].strip() and not st["profile"][key + "_set_at"]:
+            st["profile"][key + "_set_at"] = now_ts()
+    if st["profile"]["podcast_sources"] is not None:
+        st["profile"]["podcast_sources"] = podcast_sources(
+            st["profile"]["podcast_sources"], "profile.podcast_sources"
+        )
+    st["profile"]["onboarded_at"] = iso(today)
+    check_round_mix(st["config"])
+    st["config"]["round_set_at"] = st["config"]["round_set_at"] or now_ts()
+    st["blueprint"] = read_blueprint(args.blueprint)
+    migrate_domains(st)
+    iv = int(st["config"]["review_interval_days"])
+    st["review"] = {
+        "last": None,
+        "next_due": iso(today + dt.timedelta(days=iv)),
+        "period_start": iso(today),
+    }
+    st["gen"] = 0  # no write yet: the commit step counts this first one as generation 1
+    if not info:
+        info = {"store": None, "state": None, "version": None, "prefs": None}
+    info.update({"session_id": st["next_id"], "started": iso(today)})
+    if (
+        args.start_over
+    ):  # nothing of the old ledger is carried on: not its page file, not this job's files
+        info["state"] = None
+        for rel in (STATE_PATH, PAGE_PATH):
+            if in_work(work, os.path.join(PUBLISH_DIR, rel)):
+                os.remove(os.path.join(work, PUBLISH_DIR, rel))
+    save_json(info, os.path.join(work, WORK_FILE))
+
+    def report():
+        out = {
+            "ok": True,
+            "gen": st["gen"],
+            "domains": list(st["blueprint"]),
+            "topics": len(bp_live_topics(st)),
+        }
+        out["round"] = round_estimate(st)
+        out["usage"] = usage_status(st)
+        out["extras"] = extras_status(st)
+        if labels_needed(st):
+            out["labels_needed"] = labels_needed(st)
+        return out
+
+    def then(out, path):
+        if not store_file(
+            work, info, "index.html"
+        ):  # a new store: the page goes with the first ledger
+            publish_text(work, "index.html", read_text(PAGE_TEMPLATE))
+        out = written(out, path)
+        out["work"] = os.path.abspath(work)
+        return out
+
+    # the first write of the ledger: generation 1, no prepared round
+    commit(work, info, report, st, today, ROUND, fresh_page=bool(args.start_over), then=then)
+
+
+BLUEPRINT_REPO = "https://github.com/eliaseythorsson/clinical-cme"
+
+
+def blueprint_slug(text):
+    """'Paediatrics / neonatology' -> 'paediatrics-neonatology': a file name for a shared blueprint."""
+    out = re.sub(r"[^a-z0-9]+", "-", (text or "").lower()).strip("-")
+    return out[:60].strip("-") or "specialty"
+
+
+def cmd_blueprint_export(args):
+    """A blueprint drafted at setup, as files the learner can send back to the repo (issue #56;
+    blueprints/README.md): the blueprint as the ledger holds it, and a note of what it is for. Nothing
+    of the learner goes into either (no paragraphs, history, scores or name); the ledger is not
+    written."""
+    today = today_from(args)
+    work, info = job(args)
+    st, _ = current_ledger(work, info)
+    prof, bp = st["profile"], st["blueprint"]
+    if not bp:
+        die("the ledger holds no blueprint to export")
+    specialty = " / ".join(
+        x
+        for x in (prof.get("specialty"), prof.get("subspecialty"))
+        if isinstance(x, str) and x.strip()
+    )
+    slug = blueprint_slug(specialty)
+    os.makedirs(args.out, exist_ok=True)
+    jpath, mpath = os.path.join(args.out, slug + ".json"), os.path.join(args.out, slug + ".md")
+    save_json(bp, jpath)
+    topics = {d: [t for t in (info_ or {}).get("topics") or {}] for d, info_ in bp.items()}
+    subs = sum(
+        len(g or {})
+        for info_ in bp.values()
+        for g in ((info_ or {}).get("subtopics") or {}).values()
+    )
+    lines = [
+        "# Blueprint: %s" % (specialty or "specialty"),
+        "",
+        'Drafted at setup on %s with the clinical-cme skill %s, for the guideline region "%s".'
+        % (iso(today), SKILL_VERSION, st["config"]["guideline_region"]),
+        "Practice setting: %s." % (", ".join(prof.get("practice_setting") or []) or "not given"),
+        "",
+        "To contribute it: open an issue or a pull request at %s that adds `%s` to `blueprints/` "
+        "(blueprints/README.md says how it is checked). Licence of contributed blueprints: CC BY-NC 4.0."
+        % (BLUEPRINT_REPO, slug + ".json"),
+        "",
+        "| Area | Name | Weight | Topics |",
+        "|---|---|---|---|",
+    ]
+    for d, info_ in bp.items():
+        lines.append(
+            "| %s | %s | %s | %d |"
+            % (d, (info_ or {}).get("name") or d, (info_ or {}).get("weight", ""), len(topics[d]))
+        )
+    lines += [
+        "",
+        "%d areas, %d topics, %d sub-topics." % (len(bp), sum(map(len, topics.values())), subs),
+        "",
+    ]
+    with open(mpath, "w", encoding="utf-8") as fh:
+        fh.write("\n".join(lines))
+    print(
+        json.dumps(
+            {
+                "ok": True,
+                "specialty": specialty,
+                "files": [jpath, mpath],
+                "areas": len(bp),
+                "topics": sum(map(len, topics.values())),
+                "subtopics": subs,
+                "send_to": BLUEPRINT_REPO + "/issues/new",
+            },
+            ensure_ascii=False,
+        )
+    )
+
+
+def cmd_validate(args):
+    """Check a ledger against its declared shape (LEDGER_SHAPE, the settings and the profile, as
+    the load step leaves it) and its own references. `upgrades` names the upgrade steps the stored
+    ledger still needs (they run on every read; the next write stores them)."""
+    if args.work:
+        work, info = job(args)
+        path = current_ledger(work, info)[1]
+    elif args.state:
+        path = args.state
+    else:
+        die("validate needs --work WORK_FOLDER (or a ledger file)")
+    raw = load_json(path)
+    check_schema(raw)
+    upgrades = [] if newer_engine(raw) else upgrades_needed(raw)
+    newer = newer_version(raw)
+    st = make_current(raw)
+    problems = shape_problems(st)
+    seen = set()
+    for s in st["sessions"] + st["previous"]:
+        if not isinstance(s, dict):
+            problems.append("a session that is not an object")
+            continue
+        if s.get("id") in seen:
+            problems.append("duplicate session id %s" % s.get("id"))
+        seen.add(s.get("id"))
+    if st["next_id"] in seen:
+        problems.append("next_id %s already used" % st["next_id"])
+    if st["unreflected"] and st["unreflected"] not in seen:
+        problems.append(
+            "unreflected names session %s, which is not in the ledger" % st["unreflected"]
+        )
+    for tid, t in st["topics"].items():
+        if isinstance(t, dict) and t.get("due") and not parse_date(t["due"]):
+            problems.append("topic %s has a bad due date" % tid)
+    gap_ids = set()
+    for g in st["gaps"]:
+        if g.get("topic") not in st["topics"]:
+            problems.append("gap for unknown topic %s" % g.get("topic"))
+        if g.get("id") and g["id"] in gap_ids:
+            problems.append("duplicate gap id %s" % g["id"])
+        gap_ids.add(g.get("id"))
+    if isinstance(st["block"], dict) and st["block"].get("theme") not in st["blueprint"]:
+        problems.append(
+            "the block's theme %s is not an area of the blueprint" % st["block"].get("theme")
+        )
+    size = os.path.getsize(path)
+    out = {
+        "ok": not problems,
+        "bytes": size,
+        "sessions": len(st["sessions"]),
+        "previous": len(st["previous"]),
+        "topics": len(st["topics"]),
+        "upgrades": upgrades,
+        "problems": problems,
+    }
+    if newer:
+        out["newer_version"] = newer
+    print(json.dumps(out))
+    return 0 if not problems else 1

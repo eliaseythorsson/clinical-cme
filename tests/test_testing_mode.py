@@ -5,20 +5,11 @@ import os
 import re
 import shutil
 
-CME = os.path.join(
-    os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-    "plugins",
-    "clinical-cme",
-    "skills",
-    "clinical-cme",
-    "scripts",
-    "cme.py",
-)
+from conftest import engine_source
 
 
 def skill_version():
-    with open(CME, encoding="utf-8") as fh:
-        return re.search(r'^SKILL_VERSION = "([^"]+)"', fh.read(), re.M).group(1)
+    return re.search(r'^SKILL_VERSION = "([^"]+)"', engine_source(), re.M).group(1)
 
 
 def reread(work, only=None):

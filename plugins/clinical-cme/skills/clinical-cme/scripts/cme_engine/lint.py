@@ -1,0 +1,1021 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Elias Eythorsson. The skill's content (SKILL.md, references, templates)
+# is CC BY-NC 4.0: LICENSE.md.
+"""The lint of a written round (references/standards.md)."""
+
+import json
+import os
+import re
+
+from .cards import CARD_OPEN_RE, CARD_RE, plan_fact_keys, round_cards, suggestion_problems
+from .constants import LISTEN_CANDIDATES, LISTEN_MINUTES, READING_LINK_RE, SPOTIFY_EPISODE_RE
+from .keys import RUBRIC_MARKS, RUBRIC_TYPES, check_key_headers, parse_key_headers, parse_rubrics
+from .round_text import BANK_RE, key_id, present_blocks
+from .usage import KIT_BASIS
+from .utilities import die, load_json, read_text
+from .work import KIT_FOR, SEALED_FILES
+
+# ---------------------------------------------------------------- the lint of a written round
+#
+# The rulebook (references/standards.md) holds the rules for writing items. What can be checked
+# mechanically is checked here, by `finish-prepare` (a round prepared ahead) and by `keys` (the
+# author's own check), in two categories:
+#
+#   blocking   definite problems: a malformed key header (rule 9, check_key_headers) and a kit
+#              or kit section that is missing (rule 8). Nothing is stashed.
+#   review     judgement calls, found by heuristics: an abbreviation in the presented text that
+#              is not spelled out at first use (rule 5) and time anchors that look mixed
+#              (rule 6). The author revises once; what is still found is accepted with a warning.
+#
+# The lint prints file names, key ids, section names and counts only. What it found (the
+# abbreviations, the phrases) names content, so it goes to lint.md beside the sealed files.
+
+
+def under_the_hood_expected(plan, kit_questions=None):
+    """Does the round expect an Under the hood note? A plan that says so, or one whose basis
+    question the author skipped (rule 14: `kit_questions`, the text of kit_questions.md, has the
+    skip line), since that round has no basis question after all, unless the learner turned the
+    notes off (the basis question's `note_if_skipped` false, issue #113). A round planned before
+    the note existed has no `under_the_hood` and is linted as it was."""
+    plan = plan or {}
+    if plan.get("under_the_hood") is True:
+        return True
+    basis = plan.get("basis_question")
+    return (
+        isinstance(basis, dict)
+        and basis.get("note_if_skipped") is not False
+        and basis_skipped(kit_questions)
+    )
+
+
+STANDARDS_FILE = os.path.join(
+    os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
+    "references",
+    "standards.md",
+)
+LINT_FILE = "lint.md"
+# Rule 8: the sections a kit must have, each under a Markdown heading that starts with the name.
+# kit_questions.md has one heading per question ("## Q1") instead, and "Reading" only in a round
+# without a case. Both kits end with "Listening" unless the learner turned listening off: one
+# line per topic of the kit ("Q1 | points: …", written by the author), and under it the
+# candidate episodes (found by the checker), one line each:
+#   - <link> | <show> | <title> | <n> min | covers: … | matches: …
+KIT_CASE_SECTIONS = (
+    "Reveal",
+    "Model answer",
+    "Differential",
+    "Briefing",
+    "Pearls",
+    "Reading",
+)  # the rubric: in the key
+KIT_READING = "Reading"
+KIT_LISTENING = "Listening"
+# Both kits also have "Figures" unless the learner turned figures off (ADR 0016; rule 8's Figures
+# section in standards_kits.md): one line per visual finding that is a rubric element or the
+# decisive datum of a short question, written by the author, and under it the figure the checker
+# verified, or "none found":
+#   case.2 | must show: <what the image must show>
+#   - <http(s) link> | <source>[ (sign-in)] | look: <what to look at>
+# or, alone, "none: <why>" when no finding qualifies. Its lint warns and never blocks.
+KIT_FIGURES = "Figures"
+FIGURE_SLOT_RE = re.compile(
+    r"^[*_`]*(Q[1-9][0-9]?|case)(?:\.(\d+)|[ \t]+(decisive))[*_`]*[ \t]*(?:\||$)", re.I
+)
+FIGURE_FIELDS = 3
+# The feedback's finished text sits in the kits as prepared blocks (rule 8; ADR 0009), one per
+# part of an item's feedback and one per rubric element and mark:
+#   <!-- block: Q1 model -->           the item's own text (BLOCK_ITEM_KINDS)
+#   <!-- block: Q4.2 missed -->        the 2nd element of Q4's rubric block, marked missed
+#   <!-- /block -->
+# An item the plan gives an evidence depth beyond the first also has a `deeper` block.
+BLOCK_RE = re.compile(
+    r"<!--[ \t]*block:[ \t]*([A-Za-z0-9_]+?)(?:\.(\d+))?[ \t]+([A-Za-z]+)[ \t]*-->[ \t]*\n"
+    r"(.*?)\n?[ \t]*<!--[ \t]*/block[ \t]*-->",
+    re.S,
+)
+BLOCK_OPEN_RE = re.compile(r"<!--\s*block\b")
+BLOCK_ITEM_KINDS = {
+    "mcq": ("reveal", "model", "distractors", "hit", "missed"),
+    "focused": ("reveal", "model", "decisive"),
+    "case": ("reveal", "model", "differential", "pearls"),
+}
+BLOCK_DEEPER = "deeper"
+KIT_DEEPER = BLOCK_DEEPER
+# The Under the hood note (rule 8, standards_kits.md; ADR 0017): one per round, in the kit of the
+# round's last part (kit_case.md when the round has a case), under "## Under the hood", as the
+# block `<id> hood` (the key id of the item whose decision it serves), or a line "none: why".
+KIT_HOOD = "Under the hood"
+BLOCK_HOOD = "hood"
+HOOD_MAX_WORDS = 150
+HOOD_CLOSE = "How this changes what you do"
+HOOD_MARKUP = " \t*_#>`"
+KIT_QUESTION_HEADING_RE = re.compile(r"^[ \t]{0,3}#{1,6}[ \t]*[*_`]*(Q[1-9][0-9]?)\b", re.I | re.M)
+LISTEN_BULLET_RE = re.compile(r"^[ \t>]*(?:[-*+]|\d+[.)])?[ \t]*")
+LISTEN_TOPIC_RE = re.compile(r"^[*_`]*(Q[1-9][0-9]?|case)[*_`]*[ \t]*(?:\||$)", re.I)
+LISTEN_LENGTH_RE = re.compile(r"^(?:about[ \t]+|~[ \t]*)?(\d{1,3})[ \t]*min", re.I)
+LISTEN_FIELDS = 6
+HEADING_RE = re.compile(r"^[ \t]{0,3}#{1,6}[ \t]*(.+?)[ \t#:]*$", re.M)
+
+# Rule 5: the abbreviations that need no spelling out are listed in the rulebook, between these
+# two markers. That list is the only source: there is no copy of it here.
+ABBREVIATIONS_RE = re.compile(
+    r"<!--\s*common-abbreviations\s*-->(.*?)<!--\s*/common-abbreviations\s*-->", re.S
+)
+ABBREVIATION_RE = re.compile(r"(?<![A-Za-z0-9])([A-Z]{2,6})s?(?![A-Za-z0-9])")
+ROMAN_RE = re.compile(r"^[IVX]+$")
+
+# Rule 6: phrases that count from now, and phrases that count from a numbered day.
+_NUM = r"(?:\d+|an?|one|two|three|four|five|six|seven|eight|nine|ten|twelve|few|several|couple of)"
+_ORD = r"(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth)"
+TIME_NOW_RE = re.compile(
+    r"\b" + _NUM + r"\s+(?:minutes?|mins?|hours?|hrs?|days?|nights?|weeks?)\s+ago\b"
+    r"|\bsince\s+(?:this\s+morning|yesterday|last\s+night|last\s+week)\b"
+    r"|\b(?:this\s+morning|yesterday|last\s+night|earlier\s+today)\b",
+    re.I,
+)
+TIME_DAY_RE = re.compile(
+    r"\bday\s*\d+\b|\bday\s+(?:zero|one|two|three|four|five|six|seven|eight|nine|ten)\b"
+    r"|\b(?:hospital|admission|post-?operative|post-?op|treatment|ICU)\s+day\b"
+    r"|\b" + _ORD + r"\s+(?:hospital\s+|admission\s+|post-?operative\s+)?day\b|\bPOD\s*\d+\b",
+    re.I,
+)
+QUESTION_START_RE = re.compile(r"(?m)^(?=[ \t>*_#]{0,6}(?:Question|Q)[ \t]*\d+)")
+
+
+# Rule 11: words that belong to the skill's own machinery and never reach the learner.
+INTERNAL_TERMS_RE = re.compile(
+    r"\brule\s+\d+(?:\.\d+)?\b|\b[\w-]+\.(?:md|json|py)\b|\bcme\.py\b|\bkey[ -]headers?\b"
+    r"|\bkits?\b|\bkit_(?:questions|case)\b|\bsealed(?:_\w+)?\b|\blint\b|\bresults bank\b"
+    r"|\bverification list\b|\bpublish set\b|\bwork folder\b|\bthe (?:author|checker)\b"
+    r"|\bbasis[ -]questions?\b",
+    re.I,
+)
+
+
+def internal_terms(text):
+    """The words of the skill's own machinery in a text meant for the learner (rule 11), in
+    order of appearance, each once."""
+    seen = []
+    for m in INTERNAL_TERMS_RE.finditer(text or ""):
+        w = m.group(0)
+        if w.lower() not in [x.lower() for x in seen]:
+            seen.append(w)
+    return seen
+
+
+def common_abbreviations(path=None):
+    """The abbreviations the rulebook lists as needing no spelling out (rule 5), or None when the
+    rulebook or its list cannot be read."""
+    try:
+        m = ABBREVIATIONS_RE.search(read_text(path or STANDARDS_FILE))
+    except OSError:
+        return None
+    if not m:
+        return None
+    return {w for w in re.split(r"[\s,;]+", m.group(1).strip()) if w}
+
+
+def kit_headings(text):
+    return [h.strip().strip("*_`").strip().lower() for h in HEADING_RE.findall(text or "")]
+
+
+def kit_section(text, name):
+    """The body of the kit's first section whose heading starts with `name` (to the next
+    heading), or None when there is no such heading."""
+    heads = list(HEADING_RE.finditer(text or ""))
+    for i, m in enumerate(heads):
+        if m.group(1).strip().strip("*_`").strip().lower().startswith(name.lower()):
+            return text[m.end() : heads[i + 1].start() if i + 1 < len(heads) else len(text)]
+    return None
+
+
+def listening_topics(text):
+    """The "Listening" section of a kit, read: {topic id: {"entries": [[field, …]], "none": bool}}
+    in the order written ("Q1", …, "case"), or None when the kit has no such section. A line
+    that starts with a key id opens a topic; under it every line with a link or with fields is
+    one candidate, and a line starting "none" says that fewer than three were kept on purpose."""
+    body = kit_section(text, KIT_LISTENING)
+    if body is None:
+        return None
+    topics, current = {}, None
+    for line in body.splitlines():
+        line = LISTEN_BULLET_RE.sub("", line, count=1).strip()
+        if not line:
+            continue
+        m = LISTEN_TOPIC_RE.match(line)
+        if m:
+            kid = m.group(1)
+            kid = "case" if kid.lower() == "case" else kid.upper()
+            current = topics.setdefault(kid, {"entries": [], "none": False})
+        elif current is None or line.lower().startswith("sources"):
+            continue
+        elif line.strip("*_`").lower().startswith("none"):
+            current["none"] = True
+        elif "|" in line or "spotify.com" in line:
+            current["entries"].append([f.strip() for f in line.split("|")])
+    return topics
+
+
+def listening_entry_flaws(fields, avoid=()):
+    """What is wrong with one candidate line, as words that name no content: [] when it has its
+    six fields, a link to one Spotify episode, a length of 15 to 90 minutes and a show the
+    learner does not avoid."""
+    flaws = []
+    if len(fields) != LISTEN_FIELDS or not all(fields):
+        flaws.append("fields")
+    link = fields[0].strip("<>") if fields else ""
+    if not SPOTIFY_EPISODE_RE.match(link):
+        flaws.append("link")
+    m = LISTEN_LENGTH_RE.match(fields[3]) if len(fields) > 3 else None
+    if not m or not LISTEN_MINUTES[0] <= int(m.group(1)) <= LISTEN_MINUTES[1]:
+        flaws.append("length")
+    if len(fields) > 1 and fields[1].strip("*_`").casefold() in [a.casefold() for a in avoid]:
+        flaws.append("avoided show")
+    return flaws
+
+
+def listening_findings(files, plan=None):
+    """Rule 8, the judgement call on the candidates the checker kept: per kit and topic, lines
+    that are not a candidate in form (fields, link, length, an avoided show), fewer than three
+    candidates with no "none" line, or more than three. Names files, key ids and counts only."""
+    if plan is not None and plan.get("listening") is False:
+        return []
+    avoid = ((plan or {}).get("podcast_sources") or {}).get("avoid") or []
+    found = []
+    for kit in KIT_FOR.values():
+        for kid, topic in (listening_topics(files.get(kit)) or {}).items():
+            flaws = [f for e in topic["entries"] for f in listening_entry_flaws(e, avoid)]
+            bad = sum(1 for e in topic["entries"] if listening_entry_flaws(e, avoid))
+            n = len(topic["entries"])
+            said = []
+            if bad:
+                said.append(
+                    "%d of %d candidate%s malformed (%s)"
+                    % (bad, n, "" if n == 1 else "s", ", ".join(sorted(set(flaws))))
+                )
+            if n - bad < LISTEN_CANDIDATES and not topic["none"]:
+                said.append(
+                    "%d usable candidate%s, %d wanted (or a line 'none: why')"
+                    % (n - bad, "" if n - bad == 1 else "s", LISTEN_CANDIDATES)
+                )
+            if n > LISTEN_CANDIDATES:
+                said.append("%d candidates, %d wanted" % (n, LISTEN_CANDIDATES))
+            if said:
+                found.append(
+                    {
+                        "rule": 8,
+                        "file": kit,
+                        "where": "Listening, %s" % kid,
+                        "detail": "; ".join(said),
+                    }
+                )
+    return found
+
+
+def figure_section(text):
+    """The "Figures" section of a kit, read: {"findings": [{"item", "element", "fields", "figures":
+    [[field, …]], "none": bool}], "none": bool, "stray": n}, or None when the kit has no such
+    section. A line that starts with a key id and an element (`case.2`, `Q1 decisive`) is one
+    finding; under it a line with fields or a link is its figure, and "none found" says the
+    checker found none; "none: why" before any finding says no finding qualifies."""
+    body = kit_section(text, KIT_FIGURES)
+    if body is None:
+        return None
+    out, current = {"findings": [], "none": False, "stray": 0}, None
+    for line in body.splitlines():
+        line = LISTEN_BULLET_RE.sub("", line, count=1).strip()
+        if not line:
+            continue
+        m = FIGURE_SLOT_RE.match(line)
+        if m:
+            current = {
+                "item": key_id(m.group(1)),
+                "element": int(m.group(2)) if m.group(2) else "decisive",
+                "fields": [f.strip() for f in line.split("|")[1:]],
+                "figures": [],
+                "none": False,
+            }
+            out["findings"].append(current)
+        elif line.strip("*_`").lower().startswith("none"):
+            if current is None:
+                out["none"] = True
+            else:
+                current["none"] = True
+        elif current is not None and ("|" in line or "://" in line):
+            current["figures"].append([f.strip() for f in line.split("|")])
+        elif "|" in line or "://" in line:
+            out["stray"] += 1
+    return out
+
+
+def figure_line_flaws(fields):
+    """What is wrong with one figure line the checker wrote, as words that name no content: []
+    when it has its three fields, an http(s) link and a `look:` line."""
+    flaws = []
+    if len(fields) != FIGURE_FIELDS or not all(fields):
+        flaws.append("fields")
+    if not READING_LINK_RE.match(fields[0].strip("<>") if fields else ""):
+        flaws.append("link")
+    if len(fields) < 3 or not fields[2].lower().startswith("look:") or not fields[2][5:].strip():
+        flaws.append("look")
+    return flaws
+
+
+def figure_findings(files, plan=None, candidates=False):
+    """The Figures sections of the kits (ADR 0016), as warnings that never block: [{"file",
+    "where", "detail", "by"}], `by` "author" for the finding lines (a missing section, a line out
+    of form, an item or element the round does not have, more findings than the usage mode allows)
+    and "checker" for the figures under them, looked at only once the checker has run
+    (`candidates`). Names files, key ids, element numbers and counts only."""
+    fig = (plan or {}).get("figures")
+    if isinstance(fig, dict) and fig.get("on") is False or fig is False:
+        return []
+    cap = (fig or {}).get("prepared") if isinstance(fig, dict) else None
+    found, total = [], 0
+    for sealed, kit in KIT_FOR.items():
+        if sealed not in files or kit not in files or not present_blocks(files[sealed]):
+            continue
+        headers = {
+            k: h
+            for k, h in parse_key_headers(files[sealed], sealed)[0].items()
+            if (k == "case") == (kit == "kit_case.md")
+        }
+        rubrics = parse_rubrics(files[sealed], sealed)[0]
+        sec = figure_section(files[kit])
+        if sec is None:
+            found.append(
+                {
+                    "file": kit,
+                    "where": "Figures",
+                    "by": "author",
+                    "detail": "no '## Figures' section (one line per visual finding, or 'none: why')",
+                }
+            )
+            continue
+        if not sec["findings"] and not sec["none"]:
+            found.append(
+                {
+                    "file": kit,
+                    "where": "Figures",
+                    "by": "author",
+                    "detail": "no finding line and no 'none: why' line",
+                }
+            )
+        if sec["stray"]:
+            found.append(
+                {
+                    "file": kit,
+                    "where": "Figures",
+                    "by": "author",
+                    "detail": "%d line%s under no finding"
+                    % (sec["stray"], "" if sec["stray"] == 1 else "s"),
+                }
+            )
+        total += len(sec["findings"])
+        for f in sec["findings"]:
+            el = f["element"]
+            where = "Figures, %s" % (
+                "%s decisive" % f["item"] if el == "decisive" else "%s.%d" % (f["item"], el)
+            )
+            said = []
+            if f["item"] not in headers:
+                said.append("item (a key of this kit: %s)" % ", ".join(headers))
+            elif el == "decisive" and headers[f["item"]].get("type") == "case":
+                said.append("element (the case's figures go with a rubric element: case.<n>)")
+            elif el != "decisive" and not 1 <= el <= len(rubrics.get(f["item"]) or []):
+                said.append("element (its rubric has %d)" % len(rubrics.get(f["item"]) or []))
+            if (
+                len(f["fields"]) != 1
+                or not f["fields"][0].lower().startswith("must show:")
+                or not f["fields"][0][10:].strip()
+            ):
+                said.append("fields ('<item>.<n> | must show: …')")
+            if said:
+                found.append(
+                    {"file": kit, "where": where, "by": "author", "detail": "; ".join(said)}
+                )
+            if not candidates:
+                continue
+            bad = [x for line in f["figures"] for x in figure_line_flaws(line)]
+            said = []
+            if bad:
+                said.append("figure line malformed (%s)" % ", ".join(sorted(set(bad))))
+            if len(f["figures"]) > 1:
+                said.append("%d figures, one wanted" % len(f["figures"]))
+            if not f["figures"] and not f["none"]:
+                said.append("no figure and no 'none found' line")
+            if said:
+                found.append(
+                    {"file": kit, "where": where, "by": "checker", "detail": "; ".join(said)}
+                )
+    if cap is not None and total > cap:
+        found.append(
+            {
+                "file": "kit_questions.md" if "kit_questions.md" in files else "kit_case.md",
+                "where": "Figures",
+                "by": "author",
+                "detail": "%d findings in the round, at most %d with this usage" % (total, cap),
+            }
+        )
+    return found
+
+
+def question_sections(text):
+    """{key id: the kit's text for that question}, from its heading to the next question's."""
+    heads = list(KIT_QUESTION_HEADING_RE.finditer(text or ""))
+    return {
+        m.group(1).upper(): text[
+            m.end() : heads[i + 1].start() if i + 1 < len(heads) else len(text)
+        ]
+        for i, m in enumerate(heads)
+    }
+
+
+def deep_topics(plan):
+    """The topics the plan gives an evidence depth beyond the first."""
+    deep = {
+        c.get("topic")
+        for c in (plan or {}).get("items") or []
+        if (c.get("depth") or {}).get("level", 1) > 1
+    }
+    deep.discard(None)
+    return deep
+
+
+def block_id(kid, n, kind):
+    """A prepared block's id as the draft and the log write it: "Q1 model", "Q4.2 missed"."""
+    return "%s%s %s" % (kid, ".%d" % n if n else "", kind)
+
+
+def parse_blocks(text, where="kit"):
+    """The prepared blocks of a kit (or a draft): ({block id: text}, [problems]), in the order
+    written. The problems name the file and the block id, never its text."""
+    blocks, problems = {}, []
+    found = BLOCK_RE.findall(text or "")
+    if len(BLOCK_OPEN_RE.findall(text or "")) > len(found):
+        problems.append(
+            "%s: a prepared block is not closed, or its first line is not '<!-- block: Q1 model -->' "
+            "(close each with '<!-- /block -->')" % where
+        )
+    for raw_id, n, kind, body in found:
+        bid = block_id(key_id(raw_id), int(n) if n else None, kind.lower())
+        if bid in blocks:
+            problems.append("%s: two prepared blocks '%s'" % (where, bid))
+            continue
+        blocks[bid] = body.strip()
+    return blocks, problems
+
+
+def required_blocks(kid, typ, rubric, deep=False):
+    """The block ids rule 8 asks of the item `kid`: its own kinds, one per rubric element and mark
+    (a focused question and the case), and `deeper` when the plan gives it a depth."""
+    want = [block_id(kid, None, k) for k in BLOCK_ITEM_KINDS.get(typ, ())]
+    if typ in RUBRIC_TYPES:
+        want += [block_id(kid, n, m) for n in range(1, len(rubric or []) + 1) for m in RUBRIC_MARKS]
+    if deep:
+        want.append(block_id(kid, None, BLOCK_DEEPER))
+    return want
+
+
+def block_problems(sealed, kit, sealed_text, kit_text, plan):
+    """Rule 8, the prepared blocks: every block the items of `sealed` need is in `kit`, with text,
+    and no block names a key, an element or a kind that is not there. File, key and block ids only."""
+    headers = {
+        k: h
+        for k, h in parse_key_headers(sealed_text, sealed)[0].items()
+        if (k == "case") == (kit == "kit_case.md")
+    }
+    rubrics = parse_rubrics(sealed_text, sealed)[0]
+    blocks, problems = parse_blocks(kit_text, kit)
+    deep = deep_topics(plan)
+    allowed = set()
+    for kid, h in headers.items():
+        want = required_blocks(kid, h.get("type"), rubrics.get(kid), h.get("topic") in deep)
+        allowed.update(want + [block_id(kid, None, BLOCK_DEEPER)])
+        missing = [b for b in want if not blocks.get(b)]
+        if missing:
+            problems.append(
+                "%s, key %s: no prepared block %s (finished text between '<!-- block: %s -->' and "
+                "'<!-- /block -->'; references/standards_kits.md rule 8)"
+                % (kit, kid, ", ".join(missing), missing[0])
+            )
+    stray = [
+        b for b in blocks if b not in allowed and not is_hood_block(b)
+    ]  # the note: hood_problems
+    if stray:
+        problems.append(
+            "%s: prepared blocks for no item, element or kind of this round: %s"
+            % (kit, ", ".join(stray))
+        )
+    return problems
+
+
+def is_hood_block(bid):
+    return bid.rsplit(" ", 1)[-1] == BLOCK_HOOD
+
+
+def final_kit(has_case):
+    """The kit of the round's last part, which holds the Reading notes and the Under the hood note."""
+    return "kit_case.md" if has_case else "kit_questions.md"
+
+
+def hood_parts(text):
+    """An Under the hood block split into (title, body): the title is its first line without its
+    markup and the words "Under the hood" before it ("" when the line does not start with them),
+    the body the rest, (verify) marks taken out."""
+    lines = VERIFY_MARK_RE.sub("", text or "").strip().split("\n", 1)
+    head = lines[0].strip(HOOD_MARKUP)
+    title = ""
+    if head.lower().startswith(KIT_HOOD.lower()):
+        title = head[len(KIT_HOOD) :].strip(HOOD_MARKUP + ":-–— ")
+    return title, (lines[1].strip() if len(lines) > 1 else "")
+
+
+def hood_flaws(text):
+    """What is wrong with the form of an Under the hood block, in words that name no content."""
+    flaws = []
+    first = (text or "").strip().split("\n", 1)[0].strip(HOOD_MARKUP)
+    if not first.lower().startswith(KIT_HOOD.lower()):
+        flaws.append("its first line is not its heading, 'Under the hood: <what it explains>'")
+    if re.search(r"^[ \t]{0,3}#{1,6}[ \t]", text or "", re.M):
+        flaws.append("a Markdown heading ('#') inside it")
+    words = len(re.findall(r"\S+", VERIFY_MARK_RE.sub("", text or "")))
+    if words > HOOD_MAX_WORDS:
+        flaws.append("%d words, at most %d" % (words, HOOD_MAX_WORDS))
+    last = re.split(r"\n[ \t]*\n", (text or "").strip())[-1].strip(HOOD_MARKUP)
+    if not last.lower().startswith(HOOD_CLOSE.lower()):
+        flaws.append("its last paragraph does not start '%s'" % HOOD_CLOSE)
+    return flaws
+
+
+def hood_problems(files, plan=None):
+    """Rule 8, the Under the hood note: with the plan's `under_the_hood` true, the kit of the
+    round's last part has a section "Under the hood" holding one block `<key id> hood` for an
+    item of the round, in form, or a line "none: why"; no other kit holds one, and with
+    `under_the_hood` false no kit does. Names files, key ids and counts only."""
+    has_case = bool(present_blocks(files.get("sealed_case.md")).get("case"))
+    if plan and plan.get("counts"):
+        has_case = bool(plan["counts"].get("case"))
+    last = final_kit(has_case)
+    expected = under_the_hood_expected(plan, files.get("kit_questions.md"))
+    ids = set()
+    for sealed in KIT_FOR:
+        if files.get(sealed):
+            ids.update(parse_key_headers(files[sealed], sealed)[0])
+    problems = []
+    for kit in KIT_FOR.values():
+        if kit not in files:
+            continue
+        hood = [b for b in parse_blocks(files[kit], kit)[0] if is_hood_block(b)]
+        if hood and not expected:
+            problems.append(
+                "%s: this round has no Under the hood note (the plan's under_the_hood is not true): "
+                "remove %s" % (kit, ", ".join(hood))
+            )
+        elif hood and kit != last:
+            problems.append(
+                "%s: the Under the hood note goes in %s, the kit of the round's last part"
+                % (kit, last)
+            )
+    if not expected or last not in files:
+        return problems
+    body = kit_section(files[last], KIT_HOOD)
+    if body is None:
+        return problems + [
+            "%s: section 'Under the hood' missing (a heading '## %s', then the note as one block "
+            "'<!-- block: Q1 hood -->' or a line 'none: why'; references/standards_kits.md rule 8)"
+            % (last, KIT_HOOD)
+        ]
+    # the note's blocks are read from the whole kit, so that one with a heading inside (which ends
+    # the section early) is named for its flaw, not taken for a missing note
+    blocks = {
+        b: t
+        for b, t in parse_blocks(CARD_RE.sub("", files[last]), last)[0].items()
+        if is_hood_block(b)
+    }
+    if CARD_OPEN_RE.search(body):
+        problems.append(
+            "%s: a card in 'Under the hood': the note never becomes cards (cards go under '## Cards'; "
+            "references/standards_cards.md rule 13)" % last
+        )
+    none = any(
+        re.match(r"none[ \t]*:", LISTEN_BULLET_RE.sub("", line, count=1).strip(HOOD_MARKUP), re.I)
+        for line in body.splitlines()
+    )
+    if len(blocks) > 1:
+        problems.append("%s: %d Under the hood notes, one per round" % (last, len(blocks)))
+    elif not blocks and not none:
+        problems.append(
+            "%s: 'Under the hood' holds no note: one block '<!-- block: Q1 hood -->' (the key id of the "
+            "item whose decision it serves), or a line 'none: why' when no mechanism changes a decision"
+            % last
+        )
+    for bid, text in blocks.items():
+        kid = bid.split(" ")[0]
+        if "." in kid or kid not in ids:
+            problems.append(
+                "%s: %s names no item of this round (the key id of the item whose decision the note "
+                "serves)" % (last, bid)
+            )
+        flaws = hood_flaws(text)
+        if flaws:
+            problems.append(
+                "%s: %s: %s (references/standards_kits.md rule 8)" % (last, bid, "; ".join(flaws))
+            )
+    return problems
+
+
+BASIS_ANNOUNCED_RE = re.compile(r"\bbasis[ -]questions?\b", re.I)
+
+
+def basis_skipped(kit_questions):
+    """Does kit_questions.md (its text, or None) skip the round's basis question: a section
+    "Basis question" with a line "none: why" (rule 14)?"""
+    body = kit_section(kit_questions, KIT_BASIS) if kit_questions is not None else None
+    return body is not None and any(
+        re.match(r"none[ \t]*:", LISTEN_BULLET_RE.sub("", line, count=1).strip(HOOD_MARKUP), re.I)
+        for line in body.splitlines()
+    )
+
+
+def basis_problems(files, plan=None):
+    """Rule 14, the basis question: with the plan's `basis_question`, one focused question has
+    'basis: yes' in its key header, or kit_questions.md has a section "Basis question" with a line
+    "none: why" (the skip, made up by a later round), never both; without it neither. The text
+    to present never announces it. Names files, key ids and counts only."""
+    sealed = files.get("sealed_questions.md")
+    if not sealed:
+        return []
+    planned = isinstance((plan or {}).get("basis_question"), dict)
+    headers = parse_key_headers(sealed, "sealed_questions.md")[0]
+    asked = [kid for kid, h in headers.items() if h.get("basis")]
+    kit = files.get("kit_questions.md")
+    body = kit_section(kit, KIT_BASIS) if kit is not None else None
+    skipped = basis_skipped(kit)
+    problems = []
+    if BASIS_ANNOUNCED_RE.search(present_blocks(sealed).get("questions") or ""):
+        problems.append(
+            "sealed_questions.md: the text to present names the kind of question; a basis question "
+            "is unannounced (references/standards.md rule 14)"
+        )
+    if not planned:
+        if asked:
+            problems.append(
+                "sealed_questions.md, key %s: this round has no basis question (the plan's "
+                "basis_question is null): leave 'basis' out" % ", ".join(asked)
+            )
+        if body is not None:
+            problems.append(
+                "kit_questions.md: section 'Basis question' in a round without one: remove it"
+            )
+        return problems
+    if len(asked) > 1:
+        problems.append(
+            "sealed_questions.md: %d basis questions (keys %s), one per round"
+            % (len(asked), ", ".join(asked))
+        )
+    for kid in asked:
+        if headers[kid].get("retests"):
+            problems.append(
+                "sealed_questions.md, key %s: a basis question does not retest a gap: write it on "
+                "an item marked basis_candidate" % kid
+            )
+    if asked and body is not None:
+        problems.append(
+            "kit_questions.md: section 'Basis question' skips it, but key %s is one: keep one of "
+            "the two" % asked[0]
+        )
+    elif not asked and kit is not None and not skipped:
+        problems.append(
+            "the plan asks for a basis question: write 'basis: yes' in the key header of one focused "
+            "question marked basis_candidate, or, when none fits, a section '## %s' in "
+            "kit_questions.md with the line 'none: why' (references/standards.md rule 14)"
+            % KIT_BASIS
+        )
+    return problems
+
+
+def kit_problems(files, plan=None, kits_required=True):
+    """Rule 8, the mechanical part: every kit is there and has its sections. Names files, key ids
+    and section names only."""
+    problems = []
+    for sealed, kit in KIT_FOR.items():
+        if sealed not in files or not present_blocks(files[sealed]):
+            continue
+        if kit not in files:
+            if kits_required:
+                problems.append("%s is missing" % kit)
+            continue
+        heads = kit_headings(files[kit])
+        if kit == "kit_case.md":
+            want = list(KIT_CASE_SECTIONS)
+        else:
+            ids = [k for k in parse_key_headers(files[sealed], sealed)[0] if k != "case"]
+            missing = [
+                k
+                for k in ids
+                if not any(re.match(r"%s\b" % re.escape(k.lower()), h) for h in heads)
+            ]
+            if missing:
+                problems.append(
+                    "%s: no section for %s (one heading per question, '## Q1')"
+                    % (kit, ", ".join(missing))
+                )
+            counts = (plan or {}).get("counts") or {}
+            want = [KIT_READING] if plan and not counts.get("case") else []
+        listening = (plan or {}).get("listening") is not False
+        if listening:
+            want.append(KIT_LISTENING)
+        missing = [
+            name for name in want if not any(h.startswith(name.lower().rstrip("s")) for h in heads)
+        ]
+        if missing:
+            problems.append(
+                "%s: section%s %s missing (a heading for each: %s)"
+                % (
+                    kit,
+                    "" if len(missing) == 1 else "s",
+                    ", ".join("'%s'" % m for m in missing),
+                    ", ".join("'## %s'" % m for m in missing),
+                )
+            )
+        problems.extend(block_problems(sealed, kit, files[sealed], files[kit], plan))
+        topics = listening_topics(files[kit]) if listening else None
+        if topics is not None:
+            ids = (
+                ["case"]
+                if kit == "kit_case.md"
+                else [k for k in parse_key_headers(files[sealed], sealed)[0] if k != "case"]
+            )
+            missing = [k for k in ids if k not in topics]
+            if missing:
+                problems.append(
+                    "%s: Listening has no line for %s (one line per topic: '%s | points: …')"
+                    % (kit, ", ".join(missing), missing[0])
+                )
+    rewrite = (
+        None
+        if plan is None
+        else [e for e in plan.get("cards_rewrite") or [] if isinstance(e, dict)]
+    )
+    known = plan_fact_keys(plan)
+    if known is not None and rewrite:
+        known |= {
+            e.get("fact") for e in rewrite
+        }  # a suspended card's key is known: its rewrite is an update (#106)
+    problems.extend(
+        round_cards(
+            files, caps=(plan or {}).get("card_caps"), known=known, rewrite=rewrite, plan=plan
+        )[1]
+    )  # rule 13
+    problems.extend(suggestion_problems(files, plan))  # rule 13, Suggestions
+    problems.extend(hood_problems(files, plan))
+    problems.extend(basis_problems(files, plan))  # rule 14
+    return problems
+
+
+def presented_text(files):
+    """The text the learner is shown, in the order of a session: [(file, block, text)]. The
+    results bank counts: Stage 2 is assembled from it."""
+    out = []
+    q = present_blocks(files.get("sealed_questions.md")).get("questions")
+    if q:
+        out.append(("sealed_questions.md", "questions", q))
+    case = files.get("sealed_case.md")
+    c = present_blocks(case).get("case")
+    if c:
+        out.append(("sealed_case.md", "case", c))
+        bank = "\n".join(v for _, v in BANK_RE.findall(case or "")).strip()
+        if bank:
+            out.append(("sealed_case.md", "bank", bank))
+    return out
+
+
+def undefined_abbreviations(blocks_in_order, common):
+    """Rule 5 as a heuristic: all-caps tokens of two to six letters (a plural s allowed) that are
+    not on the rulebook's list and, where the session first shows them, have neither an expansion
+    in brackets after them ("ABC (…)") nor stand in brackets after one ("… (ABC)").
+    [(file, block, token)], each token once."""
+    seen, found = set(), []
+    for name, block, text in blocks_in_order:
+        for m in ABBREVIATION_RE.finditer(text):
+            token = m.group(1)
+            if token in seen:
+                continue
+            seen.add(token)
+            if token in common or ROMAN_RE.match(token):
+                continue
+            if re.match(r"s?[ \t]*\(", text[m.end(1) :]) or re.search(
+                r"\([ \t]*$", text[: m.start(1)]
+            ):
+                continue
+            found.append((name, block, token))
+    return found
+
+
+def mixed_time_anchors(blocks_in_order):
+    """Rule 6 as a heuristic: one case (or one short question) that counts time both from now
+    ("3 hours ago", "since this morning") and from a numbered day ("day 3", "hospital day").
+    [(file, where, [phrases from now], [phrases by day])]."""
+    units = []
+    case = [(n, t) for n, b, t in blocks_in_order if n == "sealed_case.md"]
+    for name, block, text in blocks_in_order:
+        if block == "questions":
+            for i, part in enumerate([p for p in QUESTION_START_RE.split(text) if p.strip()], 1):
+                m = re.match(r"[ \t>*_#]*(?:Question|Q)[ \t]*(\d+)", part)
+                units.append((name, "question %s" % (m.group(1) if m else i), part))
+    if case:
+        units.append(
+            ("sealed_case.md", "the case (present block and bank)", "\n".join(t for _, t in case))
+        )
+    found = []
+    for name, where, text in units:
+        now = sorted({m.group(0).lower() for m in TIME_NOW_RE.finditer(text)})
+        day = sorted({m.group(0).lower() for m in TIME_DAY_RE.finditer(text)})
+        if now and day:
+            found.append((name, where, now, day))
+    return found
+
+
+def lint_round(files, plan=None, kits_required=True, standards=None, candidates=False):
+    """Lint a written round ({file name: text}) against the rulebook: {"blocking": [...],
+    "review": [...], "notes": [...]}. Key headers are checked separately (check_key_headers).
+    `candidates`: the checker has run, so the listening candidates in the kits are looked at
+    too (before it, the author's "Listening" sections hold only their topic lines), and the
+    figures under the "Figures" sections' finding lines. `figures`: what the Figures sections'
+    check found (ADR 0016), warnings that never block and never send the author back."""
+    lint = {
+        "blocking": kit_problems(files, plan, kits_required),
+        "review": [],
+        "notes": [],
+        "figures": figure_findings(files, plan, candidates),
+    }
+    shown = presented_text(files)
+    common = common_abbreviations(standards)
+    if common is None:
+        lint["notes"].append(
+            "the abbreviation list of references/standards.md (rule 5) could not be read: "
+            "abbreviations were not checked"
+        )
+    else:
+        for name, block, token in undefined_abbreviations(shown, common):
+            lint["review"].append(
+                {"rule": 5, "file": name, "where": "%s block" % block, "detail": token}
+            )
+    for name, where, now, day in mixed_time_anchors(shown):
+        lint["review"].append(
+            {
+                "rule": 6,
+                "file": name,
+                "where": where,
+                "detail": "from now: %s; by numbered day: %s"
+                % (", ".join('"%s"' % x for x in now), ", ".join('"%s"' % x for x in day)),
+            }
+        )
+    if candidates:
+        lint["review"] += listening_findings(files, plan)
+    return lint
+
+
+def lint_lines(lint):
+    """The judgement calls as lines that name no content: file, rule and a count."""
+    lines = []
+    for name in sorted({r["file"] for r in lint.get("figures") or []}):
+        for by in ("author", "checker"):
+            n = sum(1 for r in lint["figures"] if r["file"] == name and r["by"] == by)
+            if n:
+                lines.append(
+                    "%s: %d place%s in the Figures section %s (references/standards_kits.md, rule 8; "
+                    "a warning only)"
+                    % (
+                        name,
+                        n,
+                        "" if n == 1 else "s",
+                        "out of form" if by == "author" else "without one verified figure in form",
+                    )
+                )
+    for name in sorted({r["file"] for r in lint["review"]}):
+        n5 = sum(1 for r in lint["review"] if r["file"] == name and r["rule"] == 5)
+        n6 = sum(1 for r in lint["review"] if r["file"] == name and r["rule"] == 6)
+        if n5:
+            lines.append(
+                "%s: %d abbreviation%s not spelled out at first use (references/standards.md, rule 5)"
+                % (name, n5, "" if n5 == 1 else "s")
+            )
+        n8 = sum(1 for r in lint["review"] if r["file"] == name and r["rule"] == 8)
+        if n6:
+            lines.append(
+                "%s: time anchors look mixed in %d place%s (references/standards.md, rule 6)"
+                % (name, n6, "" if n6 == 1 else "s")
+            )
+        if n8:
+            lines.append(
+                "%s: the listening candidates of %d topic%s are not three episodes in form "
+                "(references/standards_listening.md, rule 8)" % (name, n8, "" if n8 == 1 else "s")
+            )
+    return lines
+
+
+def lint_summary(lint, details=None):
+    out = {
+        "abbreviations": sum(1 for r in lint["review"] if r["rule"] == 5),
+        "time_anchors": sum(1 for r in lint["review"] if r["rule"] == 6),
+    }
+    if any(r["rule"] == 8 for r in lint["review"]):
+        out["listening"] = sum(1 for r in lint["review"] if r["rule"] == 8)
+    if lint.get("figures"):
+        out["figures"] = len(lint["figures"])
+    if lint["review"] or lint.get("figures"):
+        out["where"] = lint_lines(lint)
+        if details:
+            out["details"] = details
+    return out
+
+
+def write_lint_details(folder, lint):
+    """Write what the lint found to <folder>/lint.md for the author (it names content, so it is
+    never printed), or remove an earlier one when nothing is found. Returns the path or None."""
+    path = os.path.join(folder, LINT_FILE)
+    if not lint["review"] and not lint.get("figures"):
+        if os.path.exists(path):
+            os.remove(path)
+        return None
+    titles = {
+        5: "Rule 5: abbreviations not spelled out at first use in the presented text",
+        6: "Rule 6: more than one time anchor in one case or question",
+        8: "Rule 8: listening candidates that are not three episodes in form (for the checker, "
+        "evidence_check.md §6; the author changes nothing here)",
+    }
+    lines = [
+        "# Lint: judgement calls (references/standards.md)",
+        "",
+        "Sealed like the keys: this file names content. Only the author reads it.",
+        "Each line is a heuristic's finding: correct the text where the rule is broken, leave it "
+        "where the finding is wrong.",
+        "",
+    ]
+    for rule in (5, 6, 8):
+        rows = [r for r in lint["review"] if r["rule"] == rule]
+        if rows:
+            lines += ["## %s" % titles[rule], ""]
+            lines += ["- %s, %s: %s" % (r["file"], r["where"], r["detail"]) for r in rows]
+            lines.append("")
+    for by, title in (
+        ("author", "Figures: finding lines (the author's; a warning, never a block)"),
+        (
+            "checker",
+            "Figures: the figures under them (for the checker, evidence_check.md §7; the "
+            "author changes nothing here)",
+        ),
+    ):
+        rows = [r for r in lint.get("figures") or [] if r["by"] == by]
+        if rows:
+            lines += ["## %s" % title, ""]
+            lines += ["- %s, %s: %s" % (r["file"], r["where"], r["detail"]) for r in rows]
+            lines.append("")
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write("\n".join(lines))
+    return os.path.abspath(path)
+
+
+def cmd_keys(args):
+    """The author's last step (`finish-prepare` runs the same checks before it stashes): check the
+    key headers of sealed files and, for a folder, the kits' sections and the lint's judgement
+    calls. Prints which keys each file has, `problems` (what would stop `finish-prepare`) and
+    `review` (counts of what the lint would send back; the findings themselves go to lint.md in
+    the folder); never a topic or any other value."""
+    paths, folder = [], None
+    for p in args.paths:
+        if os.path.isdir(p):
+            folder = folder or p
+            paths += [
+                os.path.join(p, n) for n in SEALED_FILES if os.path.isfile(os.path.join(p, n))
+            ]
+        elif os.path.isfile(p):
+            paths.append(p)
+        else:
+            die("not found: %s" % p)
+    if not paths:
+        die("no sealed files (%s) in %s" % (", ".join(SEALED_FILES), ", ".join(args.paths)))
+    plan = load_json(args.plan) if args.plan else None
+    by_file, problems = check_key_headers(paths, plan)
+    files = {os.path.basename(p): read_text(p) for p in paths}
+    if folder:
+        for kit in KIT_FOR.values():
+            if os.path.isfile(os.path.join(folder, kit)):
+                files[kit] = read_text(os.path.join(folder, kit))
+    # a kit not written yet (Parts: questions) is no problem here; finish-prepare requires it
+    lint = lint_round(files, plan, kits_required=False)
+    problems = problems + lint["blocking"]
+    out = {"ok": not problems, "keys": by_file, "problems": problems, "review": lint_lines(lint)}
+    if folder:
+        details = write_lint_details(folder, lint)
+        if details:
+            out["details"] = details
+    if lint["notes"]:
+        out["warnings"] = lint["notes"]
+    print(json.dumps(out, indent=1, ensure_ascii=False))
+    return 0 if not problems else 1
+
+
+VERIFY_MARK_RE = re.compile(r"[ \t]*\(verify\)", re.I)

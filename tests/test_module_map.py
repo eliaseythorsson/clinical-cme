@@ -1,62 +1,145 @@
-"""The engine's module map (issue #134): the comment at the top of cme.py names every section in
-order and the commands whose handlers each holds, so a reader finds a command without searching;
-every command of the parser has its handler in the section the map names."""
+"""The engine's module map (issues #134, #164): the comment in cme_engine/__init__.py names every
+module of the package in import order, the sections each holds and the commands whose handlers each
+section holds, so a reader finds a command without searching; every command of the parser has its
+handler where the map says. Each module imports only from the modules above it (ADR 0024): the
+imports point one way and form no cycle, and no module does anything when imported but define."""
 
 import argparse
+import ast
+import os
 import re
 
+from conftest import CME, ENGINE, PACKAGE
 from examples import cme
 
 SECTION_RE = re.compile(r"^# -{64} (.+)$")
 HANDLER_RE = re.compile(r"^def cmd_(\w+)\(")
 
 
-def engine_lines():
-    with open(cme.__file__, encoding="utf-8") as fh:
-        return fh.read().splitlines()
+def read(path):
+    with open(path, encoding="utf-8") as fh:
+        return fh.read()
 
 
 def the_map():
-    lines = engine_lines()
+    """[(module, [(section title, [commands])])] as the map in __init__.py lists them."""
+    lines = read(os.path.join(ENGINE, "__init__.py")).splitlines()
     start = next(i for i, line in enumerate(lines) if line.startswith("# Module map:"))
     rows, seen = [], False
     for line in lines[start + 1 :]:
         if not line.startswith("#"):
             break
-        if line.startswith("#   "):
+        if line.startswith("#     "):
+            title, _, cmds = line[6:].partition(" -> ")
+            rows[-1][1].append(
+                (title.strip(), [c.strip() for c in cmds.split(",")] if cmds else [])
+            )
+        elif line.startswith("#   "):
             seen = True
-            title, _, cmds = line[4:].partition(" -> ")
-            rows.append((title.strip(), [c.strip() for c in cmds.split(",")] if cmds else []))
+            rows.append((line[4:].strip(), []))
         elif seen:
             break
     return rows
 
 
-def the_file():
+def sections(module):
     rows = []
-    for line in engine_lines():
+    for line in read(os.path.join(ENGINE, module)).splitlines():
         m = SECTION_RE.match(line)
         if m:
             rows.append((m.group(1).strip(), []))
             continue
         m = HANDLER_RE.match(line)
         if m:
-            assert rows, "a handler before the first section: %s" % line
+            assert rows, "%s: a handler before the first section: %s" % (module, line)
             rows[-1][1].append(m.group(1).replace("_", "-"))
     return rows
 
 
+def modules():
+    return sorted(n for n in os.listdir(ENGINE) if n.endswith(".py") and n != "__init__.py")
+
+
+def test_the_map_names_every_module_once():
+    names = [m for m, _ in the_map()]
+    assert sorted(names) == modules() and len(set(names)) == len(names)
+
+
 def test_the_module_map_names_every_section_and_handler_in_order():
-    assert the_map() == the_file(), "update the module map at the top of cme.py"
+    for module, rows in the_map():
+        assert rows == sections(module), "update the module map in cme_engine/__init__.py"
 
 
 def test_every_command_of_the_parser_has_its_handler_in_the_map():
     sub = next(a for a in cme.build_parser()._actions if isinstance(a, argparse._SubParsersAction))
-    mapped = {c for _, cmds in the_map() for c in cmds}
+    mapped = {c: m for m, rows in the_map() for _, cmds in rows for c in cmds}
     for name, parser in sub.choices.items():
-        handler = parser.get_default("fn").__name__
-        assert handler.startswith("cmd_") and handler[4:].replace("_", "-") in mapped, name
+        handler = parser.get_default("fn")
+        assert handler.__name__.startswith("cmd_"), name
+        command = handler.__name__[4:].replace("_", "-")
+        assert handler.__module__.endswith("." + mapped[command][:-3]), name
 
 
 def test_the_map_ends_with_main():
-    assert the_map()[-1] == ("main", [])
+    assert the_map()[-1][0] == "main.py" and the_map()[-1][1][-1] == ("main", [])
+
+
+def imports(module):
+    """The package's modules that `module` imports (at any depth of its code)."""
+    out = set()
+    for node in ast.walk(ast.parse(read(os.path.join(ENGINE, module)))):
+        if isinstance(node, ast.ImportFrom) and node.level:
+            assert node.level == 1, module
+            targets = [node.module] if node.module else [a.name for a in node.names]
+            out.update(t + ".py" for t in targets)
+        elif isinstance(node, (ast.Import, ast.ImportFrom)):
+            names = (
+                [node.module] if isinstance(node, ast.ImportFrom) else [a.name for a in node.names]
+            )
+            assert not any(n.split(".")[0] == PACKAGE for n in names), module
+    return out
+
+
+def test_the_imports_point_one_way_and_form_no_cycle():
+    graph = {m: imports(m) for m in modules()}
+    done, path = set(), []
+
+    def visit(m):
+        assert m not in path, "an import cycle: %s" % " -> ".join(path[path.index(m) :] + [m])
+        if m in done:
+            return
+        path.append(m)
+        for n in sorted(graph[m]):
+            visit(n)
+        path.pop()
+        done.add(m)
+
+    for m in graph:
+        visit(m)
+    order = [m for m, _ in the_map()]
+    for m, targets in graph.items():
+        for n in targets:
+            assert order.index(n) < order.index(m), "%s imports %s, below it in the map" % (m, n)
+
+
+def test_importing_a_module_only_defines():
+    """No import-time side effects: at the top level, imports, definitions and assignments only."""
+    allowed = (ast.Import, ast.ImportFrom, ast.FunctionDef, ast.ClassDef, ast.Assign, ast.AnnAssign)
+    for module in modules() + ["__init__.py"]:
+        body = ast.parse(read(os.path.join(ENGINE, module))).body
+        if body and isinstance(body[0], ast.Expr) and isinstance(body[0].value, ast.Constant):
+            body = body[1:]  # the docstring
+        assert all(isinstance(node, allowed) for node in body), module
+
+
+def test_cme_py_only_runs_the_package():
+    """The command the assistant runs is unchanged; the engine is the package beside it."""
+    tree = ast.parse(read(CME))
+    imported = {
+        node.module if isinstance(node, ast.ImportFrom) else a.name
+        for node in ast.walk(tree)
+        if isinstance(node, (ast.Import, ast.ImportFrom))
+        for a in node.names
+    }
+    assert imported == {"sys", PACKAGE + ".main"}
+    assert not any(isinstance(n, (ast.FunctionDef, ast.ClassDef)) for n in tree.body)

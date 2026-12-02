@@ -1,0 +1,847 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Elias Eythorsson. The skill's content (SKILL.md, references, templates)
+# is CC BY-NC 4.0: LICENSE.md.
+"""The round's commands: answer, save, close."""
+
+import copy
+import json
+import os
+import re
+import sys
+
+from .blueprint import bp_topics
+from .cards import (
+    DECK_TITLE,
+    anki_text,
+    card_files,
+    deck_feedback,
+    deck_input,
+    deck_ledger,
+    deck_owe,
+    deck_owed,
+    deck_rewritten,
+    deck_suspend_owed,
+    note_card_facts,
+    note_card_sources,
+    release_cards,
+    requested_at_close,
+    write_deck,
+)
+from .clock import (
+    answer_blocks,
+    answer_depth,
+    answer_siblings,
+    measured_time,
+    part_keys,
+    stamp,
+    stamp_time,
+    stamped,
+)
+from .constants import DISPUTE_OUTCOMES, STOP_SCORE
+from .draft import DRAFT_FILES, DRAFT_SENT, LEFTOVER_RE
+from .forms import FORM_KEY, round_from_form, write_grading_form
+from .keys import fill_round_from_keys
+from .layout import session_path
+from .lint import KIT_HOOD, VERIFY_MARK_RE, hood_parts, internal_terms, is_hood_block, parse_blocks
+from .record import learner_changes_md, record_round, reflect_round, report, round_from_entry
+from .round_text import (
+    assemble_part_a,
+    figure_links,
+    key_id,
+    listening_picks,
+    reading_pointers,
+    session_doc_a,
+)
+from .scheduling import subtopic_problems
+from .store import ROUND, commit, store_kind
+from .testing import testing_cards
+from .themed_blocks import block_end, time_hint
+from .usage import apply_prefs, figures_status, listening_status, podcast_sources
+from .utilities import (
+    WORK_FILE,
+    CmeError,
+    die,
+    iso,
+    load_json,
+    load_json_arg,
+    read_text,
+    repeat_write,
+    save_json,
+    today_from,
+)
+from .work import (
+    ANKI_DIR,
+    ANKI_FILE,
+    ANSWER_MARK_RE,
+    ANSWERS_FILE,
+    CLOSE_FROM_FILE,
+    FEEDBACK_FILE,
+    FEEDBACK_QUESTIONS_FILE,
+    KIT_FOR,
+    PART_A_FILE,
+    PART_B_FILE,
+    PLAN_FILE,
+    RECORD_FILE,
+    REFLECTION_FILE,
+    REFLECTION_HEADING_RE,
+    ROUND_FILE,
+    SEALED_FILES,
+    STAGE2_FILE,
+    TIMES_FILE,
+    current_ledger,
+    has_session,
+    in_work,
+    job,
+    refuse_newer,
+    store_file,
+    work_info,
+)
+
+# ---------------------------------------------------------------- the round's commands: answer, save, close
+
+
+def shingles(text, n=3):
+    words = re.findall(r"[a-z0-9\u00c0-\u024f]+(?:[.,/-][a-z0-9]+)*", (text or "").lower())
+    return {tuple(words[i : i + n]) for i in range(max(1, len(words) - n + 1))} if words else set()
+
+
+def block_use(block, sent):
+    """How a prepared block reached the feedback as sent: "as_prepared", "changed" or "discarded",
+    by the share of its three-word runs that are in the message."""
+    mine = shingles(VERIFY_MARK_RE.sub("", block))
+    if not mine:
+        return "as_prepared"
+    share = len(mine & sent) / float(len(mine))
+    return "as_prepared" if share >= 0.9 else "changed" if share >= 0.2 else "discarded"
+
+
+def prepared_feedback(work, warnings):
+    """What `save` records in the session document of the prepared text: the blocks each draft
+    offered, sorted by how they reached the feedback as sent. None when no draft was made."""
+    out, any_draft = {"offered": 0, "as_prepared": [], "changed": [], "discarded": []}, False
+    for name, sent_name in DRAFT_SENT.items():
+        dp = in_work(work, name)
+        if not dp:
+            continue
+        any_draft = True
+        sp = in_work(work, sent_name)
+        if name == DRAFT_FILES["questions"] and not sp:
+            sp = in_work(work, FEEDBACK_FILE)
+        sent = shingles(read_text(sp)) if sp else set()
+        for bid, text in parse_blocks(read_text(dp), name)[0].items():
+            out["offered"] += 1
+            out[block_use(text, sent)].append(bid)
+    if not any_draft:
+        if any(
+            parse_blocks(read_text(p))[0] for p in (in_work(work, k) for k in KIT_FOR.values()) if p
+        ):
+            warnings.append(
+                "the kits hold prepared blocks but no draft was made: mark the grading form, run "
+                "`draft`, and write the feedback from it (grading.md section 2)"
+            )
+        return None
+    return out
+
+
+def under_the_hood_note(work, rnd):
+    """What `save` keeps in the session document of the round's Under the hood note (ADR 0017):
+    {"item", "topic", "title", "text"}, the prepared and source-checked text, when the final
+    draft offered it and the final feedback as sent carries it (not left out). None otherwise:
+    no note this round, no final draft, or the round ended before its last part."""
+    dp, sp = in_work(work, DRAFT_FILES["final"]), in_work(work, FEEDBACK_FILE)
+    if not dp or not sp:
+        return None
+    answered = {
+        key_id(it.get("key") or ""): it for it in rnd.get("items") or [] if isinstance(it, dict)
+    }
+    hood = [
+        (b, t)
+        for b, t in parse_blocks(read_text(dp), DRAFT_FILES["final"])[0].items()
+        if is_hood_block(b) and b.split(" ")[0] in answered
+    ]
+    if not hood or block_use(hood[0][1], shingles(read_text(sp))) == "discarded":
+        return None
+    bid, text = hood[0]
+    kid = bid.split(" ")[0]
+    topic = next(
+        (
+            it.get("topic")
+            for it in rnd.get("items") or []
+            if isinstance(it, dict) and key_id(it.get("key") or "") == kid
+        ),
+        None,
+    )
+    title, body = hood_parts(text)
+    return {"item": kid, "topic": topic, "title": title or KIT_HOOD, "text": body}
+
+
+def reflection_guide(items, ask_sources):
+    """`_form` of the reflection form."""
+    how = [
+        "Fill this file in place from the learner's reflection; `close` reads it. Skipped → set "
+        "`skipped` true and leave the rest.",
+        "`topic_comfort` 1-5 per topic as the learner rated it, `performance` 1-5, `solid` and `gaps` "
+        "in the learner's words, `reading_minutes` the further reading they report (null when none).",
+        "`self_gaps`: each shaky area as a precise gap on a blueprint ID (source self); an ID the "
+        "blueprint lacks gets `domain` and `label` too.",
+        "`grade_changes`: every dispute settled now, one entry each, also when the grade stands "
+        "(`upheld`, `from` = `to`) and when the learner challenged a teaching point rather than a mark "
+        "(the item's score as `from` and `to`, the outcome saying who was right); `items` (the item's "
+        "new score and coding, matched by type and topic) only when a score changed. Not for a score "
+        "the learner sets: that is `learner_scores`.",
+        '`learner_scores` ("record it as 4"), `learner_closed_gaps` ("close that gap") and '
+        '`learner_stops` ("I know this, stop bringing it back", with the position note when the '
+        "learner gave one): only what the learner said, matched by topic, and by type where the round "
+        "has two items on it (disputes.md).",
+    ]
+    if ask_sources:
+        how.append(
+            "`podcast_sources`: the shows the learner named to trust or to avoid, if asked this "
+            "round; leave null when none were named."
+        )
+    how.append(
+        'With it, write B.md (session_log.md section 3): "### Discussion (verbatim)", "### Grade '
+        'changes" (each dispute, from → to, the reason and the outcome; "None." otherwise), '
+        '"### Coded analysis" (from the `coding` of each item in record.json), "### Errata" only '
+        "when there are any; `close` adds the reflection above them."
+    )
+    shapes = {
+        "self_gap": {
+            "topic": "<blueprint ID>",
+            "gap": "…",
+            "source": "self",
+            "domain": "only for a new ID",
+            "label": "only for a new ID",
+        },
+        "grade_change": {
+            "item": "Q2",
+            "topic": "<blueprint ID>",
+            "from": 3,
+            "to": 3.5,
+            "outcome": list(DISPUTE_OUTCOMES),
+        },
+        "item": {"type": "case", "topic": "<blueprint ID>", "mastery": 3.5},
+        "learner_score": {
+            "item": "Q2",
+            "type": "mcq",
+            "topic": "<blueprint ID>",
+            "score": 4,
+            "note": "the learner's words",
+        },
+        "learner_closed_gap": {
+            "gap": "<gap ID>, or topic: <blueprint ID>",
+            "note": "the learner's words",
+        },
+        "learner_stop": {
+            "item": "Q3",
+            "type": "focused",
+            "topic": "<blueprint ID>",
+            "score": "%d unless the learner named one" % STOP_SCORE,
+            "position": {"point": "the one decision point", "text": "the learner's words"},
+        },
+    }
+    if ask_sources:
+        shapes["podcast_sources"] = {"trusted": ["show"], "avoid": ["show"]}
+    return {"how": how, "round": items, "shapes": shapes}
+
+
+def reflection_items(work, st):
+    """The items the reflection is about: [{"item"?, "type", "topic", "label"}], from the round
+    record of this job, otherwise from the unreflected session of the ledger."""
+    rec = in_work(work, RECORD_FILE)
+    try:
+        rnd = load_json(rec) if rec else None
+    except CmeError:
+        rnd = None
+    labels = bp_topics(st)
+    out = []
+    if rnd and rnd.get("log_id") == st.get("unreflected"):
+        for it in rnd.get("items") or []:
+            out.append(
+                dict(
+                    ({"item": it["key"]} if it.get("key") else {}),
+                    type=it.get("type"),
+                    topic=it.get("topic"),
+                    label=it.get("label"),
+                )
+            )
+        return out
+    sess = next((s for s in st["sessions"] if s.get("id") == st.get("unreflected")), None)
+    for it in (sess or {}).get("items") or []:
+        out.append(
+            {
+                "type": it.get("type"),
+                "topic": it.get("topic"),
+                "label": (
+                    (labels.get(it.get("topic")) or {}).get("label")
+                    or (st.get("topics", {}).get(it.get("topic")) or {}).get("label")
+                ),
+            }
+        )
+    return out
+
+
+def write_reflection_form(work):
+    """Write the reflection form, W/reflection.json, when the reflection arrives and there is none
+    yet. Returns what `answer` prints about it, or None."""
+    info = work_info(work)
+    path = os.path.join(work, REFLECTION_FILE)
+    if not info:
+        return None
+    if os.path.isfile(path):
+        return {
+            "file": REFLECTION_FILE,
+            "kept": "reflection.json is already there: it was left as it is",
+        }
+    try:
+        st, _ = current_ledger(work, info)
+    except CmeError:
+        return None
+    if not st.get("unreflected"):
+        return None
+    items = reflection_items(work, st)
+    ask = listening_status(st).get("ask_sources")
+    form = {
+        FORM_KEY: reflection_guide(items, ask),
+        "topic_comfort": {it["topic"]: None for it in items if it.get("topic")},
+        "performance": None,
+        "solid": "",
+        "gaps": "",
+        "reading_minutes": None,
+        "skipped": False,
+        "self_gaps": [],
+        "grade_changes": [],
+        "items": [],
+        "learner_scores": [],
+        "learner_closed_gaps": [],
+        "learner_stops": [],
+    }
+    if ask:
+        form["podcast_sources"] = None
+    save_json(form, path)
+    return {
+        "file": REFLECTION_FILE,
+        "session": st["unreflected"],
+        "topics": len(form["topic_comfort"]),
+    }
+
+
+def reflection_from_form(refl):
+    """The reflection form as filled, as `close` applies it: the scaffolding and blanks taken off."""
+    if not isinstance(refl, dict):
+        return refl
+    refl = dict(refl)
+    refl.pop(FORM_KEY, None)
+    if isinstance(refl.get("topic_comfort"), dict):
+        refl["topic_comfort"] = {k: v for k, v in refl["topic_comfort"].items() if v is not None}
+    for k in ("performance", "reading_minutes", "podcast_sources"):
+        if k in refl and refl[k] is None:
+            del refl[k]
+    for k in ("solid", "gaps"):
+        if refl.get(k) == "":
+            del refl[k]
+    stops = []
+    for req in refl.get("learner_stops") or []:
+        if isinstance(req, dict):
+            req = {k: v for k, v in req.items() if v is not None}
+            pos = req.get("position")
+            if isinstance(pos, dict) and not any(
+                (pos.get(k) or "").strip() for k in ("point", "text")
+            ):
+                del req["position"]
+        stops.append(req)
+    if "learner_stops" in refl:
+        refl["learner_stops"] = stops
+    return refl
+
+
+def cmd_answer(args):
+    """Append what the learner answered for one part to the work folder's answers.md, as it was
+    written. Earlier parts are never rewritten; the same text for the same part is added once."""
+    if not os.path.isdir(args.work):
+        die("work folder not found: %s" % args.work)
+    if args.file:
+        try:
+            text = read_text(args.file)
+        except OSError:
+            die("file not found: %s" % args.file)
+    elif args.text is not None:
+        text = args.text
+    else:
+        text = sys.stdin.read()
+    text = text.strip("\n")
+    if not text.strip():
+        die("no answer text: give --file, --text, or the text on standard input")
+    stamp_time(args.at)  # a bad --at stops here, before anything is written
+    if ANSWER_MARK_RE.search(text):
+        die(
+            "the text holds an answers marker (<!-- answers … -->); remove that line and add it again"
+        )
+    path = os.path.join(args.work, ANSWERS_FILE)
+    have = answer_blocks(path)
+    out = {"ok": True, "part": args.part, "chars": len(text)}
+    if (args.part, text.strip()) in have:
+        out["already_added"] = True
+    else:
+        before = read_text(path) if os.path.isfile(path) else ""
+        with open(path, "a", encoding="utf-8") as fh:
+            fh.write(
+                ("\n" if before and not before.endswith("\n") else "")
+                + "<!-- answers: %s -->\n%s\n<!-- /answers -->\n" % (args.part, text)
+            )
+        have.append((args.part, text.strip()))
+        out["at"] = stamp(
+            args.work, "answer:" + args.part, args.at
+        )  # when the learner's message arrived
+    out["parts"] = [name for name, _ in have]
+    keys = part_keys(args.work, args.part)
+    depth, positions = answer_depth(args.work, args.part, today_from(args), keys)
+    if depth:
+        out["depth"] = depth
+    if positions:
+        out["positions"] = positions
+    siblings = answer_siblings(keys)
+    if siblings:
+        out["siblings"] = siblings
+    # the form the examiner fills: the grading form once a part's answers are in, the
+    # reflection form when the reflection arrives
+    form = (
+        write_reflection_form(args.work)
+        if args.part == "reflection"
+        else write_grading_form(args.work, args.part, today_from(args), keys)
+    )
+    if form:
+        out["form"] = form
+    print(json.dumps(out, ensure_ascii=False))
+
+
+def cmd_save(args):
+    """First save after the feedback: record the round, the session document (part A) and the
+    page file, in one go, into the publish set. Everything is found in the work folder by its fixed
+    name. It starts from the current ledger (so a settings change made earlier in the same job is
+    kept). Run again in the same job, it undoes the round it recorded and records it again
+    (record_round with `again`), so it gives the same result."""
+    work, info = job(args)
+    today = today_from(args)
+    round_src = in_work(work, ROUND_FILE)
+    if not round_src:
+        die("save needs %s in the work folder" % ROUND_FILE)
+    rnd = load_json(round_src) or {}
+    cur, _ = current_ledger(work, info)
+    refuse_newer(cur, work)  # before anything is written: the round's files stay as they are
+    sid = rnd.get("log_id") or info.get("session_id") or cur.get("next_id")
+    if info.get("closed") == sid:
+        die(
+            "round %s is already closed in this work folder: saving it again would undo its reflection"
+            % sid
+        )
+    again = None
+    if has_session(cur, sid):
+        again = next((s for s in cur["sessions"] if s.get("id") == sid), None)
+        if (info.get("saved") or {}).get("session") != sid or again is not cur["sessions"][-1]:
+            die(
+                "the ledger read from the store already holds round %s: start the round again on a fresh "
+                "read of the store (`start --work %s --store DIR`)" % (sid, work)
+            )
+    sealed = [p for p in (in_work(work, n) for n in SEALED_FILES) if p]
+    answers = [p for p in (in_work(work, ANSWERS_FILE),) if p]
+    feedback = in_work(work, FEEDBACK_FILE)
+    feedback_questions = in_work(work, FEEDBACK_QUESTIONS_FILE)
+    stage2 = in_work(work, STAGE2_FILE)
+    rnd["log_id"] = sid
+    if not rnd.get("date"):
+        rnd["date"] = iso(today)
+    warnings = []
+    # the time so far, from the stamps (the reflection is still to come: `close` completes it)
+    times = stamped(work, "save", args.at, once=True)
+    measured = measured_time(times, sid)
+    if measured:
+        rnd.update(measured)
+    # the grading form as filled (answer wrote it), without its scaffolding
+    warnings.extend(round_from_form(rnd))
+    # the round record: what the author wrote in the key headers + what the examiner graded
+    plan_path = in_work(work, PLAN_FILE)
+    keys = fill_round_from_keys(rnd, sealed, load_json(plan_path) if plan_path else None)
+    if keys:
+        warnings.extend(keys.pop("warnings"))
+    wrong = subtopic_problems(cur, rnd.get("items"))
+    if wrong:
+        die(
+            "the round names a sub-topic the blueprint does not have under its topic: "
+            + "; ".join(wrong)
+            + ". Correct 'subtopic' in the key header (references/standards.md, rule 9), or in round.json, "
+            "and run save again. Nothing was recorded."
+        )
+    reading = reading_pointers(rnd, warnings)  # after the keys: the items have their topics
+    listening = listening_picks(rnd, warnings)
+    figures = figure_links(rnd, warnings, figures_status(cur))
+    if not feedback and not feedback_questions:
+        die("save needs the feedback as sent: %s in the work folder" % FEEDBACK_FILE)
+    st = cur
+    gen_before = st.get("gen")
+    if again is not None:
+        repeat_write(st, info["saved"]["gen"])
+    # the round mix set on the page is kept in the ledger from now on
+    prefs_changes = apply_prefs(st, info.get("prefs"), warnings)
+    # the cards of the items graded leave the kit (rule 13); an item never reached keeps its own
+    # sealed, and so does every card with flashcards off, a page setting included (issue #113)
+    cards = release_cards(
+        work, rnd, set((keys or {}).get("filled") or []), sid, today, warnings, st
+    )
+    md = assemble_part_a(
+        sealed,
+        answers,
+        feedback,
+        rnd.get("item_order") or st["config"]["item_order"],
+        warnings,
+        feedback_questions,
+        read_text(stage2) if stage2 else None,
+    )
+    for label, path in (
+        ("questions' feedback", feedback_questions),
+        ("final feedback", feedback),
+        ("Stage 2", stage2),
+    ):
+        found = internal_terms(read_text(path)) if path else []
+        if found:  # plain language: logged as sent; next time, write it for the learner
+            warnings.append(
+                "the %s as sent names the skill's own machinery (%s): feedback_guide.md "
+                "section 6.3" % (label, ", ".join(found))
+            )
+        if path and LEFTOVER_RE.search(read_text(path)):
+            warnings.append(
+                "the %s as sent still holds the draft's comment lines or a [live: …] part: "
+                "logged as sent (grading.md section 2)" % label
+            )
+    adapted = prepared_feedback(work, warnings)
+    hood = under_the_hood_note(work, rnd)
+    res = record_round(st, copy.deepcopy(rnd), today, again)
+    if (
+        again is None
+    ):  # before any file is written: a save interrupted after the ledger can run again
+        info["saved"] = {"session": sid, "gen": [gen_before, st["gen"]]}
+        save_json(info, os.path.join(work, WORK_FILE))
+    doc = session_doc_a(rnd, sid, md, today)
+    if measured:
+        doc["minutes"], doc["timing"] = measured["minutes"], measured["timing"]
+        res["minutes"], res["timing"] = measured["minutes"], measured["timing"]
+    if reading is not None:
+        doc["reading"] = reading
+    if listening is not None:
+        doc["listening"] = listening
+    if figures is not None:
+        doc["figures"] = figures
+    if hood is not None:
+        doc["under_the_hood"] = hood  # the round's Under the hood note, as sent (rule 8)
+    if adapted is not None:
+        doc["prepared_feedback"] = (
+            adapted  # the log only: never in the feedback, never in the ledger
+        )
+    if cards is not None:
+        doc["cards"] = cards[0]  # the session document only: `close` writes the Anki file
+    note_card_facts(st, sid, cards[0] if cards else [])  # the fact-key index for the author (#105)
+    if cards and cards[0] and store_kind(info) == "page":
+        deck_owe(st, sid)  # owed to the deck until a close sends it (#104)
+    if (
+        store_kind(info) == "page"
+    ):  # rewrites sent and suggestions handed: not asked for again (#106)
+        deck_rewritten(
+            st,
+            sid,
+            cards[0] if cards else [],
+            load_json(plan_path) if plan_path else None,
+            card_files(work),
+        )
+    if cards:  # what each card cites, for a changed source (#108)
+        note_card_sources(st, cards[0], load_json(plan_path) if plan_path else None, today)
+    # `--deck` (a page store): the cards go to the deck now, not at the close, so that a round whose
+    # reflection never comes still reaches it; its summary feeds back as at the close
+    deck = deck_input(getattr(args, "deck", None)) if store_kind(info) == "page" else None
+    sent_deck = fed = None
+    if deck is not None:
+        sent_deck = write_deck(work, info, st, sid, cards[0] if cards else [], deck, today)
+        fed = deck_feedback(st, deck.get("summary"), today, sid)
+        if fed is not None:
+            sent_deck = dict(
+                sent_deck or {"title": DECK_TITLE, "url": st["deck"].get("url"), "files": []}, **fed
+            )
+    owed = deck_owed(st, sid) if store_kind(info) == "page" else []
+    suspend = deck_suspend_owed(st) if store_kind(info) == "page" else 0
+
+    def then(rec, path):
+        page_warnings = list(rec.get("warnings") or [])
+        rec = report(path, os.path.getsize(path), dict(res, **rec))
+        rec["warnings"] = (
+            list(res.get("warnings") or []) + page_warnings
+        )  # the round's own and the page's
+        with open(os.path.join(work, PART_A_FILE), "w", encoding="utf-8") as fh:
+            fh.write(md)
+        if prefs_changes:
+            rec["page_settings_applied"] = prefs_changes
+        if keys:
+            rec["keys"] = keys
+        if reading is not None:
+            rec["reading"] = len(reading)
+        if listening is not None:
+            rec["listening"] = len(listening)
+        if figures is not None:
+            rec["figures"] = len(figures)
+        if cards is not None:
+            rec["cards"] = dict(cards[1])
+            # `deck`: a page store, whose close sends the cards to the flashcard deck (references/deck.md)
+            if cards[0] and store_kind(info) == "page" and sid in deck_ledger(st)["owed"]:
+                rec["cards"]["deck"] = True
+        if owed:  # earlier rounds whose close never ran: their cards go with this close
+            rec["deck_owed"] = owed
+        if (
+            suspend
+        ):  # cards to set aside in the deck, or to bring back: the close sends the list (#108)
+            rec["deck_suspend"] = suspend
+        if sent_deck is not None:  # sent now (`--deck`): files to publish to the deck
+            rec["deck"] = sent_deck
+        if deck is not None and sid not in deck_ledger(st)["owed"]:
+            info["deck_sent"] = sid  # the close does not send this round's cards again
+        else:
+            info.pop("deck_sent", None)
+        if fed is not None:  # for the close's testing-mode check (#114)
+            info["deck_fed"] = dict(fed, session=sid)
+        else:
+            info.pop("deck_fed", None)
+        save_json(info, os.path.join(work, WORK_FILE))
+        if hood is not None:
+            rec["under_the_hood"] = True
+        if adapted is not None:
+            rec["prepared_feedback"] = {
+                k: (v if isinstance(v, int) else len(v)) for k, v in adapted.items()
+            }
+        save_json(
+            rnd, os.path.join(work, RECORD_FILE)
+        )  # the round record as recorded, beside round.json
+        if times.get("session") == sid:
+            save_json(times, os.path.join(work, TIMES_FILE))
+        if block_end(st):
+            rec["next_block"] = block_end(st)  # tell the learner its `line` in the closing message
+        rec["warnings"] = list(rec.get("warnings") or []) + warnings
+        rec["transcript_chars"] = len(md)
+        return rec
+
+    commit(work, info, {}, st, today, ROUND, counted=True, session=doc, then=then, indent=1)
+
+
+def anki_delivery(anki, deck):
+    """The close's delivery step for the round's Anki file (#132): the work folder is the
+    assistant's, never the learner's, so the file reaches them only attached to the close
+    message. A page store's deck comes first; the file goes with it, for those who use Anki."""
+    where = (
+        "%s (in the work folder, which the learner cannot open: never say the file is in their "
+        "folder or store)" % anki
+    )
+    if deck:
+        step = (
+            "the cards go to the deck first (deck.md §2): one line on them in their deck; attach the "
+            "Anki file to the close message as well, for Anki: %s" % where
+        )
+    else:
+        step = (
+            "attach the Anki file to the close message, with one line that it imports into Anki: %s"
+            % where
+        )
+    return {"attach": anki, "to": "the close message", "deck": bool(deck), "step": step}
+
+
+def cmd_close(args):
+    """Second save after the reflection: apply the reflection, add part B to the session
+    document, update the page file, all into the publish set. It continues from the current ledger
+    (what `save` wrote in this job, or the ledger as read when the reflection is given at a
+    later session) and reads reflection.json, B.md and the reflection added with `answer` from
+    the work folder; the session document comes from the publish set or the store copy."""
+    work, info = job(args)
+    today = today_from(args)
+    reflection = args.reflection or in_work(work, REFLECTION_FILE)
+    if not reflection:
+        die(
+            "close needs the reflection: %s in the work folder, or --reflection '<json>'"
+            % REFLECTION_FILE
+        )
+    st, _ = current_ledger(work, info)
+    refuse_newer(st, work)  # before anything is written: the round's files stay as they are
+    frm = in_work(work, CLOSE_FROM_FILE)
+    again = load_json(frm) if not st.get("unreflected") and info.get("closed") and frm else None
+    if again:  # run again after a correction: the round as it stood before its reflection
+        sid = again["session"]
+        sess = next((s for s in st["sessions"] if s.get("id") == sid), None)
+        if sess != again["entry"]:
+            die(
+                "round %s was changed after its close (override): close cannot run again; a further change "
+                "goes in with override" % sid
+            )
+        base = again["round"]
+        repeat_write(st, again["gen"])
+    else:
+        sid = args.session or st.get("unreflected")
+        own = (info.get("saved") or {}).get("session")
+        mine = (
+            next((s for s in st["sessions"] if s.get("id") == own), None)
+            if own and not args.session
+            else None
+        )
+        if mine is not None and own != sid and (mine.get("reflection") or {}).get("skipped"):
+            # this job's round, finalised without its reflection by a round another device saved
+            # meanwhile (a rebase): its reflection is applied to it all the same, never dropped
+            sid = own
+        sess = next((s for s in st["sessions"] if s.get("id") == sid), None)
+        if sess is not None and sess is mine and sid != st.get("unreflected"):
+            base = round_from_entry(st, sess)
+            base.pop("reflection", None)
+        elif not sess or sid != st.get("unreflected"):
+            die(
+                "no unreflected session to update (last: %s)"
+                % (st["sessions"][-1].get("id") if st["sessions"] else None)
+            )
+        else:
+            base = round_from_entry(st, sess)
+    gen_before = st.get("gen")
+    times = stamped(
+        work, "close", args.at, once=True
+    )  # the reflection arrived: the round's clock stops
+    measured = measured_time(times, sid)
+    deck = deck_input(args.deck)  # the deck as read at the close (#104), before anything is written
+    refl = reflection_from_form(
+        load_json_arg(reflection) or {}
+    )  # the reflection form, without its scaffolding
+    res = reflect_round(st, refl, today, sid, measured, base)
+    md_path = in_work(work, PART_B_FILE)
+    md_b = read_text(md_path) if md_path else ""
+    said = "\n\n".join(
+        body for name, body in answer_blocks(in_work(work, ANSWERS_FILE)) if name == "reflection"
+    )
+    if said and not REFLECTION_HEADING_RE.search(md_b):
+        md_b = "### Reflection (verbatim)\n\n%s\n\n%s" % (said, md_b.lstrip("\n"))
+    if not md_b.strip():
+        die(
+            "close needs part B: %s in the work folder, or the reflection added with "
+            "`answer --part reflection`" % PART_B_FILE
+        )
+    doc_path = store_file(work, info, session_path(sid))
+    if not doc_path:
+        die(
+            "the session file of %s was not found: read %s from the store into the store copy "
+            "(%s) first" % (sid, session_path(sid), info.get("store"))
+        )
+    doc = load_json(doc_path)
+    if doc.get("id") and doc["id"] != sid:
+        die("session document %s does not match the reflected session %s" % (doc.get("id"), sid))
+    # the podcast sources are asked for once, in the first Listening section: what the learner
+    # answered is in the reflection; no answer is kept as "none named", so it is not asked again
+    if refl.get("podcast_sources") is not None:
+        st["profile"]["podcast_sources"] = podcast_sources(
+            refl["podcast_sources"], "reflection podcast_sources"
+        )
+        res["podcast_sources"] = st["profile"]["podcast_sources"]
+    elif st["profile"]["podcast_sources"] is None and "listening" in doc:
+        st["profile"]["podcast_sources"] = podcast_sources(None)
+    doc["closing"] = md_b
+    doc["reflected"] = True
+    doc.pop("learner_changes", None)  # close can run again: only this run's count
+    if res.get(
+        "learner_changes"
+    ):  # in the log whoever wrote part B: both scores, who closed the gap
+        doc["learner_changes"] = res["learner_changes"]
+        doc["closing"] = (
+            md_b.rstrip()
+            + "\n\n"
+            + learner_changes_md(res["learner_changes"], "### Set by the learner")
+        )
+    sess = next((s for s in st["sessions"] if s.get("id") == sid), None)
+    if sess and isinstance(sess.get("score"), (int, float)):
+        doc["score"] = sess["score"]
+    if sess and isinstance(sess.get("timing"), dict):
+        doc["minutes"], doc["timing"] = sess.get("minutes"), sess["timing"]
+        res["minutes"], res["timing"] = sess.get("minutes"), sess["timing"]
+    hint = time_hint(st)
+    if hint:
+        res["time_hint"] = hint["text"]  # one line of the closing message
+    asked = requested_at_close(work, doc, sid, today, res.setdefault("warnings", []), st)
+    if not res["warnings"]:
+        res.pop("warnings")
+    if doc.get("cards"):  # the round's released cards, for Anki (rule 13)
+        os.makedirs(os.path.join(work, ANKI_DIR), exist_ok=True)
+        anki = os.path.abspath(os.path.join(work, ANKI_DIR, ANKI_FILE % sid))
+        with open(anki, "w", encoding="utf-8", newline="") as fh:
+            fh.write(anki_text(doc["cards"]))
+        res["cards"] = {
+            "count": len(doc["cards"]),
+            "from_gap": sum(1 for c in doc["cards"] if c.get("from_gap")),
+            "anki": anki,
+        }
+        if (
+            asked is not None
+        ):  # the learner's requested cards in the round's (#109), those added now among them
+            res["cards"]["requested"] = sum(1 for c in doc["cards"] if c.get("requested"))
+            res["cards"]["requested_now"] = asked
+    if store_kind(info) == "page":  # the deck (#104): its files, the due snapshot
+        mine = (
+            [] if info.get("deck_sent") == sid else doc.get("cards") or []
+        )  # the save sent them (`save --deck`)
+        sent = write_deck(work, info, st, sid, mine, deck, today)
+        if sent is not None:
+            res["deck"] = sent
+        fed = deck_feedback(st, (deck or {}).get("summary"), today, sid)  # reviews feed back (#106)
+        if fed is not None:
+            res.setdefault(
+                "deck", {"title": DECK_TITLE, "url": st["deck"].get("url"), "files": []}
+            ).update(fed)
+    else:
+        fed = None
+    if res.get("cards"):  # the file reaches the learner only attached (#132)
+        res["cards"]["deliver"] = anki_delivery(res["cards"]["anki"], "deck" in res)
+    if (
+        fed is None
+        and isinstance(info.get("deck_fed"), dict)
+        and info["deck_fed"].get("session") == sid
+    ):
+        fed = info["deck_fed"]  # the save read the deck's summary (`save --deck`)
+    cards_check = testing_cards(st, doc, fed)  # testing mode (#114): the cards question, the flags
+    if cards_check is not None:
+        res["testing_cards"] = cards_check
+
+    def then(ref, path):
+        page_warn = ref.pop("warnings", [])
+        ref = report(path, os.path.getsize(path), dict(res, **ref))
+        ref["warnings"] = list(ref.get("warnings") or []) + page_warn
+        save_json(
+            {
+                "session": sid,
+                "round": base,
+                "gen": [gen_before, st["gen"]],
+                "entry": next(s for s in st["sessions"] if s.get("id") == sid),
+            },
+            os.path.join(work, CLOSE_FROM_FILE),
+        )
+        info["closed"] = sid
+        if cards_check is not None:
+            info["testing_cards"] = dict(cards_check, session=sid)  # for `testing-note`
+        else:
+            info.pop("testing_cards", None)
+        save_json(info, os.path.join(work, WORK_FILE))
+        if times.get("session") == sid:
+            save_json(times, os.path.join(work, TIMES_FILE))
+        if block_end(st):
+            ref["next_block"] = block_end(st)  # tell the learner its `line` in the closing message
+        return ref
+
+    # the prepared round is left as it is: the reflection moves content_gen, so a round prepared
+    # before it no longer fits (prepared_fits), and the next one is prepared after this close
+    commit(
+        work,
+        info,
+        {},
+        st,
+        today,
+        ROUND,
+        counted=True,
+        session=doc,
+        keep_prepared=True,
+        then=then,
+        indent=1,
+    )

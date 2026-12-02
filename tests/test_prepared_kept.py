@@ -9,7 +9,7 @@ import shutil
 import pytest
 
 import examples
-from conftest import BLUEPRINT
+from conftest import BLUEPRINT, engine_source
 from examples import cme
 from test_finish_prepare import DAY, Next
 
@@ -294,8 +294,7 @@ def test_a_round_can_be_prepared_and_packed_after_a_neutral_change(tmp_path):
 
 def test_no_command_counts_a_write_of_the_ledger_on_its_own():
     """Every write goes through bump_gen, so none can leave a stale content_gen behind."""
-    with open(cme.__file__, encoding="utf-8") as fh:
-        src = fh.read()
+    src = engine_source()
     # bump_gen itself, init's first generation, and repeat_write (a step run again counts as the
     # write it repeats, and bump_gen follows it)
     assert src.count('st["gen"] = ') == 3

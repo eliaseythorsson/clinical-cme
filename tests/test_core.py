@@ -3,17 +3,14 @@
 import argparse
 import copy
 import datetime as dt
-import importlib.util
 import json
 import os
 
 import pytest
 
-from conftest import CME, REFLECTION, ROUND
+from conftest import REFLECTION, ROUND, load_engine
 
-spec = importlib.util.spec_from_file_location("cme", CME)
-cme = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(cme)
+cme = load_engine()
 
 TODAY = dt.date(2026, 11, 1)
 PLAN_OPTIONS = dict(
