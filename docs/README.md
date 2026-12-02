@@ -2,6 +2,7 @@
 
 | Document | What it is |
 |---|---|
+| [how-it-works.md](how-it-works.md) | The method for a researcher: blinding, roles, evidence, scheduling, reasoning analysis, evaluation and its limits, privacy |
 | [maintaining-guidelines.md](maintaining-guidelines.md) | The monthly central guideline check: the scheduled check (Part A) and the filing with the owner (Part B) |
 | [default-blueprint.md](default-blueprint.md) | The default internal and hospital medicine blueprint: domains, weights and sources |
 | [reading-load.md](reading-load.md) | How much reference text each role reads per turn |

@@ -59,9 +59,16 @@ docs/                          maintenance procedure, design notes, decision rec
 tests/                         pytest suite for the engine, the page and the simulation harness
 sim/                           simulated rounds: an examiner agent and a learner persona
 CONTEXT.md                     glossary of the project's terms
+CITATION.cff                   how to cite the project
 CLAUDE.md                      working rules for agents in this repository
 maintain.py                    the maintainer's tools (pasted tables, blueprint-md, central-checks)
 ```
+
+## How it works
+
+The method (blinding, who writes, grades and checks, evidence checks, scheduling, reasoning
+analysis, evaluation so far and its limits, privacy) is described for researchers in
+[docs/how-it-works.md](docs/how-it-works.md).
 
 ## Development
 
