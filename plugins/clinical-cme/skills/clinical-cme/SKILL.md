@@ -1,7 +1,7 @@
 ---
 name: clinical-cme
 description: "Blinded clinical self-assessment rounds for physicians: MCQs, focused questions (a mini-case with one free-text decision) and a full case, in the mix the learner chooses, with evidence-based feedback, reflection-informed spaced repetition, a full session log and periodic deep analysis of reasoning. The learner's ledger lives in a store they own (their own private artifact page in the Claude app, otherwise a folder or files they keep), so rounds work across devices. Use for 'quiz me', a CME round, CME setup/review, or finding or exporting past CME cases."
-license: "CC BY-NC 4.0 for the content; MIT for scripts/cme.py. See LICENSE.md"
+license: "CC BY-NC 4.0 for the content; MIT for scripts/cme.py and scripts/turn.py. See LICENSE.md"
 ---
 
 # Clinical CME — continuous clinical self-evaluation (version 8.1.0)

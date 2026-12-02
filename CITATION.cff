@@ -1,0 +1,28 @@
+cff-version: 1.2.0
+message: "If you use or discuss clinical-cme, please cite it as below."
+type: software
+title: clinical-cme
+abstract: >-
+  A Claude plugin for blinded clinical self-assessment rounds for physicians: MCQs, focused
+  questions and a full case, graded against current guidelines with cited sources, with
+  reflection-informed spaced repetition, a verbatim session log and periodic analysis of
+  clinical reasoning.
+authors:
+  - family-names: Eythorsson
+    given-names: Elias
+repository-code: "https://github.com/eliaseythorsson/clinical-cme"
+url: "https://github.com/eliaseythorsson/clinical-cme/blob/main/docs/how-it-works.md"
+# Two licences by part, not a choice between them: code (scripts/cme.py, scripts/turn.py,
+# maintain.py, tests, sim/*.py) is MIT; content (SKILL.md, references, templates, blueprints, docs) is CC BY-NC 4.0.
+# See LICENSE.md. (CFF reads a list of licences as "or"; this file cannot say "by part".)
+license:
+  - MIT
+  - CC-BY-NC-4.0
+version: 8.1.0
+keywords:
+  - medical education
+  - continuing medical education
+  - self-assessment
+  - spaced repetition
+  - clinical reasoning
+  - large language models

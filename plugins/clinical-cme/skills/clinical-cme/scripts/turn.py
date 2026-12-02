@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Elias Eythorsson. The skill's content (SKILL.md, references, templates) is CC BY-NC 4.0: LICENSE.md.
 """The round's turns: one engine call per step of a round (issue #138, ADR 0020).
 
 `cme.py turn --work W` works out where the round stands from the work folder alone (its

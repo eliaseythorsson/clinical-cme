@@ -26,6 +26,7 @@ def test_every_place_that_states_the_version_states_skill_version():
         "plugin README": (read(PLUGIN, "README.md"), r"^Current version: \*\*([\d.]+)\*\*"),
         "root README": (read(ROOT, "README.md"), r"^Current version: \*\*([\d.]+)\*\*"),
         "CLAUDE.md": (read(ROOT, "CLAUDE.md"), r"\(currently version ([\d.]+)\)"),
+        "CITATION.cff": (read(ROOT, "CITATION.cff"), r"^version: \"?([\d.]+)\"?$"),
     }
     for where, (text, rx) in places.items():
         found = re.findall(rx, text, re.M)
