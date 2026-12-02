@@ -27,7 +27,8 @@ the learner sets or a gap they close, disputes.md §1), `topic-stop` (the learne
 topic, "I know this, stop bringing it back", disputes.md §2) and `card-request` (requests.md §4). A
 label the phase does not take is refused in one line. "Stop" is CONTEXT.md's Stop of a topic, never
 the end of a round. Rounds the older commands began carry on: nothing here depends on a mark of
-`turn`'s own but the `end_round` stamp.
+`turn`'s own but the `end_round` stamp, and, before a round, work.json's `late_reflection`: the last
+saved round's reflection offered in a new conversation (#176).
 
 Standard library, Python 3.8+. cme.py loads this file (`cmd_turn`) and hands `run` the engine's
 namespace, so the same code runs as its own process and inside the tests' process.
@@ -66,13 +67,19 @@ REFLECTION = "reflection"   # saved; the reflection is awaited
 CLOSING = "closing"         # the reflection is filed; its form and part B to fill, then closed
 CLOSED = "closed"           # closed: the close message to send, then the next round prepared
 ENDED = "ended"             # the learner ended the round before any item could be graded: nothing is recorded
+# Before a round, in a new conversation (#176): the last saved round still lacks its reflection, so
+# `turn --store` offers it first. Read from work.json's `late_reflection` (no plan yet).
+LATE = "late_reflection"    # the offer is out: the reflection, or a skip (`turn`: the round starts)
+LATE_CLOSING = "late_closing"   # the late reflection is filed; its form and part B to fill, then closed
+LATE_CLOSED = "late_closed"     # the late reflection is closed: publish, then `turn` starts the round
 PHASES = (START, WRITING, ASKED, QUESTIONS, CASE, STAGE2, FINAL, MARKING, QFEEDBACK, FEEDBACK, SAVING, REFLECTION,
-          CLOSING, CLOSED, ENDED)
+          CLOSING, CLOSED, ENDED, LATE, LATE_CLOSING, LATE_CLOSED)
 
 # what each phase waits for: the engine call that moves it on ("wait": a message from the learner)
 AFTER = {START: "turn --store", WRITING: "turn", ASKED: "wait", QUESTIONS: "turn --sent", CASE: "wait",
          STAGE2: "turn --sent", FINAL: "wait", MARKING: "turn", QFEEDBACK: "turn --sent", FEEDBACK: "turn --sent",
-         SAVING: "turn", REFLECTION: "wait", CLOSING: "turn", CLOSED: "done", ENDED: "done"}
+         SAVING: "turn", REFLECTION: "wait", CLOSING: "turn", CLOSED: "done", ENDED: "done",
+         LATE: "wait", LATE_CLOSING: "turn", LATE_CLOSED: "turn"}
 # the labels a learner's message may carry in each phase (`takes` narrows them by what the round
 # holds: a dispute or a score set once a grade has gone out, no answer or end-round once the learner
 # ended the round)
@@ -89,7 +96,7 @@ EXPECT = {WRITING: ["notes", "end-round", "topic-stop", "card-request"],
           SAVING: ["notes", "dispute", "set-score", "topic-stop", "card-request"],
           REFLECTION: ["reflection", "notes", "dispute", "set-score", "topic-stop", "card-request"],
           CLOSING: ["reflection", "notes", "dispute", "set-score", "topic-stop", "card-request"],
-          CLOSED: [], ENDED: []}
+          CLOSED: [], ENDED: [], LATE: ["reflection"], LATE_CLOSING: ["reflection"], LATE_CLOSED: []}
 AFTER_GRADE = ("dispute", "set-score")      # taken once a grade has gone out
 # why a label does not fit a phase: one line each, the first that holds
 NOT_NOW = {
@@ -115,6 +122,8 @@ NOT_NOW = {
 }
 CLOSED_WHY = ("the round is closed: a dispute, a score or a stop of a topic now is an amendment (disputes.md: "
               "`override`), and a discussion after the close is appended with `addendum` (session_log.md §4)")
+LATE_WHY = ("no round is out yet: the last saved round's reflection was offered; a reply that is not that "
+            "reflection is a skip: run `turn` with nothing given (nothing is filed) and the round starts")
 ENDED_WHY = ("the learner ended this round before any item could be graded and nothing is recorded: the next "
              "round starts with `turn --store`")
 DISPUTE_HEAD = "Dispute, the learner's words:"
@@ -259,6 +268,13 @@ def read_phase(E, work):
     sid = info.get("session_id")
     times = E.read_times(work) if info else {"stamps": []}
     out = {"session": sid, "first": times.get("first_block"), "parts": [], "case": False}
+    late = info.get(E.LATE_KEY) if info else None
+    if late and not E.in_work(work, E.PLAN_FILE):      # before the round: the last round's reflection (#176)
+        out["parts"] = parts = [name for name, _ in E.answer_blocks(E.in_work(work, E.ANSWERS_FILE))]
+        out["phase"] = (LATE_CLOSED if info.get("closed") == late.get("session")
+                        else LATE_CLOSING if "reflection" in parts else LATE)
+        out["late"] = late
+        return out
     if not info or not E.in_work(work, E.PLAN_FILE) or times.get("session") != sid:
         out["phase"] = START
         return out
@@ -307,6 +323,12 @@ def run(E, args):
     if args.store:
         if message is not None:
             E.die("--store starts a round: give the learner's message or the sent text in a later turn")
+        if ph["phase"] in (LATE, LATE_CLOSING, LATE_CLOSED):
+            E.die("the reflection of the last saved round (%s) was offered in this work folder (phase %s): file it "
+                  "with `turn --label reflection`, or run `turn` with nothing given: %s" % (
+                      ph["late"].get("session"), ph["phase"],
+                      "the round starts without it" if ph["phase"] == LATE
+                      else "the reflection is closed, then the round starts"))
         if ph["phase"] not in (START, CLOSED, ENDED):
             E.die("a round is under way in this work folder (phase %s): carry it on with `turn`, or use "
                   "another work folder" % ph["phase"])
@@ -335,14 +357,22 @@ def run(E, args):
 
 # ---------------------------------------------------------------- start
 
-def turn_start(E, args):
-    """Start the round (`start --store`): what the first message needs, and nothing of its content
-    beyond the text to present."""
-    argv = ["start", "--work", args.work, "--store", args.store]
-    for opt in ("version", "prefs", "utc_offset"):
+def store_options(args):
+    """The options `turn --store` passes on to `open` and `start`: the store version, the page settings."""
+    argv = []
+    for opt in ("version", "prefs"):
         if getattr(args, opt, None) is not None:
-            argv += ["--" + opt.replace("_", "-"), getattr(args, opt)]
-    for name, _, kind in E.PLAN_OPTIONS:          # the one-off options of a round (requests.md §3), as `start`'s
+            argv += ["--" + opt, getattr(args, opt)]
+    return argv
+
+
+def round_argv(E, args):
+    """The options of this round that `start` takes besides the store's: the UTC offset and the one-off
+    options of a round (requests.md §3), as `start`'s."""
+    argv = []
+    if getattr(args, "utc_offset", None) is not None:
+        argv += ["--utc-offset", str(args.utc_offset)]
+    for name, _, kind in E.PLAN_OPTIONS:
         value = getattr(args, name, None)
         if kind is bool and value:
             argv.append("--" + name.replace("_", "-"))
@@ -350,7 +380,23 @@ def turn_start(E, args):
             argv += ["--" + name.replace("_", "-"), str(value)]
     if getattr(args, "no_prepared", False):
         argv.append("--no-prepared")
+    return argv
+
+
+def turn_start(E, args):
+    """Start the round (`start --store`): what the first message needs, and nothing of its content
+    beyond the text to present. The last saved round still without its reflection: offered first."""
+    offer = late_offer(E, args)
+    if offer:
+        return offer
+    argv = ["start", "--work", args.work, "--store", args.store] + store_options(args) + round_argv(E, args)
     out = step(E, argv, today=args.today, at=args.at)
+    return started(E, args, out, resume=getattr(args, "resume", False))
+
+
+def started(E, args, out, resume=False, late=None):
+    """What the round's first message needs, from `start`'s output. `late`: the reflection of the last
+    saved round was offered before it (work.json's `late_reflection`): closed now, or skipped."""
     nxt = {"keep": {k: out.get(k) for k in KEEP if k in out}}
     if isinstance(nxt["keep"].get("prepared"), dict):
         # which sealed files are ready or unchecked is `turn`'s to act on (the helpers it starts): kept
@@ -360,9 +406,11 @@ def turn_start(E, args):
         return {"read": [ref("onboarding.md", "a new learner: setup first")],
                 "then": "turn --store, once the learner is set up"}
     say = [{"line": out["opening"], "as": "word for word"}]
-    resumed = resume_line(out) if getattr(args, "resume", False) else None
+    resumed = resume_line(out) if resume else None
     if resumed:
         say.insert(0, {"line": resumed, "as": "word for word"})
+    if late and late.get("closed"):
+        say.insert(0, {"line": LATE_SAVED % late_when(late.get("date"), out.get("date")), "as": "word for word"})
     if out.get("round_mix"):
         say.append({"line": out["round_mix"]["say"], "as": "word for word"})
     elif (out.get("page_settings_applied") or {}).get("mix") or (out.get("page_settings_applied") or {}).get("usage"):
@@ -370,7 +418,7 @@ def turn_start(E, args):
     if out.get("review_due"):
         say.append({"line": "A progress review is due: offer it in one line, by default after the round.",
                     "as": "in your words"})
-    if (out.get("last_session") or {}).get("unreflected") and not resumed:
+    if (out.get("last_session") or {}).get("unreflected") and not resumed and not late:
         say.append({"line": "The last round was saved without its reflection, and stays so.", "as": "in your words"})
     for w in out.get("warnings") or []:
         say.append({"line": w, "as": "one line, in your words"})
@@ -384,6 +432,96 @@ def turn_start(E, args):
         nxt.update(writing(E, args.work, first, out.get("helpers"), (out.get("usage") or {}).get("author")))
         nxt["send"] = "nothing yet: `say` goes out with the %s, once `turn` prints %s" % (
             ("questions", "them") if first == "questions" else ("case", "it"))
+    if late and late.get("attach"):         # the late close's Anki file goes with the round's first message
+        nxt["attach"] = [late["attach"]]
+        nxt["send"] += ("; with the file in `attach` attached to that message (it is in the work folder, which the "
+                        "learner cannot open: never say it is in their folder)")
+    return nxt
+
+
+# The last saved round still waits for its reflection when a new conversation starts the next round
+# (#176): `turn --store` offers it first, in one message, before anything of the round is planned. The
+# reflection is filed as in the round (`turn --label reflection`) and closed by the late path (store.md
+# §6: `close` from the ledger as read, the session document from the store copy), then `turn` starts
+# the round; a skip starts it at once, and the ledger is as if nothing had been offered (the next save
+# finalises the round as "reflection skipped"). work.json's `late_reflection` keeps what was offered
+# and the round's options, for the start.
+LATE_OFFER = ("Your last round, from %s, was saved without its reflection. To add it now: your comfort with "
+              "each area, 1–5 (%s); how you think you did overall, 1–5; and what felt solid or shaky. Or say "
+              "skip to start today's round.")
+LATE_SAVED = "Your reflection on the round from %s is saved."
+
+
+def late_when(date, today):
+    return "today" if date == today else date
+
+
+def late_offer(E, args):
+    """The offer of the last saved round's reflection, when the store's ledger still waits for it and
+    the learner is set up: the work folder opened on the store (`open`), nothing planned. None otherwise."""
+    try:
+        found, _ = E.store_documents(os.path.abspath(args.store))
+        st = E.make_current(E.load_json(found[E.STATE_PATH]))
+    except (E.CmeError, KeyError, OSError, ValueError, TypeError, AttributeError):
+        return None             # `start` says what is wrong with the store
+    sid = st.get("unreflected")
+    sess = next((s for s in st.get("sessions") or [] if s.get("id") == sid), None)
+    if not sid or not sess or not st["profile"].get("onboarded_at") or E.newer_engine(st):
+        return None
+    opts = []
+    if getattr(args, "utc_offset", None) is not None:
+        opts = ["--utc-offset", str(args.utc_offset)]
+    out = step(E, ["open", "--work", args.work, "--store", args.store] + store_options(args) + opts, today=args.today)
+    info = E.work_info(args.work)
+    info[E.LATE_KEY] = {"session": sid, "date": sess.get("date"), "start": round_argv(E, args),
+                        "resume": bool(getattr(args, "resume", False))}
+    E.save_json(info, os.path.join(args.work, E.WORK_FILE))
+    led, _ = E.current_ledger(args.work, info)
+    areas = []
+    for it in E.reflection_items(args.work, led):
+        label = it.get("label") or it.get("topic")
+        if label and label not in areas:
+            areas.append(label)
+    line = LATE_OFFER % (late_when(sess.get("date"), out.get("date")), "; ".join(areas))
+    return {"say": [{"line": line, "as": "word for word"}],
+            "send": "the line in `say`, alone: nothing of today's round yet",
+            "decline": "the learner says skip, or anything but that reflection: run `turn` with nothing given "
+                       "(their reply is not filed); the round starts and the reflection stays missing",
+            "then": "wait"}
+
+
+def late_start(E, args, ph, skipped):
+    """The round after the late reflection was closed, or skipped: `start` in the job that is open, with
+    the options `turn --store` was given (work.json's `late_reflection`)."""
+    late = dict(ph["late"])
+    late["closed"] = not skipped
+    argv = ["start", "--work", args.work] + list(late.get("start") or [])
+    out = step(E, argv, today=args.today, at=args.at)
+    info = E.work_info(args.work)
+    info.pop(E.LATE_KEY, None)
+    E.save_json(info, os.path.join(args.work, E.WORK_FILE))
+    return started(E, args, out, resume=late.get("resume"), late=late)
+
+
+def late_close(E, args):
+    """The late reflection closed (`close`, as at the end of a round): its publish now; the round's
+    first message comes from the next `turn`, opening with the line that the reflection is saved."""
+    nxt = closed(E, args.work, args)
+    if "result" not in nxt:                 # refused: the form or part B to fix
+        return nxt
+    for k in ("send", "say"):
+        nxt.pop(k, None)
+    nxt["read"] = [r for r in nxt.get("read") or [] if r["file"].endswith("publishing.md")]
+    if not nxt["read"]:
+        del nxt["read"]
+    attach = nxt.pop("attach", None)
+    if attach:                              # kept for the round's first message
+        info = E.work_info(args.work)
+        info[E.LATE_KEY]["attach"] = attach[0]
+        E.save_json(info, os.path.join(args.work, E.WORK_FILE))
+    nxt["send"] = ("nothing yet: publish, then run `turn`: it starts the round, whose first message says the "
+                   "reflection is saved")
+    nxt["then"] = "turn"
     return nxt
 
 
@@ -488,6 +626,10 @@ def step_on(E, args, ph):
         return saved(E, work, args)
     if p in (CLOSING, CLOSED):             # run again after a correction to B.md or the reflection form
         return closed(E, work, args)
+    if p in (LATE, LATE_CLOSED):           # the offered reflection skipped, or closed: the round starts
+        return late_start(E, args, ph, skipped=p == LATE)
+    if p == LATE_CLOSING:
+        return late_close(E, args)
     return {}
 
 
@@ -725,6 +867,8 @@ def why_not(ph, label):
         return CLOSED_WHY
     if p == ENDED:
         return ENDED_WHY
+    if p in (LATE, LATE_CLOSING, LATE_CLOSED):
+        return LATE_WHY
     if ph.get("ended") and label in ("answer", "end-round"):
         return ("the learner ended the round: it closes on the short questions answered; a later answer is "
                 "noted, not graded (label it notes)")
@@ -759,7 +903,10 @@ def turn_message(E, args, ph, label, message):
     if label == "notes":
         return filed, {"then": AFTER[p]}
     if label == "reflection":
-        return filed, reflecting(E, work, out)
+        nxt = reflecting(E, work, out)
+        if p in (LATE, LATE_CLOSING):
+            late_session_file(E, work, ph["late"], nxt)
+        return filed, nxt
     now = read_phase(E, work)
     if now["phase"] == STAGE2:              # Stage 1 answered: the bank, never the case's key
         return filed, stage2_next(E, work)
@@ -907,6 +1054,18 @@ def reflecting(E, work, out):
         nxt["then"] = "turn --deck '<{\"url\": …, \"summary\": …}>'"
     else:
         nxt["then"] = "turn"
+    return nxt
+
+
+def late_session_file(E, work, late, nxt):
+    """The late close takes the round's session document from the store copy (store.md §6), which a
+    start does not read: read it first."""
+    info = E.work_info(work)
+    rel = E.session_path(late.get("session"))
+    if not E.store_file(work, info, rel):
+        nxt.setdefault("fix", []).append(
+            "read %s from the store into the store copy, as %s, before `turn` closes the reflection"
+            % (rel, os.path.join(info.get("store") or "", *rel.split("/"))))
     return nxt
 
 

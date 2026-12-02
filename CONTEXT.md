@@ -60,7 +60,7 @@ One call of the state engine for one step of a round (`cme.py turn`, ADR 0020): 
 _Avoid_: step (that is one engine command inside a turn), the learner's turn (that is their message)
 
 **Phase**:
-Where a round stands, as the state engine reads it from the work folder alone: `start`, `writing`, `asked`, `marking`, `feedback`, `saving`, `reflection`, `closing`, `closed`, `ended` (the learner ended the round before any item could be graded: nothing recorded), and with a case `case` (the case out, its answer awaited), `stage2` (Stage 2 to send), `final` (the final answers awaited), `questions_feedback` (the questions' feedback, then the case) and, with `case_first`, `questions` (the short questions to send after Stage 1). Never kept apart from the round's files, so whatever started a round, its phase is the same.
+Where a round stands, as the state engine reads it from the work folder alone: `start`, `writing`, `asked`, `marking`, `feedback`, `saving`, `reflection`, `closing`, `closed`, `ended` (the learner ended the round before any item could be graded: nothing recorded), and with a case `case` (the case out, its answer awaited), `stage2` (Stage 2 to send), `final` (the final answers awaited), `questions_feedback` (the questions' feedback, then the case) and, with `case_first`, `questions` (the short questions to send after Stage 1). Before a round, in a new conversation whose store's last round still waits for its reflection: `late_reflection` (offered), `late_closing` (given; its form and part B to fill) and `late_closed` (closed; the round starts next). Never kept apart from the round's files, so whatever started a round, its phase is the same.
 _Avoid_: state (that is the ledger), status
 
 **Next**:
