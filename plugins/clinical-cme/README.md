@@ -3,56 +3,140 @@
 Blinded clinical self-assessment rounds for physicians. Each round mixes single-best-answer
 MCQs, focused questions (a short case ending in one free-text decision) and a full clinical
 case, graded against current guidelines with cited sources, followed by a one-minute reflection
-that drives spaced repetition. Every round is logged in full, and a periodic progress review
-looks for patterns in your clinical reasoning.
+that decides when each topic comes back. Every round is saved in full to your own private page,
+and a periodic progress review looks for patterns in your clinical reasoning.
 
 Current version: **8.1.0**. Documentation: [skill README](skills/clinical-cme/README.md) ·
 [changelog](skills/clinical-cme/CHANGELOG.md).
 
-## Install
+This guide takes you from a Claude account to your first finished round. It needs no technical
+knowledge; allow about ten minutes before the round itself.
 
-- **Claude app:** in the plugin directory, find **clinical-cme** and click **Install**. Or add
-  the marketplace yourself: Customize → Plugins → Add marketplace →
-  `eliaseythorsson/clinical-cme`, then **Install**.
-- **Claude Code:**
+## 1. Before you start
 
-  ```
-  /plugin marketplace add eliaseythorsson/clinical-cme
-  /plugin install clinical-cme@clinical-cme
-  ```
+You need:
 
-## Get started
+- **A paid Claude plan**: Pro or above.
+- **A computer** with the Claude desktop app, or [claude.ai](https://claude.ai) in a web browser.
+- **One setting turned on**, because the plugin runs a small program to keep your record:
+  1. Open **Settings** (click your name at the bottom of the left sidebar), or go straight to
+     [claude.ai/settings/capabilities](https://claude.ai/settings/capabilities).
+  2. Open **Capabilities**.
+  3. Turn on **Code execution and file creation**. In the newer settings layout the same
+     switch is called **Create and edit files**.
 
-Say **"set up CME"** or **"quiz me"**. Setup asks a few questions (your level, what you are
-aiming for, whose guidelines to follow: International unless you choose a country, and how much
-of your Claude usage rounds should take) and creates your own private store. The plugin itself
-holds no personal data.
+  On a Team or Enterprise plan, an Owner of your organization turns this on for everyone; ask
+  them if you cannot find the switch.
 
-## Full or Economy
+## 2. Install
 
-Rounds use your Claude usage. You choose how much at setup and can switch at any time, by asking
-or under Settings on your page.
+### From the Claude directory (once listed)
+
+When clinical-cme is listed in Claude's plugin directory:
+
+1. In the left sidebar, click **Customize**.
+2. Open the **Plugins** tab.
+3. Open the **Discover** tab.
+4. Find **clinical-cme** and select it.
+5. Click **Add** (some versions of the app say **Install**).
+
+### Until then: add it from its source
+
+This takes one extra step, and you only do it once:
+
+1. In the left sidebar, click **Customize**.
+2. Open the **Plugins** tab.
+3. Click **Add**, then **Add marketplace**.
+4. Choose **Add from a repository** if you are asked.
+5. Type `eliaseythorsson/clinical-cme` and confirm.
+6. Open the **Discover** tab, find **clinical-cme** and select it.
+7. Click **Add** (or **Install**).
+
+New versions arrive by themselves from the directory. If you added the plugin from its source,
+turn on **Sync automatically** for the clinical-cme marketplace in **Customize → Plugins** (or
+click **Check for updates** there now and then).
+
+The plugin is saved to your Claude account, not to one computer, so it is there wherever you
+sign in.
+
+## 3. Your first round
+
+1. Start a **new chat**.
+2. Type **set up CME** and send it.
+
+Setup takes about five minutes. Claude asks:
+
+- in a few sentences, where you are in your training or career, and what you want the rounds
+  to help you achieve (an exam, a level, areas to strengthen);
+- whose guidelines to follow (International unless you name a country) and your specialty;
+- how much of your Claude usage rounds should take, **Full** or **Economy** (below);
+- what a round should contain, how long a session should be and how often you want one;
+- optional extras: flashcards, podcast picks, short "under the hood" notes.
+
+Every answer has a sensible default, and everything can be changed later just by asking. Claude
+then creates your private **Clinical CME** page, which holds your sessions, progress, reading
+and settings, and offers the first round.
+
+**A round.** The questions come blind: you are not told the topic until you have answered.
+Short questions come first, each with its feedback as soon as you answer; then the case. Each
+answer is graded against the guideline behind it, with the source cited. The round ends with a
+one-minute reflection (how comfortable you felt, what feels shaky), which decides when each
+topic comes back. A round takes about 20 to 35 minutes with its feedback, or the session length
+you chose.
+
+**Next time** just say **quiz me** in a new chat.
+
+### Full or Economy
+
+Rounds use your Claude usage, and a Pro plan has limits. You choose at setup and can switch at
+any time ("use Economy", "use Full", or under Settings on your page). If you are unsure, choose
+Economy: it is the safer choice on Pro.
 
 | | Full | Economy |
 |---|---|---|
-| Evidence checked | Every claim the feedback rests on | The facts the answer keys turn on |
+| Usage | More | Noticeably less |
+| Evidence checked | Every claim the feedback rests on | The facts the answer turns on |
 | Podcast picks and deeper evidence | Yes | No |
-| Meant for (anything below is warned about) | Claude Opus 5.5 or above | Claude Sonnet 5.5 or above |
-| Sources checked on | Opus | Sonnet |
-| Default round | Your chosen mix | 2 MCQs and a focused question; the full case every other round |
-| Best for | Plans with high usage limits | Everyone else |
+| Default round | Your chosen mix (about 35 minutes) | 2 MCQs and a focused question; the full case every other round |
+| Model to start the chat in | Claude Opus 5.5 or above | Claude Sonnet 5.5 or above |
 
-Settings you choose yourself, such as your round mix, always take precedence.
+Rounds run on the model you choose in the chat's model menu; if it is below the one in the
+table, Claude checks with you before starting. Settings you choose yourself, such as your round
+mix, always take precedence.
 
-## Where it runs
+## 4. If something goes wrong
 
-| Where | What you get |
+| What you see | What to do |
 |---|---|
-| **Claude app** (desktop, web, mobile) | Everything: a private "Clinical CME" page you can open on any device (sessions, progress, reading, settings), helper agents that write and source-check rounds, and rounds prepared ahead, overnight if you ask. |
-| **Claude Code** | Rounds, feedback, spaced repetition and reviews, with your ledger in a folder you name. No page and no overnight preparation. |
+| Claude says it cannot run the plugin, or cannot create files | Turn on **Code execution and file creation** in **Settings → Capabilities** (step 1), then start a new chat. |
+| You reached your usage limit in the middle of a round | Wait until your limit resets, then start a new chat and say **quiz me**. Your saved answers are kept. |
+| On another computer or phone, Claude cannot find your page | Sign in to the same Claude account, then paste the link of your Clinical CME page into the chat (open the page and copy its address). |
 
-Requires Python 3.8 or later in the session. Other assistants and the API on its own are not
-supported.
+## 5. What it sends and fetches
+
+The plugin holds no personal data and sends nothing to its author. It uses only these:
+
+- **Web search and page fetching**, to check the guidelines and studies the feedback cites
+  against their sources. The searches are about clinical topics, never about you.
+- **Your own Clinical CME page**, a private page in your own Claude account where your record
+  is kept. Nobody else sees it unless you share it.
+- **Spotify links**, with podcast picks on: links to episodes, which Claude only shows you.
+  Nothing is sent to Spotify unless you open one.
+
+Reminders and preparing rounds overnight, if you ask for them, use scheduled tasks in your own
+Claude account. Never enter information that could identify a patient.
+
+## Claude Code
+
+The plugin also runs in Claude Code, with your record in a folder you name (no page, no
+overnight preparation):
+
+```
+/plugin marketplace add eliaseythorsson/clinical-cme
+/plugin install clinical-cme@clinical-cme
+```
+
+It needs Python 3.8 or later. Other assistants and the API on its own are not supported.
 
 ## Licence
 
