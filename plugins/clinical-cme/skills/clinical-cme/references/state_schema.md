@@ -129,8 +129,8 @@ its round was prepared (when its checker verified it), so a guideline check can 
 that rest on it (they go on `deck.rewrite` with reason `source_changed`, above). Content-neutral.
 
 **The load step** (issue #83). Every command reads the ledger through one step
-(`make_current` in `cme.py`): it checks the ledger (schema 4, the fields no ledger was ever
-without), runs the named **upgrade steps** in order (`UPGRADES`: `settings_of_4_2`,
+(`make_current`, `cme_engine/ledger.py`): it checks the ledger (schema 4, the fields no ledger
+was ever without), runs the named **upgrade steps** in order (`UPGRADES`: `settings_of_4_2`,
 `paragraphs`, `blueprint_shape`, `one_code_per_area`; each a no-op afterwards), fills
 everything the ledger lacks from its **declared shape** (`LEDGER_SHAPE`, `DEFAULT_CONFIG`,
 `DEFAULT_PROFILE`), and stamps the engine version. Reading is not a write (`gen` stays); what
@@ -204,7 +204,7 @@ is older than 90 days. It cannot change what a round contains (§8).
 
 Usage (issue #93, ADR 0015): `config.usage` is `full` (the default; a ledger without it gets it
 at the load step, so nothing changes for it) or `economy`, how much of the learner's Claude usage
-rounds take. A preset (`USAGE_PRESETS` in `cme.py`) decides some settings, resolved whenever the
+rounds take. A preset (`USAGE_PRESETS` in `cme_engine/usage.py`) decides some settings, resolved whenever the
 settings are read (`effective_config`) and never written into the config, so leaving the preset
 gives the settings back as they were. Economy: `evidence_ladder` false, `listening` false,
 `guideline_sweeps` `off`, and the mix 2 MCQs + 1 focused question with the case every other round.
@@ -272,8 +272,8 @@ Economy 1, prepared and found together). `start` and `settings` print `figures`:
 takes effect. Turning it on or off changes what a kit holds (§8).
 
 Under the hood (ADR 0017): the plan carries `under_the_hood`, true when the round's last kit is
-to hold an Under the hood note (`standards_kits.md` rule 8). One function in `cme.py`
-(`under_the_hood_this_round`) decides it: true for every round except one with a basis question.
+to hold an Under the hood note (`standards_kits.md` rule 8). One function of the engine
+(`under_the_hood_this_round`, `cme_engine/usage.py`) decides it: true for every round except one with a basis question.
 A round whose author skips its basis question (the `none:` line of rule 14) has no basis question
 after all and expects the note too: the lint and the draft read the skip in `kit_questions.md`
 (`under_the_hood_expected`). A plan without the key (a round planned before the note) asks for none.
@@ -1094,7 +1094,7 @@ Within budget the hint says so and names nothing.
 The page renders one file, the **page file**, which `cme.py` writes from the ledger with every
 command that writes the ledger (`save`, `close`, `override`, `position`, `settings`, `theme`, `review`,
 `snooze`, `init`) and with `review-doc`. It holds exactly what the page may show, so the
-blinding of the page is decided in `cme.py` (`page_doc`) and tested there: never an open gap,
+blinding of the page is decided in the engine (`page_doc`, `cme_engine/page.py`) and tested there: never an open gap,
 a topic's due date, a topic not yet tested, an active drill, the reason for a theme or
 anything of the prepared round. The page reads nothing else of the store except the session
 and review documents the learner opens, and the ledger when the learner exports.
@@ -1144,7 +1144,7 @@ and review documents the learner opens, and the ledger when the learner exports.
 - `round`: the mix in force and when it was set (`set_at` is `config.round_set_at`, the `base`
   of a page setting, below), the estimate for it (`minutes`), the minutes one more item costs
   (`minutes_per`, the case at the format the next round's case takes) and the limits of the
-  steppers. The estimates are `MINUTES_PER` in `cme.py`: 5 minutes per MCQ, 10 per focused
+  steppers. The estimates are `MINUTES_PER` in `cme_engine/constants.py`: 5 minutes per MCQ, 10 per focused
   question, 25 for an unfolding case and 15 for a one-step one, feedback included, moved to
   the learner's own pace as their rounds are timed (§6.2): `timed_rounds` says how many the
   figures rest on (the page then adds "based on your last N rounds"), and `time_hint` is the
