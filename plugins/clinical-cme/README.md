@@ -19,8 +19,9 @@ You need:
 - **A paid Claude plan**: Pro or above.
 - **A computer** with the Claude desktop app, or [claude.ai](https://claude.ai) in a web browser.
 - **One setting turned on**, because the plugin runs a small program to keep your record:
-  1. Open **Settings** (click your name at the bottom of the left sidebar), or go straight to
-     [claude.ai/settings/capabilities](https://claude.ai/settings/capabilities).
+  1. Click your initials or name in the lower left corner, then **Settings**. (Or go straight
+     to [claude.ai/settings/capabilities](https://claude.ai/settings/capabilities) and skip
+     to step 3.)
   2. Open **Capabilities**.
   3. Turn on **Code execution and file creation**. In the newer settings layout the same
      switch is called **Create and edit files**.
@@ -64,6 +65,9 @@ sign in.
 1. Start a **new chat**.
 2. Type **set up CME** and send it.
 
+If Claude does not pick it up, type `/` in the message box, choose **clinical-cme** from the
+list, and send **set up CME** again.
+
 Setup takes about five minutes. Claude asks:
 
 - in a few sentences, where you are in your training or career, and what you want the rounds
@@ -96,7 +100,7 @@ Economy: it is the safer choice on Pro.
 |---|---|---|
 | Usage | More | Noticeably less |
 | Evidence checked | Every claim the feedback rests on | The facts the answer turns on |
-| Podcast picks and deeper evidence | Yes | No |
+| Podcast picks and deeper evidence | Yes | Off unless you ask for them |
 | Default round | Your chosen mix (about 35 minutes) | 2 MCQs and a focused question; the full case every other round |
 | Model to start the chat in | Claude Opus 5.5 or above | Claude Sonnet 5.5 or above |
 
@@ -120,11 +124,17 @@ The plugin holds no personal data and sends nothing to its author. It uses only 
   against their sources. The searches are about clinical topics, never about you.
 - **Your own Clinical CME page**, a private page in your own Claude account where your record
   is kept. Nobody else sees it unless you share it.
-- **Spotify links**, with podcast picks on: links to episodes, which Claude only shows you.
-  Nothing is sent to Spotify unless you open one.
+- **Your own CME Flashcards page**, with flashcards on: a second private page in your account
+  that holds your cards.
+- **Google Fonts**: your Clinical CME page loads its typefaces from Google's font service when
+  you open it, as many websites do. Nothing from your record goes with that request.
+- **Links Claude only shows you**: sources, reading, figures (for example on Radiopaedia) and,
+  with podcast picks on, Spotify episodes. Nothing is sent to those sites unless you open a link.
 
 Reminders and preparing rounds overnight, if you ask for them, use scheduled tasks in your own
-Claude account. Never enter information that could identify a patient.
+Claude account. If setup drafts an outline for a specialty the plugin does not yet cover, Claude
+offers once to save it as a file you may send to the project; it holds nothing about you, and
+nothing is sent unless you send it. Never enter information that could identify a patient.
 
 ## Claude Code
 
