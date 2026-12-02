@@ -8,6 +8,10 @@ import argparse
 import ast
 import os
 import re
+import subprocess
+import sys
+
+import pytest
 
 from conftest import CME, ENGINE, PACKAGE
 from examples import cme
@@ -141,5 +145,17 @@ def test_cme_py_only_runs_the_package():
         if isinstance(node, (ast.Import, ast.ImportFrom))
         for a in node.names
     }
-    assert imported == {"sys", PACKAGE + ".main"}
+    assert imported == {"os", "sys", PACKAGE + ".main"}
     assert not any(isinstance(n, (ast.FunctionDef, ast.ClassDef)) for n in tree.body)
+
+
+@pytest.mark.parametrize("flag", ["-I", "-P"])
+def test_cme_py_finds_its_package_when_python_runs_isolated(tmp_path, flag):
+    """`python3 -I` (and -P, PYTHONSAFEPATH) leaves the script's folder off sys.path; the single
+    file ran that way, so the package beside it must still be found."""
+    if flag == "-P" and sys.version_info < (3, 11):
+        pytest.skip("-P is Python 3.11+")
+    r = subprocess.run(
+        [sys.executable, flag, CME, "--help"], cwd=str(tmp_path), capture_output=True, text=True
+    )
+    assert r.returncode == 0 and "usage: cme.py" in r.stdout, r.stderr

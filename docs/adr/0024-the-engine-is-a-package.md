@@ -23,7 +23,9 @@ pure move, after the code was formatted (#162) and while no other change to the 
   <command>`), unchanged for SKILL.md, the references and every install; it now only calls `main`
   of the package beside it, `scripts/cme_engine/`. It sets `sys.dont_write_bytecode` before the
   import, so the engine writes nothing into the skill, as the single file did (no `__pycache__`;
-  each run compiles the engine, which the single file also did).
+  each run compiles the engine, which the single file also did). Run isolated (`python3 -I`, `-P`,
+  `PYTHONSAFEPATH`), Python leaves the script's folder off `sys.path`; `cme.py` then puts it back,
+  so the package is found wherever the single file ran.
 - **One module per part**, named plainly after the sections it holds (`ledger.py`,
   `scheduling.py`, `cards.py`, `round_commands.py`, `main.py` …); 33 modules, the largest
   (`cards.py`) 93 KiB. Sections stay as they were, under their titles; sections too small or too
