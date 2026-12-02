@@ -1,6 +1,7 @@
 """What must hold on every example ledger whatever the curriculum does (issue #6): the log only
 grows, a failed or interrupted write leaves the ledger untouched, and nothing printed before the
 answers are in names a key, a topic or a diagnosis."""
+
 import copy
 import datetime as dt
 import json
@@ -29,8 +30,11 @@ def write_round_files(work, st, plan):
     """The files a round leaves in the work folder: sealed drafts, answers, feedback, round.json."""
     for fname, text in examples.sealed_files(st, plan).items():
         work.write(fname, text)
-    work.write("answers.md", "<!-- answers: questions -->\nQ1 B sure\n<!-- /answers -->\n"
-                             "<!-- answers: case -->\nexample answer\n<!-- /answers -->\n")
+    work.write(
+        "answers.md",
+        "<!-- answers: questions -->\nQ1 B sure\n<!-- /answers -->\n"
+        "<!-- answers: case -->\nexample answer\n<!-- /answers -->\n",
+    )
     work.write("feedback.md", "Example feedback for %s" % plan["session_id"])
     rnd = examples.round_for(st, plan)
     work.write("round.json", rnd)
@@ -47,6 +51,7 @@ def save(work, today):
 
 
 # ---- the log only grows
+
 
 def session_ids(st):
     return [s["id"] for s in st["previous"] + st["sessions"]]
@@ -91,9 +96,16 @@ def test_log_only_grows_over_save_close_and_the_next_save(name, work):
     # the ledger and the page file list every earlier round, in order, then the new ones (the page
     # file newest first)
     assert [session_ids(st) for st in ledgers_seen] == [
-        before_ids, before_ids + [sid1], before_ids + [sid1], before_ids + [sid1, sid2]]
+        before_ids,
+        before_ids + [sid1],
+        before_ids + [sid1],
+        before_ids + [sid1, sid2],
+    ]
     assert [[e["id"] for e in reversed(page["sessions"])] for page in pages] == [
-        before_ids + [sid1], before_ids + [sid1], before_ids + [sid1, sid2]]
+        before_ids + [sid1],
+        before_ids + [sid1],
+        before_ids + [sid1, sid2],
+    ]
     assert sid1 not in before_ids and sid2 not in before_ids + [sid1]
 
     # earlier rounds are never rewritten (a round still waiting for its reflection is only marked skipped)
@@ -102,17 +114,21 @@ def test_log_only_grows_over_save_close_and_the_next_save(name, work):
             assert settled(now) == settled(old)
             if old["id"] != start["unreflected"]:
                 assert now == old
-    for old, now in zip(pages[0]["sessions"][1:], pages[2]["sessions"][2:]):      # newest first
+    for old, now in zip(pages[0]["sessions"][1:], pages[2]["sessions"][2:]):  # newest first
         assert now == old
 
     # the session document: the close adds to it and changes nothing that was there
     assert doc_a["closing"] is None and doc_a["reflected"] is False
     assert doc_b["closing"] == "Example reflection, verbatim" and doc_b["reflected"] is True
     grown = ("closing", "reflected", "score")
-    assert {k: v for k, v in doc_b.items() if k not in grown} == {k: v for k, v in doc_a.items() if k not in grown}
+    assert {k: v for k, v in doc_b.items() if k not in grown} == {
+        k: v for k, v in doc_a.items() if k not in grown
+    }
     assert "Example feedback for %s" % sid1 in doc_b["transcript"]
     # and the next save writes a new document, not the old one again
-    assert [os.path.basename(p) for p in files_under(work.pub("data", "sessions"))] == [sid2 + ".json"]
+    assert [os.path.basename(p) for p in files_under(work.pub("data", "sessions"))] == [
+        sid2 + ".json"
+    ]
 
 
 @ledgers
@@ -130,7 +146,7 @@ def test_a_round_cannot_be_recorded_twice(name):
 
 BAD_ROUNDS = (
     {"items": []},
-    {"items": [{"type": "mcq", "mastery": 3}]},                                              # no topic
+    {"items": [{"type": "mcq", "mastery": 3}]},  # no topic
     {"items": [{"type": "mcq", "topic": "CARD-01", "mastery": 3, "confidence": "certain"}]},
     {"items": [{"type": "mcq", "topic": "CARD-01", "mastery": 3}], "gaps": [{"topic": "CARD-01"}]},
 )
@@ -149,8 +165,18 @@ def test_failed_commands_leave_the_ledger_and_the_publish_set_untouched(name, wo
         r = work.run("--today", LEDGERS[name], "save", "--work", work.path, ok=False)
         assert r.returncode == 2 and json.loads(r.stdout)["ok"] is False
     os.remove(work.p("round.json"))
-    r = work.run("--today", LEDGERS[name], "close", "--work", work.path, "--reflection", "{}",
-                 "--session", "S9999", ok=False)
+    r = work.run(
+        "--today",
+        LEDGERS[name],
+        "close",
+        "--work",
+        work.path,
+        "--reflection",
+        "{}",
+        "--session",
+        "S9999",
+        ok=False,
+    )
     assert r.returncode == 2
     assert read_bytes(state) == before
     assert files_under(work.path) == job and work.read_json("publish.json")["files"] == []
@@ -160,7 +186,7 @@ def test_core_error_before_anything_is_applied_leaves_the_ledger_in_memory_alone
     for name in LEDGERS:
         st = examples.load_ledger(name)
         if st["unreflected"]:
-            continue    # recording finalizes the waiting round first; the commands never write that on an error
+            continue  # recording finalizes the waiting round first; the commands never write that on an error
         before = copy.deepcopy(st)
         for bad in BAD_ROUNDS:
             with pytest.raises(cme.CmeError):
@@ -175,13 +201,17 @@ class Interrupted(Exception):
 
 def interrupt(monkeypatch, where):
     """Make the write of a ledger file stop half way: while its text is written, or at the move."""
+
     def boom(*a, **k):
         raise Interrupted()
+
     if where == "writing":
+
         def half(obj, fh, **k):
             fh.write(json.dumps(obj)[:200])
             fh.flush()
             raise Interrupted()
+
         monkeypatch.setattr(cme.json, "dump", half)
     else:
         monkeypatch.setattr(cme.os, "replace", boom)
@@ -189,32 +219,40 @@ def interrupt(monkeypatch, where):
 
 @ledgers
 @pytest.mark.parametrize("where", ["writing", "moving"])
-def test_interrupted_write_leaves_the_ledger_read_untouched_and_no_half_written_file(name, where, work, monkeypatch):
+def test_interrupted_write_leaves_the_ledger_read_untouched_and_no_half_written_file(
+    name, where, work, monkeypatch
+):
     st = examples.load_ledger(name)
     state = seed(work, st)
     before = read_bytes(state)
     work.open(today=LEDGERS[name])
-    write_round_files(work, st, cme.plan_round(st, examples.plan_options(), examples.today_of(name)))
+    write_round_files(
+        work, st, cme.plan_round(st, examples.plan_options(), examples.today_of(name))
+    )
     job = files_under(work.path)
     interrupt(monkeypatch, where)
     with pytest.raises(Interrupted):
         cme.main(["--today", LEDGERS[name], "save", "--work", work.path])
     monkeypatch.undo()
     assert read_bytes(state) == before
-    assert files_under(work.path) == job                    # no half-written file left behind
+    assert files_under(work.path) == job  # no half-written file left behind
     assert cme.main(["validate", state]) == 0
 
 
 @ledgers
 @pytest.mark.parametrize("fails_at", [2, 3, 4])
-def test_save_interrupted_part_way_leaves_the_ledger_untouched_and_can_be_run_again(name, fails_at, work, monkeypatch):
+def test_save_interrupted_part_way_leaves_the_ledger_untouched_and_can_be_run_again(
+    name, fails_at, work, monkeypatch
+):
     """save writes several files into the publish set; the ledger it read is never one of them,
     and whatever it had written when it stopped, the same save run again gives the whole round."""
     st = examples.load_ledger(name)
     state = seed(work, st)
     before = read_bytes(state)
     work.open(today=LEDGERS[name])
-    write_round_files(work, st, cme.plan_round(st, examples.plan_options(), examples.today_of(name)))
+    write_round_files(
+        work, st, cme.plan_round(st, examples.plan_options(), examples.today_of(name))
+    )
     real, calls = cme.save_json, []
 
     def one_write_fails(obj, path):
@@ -222,6 +260,7 @@ def test_save_interrupted_part_way_leaves_the_ledger_untouched_and_can_be_run_ag
         if len(calls) == fails_at:
             raise Interrupted()
         return real(obj, path)
+
     monkeypatch.setattr(cme, "save_json", one_write_fails)
     with pytest.raises(Interrupted):
         cme.main(["--today", LEDGERS[name], "save", "--work", work.path])
@@ -231,11 +270,17 @@ def test_save_interrupted_part_way_leaves_the_ledger_untouched_and_can_be_run_ag
     saved = save(work, LEDGERS[name])
     assert saved["session_id"] == st["next_id"] and saved["files"][-1]["as"] == "data/state.json"
     after = work.read_json("publish", "data", "state.json")
-    assert [s["id"] for s in after["sessions"]].count(st["next_id"]) == 1 and after["gen"] == saved["gen"]
-    assert work.read_json("publish", "data", "sessions", st["next_id"] + ".json")["id"] == st["next_id"]
+    assert [s["id"] for s in after["sessions"]].count(st["next_id"]) == 1 and after["gen"] == saved[
+        "gen"
+    ]
+    assert (
+        work.read_json("publish", "data", "sessions", st["next_id"] + ".json")["id"]
+        == st["next_id"]
+    )
 
 
 # ---- text printed before the answers are in never contains a key, topic ID or diagnosis
+
 
 def secrets_of(st, plan=None):
     """Every string that would give away what a round tests: topic IDs and names, the open gaps,
@@ -285,13 +330,15 @@ def test_present_prints_only_what_the_learner_may_see(name, work):
     files = examples.sealed_files(st, plan)
     for fname, text in files.items():
         work.write(fname, text)
-    shown = {block: work.run("present", "--work", work.path, "--block", block).stdout
-             for block in ("questions", "case", "bank")}
+    shown = {
+        block: work.run("present", "--work", work.path, "--block", block).stdout
+        for block in ("questions", "case", "bank")
+    }
     for text in shown.values():
         assert_blind(text, st, plan)
     assert "Example stem 1" in shown["questions"] and "An example patient presents" in shown["case"]
     assert "sodium 140" in shown["bank"] and "sodium 140" not in shown["case"]
-    with pytest.raises(AssertionError):     # the sealed files do hold the key, topic and diagnosis
+    with pytest.raises(AssertionError):  # the sealed files do hold the key, topic and diagnosis
         assert_blind(files["sealed_case.md"], st, plan)
 
 
@@ -309,14 +356,20 @@ def test_packing_and_taking_a_prepared_round_prints_only_its_present_block(work)
         work.write(os.path.join("next", fname), text)
     r = work.run("finish-prepare", "--work", work.path, "--no-evidence")
     assert_blind(r.stdout.replace(work.path, ""), st, plan)
-    assert [f["as"] for f in json.loads(r.stdout)["files"]] == ["data/prepared.json", "data/state.json"]
+    assert [f["as"] for f in json.loads(r.stdout)["files"]] == [
+        "data/prepared.json",
+        "data/state.json",
+    ]
     stored = read_bytes(work.pub("data", "prepared.json")).decode("utf-8")
-    assert_blind(stored, st, plan)      # packed: not readable at a glance in the store either
+    assert_blind(stored, st, plan)  # packed: not readable at a glance in the store either
     work.publish()
     # taking it at the next start
     r = work.run("--today", soon, "start", "--work", work.path, "--store", work.store())
     out = json.loads(r.stdout)
     assert out["prepared"]["used"] is True
-    assert out["present"] == "Q1. Example stem 1. A) one B) two C) three\nQ2. Example stem 2. A) one B) two C) three\n" \
-                             "Q3. Example stem 3. A) one B) two C) three"
+    assert (
+        out["present"]
+        == "Q1. Example stem 1. A) one B) two C) three\nQ2. Example stem 2. A) one B) two C) three\n"
+        "Q3. Example stem 3. A) one B) two C) three"
+    )
     assert_blind(r.stdout.replace(work.path, ""), st, plan)

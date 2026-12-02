@@ -2,6 +2,7 @@
 table that cannot drift from cme.py, and a lint at `finish-prepare` with two categories:
 definite problems block the stash, judgement calls go back to the author once and are then
 accepted with a warning."""
+
 import glob
 import json
 import os
@@ -16,11 +17,30 @@ from test_finish_prepare import Next, edit
 
 REFERENCES = os.path.join(SKILL, "references")
 STANDARDS = os.path.join(REFERENCES, "standards.md")
-BRIEFS = ["author.md", "case_design.md", "evidence_check.md", "feedback_guide.md", "grading.md", "preparing.md"]
-RULES = ["Blinding", "Guideline region", "Units and drug names", "Pitch", "Abbreviations",
-         "One time anchor per case", "Crux tests are requested, not given", "What a kit contains",
-         "Key headers", "Results the learner did not see", "Text for the learner speaks plainly",
-         "The learner's position notes", "Cards", "Basis questions"]
+BRIEFS = [
+    "author.md",
+    "case_design.md",
+    "evidence_check.md",
+    "feedback_guide.md",
+    "grading.md",
+    "preparing.md",
+]
+RULES = [
+    "Blinding",
+    "Guideline region",
+    "Units and drug names",
+    "Pitch",
+    "Abbreviations",
+    "One time anchor per case",
+    "Crux tests are requested, not given",
+    "What a kit contains",
+    "Key headers",
+    "Results the learner did not see",
+    "Text for the learner speaks plainly",
+    "The learner's position notes",
+    "Cards",
+    "Basis questions",
+]
 
 
 def read(path):
@@ -38,6 +58,7 @@ def nxt(tmp_path):
 
 
 # ---------------------------------------------------------------- the rulebook and the briefs
+
 
 def test_the_rulebook_has_its_numbered_rules():
     found = re.findall(r"^## Rule (\d+)\. (.+)$", read(STANDARDS), re.M)
@@ -60,22 +81,27 @@ def test_every_brief_cites_the_rulebook():
         assert "standards.md" in text and re.search(r"\brules? \d", text), name
 
 
-@pytest.mark.parametrize("sentence, home", [
-    # one sentence of each rule that used to be restated in the briefs, and the rulebook's file
-    # that holds it (rule 2 and rule 8's Listening section in their own files for the checkers, #92)
-    ("the major European and US societies (e.g.", "standards_region.md"),     # rule 2
-    ("mmol/L, µmol/L, g/L", "standards.md"),                                  # rule 3
-    ("anion gap, corrected calcium", "standards.md"),                         # rule 3
-    ("international non-proprietary name", "standards.md"),                   # rule 3
-    ("organ system or blueprint ID", "standards.md"),                         # rule 1
-    ("what a part-answer usually lacks", "standards_kits.md"),                # rule 8
-    ("Three candidates per topic", "standards_listening.md"),                 # rule 8, Listening
-    ("one `field: value` per line", "standards.md"),                          # rule 9
-])
+@pytest.mark.parametrize(
+    "sentence, home",
+    [
+        # one sentence of each rule that used to be restated in the briefs, and the rulebook's file
+        # that holds it (rule 2 and rule 8's Listening section in their own files for the checkers, #92)
+        ("the major European and US societies (e.g.", "standards_region.md"),  # rule 2
+        ("mmol/L, µmol/L, g/L", "standards.md"),  # rule 3
+        ("anion gap, corrected calcium", "standards.md"),  # rule 3
+        ("international non-proprietary name", "standards.md"),  # rule 3
+        ("organ system or blueprint ID", "standards.md"),  # rule 1
+        ("what a part-answer usually lacks", "standards_kits.md"),  # rule 8
+        ("Three candidates per topic", "standards_listening.md"),  # rule 8, Listening
+        ("one `field: value` per line", "standards.md"),  # rule 9
+    ],
+)
 def test_rule_text_is_written_once(sentence, home):
-    holders = [os.path.basename(p) for p in glob.glob(os.path.join(REFERENCES, "*.md")) + [os.path.join(SKILL, "SKILL.md")]
-               if sentence.lower() in flat(read(p)).lower()
-               and os.path.basename(p) != "onboarding.md"]       # setup describes the settings a learner chooses
+    holders = [
+        os.path.basename(p)
+        for p in glob.glob(os.path.join(REFERENCES, "*.md")) + [os.path.join(SKILL, "SKILL.md")]
+        if sentence.lower() in flat(read(p)).lower() and os.path.basename(p) != "onboarding.md"
+    ]  # setup describes the settings a learner chooses
     assert holders == [home], (sentence, holders)
 
 
@@ -83,17 +109,25 @@ def test_rules_kept_in_their_own_files_keep_their_heading_in_the_rulebook():
     """Issue #92: rule 2 and rule 8's Listening section live in small files a checker reads
     alone; the rulebook keeps every rule's heading and points to them."""
     assert "`standards_region.md`" in rule(2) and len(rule(2).split()) < 80
-    assert read(os.path.join(REFERENCES, "standards_region.md")).startswith("# Rule 2. Guideline region")
+    assert read(os.path.join(REFERENCES, "standards_region.md")).startswith(
+        "# Rule 2. Guideline region"
+    )
     assert "`standards_kits.md`" in rule(8) and "`standards_positions.md`" in rule(12)
     assert len(rule(8).split()) < 80 and len(rule(12).split()) < 80
-    assert read(os.path.join(REFERENCES, "standards_kits.md")).startswith("# Rule 8. What a kit contains")
-    assert read(os.path.join(REFERENCES, "standards_positions.md")).startswith("# Rule 12. The learner's position notes")
+    assert read(os.path.join(REFERENCES, "standards_kits.md")).startswith(
+        "# Rule 8. What a kit contains"
+    )
+    assert read(os.path.join(REFERENCES, "standards_positions.md")).startswith(
+        "# Rule 12. The learner's position notes"
+    )
     assert "`standards_listening.md`" in read(os.path.join(REFERENCES, "standards_kits.md"))
     assert "## Rule" not in read(os.path.join(REFERENCES, "standards_region.md")).split("\n", 1)[1]
     assert "## Rule" not in read(os.path.join(REFERENCES, "standards_listening.md"))
     # the lint's table and heuristics, read by the author only when `keys` finds something
     lint = read(os.path.join(REFERENCES, "standards_lint.md"))
-    assert "| **Blocking** (definite) |" in lint and "| **Blocking** (definite) |" not in read(STANDARDS)
+    assert "| **Blocking** (definite) |" in lint and "| **Blocking** (definite) |" not in read(
+        STANDARDS
+    )
     assert "`standards_lint.md`" in read(STANDARDS).split("## The lint")[1]
 
 
@@ -106,14 +140,15 @@ def test_key_header_blocks_are_shown_only_in_the_rulebook_and_the_schema():
 
 def test_slots_for_the_issues_that_build_on_the_rulebook():
     text = read(STANDARDS)
-    assert "slot: issue #45" not in text          # filled in: see the tests of issue #45 below
-    assert "slot: issue #55" not in text          # filled in: tests/test_learner_settings.py
+    assert "slot: issue #45" not in text  # filled in: see the tests of issue #45 below
+    assert "slot: issue #55" not in text  # filled in: tests/test_learner_settings.py
     # issue #50 filled its slot in rule 8: the "## Listening" section of the kits (rule 8's own file, #92)
     kits = read(os.path.join(REFERENCES, "standards_kits.md"))
     assert "slot: issue #50" not in text + kits and "**Listening** (`## Listening`" in kits
 
 
 # ---------------------------------------------------------------- issue #45: rules 5–7 finished
+
 
 def rule(n):
     return flat(read(STANDARDS).split("## Rule %d." % n)[1].split("## Rule %d." % (n + 1))[0])
@@ -129,7 +164,11 @@ def test_rule_7_says_what_a_crux_test_is_and_carries_its_example():
 def test_the_pre_flight_has_a_line_for_each_of_rules_5_to_7():
     design = read(os.path.join(REFERENCES, "case_design.md"))
     preflight = design.split("## 8. Pre-flight check")[1].split("\n## 9.")[0]
-    assert re.findall(r"^(\d+)\. Rule (\d):", preflight, re.M) == [("14", "5"), ("15", "6"), ("16", "7")]
+    assert re.findall(r"^(\d+)\. Rule (\d):", preflight, re.M) == [
+        ("14", "5"),
+        ("15", "6"),
+        ("16", "7"),
+    ]
     # both sealed files carry them, and the author's brief names the same line numbers
     assert "lines 6 and 10–16" in flat(preflight) and "lines 1–5, 7–9 and 14–16" in flat(preflight)
     author = flat(read(os.path.join(REFERENCES, "author.md")))
@@ -140,18 +179,22 @@ def test_the_pre_flight_has_a_line_for_each_of_rules_5_to_7():
 
 def test_the_glossary_line_opens_every_feedback_message():
     assert '"Abbreviations:"' in rule(5)
-    assert "feedback_guide.md` §6.1" in rule(5)          # written once, in the examiner's brief (#77)
+    assert "feedback_guide.md` §6.1" in rule(5)  # written once, in the examiner's brief (#77)
     brief = read(os.path.join(REFERENCES, "feedback_guide.md"))
     guide = flat(brief.split("## 2. Structure")[1].split("### A.")[0])
     assert "each opening with the glossary line (§6.1)" in guide
     assert guide.count("glossary line, A") == 2
     glossary = flat(brief.split("### 6.1 The glossary line (rule 5.3)")[1].split("### 6.2")[0])
-    assert 'starts with the word "Abbreviations:"' in glossary and "comes before the reveal" in glossary
+    assert (
+        'starts with the word "Abbreviations:"' in glossary
+        and "comes before the reveal" in glossary
+    )
     skill = flat(read(os.path.join(SKILL, "SKILL.md")))
     assert "glossary line → reveal" in skill and "glossary line → case reveal" in skill
 
 
 # ---------------------------------------------------------------- the key-header table
+
 
 def table_in_the_rulebook():
     text = read(STANDARDS)
@@ -160,14 +203,18 @@ def table_in_the_rulebook():
 
 
 def test_the_table_in_the_rulebook_is_the_one_cme_py_generates():
-    assert table_in_the_rulebook() == maintain.key_header_table(), \
+    assert table_in_the_rulebook() == maintain.key_header_table(), (
         "run `python3 maintain.py key-table` and paste its output into standards.md"
+    )
 
 
 def test_the_key_table_command_prints_it():
     r = run_script(MAINTAIN, ["key-table"])
     assert r.returncode == 0 and r.stdout.strip() == "%s\n%s\n%s" % (
-        maintain.KEY_TABLE_OPEN, maintain.key_header_table(), maintain.KEY_TABLE_CLOSE)
+        maintain.KEY_TABLE_OPEN,
+        maintain.key_header_table(),
+        maintain.KEY_TABLE_CLOSE,
+    )
 
 
 def test_the_table_follows_the_key_definitions():
@@ -184,13 +231,20 @@ def test_the_table_follows_the_key_definitions():
         for typ, cell in by_type.items():
             required = field in cme.KEY_COMMON or field in cme.KEY_REQUIRED[typ]
             optional = field in cme.KEY_ANY or field in cme.KEY_OPTIONAL[typ]
-            assert cell == ("required" if required else "optional" if optional else "–"), (field, typ)
+            assert cell == ("required" if required else "optional" if optional else "–"), (
+                field,
+                typ,
+            )
 
 
 def test_a_changed_definition_changes_the_table(monkeypatch):
-    engine = maintain.cme            # the engine the maintenance script prints the table from
+    engine = maintain.cme  # the engine the maintenance script prints the table from
     monkeypatch.setattr(engine, "KEY_OPTIONAL", {"mcq": (), "focused": (), "case": ()})
-    monkeypatch.setattr(engine, "KEY_REQUIRED", dict(engine.KEY_REQUIRED, case=engine.KEY_REQUIRED["case"] + ("twist",)))
+    monkeypatch.setattr(
+        engine,
+        "KEY_REQUIRED",
+        dict(engine.KEY_REQUIRED, case=engine.KEY_REQUIRED["case"] + ("twist",)),
+    )
     assert maintain.key_header_table() != table_in_the_rulebook()
 
 
@@ -202,7 +256,7 @@ def test_the_header_the_parser_accepts_is_the_one_in_the_rulebook():
 
 
 def test_the_kit_sections_of_the_rulebook_are_the_ones_the_lint_requires():
-    rule = read(os.path.join(REFERENCES, "standards_kits.md"))           # rule 8, in its own file (#92)
+    rule = read(os.path.join(REFERENCES, "standards_kits.md"))  # rule 8, in its own file (#92)
     assert re.findall(r"^\| `## (.+?)` \|", rule, re.M) == list(cme.KIT_CASE_SECTIONS)
     # "Listening" is a section of both kits, required unless the plan has listening off (issue #50)
     assert "`## Q1`" in rule and "`## Listening`" in rule and cme.KIT_LISTENING == "Listening"
@@ -214,6 +268,7 @@ def test_the_kit_sections_of_the_rulebook_are_the_ones_the_lint_requires():
 
 
 # ---------------------------------------------------------------- the lint: definite problems block
+
 
 def refused(nxt, *extra):
     r, out = nxt.finish(*extra, ok=False)
@@ -233,7 +288,10 @@ def test_the_example_round_passes_the_lint(nxt):
 def test_a_missing_section_of_the_case_kit_blocks_the_stash(nxt, section):
     edit(nxt, "kit_case.md", "## %s\n" % section, "")
     error = refused(nxt)
-    assert "the kits are not complete" in error and "kit_case.md: section '%s' missing" % section in error
+    assert (
+        "the kits are not complete" in error
+        and "kit_case.md: section '%s' missing" % section in error
+    )
     assert "standards.md, rule 9 for key headers, rule 8 for kits" in error
 
 
@@ -269,7 +327,9 @@ def test_blocking_problems_are_all_named_and_no_revision_gets_past_them(nxt):
 
 def test_headings_may_be_of_any_level_and_longer_than_the_name(nxt):
     text = read(nxt.p("next", "kit_case.md"))
-    text = text.replace("## Differential\n", "### Differential — Stage 1 and Stage 2\n").replace("## Reading\n", "# Reading pointers:\n")
+    text = text.replace("## Differential\n", "### Differential — Stage 1 and Stage 2\n").replace(
+        "## Reading\n", "# Reading pointers:\n"
+    )
     text = text.replace("## Briefing\n", "## Briefings\n").replace("## Pearls\n", "## **Pearl**\n")
     nxt.write(os.path.join("next", "kit_case.md"), text)
     _, out = nxt.finish()
@@ -279,8 +339,10 @@ def test_headings_may_be_of_any_level_and_longer_than_the_name(nxt):
 # ---------------------------------------------------------------- the lint: judgement calls, one revision
 
 ABBREV = "Q1. A man on DOAC therapy with raised AKI has an ECG. A) one B) two C) three"
-MIXED = ("A woman was admitted with fever. On day 3 she became confused; her last dose was 6 hours ago. "
-         "What do you do first?")
+MIXED = (
+    "A woman was admitted with fever. On day 3 she became confused; her last dose was 6 hours ago. "
+    "What do you do first?"
+)
 
 
 def with_abbreviations(nxt):
@@ -297,21 +359,33 @@ def test_an_undefined_abbreviation_goes_back_to_the_author_once(nxt):
     _, out = with_abbreviations(nxt).finish()
     assert out["ok"] and out["revise"] is True and out["stashed"] is False and not nxt.stashed()
     assert out["contradicted"] == 0
-    assert out["lint"]["abbreviations"] == 2 and out["lint"]["time_anchors"] == 0     # DOAC and AKI, not ECG
-    assert out["lint"]["where"] == ["sealed_questions.md: 2 abbreviations not spelled out at first use "
-                                    "(references/standards.md, rule 5)"]
+    assert (
+        out["lint"]["abbreviations"] == 2 and out["lint"]["time_anchors"] == 0
+    )  # DOAC and AKI, not ECG
+    assert out["lint"]["where"] == [
+        "sealed_questions.md: 2 abbreviations not spelled out at first use "
+        "(references/standards.md, rule 5)"
+    ]
     assert "revise" in out["next"] and "lint.md" in out["next"] and "--revised" in out["next"]
     # what was found is in the author's file, not in the output
     details = read(nxt.p("next", "lint.md"))
     assert out["lint"]["details"] == nxt.p("next", "lint.md")
-    assert "sealed_questions.md, questions block: DOAC" in details and ": AKI" in details and "ECG" not in details
+    assert (
+        "sealed_questions.md, questions block: DOAC" in details
+        and ": AKI" in details
+        and "ECG" not in details
+    )
     assert "DOAC" not in json.dumps(out) and "AKI" not in json.dumps(out)
 
 
 def test_the_author_corrects_it_and_the_round_is_stashed_clean(nxt):
     with_abbreviations(nxt).finish()
-    edit(nxt, "sealed_questions.md", "on DOAC therapy with raised AKI",
-         "on direct oral anticoagulant (DOAC) therapy with raised AKI (acute kidney injury); DOAC and AKI again")
+    edit(
+        nxt,
+        "sealed_questions.md",
+        "on DOAC therapy with raised AKI",
+        "on direct oral anticoagulant (DOAC) therapy with raised AKI (acute kidney injury); DOAC and AKI again",
+    )
     _, out = nxt.finish("--revised")
     assert out["stashed"] is True and out["revised"] is True and out["revise"] is False
     assert out["lint"] == {"abbreviations": 0, "time_anchors": 0} and "warnings" not in out
@@ -320,24 +394,33 @@ def test_the_author_corrects_it_and_the_round_is_stashed_clean(nxt):
 
 def test_what_the_lint_still_finds_after_the_revision_is_accepted_with_a_warning(nxt):
     with_abbreviations(nxt).finish()
-    _, out = nxt.finish("--revised")                        # the author left it: a false finding, or a miss
+    _, out = nxt.finish("--revised")  # the author left it: a false finding, or a miss
     assert out["stashed"] is True and nxt.stashed() and out["revise"] is False
-    assert out["warnings"] == ["accepted after one revision: sealed_questions.md: 2 abbreviations not spelled "
-                               "out at first use (references/standards.md, rule 5)"]
+    assert out["warnings"] == [
+        "accepted after one revision: sealed_questions.md: 2 abbreviations not spelled "
+        "out at first use (references/standards.md, rule 5)"
+    ]
     assert out["lint"]["abbreviations"] == 2
-    assert "lint.md" not in nxt.payload()["files"]          # the author's file is not part of the round
+    assert "lint.md" not in nxt.payload()["files"]  # the author's file is not part of the round
 
 
 def test_mixed_time_anchors_go_back_to_the_author_once(nxt):
     _, out = with_mixed_anchors(nxt).finish()
     assert out["revise"] is True and out["stashed"] is False
-    assert out["lint"] == {"abbreviations": 0, "time_anchors": 1, "details": nxt.p("next", "lint.md"),
-                           "where": ["sealed_case.md: time anchors look mixed in 1 place "
-                                     "(references/standards.md, rule 6)"]}
+    assert out["lint"] == {
+        "abbreviations": 0,
+        "time_anchors": 1,
+        "details": nxt.p("next", "lint.md"),
+        "where": [
+            "sealed_case.md: time anchors look mixed in 1 place (references/standards.md, rule 6)"
+        ],
+    }
     details = read(nxt.p("next", "lint.md"))
     assert '"6 hours ago"' in details and '"day 3"' in details and "Rule 6" in details
     _, out = nxt.finish("--revised")
-    assert out["stashed"] is True and out["warnings"][0].startswith("accepted after one revision: sealed_case.md: time")
+    assert out["stashed"] is True and out["warnings"][0].startswith(
+        "accepted after one revision: sealed_case.md: time"
+    )
 
 
 def test_a_contradicted_key_and_a_judgement_call_share_the_one_revision(nxt):
@@ -369,9 +452,13 @@ def test_the_authors_check_runs_the_same_lint(nxt):
     r = nxt.run("keys", nxt.p("next"), "--plan", nxt.p("next", "plan.json"), ok=False)
     out = json.loads(r.stdout)
     assert r.returncode == 1 and out["ok"] is False
-    assert out["problems"] == ["kit_case.md: section 'Pearls' missing (a heading for each: '## Pearls')"]
-    assert out["review"] == ["sealed_questions.md: 2 abbreviations not spelled out at first use "
-                             "(references/standards.md, rule 5)"]
+    assert out["problems"] == [
+        "kit_case.md: section 'Pearls' missing (a heading for each: '## Pearls')"
+    ]
+    assert out["review"] == [
+        "sealed_questions.md: 2 abbreviations not spelled out at first use "
+        "(references/standards.md, rule 5)"
+    ]
     assert out["details"] == nxt.p("next", "lint.md") and "DOAC" not in r.stdout
     # judgement calls alone do not fail the author's check, and a kit not written yet is no problem there
     edit(nxt, "kit_case.md", "## Reading\n", "## Pearls\n## Reading\n")
@@ -382,10 +469,13 @@ def test_the_authors_check_runs_the_same_lint(nxt):
 
 # ---------------------------------------------------------------- the heuristics
 
+
 def shown(questions=None, case=None, bank=None):
     files = {}
     if questions:
-        files["sealed_questions.md"] = "<!-- present: questions -->\n%s\n<!-- /present -->\n" % questions
+        files["sealed_questions.md"] = (
+            "<!-- present: questions -->\n%s\n<!-- /present -->\n" % questions
+        )
     if case:
         files["sealed_case.md"] = "<!-- present: case -->\n%s\n<!-- /present -->\n" % case
         if bank:
@@ -394,38 +484,54 @@ def shown(questions=None, case=None, bank=None):
 
 
 def abbreviations(common=("ECG", "CT"), **blocks):
-    return [(name, block, token) for name, block, token in cme.undefined_abbreviations(shown(**blocks), set(common))]
+    return [
+        (name, block, token)
+        for name, block, token in cme.undefined_abbreviations(shown(**blocks), set(common))
+    ]
 
 
-@pytest.mark.parametrize("text, found", [
-    ("Raised AKI and MDT.", ["AKI", "MDT"]),
-    ("Raised AKI (acute kidney injury).", []),                     # expansion in brackets after it
-    ("Raised acute kidney injury (AKI).", []),                     # in brackets after its expansion
-    ("Two ECGs and a CT were normal.", []),                             # on the list; a plural s is allowed
-    ("Two DOACs were stopped.", ["DOAC"]),
-    ("NYHA class III, stage IV disease.", ["NYHA"]),                    # Roman numerals are not abbreviations
-    ("A 74F with HbA1c 60, pH 7.31, SpO2 91%, T2DM.", []),              # only runs of capitals count
-    ("Seen in ED. ED staff gave fluids in ED.", ["ED"]),                # each abbreviation once
-    ("An A, a B, an ABCDEFG.", []),                                     # two to six letters
-    ("NT-proBNP was raised.", ["NT"]),
-])
+@pytest.mark.parametrize(
+    "text, found",
+    [
+        ("Raised AKI and MDT.", ["AKI", "MDT"]),
+        ("Raised AKI (acute kidney injury).", []),  # expansion in brackets after it
+        ("Raised acute kidney injury (AKI).", []),  # in brackets after its expansion
+        ("Two ECGs and a CT were normal.", []),  # on the list; a plural s is allowed
+        ("Two DOACs were stopped.", ["DOAC"]),
+        ("NYHA class III, stage IV disease.", ["NYHA"]),  # Roman numerals are not abbreviations
+        ("A 74F with HbA1c 60, pH 7.31, SpO2 91%, T2DM.", []),  # only runs of capitals count
+        ("Seen in ED. ED staff gave fluids in ED.", ["ED"]),  # each abbreviation once
+        ("An A, a B, an ABCDEFG.", []),  # two to six letters
+        ("NT-proBNP was raised.", ["NT"]),
+    ],
+)
 def test_what_counts_as_an_undefined_abbreviation(text, found):
     assert [t for _, _, t in abbreviations(questions=text)] == found
 
 
 def test_an_abbreviation_is_defined_once_per_session_in_the_order_presented():
     # defined in the questions: fine in the case and the bank
-    assert abbreviations(questions="Raised acute kidney injury (AKI).", case="AKI again.", bank="AKI 80.") == []
+    assert (
+        abbreviations(
+            questions="Raised acute kidney injury (AKI).", case="AKI again.", bank="AKI 80."
+        )
+        == []
+    )
     # defined only later: the first use is the one that counts
     assert abbreviations(questions="AKI raised.", case="acute kidney injury (AKI)") == [
-        ("sealed_questions.md", "questions", "AKI")]
+        ("sealed_questions.md", "questions", "AKI")
+    ]
     # the results bank is presented text too
     assert abbreviations(case="A man presents.", bank="INR 1.1; APTT 30 s") == [
-        ("sealed_case.md", "bank", "INR"), ("sealed_case.md", "bank", "APTT")]
+        ("sealed_case.md", "bank", "INR"),
+        ("sealed_case.md", "bank", "APTT"),
+    ]
 
 
 def test_keys_and_notes_outside_the_blocks_are_not_presented_text():
-    files = {"sealed_questions.md": "KEY: DKA, treat with FRIII\n<!-- present: questions -->\nQ1. stem\n<!-- /present -->\n"}
+    files = {
+        "sealed_questions.md": "KEY: DKA, treat with FRIII\n<!-- present: questions -->\nQ1. stem\n<!-- /present -->\n"
+    }
     assert cme.lint_round(files, kits_required=False)["review"] == []
 
 
@@ -433,36 +539,70 @@ def anchors(**blocks):
     return [(name, where) for name, where, _, _ in cme.mixed_time_anchors(shown(**blocks))]
 
 
-@pytest.mark.parametrize("text, mixed", [
-    ("Admitted with fever. On day 3 she became confused. Day 5: rash.", False),          # one anchor: admission
-    ("Pain started 3 hours ago; he vomited twice since this morning.", False),            # one anchor: now
-    ("On day 3 she became confused; her last dose was 6 hours ago.", True),
-    ("On the third postoperative day he is breathless since this morning.", True),
-    ("Hospital day 2. He felt well yesterday.", True),
-    ("POD 2; drain removed two days ago.", True),
-    ("On day 3 he is febrile. He stopped smoking 10 years ago and had surgery 6 months ago.", False),
-    ("Symptoms began two days before admission; on day 2 of admission he worsened.", False),
-    ("He takes one tablet a day and was seen a few weeks ago.", False),
-])
+@pytest.mark.parametrize(
+    "text, mixed",
+    [
+        (
+            "Admitted with fever. On day 3 she became confused. Day 5: rash.",
+            False,
+        ),  # one anchor: admission
+        (
+            "Pain started 3 hours ago; he vomited twice since this morning.",
+            False,
+        ),  # one anchor: now
+        ("On day 3 she became confused; her last dose was 6 hours ago.", True),
+        ("On the third postoperative day he is breathless since this morning.", True),
+        ("Hospital day 2. He felt well yesterday.", True),
+        ("POD 2; drain removed two days ago.", True),
+        (
+            "On day 3 he is febrile. He stopped smoking 10 years ago and had surgery 6 months ago.",
+            False,
+        ),
+        ("Symptoms began two days before admission; on day 2 of admission he worsened.", False),
+        ("He takes one tablet a day and was seen a few weeks ago.", False),
+    ],
+)
 def test_what_counts_as_mixed_time_anchors(text, mixed):
     assert bool(anchors(case=text)) is mixed
 
 
 def test_time_anchors_are_judged_per_question_and_per_case():
     # two questions may each have their own anchor
-    assert anchors(questions="Question 1\nPain began 3 hours ago.\n\nQuestion 2\nOn day 3 of admission she is confused.") == []
-    assert anchors(questions="Q1. Fine.\nQ2. On day 3 the pain that began 2 hours ago returned.") == [
-        ("sealed_questions.md", "question 2")]
+    assert (
+        anchors(
+            questions="Question 1\nPain began 3 hours ago.\n\nQuestion 2\nOn day 3 of admission she is confused."
+        )
+        == []
+    )
+    assert anchors(
+        questions="Q1. Fine.\nQ2. On day 3 the pain that began 2 hours ago returned."
+    ) == [("sealed_questions.md", "question 2")]
     # the case and its results bank are one case
-    assert anchors(case="Chest pain since this morning.", bank="Course: on day 2 he deteriorates.") == [
-        ("sealed_case.md", "the case (present block and bank)")]
+    assert anchors(
+        case="Chest pain since this morning.", bank="Course: on day 2 he deteriorates."
+    ) == [("sealed_case.md", "the case (present block and bank)")]
 
 
 # ---------------------------------------------------------------- the editable list
 
+
 def test_the_list_of_common_abbreviations_is_read_from_the_rulebook():
     common = cme.common_abbreviations()
-    assert {"IV", "ECG", "CT", "MRI", "HIV", "BP", "HR", "CRP", "ICU", "PR", "QRS", "ST", "ESC"} <= common
+    assert {
+        "IV",
+        "ECG",
+        "CT",
+        "MRI",
+        "HIV",
+        "BP",
+        "HR",
+        "CRP",
+        "ICU",
+        "PR",
+        "QRS",
+        "ST",
+        "ESC",
+    } <= common
     assert not {"DOAC", "AKI", "ARNI"} & common
     assert cme.STANDARDS_FILE == STANDARDS
     # the engine keeps no second copy of the list
@@ -476,9 +616,14 @@ def test_editing_the_list_in_the_rulebook_changes_what_the_lint_flags(tmp_path):
         fh.write(read(STANDARDS).replace("ECG, EEG, CT,", "AKI, EEG, CT,"))
     edited = cme.common_abbreviations(rulebook)
     assert "AKI" in edited and "ECG" not in edited
-    files = {"sealed_questions.md": "<!-- present: questions -->\nQ1. AKI raised; ECG normal.\n<!-- /present -->\n"}
+    files = {
+        "sealed_questions.md": "<!-- present: questions -->\nQ1. AKI raised; ECG normal.\n<!-- /present -->\n"
+    }
     assert [r["detail"] for r in cme.lint_round(files, kits_required=False)["review"]] == ["AKI"]
-    assert [r["detail"] for r in cme.lint_round(files, kits_required=False, standards=rulebook)["review"]] == ["ECG"]
+    assert [
+        r["detail"]
+        for r in cme.lint_round(files, kits_required=False, standards=rulebook)["review"]
+    ] == ["ECG"]
 
 
 def test_an_installed_skill_with_an_edited_list_lints_with_it(tmp_path):
@@ -500,8 +645,13 @@ def test_a_rulebook_without_its_list_is_reported_not_guessed(tmp_path):
     rulebook = str(tmp_path / "standards.md")
     with open(rulebook, "w", encoding="utf-8") as fh:
         fh.write("# no list here\n")
-    assert cme.common_abbreviations(rulebook) is None and cme.common_abbreviations(str(tmp_path / "none.md")) is None
-    files = {"sealed_questions.md": "<!-- present: questions -->\nQ1. AKI raised.\n<!-- /present -->\n"}
+    assert (
+        cme.common_abbreviations(rulebook) is None
+        and cme.common_abbreviations(str(tmp_path / "none.md")) is None
+    )
+    files = {
+        "sealed_questions.md": "<!-- present: questions -->\nQ1. AKI raised.\n<!-- /present -->\n"
+    }
     lint = cme.lint_round(files, kits_required=False, standards=rulebook)
     assert lint["review"] == [] and "could not be read" in lint["notes"][0]
 
@@ -510,12 +660,20 @@ def test_rules_10_and_11_in_rulebook():
     text = open(os.path.join(SKILL, "references", "standards.md"), encoding="utf-8").read()
     assert "## Rule 10. Results the learner did not see" in text
     assert "## Rule 11. Text for the learner speaks plainly" in text
-    assert text.index("## Rule 9.") < text.index("## Rule 10.") < text.index("## Rule 11.") < text.index("## The lint")
+    assert (
+        text.index("## Rule 9.")
+        < text.index("## Rule 10.")
+        < text.index("## Rule 11.")
+        < text.index("## The lint")
+    )
 
 
 def test_ecg_terms_and_societies_need_no_spelling_out():
     import importlib.util
-    spec = importlib.util.spec_from_file_location("cme_std", os.path.join(SKILL, "scripts", "cme.py"))
+
+    spec = importlib.util.spec_from_file_location(
+        "cme_std", os.path.join(SKILL, "scripts", "cme.py")
+    )
     cme = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(cme)
     common = cme.common_abbreviations()
@@ -527,25 +685,56 @@ def test_ecg_terms_and_societies_need_no_spelling_out():
 
 def test_internal_terms_found_and_clinical_text_passes():
     import importlib.util
-    spec = importlib.util.spec_from_file_location("cme_std2", os.path.join(SKILL, "scripts", "cme.py"))
+
+    spec = importlib.util.spec_from_file_location(
+        "cme_std2", os.path.join(SKILL, "scripts", "cme.py")
+    )
     cme = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(cme)
-    assert cme.internal_terms("As rule 7 says, see standards.md and the kit.") == ["rule 7", "standards.md", "kit"]
-    assert cme.internal_terms("The authors of ADVOR found less congestion; follow ESC 2021 section 11.") == []
+    assert cme.internal_terms("As rule 7 says, see standards.md and the kit.") == [
+        "rule 7",
+        "standards.md",
+        "kit",
+    ]
+    assert (
+        cme.internal_terms(
+            "The authors of ADVOR found less congestion; follow ESC 2021 section 11."
+        )
+        == []
+    )
 
 
 # ---------------------------------------------------------------- #92: each role can reach the rules it is sent to
 
 # Where each rule's text lives: in the rulebook itself, or in a file of its own that a checker
 # reads alone (rules 10 and 11 are written in feedback_guide.md, which binds the feedback).
-RULE_HOMES = {2: "standards_region.md", 8: "standards_kits.md", 10: "feedback_guide.md",
-              11: "feedback_guide.md", 12: "standards_positions.md", 13: "standards_cards.md"}
+RULE_HOMES = {
+    2: "standards_region.md",
+    8: "standards_kits.md",
+    10: "feedback_guide.md",
+    11: "feedback_guide.md",
+    12: "standards_positions.md",
+    13: "standards_cards.md",
+}
 # What each role reads, as its brief tells it (asserted below), besides the brief itself.
 ROLE_READS = {
-    "author.md": ["standards.md", "standards_region.md", "standards_kits.md", "standards_listening.md",
-                  "standards_positions.md", "standards_cards.md", "case_design.md", "feedback_guide.md"],
-    "evidence_check.md": ["standards_region.md", "standards_kits.md", "standards_listening.md",
-                          "standards_positions.md", "standards_cards.md"],
+    "author.md": [
+        "standards.md",
+        "standards_region.md",
+        "standards_kits.md",
+        "standards_listening.md",
+        "standards_positions.md",
+        "standards_cards.md",
+        "case_design.md",
+        "feedback_guide.md",
+    ],
+    "evidence_check.md": [
+        "standards_region.md",
+        "standards_kits.md",
+        "standards_listening.md",
+        "standards_positions.md",
+        "standards_cards.md",
+    ],
     "tag_check.md": ["evidence_check.md", "standards_region.md"],
     "author_backfill.md": ["standards.md", "standards_region.md", "standards_cards.md"],
 }
@@ -564,4 +753,8 @@ def test_every_rule_a_brief_cites_is_in_a_file_its_role_reads(brief):
     assert cited, brief
     for n in sorted(cited):
         home = RULE_HOMES.get(n, "standards.md")
-        assert home in reads, "%s cites rule %d, held in %s, which its reader is not sent to" % (brief, n, home)
+        assert home in reads, "%s cites rule %d, held in %s, which its reader is not sent to" % (
+            brief,
+            n,
+            home,
+        )

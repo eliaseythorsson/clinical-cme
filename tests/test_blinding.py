@@ -1,4 +1,5 @@
 """What the examiner prints before the learner answers must never contain the key."""
+
 from conftest import SEALED_CASE
 
 
@@ -24,6 +25,7 @@ def test_missing_bank_fails_loudly(work):
 
 def test_question_block_has_no_key(work):
     from conftest import SEALED_QUESTIONS
+
     work.write("sealed_questions.md", SEALED_QUESTIONS)
     out = work.run("present", "--work", work.path, "--block", "questions").stdout
     assert "KEY" not in out

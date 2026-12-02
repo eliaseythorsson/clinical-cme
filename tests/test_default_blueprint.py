@@ -2,6 +2,7 @@
 guidance, as proposed in docs/default-blueprint.md. Checked mechanically: ids, structure, decision
 points, aspects, weights, the markdown and the JSON agree, the retired ids stay resolvable, and
 the engine plans rounds on a fresh ledger with it. A learner's ledger keeps its own copy."""
+
 import datetime as dt
 import json
 import os
@@ -14,7 +15,12 @@ from examples import cme
 MD = os.path.join(SKILL, "templates", "blueprint.md")
 DOC = os.path.join(ROOT, "docs", "default-blueprint.md")
 ONE_LEVEL = os.path.join(ROOT, "tests", "fixtures", "one_level", "blueprint.json")
-RETIRED = {"PULM-06": "CARD-08", "GEN-01": "PERIOP-01", "GEN-02": "PERIOP-02", "EMRG-01": "RHEUM-04a"}
+RETIRED = {
+    "PULM-06": "CARD-08",
+    "GEN-01": "PERIOP-01",
+    "GEN-02": "PERIOP-02",
+    "EMRG-01": "RHEUM-04a",
+}
 DAY = dt.date(2026, 11, 20)
 
 
@@ -104,7 +110,7 @@ def test_the_old_ids_still_resolve_and_the_retired_ones_say_where_they_went():
     old = json.loads(read(ONE_LEVEL))
     for info in old.values():
         for tid in info["topics"]:
-            assert tid in topics, tid                     # an old ledger's topic keeps a label and an area
+            assert tid in topics, tid  # an old ledger's topic keeps a label and an area
     retired = {tid for tid, i in topics.items() if cme.is_retired(i["label"])}
     assert retired == set(RETIRED)
     subs = cme.bp_subtopics(st)
@@ -115,17 +121,24 @@ def test_the_old_ids_still_resolve_and_the_retired_ones_say_where_they_went():
 
 
 def test_a_decision_point_that_starts_like_an_id_stays_a_decision_point():
-    bp = cme.blueprint_from_md("## A. Cardiology (weight: high)\n- CARD-14  Lipids\n"
-                               "  - CARD-14a  Risk estimation and targets  (aspects: management high)\n"
-                               "    - LDL-cholesterol target by risk category [ESC]\n"
-                               "  - CARD-14b  Statin intolerance\n")
+    bp = cme.blueprint_from_md(
+        "## A. Cardiology (weight: high)\n- CARD-14  Lipids\n"
+        "  - CARD-14a  Risk estimation and targets  (aspects: management high)\n"
+        "    - LDL-cholesterol target by risk category [ESC]\n"
+        "  - CARD-14b  Statin intolerance\n"
+    )
     assert bp["CARD"]["subtopics"]["CARD-14"] == {
-        "CARD-14a": {"label": "Risk estimation and targets", "points": ["LDL-cholesterol target by risk category [ESC]"],
-                     "aspects": {"management": 1.0}},
-        "CARD-14b": {"label": "Statin intolerance"}}
+        "CARD-14a": {
+            "label": "Risk estimation and targets",
+            "points": ["LDL-cholesterol target by risk category [ESC]"],
+            "aspects": {"management": 1.0},
+        },
+        "CARD-14b": {"label": "Statin intolerance"},
+    }
 
 
 # ---------------------------------------------------------------- the engine plans with it
+
 
 def fresh():
     st = examples.load_ledger("fresh")
@@ -150,7 +163,9 @@ def test_a_fresh_ledger_plans_rounds_on_diseases_with_their_sub_topics_never_a_r
     # the areas that keep a retired id, one-off rounds on each
     for d in ("PULM", "GEN", "TOX"):
         for seed in range(15):
-            p = cme.plan_round(st, examples.plan_options(seed=seed, mcqs=4, focused=2, domain=d), DAY)
+            p = cme.plan_round(
+                st, examples.plan_options(seed=seed, mcqs=4, focused=2, domain=d), DAY
+            )
             topics = {c.get("topic") for c in p["items"]}
             assert topics - {None} and not topics & set(RETIRED), (d, seed)
 
@@ -159,20 +174,44 @@ def test_a_retired_topic_with_a_due_record_or_a_gap_is_not_planned():
     st = examples.load_ledger("overdue")
     old_topics = set(st["topics"])
     st["blueprint"] = default()
-    st["topics"]["PULM-06"] = dict(st["topics"].get("PULM-06") or next(iter(st["topics"].values())),
-                                   domain="PULM", due="2026-09-01", mastery=1)
-    st["gaps"].append({"id": "G9999", "topic": "EMRG-01", "gap": "adrenaline route", "date": "2026-08-01",
-                       "source": ["misconception"]})
+    st["topics"]["PULM-06"] = dict(
+        st["topics"].get("PULM-06") or next(iter(st["topics"].values())),
+        domain="PULM",
+        due="2026-09-01",
+        mastery=1,
+    )
+    st["gaps"].append(
+        {
+            "id": "G9999",
+            "topic": "EMRG-01",
+            "gap": "adrenaline route",
+            "date": "2026-08-01",
+            "source": ["misconception"],
+        }
+    )
     for d in (None, "PULM", "TOX"):
         for seed in range(10):
-            p = cme.plan_round(st, examples.plan_options(seed=seed, domain=d), examples.today_of("overdue"))
+            p = cme.plan_round(
+                st, examples.plan_options(seed=seed, domain=d), examples.today_of("overdue")
+            )
             assert not {c.get("topic") for c in p["items"]} & set(RETIRED), (d, seed)
-    assert old_topics          # the example had history
+    assert old_topics  # the example had history
 
 
 def test_a_new_learner_gets_the_two_level_default(work):
-    out = work.run_json("--today", "2026-11-01", "init", "--work", work.path, "--blueprint", DEFAULT_BLUEPRINT,
-                        "--config", "{}", "--profile", "{}")
+    out = work.run_json(
+        "--today",
+        "2026-11-01",
+        "init",
+        "--work",
+        work.path,
+        "--blueprint",
+        DEFAULT_BLUEPRINT,
+        "--config",
+        "{}",
+        "--profile",
+        "{}",
+    )
     assert out["topics"] == 144 and len(out["domains"]) == 16
     work.publish()
     work.forget_job()
@@ -183,20 +222,23 @@ def test_a_new_learner_gets_the_two_level_default(work):
 
 
 def test_an_existing_learner_keeps_their_own_blueprint_until_they_set_the_new_one(work):
-    work.init()                                   # the one-level blueprint of before (conftest)
+    work.init()  # the one-level blueprint of before (conftest)
     before = work.read_ledger()["blueprint"]
     assert not cme.bp_subtopics({"blueprint": before})
     work.start("2026-11-02")
     work.publish()
     assert work.read_ledger()["blueprint"] == before
     # the documented way onto the new default: settings --blueprint (then apply-mapping, §9)
-    out = work.run_json("--today", "2026-11-02", "settings", "--work", work.path, "--blueprint", DEFAULT_BLUEPRINT)
+    out = work.run_json(
+        "--today", "2026-11-02", "settings", "--work", work.path, "--blueprint", DEFAULT_BLUEPRINT
+    )
     assert "blueprint" in json.dumps(out)
     work.publish()
     assert work.read_ledger()["blueprint"] == default()
 
 
 # ---------------------------------------------------------------- the area shares are honoured
+
 
 def test_on_a_fresh_ledger_each_area_s_share_of_new_picks_is_its_documented_share():
     st = fresh()
@@ -212,7 +254,9 @@ def test_on_a_fresh_ledger_each_area_s_share_of_new_picks_is_its_documented_shar
     # in a small area about as often as its share says, not in proportion to its disease count
     counts = {}
     for seed in range(400):
-        p = cme.plan_round(st, examples.plan_options(seed=seed, mcqs=6, focused=0, no_case=True), DAY)
+        p = cme.plan_round(
+            st, examples.plan_options(seed=seed, mcqs=6, focused=0, no_case=True), DAY
+        )
         for c in p["items"]:
             if c.get("share") == "wildcard" and c.get("topic"):
                 counts[c["domain"]] = counts.get(c["domain"], 0) + 1
@@ -227,7 +271,9 @@ def test_on_a_fresh_ledger_each_area_s_share_of_new_picks_is_its_documented_shar
 def test_a_one_level_blueprint_keeps_the_area_weight_on_each_topic():
     st = examples.load_ledger("fresh")
     eff = cme.domain_weights(st)
-    assert cme.new_topic_weights(st, eff) == {tid: eff[i["domain"]] for tid, i in cme.bp_topics(st).items()}
+    assert cme.new_topic_weights(st, eff) == {
+        tid: eff[i["domain"]] for tid, i in cme.bp_topics(st).items()
+    }
 
 
 def test_the_theme_proposal_follows_the_area_weights_on_a_fresh_ledger():

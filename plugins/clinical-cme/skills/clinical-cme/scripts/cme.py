@@ -26,6 +26,7 @@ The learner's date: `open`, `start` and `init` fix the job's date, from `--today
 (before the command; the learner's local date), else profile.utc_offset, else UTC, and note it in
 work.json; every later command of the job reads it there (a `--today` given to it still wins).
 """
+
 # Module map: the sections of this file, in order (each opens with a `# ----…` line of its
 # title), and after `->` the commands whose handlers (`cmd_<name>`) it holds: a command's handler
 # sits in the section it belongs to. `main`, last, builds the parser and dispatches. The
@@ -97,91 +98,135 @@ import zlib
 
 SCHEMA = 4
 SKILL_VERSION = "8.1.0"
-PAGE_VERSION = "5.8.2"   # templates/page.html carries <meta name="cme-page-version" content="5.8.2">
+PAGE_VERSION = "5.8.2"  # templates/page.html carries <meta name="cme-page-version" content="5.8.2">
 
 DEFAULT_CONFIG = {
     # The mix a new learner starts with: one focused question and the case, about 35 minutes
     # (MINUTES_PER). MCQs are the learner's choice (onboarding.md §2).
     "session_minutes": 35,
     "mcqs": 0,
-    "focused": 1,                        # focused questions per round (mini-case, one free-text question)
+    "focused": 1,  # focused questions per round (mini-case, one free-text question)
     "case": True,
-    "round_set_at": None,                # when the round mix (mcqs/focused/case) was last set; see apply_prefs
-    "case_format": "unfolding",          # unfolding | discriminate | alternate
-    "feedback_depth": "detailed",        # standard | detailed
-    "evidence_ladder": True,             # feedback goes further behind the recommendation the more often a
-                                         # topic is answered well (EVIDENCE_DEPTHS)
+    "round_set_at": None,  # when the round mix (mcqs/focused/case) was last set; see apply_prefs
+    "case_format": "unfolding",  # unfolding | discriminate | alternate
+    "feedback_depth": "detailed",  # standard | detailed
+    "evidence_ladder": True,  # feedback goes further behind the recommendation the more often a
+    # topic is answered well (EVIDENCE_DEPTHS)
     "target_sessions_per_week": 3,
     "review_interval_days": 42,
     "intervals_days": [1, 3, 7, 16, 35, 90],
     "new_topics_per_round": 1,
     "lab_units": "SI",
     "blood_gas_units": "mmHg",
-    "guideline_region": "International",    # free text; asked at setup: whose guidelines items are written and graded
-                                            # against. International: the major European and US societies, differences
-                                            # flagged (standards.md rule 2); a skipped answer reads as it (issue #56)
-    "guideline_sweeps": "custom",        # which guideline tags this install sweeps for newer editions (issue #91):
-                                         # custom: only those the shipped central records do not cover; all; off
-    "item_order": "mcqs_first",          # mcqs_first: questions -> their feedback -> case -> its feedback
-    "helpers": True,                     # helper agents where the app has them: an author drafts the items, a
-                                         # checker verifies the evidence; the conversation grades
-    "prepare_ahead": True,               # draft the whole next round after each close
-    "prepare_task": False,               # a scheduled task also prepares the round when none is ready
-    "testing": False,                    # testing mode: feedback check + store check at the end of each round
+    "guideline_region": "International",  # free text; asked at setup: whose guidelines items are written and graded
+    # against. International: the major European and US societies, differences
+    # flagged (standards.md rule 2); a skipped answer reads as it (issue #56)
+    "guideline_sweeps": "custom",  # which guideline tags this install sweeps for newer editions (issue #91):
+    # custom: only those the shipped central records do not cover; all; off
+    "item_order": "mcqs_first",  # mcqs_first: questions -> their feedback -> case -> its feedback
+    "helpers": True,  # helper agents where the app has them: an author drafts the items, a
+    # checker verifies the evidence; the conversation grades
+    "prepare_ahead": True,  # draft the whole next round after each close
+    "prepare_task": False,  # a scheduled task also prepares the round when none is ready
+    "testing": False,  # testing mode: feedback check + store check at the end of each round
     "show_coding": True,
     "reminders": False,
-    "listening": True,                   # one podcast episode per topic at the end of a round (issue #50)
-    "figures": True,                     # links to real figures of the visual findings the feedback teaches
-                                         # (issue #95, ADR 0016): links only, never an image in an item
+    "listening": True,  # one podcast episode per topic at the end of a round (issue #50)
+    "figures": True,  # links to real figures of the visual findings the feedback teaches
+    # (issue #95, ADR 0016): links only, never an image in an item
     # the extras (issue #113, EXTRAS): each on unless the learner (or their usage preset) turns it off
-    "flashcards": True,                  # the author writes cards for the facts each item touches (rule 13)
-    "under_the_hood": True,              # one Under the hood note per round (rule 8)
-    "basis_questions": True,             # about one round in five, a basis question (rule 14)
-    "extras_set_at": None,               # when an extra was last set (setup, a chat, the page): see apply_prefs
-    "usage": "full",                     # how much of the learner's Claude usage rounds take (issue #93, ADR 0015):
-                                         # full | economy (USAGE_PRESETS); read through effective_config
-    "usage_set_at": None,                # when `usage` was last set (setup, a chat, the page): see apply_prefs
-    "set_by_learner": [],                # the settings a usage preset decides that the learner set themselves:
-                                         # those keep their own value whatever the preset (PRESET_KEYS)
+    "flashcards": True,  # the author writes cards for the facts each item touches (rule 13)
+    "under_the_hood": True,  # one Under the hood note per round (rule 8)
+    "basis_questions": True,  # about one round in five, a basis question (rule 14)
+    "extras_set_at": None,  # when an extra was last set (setup, a chat, the page): see apply_prefs
+    "usage": "full",  # how much of the learner's Claude usage rounds take (issue #93, ADR 0015):
+    # full | economy (USAGE_PRESETS); read through effective_config
+    "usage_set_at": None,  # when `usage` was last set (setup, a chat, the page): see apply_prefs
+    "set_by_learner": [],  # the settings a usage preset decides that the learner set themselves:
+    # those keep their own value whatever the preset (PRESET_KEYS)
     "resource_preferences": {"free_only": False, "formats": ["guidelines", "review articles"]},
 }
 DEFAULT_PROFILE = {
-    "display_name": None, "specialty": "Internal/hospital medicine", "subspecialty": None,
+    "display_name": None,
+    "specialty": "Internal/hospital medicine",
+    "subspecialty": None,
     # Where you are / where you're aiming: the learner's own paragraphs, which the author pitches
     # to (standards.md rule 4), and when each was last written (setup, a chat, or the page).
-    "journey": "", "journey_set_at": None, "aim": "", "aim_set_at": None,
+    "journey": "",
+    "journey_set_at": None,
+    "aim": "",
+    "aim_set_at": None,
     # Display only, derived by the assistant from the paragraphs; None: not derived yet.
-    "journey_label": None, "aim_tags": None,
-    "practice_setting": [], "goals": [], "strengths": [], "weaknesses": [],
-    "domain_self_ratings": {}, "domain_emphasis": {}, "notes": "", "onboarded_at": None,
-    "podcast_sources": None,             # {"trusted": [shows], "avoid": [shows]}; None until the learner was asked
-    "utc_offset": None,                  # hours from UTC (-8, 5.5): the fallback for the learner's date when the
-                                         # assistant does not pass it (issue #84); None: UTC
+    "journey_label": None,
+    "aim_tags": None,
+    "practice_setting": [],
+    "goals": [],
+    "strengths": [],
+    "weaknesses": [],
+    "domain_self_ratings": {},
+    "domain_emphasis": {},
+    "notes": "",
+    "onboarded_at": None,
+    "podcast_sources": None,  # {"trusted": [shows], "avoid": [shows]}; None until the learner was asked
+    "utc_offset": None,  # hours from UTC (-8, 5.5): the fallback for the learner's date when the
+    # assistant does not pass it (issue #84); None: UTC
 }
 # The two open questions, word for word the same at setup (onboarding.md §2) and on the page.
-JOURNEY_QUESTION = ("In a few sentences, describe where you are in your training or career and how you'd "
-                    "rate your own knowledge and clinical skills: for example your stage, your specialty, "
-                    "how independently you work, and what kinds of decisions you're comfortable making.")
-AIM_QUESTION = ("What do you want these rounds to help you achieve? For example an exam you're preparing "
-                "for, the level you want to reach, where you want to be stronger, or anything else.")
+JOURNEY_QUESTION = (
+    "In a few sentences, describe where you are in your training or career and how you'd "
+    "rate your own knowledge and clinical skills: for example your stage, your specialty, "
+    "how independently you work, and what kinds of decisions you're comfortable making."
+)
+AIM_QUESTION = (
+    "What do you want these rounds to help you achieve? For example an exam you're preparing "
+    "for, the level you want to reach, where you want to be stronger, or anything else."
+)
 STAGE_LABELS = ("medical student", "intern", "resident", "fellow", "attending", "senior attending")
-AIM_TAGS = ("exam", "independent practice", "specialist-level decisions outside own specialty",
-            "keep up to date", "teach")
-PARAGRAPHS = (("journey", "journey_label", "where you are"), ("aim", "aim_tags", "where you're aiming"))
-PARAGRAPH_MAX = 4000     # characters kept of a paragraph
+AIM_TAGS = (
+    "exam",
+    "independent practice",
+    "specialist-level decisions outside own specialty",
+    "keep up to date",
+    "teach",
+)
+PARAGRAPHS = (
+    ("journey", "journey_label", "where you are"),
+    ("aim", "aim_tags", "where you're aiming"),
+)
+PARAGRAPH_MAX = 4000  # characters kept of a paragraph
 # Settings that cannot change what a round contains (its plan, its items, its keys, its feedback
 # notes): changing only these keeps the round prepared ahead. Every other setting, including one
 # this list has never heard of, sets it aside. `round_set_at` is here because it only dates the
 # mix: the mix itself (mcqs, focused, case) is not. See state_schema.md §8. `flashcards` is here
 # because a round's cards only add to it: a round prepared with them keeps them sealed when the
 # learner turns them off (`save` releases none), and one prepared without them has none (issue #113).
-CONTENT_NEUTRAL_CONFIG = ("testing", "reminders", "prepare_task", "prepare_ahead", "helpers", "show_coding",
-                          "target_sessions_per_week", "review_interval_days", "round_set_at", "guideline_sweeps",
-                          "usage_set_at", "set_by_learner", "flashcards", "extras_set_at")
+CONTENT_NEUTRAL_CONFIG = (
+    "testing",
+    "reminders",
+    "prepare_task",
+    "prepare_ahead",
+    "helpers",
+    "show_coding",
+    "target_sessions_per_week",
+    "review_interval_days",
+    "round_set_at",
+    "guideline_sweeps",
+    "usage_set_at",
+    "set_by_learner",
+    "flashcards",
+    "extras_set_at",
+)
 # The labels are display only (never used to write an item), and the `_set_at` stamps only date
 # the paragraphs: the paragraphs themselves are not here.
-CONTENT_NEUTRAL_PROFILE = ("display_name", "onboarded_at", "journey_label", "aim_tags",
-                           "journey_set_at", "aim_set_at", "utc_offset")
+CONTENT_NEUTRAL_PROFILE = (
+    "display_name",
+    "onboarded_at",
+    "journey_label",
+    "aim_tags",
+    "journey_set_at",
+    "aim_set_at",
+    "utc_offset",
+)
 # Listening (issue #50; references/standards_listening.md, rule 8): a pick is one Spotify episode of
 # 15 to 90 minutes; a kit keeps three candidates per topic.
 SPOTIFY_EPISODE_RE = re.compile(r"^https://open\.spotify\.com/episode/[A-Za-z0-9]{22}$")
@@ -198,10 +243,10 @@ READING_LINK_RE = re.compile(r"^https?://[^\s/]+\.[^\s]+$")
 # author may name for a round; `round`, the figures a round's feedback may give in all (None: the
 # prepared ones plus any the examiner finds for a gap the answer showed, ADR 0016).
 FIGURE_CAPS = {"full": {"prepared": 3, "round": None}, "economy": {"prepared": 1, "round": 1}}
-FIGURE_FOUND = ("kit", "search")        # prepared with the round; found by the examiner after the answers
-FIGURE_SIGN_IN = "(sign-in)"            # marks a source that is only a fallback: the page needs a sign-in
+FIGURE_FOUND = ("kit", "search")  # prepared with the round; found by the examiner after the answers
+FIGURE_SIGN_IN = "(sign-in)"  # marks a source that is only a fallback: the page needs a sign-in
 SELF_RATING_FACTOR = {1: 1.6, 2: 1.3, 3: 1.0, 4: 0.8, 5: 0.6}
-MIN_RETURN_DAYS = 3      # no tested topic and no open gap comes back sooner than this (ADR 0003)
+MIN_RETURN_DAYS = 3  # no tested topic and no open gap comes back sooner than this (ADR 0003)
 # Drill-down limit (ADR 0003): no topic is in more than this many rounds in a row, and a topic
 # missed again once its drill-down is used up waits at least the pause before it comes back. A
 # theme topic seen in this many rounds of the block waits the pause after each further round on
@@ -224,7 +269,9 @@ SHORT_BLOCK_ROUNDS = 2
 # The measured weakness of an area in the theme proposal (issue #80): (mean current mastery of its
 # tested topics, factor), linear between the points and clamped outside them. Nothing tested: 1.0.
 THEME_MASTERY_FACTOR = ((2.5, 1.5), (3.5, 1.0), (4.5, 0.7))
-THEME_REST_BLOCKS = 4    # a domain's pull as the next theme recovers over this many blocks after its own
+THEME_REST_BLOCKS = (
+    4  # a domain's pull as the next theme recovers over this many blocks after its own
+)
 # Evidence depth (evidence_depth.md): how far behind the recommendation the feedback on an
 # item goes when it is answered well. Earned per topic, and per aspect for a focused question:
 # (name, answered well this many times in a row before this round). An item that is missed, or
@@ -235,16 +282,32 @@ CONF_PROB = {"sure": 0.9, "unsure": 0.6, "guess": 0.3}
 MIN_SESSIONS_FOR_REVIEW = 3
 REVIEW_GRACE_DAYS = 21
 ART_MAX = {"DG": 2, "PR": 2, "DDX": 2, "TEST": 2, "META": 1, "MGMT": 2}
-ART_LABELS = {"DG": "hypothesis-directed data gathering", "PR": "problem representation",
-              "DDX": "prioritised differential", "TEST": "high-value testing",
-              "META": "metacognition", "MGMT": "management and disposition (extension)"}
+ART_LABELS = {
+    "DG": "hypothesis-directed data gathering",
+    "PR": "problem representation",
+    "DDX": "prioritised differential",
+    "TEST": "high-value testing",
+    "META": "metacognition",
+    "MGMT": "management and disposition (extension)",
+}
 IDEA_MAX = {"I": 4, "D": 2, "E": 2, "A": 2}
 ERROR_CATEGORIES = ("knowledge", "data_gathering", "synthesis", "slip", "unclassified")
 KNOWLEDGE_TYPES = ("missing", "outdated", "misapplied", "numeric")
 SEVERITIES = ("minor", "important", "critical")
-BIASES = ("anchoring", "premature_closure", "confirmation", "availability", "base_rate_neglect",
-          "representativeness", "search_satisficing", "framing", "overconfidence", "omission",
-          "commission", "unpacking_failure")
+BIASES = (
+    "anchoring",
+    "premature_closure",
+    "confirmation",
+    "availability",
+    "base_rate_neglect",
+    "representativeness",
+    "search_satisficing",
+    "framing",
+    "overconfidence",
+    "omission",
+    "commission",
+    "unpacking_failure",
+)
 DRILL_RESULTS = ("avoided", "partial", "fell_for")
 DISPUTE_OUTCOMES = ("learner_right", "both_defensible", "upheld")
 # A score the learner set themselves ("record it as 4") is not a dispute: the examiner did not
@@ -257,9 +320,16 @@ LEARNER_SET_OUTCOMES = (LEARNER_SET, "learner_override")
 # it for this many days.
 STOP_SCORE = 5
 POSITION_LAPSE_DAYS = 182
-ITEM_TYPES = ("case", "essay", "mcq", "focused")      # "essay" = the name older ledgers use for a case
-FOCUSED_ASPECTS = ("diagnosis", "interpretation", "testing", "management", "disposition",
-                   "prevention", "prognosis")
+ITEM_TYPES = ("case", "essay", "mcq", "focused")  # "essay" = the name older ledgers use for a case
+FOCUSED_ASPECTS = (
+    "diagnosis",
+    "interpretation",
+    "testing",
+    "management",
+    "disposition",
+    "prevention",
+    "prognosis",
+)
 # Drills that can be built into a mini-case (used only when the round has no full case).
 FOCUSED_DRILLS_EXCLUDED = ("bias:anchoring", "bias:search_satisficing", "art:PR", "art:DDX")
 ROUND_LIMITS = {"mcqs": (0, 10), "focused": (0, 6)}
@@ -273,25 +343,55 @@ MINUTES_PER = {"mcq": 5, "focused": 10, "unfolding": 25, "discriminate": 15}
 IDLE_GAP_MINUTES = 15
 PACE_FULL_ROUNDS = 10
 HINT_MIN_ROUNDS = 5
-TIMED_MIN_MINUTES = 3        # below this the stamps were not set as the round went: not a timed round
-PACE_LIMITS = (0.25, 4.0)    # a round's minutes against the defaults for its mix, kept within reason
-READING_WPM = 200            # reading the short questions' feedback, when the case came in the same message
-LEGACY_MINUTES_CAP = 180     # what older versions capped a whole session at: such a value is no measurement
-GENERIC_WORDS = {"acute", "chronic", "disease", "disorder", "disorders", "management", "issues",
-                 "inpatient", "outpatient", "basics", "common", "general", "emergencies",
-                 "emergency", "workup", "assessment", "syndrome", "therapy", "treatment",
-                 "approach", "patient", "care", "complications", "severe", "infection",
-                 "infections", "including", "related", "selection", "control", "medical",
-                 "hospital"}
+TIMED_MIN_MINUTES = 3  # below this the stamps were not set as the round went: not a timed round
+PACE_LIMITS = (0.25, 4.0)  # a round's minutes against the defaults for its mix, kept within reason
+READING_WPM = 200  # reading the short questions' feedback, when the case came in the same message
+LEGACY_MINUTES_CAP = (
+    180  # what older versions capped a whole session at: such a value is no measurement
+)
+GENERIC_WORDS = {
+    "acute",
+    "chronic",
+    "disease",
+    "disorder",
+    "disorders",
+    "management",
+    "issues",
+    "inpatient",
+    "outpatient",
+    "basics",
+    "common",
+    "general",
+    "emergencies",
+    "emergency",
+    "workup",
+    "assessment",
+    "syndrome",
+    "therapy",
+    "treatment",
+    "approach",
+    "patient",
+    "care",
+    "complications",
+    "severe",
+    "infection",
+    "infections",
+    "including",
+    "related",
+    "selection",
+    "control",
+    "medical",
+    "hospital",
+}
 
 # Caps that keep the state small (it is read and written whole every session).
 PREPARED_MAX_AGE_DAYS = 30
-CAP_SESSIONS = 50        # current-period sessions kept in full
-CAP_PREVIOUS = 60        # older sessions kept in compact form
-CAP_HISTORY = 8          # per-topic history rows
+CAP_SESSIONS = 50  # current-period sessions kept in full
+CAP_PREVIOUS = 60  # older sessions kept in compact form
+CAP_HISTORY = 8  # per-topic history rows
 CAP_RESOLVED = 40
 CAP_REVIEWS = 6
-CAP_BLOCKS = 24          # finished blocks kept (theme, dates, rounds)
+CAP_BLOCKS = 24  # finished blocks kept (theme, dates, rounds)
 CAP_ERRATA = 40
 CLIP_GAP = 400
 CLIP_ELEMENT = 220
@@ -299,6 +399,7 @@ CLIP_EVIDENCE = 140
 
 
 # ---------------------------------------------------------------- utilities
+
 
 class CmeError(Exception):
     """An error the learner or assistant can act on. Raised anywhere in the engine; only main()
@@ -358,10 +459,16 @@ def utc_offset(value, where="profile.utc_offset"):
     if value is None:
         return None
     lo, hi = UTC_OFFSET_RANGE
-    if (isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value)
-            or not lo <= value <= hi):
-        die("%s must be the learner's offset from UTC in hours, a number from %d to %d (Reykjavik 0, "
-            "Los Angeles -8, New York -5, Berlin 1, Delhi 5.5), or null" % (where, lo, hi))
+    if (
+        isinstance(value, bool)
+        or not isinstance(value, (int, float))
+        or not math.isfinite(value)
+        or not lo <= value <= hi
+    ):
+        die(
+            "%s must be the learner's offset from UTC in hours, a number from %d to %d (Reykjavik 0, "
+            "Los Angeles -8, New York -5, Berlin 1, Delhi 5.5), or null" % (where, lo, hi)
+        )
     return int(value) if value == int(value) else value
 
 
@@ -453,7 +560,7 @@ def load_json_arg(value):
 def save_json(obj, path):
     d = os.path.dirname(os.path.abspath(path)) or "."
     fd, tmp = tempfile.mkstemp(prefix=".cme-", dir=d)
-    try:        # written beside the file, then moved over it: an interrupted write leaves `path` as it was
+    try:  # written beside the file, then moved over it: an interrupted write leaves `path` as it was
         with os.fdopen(fd, "w", encoding="utf-8") as fh:
             json.dump(obj, fh, ensure_ascii=False, indent=1, sort_keys=False)
         os.replace(tmp, path)
@@ -487,14 +594,16 @@ def is_case(it):
 
 
 def now_ts():
-    return dt.datetime.now(dt.timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+    return (
+        dt.datetime.now(dt.timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+    )
 
 
 def check_round_mix(cfg):
     """Validate mcqs / focused / case in a config (after a change). Dies with a plain message."""
     for k, (lo, hi) in ROUND_LIMITS.items():
         try:
-            v = int(cfg[k] or 0)      # a change may give null
+            v = int(cfg[k] or 0)  # a change may give null
         except (TypeError, ValueError):
             die("%s must be a whole number" % k)
         if not lo <= v <= hi:
@@ -528,8 +637,16 @@ def mix_text(counts):
     if f:
         parts.append("%d focused question%s" % (f, "" if f == 1 else "s"))
     if c.get("case"):
-        parts.append("the case" + (" every other round" if c.get("case_every") == 2
-                                   else " every %d rounds" % c["case_every"] if (c.get("case_every") or 1) > 2 else ""))
+        parts.append(
+            "the case"
+            + (
+                " every other round"
+                if c.get("case_every") == 2
+                else " every %d rounds" % c["case_every"]
+                if (c.get("case_every") or 1) > 2
+                else ""
+            )
+        )
     return " + ".join(parts) or "no items"
 
 
@@ -560,8 +677,10 @@ def apply_prefs(state, prefs, warnings=None):
     paragraphs = apply_paragraphs(state, prefs, warnings)
     paragraphs.update(apply_usage_pref(state, prefs, warnings))
     paragraphs.update(apply_extras_pref(state, prefs, warnings))
-    if "round" not in prefs and any(k in prefs for k in [p for p, _, _ in PARAGRAPHS] + ["usage", "extras"]):
-        return paragraphs       # a document that holds paragraphs, the usage or the extras only
+    if "round" not in prefs and any(
+        k in prefs for k in [p for p, _, _ in PARAGRAPHS] + ["usage", "extras"]
+    ):
+        return paragraphs  # a document that holds paragraphs, the usage or the extras only
     if not isinstance(prefs.get("round"), dict) or not prefs.get("updated"):
         warnings.append("page settings ignored: expected {round: {...}, base, updated}")
         return paragraphs
@@ -569,21 +688,26 @@ def apply_prefs(state, prefs, warnings=None):
     set_at = cfg["round_set_at"]
     if prefs.get("base") != set_at:
         if str(prefs["updated"]) == set_at:
-            return paragraphs     # applied before
+            return paragraphs  # applied before
         mine, theirs = parse_stamp(str(prefs["updated"])), parse_stamp(set_at)
         if set_at is not None and not (mine and theirs and mine > theirs):
-            return paragraphs     # overtaken by a later change in a chat
-    shown = mix_in_force(state)     # the mix the page showed: the usage preset's, where the learner has none
+            return paragraphs  # overtaken by a later change in a chat
+    shown = mix_in_force(
+        state
+    )  # the mix the page showed: the usage preset's, where the learner has none
     trial = {k: shown[k] for k in ("mcqs", "focused", "case")}
     for k in ("mcqs", "focused", "case"):
         if k in prefs["round"]:
             trial[k] = prefs["round"][k]
     try:
-        trial["mcqs"] = int(trial["mcqs"]); trial["focused"] = int(trial["focused"])
+        trial["mcqs"] = int(trial["mcqs"])
+        trial["focused"] = int(trial["focused"])
         trial["case"] = bool(trial["case"]) if trial["case"] in (True, False, 0, 1) else None
-        ok = (trial["case"] is not None
-              and all(ROUND_LIMITS[k][0] <= trial[k] <= ROUND_LIMITS[k][1] for k in ROUND_LIMITS)
-              and (trial["mcqs"] or trial["focused"] or trial["case"]))
+        ok = (
+            trial["case"] is not None
+            and all(ROUND_LIMITS[k][0] <= trial[k] <= ROUND_LIMITS[k][1] for k in ROUND_LIMITS)
+            and (trial["mcqs"] or trial["focused"] or trial["case"])
+        )
     except (TypeError, ValueError):
         ok = False
     if not ok:
@@ -591,7 +715,7 @@ def apply_prefs(state, prefs, warnings=None):
         return paragraphs
     changes = {k: v for k, v in trial.items() if shown[k] != v}
     cfg.update(trial)
-    note_set_by_learner(cfg, trial)      # a mix saved on the page is the learner's own (issue #93)
+    note_set_by_learner(cfg, trial)  # a mix saved on the page is the learner's own (issue #93)
     cfg["round_set_at"] = str(prefs["updated"])
     changes.update(paragraphs)
     return changes or {"unchanged": True}
@@ -608,13 +732,15 @@ def apply_usage_pref(state, prefs, warnings):
     value = doc.get("value") if isinstance(doc, dict) else None
     stamp = parse_stamp(doc.get("updated")) if isinstance(doc, dict) else None
     if value not in USAGE_MODES or not stamp:
-        warnings.append("page settings ignored: usage needs {value: %s, updated}" % " or ".join(USAGE_MODES))
+        warnings.append(
+            "page settings ignored: usage needs {value: %s, updated}" % " or ".join(USAGE_MODES)
+        )
         return {}
     cfg = state["config"]
     set_at = cfg.get("usage_set_at")
     theirs = parse_stamp(set_at)
     if set_at is not None and not (theirs and stamp > theirs):
-        return {}           # applied before, or overtaken by a later change in a chat
+        return {}  # applied before, or overtaken by a later change in a chat
     cfg["usage_set_at"] = str(doc["updated"])
     if usage_mode(cfg) == value:
         return {}
@@ -637,13 +763,15 @@ def apply_extras_pref(state, prefs, warnings):
     stamp = parse_stamp(doc.get("updated")) if isinstance(doc, dict) else None
     given = {k: v for k, v in doc.items() if k in EXTRAS} if isinstance(doc, dict) else {}
     if not stamp or any(not isinstance(v, bool) for v in given.values()):
-        warnings.append("page settings ignored: extras needs {%s: true or false, updated}" % ", ".join(EXTRAS))
+        warnings.append(
+            "page settings ignored: extras needs {%s: true or false, updated}" % ", ".join(EXTRAS)
+        )
         return {}
     cfg = state["config"]
     set_at = cfg.get("extras_set_at")
     theirs = parse_stamp(set_at)
     if set_at is not None and not (theirs and stamp > theirs):
-        return {}           # applied before, or overtaken by a later change in a chat
+        return {}  # applied before, or overtaken by a later change in a chat
     cfg["extras_set_at"] = str(doc["updated"])
     shown = extras_status(state)
     changes = {k: v for k, v in given.items() if shown[k] != v}
@@ -674,7 +802,7 @@ def apply_paragraphs(state, prefs, warnings):
         set_at = prof.get(key + "_set_at")
         theirs = parse_stamp(set_at)
         if set_at is not None and not (theirs and stamp > theirs):
-            continue        # applied before, or overtaken by a later change in a chat
+            continue  # applied before, or overtaken by a later change in a chat
         text = text.strip()[:PARAGRAPH_MAX]
         prof[key + "_set_at"] = str(doc["updated"])
         if text != (prof.get(key) or "").strip():
@@ -695,8 +823,11 @@ def page_rewrites(changes):
     are checked, issue #93) and an extra that changes what the kits hold (issue #113; not the
     flashcards, CONTENT_NEUTRAL_CONFIG), by its name on the page. Kept in the ledger at once; the
     prepared round is set aside."""
-    return (paragraphs_changed(changes) + (["usage"] if "usage" in (changes or {}) else [])
-            + [EXTRAS[k] for k in EXTRAS if k in (changes or {}) and k not in CONTENT_NEUTRAL_CONFIG])
+    return (
+        paragraphs_changed(changes)
+        + (["usage"] if "usage" in (changes or {}) else [])
+        + [EXTRAS[k] for k in EXTRAS if k in (changes or {}) and k not in CONTENT_NEUTRAL_CONFIG]
+    )
 
 
 def start_page_changes(changes):
@@ -709,11 +840,14 @@ def start_page_changes(changes):
     return out
 
 
-STAGE_FROM_ROLE = (      # an old `role`, read for a display label only; first match wins
-    ("medical student", r"student"), ("intern", r"\bintern\b|foundation"),
-    ("resident", r"resident|registrar|trainee|house officer"), ("fellow", r"fellow"),
+STAGE_FROM_ROLE = (  # an old `role`, read for a display label only; first match wins
+    ("medical student", r"student"),
+    ("intern", r"\bintern\b|foundation"),
+    ("resident", r"resident|registrar|trainee|house officer"),
+    ("fellow", r"fellow"),
     ("senior attending", r"senior (attending|consultant|physician|specialist)|chief|professor"),
-    ("attending", r"attending|consultant|hospitalist|specialist|internist|physician"))
+    ("attending", r"attending|consultant|hospitalist|specialist|internist|physician"),
+)
 
 
 def migrate_profile(st):
@@ -725,17 +859,21 @@ def migrate_profile(st):
     prof = st.get("profile")
     if not isinstance(prof, dict):
         return st
+
     def words(v):
         if isinstance(v, (list, tuple)):
             return [x.strip() for x in v if isinstance(x, str) and x.strip()]
         return [v.strip()] if isinstance(v, str) and v.strip() else []
+
     if not words(prof.get("journey")):
         parts = words(prof.get("role")) + words(prof.get("notes"))
         if parts:
             prof["journey"] = "\n\n".join(parts)
             if not prof.get("journey_label"):
                 role = " ".join(words(prof.get("role"))).lower()
-                prof["journey_label"] = next((lab for lab, rx in STAGE_FROM_ROLE if role and re.search(rx, role)), None)
+                prof["journey_label"] = next(
+                    (lab for lab, rx in STAGE_FROM_ROLE if role and re.search(rx, role)), None
+                )
     if not words(prof.get("aim")):
         parts = words(prof.get("goals"))
         if parts:
@@ -750,7 +888,14 @@ def canon_domain(st, d):
     bp = st.get("blueprint") or {}
     if not d or d in bp:
         return d
-    return next((a for a, info in bp.items() if any(domain_of(t) == d for t in (info or {}).get("topics") or {})), d)
+    return next(
+        (
+            a
+            for a, info in bp.items()
+            if any(domain_of(t) == d for t in (info or {}).get("topics") or {})
+        ),
+        d,
+    )
 
 
 def topic_domain(st, tid, bpt=None):
@@ -758,7 +903,9 @@ def topic_domain(st, tid, bpt=None):
     t = (st.get("topics") or {}).get(tid) or {}
     if t.get("domain"):
         return t["domain"]
-    return ((bpt if bpt is not None else bp_topics(st)).get(tid) or {}).get("domain") or domain_of(tid)
+    return ((bpt if bpt is not None else bp_topics(st)).get(tid) or {}).get("domain") or domain_of(
+        tid
+    )
 
 
 def migrate_domains(st):
@@ -846,7 +993,10 @@ def check_paragraphs(prof):
         die("journey_label must be one of: %s (or null)" % ", ".join(STAGE_LABELS))
     tags = prof.get("aim_tags")
     if tags is not None and (not isinstance(tags, list) or any(t not in AIM_TAGS for t in tags)):
-        die("aim_tags must be a list of: %s (an empty list when none fits, or null)" % "; ".join(AIM_TAGS))
+        die(
+            "aim_tags must be a list of: %s (an empty list when none fits, or null)"
+            % "; ".join(AIM_TAGS)
+        )
 
 
 def set_paragraphs(prof, was, changes):
@@ -868,9 +1018,12 @@ def labels_needed(st):
     out = {}
     for key, label, name in PARAGRAPHS:
         if isinstance(prof[key], str) and prof[key].strip() and prof[label] is None:
-            out[label] = {"from": prof[key], "paragraph": name,
-                          "choose": ("one of" if key == "journey" else "any of"),
-                          "labels": list(STAGE_LABELS if key == "journey" else AIM_TAGS)}
+            out[label] = {
+                "from": prof[key],
+                "paragraph": name,
+                "choose": ("one of" if key == "journey" else "any of"),
+                "labels": list(STAGE_LABELS if key == "journey" else AIM_TAGS),
+            }
     return out or None
 
 
@@ -929,21 +1082,43 @@ USAGE_PRESETS = {
     "full": {},
     # economy: no evidence deepening, no podcast search, no guideline sweeps of the learner's own, and a
     # smaller round: 2 MCQs and 1 focused question, the case every other round (CASE_EVERY)
-    "economy": {"evidence_ladder": False, "listening": False, "guideline_sweeps": "off",
-                "mcqs": 2, "focused": 1, "case": True,
-                # the extras it keeps (issue #113): flashcards at smaller caps (CARD_CAPS), Under the
-                # hood and the basis questions as in Full
-                "flashcards": True, "under_the_hood": True, "basis_questions": True},
+    "economy": {
+        "evidence_ladder": False,
+        "listening": False,
+        "guideline_sweeps": "off",
+        "mcqs": 2,
+        "focused": 1,
+        "case": True,
+        # the extras it keeps (issue #113): flashcards at smaller caps (CARD_CAPS), Under the
+        # hood and the basis questions as in Full
+        "flashcards": True,
+        "under_the_hood": True,
+        "basis_questions": True,
+    },
 }
 # `figures` is decided by no preset (Economy keeps them on and caps them, FIGURE_CAPS), but it is a
 # usage setting all the same: what the learner sets is recorded and wins over any preset (ADR 0016).
-PRESET_KEYS = ("mcqs", "focused", "case", "evidence_ladder", "listening", "guideline_sweeps", "figures",
-               "flashcards", "under_the_hood", "basis_questions")
+PRESET_KEYS = (
+    "mcqs",
+    "focused",
+    "case",
+    "evidence_ladder",
+    "listening",
+    "guideline_sweeps",
+    "figures",
+    "flashcards",
+    "under_the_hood",
+    "basis_questions",
+)
 # The extras (issue #113): what a round adds to its items, each one switch, shown once at setup as a
 # checklist with its cost (onboarding.md) and on the page; decided by the usage preset unless the
 # learner set it (PRESET_KEYS). `listening` is the podcast picks. Each with what the learner reads.
-EXTRAS = {"flashcards": "Flashcards", "listening": "Podcast picks", "under_the_hood": "Under the hood",
-          "basis_questions": "Basis questions"}
+EXTRAS = {
+    "flashcards": "Flashcards",
+    "listening": "Podcast picks",
+    "under_the_hood": "Under the hood",
+    "basis_questions": "Basis questions",
+}
 # per preset (ADR 0023): who writes the items (`examiner`: always the examiner's own model, the one
 # the learner started the conversation in), which model checks the sources (`checker`, measured
 # 2026-12-02: Sonnet safe but less complete, Opus catches nearly all), the lowest model tier the
@@ -951,13 +1126,28 @@ EXTRAS = {"flashcards": "Flashcards", "listening": "Podcast picks", "under_the_h
 # first, SKILL.md; `checker` names a tier, the session starts its newest model of it) and
 # what the evidence check covers (`full`: the whole verification list, evidence_check.md; `keys`:
 # only the claims the keys rest on, capped, §1.1)
-USAGE_WORK = {"full": {"author": "examiner", "checker": "opus", "min_model": "Claude Opus 5.5", "evidence": "full"},
-              "economy": {"author": "examiner", "checker": "sonnet", "min_model": "Claude Sonnet 5.5", "evidence": "keys"}}
-CASE_EVERY = {"economy": 2}         # the preset's mix has the case every Nth round (case_in_turn)
+USAGE_WORK = {
+    "full": {
+        "author": "examiner",
+        "checker": "opus",
+        "min_model": "Claude Opus 5.5",
+        "evidence": "full",
+    },
+    "economy": {
+        "author": "examiner",
+        "checker": "sonnet",
+        "min_model": "Claude Sonnet 5.5",
+        "evidence": "keys",
+    },
+}
+CASE_EVERY = {"economy": 2}  # the preset's mix has the case every Nth round (case_in_turn)
 # Flashcards (issue #102, ADR 0017): the most cards the author may write per item, by the item's
 # type and the usage mode (issue #113). The one place they are set: the plan carries them to the
 # author (`card_caps`), the lint and `save` enforce them. With flashcards off every cap is 0.
-CARD_CAPS = {"full": {"mcq": 3, "focused": 6, "case": 10}, "economy": {"mcq": 2, "focused": 3, "case": 5}}
+CARD_CAPS = {
+    "full": {"mcq": 3, "focused": 6, "case": 10},
+    "economy": {"mcq": 2, "focused": 3, "case": 5},
+}
 
 
 def card_caps(st=None):
@@ -995,10 +1185,12 @@ def effective_config(cfg):
     own_mix = mix_set_by_learner(cfg)
     preset = USAGE_PRESETS[mode]
     for k, v in preset.items():
-        if (own_mix if k in MIX_KEYS else k in mine):
+        if own_mix if k in MIX_KEYS else k in mine:
             continue
         out[k] = v
-    out["case_every"] = CASE_EVERY.get(mode, 1) if any(k in preset for k in MIX_KEYS) and not own_mix else 1
+    out["case_every"] = (
+        CASE_EVERY.get(mode, 1) if any(k in preset for k in MIX_KEYS) and not own_mix else 1
+    )
     return out
 
 
@@ -1011,11 +1203,23 @@ def usage_status(st):
     eff = effective_config(cfg)
     preset = USAGE_PRESETS[mode]
     mine = set(cfg.get("set_by_learner") or [])
-    kept = sorted({"mix" if k in MIX_KEYS else k for k in preset
-                   if (mix_set_by_learner(cfg) if k in MIX_KEYS else k in mine)})
-    return dict(USAGE_WORK[mode], mode=mode, evidence_ladder=bool(eff["evidence_ladder"]),
-                listening=eff["listening"] is not False, guideline_sweeps=guideline_sweeps(st),
-                figures=eff.get("figures") is not False, case_every=eff["case_every"], kept=kept)
+    kept = sorted(
+        {
+            "mix" if k in MIX_KEYS else k
+            for k in preset
+            if (mix_set_by_learner(cfg) if k in MIX_KEYS else k in mine)
+        }
+    )
+    return dict(
+        USAGE_WORK[mode],
+        mode=mode,
+        evidence_ladder=bool(eff["evidence_ladder"]),
+        listening=eff["listening"] is not False,
+        guideline_sweeps=guideline_sweeps(st),
+        figures=eff.get("figures") is not False,
+        case_every=eff["case_every"],
+        kept=kept,
+    )
 
 
 def note_set_by_learner(cfg, changes):
@@ -1040,7 +1244,7 @@ def case_in_turn(st):
     if every <= 1:
         return True
     log = st["previous"] + st["sessions"]
-    recent = log[-(every - 1):] if log else []
+    recent = log[-(every - 1) :] if log else []
     return not any(s.get("case") for s in recent)
 
 
@@ -1071,8 +1275,13 @@ def extras_status(st):
     """What `settings` and `init` print as `extras` (issue #113): each extra on or off as it takes
     effect, and the cards allowed per item (`card_caps`, all 0 with flashcards off). Not printed by
     `start`: the round's own output never names the basis questions (rule 14)."""
-    return {"flashcards": flashcards_on(st), "card_caps": card_caps(st), "listening": listening_on(st),
-            "under_the_hood": under_the_hood_on(st), "basis_questions": basis_questions_on(st)}
+    return {
+        "flashcards": flashcards_on(st),
+        "card_caps": card_caps(st),
+        "listening": listening_on(st),
+        "under_the_hood": under_the_hood_on(st),
+        "basis_questions": basis_questions_on(st),
+    }
 
 
 def figures_status(st):
@@ -1105,7 +1314,11 @@ def under_the_hood_expected(plan, kit_questions=None):
     if plan.get("under_the_hood") is True:
         return True
     basis = plan.get("basis_question")
-    return isinstance(basis, dict) and basis.get("note_if_skipped") is not False and basis_skipped(kit_questions)
+    return (
+        isinstance(basis, dict)
+        and basis.get("note_if_skipped") is not False
+        and basis_skipped(kit_questions)
+    )
 
 
 # The basis question (ADR 0017, rule 14, issue #112): about one round in five, one focused question
@@ -1123,7 +1336,11 @@ KIT_BASIS = "Basis question"
 def basis_candidates(items):
     """The items of a round that may become its basis question: its focused questions, except the
     one that carries the drill and those that retest a gap (each already has a point to ask)."""
-    return [c for c in items or [] if c.get("slot") == "focused" and not c.get("drill") and not c.get("retest_gap")]
+    return [
+        c
+        for c in items or []
+        if c.get("slot") == "focused" and not c.get("drill") and not c.get("retest_gap")
+    ]
 
 
 def basis_asked(session):
@@ -1173,19 +1390,24 @@ def basis_question_this_round(st, items, rng):
         why = "chance"
     else:
         return None
-    out = {"why": why, "how": (
-        "Turn one of the focused questions marked basis_candidate into a basis question "
-        "(references/standards.md, rule 14): the one whose decision rests most on how something works "
-        "(how a test is measured, how a dose was derived, how an analyser classifies cells). Ask the "
-        "basis and the decision inside its clinical setting, and write 'basis: yes' in its key header "
-        "(rule 9). Unannounced: nothing the learner reads says what kind of question it is. When no "
-        "candidate fits, write '## %s' in kit_questions.md with the one line 'none: <why>'; a later "
-        "round makes it up. This round has no Under the hood note, unless you skip the basis question: "
-        "then it has one as any round does (rule 8)." % (KIT_BASIS,))}
-    if not under_the_hood_on(st):       # the learner turned the notes off: none, even on a skip
+    out = {
+        "why": why,
+        "how": (
+            "Turn one of the focused questions marked basis_candidate into a basis question "
+            "(references/standards.md, rule 14): the one whose decision rests most on how something works "
+            "(how a test is measured, how a dose was derived, how an analyser classifies cells). Ask the "
+            "basis and the decision inside its clinical setting, and write 'basis: yes' in its key header "
+            "(rule 9). Unannounced: nothing the learner reads says what kind of question it is. When no "
+            "candidate fits, write '## %s' in kit_questions.md with the one line 'none: <why>'; a later "
+            "round makes it up. This round has no Under the hood note, unless you skip the basis question: "
+            "then it has one as any round does (rule 8)." % (KIT_BASIS,)
+        ),
+    }
+    if not under_the_hood_on(st):  # the learner turned the notes off: none, even on a skip
         out["how"] = out["how"].rsplit(" This round has no", 1)[0] + (
             " This round has no Under the hood note, even if you skip the basis question (the learner "
-            "turned the notes off).")
+            "turned the notes off)."
+        )
         out["note_if_skipped"] = False
     return out
 
@@ -1218,20 +1440,30 @@ def listening_status(st):
     to avoid, and whether the learner is still to be asked for them (once)."""
     on = listening_on(st)
     sources = st["profile"]["podcast_sources"]
-    return dict(podcast_sources(sources, "profile.podcast_sources"), on=on, ask_sources=on and sources is None)
+    return dict(
+        podcast_sources(sources, "profile.podcast_sources"),
+        on=on,
+        ask_sources=on and sources is None,
+    )
 
 
 def guideline_context(st):
     """Region and specialty the author and the examiner work to (the load step puts the default
     where a ledger has none, or a blank one)."""
-    return {"guideline_region": st["config"]["guideline_region"], "specialty": st["profile"]["specialty"]}
+    return {
+        "guideline_region": st["config"]["guideline_region"],
+        "specialty": st["profile"]["specialty"],
+    }
 
 
 def speed_settings(st):
     """The speed settings and testing mode, as `start` and the plan print them."""
     cfg = st["config"]
-    return {"helpers": bool(cfg["helpers"]), "prepare_ahead": bool(cfg["prepare_ahead"]),
-            "testing": bool(cfg["testing"])}
+    return {
+        "helpers": bool(cfg["helpers"]),
+        "prepare_ahead": bool(cfg["prepare_ahead"]),
+        "testing": bool(cfg["testing"]),
+    }
 
 
 def speed_settings_new(path):
@@ -1254,17 +1486,34 @@ def new_state(today):
 
 
 def empty_agg():
-    return {"sessions": 0, "items": 0, "minutes": 0, "reading_minutes": 0, "mcqs": 0,
-            "mcq_correct": 0, "focused": 0, "focused_mastery_sum": 0.0, "score_sum": 0.0, "score_n": 0,
-            "art": {k: [0.0, 0] for k in ART_MAX}, "art_focused": {k: [0.0, 0] for k in ART_MAX},
-            "idea": [0, 0, 0],
-            "errors": {"category": {}, "knowledge_type": {}, "art_domain": {}, "severity": {},
-                       "bias": {}},
-            "calibration": {k: [0, 0.0] for k in CONF_PROB}, "brier": [0.0, 0],
-            "drills": {k: 0 for k in DRILL_RESULTS},
-            "disputes": {k: 0 for k in DISPUTE_OUTCOMES},
-            "overrides": {"scores": 0, "gaps": 0},
-            "reflection_skipped": 0}
+    return {
+        "sessions": 0,
+        "items": 0,
+        "minutes": 0,
+        "reading_minutes": 0,
+        "mcqs": 0,
+        "mcq_correct": 0,
+        "focused": 0,
+        "focused_mastery_sum": 0.0,
+        "score_sum": 0.0,
+        "score_n": 0,
+        "art": {k: [0.0, 0] for k in ART_MAX},
+        "art_focused": {k: [0.0, 0] for k in ART_MAX},
+        "idea": [0, 0, 0],
+        "errors": {
+            "category": {},
+            "knowledge_type": {},
+            "art_domain": {},
+            "severity": {},
+            "bias": {},
+        },
+        "calibration": {k: [0, 0.0] for k in CONF_PROB},
+        "brier": [0.0, 0],
+        "drills": {k: 0 for k in DRILL_RESULTS},
+        "disputes": {k: 0 for k in DISPUTE_OUTCOMES},
+        "overrides": {"scores": 0, "gaps": 0},
+        "reflection_skipped": 0,
+    }
 
 
 def agg_overrides(agg):
@@ -1273,6 +1522,7 @@ def agg_overrides(agg):
 
 
 # ---------------------------------------------------------------- blueprint
+
 
 def weight_from_text(text):
     t = (text or "").strip().lower()
@@ -1320,14 +1570,22 @@ def blueprint_from_md(text):
         indent = len(raw) - len(raw.lstrip())
         m = re.match(r"^##\s+(?:[A-Z]\.\s*)?(.+?)\s*\(weight:\s*([^)]+)\)\s*$", line)
         if m:
-            cur, topic, sub = {"name": m.group(1).strip(), "weight": weight_from_text(m.group(2)), "code": None,
-                               "indent": None}, None, None
+            cur, topic, sub = (
+                {
+                    "name": m.group(1).strip(),
+                    "weight": weight_from_text(m.group(2)),
+                    "code": None,
+                    "indent": None,
+                },
+                None,
+                None,
+            )
             continue
         if cur is None or not line.startswith(("-", "*", "+")):
             continue
         m = re.match(r"^[-*+]\s+(%s)\s+(.+?)\s*$" % BP_ID_RE, line)
         if m and cur["indent"] is None:
-            cur["indent"] = indent      # the area's topics are as indented as its first one
+            cur["indent"] = indent  # the area's topics are as indented as its first one
         base = cur["indent"] if cur["indent"] is not None else 0
         if m and indent <= base:
             tid, label = m.group(1), m.group(2)
@@ -1344,16 +1602,16 @@ def blueprint_from_md(text):
         # a bullet deeper than the sub-topic above is one of its decision points, even when its
         # first word looks like an id ("LDL-cholesterol target …")
         if m and not (sub is not None and sub_indent is not None and indent > sub_indent):
-            sub_indent = indent     # a sub-topic of the topic above
+            sub_indent = indent  # a sub-topic of the topic above
             label, aspects = m.group(2), {}
             a = ASPECTS_RE.search(label)
             if a:
-                label, aspects = label[:a.start()].rstrip(), parse_aspects(a.group(1))
+                label, aspects = label[: a.start()].rstrip(), parse_aspects(a.group(1))
             sub = {"label": label}
             if aspects:
                 sub["aspects"] = aspects
             bp[topic[0]].setdefault("subtopics", {}).setdefault(topic[1], {})[m.group(1)] = sub
-        elif sub is not None:       # a decision point of the sub-topic above
+        elif sub is not None:  # a decision point of the sub-topic above
             point = re.sub(r"^[-*+]\s+", "", line).strip()
             if point:
                 sub.setdefault("points", []).append(point)
@@ -1385,18 +1643,26 @@ def blueprint_shape(bp):
         clean = {}
         for tid, group in subs.items():
             if tid not in topics:
-                die("blueprint area %s: sub-topics are listed under %s, which is not one of its topics" % (d, tid))
+                die(
+                    "blueprint area %s: sub-topics are listed under %s, which is not one of its topics"
+                    % (d, tid)
+                )
             out = {}
             for sid, v in (group or {}).items():
                 v = {"label": v} if isinstance(v, str) else dict(v or {})
                 if sid in seen or sid in topic_ids:
-                    die("blueprint: the id %s is used twice (a sub-topic id must be unique and not a topic id)" % sid)
+                    die(
+                        "blueprint: the id %s is used twice (a sub-topic id must be unique and not a topic id)"
+                        % sid
+                    )
                 seen[sid] = tid
                 entry = {"label": str(v.get("label") or sid)}
                 points = [str(x).strip() for x in v.get("points") or [] if str(x).strip()]
                 if points:
                     entry["points"] = points
-                aspects = {a: float(w) for a, w in (v.get("aspects") or {}).items() if a in FOCUSED_ASPECTS}
+                aspects = {
+                    a: float(w) for a, w in (v.get("aspects") or {}).items() if a in FOCUSED_ASPECTS
+                }
                 if aspects:
                     entry["aspects"] = aspects
                 out[sid] = entry
@@ -1464,7 +1730,10 @@ def new_topic_weights(state, eff=None):
     n = {}
     for i in live.values():
         n[i["domain"]] = n.get(i["domain"], 0) + 1
-    return {tid: eff.get(i["domain"], 1.0) / (n[i["domain"]] if per_area else 1) for tid, i in live.items()}
+    return {
+        tid: eff.get(i["domain"], 1.0) / (n[i["domain"]] if per_area else 1)
+        for tid, i in live.items()
+    }
 
 
 def bp_weights(state):
@@ -1497,6 +1766,7 @@ def blueprint_refs(topics):
 
 
 # ---------------------------------------------------------------- scheduling
+
 
 def schedule_topic(prev_step, mastery, comfort, misconception, self_gap, intervals, today):
     n = len(intervals)
@@ -1552,7 +1822,11 @@ def item_outcome(it):
         return None if it.get("correct") is None else (1.0 if it.get("correct") else 0.0)
     # calibration compares the confidence with what the examiner graded, also where the learner
     # set the recorded score
-    m = it.get("graded") if it.get("set_by") == "learner" and it.get("graded") is not None else it.get("mastery")
+    m = (
+        it.get("graded")
+        if it.get("set_by") == "learner" and it.get("graded") is not None
+        else it.get("mastery")
+    )
     return None if m is None else max(0.0, min(1.0, float(m) / 5.0))
 
 
@@ -1579,7 +1853,11 @@ def gap_awaits_retest(g):
 
 def answered_well(mastery, calibration):
     """The bar a retest must clear to close a gap; below it the topic counts as missed."""
-    return mastery is not None and mastery >= 4 and calibration not in ("overconfident", "confident_error")
+    return (
+        mastery is not None
+        and mastery >= 4
+        and calibration not in ("overconfident", "confident_error")
+    )
 
 
 def item_answered_well(it):
@@ -1598,8 +1876,11 @@ def answered_in_a_row(st, tid, aspect=None, subtopic=None):
     n = 0
     for s in reversed(st["previous"] + st["sessions"]):
         for it in reversed(s.get("items") or []):
-            if it.get("topic") != tid or (aspect and it.get("aspect") != aspect) \
-                    or (subtopic and it.get("subtopic") != subtopic):
+            if (
+                it.get("topic") != tid
+                or (aspect and it.get("aspect") != aspect)
+                or (subtopic and it.get("subtopic") != subtopic)
+            ):
                 continue
             if not item_answered_well(it):
                 return n
@@ -1614,7 +1895,9 @@ def depth_level(in_a_row):
 def gap_on(g, tid, subtopic=None):
     """Is open gap `g` one on topic `tid` that bears on `subtopic`? A gap recorded without a
     sub-topic bears on the whole topic; one with a sub-topic only on that sub-topic."""
-    return g.get("topic") == tid and (not subtopic or not g.get("subtopic") or g["subtopic"] == subtopic)
+    return g.get("topic") == tid and (
+        not subtopic or not g.get("subtopic") or g["subtopic"] == subtopic
+    )
 
 
 def evidence_depth(st, tid, aspect=None, retests=False, subtopic=None):
@@ -1640,6 +1923,7 @@ def evidence_depth(st, tid, aspect=None, retests=False, subtopic=None):
 # Nothing is stored per sub-topic: what it has had (rounds, the last date, the last score) is
 # counted from the recorded items that name it, as the evidence depth is.
 
+
 def subtopic_status(st, tid):
     """What each sub-topic of topic `tid` has had, from the recorded items: {sub-topic id:
     {"rounds", "last", "mastery", "session"}}, `mastery` the mean score (as the schedule counts
@@ -1652,8 +1936,12 @@ def subtopic_status(st, tid):
                 here.setdefault(it["subtopic"], []).append(adjusted_item_mastery(it)[0])
         for sid, ms in here.items():
             prev = out.get(sid) or {"rounds": 0}
-            out[sid] = {"rounds": prev["rounds"] + 1, "last": s.get("date"), "session": s.get("id"),
-                        "mastery": round_half(sum(ms) / len(ms))}
+            out[sid] = {
+                "rounds": prev["rounds"] + 1,
+                "last": s.get("date"),
+                "session": s.get("id"),
+                "mastery": round_half(sum(ms) / len(ms)),
+            }
     return out
 
 
@@ -1683,7 +1971,9 @@ def choose_subtopic(st, tid, gap=None):
     untested = [x for x in pool if x not in status]
     if untested:
         return untested[0], "untested"
-    return min(pool, key=lambda x: (status[x]["mastery"], status[x]["last"] or "", subs.index(x))), "weakest"
+    return min(
+        pool, key=lambda x: (status[x]["mastery"], status[x]["last"] or "", subs.index(x))
+    ), "weakest"
 
 
 def subtopic_label(st, sid):
@@ -1699,8 +1989,13 @@ def sibling_of(st, tid, subtopic):
     for s in reversed(st["previous"] + st["sessions"]):
         for it in reversed(s.get("items") or []):
             if it.get("topic") == tid and it.get("subtopic") and it["subtopic"] != subtopic:
-                return {"subtopic": it["subtopic"], "label": subtopic_label(st, it["subtopic"]),
-                        "date": s.get("date"), "session": s.get("id"), "mastery": it.get("mastery")}
+                return {
+                    "subtopic": it["subtopic"],
+                    "label": subtopic_label(st, it["subtopic"]),
+                    "date": s.get("date"),
+                    "session": s.get("id"),
+                    "mastery": it.get("mastery"),
+                }
     return None
 
 
@@ -1717,7 +2012,10 @@ def subtopic_problems(st, items):
         if sid not in subs:
             out.append("%s: subtopic %s is not in the blueprint" % (where, sid))
         elif subs[sid]["topic"] != it.get("topic"):
-            out.append("%s: subtopic %s belongs to topic %s, not %s" % (where, sid, subs[sid]["topic"], it.get("topic")))
+            out.append(
+                "%s: subtopic %s belongs to topic %s, not %s"
+                % (where, sid, subs[sid]["topic"], it.get("topic"))
+            )
     return out
 
 
@@ -1745,20 +2043,31 @@ def drilldown_over(state, tid, theme, block=None):
     already had an open gap or was missed the last time it was tested."""
     t = state["topics"].get(tid) or {}
     if theme and t.get("domain") == theme:
-        return (bool(state["sessions"]) and tid in (state["sessions"][-1].get("topics") or [])) \
-            or block_rounds_on(state, tid, block) + 1 >= DRILLDOWN_BLOCK_ROUNDS
+        return (
+            bool(state["sessions"]) and tid in (state["sessions"][-1].get("topics") or [])
+        ) or block_rounds_on(state, tid, block) + 1 >= DRILLDOWN_BLOCK_ROUNDS
     prev = (t.get("history") or [None])[-1]
-    return any(g.get("topic") == tid for g in state["gaps"]) or bool(prev and not answered_well(prev[1], prev[3]))
+    return any(g.get("topic") == tid for g in state["gaps"]) or bool(
+        prev and not answered_well(prev[1], prev[3])
+    )
 
 
 def ensure_topic(state, tid, domain=None, label=None):
     t = state["topics"].get(tid)
     if not t:
         bpt = bp_topics(state).get(tid) or {}
-        t = {"domain": (bpt.get("domain") or domain or domain_of(tid)).upper(),
-             "label": label or bpt.get("label") or tid,
-             "last": None, "attempts": 0, "mastery": None, "step": 0, "due": None,
-             "comfort": None, "calibration": None, "history": []}
+        t = {
+            "domain": (bpt.get("domain") or domain or domain_of(tid)).upper(),
+            "label": label or bpt.get("label") or tid,
+            "last": None,
+            "attempts": 0,
+            "mastery": None,
+            "step": 0,
+            "due": None,
+            "comfort": None,
+            "calibration": None,
+            "history": [],
+        }
         state["topics"][tid] = t
     else:
         if label and not t.get("label"):
@@ -1768,6 +2077,7 @@ def ensure_topic(state, tid, domain=None, label=None):
 
 
 # ---------------------------------------------------------------- status
+
 
 def review_status(state, today):
     rv = state["review"]
@@ -1840,18 +2150,29 @@ def stamp_ledger(st):
 def newer_line(st):
     """The one line the learner is told about a ledger of a newer format."""
     stamp = st.get(STAMP_KEY) if isinstance(st, dict) else None
-    return ("This record was last saved by a newer version of the skill (%s, ledger format %d; this one is "
-            "%s, format %d): update the plugin to continue."
-            % (stamp if isinstance(stamp, str) and stamp.strip() else "unknown version", ledger_format(st),
-               SKILL_VERSION, LEDGER_FORMAT))
+    return (
+        "This record was last saved by a newer version of the skill (%s, ledger format %d; this one is "
+        "%s, format %d): update the plugin to continue."
+        % (
+            stamp if isinstance(stamp, str) and stamp.strip() else "unknown version",
+            ledger_format(st),
+            SKILL_VERSION,
+            LEDGER_FORMAT,
+        )
+    )
 
 
 def newer_version(st):
     """What `open` and `validate` report of a ledger of a newer format (`newer_version`), else None."""
     if not newer_engine(st):
         return None
-    return {"ledger": st.get(STAMP_KEY), "format": ledger_format(st), "this": SKILL_VERSION,
-            "this_format": LEDGER_FORMAT, "say": newer_line(st)}
+    return {
+        "ledger": st.get(STAMP_KEY),
+        "format": ledger_format(st),
+        "this": SKILL_VERSION,
+        "this_format": LEDGER_FORMAT,
+        "say": newer_line(st),
+    }
 
 
 def refuse_newer(st, work=None):
@@ -1862,11 +2183,13 @@ def refuse_newer(st, work=None):
         return
     msg = newer_line(st) + " Nothing was written; the page and read-only requests still work."
     if work and in_work(work, ANSWERS_FILE):
-        msg += (" The round is not lost and must not be reported as saved: its files stay in the work folder %s. "
-                "Once the plugin is updated, read the store again, run `open --work %s --store DIR --reread` "
-                "and this command again; if this conversation ends first, hand the learner the round's files "
-                "(references/store.md section 6, a record saved by a newer version)."
-                % (os.path.abspath(work), work))
+        msg += (
+            " The round is not lost and must not be reported as saved: its files stay in the work folder %s. "
+            "Once the plugin is updated, read the store again, run `open --work %s --store DIR --reread` "
+            "and this command again; if this conversation ends first, hand the learner the round's files "
+            "(references/store.md section 6, a record saved by a newer version)."
+            % (os.path.abspath(work), work)
+        )
     die(msg)
 
 
@@ -1908,9 +2231,9 @@ NUMBER = (int, float)
 # older one without it) gets. Order: as a new ledger is written.
 LEDGER_SHAPE = (
     ("schema", int, SCHEMA),
-    (STAMP_KEY, str, SKILL_VERSION),         # the engine stamp (information only)
-    (FORMAT_KEY, int, LEDGER_FORMAT),        # the ledger format: who may write it (ADR 0021)
-    ("gen", int, 0),                         # counts every write (content_gen: see LEDGER_OPTIONAL)
+    (STAMP_KEY, str, SKILL_VERSION),  # the engine stamp (information only)
+    (FORMAT_KEY, int, LEDGER_FORMAT),  # the ledger format: who may write it (ADR 0021)
+    ("gen", int, 0),  # counts every write (content_gen: see LEDGER_OPTIONAL)
     ("created", (str, NONE), None),
     ("updated", (str, NONE), None),
     ("next_id", str, "S0001"),
@@ -1918,15 +2241,26 @@ LEDGER_SHAPE = (
     ("config", dict, DEFAULT_CONFIG),
     ("review", dict, {"last": None, "next_due": None, "period_start": None}),
     ("blueprint", dict, {}),
-    ("topics", dict, {}), ("gaps", list, []), ("resolved", list, []),
-    ("sessions", list, []), ("previous", list, []), ("agg", dict, empty_agg),
-    ("reviews", list, []), ("drills", list, []), ("errata", list, []), ("pending_errata", list, []),
+    ("topics", dict, {}),
+    ("gaps", list, []),
+    ("resolved", list, []),
+    ("sessions", list, []),
+    ("previous", list, []),
+    ("agg", dict, empty_agg),
+    ("reviews", list, []),
+    ("drills", list, []),
+    ("errata", list, []),
+    ("pending_errata", list, []),
     ("teaching_point_checks", dict, {}),
-    ("unreflected", (str, NONE), None),      # the id of the last session while its reflection is awaited
-    ("block", (dict, NONE), None),           # the current themed block, set when its first round is recorded
-    ("blocks", list, []),                    # the finished blocks
-    ("positions", list, []),                 # the learner's position notes (issue #75)
-    ("mappings", list, []),                  # the blueprint mappings applied (issue #81)
+    (
+        "unreflected",
+        (str, NONE),
+        None,
+    ),  # the id of the last session while its reflection is awaited
+    ("block", (dict, NONE), None),  # the current themed block, set when its first round is recorded
+    ("blocks", list, []),  # the finished blocks
+    ("positions", list, []),  # the learner's position notes (issue #75)
+    ("mappings", list, []),  # the blueprint mappings applied (issue #81)
 )
 # Kept only while it means something: absent is a value of its own (see content_gen).
 # `deck`: the flashcard deck (#104), from the first save that releases cards on a page store:
@@ -1937,24 +2271,56 @@ LEDGER_SHAPE = (
 # `cards` (#108): {cites: {fact key: the guideline tag a released card rests on, ...}}; the cards
 # set aside for a changed source are `deck.rewrite` entries (reason source_changed); see card_ledger.
 # `card_backfill`: the cards from past rounds were made (#110), {date, items, cards}: never again.
-LEDGER_OPTIONAL = {"content_gen": int, "applied_steps": list, "guidelines_gen": int, "deck": dict,
-                   "card_facts": dict, "cards": dict,
-                   "card_backfill": dict}
+LEDGER_OPTIONAL = {
+    "content_gen": int,
+    "applied_steps": list,
+    "guidelines_gen": int,
+    "deck": dict,
+    "card_facts": dict,
+    "cards": dict,
+    "card_backfill": dict,
+}
 # The types of the settings and the profile, read off their defaults; a null default declares
 # the type the value has once set.
 CONFIG_NULLABLE = {"round_set_at": str, "usage_set_at": str, "extras_set_at": str}
-PROFILE_NULLABLE = {"display_name": str, "subspecialty": str, "journey_set_at": str, "aim_set_at": str,
-                    "journey_label": str, "aim_tags": list, "onboarded_at": str, "podcast_sources": dict,
-                    "utc_offset": NUMBER}
+PROFILE_NULLABLE = {
+    "display_name": str,
+    "subspecialty": str,
+    "journey_set_at": str,
+    "aim_set_at": str,
+    "journey_label": str,
+    "aim_tags": list,
+    "onboarded_at": str,
+    "podcast_sources": dict,
+    "utc_offset": NUMBER,
+}
 # A setting given as null (an older page, a hand edit) reads as the engine has always read it:
 # the counts as 0 and the switches as off; one not listed here reads null as its default.
 # `listening`, `figures` and the other extras are on unless they are false.
-CONFIG_NULL = {"mcqs": 0, "focused": 0, "new_topics_per_round": 0, "case": False, "evidence_ladder": False,
-               "helpers": False, "prepare_ahead": False, "prepare_task": False, "testing": False,
-               "show_coding": False, "reminders": False, "round_set_at": None, "usage_set_at": None,
-               "extras_set_at": None}
+CONFIG_NULL = {
+    "mcqs": 0,
+    "focused": 0,
+    "new_topics_per_round": 0,
+    "case": False,
+    "evidence_ladder": False,
+    "helpers": False,
+    "prepare_ahead": False,
+    "prepare_task": False,
+    "testing": False,
+    "show_coding": False,
+    "reminders": False,
+    "round_set_at": None,
+    "usage_set_at": None,
+    "extras_set_at": None,
+}
 # Settings whose empty value (0, "", []) means "not set": they read as the default.
-CONFIG_EMPTY = ("review_interval_days", "intervals_days", "guideline_region", "guideline_sweeps", "usage")
+CONFIG_EMPTY = (
+    "review_interval_days",
+    "intervals_days",
+    "guideline_region",
+    "guideline_sweeps",
+    "usage",
+)
 PROFILE_EMPTY = ("specialty",)
 # A ledger written before the round mix and its length were settings of their own keeps what every
 # round had then, whatever a new learner's default becomes (upgrade step `settings_of_4_2`).
@@ -2065,12 +2431,21 @@ def upgrade_set_by_learner(st):
 # The upgrade steps, oldest first: each brings a ledger written before one change to what the
 # engine reads since, in place, and is a no-op afterwards. A new step goes at the end.
 UPGRADES = (
-    ("settings_of_4_2", upgrade_settings_of_4_2),     # the round mix as a setting of its own
-    ("paragraphs", migrate_profile),                  # where you are / where you're aiming (issue #55)
-    ("blueprint_shape", upgrade_blueprint_shape),     # two-level blueprint, flat in the ledger (issue #81)
-    ("one_code_per_area", migrate_domains),           # TOX and EMRG one area (issue #80)
-    ("old_default_region", upgrade_old_default_region),  # no region of its own: Iceland/Europe kept (issue #56)
-    ("set_by_learner", upgrade_set_by_learner),       # what the learner set, before the usage presets (issue #93)
+    ("settings_of_4_2", upgrade_settings_of_4_2),  # the round mix as a setting of its own
+    ("paragraphs", migrate_profile),  # where you are / where you're aiming (issue #55)
+    (
+        "blueprint_shape",
+        upgrade_blueprint_shape,
+    ),  # two-level blueprint, flat in the ledger (issue #81)
+    ("one_code_per_area", migrate_domains),  # TOX and EMRG one area (issue #80)
+    (
+        "old_default_region",
+        upgrade_old_default_region,
+    ),  # no region of its own: Iceland/Europe kept (issue #56)
+    (
+        "set_by_learner",
+        upgrade_set_by_learner,
+    ),  # what the learner set, before the usage presets (issue #93)
 )
 
 
@@ -2082,7 +2457,9 @@ def fill_defaults(st):
     for key, types, default in LEDGER_SHAPE:
         if key not in st or st[key] is None and not isinstance(None, types):
             st[key] = fresh(default)
-    if blank(st["config"].get("session_minutes")):   # missing, null or empty: as upgrade_settings_of_4_2
+    if blank(
+        st["config"].get("session_minutes")
+    ):  # missing, null or empty: as upgrade_settings_of_4_2
         st["config"]["session_minutes"] = LEGACY_CONFIG["session_minutes"]
     fill(st["config"], DEFAULT_CONFIG, CONFIG_NULL, CONFIG_EMPTY)
     fill(st["profile"], DEFAULT_PROFILE, empty=PROFILE_EMPTY)
@@ -2132,33 +2509,54 @@ def shape_problems(st):
             ok = isinstance(v, types) and not (isinstance(v, bool) and types is int)
         if not ok:
             names = types if isinstance(types, tuple) else (types,)
-            out.append("%s is %s, not %s" % (where, type(v).__name__, " or ".join(
-                "null" if t is NONE else t.__name__ for t in names if t is not object) or "set"))
+            out.append(
+                "%s is %s, not %s"
+                % (
+                    where,
+                    type(v).__name__,
+                    " or ".join(
+                        "null" if t is NONE else t.__name__ for t in names if t is not object
+                    )
+                    or "set",
+                )
+            )
+
     for key, types, _ in LEDGER_SHAPE:
         check(key, st.get(key), types)
     for key, types in LEDGER_OPTIONAL.items():
         if key in st:
             check(key, st[key], types)
-    for section, defaults, nullable in (("config", DEFAULT_CONFIG, CONFIG_NULLABLE),
-                                        ("profile", DEFAULT_PROFILE, PROFILE_NULLABLE)):
+    for section, defaults, nullable in (
+        ("config", DEFAULT_CONFIG, CONFIG_NULLABLE),
+        ("profile", DEFAULT_PROFILE, PROFILE_NULLABLE),
+    ):
         if isinstance(st.get(section), dict):
             for k, default in defaults.items():
-                check("%s.%s" % (section, k), st[section].get(k), declared_type(default, nullable, k))
+                check(
+                    "%s.%s" % (section, k), st[section].get(k), declared_type(default, nullable, k)
+                )
     return out
 
 
 # ---------------------------------------------------------------- plan
 
+
 def domain_weights(state):
     ratings = state["profile"]["domain_self_ratings"]
     emphasis = state["profile"]["domain_emphasis"]
     weights = bp_weights(state)
-    domains = set(weights) | set(ratings) | set(emphasis) | {t.get("domain") for t in state["topics"].values()}
-    shown = {}       # domain -> [sum, n] of the current mastery of its tested topics
+    domains = (
+        set(weights)
+        | set(ratings)
+        | set(emphasis)
+        | {t.get("domain") for t in state["topics"].values()}
+    )
+    shown = {}  # domain -> [sum, n] of the current mastery of its tested topics
     for t in state["topics"].values():
         if isinstance(t.get("mastery"), (int, float)):
             x = shown.setdefault(t.get("domain"), [0.0, 0])
-            x[0] += float(t["mastery"]); x[1] += 1
+            x[0] += float(t["mastery"])
+            x[1] += 1
     eff = {}
     for d in domains:
         if not d:
@@ -2186,13 +2584,18 @@ def domain_weights(state):
 
 # ---------------------------------------------------------------- themed blocks (ADR 0003)
 
+
 def domain_name(st, d):
     return (st["blueprint"].get(d) or {}).get("name") or d
 
 
 def block_line(st, block):
     """The one line the learner sees about the block: the theme and the position, nothing else."""
-    return "Block: %s, round %d of %d" % (domain_name(st, block["theme"]), block["round"], block["length"])
+    return "Block: %s, round %d of %d" % (
+        domain_name(st, block["theme"]),
+        block["round"],
+        block["length"],
+    )
 
 
 def block_open(st):
@@ -2206,8 +2609,11 @@ def block_open(st):
 def block_length(st, theme):
     """The rounds in a block on `theme`: BLOCK_LENGTH, or for an area with fewer than
     SHORT_BLOCK_TOPICS blueprint topics a short block of SHORT_BLOCK_ROUNDS per topic."""
-    n = sum(1 for label in (((st["blueprint"].get(theme) or {}).get("topics")) or {}).values()
-            if not is_retired(label))
+    n = sum(
+        1
+        for label in (((st["blueprint"].get(theme) or {}).get("topics")) or {}).values()
+        if not is_retired(label)
+    )
     return SHORT_BLOCK_ROUNDS * n if 0 < n < SHORT_BLOCK_TOPICS else BLOCK_LENGTH
 
 
@@ -2244,7 +2650,9 @@ def propose_theme(st, exclude=()):
     last = (st.get("block") or {}).get("theme") if isinstance(st.get("block"), dict) else None
     skip = set(exclude) | ({last} if last else set())
     if last and not int(st["block"].get("round") or 0) and st.get("blocks"):
-        skip.add(st["blocks"][-1].get("theme"))     # a block chosen but not begun: the one before it was the last
+        skip.add(
+            st["blocks"][-1].get("theme")
+        )  # a block chosen but not begun: the one before it was the last
     pool = [d for d in pool if d not in skip] or [d for d in pool if d not in set(exclude)] or pool
     if not pool:
         return None
@@ -2257,7 +2665,7 @@ def propose_theme(st, exclude=()):
         d = topic_domain(st, g.get("topic") or "")
         open_gaps[d] = open_gaps.get(d, 0) + 1
 
-    def since(d):       # blocks begun since d's own; None if d was never a theme
+    def since(d):  # blocks begun since d's own; None if d was never a theme
         return themes[::-1].index(d) + 1 if d in themes else None
 
     def score(d):
@@ -2271,14 +2679,25 @@ def propose_theme(st, exclude=()):
     why = []
     if tested.get(best):
         m = tested[best]
-        why.append("mean %.1f of 5 over %d topic%s tested" % (sum(m) / len(m), len(m), "" if len(m) == 1 else "s"))
+        why.append(
+            "mean %.1f of 5 over %d topic%s tested"
+            % (sum(m) / len(m), len(m), "" if len(m) == 1 else "s")
+        )
     else:
         why.append("nothing tested yet")
     if open_gaps.get(best):
         why.append("%d open gap%s" % (open_gaps[best], "" if open_gaps[best] == 1 else "s"))
     n = since(best)
-    why.append("not yet a theme" if n is None else "last a theme %d block%s ago" % (n, "" if n == 1 else "s"))
-    return {"theme": best, "reason": "%s: %s" % (domain_name(st, best), ", ".join(why)), "ranking": ranking}
+    why.append(
+        "not yet a theme"
+        if n is None
+        else "last a theme %d block%s ago" % (n, "" if n == 1 else "s")
+    )
+    return {
+        "theme": best,
+        "reason": "%s: %s" % (domain_name(st, best), ", ".join(why)),
+        "ranking": ranking,
+    }
 
 
 def next_block(st):
@@ -2289,12 +2708,20 @@ def next_block(st):
     only. (None, False) for a ledger with no blueprint."""
     b = block_open(st)
     if b:
-        return dict(b, round=int(b.get("round") or 0), length=int(b.get("length") or BLOCK_LENGTH)), False
+        return dict(
+            b, round=int(b.get("round") or 0), length=int(b.get("length") or BLOCK_LENGTH)
+        ), False
     p = propose_theme(st)
     if not p:
         return None, False
-    return {"theme": p["theme"], "round": 0, "length": block_length(st, p["theme"]), "started": None,
-            "chosen": "auto", "reason": p["reason"]}, True
+    return {
+        "theme": p["theme"],
+        "round": 0,
+        "length": block_length(st, p["theme"]),
+        "started": None,
+        "chosen": "auto",
+        "reason": p["reason"],
+    }, True
 
 
 def start_block(st, theme, chosen="auto", reason=None, length=None):
@@ -2305,11 +2732,20 @@ def start_block(st, theme, chosen="auto", reason=None, length=None):
         die("unknown domain %r: the theme must be one of %s" % (theme, ", ".join(st["blueprint"])))
     old = st.get("block")
     if isinstance(old, dict) and old.get("theme") and int(old.get("round") or 0) > 0:
-        st["blocks"].append({k: old.get(k) for k in ("theme", "started", "last", "round", "length", "chosen")})
+        st["blocks"].append(
+            {k: old.get(k) for k in ("theme", "started", "last", "round", "length", "chosen")}
+        )
         st["blocks"] = st["blocks"][-CAP_BLOCKS:]
     length = block_length(st, theme) if length is None else length
-    st["block"] = {"theme": theme, "round": 0, "length": int(length), "started": None, "last": None,
-                   "chosen": chosen, "reason": reason}
+    st["block"] = {
+        "theme": theme,
+        "round": 0,
+        "length": int(length),
+        "started": None,
+        "last": None,
+        "chosen": chosen,
+        "reason": reason,
+    }
     return st["block"]
 
 
@@ -2320,7 +2756,11 @@ def advance_block(st, rdate):
     b, starts = next_block(st)
     if b is None:
         return None
-    b = start_block(st, b["theme"], b.get("chosen") or "auto", b.get("reason"), b["length"]) if starts else st["block"]
+    b = (
+        start_block(st, b["theme"], b.get("chosen") or "auto", b.get("reason"), b["length"])
+        if starts
+        else st["block"]
+    )
     b["round"] = int(b.get("round") or 0) + 1
     b["length"] = int(b.get("length") or BLOCK_LENGTH)
     b["started"] = b.get("started") or iso(rdate)
@@ -2333,13 +2773,19 @@ def block_status(st):
     b, starts = next_block(st)
     if b is None:
         return None
-    out = {"theme": b["theme"], "name": domain_name(st, b["theme"]), "round": b["round"] + 1,
-           "length": b["length"], "starts": starts or b["round"] == 0}   # round 0: chosen, not yet begun
+    out = {
+        "theme": b["theme"],
+        "name": domain_name(st, b["theme"]),
+        "round": b["round"] + 1,
+        "length": b["length"],
+        "starts": starts or b["round"] == 0,
+    }  # round 0: chosen, not yet begun
     out["line"] = block_line(st, out)
     return out
 
 
 # ---- changing the theme (issue #17)
+
 
 def block_end(st):
     """After the last round of a block: the proposal for the next one, with the one line to tell
@@ -2350,10 +2796,14 @@ def block_end(st):
     p = propose_theme(st)
     if not p:
         return None
-    return {"finished": domain_name(st, b["theme"]), "theme": p["theme"], "name": domain_name(st, p["theme"]),
-            "reason": p["reason"],
-            "line": 'Block finished: %s. Next block: %s. To change it, say "pick another" or name an area.'
-                    % (domain_name(st, b["theme"]), p["reason"])}
+    return {
+        "finished": domain_name(st, b["theme"]),
+        "theme": p["theme"],
+        "name": domain_name(st, p["theme"]),
+        "reason": p["reason"],
+        "line": 'Block finished: %s. Next block: %s. To change it, say "pick another" or name an area.'
+        % (domain_name(st, b["theme"]), p["reason"]),
+    }
 
 
 def find_domain(st, text):
@@ -2362,13 +2812,19 @@ def find_domain(st, text):
     bp = st["blueprint"]
     want = (text or "").strip().lower()
     names = {d: str((info or {}).get("name") or d).lower() for d, info in bp.items()}
-    alias = canon_domain(st, want.upper())       # a merged area's old code (EMRG) names its area
-    hits = [d for d in bp if want and (d.lower() == want or names[d] == want or d == alias)] \
-        or [d for d in bp if want and (want in names[d] or d.lower().startswith(want))]
+    alias = canon_domain(st, want.upper())  # a merged area's old code (EMRG) names its area
+    hits = [d for d in bp if want and (d.lower() == want or names[d] == want or d == alias)] or [
+        d for d in bp if want and (want in names[d] or d.lower().startswith(want))
+    ]
     if len(hits) != 1:
-        die("%s domain for %r: the theme must be one of %s"
-            % ("more than one" if hits else "no", text,
-               "; ".join("%s (%s)" % (d, domain_name(st, d)) for d in (hits or bp))))
+        die(
+            "%s domain for %r: the theme must be one of %s"
+            % (
+                "more than one" if hits else "no",
+                text,
+                "; ".join("%s (%s)" % (d, domain_name(st, d)) for d in (hits or bp)),
+            )
+        )
     return hits[0]
 
 
@@ -2386,13 +2842,18 @@ def change_theme(st, theme=None, another=False):
     old = st.get("block") if isinstance(st.get("block"), dict) else {}
     is_open = block_open(st) is not None
     pending = is_open and int(old.get("round") or 0) == 0
-    was = {"theme": cur["theme"], "name": domain_name(st, cur["theme"]),
-           "round": int(cur.get("round") or 0), "length": cur["length"], "begun": is_open and not pending}
+    was = {
+        "theme": cur["theme"],
+        "name": domain_name(st, cur["theme"]),
+        "round": int(cur.get("round") or 0),
+        "length": cur["length"],
+        "begun": is_open and not pending,
+    }
     declined = [d for d in (old.get("declined") or []) if d != cur["theme"]] if pending else []
     if another:
         declined.append(cur["theme"])
         p = propose_theme(st, exclude=declined)
-        if p["theme"] in declined:              # every domain turned down: start again from the top
+        if p["theme"] in declined:  # every domain turned down: start again from the top
             declined = [cur["theme"]]
             p = propose_theme(st, exclude=declined)
         theme, reason = p["theme"], p["reason"]
@@ -2400,7 +2861,10 @@ def change_theme(st, theme=None, another=False):
         theme = find_domain(st, theme)
         n = len((st["blueprint"].get(theme) or {}).get("topics") or {})
         if not n:
-            die("%s has no topics in the blueprint, so it cannot be a theme" % domain_name(st, theme))
+            die(
+                "%s has no topics in the blueprint, so it cannot be a theme"
+                % domain_name(st, theme)
+            )
         if theme == cur["theme"] and is_open:
             return {"changed": False, "was": was, "reason": old.get("reason")}
         reason = "%s: your choice" % domain_name(st, theme)
@@ -2419,12 +2883,16 @@ def block_mix(shorts, n, backlog=False):
     difference of the two shares owes the first n rounds (rounded up, so the first round of a
     backlog gains at once) less what the first n-1 were owed; the wildcard is untouched, so its
     share over the block holds however often the backlog comes and goes."""
+
     def owed(k):
         quota = [shorts * k * pct for _, pct in BLOCK_SHARES]
         got = [q // 100 for q in quota]
-        for i in sorted(range(len(got)), key=lambda i: (-(quota[i] % 100), i))[:shorts * k - sum(got)]:
+        for i in sorted(range(len(got)), key=lambda i: (-(quota[i] % 100), i))[
+            : shorts * k - sum(got)
+        ]:
             got[i] += 1
         return got
+
     mix = [max(0, a - b) for a, b in zip(owed(max(1, n)), owed(max(1, n) - 1))]
     while sum(mix) > shorts:
         mix[mix.index(max(mix))] -= 1
@@ -2432,8 +2900,10 @@ def block_mix(shorts, n, backlog=False):
     mix = {name: mix[i] for i, (name, _) in enumerate(BLOCK_SHARES)}
     if backlog:
         extra = dict(BACKLOG_SHARES)["repeat"] - dict(BLOCK_SHARES)["repeat"]
+
         def ceil_owed(k):
             return -(-shorts * k * extra // 100)
+
         shift = min(mix["theme"], ceil_owed(max(1, n)) - ceil_owed(max(1, n) - 1))
         mix["theme"] -= shift
         mix["repeat"] += shift
@@ -2446,7 +2916,9 @@ def next_case_format(st):
     cfg = st["config"]
     fmt = cfg["case_format"]
     if fmt == "alternate":
-        last_fmt = next((s.get("format") for s in reversed(st["sessions"]) if s.get("format")), None)
+        last_fmt = next(
+            (s.get("format") for s in reversed(st["sessions"]) if s.get("format")), None
+        )
         fmt = "discriminate" if last_fmt == "unfolding" else "unfolding"
     if int(cfg["session_minutes"]) <= 12 and fmt == "unfolding":
         fmt = "discriminate"
@@ -2455,13 +2927,20 @@ def next_case_format(st):
 
 def round_minutes(mcqs, focused, case, fmt="unfolding"):
     """The estimate for a round of this mix, feedback included (MINUTES_PER)."""
-    return (MINUTES_PER["mcq"] * int(mcqs or 0) + MINUTES_PER["focused"] * int(focused or 0)
-            + (MINUTES_PER.get(fmt, MINUTES_PER["unfolding"]) if case else 0))
+    return (
+        MINUTES_PER["mcq"] * int(mcqs or 0)
+        + MINUTES_PER["focused"] * int(focused or 0)
+        + (MINUTES_PER.get(fmt, MINUTES_PER["unfolding"]) if case else 0)
+    )
 
 
 def median(values):
     v = sorted(values)
-    return None if not v else (v[len(v) // 2] if len(v) % 2 else (v[len(v) // 2 - 1] + v[len(v) // 2]) / 2.0)
+    return (
+        None
+        if not v
+        else (v[len(v) // 2] if len(v) % 2 else (v[len(v) // 2 - 1] + v[len(v) // 2]) / 2.0)
+    )
 
 
 def round_timing(stamps):
@@ -2481,21 +2960,24 @@ def round_timing(stamps):
     for i, e in enumerate(stamps or []):
         t = parse_stamp(e.get("at")) if isinstance(e, dict) else None
         if t and isinstance(e.get("what"), str):
-            w = e["what"]               # at the same second: the start, then what arrived, then what went out
+            w = e["what"]  # at the same second: the start, then what arrived, then what went out
             events.append((t, 0 if w == "start" else 2 if w.startswith("sent:") else 1, i, w, e))
     whats = [ev[3] for ev in events]
     # `save` stands for the final feedback only where nothing else says when that went out
-    events = sorted((ev[0], ev[1:3], ev[3], ev[4]) for ev in events
-                    if not (ev[3] == "save" and "sent:feedback" in whats))
+    events = sorted(
+        (ev[0], ev[1:3], ev[3], ev[4])
+        for ev in events
+        if not (ev[3] == "save" and "sent:feedback" in whats)
+    )
     seen, kept = set(), []
-    for ev in events:                       # the first of each step counts: a command run again changes nothing
+    for ev in events:  # the first of each step counts: a command run again changes nothing
         w = ev[2]
         if w in seen and (w.startswith("sent:") or w in ("start", "save", "close")):
             continue
         seen.add(w)
         kept.append(ev)
         if w in ("close", "answer:reflection"):
-            break                           # the reflection arrived: the round ends here
+            break  # the reflection arrived: the round ends here
     if len(kept) < 2:
         return None
     has_case = any(w in ("answer:case", "answer:final", "sent:stage2", "sent:case") for w in whats)
@@ -2509,7 +2991,10 @@ def round_timing(stamps):
             mode = "reading" if part in (final, "close") else "answering"
             words = e.get("words") if part == "questions_feedback" and mode == "answering" else None
         elif w == "save" and "sent:feedback" not in whats and mode == "waiting":
-            mode, words = "reading", None   # no stamp for the final feedback: it was out when it was saved
+            mode, words = (
+                "reading",
+                None,
+            )  # no stamp for the final feedback: it was out when it was saved
         elif w == "start" or (w.startswith("answer:") and w != "answer:notes") or w == "close":
             mode, words = "waiting", None
         gap = max(0.0, (t1 - t0).total_seconds())
@@ -2519,12 +3004,15 @@ def round_timing(stamps):
             read = min(counted / 2.0, words * 60.0 / READING_WPM)
             secs["reading"] += read
             counted -= read
-            words = None                    # read once
+            words = None  # read once
         secs[mode] += counted
     active = secs["answering"] + secs["waiting"] + secs["reading"]
-    return {"started_at": kept[0][3]["at"], "ended_at": kept[-1][3]["at"],
-            "minutes": max(1, int(round(active / 60.0))),
-            "timing": {k: round(v / 60.0, 1) for k, v in secs.items()}}
+    return {
+        "started_at": kept[0][3]["at"],
+        "ended_at": kept[-1][3]["at"],
+        "minutes": max(1, int(round(active / 60.0))),
+        "timing": {k: round(v / 60.0, 1) for k, v in secs.items()},
+    }
 
 
 def is_timed(sess):
@@ -2540,13 +3028,16 @@ def is_timed(sess):
 def session_default_minutes(sess):
     """What MINUTES_PER gives for the items a past session had."""
     fmt = sess.get("format")
-    return round_minutes(sess.get("mcqs"), sess.get("focused"), fmt in ("unfolding", "discriminate"), fmt)
+    return round_minutes(
+        sess.get("mcqs"), sess.get("focused"), fmt in ("unfolding", "discriminate"), fmt
+    )
 
 
 def timed_rounds(st):
     """The last timed rounds (at most PACE_FULL_ROUNDS), oldest first."""
-    rounds = [s for s in st["previous"] + st["sessions"]
-              if is_timed(s) and session_default_minutes(s) > 0]
+    rounds = [
+        s for s in st["previous"] + st["sessions"] if is_timed(s) and session_default_minutes(s) > 0
+    ]
     return rounds[-PACE_FULL_ROUNDS:]
 
 
@@ -2563,11 +3054,22 @@ def pace(st):
     n = len(rounds)
     if not n:
         return {"rounds": 0, "own": None, "factor": 1.0, "median_minutes": None}
-    own = median([min(PACE_LIMITS[1], max(PACE_LIMITS[0], s["minutes"] / float(session_default_minutes(s))))
-                  for s in rounds])
+    own = median(
+        [
+            min(
+                PACE_LIMITS[1],
+                max(PACE_LIMITS[0], s["minutes"] / float(session_default_minutes(s))),
+            )
+            for s in rounds
+        ]
+    )
     w = min(n, PACE_FULL_ROUNDS) / float(PACE_FULL_ROUNDS)
-    return {"rounds": n, "own": round(own, 3), "factor": round(1.0 + w * (own - 1.0), 3),
-            "median_minutes": int(round(median([s["minutes"] for s in rounds])))}
+    return {
+        "rounds": n,
+        "own": round(own, 3),
+        "factor": round(1.0 + w * (own - 1.0), 3),
+        "median_minutes": int(round(median([s["minutes"] for s in rounds]))),
+    }
 
 
 def paced(minutes, factor):
@@ -2577,7 +3079,13 @@ def paced(minutes, factor):
 
 def based_on(n):
     """How an estimate that uses the learner's own times says so; None for the defaults."""
-    return None if not n else "based on your last round" if n == 1 else "based on your last %d rounds" % n
+    return (
+        None
+        if not n
+        else "based on your last round"
+        if n == 1
+        else "based on your last %d rounds" % n
+    )
 
 
 def mix_estimate(st):
@@ -2586,8 +3094,14 @@ def mix_estimate(st):
     mix = plan_counts(st)
     mix["case"] = bool(mix["case"])
     p = pace(st)
-    return (mix, paced(round_minutes(mix["mcqs"], mix["focused"], mix["case"], next_case_format(st)), p["factor"]),
-            p["rounds"])
+    return (
+        mix,
+        paced(
+            round_minutes(mix["mcqs"], mix["focused"], mix["case"], next_case_format(st)),
+            p["factor"],
+        ),
+        p["rounds"],
+    )
 
 
 def time_hint(st):
@@ -2602,21 +3116,33 @@ def time_hint(st):
     med = p["median_minutes"]
     out = {"median": med, "budget": budget, "rounds": p["rounds"], "drop": None, "saves": None}
     if med <= budget:
-        out["text"] = "Your rounds take a median of %d min, within your budget of %d." % (med, budget)
+        out["text"] = "Your rounds take a median of %d min, within your budget of %d." % (
+            med,
+            budget,
+        )
         return out
     mix, fmt, own = mix_estimate(st)[0], next_case_format(st), p["own"]
     now = round_minutes(mix["mcqs"], mix["focused"], mix["case"], fmt) * own
     items = mix["mcqs"] + mix["focused"] + (1 if mix["case"] else 0)
-    options = []                            # (minutes saved, what to say), smallest change first
-    for key, one, many in (("mcqs", "MCQ", "MCQs"), ("focused", "focused question", "focused questions")):
+    options = []  # (minutes saved, what to say), smallest change first
+    for key, one, many in (
+        ("mcqs", "MCQ", "MCQs"),
+        ("focused", "focused question", "focused questions"),
+    ):
         per = MINUTES_PER["mcq" if key == "mcqs" else "focused"] * own
         for k in range(1, mix[key] + 1):
             if items - k >= 1:
-                options.append((k * per, "dropping %s" % ("one %s" % one if k == 1 else "%d %s" % (k, many))))
+                options.append(
+                    (k * per, "dropping %s" % ("one %s" % one if k == 1 else "%d %s" % (k, many)))
+                )
     if mix["case"]:
         if fmt == "unfolding":
-            options.append(((MINUTES_PER["unfolding"] - MINUTES_PER["discriminate"]) * own,
-                            "a one-step case instead of an unfolding one"))
+            options.append(
+                (
+                    (MINUTES_PER["unfolding"] - MINUTES_PER["discriminate"]) * own,
+                    "a one-step case instead of an unfolding one",
+                )
+            )
         if items > 1:
             options.append((MINUTES_PER[fmt] * own, "dropping the case"))
     text = "Your rounds take a median of %d min against your budget of %d" % (med, budget)
@@ -2633,12 +3159,19 @@ def all_sessions_for_novelty(state):
     cases, stems = [], []
     for s in state["previous"] + state["sessions"]:
         if s.get("case"):
-            c = dict(s["case"]); c["id"] = s.get("id"); c["date"] = s.get("date")
+            c = dict(s["case"])
+            c["id"] = s.get("id")
+            c["date"] = s.get("date")
             cases.append(c)
         for it in s.get("items") or []:
             if it.get("type") in ("mcq", "focused") and it.get("stem"):
-                x = {"id": s.get("id"), "date": s.get("date"), "topic": it.get("topic"),
-                     "kind": it["type"], "stem": it["stem"]}
+                x = {
+                    "id": s.get("id"),
+                    "date": s.get("date"),
+                    "topic": it.get("topic"),
+                    "kind": it["type"],
+                    "stem": it["stem"],
+                }
                 for k in ("subtopic", "aspect"):
                     if it.get(k):
                         x[k] = it[k]
@@ -2655,10 +3188,18 @@ def all_sessions_for_novelty(state):
 
 # The one-off options of a round's plan (`start`, and none for `prepare`): (name, default, type).
 # The command line takes them as --mcqs N, --focused N, --domain D, --seed N and the flags.
-PLAN_OPTIONS = (("focused", None, int), ("mcqs", None, int), ("domain", None, str), ("seed", None, int),
-                ("allow_repeat", False, bool), ("no_drill", False, bool), ("force_drill", False, bool),
-                ("no_new", False, bool), ("no_case", False, bool),
-                ("case", False, bool))      # the case this round, also on an Economy round without it (#93)
+PLAN_OPTIONS = (
+    ("focused", None, int),
+    ("mcqs", None, int),
+    ("domain", None, str),
+    ("seed", None, int),
+    ("allow_repeat", False, bool),
+    ("no_drill", False, bool),
+    ("force_drill", False, bool),
+    ("no_new", False, bool),
+    ("no_case", False, bool),
+    ("case", False, bool),
+)  # the case this round, also on an Economy round without it (#93)
 
 
 def plan_options(given=None):
@@ -2670,8 +3211,11 @@ def plan_options(given=None):
 
 def plan_options_given(given):
     """Was any one-off plan option given (then a prepared round, written without them, does not fit)?"""
-    opts = plan_options(given)       # a number counts when given, a domain or a flag when set
-    return any(opts[name] is not None if kind is int else bool(opts[name]) for name, _, kind in PLAN_OPTIONS)
+    opts = plan_options(given)  # a number counts when given, a domain or a flag when set
+    return any(
+        opts[name] is not None if kind is int else bool(opts[name])
+        for name, _, kind in PLAN_OPTIONS
+    )
 
 
 def round_size(st, opts):
@@ -2721,35 +3265,51 @@ class Eligible:
         self.pull = new_topic_weights(st, self.eff)
         self.log = log = st["sessions"]
         self.allow_repeat = opts["allow_repeat"]
-        self.restrict = restrict = canon_domain(st, opts["domain"].upper()) if opts["domain"] else None
+        self.restrict = restrict = (
+            canon_domain(st, opts["domain"].upper()) if opts["domain"] else None
+        )
         # The block this round belongs to. Its theme steers the round unless the learner asked for a
         # one-off domain round (--domain), which still counts as a round of the block.
         self.block = block = block_status(st)
         self.theme = theme = block["theme"] if block and not restrict else None
         # A large backlog (issue #79): topics whose date has come, counted as `status` counts them.
-        self.overdue = sum(1 for t in topics.values() if parse_date(t.get("due")) and parse_date(t["due"]) <= today)
+        self.overdue = sum(
+            1 for t in topics.values() if parse_date(t.get("due")) and parse_date(t["due"]) <= today
+        )
         self.backlog = bool(theme) and self.overdue >= BACKLOG_OVERDUE
 
         # Tested in the last few days: left to rest, whatever its due date says (a ledger written by
         # an older version can hold a topic due the day after a miss).
-        self.resting = {tid for tid, t in topics.items()
-                        if parse_date(t.get("last")) and (today - parse_date(t["last"])).days < MIN_RETURN_DAYS}
+        self.resting = {
+            tid
+            for tid, t in topics.items()
+            if parse_date(t.get("last")) and (today - parse_date(t["last"])).days < MIN_RETURN_DAYS
+        }
         # In each of the last two rounds: left out of this one, due or not (the drill-down limit).
         self.history = history = st["previous"] + log
         last_rounds = [set(s.get("topics") or []) for s in history[-DRILLDOWN_MAX_ROUNDS:]]
-        self.drilled = set.intersection(*last_rounds) if len(last_rounds) == DRILLDOWN_MAX_ROUNDS else set()
+        self.drilled = (
+            set.intersection(*last_rounds) if len(last_rounds) == DRILLDOWN_MAX_ROUNDS else set()
+        )
         # A theme topic missed when it was seen in two rounds of the block waits for its date (the
         # pause, issue #79): no gap retest or revisit brings it back sooner, as with the learner's
         # stop (issue #75); in a one-off --domain round of the block too.
-        self.paused = {tid for tid, t in topics.items()
-                       if block and topic_domain(st, tid, bpt) == block["theme"]
-                       and (parse_date(t.get("due")) or today) > today and t.get("history")
-                       and not answered_well(t["history"][-1][1], t["history"][-1][3])
-                       and block_rounds_on(st, tid, block) >= DRILLDOWN_BLOCK_ROUNDS}
+        self.paused = {
+            tid
+            for tid, t in topics.items()
+            if block
+            and topic_domain(st, tid, bpt) == block["theme"]
+            and (parse_date(t.get("due")) or today) > today
+            and t.get("history")
+            and not answered_well(t["history"][-1][1], t["history"][-1][3])
+            and block_rounds_on(st, tid, block) >= DRILLDOWN_BLOCK_ROUNDS
+        }
         self.recent = set()
         for s in log[-3:]:
             self.recent.update(s.get("topics") or [])
-        self.recent_domains = [topic_domain(st, t, bpt) for s in log[-10:] for t in (s.get("topics") or [])]
+        self.recent_domains = [
+            topic_domain(st, t, bpt) for s in log[-10:] for t in (s.get("topics") or [])
+        ]
 
         self.gaps_by_topic = gaps_by_topic = {g["topic"]: g for g in st["gaps"] if g.get("topic")}
         gap_rank = self.gap_rank
@@ -2759,30 +3319,56 @@ class Eligible:
             if nd and nd <= today and self.allowed(tid):
                 urgency = 0 if t.get("calibration") in ("overconfident", "confident_error") else 1
                 g = gaps_by_topic.get(tid)
-                due.append(((urgency, gap_rank(g) if g else 9, -(today - nd).days,
-                             t.get("mastery") if t.get("mastery") is not None else 0), tid))
+                due.append(
+                    (
+                        (
+                            urgency,
+                            gap_rank(g) if g else 9,
+                            -(today - nd).days,
+                            t.get("mastery") if t.get("mastery") is not None else 0,
+                        ),
+                        tid,
+                    )
+                )
         due.sort()
         self.due_ids = due_ids = [tid for _, tid in due]
 
         self.gap_ids = gap_ids = []
-        for tid, g in sorted(gaps_by_topic.items(), key=lambda kv: (gap_rank(kv[1]), kv[1].get("date") or "")):
+        for tid, g in sorted(
+            gaps_by_topic.items(), key=lambda kv: (gap_rank(kv[1]), kv[1].get("date") or "")
+        ):
             if tid in due_ids or not self.allowed(tid):
                 continue
             # One targeted re-test of a gap that no item has tested since it was written, once the
             # gap is a few days old; after that the gap comes back with its topic's spacing.
             gd = parse_date(g.get("date"))
-            if gap_awaits_retest(g) and (gd is None or (today - gd).days >= MIN_RETURN_DAYS or self.allow_repeat):
+            if gap_awaits_retest(g) and (
+                gd is None or (today - gd).days >= MIN_RETURN_DAYS or self.allow_repeat
+            ):
                 gap_ids.append(tid)
             # A gap of the theme whose topic was last tested under another theme: the pause it was
             # given outside the theme ends with its domain's block (also after a change of theme).
-            elif theme and topics.get(tid, {}).get("domain") == theme and theme != next(
-                    ((s.get("block") or {}).get("theme") for s in reversed(history) if tid in (s.get("topics") or [])), theme):
+            elif (
+                theme
+                and topics.get(tid, {}).get("domain") == theme
+                and theme
+                != next(
+                    (
+                        (s.get("block") or {}).get("theme")
+                        for s in reversed(history)
+                        if tid in (s.get("topics") or [])
+                    ),
+                    theme,
+                )
+            ):
                 gap_ids.append(tid)
 
     def allowed(self, tid):
-        if tid in self.bpt and tid not in self.live:        # retired from the blueprint: never planned
+        if tid in self.bpt and tid not in self.live:  # retired from the blueprint: never planned
             return False
-        if (tid in self.resting or tid in self.drilled or tid in self.paused) and not self.allow_repeat:
+        if (
+            tid in self.resting or tid in self.drilled or tid in self.paused
+        ) and not self.allow_repeat:
             return False
         if self.restrict and topic_domain(self.st, tid, self.bpt) != self.restrict:
             return False
@@ -2842,15 +3428,22 @@ class Eligible:
         if code == "gap":
             g = self.gaps_by_topic.get(tid) or {}
             src = g.get("source") or []
-            return "open gap (%s) from %s: %s" % (", ".join([src] if isinstance(src, str) else src),
-                                                 g.get("date"), clip(g.get("gap"), 240))
+            return "open gap (%s) from %s: %s" % (
+                ", ".join([src] if isinstance(src, str) else src),
+                g.get("date"),
+                clip(g.get("gap"), 240),
+            )
         if code == "new":
             if self.theme and self.dom(tid) == self.theme:
                 return "not yet tested; in the block's theme"
-            return "not yet tested; chosen by domain weight (blueprint, your self-ratings, emphasis)"
+            return (
+                "not yet tested; chosen by domain weight (blueprint, your self-ratings, emphasis)"
+            )
         if code == "revisit":
-            text = "the block's theme; tested before, not yet due (last %s/5 on %s): " \
-                   "ask about another decision point of the topic" % (t.get("mastery"), t.get("last"))
+            text = (
+                "the block's theme; tested before, not yet due (last %s/5 on %s): "
+                "ask about another decision point of the topic" % (t.get("mastery"), t.get("last"))
+            )
             return text
         return code
 
@@ -2895,12 +3488,18 @@ def slotted(st, el, size, opts, rng):
             return False
         if tid and any(related(tid, c) for c in case_topics):
             return False
-        shared = bool(restrict) or domain == theme     # a domain several items of the round may share
+        shared = bool(restrict) or domain == theme  # a domain several items of the round may share
         if level <= 1 and not shared and domain in case_domains:
             return False
         if level == 0 and not shared and domain in used_domains:
             return False
-        if level <= 1 and tid and any(related(tid, c["topic"]) for c in chosen if c["slot"] != "case" and c.get("topic")):
+        if (
+            level <= 1
+            and tid
+            and any(
+                related(tid, c["topic"]) for c in chosen if c["slot"] != "case" and c.get("topic")
+            )
+        ):
             return False
         return True
 
@@ -2913,32 +3512,54 @@ def slotted(st, el, size, opts, rng):
                 d = topic_domain(st, tid, bpt)
                 if slot != "case" and not mcq_ok(tid, d, level):
                     continue
-                return {"slot": slot, "topic": tid, "label": label_of(tid), "domain": d,
-                        "reason_code": code, "reason": reason_for(tid, code)}
+                return {
+                    "slot": slot,
+                    "topic": tid,
+                    "label": label_of(tid),
+                    "domain": d,
+                    "reason_code": code,
+                    "reason": reason_for(tid, code),
+                }
         pool = new_candidates()
         if slot != "case":
             pool = [x for x in pool if mcq_ok(x[1], x[2], level)]
         pick = weighted_pick(pool)
         if pick:
-            return {"slot": slot, "topic": pick[1], "label": label_of(pick[1]), "domain": pick[2],
-                    "reason_code": "new", "reason": reason_for(pick[1], "new")}
+            return {
+                "slot": slot,
+                "topic": pick[1],
+                "label": label_of(pick[1]),
+                "domain": pick[2],
+                "reason_code": "new",
+                "reason": reason_for(pick[1], "new"),
+            }
         excl = set(case_domains if slot != "case" and not restrict else [])
         if slot != "case" and level == 0:
             excl |= set(used_domains)
         pick = weighted_pick(domain_only_candidates(excl))
         if pick:
-            return {"slot": slot, "topic": None, "domain": pick[2], "reason_code": "new_in_domain",
-                    "reason": "under-sampled domain; choose a specific untested topic in it"
-                              + ("" if slot == "case" else ", unrelated to the case")}
+            return {
+                "slot": slot,
+                "topic": None,
+                "domain": pick[2],
+                "reason_code": "new_in_domain",
+                "reason": "under-sampled domain; choose a specific untested topic in it"
+                + ("" if slot == "case" else ", unrelated to the case"),
+            }
         return None
 
     def separation(item, level):
-        return ("no case this round; unrelated to the other questions" if not case_topics else
-                "same domain as the case (the block's theme), unrelated topic"
-                if item["domain"] in case_domains and item["domain"] == theme else
-                "same domain as the case (domain round), unrelated topic"
-                if item["domain"] in case_domains else
-                "other domain" if level == 0 else "other domain than the case")
+        return (
+            "no case this round; unrelated to the other questions"
+            if not case_topics
+            else "same domain as the case (the block's theme), unrelated topic"
+            if item["domain"] in case_domains and item["domain"] == theme
+            else "same domain as the case (domain round), unrelated topic"
+            if item["domain"] in case_domains
+            else "other domain"
+            if level == 0
+            else "other domain than the case"
+        )
 
     def take_short(slot, new_only=False):
         for level in (0, 1, 2):
@@ -2956,10 +3577,17 @@ def slotted(st, el, size, opts, rng):
         return tid not in used_topics and (slot == "case" or mcq_ok(tid, d, level))
 
     def entry(slot, tid, d, code, share):
-        return {"slot": slot, "topic": tid, "label": label_of(tid), "domain": d, "share": share,
-                "reason_code": code, "reason": reason_for(tid, code)}
+        return {
+            "slot": slot,
+            "topic": tid,
+            "label": label_of(tid),
+            "domain": d,
+            "share": share,
+            "reason_code": code,
+            "reason": reason_for(tid, code),
+        }
 
-    last_case = ((log[-1].get("case") or {}).get("topic") if log else None)
+    last_case = (log[-1].get("case") or {}).get("topic") if log else None
 
     def take_waiting(slot, level, share, where=None):
         """The most urgent due topic, then a gap ready for its retest. `where`: True for the
@@ -2976,8 +3604,13 @@ def slotted(st, el, size, opts, rng):
         return None
 
     def take_new(slot, level, share, in_theme):
-        pick = weighted_pick([x for x in new_candidates()
-                              if (x[2] == theme) == in_theme and fits(slot, x[1], x[2], level)])
+        pick = weighted_pick(
+            [
+                x
+                for x in new_candidates()
+                if (x[2] == theme) == in_theme and fits(slot, x[1], x[2], level)
+            ]
+        )
         return entry(slot, pick[1], pick[2], "new", share) if pick else None
 
     def take_theme(slot, level, new_first=False):
@@ -2992,9 +3625,13 @@ def slotted(st, el, size, opts, rng):
         if item:
             return item
         # a topic the learner stopped is not revisited before its date comes (issue #75)
-        seen = sorted((t.get("last") or "", t.get("mastery") if t.get("mastery") is not None else 0, tid)
-                      for tid, t in topics.items() if dom(tid) == theme and allowed(tid)
-                      and not (t.get("stopped") and (parse_date(t.get("due")) or today) > today))
+        seen = sorted(
+            (t.get("last") or "", t.get("mastery") if t.get("mastery") is not None else 0, tid)
+            for tid, t in topics.items()
+            if dom(tid) == theme
+            and allowed(tid)
+            and not (t.get("stopped") and (parse_date(t.get("due")) or today) > today)
+        )
         for _, _, tid in seen:
             if slot == "case" and level == 0 and tid == last_case:
                 continue
@@ -3003,13 +3640,27 @@ def slotted(st, el, size, opts, rng):
         # no untested topic of the theme left for the author to choose (the others resting,
         # drilled or paused, or taken by this round's items left to the author): a short question
         # goes elsewhere rather than to a topic the limits hold back; the case stays on the theme
-        untested = [tid for tid, i in live.items() if i["domain"] == theme and tid not in topics and tid not in used_topics]
-        tested_out = slot != "case" and any(i["domain"] == theme for i in live.values()) and len(untested) <= sum(
-            1 for c in chosen if c.get("topic") is None and c.get("domain") == theme)
+        untested = [
+            tid
+            for tid, i in live.items()
+            if i["domain"] == theme and tid not in topics and tid not in used_topics
+        ]
+        tested_out = (
+            slot != "case"
+            and any(i["domain"] == theme for i in live.values())
+            and len(untested)
+            <= sum(1 for c in chosen if c.get("topic") is None and c.get("domain") == theme)
+        )
         if (eff.get(theme, 0) > 0 or theme in bp_weights(st)) and not tested_out:
-            return {"slot": slot, "topic": None, "domain": theme, "share": "theme", "reason_code": "new_in_domain",
-                    "reason": "the block's theme; choose a specific untested topic in it"
-                              + ("" if slot == "case" else ", unrelated to the case")}
+            return {
+                "slot": slot,
+                "topic": None,
+                "domain": theme,
+                "share": "theme",
+                "reason_code": "new_in_domain",
+                "reason": "the block's theme; choose a specific untested topic in it"
+                + ("" if slot == "case" else ", unrelated to the case"),
+            }
         return None
 
     def take_wildcard(slot, level):
@@ -3020,9 +3671,14 @@ def slotted(st, el, size, opts, rng):
         excl = set(case_domains) | {theme} | (set(used_domains) if level == 0 else set())
         pick = weighted_pick(domain_only_candidates(excl))
         if pick:
-            return {"slot": slot, "topic": None, "domain": pick[2], "share": "wildcard",
-                    "reason_code": "new_in_domain",
-                    "reason": "under-sampled domain; choose a specific untested topic in it, unrelated to the case"}
+            return {
+                "slot": slot,
+                "topic": None,
+                "domain": pick[2],
+                "share": "wildcard",
+                "reason_code": "new_in_domain",
+                "reason": "under-sampled domain; choose a specific untested topic in it, unrelated to the case",
+            }
         return None
 
     def take_share(slot, share, new_first=False):
@@ -3030,8 +3686,13 @@ def slotted(st, el, size, opts, rng):
         repeat or wildcard slot to the theme, and the theme to whatever the ledger has."""
         # a repeat slot goes first to what waits outside the theme: the theme's own slots take the rest
         for level, where in ((0, False), (1, False), (1, None)):
-            item = (take_waiting(slot, level, "repeat", where) if share == "repeat" else
-                    take_wildcard(slot, level) if share == "wildcard" and where is False else None)
+            item = (
+                take_waiting(slot, level, "repeat", where)
+                if share == "repeat"
+                else take_wildcard(slot, level)
+                if share == "wildcard" and where is False
+                else None
+            )
             if item:
                 item["separation"] = separation(item, level)
                 return item
@@ -3050,8 +3711,11 @@ def slotted(st, el, size, opts, rng):
         item = (take_theme("case", 0) or take_theme("case", 1)) if theme else None
         item = item or take("case")
         if item:
-            chosen.append(item); used_topics.add(item["topic"]); used_domains.append(item["domain"])
-            case_topics.append(item["topic"]); case_domains.append(item["domain"])
+            chosen.append(item)
+            used_topics.add(item["topic"])
+            used_domains.append(item["domain"])
+            case_topics.append(item["topic"])
+            case_domains.append(item["domain"])
 
     def last_session_had_new():
         return bool(log) and any(v == "new" for v in (log[-1].get("why") or {}).values())
@@ -3061,25 +3725,46 @@ def slotted(st, el, size, opts, rng):
     shorts = ["focused"] * n_focused + ["mcq"] * n_mcqs
     total = n_case + len(shorts)
     wants_new = int(cfg["new_topics_per_round"]) > 0 and not opts["no_new"]
-    reserve_new = wants_new and len(shorts) >= 1 and total >= 2 and (total >= 4 or not last_session_had_new())
+    reserve_new = (
+        wants_new and len(shorts) >= 1 and total >= 2 and (total >= 4 or not last_session_had_new())
+    )
     mix = block_mix(len(shorts), block["round"], backlog) if theme else None
     # Due repeats take the first slots (the focused questions, when the round has them), then the
     # theme, then the wildcard.
-    shares = [name for name, _ in sorted(BLOCK_SHARES, key=lambda x: x[0] != "repeat") for _ in range(mix[name])] \
-        if theme else [None] * len(shorts)
+    shares = (
+        [
+            name
+            for name, _ in sorted(BLOCK_SHARES, key=lambda x: x[0] != "repeat")
+            for _ in range(mix[name])
+        ]
+        if theme
+        else [None] * len(shorts)
+    )
     for i, (slot, share) in enumerate(zip(shorts, shares)):
         item = None
         if share:
             # the last theme slot is kept for new theme material when the round has nothing new yet
-            last_theme = share == "theme" and "theme" not in shares[i + 1:]
-            item = take_share(slot, share, new_first=reserve_new and last_theme and not mix["wildcard"]
-                              and not any(c["reason_code"].startswith("new") for c in chosen))
+            last_theme = share == "theme" and "theme" not in shares[i + 1 :]
+            item = take_share(
+                slot,
+                share,
+                new_first=reserve_new
+                and last_theme
+                and not mix["wildcard"]
+                and not any(c["reason_code"].startswith("new") for c in chosen),
+            )
         else:
-            if reserve_new and i == len(shorts) - 1 and not any(c["reason_code"].startswith("new") for c in chosen):
+            if (
+                reserve_new
+                and i == len(shorts) - 1
+                and not any(c["reason_code"].startswith("new") for c in chosen)
+            ):
                 item = take_short(slot, new_only=True)
             item = item or take_short(slot)
         if item:
-            chosen.append(item); used_topics.add(item.get("topic")); used_domains.append(item["domain"])
+            chosen.append(item)
+            used_topics.add(item.get("topic"))
+            used_domains.append(item["domain"])
     return chosen, mix
 
 
@@ -3093,7 +3778,9 @@ def briefed(st, el, chosen, mix, opts, rng):
     fmt = next_case_format(st)
 
     drill = None
-    active = [d for d in st["drills"] if not parse_date(d.get("until")) or parse_date(d["until"]) >= today]
+    active = [
+        d for d in st["drills"] if not parse_date(d.get("until")) or parse_date(d["until"]) >= today
+    ]
     cases = [c for c in chosen if c["slot"] == "case"]
     target = cases[0] if cases else next((c for c in chosen if c["slot"] == "focused"), None)
     if target is not None and target["slot"] == "focused":
@@ -3101,44 +3788,61 @@ def briefed(st, el, chosen, mix, opts, rng):
     if active and target is not None and not opts["no_drill"]:
         d = active[rng.randrange(len(active))]
         if opts["force_drill"] or rng.random() < float(d.get("rate", 0.33)):
-            drill = {"code": d.get("code"), "pattern": d.get("description") or d.get("code"),
-                     "how": ("Build the case so this pattern is tempting but avoidable from the data "
-                             "(case_design.md section 9). Keep it blind; reveal it in the feedback."
-                             if target["slot"] == "case" else
-                             "Build this focused question so the pattern is tempting but avoidable from "
-                             "the vignette (case_design.md sections 9 and 11). Keep it blind; reveal it "
-                             "in the feedback.")}
+            drill = {
+                "code": d.get("code"),
+                "pattern": d.get("description") or d.get("code"),
+                "how": (
+                    "Build the case so this pattern is tempting but avoidable from the data "
+                    "(case_design.md section 9). Keep it blind; reveal it in the feedback."
+                    if target["slot"] == "case"
+                    else "Build this focused question so the pattern is tempting but avoidable from "
+                    "the vignette (case_design.md sections 9 and 11). Keep it blind; reveal it "
+                    "in the feedback."
+                ),
+            }
             target["drill"] = drill
 
     for c in chosen:
         g = gaps_by_topic.get(c.get("topic"))
         if g:
             c["retest_gap"] = {
-                "id": gap_ref(g), "gap": clip(g.get("gap"), CLIP_GAP),
+                "id": gap_ref(g),
+                "gap": clip(g.get("gap"), CLIP_GAP),
                 "how": "Write this item on the gap's decision point, in a new clinical context, and "
-                       "write the line 'retests: %s' in the item's key header (references/standards.md, "
-                       "rule 9). Only an item that says so, answered well, closes the gap." % gap_ref(g)}
+                "write the line 'retests: %s' in the item's key header (references/standards.md, "
+                "rule 9). Only an item that says so, answered well, closes the gap." % gap_ref(g),
+            }
     # two levels (issue #81): the topic (the disease) came by its schedule; the sub-topic rotates
     # within it, the gap's own sub-topic first, so a missed point comes back exactly
     sub_info = bp_subtopics(st)
     for c in chosen:
-        sid, why = choose_subtopic(st, c.get("topic"), gaps_by_topic.get(c.get("topic"))) if c.get("topic") else (None, None)
+        sid, why = (
+            choose_subtopic(st, c.get("topic"), gaps_by_topic.get(c.get("topic")))
+            if c.get("topic")
+            else (None, None)
+        )
         if sid:
             info = sub_info[sid]
-            c["subtopic"] = dict({"id": sid, "label": info["label"], "why": why},
-                                 **{k: info[k] for k in ("points", "aspects") if info.get(k)})
+            c["subtopic"] = dict(
+                {"id": sid, "label": info["label"], "why": why},
+                **{k: info[k] for k in ("points", "aspects") if info.get(k)},
+            )
             c["subtopic"]["how"] = (
                 "Write this item on the sub-topic, on one of its decision points (or another of the same "
                 "sub-topic), and write the line 'subtopic: %s' in the item's key header (references/standards.md, "
-                "rule 9)." % sid + (" It retests the gap: ask about the gap's own point." if why == "gap" else ""))
+                "rule 9)."
+                % sid
+                + (" It retests the gap: ask about the gap's own point." if why == "gap" else "")
+            )
     for c in chosen:
         notes = standing_positions(st, today, c.get("topic")) if c.get("topic") else []
         if notes:
             c["positions"] = {
                 "notes": [position_for_round(p) for p in notes],
                 "how": "The learner holds this position on that decision point (their words). Key no item "
-                       "on the disputed point, and write the kit so the learner is not marked down for it "
-                       "(references/standards.md, rule 12). Any other decision point of the topic is open."}
+                "on the disputed point, and write the kit so the learner is not marked down for it "
+                "(references/standards.md, rule 12). Any other decision point of the topic is open.",
+            }
     used_cases, used_stems = all_sessions_for_novelty(st)
     for c in chosen:
         same = [x for x in used_cases if x.get("topic") == c.get("topic")]
@@ -3154,31 +3858,55 @@ def briefed(st, el, chosen, mix, opts, rng):
     for c in chosen:
         if c["slot"] != "focused":
             continue
-        pref = ("diagnosis", "testing", "management", "interpretation", "disposition", "prevention", "prognosis")
+        pref = (
+            "diagnosis",
+            "testing",
+            "management",
+            "interpretation",
+            "disposition",
+            "prevention",
+            "prognosis",
+        )
         options = [a for a in pref if a not in taken] or list(pref)
         weights = (c.get("subtopic") or {}).get("aspects") or {}
         if any(a in weights for a in options):
             # the sub-topic says which aspects matter most: each is asked in proportion to its
             # importance (the one furthest behind its share first)
             sid = c["subtopic"]["id"]
-            asked = {a: sum(1 for x in used_stems if x.get("subtopic") == sid and x.get("aspect") == a) for a in weights}
+            asked = {
+                a: sum(1 for x in used_stems if x.get("subtopic") == sid and x.get("aspect") == a)
+                for a in weights
+            }
             options = [a for a in options if a in weights]
-            aspect = min(options, key=lambda a: ((asked[a] + 1) / max(weights[a], 0.01), last_seen[a], pref.index(a)))
+            aspect = min(
+                options,
+                key=lambda a: ((asked[a] + 1) / max(weights[a], 0.01), last_seen[a], pref.index(a)),
+            )
         else:
             aspect = min(options, key=lambda a: (last_seen[a], pref.index(a)))
         taken.append(aspect)
         c["aspect_hint"] = aspect
-        c["aspect_note"] = ("Suggested aspect (least recently tested). If this item re-tests an open "
-                            "gap, ask about the gap's decision point instead, whatever its aspect.")
+        c["aspect_note"] = (
+            "Suggested aspect (least recently tested). If this item re-tests an open "
+            "gap, ask about the gap's decision point instead, whatever its aspect."
+        )
     for c in chosen:
         # the evidence depth the item earns if it is answered well (the first depth is not
         # written): the author prepares the notes for it; `answer` gives the examiner the figure
-        d = evidence_depth(st, c.get("topic"), c.get("aspect_hint"), bool(c.get("retest_gap")),
-                           (c.get("subtopic") or {}).get("id"))
+        d = evidence_depth(
+            st,
+            c.get("topic"),
+            c.get("aspect_hint"),
+            bool(c.get("retest_gap")),
+            (c.get("subtopic") or {}).get("id"),
+        )
         if d and d["level"] > 1:
-            c["depth"] = dict(d, how="If this item is answered well its feedback goes to this depth: write "
-                                     "the notes for it under 'Deeper' in the item's kit section and put its "
-                                     "studies on the verification list (references/standards.md, rule 8).")
+            c["depth"] = dict(
+                d,
+                how="If this item is answered well its feedback goes to this depth: write "
+                "the notes for it under 'Deeper' in the item's kit section and put its "
+                "studies on the verification list (references/standards.md, rule 8).",
+            )
     # the basis question (rule 14): drawn last, after the drill, so the rest of the plan is the
     # same with or without it; the candidates are marked for the author, never for the learner
     basis = basis_question_this_round(st, chosen, rng)
@@ -3187,30 +3915,55 @@ def briefed(st, el, chosen, mix, opts, rng):
             c["basis_candidate"] = True
     order = cfg["item_order"]
     by_slot = {k: [c for c in chosen if c["slot"] == k] for k in ("case", "mcq", "focused")}
-    present = (by_slot["mcq"] + by_slot["focused"] + by_slot["case"] if order != "case_first"
-               else by_slot["case"] + by_slot["mcq"] + by_slot["focused"])
+    present = (
+        by_slot["mcq"] + by_slot["focused"] + by_slot["case"]
+        if order != "case_first"
+        else by_slot["case"] + by_slot["mcq"] + by_slot["focused"]
+    )
     own_pace = pace(st)
-    est = paced(round_minutes(len(by_slot["mcq"]), len(by_slot["focused"]), len(by_slot["case"]), fmt),
-                own_pace["factor"])
+    est = paced(
+        round_minutes(len(by_slot["mcq"]), len(by_slot["focused"]), len(by_slot["case"]), fmt),
+        own_pace["factor"],
+    )
     plan = {
-        "ok": True, "date": iso(today), "session_id": st.get("next_id"),
+        "ok": True,
+        "date": iso(today),
+        "session_id": st.get("next_id"),
         "case_format": fmt if by_slot["case"] else None,
         "item_order": order,
-        "presentation_order": ["%s %s" % (c["slot"], c.get("topic") or c.get("domain")) for c in present],
-        "counts": {"mcqs": len(by_slot["mcq"]), "focused": len(by_slot["focused"]), "case": len(by_slot["case"])},
+        "presentation_order": [
+            "%s %s" % (c["slot"], c.get("topic") or c.get("domain")) for c in present
+        ],
+        "counts": {
+            "mcqs": len(by_slot["mcq"]),
+            "focused": len(by_slot["focused"]),
+            "case": len(by_slot["case"]),
+        },
         "estimated_minutes": est,
-        "lab_units": cfg["lab_units"], "blood_gas_units": cfg["blood_gas_units"],
-        "session_minutes": cfg["session_minutes"], **guideline_context(st),
-        "feedback_depth": cfg["feedback_depth"], "show_coding": cfg["show_coding"],
+        "lab_units": cfg["lab_units"],
+        "blood_gas_units": cfg["blood_gas_units"],
+        "session_minutes": cfg["session_minutes"],
+        **guideline_context(st),
+        "feedback_depth": cfg["feedback_depth"],
+        "show_coding": cfg["show_coding"],
         "evidence_ladder": bool(effective_config(cfg)["evidence_ladder"]),
         **speed_settings(st),
         # with a usage preset other than full (issue #93): who writes the items and how far the
         # evidence check goes (author.md; absent: full, the examiner's model and the whole list)
-        **({"usage": {k: v for k, v in usage_status(st).items() if k in ("mode", "author", "evidence")}}
-           if usage_mode(cfg) != "full" else {}),
+        **(
+            {
+                "usage": {
+                    k: v for k, v in usage_status(st).items() if k in ("mode", "author", "evidence")
+                }
+            }
+            if usage_mode(cfg) != "full"
+            else {}
+        ),
         # listening (rule 8): whether the kits get a "## Listening" section, and whose shows
         "listening": listening_on(st),
-        "podcast_sources": podcast_sources(st["profile"]["podcast_sources"], "profile.podcast_sources"),
+        "podcast_sources": podcast_sources(
+            st["profile"]["podcast_sources"], "profile.podcast_sources"
+        ),
         # figures (ADR 0016): whether the kits get a "## Figures" section, and the caps of the usage mode
         "figures": figures_status(st),
         # the cards the author may write per item, by type (rule 13, standards_cards.md)
@@ -3221,30 +3974,45 @@ def briefed(st, el, chosen, mix, opts, rng):
         "card_facts": {} if caps_off(card_caps(st)) else card_facts_for_author(st),
         # the suspended cards to rewrite (#106, deck.md §5), each an update of its fact key: only
         # when there are any, and never with flashcards off
-        **({"cards_rewrite": cards_rewrite(st)} if cards_rewrite(st) and not caps_off(card_caps(st)) else {}),
+        **(
+            {"cards_rewrite": cards_rewrite(st)}
+            if cards_rewrite(st) and not caps_off(card_caps(st))
+            else {}
+        ),
         # the Under the hood note (rule 8): whether the last kit of the round holds one
         "under_the_hood": under_the_hood_this_round(st, chosen, basis),
         # the basis question (rule 14): None, or {why, how} for one of the items marked basis_candidate
         "basis_question": basis,
         # what the author pitches to (standards.md rule 4): the learner's own paragraphs, never
         # the labels derived from them
-        "profile": dict({k: st["profile"][k] for k in ("journey", "aim", "subspecialty", "practice_setting")},
-                        specialty=guideline_context(st)["specialty"]),
+        "profile": dict(
+            {k: st["profile"][k] for k in ("journey", "aim", "subspecialty", "practice_setting")},
+            specialty=guideline_context(st)["specialty"],
+        ),
         "recent_cases_any_topic": used_cases[-15:],
         # the block: `line` is what the learner is told (theme and position); `mix` is how this
         # round's short questions were shared out (None in a one-off domain round)
-        "block": dict(block, mix=mix, **({"backlog": {"overdue": overdue, "shares": dict(BACKLOG_SHARES)}}
-                                          if backlog else {})) if block else None,
+        "block": dict(
+            block,
+            mix=mix,
+            **(
+                {"backlog": {"overdue": overdue, "shares": dict(BACKLOG_SHARES)}} if backlog else {}
+            ),
+        )
+        if block
+        else None,
         "items": chosen,
         "pending_errata": st["pending_errata"],
-        **({"estimate_rounds": own_pace["rounds"]} if own_pace["rounds"] else {}),   # the estimate is at the learner's pace
+        **(
+            {"estimate_rounds": own_pace["rounds"]} if own_pace["rounds"] else {}
+        ),  # the estimate is at the learner's pace
         "note": "Blind: do not reveal topics, reasons or the drill before all answers are in. The "
-                "learner is told the block's theme and position (block.line) and nothing more "
-                "specific: never which items are on the theme, nor the domain of any other item. "
-                "Make every vignette and stem clearly different from already_used and "
-                "recent_cases_any_topic (patient, setting, presentation, twist). MCQs and focused "
-                "questions are presented together and get their feedback before the case is shown; "
-                "neither they nor their feedback may cue the case.",
+        "learner is told the block's theme and position (block.line) and nothing more "
+        "specific: never which items are on the theme, nor the domain of any other item. "
+        "Make every vignette and stem clearly different from already_used and "
+        "recent_cases_any_topic (patient, setting, presentation, twist). MCQs and focused "
+        "questions are presented together and get their feedback before the case is shown; "
+        "neither they nor their feedback may cue the case.",
     }
     return plan
 
@@ -3255,8 +4023,11 @@ def plan_round(st, options, today):
     Reads only; writes and prints nothing."""
     opts = plan_options(options)
     size = round_size(st, opts)
-    rng = random.Random(opts["seed"] if opts["seed"] is not None
-                        else int(today.strftime("%Y%m%d")) * 100 + len(st["sessions"]))
+    rng = random.Random(
+        opts["seed"]
+        if opts["seed"] is not None
+        else int(today.strftime("%Y%m%d")) * 100 + len(st["sessions"])
+    )
     el = Eligible(st, opts, today)
     chosen, mix = slotted(st, el, size, opts, rng)
     return briefed(st, el, chosen, mix, opts, rng)
@@ -3265,15 +4036,24 @@ def plan_round(st, options, today):
 def plan_summary(plan, out):
     """What plan, start and prepare print about a plan: counts only, never topics."""
     counts = plan["counts"]
-    return {"ok": True, "out": out, "items": len(plan["items"]),
-            "mcqs": counts["mcqs"], "focused": counts["focused"], "case": counts["case"],
-            "case_format": plan["case_format"], "estimated_minutes": plan["estimated_minutes"],
-            **({"estimate_rounds": plan["estimate_rounds"]} if plan.get("estimate_rounds") else {}),
-            "item_order": plan["item_order"], "session_id": plan["session_id"],
-            "block": (plan.get("block") or {}).get("line")}
+    return {
+        "ok": True,
+        "out": out,
+        "items": len(plan["items"]),
+        "mcqs": counts["mcqs"],
+        "focused": counts["focused"],
+        "case": counts["case"],
+        "case_format": plan["case_format"],
+        "estimated_minutes": plan["estimated_minutes"],
+        **({"estimate_rounds": plan["estimate_rounds"]} if plan.get("estimate_rounds") else {}),
+        "item_order": plan["item_order"],
+        "session_id": plan["session_id"],
+        "block": (plan.get("block") or {}).get("line"),
+    }
 
 
 # ---------------------------------------------------------------- record
+
 
 def validate_round(rnd):
     w = []
@@ -3298,16 +4078,30 @@ def validate_round(rnd):
                 if k not in ART_MAX or not isinstance(v, (int, float)) or not 0 <= v <= ART_MAX[k]:
                     w.append("%s: bad ART score %s=%r" % (tag, k, v))
             if not c.get("art"):
-                w.append("%s: %s needs ART scores (%s)" % (tag, "focused question" if it.get("type") == "focused"
-                                                            else "case", "the domains it tested"
-                                                            if it.get("type") == "focused" else "all that apply"))
+                w.append(
+                    "%s: %s needs ART scores (%s)"
+                    % (
+                        tag,
+                        "focused question" if it.get("type") == "focused" else "case",
+                        "the domains it tested"
+                        if it.get("type") == "focused"
+                        else "all that apply",
+                    )
+                )
         if it.get("type") == "focused":
             if c.get("idea"):
                 w.append("%s: Revised-IDEA is scored for the case only; drop 'idea'" % tag)
             if it.get("aspect") not in FOCUSED_ASPECTS:
-                w.append("%s: focused question needs 'aspect', one of %s" % (tag, ", ".join(FOCUSED_ASPECTS)))
+                w.append(
+                    "%s: focused question needs 'aspect', one of %s"
+                    % (tag, ", ".join(FOCUSED_ASPECTS))
+                )
             for k, v in (c.get("idea") or {}).items():
-                if k not in IDEA_MAX or not isinstance(v, (int, float)) or not 0 <= v <= IDEA_MAX[k]:
+                if (
+                    k not in IDEA_MAX
+                    or not isinstance(v, (int, float))
+                    or not 0 <= v <= IDEA_MAX[k]
+                ):
                     w.append("%s: bad Revised-IDEA score %s=%r" % (tag, k, v))
         for e in c.get("errors") or []:
             if e.get("category") not in ERROR_CATEGORIES:
@@ -3324,7 +4118,10 @@ def validate_round(rnd):
             if e.get("bias") and not e.get("bias_evidence"):
                 w.append("%s: a bias needs bias_evidence (the learner's words)" % tag)
         if it.get("type") in ("mcq", "focused") and not it.get("stem_summary"):
-            w.append("%s: %s needs stem_summary" % (tag, "MCQ" if it.get("type") == "mcq" else "focused question"))
+            w.append(
+                "%s: %s needs stem_summary"
+                % (tag, "MCQ" if it.get("type") == "mcq" else "focused question")
+            )
     if rnd.get("drill") and rnd["drill"].get("result") not in DRILL_RESULTS:
         w.append("drill.result must be one of %s" % (DRILL_RESULTS,))
     for k in ("title", "summary", "tags"):
@@ -3339,14 +4136,21 @@ def validate_round(rnd):
 
 def compact_item(it):
     typ = "case" if is_case(it) else "focused" if it.get("type") == "focused" else "mcq"
-    out = {"type": typ, "topic": it.get("topic"),
-           "mastery": it.get("mastery"), "confidence": it.get("confidence")}
-    for k in ("subtopic", "recorded_under"):       # issue #81: the sub-topic it tested; the topic a mapping moved it from
+    out = {
+        "type": typ,
+        "topic": it.get("topic"),
+        "mastery": it.get("mastery"),
+        "confidence": it.get("confidence"),
+    }
+    for k in (
+        "subtopic",
+        "recorded_under",
+    ):  # issue #81: the sub-topic it tested; the topic a mapping moved it from
         if it.get(k):
             out[k] = it[k]
     if typ == "mcq":
         out["correct"] = it.get("correct")
-    if it.get("set_by") == "learner":      # `mastery` is the learner's score, `graded` the examiner's
+    if it.get("set_by") == "learner":  # `mastery` is the learner's score, `graded` the examiner's
         out["graded"], out["set_by"] = it.get("graded"), "learner"
     if typ == "focused" and it.get("aspect"):
         out["aspect"] = it["aspect"]
@@ -3364,8 +4168,11 @@ def compact_item(it):
         coding["idea"] = c["idea"]
     errs = []
     for e in c.get("errors") or []:
-        ce = {"element": clip(e.get("element"), CLIP_ELEMENT), "category": e.get("category"),
-              "severity": e.get("severity")}
+        ce = {
+            "element": clip(e.get("element"), CLIP_ELEMENT),
+            "category": e.get("category"),
+            "severity": e.get("severity"),
+        }
         for k in ("stage", "knowledge_type", "art_domain", "confidence"):
             if e.get(k) is not None:
                 ce[k] = e[k]
@@ -3382,12 +4189,21 @@ def agg_add_session(agg, s, sign=1):
     """Count session entry `s` in the all-time aggregates; `sign=-1` takes it out again (a round
     undone, undo_round). Sums of fractions are kept to six decimals, so that taking a session out
     and counting it again gives the same numbers."""
+
     def add(d, k, v):
-        d[k] = round(d.get(k, 0) + sign * v, 6) if isinstance(v, float) or isinstance(d.get(k), float) \
+        d[k] = (
+            round(d.get(k, 0) + sign * v, 6)
+            if isinstance(v, float) or isinstance(d.get(k), float)
             else d.get(k, 0) + sign * v
+        )
 
     def pair(p, i, v):
-        p[i] = round(p[i] + sign * v, 6) if isinstance(v, float) or isinstance(p[i], float) else p[i] + sign * v
+        p[i] = (
+            round(p[i] + sign * v, 6)
+            if isinstance(v, float) or isinstance(p[i], float)
+            else p[i] + sign * v
+        )
+
     add(agg, "sessions", 1)
     add(agg, "items", len(s.get("items") or []))
     add(agg, "minutes", int(s.get("minutes") or 0))
@@ -3395,7 +4211,8 @@ def agg_add_session(agg, s, sign=1):
     add(agg, "mcqs", int(s.get("mcqs") or 0))
     add(agg, "mcq_correct", int(s.get("mcq_correct") or 0))
     if isinstance(s.get("score"), (int, float)):
-        add(agg, "score_sum", float(s["score"])); add(agg, "score_n", 1)
+        add(agg, "score_sum", float(s["score"]))
+        add(agg, "score_n", 1)
     for it in s.get("items") or []:
         c = it.get("coding") or {}
         if it.get("type") == "focused":
@@ -3407,23 +4224,29 @@ def agg_add_session(agg, s, sign=1):
         art_bucket = agg["art_focused"] if it.get("type") == "focused" else agg["art"]
         for k, v in (c.get("art") or {}).items():
             if k in art_bucket and isinstance(v, (int, float)):
-                pair(art_bucket[k], 0, float(v) / ART_MAX[k]); pair(art_bucket[k], 1, 1)
+                pair(art_bucket[k], 0, float(v) / ART_MAX[k])
+                pair(art_bucket[k], 1, 1)
         idea = c.get("idea") or {}
         if idea and all(isinstance(idea.get(k), (int, float)) for k in IDEA_MAX):
             tot = sum(idea[k] for k in IDEA_MAX)
-            pair(agg["idea"], 0, tot); pair(agg["idea"], 1, 1); pair(agg["idea"], 2, 1 if tot >= 6 else 0)
+            pair(agg["idea"], 0, tot)
+            pair(agg["idea"], 1, 1)
+            pair(agg["idea"], 2, 1 if tot >= 6 else 0)
         for e in c.get("errors") or []:
-            for key, v in [(k, e.get(k)) for k in ("category", "knowledge_type", "art_domain", "severity")] \
-                    + [("bias", b) for b in e.get("bias") or []]:
+            for key, v in [
+                (k, e.get(k)) for k in ("category", "knowledge_type", "art_domain", "severity")
+            ] + [("bias", b) for b in e.get("bias") or []]:
                 if v:
                     add(agg["errors"][key], v, 1)
                     if agg["errors"][key][v] == 0:
-                        del agg["errors"][key][v]       # taken out again: no trace of it
+                        del agg["errors"][key][v]  # taken out again: no trace of it
         conf = (it.get("confidence") or "").lower()
         out = item_outcome(it)
         if conf in CONF_PROB and out is not None:
-            pair(agg["calibration"][conf], 0, 1); pair(agg["calibration"][conf], 1, out)
-            pair(agg["brier"], 0, (CONF_PROB[conf] - out) ** 2); pair(agg["brier"], 1, 1)
+            pair(agg["calibration"][conf], 0, 1)
+            pair(agg["calibration"][conf], 1, out)
+            pair(agg["brier"], 0, (CONF_PROB[conf] - out) ** 2)
+            pair(agg["brier"], 1, 1)
     d = s.get("drill")
     if isinstance(d, dict) and d.get("result") in DRILL_RESULTS:
         add(agg["drills"], d["result"], 1)
@@ -3437,7 +4260,7 @@ def agg_add_session(agg, s, sign=1):
     if s.get("stops"):
         add(agg_overrides(agg), "stops", len(s["stops"]))
         if agg_overrides(agg)["stops"] == 0:
-            del agg_overrides(agg)["stops"]       # taken out again: no trace of it
+            del agg_overrides(agg)["stops"]  # taken out again: no trace of it
     if (s.get("reflection") or {}).get("skipped"):
         add(agg, "reflection_skipped", 1)
 
@@ -3477,7 +4300,9 @@ def apply_round(state, rnd, today, theme=None, gap_ids=None, block=None):
             die("each gap needs 'topic' and 'gap'")
         new_gaps_by_topic.setdefault(g["topic"], []).append(g)
     self_gap_topics = {g["topic"] for g in gaps_in if g.get("source") == "self"}
-    self_gap_topics |= set(rnd.get("self_gap_topics") or [])     # a round recorded by 5.0 or earlier applied again
+    self_gap_topics |= set(
+        rnd.get("self_gap_topics") or []
+    )  # a round recorded by 5.0 or earlier applied again
 
     resolved_by_topic = {}
     for r in rnd.get("resolved") or []:
@@ -3495,13 +4320,30 @@ def apply_round(state, rnd, today, theme=None, gap_ids=None, block=None):
     summary = {}
     number_gaps(state)
     gap_index = {g.get("topic"): g for g in state["gaps"]}
-    closures = closure_topics(state, rnd.get("learner_closed_gaps") or [], set(by_topic) | set(new_gaps_by_topic), gap_ids)
-    touched = list(dict.fromkeys(list(by_topic) + list(new_gaps_by_topic) + [t for t in resolved_by_topic if t]
-                                 + [t for _, t in closures if t] + list(stops)))
+    closures = closure_topics(
+        state, rnd.get("learner_closed_gaps") or [], set(by_topic) | set(new_gaps_by_topic), gap_ids
+    )
+    touched = list(
+        dict.fromkeys(
+            list(by_topic)
+            + list(new_gaps_by_topic)
+            + [t for t in resolved_by_topic if t]
+            + [t for _, t in closures if t]
+            + list(stops)
+        )
+    )
     before = touched_before(state, touched)
-    inputs = {tid: [{k: (clip(g[k], CLIP_GAP) if k == "gap" else g[k])
-                     for k in ("gap", "source", "auto", "domain", "label", "subtopic")
-                     if g.get(k) is not None} for g in gs] for tid, gs in new_gaps_by_topic.items()}
+    inputs = {
+        tid: [
+            {
+                k: (clip(g[k], CLIP_GAP) if k == "gap" else g[k])
+                for k in ("gap", "source", "auto", "domain", "label", "subtopic")
+                if g.get(k) is not None
+            }
+            for g in gs
+        ]
+        for tid, gs in new_gaps_by_topic.items()
+    }
     # the sub-topic a gap is on (issue #81): the one it names, else the one this round's items on
     # its topic were on, when they were on one
     item_subs = {}
@@ -3512,10 +4354,17 @@ def apply_round(state, rnd, today, theme=None, gap_ids=None, block=None):
     for it in rnd["items"]:
         g = gap_index.get(it["topic"])
         if it.get("retests") and (not g or it["retests"] not in (g["id"], it["topic"])):
-            warnings.append("%s %s: 'retests' names %s, which is not an open gap on that topic"
-                            % (it.get("type"), it["topic"], it["retests"]))
+            warnings.append(
+                "%s %s: 'retests' names %s, which is not an open gap on that topic"
+                % (it.get("type"), it["topic"], it["retests"])
+            )
     for tid, items in by_topic.items():
-        t = ensure_topic(state, tid, items[0].get("domain"), next((i.get("label") for i in items if i.get("label")), None))
+        t = ensure_topic(
+            state,
+            tid,
+            items[0].get("domain"),
+            next((i.get("label") for i in items if i.get("label")), None),
+        )
         adj = [adjusted_item_mastery(i) for i in items]
         mastery = round_half(sum(m for m, _ in adj) / len(adj))
         misconception = any(mc for _, mc in adj)
@@ -3524,47 +4373,92 @@ def apply_round(state, rnd, today, theme=None, gap_ids=None, block=None):
             comfort = None if comfort is None else max(1, min(5, int(round(float(comfort)))))
         except (TypeError, ValueError):
             comfort = None
-        step, due, calibration, interval = schedule_topic(t.get("step"), mastery, comfort, misconception,
-                                                          tid in self_gap_topics, intervals, rdate)
-        limited = (not answered_well(mastery, calibration) and interval < DRILLDOWN_PAUSE_DAYS
-                   and drilldown_over(state, tid, theme, block))
-        if limited:      # the drill-down on this topic is used up: it comes back later, not next round
+        step, due, calibration, interval = schedule_topic(
+            t.get("step"), mastery, comfort, misconception, tid in self_gap_topics, intervals, rdate
+        )
+        limited = (
+            not answered_well(mastery, calibration)
+            and interval < DRILLDOWN_PAUSE_DAYS
+            and drilldown_over(state, tid, theme, block)
+        )
+        if limited:  # the drill-down on this topic is used up: it comes back later, not next round
             interval, due = DRILLDOWN_PAUSE_DAYS, rdate + dt.timedelta(days=DRILLDOWN_PAUSE_DAYS)
         if tid in stops:  # the learner's stop: the longest interval, whatever the rules above said
             limited, step, interval = False, len(intervals) - 1, intervals[-1]
             due = rdate + dt.timedelta(days=interval)
-        t.update({"last": iso(rdate), "attempts": int(t.get("attempts") or 0) + 1, "mastery": mastery,
-                  "step": step, "due": iso(due), "comfort": comfort, "calibration": calibration})
+        t.update(
+            {
+                "last": iso(rdate),
+                "attempts": int(t.get("attempts") or 0) + 1,
+                "mastery": mastery,
+                "step": step,
+                "due": iso(due),
+                "comfort": comfort,
+                "calibration": calibration,
+            }
+        )
         if tid in stops:
             t["stopped"] = iso(rdate)
         else:
-            t.pop("stopped", None)      # tested again: the stop has done its work
+            t.pop("stopped", None)  # tested again: the stop has done its work
         t["history"].append([iso(rdate), mastery, comfort, calibration])
         t["history"] = t["history"][-CAP_HISTORY:]
-        if misconception and not any(g.get("source") == "misconception" for g in new_gaps_by_topic.get(tid, [])):
-            wrong = next((i.get("subtopic") for i, (_, mc) in zip(items, adj) if mc and i.get("subtopic")), None)
-            new_gaps_by_topic.setdefault(tid, []).append(dict({
-                "topic": tid, "source": "misconception", "auto": True,
-                "gap": "Confident but incorrect answer on %s; re-test the same decision point." % iso(rdate)},
-                **({"subtopic": wrong} if wrong else {})))
+        if misconception and not any(
+            g.get("source") == "misconception" for g in new_gaps_by_topic.get(tid, [])
+        ):
+            wrong = next(
+                (i.get("subtopic") for i, (_, mc) in zip(items, adj) if mc and i.get("subtopic")),
+                None,
+            )
+            new_gaps_by_topic.setdefault(tid, []).append(
+                dict(
+                    {
+                        "topic": tid,
+                        "source": "misconception",
+                        "auto": True,
+                        "gap": "Confident but incorrect answer on %s; re-test the same decision point."
+                        % iso(rdate),
+                    },
+                    **({"subtopic": wrong} if wrong else {}),
+                )
+            )
         # a basis question missed (rule 14): a gap on the item's own clinical topic, unless the
         # examiner wrote one there (or the misconception above did)
-        missed = next((i for i in items if i.get("basis") is True and not item_answered_well(i)), None)
+        missed = next(
+            (i for i in items if i.get("basis") is True and not item_answered_well(i)), None
+        )
         if missed and not any(g.get("source") != "self" for g in new_gaps_by_topic.get(tid, [])):
-            new_gaps_by_topic.setdefault(tid, []).append(dict({
-                "topic": tid, "source": "graded", "auto": True,
-                "gap": "Missed the basis of a decision on %s (%s); re-test the decision and what it rests on."
-                       % (iso(rdate), clip(missed.get("stem_summary") or "the basis question", 90))},
-                **({"subtopic": missed["subtopic"]} if missed.get("subtopic") else {})))
-        summary[tid] = {"mastery": mastery, "step": step, "due": iso(due), "interval_days": interval,
-                        "calibration": calibration, "comfort": comfort, "misconception": misconception}
+            new_gaps_by_topic.setdefault(tid, []).append(
+                dict(
+                    {
+                        "topic": tid,
+                        "source": "graded",
+                        "auto": True,
+                        "gap": "Missed the basis of a decision on %s (%s); re-test the decision and what it rests on."
+                        % (
+                            iso(rdate),
+                            clip(missed.get("stem_summary") or "the basis question", 90),
+                        ),
+                    },
+                    **({"subtopic": missed["subtopic"]} if missed.get("subtopic") else {}),
+                )
+            )
+        summary[tid] = {
+            "mastery": mastery,
+            "step": step,
+            "due": iso(due),
+            "interval_days": interval,
+            "calibration": calibration,
+            "comfort": comfort,
+            "misconception": misconception,
+        }
         if limited:
             summary[tid]["drilldown_limit"] = True
         if tid in stops:
             summary[tid]["stopped"] = True
 
     for tid in [t for t in new_gaps_by_topic if t not in self_gap_topics and t not in by_topic]:
-        g0 = new_gaps_by_topic[tid][0]   # e.g. a transfer gap on a topic not tested this round
+        g0 = new_gaps_by_topic[tid][0]  # e.g. a transfer gap on a topic not tested this round
         ensure_topic(state, tid, g0.get("domain"), g0.get("label"))
     for tid in [t for t in new_gaps_by_topic if t in self_gap_topics and t not in by_topic]:
         g0 = new_gaps_by_topic[tid][0]
@@ -3578,8 +4472,13 @@ def apply_round(state, rnd, today, theme=None, gap_ids=None, block=None):
         # a stop on a topic this round wrote a gap on without testing it (the stop was said on an
         # earlier round's item): the topic goes to the longest interval all the same
         t = ensure_topic(state, tid)
-        t.update({"step": len(intervals) - 1, "due": iso(rdate + dt.timedelta(days=intervals[-1])),
-                  "stopped": iso(rdate)})
+        t.update(
+            {
+                "step": len(intervals) - 1,
+                "due": iso(rdate + dt.timedelta(days=intervals[-1])),
+                "stopped": iso(rdate),
+            }
+        )
         summary.setdefault(tid, {}).update({"due": t["due"], "stopped": True})
 
     gaps = state["gaps"]
@@ -3591,26 +4490,50 @@ def apply_round(state, rnd, today, theme=None, gap_ids=None, block=None):
         notes = [n for n in resolved_by_topic.get(tid, []) if n]
         # the items of this round that say they test the open gap (by its id; by its topic for a
         # round planned before the gap had an id)
-        retests = [i for i in by_topic.get(tid, []) if existing and i.get("retests") in (existing["id"], tid)]
+        retests = [
+            i
+            for i in by_topic.get(tid, [])
+            if existing and i.get("retests") in (existing["id"], tid)
+        ]
         if existing and tid in by_topic and not retests:
-            warnings.append("%s has open gap %s and no item says it retests it; if an item tested that "
-                            "point, add \"retests\": \"%s\" to it (the gap stays open otherwise)"
-                            % (tid, existing["id"], existing["id"]))
+            warnings.append(
+                "%s has open gap %s and no item says it retests it; if an item tested that "
+                'point, add "retests": "%s" to it (the gap stays open otherwise)'
+                % (tid, existing["id"], existing["id"])
+            )
         if new:
             graded = [g["gap"] for g in new if g.get("source") != "self"]
             selfrep = [g["gap"] for g in new if g.get("source") == "self"]
             sources = sorted({g.get("source") or "graded" for g in new})
             gap_text = "; ".join(graded) if graded else "; ".join(selfrep)
             if existing and all(g.get("auto") for g in new if g.get("source") != "self"):
-                gap_text = "%s | %s" % (existing.get("gap"), gap_text) if existing.get("gap") else gap_text
+                gap_text = (
+                    "%s | %s" % (existing.get("gap"), gap_text) if existing.get("gap") else gap_text
+                )
                 sources = sorted(set(sources) | set(existing.get("source") or []))
-            entry = {"topic": tid, "gap": clip(gap_text, CLIP_GAP),
-                     "self": clip("; ".join(selfrep), 200) or None, "source": sources,
-                     "date": iso(rdate),
-                     "opened": (existing or {}).get("opened") or (existing or {}).get("date") or iso(rdate)}
-            sub = next((g.get("subtopic") for g in new if g.get("subtopic") and g.get("source") != "self"), None) \
-                or next((g.get("subtopic") for g in new if g.get("subtopic")), None) or item_subs.get(tid) \
+            entry = {
+                "topic": tid,
+                "gap": clip(gap_text, CLIP_GAP),
+                "self": clip("; ".join(selfrep), 200) or None,
+                "source": sources,
+                "date": iso(rdate),
+                "opened": (existing or {}).get("opened")
+                or (existing or {}).get("date")
+                or iso(rdate),
+            }
+            sub = (
+                next(
+                    (
+                        g.get("subtopic")
+                        for g in new
+                        if g.get("subtopic") and g.get("source") != "self"
+                    ),
+                    None,
+                )
+                or next((g.get("subtopic") for g in new if g.get("subtopic")), None)
+                or item_subs.get(tid)
                 or (existing or {}).get("subtopic")
+            )
             if sub:
                 entry["subtopic"] = sub
             if existing:
@@ -3621,50 +4544,98 @@ def apply_round(state, rnd, today, theme=None, gap_ids=None, block=None):
                 gaps.remove(existing)
             else:
                 entry["id"] = gap_id_for(state, tid, gap_ids)
-            gaps.append(entry); gap_index[tid] = entry
+            gaps.append(entry)
+            gap_index[tid] = entry
             for n in notes:
-                state["resolved"].append({"topic": tid, "note": clip(n, 200), "resolved": iso(rdate), "partial": True})
+                state["resolved"].append(
+                    {"topic": tid, "note": clip(n, 200), "resolved": iso(rdate), "partial": True}
+                )
         elif existing and tid in by_topic:
             ex_date = parse_date(existing.get("date"))
             # A gap closes only on an item that tested that gap and was answered well. A good
             # score on another point of the same topic says nothing about the point that was missed.
             answered = [adjusted_item_mastery(i) for i in retests]
-            well = bool(answered) and not any(mc for _, mc in answered) \
+            well = (
+                bool(answered)
+                and not any(mc for _, mc in answered)
                 and round_half(sum(m for m, _ in answered) / len(answered)) >= 4
+            )
             summary.setdefault(tid, {})["gap_retested"] = bool(retests)
-            if well and cal not in ("overconfident", "confident_error") and (ex_date is None or ex_date < rdate):
-                gaps.remove(existing); del gap_index[tid]
-                state["resolved"].append({"id": existing["id"], "topic": tid, "note": clip(existing.get("gap"), 200),
-                                          "opened": existing.get("opened") or existing.get("date"),
-                                          "resolved": iso(rdate), "partial": False})
+            if (
+                well
+                and cal not in ("overconfident", "confident_error")
+                and (ex_date is None or ex_date < rdate)
+            ):
+                gaps.remove(existing)
+                del gap_index[tid]
+                state["resolved"].append(
+                    {
+                        "id": existing["id"],
+                        "topic": tid,
+                        "note": clip(existing.get("gap"), 200),
+                        "opened": existing.get("opened") or existing.get("date"),
+                        "resolved": iso(rdate),
+                        "partial": False,
+                    }
+                )
                 summary.setdefault(tid, {})["gap_resolved"] = True
             else:
                 if retests:
                     existing["last_retested"] = iso(rdate)
                 for n in notes:
-                    state["resolved"].append({"topic": tid, "note": clip(n, 200), "resolved": iso(rdate), "partial": True})
+                    state["resolved"].append(
+                        {
+                            "topic": tid,
+                            "note": clip(n, 200),
+                            "resolved": iso(rdate),
+                            "partial": True,
+                        }
+                    )
         elif notes:
             for n in notes:
-                state["resolved"].append({"topic": tid, "note": clip(n, 200), "resolved": iso(rdate), "partial": True})
+                state["resolved"].append(
+                    {"topic": tid, "note": clip(n, 200), "resolved": iso(rdate), "partial": True}
+                )
 
     # the gaps the learner closes, after the round: a gap it opened can be closed too
     changes, closed = [], []
     for req, tid in closures:
-        if tid is None:         # closed elsewhere since this round first closed it: kept as it was
-            closed.append(dict({"id": req["gap"], "topic": req.get("topic")}, **({"stop": True} if req.get("stop") else {})))
+        if tid is None:  # closed elsewhere since this round first closed it: kept as it was
+            closed.append(
+                dict(
+                    {"id": req["gap"], "topic": req.get("topic")},
+                    **({"stop": True} if req.get("stop") else {}),
+                )
+            )
             continue
-        if req.get("again") and not any(req["gap"] in (g.get("id"), g.get("topic")) for g in state["gaps"]):
-            continue            # its retest, answered well this time, closed it
-        ch = learner_close_gap(state, req, req.get("date") or iso(rdate), sid=rnd.get("log_id") or rnd.get("id") or state["next_id"])
-        closed.append(dict({"id": ch["gap"], "topic": ch["topic"]}, **({"stop": True} if ch.get("stop") else {})))
+        if req.get("again") and not any(
+            req["gap"] in (g.get("id"), g.get("topic")) for g in state["gaps"]
+        ):
+            continue  # its retest, answered well this time, closed it
+        ch = learner_close_gap(
+            state,
+            req,
+            req.get("date") or iso(rdate),
+            sid=rnd.get("log_id") or rnd.get("id") or state["next_id"],
+        )
+        closed.append(
+            dict(
+                {"id": ch["gap"], "topic": ch["topic"]},
+                **({"stop": True} if ch.get("stop") else {}),
+            )
+        )
         if not req.get("again"):
             summary.setdefault(ch["topic"], {})["gap_closed_by_learner"] = True
             changes.append(ch)
     # a stop closes every gap still open on its topic, the ones this round opened included
     for tid, s in stops.items():
         for g in [g for g in state["gaps"] if g.get("topic") == tid]:
-            ch = learner_close_gap(state, {"gap": g["id"], "stop": True}, s.get("date") or iso(rdate),
-                                   sid=rnd.get("log_id") or rnd.get("id") or state["next_id"])
+            ch = learner_close_gap(
+                state,
+                {"gap": g["id"], "stop": True},
+                s.get("date") or iso(rdate),
+                sid=rnd.get("log_id") or rnd.get("id") or state["next_id"],
+            )
             closed.append({"id": ch["gap"], "topic": tid, "stop": True})
             summary.setdefault(tid, {})["gap_closed_by_learner"] = True
             if not s.get("again"):
@@ -3705,11 +4676,18 @@ def apply_round(state, rnd, today, theme=None, gap_ids=None, block=None):
     if any(x.get("id") == sid for x in state["sessions"] + state["previous"]):
         die("session id %s is already recorded" % sid)
     entry = {
-        "id": sid, "date": iso(rdate), "started_at": started, "ended_at": ended, "minutes": minutes,
+        "id": sid,
+        "date": iso(rdate),
+        "started_at": started,
+        "ended_at": ended,
+        "minutes": minutes,
         "reading_minutes": refl.get("reading_minutes", rnd.get("reading_minutes")),
-        "title": clip(rnd.get("title"), 120), "summary": clip(rnd.get("summary"), 300),
-        "tags": rnd.get("tags") or [], "topics": list(by_topic.keys()),
-        "format": rnd.get("case_format") if has_case else None, "mcqs": len(mcq_items),
+        "title": clip(rnd.get("title"), 120),
+        "summary": clip(rnd.get("summary"), 300),
+        "tags": rnd.get("tags") or [],
+        "topics": list(by_topic.keys()),
+        "format": rnd.get("case_format") if has_case else None,
+        "mcqs": len(mcq_items),
         "mcq_correct": sum(1 for it in mcq_items if it.get("correct") is True),
         "focused": sum(1 for it in rnd["items"] if it.get("type") == "focused"),
         "score": round(sum(all_m) / len(all_m), 2),
@@ -3717,16 +4695,28 @@ def apply_round(state, rnd, today, theme=None, gap_ids=None, block=None):
         "why": rnd.get("selection_reasons") or {},
         "self_performance": refl.get("performance"),
         "self_comfort": {k: v for k, v in comfort_map.items()},
-        "reflection": {"solid": clip(refl.get("solid"), 300), "gaps": clip(refl.get("gaps"), 300),
-                       "skipped": bool(refl.get("skipped"))} if rnd.get("reflection") is not None else None,
+        "reflection": {
+            "solid": clip(refl.get("solid"), 300),
+            "gaps": clip(refl.get("gaps"), 300),
+            "skipped": bool(refl.get("skipped")),
+        }
+        if rnd.get("reflection") is not None
+        else None,
         "key_learning": [clip(k, 200) for k in rnd.get("key_learning") or []],
-        "case": {k: clip(rnd["case"].get(k), 80) for k in ("patient", "setting", "presentation", "diagnosis", "twist")
-                 if rnd["case"].get(k)} if rnd.get("case") and has_case else None,
+        "case": {
+            k: clip(rnd["case"].get(k), 80)
+            for k in ("patient", "setting", "presentation", "diagnosis", "twist")
+            if rnd["case"].get(k)
+        }
+        if rnd.get("case") and has_case
+        else None,
         "grade_changes": rnd.get("grade_changes") or [],
         "drill": rnd.get("drill"),
     }
     if timing is not None:
-        entry["timing"] = {k: timing.get(k) for k in ("answering", "waiting", "reading", "idle_cut")}
+        entry["timing"] = {
+            k: timing.get(k) for k in ("answering", "waiting", "reading", "idle_cut")
+        }
     # the basis question (rule 14): planned (`why`, from the plan) and whether an item asked it;
     # basis_owed and basis_question_eligible read these records
     asked = any(it.get("basis") is True for it in rnd["items"])
@@ -3745,34 +4735,49 @@ def apply_round(state, rnd, today, theme=None, gap_ids=None, block=None):
         if not e.get("corrects") or not e.get("correction"):
             die("each erratum needs 'corrects' (session id) and 'correction'")
         # an erratum is logged once: the same round applied again finds it logged already
-        same = next((x for x in state["errata"] if x.get("logged_in") == sid and x.get("corrects") == e["corrects"]
-                     and x.get("correction") == e["correction"]), None)
+        same = next(
+            (
+                x
+                for x in state["errata"]
+                if x.get("logged_in") == sid
+                and x.get("corrects") == e["corrects"]
+                and x.get("correction") == e["correction"]
+            ),
+            None,
+        )
         if same:
             errata_ids.append(same["id"])
             continue
         e = dict(e, id="E%04d" % n, found=e.get("found") or iso(rdate), logged_in=sid)
         n += 1
-        state["errata"].append(e); errata_ids.append(e["id"])
+        state["errata"].append(e)
+        errata_ids.append(e["id"])
     wanted = rnd.get("pending_errata_logged") or []
     if wanted == "all":
         wanted = [e.get("id") for e in state["pending_errata"]]
     for eid in wanted:
         hit = next((e for e in state["pending_errata"] if e.get("id") == eid), None)
-        if not hit and any(e.get("id") == eid and e.get("logged_in") == sid for e in state["errata"]):
+        if not hit and any(
+            e.get("id") == eid and e.get("logged_in") == sid for e in state["errata"]
+        ):
             errata_ids.append(eid)
             continue
         if not hit:
             warnings.append("pending erratum %s not found" % eid)
             continue
         state["pending_errata"].remove(hit)
-        state["errata"].append(dict(hit, logged_in=sid)); errata_ids.append(eid)
+        state["errata"].append(dict(hit, logged_in=sid))
+        errata_ids.append(eid)
     errata_ids = list(dict.fromkeys(errata_ids))
     if errata_ids:
         entry["errata"] = errata_ids
     if closed:
         entry["learner_closed_gaps"] = closed
     if stops:
-        entry["stops"] = [{k: s[k] for k in ("topic", "date", "item") if s.get(k) is not None} for s in stops.values()]
+        entry["stops"] = [
+            {k: s[k] for k in ("topic", "date", "item") if s.get(k) is not None}
+            for s in stops.values()
+        ]
     entry["undo"] = undo_record(state, before, by_topic, inputs, resolved_by_topic, ratings_before)
 
     state["sessions"].append(entry)
@@ -3792,6 +4797,7 @@ def apply_round(state, rnd, today, theme=None, gap_ids=None, block=None):
 # round applied again changes the schedule of the topics it was the last to touch; a topic tested
 # since keeps the schedule the later round gave it, and only the record of the round changes.
 
+
 def touched_before(state, tids):
     """What a round is about to change on topics `tids`: the topic without its history, its
     history, its open gap with the gap's place in the list, the number of its resolved gaps."""
@@ -3802,9 +4808,14 @@ def touched_before(state, tids):
         for i, g in enumerate(state["gaps"]):
             if g.get("topic") == tid:
                 at = [i, copy.deepcopy(g)]
-        out[tid] = {"topic": None if t is None else copy.deepcopy({k: v for k, v in t.items() if k != "history"}),
-                    "history": list((t or {}).get("history") or []), "gap": at,
-                    "resolved": sum(1 for r in state["resolved"] if r.get("topic") == tid)}
+        out[tid] = {
+            "topic": None
+            if t is None
+            else copy.deepcopy({k: v for k, v in t.items() if k != "history"}),
+            "history": list((t or {}).get("history") or []),
+            "gap": at,
+            "resolved": sum(1 for r in state["resolved"] if r.get("topic") == tid),
+        }
     return out
 
 
@@ -3827,11 +4838,11 @@ def undo_record(state, before, tested, inputs, notes, ratings_before):
             if was:
                 rec["was"] = was
             added = [k for k in t if k != "history" and k not in b["topic"]]
-            if added:           # a key the round put on the topic (`stopped`): taken off again
+            if added:  # a key the round put on the topic (`stopped`): taken off again
                 rec["added"] = added
             if tid in tested:
                 rec["row"] = True
-                cut = b["history"][:max(0, len(b["history"]) + 1 - len(t.get("history") or []))]
+                cut = b["history"][: max(0, len(b["history"]) + 1 - len(t.get("history") or []))]
                 if cut:
                     rec["cut"] = cut
         now = None
@@ -3878,11 +4889,22 @@ def closure_topics(state, reqs, tested, gap_ids=None):
         ref = req.get("gap") or req.get("id") or req.get("topic")
         req["gap"] = ref
         g = next((x for x in state["gaps"] if ref and ref in (x.get("id"), x.get("topic"))), None)
-        tid = g["topic"] if g else ref if ref in tested else \
-            next((t for t, i in (gap_ids or {}).items() if i == ref and t in tested), None)
+        tid = (
+            g["topic"]
+            if g
+            else ref
+            if ref in tested
+            else next((t for t, i in (gap_ids or {}).items() if i == ref and t in tested), None)
+        )
         if tid is None and not req.get("again"):
-            die("no open gap %s to close (open: %s)"
-                % (ref, ", ".join("%s %s" % (x.get("id"), x.get("topic")) for x in state["gaps"]) or "none"))
+            die(
+                "no open gap %s to close (open: %s)"
+                % (
+                    ref,
+                    ", ".join("%s %s" % (x.get("id"), x.get("topic")) for x in state["gaps"])
+                    or "none",
+                )
+            )
         out.append((req, tid))
     return out
 
@@ -3891,9 +4913,18 @@ def restore(state, snap):
     """Put back the whole tables 5.0 kept for a round still unreflected (`_snapshot`): read once,
     to close such a round. The tables are as that engine wrote them: they go through the fill of
     the load step again."""
-    state["topics"], state["gaps"], state["resolved"], state["agg"] = snap["topics"], snap["gaps"], snap["resolved"], snap["agg"]
+    state["topics"], state["gaps"], state["resolved"], state["agg"] = (
+        snap["topics"],
+        snap["gaps"],
+        snap["resolved"],
+        snap["agg"],
+    )
     state["profile"]["domain_self_ratings"] = snap["ratings"]
-    state["errata"], state["pending_errata"], state["next_id"] = snap["errata"], snap["pending_errata"], snap["next_id"]
+    state["errata"], state["pending_errata"], state["next_id"] = (
+        snap["errata"],
+        snap["pending_errata"],
+        snap["next_id"],
+    )
     fill_defaults(state)
 
 
@@ -3909,10 +4940,17 @@ def legacy_undo(st, sess, later):
         if tid in later or not t or t.get("last") != date or not hist or hist[-1][0] != date:
             continue
         prev = hist[-2] if len(hist) > 1 else [None, None, None, None]
-        topics[tid] = {"row": True, "was": {
-            "step": (sess.get("steps_before") or {}).get(tid, t.get("step")),
-            "attempts": max(0, int(t.get("attempts") or 1) - 1),
-            "last": prev[0], "mastery": prev[1], "comfort": prev[2], "calibration": prev[3]}}
+        topics[tid] = {
+            "row": True,
+            "was": {
+                "step": (sess.get("steps_before") or {}).get(tid, t.get("step")),
+                "attempts": max(0, int(t.get("attempts") or 1) - 1),
+                "last": prev[0],
+                "mastery": prev[1],
+                "comfort": prev[2],
+                "calibration": prev[3],
+            },
+        }
     return {"topics": topics, "partial": True}
 
 
@@ -3920,15 +4958,21 @@ def later_owned(st, pos):
     """The topics and comfort-rating domains a round after position `pos` owns (it changed them
     last): a round applied again leaves them as they are."""
     tids, doms = set(), set()
-    for s in st["sessions"][pos + 1:]:
+    for s in st["sessions"][pos + 1 :]:
         u = s.get("undo")
         if u is not None:
-            tids |= set(u.get("topics") or {}); doms |= set(u.get("ratings") or {})
+            tids |= set(u.get("topics") or {})
+            doms |= set(u.get("ratings") or {})
             continue
-        tids |= set(s.get("topics") or [])         # a round recorded by 5.0 or earlier: what it is known to touch
+        tids |= set(
+            s.get("topics") or []
+        )  # a round recorded by 5.0 or earlier: what it is known to touch
         tids |= {g.get("topic") for g in st["gaps"] if g.get("date") == s.get("date")}
         tids |= {r.get("topic") for r in st["resolved"] if r.get("resolved") == s.get("date")}
-        doms |= {(st["topics"].get(t) or {}).get("domain") or domain_of(t) for t in s.get("self_comfort") or {}}
+        doms |= {
+            (st["topics"].get(t) or {}).get("domain") or domain_of(t)
+            for t in s.get("self_comfort") or {}
+        }
     return tids, doms
 
 
@@ -3951,7 +4995,10 @@ def claim_topics(st, pos):
 
 def owner_of(st, tid):
     """The round that is the latest on topic `tid` and can apply again on it, or None."""
-    return next((s for s in reversed(st["sessions"]) if tid in ((s.get("undo") or {}).get("topics") or {})), None)
+    return next(
+        (s for s in reversed(st["sessions"]) if tid in ((s.get("undo") or {}).get("topics") or {})),
+        None,
+    )
 
 
 def undo_round(st, pos, u=None):
@@ -4020,24 +5067,53 @@ def round_from_entry(st, sess):
         if it.get("stem") and not it.get("stem_summary"):
             it["stem_summary"] = it.pop("stem")
         items.append(it)
-    rnd = {"log_id": sess["id"], "date": sess.get("date"), "items": items, "gaps": gaps, "resolved": notes,
-           "case_format": sess.get("format"), "selection_reasons": copy.deepcopy(sess.get("why") or {}),
-           "grade_changes": copy.deepcopy(sess.get("grade_changes") or []), "drill": copy.deepcopy(sess.get("drill"))}
+    rnd = {
+        "log_id": sess["id"],
+        "date": sess.get("date"),
+        "items": items,
+        "gaps": gaps,
+        "resolved": notes,
+        "case_format": sess.get("format"),
+        "selection_reasons": copy.deepcopy(sess.get("why") or {}),
+        "grade_changes": copy.deepcopy(sess.get("grade_changes") or []),
+        "drill": copy.deepcopy(sess.get("drill")),
+    }
     if isinstance(sess.get("basis"), dict):
         rnd["basis"] = {"why": sess["basis"].get("why")}
-    for k in ("started_at", "ended_at", "minutes", "reading_minutes", "title", "summary", "tags", "key_learning",
-              "case", "timing"):
+    for k in (
+        "started_at",
+        "ended_at",
+        "minutes",
+        "reading_minutes",
+        "title",
+        "summary",
+        "tags",
+        "key_learning",
+        "case",
+        "timing",
+    ):
         if sess.get(k) is not None:
             rnd[k] = copy.deepcopy(sess[k])
     if sess.get("reflection") is not None:
-        refl = dict(copy.deepcopy(sess["reflection"]), performance=sess.get("self_performance"),
-                    topic_comfort=copy.deepcopy(sess.get("self_comfort") or {}), self_gaps=self_gaps)
+        refl = dict(
+            copy.deepcopy(sess["reflection"]),
+            performance=sess.get("self_performance"),
+            topic_comfort=copy.deepcopy(sess.get("self_comfort") or {}),
+            self_gaps=self_gaps,
+        )
         if sess.get("reading_minutes") is not None:
             refl["reading_minutes"] = sess["reading_minutes"]
         rnd["reflection"] = refl
-    if sess.get("undo") is None:        # recorded by 5.0 or earlier: its self-reported gaps are known only from the gaps
-        rnd["self_gap_topics"] = sorted(g["topic"] for g in st["gaps"] if g.get("topic") in (sess.get("topics") or [])
-                                        and "self" in (g.get("source") or []) and g.get("date") == sess.get("date"))
+    if (
+        sess.get("undo") is None
+    ):  # recorded by 5.0 or earlier: its self-reported gaps are known only from the gaps
+        rnd["self_gap_topics"] = sorted(
+            g["topic"]
+            for g in st["gaps"]
+            if g.get("topic") in (sess.get("topics") or [])
+            and "self" in (g.get("source") or [])
+            and g.get("date") == sess.get("date")
+        )
     # the learner's stops are applied again, and close their gaps again with them; a stop made
     # outright (no round of the period was the latest on its topic) stays as it was
     stops = [dict(s, again=True) for s in sess.get("stops") or [] if not s.get("outright")]
@@ -4047,9 +5123,26 @@ def round_from_entry(st, sess):
     for c in sess.get("learner_closed_gaps") or []:
         if c.get("stop") and c.get("topic") in {s["topic"] for s in stops}:
             continue
-        r = next((x for x in reversed(st["resolved"]) if x.get("closed_by") == "learner" and x.get("id") == c.get("id")), {})
-        closed.append(dict({"gap": c.get("id"), "topic": c.get("topic"), "note": r.get("learner_note"),
-                            "date": r.get("resolved"), "again": True}, **({"stop": True} if c.get("stop") else {})))
+        r = next(
+            (
+                x
+                for x in reversed(st["resolved"])
+                if x.get("closed_by") == "learner" and x.get("id") == c.get("id")
+            ),
+            {},
+        )
+        closed.append(
+            dict(
+                {
+                    "gap": c.get("id"),
+                    "topic": c.get("topic"),
+                    "note": r.get("learner_note"),
+                    "date": r.get("resolved"),
+                    "again": True,
+                },
+                **({"stop": True} if c.get("stop") else {}),
+            )
+        )
     if closed:
         rnd["learner_closed_gaps"] = closed
     return rnd
@@ -4060,9 +5153,11 @@ def apply_round_again(st, sess, rnd, today):
     topics and comfort ratings a later round owns, the later round's values stay (decision 2 of
     issue #74: only the latest round on a topic is applied again). Returns what apply_round does."""
     if (sess.get("undo") or {}).get("frozen"):
-        die("round %s was recorded before the blueprint mapping of %s: it can no longer be applied again "
+        die(
+            "round %s was recorded before the blueprint mapping of %s: it can no longer be applied again "
             "(its scores stay as recorded; a gap closed or a stop said on one of its topics applies "
-            "outright)" % (sess.get("id"), sess["undo"]["frozen"]))
+            "outright)" % (sess.get("id"), sess["undo"]["frozen"])
+        )
     pos = st["sessions"].index(sess)
     later_t, later_d = later_owned(st, pos)
     u = sess.get("undo")
@@ -4073,11 +5168,16 @@ def apply_round_again(st, sess, rnd, today):
     owned = set((u or {}).get("topics") or {})
     # the topics the amended round may touch that it must leave as they are
     refl = rnd.get("reflection") or {}
-    cand = {it.get("topic") for it in rnd.get("items") or []} | {g.get("topic") for g in rnd.get("gaps") or []} \
-        | {g.get("topic") for g in refl.get("self_gaps") or []} \
+    cand = (
+        {it.get("topic") for it in rnd.get("items") or []}
+        | {g.get("topic") for g in rnd.get("gaps") or []}
+        | {g.get("topic") for g in refl.get("self_gaps") or []}
         | {(r if isinstance(r, str) else r.get("topic")) for r in rnd.get("resolved") or []}
+    )
     blocked = {t for t in cand if t and (t in later_t or (partial and t not in owned))}
-    gaps_kept = {t for t in cand if t} if partial else set()    # a round recorded by 5.0 or earlier: its gaps are not known
+    gaps_kept = (
+        {t for t in cand if t} if partial else set()
+    )  # a round recorded by 5.0 or earlier: its gaps are not known
     number_gaps(st)
     frozen = {}
     for tid in blocked | gaps_kept:
@@ -4095,8 +5195,9 @@ def apply_round_again(st, sess, rnd, today):
     old = undo_round(st, pos, u)
     tail, st["sessions"] = st["sessions"][pos:], st["sessions"][:pos]
     try:
-        entry, summary, warnings, errata_ids, changes = apply_round(st, rnd, today, (old.get("block") or {}).get("theme"),
-                                                                    gap_ids, old.get("block"))
+        entry, summary, warnings, errata_ids, changes = apply_round(
+            st, rnd, today, (old.get("block") or {}).get("theme"), gap_ids, old.get("block")
+        )
     finally:
         st["sessions"] += tail
     for k in ("block", "url"):
@@ -4143,7 +5244,7 @@ def apply_round_again(st, sess, rnd, today):
         entry["undo"].pop("ratings", None)
     if partial:
         entry["undo"]["partial"] = True
-    if rnd.get("reflection") is None:       # still waiting for its reflection
+    if rnd.get("reflection") is None:  # still waiting for its reflection
         st["unreflected"] = entry["id"]
     agg_add_session(st["agg"], entry)
     claim_topics(st, pos)
@@ -4152,7 +5253,7 @@ def apply_round_again(st, sess, rnd, today):
 
 def compact(state):
     s = state
-    for g in s.get("gaps") or []:      # repair: every open gap belongs to a known topic
+    for g in s.get("gaps") or []:  # repair: every open gap belongs to a known topic
         if g.get("topic") and g["topic"] not in s["topics"]:
             ensure_topic(s, g["topic"])
     while len(s["sessions"]) > CAP_SESSIONS:
@@ -4170,8 +5271,12 @@ def to_previous(sess):
     items = []
     for it in sess.get("items") or []:
         c = it.get("coding") or {}
-        ci = {"type": it.get("type"), "topic": it.get("topic"), "mastery": it.get("mastery"),
-              "confidence": it.get("confidence")}
+        ci = {
+            "type": it.get("type"),
+            "topic": it.get("topic"),
+            "mastery": it.get("mastery"),
+            "confidence": it.get("confidence"),
+        }
         for k in ("subtopic", "recorded_under"):
             if it.get(k):
                 ci[k] = it[k]
@@ -4186,21 +5291,43 @@ def to_previous(sess):
             cc["art"] = c["art"]
         if c.get("idea"):
             cc["idea"] = c["idea"]
-        cc["errors"] = [{k: e.get(k) for k in ("category", "knowledge_type", "art_domain", "severity", "bias") if e.get(k)}
-                        for e in c.get("errors") or []]
+        cc["errors"] = [
+            {
+                k: e.get(k)
+                for k in ("category", "knowledge_type", "art_domain", "severity", "bias")
+                if e.get(k)
+            }
+            for e in c.get("errors") or []
+        ]
         ci["coding"] = cc
         items.append(ci)
-    out = {"id": sess.get("id"), "date": sess.get("date"), "title": sess.get("title"),
-           "topics": sess.get("topics"), "score": sess.get("score"), "minutes": sess.get("minutes"),
-           "mcqs": sess.get("mcqs"), "mcq_correct": sess.get("mcq_correct"), "focused": sess.get("focused") or 0,
-           "format": sess.get("format"), "items": items,
-           "drill": sess.get("drill"), "grade_changes": [{k: g.get(k) for k in ("outcome", "from", "to") if g.get(k) is not None}
-                             for g in sess.get("grade_changes") or []],
-           "reflection": {"skipped": bool((sess.get("reflection") or {}).get("skipped"))}}
+    out = {
+        "id": sess.get("id"),
+        "date": sess.get("date"),
+        "title": sess.get("title"),
+        "topics": sess.get("topics"),
+        "score": sess.get("score"),
+        "minutes": sess.get("minutes"),
+        "mcqs": sess.get("mcqs"),
+        "mcq_correct": sess.get("mcq_correct"),
+        "focused": sess.get("focused") or 0,
+        "format": sess.get("format"),
+        "items": items,
+        "drill": sess.get("drill"),
+        "grade_changes": [
+            {k: g.get(k) for k in ("outcome", "from", "to") if g.get(k) is not None}
+            for g in sess.get("grade_changes") or []
+        ],
+        "reflection": {"skipped": bool((sess.get("reflection") or {}).get("skipped"))},
+    }
     if isinstance(sess.get("timing"), dict):
         out["timing"] = sess["timing"]
     if sess.get("case"):
-        out["case"] = {k: sess["case"].get(k) for k in ("topic", "subtopic", "presentation", "diagnosis") if sess["case"].get(k)}
+        out["case"] = {
+            k: sess["case"].get(k)
+            for k in ("topic", "subtopic", "presentation", "diagnosis")
+            if sess["case"].get(k)
+        }
     if sess.get("url"):
         out["url"] = sess["url"]
     if sess.get("block"):
@@ -4217,13 +5344,16 @@ def record_round(st, rnd, today, again=None):
     `again`: the session entry of this same round, recorded before (`save` run again): it is
     undone and `rnd` applied in its place, in the block it was counted in. Returns what record
     and save report about it."""
-    if not rnd.get("date"):     # the round is dated when it is recorded; reflecting later keeps that date
+    if not rnd.get(
+        "date"
+    ):  # the round is dated when it is recorded; reflecting later keeps that date
         rnd["date"] = iso(today)
     # finalize a still-unreflected earlier session: it stays recorded with the reflection skipped
     if st.get("unreflected") and not again:
         for s in st["sessions"]:
             if s.get("id") == st["unreflected"]:
-                s.pop("_snapshot", None); s.pop("_round", None)
+                s.pop("_snapshot", None)
+                s.pop("_round", None)
                 if s.get("reflection") is None:
                     agg_add_session(st["agg"], s, -1)
                     s["reflection"] = {"skipped": True}
@@ -4234,8 +5364,9 @@ def record_round(st, rnd, today, again=None):
     else:
         # The round counts in its block here, once: applying it again keeps the block it was counted in.
         in_block = advance_block(st, parse_date(rnd.get("date")) or today)
-        entry, summary, warnings, errata_ids, changes = apply_round(st, rnd, today, (in_block or {}).get("theme"),
-                                                                    block=in_block)
+        entry, summary, warnings, errata_ids, changes = apply_round(
+            st, rnd, today, (in_block or {}).get("theme"), block=in_block
+        )
         if in_block:
             entry["block"] = in_block
         agg_add_session(st["agg"], entry)
@@ -4243,12 +5374,18 @@ def record_round(st, rnd, today, again=None):
     if rnd.get("reflection") is None:
         st["unreflected"] = entry["id"]
     count_write(st, today, ROUND, log=True)
-    out = {"gen": st["gen"], "session_id": entry["id"],
-           "next_id": st["next_id"], "score": entry["score"], "topics": summary,
-           "errata_ids": errata_ids,
-           "errata_to_log": [e for e in st["errata"] if e.get("id") in errata_ids],
-           "open_gaps": len(st["gaps"]), "reflection_pending": rnd.get("reflection") is None,
-           "warnings": warnings}
+    out = {
+        "gen": st["gen"],
+        "session_id": entry["id"],
+        "next_id": st["next_id"],
+        "score": entry["score"],
+        "topics": summary,
+        "errata_ids": errata_ids,
+        "errata_to_log": [e for e in st["errata"] if e.get("id") in errata_ids],
+        "open_gaps": len(st["gaps"]),
+        "reflection_pending": rnd.get("reflection") is None,
+        "warnings": warnings,
+    }
     if changes:
         out["learner_changes"] = changes
     return out
@@ -4268,7 +5405,10 @@ def reflect_round(st, refl, today, session=None, measured=None, base=None):
     sid = session or st.get("unreflected")
     sess = next((s for s in st["sessions"] if s.get("id") == sid), None)
     if not sess or (base is None and sid != st.get("unreflected")):
-        die("no unreflected session to update (last: %s)" % (st["sessions"][-1].get("id") if st["sessions"] else None))
+        die(
+            "no unreflected session to update (last: %s)"
+            % (st["sessions"][-1].get("id") if st["sessions"] else None)
+        )
     rnd = copy.deepcopy(base) if base is not None else round_from_entry(st, sess)
     rnd["reflection"] = refl
     if measured:
@@ -4276,7 +5416,7 @@ def reflect_round(st, refl, today, session=None, measured=None, base=None):
     for k in ("grade_changes", "errata", "key_learning", "resolved"):
         if refl.get(k):
             rnd[k] = list(rnd.get(k) or []) + list(refl[k])
-    if refl.get("items"):   # grade changes expressed as new item scores
+    if refl.get("items"):  # grade changes expressed as new item scores
         by = {(i.get("type"), i.get("topic")): i for i in rnd["items"]}
         for ch in refl["items"]:
             it = by.get((ch.get("type"), ch.get("topic")))
@@ -4296,19 +5436,32 @@ def reflect_round(st, refl, today, session=None, measured=None, base=None):
         rnd["stops"] = list(rnd.get("stops") or []) + [stop]
         said.append((req, ch))
     rnd["learner_closed_gaps"] = list(rnd.get("learner_closed_gaps") or []) + [
-        dict({"gap": req} if isinstance(req, str) else req, date=rdate) for req in refl.get("learner_closed_gaps") or []]
+        dict({"gap": req} if isinstance(req, str) else req, date=rdate)
+        for req in refl.get("learner_closed_gaps") or []
+    ]
     entry, summary, warnings, errata_ids, closed = apply_round_again(st, sess, rnd, today)
     # the position notes said with the stops: `close` run again puts this round's in afresh
-    st["positions"] = [p for p in st["positions"] if not (p.get("session") == sid and p.get("from") == "reflection")]
+    st["positions"] = [
+        p
+        for p in st["positions"]
+        if not (p.get("session") == sid and p.get("from") == "reflection")
+    ]
     changes += stop_changes(st, said, sid, rdate, "reflection") + closed
     lapse_positions(st, today)
-    if st.get("unreflected") == sid:    # a later round still waiting for its own reflection keeps waiting
+    if (
+        st.get("unreflected") == sid
+    ):  # a later round still waiting for its own reflection keeps waiting
         st["unreflected"] = None
     count_write(st, today, ROUND, log=True)
-    out = {"gen": st["gen"], "session_id": entry["id"],
-           "topics": summary, "open_gaps": len(st["gaps"]), "errata_ids": errata_ids,
-           "errata_to_log": [e for e in st["errata"] if e.get("id") in errata_ids],
-           "warnings": warnings}
+    out = {
+        "gen": st["gen"],
+        "session_id": entry["id"],
+        "topics": summary,
+        "open_gaps": len(st["gaps"]),
+        "errata_ids": errata_ids,
+        "errata_to_log": [e for e in st["errata"] if e.get("id") in errata_ids],
+        "warnings": warnings,
+    }
     if changes:
         out["learner_changes"] = changes
     return out
@@ -4321,6 +5474,7 @@ def reflect_round(st, refl, today, session=None, measured=None, base=None):
 # the examiner (the learner is not marked down on it). It ends when the learner drops it, when a
 # progress review drops it, or when no review has confirmed it for POSITION_LAPSE_DAYS.
 
+
 def position_input(req):
     """(point, text) of the position note a stop request carries, or None."""
     p = (req or {}).get("position")
@@ -4330,19 +5484,36 @@ def position_input(req):
     point = clip((p.get("point") or "").strip(), 160) if isinstance(p, dict) else ""
     text = (p.get("text") or "").strip() if isinstance(p, dict) else ""
     if not point or not text:
-        die("a position note needs 'point' (the one decision point, in a few words) and 'text' "
-            "(what the learner holds, in their own words)")
+        die(
+            "a position note needs 'point' (the one decision point, in a few words) and 'text' "
+            "(what the learner holds, in their own words)"
+        )
     return point, clip(text, 600)
 
 
 def set_position(st, tid, point, text, date, sid, source):
     """Keep the learner's position note on topic `tid`; the same note said again is kept once."""
     pos = st["positions"]
-    same = next((p for p in pos if p.get("topic") == tid and p.get("point") == point and p.get("text") == text), None)
+    same = next(
+        (
+            p
+            for p in pos
+            if p.get("topic") == tid and p.get("point") == point and p.get("text") == text
+        ),
+        None,
+    )
     if same:
         return same
-    p = {"id": "P%04d" % (max([id_num(x.get("id")) for x in pos] + [0]) + 1), "topic": tid, "point": point,
-         "text": text, "set": date, "confirmed": date, "session": sid, "from": source}
+    p = {
+        "id": "P%04d" % (max([id_num(x.get("id")) for x in pos] + [0]) + 1),
+        "topic": tid,
+        "point": point,
+        "text": text,
+        "set": date,
+        "confirmed": date,
+        "session": sid,
+        "from": source,
+    }
     pos.append(p)
     return p
 
@@ -4354,8 +5525,12 @@ def position_lapses(p):
 
 def standing_positions(st, today, tid=None):
     """The position notes in force on `today` (on topic `tid`), oldest first."""
-    return [p for p in st["positions"] if (tid is None or p.get("topic") == tid)
-            and (position_lapses(p) is None or position_lapses(p) >= today)]
+    return [
+        p
+        for p in st["positions"]
+        if (tid is None or p.get("topic") == tid)
+        and (position_lapses(p) is None or position_lapses(p) >= today)
+    ]
 
 
 def lapse_positions(st, today):
@@ -4376,19 +5551,32 @@ def position_for_round(p):
 
 # ---------------------------------------------------------------- what the learner sets themselves
 
+
 def find_item(items, req, sid):
     """The item of a round a learner-set score names: by topic, and by type where the round has
     more than one item on that topic."""
     if not isinstance(req, dict) or not req.get("topic"):
-        die("a learner-set score needs 'topic' (and 'type' when the round has two items on it) and 'score'")
+        die(
+            "a learner-set score needs 'topic' (and 'type' when the round has two items on it) and 'score'"
+        )
     typ = "case" if req.get("type") == "essay" else req.get("type")
-    hits = [i for i in items if i.get("topic") == req["topic"]
-            and (not typ or ("case" if is_case(i) else i.get("type")) == typ)]
+    hits = [
+        i
+        for i in items
+        if i.get("topic") == req["topic"]
+        and (not typ or ("case" if is_case(i) else i.get("type")) == typ)
+    ]
     if len(hits) != 1:
-        die("learner-set score: %s in round %s (items: %s)"
-            % ("no item %s%s" % (typ + " " if typ else "", req["topic"]) if not hits
-               else "%d items on %s, name the 'type'" % (len(hits), req["topic"]), sid,
-               ", ".join("%s %s" % (i.get("type"), i.get("topic")) for i in items)))
+        die(
+            "learner-set score: %s in round %s (items: %s)"
+            % (
+                "no item %s%s" % (typ + " " if typ else "", req["topic"])
+                if not hits
+                else "%d items on %s, name the 'type'" % (len(hits), req["topic"]),
+                sid,
+                ", ".join("%s %s" % (i.get("type"), i.get("topic")) for i in items),
+            )
+        )
     return hits[0]
 
 
@@ -4405,27 +5593,49 @@ def learner_score(it, req, date):
     score = int(score) if score == int(score) else score
     graded = it.get("graded") if it.get("set_by") == "learner" else it.get("mastery")
     it.update({"mastery": score, "graded": graded, "set_by": "learner"})
-    label = req.get("item") or "%s %s" % ("case" if is_case(it) else it.get("type"), it.get("topic"))
+    label = req.get("item") or "%s %s" % (
+        "case" if is_case(it) else it.get("type"),
+        it.get("topic"),
+    )
     note = clip(req.get("note"), 200)
-    gc = {"item": label, "topic": it.get("topic"), "from": graded, "to": score, "outcome": LEARNER_SET,
-          "examiner": graded, "learner": score, "date": date}
+    gc = {
+        "item": label,
+        "topic": it.get("topic"),
+        "from": graded,
+        "to": score,
+        "outcome": LEARNER_SET,
+        "examiner": graded,
+        "learner": score,
+        "date": date,
+    }
     if note:
         gc["note"] = note
-    return {"kind": "score", "item": label, "topic": it.get("topic"), "examiner": graded, "learner": score,
-            "set_by": "learner", "date": date, "note": note, "grade_change": gc}
+    return {
+        "kind": "score",
+        "item": label,
+        "topic": it.get("topic"),
+        "examiner": graded,
+        "learner": score,
+        "set_by": "learner",
+        "date": date,
+        "note": note,
+        "grade_change": gc,
+    }
 
 
 def learner_stop(items, req, sid, date):
-    """"I know this, stop bringing it back", said of one item of round `sid` (issue #75): the
+    """ "I know this, stop bringing it back", said of one item of round `sid` (issue #75): the
     learner's score on it (STOP_SCORE when they name none), a learner-set score marked `stop`.
     Returns (stop, grade_change, change): the stop for the round's input (`stops`: apply_round
     closes the topic's gaps and schedules it at the longest interval), the `grade_changes` entry
     and the change for the log."""
     if not isinstance(req, dict) or not req.get("topic"):
-        die("a stop needs 'topic' (and 'type' when the round has two items on it); 'score' and "
-            "'position' are optional")
+        die(
+            "a stop needs 'topic' (and 'type' when the round has two items on it); 'score' and "
+            "'position' are optional"
+        )
     req = dict(req, score=STOP_SCORE if req.get("score") is None else req["score"])
-    position_input(req)         # a malformed note stops here, before anything is applied
+    position_input(req)  # a malformed note stops here, before anything is applied
     ch = learner_score(find_item(items, req, sid), req, date)
     gc = dict(ch.pop("grade_change"), stop=True)
     ch["kind"] = "stop"
@@ -4455,22 +5665,45 @@ def learner_close_gap(st, req, date, sess=None, sid=None):
     ref = (req or {}).get("gap") or (req or {}).get("id") or (req or {}).get("topic")
     g = next((x for x in st["gaps"] if ref and ref in (x.get("id"), x.get("topic"))), None)
     if not g:
-        die("no open gap %s to close (open: %s)"
-            % (ref, ", ".join("%s %s" % (x.get("id"), x.get("topic")) for x in st["gaps"]) or "none"))
+        die(
+            "no open gap %s to close (open: %s)"
+            % (
+                ref,
+                ", ".join("%s %s" % (x.get("id"), x.get("topic")) for x in st["gaps"]) or "none",
+            )
+        )
     st["gaps"].remove(g)
     note = clip(req.get("note"), 200)
     sid = (sess or {}).get("id") or sid
-    st["resolved"].append({"id": g.get("id"), "topic": g.get("topic"), "note": clip(g.get("gap"), 200),
-                           "opened": g.get("opened") or g.get("date"), "resolved": date, "partial": False,
-                           "closed_by": "learner", "learner_note": note, "session": sid})
+    st["resolved"].append(
+        {
+            "id": g.get("id"),
+            "topic": g.get("topic"),
+            "note": clip(g.get("gap"), 200),
+            "opened": g.get("opened") or g.get("date"),
+            "resolved": date,
+            "partial": False,
+            "closed_by": "learner",
+            "learner_note": note,
+            "session": sid,
+        }
+    )
     stop = bool(req.get("stop"))
-    if stop:                # closed by the learner's stop on the topic, not by a request of its own
+    if stop:  # closed by the learner's stop on the topic, not by a request of its own
         st["resolved"][-1]["stop"] = True
     if sess is not None:
-        sess.setdefault("learner_closed_gaps", []).append(dict({"id": g.get("id"), "topic": g.get("topic")},
-                                                               **({"stop": True} if stop else {})))
-    ch = {"kind": "gap", "gap": g.get("id"), "topic": g.get("topic"), "text": clip(g.get("gap"), 200),
-          "closed_by": "learner", "date": date, "note": note}
+        sess.setdefault("learner_closed_gaps", []).append(
+            dict({"id": g.get("id"), "topic": g.get("topic")}, **({"stop": True} if stop else {}))
+        )
+    ch = {
+        "kind": "gap",
+        "gap": g.get("id"),
+        "topic": g.get("topic"),
+        "text": clip(g.get("gap"), 200),
+        "closed_by": "learner",
+        "date": date,
+        "note": note,
+    }
     if stop:
         ch["stop"] = True
     return ch
@@ -4481,22 +5714,34 @@ def learner_changes_md(changes, heading):
     lines = []
     for c in changes:
         if c["kind"] == "score":
-            line = ("- %s (%s): the examiner's score %s, the learner's score %s. Recorded and scheduled with "
-                    "the learner's score, at the learner's request."
-                    % (c["item"], c["topic"], c["examiner"], c["learner"]))
+            line = (
+                "- %s (%s): the examiner's score %s, the learner's score %s. Recorded and scheduled with "
+                "the learner's score, at the learner's request."
+                % (c["item"], c["topic"], c["examiner"], c["learner"])
+            )
         elif c["kind"] == "stop":
-            line = ("- %s (%s): stopped by the learner (\"I know this, stop bringing it back\"). The examiner's "
-                    "score %s, the learner's score %s; the topic's open gaps closed and the topic scheduled at "
-                    "the longest interval." % (c["item"], c["topic"], c["examiner"], c["learner"]))
+            line = (
+                '- %s (%s): stopped by the learner ("I know this, stop bringing it back"). The examiner\'s '
+                "score %s, the learner's score %s; the topic's open gaps closed and the topic scheduled at "
+                "the longest interval." % (c["item"], c["topic"], c["examiner"], c["learner"])
+            )
             if c.get("position"):
-                line += " Position note on %s, in the learner's words: \"%s\"" % (
-                    c["position"]["point"], c["position"]["text"])
+                line += ' Position note on %s, in the learner\'s words: "%s"' % (
+                    c["position"]["point"],
+                    c["position"]["text"],
+                )
         elif c.get("stop"):
-            line = ("- Gap %s (%s) closed with the learner's stop, not by a retest: %s"
-                    % (c["gap"], c["topic"], c.get("text") or ""))
+            line = "- Gap %s (%s) closed with the learner's stop, not by a retest: %s" % (
+                c["gap"],
+                c["topic"],
+                c.get("text") or "",
+            )
         else:
-            line = ("- Gap %s (%s) closed by the learner, not by a retest: %s"
-                    % (c["gap"], c["topic"], c.get("text") or ""))
+            line = "- Gap %s (%s) closed by the learner, not by a retest: %s" % (
+                c["gap"],
+                c["topic"],
+                c.get("text") or "",
+            )
         lines.append(line + (" Learner's note: %s" % c["note"] if c.get("note") else ""))
     return "%s\n\n%s\n" % (heading, "\n".join(lines))
 
@@ -4512,16 +5757,25 @@ def amend_round(st, sid, scores, closes, date, today, stops=()):
     warnings)."""
     sess = next((x for x in st["sessions"] if x.get("id") == sid), None)
     if not sess and (scores or stops):
-        die("round %s is %s: its scores can no longer be changed (a note can still be added with addendum)"
-            % (sid, "from before the last progress review" if has_session(st, sid) else "not in the ledger"))
+        die(
+            "round %s is %s: its scores can no longer be changed (a note can still be added with addendum)"
+            % (
+                sid,
+                "from before the last progress review"
+                if has_session(st, sid)
+                else "not in the ledger",
+            )
+        )
     frozen = (sess.get("undo") or {}).get("frozen") if sess else None
     if frozen and scores:
-        die("round %s was recorded before the blueprint mapping of %s: its scores can no longer be changed "
-            "(a note can still be added with addendum)" % (sid, frozen))
+        die(
+            "round %s was recorded before the blueprint mapping of %s: its scores can no longer be changed "
+            "(a note can still be added with addendum)" % (sid, frozen)
+        )
     changes, topics, warnings, again = [], {}, [], {}
     if scores or stops:
         rnd = round_from_entry(st, sess)
-        if not frozen:      # a round frozen by a mapping is not applied again: its stops apply outright
+        if not frozen:  # a round frozen by a mapping is not applied again: its stops apply outright
             again[sid] = rnd
         for req in scores:
             ch = learner_score(find_item(rnd["items"], req, sid), req, date)
@@ -4536,7 +5790,9 @@ def amend_round(st, sid, scores, closes, date, today, stops=()):
             outright_stops.append(stop)
         else:
             o = again.get(owner["id"]) or again.setdefault(owner["id"], round_from_entry(st, owner))
-            o["stops"] = [x for x in o.get("stops") or [] if x.get("topic") != stop["topic"]] + [stop]
+            o["stops"] = [x for x in o.get("stops") or [] if x.get("topic") != stop["topic"]] + [
+                stop
+            ]
         said.append((req, ch))
     outright = []
     for req in closes:
@@ -4544,18 +5800,27 @@ def amend_round(st, sid, scores, closes, date, today, stops=()):
         ref = req.get("gap") or req.get("id") or req.get("topic")
         g = next((x for x in st["gaps"] if ref and ref in (x.get("id"), x.get("topic"))), None)
         if not g:
-            die("no open gap %s to close (open: %s)"
-                % (ref, ", ".join("%s %s" % (x.get("id"), x.get("topic")) for x in st["gaps"]) or "none"))
+            die(
+                "no open gap %s to close (open: %s)"
+                % (
+                    ref,
+                    ", ".join("%s %s" % (x.get("id"), x.get("topic")) for x in st["gaps"])
+                    or "none",
+                )
+            )
         owner = owner_of(st, g["topic"])
         if owner is None:
             outright.append(req)
             continue
         rnd = again.get(owner["id"]) or again.setdefault(owner["id"], round_from_entry(st, owner))
-        rnd["learner_closed_gaps"] = list(rnd.get("learner_closed_gaps") or []) + [dict(req, gap=g["id"], date=date)]
+        rnd["learner_closed_gaps"] = list(rnd.get("learner_closed_gaps") or []) + [
+            dict(req, gap=g["id"], date=date)
+        ]
     gap_changes = []
     for oid in [s["id"] for s in st["sessions"] if s["id"] in again]:
-        entry, summary, _, _, closed = apply_round_again(st, next(s for s in st["sessions"] if s["id"] == oid),
-                                                         again[oid], today)
+        entry, summary, _, _, closed = apply_round_again(
+            st, next(s for s in st["sessions"] if s["id"] == oid), again[oid], today
+        )
         gap_changes += closed
         for ch in closed:
             topics.setdefault(ch["topic"], {})["gap_closed_by_learner"] = True
@@ -4564,33 +5829,52 @@ def amend_round(st, sid, scores, closes, date, today, stops=()):
         for req in scores:
             tid = req["topic"]
             if tid in entry["undo"]["topics"]:
-                topics.setdefault(tid, {}).update({k: summary[tid][k] for k in
-                                                   ("mastery", "step", "due", "interval_days", "calibration")})
+                topics.setdefault(tid, {}).update(
+                    {
+                        k: summary[tid][k]
+                        for k in ("mastery", "step", "due", "interval_days", "calibration")
+                    }
+                )
             else:
-                warnings.append("%s has been tested again since %s: the score is recorded, its schedule is "
-                                "left as the later round set it" % (tid, sid))
+                warnings.append(
+                    "%s has been tested again since %s: the score is recorded, its schedule is "
+                    "left as the later round set it" % (tid, sid)
+                )
     sess = next((x for x in st["sessions"] if x.get("id") == sid), None)
     if (outright or outright_stops) and sess is not None:
-        agg_add_session(st["agg"], sess, -1)        # counted again below, with what it now lists
+        agg_add_session(st["agg"], sess, -1)  # counted again below, with what it now lists
     for req in outright:
         ch = learner_close_gap(st, req, date, sess, sid)
         if sess is None:
-            agg_overrides(st["agg"])["gaps"] += 1      # a round of an earlier period: counted all the same
+            agg_overrides(st["agg"])["gaps"] += (
+                1  # a round of an earlier period: counted all the same
+            )
         topics.setdefault(ch["topic"], {})["gap_closed_by_learner"] = True
         gap_changes.append(ch)
     intervals = [int(x) for x in st["config"]["intervals_days"]]
-    for stop in outright_stops:     # no round of this period is the latest on the topic: stopped as it stands
+    for (
+        stop
+    ) in outright_stops:  # no round of this period is the latest on the topic: stopped as it stands
         t = ensure_topic(st, stop["topic"])
-        t.update({"step": len(intervals) - 1, "stopped": date,
-                  "due": iso(parse_date(date) + dt.timedelta(days=intervals[-1]))})
+        t.update(
+            {
+                "step": len(intervals) - 1,
+                "stopped": date,
+                "due": iso(parse_date(date) + dt.timedelta(days=intervals[-1])),
+            }
+        )
         for g in [g for g in st["gaps"] if g.get("topic") == stop["topic"]]:
-            gap_changes.append(learner_close_gap(st, {"gap": g["id"], "stop": True}, date, sess, sid))
+            gap_changes.append(
+                learner_close_gap(st, {"gap": g["id"], "stop": True}, date, sess, sid)
+            )
         sess.setdefault("stops", []).append(dict(stop, outright=True))
     if (outright or outright_stops) and sess is not None:
         agg_add_session(st["agg"], sess)
     for req, ch in said:
         t = st["topics"].get(ch["topic"]) or {}
-        topics.setdefault(ch["topic"], {}).update({"stopped": True, "step": t.get("step"), "due": t.get("due")})
+        topics.setdefault(ch["topic"], {}).update(
+            {"stopped": True, "step": t.get("step"), "due": t.get("due")}
+        )
     changes += stop_changes(st, said, sid, date, "override") + gap_changes
     lapse_positions(st, today)
     return changes, topics, warnings
@@ -4609,43 +5893,70 @@ def cmd_override(args):
     scores = (load_json_arg(args.scores) if args.scores else None) or []
     closes = (load_json_arg(args.close_gaps) if args.close_gaps else None) or []
     stops = (load_json_arg(args.stops) if args.stops else None) or []
-    scores, closes, stops = ([x] if isinstance(x, (dict, str)) else list(x) for x in (scores, closes, stops))
+    scores, closes, stops = (
+        [x] if isinstance(x, (dict, str)) else list(x) for x in (scores, closes, stops)
+    )
     if not scores and not closes and not stops:
-        die("override needs --scores '[{\"topic\": …, \"score\": N}]', --close-gaps '[{\"gap\": \"G0007\"}]' "
-            "or --stops '[{\"topic\": …}]'")
+        die(
+            'override needs --scores \'[{"topic": …, "score": N}]\', --close-gaps \'[{"gap": "G0007"}]\' '
+            "or --stops '[{\"topic\": …}]'"
+        )
     if st.get("unreflected"):
-        die("round %s is not closed yet: put `learner_scores`, `learner_closed_gaps` and `learner_stops` in its "
-            "reflection JSON and run close (`{\"skipped\": true}` with them when there is no reflection)"
-            % st["unreflected"])
+        die(
+            "round %s is not closed yet: put `learner_scores`, `learner_closed_gaps` and `learner_stops` in its "
+            'reflection JSON and run close (`{"skipped": true}` with them when there is no reflection)'
+            % st["unreflected"]
+        )
     sid = job_session(work, info, st, args.session)
     if (scores or stops) and not any(x.get("id") == sid for x in st["sessions"]):
-        die("round %s is %s: its scores can no longer be changed (a note can still be added with addendum)"
-            % (sid, "from before the last progress review" if has_session(st, sid) else "not in the ledger"))
+        die(
+            "round %s is %s: its scores can no longer be changed (a note can still be added with addendum)"
+            % (
+                sid,
+                "from before the last progress review"
+                if has_session(st, sid)
+                else "not in the ledger",
+            )
+        )
     doc_path = store_file(work, info, session_path(sid))
     if not doc_path:
-        die("the session file of %s was not found: read %s from the store into the store copy "
-            "(%s) first" % (sid, session_path(sid), info.get("store")))
+        die(
+            "the session file of %s was not found: read %s from the store into the store copy "
+            "(%s) first" % (sid, session_path(sid), info.get("store"))
+        )
     doc = load_json(doc_path)
     changes, topics, warnings = amend_round(st, sid, scores, closes, iso(today), today, stops)
     sess = next((x for x in st["sessions"] if x.get("id") == sid), None)
     if scores or stops:
         doc["score"] = sess["score"]
     doc["learner_changes"] = list(doc.get("learner_changes") or []) + changes
-    doc["addendum"] = ((doc.get("addendum") or "").rstrip() + "\n\n"
-                       + learner_changes_md(changes, "## Set by the learner · %s" % iso(today))).strip() + "\n"
+    doc["addendum"] = (
+        (doc.get("addendum") or "").rstrip()
+        + "\n\n"
+        + learner_changes_md(changes, "## Set by the learner · %s" % iso(today))
+    ).strip() + "\n"
 
     def report():
-        out = {"ok": True, "gen": st["gen"], "session": sid, "learner_changes": changes, "topics": topics,
-               "open_gaps": len(st["gaps"]), "warnings": warnings}
+        out = {
+            "ok": True,
+            "gen": st["gen"],
+            "session": sid,
+            "learner_changes": changes,
+            "topics": topics,
+            "open_gaps": len(st["gaps"]),
+            "warnings": warnings,
+        }
         if scores or stops:
             out["score"] = sess["score"]
         return out
+
     # never content-neutral: a learner-set score moves the topic's step and due date, a closed gap
     # takes its retest out of the plan, so a round prepared before this was planned on other facts
     commit(work, info, report, st, today, ROUND, log=True, session=doc, indent=1)
 
 
 # ---------------------------------------------------------------- stats
+
 
 def coding_analytics(log):
     items = [(s, it) for s in log for it in (s.get("items") or [])]
@@ -4657,7 +5968,8 @@ def coding_analytics(log):
         bucket = art_f if it.get("type") == "focused" else art
         for k, v in (c.get("art") or {}).items():
             if k in bucket and isinstance(v, (int, float)):
-                bucket[k]["n"] += 1; bucket[k]["sum"] += float(v) / ART_MAX[k]
+                bucket[k]["n"] += 1
+                bucket[k]["sum"] += float(v) / ART_MAX[k]
                 bucket[k]["scores"][str(v)] = bucket[k]["scores"].get(str(v), 0) + 1
         idea = c.get("idea") or {}
         if idea and all(isinstance(idea.get(k), (int, float)) for k in IDEA_MAX):
@@ -4665,17 +5977,27 @@ def coding_analytics(log):
             for k in IDEA_MAX:
                 idea_dom[k].append(idea[k])
         for e in c.get("errors") or []:
-            errs.append(dict(e, id=s.get("id"), date=s.get("date"), topic=it.get("topic"), item_type=it.get("type")))
+            errs.append(
+                dict(
+                    e,
+                    id=s.get("id"),
+                    date=s.get("date"),
+                    topic=it.get("topic"),
+                    item_type=it.get("type"),
+                )
+            )
 
     def count(key, multi=False):
         out = {}
         for e in errs:
             vals = e.get(key) or []
-            for v in (vals if multi else [vals]):
+            for v in vals if multi else [vals]:
                 if v:
                     out.setdefault(v, []).append(e.get("id"))
-        return {k: {"n": len(v), "sessions": sorted(set(x for x in v if x), key=id_num)}
-                for k, v in sorted(out.items(), key=lambda kv: -len(kv[1]))}
+        return {
+            k: {"n": len(v), "sessions": sorted(set(x for x in v if x), key=id_num)}
+            for k, v in sorted(out.items(), key=lambda kv: -len(kv[1]))
+        }
 
     table, brier, exp_all, obs_all = {}, [], [], []
     for s, it in items:
@@ -4683,8 +6005,11 @@ def coding_analytics(log):
         out = item_outcome(it)
         if conf in CONF_PROB and out is not None:
             row = table.setdefault(conf, {"n": 0, "expected": CONF_PROB[conf], "obs_sum": 0.0})
-            row["n"] += 1; row["obs_sum"] += out
-            brier.append((CONF_PROB[conf] - out) ** 2); exp_all.append(CONF_PROB[conf]); obs_all.append(out)
+            row["n"] += 1
+            row["obs_sum"] += out
+            brier.append((CONF_PROB[conf] - out) ** 2)
+            exp_all.append(CONF_PROB[conf])
+            obs_all.append(out)
     for row in table.values():
         row["observed"] = round(row.pop("obs_sum") / row["n"], 2)
         row["gap"] = round(row["expected"] - row["observed"], 2)
@@ -4695,69 +6020,161 @@ def coding_analytics(log):
     shifts = [g for g in own if all(isinstance(g.get(k), (int, float)) for k in ("from", "to"))]
     scores = [s.get("score") for s in log if isinstance(s.get("score"), (int, float))]
     return {
-        "sessions": len(log), "items": len(items), "items_coded": len(coded),
+        "sessions": len(log),
+        "items": len(items),
+        "items_coded": len(coded),
         "mean_score": round(sum(scores) / len(scores), 2) if scores else None,
-        "art_domains": {k: {"label": ART_LABELS[k], "n": v["n"],
-                            "mean_fraction_of_max": round(v["sum"] / v["n"], 2) if v["n"] else None,
-                            "score_counts": v["scores"]} for k, v in art.items()},
-        "art_domains_focused": {k: {"n": v["n"], "mean_fraction_of_max": round(v["sum"] / v["n"], 2) if v["n"] else None}
-                                for k, v in art_f.items() if v["n"]},
-        "items_by_type": {t: sum(1 for _, i in items if (i.get("type") == t or (t == "case" and is_case(i))))
-                          for t in ("case", "focused", "mcq")},
-        "revised_idea": {"n": len(idea_tot),
-                         "mean_total": round(sum(idea_tot) / len(idea_tot), 2) if idea_tot else None,
-                         "share_high_quality": round(sum(1 for t in idea_tot if t >= 6) / len(idea_tot), 2) if idea_tot else None,
-                         "domain_means": {k: round(sum(v) / len(v), 2) if v else None for k, v in idea_dom.items()}},
-        "errors": {"total": len(errs), "per_session": round(len(errs) / len(log), 2) if log else None,
-                   "by_category": count("category"), "by_knowledge_type": count("knowledge_type"),
-                   "by_reasoning_step": count("art_domain"), "by_severity": count("severity"),
-                   "by_bias": count("bias", multi=True),
-                   "critical": [{"id": e["id"], "topic": e["topic"], "element": e.get("element")}
-                                for e in errs if e.get("severity") == "critical"],
-                   "with_bias_evidence": [{"id": e["id"], "topic": e["topic"], "bias": e.get("bias"),
-                                           "evidence": e.get("bias_evidence")} for e in errs if e.get("bias")]},
+        "art_domains": {
+            k: {
+                "label": ART_LABELS[k],
+                "n": v["n"],
+                "mean_fraction_of_max": round(v["sum"] / v["n"], 2) if v["n"] else None,
+                "score_counts": v["scores"],
+            }
+            for k, v in art.items()
+        },
+        "art_domains_focused": {
+            k: {
+                "n": v["n"],
+                "mean_fraction_of_max": round(v["sum"] / v["n"], 2) if v["n"] else None,
+            }
+            for k, v in art_f.items()
+            if v["n"]
+        },
+        "items_by_type": {
+            t: sum(1 for _, i in items if (i.get("type") == t or (t == "case" and is_case(i))))
+            for t in ("case", "focused", "mcq")
+        },
+        "revised_idea": {
+            "n": len(idea_tot),
+            "mean_total": round(sum(idea_tot) / len(idea_tot), 2) if idea_tot else None,
+            "share_high_quality": round(sum(1 for t in idea_tot if t >= 6) / len(idea_tot), 2)
+            if idea_tot
+            else None,
+            "domain_means": {
+                k: round(sum(v) / len(v), 2) if v else None for k, v in idea_dom.items()
+            },
+        },
+        "errors": {
+            "total": len(errs),
+            "per_session": round(len(errs) / len(log), 2) if log else None,
+            "by_category": count("category"),
+            "by_knowledge_type": count("knowledge_type"),
+            "by_reasoning_step": count("art_domain"),
+            "by_severity": count("severity"),
+            "by_bias": count("bias", multi=True),
+            "critical": [
+                {"id": e["id"], "topic": e["topic"], "element": e.get("element")}
+                for e in errs
+                if e.get("severity") == "critical"
+            ],
+            "with_bias_evidence": [
+                {
+                    "id": e["id"],
+                    "topic": e["topic"],
+                    "bias": e.get("bias"),
+                    "evidence": e.get("bias_evidence"),
+                }
+                for e in errs
+                if e.get("bias")
+            ],
+        },
         "confidence_calibration": {
-            "table": table, "brier_score": round(sum(brier) / len(brier), 3) if brier else None,
-            "overconfidence_index": round(sum(exp_all) / len(exp_all) - sum(obs_all) / len(obs_all), 2) if obs_all else None,
-            "items_with_confidence": len(brier)},
-        "reflection_skipped_share": round(sum(1 for s in log if (s.get("reflection") or {}).get("skipped")) / len(log), 2) if log else None,
-        "drills": {"n": len(drills), "results": {r: sum(1 for d in drills if d.get("result") == r) for r in DRILL_RESULTS},
-                   "by_code": {c: [d.get("result") for d in drills if d.get("code") == c]
-                               for c in sorted({d.get("code") for d in drills if d.get("code")})}},
-        "grade_disputes": {"n": len(disputes), "outcomes": {o: sum(1 for g in disputes if g.get("outcome") == o)
-                                                            for o in DISPUTE_OUTCOMES}},
+            "table": table,
+            "brier_score": round(sum(brier) / len(brier), 3) if brier else None,
+            "overconfidence_index": round(
+                sum(exp_all) / len(exp_all) - sum(obs_all) / len(obs_all), 2
+            )
+            if obs_all
+            else None,
+            "items_with_confidence": len(brier),
+        },
+        "reflection_skipped_share": round(
+            sum(1 for s in log if (s.get("reflection") or {}).get("skipped")) / len(log), 2
+        )
+        if log
+        else None,
+        "drills": {
+            "n": len(drills),
+            "results": {r: sum(1 for d in drills if d.get("result") == r) for r in DRILL_RESULTS},
+            "by_code": {
+                c: [d.get("result") for d in drills if d.get("code") == c]
+                for c in sorted({d.get("code") for d in drills if d.get("code")})
+            },
+        },
+        "grade_disputes": {
+            "n": len(disputes),
+            "outcomes": {
+                o: sum(1 for g in disputes if g.get("outcome") == o) for o in DISPUTE_OUTCOMES
+            },
+        },
         # what the learner set themselves: not disputes, the examiner's grading did not change
         "learner_overrides": {
             "scores": len(own),
-            "mean_change": round(sum(g["to"] - g["from"] for g in shifts) / len(shifts), 2) if shifts else None,
+            "mean_change": round(sum(g["to"] - g["from"] for g in shifts) / len(shifts), 2)
+            if shifts
+            else None,
             "gaps_closed": sum(len(s.get("learner_closed_gaps") or []) for s in log),
             # "I know this, stop bringing it back": counted apart (its score is among `scores`)
-            "stops": sum(len(s.get("stops") or []) for s in log)},
+            "stops": sum(len(s.get("stops") or []) for s in log),
+        },
     }
 
 
 def agg_analytics(agg):
-    cal = {k: {"n": v[0], "expected": CONF_PROB[k], "observed": round(v[1] / v[0], 2) if v[0] else None}
-           for k, v in agg["calibration"].items() if v[0]}
+    cal = {
+        k: {
+            "n": v[0],
+            "expected": CONF_PROB[k],
+            "observed": round(v[1] / v[0], 2) if v[0] else None,
+        }
+        for k, v in agg["calibration"].items()
+        if v[0]
+    }
     return {
-        "sessions": agg["sessions"], "items": agg["items"],
+        "sessions": agg["sessions"],
+        "items": agg["items"],
         "mean_score": round(agg["score_sum"] / agg["score_n"], 2) if agg["score_n"] else None,
-        "minutes": agg["minutes"], "reading_minutes": agg["reading_minutes"],
+        "minutes": agg["minutes"],
+        "reading_minutes": agg["reading_minutes"],
         "mcq_accuracy": round(agg["mcq_correct"] / agg["mcqs"], 2) if agg["mcqs"] else None,
         "focused": agg.get("focused", 0),
-        "focused_mean_mastery": round(agg.get("focused_mastery_sum", 0.0) / agg["focused"], 2) if agg.get("focused") else None,
-        "art_domains_focused": {k: {"n": v[1], "mean_fraction_of_max": round(v[0] / v[1], 2)}
-                                for k, v in (agg.get("art_focused") or {}).items() if v[1]},
-        "art_domains": {k: {"label": ART_LABELS[k], "n": v[1], "mean_fraction_of_max": round(v[0] / v[1], 2) if v[1] else None}
-                        for k, v in agg["art"].items()},
-        "revised_idea": {"n": agg["idea"][1], "mean_total": round(agg["idea"][0] / agg["idea"][1], 2) if agg["idea"][1] else None,
-                         "share_high_quality": round(agg["idea"][2] / agg["idea"][1], 2) if agg["idea"][1] else None},
+        "focused_mean_mastery": round(agg.get("focused_mastery_sum", 0.0) / agg["focused"], 2)
+        if agg.get("focused")
+        else None,
+        "art_domains_focused": {
+            k: {"n": v[1], "mean_fraction_of_max": round(v[0] / v[1], 2)}
+            for k, v in (agg.get("art_focused") or {}).items()
+            if v[1]
+        },
+        "art_domains": {
+            k: {
+                "label": ART_LABELS[k],
+                "n": v[1],
+                "mean_fraction_of_max": round(v[0] / v[1], 2) if v[1] else None,
+            }
+            for k, v in agg["art"].items()
+        },
+        "revised_idea": {
+            "n": agg["idea"][1],
+            "mean_total": round(agg["idea"][0] / agg["idea"][1], 2) if agg["idea"][1] else None,
+            "share_high_quality": round(agg["idea"][2] / agg["idea"][1], 2)
+            if agg["idea"][1]
+            else None,
+        },
         "errors": agg["errors"],
-        "confidence_calibration": {"table": cal, "brier_score": round(agg["brier"][0] / agg["brier"][1], 3) if agg["brier"][1] else None,
-                                   "items_with_confidence": agg["brier"][1]},
-        "drills": agg["drills"], "grade_disputes": agg["disputes"],
-        "learner_overrides": {"scores": agg_overrides(agg)["scores"], "gaps_closed": agg_overrides(agg)["gaps"],
-                              "stops": agg_overrides(agg).get("stops", 0)},
+        "confidence_calibration": {
+            "table": cal,
+            "brier_score": round(agg["brier"][0] / agg["brier"][1], 3) if agg["brier"][1] else None,
+            "items_with_confidence": agg["brier"][1],
+        },
+        "drills": agg["drills"],
+        "grade_disputes": agg["disputes"],
+        "learner_overrides": {
+            "scores": agg_overrides(agg)["scores"],
+            "gaps_closed": agg_overrides(agg)["gaps"],
+            "stops": agg_overrides(agg).get("stops", 0),
+        },
         "reflection_skipped": agg["reflection_skipped"],
     }
 
@@ -4769,12 +6186,19 @@ def timing_stats(st):
     p = pace(st)
     hint = time_hint(st)
     med = lambda k: median([float((s["timing"].get(k)) or 0) for s in rounds])
-    return {"timed_rounds": len(rounds), "session_ids": [s.get("id") for s in rounds],
-            "median_minutes": p["median_minutes"], "budget_minutes": st["config"]["session_minutes"],
-            "median_answering": med("answering"), "median_waiting": med("waiting"),
-            "median_reading": med("reading"), "idle_cut_total": round(sum(float(s["timing"].get("idle_cut") or 0)
-                                                                         for s in rounds), 1),
-            "pace": p["own"], "estimate_factor": p["factor"], "hint": hint["text"] if hint else None}
+    return {
+        "timed_rounds": len(rounds),
+        "session_ids": [s.get("id") for s in rounds],
+        "median_minutes": p["median_minutes"],
+        "budget_minutes": st["config"]["session_minutes"],
+        "median_answering": med("answering"),
+        "median_waiting": med("waiting"),
+        "median_reading": med("reading"),
+        "idle_cut_total": round(sum(float(s["timing"].get("idle_cut") or 0) for s in rounds), 1),
+        "pace": p["own"],
+        "estimate_factor": p["factor"],
+        "hint": hint["text"] if hint else None,
+    }
 
 
 def cmd_stats(args):
@@ -4787,19 +6211,32 @@ def cmd_stats(args):
     days = max(1, (today - start).days + 1) if start else None
     weeks = days / 7.0 if days else None
     minutes = [s.get("minutes") for s in log if isinstance(s.get("minutes"), (int, float))]
-    reading = [s.get("reading_minutes") for s in log if isinstance(s.get("reading_minutes"), (int, float))]
+    reading = [
+        s.get("reading_minutes") for s in log if isinstance(s.get("reading_minutes"), (int, float))
+    ]
     mcq_total = sum(int(s.get("mcqs") or 0) for s in log)
     mcq_correct = sum(int(s.get("mcq_correct") or 0) for s in log)
-    focused_m = [float(it.get("mastery") or 0) for s in log for it in s.get("items") or [] if it.get("type") == "focused"]
+    focused_m = [
+        float(it.get("mastery") or 0)
+        for s in log
+        for it in s.get("items") or []
+        if it.get("type") == "focused"
+    ]
     period_ids = {s.get("id") for s in log}
     per_domain, calib = {}, {}
     improved, declined = [], []
     for tid, t in st["topics"].items():
-        hist = [h for h in t.get("history") or [] if parse_date(h[0]) and start and parse_date(h[0]) >= start]
+        hist = [
+            h
+            for h in t.get("history") or []
+            if parse_date(h[0]) and start and parse_date(h[0]) >= start
+        ]
         if hist:
             d = t.get("domain") or domain_of(tid)
             dd = per_domain.setdefault(d, {"topics": 0, "attempts": 0, "mastery_sum": 0.0})
-            dd["topics"] += 1; dd["attempts"] += len(hist); dd["mastery_sum"] += float(hist[-1][1] or 0)
+            dd["topics"] += 1
+            dd["attempts"] += len(hist)
+            dd["mastery_sum"] += float(hist[-1][1] or 0)
             for h in hist:
                 calib[h[3] or "not_rated"] = calib.get(h[3] or "not_rated", 0) + 1
         full = t.get("history") or []
@@ -4810,59 +6247,114 @@ def cmd_stats(args):
                 declined.append({"topic": tid, "from": full[0][1], "to": full[-1][1]})
     for v in per_domain.values():
         v["mean_latest_mastery"] = round(v.pop("mastery_sum") / v["topics"], 2)
-    perf = [s.get("self_performance") for s in log if isinstance(s.get("self_performance"), (int, float))]
+    perf = [
+        s.get("self_performance")
+        for s in log
+        if isinstance(s.get("self_performance"), (int, float))
+    ]
     scores = [s.get("score") for s in log if isinstance(s.get("score"), (int, float))]
-    long_open = [g for g in st["gaps"] if parse_date(g.get("opened") or g.get("date"))
-                 and (today - parse_date(g.get("opened") or g.get("date"))).days >= 60]
-    conf_err = {tid: n for tid, t in st["topics"].items()
-                for n in [sum(1 for h in t.get("history") or [] if h[3] == "confident_error")] if n >= 2}
-    learning = [{"id": s.get("id"), "n": i + 1, "date": s.get("date"), "point": k}
-                for s in log for i, k in enumerate(s.get("key_learning") or [])]
+    long_open = [
+        g
+        for g in st["gaps"]
+        if parse_date(g.get("opened") or g.get("date"))
+        and (today - parse_date(g.get("opened") or g.get("date"))).days >= 60
+    ]
+    conf_err = {
+        tid: n
+        for tid, t in st["topics"].items()
+        for n in [sum(1 for h in t.get("history") or [] if h[3] == "confident_error")]
+        if n >= 2
+    }
+    learning = [
+        {"id": s.get("id"), "n": i + 1, "date": s.get("date"), "point": k}
+        for s in log
+        for i, k in enumerate(s.get("key_learning") or [])
+    ]
     checks = st["teaching_point_checks"]
     unchecked = [p for p in learning if "%s.%s" % (p["id"], p["n"]) not in checks]
     blind = []
     named = " ".join(((s.get("reflection") or {}).get("gaps") or "") for s in log).lower()
     for g in st["gaps"]:
         lbl = (st["topics"].get(g["topic"]) or {}).get("label") or ""
-        if "self" not in (g.get("source") or []) and not (significant_tokens(lbl) & set(re.findall(r"[a-z]{5,}", named))):
+        if "self" not in (g.get("source") or []) and not (
+            significant_tokens(lbl) & set(re.findall(r"[a-z]{5,}", named))
+        ):
             blind.append({"topic": g["topic"], "label": lbl, "gap": g.get("gap")})
-    in_period = [g for g in st["resolved"] if parse_date(g.get("resolved")) and start and parse_date(g["resolved"]) >= start]
+    in_period = [
+        g
+        for g in st["resolved"]
+        if parse_date(g.get("resolved")) and start and parse_date(g["resolved"]) >= start
+    ]
     out = {
-        "ok": True, "period_start": iso(start), "period_end": iso(today), "sessions": len(log),
+        "ok": True,
+        "period_start": iso(start),
+        "period_end": iso(today),
+        "sessions": len(log),
         "sessions_per_week": round(len(log) / weeks, 2) if weeks else None,
         "target_sessions_per_week": cfg["target_sessions_per_week"],
-        "minutes_recorded": sum(minutes), "sessions_without_timing": len(log) - len(minutes),
-        "estimated_total_minutes": sum(minutes) + (len(log) - len(minutes)) * int(cfg["session_minutes"]),
+        "minutes_recorded": sum(minutes),
+        "sessions_without_timing": len(log) - len(minutes),
+        "estimated_total_minutes": sum(minutes)
+        + (len(log) - len(minutes)) * int(cfg["session_minutes"]),
         "reading_minutes_reported": sum(reading),
         "timing": timing_stats(st),
-        "items": {"cases": sum(1 for s in log for it in s.get("items") or [] if is_case(it)),
-                  "focused": len(focused_m),
-                  "focused_mean_mastery": round(sum(focused_m) / len(focused_m), 2) if focused_m else None,
-                  "mcqs": mcq_total, "mcq_correct": mcq_correct,
-                  "mcq_accuracy": round(mcq_correct / mcq_total, 2) if mcq_total else None},
+        "items": {
+            "cases": sum(1 for s in log for it in s.get("items") or [] if is_case(it)),
+            "focused": len(focused_m),
+            "focused_mean_mastery": round(sum(focused_m) / len(focused_m), 2)
+            if focused_m
+            else None,
+            "mcqs": mcq_total,
+            "mcq_correct": mcq_correct,
+            "mcq_accuracy": round(mcq_correct / mcq_total, 2) if mcq_total else None,
+        },
         "mean_score": round(sum(scores) / len(scores), 2) if scores else None,
         "mean_self_performance": round(sum(perf) / len(perf), 2) if perf else None,
         "per_domain": per_domain,
         "domains_not_covered": sorted(d for d in bp_weights(st) if d not in per_domain),
-        "calibration_counts": calib, "topics_improved": improved, "topics_declined": declined,
+        "calibration_counts": calib,
+        "topics_improved": improved,
+        "topics_declined": declined,
         "gaps_resolved": [g for g in in_period if g.get("closed_by") != "learner"],
         "gaps_closed_by_learner": [g for g in in_period if g.get("closed_by") == "learner"],
-        "open_gaps": st["gaps"], "gaps_open_60_days_or_more": long_open,
+        "open_gaps": st["gaps"],
+        "gaps_open_60_days_or_more": long_open,
         "topics_with_repeated_confident_errors": conf_err,
         "graded_gaps_never_self_reported": blind,
-        "key_learning": learning, "teaching_points_unchecked": unchecked,
-        "domain_self_ratings": prof["domain_self_ratings"], "domain_emphasis": prof["domain_emphasis"],
-        "journey": prof["journey"], "aim": prof["aim"], "goals": prof["goals"],
-        "analysis": {"period": coding_analytics(log),
-                     "previous_period": coding_analytics(st["previous"]) if st["previous"] else None,
-                     "all_time": agg_analytics(st["agg"])},
+        "key_learning": learning,
+        "teaching_points_unchecked": unchecked,
+        "domain_self_ratings": prof["domain_self_ratings"],
+        "domain_emphasis": prof["domain_emphasis"],
+        "journey": prof["journey"],
+        "aim": prof["aim"],
+        "goals": prof["goals"],
+        "analysis": {
+            "period": coding_analytics(log),
+            "previous_period": coding_analytics(st["previous"]) if st["previous"] else None,
+            "all_time": agg_analytics(st["agg"]),
+        },
         "period_session_ids": sorted(period_ids, key=id_num),
-        "previous_reviews": [{"date": r.get("date"), "doc": r.get("doc"), "headline": r.get("headline"),
-                              "change_plan": r.get("change_plan")} for r in st["reviews"]],
-        "active_drills": st["drills"], "pending_errata": st["pending_errata"], "errata": st["errata"],
+        "previous_reviews": [
+            {
+                "date": r.get("date"),
+                "doc": r.get("doc"),
+                "headline": r.get("headline"),
+                "change_plan": r.get("change_plan"),
+            }
+            for r in st["reviews"]
+        ],
+        "active_drills": st["drills"],
+        "pending_errata": st["pending_errata"],
+        "errata": st["errata"],
         # the learner's position notes in force, each listed at the review to keep or drop
-        "positions": [dict(p, label=(st["topics"].get(p.get("topic")) or {}).get("label"),
-                           lapses=iso(position_lapses(p))) for p in standing_positions(st, today)],
+        "positions": [
+            dict(
+                p,
+                label=(st["topics"].get(p.get("topic")) or {}).get("label"),
+                lapses=iso(position_lapses(p)),
+            )
+            for p in standing_positions(st, today)
+        ],
         # the blueprint's guideline tags (issue #90): what their check records say, for the review
         "guidelines": stats_guidelines(work, info, st, today),
     }
@@ -4870,6 +6362,7 @@ def cmd_stats(args):
 
 
 # ---------------------------------------------------------------- review, position, snooze, settings, theme
+
 
 def cmd_review(args):
     today = today_from(args)
@@ -4884,7 +6377,7 @@ def cmd_review(args):
         deep_merge(prof, rv["profile_changes"])
         set_paragraphs(prof, was, rv["profile_changes"])
         check_paragraphs(prof)
-    fill_defaults(st)               # a null given reads as it does in a stored ledger
+    fill_defaults(st)  # a null given reads as it does in a stored ledger
     for d, r in (rv.get("domain_self_ratings") or {}).items():
         prof["domain_self_ratings"][canon_domain(st, d.upper())] = r
     for d, e in (rv.get("domain_emphasis") or {}).items():
@@ -4894,37 +6387,68 @@ def cmd_review(args):
     if not 30 <= iv <= 90:
         warnings.append("review_interval_days %d is outside the recommended 30–90" % iv)
     next_due = today + dt.timedelta(days=iv)
-    entry = {"date": iso(today), "doc": rv.get("doc") or rv.get("report_file"),
-             "period_start": st["review"]["period_start"], "sessions": len(st["sessions"]),
-             "headline": clip(rv.get("headline") or (rv.get("analysis") or {}).get("headline"), 400),
-             "summary": clip(rv.get("summary"), 400), "goals": rv.get("goals"),
-             "change_plan": rv.get("change_plan"), "deep_analysis": bool(rv.get("deep_analysis")),
-             "learner_feedback": rv.get("learner_feedback"), "config_changes": rv.get("config_changes"),
-             "key_figures": rv.get("key_figures") or rv.get("stats")}
+    entry = {
+        "date": iso(today),
+        "doc": rv.get("doc") or rv.get("report_file"),
+        "period_start": st["review"]["period_start"],
+        "sessions": len(st["sessions"]),
+        "headline": clip(rv.get("headline") or (rv.get("analysis") or {}).get("headline"), 400),
+        "summary": clip(rv.get("summary"), 400),
+        "goals": rv.get("goals"),
+        "change_plan": rv.get("change_plan"),
+        "deep_analysis": bool(rv.get("deep_analysis")),
+        "learner_feedback": rv.get("learner_feedback"),
+        "config_changes": rv.get("config_changes"),
+        "key_figures": rv.get("key_figures") or rv.get("stats"),
+    }
     if "drill_targets" in rv:
         drills = []
         for d in rv["drill_targets"] or []:
             if not d.get("code"):
                 die("each drill target needs a 'code' such as bias:premature_closure")
-            drills.append({"code": d["code"], "description": d.get("description"),
-                           "rate": max(0.0, min(1.0, float(d.get("rate", 0.33)))), "set": iso(today),
-                           "until": d.get("until") or iso(next_due)})
+            drills.append(
+                {
+                    "code": d["code"],
+                    "description": d.get("description"),
+                    "rate": max(0.0, min(1.0, float(d.get("rate", 0.33)))),
+                    "set": iso(today),
+                    "until": d.get("until") or iso(next_due),
+                }
+            )
         st["drills"] = drills
         entry["drill_targets"] = drills
     checks = st["teaching_point_checks"]
     n = max([id_num(e.get("id")) for e in st["errata"] + st["pending_errata"]] + [0]) + 1
     new_errata = []
     for c in rv.get("teaching_point_checks") or []:
-        if not c.get("id") or c.get("status") not in ("current", "changed", "superseded", "uncertain"):
+        if not c.get("id") or c.get("status") not in (
+            "current",
+            "changed",
+            "superseded",
+            "uncertain",
+        ):
             die("teaching_point_checks need 'id' and status current|changed|superseded|uncertain")
-        checks[c["id"]] = {"checked": iso(today), "status": c["status"], "note": clip(c.get("note"), 300),
-                           "source": clip(c.get("source"), 200)}
+        checks[c["id"]] = {
+            "checked": iso(today),
+            "status": c["status"],
+            "note": clip(c.get("note"), 300),
+            "source": clip(c.get("source"), 200),
+        }
         if c["status"] in ("changed", "superseded"):
-            e = {"id": "E%04d" % n, "corrects": c["id"].split(".")[0], "point_id": c["id"],
-                 "point": clip(c.get("point"), 300), "correction": clip(c.get("note"), 400),
-                 "source": clip(c.get("source"), 200), "found": iso(today), "found_at": "review"}
+            e = {
+                "id": "E%04d" % n,
+                "corrects": c["id"].split(".")[0],
+                "point_id": c["id"],
+                "point": clip(c.get("point"), 300),
+                "correction": clip(c.get("note"), 400),
+                "source": clip(c.get("source"), 200),
+                "found": iso(today),
+                "found_at": "review",
+            }
             n += 1
-            st["pending_errata"].append(e); checks[c["id"]]["erratum"] = e["id"]; new_errata.append(e["id"])
+            st["pending_errata"].append(e)
+            checks[c["id"]]["erratum"] = e["id"]
+            new_errata.append(e["id"])
     entry["errata_found"] = new_errata
     pos = rv.get("positions") or {}
     if pos:
@@ -4934,8 +6458,13 @@ def cmd_review(args):
                 die("no position note %s (notes: %s)" % (pid, ", ".join(held) or "none"))
         for pid in pos.get("keep") or []:
             held[pid]["confirmed"] = iso(today)
-        st["positions"] = [p for p in st["positions"] if p.get("id") not in set(pos.get("drop") or [])]
-        entry["positions"] = {"kept": list(pos.get("keep") or []), "dropped": list(pos.get("drop") or [])}
+        st["positions"] = [
+            p for p in st["positions"] if p.get("id") not in set(pos.get("drop") or [])
+        ]
+        entry["positions"] = {
+            "kept": list(pos.get("keep") or []),
+            "dropped": list(pos.get("drop") or []),
+        }
     lapsed = lapse_positions(st, today)
     if lapsed:
         entry.setdefault("positions", {})["lapsed"] = [p["id"] for p in lapsed]
@@ -4944,12 +6473,24 @@ def cmd_review(args):
     st["previous"] = [to_previous(s) for s in st["sessions"]]
     st["sessions"] = []
     st["unreflected"] = None
-    st["review"] = {"last": iso(today), "next_due": iso(next_due), "period_start": iso(today + dt.timedelta(days=1))}
+    st["review"] = {
+        "last": iso(today),
+        "next_due": iso(next_due),
+        "period_start": iso(today + dt.timedelta(days=1)),
+    }
 
     def report():
-        return {"ok": True, "gen": st["gen"], "reviews": len(st["reviews"]),
-                "next_review_due": iso(next_due), "drills": st["drills"], "positions": entry.get("positions"),
-                "pending_errata": [e["id"] for e in st["pending_errata"]], "warnings": warnings}
+        return {
+            "ok": True,
+            "gen": st["gen"],
+            "reviews": len(st["reviews"]),
+            "next_review_due": iso(next_due),
+            "drills": st["drills"],
+            "positions": entry.get("positions"),
+            "pending_errata": [e["id"] for e in st["pending_errata"]],
+            "warnings": warnings,
+        }
+
     commit(work, info, report, st, today, ROUND, log=True, then=written, indent=1)
 
 
@@ -4964,8 +6505,11 @@ def cmd_position(args):
     held = {p.get("id"): p for p in standing_positions(st, today)}
 
     def listed():
-        return [dict(position_for_round(p), topic=p.get("topic"), lapses=iso(position_lapses(p)))
-                for p in standing_positions(st, today)]
+        return [
+            dict(position_for_round(p), topic=p.get("topic"), lapses=iso(position_lapses(p)))
+            for p in standing_positions(st, today)
+        ]
+
     if not args.drop and not args.reopened:
         print(json.dumps({"ok": True, "positions": listed()}, indent=1, ensure_ascii=False))
         return
@@ -4974,16 +6518,31 @@ def cmd_position(args):
             die("no position note %s in force (notes: %s)" % (pid, ", ".join(held) or "none"))
     if args.reopened:
         if held[args.reopened].get("reopened"):
-            die("position note %s was raised once more already, on %s: it is not raised again"
-                % (args.reopened, held[args.reopened]["reopened"]))
+            die(
+                "position note %s was raised once more already, on %s: it is not raised again"
+                % (args.reopened, held[args.reopened]["reopened"])
+            )
         held[args.reopened]["reopened"] = iso(today)
     if args.drop:
         st["positions"] = [p for p in st["positions"] if p.get("id") != args.drop]
     lapse_positions(st, today)
     # a round prepared ahead stays usable: it was written to respect the note, and the examiner
     # reads the notes from the ledger when grading
-    commit(work, info, lambda: {"ok": True, "gen": st["gen"], "dropped": args.drop, "reopened": args.reopened,
-                                "positions": listed()}, st, today, NEUTRAL, indent=1)
+    commit(
+        work,
+        info,
+        lambda: {
+            "ok": True,
+            "gen": st["gen"],
+            "dropped": args.drop,
+            "reopened": args.reopened,
+            "positions": listed(),
+        },
+        st,
+        today,
+        NEUTRAL,
+        indent=1,
+    )
 
 
 def cmd_snooze(args):
@@ -4992,8 +6551,14 @@ def cmd_snooze(args):
     st, _ = current_ledger(work, info)
     st["review"]["next_due"] = iso(today + dt.timedelta(days=args.days))
     # when the review is due does not change a round: the prepared one stays
-    commit(work, info, lambda: {"ok": True, "gen": st["gen"], "next_review_due": st["review"]["next_due"]},
-           st, today, NEUTRAL)
+    commit(
+        work,
+        info,
+        lambda: {"ok": True, "gen": st["gen"], "next_review_due": st["review"]["next_due"]},
+        st,
+        today,
+        NEUTRAL,
+    )
 
 
 def changed_keys(before, after):
@@ -5007,7 +6572,9 @@ def round_estimate(st):
     force = mix_in_force(st)
     out = {"mix": mix_text(force if force["case_every"] > 1 else mix), "estimated_minutes": minutes}
     if force["case_every"] > 1:
-        out["next_round"] = mix_text(mix)       # the estimate is for the next round, with or without its case
+        out["next_round"] = mix_text(
+            mix
+        )  # the estimate is for the next round, with or without its case
     if n:
         out["basis"] = based_on(n)
     hint = time_hint(st)
@@ -5021,7 +6588,7 @@ def settings_in_effect(st, section):
     form they take effect in, for comparing two versions of the settings."""
     out = dict(st[section])
     if section == "config":
-        out = effective_config(out)             # the usage preset's settings as they take effect
+        out = effective_config(out)  # the usage preset's settings as they take effect
         out["listening"] = out["listening"] is not False
         for k in ("figures", "flashcards", "under_the_hood", "basis_questions"):
             out[k] = out.get(k) is not False
@@ -5037,7 +6604,14 @@ def check_setting_changes(changes):
     minutes (null leaves the length to the default, 20, as in a stored ledger)."""
     if not isinstance(changes, dict):
         die("config changes must be a JSON object")
-    for k in ("listening", "evidence_ladder", "figures", "flashcards", "under_the_hood", "basis_questions"):
+    for k in (
+        "listening",
+        "evidence_ladder",
+        "figures",
+        "flashcards",
+        "under_the_hood",
+        "basis_questions",
+    ):
         if k in changes and not isinstance(changes[k], bool):
             die("config.%s must be true or false" % k)
     if "guideline_sweeps" in changes and changes["guideline_sweeps"] not in GUIDELINE_SWEEPS:
@@ -5067,24 +6641,34 @@ def cmd_settings(args):
     deep_merge(st["config"], cfg_changes or {})
     note_set_by_learner(st["config"], cfg_changes or {})
     if "usage" in (cfg_changes or {}) and "usage_set_at" not in cfg_changes:
-        st["config"]["usage_set_at"] = now_ts()   # a later page setting of the usage is judged against it
+        st["config"]["usage_set_at"] = (
+            now_ts()
+        )  # a later page setting of the usage is judged against it
     if any(k in EXTRAS for k in cfg_changes or {}) and "extras_set_at" not in cfg_changes:
         st["config"]["extras_set_at"] = now_ts()  # and one of the extras against this
     if "utc_offset" in (prof_changes or {}):
         utc_offset(prof_changes["utc_offset"])
     deep_merge(st["profile"], prof_changes or {})
-    fill_defaults(st)           # a null given reads as it does in a stored ledger
+    fill_defaults(st)  # a null given reads as it does in a stored ledger
     set_paragraphs(st["profile"], was["profile"] or {}, prof_changes or {})
     check_paragraphs(st["profile"])
     if "podcast_sources" in (prof_changes or {}):
-        st["profile"]["podcast_sources"] = podcast_sources(st["profile"]["podcast_sources"], "profile.podcast_sources")
+        st["profile"]["podcast_sources"] = podcast_sources(
+            st["profile"]["podcast_sources"], "profile.podcast_sources"
+        )
     if any(k in (cfg_changes or {}) for k in ("mcqs", "focused", "case")):
         check_round_mix(st["config"])
         if "round_set_at" not in cfg_changes:
-            st["config"]["round_set_at"] = now_ts()   # a new value: any earlier page setting is now superseded
+            st["config"]["round_set_at"] = (
+                now_ts()
+            )  # a new value: any earlier page setting is now superseded
     if "review_interval_days" in (cfg_changes or {}):
-        anchor = parse_date(st["review"]["last"]) or parse_date(st["review"]["period_start"]) or today
-        st["review"]["next_due"] = iso(anchor + dt.timedelta(days=int(st["config"]["review_interval_days"])))
+        anchor = (
+            parse_date(st["review"]["last"]) or parse_date(st["review"]["period_start"]) or today
+        )
+        st["review"]["next_due"] = iso(
+            anchor + dt.timedelta(days=int(st["config"]["review_interval_days"]))
+        )
     if args.blueprint:
         st["blueprint"] = read_blueprint(args.blueprint)
         migrate_domains(st)
@@ -5092,28 +6676,53 @@ def cmd_settings(args):
     # keys that were sent (setting a value it already has changes nothing). Listening and the
     # podcast sources are compared as they take effect: a ledger without them has listening on
     # and no sources, so saying so again changes nothing.
-    affects = [k for k in changed_keys(settings_in_effect(was, "config"), settings_in_effect(st, "config"))
-               if k not in CONTENT_NEUTRAL_CONFIG]
-    affects += ["profile." + k for k in changed_keys(settings_in_effect(was, "profile"), settings_in_effect(st, "profile"))
-                if k not in CONTENT_NEUTRAL_PROFILE]
+    affects = [
+        k
+        for k in changed_keys(settings_in_effect(was, "config"), settings_in_effect(st, "config"))
+        if k not in CONTENT_NEUTRAL_CONFIG
+    ]
+    affects += [
+        "profile." + k
+        for k in changed_keys(settings_in_effect(was, "profile"), settings_in_effect(st, "profile"))
+        if k not in CONTENT_NEUTRAL_PROFILE
+    ]
     if args.blueprint and st["blueprint"] != was["blueprint"]:
         affects.append("blueprint")
 
     def report():
-        out = {"ok": True, "gen": st["gen"], "config": st["config"], "review": st["review"],
-               **guideline_context(st), "listening": listening_status(st), "figures": figures_status(st),
-               "extras": extras_status(st), "usage": usage_status(st)}
-        out["round"] = round_estimate(st)       # what to confirm a new mix with
+        out = {
+            "ok": True,
+            "gen": st["gen"],
+            "config": st["config"],
+            "review": st["review"],
+            **guideline_context(st),
+            "listening": listening_status(st),
+            "figures": figures_status(st),
+            "extras": extras_status(st),
+            "usage": usage_status(st),
+        }
+        out["round"] = round_estimate(st)  # what to confirm a new mix with
         if any(k in (prof_changes or {}) for k in ("journey", "aim", "journey_label", "aim_tags")):
-            out["profile"] = {k: st["profile"][k] for k in ("journey", "journey_label", "aim", "aim_tags")}
+            out["profile"] = {
+                k: st["profile"][k] for k in ("journey", "journey_label", "aim", "aim_tags")
+            }
         if labels_needed(st):
             out["labels_needed"] = labels_needed(st)
-        out["prepared"] = ({"kept": False, "changed": affects,
-                            "why": "set aside: %s can change what a round contains, so the next round is "
-                                   "planned and written at its start" % ", ".join(affects)}
-                           if affects else
-                           {"kept": True, "why": "kept: nothing that changes what a round contains was changed"})
+        out["prepared"] = (
+            {
+                "kept": False,
+                "changed": affects,
+                "why": "set aside: %s can change what a round contains, so the next round is "
+                "planned and written at its start" % ", ".join(affects),
+            }
+            if affects
+            else {
+                "kept": True,
+                "why": "kept: nothing that changes what a round contains was changed",
+            }
+        )
         return out
+
     commit(work, info, report, st, today, ROUND if affects else NEUTRAL)
 
 
@@ -5129,18 +6738,39 @@ def cmd_theme(args):
         p = propose_theme(st) or {"ranking": []}
         bp = st["blueprint"]
         order = p["ranking"] + [d for d in bp if d not in p["ranking"]]
-        print(json.dumps({"ok": True, "changed": False, "block": status_block(st), "next_block": block_end(st),
-                          "choices": [{"id": d, "name": domain_name(st, d),
-                                       "topics": len((bp[d] or {}).get("topics") or {})} for d in order]},
-                         ensure_ascii=False))
+        print(
+            json.dumps(
+                {
+                    "ok": True,
+                    "changed": False,
+                    "block": status_block(st),
+                    "next_block": block_end(st),
+                    "choices": [
+                        {
+                            "id": d,
+                            "name": domain_name(st, d),
+                            "topics": len((bp[d] or {}).get("topics") or {}),
+                        }
+                        for d in order
+                    ],
+                },
+                ensure_ascii=False,
+            )
+        )
         return
     if args.set and args.another:
         die("theme takes --set DOMAIN or --another, not both")
     res = change_theme(st, theme=args.set, another=args.another)
     block = status_block(st)
-    out = {"ok": True, "changed": res["changed"], "block": block, "was": res["was"],
-           "say": ("New block: %s. Round 1 of %d." % (res["reason"], block["length"])) if res["changed"]
-                  else "%s is already the theme. %s." % (block["name"], block["line"])}
+    out = {
+        "ok": True,
+        "changed": res["changed"],
+        "block": block,
+        "was": res["was"],
+        "say": ("New block: %s. Round 1 of %d." % (res["reason"], block["length"]))
+        if res["changed"]
+        else "%s is already the theme. %s." % (block["name"], block["line"]),
+    }
     if not res["changed"]:
         print(json.dumps(out, ensure_ascii=False))
         return
@@ -5174,7 +6804,7 @@ def read_mapping(path):
         except json.JSONDecodeError as e:
             die("invalid JSON in %s: %s" % (path, e))
         if not isinstance(m, dict):
-            die("a mapping file is {\"items\": [...], \"gaps\": [...], \"topics\": [...]}")
+            die('a mapping file is {"items": [...], "gaps": [...], "topics": [...]}')
         out = {k: list(m.get(k) or []) for k in ("items", "gaps", "topics")}
         out["name"] = m.get("name") or os.path.basename(path)
     else:
@@ -5192,7 +6822,9 @@ def read_mapping(path):
                 continue
             if cols is None or all(re.match(r"^:?-+:?$", c) for c in cells if c):
                 continue
-            cell = lambda name: cells[cols[name]] if name in cols and cols[name] < len(cells) else ""
+            cell = lambda name: (
+                cells[cols[name]] if name in cols and cols[name] < len(cells) else ""
+            )
             to = re.search(BP_ID_RE, cell("goes to"))
             under = re.search(BP_ID_RE, cell("recorded under"))
             if not to:
@@ -5201,11 +6833,17 @@ def read_mapping(path):
             if kind == "gap":
                 out["gaps"].append({"topic": under.group(0) if under else None, "to": to.group(0)})
             elif kind in ("topic", "disease"):
-                out["topics"].append({"topic": under.group(0) if under else None, "to": to.group(0)})
+                out["topics"].append(
+                    {"topic": under.group(0) if under else None, "to": to.group(0)}
+                )
             else:
                 for sid in re.findall(r"S\d{4}", cell("session")):
-                    e = {"session": sid, "type": cell("item").lower().strip("*_` "),
-                         "topic": under.group(0) if under else None, "to": to.group(0)}
+                    e = {
+                        "session": sid,
+                        "type": cell("item").lower().strip("*_` "),
+                        "topic": under.group(0) if under else None,
+                        "to": to.group(0),
+                    }
                     if cell("stem"):
                         e["stem"] = cell("stem")
                     out["items"].append(e)
@@ -5236,7 +6874,11 @@ def merge_gaps(kept, others):
         v = x.get("source") or []
         srcs |= set([v] if isinstance(v, str) else v)
     g["source"] = sorted(srcs)
-    opened = [x.get("opened") or x.get("date") for x in [kept] + others if x.get("opened") or x.get("date")]
+    opened = [
+        x.get("opened") or x.get("date")
+        for x in [kept] + others
+        if x.get("opened") or x.get("date")
+    ]
     if opened:
         g["opened"] = min(opened)
     dates = [x.get("date") for x in [kept] + others if x.get("date")]
@@ -5259,16 +6901,20 @@ def apply_mapping(st, mapping, today):
     prints."""
     problems = []
     if st.get("unreflected"):
-        die("round %s is waiting for its reflection: close it (or record it as skipped) before the mapping "
-            "is applied" % st["unreflected"])
+        die(
+            "round %s is waiting for its reflection: close it (or record it as skipped) before the mapping "
+            "is applied" % st["unreflected"]
+        )
     digest = hashlib.sha256(mapping["text"].encode("utf-8")).hexdigest()
     done = next((m for m in st["mappings"] if m.get("sha256") == digest), None)
     if done:
         die("this mapping was applied on %s already: nothing to do" % done.get("date"))
     if not bp_subtopics(st):
-        die("the ledger's blueprint has no sub-topics: set the two-level blueprint first "
-            "(`settings --work W --blueprint FILE`, in the same job), then apply the mapping")
-    number_gaps(st)         # gaps from older ledgers are named by id from here on
+        die(
+            "the ledger's blueprint has no sub-topics: set the two-level blueprint first "
+            "(`settings --work W --blueprint FILE`, in the same job), then apply the mapping"
+        )
+    number_gaps(st)  # gaps from older ledgers are named by id from here on
     bpt = bp_topics(st)
     history = st["previous"] + st["sessions"]
     by_id = {s.get("id"): s for s in history}
@@ -5287,21 +6933,36 @@ def apply_mapping(st, mapping, today):
             problems.append("%s: 'type' must be mcq, focused or case" % tag)
             continue
         if target is None:
-            problems.append("%s: 'to' %s is neither a sub-topic nor a topic of the blueprint" % (tag, e.get("to")))
+            problems.append(
+                "%s: 'to' %s is neither a sub-topic nor a topic of the blueprint"
+                % (tag, e.get("to"))
+            )
             continue
-        cands = [it for it in sess.get("items") or []
-                 if ("case" if is_case(it) else it.get("type")) == typ
-                 and (it.get("recorded_under") or it.get("topic")) == e.get("topic")]
+        cands = [
+            it
+            for it in sess.get("items") or []
+            if ("case" if is_case(it) else it.get("type")) == typ
+            and (it.get("recorded_under") or it.get("topic")) == e.get("topic")
+        ]
         if e.get("stem"):
-            cands = [it for it in cands if str(e["stem"]).lower() in str(it.get("stem") or "").lower()]
+            cands = [
+                it for it in cands if str(e["stem"]).lower() in str(it.get("stem") or "").lower()
+            ]
         if e.get("n") is not None:
             try:
                 cands = [cands[int(e["n"]) - 1]]
             except (ValueError, IndexError):
                 cands = []
         if len(cands) != 1:
-            problems.append("%s: %s" % (tag, "no such item" if not cands else
-                                        "%d items match: add \"stem\" (words of its stem) or \"n\"" % len(cands)))
+            problems.append(
+                "%s: %s"
+                % (
+                    tag,
+                    "no such item"
+                    if not cands
+                    else '%d items match: add "stem" (words of its stem) or "n"' % len(cands),
+                )
+            )
             continue
         if id(cands[0]) in seen:
             problems.append("%s: the same item as items[%d]" % (tag, seen[id(cands[0])]))
@@ -5314,8 +6975,10 @@ def apply_mapping(st, mapping, today):
         e = e if isinstance(e, dict) else {}
         tag = "topics[%d] (%s)" % (n, e.get("topic"))
         src, dst = e.get("topic"), e.get("to")
-        if not src or (src not in st["topics"] and not any(it.get("topic") == src for s in history
-                                                            for it in s.get("items") or [])):
+        if not src or (
+            src not in st["topics"]
+            and not any(it.get("topic") == src for s in history for it in s.get("items") or [])
+        ):
             problems.append("%s: no topic %s in the ledger" % (tag, src))
         elif dst not in bpt or dst == src:
             problems.append("%s: 'to' must be another topic of the blueprint" % tag)
@@ -5332,7 +6995,10 @@ def apply_mapping(st, mapping, today):
         if g is None:
             problems.append("%s: no open gap %s" % (tag, ref))
         elif target is None:
-            problems.append("%s: 'to' %s is neither a sub-topic nor a topic of the blueprint" % (tag, e.get("to")))
+            problems.append(
+                "%s: 'to' %s is neither a sub-topic nor a topic of the blueprint"
+                % (tag, e.get("to"))
+            )
         elif id(g) in gap_to:
             problems.append("%s: that gap is mapped twice" % tag)
         else:
@@ -5343,7 +7009,7 @@ def apply_mapping(st, mapping, today):
     date = iso(today)
     topics_before = copy.deepcopy(st["topics"])
     affected, changed_sessions, moved_out = set(), set(), []
-    sources = {}        # a topic the mapping gives items to: the topics they came from, latest last
+    sources = {}  # a topic the mapping gives items to: the topics they came from, latest last
 
     def move(sess, it, topic, sub):
         was = it.get("topic")
@@ -5357,9 +7023,17 @@ def apply_mapping(st, mapping, today):
         else:
             it.pop("subtopic", None)
         changed_sessions.add(sess.get("id"))
-        moved_out.append(dict({"session": sess.get("id"), "type": "case" if is_case(it) else it.get("type"),
-                               "from": it.get("recorded_under") or was, "topic": topic},
-                              **({"subtopic": sub} if sub else {})))
+        moved_out.append(
+            dict(
+                {
+                    "session": sess.get("id"),
+                    "type": "case" if is_case(it) else it.get("type"),
+                    "from": it.get("recorded_under") or was,
+                    "topic": topic,
+                },
+                **({"subtopic": sub} if sub else {}),
+            )
+        )
 
     for sess, it, (topic, sub) in moves:
         move(sess, it, topic, sub)
@@ -5367,11 +7041,13 @@ def apply_mapping(st, mapping, today):
         for it in sess.get("items") or []:
             if it.get("topic") in retire:
                 move(sess, it, retire[it["topic"]], None)
-    for sess in history:            # what each session says it tested follows its items
+    for sess in history:  # what each session says it tested follows its items
         if sess.get("id") not in changed_sessions:
             continue
         old = list(sess.get("topics") or [])
-        sess["topics"] = list(dict.fromkeys(it.get("topic") for it in sess.get("items") or [] if it.get("topic")))
+        sess["topics"] = list(
+            dict.fromkeys(it.get("topic") for it in sess.get("items") or [] if it.get("topic"))
+        )
         why = sess.get("why")
         if isinstance(why, dict):
             for it in sess.get("items") or []:
@@ -5391,7 +7067,9 @@ def apply_mapping(st, mapping, today):
     gaps_out, merged, staged = [], [], []
     for g in st["gaps"]:
         ng = dict(g)
-        target = gap_to.get(id(g)) or ((retire[g["topic"]], None) if g.get("topic") in retire else None)
+        target = gap_to.get(id(g)) or (
+            (retire[g["topic"]], None) if g.get("topic") in retire else None
+        )
         if target:
             topic, sub = target
             if topic != g.get("topic"):
@@ -5402,7 +7080,9 @@ def apply_mapping(st, mapping, today):
                 ng["subtopic"] = sub
             elif topic != g.get("topic"):
                 ng.pop("subtopic", None)
-            gaps_out.append({"id": g.get("id"), "from": g.get("topic"), "topic": topic, "subtopic": sub})
+            gaps_out.append(
+                {"id": g.get("id"), "from": g.get("topic"), "topic": topic, "subtopic": sub}
+            )
         staged.append((g, ng))
     groups = {}
     for g, ng in staged:
@@ -5439,8 +7119,11 @@ def apply_mapping(st, mapping, today):
             continue
         rows = []
         for sess in history:
-            ms = [adjusted_item_mastery(it)[0] for it in sess.get("items") or []
-                  if it.get("topic") == tid and it.get("mastery") is not None]
+            ms = [
+                adjusted_item_mastery(it)[0]
+                for it in sess.get("items") or []
+                if it.get("topic") == tid and it.get("mastery") is not None
+            ]
             if ms:
                 rows.append([sess.get("date"), round_half(sum(ms) / len(ms)), None, "not_rated"])
         if not rows:
@@ -5449,8 +7132,17 @@ def apply_mapping(st, mapping, today):
         t = ensure_topic(st, tid)
         step = max(0, min(int(src.get("step") or 0), len(intervals) - 1))
         due = src.get("due") or iso(parse_date(rows[-1][0]) + dt.timedelta(days=intervals[step]))
-        t.update({"last": rows[-1][0], "attempts": len(rows), "mastery": rows[-1][1], "step": step, "due": due,
-                  "calibration": "not_rated", "history": rows[-CAP_HISTORY:]})
+        t.update(
+            {
+                "last": rows[-1][0],
+                "attempts": len(rows),
+                "mastery": rows[-1][1],
+                "step": step,
+                "due": due,
+                "calibration": "not_rated",
+                "history": rows[-CAP_HISTORY:],
+            }
+        )
         new_records.append({"topic": tid, "due": due, "from": sorted(srcs)[-1][1]})
     # the rounds the mapping changed, or that were the latest on a topic it changed, can no longer
     # be applied again: their undo records no longer fit the ledger (state_schema.md §9)
@@ -5458,7 +7150,9 @@ def apply_mapping(st, mapping, today):
     frozen = []
     for sess in st["sessions"]:
         u = sess.get("undo")
-        owns = set((u or {}).get("topics") or {}) if u is not None else set(sess.get("topics") or [])
+        owns = (
+            set((u or {}).get("topics") or {}) if u is not None else set(sess.get("topics") or [])
+        )
         if sess.get("id") in changed_sessions or owns & affected:
             sess["undo"] = dict(u or {}, topics={}, frozen=date)
             sess["undo"].pop("partial", None)
@@ -5466,15 +7160,29 @@ def apply_mapping(st, mapping, today):
     for g in st["gaps"]:
         if g.get("topic") and g["topic"] not in st["topics"]:
             ensure_topic(st, g["topic"])
-    entry = {"date": date, "name": mapping.get("name"), "sha256": digest, "items": len(moved_out),
-             "gaps": len(gaps_out), "topics": sorted(retire)}
+    entry = {
+        "date": date,
+        "name": mapping.get("name"),
+        "sha256": digest,
+        "items": len(moved_out),
+        "gaps": len(gaps_out),
+        "topics": sorted(retire),
+    }
     if merged:
         entry["merged"] = merged
     st["mappings"].append(entry)
-    out = {"mapping": mapping.get("name"), "items": moved_out, "gaps": gaps_out, "merged": merged,
-           "retired": [{"topic": a, "into": b} for a, b in retire.items()], "new_records": new_records,
-           "frozen": frozen,
-           "not_in_blueprint": sorted(t for t in st["topics"] if t not in bpt or is_retired(bpt[t]["label"]))}
+    out = {
+        "mapping": mapping.get("name"),
+        "items": moved_out,
+        "gaps": gaps_out,
+        "merged": merged,
+        "retired": [{"topic": a, "into": b} for a, b in retire.items()],
+        "new_records": new_records,
+        "frozen": frozen,
+        "not_in_blueprint": sorted(
+            t for t in st["topics"] if t not in bpt or is_retired(bpt[t]["label"])
+        ),
+    }
     return out
 
 
@@ -5495,6 +7203,7 @@ def cmd_apply_mapping(args):
 
 
 # ---------------------------------------------------------------- init, blueprint export, validate
+
 
 def read_blueprint(path):
     try:
@@ -5519,46 +7228,65 @@ def cmd_init(args):
     profile = load_json_arg(args.profile) or {}
     if isinstance(profile, dict) and "utc_offset" in profile:
         utc_offset(profile["utc_offset"])
-    today = (given_today(args) or learner_today(profile if isinstance(profile, dict) else {})
-             or dt.date.today())
+    today = (
+        given_today(args)
+        or learner_today(profile if isinstance(profile, dict) else {})
+        or dt.date.today()
+    )
     os.makedirs(work, exist_ok=True)
     info = work_info(work)
     if info.get("state") and os.path.isfile(info["state"]) and not args.start_over:
-        die("the store read into this work folder already holds a ledger: change it with `settings`, "
-            "or pass --start-over if the learner asked to start again from nothing")
+        die(
+            "the store read into this work folder already holds a ledger: change it with `settings`, "
+            "or pass --start-over if the learner asked to start again from nothing"
+        )
     if info.get("state") and os.path.isfile(info["state"]):
-        refuse_newer(current_ledger(work, info)[0])     # never a way around the refusal
+        refuse_newer(current_ledger(work, info)[0])  # never a way around the refusal
     st = new_state(today)
     deep_merge(st["profile"], profile)
     cfg_changes = load_json_arg(args.config) or {}
     check_setting_changes(cfg_changes)
     deep_merge(st["config"], cfg_changes)
-    note_set_by_learner(st["config"], cfg_changes)     # what setup was told counts as the learner's own
+    note_set_by_learner(
+        st["config"], cfg_changes
+    )  # what setup was told counts as the learner's own
     if "usage" in cfg_changes:
         st["config"]["usage_set_at"] = st["config"]["usage_set_at"] or now_ts()
     if any(k in EXTRAS for k in cfg_changes):
         st["config"]["extras_set_at"] = st["config"]["extras_set_at"] or now_ts()
-    if blank(st["config"].get("guideline_region")):     # a skipped answer: today's default, never an older one
+    if blank(
+        st["config"].get("guideline_region")
+    ):  # a skipped answer: today's default, never an older one
         st["config"]["guideline_region"] = DEFAULT_CONFIG["guideline_region"]
-    make_current(st)            # a profile given in the old fields (role, goals, notes) is folded too; a null reads as always
+    make_current(
+        st
+    )  # a profile given in the old fields (role, goals, notes) is folded too; a null reads as always
     check_paragraphs(st["profile"])
     for key, _, _ in PARAGRAPHS:
         if st["profile"][key].strip() and not st["profile"][key + "_set_at"]:
             st["profile"][key + "_set_at"] = now_ts()
     if st["profile"]["podcast_sources"] is not None:
-        st["profile"]["podcast_sources"] = podcast_sources(st["profile"]["podcast_sources"], "profile.podcast_sources")
+        st["profile"]["podcast_sources"] = podcast_sources(
+            st["profile"]["podcast_sources"], "profile.podcast_sources"
+        )
     st["profile"]["onboarded_at"] = iso(today)
     check_round_mix(st["config"])
     st["config"]["round_set_at"] = st["config"]["round_set_at"] or now_ts()
     st["blueprint"] = read_blueprint(args.blueprint)
     migrate_domains(st)
     iv = int(st["config"]["review_interval_days"])
-    st["review"] = {"last": None, "next_due": iso(today + dt.timedelta(days=iv)), "period_start": iso(today)}
-    st["gen"] = 0               # no write yet: the commit step counts this first one as generation 1
+    st["review"] = {
+        "last": None,
+        "next_due": iso(today + dt.timedelta(days=iv)),
+        "period_start": iso(today),
+    }
+    st["gen"] = 0  # no write yet: the commit step counts this first one as generation 1
     if not info:
         info = {"store": None, "state": None, "version": None, "prefs": None}
     info.update({"session_id": st["next_id"], "started": iso(today)})
-    if args.start_over:         # nothing of the old ledger is carried on: not its page file, not this job's files
+    if (
+        args.start_over
+    ):  # nothing of the old ledger is carried on: not its page file, not this job's files
         info["state"] = None
         for rel in (STATE_PATH, PAGE_PATH):
             if in_work(work, os.path.join(PUBLISH_DIR, rel)):
@@ -5566,7 +7294,12 @@ def cmd_init(args):
     save_json(info, os.path.join(work, WORK_FILE))
 
     def report():
-        out = {"ok": True, "gen": st["gen"], "domains": list(st["blueprint"]), "topics": len(bp_live_topics(st))}
+        out = {
+            "ok": True,
+            "gen": st["gen"],
+            "domains": list(st["blueprint"]),
+            "topics": len(bp_live_topics(st)),
+        }
         out["round"] = round_estimate(st)
         out["usage"] = usage_status(st)
         out["extras"] = extras_status(st)
@@ -5575,11 +7308,14 @@ def cmd_init(args):
         return out
 
     def then(out, path):
-        if not store_file(work, info, "index.html"):        # a new store: the page goes with the first ledger
+        if not store_file(
+            work, info, "index.html"
+        ):  # a new store: the page goes with the first ledger
             publish_text(work, "index.html", read_text(PAGE_TEMPLATE))
         out = written(out, path)
         out["work"] = os.path.abspath(work)
         return out
+
     # the first write of the ledger: generation 1, no prepared round
     commit(work, info, report, st, today, ROUND, fresh_page=bool(args.start_over), then=then)
 
@@ -5604,31 +7340,61 @@ def cmd_blueprint_export(args):
     prof, bp = st["profile"], st["blueprint"]
     if not bp:
         die("the ledger holds no blueprint to export")
-    specialty = " / ".join(x for x in (prof.get("specialty"), prof.get("subspecialty"))
-                           if isinstance(x, str) and x.strip())
+    specialty = " / ".join(
+        x
+        for x in (prof.get("specialty"), prof.get("subspecialty"))
+        if isinstance(x, str) and x.strip()
+    )
     slug = blueprint_slug(specialty)
     os.makedirs(args.out, exist_ok=True)
     jpath, mpath = os.path.join(args.out, slug + ".json"), os.path.join(args.out, slug + ".md")
     save_json(bp, jpath)
     topics = {d: [t for t in (info_ or {}).get("topics") or {}] for d, info_ in bp.items()}
-    subs = sum(len(g or {}) for info_ in bp.values() for g in ((info_ or {}).get("subtopics") or {}).values())
-    lines = ["# Blueprint: %s" % (specialty or "specialty"), "",
-             "Drafted at setup on %s with the clinical-cme skill %s, for the guideline region \"%s\"."
-             % (iso(today), SKILL_VERSION, st["config"]["guideline_region"]),
-             "Practice setting: %s." % (", ".join(prof.get("practice_setting") or []) or "not given"), "",
-             "To contribute it: open an issue or a pull request at %s that adds `%s` to `blueprints/` "
-             "(blueprints/README.md says how it is checked). Licence of contributed blueprints: CC BY-NC 4.0."
-             % (BLUEPRINT_REPO, slug + ".json"), "",
-             "| Area | Name | Weight | Topics |", "|---|---|---|---|"]
+    subs = sum(
+        len(g or {})
+        for info_ in bp.values()
+        for g in ((info_ or {}).get("subtopics") or {}).values()
+    )
+    lines = [
+        "# Blueprint: %s" % (specialty or "specialty"),
+        "",
+        'Drafted at setup on %s with the clinical-cme skill %s, for the guideline region "%s".'
+        % (iso(today), SKILL_VERSION, st["config"]["guideline_region"]),
+        "Practice setting: %s." % (", ".join(prof.get("practice_setting") or []) or "not given"),
+        "",
+        "To contribute it: open an issue or a pull request at %s that adds `%s` to `blueprints/` "
+        "(blueprints/README.md says how it is checked). Licence of contributed blueprints: CC BY-NC 4.0."
+        % (BLUEPRINT_REPO, slug + ".json"),
+        "",
+        "| Area | Name | Weight | Topics |",
+        "|---|---|---|---|",
+    ]
     for d, info_ in bp.items():
-        lines.append("| %s | %s | %s | %d |" % (d, (info_ or {}).get("name") or d, (info_ or {}).get("weight", ""),
-                                               len(topics[d])))
-    lines += ["", "%d areas, %d topics, %d sub-topics." % (len(bp), sum(map(len, topics.values())), subs), ""]
+        lines.append(
+            "| %s | %s | %s | %d |"
+            % (d, (info_ or {}).get("name") or d, (info_ or {}).get("weight", ""), len(topics[d]))
+        )
+    lines += [
+        "",
+        "%d areas, %d topics, %d sub-topics." % (len(bp), sum(map(len, topics.values())), subs),
+        "",
+    ]
     with open(mpath, "w", encoding="utf-8") as fh:
         fh.write("\n".join(lines))
-    print(json.dumps({"ok": True, "specialty": specialty, "files": [jpath, mpath], "areas": len(bp),
-                      "topics": sum(map(len, topics.values())), "subtopics": subs,
-                      "send_to": BLUEPRINT_REPO + "/issues/new"}, ensure_ascii=False))
+    print(
+        json.dumps(
+            {
+                "ok": True,
+                "specialty": specialty,
+                "files": [jpath, mpath],
+                "areas": len(bp),
+                "topics": sum(map(len, topics.values())),
+                "subtopics": subs,
+                "send_to": BLUEPRINT_REPO + "/issues/new",
+            },
+            ensure_ascii=False,
+        )
+    )
 
 
 def cmd_validate(args):
@@ -5659,7 +7425,9 @@ def cmd_validate(args):
     if st["next_id"] in seen:
         problems.append("next_id %s already used" % st["next_id"])
     if st["unreflected"] and st["unreflected"] not in seen:
-        problems.append("unreflected names session %s, which is not in the ledger" % st["unreflected"])
+        problems.append(
+            "unreflected names session %s, which is not in the ledger" % st["unreflected"]
+        )
     for tid, t in st["topics"].items():
         if isinstance(t, dict) and t.get("due") and not parse_date(t["due"]):
             problems.append("topic %s has a bad due date" % tid)
@@ -5671,10 +7439,19 @@ def cmd_validate(args):
             problems.append("duplicate gap id %s" % g["id"])
         gap_ids.add(g.get("id"))
     if isinstance(st["block"], dict) and st["block"].get("theme") not in st["blueprint"]:
-        problems.append("the block's theme %s is not an area of the blueprint" % st["block"].get("theme"))
+        problems.append(
+            "the block's theme %s is not an area of the blueprint" % st["block"].get("theme")
+        )
     size = os.path.getsize(path)
-    out = {"ok": not problems, "bytes": size, "sessions": len(st["sessions"]),
-           "previous": len(st["previous"]), "topics": len(st["topics"]), "upgrades": upgrades, "problems": problems}
+    out = {
+        "ok": not problems,
+        "bytes": size,
+        "sessions": len(st["sessions"]),
+        "previous": len(st["previous"]),
+        "topics": len(st["topics"]),
+        "upgrades": upgrades,
+        "problems": problems,
+    }
     if newer:
         out["newer_version"] = newer
     print(json.dumps(out))
@@ -5685,9 +7462,11 @@ def cmd_validate(args):
 
 # Every store keeps the same documents, at these relative paths.
 STATE_PATH = "data/state.json"
-PAGE_PATH = "data/page.json"             # the page file: exactly what the page may show (see page_doc)
-OLD_INDEX_PATH = "data/index.json"       # what the page read before page 5.1; read once more, to migrate
-PREPARED_PATH = "data/prepared.json"     # the next round's short questions, drafted ahead (see cmd_prepare)
+PAGE_PATH = "data/page.json"  # the page file: exactly what the page may show (see page_doc)
+OLD_INDEX_PATH = "data/index.json"  # what the page read before page 5.1; read once more, to migrate
+PREPARED_PATH = (
+    "data/prepared.json"  # the next round's short questions, drafted ahead (see cmd_prepare)
+)
 PAGE_SCHEMA = 1
 
 
@@ -5707,8 +7486,19 @@ def review_path(date):
 # round mix, the block's theme, reviews and settings. Never an open gap, a topic's due date, a
 # topic not yet tested, an active drill, the reason for a theme or the prepared round.
 
-PAGE_SESSION_KEYS = ("id", "date", "title", "summary", "tags", "topics", "score", "minutes", "format", "drill",
-                     "reflected")      # `minutes`: the active time of the round (idle time cut)
+PAGE_SESSION_KEYS = (
+    "id",
+    "date",
+    "title",
+    "summary",
+    "tags",
+    "topics",
+    "score",
+    "minutes",
+    "format",
+    "drill",
+    "reflected",
+)  # `minutes`: the active time of the round (idle time cut)
 
 
 def page_session(doc):
@@ -5729,8 +7519,12 @@ def page_session(doc):
 # written about what the learner missed. A note has no link and no minutes: its own text (`text`)
 # is shown on the page instead, as safe Markdown.
 PAGE_LIBRARY_MAX = 100
-PAGE_LIBRARY_KINDS = {"reading": ("section",), "listening": ("show",), "figures": ("source", "look"),
-                      "under_the_hood": ("text",)}                                   # kind: its own fields
+PAGE_LIBRARY_KINDS = {
+    "reading": ("section",),
+    "listening": ("show",),
+    "figures": ("source", "look"),
+    "under_the_hood": ("text",),
+}  # kind: its own fields
 PAGE_LIBRARY_BASE = ("session", "date", "kind", "topic", "label", "title", "link", "minutes")
 PAGE_LIBRARY_UNLINKED = ("under_the_hood",)
 
@@ -5740,7 +7534,9 @@ def page_library_entry(e):
     if not isinstance(e, dict) or e.get("kind") not in PAGE_LIBRARY_KINDS or not e.get("session"):
         return None
     linked = e["kind"] not in PAGE_LIBRARY_UNLINKED
-    if not (isinstance(e.get("title"), str) and isinstance(e.get("link" if linked else "text"), str)):
+    if not (
+        isinstance(e.get("title"), str) and isinstance(e.get("link" if linked else "text"), str)
+    ):
         return None
     base = [k for k in PAGE_LIBRARY_BASE if linked or k not in ("link", "minutes")]
     return {k: e.get(k) for k in base + list(PAGE_LIBRARY_KINDS[e["kind"]])}
@@ -5756,8 +7552,11 @@ def page_library_of(doc):
         for it in items if isinstance(items, list) else []:
             if isinstance(it, dict):
                 it = dict(it, title=it.get("finding")) if kind == "figures" else it
-                out.append(page_library_entry(dict(it, session=doc.get("id"), date=doc.get("date"), kind=kind,
-                                                   label=None)))
+                out.append(
+                    page_library_entry(
+                        dict(it, session=doc.get("id"), date=doc.get("date"), kind=kind, label=None)
+                    )
+                )
     return [e for e in out if e]
 
 
@@ -5777,11 +7576,21 @@ def page_lists(path, old_index=None):
             continue
         if isinstance(doc, dict) and isinstance(doc.get("sessions"), list):
             reviews, library = doc.get("reviews"), doc.get("library")
-            return {"library": [e for e in map(page_library_entry, library if isinstance(library, list) else []) if e],
-                    "sessions": [page_session(e) for e in doc["sessions"] if isinstance(e, dict) and e.get("id")],
-                    "reviews": [{k: r.get(k) for k in ("date", "title", "headline")}
-                                for r in (reviews if isinstance(reviews, list) else [])
-                                if isinstance(r, dict) and r.get("date")]}
+            return {
+                "library": [
+                    e
+                    for e in map(page_library_entry, library if isinstance(library, list) else [])
+                    if e
+                ],
+                "sessions": [
+                    page_session(e) for e in doc["sessions"] if isinstance(e, dict) and e.get("id")
+                ],
+                "reviews": [
+                    {k: r.get(k) for k in ("date", "title", "headline")}
+                    for r in (reviews if isinstance(reviews, list) else [])
+                    if isinstance(r, dict) and r.get("date")
+                ],
+            }
     return {"sessions": [], "reviews": [], "library": []}
 
 
@@ -5792,7 +7601,9 @@ def page_put_session(lists, doc):
         e["minutes"] = old.get("minutes")
     lists["sessions"] = [x for x in lists["sessions"] if x.get("id") != e["id"]] + [e]
     # the session's reading and listening, as its document has them now
-    lists["library"] = [x for x in lists.get("library") or [] if x.get("session") != e["id"]] + page_library_of(doc)
+    lists["library"] = [
+        x for x in lists.get("library") or [] if x.get("session") != e["id"]
+    ] + page_library_of(doc)
 
 
 def page_put_review(lists, doc):
@@ -5820,8 +7631,19 @@ def page_deck_review(st, rev):
     for tid, (n, ok) in sorted((rev.get("recall") or {}).items()):
         t = st["topics"].get(tid)
         if n and t and (t.get("last") or t.get("mastery") is not None):
-            rows.append({"topic": tid, "label": t.get("label"), "reviews": n, "recalled": round(100.0 * ok / n)})
-    return {"struggling": rev.get("struggling"), "recall": rows, "recall_days": rev.get("recall_days")}
+            rows.append(
+                {
+                    "topic": tid,
+                    "label": t.get("label"),
+                    "reviews": n,
+                    "recalled": round(100.0 * ok / n),
+                }
+            )
+    return {
+        "struggling": rev.get("struggling"),
+        "recall": rows,
+        "recall_days": rev.get("recall_days"),
+    }
 
 
 def page_doc(st, lists=None):
@@ -5840,34 +7662,60 @@ def page_doc(st, lists=None):
         if isinstance(s.get("score"), (int, float)):
             e["score"] = s["score"]
         e["reflected"] = s["id"] != st.get("unreflected")
-    sessions = sorted(sessions.values(), key=lambda x: (x.get("date") or "", id_num(x.get("id"))), reverse=True)
+    sessions = sorted(
+        sessions.values(), key=lambda x: (x.get("date") or "", id_num(x.get("id"))), reverse=True
+    )
     reviews = {r["date"]: dict(r) for r in lists["reviews"]}
     for r in st["reviews"]:
         if r.get("date") and r.get("doc") and r["date"] not in reviews:
-            reviews[r["date"]] = {"date": r["date"], "title": "CME progress review — %s" % r["date"],
-                                  "headline": r.get("headline")}
+            reviews[r["date"]] = {
+                "date": r["date"],
+                "title": "CME progress review — %s" % r["date"],
+                "headline": r.get("headline"),
+            }
     # topics already tested, most recently tested first: never the due date, never an order by it
-    topics = [{"id": tid, "label": t.get("label"), "mastery": t.get("mastery"), "last": t.get("last"),
-               "calibration": t.get("calibration")}
-              for tid, t in st["topics"].items() if t.get("last") or t.get("mastery") is not None]
+    topics = [
+        {
+            "id": tid,
+            "label": t.get("label"),
+            "mastery": t.get("mastery"),
+            "last": t.get("last"),
+            "calibration": t.get("calibration"),
+        }
+        for tid, t in st["topics"].items()
+        if t.get("last") or t.get("mastery") is not None
+    ]
     # two levels (issue #81): under each disease, its sub-topics already tested, as recorded
     sub_labels = bp_subtopics(st)
     for t in topics:
         subs = subtopic_status(st, t["id"])
         if subs:
             order = subtopics_of(st, t["id"])
-            t["subtopics"] = [{"id": sid, "label": (sub_labels.get(sid) or {}).get("label"), "mastery": v["mastery"],
-                               "last": v["last"]}
-                              for sid, v in sorted(subs.items(), key=lambda kv: (order.index(kv[0]) if kv[0] in order
-                                                                                  else len(order), kv[0]))]
+            t["subtopics"] = [
+                {
+                    "id": sid,
+                    "label": (sub_labels.get(sid) or {}).get("label"),
+                    "mastery": v["mastery"],
+                    "last": v["last"],
+                }
+                for sid, v in sorted(
+                    subs.items(),
+                    key=lambda kv: (order.index(kv[0]) if kv[0] in order else len(order), kv[0]),
+                )
+            ]
     topics.sort(key=lambda t: t["id"])
     topics.sort(key=lambda t: t["last"] or "", reverse=True)
     # reading and listening of past sessions, newest session first and in the order the feedback
     # gave them; a topic is named by the ledger's label once it has been tested (it always has)
     labels = {t["id"]: t["label"] for t in topics}
-    library = [dict(e, label=labels.get(e.get("topic")) or e.get("label")) for e in lists.get("library") or []]
+    library = [
+        dict(e, label=labels.get(e.get("topic")) or e.get("label"))
+        for e in lists.get("library") or []
+    ]
     order = {id(e): n for n, e in enumerate(library)}
-    library.sort(key=lambda e: (e.get("date") or "", id_num(e.get("session")), -order[id(e)]), reverse=True)
+    library.sort(
+        key=lambda e: (e.get("date") or "", id_num(e.get("session")), -order[id(e)]), reverse=True
+    )
     mastery = [t["mastery"] for t in topics if isinstance(t["mastery"], (int, float))]
     period = [s.get("score") for s in st["sessions"]]
     scores = [x for x in period if isinstance(x, (int, float))]
@@ -5875,14 +7723,22 @@ def page_doc(st, lists=None):
     factor, hint = pace(st)["factor"], time_hint(st)
     per = lambda k: MINUTES_PER[k] if factor == 1.0 else round(MINUTES_PER[k] * factor, 2)
     force = mix_in_force(st)
-    if force["case_every"] > 1:     # the usage preset's mix, the case every other round: shown with its case
+    if (
+        force["case_every"] > 1
+    ):  # the usage preset's mix, the case every other round: shown with its case
         mix = force
-        minutes = paced(round_minutes(mix["mcqs"], mix["focused"], True, next_case_format(st)), factor)
+        minutes = paced(
+            round_minutes(mix["mcqs"], mix["focused"], True, next_case_format(st)), factor
+        )
     block = st.get("block")
     if isinstance(block, dict) and block.get("theme"):
         length = int(block.get("length") or BLOCK_LENGTH)
-        block = {"theme": block["theme"], "name": domain_name(st, block["theme"]),
-                 "done": min(int(block.get("round") or 0), length), "length": length}
+        block = {
+            "theme": block["theme"],
+            "name": domain_name(st, block["theme"]),
+            "done": min(int(block.get("round") or 0), length),
+            "length": length,
+        }
     else:
         block = None
     ratings = {}
@@ -5894,18 +7750,38 @@ def page_doc(st, lists=None):
     def paragraph(key):
         text = prof[key].strip() if isinstance(prof[key], str) else ""
         return text or None
+
     # where you are / where you're aiming: the learner's own words with the labels derived for
     # display (null until the learner has written the paragraph)
-    level = {"label": prof["journey_label"], "text": paragraph("journey")} if paragraph("journey") else None
-    aim = {"tags": list(prof["aim_tags"] or []), "text": paragraph("aim")} if paragraph("aim") else None
+    level = (
+        {"label": prof["journey_label"], "text": paragraph("journey")}
+        if paragraph("journey")
+        else None
+    )
+    aim = (
+        {"tags": list(prof["aim_tags"] or []), "text": paragraph("aim")}
+        if paragraph("aim")
+        else None
+    )
     return {
-        "schema": PAGE_SCHEMA, "page_version": PAGE_VERSION, "gen": st.get("gen"), "updated": st.get("updated"),
-        "who": {"name": prof["display_name"], "role": prof["journey_label"] or prof.get("role"), "specialty": context["specialty"],
-                "subspecialty": prof["subspecialty"], "practice": list(prof["practice_setting"])},
-        "totals": {"topics": len(topics),
-                   "mean_mastery": round(sum(mastery) / len(mastery), 1) if mastery else None,
-                   "since": review.get("period_start"), "sessions": len(period),
-                   "mean_score": round(sum(scores) / len(scores), 1) if scores else None},
+        "schema": PAGE_SCHEMA,
+        "page_version": PAGE_VERSION,
+        "gen": st.get("gen"),
+        "updated": st.get("updated"),
+        "who": {
+            "name": prof["display_name"],
+            "role": prof["journey_label"] or prof.get("role"),
+            "specialty": context["specialty"],
+            "subspecialty": prof["subspecialty"],
+            "practice": list(prof["practice_setting"]),
+        },
+        "totals": {
+            "topics": len(topics),
+            "mean_mastery": round(sum(mastery) / len(mastery), 1) if mastery else None,
+            "since": review.get("period_start"),
+            "sessions": len(period),
+            "mean_score": round(sum(scores) / len(scores), 1) if scores else None,
+        },
         "sessions": sessions,
         "topics": topics,
         # the mix in force and what it costs: the page shows `minutes`, and prices a mix the
@@ -5913,12 +7789,19 @@ def page_doc(st, lists=None):
         # Both are at the learner's own pace once rounds are timed (`timed_rounds` of them: the
         # page then says "based on your last N rounds"); `time_hint` is the sentence on how
         # their rounds compare with their budget, from HINT_MIN_ROUNDS timed rounds
-        "round": {"mix": mix, "set_at": cfg["round_set_at"],
-                  "minutes": minutes,
-                  "minutes_per": {"mcq": per("mcq"), "focused": per("focused"), "case": per(next_case_format(st))},
-                  "limits": {k: list(v) for k, v in ROUND_LIMITS.items()},
-                  "timed_rounds": timed,
-                  "time_hint": hint["text"] if hint else None},
+        "round": {
+            "mix": mix,
+            "set_at": cfg["round_set_at"],
+            "minutes": minutes,
+            "minutes_per": {
+                "mcq": per("mcq"),
+                "focused": per("focused"),
+                "case": per(next_case_format(st)),
+            },
+            "limits": {k: list(v) for k, v in ROUND_LIMITS.items()},
+            "timed_rounds": timed,
+            "time_hint": hint["text"] if hint else None,
+        },
         "block": block,
         "reviews": sorted(reviews.values(), key=lambda r: r.get("date") or "", reverse=True),
         "next_review": review.get("next_due"),
@@ -5928,30 +7811,48 @@ def page_doc(st, lists=None):
         "library": library[:PAGE_LIBRARY_MAX],
         # the learner's own position notes, in their words (issue #75): what they hold, never what
         # a coming round tests; listed without the dates on which they lapse
-        "positions": [{"id": p.get("id"), "topic": p.get("topic"), "label": labels.get(p.get("topic")),
-                       "point": p.get("point"), "text": p.get("text"), "set": p.get("set"),
-                       "confirmed": p.get("confirmed")}
-                      for p in st["positions"]
-                      if not position_lapses(p) or position_lapses(p) >= (parse_date(st.get("updated")) or position_lapses(p))],
+        "positions": [
+            {
+                "id": p.get("id"),
+                "topic": p.get("topic"),
+                "label": labels.get(p.get("topic")),
+                "point": p.get("point"),
+                "text": p.get("text"),
+                "set": p.get("set"),
+                "confirmed": p.get("confirmed"),
+            }
+            for p in st["positions"]
+            if not position_lapses(p)
+            or position_lapses(p) >= (parse_date(st.get("updated")) or position_lapses(p))
+        ],
         "settings": {
-            "session_length": cfg["session_minutes"], "per_week": cfg["target_sessions_per_week"],
+            "session_length": cfg["session_minutes"],
+            "per_week": cfg["target_sessions_per_week"],
             "region": context["guideline_region"],
             "units": {"labs": cfg["lab_units"], "gases": cfg["blood_gas_units"]},
-            "case_style": cfg["case_format"], "order": cfg["item_order"],
-            "feedback": cfg["feedback_depth"], "coding_line": bool(cfg["show_coding"]),
-            "review_every_days": cfg["review_interval_days"], "reminders": bool(cfg["reminders"]),
+            "case_style": cfg["case_format"],
+            "order": cfg["item_order"],
+            "feedback": cfg["feedback_depth"],
+            "coding_line": bool(cfg["show_coding"]),
+            "review_every_days": cfg["review_interval_days"],
+            "reminders": bool(cfg["reminders"]),
             # full or economy (issue #93), and when it was last set: the page's `usage` setting goes by it
             "usage": {"value": usage_mode(cfg), "set_at": cfg["usage_set_at"]},
             # the extras as they take effect, and when one was last set: the page's `extras` goes by it
-            "extras": dict({k: v for k, v in extras_status(st).items() if k in EXTRAS},
-                           set_at=cfg["extras_set_at"]),
-            "emphasis": dict(prof["domain_emphasis"]), "self_ratings": ratings,
-            "level": level, "aim": aim,                  # {"label", "text"} and {"tags", "text"}
+            "extras": dict(
+                {k: v for k, v in extras_status(st).items() if k in EXTRAS},
+                set_at=cfg["extras_set_at"],
+            ),
+            "emphasis": dict(prof["domain_emphasis"]),
+            "self_ratings": ratings,
+            "level": level,
+            "aim": aim,  # {"label", "text"} and {"tags", "text"}
         },
     }
 
 
 # ---------------------------------------------------------------- open and start: the neutral status and the first message
+
 
 def status_dict(st, path, today):
     cfg = st["config"]
@@ -5960,35 +7861,53 @@ def status_dict(st, path, today):
     all_sessions = st["sessions"]
     last = all_sessions[-1] if all_sessions else None
     week_ago = today - dt.timedelta(days=7)
-    this_week = sum(1 for s in all_sessions if parse_date(s.get("date")) and parse_date(s["date"]) > week_ago)
+    this_week = sum(
+        1 for s in all_sessions if parse_date(s.get("date")) and parse_date(s["date"]) > week_ago
+    )
     rdue, rdate = review_status(st, today)
     return {
-        "ok": True, "date": iso(today), "gen": st.get("gen"), "next_id": st.get("next_id"),
+        "ok": True,
+        "date": iso(today),
+        "gen": st.get("gen"),
+        "next_id": st.get("next_id"),
         "onboarding_needed": not st["profile"]["onboarded_at"],
-        "last_session": {"id": last.get("id"), "date": last.get("date"),
-                         "items": len(last.get("items") or []),
-                         "unreflected": last.get("id") == st.get("unreflected")} if last else None,
-        "days_since_last_session": (today - parse_date(last["date"])).days if last and parse_date(last.get("date")) else None,
+        "last_session": {
+            "id": last.get("id"),
+            "date": last.get("date"),
+            "items": len(last.get("items") or []),
+            "unreflected": last.get("id") == st.get("unreflected"),
+        }
+        if last
+        else None,
+        "days_since_last_session": (today - parse_date(last["date"])).days
+        if last and parse_date(last.get("date"))
+        else None,
         "sessions_this_week": this_week,
         "target_sessions_per_week": cfg["target_sessions_per_week"],
         "due_count": len(due),
         "overdue_7d_count": sum(1 for t in due if (today - parse_date(t["due"])).days >= 7),
         "open_gaps": len(st["gaps"]),
-        "review_due": rdue, "review_due_date": rdate,
+        "review_due": rdue,
+        "review_due_date": rdate,
         "pending_errata_count": len(st["pending_errata"]),
         "drills_active": len(st["drills"]),
         # the block the next round belongs to; `line` is what the opening line says about it
         "block": status_block(st),
-        "round": dict({k: v for k, v in mix_in_force(st).items() if k != "case_every"},
-                      minutes=cfg["session_minutes"], item_order=cfg["item_order"]),
+        "round": dict(
+            {k: v for k, v in mix_in_force(st).items() if k != "case_every"},
+            minutes=cfg["session_minutes"],
+            item_order=cfg["item_order"],
+        ),
         # usage: full or economy (issue #93): who writes the items, how far the evidence check goes,
         # and the settings the preset decides as they take effect
         # (`kept` without the basis questions: nothing `start` prints names them, rule 14)
-        "usage": dict(usage_status(st), kept=[k for k in usage_status(st)["kept"] if k != "basis_questions"]),
+        "usage": dict(
+            usage_status(st), kept=[k for k in usage_status(st)["kept"] if k != "basis_questions"]
+        ),
         # display labels the assistant still has to derive from the learner's paragraphs (None: none)
         "labels_needed": labels_needed(st),
         **speed_settings(st),
-        **guideline_context(st),             # what the examiner grades against
+        **guideline_context(st),  # what the examiner grades against
         # the learner's own paragraphs: the examiner pitches the feedback to them (standards.md rule 4)
         "pitch": {k: (st["profile"][k] or None) for k, _, _ in PARAGRAPHS},
         # one podcast episode per topic in the final feedback: on or off, the shows to prefer and
@@ -6017,12 +7936,24 @@ def status_block(st):
 def cmd_open(args):
     """Set up the work folder for one job from the local copy of the learner's store. Prints
     neutral status and counts only (never topics)."""
-    if args.reread:                 # a publish was refused: the job, applied again on the fresh read
-        info, st, extra = rebase_job(args.work, args.store, args.version, load_json_arg(args.prefs),
-                                     given_today(args), given_offset(args))
+    if args.reread:  # a publish was refused: the job, applied again on the fresh read
+        info, st, extra = rebase_job(
+            args.work,
+            args.store,
+            args.version,
+            load_json_arg(args.prefs),
+            given_today(args),
+            given_offset(args),
+        )
     else:
-        info, st, extra = open_work(args.work, args.store, args.version, load_json_arg(args.prefs),
-                                    given_today(args), offset=given_offset(args))
+        info, st, extra = open_work(
+            args.work,
+            args.store,
+            args.version,
+            load_json_arg(args.prefs),
+            given_today(args),
+            offset=given_offset(args),
+        )
     status = status_dict(st, info["state"], parse_date(info["started"]))
     status.update(extra)
     if args.reread:
@@ -6043,8 +7974,9 @@ def cmd_start(args):
     work = args.work
     extra = {}
     if args.store:
-        info, _, extra = open_work(work, args.store, args.version, load_json_arg(args.prefs), today, at=at,
-                                   offset=offset)
+        info, _, extra = open_work(
+            work, args.store, args.version, load_json_arg(args.prefs), today, at=at, offset=offset
+        )
         today = parse_date(info["started"])
     else:
         info = job(args)[1]
@@ -6052,15 +7984,15 @@ def cmd_start(args):
             info["prefs"] = load_json_arg(args.prefs)
         if args.version:
             info["version"] = args.version
-        refuse_newer(current_ledger(work, info)[0])     # before the earlier round's files are moved
-        set_aside = set_aside_round(work)       # a round after another job here: its files must not mix
+        refuse_newer(current_ledger(work, info)[0])  # before the earlier round's files are moved
+        set_aside = set_aside_round(work)  # a round after another job here: its files must not mix
         if set_aside:
             extra["earlier_set_aside"] = set_aside
-            for step in info.get("steps") or []:     # a rebase runs them with their round's files
+            for step in info.get("steps") or []:  # a rebase runs them with their round's files
                 step.setdefault("aside", set_aside)
     st, path = current_ledger(work, info)
     today = today or learner_today(st["profile"], at, offset) or job_date(work) or dt.date.today()
-    refuse_newer(st)                # a round this engine could not save is not begun
+    refuse_newer(st)  # a round this engine could not save is not begun
     if not args.store and note_utc_offset(st, offset):
         path, _ = write_ledger(work, info, st, today, NEUTRAL, extra)
         extra["utc_offset_recorded"] = offset
@@ -6095,26 +8027,40 @@ def cmd_start(args):
     if args.no_prepared:
         prepared = {"used": False, "why": "--no-prepared was given for this round"}
     elif rewritten:
-        named = [r for r in rewritten if r not in EXTRAS.values()]     # the extras unnamed (rule 14)
+        named = [r for r in rewritten if r not in EXTRAS.values()]  # the extras unnamed (rule 14)
         named += ["the extras"] if len(named) < len(rewritten) else []
         prepared = {"used": False, "why": "%s changed on the page" % " and ".join(named)}
     else:
-        prepared = take_prepared(args, st, today, store_file(work, info, PREPARED_PATH), work, plan_path)
-    status["prepared"] = {k: v for k, v in prepared.items()
-                          if k in ("used", "why", "made", "ready", "present_block")}
+        prepared = take_prepared(
+            args, st, today, store_file(work, info, PREPARED_PATH), work, plan_path
+        )
+    status["prepared"] = {
+        k: v for k, v in prepared.items() if k in ("used", "why", "made", "ready", "present_block")
+    }
     if prepared.get("mix") is not None:
         # the prepared round was written for another mix than the one in force: the learner's
         # latest choice wins, the prepared round is set aside, and the round says so
-        used, source = plan_counts(st), ("page" if prefs_changes and "unchanged" not in prefs_changes
-                                         else "settings")
+        used, source = (
+            plan_counts(st),
+            ("page" if prefs_changes and "unchanged" not in prefs_changes else "settings"),
+        )
         status["round_mix"] = {
-            "used": used, "prepared": prepared["mix"], "source": source,
+            "used": used,
+            "prepared": prepared["mix"],
+            "source": source,
             "say": "Using the mix %s: %s. The round prepared ahead was written for %s and is set aside, "
-                   "so this round is written now." % (
-                       "you set on your page" if source == "page" and any(k in prefs_changes for k in MIX_KEYS)
-                       else "of the usage you set on your page (%s)" % usage_mode(st["config"]).capitalize()
-                       if source == "page" and "usage" in prefs_changes else "in your settings",
-                       mix_text(used), mix_text(prepared["mix"]))}
+            "so this round is written now."
+            % (
+                "you set on your page"
+                if source == "page" and any(k in prefs_changes for k in MIX_KEYS)
+                else "of the usage you set on your page (%s)"
+                % usage_mode(st["config"]).capitalize()
+                if source == "page" and "usage" in prefs_changes
+                else "in your settings",
+                mix_text(used),
+                mix_text(prepared["mix"]),
+            ),
+        }
     if prepared["used"]:
         plan_out = prepared["summary"]
         status["present"] = prepared["present"]
@@ -6126,22 +8072,33 @@ def cmd_start(args):
     # everything the first message needs, so that nothing else is run or read before it (issue #43)
     # the round's clock starts; with a prepared round the first part goes out with this output
     first = prepared.get("present_block") or (
-        "questions" if (plan_out.get("mcqs") or plan_out.get("focused")) and plan_out.get("item_order") != "case_first"
-        else "case")
-    status["started_at"] = start_times(work, st.get("next_id"), first, bool(prepared["used"]), args.at)
+        "questions"
+        if (plan_out.get("mcqs") or plan_out.get("focused"))
+        and plan_out.get("item_order") != "case_first"
+        else "case"
+    )
+    status["started_at"] = start_times(
+        work, st.get("next_id"), first, bool(prepared["used"]), args.at
+    )
     status["opening"] = opening_line(status, plan_out, today)
     paragraphs = paragraphs_changed(prefs_changes)
     if paragraphs:
-        status["opening"] += (" This round is written now, for what you wrote on your page about %s."
-                              % " and ".join(paragraphs))
+        status["opening"] += (
+            " This round is written now, for what you wrote on your page about %s."
+            % " and ".join(paragraphs)
+        )
     if "usage" in rewritten:
-        status["opening"] += (" This round is written now, for the usage you set on your page: %s."
-                              % usage_mode(st["config"]).capitalize())
+        status["opening"] += (
+            " This round is written now, for the usage you set on your page: %s."
+            % usage_mode(st["config"]).capitalize()
+        )
     if any(r in EXTRAS.values() for r in rewritten):
         status["opening"] += " This round is written now, for the extras you switched on your page."
     if prepared["used"]:
         ready = prepared["ready"]
-        status["prepared"]["unchecked"] = [n for n in SEALED_FILES if n in ready and EVIDENCE_FOR[n] not in ready]
+        status["prepared"]["unchecked"] = [
+            n for n in SEALED_FILES if n in ready and EVIDENCE_FOR[n] not in ready
+        ]
     print(json.dumps(status, ensure_ascii=False))
 
 
@@ -6152,8 +8109,10 @@ def opening_line(status, plan, today):
     """The opening line of a round, from neutral facts only: the mix, the time, the block's
     theme and position, the last saved session. Never a topic."""
     line = "Today's round: %s, about %s minutes%s." % (
-        mix_text(plan), plan.get("estimated_minutes"),
-        " (%s)" % based_on(plan.get("estimate_rounds")) if plan.get("estimate_rounds") else "")
+        mix_text(plan),
+        plan.get("estimated_minutes"),
+        " (%s)" % based_on(plan.get("estimate_rounds")) if plan.get("estimate_rounds") else "",
+    )
     block = status.get("block")
     if block:
         line += " %s." % block["line"]
@@ -6161,8 +8120,11 @@ def opening_line(status, plan, today):
             line += " New block: %s." % block["reason"].rstrip(".")
     last = parse_date((status.get("last_session") or {}).get("date"))
     if last:
-        line += " Last saved session: %d %s%s." % (last.day, MONTHS[last.month - 1],
-                                                 "" if last.year == today.year else " %d" % last.year)
+        line += " Last saved session: %d %s%s." % (
+            last.day,
+            MONTHS[last.month - 1],
+            "" if last.year == today.year else " %d" % last.year,
+        )
     return line
 
 
@@ -6192,20 +8154,30 @@ def opening_line(status, plan, today):
 GUIDELINES_PATH = "data/guidelines.json"
 GUIDELINES_KIND = "guideline_checks"
 TEMPLATES_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, "templates")
-GUIDELINE_SEED = os.path.join(TEMPLATES_DIR, "guideline_checks.json")     # the central records (and the seed)
+GUIDELINE_SEED = os.path.join(
+    TEMPLATES_DIR, "guideline_checks.json"
+)  # the central records (and the seed)
 DEFAULT_BLUEPRINT_PATH = os.path.join(TEMPLATES_DIR, "blueprint.json")
 CENTRAL_KIND = "guideline_checks_central"
-CENTRAL_FALLBACK = "International"            # the set a region matching no set or family reads
-GUIDELINE_SWEEPS = ("custom", "all", "off")   # config.guideline_sweeps: which tags a learner's install sweeps
+CENTRAL_FALLBACK = "International"  # the set a region matching no set or family reads
+GUIDELINE_SWEEPS = (
+    "custom",
+    "all",
+    "off",
+)  # config.guideline_sweeps: which tags a learner's install sweeps
 GUIDELINE_STATUSES = ("current", "changed", "superseded", "uncertain")
-TAG_FRESH_DAYS = 90             # a tag an item rests on, and the rolling sweep: not checked within this
-TAG_REVIEW_DAYS = 30            # before a progress review: every tag not checked within this
-SWEEP_DIVISORS = (12, 16)       # the rolling sweep checks ceil(N / sweep) tags; the default is the first
+TAG_FRESH_DAYS = 90  # a tag an item rests on, and the rolling sweep: not checked within this
+TAG_REVIEW_DAYS = 30  # before a progress review: every tag not checked within this
+SWEEP_DIVISORS = (12, 16)  # the rolling sweep checks ceil(N / sweep) tags; the default is the first
 TAG_BRACKET_RE = re.compile(r"\[([^\[\]]+)\][ \t]*$")
 TAG_LINE_RE = re.compile(r"^[ \t>*_`-]*Tag[ \t*_`]*:[ \t*_`]*(.+?)[ \t]*$", re.M | re.I)
-TAG_CHUNK_MAX = 40              # tags per checker: a large sweep goes out in lists of 30 to 40
-TAG_FILE_RE = re.compile(r"^(?:tag|review)_(?:checks|results)_\d+\.md$")   # in next/: the lists and their results
-REVIEW_LOOKAHEAD_MIN = 7        # days: a review falling due within this (or the gap between rounds) is swept ahead
+TAG_CHUNK_MAX = 40  # tags per checker: a large sweep goes out in lists of 30 to 40
+TAG_FILE_RE = re.compile(
+    r"^(?:tag|review)_(?:checks|results)_\d+\.md$"
+)  # in next/: the lists and their results
+REVIEW_LOOKAHEAD_MIN = (
+    7  # days: a review falling due within this (or the gap between rounds) is swept ahead
+)
 
 
 def point_tags(point):
@@ -6228,12 +8200,23 @@ def blueprint_tags(st):
 
 def guideline_records(doc):
     """{tag: record} of a records document."""
-    return {r["tag"]: r for r in (doc or {}).get("records") or [] if isinstance(r, dict) and r.get("tag")}
+    return {
+        r["tag"]: r
+        for r in (doc or {}).get("records") or []
+        if isinstance(r, dict) and r.get("tag")
+    }
 
 
 def new_guidelines(st):
-    return {"v": 1, "kind": GUIDELINES_KIND, "gen": 0, "region": guideline_context(st)["guideline_region"],
-            "sweep": SWEEP_DIVISORS[0], "updated": None, "records": []}
+    return {
+        "v": 1,
+        "kind": GUIDELINES_KIND,
+        "gen": 0,
+        "region": guideline_context(st)["guideline_region"],
+        "sweep": SWEEP_DIVISORS[0],
+        "updated": None,
+        "records": [],
+    }
 
 
 def seeded_guidelines(st):
@@ -6317,8 +8300,16 @@ def default_pairs(path=None):
         except CmeError:
             return set()
         live = bp_live_topics(st)
-        _PAIRS_CACHE[id(bp)] = (bp, {(sid, t) for sid, info in bp_subtopics(st).items() if info["topic"] in live
-                                     for p in info.get("points") or [] for t in point_tags(p)})
+        _PAIRS_CACHE[id(bp)] = (
+            bp,
+            {
+                (sid, t)
+                for sid, info in bp_subtopics(st).items()
+                if info["topic"] in live
+                for p in info.get("points") or []
+                for t in point_tags(p)
+            },
+        )
     return _PAIRS_CACHE[id(bp)][1]
 
 
@@ -6345,7 +8336,12 @@ def central_guidelines(st, path=None):
                 if (sid, t) in pairs:
                     covered.add(t)
     covered |= {current_tag(t, idx) for t in covered}
-    return {"set": name, "records": idx, "updated": s.get("updated") or doc.get("updated"), "covered": covered}
+    return {
+        "set": name,
+        "records": idx,
+        "updated": s.get("updated") or doc.get("updated"),
+        "covered": covered,
+    }
 
 
 def newer_records(*indexes):
@@ -6353,7 +8349,9 @@ def newer_records(*indexes):
     out = {}
     for idx in indexes:
         for tag, r in idx.items():
-            if tag not in out or (r.get("last_checked") or "") >= (out[tag].get("last_checked") or ""):
+            if tag not in out or (r.get("last_checked") or "") >= (
+                out[tag].get("last_checked") or ""
+            ):
                 out[tag] = r
     return out
 
@@ -6370,7 +8368,11 @@ def effective_guidelines(st, doc, central=None):
 
 
 def guideline_sweeps(st):
-    v = str(effective_config(st["config"]).get("guideline_sweeps") or GUIDELINE_SWEEPS[0]).strip().lower()
+    v = (
+        str(effective_config(st["config"]).get("guideline_sweeps") or GUIDELINE_SWEEPS[0])
+        .strip()
+        .lower()
+    )
     return v if v in GUIDELINE_SWEEPS else GUIDELINE_SWEEPS[0]
 
 
@@ -6398,7 +8400,9 @@ def merge_guidelines(docs):
     best = {}
     for d in docs:
         for tag, r in guideline_records(d).items():
-            if tag not in best or (r.get("last_checked") or "") >= (best[tag].get("last_checked") or ""):
+            if tag not in best or (r.get("last_checked") or "") >= (
+                best[tag].get("last_checked") or ""
+            ):
                 best[tag] = r
     out["records"] = [copy.deepcopy(best[t]) for t in sorted(best)]
     return out
@@ -6442,8 +8446,10 @@ def load_guidelines(work, info, st):
     return doc, "read"
 
 
-NOT_READ = ("data/guidelines.json is in the store but was not read in this job: read it into the store copy "
-            "(publishing.md) and run the command again")
+NOT_READ = (
+    "data/guidelines.json is in the store but was not read in this job: read it into the store copy "
+    "(publishing.md) and run the command again"
+)
 
 
 def sweep_divisor(doc):
@@ -6473,7 +8479,7 @@ def overlay_point(point, idx):
         return point
     tags = point_tags(point)
     new = list(dict.fromkeys(current_tag(t, idx) for t in tags))
-    return point if new == tags else point[:m.start()] + "[%s]" % "; ".join(new)
+    return point if new == tags else point[: m.start()] + "[%s]" % "; ".join(new)
 
 
 def tag_stale(rec, today, days):
@@ -6499,17 +8505,25 @@ def due_tags(st, idx, today, items=(), kind="rolling", sweep=SWEEP_DIVISORS[0], 
         tags = [t for t in tags if t in pool]
     mine = sorted({t for t in items if tag_stale(idx.get(t), today, TAG_FRESH_DAYS)})
     days = TAG_REVIEW_DAYS if kind == "review" else TAG_FRESH_DAYS
-    rest = sorted((t for t in tags if t not in mine and tag_stale(idx.get(t), today, days)),
-                  key=lambda t: tag_age(idx, t))
+    rest = sorted(
+        (t for t in tags if t not in mine and tag_stale(idx.get(t), today, days)),
+        key=lambda t: tag_age(idx, t),
+    )
     if kind != "review":
-        rest = rest[:int(math.ceil(len(tags) / float(sweep)))]
+        rest = rest[: int(math.ceil(len(tags) / float(sweep)))]
     return mine, sorted(rest)
 
 
 def plan_tags(plan):
     """The tags of the decision points the plan's items rest on (their sub-topics' points, as handed over)."""
-    return sorted({t for c in plan.get("items") or [] for p in (c.get("subtopic") or {}).get("points") or []
-                   for t in point_tags(p)})
+    return sorted(
+        {
+            t
+            for c in plan.get("items") or []
+            for p in (c.get("subtopic") or {}).get("points") or []
+            for t in point_tags(p)
+        }
+    )
 
 
 def overlay_plan(plan, idx):
@@ -6527,7 +8541,19 @@ def overlay_plan(plan, idx):
         for t in dict.fromkeys(t for p in sub["points"] for t in point_tags(p)):
             r = idx.get(t)
             if r and r.get("status") in ("changed", "superseded", "uncertain"):
-                notes.append({k: r.get(k) for k in ("tag", "status", "superseded_by", "last_checked", "note", "source")})
+                notes.append(
+                    {
+                        k: r.get(k)
+                        for k in (
+                            "tag",
+                            "status",
+                            "superseded_by",
+                            "last_checked",
+                            "note",
+                            "source",
+                        )
+                    }
+                )
         sub["points"] = new
         if notes:
             sub["guidelines"] = notes
@@ -6543,7 +8569,7 @@ def tag_chunks(tags):
     out, at = [], 0
     for i in range(k):
         n = size + (1 if i < extra else 0)
-        out.append(tags[at:at + n])
+        out.append(tags[at : at + n])
         at += n
     return [c for c in out if c]
 
@@ -6552,15 +8578,26 @@ def write_tag_list(path, st, idx, tags, today):
     """One list a checker works from (references/tag_check.md): one line per tag, sorted, with
     what its record says; the items' tags are not told apart from the sweep's."""
     ctx = guideline_context(st)
-    lines = ["# Guideline tags to check", "",
-             "Region: %s · Specialty: %s · Date: %s" % (ctx["guideline_region"], ctx["specialty"], iso(today)),
-             "Brief: references/tag_check.md. Write one line per tag into the output file:",
-             "`Tag: <tag> | current|changed|superseded|uncertain | <the newer guideline, or -> | <source link> | <note>`",
-             ""]
+    lines = [
+        "# Guideline tags to check",
+        "",
+        "Region: %s · Specialty: %s · Date: %s"
+        % (ctx["guideline_region"], ctx["specialty"], iso(today)),
+        "Brief: references/tag_check.md. Write one line per tag into the output file:",
+        "`Tag: <tag> | current|changed|superseded|uncertain | <the newer guideline, or -> | <source link> | <note>`",
+        "",
+    ]
     for t in sorted(tags):
         r = idx.get(t) or {}
-        lines.append("- %s — %s" % (t, "last checked %s: %s" % (r["last_checked"], r.get("status"))
-                                    if r.get("last_checked") else "never checked"))
+        lines.append(
+            "- %s — %s"
+            % (
+                t,
+                "last checked %s: %s" % (r["last_checked"], r.get("status"))
+                if r.get("last_checked")
+                else "never checked",
+            )
+        )
     with open(path, "w", encoding="utf-8") as fh:
         fh.write("\n".join(lines) + "\n")
 
@@ -6572,7 +8609,12 @@ def write_tag_lists(folder, kind, st, idx, tags, today):
     for n, chunk in enumerate(tag_chunks(tags), 1):
         lst = os.path.abspath(os.path.join(folder, "%s_checks_%d.md" % (kind, n)))
         write_tag_list(lst, st, idx, chunk, today)
-        out.append({"list": lst, "results": os.path.abspath(os.path.join(folder, "%s_results_%d.md" % (kind, n)))})
+        out.append(
+            {
+                "list": lst,
+                "results": os.path.abspath(os.path.join(folder, "%s_results_%d.md" % (kind, n))),
+            }
+        )
     return out
 
 
@@ -6638,15 +8680,24 @@ def parse_tag_results(text):
         cells += [""] * (5 - len(cells))
         tag, status, by = cells[0], cells[1].lower(), cells[2]
         by = None if by.lower() in KEY_EMPTY else by
-        if not tag or status not in GUIDELINE_STATUSES or (status == "superseded" and (not by or by == tag)):
+        if (
+            not tag
+            or status not in GUIDELINE_STATUSES
+            or (status == "superseded" and (not by or by == tag))
+        ):
             bad += 1
             continue
         if not TAG_NAME_RE.match(tag) or (status == "superseded" and not TAG_NAME_RE.match(by)):
             bad += 1
             continue
-        out[tag] = {"status": status, "superseded_by": by if status == "superseded" else None,
-                    "source": plain_line(cells[3] if cells[3].lower() not in KEY_EMPTY else None, TAG_SOURCE_MAX),
-                    "note": plain_line(" | ".join(c for c in cells[4:] if c) or None, TAG_NOTE_MAX)}
+        out[tag] = {
+            "status": status,
+            "superseded_by": by if status == "superseded" else None,
+            "source": plain_line(
+                cells[3] if cells[3].lower() not in KEY_EMPTY else None, TAG_SOURCE_MAX
+            ),
+            "note": plain_line(" | ".join(c for c in cells[4:] if c) or None, TAG_NOTE_MAX),
+        }
     return out, bad
 
 
@@ -6663,17 +8714,31 @@ def file_tag_results(st, doc, results, today, base=None):
     counts = {s: 0 for s in GUIDELINE_STATUSES}
     for tag in sorted(results):
         r, old = results[tag], before.get(tag) or idx.get(tag) or {}
-        rec = {"tag": tag, "last_checked": iso(today), "status": r["status"], "superseded_by": r["superseded_by"],
-               "source": r["source"], "note": r["note"]}
+        rec = {
+            "tag": tag,
+            "last_checked": iso(today),
+            "status": r["status"],
+            "superseded_by": r["superseded_by"],
+            "source": r["source"],
+            "note": r["note"],
+        }
         if r["status"] in ("changed", "superseded"):
-            same = old.get("status") == r["status"] and old.get("superseded_by") == r["superseded_by"]
+            same = (
+                old.get("status") == r["status"] and old.get("superseded_by") == r["superseded_by"]
+            )
             rec["since"] = old.get("since") if same and old.get("since") else iso(today)
         idx[tag] = rec
         counts[r["status"]] += 1
         by = rec["superseded_by"]
         if by and by not in results:
-            idx[by] = {"tag": by, "last_checked": iso(today), "status": "current", "superseded_by": None,
-                       "source": rec["source"], "note": "Replaces %s." % tag}
+            idx[by] = {
+                "tag": by,
+                "last_checked": iso(today),
+                "status": "current",
+                "superseded_by": None,
+                "source": rec["source"],
+                "note": "Replaces %s." % tag,
+            }
     doc["records"] = [idx[t] for t in sorted(idx)]
     return counts
 
@@ -6707,8 +8772,12 @@ def guideline_recheck(st, doc):
                     return False
                 t = r["superseded_by"]
             return False
-        on = {sid for sid, info in subs.items()
-              if any(cites(t) for p in info.get("points") or [] for t in point_tags(p) if t in raw)}
+
+        on = {
+            sid
+            for sid, info in subs.items()
+            if any(cites(t) for p in info.get("points") or [] for t in point_tags(p) if t in raw)
+        }
         rounds = []
         for s in st["previous"] + st["sessions"]:
             if not (s.get("date") and s["date"] < since):
@@ -6716,17 +8785,28 @@ def guideline_recheck(st, doc):
             if not any(it.get("subtopic") in on for it in s.get("items") or []):
                 continue
             if "key_learning" in s:
-                points = [{"id": "%s.%d" % (s["id"], i + 1), "point": k}
-                          for i, k in enumerate(s.get("key_learning") or [])
-                          if ((checks.get("%s.%d" % (s["id"], i + 1)) or {}).get("checked") or "") < since]
+                points = [
+                    {"id": "%s.%d" % (s["id"], i + 1), "point": k}
+                    for i, k in enumerate(s.get("key_learning") or [])
+                    if ((checks.get("%s.%d" % (s["id"], i + 1)) or {}).get("checked") or "") < since
+                ]
                 if not points:
                     continue
             else:
                 points = None
             rounds.append({"session": s.get("id"), "date": s.get("date"), "points": points})
         if rounds:
-            out.append({"tag": tag, "status": rec["status"], "superseded_by": rec.get("superseded_by"),
-                        "since": since, "note": rec.get("note"), "source": rec.get("source"), "rounds": rounds})
+            out.append(
+                {
+                    "tag": tag,
+                    "status": rec["status"],
+                    "superseded_by": rec.get("superseded_by"),
+                    "since": since,
+                    "note": rec.get("note"),
+                    "source": rec.get("source"),
+                    "rounds": rounds,
+                }
+            )
     return out
 
 
@@ -6744,20 +8824,42 @@ def guideline_summary(st, doc, how, today):
     pool = swept_pool(st, idx, central)
     covered = {current_tag(t, idx) for t in central["covered"]}
     recs = [idx[t] for t in tags if t in idx]
-    named = lambda s: [{k: idx[t].get(k) for k in ("tag", "superseded_by", "last_checked", "note", "source")}
-                       for t in sorted(set(raw) | set(tags)) if (idx.get(t) or {}).get("status") == s
-                       and (s == "superseded" or t in tags)]
+    named = lambda s: [
+        {k: idx[t].get(k) for k in ("tag", "superseded_by", "last_checked", "note", "source")}
+        for t in sorted(set(raw) | set(tags))
+        if (idx.get(t) or {}).get("status") == s and (s == "superseded" or t in tags)
+    ]
     div = sweep_divisor(doc)
-    return {"records": how, "tags": len(tags), "never_checked": sum(1 for t in tags if not (idx.get(t) or {}).get("last_checked")),
-            "checked_within_30_days": sum(1 for t in tags if not tag_stale(idx.get(t), today, TAG_REVIEW_DAYS)),
-            "not_checked_90_days": sum(1 for t in tags if tag_stale(idx.get(t), today, TAG_FRESH_DAYS)),
-            "review_sweep_due": sum(1 for t in tags if t in pool and tag_stale(idx.get(t), today, TAG_REVIEW_DAYS)),
-            "sweeps": guideline_sweeps(st), "swept": len(pool & set(tags)),
-            "central": {"set": central["set"], "covered": len(covered & set(tags)), "updated": central["updated"]},
-            "by_status": {s: sum(1 for r in recs if r.get("status") == s and r.get("last_checked")) for s in GUIDELINE_STATUSES},
-            "sweep": "1/%d" % div, "rolling_quota": int(math.ceil(len(pool) / float(div))) if pool else 0,
-            "superseded": named("superseded"), "changed": named("changed"), "uncertain": named("uncertain"),
-            "teaching_to_recheck": guideline_recheck(st, doc), "updated": doc.get("updated")}
+    return {
+        "records": how,
+        "tags": len(tags),
+        "never_checked": sum(1 for t in tags if not (idx.get(t) or {}).get("last_checked")),
+        "checked_within_30_days": sum(
+            1 for t in tags if not tag_stale(idx.get(t), today, TAG_REVIEW_DAYS)
+        ),
+        "not_checked_90_days": sum(1 for t in tags if tag_stale(idx.get(t), today, TAG_FRESH_DAYS)),
+        "review_sweep_due": sum(
+            1 for t in tags if t in pool and tag_stale(idx.get(t), today, TAG_REVIEW_DAYS)
+        ),
+        "sweeps": guideline_sweeps(st),
+        "swept": len(pool & set(tags)),
+        "central": {
+            "set": central["set"],
+            "covered": len(covered & set(tags)),
+            "updated": central["updated"],
+        },
+        "by_status": {
+            s: sum(1 for r in recs if r.get("status") == s and r.get("last_checked"))
+            for s in GUIDELINE_STATUSES
+        },
+        "sweep": "1/%d" % div,
+        "rolling_quota": int(math.ceil(len(pool) / float(div))) if pool else 0,
+        "superseded": named("superseded"),
+        "changed": named("changed"),
+        "uncertain": named("uncertain"),
+        "teaching_to_recheck": guideline_recheck(st, doc),
+        "updated": doc.get("updated"),
+    }
 
 
 def review_lookahead(st):
@@ -6784,7 +8886,7 @@ def prepare_tag_checks(work, info, st, plan, today, folder):
         return None
     central = central_guidelines(st)
     doc, how = load_guidelines(work, info, st)
-    if doc is None:         # the shipped records still overlay the plan; nothing is checked or filed
+    if doc is None:  # the shipped records still overlay the plan; nothing is checked or filed
         overlay_plan(plan, central["records"])
         plan["tag_checks"] = {"count": 0, "skipped": "not read"}
         return {"count": 0, "skipped": NOT_READ}
@@ -6792,30 +8894,50 @@ def prepare_tag_checks(work, info, st, plan, today, folder):
     overlaid = overlay_plan(plan, idx)
     ahead = review_lookahead(st)
     kind = "review" if review_status(st, today + dt.timedelta(days=ahead))[0] else "rolling"
-    mine, sweep = due_tags(st, idx, today, plan_tags(plan), kind, sweep_divisor(doc),
-                           swept_pool(st, idx, central))
+    mine, sweep = due_tags(
+        st, idx, today, plan_tags(plan), kind, sweep_divisor(doc), swept_pool(st, idx, central)
+    )
     with_round = sorted(set(mine) | set(sweep)) if kind == "rolling" else mine
     review = sweep if kind == "review" else []
     checkers = write_tag_lists(folder, "tag", st, idx, with_round, today) if with_round else []
     later = write_tag_lists(folder, "review", st, idx, review, today) if review else []
-    plan["tag_checks"] = {"count": len(with_round), "kind": kind, "items": mine, "overlaid": overlaid,
-                          "lists": [os.path.basename(c["list"]) for c in checkers],
-                          "review_count": len(review), "review_lists": [os.path.basename(c["list"]) for c in later]}
-    return {"count": len(with_round), "kind": kind, "records": how, "checkers": checkers,
-            "review_count": len(review), "review_checkers": later,
-            "sweeps": guideline_sweeps(st), "central": central["set"]}
+    plan["tag_checks"] = {
+        "count": len(with_round),
+        "kind": kind,
+        "items": mine,
+        "overlaid": overlaid,
+        "lists": [os.path.basename(c["list"]) for c in checkers],
+        "review_count": len(review),
+        "review_lists": [os.path.basename(c["list"]) for c in later],
+    }
+    return {
+        "count": len(with_round),
+        "kind": kind,
+        "records": how,
+        "checkers": checkers,
+        "review_count": len(review),
+        "review_checkers": later,
+        "sweeps": guideline_sweeps(st),
+        "central": central["set"],
+    }
 
 
 def round_tag_results(folder, asked):
     """The results files of the lists checked with the round (the plan's `tag_checks.lists`)."""
-    return [os.path.join(folder, n.replace("_checks_", "_results_")) for n in asked.get("lists") or []]
+    return [
+        os.path.join(folder, n.replace("_checks_", "_results_")) for n in asked.get("lists") or []
+    ]
 
 
 def stats_guidelines(work, info, st, today):
     if not blueprint_tags(st):
         return None
     doc, how = load_guidelines(work, info, st)
-    return guideline_summary(st, doc, how, today) if doc is not None else {"records": how, "say": NOT_READ}
+    return (
+        guideline_summary(st, doc, how, today)
+        if doc is not None
+        else {"records": how, "say": NOT_READ}
+    )
 
 
 def cmd_tag_checks(args):
@@ -6837,12 +8959,18 @@ def cmd_tag_checks(args):
     if args.list:
         os.makedirs(args.list, exist_ok=True)
         clear_tag_lists(args.list)
-        mine, sweep = due_tags(st, idx, today, (), args.due, sweep_divisor(doc), swept_pool(st, idx, central))
+        mine, sweep = due_tags(
+            st, idx, today, (), args.due, sweep_divisor(doc), swept_pool(st, idx, central)
+        )
         checkers = write_tag_lists(args.list, "tag", st, idx, sweep, today) if sweep else []
         print(json.dumps({"ok": True, "due": args.due, "count": len(sweep), "checkers": checkers}))
         return
     if not args.results and args.sweep is None:
-        print(json.dumps(dict({"ok": True}, **guideline_summary(st, doc, how, today)), ensure_ascii=False))
+        print(
+            json.dumps(
+                dict({"ok": True}, **guideline_summary(st, doc, how, today)), ensure_ascii=False
+            )
+        )
         return
     refuse_newer(st)
     out = {"ok": True}
@@ -6856,18 +8984,39 @@ def cmd_tag_checks(args):
         if missing == len(args.results):
             die("no results file among %s" % ", ".join(args.results))
         counts = file_tag_results(st, doc, results, today, base)
-        out.update({"filed": len(results), "unreadable": bad, "files_missing": missing, "by_status": counts})
-        suspended = record_card_suspensions(st, guideline_records(effective_guidelines(st, doc, central)))
+        out.update(
+            {
+                "filed": len(results),
+                "unreadable": bad,
+                "files_missing": missing,
+                "by_status": counts,
+            }
+        )
+        suspended = record_card_suspensions(
+            st, guideline_records(effective_guidelines(st, doc, central))
+        )
         if suspended and (suspended["suspended"] or suspended["lifted"]):
-            out["cards_suspended"] = suspended          # the cards citing a guideline that moved on (#108)
-    commit(work, info, out, st, today, NEUTRAL, guidelines=doc, then=lambda out, _: dict(out, gen=st["gen"]))
+            out["cards_suspended"] = suspended  # the cards citing a guideline that moved on (#108)
+    commit(
+        work,
+        info,
+        out,
+        st,
+        today,
+        NEUTRAL,
+        guidelines=doc,
+        then=lambda out, _: dict(out, gen=st["gen"]),
+    )
 
 
 # ---------------------------------------------------------------- prepared round (drafted ahead)
 
+
 def pack(obj):
     """Not readable at a glance: the prepared round sits in the learner's own store."""
-    return base64.b64encode(zlib.compress(json.dumps(obj, ensure_ascii=False).encode("utf-8"), 9)).decode("ascii")
+    return base64.b64encode(
+        zlib.compress(json.dumps(obj, ensure_ascii=False).encode("utf-8"), 9)
+    ).decode("ascii")
 
 
 def unpack(text):
@@ -6878,15 +9027,23 @@ def mix_in_force(st):
     """The round mix in force, with the usage preset's where the learner has not set one:
     {"mcqs", "focused", "case": bool, "case_every"}."""
     cfg = effective_config(st["config"])
-    return {"mcqs": int(cfg["mcqs"]), "focused": int(cfg["focused"]), "case": bool(cfg["case"]),
-            "case_every": cfg["case_every"]}
+    return {
+        "mcqs": int(cfg["mcqs"]),
+        "focused": int(cfg["focused"]),
+        "case": bool(cfg["case"]),
+        "case_every": cfg["case_every"],
+    }
 
 
 def plan_counts(st, args=None):
     """The next round's mix: {"mcqs", "focused", "case": 1 or 0}; the mix in force, with the case
     left out of a round whose turn it is not (case_in_turn)."""
     mix = mix_in_force(st)
-    return {"mcqs": mix["mcqs"], "focused": mix["focused"], "case": 1 if mix["case"] and case_in_turn(st) else 0}
+    return {
+        "mcqs": mix["mcqs"],
+        "focused": mix["focused"],
+        "case": 1 if mix["case"] and case_in_turn(st) else 0,
+    }
 
 
 def cmd_prepare(args):
@@ -6897,7 +9054,7 @@ def cmd_prepare(args):
     today = today_from(args)
     work, info = job(args)
     st, _ = current_ledger(work, info)
-    refuse_newer(st)                # the round would be tied to a ledger this engine cannot write
+    refuse_newer(st)  # the round would be tied to a ledger this engine cannot write
     # the round is written for the mix the next `start` will use: a mix set on the page and not
     # yet in the ledger counts here too (in memory only; `start` and `save` apply it for good)
     rewritten = page_rewrites(apply_prefs(st, info.get("prefs")))
@@ -6907,7 +9064,11 @@ def cmd_prepare(args):
         why = "prepare_ahead is off"
     elif st.get("unreflected") and not args.allow_unreflected:
         why = "the last session is still waiting for its reflection"
-    elif args.if_needed and not rewritten and prepared_fits(store_file(work, info, PREPARED_PATH), st, today):
+    elif (
+        args.if_needed
+        and not rewritten
+        and prepared_fits(store_file(work, info, PREPARED_PATH), st, today)
+    ):
         why = "a round is already prepared"
     if why:
         print(json.dumps({"ok": True, "prepare": False, "why": why}))
@@ -6922,39 +9083,59 @@ def cmd_prepare(args):
         apply_usage_pref(fresh, info.get("prefs") or {}, [])
         apply_extras_pref(fresh, info.get("prefs") or {}, [])
         write_ledger(work, info, fresh, today, ROUND, kept)
-        bump_gen(st)            # the ledger planned with is that one, plus a mix still waiting
-    plan = plan_round(st, None, today + dt.timedelta(days=1))        # no one-off options: the round as set
+        bump_gen(st)  # the ledger planned with is that one, plus a mix still waiting
+    plan = plan_round(
+        st, None, today + dt.timedelta(days=1)
+    )  # no one-off options: the round as set
     folder = os.path.join(work, NEXT_DIR)
     os.makedirs(folder, exist_ok=True)
     out = os.path.join(folder, PLAN_FILE)
     summary = plan_summary(plan, out)
     tags = prepare_tag_checks(work, info, st, plan, today, folder)
-    if not caps_off(card_caps(st)):     # the cards to write again, with what the records read now say (#108)
+    if not caps_off(
+        card_caps(st)
+    ):  # the cards to write again, with what the records read now say (#108)
         rewrites = cards_rewrite(st, *moved_card_sources(work, info, st), cap=None)
         plan.pop("cards_rewrite", None)
         if rewrites:
             plan["cards_rewrite"] = rewrites[:CARDS_REWRITE_MAX]
-            summary["cards_rewrite"] = {"count": len(plan["cards_rewrite"]),
-                                        "waiting": len(rewrites) - len(plan["cards_rewrite"])}
+            summary["cards_rewrite"] = {
+                "count": len(plan["cards_rewrite"]),
+                "waiting": len(rewrites) - len(plan["cards_rewrite"]),
+            }
     plan["prepared"] = {"gen": content_gen(st), "made": iso(today), "session_id": st.get("next_id")}
     save_json(plan, out)
     if tags is not None:
         summary["tag_checks"] = tags
-    summary.update({"prepare": True, "gen": content_gen(st), "folder": os.path.abspath(folder),
-                    "note": "Sealed: have the whole round drafted for this plan into this folder "
-                            "(sealed_questions.md, sealed_case.md, kit_questions.md, kit_case.md), "
-                            "have each sealed file checked (evidence_questions.md, evidence_case.md) and the "
-                            "guideline tags of each list in tag_checks.checkers (one checker each), "
-                            "then run finish-prepare --work on the same work folder."})
+    summary.update(
+        {
+            "prepare": True,
+            "gen": content_gen(st),
+            "folder": os.path.abspath(folder),
+            "note": "Sealed: have the whole round drafted for this plan into this folder "
+            "(sealed_questions.md, sealed_case.md, kit_questions.md, kit_case.md), "
+            "have each sealed file checked (evidence_questions.md, evidence_case.md) and the "
+            "guideline tags of each list in tag_checks.checkers (one checker each), "
+            "then run finish-prepare --work on the same work folder.",
+        }
+    )
     if rewritten:
         summary.update(kept)
-        summary["page_settings_applied"] = {k: "updated" for k, _, name in PARAGRAPHS if name in rewritten}
+        summary["page_settings_applied"] = {
+            k: "updated" for k, _, name in PARAGRAPHS if name in rewritten
+        }
         published(work, info, summary)
     print(json.dumps(summary, ensure_ascii=False))
 
 
-PREPARED_FILES = ("sealed_questions.md", "sealed_case.md", "kit_questions.md", "kit_case.md",
-                  "evidence_questions.md", "evidence_case.md")
+PREPARED_FILES = (
+    "sealed_questions.md",
+    "sealed_case.md",
+    "kit_questions.md",
+    "kit_case.md",
+    "evidence_questions.md",
+    "evidence_case.md",
+)
 
 
 def present_blocks(text):
@@ -6980,16 +9161,27 @@ def prepared_round_files(plan, folder):
     if present_blocks(files.get("sealed_case.md")).get("case"):
         has.append("case")
     if short and "questions" not in has:
-        die("sealed_questions.md with a <!-- present: questions --> … <!-- /present --> block is missing in %s" % folder)
+        die(
+            "sealed_questions.md with a <!-- present: questions --> … <!-- /present --> block is missing in %s"
+            % folder
+        )
     if not short and "case" not in has:
-        die("sealed_case.md with a <!-- present: case --> … <!-- /present --> block is missing in %s" % folder)
+        die(
+            "sealed_case.md with a <!-- present: case --> … <!-- /present --> block is missing in %s"
+            % folder
+        )
     if counts.get("case") and "case" not in has:
-        files.pop("sealed_case.md", None); files.pop("kit_case.md", None); files.pop("evidence_case.md", None)
+        files.pop("sealed_case.md", None)
+        files.pop("kit_case.md", None)
+        files.pop("evidence_case.md", None)
         warnings.append("no usable sealed_case.md: the case will be drafted at the next session")
     if not counts.get("case"):
-        files.pop("sealed_case.md", None); files.pop("kit_case.md", None); files.pop("evidence_case.md", None)
+        files.pop("sealed_case.md", None)
+        files.pop("kit_case.md", None)
+        files.pop("evidence_case.md", None)
     if "questions" not in has:
-        files.pop("kit_questions.md", None); files.pop("evidence_questions.md", None)
+        files.pop("kit_questions.md", None)
+        files.pop("evidence_questions.md", None)
     has += [n[:-3] for n in PREPARED_FILES[2:] if n in files]
     return files, has, warnings
 
@@ -6998,29 +9190,47 @@ def plan_for_prepared(st, plan_path):
     plan = load_json(plan_path)
     meta = plan.get("prepared") or {}
     if meta.get("gen") != content_gen(st):
-        die("this plan was not made by `prepare` from this ledger (gen %s, ledger %s): run `prepare` again"
-            % (meta.get("gen"), content_gen(st)))
+        die(
+            "this plan was not made by `prepare` from this ledger (gen %s, ledger %s): run `prepare` again"
+            % (meta.get("gen"), content_gen(st))
+        )
     return plan
 
 
 def prepared_doc(st, plan, files, has):
     """The prepared round as it is kept in the store (data/prepared.json), packed."""
-    return {"v": 2, "gen": content_gen(st), "made": (plan.get("prepared") or {}).get("made"),
-            "session_id": st.get("next_id"), "counts": plan.get("counts") or {}, "has": has,
-            "payload": pack({"plan": plan, "files": files})}
+    return {
+        "v": 2,
+        "gen": content_gen(st),
+        "made": (plan.get("prepared") or {}).get("made"),
+        "session_id": st.get("next_id"),
+        "counts": plan.get("counts") or {},
+        "has": has,
+        "payload": pack({"plan": plan, "files": files}),
+    }
 
 
 # The last two lines of an evidence file, as references/evidence_check.md §4 prescribes them.
-CHECKED_RE = re.compile(r"^[ \t>*_`-]*Checked[ \t*_`]*:[ \t*_`]*(\S.*?),[ \t]*(\d+)[ \t]+claims?[ \t]*,"
-                        r"[ \t]*(\d+)[ \t]+not[ \t]+verified[ \t*_`.]*$", re.M | re.I)
+CHECKED_RE = re.compile(
+    r"^[ \t>*_`-]*Checked[ \t*_`]*:[ \t*_`]*(\S.*?),[ \t]*(\d+)[ \t]+claims?[ \t]*,"
+    r"[ \t]*(\d+)[ \t]+not[ \t]+verified[ \t*_`.]*$",
+    re.M | re.I,
+)
 EVIDENCE_BLOCK_RE = re.compile(r"^#{2,4}[ \t]+\d+[.)]", re.M)
 STATUS_RE = re.compile(r"^[ \t>*_`-]*Status[ \t*_`]*:[ \t*_`]*(.*)$", re.M | re.I)
 TRIED_RE = re.compile(r"^[ \t>*_`-]*Tried[ \t*_`]*:[ \t*_`]*\S", re.M | re.I)
 # A part goes back to its checker once when more than this share of its claims is not verified.
 NOT_VERIFIED_MAX = (1, 3)
-CONTRADICTED_RE = re.compile(r"^[ \t>*_`-]*Keys contradicted[ \t*_`]*:[ \t*_`]*(\d+)[ \t*_`.]*$", re.M | re.I)
-EVIDENCE_FOR = {"sealed_questions.md": "evidence_questions.md", "sealed_case.md": "evidence_case.md"}
-NEXT_DIR = "next"                       # in the work folder: the next round's plan and drafts
+CONTRADICTED_RE = re.compile(
+    r"^[ \t>*_`-]*Keys contradicted[ \t*_`]*:[ \t*_`]*(\d+)[ \t*_`.]*$", re.M | re.I
+)
+EVIDENCE_FOR = {
+    "sealed_questions.md": "evidence_questions.md",
+    "sealed_case.md": "evidence_case.md",
+}
+NEXT_DIR = "next"  # in the work folder: the next round's plan and drafts
+
+
 def contradicted_keys(text):
     """The number on an evidence file's `Keys contradicted: <n>` line (the last one, if the
     file was written twice), or None when the file has no such line."""
@@ -7044,16 +9254,19 @@ def checked_counts(text):
     claims, not_verified = int(lines[-1].group(2)), int(lines[-1].group(3))
     if claims < 1 or not_verified > claims:
         return None
-    body = text[lines[-2].end() if len(lines) > 1 else 0:lines[-1].start()]
+    body = text[lines[-2].end() if len(lines) > 1 else 0 : lines[-1].start()]
     starts = [m.start() for m in EVIDENCE_BLOCK_RE.finditer(body)]
     open_blocks = []
     for i, at in enumerate(starts):
-        block = body[at:starts[i + 1] if i + 1 < len(starts) else len(body)]
+        block = body[at : starts[i + 1] if i + 1 < len(starts) else len(body)]
         status = STATUS_RE.search(block)
         if status and re.match(r"not[ \t]+verified\b", status.group(1).strip(" \t*_`"), re.I):
             open_blocks.append(block)
-    return {"claims": claims, "not_verified": min(claims, max(not_verified, len(open_blocks))),
-            "untried": sum(1 for b in open_blocks if not TRIED_RE.search(b))}
+    return {
+        "claims": claims,
+        "not_verified": min(claims, max(not_verified, len(open_blocks))),
+        "untried": sum(1 for b in open_blocks if not TRIED_RE.search(b)),
+    }
 
 
 def needs_recheck(counts):
@@ -7094,17 +9307,25 @@ def cmd_finish_prepare(args):
     st, _ = current_ledger(work, info)
     plan = plan_for_prepared(st, plan_path)
     files, has, warnings = prepared_round_files(plan, folder)
-    _, key_problems = check_key_headers([os.path.join(folder, n) for n in SEALED_FILES if n in files], plan)
+    _, key_problems = check_key_headers(
+        [os.path.join(folder, n) for n in SEALED_FILES if n in files], plan
+    )
     lint = lint_round(files, plan, kits_required=True, candidates=not args.no_evidence)
     if key_problems or lint["blocking"]:
         stops = []
         if key_problems:
-            stops.append("the key headers are not complete in %s: %s" % (folder, "; ".join(key_problems)))
+            stops.append(
+                "the key headers are not complete in %s: %s" % (folder, "; ".join(key_problems))
+            )
         if lint["blocking"]:
-            stops.append("the kits are not complete in %s: %s" % (folder, "; ".join(lint["blocking"])))
-        die("%s. Nothing was stashed. Have them corrected in the files (references/standards.md, rule 9 for "
+            stops.append(
+                "the kits are not complete in %s: %s" % (folder, "; ".join(lint["blocking"]))
+            )
+        die(
+            "%s. Nothing was stashed. Have them corrected in the files (references/standards.md, rule 9 for "
             "key headers, rule 8 for kits; `keys` runs this check alone), then run this command again"
-            % ". Also, ".join(stops))
+            % ". Also, ".join(stops)
+        )
     out = {"ok": True}
     if args.no_evidence:
         # no checker was run (no helpers): the evidence is checked at the session, after the answers
@@ -7120,37 +9341,60 @@ def cmd_finish_prepare(args):
                 continue
             path = os.path.join(folder, evidence)
             if evidence not in files:
-                problems.append("%s is %s" % (evidence, "empty" if os.path.exists(path) else "missing"))
+                problems.append(
+                    "%s is %s" % (evidence, "empty" if os.path.exists(path) else "missing")
+                )
                 continue
             n, counts = contradicted_keys(files[evidence]), checked_counts(files[evidence])
             if counts is None:
-                problems.append("%s has no readable `Checked: <date>, <n> claims, <n> not verified` line"
-                                % evidence)
+                problems.append(
+                    "%s has no readable `Checked: <date>, <n> claims, <n> not verified` line"
+                    % evidence
+                )
             if n is None:
                 problems.append("%s has no `Keys contradicted: <n>` line" % evidence)
             if n is not None and counts is not None:
                 per_file[evidence], checked[evidence] = n, counts
         if problems:
-            die("the evidence check is not complete in %s: %s. Nothing was stashed. Run the checker for it "
+            die(
+                "the evidence check is not complete in %s: %s. Nothing was stashed. Run the checker for it "
                 "again (references/evidence_check.md), or pass --no-evidence if no checker is run in this session"
-                % (folder, "; ".join(problems)))
+                % (folder, "; ".join(problems))
+            )
         total = sum(per_file.values())
-        out.update({"evidence": per_file, "contradicted": total, "not_verified": checked,
-                    "not_verified_total": sum(c["not_verified"] for c in checked.values()),
-                    "claims_total": sum(c["claims"] for c in checked.values())})
+        out.update(
+            {
+                "evidence": per_file,
+                "contradicted": total,
+                "not_verified": checked,
+                "not_verified_total": sum(c["not_verified"] for c in checked.values()),
+                "claims_total": sum(c["claims"] for c in checked.values()),
+            }
+        )
     # the guideline tags checked with the round (issue #90): counted now, filed when the round is stashed;
     # a review sweep (review_checks_<n>.md) is never waited for: `tag-checks --results` files it afterwards
     asked = plan.get("tag_checks") or {}
     results, tagged = {}, None
     if asked.get("lists"):
         results, bad, missing = read_tag_results(round_tag_results(folder, asked))
-        tagged = {"asked": asked.get("count") or 0, "answered": len(results), "unreadable": bad,
-                  "by_status": {s: sum(1 for r in results.values() if r["status"] == s) for s in GUIDELINE_STATUSES},
-                  "items_changed": sum(1 for t in asked.get("items") or []
-                                       if (results.get(t) or {}).get("status") in ("changed", "superseded"))}
+        tagged = {
+            "asked": asked.get("count") or 0,
+            "answered": len(results),
+            "unreadable": bad,
+            "by_status": {
+                s: sum(1 for r in results.values() if r["status"] == s) for s in GUIDELINE_STATUSES
+            },
+            "items_changed": sum(
+                1
+                for t in asked.get("items") or []
+                if (results.get(t) or {}).get("status") in ("changed", "superseded")
+            ),
+        }
         if missing:
-            tagged["results_missing"] = "%d of %d: those tags come due again at the next preparation" % (
-                missing, len(asked["lists"]))
+            tagged["results_missing"] = (
+                "%d of %d: those tags come due again at the next preparation"
+                % (missing, len(asked["lists"]))
+            )
         out["tag_checks"] = tagged
     flagged = [name for name, counts in checked.items() if needs_recheck(counts)]
     # the cards' source check (issue #103): the checker's verdict on every card of its part, or the
@@ -7162,56 +9406,96 @@ def cmd_finish_prepare(args):
             kit_cards.setdefault(c["kit"], []).append(c)
         for sealed, kit in KIT_FOR.items():
             if kit_cards.get(kit) and EVIDENCE_FOR[sealed] in files:
-                carded[EVIDENCE_FOR[sealed]] = card_checks(kit_cards[kit], files[EVIDENCE_FOR[sealed]])
+                carded[EVIDENCE_FOR[sealed]] = card_checks(
+                    kit_cards[kit], files[EVIDENCE_FOR[sealed]]
+                )
         if carded:
             out["cards"] = carded
     recard = [name for name, counts in carded.items() if cards_need_recheck(counts)]
     # listening candidates are the checker's (it searched for them): a kit whose candidates are
     # not three episodes in form sends its checker back once, not the author
-    relisten = [EVIDENCE_FOR[sealed] for sealed, kit in KIT_FOR.items()
-                if any(r["rule"] == 8 and r["file"] == kit for r in lint["review"])]
+    relisten = [
+        EVIDENCE_FOR[sealed]
+        for sealed, kit in KIT_FOR.items()
+        if any(r["rule"] == 8 and r["file"] == kit for r in lint["review"])
+    ]
     # so are the figures under the Figures sections' finding lines (ADR 0016): one retry, then
     # whatever is still found is a warning; the finding lines themselves (the author's) only warn
-    refigure = [EVIDENCE_FOR[sealed] for sealed, kit in KIT_FOR.items()
-                if any(r["by"] == "checker" and r["file"] == kit for r in lint["figures"])]
+    refigure = [
+        EVIDENCE_FOR[sealed]
+        for sealed, kit in KIT_FOR.items()
+        if any(r["by"] == "checker" and r["file"] == kit for r in lint["figures"])
+    ]
     out["lint"] = lint_summary(lint, write_lint_details(folder, lint))
-    out["revise"] = bool(total or any(r["rule"] != 8 for r in lint["review"])
-                         or (tagged or {}).get("items_changed")) and not args.revised
-    recheck = [] if args.revised else [n for n in EVIDENCE_FOR.values()
-                                       if n in flagged or n in relisten or n in refigure or n in recard]
+    out["revise"] = (
+        bool(
+            total
+            or any(r["rule"] != 8 for r in lint["review"])
+            or (tagged or {}).get("items_changed")
+        )
+        and not args.revised
+    )
+    recheck = (
+        []
+        if args.revised
+        else [
+            n
+            for n in EVIDENCE_FOR.values()
+            if n in flagged or n in relisten or n in refigure or n in recard
+        ]
+    )
     if not args.no_evidence:
         out["recheck"] = recheck
     figure_lines = [l for l in lint_lines(lint) if "Figures section" in l]
     if args.revised:
         out["revised"] = True
-        warnings = warnings + ["accepted after one revision: %s" % line for line in lint_lines(lint)
-                               if line not in figure_lines]
-        warnings = warnings + ["accepted after one retry: %s (references/evidence_check.md §3); state these "
-                               "claims qualitatively or leave them out" % not_verified_line(name, checked[name])
-                               for name in flagged]
+        warnings = warnings + [
+            "accepted after one revision: %s" % line
+            for line in lint_lines(lint)
+            if line not in figure_lines
+        ]
+        warnings = warnings + [
+            "accepted after one retry: %s (references/evidence_check.md §3); state these "
+            "claims qualitatively or leave them out" % not_verified_line(name, checked[name])
+            for name in flagged
+        ]
     # never a block (ADR 0016): listed as warnings, but for the checker's part while it is sent back
     retrying = bool(recheck) and not args.revised
-    if not retrying:        # the cards that will not be released: counts only, never which
-        warnings = warnings + [cards_line(name, counts) for name, counts in carded.items()
-                               if counts["verified"] < counts["cards"]]
-    warnings = warnings + ["figures: %s" % line for line in figure_lines
-                           if not (retrying and "verified figure" in line)]
+    if not retrying:  # the cards that will not be released: counts only, never which
+        warnings = warnings + [
+            cards_line(name, counts)
+            for name, counts in carded.items()
+            if counts["verified"] < counts["cards"]
+        ]
+    warnings = warnings + [
+        "figures: %s" % line
+        for line in figure_lines
+        if not (retrying and "verified figure" in line)
+    ]
     warnings = warnings + lint["notes"]
     if warnings:
         out["warnings"] = warnings
     if out["revise"] or recheck:
         steps = []
         if recheck:
-            steps.append("start the checker once more for %s (same prompt; it finds its own file and retries "
-                         "only what is not verified, the cards without a verdict or dropped for a source not "
-                         "reached, the listening candidates that are not complete and the figures not in form, "
-                         "references/evidence_check.md §3, §6, §7 and §8) and wait for it"
-                         % " and ".join(recheck))
+            steps.append(
+                "start the checker once more for %s (same prompt; it finds its own file and retries "
+                "only what is not verified, the cards without a verdict or dropped for a source not "
+                "reached, the listening candidates that are not complete and the figures not in form, "
+                "references/evidence_check.md §3, §6, §7 and §8) and wait for it"
+                % " and ".join(recheck)
+            )
         if out["revise"] or flagged:
-            steps.append("start the author once more with Parts `revise` on this folder (it reads the evidence "
-                         "files, the tag results (tag_results_<n>.md) and lint.md there) and wait for it")
-        out.update({"stashed": False,
-                    "next": "%s, then run this command again with --revised" % "; then ".join(steps)})
+            steps.append(
+                "start the author once more with Parts `revise` on this folder (it reads the evidence "
+                "files, the tag results (tag_results_<n>.md) and lint.md there) and wait for it"
+            )
+        out.update(
+            {
+                "stashed": False,
+                "next": "%s, then run this command again with --revised" % "; then ".join(steps),
+            }
+        )
         print(json.dumps(out, ensure_ascii=False))
         return
     doc = None
@@ -7231,10 +9515,19 @@ def cmd_finish_prepare(args):
         publish_json(work, PREPARED_PATH, prepared_doc(st, plan, files, has))
         out.update({"gen": content_gen(st), "has": has, "stashed": True})
         return out
+
     # the guideline records filed with the round: a write that cannot alter it
     moved = bool(suspended and (suspended["new"] or suspended["lifted"]))
-    commit(work, info, out, st, today_from(args), None if doc is None and not moved else NEUTRAL,
-           guidelines=doc, then=stashed)
+    commit(
+        work,
+        info,
+        out,
+        st,
+        today_from(args),
+        None if doc is None and not moved else NEUTRAL,
+        guidelines=doc,
+        then=stashed,
+    )
 
 
 def cmd_present(args):
@@ -7250,15 +9543,21 @@ def cmd_present(args):
         if not files:
             die("no sealed files (%s) in the work folder %s" % (", ".join(SEALED_FILES), args.work))
     pres = blocks(files, BANK_RE if args.block == "bank" else PRESENT_RE)
-    body = CARD_RE.sub("", pres.get(args.block) or "").strip()    # a card is never shown (rule 13)
+    body = CARD_RE.sub("", pres.get(args.block) or "").strip()  # a card is never shown (rule 13)
     if CARD_OPEN_RE.search(body):
-        die("the %s block holds a card marker that is not a whole card: nothing was printed. Cards go "
-            "in the kit, under '## Cards' (references/standards_cards.md, rule 13); run `cme.py keys`" % args.block)
+        die(
+            "the %s block holds a card marker that is not a whole card: nothing was printed. Cards go "
+            "in the kit, under '## Cards' (references/standards_cards.md, rule 13); run `cme.py keys`"
+            % args.block
+        )
     if not body:
         die("no <!-- present: %s --> block in %s" % (args.block, ", ".join(files)))
     # the first part of a round written now goes out as soon as it is printed: note when
     work = args.work or os.path.dirname(os.path.abspath(files[0]))
-    if os.path.isfile(os.path.join(work, TIMES_FILE)) and read_times(work).get("first_block") == args.block:
+    if (
+        os.path.isfile(os.path.join(work, TIMES_FILE))
+        and read_times(work).get("first_block") == args.block
+    ):
         stamp(work, "sent:" + args.block, args.at, once=True)
     sys.stdout.write(body.strip() + "\n")
 
@@ -7273,9 +9572,15 @@ def prepared_fits(path, st, today):
     except (ValueError, OSError):
         return False
     made = parse_date(doc.get("made")) if isinstance(doc, dict) else None
-    return bool(isinstance(doc, dict) and doc.get("payload") and doc.get("gen") == content_gen(st)
-                and doc.get("session_id") == st.get("next_id") and doc.get("counts") == plan_counts(st)
-                and made and 0 <= (today - made).days <= PREPARED_MAX_AGE_DAYS)
+    return bool(
+        isinstance(doc, dict)
+        and doc.get("payload")
+        and doc.get("gen") == content_gen(st)
+        and doc.get("session_id") == st.get("next_id")
+        and doc.get("counts") == plan_counts(st)
+        and made
+        and 0 <= (today - made).days <= PREPARED_MAX_AGE_DAYS
+    )
 
 
 def take_prepared(args, st, today, path, work, plan_path):
@@ -7284,8 +9589,10 @@ def take_prepared(args, st, today, path, work, plan_path):
     (content_gen), no one-off options, not too old, none of its topics tested today. Its plan
     goes to `plan_path`, its files into the work folder. When it was written for another mix
     than the ledger now asks for, `mix` in the answer is the mix it was written for."""
+
     def no(why, **more):
         return dict({"used": False, "why": why}, **more)
+
     if not path or not os.path.exists(path):
         return no("no prepared round")
     try:
@@ -7297,7 +9604,7 @@ def take_prepared(args, st, today, path, work, plan_path):
         return no("no prepared round")
     if plan_options_given(args):
         return no("one-off options were given for this round")
-    if doc.get("counts") != plan_counts(st):       # before the generation: the more telling reason
+    if doc.get("counts") != plan_counts(st):  # before the generation: the more telling reason
         return no("the round mix changed", mix=doc.get("counts") or {})
     if doc.get("gen") != content_gen(st) or doc.get("session_id") != st.get("next_id"):
         return no("the ledger changed since it was prepared")
@@ -7310,14 +9617,18 @@ def take_prepared(args, st, today, path, work, plan_path):
         files = inner.get("files") or {"sealed_questions.md": inner["sealed"]}
     except Exception:
         return no("unreadable")
-    if (plan.get("counts") or {}) != plan_counts(st):      # the plan itself, not only the label on the pack
+    if (plan.get("counts") or {}) != plan_counts(
+        st
+    ):  # the plan itself, not only the label on the pack
         return no("the round mix changed", mix=plan.get("counts") or {})
     now, was = block_status(st) or {}, plan.get("block") or {}
     if (now.get("theme"), now.get("round")) != (was.get("theme"), was.get("round")):
         return no("it was not prepared for this round of the block")
     q_text = present_blocks(files.get("sealed_questions.md")).get("questions")
     c_text = present_blocks(files.get("sealed_case.md")).get("case")
-    if plan.get("item_order") == "case_first" and c_text:      # the case goes out first (requests.md §3)
+    if (
+        plan.get("item_order") == "case_first" and c_text
+    ):  # the case goes out first (requests.md §3)
         q_text = None
     first = q_text or c_text
     if not first:
@@ -7339,20 +9650,39 @@ def take_prepared(args, st, today, path, work, plan_path):
             written.append(name)
     items = plan.get("items") or []
     counts = plan.get("counts") or {}
-    summary = {"ok": True, "out": plan_path, "items": len(items), "mcqs": counts.get("mcqs"),
-               "focused": counts.get("focused"), "case": counts.get("case"),
-               "case_format": plan.get("case_format"), "estimated_minutes": plan.get("estimated_minutes"),
-               **({"estimate_rounds": plan["estimate_rounds"]} if plan.get("estimate_rounds") else {}),
-               "item_order": plan.get("item_order"), "session_id": st.get("next_id"), "prepared": True}
-    return {"used": True, "made": doc.get("made"), "summary": summary, "ready": written,
-            "present": first, "present_block": "questions" if q_text else "case"}
+    summary = {
+        "ok": True,
+        "out": plan_path,
+        "items": len(items),
+        "mcqs": counts.get("mcqs"),
+        "focused": counts.get("focused"),
+        "case": counts.get("case"),
+        "case_format": plan.get("case_format"),
+        "estimated_minutes": plan.get("estimated_minutes"),
+        **({"estimate_rounds": plan["estimate_rounds"]} if plan.get("estimate_rounds") else {}),
+        "item_order": plan.get("item_order"),
+        "session_id": st.get("next_id"),
+        "prepared": True,
+    }
+    return {
+        "used": True,
+        "made": doc.get("made"),
+        "summary": summary,
+        "ready": written,
+        "present": first,
+        "present_block": "questions" if q_text else "case",
+    }
 
 
 # ---------------------------------------------------------------- the round's text: present blocks, part A, its extras, the page upgrade
 
-PRESENT_RE = re.compile(r"<!--\s*present:\s*([a-z0-9_]+)\s*-->\s*\n(.*?)\n?\s*<!--\s*/present\s*-->", re.S)
+PRESENT_RE = re.compile(
+    r"<!--\s*present:\s*([a-z0-9_]+)\s*-->\s*\n(.*?)\n?\s*<!--\s*/present\s*-->", re.S
+)
 BANK_RE = re.compile(r"<!--\s*(bank)\s*-->\s*\n(.*?)\n?\s*<!--\s*/bank\s*-->", re.S)
-ANSWER_RE = re.compile(r"<!--\s*answers:\s*([a-z0-9_]+)\s*-->\s*\n(.*?)\n?\s*<!--\s*/answers\s*-->", re.S)
+ANSWER_RE = re.compile(
+    r"<!--\s*answers:\s*([a-z0-9_]+)\s*-->\s*\n(.*?)\n?\s*<!--\s*/answers\s*-->", re.S
+)
 PART_A_SECTIONS = {
     "questions": "### Questions — as presented",
     "a_questions": "### Your answers — questions (verbatim)",
@@ -7373,7 +9703,9 @@ def blocks(paths, rx):
     return out
 
 
-def assemble_part_a(sealed, answers, feedback, item_order, warnings, feedback_questions=None, stage2=None):
+def assemble_part_a(
+    sealed, answers, feedback, item_order, warnings, feedback_questions=None, stage2=None
+):
     """Part A in the order of the round. With mcqs_first the short questions are graded before
     the case is shown, so their feedback (if sent on its own) follows their answers. `stage2` is
     Stage 2 as it was sent (the work folder's stage2.md); it replaces a stage2 present block."""
@@ -7393,8 +9725,10 @@ def assemble_part_a(sealed, answers, feedback, item_order, warnings, feedback_qu
         if pres.get("questions"):
             mcq.append(("fb_questions", fbq))
         else:
-            warnings.append("part A: --feedback-questions given but no <!-- present: questions --> block; "
-                            "it was put before the final feedback")
+            warnings.append(
+                "part A: --feedback-questions given but no <!-- present: questions --> block; "
+                "it was put before the final feedback"
+            )
             fb = (fbq + "\n\n" + fb) if fb else fbq
     case = [("case", pres.get("case")), ("a_case", ans.get("case"))]
     stage2 = [("stage2", pres.get("stage2")), ("a_final", ans.get("final"))]
@@ -7413,7 +9747,10 @@ def assemble_part_a(sealed, answers, feedback, item_order, warnings, feedback_qu
         parts.append("%s\n\n%s" % (PART_A_SECTIONS[key], body))
     for k, p in (("questions", "questions"), ("case", "case"), ("final", "stage2")):
         if ans.get(k) and not pres.get(p):
-            warnings.append("part A: answers '%s' found but no <!-- present: %s --> block in the sealed draft" % (k, p))
+            warnings.append(
+                "part A: answers '%s' found but no <!-- present: %s --> block in the sealed draft"
+                % (k, p)
+            )
     if ans.get("notes"):
         parts.append("### Notes\n\n%s" % ans["notes"])
     if fb:
@@ -7427,11 +9764,20 @@ def assemble_part_a(sealed, answers, feedback, item_order, warnings, feedback_qu
 
 def session_doc_a(rnd, sid, md, today):
     """Part A of a round's session document, dated as the round (else the job's date, `today`)."""
-    doc = {"id": sid, "date": rnd.get("date") or iso(today),
-           "title": rnd.get("title"), "summary": rnd.get("summary"), "tags": rnd.get("tags") or [],
-           "topics": sorted({it.get("topic") for it in rnd.get("items") or [] if it.get("topic")}),
-           "score": None, "format": round_format(rnd), "drill": (rnd.get("drill") or {}).get("code"),
-           "transcript": md, "closing": None, "reflected": False}
+    doc = {
+        "id": sid,
+        "date": rnd.get("date") or iso(today),
+        "title": rnd.get("title"),
+        "summary": rnd.get("summary"),
+        "tags": rnd.get("tags") or [],
+        "topics": sorted({it.get("topic") for it in rnd.get("items") or [] if it.get("topic")}),
+        "score": None,
+        "format": round_format(rnd),
+        "drill": (rnd.get("drill") or {}).get("code"),
+        "transcript": md,
+        "closing": None,
+        "reflected": False,
+    }
     if rnd.get("items"):
         ms = [adjusted_item_mastery(it)[0] for it in rnd["items"]]
         doc["score"] = round(sum(ms) / len(ms), 2)
@@ -7449,7 +9795,9 @@ def listening_picks(rnd, warnings):
     if raw is None:
         return None
     if not isinstance(raw, list):
-        warnings.append("round 'listening' must be a list of picks; it was left out of the session document")
+        warnings.append(
+            "round 'listening' must be a list of picks; it was left out of the session document"
+        )
         return None
     topics = [it.get("topic") for it in rnd.get("items") or [] if isinstance(it, dict)]
     picks, seen = [], set()
@@ -7464,7 +9812,9 @@ def listening_picks(rnd, warnings):
             minutes = int(round(float(p.get("minutes"))))
         except (TypeError, ValueError):
             minutes = None
-        wrong = [k for k in ("show", "title", "why") if not (isinstance(p.get(k), str) and p[k].strip())]
+        wrong = [
+            k for k in ("show", "title", "why") if not (isinstance(p.get(k), str) and p[k].strip())
+        ]
         if topic not in topics:
             wrong.append("topic (one of this round's: %s)" % ", ".join(str(t) for t in topics))
         elif topic in seen:
@@ -7474,11 +9824,19 @@ def listening_picks(rnd, warnings):
         if minutes is None or minutes < 1:
             wrong.append("minutes")
         if wrong:
-            warnings.append("%s: left out of the session document; correct %s" % (tag, ", ".join(wrong)))
+            warnings.append(
+                "%s: left out of the session document; correct %s" % (tag, ", ".join(wrong))
+            )
             continue
         seen.add(topic)
-        pick = {"topic": topic, "link": link, "show": p["show"].strip(), "title": p["title"].strip(),
-                "minutes": minutes, "why": p["why"].strip()}
+        pick = {
+            "topic": topic,
+            "link": link,
+            "show": p["show"].strip(),
+            "title": p["title"].strip(),
+            "minutes": minutes,
+            "why": p["why"].strip(),
+        }
         if p.get("source") in LISTEN_SOURCES:
             pick["source"] = p["source"]
         picks.append(pick)
@@ -7495,7 +9853,9 @@ def reading_pointers(rnd, warnings):
     if raw is None:
         return None
     if not isinstance(raw, list):
-        warnings.append("round 'reading' must be a list of pointers; it was left out of the session document")
+        warnings.append(
+            "round 'reading' must be a list of pointers; it was left out of the session document"
+        )
         return None
     topics = [it.get("topic") for it in rnd.get("items") or [] if isinstance(it, dict)]
     out = []
@@ -7509,7 +9869,11 @@ def reading_pointers(rnd, warnings):
             minutes = int(round(float(p.get("minutes"))))
         except (TypeError, ValueError):
             minutes = None
-        wrong = [k for k in ("title", "section", "why") if not (isinstance(p.get(k), str) and p[k].strip())]
+        wrong = [
+            k
+            for k in ("title", "section", "why")
+            if not (isinstance(p.get(k), str) and p[k].strip())
+        ]
         if p.get("topic") not in topics:
             wrong.append("topic (one of this round's: %s)" % ", ".join(str(t) for t in topics))
         if not READING_LINK_RE.match(link):
@@ -7517,12 +9881,24 @@ def reading_pointers(rnd, warnings):
         if minutes is None or minutes < 1:
             wrong.append("minutes")
         if wrong:
-            warnings.append("%s: left out of the session document; correct %s" % (tag, ", ".join(wrong)))
+            warnings.append(
+                "%s: left out of the session document; correct %s" % (tag, ", ".join(wrong))
+            )
         elif len(out) >= READING_MAX:
-            warnings.append("%s: left out of the session document; a round has at most %d" % (tag, READING_MAX))
+            warnings.append(
+                "%s: left out of the session document; a round has at most %d" % (tag, READING_MAX)
+            )
         else:
-            out.append({"topic": p["topic"], "title": p["title"].strip(), "link": link,
-                        "section": p["section"].strip(), "minutes": minutes, "why": p["why"].strip()})
+            out.append(
+                {
+                    "topic": p["topic"],
+                    "title": p["title"].strip(),
+                    "link": link,
+                    "section": p["section"].strip(),
+                    "minutes": minutes,
+                    "why": p["why"].strip(),
+                }
+            )
     return out
 
 
@@ -7540,13 +9916,17 @@ def figure_links(rnd, warnings, caps=None):
     if raw is None:
         return None
     if not isinstance(raw, list):
-        warnings.append("round 'figures' must be a list of figure links; it was left out of the session document")
+        warnings.append(
+            "round 'figures' must be a list of figure links; it was left out of the session document"
+        )
         return None
     caps = caps or FIGURE_CAPS["full"]
-    if caps.get("on") is False:             # the learner turned figures off: none is recorded
+    if caps.get("on") is False:  # the learner turned figures off: none is recorded
         if raw:
-            warnings.append("round 'figures': figures are off in the settings; %d left out of the session "
-                            "document" % len(raw))
+            warnings.append(
+                "round 'figures': figures are off in the settings; %d left out of the session "
+                "document" % len(raw)
+            )
         return None
     items = [it for it in rnd.get("items") or [] if isinstance(it, dict)]
     topics = [it.get("topic") for it in items]
@@ -7558,10 +9938,16 @@ def figure_links(rnd, warnings, caps=None):
             warnings.append("%s: not an object; left out" % tag)
             continue
         link = str(f.get("link") or "").strip()
-        wrong = [k for k in ("finding", "source", "look") if not (isinstance(f.get(k), str) and f[k].strip())]
+        wrong = [
+            k
+            for k in ("finding", "source", "look")
+            if not (isinstance(f.get(k), str) and f[k].strip())
+        ]
         if f.get("topic") not in topics:
             wrong.append("topic (one of this round's: %s)" % ", ".join(str(t) for t in topics))
-        item = key_id(f.get("item")) if isinstance(f.get("item"), str) and f["item"].strip() else None
+        item = (
+            key_id(f.get("item")) if isinstance(f.get("item"), str) and f["item"].strip() else None
+        )
         if item is not None and keys and item not in keys:
             wrong.append("item (one of this round's: %s)" % ", ".join(keys))
         if not READING_LINK_RE.match(link):
@@ -7571,28 +9957,43 @@ def figure_links(rnd, warnings, caps=None):
         if f.get("found") not in FIGURE_FOUND:
             wrong.append("found (%s)" % " or ".join(FIGURE_FOUND))
         if wrong:
-            warnings.append("%s: left out of the session document; correct %s" % (tag, ", ".join(wrong)))
+            warnings.append(
+                "%s: left out of the session document; correct %s" % (tag, ", ".join(wrong))
+            )
             continue
         links.add(link)
-        fig = {"topic": f["topic"], "item": item, "element": str(f.get("element") or "").strip() or None,
-               "finding": f["finding"].strip(), "link": link, "source": f["source"].strip(),
-               "look": f["look"].strip(), "found": f["found"]}
+        fig = {
+            "topic": f["topic"],
+            "item": item,
+            "element": str(f.get("element") or "").strip() or None,
+            "finding": f["finding"].strip(),
+            "link": link,
+            "source": f["source"].strip(),
+            "look": f["look"].strip(),
+            "found": f["found"],
+        }
         if fig["source"].lower().endswith(FIGURE_SIGN_IN):
             fig["sign_in"] = True
         good.append((n, fig))
     keep = good
     if caps.get("round") is not None and len(good) > caps["round"]:
-        ranked = sorted(good, key=lambda x: (x[1]["found"] != "search", x[0]))      # a gap the answer showed first
-        keep = sorted(ranked[:caps["round"]], key=lambda x: x[0])
-        for n, _ in sorted(ranked[caps["round"]:]):
-            warnings.append("figure %d: left out of the session document; with this usage a round has at most %d "
-                            "figure%s in all" % (n, caps["round"], "" if caps["round"] == 1 else "s"))
+        ranked = sorted(
+            good, key=lambda x: (x[1]["found"] != "search", x[0])
+        )  # a gap the answer showed first
+        keep = sorted(ranked[: caps["round"]], key=lambda x: x[0])
+        for n, _ in sorted(ranked[caps["round"] :]):
+            warnings.append(
+                "figure %d: left out of the session document; with this usage a round has at most %d "
+                "figure%s in all" % (n, caps["round"], "" if caps["round"] == 1 else "s")
+            )
     elif caps.get("prepared") is not None:
         kit = [x for x in good if x[1]["found"] == "kit"]
-        over = {n for n, _ in kit[caps["prepared"]:]}
+        over = {n for n, _ in kit[caps["prepared"] :]}
         for n in sorted(over):
-            warnings.append("figure %d: left out of the session document; a round has at most %d prepared figures "
-                            "(those found after the answers come on top)" % (n, caps["prepared"]))
+            warnings.append(
+                "figure %d: left out of the session document; a round has at most %d prepared figures "
+                "(those found after the answers come on top)" % (n, caps["prepared"])
+            )
         keep = [x for x in good if x[0] not in over]
     return [fig for _, fig in keep]
 
@@ -7603,11 +10004,16 @@ def round_format(rnd):
     if any(is_case(it) for it in items):
         return rnd.get("case_format")
     kinds = sorted({it.get("type") for it in items if it.get("type") in ("mcq", "focused")})
-    return {("focused",): "focused questions", ("mcq",): "MCQs only",
-            ("focused", "mcq"): "MCQs and focused questions"}.get(tuple(kinds))
+    return {
+        ("focused",): "focused questions",
+        ("mcq",): "MCQs only",
+        ("focused", "mcq"): "MCQs and focused questions",
+    }.get(tuple(kinds))
 
 
-PAGE_TEMPLATE = os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, "templates", "page.html")
+PAGE_TEMPLATE = os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), os.pardir, "templates", "page.html"
+)
 PAGE_VERSION_RE = re.compile(r'<meta\s+name="cme-page-version"\s+content="([0-9.]+)"')
 
 
@@ -7661,25 +10067,46 @@ def page_upgrade(work, info, warnings):
 # `answer` copies the elements into the grading form (round.json), to be marked hit, partial or
 # missed (issue #76).
 
-KEY_RE = re.compile(r"<!--[ \t]*key:[ \t]*([A-Za-z0-9_]+)[ \t]*-->[ \t]*\n(.*?)\n?[ \t]*<!--[ \t]*/key[ \t]*-->", re.S)
+KEY_RE = re.compile(
+    r"<!--[ \t]*key:[ \t]*([A-Za-z0-9_]+)[ \t]*-->[ \t]*\n(.*?)\n?[ \t]*<!--[ \t]*/key[ \t]*-->",
+    re.S,
+)
 KEY_OPEN_RE = re.compile(r"<!--\s*key\b")
 KEY_ID_RE = re.compile(r"^(Q[1-9][0-9]?|case)$")
 KEY_TYPES = ("mcq", "focused", "case")
-KEY_COMMON = ("type", "topic", "label", "reason")           # every header needs these
-KEY_REQUIRED = {"mcq": ("stem_summary",), "focused": ("stem_summary", "aspect"),
-                "case": ("patient", "setting", "presentation", "diagnosis")}
+KEY_COMMON = ("type", "topic", "label", "reason")  # every header needs these
+KEY_REQUIRED = {
+    "mcq": ("stem_summary",),
+    "focused": ("stem_summary", "aspect"),
+    "case": ("patient", "setting", "presentation", "diagnosis"),
+}
 KEY_OPTIONAL = {"mcq": (), "focused": ("basis",), "case": ("twist",)}
-KEY_ANY = ("domain", "retests", "subtopic")                  # optional in every header
-KEY_ITEM_FIELDS = ("type", "topic", "label", "domain", "retests", "subtopic", "stem_summary", "aspect", "basis")
+KEY_ANY = ("domain", "retests", "subtopic")  # optional in every header
+KEY_ITEM_FIELDS = (
+    "type",
+    "topic",
+    "label",
+    "domain",
+    "retests",
+    "subtopic",
+    "stem_summary",
+    "aspect",
+    "basis",
+)
 KEY_CASE_FIELDS = ("patient", "setting", "presentation", "diagnosis", "twist")
 KEY_EMPTY = ("", "-", "none", "null", "n/a", "na")
-RUBRIC_RE = re.compile(r"<!--[ \t]*rubric:[ \t]*([A-Za-z0-9_]+)[ \t]*-->[ \t]*\n(.*?)\n?[ \t]*<!--[ \t]*/rubric[ \t]*-->", re.S)
+RUBRIC_RE = re.compile(
+    r"<!--[ \t]*rubric:[ \t]*([A-Za-z0-9_]+)[ \t]*-->[ \t]*\n(.*?)\n?[ \t]*<!--[ \t]*/rubric[ \t]*-->",
+    re.S,
+)
 RUBRIC_OPEN_RE = re.compile(r"<!--\s*rubric\b")
 RUBRIC_BULLET_RE = re.compile(r"^(?:(?:[-*+]|\d+[.)])[ \t]+)?(?:\[[ xX]?\][ \t]+)?")
-RUBRIC_STAGE_RE = re.compile(r"^[#*_`\s]*stage[ \t]*([1-9])\b[*_`\s]*(?:\([^)]*\))?[*_`\s:.\u2013\u2014-]*(.*)$", re.I)
-RUBRIC_TYPES = ("focused", "case")        # an MCQ's key is its correct option: it has no rubric
-RUBRIC_MARKS = ("hit", "partial", "missed")     # ✓ ◐ ✗ in the feedback
-RECORD_FILE = "record.json"             # written by save: the round record as it was recorded
+RUBRIC_STAGE_RE = re.compile(
+    r"^[#*_`\s]*stage[ \t]*([1-9])\b[*_`\s]*(?:\([^)]*\))?[*_`\s:.\u2013\u2014-]*(.*)$", re.I
+)
+RUBRIC_TYPES = ("focused", "case")  # an MCQ's key is its correct option: it has no rubric
+RUBRIC_MARKS = ("hit", "partial", "missed")  # ✓ ◐ ✗ in the feedback
+RECORD_FILE = "record.json"  # written by save: the round record as it was recorded
 PLAN_FILE = "plan.json"
 
 
@@ -7696,8 +10123,10 @@ def parse_key_headers(text, where="sealed file"):
     headers, problems = {}, []
     found = KEY_RE.findall(text or "")
     if len(KEY_OPEN_RE.findall(text or "")) > len(found):
-        problems.append("%s: a key header is not closed, or its first line is not '<!-- key: Q1 -->' "
-                        "(or '<!-- key: case -->'); close each with '<!-- /key -->'" % where)
+        problems.append(
+            "%s: a key header is not closed, or its first line is not '<!-- key: Q1 -->' "
+            "(or '<!-- key: case -->'); close each with '<!-- /key -->'" % where
+        )
     for raw_id, body in found:
         kid = key_id(raw_id)
         tag = "%s, key %s" % (where, kid)
@@ -7726,7 +10155,10 @@ def parse_key_headers(text, where="sealed file"):
             bad.append("%s: 'type' must be one of %s" % (tag, ", ".join(KEY_TYPES)))
             typ = None
         elif (typ == "case") != (kid == "case"):
-            bad.append("%s: the case's header is '<!-- key: case -->' and has type case; questions are Q1, Q2, …" % tag)
+            bad.append(
+                "%s: the case's header is '<!-- key: case -->' and has type case; questions are Q1, Q2, …"
+                % tag
+            )
         need = KEY_COMMON + (KEY_REQUIRED[typ] if typ else ())
         for f in need:
             if (h.get(f) or "").lower() in KEY_EMPTY:
@@ -7734,8 +10166,10 @@ def parse_key_headers(text, where="sealed file"):
         if typ:
             known = need + KEY_OPTIONAL[typ] + KEY_ANY
             for f in sorted(set(h) - set(known)):
-                bad.append("%s: '%s' is not a field of a %s header (fields: %s)"
-                           % (tag, f, typ, ", ".join(known)))
+                bad.append(
+                    "%s: '%s' is not a field of a %s header (fields: %s)"
+                    % (tag, f, typ, ", ".join(known))
+                )
         for f in KEY_ANY + (KEY_OPTIONAL[typ] if typ else ()):
             if f in h and h[f].lower() in KEY_EMPTY:
                 del h[f]
@@ -7745,14 +10179,16 @@ def parse_key_headers(text, where="sealed file"):
                 bad.append("%s: 'aspect' must be one of %s" % (tag, ", ".join(FOCUSED_ASPECTS)))
         if typ == "focused" and h.get("basis"):
             if h["basis"].lower() != "yes":
-                bad.append("%s: 'basis' is 'yes' on the round's basis question, otherwise left out" % tag)
+                bad.append(
+                    "%s: 'basis' is 'yes' on the round's basis question, otherwise left out" % tag
+                )
             h["basis"] = h["basis"].lower()
         if h.get("reason", "").lower().replace(" ", "_") == "new_in_domain":
-            h["reason"] = "new"         # the ledger knows one word for a topic's first appearance
+            h["reason"] = "new"  # the ledger knows one word for a topic's first appearance
         if bad:
             h["_bad"] = bad
             problems.extend(bad)
-        if kid in headers:              # which of the two is meant cannot be told: neither is used
+        if kid in headers:  # which of the two is meant cannot be told: neither is used
             headers[kid].setdefault("_bad", []).extend(b for b in bad if "two headers" in b)
         headers.setdefault(kid, h)
     return headers, problems
@@ -7768,7 +10204,10 @@ def key_headers(paths):
         by_file[name] = list(found)
         for kid, h in found.items():
             if kid in headers:
-                dup = "%s, key %s: another sealed file already has a header with this id" % (name, kid)
+                dup = "%s, key %s: another sealed file already has a header with this id" % (
+                    name,
+                    kid,
+                )
                 problems.append(dup)
                 headers[kid].setdefault("_bad", []).append(dup)
                 continue
@@ -7787,24 +10226,38 @@ def fill_round_from_keys(rnd, sealed, plan=None):
     if not any(isinstance(it, dict) and it.get("key") for it in items):
         return None
     headers, header_problems, by_file = key_headers(sealed)
-    planned = {c.get("topic"): c.get("domain") for c in (plan or {}).get("items") or []
-               if isinstance(c, dict) and c.get("topic") and c.get("domain")}
+    planned = {
+        c.get("topic"): c.get("domain")
+        for c in (plan or {}).get("items") or []
+        if isinstance(c, dict) and c.get("topic") and c.get("domain")
+    }
     problems, filled, overridden, graded = [], [], [], set()
     for n, it in enumerate(items, 1):
         if not it.get("key"):
             if not it.get("topic"):
-                problems.append("round.json, item %d: it has neither \"key\" (the id of its key header, "
-                                "e.g. \"Q1\" or \"case\") nor a topic" % n)
+                problems.append(
+                    'round.json, item %d: it has neither "key" (the id of its key header, '
+                    'e.g. "Q1" or "case") nor a topic' % n
+                )
             continue
         kid = key_id(it["key"])
         h = headers.get(kid)
         if h is None:
-            problems.append("round.json, item %d: no key header '<!-- key: %s -->' in %s (headers found: %s)"
-                            % (n, kid, " or ".join(os.path.basename(p) for p in sealed or []) or "the sealed files "
-                               "(none in the work folder)", ", ".join(headers) or "none"))
+            problems.append(
+                "round.json, item %d: no key header '<!-- key: %s -->' in %s (headers found: %s)"
+                % (
+                    n,
+                    kid,
+                    " or ".join(os.path.basename(p) for p in sealed or [])
+                    or "the sealed files (none in the work folder)",
+                    ", ".join(headers) or "none",
+                )
+            )
             continue
         if kid in graded:
-            problems.append("round.json, item %d: key %s is already used by an earlier item" % (n, kid))
+            problems.append(
+                "round.json, item %d: key %s is already used by an earlier item" % (n, kid)
+            )
             continue
         graded.add(kid)
         if h.get("_bad"):
@@ -7819,7 +10272,7 @@ def fill_round_from_keys(rnd, sealed, plan=None):
                 it[f] = h[f]
         if it.get("retests") is None:
             it.pop("retests", None)
-        if "basis" in it:           # the round's basis question (rule 14): true on that item, else left out
+        if "basis" in it:  # the round's basis question (rule 14): true on that item, else left out
             if it["basis"] is True or str(it["basis"]).lower() == "yes":
                 it["basis"] = True
             else:
@@ -7833,24 +10286,39 @@ def fill_round_from_keys(rnd, sealed, plan=None):
             rnd["case"] = {f: h[f] for f in KEY_CASE_FIELDS if h.get(f)}
         filled.append(kid)
     if problems:
-        die("the round record cannot be built from the keys: " + "; ".join(problems)
+        die(
+            "the round record cannot be built from the keys: "
+            + "; ".join(problems)
             + ". Correct the header in the sealed file (references/standards.md, rule 9), or the "
-              "\"key\" in round.json, and run save again. Nothing was recorded.")
+            '"key" in round.json, and run save again. Nothing was recorded.'
+        )
     planned_basis = (plan or {}).get("basis_question")
-    if isinstance(planned_basis, dict) and not rnd.get("basis"):     # the plan's basis question, asked or skipped
+    if isinstance(planned_basis, dict) and not rnd.get(
+        "basis"
+    ):  # the plan's basis question, asked or skipped
         rnd["basis"] = {"why": planned_basis.get("why")}
-    if not rnd.get("case_format") and any(is_case(it) for it in items) and (plan or {}).get("case_format"):
+    if (
+        not rnd.get("case_format")
+        and any(is_case(it) for it in items)
+        and (plan or {}).get("case_format")
+    ):
         rnd["case_format"] = plan["case_format"]
     case = rnd.get("case") if any(is_case(it) for it in items) else None
     if not rnd.get("title"):
         if case and case.get("presentation"):
-            rnd["title"] = clip(" — ".join(x for x in (case["presentation"], case.get("diagnosis")) if x), 90)
+            rnd["title"] = clip(
+                " — ".join(x for x in (case["presentation"], case.get("diagnosis")) if x), 90
+            )
         else:
-            rnd["title"] = clip(next((it["stem_summary"] for it in items if it.get("stem_summary")), None), 90)
+            rnd["title"] = clip(
+                next((it["stem_summary"] for it in items if it.get("stem_summary")), None), 90
+            )
     if not rnd.get("tags"):
         rnd["tags"] = sorted({it["topic"] for it in items if it.get("topic")})
     if not rnd.get("summary"):
-        rnd["summary"] = " ".join(str(x) for x in (rnd.get("key_learning") or [])[:2]) or rnd.get("title")
+        rnd["summary"] = " ".join(str(x) for x in (rnd.get("key_learning") or [])[:2]) or rnd.get(
+            "title"
+        )
     out = {"filled": filled, "not_graded": [k for k in headers if k not in graded]}
     if overridden:
         out["overridden"] = overridden
@@ -7866,9 +10334,13 @@ def check_key_headers(paths, plan=None):
     headers of each type as the plan has items. The problems name files, keys and fields only."""
     headers, problems, by_file = key_headers(paths)
     for name, ids in by_file.items():
-        if not ids and present_blocks(read_text(next(p for p in paths if os.path.basename(p) == name))):
-            problems.append("%s: no key header; each item needs one ('<!-- key: Q1 -->' … '<!-- /key -->', "
-                            "references/standards.md rule 9)" % name)
+        if not ids and present_blocks(
+            read_text(next(p for p in paths if os.path.basename(p) == name))
+        ):
+            problems.append(
+                "%s: no key header; each item needs one ('<!-- key: Q1 -->' … '<!-- /key -->', "
+                "references/standards.md rule 9)" % name
+            )
     if plan:
         want = plan.get("counts") or {}
         have = {"mcqs": 0, "focused": 0, "case": 0}
@@ -7880,17 +10352,25 @@ def check_key_headers(paths, plan=None):
         for k, name in (("mcqs", "MCQ"), ("focused", "focused-question"), ("case", "case")):
             part = "sealed_case.md" if k == "case" else "sealed_questions.md"
             if part in written and int(want.get(k) or 0) != have[k]:
-                problems.append("%s: the plan has %d %s item(s), the keys have %d header(s) of that type"
-                                % (part, int(want.get(k) or 0), name, have[k]))
+                problems.append(
+                    "%s: the plan has %d %s item(s), the keys have %d header(s) of that type"
+                    % (part, int(want.get(k) or 0), name, have[k])
+                )
         # two levels (issue #81): an item on a planned topic names the sub-topic the plan gave it
         for c in plan.get("items") or []:
             sub = (c.get("subtopic") or {}).get("id") if isinstance(c, dict) else None
             if not sub:
                 continue
-            on = [(kid, h) for kid, h in headers.items() if h.get("topic") == c.get("topic") and not h.get("_bad")]
+            on = [
+                (kid, h)
+                for kid, h in headers.items()
+                if h.get("topic") == c.get("topic") and not h.get("_bad")
+            ]
             if on and not any(h.get("subtopic") == sub for _, h in on):
-                problems.append("key %s: the plan gives topic %s the sub-topic %s; write 'subtopic: %s' in its header"
-                                % (on[0][0], c["topic"], sub, sub))
+                problems.append(
+                    "key %s: the plan gives topic %s the sub-topic %s; write 'subtopic: %s' in its header"
+                    % (on[0][0], c["topic"], sub, sub)
+                )
     problems.extend(rubric_problems(paths))
     return by_file, problems
 
@@ -7901,8 +10381,10 @@ def parse_rubrics(text, where="sealed file"):
     rubrics, problems = {}, []
     found = RUBRIC_RE.findall(text or "")
     if len(RUBRIC_OPEN_RE.findall(text or "")) > len(found):
-        problems.append("%s: a rubric block is not closed, or its first line is not '<!-- rubric: Q1 -->' "
-                        "(or '<!-- rubric: case -->'); close each with '<!-- /rubric -->'" % where)
+        problems.append(
+            "%s: a rubric block is not closed, or its first line is not '<!-- rubric: Q1 -->' "
+            "(or '<!-- rubric: case -->'); close each with '<!-- /rubric -->'" % where
+        )
     for raw_id, body in found:
         kid = key_id(raw_id)
         if kid in rubrics:
@@ -7912,7 +10394,7 @@ def parse_rubrics(text, where="sealed file"):
         for line in body.splitlines():
             line = line.strip()
             bullet = RUBRIC_BULLET_RE.match(line)
-            text_ = line[bullet.end():] if bullet else line
+            text_ = line[bullet.end() :] if bullet else line
             m = RUBRIC_STAGE_RE.match(text_)
             if m:
                 stage, text_ = int(m.group(1)), m.group(2)
@@ -7920,8 +10402,10 @@ def parse_rubrics(text, where="sealed file"):
             if text_:
                 elements.append(dict({"element": text_}, **({"stage": stage} if stage else {})))
         if not elements:
-            problems.append("%s, key %s: the rubric block has no elements (one expected element per line)"
-                            % (where, kid))
+            problems.append(
+                "%s, key %s: the rubric block has no elements (one expected element per line)"
+                % (where, kid)
+            )
         rubrics[kid] = elements
     return rubrics, problems
 
@@ -7938,17 +10422,26 @@ def rubric_problems(paths):
         problems.extend(probs)
         for kid, h in headers.items():
             if h.get("type") in RUBRIC_TYPES and kid not in rubrics:
-                problems.append("%s, key %s: no rubric block ('<!-- rubric: %s -->', one expected element per "
-                                "line, '<!-- /rubric -->'; references/standards.md rule 9)" % (name, kid, kid))
+                problems.append(
+                    "%s, key %s: no rubric block ('<!-- rubric: %s -->', one expected element per "
+                    "line, '<!-- /rubric -->'; references/standards.md rule 9)" % (name, kid, kid)
+                )
         for kid in rubrics:
             if kid not in headers:
-                problems.append("%s, key %s: a rubric block without a key header in the same file" % (name, kid))
+                problems.append(
+                    "%s, key %s: a rubric block without a key header in the same file" % (name, kid)
+                )
             elif headers[kid].get("type") == "mcq":
-                problems.append("%s, key %s: an MCQ has no rubric block (its key is the correct option)" % (name, kid))
+                problems.append(
+                    "%s, key %s: an MCQ has no rubric block (its key is the correct option)"
+                    % (name, kid)
+                )
         for block in PRESENT_RE.findall(text) + BANK_RE.findall(text):
             if RUBRIC_OPEN_RE.search(block[1]):
-                problems.append("%s: a rubric block sits inside the text to present or the results bank "
-                                "(rule 1.2)" % name)
+                problems.append(
+                    "%s: a rubric block sits inside the text to present or the results bank "
+                    "(rule 1.2)" % name
+                )
                 break
     return problems
 
@@ -7963,18 +10456,18 @@ KEY_FIELD_NOTES = {
     "reason": "the plan's `reason_code` for the item, copied as it is",
     "stem_summary": "about ten words on what the stem asks, for the list of stems already used",
     "aspect": "one of " + ", ".join("`%s`" % a for a in FOCUSED_ASPECTS),
-    "patient": "age and sex (\"74F\")",
-    "setting": "where the case takes place (\"ED\")",
-    "presentation": "the presenting problem (\"confusion after a marathon\")",
+    "patient": 'age and sex ("74F")',
+    "setting": 'where the case takes place ("ED")',
+    "presentation": 'the presenting problem ("confusion after a marathon")',
     "diagnosis": "the final diagnosis",
     "twist": "what makes this case different from others on the topic",
     "domain": "the domain code, only when the topic ID does not start with it",
     "retests": "the plan's `retest_gap.id`, on an item written on that gap's decision point; "
-               "otherwise leave the line out",
+    "otherwise leave the line out",
     "subtopic": "the plan's `subtopic.id`, where the blueprint has sub-topics for the topic (for a "
-                "`new_in_domain` item, the sub-topic you wrote to); otherwise leave the line out",
+    "`new_in_domain` item, the sub-topic you wrote to); otherwise leave the line out",
     "basis": "`yes` on the one focused question written as the plan's `basis_question` (rule 14); "
-             "otherwise leave the line out",
+    "otherwise leave the line out",
 }
 # ---------------------------------------------------------------- the command and file tables
 #
@@ -7984,567 +10477,670 @@ KEY_FIELD_NOTES = {
 # a command of the parser is missing from the table. The engine never reads them. The cells are Markdown, as they stand in the table.
 
 COMMANDS = (
-    ('`open --work W --store DIR [--version V] [--prefs J] [--utc-offset H] [--reread]`',
-     'Set up the work folder for any job from `DIR`, the local copy of the store as just read: '
-     "the store's layout (`DIR/data/state.json`, `DIR/data/page.json`, `DIR/data/prepared.json`, "
-     '`DIR/index.html`, `DIR/data/sessions/<id>.json`), the files side by side '
-     "(`DIR/state.json`, …), or the files under whatever names the read tool gave them: each "
-     'document is recognised by its content (`recognised` lists those; where two files hold the '
-     'same document, the one at its store path counts, then the one under its bare name, then the '
-     'higher `gen`; never the newer file). `V` is what makes it a page store (the assistant carries '
-     'the publish set); without it, a folder store (`publish` writes it); `store_kind` says which. Writes '
-     "`W/work.json`, with the job's date (`--today`, else the date "
-     "at `--utc-offset H` or the learner's `utc_offset`, else UTC; every later command of the job "
-     "reads it), and an empty manifest carrying `V`, the store version read. A `--utc-offset` "
-     "that differs from the profile's is recorded in the ledger, into the publish set, without "
-     'setting the prepared round aside (`utc_offset_recorded`). If `W` holds an earlier job (answers, a '
-     'publish set, drafts of a next round),'
-     ' its files are first moved to `W/earlier/<n>/` (`earlier_set_aside`). Prints neutral '
-     'status: `gen`, `next_id`, counts, `review_due`, `testing`, the block; never a topic. '
-     'With `newer_version` the ledger is of a newer ledger format than this engine\'s (`say`: '
-     'the line for the learner): read-only requests go on, and every command that would write the '
-     'ledger (`start` and `prepare` too) stops with nothing written (§1, `store.md` §6). '
-     '`--reread`: the same job on a fresh read after a refused publish (`publishing.md`): the '
-     "job's own files stay and the engine applies the job's steps (every command that wrote) the "
-     "fresh ledger does not hold yet (each step's token goes into the ledger it publishes, "
-     '`applied_steps`) again on it, printing the new publish set as `files` and `rebased` (`steps`, '
-     '`renumbered`, `say`: one line for the learner, null when the rebase changed nothing of '
-     "theirs). This job's round already in the store is not recorded twice; a round another "
-     'device recorded from the same ledger is kept, and this one is renumbered and applied after '
-     'it; a round prepared ahead on the ledger as it was is dropped.'),
-    ('`start --work W [--store DIR [--version V]] [--prefs J] [--utc-offset H] [plan options] [--no-prepared]`',
-     'Start a round. With `--store` it does what `open` does first; without, it continues the job'
-     ' that is open (a settings change or a late reflection earlier in the same conversation), '
-     "from the ledger that job wrote. Either way it sets the job's date afresh and records "
-     "`--utc-offset` as `open` does (with `--at`, the learner's date at that time; without "
-     "`--store`, `--today` or an offset, the open job's date). The plan is written to "
-     '`W/plan.json`. Prints the neutral '
-     "status with the plan's counts (MCQs, focused, case, `estimated_minutes`, and "
-     "`estimate_rounds` when the estimate is at the learner's own pace, §6.2) under `plan`, plus "
-     '`helpers`, `prepare_ahead` and `speed_settings_new`. No topic names. With a plan it also '
-     'prints what the first message needs, so that nothing else is run or read before it: '
-     '`opening` (the opening line, word for word: the mix, the minutes, "(based on your last N '
-     'rounds)" once rounds are timed, the block\'s line, with its reason when a block starts, and '
-     "the last saved session) and `started_at` (when the round's clock started, §6.2; nothing to "
-     "copy). `--prefs` is the page's `cme/prefs` document (§7.1); `page_settings_applied` says "
-     'when it changed the mix or brought a new paragraph (which `start` writes to the ledger at '
-     "once, into the publish set; §7.1), `pitch` holds the learner's two paragraphs for the "
-     'examiner and `labels_needed` the display labels still to derive (§1), and `round_mix` says '
-     'when a prepared round was written for another mix than the one in force (§8). The prepared '
-     'round is read from the store copy (§8): when it still fits, `prepared.used` is true, '
-     "`present` holds the first part's text to send (`prepared.present_block` says which) and the"
-     ' drafted files (`prepared.ready`: `sealed_questions.md`, `sealed_case.md`, '
-     '`kit_questions.md`, `kit_case.md`, `evidence_questions.md`, `evidence_case.md`) are written'
-     ' into the work folder, with `prepared.unchecked` naming the sealed files that came without '
-     'an evidence file (start a checker for each); otherwise `prepared.why` says why not and the '
-     'round is planned as usual. Plan options, for this round only: `--mcqs N`, `--focused N`, '
-     '`--no-case`, `--case` (the case also on a round without it, such as Economy\'s every other '
-     'round), `--domain CODE`, `--no-new`, `--allow-repeat`, `--no-drill`.'),
-    ('`present --work W --block questions\\|case\\|bank`',
-     'Print only the text the learner is to see from the sealed files in `W` (one `present` '
-     "block, or the case's results bank), so it can be sent without opening the keys. For the "
-     'first part of a round written now it also notes that the part went out (§6.2). A card '
-     '(rule 13) is never printed: a block holding a card marker that is not a whole card is refused.'),
-    ('`answer --work W --part questions\\|case\\|final\\|notes\\|reflection [--file F \\| --text T]`',
-     'Append what the learner answered for one part to `W/answers.md`, exactly as given (default:'
-     ' standard input). Earlier parts are never rewritten; the same text for the same part is '
-     'added once; a second message for a part is added after the first. Prints the part names '
-     'filed so far, never the text. With a part that completes its answers (`questions`; `final`;'
-     ' `case` for a one-step case) it also prints `depth`: the evidence depth of each of that '
-     "part's items by key id (`level` 1–4, `name`, `in_a_row`; §4.2), read from the key headers "
-     'and the ledger, for the feedback about to be written. No `depth` with `evidence_ladder` '
-     "false. It also prints `positions`: the learner's position notes in force on each item's "
-     'topic, by key id (`standards_positions.md` rule 12), for the grading. With such a part it also writes '
-     'the **grading form** into `W/round.json` (§2), and with `reflection` the **reflection form** '
-     'into `W/reflection.json` (§3), and prints `form` (the file, the key ids `added`, '
-     '`draft`, the part to give `draft` once the form is marked, `rubric_missing` for a focused '
-     'question or case whose key has no rubric block); a form never '
-     'overwrites what was filled in. It also notes when it ran, as '
-     "the time the learner's message arrived (§6.2): run it first when a message arrives."),
-    ('`draft --work W --part questions\\|case\\|all`',
-     'Once the grading form is marked (every rubric element hit, partial or missed with the '
-     "learner's words, every MCQ's `correct`; refused while one is blank: marks before text), put "
-     'together the draft of a feedback message from the kits\' prepared blocks (`standards_kits.md` '
-     'rule 8; ADR 0009): the reveals, then per item the rubric as marked and the blocks its marks '
-     'call for, with `[live: …]` where only the examiner can write and a `check` line above a '
-     'block whose claim the evidence file does not confirm; the final message also gets the '
-     "kit's reading and listening notes. Writes `W/draft_questions.md` (the questions' feedback, "
-     'with a case still to come) or `W/draft.md` (the final feedback; `all`: every item, as with '
-     '`case_first`). A round the learner ended before its case (`turn --label end-round`, an `end_round` '
-     'stamp in `W/times.json`) gets its final draft from `questions`, `case_set_aside` printed: nothing of the '
-     "case's kit or evidence file but an Under the hood note on an item answered, and, when the "
-     "questions' feedback went out already, only the closing parts. Prints counts only: `blocks`, "
-     '`live`, `checks`, `no_prepared_text`, `sent_as`, and `cards_unverified` (the cards of these items with no verdict in the part\'s '
-     'evidence file: check them and write their lines, `evidence_check.md` §5 and §8, before '
-     '`save`, which never releases them otherwise).'),
-    ('`sent --work W --part questions\\|questions_feedback\\|case\\|stage2\\|feedback\\|close [--at '
-     'T]`',
-     'Not part of a normal round. Notes when a message went out, where the engine cannot tell '
-     '(§6.2): no file was written as sent, or it was written late. Its stamp carries `by: sent` (said '
-     'to be out, not only printed), which `turn` reads, whoever ran it.'),
-    ('`turn --work W [--label answer\\|notes\\|reflection\\|end-round\\|dispute\\|set-score\\|topic-stop\\|card-request '
-     '\\| --sent] '
-     '[--store DIR [--version V] [--prefs J] '
-     '[--utc-offset H] [plan options] [--no-prepared] [--resume]] [--deck J]`',
-     'One step of a round (ADR 0020; `scripts/turn.py`), for every round shape: short questions, a '
-     'one-step or unfolding case, both, and `case_first`. Reads the round\'s **phase** from the work '
-     'folder (`start`, `writing`, `asked`, `questions` (case_first: the short questions to send after '
-     'Stage 1), `case` (the case out, its answer awaited), `stage2` (Stage 2 to send), `final` (the final '
-     'answers awaited), `marking`, `questions_feedback` (the questions\' feedback, then the case), '
-     '`feedback`, `saving`, `reflection`, `closing`, `closed`, `ended` (the learner ended the round before any '
-     'item could be graded: nothing is recorded); before a round, `late_reflection`, `late_closing`, '
-     '`late_closed`: below), whatever started it: the older commands included, the '
-     'first message counted as out once `sent` stamped it or the learner answered it. With `--store` it '
-     'starts the round (`start`, with its one-off options: `--mcqs`, `--focused`, `--domain`, `--case`, '
-     '`--no-case`, `--no-prepared` and the rest; `--resume` when the learner says a round stopped before its '
-     'end, a usage limit or a closed chat: `say` opens with one line, read from the store: the last round saved '
-     '(in full, or without its reflection) and whether a round after it comes back with the same prepared '
-     'questions or as a new round, `store.md` §6; a last round saved without its reflection: `open` only, and '
-     '`say` offers that reflection in one line sent alone (phase `late_reflection`, `next.decline`: a skip is '
-     '`turn` with nothing given, nothing filed, and the round starts); the reflection is filed with `--label '
-     'reflection` and closed by `turn` (`late_closing`, then `late_closed`: publish), and the next `turn` '
-     'starts the round with the options given, its first `say` line that the reflection is saved, '
-     '`store.md` §6); with `--label` it files the learner\'s message on standard input under '
-     'that label, refused in one line (why, and the labels the phase takes) where the phase does not take '
-     'it: `answer` (to the part the phase awaits), `notes`, `reflection`; `end-round` (the learner ends the '
-     'round: filed as notes, an `end_round` stamp; with short questions answered the round is graded, saved and '
-     'closed on them, the case set aside (unread, or left ungraded once seen), with none nothing is recorded); `dispute` (once a grade '
-     'has gone out: filed as notes, `disputes.md` to read, and the reply, sent alone and given to `--sent`, '
-     'filed after it; `turn` takes no step until it is); `set-score` (a score the learner sets or a gap '
-     'they close, once a grade has gone out) and `topic-stop` (the learner\'s **Stop** of a topic, "stop '
-     'bringing it back"): filed as notes, `disputes.md` §1 or §2, done without arguing, an entry in the '
-     'reflection form, which the reflection\'s turn reminds of; `card-request` (filed as notes; written once an item is graded, then checked as `request-card` '
-     'checks it at the next `turn`, with a checker for its verdict); with `--sent` it files the text just '
-     'sent (on standard input): the first message and the '
-     'questions after Stage 1 are checked to hold the text as presented, the questions\' feedback is '
-     'written as `W/feedback_questions.md` without the case that follows it, Stage 2 as `W/stage2.md`, '
-     'the final feedback as `W/feedback.md`, and the time each went out is noted (`sent`); with neither '
-     'it takes the step the phase waits for (`present`, `draft`, `save`, `close`, each as its own command '
-     'would, steps noted alike). Prints `phase`, `filed` and `next`: `read` (references whose trigger the '
-     'engine knows), `open` (work files whose part is answered), `say`, `present` (exactly as '
-     'printed), `bank` and `add_if_not_ordered` (Stage 2: the results bank, never a key), `send`, `attach` (files that go with the message `send` describes, never to the store: '
-     'the close\'s Anki file), `mark` (the form and what to fill), `write`, `verify`, `fix` (a gap in the '
-     'form, a refused draft, a save\'s warnings), `helpers` (role, model, brief, `after` for one that waits on another), `publish` (`files`, '
-     '`store`, `run` for a folder), `result` (the step\'s own output, once its part is answered), '
-     '`keep`, `end` (the turn\'s last line), `then` (`turn`, `turn --sent`, `wait` with `expect`: the '
-     'labels the next message may carry, `done`). Before a part\'s answers are filed, nothing in `next` '
-     'carries that part\'s content beyond the text presented; before the case\'s last answer nothing names '
-     'its sealed file, kit or evidence file but a helper\'s brief.'),
-    ('`request-card --work W`',
-     "A card the learner asks for in a round (\"make a card for …\", `requests.md` §4): checks "
-     "`W/requested_cards.md` as the lint checks a kit's cards (`standards_cards.md` rule 13), "
-     "and that each names an item already graded (or `round`, with the topic of one among its "
-     "tags; no tag the topic of an item not graded yet), and counts the verdicts in `W/evidence_requests.md` (`evidence_check.md` §8). Writes "
-     "nothing. Prints `ok`, `cards`, `problems` (file, item id and card number only), `verdicts` "
-     "(`verified`, `dropped`, `waiting`), `check` (the checker's list and output file), "
-     "`released_at` (`save`, or `close` once the round is saved) and `deck` (a page store). A "
-     "verified one is released with the round's cards and its tags; a fact already among the "
-     "round's cards is released once. A fact key the learner already has a card for (`card_facts`, or a "
-     "card to rewrite, the plan's `cards_rewrite`) is refused unless the card is marked `update: yes`, as "
-     "in a kit (#105). With flashcards off it stops: no card is written or released."),
-    ('`save --work W [--deck J]`',
-     'First save after the final feedback: the round is recorded in the ledger from the grading '
-     'form as filled in (`W/round.json`, §2; a blank score stops it, nothing recorded), the session '
-     'document is written (part A assembled in the order of the round from the sealed `present` '
-     "blocks, Stage 2 as sent, the answers, the questions' feedback and the final feedback), with"
-     ' the page file (§7) and an emptied `data/prepared.json`. Everything is found by its fixed '
-     'name (§6.1); the page settings given at the start are applied so the mix is kept in the '
-     "ledger. Prints per-topic next due, warnings, `errata_to_log`, and `files`. If the learner's"
-     " `index.html` is older than the skill's template, the new one joins the publish set "
-     '(`page_upgraded`). Run again in the same job, it undoes the round and records it again '
-     '(§3.1), so it gives the same result (a settings change made earlier in the same job is '
-     'kept). Records the time measured so far (`minutes`, `timing`; §6.2) and, when a draft was '
-     'made, which of its prepared blocks reached the feedback as sent as prepared, changed or not '
-     'at all (`prepared_feedback`: in the session document only, `session_log.md` §2; counts in the '
-     'output). The cards of the items graded leave the kits for the session document (`cards`, '
-     '`standards_cards.md` rule 13; §2) only when the checker verified them (a `verified` line in '
-     "the part's evidence file, `evidence_check.md` §8; its source and date go on the card); a card "
-     'dropped by the check, or without a verdict, is never released, and a card of an item never '
-     'reached (a stop) stays sealed. Prints counts only: `cards` (`released`, `sealed`, `dropped`, '
-     '`unchecked`; `repeated`, `updated` when any; `requested`: the learner\'s requested cards among those '
-     'released, when there were any; `deck`: a page store, whose close sends them to the '
-     'flashcard deck). A card whose fact key the learner already has (ledger `card_facts`, §1) is '
-     'released only when marked `update: yes`, and a second card on a fact key already released in the '
-     'round is left out (the first kept; counted in `repeated`); `save` keeps the fact keys it released in `card_facts` '
-     '(run again, it takes its round out first), which the plan gives the author. A rewrite of a '
-     'suspended card (`<!-- card: rewrite -->`, the plan\'s `cards_rewrite`, `deck.md` §5) is such an '
-     'update, released whatever was graded. A page store '
-     'keeps the round as owed to the deck (ledger `deck.owed`, §1) until a close sends it; `deck_owed` '
-     'names earlier rounds still owed (a close that never ran), whose session files the close needs in '
-     'the store copy (`deck.md`). Each released card citing a guideline (`guideline`, rule 13) goes into '
-     'the ledger\'s index `cards.cites` (§1, issue #108); a card released as an update (a rewrite too) '
-     'ends its suspension for a changed source (its `deck.rewrite` entry). `deck_suspend`: a '
-     'page store with a deck, how many suspensions (or their ends), and answers to the learner\'s card '
-     'suggestions, the deck has not been sent yet; the close then has a deck step even without cards. '
-     'With `--deck J` (as for `close`; a page store) `save` sends them itself: it writes the deck\'s files '
-     'and reads its summary back as the close does, and prints `deck` (`files` to publish, `cards`, `due`, '
-     '`as_of`, the feedback counts); the round is then not owed, so its cards reach the deck even if the '
-     'reflection never comes.'),
-    ('`close --work W [--reflection J] [--session ID] [--deck J]`',
-     'Second save: the reflection is applied and part B goes into the session document, with the '
-     'page file. It continues from the current ledger: the one `save` wrote in this job, or, for '
-     'a reflection given at a later session, the ledger as read; the session document then comes '
-     'from the store copy (`data/sessions/<id>.json`), and the command stops if it was not read. '
-     'The reflection JSON is `W/reflection.json` (the reflection form as filled in, §3) unless '
-     'given inline. Can be run again after a '
-     'correction to `B.md` or to the reflection (§3.1), until `override` changes the round. '
-     "Completes the round's measured time (the reading of the final feedback, up to the "
-     'reflection) and prints `time_hint` once five rounds are timed (§6.2): one line of the '
-     "closing message. When the session document holds released cards, writes them as an "
-     "Anki-importable file, `W/anki/clinical-cme-cards-<id>.txt`, and prints `cards` (`count`, `from_gap`, `anki`: "
-     "its path; `deliver`: the delivery step, `attach` (the file), `to` (the close message), `deck` (a "
-     "page store's deck comes first, the file attached as well) and `step` in words: the work folder is "
-     "not the learner's, so the file reaches them only attached). A page store also sends them to the "
-     "flashcard deck (`deck.md`): `--deck J` is `{\"url\": <the deck's link>, \"summary\": <its "
-     "`deck/summary` document as read, or null>}`; it writes `W/deck/` (the deck page, "
-     "unless the summary's `version` is DECK_VERSION or newer, "
-     "`cards/index.json`, `cards/<id>.json`), keeps the link, the rounds sent and the due snapshot "
-     "in the ledger (`deck`, §1) for the page file (§7), and prints `deck` (`title`, `url`, `create`: "
-     "no deck known yet, `cards`, `due`, `as_of`, `files`: to publish to the deck). Run again, it "
-     "lists the round once and writes the same files. It also sends the cards of earlier rounds still "
-     "owed (`deck_owed` of `save`) whose session file this job has (publish set or store copy; then "
-     "`deck.rounds` lists every round sent); one not read stays owed and is named in `deck.owed`. "
-     "Without cards to send, `--deck` updates the snapshot only. With the summary it also feeds the "
-     "reviews back (`deck.md` §5): a struggling card (STRUGGLING_LAPSES lapses) opens a candidate gap "
-     "on its topic, suspended cards go on the list the next plan gives as `cards_rewrite`, and the page "
-     "file gets the struggling count and recall by topic; prints counts only (`deck.struggling`, "
-     "`deck.gaps_opened`, `deck.to_rewrite`, `deck.flagged_new`: cards flagged wrong since the last "
-     "close that read the summary). A folder store gets the Anki file alone. "
-     "A requested card (`request-card`) asked for, or verified, after `save` joins the round's cards here "
-     "(`cards.requested`, `cards.requested_now`: added by this close), and its fact key the ledger's "
-     "`card_facts`. "
-     "When the cards suspended for a changed source (ledger `deck.rewrite`, reason `source_changed`, issue #108) differ from "
-     "the list last sent (`deck.suspended`), or whenever it writes files and some are suspended, it writes "
-     "`W/deck/cards/suspended.json` (`{schema, cards: [{id, fact, session, reason}]}`), which the deck "
-     "page applies, and prints `deck.suspended` (how many). In testing mode with flashcards on it prints "
-     "`testing_cards` (`released`, `flagged_since_last`, `ask`: the close message asks the cards question; "
-     "`requests.md` §2)."),
-    ('`override --work W [--scores J] [--close-gaps J] [--stops J] [--session ID]`',
-     "After the close: a score the learner sets themselves, a gap closed at the learner's request"
-     ' and a stop with its position note (the entries of `learner_scores`, `learner_closed_gaps` '
-     'and `learner_stops`, §3). Writes the ledger, the session document (`learner_changes`, a '
-     '"Set by the learner" addendum) and the page file into the publish set. Refused while the '
-     'round is unreflected (use the reflection JSON) and, for scores, for a round from before the'
-     ' last review.'),
-    ('`addendum --work W --md ADD.md [--session ID]`',
-     'Append later discussion to a session document (default: the last session; the document '
-     'comes from the publish set or the store copy).'),
-    ('`prepare --work W [--if-needed] [--allow-unreflected]`',
-     'Plan the next round (as of tomorrow) from the current ledger, into `W/next/plan.json`. '
-     'Prints counts only, or `"prepare": false` with the reason (setting off, reflection pending,'
-     ' or — with `--if-needed` — a usable round is already prepared in the store). `--allow-'
-     'unreflected` plans although the last session has no reflection yet (the scheduled task uses'
-     ' it). A paragraph the learner wrote on the page (in the `--prefs` given to `open`) is '
-     'written to the ledger first, into the publish set, and reported as `page_settings_applied` '
-     'with the `files` (§7.1); a round prepared for the old words does not count as usable. With '
-     'guideline tags in the blueprint (issue #90, ADR 0011) it reads the check records, per tag the '
-     'newer of the learner\'s (`data/guidelines.json`) and the shipped central record for their '
-     'region (`templates/guideline_checks.json`, issue #91, ADR 0013), puts the guideline that '
-     'superseded a tag in its place in the plan\'s decision points (`subtopic.guidelines` says what '
-     'the record holds) and lists the tags to check now, in lists of at most 40, one checker each: '
-     'with the round (`W/next/tag_checks_<n>.md` → `tag_results_<n>.md`), the tags of the items\' '
-     'decision points not checked within 90 days and the rolling sweep (ceil(N/12) of the swept tags '
-     'not checked within 90 days, never-checked first, then the oldest); when a progress review falls '
-     'due within the gap between rounds (at least 7 days), the items\' tags with the round and every '
-     'other swept tag not checked within 30 days apart (`W/next/review_checks_<n>.md` → '
-     '`review_results_<n>.md`), filed with `tag-checks --results` after the round is stashed. The '
-     'swept tags (`config.guideline_sweeps`): `custom`, the default, those the central records do '
-     'not cover; `all`; `off`, none. Prints `tag_checks` (`count`, `kind`: rolling or review, '
-     '`checkers` and `review_checkers`: `list` and `results` paths, `review_count`, `sweeps`, '
-     '`central`: the set read; `skipped` when the store holds records this job did not read: the '
-     'central records then still overlay the plan). The plan\'s `cards_rewrite` (the cards to write '
-     'again, at most 6; `deck.md` §5, §6) also takes, first, the cards set aside for a changed source '
-     '(issue #108: those the ledger holds suspended, and those the records read now say rest on a '
-     'guideline that moved on; the oldest round first, each with the tag cited and the one cited '
-     '`now`, what the record says, topic and tags); `cards_rewrite` is printed (`count`, `waiting`: '
-     'those left for a later round). A plan `start` makes takes the ledger\'s, without reading the records.'),
-    ('`finish-prepare --work W [--revised] [--no-evidence]`',
-     'After the checkers: finish preparing the round planned in `W/next/plan.json` and drafted in'
-     ' `W/next`. First lints it against the rulebook (`standards_lint.md`). **Blocking**: '
-     'the key headers of the sealed files against the plan, as `keys --plan` checks them, and the'
-     ' kits and their sections (rule 8); a problem is an error (exit 2, nothing stashed) that '
-     'lists every one by file, key, field or section, whatever the evidence says and also with '
-     '`--no-evidence` or `--revised`. **Judgement calls** (an abbreviation that looks undefined, '
-     'rule 5; time anchors that look mixed, rule 6): counted in `lint` (`abbreviations`, '
-     '`time_anchors`, `where` by file, `details`: the path of `W/next/lint.md`, where the '
-     'findings are written for the author and never printed). Then reads the last two lines of '
-     'each evidence file (`Checked: <date>, <n> claims, <n> not verified` and `Keys contradicted:'
-     ' <n>`, `evidence_check.md` §4) for every sealed part the round has, and prints counts and '
-     'file names only: `evidence` (keys contradicted per file), `contradicted` (the total), '
-     '`not_verified` (per file: `claims`, `not_verified`, and `untried`, the "not verified" '
-     "blocks without a `Tried:` line; `not_verified` is the larger of the line's number and the "
-     'blocks so marked), `not_verified_total`, `claims_total`, `recheck` (the evidence files that'
-     " go back to their checker: more than a third of the file's claims not verified, or any "
-     '`untried`; also a part whose cards are not settled, see `cards`), `revise` and `stashed`. With '
-     "cards in a part's kit (rule 13), `cards` per evidence file: `cards`, `verified`, `dropped`, "
-     '`missing` (no verdict line, `evidence_check.md` §8), `out_of_form`, `untried` (dropped without '
-     'a `tried:` part) and `unreached` (dropped for any reason but a contradiction); any of the '
-     'first three, or more than a third `unreached`, sends that file back to its checker once; a '
-     'card not verified then is never released (a warning, counts only). Nothing contradicted, no judgement call and no file to '
-     'recheck → the round is packed and joins the publish set as `data/prepared.json` (§8) in the'
-     ' same command. Otherwise → `"stashed": false` and a `next` line: the checker retries the '
-     'files in `recheck` once, then the author revises once (`"revise": true` when a key is '
-     'contradicted or the lint made a judgement call; after a retry it also carries what was '
-     'confirmed into the kits), and the command is run again with `--revised`, which stashes; '
-     'what is still found is then listed under `warnings` ("accepted after one revision: …", '
-     '"accepted after one retry: … n of m claims not verified"). An evidence file that is '
-     'missing, empty or without either count line in that form (also one that counts no claims, '
-     'or more not verified than claims) is an error (exit 2, nothing stashed), never a count of '
-     'zero. `--no-evidence` is for a session that runs no checker: the round is stashed without '
-     'evidence files, so the sources are checked at the session; the lint runs all the same. The '
-     "first part's sealed file must be there; a missing case is a warning (it is then written at "
-     'the next session). With tag lists from `prepare` for the round, it reads their checkers\' `Tag:` '
-     'lines (`W/next/tag_results_<n>.md`, `tag_check.md`) and prints `tag_checks` (counts by '
-     'status; `items_changed`: tags of the items found changed or superseded, which sends the author '
-     'back once, `revise`); when the round is stashed it files them as `tag-checks --results` does. '
-     'Missing results hold nothing up: those tags come due again. The review sweep is not read here. '
-     'With released cards citing a guideline (ledger `cards.cites`, issue #108), it then suspends every '
-     'one whose guideline the records (the ones filed, or the store\'s read now, with the central '
-     'records) say is superseded, or changed after the card was checked, and lifts a suspension whose '
-     'finding was taken back (ledger `deck.rewrite`, reason `source_changed`; a content-neutral write); prints '
-     '`cards_suspended` (`suspended`, `new`, `lifted`) when any is.'),
-    ('`backfill --work W [--read] [--lint]`',
-     'Cards from past rounds, once per learner (#110, `backfill.md`). Selects the past items to write '
-     'cards for from the ledger alone (never the prepared round or a plan): the items on an open gap '
-     '(its topic, and its sub-topic where both name one, in rounds from the day it opened) and those of a '
-     '**recurring decision** (one sub-topic, or one topic where the items name none, tested in 3 rounds '
-     'or more), the 2 most recent per gap or decision, at most 20 items; not a basis question, an item '
-     'of a round that released cards, or of a topic stopped or no longer in the blueprint. An item counts '
-     "only when its round's session document holds its stem and its key (the part as presented and the "
-     'feedback as sent, neither empty nor a summary); one without them is skipped. First it prints '
-     '`ready` false and `read`, the session documents to read into the store copy; with `--read` '
-     '(a document the store does not hold is skipped) it writes `W/backfill/plan.json` (for the author: '
-     'the items, `card_caps`, `max_cards`: 40, Economy 20, `card_facts`) and the rounds\' transcripts '
-     '(`W/backfill/sources/`), and prints counts only (`items`, `rounds`, `skipped`). `backfill` false '
-     'with `why`: `flashcards_off`, `done` (made already: it adds nothing) or `nothing_eligible`. '
-     'Writes nothing to the store. `--lint`: the author\'s check of `kit_backfill.md` (rule 13, as a '
-     'round\'s cards: form, the item\'s topic among the tags, the caps, a fact key new to the learner '
-     'and once in the kit, no `update`); names card numbers and item ids only; exit code 1 on a problem.'),
-    ('`finish-backfill --work W [--revised] [--deck J]`',
-     'After the author and the checker: counts the verdicts of `evidence_backfill.md` (`evidence_check.md` '
-     '§8) and, when a card has none in form or too many were dropped unreached, prints `recheck` and '
-     'releases nothing (the checker once more, then `--revised`). Otherwise releases the cards the checker '
-     'verified, under the caps of the usage mode in force and the fact-key rules of a round (a card '
-     'malformed, over a cap or on a fact the learner has is left out, with a warning; of two cards on one '
-     'fact key the first is kept): their fact keys join `card_facts` (round `backfill`), the ledger keeps '
-     '`card_backfill` (never run again; another job applied again on it is refused), the Anki file '
-     '`W/anki/clinical-cme-cards-backfill.txt` is written, and a page store\'s deck gets them as '
-     '`cards/backfill.json` (`--deck` as for `close`; `deck.files` to publish), each marked `backfill` so '
-     'the deck queues them behind the rounds\' new cards; no gap mark. The prepared round is kept. Run '
-     'again in the same job, it gives the same result. Prints counts only (`cards`: `released`, '
-     '`dropped`, `unchecked`, `repeated`, `left_out`).'),
-    ('`tag-checks --work W [--list DIR [--due review\\|rolling]] [--results F …] [--sweep N]`',
-     "The guideline tags' check records (`data/guidelines.json`, issue #90, read with the shipped "
-     'central records, issue #91). Alone: what they say of the blueprint\'s tags (`tags`, '
-     '`never_checked`, `checked_within_30_days`, `not_checked_90_days`, `review_sweep_due` (of the '
-     'swept tags), `sweeps`, `swept`, `central` (`set`, `covered`, `updated`), `by_status`, the '
-     '`superseded`, `changed` and `uncertain` tags by name, `sweep`, `rolling_quota`, and '
-     '`teaching_to_recheck`: per tag found '
-     'changed or superseded, the rounds held before that finding on a sub-topic citing it, with their '
-     'teaching points not checked since, for the review\'s guideline-change check); writes nothing. '
-     '`--list DIR`: the tags due written into `DIR` in lists of at most 40 (`tag_checks_<n>.md`, one '
-     'checker each, results to `tag_results_<n>.md`; `--due review`, the default: every swept tag not '
-     'checked within 30 days; `rolling`: the rolling sweep); prints `count` and `checkers`. `--results '
-     'F` (once per file): the checkers\' `Tag: <tag> | <status> | <superseded_by> | <source> | <note>` '
-     'lines filed, each checked on the job\'s date; a superseded tag\'s successor gets a record of its '
-     'own; a tag found changed or superseded keeps the day of that finding (`since`); no erratum is '
-     'written. `--sweep N`: the rolling sweep\'s share, 1/N, N from 12 to 16. Either writes the records '
-     'and the ledger (`guidelines_gen`; the prepared round stays) into the publish set. Refused when '
-     'the store holds records this job did not read. `--results` also suspends the cards citing a '
-     'guideline that moved on, as `finish-prepare` does (`cards_suspended`, issue #108).'),
-    ('`keys DIR\\|SEALED… [--plan PLAN]`',
-     "The author's check before finishing: the key headers and rubric blocks of sealed files "
-     "(`standards.md` rule 9) and, for a folder, the kits' sections (rule 8; a kit not written yet is not a problem "
-     'here). Prints the key ids each file has and `problems`, naming file, key, field and section'
-     ' only, never a topic or a value; with `--plan`, also whether the number of headers of each '
-     "type matches the plan's counts. `review` lists the lint's judgement calls as counts per "
-     'file; the findings go to `lint.md` in the folder (`details`). Exit code 1 when there is a '
-     'problem; `review` alone does not fail it.'),
-    ('`publish --work W [--to DIR]`',
-     "Publish the job's publish set through its store's adapter. A folder store (or `--to DIR`, "
-     "for a new learner's first files): the engine writes every file into the folder at its store "
-     "path, in write order (the ledger last), after checking that the folder's ledger is the one "
-     "the job read there or its last write left; if another device saved first it applies the job "
-     "again on the folder as it is now (as `open --reread` does) and writes then (`rebased`, with "
-     "its `say`); refused a second time, it stops with nothing more written. Prints `written` and "
-     "`gen`. A page store: prints the publish set to carry (`files`, `version`) and writes nothing."),
-    ('`verify --work W --store CHECK`',
-     'Testing mode: compare the publish set with the store read again into `CHECK`; the result is'
-     ' also written to `W/verify.json`.'),
-    ('`testing-note --work W --feedback J`',
-     "Testing mode: the learner's quick feedback and `W/verify.json`, as `data/testing/<id>.json`"
-     " for this job's round, with `cards_check` (the close's `testing_cards`: cards released, "
-     "flagged since the last close; null without it)."),
-    ('`stats --work W`',
-     'Review figures: period, previous period, all time; gaps, calibration, teaching points '
-     'unchecked, blind spots; `timing` (medians of the last timed rounds: minutes, answering, '
-     "waiting, reading; the pace; the hint); `positions`, the notes in force with their topic's "
-     '`label` and the day each `lapses`; `guidelines`, what the guideline tags\' check records say '
-     '(as `tag-checks` alone prints it). Writes nothing.'),
-    ('`review --work W --review REVIEW.json`',
-     'Record a review; closes the period. Its `positions` (`{"keep": [ids], "drop": [ids]}`) '
-     'confirm or end position notes; lapsed notes leave the ledger.'),
-    ('`review-doc --work W --md REPORT.md [--headline H] [--date D] [--title T]`',
-     'A review report as `data/reviews/<date>.json`, listed in the page file.'),
-    ('`position --work W [--drop ID \\| --reopened ID]`',
-     "The learner's position notes (§1). Alone: the notes in force (`id`, `point`, `text`, `set`,"
-     ' `topic`, `lapses`), writing nothing. `--drop`: the learner takes one back. `--reopened`: '
-     'the examiner raised a changed guideline on it once more (`standards_positions.md` rule 12); refused '
-     'the second time. The ledger and the page file go into the publish set; the prepared round '
-     'is kept.'),
-    ('`snooze --work W [--days 7]`',
-     'Postpone a due review. Keeps the prepared round.'),
-    ('`settings --work W [--config J] [--profile J] [--blueprint FILE]`',
-     'Change settings: the changed ledger, the page file and the page if it is out of date go '
-     'into the publish set, with an emptied `data/prepared.json` when the change can alter a '
-     'round; `prepared` says whether the prepared round was kept and why (§8). A change to '
-     '`mcqs`, `focused` or `case` is checked (at least one item) and supersedes any older page '
-     'setting; a refused change writes nothing. Prints `round`: the mix in force in words, its '
-     '`estimated_minutes`, and once rounds are timed `basis` ("based on your last N rounds") and '
-     '`time_hint` (§6.2). `--profile \'{"journey": "…"}\'` or `\'{"aim": "…"}\'` stores a new '
-     "paragraph in the learner's words, dates it and clears its label unless the same change "
-     'gives one; `\'{"journey_label": "…", "aim_tags": […]}\'` sets the display labels (from their '
-     'fixed lists, §1) and keeps the prepared round. With a paragraph or a label in the change it'
-     ' prints `profile` (the two paragraphs and their labels), and `labels_needed` while a label '
-     'is still to derive.'),
-    ('`theme --work W [--set DOMAIN \\| --another]`',
-     'The learner changes the theme of the block (§4.1): `--set` a domain by id or name, '
-     '`--another` the next proposal. Prints `block`, `was`, `say` and, like `settings`, the '
-     '`files` to publish. Alone: the block, the proposal and the domains to choose from; writes '
-     'nothing.'),
-    ('`apply-mapping --work W --mapping FILE [--check]`',
-     'Move a ledger with history onto a two-level blueprint, once (§9): the mapping file (JSON, or '
-     'a markdown table) says which sub-topic each past item tested, where each open gap goes and '
-     'which retired topics fold into another. Items keep their scores and the topic they were '
-     'recorded under (`recorded_under`); a topic keeps its due date; gaps landing on one topic '
-     'are merged. Set the two-level blueprint with `settings --blueprint` first. Refused while a '
-     'round awaits its reflection, and for a mapping already applied. Prints what moved (`items`, '
-     '`gaps`, `merged`, `retired`, `new_records`), the rounds that can no longer be applied again '
-     '(`frozen`), topic records left outside the blueprint or on a retired topic '
-     '(`not_in_blueprint`) and, like `settings`, '
-     'the `files` to publish. `--check`: the same, written nowhere.'),
-    ('`blueprint-export --work W --out DIR`',
-     "The ledger's blueprint as files to contribute to the repo's `blueprints/` (a specialty drafted at "
-     'setup): `DIR/<specialty>.json` and a note `DIR/<specialty>.md` (what it is for, its areas, how to '
-     'send it). Nothing of the learner goes into them; nothing is written to the store. Prints the '
-     '`files` and `send_to`.'),
-    ('`init --work W --profile J --config J --blueprint FILE [--start-over]`',
-     'Setup: the first ledger, its page file and the page, into the publish set. Prints `round` '
-     '(the mix in words and its `estimated_minutes`) to confirm the mix with, and `labels_needed`'
-     ' when a paragraph came without its label. A profile given in the old fields (`role`, '
-     '`goals`, `notes`) is folded into the paragraphs (§1). `W` needs no store yet. In a work '
-     'folder opened on a store that already holds a ledger it stops unless `--start-over` is '
-     'given.'),
+    (
+        "`open --work W --store DIR [--version V] [--prefs J] [--utc-offset H] [--reread]`",
+        "Set up the work folder for any job from `DIR`, the local copy of the store as just read: "
+        "the store's layout (`DIR/data/state.json`, `DIR/data/page.json`, `DIR/data/prepared.json`, "
+        "`DIR/index.html`, `DIR/data/sessions/<id>.json`), the files side by side "
+        "(`DIR/state.json`, …), or the files under whatever names the read tool gave them: each "
+        "document is recognised by its content (`recognised` lists those; where two files hold the "
+        "same document, the one at its store path counts, then the one under its bare name, then the "
+        "higher `gen`; never the newer file). `V` is what makes it a page store (the assistant carries "
+        "the publish set); without it, a folder store (`publish` writes it); `store_kind` says which. Writes "
+        "`W/work.json`, with the job's date (`--today`, else the date "
+        "at `--utc-offset H` or the learner's `utc_offset`, else UTC; every later command of the job "
+        "reads it), and an empty manifest carrying `V`, the store version read. A `--utc-offset` "
+        "that differs from the profile's is recorded in the ledger, into the publish set, without "
+        "setting the prepared round aside (`utc_offset_recorded`). If `W` holds an earlier job (answers, a "
+        "publish set, drafts of a next round),"
+        " its files are first moved to `W/earlier/<n>/` (`earlier_set_aside`). Prints neutral "
+        "status: `gen`, `next_id`, counts, `review_due`, `testing`, the block; never a topic. "
+        "With `newer_version` the ledger is of a newer ledger format than this engine's (`say`: "
+        "the line for the learner): read-only requests go on, and every command that would write the "
+        "ledger (`start` and `prepare` too) stops with nothing written (§1, `store.md` §6). "
+        "`--reread`: the same job on a fresh read after a refused publish (`publishing.md`): the "
+        "job's own files stay and the engine applies the job's steps (every command that wrote) the "
+        "fresh ledger does not hold yet (each step's token goes into the ledger it publishes, "
+        "`applied_steps`) again on it, printing the new publish set as `files` and `rebased` (`steps`, "
+        "`renumbered`, `say`: one line for the learner, null when the rebase changed nothing of "
+        "theirs). This job's round already in the store is not recorded twice; a round another "
+        "device recorded from the same ledger is kept, and this one is renumbered and applied after "
+        "it; a round prepared ahead on the ledger as it was is dropped.",
+    ),
+    (
+        "`start --work W [--store DIR [--version V]] [--prefs J] [--utc-offset H] [plan options] [--no-prepared]`",
+        "Start a round. With `--store` it does what `open` does first; without, it continues the job"
+        " that is open (a settings change or a late reflection earlier in the same conversation), "
+        "from the ledger that job wrote. Either way it sets the job's date afresh and records "
+        "`--utc-offset` as `open` does (with `--at`, the learner's date at that time; without "
+        "`--store`, `--today` or an offset, the open job's date). The plan is written to "
+        "`W/plan.json`. Prints the neutral "
+        "status with the plan's counts (MCQs, focused, case, `estimated_minutes`, and "
+        "`estimate_rounds` when the estimate is at the learner's own pace, §6.2) under `plan`, plus "
+        "`helpers`, `prepare_ahead` and `speed_settings_new`. No topic names. With a plan it also "
+        "prints what the first message needs, so that nothing else is run or read before it: "
+        '`opening` (the opening line, word for word: the mix, the minutes, "(based on your last N '
+        "rounds)\" once rounds are timed, the block's line, with its reason when a block starts, and "
+        "the last saved session) and `started_at` (when the round's clock started, §6.2; nothing to "
+        "copy). `--prefs` is the page's `cme/prefs` document (§7.1); `page_settings_applied` says "
+        "when it changed the mix or brought a new paragraph (which `start` writes to the ledger at "
+        "once, into the publish set; §7.1), `pitch` holds the learner's two paragraphs for the "
+        "examiner and `labels_needed` the display labels still to derive (§1), and `round_mix` says "
+        "when a prepared round was written for another mix than the one in force (§8). The prepared "
+        "round is read from the store copy (§8): when it still fits, `prepared.used` is true, "
+        "`present` holds the first part's text to send (`prepared.present_block` says which) and the"
+        " drafted files (`prepared.ready`: `sealed_questions.md`, `sealed_case.md`, "
+        "`kit_questions.md`, `kit_case.md`, `evidence_questions.md`, `evidence_case.md`) are written"
+        " into the work folder, with `prepared.unchecked` naming the sealed files that came without "
+        "an evidence file (start a checker for each); otherwise `prepared.why` says why not and the "
+        "round is planned as usual. Plan options, for this round only: `--mcqs N`, `--focused N`, "
+        "`--no-case`, `--case` (the case also on a round without it, such as Economy's every other "
+        "round), `--domain CODE`, `--no-new`, `--allow-repeat`, `--no-drill`.",
+    ),
+    (
+        "`present --work W --block questions\\|case\\|bank`",
+        "Print only the text the learner is to see from the sealed files in `W` (one `present` "
+        "block, or the case's results bank), so it can be sent without opening the keys. For the "
+        "first part of a round written now it also notes that the part went out (§6.2). A card "
+        "(rule 13) is never printed: a block holding a card marker that is not a whole card is refused.",
+    ),
+    (
+        "`answer --work W --part questions\\|case\\|final\\|notes\\|reflection [--file F \\| --text T]`",
+        "Append what the learner answered for one part to `W/answers.md`, exactly as given (default:"
+        " standard input). Earlier parts are never rewritten; the same text for the same part is "
+        "added once; a second message for a part is added after the first. Prints the part names "
+        "filed so far, never the text. With a part that completes its answers (`questions`; `final`;"
+        " `case` for a one-step case) it also prints `depth`: the evidence depth of each of that "
+        "part's items by key id (`level` 1–4, `name`, `in_a_row`; §4.2), read from the key headers "
+        "and the ledger, for the feedback about to be written. No `depth` with `evidence_ladder` "
+        "false. It also prints `positions`: the learner's position notes in force on each item's "
+        "topic, by key id (`standards_positions.md` rule 12), for the grading. With such a part it also writes "
+        "the **grading form** into `W/round.json` (§2), and with `reflection` the **reflection form** "
+        "into `W/reflection.json` (§3), and prints `form` (the file, the key ids `added`, "
+        "`draft`, the part to give `draft` once the form is marked, `rubric_missing` for a focused "
+        "question or case whose key has no rubric block); a form never "
+        "overwrites what was filled in. It also notes when it ran, as "
+        "the time the learner's message arrived (§6.2): run it first when a message arrives.",
+    ),
+    (
+        "`draft --work W --part questions\\|case\\|all`",
+        "Once the grading form is marked (every rubric element hit, partial or missed with the "
+        "learner's words, every MCQ's `correct`; refused while one is blank: marks before text), put "
+        "together the draft of a feedback message from the kits' prepared blocks (`standards_kits.md` "
+        "rule 8; ADR 0009): the reveals, then per item the rubric as marked and the blocks its marks "
+        "call for, with `[live: …]` where only the examiner can write and a `check` line above a "
+        "block whose claim the evidence file does not confirm; the final message also gets the "
+        "kit's reading and listening notes. Writes `W/draft_questions.md` (the questions' feedback, "
+        "with a case still to come) or `W/draft.md` (the final feedback; `all`: every item, as with "
+        "`case_first`). A round the learner ended before its case (`turn --label end-round`, an `end_round` "
+        "stamp in `W/times.json`) gets its final draft from `questions`, `case_set_aside` printed: nothing of the "
+        "case's kit or evidence file but an Under the hood note on an item answered, and, when the "
+        "questions' feedback went out already, only the closing parts. Prints counts only: `blocks`, "
+        "`live`, `checks`, `no_prepared_text`, `sent_as`, and `cards_unverified` (the cards of these items with no verdict in the part's "
+        "evidence file: check them and write their lines, `evidence_check.md` §5 and §8, before "
+        "`save`, which never releases them otherwise).",
+    ),
+    (
+        "`sent --work W --part questions\\|questions_feedback\\|case\\|stage2\\|feedback\\|close [--at "
+        "T]`",
+        "Not part of a normal round. Notes when a message went out, where the engine cannot tell "
+        "(§6.2): no file was written as sent, or it was written late. Its stamp carries `by: sent` (said "
+        "to be out, not only printed), which `turn` reads, whoever ran it.",
+    ),
+    (
+        "`turn --work W [--label answer\\|notes\\|reflection\\|end-round\\|dispute\\|set-score\\|topic-stop\\|card-request "
+        "\\| --sent] "
+        "[--store DIR [--version V] [--prefs J] "
+        "[--utc-offset H] [plan options] [--no-prepared] [--resume]] [--deck J]`",
+        "One step of a round (ADR 0020; `scripts/turn.py`), for every round shape: short questions, a "
+        "one-step or unfolding case, both, and `case_first`. Reads the round's **phase** from the work "
+        "folder (`start`, `writing`, `asked`, `questions` (case_first: the short questions to send after "
+        "Stage 1), `case` (the case out, its answer awaited), `stage2` (Stage 2 to send), `final` (the final "
+        "answers awaited), `marking`, `questions_feedback` (the questions' feedback, then the case), "
+        "`feedback`, `saving`, `reflection`, `closing`, `closed`, `ended` (the learner ended the round before any "
+        "item could be graded: nothing is recorded); before a round, `late_reflection`, `late_closing`, "
+        "`late_closed`: below), whatever started it: the older commands included, the "
+        "first message counted as out once `sent` stamped it or the learner answered it. With `--store` it "
+        "starts the round (`start`, with its one-off options: `--mcqs`, `--focused`, `--domain`, `--case`, "
+        "`--no-case`, `--no-prepared` and the rest; `--resume` when the learner says a round stopped before its "
+        "end, a usage limit or a closed chat: `say` opens with one line, read from the store: the last round saved "
+        "(in full, or without its reflection) and whether a round after it comes back with the same prepared "
+        "questions or as a new round, `store.md` §6; a last round saved without its reflection: `open` only, and "
+        "`say` offers that reflection in one line sent alone (phase `late_reflection`, `next.decline`: a skip is "
+        "`turn` with nothing given, nothing filed, and the round starts); the reflection is filed with `--label "
+        "reflection` and closed by `turn` (`late_closing`, then `late_closed`: publish), and the next `turn` "
+        "starts the round with the options given, its first `say` line that the reflection is saved, "
+        "`store.md` §6); with `--label` it files the learner's message on standard input under "
+        "that label, refused in one line (why, and the labels the phase takes) where the phase does not take "
+        "it: `answer` (to the part the phase awaits), `notes`, `reflection`; `end-round` (the learner ends the "
+        "round: filed as notes, an `end_round` stamp; with short questions answered the round is graded, saved and "
+        "closed on them, the case set aside (unread, or left ungraded once seen), with none nothing is recorded); `dispute` (once a grade "
+        "has gone out: filed as notes, `disputes.md` to read, and the reply, sent alone and given to `--sent`, "
+        "filed after it; `turn` takes no step until it is); `set-score` (a score the learner sets or a gap "
+        "they close, once a grade has gone out) and `topic-stop` (the learner's **Stop** of a topic, \"stop "
+        'bringing it back"): filed as notes, `disputes.md` §1 or §2, done without arguing, an entry in the '
+        "reflection form, which the reflection's turn reminds of; `card-request` (filed as notes; written once an item is graded, then checked as `request-card` "
+        "checks it at the next `turn`, with a checker for its verdict); with `--sent` it files the text just "
+        "sent (on standard input): the first message and the "
+        "questions after Stage 1 are checked to hold the text as presented, the questions' feedback is "
+        "written as `W/feedback_questions.md` without the case that follows it, Stage 2 as `W/stage2.md`, "
+        "the final feedback as `W/feedback.md`, and the time each went out is noted (`sent`); with neither "
+        "it takes the step the phase waits for (`present`, `draft`, `save`, `close`, each as its own command "
+        "would, steps noted alike). Prints `phase`, `filed` and `next`: `read` (references whose trigger the "
+        "engine knows), `open` (work files whose part is answered), `say`, `present` (exactly as "
+        "printed), `bank` and `add_if_not_ordered` (Stage 2: the results bank, never a key), `send`, `attach` (files that go with the message `send` describes, never to the store: "
+        "the close's Anki file), `mark` (the form and what to fill), `write`, `verify`, `fix` (a gap in the "
+        "form, a refused draft, a save's warnings), `helpers` (role, model, brief, `after` for one that waits on another), `publish` (`files`, "
+        "`store`, `run` for a folder), `result` (the step's own output, once its part is answered), "
+        "`keep`, `end` (the turn's last line), `then` (`turn`, `turn --sent`, `wait` with `expect`: the "
+        "labels the next message may carry, `done`). Before a part's answers are filed, nothing in `next` "
+        "carries that part's content beyond the text presented; before the case's last answer nothing names "
+        "its sealed file, kit or evidence file but a helper's brief.",
+    ),
+    (
+        "`request-card --work W`",
+        'A card the learner asks for in a round ("make a card for …", `requests.md` §4): checks '
+        "`W/requested_cards.md` as the lint checks a kit's cards (`standards_cards.md` rule 13), "
+        "and that each names an item already graded (or `round`, with the topic of one among its "
+        "tags; no tag the topic of an item not graded yet), and counts the verdicts in `W/evidence_requests.md` (`evidence_check.md` §8). Writes "
+        "nothing. Prints `ok`, `cards`, `problems` (file, item id and card number only), `verdicts` "
+        "(`verified`, `dropped`, `waiting`), `check` (the checker's list and output file), "
+        "`released_at` (`save`, or `close` once the round is saved) and `deck` (a page store). A "
+        "verified one is released with the round's cards and its tags; a fact already among the "
+        "round's cards is released once. A fact key the learner already has a card for (`card_facts`, or a "
+        "card to rewrite, the plan's `cards_rewrite`) is refused unless the card is marked `update: yes`, as "
+        "in a kit (#105). With flashcards off it stops: no card is written or released.",
+    ),
+    (
+        "`save --work W [--deck J]`",
+        "First save after the final feedback: the round is recorded in the ledger from the grading "
+        "form as filled in (`W/round.json`, §2; a blank score stops it, nothing recorded), the session "
+        "document is written (part A assembled in the order of the round from the sealed `present` "
+        "blocks, Stage 2 as sent, the answers, the questions' feedback and the final feedback), with"
+        " the page file (§7) and an emptied `data/prepared.json`. Everything is found by its fixed "
+        "name (§6.1); the page settings given at the start are applied so the mix is kept in the "
+        "ledger. Prints per-topic next due, warnings, `errata_to_log`, and `files`. If the learner's"
+        " `index.html` is older than the skill's template, the new one joins the publish set "
+        "(`page_upgraded`). Run again in the same job, it undoes the round and records it again "
+        "(§3.1), so it gives the same result (a settings change made earlier in the same job is "
+        "kept). Records the time measured so far (`minutes`, `timing`; §6.2) and, when a draft was "
+        "made, which of its prepared blocks reached the feedback as sent as prepared, changed or not "
+        "at all (`prepared_feedback`: in the session document only, `session_log.md` §2; counts in the "
+        "output). The cards of the items graded leave the kits for the session document (`cards`, "
+        "`standards_cards.md` rule 13; §2) only when the checker verified them (a `verified` line in "
+        "the part's evidence file, `evidence_check.md` §8; its source and date go on the card); a card "
+        "dropped by the check, or without a verdict, is never released, and a card of an item never "
+        "reached (a stop) stays sealed. Prints counts only: `cards` (`released`, `sealed`, `dropped`, "
+        "`unchecked`; `repeated`, `updated` when any; `requested`: the learner's requested cards among those "
+        "released, when there were any; `deck`: a page store, whose close sends them to the "
+        "flashcard deck). A card whose fact key the learner already has (ledger `card_facts`, §1) is "
+        "released only when marked `update: yes`, and a second card on a fact key already released in the "
+        "round is left out (the first kept; counted in `repeated`); `save` keeps the fact keys it released in `card_facts` "
+        "(run again, it takes its round out first), which the plan gives the author. A rewrite of a "
+        "suspended card (`<!-- card: rewrite -->`, the plan's `cards_rewrite`, `deck.md` §5) is such an "
+        "update, released whatever was graded. A page store "
+        "keeps the round as owed to the deck (ledger `deck.owed`, §1) until a close sends it; `deck_owed` "
+        "names earlier rounds still owed (a close that never ran), whose session files the close needs in "
+        "the store copy (`deck.md`). Each released card citing a guideline (`guideline`, rule 13) goes into "
+        "the ledger's index `cards.cites` (§1, issue #108); a card released as an update (a rewrite too) "
+        "ends its suspension for a changed source (its `deck.rewrite` entry). `deck_suspend`: a "
+        "page store with a deck, how many suspensions (or their ends), and answers to the learner's card "
+        "suggestions, the deck has not been sent yet; the close then has a deck step even without cards. "
+        "With `--deck J` (as for `close`; a page store) `save` sends them itself: it writes the deck's files "
+        "and reads its summary back as the close does, and prints `deck` (`files` to publish, `cards`, `due`, "
+        "`as_of`, the feedback counts); the round is then not owed, so its cards reach the deck even if the "
+        "reflection never comes.",
+    ),
+    (
+        "`close --work W [--reflection J] [--session ID] [--deck J]`",
+        "Second save: the reflection is applied and part B goes into the session document, with the "
+        "page file. It continues from the current ledger: the one `save` wrote in this job, or, for "
+        "a reflection given at a later session, the ledger as read; the session document then comes "
+        "from the store copy (`data/sessions/<id>.json`), and the command stops if it was not read. "
+        "The reflection JSON is `W/reflection.json` (the reflection form as filled in, §3) unless "
+        "given inline. Can be run again after a "
+        "correction to `B.md` or to the reflection (§3.1), until `override` changes the round. "
+        "Completes the round's measured time (the reading of the final feedback, up to the "
+        "reflection) and prints `time_hint` once five rounds are timed (§6.2): one line of the "
+        "closing message. When the session document holds released cards, writes them as an "
+        "Anki-importable file, `W/anki/clinical-cme-cards-<id>.txt`, and prints `cards` (`count`, `from_gap`, `anki`: "
+        "its path; `deliver`: the delivery step, `attach` (the file), `to` (the close message), `deck` (a "
+        "page store's deck comes first, the file attached as well) and `step` in words: the work folder is "
+        "not the learner's, so the file reaches them only attached). A page store also sends them to the "
+        'flashcard deck (`deck.md`): `--deck J` is `{"url": <the deck\'s link>, "summary": <its '
+        "`deck/summary` document as read, or null>}`; it writes `W/deck/` (the deck page, "
+        "unless the summary's `version` is DECK_VERSION or newer, "
+        "`cards/index.json`, `cards/<id>.json`), keeps the link, the rounds sent and the due snapshot "
+        "in the ledger (`deck`, §1) for the page file (§7), and prints `deck` (`title`, `url`, `create`: "
+        "no deck known yet, `cards`, `due`, `as_of`, `files`: to publish to the deck). Run again, it "
+        "lists the round once and writes the same files. It also sends the cards of earlier rounds still "
+        "owed (`deck_owed` of `save`) whose session file this job has (publish set or store copy; then "
+        "`deck.rounds` lists every round sent); one not read stays owed and is named in `deck.owed`. "
+        "Without cards to send, `--deck` updates the snapshot only. With the summary it also feeds the "
+        "reviews back (`deck.md` §5): a struggling card (STRUGGLING_LAPSES lapses) opens a candidate gap "
+        "on its topic, suspended cards go on the list the next plan gives as `cards_rewrite`, and the page "
+        "file gets the struggling count and recall by topic; prints counts only (`deck.struggling`, "
+        "`deck.gaps_opened`, `deck.to_rewrite`, `deck.flagged_new`: cards flagged wrong since the last "
+        "close that read the summary). A folder store gets the Anki file alone. "
+        "A requested card (`request-card`) asked for, or verified, after `save` joins the round's cards here "
+        "(`cards.requested`, `cards.requested_now`: added by this close), and its fact key the ledger's "
+        "`card_facts`. "
+        "When the cards suspended for a changed source (ledger `deck.rewrite`, reason `source_changed`, issue #108) differ from "
+        "the list last sent (`deck.suspended`), or whenever it writes files and some are suspended, it writes "
+        "`W/deck/cards/suspended.json` (`{schema, cards: [{id, fact, session, reason}]}`), which the deck "
+        "page applies, and prints `deck.suspended` (how many). In testing mode with flashcards on it prints "
+        "`testing_cards` (`released`, `flagged_since_last`, `ask`: the close message asks the cards question; "
+        "`requests.md` §2).",
+    ),
+    (
+        "`override --work W [--scores J] [--close-gaps J] [--stops J] [--session ID]`",
+        "After the close: a score the learner sets themselves, a gap closed at the learner's request"
+        " and a stop with its position note (the entries of `learner_scores`, `learner_closed_gaps` "
+        "and `learner_stops`, §3). Writes the ledger, the session document (`learner_changes`, a "
+        '"Set by the learner" addendum) and the page file into the publish set. Refused while the '
+        "round is unreflected (use the reflection JSON) and, for scores, for a round from before the"
+        " last review.",
+    ),
+    (
+        "`addendum --work W --md ADD.md [--session ID]`",
+        "Append later discussion to a session document (default: the last session; the document "
+        "comes from the publish set or the store copy).",
+    ),
+    (
+        "`prepare --work W [--if-needed] [--allow-unreflected]`",
+        "Plan the next round (as of tomorrow) from the current ledger, into `W/next/plan.json`. "
+        'Prints counts only, or `"prepare": false` with the reason (setting off, reflection pending,'
+        " or — with `--if-needed` — a usable round is already prepared in the store). `--allow-"
+        "unreflected` plans although the last session has no reflection yet (the scheduled task uses"
+        " it). A paragraph the learner wrote on the page (in the `--prefs` given to `open`) is "
+        "written to the ledger first, into the publish set, and reported as `page_settings_applied` "
+        "with the `files` (§7.1); a round prepared for the old words does not count as usable. With "
+        "guideline tags in the blueprint (issue #90, ADR 0011) it reads the check records, per tag the "
+        "newer of the learner's (`data/guidelines.json`) and the shipped central record for their "
+        "region (`templates/guideline_checks.json`, issue #91, ADR 0013), puts the guideline that "
+        "superseded a tag in its place in the plan's decision points (`subtopic.guidelines` says what "
+        "the record holds) and lists the tags to check now, in lists of at most 40, one checker each: "
+        "with the round (`W/next/tag_checks_<n>.md` → `tag_results_<n>.md`), the tags of the items' "
+        "decision points not checked within 90 days and the rolling sweep (ceil(N/12) of the swept tags "
+        "not checked within 90 days, never-checked first, then the oldest); when a progress review falls "
+        "due within the gap between rounds (at least 7 days), the items' tags with the round and every "
+        "other swept tag not checked within 30 days apart (`W/next/review_checks_<n>.md` → "
+        "`review_results_<n>.md`), filed with `tag-checks --results` after the round is stashed. The "
+        "swept tags (`config.guideline_sweeps`): `custom`, the default, those the central records do "
+        "not cover; `all`; `off`, none. Prints `tag_checks` (`count`, `kind`: rolling or review, "
+        "`checkers` and `review_checkers`: `list` and `results` paths, `review_count`, `sweeps`, "
+        "`central`: the set read; `skipped` when the store holds records this job did not read: the "
+        "central records then still overlay the plan). The plan's `cards_rewrite` (the cards to write "
+        "again, at most 6; `deck.md` §5, §6) also takes, first, the cards set aside for a changed source "
+        "(issue #108: those the ledger holds suspended, and those the records read now say rest on a "
+        "guideline that moved on; the oldest round first, each with the tag cited and the one cited "
+        "`now`, what the record says, topic and tags); `cards_rewrite` is printed (`count`, `waiting`: "
+        "those left for a later round). A plan `start` makes takes the ledger's, without reading the records.",
+    ),
+    (
+        "`finish-prepare --work W [--revised] [--no-evidence]`",
+        "After the checkers: finish preparing the round planned in `W/next/plan.json` and drafted in"
+        " `W/next`. First lints it against the rulebook (`standards_lint.md`). **Blocking**: "
+        "the key headers of the sealed files against the plan, as `keys --plan` checks them, and the"
+        " kits and their sections (rule 8); a problem is an error (exit 2, nothing stashed) that "
+        "lists every one by file, key, field or section, whatever the evidence says and also with "
+        "`--no-evidence` or `--revised`. **Judgement calls** (an abbreviation that looks undefined, "
+        "rule 5; time anchors that look mixed, rule 6): counted in `lint` (`abbreviations`, "
+        "`time_anchors`, `where` by file, `details`: the path of `W/next/lint.md`, where the "
+        "findings are written for the author and never printed). Then reads the last two lines of "
+        "each evidence file (`Checked: <date>, <n> claims, <n> not verified` and `Keys contradicted:"
+        " <n>`, `evidence_check.md` §4) for every sealed part the round has, and prints counts and "
+        "file names only: `evidence` (keys contradicted per file), `contradicted` (the total), "
+        '`not_verified` (per file: `claims`, `not_verified`, and `untried`, the "not verified" '
+        "blocks without a `Tried:` line; `not_verified` is the larger of the line's number and the "
+        "blocks so marked), `not_verified_total`, `claims_total`, `recheck` (the evidence files that"
+        " go back to their checker: more than a third of the file's claims not verified, or any "
+        "`untried`; also a part whose cards are not settled, see `cards`), `revise` and `stashed`. With "
+        "cards in a part's kit (rule 13), `cards` per evidence file: `cards`, `verified`, `dropped`, "
+        "`missing` (no verdict line, `evidence_check.md` §8), `out_of_form`, `untried` (dropped without "
+        "a `tried:` part) and `unreached` (dropped for any reason but a contradiction); any of the "
+        "first three, or more than a third `unreached`, sends that file back to its checker once; a "
+        "card not verified then is never released (a warning, counts only). Nothing contradicted, no judgement call and no file to "
+        "recheck → the round is packed and joins the publish set as `data/prepared.json` (§8) in the"
+        ' same command. Otherwise → `"stashed": false` and a `next` line: the checker retries the '
+        'files in `recheck` once, then the author revises once (`"revise": true` when a key is '
+        "contradicted or the lint made a judgement call; after a retry it also carries what was "
+        "confirmed into the kits), and the command is run again with `--revised`, which stashes; "
+        'what is still found is then listed under `warnings` ("accepted after one revision: …", '
+        '"accepted after one retry: … n of m claims not verified"). An evidence file that is '
+        "missing, empty or without either count line in that form (also one that counts no claims, "
+        "or more not verified than claims) is an error (exit 2, nothing stashed), never a count of "
+        "zero. `--no-evidence` is for a session that runs no checker: the round is stashed without "
+        "evidence files, so the sources are checked at the session; the lint runs all the same. The "
+        "first part's sealed file must be there; a missing case is a warning (it is then written at "
+        "the next session). With tag lists from `prepare` for the round, it reads their checkers' `Tag:` "
+        "lines (`W/next/tag_results_<n>.md`, `tag_check.md`) and prints `tag_checks` (counts by "
+        "status; `items_changed`: tags of the items found changed or superseded, which sends the author "
+        "back once, `revise`); when the round is stashed it files them as `tag-checks --results` does. "
+        "Missing results hold nothing up: those tags come due again. The review sweep is not read here. "
+        "With released cards citing a guideline (ledger `cards.cites`, issue #108), it then suspends every "
+        "one whose guideline the records (the ones filed, or the store's read now, with the central "
+        "records) say is superseded, or changed after the card was checked, and lifts a suspension whose "
+        "finding was taken back (ledger `deck.rewrite`, reason `source_changed`; a content-neutral write); prints "
+        "`cards_suspended` (`suspended`, `new`, `lifted`) when any is.",
+    ),
+    (
+        "`backfill --work W [--read] [--lint]`",
+        "Cards from past rounds, once per learner (#110, `backfill.md`). Selects the past items to write "
+        "cards for from the ledger alone (never the prepared round or a plan): the items on an open gap "
+        "(its topic, and its sub-topic where both name one, in rounds from the day it opened) and those of a "
+        "**recurring decision** (one sub-topic, or one topic where the items name none, tested in 3 rounds "
+        "or more), the 2 most recent per gap or decision, at most 20 items; not a basis question, an item "
+        "of a round that released cards, or of a topic stopped or no longer in the blueprint. An item counts "
+        "only when its round's session document holds its stem and its key (the part as presented and the "
+        "feedback as sent, neither empty nor a summary); one without them is skipped. First it prints "
+        "`ready` false and `read`, the session documents to read into the store copy; with `--read` "
+        "(a document the store does not hold is skipped) it writes `W/backfill/plan.json` (for the author: "
+        "the items, `card_caps`, `max_cards`: 40, Economy 20, `card_facts`) and the rounds' transcripts "
+        "(`W/backfill/sources/`), and prints counts only (`items`, `rounds`, `skipped`). `backfill` false "
+        "with `why`: `flashcards_off`, `done` (made already: it adds nothing) or `nothing_eligible`. "
+        "Writes nothing to the store. `--lint`: the author's check of `kit_backfill.md` (rule 13, as a "
+        "round's cards: form, the item's topic among the tags, the caps, a fact key new to the learner "
+        "and once in the kit, no `update`); names card numbers and item ids only; exit code 1 on a problem.",
+    ),
+    (
+        "`finish-backfill --work W [--revised] [--deck J]`",
+        "After the author and the checker: counts the verdicts of `evidence_backfill.md` (`evidence_check.md` "
+        "§8) and, when a card has none in form or too many were dropped unreached, prints `recheck` and "
+        "releases nothing (the checker once more, then `--revised`). Otherwise releases the cards the checker "
+        "verified, under the caps of the usage mode in force and the fact-key rules of a round (a card "
+        "malformed, over a cap or on a fact the learner has is left out, with a warning; of two cards on one "
+        "fact key the first is kept): their fact keys join `card_facts` (round `backfill`), the ledger keeps "
+        "`card_backfill` (never run again; another job applied again on it is refused), the Anki file "
+        "`W/anki/clinical-cme-cards-backfill.txt` is written, and a page store's deck gets them as "
+        "`cards/backfill.json` (`--deck` as for `close`; `deck.files` to publish), each marked `backfill` so "
+        "the deck queues them behind the rounds' new cards; no gap mark. The prepared round is kept. Run "
+        "again in the same job, it gives the same result. Prints counts only (`cards`: `released`, "
+        "`dropped`, `unchecked`, `repeated`, `left_out`).",
+    ),
+    (
+        "`tag-checks --work W [--list DIR [--due review\\|rolling]] [--results F …] [--sweep N]`",
+        "The guideline tags' check records (`data/guidelines.json`, issue #90, read with the shipped "
+        "central records, issue #91). Alone: what they say of the blueprint's tags (`tags`, "
+        "`never_checked`, `checked_within_30_days`, `not_checked_90_days`, `review_sweep_due` (of the "
+        "swept tags), `sweeps`, `swept`, `central` (`set`, `covered`, `updated`), `by_status`, the "
+        "`superseded`, `changed` and `uncertain` tags by name, `sweep`, `rolling_quota`, and "
+        "`teaching_to_recheck`: per tag found "
+        "changed or superseded, the rounds held before that finding on a sub-topic citing it, with their "
+        "teaching points not checked since, for the review's guideline-change check); writes nothing. "
+        "`--list DIR`: the tags due written into `DIR` in lists of at most 40 (`tag_checks_<n>.md`, one "
+        "checker each, results to `tag_results_<n>.md`; `--due review`, the default: every swept tag not "
+        "checked within 30 days; `rolling`: the rolling sweep); prints `count` and `checkers`. `--results "
+        "F` (once per file): the checkers' `Tag: <tag> | <status> | <superseded_by> | <source> | <note>` "
+        "lines filed, each checked on the job's date; a superseded tag's successor gets a record of its "
+        "own; a tag found changed or superseded keeps the day of that finding (`since`); no erratum is "
+        "written. `--sweep N`: the rolling sweep's share, 1/N, N from 12 to 16. Either writes the records "
+        "and the ledger (`guidelines_gen`; the prepared round stays) into the publish set. Refused when "
+        "the store holds records this job did not read. `--results` also suspends the cards citing a "
+        "guideline that moved on, as `finish-prepare` does (`cards_suspended`, issue #108).",
+    ),
+    (
+        "`keys DIR\\|SEALED… [--plan PLAN]`",
+        "The author's check before finishing: the key headers and rubric blocks of sealed files "
+        "(`standards.md` rule 9) and, for a folder, the kits' sections (rule 8; a kit not written yet is not a problem "
+        "here). Prints the key ids each file has and `problems`, naming file, key, field and section"
+        " only, never a topic or a value; with `--plan`, also whether the number of headers of each "
+        "type matches the plan's counts. `review` lists the lint's judgement calls as counts per "
+        "file; the findings go to `lint.md` in the folder (`details`). Exit code 1 when there is a "
+        "problem; `review` alone does not fail it.",
+    ),
+    (
+        "`publish --work W [--to DIR]`",
+        "Publish the job's publish set through its store's adapter. A folder store (or `--to DIR`, "
+        "for a new learner's first files): the engine writes every file into the folder at its store "
+        "path, in write order (the ledger last), after checking that the folder's ledger is the one "
+        "the job read there or its last write left; if another device saved first it applies the job "
+        "again on the folder as it is now (as `open --reread` does) and writes then (`rebased`, with "
+        "its `say`); refused a second time, it stops with nothing more written. Prints `written` and "
+        "`gen`. A page store: prints the publish set to carry (`files`, `version`) and writes nothing.",
+    ),
+    (
+        "`verify --work W --store CHECK`",
+        "Testing mode: compare the publish set with the store read again into `CHECK`; the result is"
+        " also written to `W/verify.json`.",
+    ),
+    (
+        "`testing-note --work W --feedback J`",
+        "Testing mode: the learner's quick feedback and `W/verify.json`, as `data/testing/<id>.json`"
+        " for this job's round, with `cards_check` (the close's `testing_cards`: cards released, "
+        "flagged since the last close; null without it).",
+    ),
+    (
+        "`stats --work W`",
+        "Review figures: period, previous period, all time; gaps, calibration, teaching points "
+        "unchecked, blind spots; `timing` (medians of the last timed rounds: minutes, answering, "
+        "waiting, reading; the pace; the hint); `positions`, the notes in force with their topic's "
+        "`label` and the day each `lapses`; `guidelines`, what the guideline tags' check records say "
+        "(as `tag-checks` alone prints it). Writes nothing.",
+    ),
+    (
+        "`review --work W --review REVIEW.json`",
+        'Record a review; closes the period. Its `positions` (`{"keep": [ids], "drop": [ids]}`) '
+        "confirm or end position notes; lapsed notes leave the ledger.",
+    ),
+    (
+        "`review-doc --work W --md REPORT.md [--headline H] [--date D] [--title T]`",
+        "A review report as `data/reviews/<date>.json`, listed in the page file.",
+    ),
+    (
+        "`position --work W [--drop ID \\| --reopened ID]`",
+        "The learner's position notes (§1). Alone: the notes in force (`id`, `point`, `text`, `set`,"
+        " `topic`, `lapses`), writing nothing. `--drop`: the learner takes one back. `--reopened`: "
+        "the examiner raised a changed guideline on it once more (`standards_positions.md` rule 12); refused "
+        "the second time. The ledger and the page file go into the publish set; the prepared round "
+        "is kept.",
+    ),
+    ("`snooze --work W [--days 7]`", "Postpone a due review. Keeps the prepared round."),
+    (
+        "`settings --work W [--config J] [--profile J] [--blueprint FILE]`",
+        "Change settings: the changed ledger, the page file and the page if it is out of date go "
+        "into the publish set, with an emptied `data/prepared.json` when the change can alter a "
+        "round; `prepared` says whether the prepared round was kept and why (§8). A change to "
+        "`mcqs`, `focused` or `case` is checked (at least one item) and supersedes any older page "
+        "setting; a refused change writes nothing. Prints `round`: the mix in force in words, its "
+        '`estimated_minutes`, and once rounds are timed `basis` ("based on your last N rounds") and '
+        '`time_hint` (§6.2). `--profile \'{"journey": "…"}\'` or `\'{"aim": "…"}\'` stores a new '
+        "paragraph in the learner's words, dates it and clears its label unless the same change "
+        'gives one; `\'{"journey_label": "…", "aim_tags": […]}\'` sets the display labels (from their '
+        "fixed lists, §1) and keeps the prepared round. With a paragraph or a label in the change it"
+        " prints `profile` (the two paragraphs and their labels), and `labels_needed` while a label "
+        "is still to derive.",
+    ),
+    (
+        "`theme --work W [--set DOMAIN \\| --another]`",
+        "The learner changes the theme of the block (§4.1): `--set` a domain by id or name, "
+        "`--another` the next proposal. Prints `block`, `was`, `say` and, like `settings`, the "
+        "`files` to publish. Alone: the block, the proposal and the domains to choose from; writes "
+        "nothing.",
+    ),
+    (
+        "`apply-mapping --work W --mapping FILE [--check]`",
+        "Move a ledger with history onto a two-level blueprint, once (§9): the mapping file (JSON, or "
+        "a markdown table) says which sub-topic each past item tested, where each open gap goes and "
+        "which retired topics fold into another. Items keep their scores and the topic they were "
+        "recorded under (`recorded_under`); a topic keeps its due date; gaps landing on one topic "
+        "are merged. Set the two-level blueprint with `settings --blueprint` first. Refused while a "
+        "round awaits its reflection, and for a mapping already applied. Prints what moved (`items`, "
+        "`gaps`, `merged`, `retired`, `new_records`), the rounds that can no longer be applied again "
+        "(`frozen`), topic records left outside the blueprint or on a retired topic "
+        "(`not_in_blueprint`) and, like `settings`, "
+        "the `files` to publish. `--check`: the same, written nowhere.",
+    ),
+    (
+        "`blueprint-export --work W --out DIR`",
+        "The ledger's blueprint as files to contribute to the repo's `blueprints/` (a specialty drafted at "
+        "setup): `DIR/<specialty>.json` and a note `DIR/<specialty>.md` (what it is for, its areas, how to "
+        "send it). Nothing of the learner goes into them; nothing is written to the store. Prints the "
+        "`files` and `send_to`.",
+    ),
+    (
+        "`init --work W --profile J --config J --blueprint FILE [--start-over]`",
+        "Setup: the first ledger, its page file and the page, into the publish set. Prints `round` "
+        "(the mix in words and its `estimated_minutes`) to confirm the mix with, and `labels_needed`"
+        " when a paragraph came without its label. A profile given in the old fields (`role`, "
+        "`goals`, `notes`) is folded into the paragraphs (§1). `W` needs no store yet. In a work "
+        "folder opened on a store that already holds a ledger it stops unless `--start-over` is "
+        "given.",
+    ),
 )
 MAINTENANCE_COMMANDS = (
-    ('`import EXPORT.json --out-dir D`',
-     'A page export into the file layout (`store.md` §6, a damaged ledger).'),
-    ('`rebuild-page ROOT`',
-     'Rebuild `ROOT/data/page.json` (§7) from the session and review files and the ledger of a '
-     "folder in the store's layout; `reindex` is its old name and still works."),
-    ('`validate STATE` (or `validate --work W`)',
-     'Check the ledger, as the load step reads it, against its declared shape (top-level fields, settings,'
-     ' profile) and its own references; `upgrades` names the upgrade steps the stored ledger still needs.'),
+    (
+        "`import EXPORT.json --out-dir D`",
+        "A page export into the file layout (`store.md` §6, a damaged ledger).",
+    ),
+    (
+        "`rebuild-page ROOT`",
+        "Rebuild `ROOT/data/page.json` (§7) from the session and review files and the ledger of a "
+        "folder in the store's layout; `reindex` is its old name and still works.",
+    ),
+    (
+        "`validate STATE` (or `validate --work W`)",
+        "Check the ledger, as the load step reads it, against its declared shape (top-level fields, settings,"
+        " profile) and its own references; `upgrades` names the upgrade steps the stored ledger still needs.",
+    ),
 )
 WORK_FILES = (
-    ('`work.json`',
-     "`open`, `start`: the store copy and the documents found in it (`found`), the store's kind, "
-     "the ledger as read (`read`: its `gen`, `sha`, settings), the store version, the session ID, "
-     "the page settings, the job's date (`started`: the learner's date, fixed for the job); "
-     '`save`, `close`: the round each recorded (`saved`, `closed`), so that either can be run '
-     "again in this job; every command that writes: itself, as one of the job's `steps` (a rebase"
-     " runs them again), with the job's id (`job`) that makes its token; `publish` to a folder: "
-     "the ledger it wrote (`wrote`); `turn --store`: the last saved round's reflection offered before the "
-     "round, with the round's options, until the round starts (`late_reflection`)",
-     'every command'),
-    ('`ledger_read.json`',
-     '`open`, `start` on a folder store: the ledger as read, so that another device writing to the '
-     'folder meanwhile changes nothing of the job until `publish` checks the folder',
-     'the commands that follow, while the publish set holds no ledger'),
-    ('`plan.json`',
-     '`start`',
-     'whoever writes the items'),
-    ('`sealed_questions.md`, `sealed_case.md`, `kit_*.md`, `evidence_*.md`',
-     'the author and the checker, or `start` from a prepared round',
-     '`present`, the examiner once a part is answered, `save` (the `present` blocks; the cards of '
-     "the items graded, from the kits, released only with the checker's `verified` line in the "
-     'evidence file)'),
-    ('`requested_cards.md`, `evidence_requests.md`',
-     "the examiner: the cards the learner asked for in the round (`requests.md` §4); the checker, "
-     "or the examiner without helpers: their verdicts (`evidence_check.md` §8)",
-     '`request-card`, `save` and `close` (released with the round\'s cards when verified)'),
-    ('`answers.md`',
-     '`answer`, one block per part (`<!-- answers: questions -->` … `<!-- /answers -->`)',
-     '`save` (questions, case, final, notes), `close` (reflection)'),
-    ('`feedback_questions.md`, `stage2.md`, `feedback.md`',
-     'the examiner: each message exactly as sent (`turn --sent`: `feedback.md`, as given)',
-     '`save`'),
-    ('`draft_questions.md`, `draft.md`',
-     '`draft`: the feedback\'s prepared text chosen by the marks, with the live parts to write',
-     'the examiner; `save` (which blocks were used as prepared, changed or left out)'),
-    ('`round.json` (§2)',
-     '`answer`: the grading form, one entry per key id, once a part\'s answers are in; the examiner '
-     'fills it in',
-     '`save`'),
-    ('`record.json` (§2), `A.md`',
-     '`save`: the round record, built from the key headers and `round.json`; part A as assembled',
-     "the simulation's checks; anyone who wants to see what was recorded"),
-    ('`reflection.json` (§3), `B.md` (`session_log.md` §3)',
-     '`answer --part reflection`: the reflection form, which the examiner fills in; `B.md`: the '
-     'examiner',
-     '`close`'),
-    ('`next/`',
-     "`prepare` (`plan.json`; `tag_checks_<n>.md` and `review_checks_<n>.md`, the guideline tags to "
-     "check), the author and the checkers (the next round's files; `tag_results_<n>.md`, "
-     "`review_results_<n>.md`, the tags' results), `finish-prepare` (`lint.md`: what the lint found, "
-     'for the author)',
-     '`finish-prepare` (`tag_results_<n>.md`), `tag-checks --results` (`review_results_<n>.md`); the '
-     'author for `lint.md` and the tag results; a tag checker for its list'),
-    ('`publish/`',
-     'every command that writes: the newest version of each store file this job changed, at its '
-     'store path',
-     'the commands that follow (the current ledger is `publish/data/state.json`), `verify`, '
-     'whoever publishes'),
-    ('`publish.json`',
-     'every command that writes: `{"version": <store version read>, "files": [{"as", "path"}, '
-     '…]}`, in write order',
-     'whoever publishes'),
-    ('`verify.json`',
-     '`verify`',
-     '`testing-note`'),
-    ('`times.json`',
-     '`start`, `present`, `answer`, `sent`, `save`, `close`: when each step of the round happened'
-     ' (§6.2); `turn` through them, and `end_round` when the learner ended the round (`turn --label end-round`)',
-     '`save`, `close`'),
-    ('`anki/`',
-     "`close`: the round's released cards as an Anki-importable file, `clinical-cme-cards-<id>.txt` "
-     "(tab-separated, Cloze note type); `finish-backfill`: `clinical-cme-cards-backfill.txt`",
-     'the learner, offered at the close'),
-    ('`deck/`',
-     "`close` and `finish-backfill`, page store: the files for the flashcard deck artifact, `index.html` (the deck page, with the Anki header filled in; "
-     "only when the deck's is older or not known), `cards/index.json` (the rounds sent), `cards/<id>.json` (the round's cards with their deck ids) "
-     "and `cards/suspended.json` (the cards set aside for a changed source, issue #108)",
-     'the assistant, published to the deck (`deck.md`)'),
-    ('`backfill/`',
-     "`backfill`: `plan.json` (the items, for the author) and `sources/<id>.md` (each round's transcript); "
-     "the author: `kit_backfill.md`; the checker: `evidence_backfill.md`",
-     '`backfill --lint`, `finish-backfill`; the author and the checker (never the assistant)'),
-    ('`close_from.json`',
-     '`close`: the round as it stood before its reflection, and its entry as `close` left it, so '
-     'that `close` can be run again (§3.1)',
-     '`close`'),
-    ('`kept/`',
-     "a rebase: the job's log documents (`data/sessions/…`) as the store holds them: as first read, "
-     "then as the last of the job's steps the fresh ledger lists left them",
-     'the commands of the rebase, which reads only the top-level files of the store again'),
-    ('`steps/`',
-     'every command that writes: a file named in its options, as it was given (`<n>-<name>`), and '
-     'the log documents of the publish set as the step left it (`<n>/`); a log document read from '
-     'the store, and the guideline tags\' records, as first read (`0/`)',
-     'a rebase'),
-    ('`earlier/<n>/`',
-     '`open`, `start`: the files of an earlier job in the same folder, set aside',
-     'nobody'),
+    (
+        "`work.json`",
+        "`open`, `start`: the store copy and the documents found in it (`found`), the store's kind, "
+        "the ledger as read (`read`: its `gen`, `sha`, settings), the store version, the session ID, "
+        "the page settings, the job's date (`started`: the learner's date, fixed for the job); "
+        "`save`, `close`: the round each recorded (`saved`, `closed`), so that either can be run "
+        "again in this job; every command that writes: itself, as one of the job's `steps` (a rebase"
+        " runs them again), with the job's id (`job`) that makes its token; `publish` to a folder: "
+        "the ledger it wrote (`wrote`); `turn --store`: the last saved round's reflection offered before the "
+        "round, with the round's options, until the round starts (`late_reflection`)",
+        "every command",
+    ),
+    (
+        "`ledger_read.json`",
+        "`open`, `start` on a folder store: the ledger as read, so that another device writing to the "
+        "folder meanwhile changes nothing of the job until `publish` checks the folder",
+        "the commands that follow, while the publish set holds no ledger",
+    ),
+    ("`plan.json`", "`start`", "whoever writes the items"),
+    (
+        "`sealed_questions.md`, `sealed_case.md`, `kit_*.md`, `evidence_*.md`",
+        "the author and the checker, or `start` from a prepared round",
+        "`present`, the examiner once a part is answered, `save` (the `present` blocks; the cards of "
+        "the items graded, from the kits, released only with the checker's `verified` line in the "
+        "evidence file)",
+    ),
+    (
+        "`requested_cards.md`, `evidence_requests.md`",
+        "the examiner: the cards the learner asked for in the round (`requests.md` §4); the checker, "
+        "or the examiner without helpers: their verdicts (`evidence_check.md` §8)",
+        "`request-card`, `save` and `close` (released with the round's cards when verified)",
+    ),
+    (
+        "`answers.md`",
+        "`answer`, one block per part (`<!-- answers: questions -->` … `<!-- /answers -->`)",
+        "`save` (questions, case, final, notes), `close` (reflection)",
+    ),
+    (
+        "`feedback_questions.md`, `stage2.md`, `feedback.md`",
+        "the examiner: each message exactly as sent (`turn --sent`: `feedback.md`, as given)",
+        "`save`",
+    ),
+    (
+        "`draft_questions.md`, `draft.md`",
+        "`draft`: the feedback's prepared text chosen by the marks, with the live parts to write",
+        "the examiner; `save` (which blocks were used as prepared, changed or left out)",
+    ),
+    (
+        "`round.json` (§2)",
+        "`answer`: the grading form, one entry per key id, once a part's answers are in; the examiner "
+        "fills it in",
+        "`save`",
+    ),
+    (
+        "`record.json` (§2), `A.md`",
+        "`save`: the round record, built from the key headers and `round.json`; part A as assembled",
+        "the simulation's checks; anyone who wants to see what was recorded",
+    ),
+    (
+        "`reflection.json` (§3), `B.md` (`session_log.md` §3)",
+        "`answer --part reflection`: the reflection form, which the examiner fills in; `B.md`: the "
+        "examiner",
+        "`close`",
+    ),
+    (
+        "`next/`",
+        "`prepare` (`plan.json`; `tag_checks_<n>.md` and `review_checks_<n>.md`, the guideline tags to "
+        "check), the author and the checkers (the next round's files; `tag_results_<n>.md`, "
+        "`review_results_<n>.md`, the tags' results), `finish-prepare` (`lint.md`: what the lint found, "
+        "for the author)",
+        "`finish-prepare` (`tag_results_<n>.md`), `tag-checks --results` (`review_results_<n>.md`); the "
+        "author for `lint.md` and the tag results; a tag checker for its list",
+    ),
+    (
+        "`publish/`",
+        "every command that writes: the newest version of each store file this job changed, at its "
+        "store path",
+        "the commands that follow (the current ledger is `publish/data/state.json`), `verify`, "
+        "whoever publishes",
+    ),
+    (
+        "`publish.json`",
+        'every command that writes: `{"version": <store version read>, "files": [{"as", "path"}, '
+        "…]}`, in write order",
+        "whoever publishes",
+    ),
+    ("`verify.json`", "`verify`", "`testing-note`"),
+    (
+        "`times.json`",
+        "`start`, `present`, `answer`, `sent`, `save`, `close`: when each step of the round happened"
+        " (§6.2); `turn` through them, and `end_round` when the learner ended the round (`turn --label end-round`)",
+        "`save`, `close`",
+    ),
+    (
+        "`anki/`",
+        "`close`: the round's released cards as an Anki-importable file, `clinical-cme-cards-<id>.txt` "
+        "(tab-separated, Cloze note type); `finish-backfill`: `clinical-cme-cards-backfill.txt`",
+        "the learner, offered at the close",
+    ),
+    (
+        "`deck/`",
+        "`close` and `finish-backfill`, page store: the files for the flashcard deck artifact, `index.html` (the deck page, with the Anki header filled in; "
+        "only when the deck's is older or not known), `cards/index.json` (the rounds sent), `cards/<id>.json` (the round's cards with their deck ids) "
+        "and `cards/suspended.json` (the cards set aside for a changed source, issue #108)",
+        "the assistant, published to the deck (`deck.md`)",
+    ),
+    (
+        "`backfill/`",
+        "`backfill`: `plan.json` (the items, for the author) and `sources/<id>.md` (each round's transcript); "
+        "the author: `kit_backfill.md`; the checker: `evidence_backfill.md`",
+        "`backfill --lint`, `finish-backfill`; the author and the checker (never the assistant)",
+    ),
+    (
+        "`close_from.json`",
+        "`close`: the round as it stood before its reflection, and its entry as `close` left it, so "
+        "that `close` can be run again (§3.1)",
+        "`close`",
+    ),
+    (
+        "`kept/`",
+        "a rebase: the job's log documents (`data/sessions/…`) as the store holds them: as first read, "
+        "then as the last of the job's steps the fresh ledger lists left them",
+        "the commands of the rebase, which reads only the top-level files of the store again",
+    ),
+    (
+        "`steps/`",
+        "every command that writes: a file named in its options, as it was given (`<n>-<name>`), and "
+        "the log documents of the publish set as the step left it (`<n>/`); a log document read from "
+        "the store, and the guideline tags' records, as first read (`0/`)",
+        "a rebase",
+    ),
+    (
+        "`earlier/<n>/`",
+        "`open`, `start`: the files of an earlier job in the same folder, set aside",
+        "nobody",
+    ),
 )
 # ---------------------------------------------------------------- the lint of a written round
 #
@@ -8561,8 +11157,9 @@ WORK_FILES = (
 # The lint prints file names, key ids, section names and counts only. What it found (the
 # abbreviations, the phrases) names content, so it goes to lint.md beside the sealed files.
 
-STANDARDS_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-                              "references", "standards.md")
+STANDARDS_FILE = os.path.join(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "references", "standards.md"
+)
 LINT_FILE = "lint.md"
 KIT_FOR = {"sealed_questions.md": "kit_questions.md", "sealed_case.md": "kit_case.md"}
 # Rule 8: the sections a kit must have, each under a Markdown heading that starts with the name.
@@ -8571,7 +11168,14 @@ KIT_FOR = {"sealed_questions.md": "kit_questions.md", "sealed_case.md": "kit_cas
 # line per topic of the kit ("Q1 | points: …", written by the author), and under it the
 # candidate episodes (found by the checker), one line each:
 #   - <link> | <show> | <title> | <n> min | covers: … | matches: …
-KIT_CASE_SECTIONS = ("Reveal", "Model answer", "Differential", "Briefing", "Pearls", "Reading")   # the rubric: in the key
+KIT_CASE_SECTIONS = (
+    "Reveal",
+    "Model answer",
+    "Differential",
+    "Briefing",
+    "Pearls",
+    "Reading",
+)  # the rubric: in the key
 KIT_READING = "Reading"
 KIT_LISTENING = "Listening"
 # Both kits also have "Figures" unless the learner turned figures off (ADR 0016; rule 8's Figures
@@ -8582,7 +11186,9 @@ KIT_LISTENING = "Listening"
 #   - <http(s) link> | <source>[ (sign-in)] | look: <what to look at>
 # or, alone, "none: <why>" when no finding qualifies. Its lint warns and never blocks.
 KIT_FIGURES = "Figures"
-FIGURE_SLOT_RE = re.compile(r"^[*_`]*(Q[1-9][0-9]?|case)(?:\.(\d+)|[ \t]+(decisive))[*_`]*[ \t]*(?:\||$)", re.I)
+FIGURE_SLOT_RE = re.compile(
+    r"^[*_`]*(Q[1-9][0-9]?|case)(?:\.(\d+)|[ \t]+(decisive))[*_`]*[ \t]*(?:\||$)", re.I
+)
 FIGURE_FIELDS = 3
 # The feedback's finished text sits in the kits as prepared blocks (rule 8; ADR 0009), one per
 # part of an item's feedback and one per rubric element and mark:
@@ -8590,12 +11196,17 @@ FIGURE_FIELDS = 3
 #   <!-- block: Q4.2 missed -->        the 2nd element of Q4's rubric block, marked missed
 #   <!-- /block -->
 # An item the plan gives an evidence depth beyond the first also has a `deeper` block.
-BLOCK_RE = re.compile(r"<!--[ \t]*block:[ \t]*([A-Za-z0-9_]+?)(?:\.(\d+))?[ \t]+([A-Za-z]+)[ \t]*-->[ \t]*\n"
-                      r"(.*?)\n?[ \t]*<!--[ \t]*/block[ \t]*-->", re.S)
+BLOCK_RE = re.compile(
+    r"<!--[ \t]*block:[ \t]*([A-Za-z0-9_]+?)(?:\.(\d+))?[ \t]+([A-Za-z]+)[ \t]*-->[ \t]*\n"
+    r"(.*?)\n?[ \t]*<!--[ \t]*/block[ \t]*-->",
+    re.S,
+)
 BLOCK_OPEN_RE = re.compile(r"<!--\s*block\b")
-BLOCK_ITEM_KINDS = {"mcq": ("reveal", "model", "distractors", "hit", "missed"),
-                    "focused": ("reveal", "model", "decisive"),
-                    "case": ("reveal", "model", "differential", "pearls")}
+BLOCK_ITEM_KINDS = {
+    "mcq": ("reveal", "model", "distractors", "hit", "missed"),
+    "focused": ("reveal", "model", "decisive"),
+    "case": ("reveal", "model", "differential", "pearls"),
+}
 BLOCK_DEEPER = "deeper"
 KIT_DEEPER = BLOCK_DEEPER
 # The Under the hood note (rule 8, standards_kits.md; ADR 0017): one per round, in the kit of the
@@ -8615,7 +11226,9 @@ HEADING_RE = re.compile(r"^[ \t]{0,3}#{1,6}[ \t]*(.+?)[ \t#:]*$", re.M)
 
 # Rule 5: the abbreviations that need no spelling out are listed in the rulebook, between these
 # two markers. That list is the only source: there is no copy of it here.
-ABBREVIATIONS_RE = re.compile(r"<!--\s*common-abbreviations\s*-->(.*?)<!--\s*/common-abbreviations\s*-->", re.S)
+ABBREVIATIONS_RE = re.compile(
+    r"<!--\s*common-abbreviations\s*-->(.*?)<!--\s*/common-abbreviations\s*-->", re.S
+)
 ABBREVIATION_RE = re.compile(r"(?<![A-Za-z0-9])([A-Z]{2,6})s?(?![A-Za-z0-9])")
 ROMAN_RE = re.compile(r"^[IVX]+$")
 
@@ -8625,11 +11238,15 @@ _ORD = r"(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth)"
 TIME_NOW_RE = re.compile(
     r"\b" + _NUM + r"\s+(?:minutes?|mins?|hours?|hrs?|days?|nights?|weeks?)\s+ago\b"
     r"|\bsince\s+(?:this\s+morning|yesterday|last\s+night|last\s+week)\b"
-    r"|\b(?:this\s+morning|yesterday|last\s+night|earlier\s+today)\b", re.I)
+    r"|\b(?:this\s+morning|yesterday|last\s+night|earlier\s+today)\b",
+    re.I,
+)
 TIME_DAY_RE = re.compile(
     r"\bday\s*\d+\b|\bday\s+(?:zero|one|two|three|four|five|six|seven|eight|nine|ten)\b"
     r"|\b(?:hospital|admission|post-?operative|post-?op|treatment|ICU)\s+day\b"
-    r"|\b" + _ORD + r"\s+(?:hospital\s+|admission\s+|post-?operative\s+)?day\b|\bPOD\s*\d+\b", re.I)
+    r"|\b" + _ORD + r"\s+(?:hospital\s+|admission\s+|post-?operative\s+)?day\b|\bPOD\s*\d+\b",
+    re.I,
+)
 QUESTION_START_RE = re.compile(r"(?m)^(?=[ \t>*_#]{0,6}(?:Question|Q)[ \t]*\d+)")
 
 
@@ -8638,7 +11255,9 @@ INTERNAL_TERMS_RE = re.compile(
     r"\brule\s+\d+(?:\.\d+)?\b|\b[\w-]+\.(?:md|json|py)\b|\bcme\.py\b|\bkey[ -]headers?\b"
     r"|\bkits?\b|\bkit_(?:questions|case)\b|\bsealed(?:_\w+)?\b|\blint\b|\bresults bank\b"
     r"|\bverification list\b|\bpublish set\b|\bwork folder\b|\bthe (?:author|checker)\b"
-    r"|\bbasis[ -]questions?\b", re.I)
+    r"|\bbasis[ -]questions?\b",
+    re.I,
+)
 
 
 def internal_terms(text):
@@ -8674,7 +11293,7 @@ def kit_section(text, name):
     heads = list(HEADING_RE.finditer(text or ""))
     for i, m in enumerate(heads):
         if m.group(1).strip().strip("*_`").strip().lower().startswith(name.lower()):
-            return text[m.end():heads[i + 1].start() if i + 1 < len(heads) else len(text)]
+            return text[m.end() : heads[i + 1].start() if i + 1 < len(heads) else len(text)]
     return None
 
 
@@ -8738,15 +11357,26 @@ def listening_findings(files, plan=None):
             n = len(topic["entries"])
             said = []
             if bad:
-                said.append("%d of %d candidate%s malformed (%s)"
-                            % (bad, n, "" if n == 1 else "s", ", ".join(sorted(set(flaws)))))
+                said.append(
+                    "%d of %d candidate%s malformed (%s)"
+                    % (bad, n, "" if n == 1 else "s", ", ".join(sorted(set(flaws))))
+                )
             if n - bad < LISTEN_CANDIDATES and not topic["none"]:
-                said.append("%d usable candidate%s, %d wanted (or a line 'none: why')"
-                            % (n - bad, "" if n - bad == 1 else "s", LISTEN_CANDIDATES))
+                said.append(
+                    "%d usable candidate%s, %d wanted (or a line 'none: why')"
+                    % (n - bad, "" if n - bad == 1 else "s", LISTEN_CANDIDATES)
+                )
             if n > LISTEN_CANDIDATES:
                 said.append("%d candidates, %d wanted" % (n, LISTEN_CANDIDATES))
             if said:
-                found.append({"rule": 8, "file": kit, "where": "Listening, %s" % kid, "detail": "; ".join(said)})
+                found.append(
+                    {
+                        "rule": 8,
+                        "file": kit,
+                        "where": "Listening, %s" % kid,
+                        "detail": "; ".join(said),
+                    }
+                )
     return found
 
 
@@ -8766,8 +11396,13 @@ def figure_section(text):
             continue
         m = FIGURE_SLOT_RE.match(line)
         if m:
-            current = {"item": key_id(m.group(1)), "element": int(m.group(2)) if m.group(2) else "decisive",
-                       "fields": [f.strip() for f in line.split("|")[1:]], "figures": [], "none": False}
+            current = {
+                "item": key_id(m.group(1)),
+                "element": int(m.group(2)) if m.group(2) else "decisive",
+                "fields": [f.strip() for f in line.split("|")[1:]],
+                "figures": [],
+                "none": False,
+            }
             out["findings"].append(current)
         elif line.strip("*_`").lower().startswith("none"):
             if current is None:
@@ -8808,24 +11443,48 @@ def figure_findings(files, plan=None, candidates=False):
     for sealed, kit in KIT_FOR.items():
         if sealed not in files or kit not in files or not present_blocks(files[sealed]):
             continue
-        headers = {k: h for k, h in parse_key_headers(files[sealed], sealed)[0].items()
-                   if (k == "case") == (kit == "kit_case.md")}
+        headers = {
+            k: h
+            for k, h in parse_key_headers(files[sealed], sealed)[0].items()
+            if (k == "case") == (kit == "kit_case.md")
+        }
         rubrics = parse_rubrics(files[sealed], sealed)[0]
         sec = figure_section(files[kit])
         if sec is None:
-            found.append({"file": kit, "where": "Figures", "by": "author",
-                          "detail": "no '## Figures' section (one line per visual finding, or 'none: why')"})
+            found.append(
+                {
+                    "file": kit,
+                    "where": "Figures",
+                    "by": "author",
+                    "detail": "no '## Figures' section (one line per visual finding, or 'none: why')",
+                }
+            )
             continue
         if not sec["findings"] and not sec["none"]:
-            found.append({"file": kit, "where": "Figures", "by": "author",
-                          "detail": "no finding line and no 'none: why' line"})
+            found.append(
+                {
+                    "file": kit,
+                    "where": "Figures",
+                    "by": "author",
+                    "detail": "no finding line and no 'none: why' line",
+                }
+            )
         if sec["stray"]:
-            found.append({"file": kit, "where": "Figures", "by": "author",
-                          "detail": "%d line%s under no finding" % (sec["stray"], "" if sec["stray"] == 1 else "s")})
+            found.append(
+                {
+                    "file": kit,
+                    "where": "Figures",
+                    "by": "author",
+                    "detail": "%d line%s under no finding"
+                    % (sec["stray"], "" if sec["stray"] == 1 else "s"),
+                }
+            )
         total += len(sec["findings"])
         for f in sec["findings"]:
             el = f["element"]
-            where = "Figures, %s" % ("%s decisive" % f["item"] if el == "decisive" else "%s.%d" % (f["item"], el))
+            where = "Figures, %s" % (
+                "%s decisive" % f["item"] if el == "decisive" else "%s.%d" % (f["item"], el)
+            )
             said = []
             if f["item"] not in headers:
                 said.append("item (a key of this kit: %s)" % ", ".join(headers))
@@ -8833,11 +11492,16 @@ def figure_findings(files, plan=None, candidates=False):
                 said.append("element (the case's figures go with a rubric element: case.<n>)")
             elif el != "decisive" and not 1 <= el <= len(rubrics.get(f["item"]) or []):
                 said.append("element (its rubric has %d)" % len(rubrics.get(f["item"]) or []))
-            if len(f["fields"]) != 1 or not f["fields"][0].lower().startswith("must show:") \
-                    or not f["fields"][0][10:].strip():
+            if (
+                len(f["fields"]) != 1
+                or not f["fields"][0].lower().startswith("must show:")
+                or not f["fields"][0][10:].strip()
+            ):
                 said.append("fields ('<item>.<n> | must show: …')")
             if said:
-                found.append({"file": kit, "where": where, "by": "author", "detail": "; ".join(said)})
+                found.append(
+                    {"file": kit, "where": where, "by": "author", "detail": "; ".join(said)}
+                )
             if not candidates:
                 continue
             bad = [x for line in f["figures"] for x in figure_line_flaws(line)]
@@ -8849,24 +11513,39 @@ def figure_findings(files, plan=None, candidates=False):
             if not f["figures"] and not f["none"]:
                 said.append("no figure and no 'none found' line")
             if said:
-                found.append({"file": kit, "where": where, "by": "checker", "detail": "; ".join(said)})
+                found.append(
+                    {"file": kit, "where": where, "by": "checker", "detail": "; ".join(said)}
+                )
     if cap is not None and total > cap:
-        found.append({"file": "kit_questions.md" if "kit_questions.md" in files else "kit_case.md",
-                      "where": "Figures", "by": "author",
-                      "detail": "%d findings in the round, at most %d with this usage" % (total, cap)})
+        found.append(
+            {
+                "file": "kit_questions.md" if "kit_questions.md" in files else "kit_case.md",
+                "where": "Figures",
+                "by": "author",
+                "detail": "%d findings in the round, at most %d with this usage" % (total, cap),
+            }
+        )
     return found
 
 
 def question_sections(text):
     """{key id: the kit's text for that question}, from its heading to the next question's."""
     heads = list(KIT_QUESTION_HEADING_RE.finditer(text or ""))
-    return {m.group(1).upper(): text[m.end():heads[i + 1].start() if i + 1 < len(heads) else len(text)]
-            for i, m in enumerate(heads)}
+    return {
+        m.group(1).upper(): text[
+            m.end() : heads[i + 1].start() if i + 1 < len(heads) else len(text)
+        ]
+        for i, m in enumerate(heads)
+    }
 
 
 def deep_topics(plan):
     """The topics the plan gives an evidence depth beyond the first."""
-    deep = {c.get("topic") for c in (plan or {}).get("items") or [] if (c.get("depth") or {}).get("level", 1) > 1}
+    deep = {
+        c.get("topic")
+        for c in (plan or {}).get("items") or []
+        if (c.get("depth") or {}).get("level", 1) > 1
+    }
     deep.discard(None)
     return deep
 
@@ -8882,8 +11561,10 @@ def parse_blocks(text, where="kit"):
     blocks, problems = {}, []
     found = BLOCK_RE.findall(text or "")
     if len(BLOCK_OPEN_RE.findall(text or "")) > len(found):
-        problems.append("%s: a prepared block is not closed, or its first line is not '<!-- block: Q1 model -->' "
-                        "(close each with '<!-- /block -->')" % where)
+        problems.append(
+            "%s: a prepared block is not closed, or its first line is not '<!-- block: Q1 model -->' "
+            "(close each with '<!-- /block -->')" % where
+        )
     for raw_id, n, kind, body in found:
         bid = block_id(key_id(raw_id), int(n) if n else None, kind.lower())
         if bid in blocks:
@@ -8907,8 +11588,11 @@ def required_blocks(kid, typ, rubric, deep=False):
 def block_problems(sealed, kit, sealed_text, kit_text, plan):
     """Rule 8, the prepared blocks: every block the items of `sealed` need is in `kit`, with text,
     and no block names a key, an element or a kind that is not there. File, key and block ids only."""
-    headers = {k: h for k, h in parse_key_headers(sealed_text, sealed)[0].items()
-               if (k == "case") == (kit == "kit_case.md")}
+    headers = {
+        k: h
+        for k, h in parse_key_headers(sealed_text, sealed)[0].items()
+        if (k == "case") == (kit == "kit_case.md")
+    }
     rubrics = parse_rubrics(sealed_text, sealed)[0]
     blocks, problems = parse_blocks(kit_text, kit)
     deep = deep_topics(plan)
@@ -8918,13 +11602,19 @@ def block_problems(sealed, kit, sealed_text, kit_text, plan):
         allowed.update(want + [block_id(kid, None, BLOCK_DEEPER)])
         missing = [b for b in want if not blocks.get(b)]
         if missing:
-            problems.append("%s, key %s: no prepared block %s (finished text between '<!-- block: %s -->' and "
-                            "'<!-- /block -->'; references/standards_kits.md rule 8)"
-                            % (kit, kid, ", ".join(missing), missing[0]))
-    stray = [b for b in blocks if b not in allowed and not is_hood_block(b)]   # the note: hood_problems
+            problems.append(
+                "%s, key %s: no prepared block %s (finished text between '<!-- block: %s -->' and "
+                "'<!-- /block -->'; references/standards_kits.md rule 8)"
+                % (kit, kid, ", ".join(missing), missing[0])
+            )
+    stray = [
+        b for b in blocks if b not in allowed and not is_hood_block(b)
+    ]  # the note: hood_problems
     if stray:
-        problems.append("%s: prepared blocks for no item, element or kind of this round: %s"
-                        % (kit, ", ".join(stray)))
+        problems.append(
+            "%s: prepared blocks for no item, element or kind of this round: %s"
+            % (kit, ", ".join(stray))
+        )
     return problems
 
 
@@ -8945,7 +11635,7 @@ def hood_parts(text):
     head = lines[0].strip(HOOD_MARKUP)
     title = ""
     if head.lower().startswith(KIT_HOOD.lower()):
-        title = head[len(KIT_HOOD):].strip(HOOD_MARKUP + ":-–— ")
+        title = head[len(KIT_HOOD) :].strip(HOOD_MARKUP + ":-–— ")
     return title, (lines[1].strip() if len(lines) > 1 else "")
 
 
@@ -8986,40 +11676,60 @@ def hood_problems(files, plan=None):
             continue
         hood = [b for b in parse_blocks(files[kit], kit)[0] if is_hood_block(b)]
         if hood and not expected:
-            problems.append("%s: this round has no Under the hood note (the plan's under_the_hood is not true): "
-                            "remove %s" % (kit, ", ".join(hood)))
+            problems.append(
+                "%s: this round has no Under the hood note (the plan's under_the_hood is not true): "
+                "remove %s" % (kit, ", ".join(hood))
+            )
         elif hood and kit != last:
-            problems.append("%s: the Under the hood note goes in %s, the kit of the round's last part"
-                            % (kit, last))
+            problems.append(
+                "%s: the Under the hood note goes in %s, the kit of the round's last part"
+                % (kit, last)
+            )
     if not expected or last not in files:
         return problems
     body = kit_section(files[last], KIT_HOOD)
     if body is None:
-        return problems + ["%s: section 'Under the hood' missing (a heading '## %s', then the note as one block "
-                           "'<!-- block: Q1 hood -->' or a line 'none: why'; references/standards_kits.md rule 8)"
-                           % (last, KIT_HOOD)]
+        return problems + [
+            "%s: section 'Under the hood' missing (a heading '## %s', then the note as one block "
+            "'<!-- block: Q1 hood -->' or a line 'none: why'; references/standards_kits.md rule 8)"
+            % (last, KIT_HOOD)
+        ]
     # the note's blocks are read from the whole kit, so that one with a heading inside (which ends
     # the section early) is named for its flaw, not taken for a missing note
-    blocks = {b: t for b, t in parse_blocks(CARD_RE.sub("", files[last]), last)[0].items() if is_hood_block(b)}
+    blocks = {
+        b: t
+        for b, t in parse_blocks(CARD_RE.sub("", files[last]), last)[0].items()
+        if is_hood_block(b)
+    }
     if CARD_OPEN_RE.search(body):
-        problems.append("%s: a card in 'Under the hood': the note never becomes cards (cards go under '## Cards'; "
-                        "references/standards_cards.md rule 13)" % last)
-    none = any(re.match(r"none[ \t]*:", LISTEN_BULLET_RE.sub("", l, count=1).strip(HOOD_MARKUP), re.I)
-               for l in body.splitlines())
+        problems.append(
+            "%s: a card in 'Under the hood': the note never becomes cards (cards go under '## Cards'; "
+            "references/standards_cards.md rule 13)" % last
+        )
+    none = any(
+        re.match(r"none[ \t]*:", LISTEN_BULLET_RE.sub("", l, count=1).strip(HOOD_MARKUP), re.I)
+        for l in body.splitlines()
+    )
     if len(blocks) > 1:
         problems.append("%s: %d Under the hood notes, one per round" % (last, len(blocks)))
     elif not blocks and not none:
-        problems.append("%s: 'Under the hood' holds no note: one block '<!-- block: Q1 hood -->' (the key id of the "
-                        "item whose decision it serves), or a line 'none: why' when no mechanism changes a decision"
-                        % last)
+        problems.append(
+            "%s: 'Under the hood' holds no note: one block '<!-- block: Q1 hood -->' (the key id of the "
+            "item whose decision it serves), or a line 'none: why' when no mechanism changes a decision"
+            % last
+        )
     for bid, text in blocks.items():
         kid = bid.split(" ")[0]
         if "." in kid or kid not in ids:
-            problems.append("%s: %s names no item of this round (the key id of the item whose decision the note "
-                            "serves)" % (last, bid))
+            problems.append(
+                "%s: %s names no item of this round (the key id of the item whose decision the note "
+                "serves)" % (last, bid)
+            )
         flaws = hood_flaws(text)
         if flaws:
-            problems.append("%s: %s: %s (references/standards_kits.md rule 8)" % (last, bid, "; ".join(flaws)))
+            problems.append(
+                "%s: %s: %s (references/standards_kits.md rule 8)" % (last, bid, "; ".join(flaws))
+            )
     return problems
 
 
@@ -9032,7 +11742,8 @@ def basis_skipped(kit_questions):
     body = kit_section(kit_questions, KIT_BASIS) if kit_questions is not None else None
     return body is not None and any(
         re.match(r"none[ \t]*:", LISTEN_BULLET_RE.sub("", l, count=1).strip(HOOD_MARKUP), re.I)
-        for l in body.splitlines())
+        for l in body.splitlines()
+    )
 
 
 def basis_problems(files, plan=None):
@@ -9051,29 +11762,44 @@ def basis_problems(files, plan=None):
     skipped = basis_skipped(kit)
     problems = []
     if BASIS_ANNOUNCED_RE.search(present_blocks(sealed).get("questions") or ""):
-        problems.append("sealed_questions.md: the text to present names the kind of question; a basis question "
-                        "is unannounced (references/standards.md rule 14)")
+        problems.append(
+            "sealed_questions.md: the text to present names the kind of question; a basis question "
+            "is unannounced (references/standards.md rule 14)"
+        )
     if not planned:
         if asked:
-            problems.append("sealed_questions.md, key %s: this round has no basis question (the plan's "
-                            "basis_question is null): leave 'basis' out" % ", ".join(asked))
+            problems.append(
+                "sealed_questions.md, key %s: this round has no basis question (the plan's "
+                "basis_question is null): leave 'basis' out" % ", ".join(asked)
+            )
         if body is not None:
-            problems.append("kit_questions.md: section 'Basis question' in a round without one: remove it")
+            problems.append(
+                "kit_questions.md: section 'Basis question' in a round without one: remove it"
+            )
         return problems
     if len(asked) > 1:
-        problems.append("sealed_questions.md: %d basis questions (keys %s), one per round"
-                        % (len(asked), ", ".join(asked)))
+        problems.append(
+            "sealed_questions.md: %d basis questions (keys %s), one per round"
+            % (len(asked), ", ".join(asked))
+        )
     for kid in asked:
         if headers[kid].get("retests"):
-            problems.append("sealed_questions.md, key %s: a basis question does not retest a gap: write it on "
-                            "an item marked basis_candidate" % kid)
+            problems.append(
+                "sealed_questions.md, key %s: a basis question does not retest a gap: write it on "
+                "an item marked basis_candidate" % kid
+            )
     if asked and body is not None:
-        problems.append("kit_questions.md: section 'Basis question' skips it, but key %s is one: keep one of "
-                        "the two" % asked[0])
+        problems.append(
+            "kit_questions.md: section 'Basis question' skips it, but key %s is one: keep one of "
+            "the two" % asked[0]
+        )
     elif not asked and kit is not None and not skipped:
-        problems.append("the plan asks for a basis question: write 'basis: yes' in the key header of one focused "
-                        "question marked basis_candidate, or, when none fits, a section '## %s' in "
-                        "kit_questions.md with the line 'none: why' (references/standards.md rule 14)" % KIT_BASIS)
+        problems.append(
+            "the plan asks for a basis question: write 'basis: yes' in the key header of one focused "
+            "question marked basis_candidate, or, when none fits, a section '## %s' in "
+            "kit_questions.md with the line 'none: why' (references/standards.md rule 14)"
+            % KIT_BASIS
+        )
     return problems
 
 
@@ -9093,38 +11819,66 @@ def kit_problems(files, plan=None, kits_required=True):
             want = list(KIT_CASE_SECTIONS)
         else:
             ids = [k for k in parse_key_headers(files[sealed], sealed)[0] if k != "case"]
-            missing = [k for k in ids if not any(re.match(r"%s\b" % re.escape(k.lower()), h) for h in heads)]
+            missing = [
+                k
+                for k in ids
+                if not any(re.match(r"%s\b" % re.escape(k.lower()), h) for h in heads)
+            ]
             if missing:
-                problems.append("%s: no section for %s (one heading per question, '## Q1')"
-                                % (kit, ", ".join(missing)))
+                problems.append(
+                    "%s: no section for %s (one heading per question, '## Q1')"
+                    % (kit, ", ".join(missing))
+                )
             counts = (plan or {}).get("counts") or {}
             want = [KIT_READING] if plan and not counts.get("case") else []
         listening = (plan or {}).get("listening") is not False
         if listening:
             want.append(KIT_LISTENING)
-        missing = [name for name in want if not any(h.startswith(name.lower().rstrip("s")) for h in heads)]
+        missing = [
+            name for name in want if not any(h.startswith(name.lower().rstrip("s")) for h in heads)
+        ]
         if missing:
-            problems.append("%s: section%s %s missing (a heading for each: %s)"
-                            % (kit, "" if len(missing) == 1 else "s", ", ".join("'%s'" % m for m in missing),
-                               ", ".join("'## %s'" % m for m in missing)))
+            problems.append(
+                "%s: section%s %s missing (a heading for each: %s)"
+                % (
+                    kit,
+                    "" if len(missing) == 1 else "s",
+                    ", ".join("'%s'" % m for m in missing),
+                    ", ".join("'## %s'" % m for m in missing),
+                )
+            )
         problems.extend(block_problems(sealed, kit, files[sealed], files[kit], plan))
         topics = listening_topics(files[kit]) if listening else None
         if topics is not None:
-            ids = ["case"] if kit == "kit_case.md" else [
-                k for k in parse_key_headers(files[sealed], sealed)[0] if k != "case"]
+            ids = (
+                ["case"]
+                if kit == "kit_case.md"
+                else [k for k in parse_key_headers(files[sealed], sealed)[0] if k != "case"]
+            )
             missing = [k for k in ids if k not in topics]
             if missing:
-                problems.append("%s: Listening has no line for %s (one line per topic: '%s | points: …')"
-                                % (kit, ", ".join(missing), missing[0]))
-    rewrite = None if plan is None else [e for e in plan.get("cards_rewrite") or [] if isinstance(e, dict)]
+                problems.append(
+                    "%s: Listening has no line for %s (one line per topic: '%s | points: …')"
+                    % (kit, ", ".join(missing), missing[0])
+                )
+    rewrite = (
+        None
+        if plan is None
+        else [e for e in plan.get("cards_rewrite") or [] if isinstance(e, dict)]
+    )
     known = plan_fact_keys(plan)
     if known is not None and rewrite:
-        known |= {e.get("fact") for e in rewrite}   # a suspended card's key is known: its rewrite is an update (#106)
-    problems.extend(round_cards(files, caps=(plan or {}).get("card_caps"), known=known, rewrite=rewrite,
-                                plan=plan)[1])  # rule 13
-    problems.extend(suggestion_problems(files, plan))   # rule 13, Suggestions
+        known |= {
+            e.get("fact") for e in rewrite
+        }  # a suspended card's key is known: its rewrite is an update (#106)
+    problems.extend(
+        round_cards(
+            files, caps=(plan or {}).get("card_caps"), known=known, rewrite=rewrite, plan=plan
+        )[1]
+    )  # rule 13
+    problems.extend(suggestion_problems(files, plan))  # rule 13, Suggestions
     problems.extend(hood_problems(files, plan))
-    problems.extend(basis_problems(files, plan))     # rule 14
+    problems.extend(basis_problems(files, plan))  # rule 14
     return problems
 
 
@@ -9159,7 +11913,9 @@ def undefined_abbreviations(blocks_in_order, common):
             seen.add(token)
             if token in common or ROMAN_RE.match(token):
                 continue
-            if re.match(r"s?[ \t]*\(", text[m.end(1):]) or re.search(r"\([ \t]*$", text[:m.start(1)]):
+            if re.match(r"s?[ \t]*\(", text[m.end(1) :]) or re.search(
+                r"\([ \t]*$", text[: m.start(1)]
+            ):
                 continue
             found.append((name, block, token))
     return found
@@ -9177,7 +11933,9 @@ def mixed_time_anchors(blocks_in_order):
                 m = re.match(r"[ \t>*_#]*(?:Question|Q)[ \t]*(\d+)", part)
                 units.append((name, "question %s" % (m.group(1) if m else i), part))
     if case:
-        units.append(("sealed_case.md", "the case (present block and bank)", "\n".join(t for _, t in case)))
+        units.append(
+            ("sealed_case.md", "the case (present block and bank)", "\n".join(t for _, t in case))
+        )
     found = []
     for name, where, text in units:
         now = sorted({m.group(0).lower() for m in TIME_NOW_RE.finditer(text)})
@@ -9194,20 +11952,34 @@ def lint_round(files, plan=None, kits_required=True, standards=None, candidates=
     too (before it, the author's "Listening" sections hold only their topic lines), and the
     figures under the "Figures" sections' finding lines. `figures`: what the Figures sections'
     check found (ADR 0016), warnings that never block and never send the author back."""
-    lint = {"blocking": kit_problems(files, plan, kits_required), "review": [], "notes": [],
-            "figures": figure_findings(files, plan, candidates)}
+    lint = {
+        "blocking": kit_problems(files, plan, kits_required),
+        "review": [],
+        "notes": [],
+        "figures": figure_findings(files, plan, candidates),
+    }
     shown = presented_text(files)
     common = common_abbreviations(standards)
     if common is None:
-        lint["notes"].append("the abbreviation list of references/standards.md (rule 5) could not be read: "
-                             "abbreviations were not checked")
+        lint["notes"].append(
+            "the abbreviation list of references/standards.md (rule 5) could not be read: "
+            "abbreviations were not checked"
+        )
     else:
         for name, block, token in undefined_abbreviations(shown, common):
-            lint["review"].append({"rule": 5, "file": name, "where": "%s block" % block, "detail": token})
+            lint["review"].append(
+                {"rule": 5, "file": name, "where": "%s block" % block, "detail": token}
+            )
     for name, where, now, day in mixed_time_anchors(shown):
-        lint["review"].append({"rule": 6, "file": name, "where": where,
-                               "detail": "from now: %s; by numbered day: %s"
-                                         % (", ".join('"%s"' % x for x in now), ", ".join('"%s"' % x for x in day))})
+        lint["review"].append(
+            {
+                "rule": 6,
+                "file": name,
+                "where": where,
+                "detail": "from now: %s; by numbered day: %s"
+                % (", ".join('"%s"' % x for x in now), ", ".join('"%s"' % x for x in day)),
+            }
+        )
     if candidates:
         lint["review"] += listening_findings(files, plan)
     return lint
@@ -9220,29 +11992,43 @@ def lint_lines(lint):
         for by in ("author", "checker"):
             n = sum(1 for r in lint["figures"] if r["file"] == name and r["by"] == by)
             if n:
-                lines.append("%s: %d place%s in the Figures section %s (references/standards_kits.md, rule 8; "
-                             "a warning only)" % (name, n, "" if n == 1 else "s",
-                                                  "out of form" if by == "author" else "without one verified figure "
-                                                  "in form"))
+                lines.append(
+                    "%s: %d place%s in the Figures section %s (references/standards_kits.md, rule 8; "
+                    "a warning only)"
+                    % (
+                        name,
+                        n,
+                        "" if n == 1 else "s",
+                        "out of form" if by == "author" else "without one verified figure in form",
+                    )
+                )
     for name in sorted({r["file"] for r in lint["review"]}):
         n5 = sum(1 for r in lint["review"] if r["file"] == name and r["rule"] == 5)
         n6 = sum(1 for r in lint["review"] if r["file"] == name and r["rule"] == 6)
         if n5:
-            lines.append("%s: %d abbreviation%s not spelled out at first use (references/standards.md, rule 5)"
-                         % (name, n5, "" if n5 == 1 else "s"))
+            lines.append(
+                "%s: %d abbreviation%s not spelled out at first use (references/standards.md, rule 5)"
+                % (name, n5, "" if n5 == 1 else "s")
+            )
         n8 = sum(1 for r in lint["review"] if r["file"] == name and r["rule"] == 8)
         if n6:
-            lines.append("%s: time anchors look mixed in %d place%s (references/standards.md, rule 6)"
-                         % (name, n6, "" if n6 == 1 else "s"))
+            lines.append(
+                "%s: time anchors look mixed in %d place%s (references/standards.md, rule 6)"
+                % (name, n6, "" if n6 == 1 else "s")
+            )
         if n8:
-            lines.append("%s: the listening candidates of %d topic%s are not three episodes in form "
-                         "(references/standards_listening.md, rule 8)" % (name, n8, "" if n8 == 1 else "s"))
+            lines.append(
+                "%s: the listening candidates of %d topic%s are not three episodes in form "
+                "(references/standards_listening.md, rule 8)" % (name, n8, "" if n8 == 1 else "s")
+            )
     return lines
 
 
 def lint_summary(lint, details=None):
-    out = {"abbreviations": sum(1 for r in lint["review"] if r["rule"] == 5),
-           "time_anchors": sum(1 for r in lint["review"] if r["rule"] == 6)}
+    out = {
+        "abbreviations": sum(1 for r in lint["review"] if r["rule"] == 5),
+        "time_anchors": sum(1 for r in lint["review"] if r["rule"] == 6),
+    }
     if any(r["rule"] == 8 for r in lint["review"]):
         out["listening"] = sum(1 for r in lint["review"] if r["rule"] == 8)
     if lint.get("figures"):
@@ -9262,23 +12048,34 @@ def write_lint_details(folder, lint):
         if os.path.exists(path):
             os.remove(path)
         return None
-    titles = {5: "Rule 5: abbreviations not spelled out at first use in the presented text",
-              6: "Rule 6: more than one time anchor in one case or question",
-              8: "Rule 8: listening candidates that are not three episodes in form (for the checker, "
-                 "evidence_check.md §6; the author changes nothing here)"}
-    lines = ["# Lint: judgement calls (references/standards.md)", "",
-             "Sealed like the keys: this file names content. Only the author reads it.",
-             "Each line is a heuristic's finding: correct the text where the rule is broken, leave it "
-             "where the finding is wrong.", ""]
+    titles = {
+        5: "Rule 5: abbreviations not spelled out at first use in the presented text",
+        6: "Rule 6: more than one time anchor in one case or question",
+        8: "Rule 8: listening candidates that are not three episodes in form (for the checker, "
+        "evidence_check.md §6; the author changes nothing here)",
+    }
+    lines = [
+        "# Lint: judgement calls (references/standards.md)",
+        "",
+        "Sealed like the keys: this file names content. Only the author reads it.",
+        "Each line is a heuristic's finding: correct the text where the rule is broken, leave it "
+        "where the finding is wrong.",
+        "",
+    ]
     for rule in (5, 6, 8):
         rows = [r for r in lint["review"] if r["rule"] == rule]
         if rows:
             lines += ["## %s" % titles[rule], ""]
             lines += ["- %s, %s: %s" % (r["file"], r["where"], r["detail"]) for r in rows]
             lines.append("")
-    for by, title in (("author", "Figures: finding lines (the author's; a warning, never a block)"),
-                      ("checker", "Figures: the figures under them (for the checker, evidence_check.md §7; the "
-                                  "author changes nothing here)")):
+    for by, title in (
+        ("author", "Figures: finding lines (the author's; a warning, never a block)"),
+        (
+            "checker",
+            "Figures: the figures under them (for the checker, evidence_check.md §7; the "
+            "author changes nothing here)",
+        ),
+    ):
         rows = [r for r in lint.get("figures") or [] if r["by"] == by]
         if rows:
             lines += ["## %s" % title, ""]
@@ -9299,7 +12096,9 @@ def cmd_keys(args):
     for p in args.paths:
         if os.path.isdir(p):
             folder = folder or p
-            paths += [os.path.join(p, n) for n in SEALED_FILES if os.path.isfile(os.path.join(p, n))]
+            paths += [
+                os.path.join(p, n) for n in SEALED_FILES if os.path.isfile(os.path.join(p, n))
+            ]
         elif os.path.isfile(p):
             paths.append(p)
         else:
@@ -9357,10 +12156,16 @@ def cmd_keys(args):
 # An author may not write a card's status (a `status` line in a kit is a blocking problem); `save`
 # releases only a card verified there, with the checker's source and date, and never a dropped one.
 
-CARD_RE = re.compile(r"<!--[ \t]*card:[ \t]*([A-Za-z0-9_]+)[ \t]*-->[ \t]*\n(.*?)\n?[ \t]*<!--[ \t]*/card[ \t]*-->", re.S)
+CARD_RE = re.compile(
+    r"<!--[ \t]*card:[ \t]*([A-Za-z0-9_]+)[ \t]*-->[ \t]*\n(.*?)\n?[ \t]*<!--[ \t]*/card[ \t]*-->",
+    re.S,
+)
 CARD_OPEN_RE = re.compile(r"<!--\s*card\b")
 CARD_REQUIRED = ("fact", "cloze", "context", "tags", "source", "date")
-CARD_OPTIONAL = ("guideline", "update")     # update: yes, a card that rewrites one the learner has (#105)
+CARD_OPTIONAL = (
+    "guideline",
+    "update",
+)  # update: yes, a card that rewrites one the learner has (#105)
 # the source check's verdict on a card, written by the checker in its evidence file (never in the
 # kit): `save` releases a card only when it is `verified` there, and never a `dropped` one
 CARD_VERDICTS = ("verified", "dropped")
@@ -9368,10 +12173,28 @@ FACT_KEY_RE = re.compile(r"^[a-z0-9]+(?:[-_.+][a-z0-9]+)*(?:/[a-z0-9]+(?:[-_.+][
 CLOZE_RE = re.compile(r"\{\{c(\d+)::(.*?)\}\}", re.S)
 CARD_DATE_RE = re.compile(r"^\d{4}(?:-\d{2}(?:-\d{2})?)?$")
 # a card as `save` releases it into the session document (`cards`)
-CARD_SHAPE = ("fact", "item", "type", "topic", "subtopic", "tags", "context", "cloze", "source", "date",
-              "guideline", "status", "from_gap", "gap", "session", "released", "update", "requested")
-ANKI_DIR = "anki"                       # written by close: the round's released cards, for Anki
-ANKI_FILE = "clinical-cme-cards-%s.txt"     # in ANKI_DIR, per session
+CARD_SHAPE = (
+    "fact",
+    "item",
+    "type",
+    "topic",
+    "subtopic",
+    "tags",
+    "context",
+    "cloze",
+    "source",
+    "date",
+    "guideline",
+    "status",
+    "from_gap",
+    "gap",
+    "session",
+    "released",
+    "update",
+    "requested",
+)
+ANKI_DIR = "anki"  # written by close: the round's released cards, for Anki
+ANKI_FILE = "clinical-cme-cards-%s.txt"  # in ANKI_DIR, per session
 
 
 def parse_cards(text, where="kit"):
@@ -9381,8 +12204,10 @@ def parse_cards(text, where="kit"):
     cards, problems = [], []
     found = CARD_RE.findall(text or "")
     if len(CARD_OPEN_RE.findall(text or "")) > len(found):
-        problems.append("%s: a card is not closed, or its first line is not '<!-- card: Q1 -->' "
-                        "(close each with '<!-- /card -->')" % where)
+        problems.append(
+            "%s: a card is not closed, or its first line is not '<!-- card: Q1 -->' "
+            "(close each with '<!-- /card -->')" % where
+        )
     for n, (raw_id, body) in enumerate(found, 1):
         card, bad = {"item": key_id(raw_id), "n": n}, []
         for line in body.splitlines():
@@ -9392,10 +12217,15 @@ def parse_cards(text, where="kit"):
             m = re.match(r"^[-*]?[ \t]*([A-Za-z_ ]+?)[ \t]*:[ \t]*(.*)$", line)
             name = m.group(1).strip().lower().replace(" ", "_") if m else None
             if m and name == "status":
-                bad.append("'status' is the checker's verdict, written in its evidence file "
-                           "(references/evidence_check.md §8), never in the kit")
+                bad.append(
+                    "'status' is the checker's verdict, written in its evidence file "
+                    "(references/evidence_check.md §8), never in the kit"
+                )
             elif not m or name not in CARD_REQUIRED + CARD_OPTIONAL:
-                bad.append("a line that is not one of the fields (%s)" % ", ".join(CARD_REQUIRED + CARD_OPTIONAL))
+                bad.append(
+                    "a line that is not one of the fields (%s)"
+                    % ", ".join(CARD_REQUIRED + CARD_OPTIONAL)
+                )
             elif name in card:
                 bad.append("'%s' twice" % name)
             else:
@@ -9414,8 +12244,10 @@ def card_flaws(card):
     if missing:
         flaws.append("%s missing" % ", ".join("'%s'" % f for f in missing))
     if card.get("fact") and not FACT_KEY_RE.match(card["fact"]):
-        flaws.append("'fact' is not a fact key '<subject>/<context>/<what>' in lower case "
-                     "(levetiracetam/status-epilepticus/dose)")
+        flaws.append(
+            "'fact' is not a fact key '<subject>/<context>/<what>' in lower case "
+            "(levetiracetam/status-epilepticus/dose)"
+        )
     if card.get("cloze"):
         blanks = CLOZE_RE.findall(card["cloze"])
         if len(blanks) != 1 or blanks[0][0] != "1" or not blanks[0][1].split("::")[0].strip():
@@ -9447,12 +12279,21 @@ def round_cards(files, headers=None, caps=None, known=None, rewrite=None, graded
     items `graded` (None: every item) and, with `known`, by the same `card_repeat`."""
     problems, cards = [], []
     cited = plan_subtopic_tags(plan)
-    rewrites = None if rewrite is None else {(e.get("fact") if isinstance(e, dict) else e): (e if isinstance(e, dict) else {})
-                                             for e in rewrite if isinstance(e, (dict, str))}
+    rewrites = (
+        None
+        if rewrite is None
+        else {
+            (e.get("fact") if isinstance(e, dict) else e): (e if isinstance(e, dict) else {})
+            for e in rewrite
+            if isinstance(e, (dict, str))
+        }
+    )
     for sealed in SEALED_FILES:
         if CARD_OPEN_RE.search(files.get(sealed) or ""):
-            problems.append("%s holds a card: cards go in the kit (%s), under '## Cards' (rule 13)"
-                            % (sealed, KIT_FOR[sealed]))
+            problems.append(
+                "%s holds a card: cards go in the kit (%s), under '## Cards' (rule 13)"
+                % (sealed, KIT_FOR[sealed])
+            )
     if headers is None:
         headers = {}
         for sealed in SEALED_FILES:
@@ -9461,15 +12302,19 @@ def round_cards(files, headers=None, caps=None, known=None, rewrite=None, graded
     for sealed, kit in KIT_FOR.items():
         parsed, bad = parse_cards(files.get(kit), kit)
         problems.extend(bad)
-        if parsed and caps_off(caps):           # issue #113: the plan's caps are 0, flashcards are off
-            problems.append("%s: %d card(s), but flashcards are off in the learner's settings (card_caps 0): "
-                            "write no cards and no '## Cards' section (rule 13)" % (kit, len(parsed)))
+        if parsed and caps_off(caps):  # issue #113: the plan's caps are 0, flashcards are off
+            problems.append(
+                "%s: %d card(s), but flashcards are off in the learner's settings (card_caps 0): "
+                "write no cards and no '## Cards' section (rule 13)" % (kit, len(parsed))
+            )
         per_item = {}
         for c in parsed:
             c["kit"] = kit
             h = headers.get(c["item"])
             flaws = card_flaws(c)
-            if c["item"] == REWRITE_ITEM:   # a suspended card rewritten (#106, #108): no item, no cap
+            if (
+                c["item"] == REWRITE_ITEM
+            ):  # a suspended card rewritten (#106, #108): no item, no cap
                 flaws.extend(rewrite_flaws(c, rewrites))
             elif h is None or (c["item"] == "case") != (kit == "kit_case.md"):
                 flaws.append("it names %s, which is not an item of %s" % (c["item"], sealed))
@@ -9491,14 +12336,26 @@ def round_cards(files, headers=None, caps=None, known=None, rewrite=None, graded
         for kid, mine in per_item.items():
             cap = caps.get((headers.get(kid) or {}).get("type"))
             if cap is not None and len(mine) > cap and not caps_off(caps):
-                problems.append("%s, key %s: %d cards, at most %d for a%s %s (rule 13)"
-                                % (kit, kid, len(mine), cap, "n" if headers[kid]["type"] == "mcq" else "",
-                                   headers[kid]["type"]))
+                problems.append(
+                    "%s, key %s: %d cards, at most %d for a%s %s (rule 13)"
+                    % (
+                        kit,
+                        kid,
+                        len(mine),
+                        cap,
+                        "n" if headers[kid]["type"] == "mcq" else "",
+                        headers[kid]["type"],
+                    )
+                )
     for where in facts.values():
         if len(where) > 1:
-            problems.append("one fact key on %d cards (%s): one fact key, one card (rule 13)"
-                            % (len(where), ", ".join(where)))
-    if files.get(REQUEST_FILE):         # the learner's own requests (#109): checked here, so every rule on cards holds
+            problems.append(
+                "one fact key on %d cards (%s): one fact key, one card (rule 13)"
+                % (len(where), ", ".join(where))
+            )
+    if files.get(
+        REQUEST_FILE
+    ):  # the learner's own requests (#109): checked here, so every rule on cards holds
         more, bad = requested_cards(files, headers, graded, known)
         cards.extend(more)
         problems.extend(bad)
@@ -9514,12 +12371,16 @@ def card_repeat(c, known, kit):
     c["_repeat"] = c["fact"] in known and not update
     c["_no_original"] = update and c["fact"] not in known
     if c["_repeat"]:
-        return ["%s, card %d (%s): the learner already has a card with this fact key (the plan's "
-                "`card_facts`): write only new facts, or mark it 'update: yes' when the checked source "
-                "now says something different (rule 13)" % (kit, c["n"], c["item"])]
+        return [
+            "%s, card %d (%s): the learner already has a card with this fact key (the plan's "
+            "`card_facts`): write only new facts, or mark it 'update: yes' when the checked source "
+            "now says something different (rule 13)" % (kit, c["n"], c["item"])
+        ]
     if c["_no_original"]:
-        return ["%s, card %d (%s): marked 'update: yes', but no card has this fact key (the plan's "
-                "`card_facts`): leave 'update' out (rule 13)" % (kit, c["n"], c["item"])]
+        return [
+            "%s, card %d (%s): marked 'update: yes', but no card has this fact key (the plan's "
+            "`card_facts`): leave 'update' out (rule 13)" % (kit, c["n"], c["item"])
+        ]
     return []
 
 
@@ -9528,11 +12389,19 @@ def card_repeat(c, known, kit):
 # releases, so that preparation never reads the deck. The plan gives the author the keys alone,
 # grouped by subject; the lint and `save` refuse a known key unless the card is an update.
 
+
 def card_fact_index(st):
     """The ledger's `card_facts`, normalised: {fact key: [round ids]}."""
-    idx = st.get("card_facts") if isinstance(st, dict) and isinstance(st.get("card_facts"), dict) else {}
-    return {k: [x for x in v if isinstance(x, str)] for k, v in idx.items()
-            if isinstance(k, str) and isinstance(v, list)}
+    idx = (
+        st.get("card_facts")
+        if isinstance(st, dict) and isinstance(st.get("card_facts"), dict)
+        else {}
+    )
+    return {
+        k: [x for x in v if isinstance(x, str)]
+        for k, v in idx.items()
+        if isinstance(k, str) and isinstance(v, list)
+    }
 
 
 def card_fact_keys(st, exclude=None):
@@ -9556,8 +12425,13 @@ def plan_fact_keys(plan):
     got = (plan or {}).get("card_facts")
     if not isinstance(got, dict):
         return None
-    return {"%s/%s" % (subj, rest) for subj, rests in got.items() if isinstance(rests, list)
-            for rest in rests if isinstance(rest, str)}
+    return {
+        "%s/%s" % (subj, rest)
+        for subj, rests in got.items()
+        if isinstance(rests, list)
+        for rest in rests
+        if isinstance(rest, str)
+    }
 
 
 def note_card_facts(st, sid, released):
@@ -9590,10 +12464,10 @@ def note_card_facts(st, sid, released):
 # `card_facts`, and the plan's `cards_rewrite`) goes through the same `card_repeat` as a kit's card:
 # refused unless the card is marked `update: yes`.
 
-REQUEST_FILE = "requested_cards.md"         # the cards the learner asked for in this round
-REQUEST_EVIDENCE = "evidence_requests.md"   # the checker's verdicts on them (evidence_check.md §8)
-REQUEST_ROUND = "round"                     # the item id of a card on the round's discussion, no single item
-REQUESTED_MAX = 10                          # requested cards per round
+REQUEST_FILE = "requested_cards.md"  # the cards the learner asked for in this round
+REQUEST_EVIDENCE = "evidence_requests.md"  # the checker's verdicts on them (evidence_check.md §8)
+REQUEST_ROUND = "round"  # the item id of a card on the round's discussion, no single item
+REQUESTED_MAX = 10  # requested cards per round
 
 
 def graded_topics(headers, graded):
@@ -9618,28 +12492,39 @@ def requested_cards(files, headers, graded=None, known=None):
     parsed, problems = parse_cards(files.get(REQUEST_FILE), REQUEST_FILE)
     open_topics = graded_topics(headers, graded)
     # the topics only items still sealed carry: no requested card is tagged with one (blinding)
-    shut_topics = graded_topics({k: h for k, h in (headers or {}).items() if graded is not None and k not in graded},
-                                None) - open_topics
+    shut_topics = (
+        graded_topics(
+            {k: h for k, h in (headers or {}).items() if graded is not None and k not in graded},
+            None,
+        )
+        - open_topics
+    )
     facts, cards = {}, []
     for c in parsed:
         c["kit"], c["requested"] = REQUEST_FILE, True
         flaws = card_flaws(c)
         tags = c.get("tags") or []
         if any(t in shut_topics for t in tags):
-            flaws.append("'tags' hold the topic of an item not graded yet: tag it with graded items' topics "
-                         "only (requests.md §4)")
+            flaws.append(
+                "'tags' hold the topic of an item not graded yet: tag it with graded items' topics "
+                "only (requests.md §4)"
+            )
         if c["item"].lower() == REQUEST_ROUND:
             c["item"] = REQUEST_ROUND
             mine = [t for t in tags if t in open_topics]
             if c.get("tags") and not mine:
                 flaws.append("'tags' hold no topic of an item graded in this round")
-            topic = next((t for t in mine if any(h.get("topic") == t for h in headers.values())), None)
+            topic = next(
+                (t for t in mine if any(h.get("topic") == t for h in headers.values())), None
+            )
             c.update(type=None, topic=topic or (mine[0] if mine else None), subtopic=None)
         elif c["item"] not in (headers or {}):
             flaws.append("it names %s, which is not an item of this round" % c["item"])
         elif graded is not None and c["item"] not in graded:
-            flaws.append("it names %s, which is not graded yet: write it once its grading is done "
-                         "(requests.md §4)" % c["item"])
+            flaws.append(
+                "it names %s, which is not graded yet: write it once its grading is done "
+                "(requests.md §4)" % c["item"]
+            )
         else:
             h = headers[c["item"]]
             c.update(type=h.get("type"), topic=h.get("topic"), subtopic=h.get("subtopic"))
@@ -9649,16 +12534,20 @@ def requested_cards(files, headers, graded=None, known=None):
             flaws.append("beyond the %d requested cards a round allows" % REQUESTED_MAX)
         c["_flaws"] = flaws
         if flaws:
-            problems.append("%s, card %d (%s): %s" % (REQUEST_FILE, c["n"], c["item"], "; ".join(flaws)))
-        elif known is not None:         # one fact-key rule for every card (#105)
+            problems.append(
+                "%s, card %d (%s): %s" % (REQUEST_FILE, c["n"], c["item"], "; ".join(flaws))
+            )
+        elif known is not None:  # one fact-key rule for every card (#105)
             problems.extend(card_repeat(c, known, REQUEST_FILE))
         if c.get("fact"):
             facts.setdefault(c["fact"], []).append(c["n"])
         cards.append(c)
     for nums in facts.values():
         if len(nums) > 1:
-            problems.append("%s: one fact key on cards %s: one fact key, one card (rule 13)"
-                            % (REQUEST_FILE, ", ".join(str(n) for n in nums)))
+            problems.append(
+                "%s: one fact key on cards %s: one fact key, one card (rule 13)"
+                % (REQUEST_FILE, ", ".join(str(n) for n in nums))
+            )
     return cards, problems
 
 
@@ -9679,7 +12568,10 @@ def marked_items(work):
             continue
         if it.get("mastery") is None or (it.get("type") == "mcq" and it.get("correct") is None):
             continue
-        if any(not isinstance(e, dict) or e.get("mark") not in RUBRIC_MARKS for e in it.get("rubric") or []):
+        if any(
+            not isinstance(e, dict) or e.get("mark") not in RUBRIC_MARKS
+            for e in it.get("rubric") or []
+        ):
             continue
         out.add(key_id(it["key"]))
     return out
@@ -9687,8 +12579,17 @@ def marked_items(work):
 
 def card_files(work):
     """The round's files that hold cards or their verdicts, as read from the work folder."""
-    return {n: read_text(p) for n, p in ((n, in_work(work, n)) for n in SEALED_FILES + tuple(KIT_FOR.values())
-                                         + tuple(EVIDENCE_FOR.values()) + (REQUEST_FILE, REQUEST_EVIDENCE)) if p}
+    return {
+        n: read_text(p)
+        for n, p in (
+            (n, in_work(work, n))
+            for n in SEALED_FILES
+            + tuple(KIT_FOR.values())
+            + tuple(EVIDENCE_FOR.values())
+            + (REQUEST_FILE, REQUEST_EVIDENCE)
+        )
+        if p
+    }
 
 
 def known_fact_keys(work, st, sid):
@@ -9701,7 +12602,11 @@ def known_fact_keys(work, st, sid):
     plan_path = in_work(work, PLAN_FILE) if work else None
     plan = load_json(plan_path) if plan_path else None
     if isinstance(plan, dict):
-        known |= {e.get("fact") for e in plan.get("cards_rewrite") or [] if isinstance(e, dict) and e.get("fact")}
+        known |= {
+            e.get("fact")
+            for e in plan.get("cards_rewrite") or []
+            if isinstance(e, dict) and e.get("fact")
+        }
     return known
 
 
@@ -9709,28 +12614,47 @@ def cmd_request_card(args):
     """The learner's requested cards (#109): check REQUEST_FILE as the lint checks a kit's cards and
     count the verdicts in REQUEST_EVIDENCE. Writes nothing; prints counts and problems only."""
     work, info = job(args)
-    if not work_flashcards_on(work):    # issue #113: no card is written, none released
-        die("flashcards are off in the learner's settings: no requested card is written or released. Say so "
-            "in one line and offer to turn them back on (references/requests.md, Extras)")
+    if not work_flashcards_on(work):  # issue #113: no card is written, none released
+        die(
+            "flashcards are off in the learner's settings: no requested card is written or released. Say so "
+            "in one line and offer to turn them back on (references/requests.md, Extras)"
+        )
     files = card_files(work)
     if not files.get(REQUEST_FILE):
-        die("no requested card: write it into %s first (references/requests.md §4)" % os.path.join(work, REQUEST_FILE))
+        die(
+            "no requested card: write it into %s first (references/requests.md §4)"
+            % os.path.join(work, REQUEST_FILE)
+        )
     headers = {}
     for sealed in SEALED_FILES:
         headers.update(parse_key_headers(files.get(sealed) or "", sealed)[0])
     try:
         st = current_ledger(work, info)[0]
-    except CmeError:                    # no ledger to read: the fact-key rule waits for `save`
+    except CmeError:  # no ledger to read: the fact-key rule waits for `save`
         st = None
-    cards, problems = requested_cards(files, headers, marked_items(work), known_fact_keys(work, st, info.get("session_id")))
+    cards, problems = requested_cards(
+        files, headers, marked_items(work), known_fact_keys(work, st, info.get("session_id"))
+    )
     counts = card_checks(cards, files.get(REQUEST_EVIDENCE))
-    saved = bool(info.get("saved")) and (info["saved"] or {}).get("session") == info.get("session_id")
-    out = {"ok": not problems, "cards": len(cards), "problems": problems,
-           "verdicts": {"verified": counts["verified"], "dropped": counts["dropped"],
-                        "waiting": counts["cards"] - counts["verified"] - counts["dropped"]},
-           "check": {"list": os.path.join(work, REQUEST_FILE), "write": os.path.join(work, REQUEST_EVIDENCE)},
-           # released by `save`, or by `close` when the round is already saved
-           "released_at": "close" if saved else "save"}
+    saved = bool(info.get("saved")) and (info["saved"] or {}).get("session") == info.get(
+        "session_id"
+    )
+    out = {
+        "ok": not problems,
+        "cards": len(cards),
+        "problems": problems,
+        "verdicts": {
+            "verified": counts["verified"],
+            "dropped": counts["dropped"],
+            "waiting": counts["cards"] - counts["verified"] - counts["dropped"],
+        },
+        "check": {
+            "list": os.path.join(work, REQUEST_FILE),
+            "write": os.path.join(work, REQUEST_EVIDENCE),
+        },
+        # released by `save`, or by `close` when the round is already saved
+        "released_at": "close" if saved else "save",
+    }
     if store_kind(info) == "page":
         out["deck"] = True
     print(json.dumps(out, indent=1, ensure_ascii=False))
@@ -9743,7 +12667,9 @@ def card_verdict(text, fact):
     {"verdict": "verified", "source", "date"}, {"verdict": "dropped", "reason", "contradicted"},
     or {"verdict": None, "problem": "missing" | "out of form" | "untried"} (a drop without its
     `tried:` part: no other route was attempted)."""
-    found = re.findall(r"^[ \t]*[-*][ \t]*`?%s`?[ \t]*\|(.*)$" % re.escape(fact or ""), text or "", re.M)
+    found = re.findall(
+        r"^[ \t]*[-*][ \t]*`?%s`?[ \t]*\|(.*)$" % re.escape(fact or ""), text or "", re.M
+    )
     if not fact or not found:
         return {"verdict": None, "problem": "missing"}
     parts = [p.strip(" \t*_`") for p in found[-1].split("|")]
@@ -9767,7 +12693,9 @@ def card_checks(cards, text):
     """How the checker's evidence file `text` settled the cards `cards` (one part's): counts only,
     {"cards", "verified", "dropped", "missing", "out_of_form", "untried", "unreached"}, where
     `unreached` counts the drops for any reason but a contradiction (their source not reached)."""
-    out = dict.fromkeys(("verified", "dropped", "missing", "out_of_form", "untried", "unreached"), 0)
+    out = dict.fromkeys(
+        ("verified", "dropped", "missing", "out_of_form", "untried", "unreached"), 0
+    )
     out["cards"] = len(cards)
     for c in cards:
         v = card_verdict(text, c.get("fact"))
@@ -9785,19 +12713,31 @@ def cards_need_recheck(counts):
     when a card has no verdict in form, was dropped without another route tried, or more than a
     third of them was dropped for a source not reached (NOT_VERIFIED_MAX)."""
     num, den = NOT_VERIFIED_MAX
-    return bool(counts["missing"] or counts["out_of_form"] or counts["untried"]
-                or counts["unreached"] * den > counts["cards"] * num)
+    return bool(
+        counts["missing"]
+        or counts["out_of_form"]
+        or counts["untried"]
+        or counts["unreached"] * den > counts["cards"] * num
+    )
 
 
 def cards_line(name, counts):
     """A warning on a part's cards that will not be released: counts only."""
     held = []
-    for key, words in (("dropped", "dropped by the source check"), ("missing", "without a verdict"),
-                       ("out_of_form", "with a verdict out of form"), ("untried", "dropped without another route tried")):
+    for key, words in (
+        ("dropped", "dropped by the source check"),
+        ("missing", "without a verdict"),
+        ("out_of_form", "with a verdict out of form"),
+        ("untried", "dropped without another route tried"),
+    ):
         if counts[key]:
             held.append("%d %s" % (counts[key], words))
     return "%s: %d of %d card(s) will not be released (%s)" % (
-        name, counts["cards"] - counts["verified"], counts["cards"], ", ".join(held))
+        name,
+        counts["cards"] - counts["verified"],
+        counts["cards"],
+        ", ".join(held),
+    )
 
 
 def release_cards(work, rnd, graded, sid, today, warnings, st=None):
@@ -9824,22 +12764,34 @@ def release_cards(work, rnd, graded, sid, today, warnings, st=None):
         held = round_cards(files)[0]
         kit = sum(1 for c in held if not c.get("requested"))
         if kit:
-            warnings.append("flashcards are off in the settings: the %d card(s) prepared with this round stay "
-                            "sealed, none is released" % kit)
+            warnings.append(
+                "flashcards are off in the settings: the %d card(s) prepared with this round stay "
+                "sealed, none is released" % kit
+            )
         if len(held) > kit:
-            warnings.append("flashcards are off in the settings: the %d requested card(s) are not released "
-                            "(references/requests.md §4)" % (len(held) - kit))
+            warnings.append(
+                "flashcards are off in the settings: the %d requested card(s) are not released "
+                "(references/requests.md §4)" % (len(held) - kit)
+            )
         return None
     plan_path = in_work(work, PLAN_FILE)
     plan = load_json(plan_path) if plan_path else None
     # the rewrites the plan asked for (#106, #108); the guideline is checked for its form only here
-    rewrite = (plan or {}).get("cards_rewrite") if isinstance((plan or {}).get("cards_rewrite"), list) else None
-    cards, _ = round_cards(files, caps=caps, known=known_fact_keys(work, st, sid), rewrite=rewrite, graded=graded)
+    rewrite = (
+        (plan or {}).get("cards_rewrite")
+        if isinstance((plan or {}).get("cards_rewrite"), list)
+        else None
+    )
+    cards, _ = round_cards(
+        files, caps=caps, known=known_fact_keys(work, st, sid), rewrite=rewrite, graded=graded
+    )
     if not cards:
         return None
     evidence = {kit: files.get(EVIDENCE_FOR[sealed]) for sealed, kit in KIT_FOR.items()}
     evidence[REQUEST_FILE] = files.get(REQUEST_EVIDENCE)
-    items = {it.get("key"): it for it in rnd.get("items") or [] if isinstance(it, dict) and it.get("key")}
+    items = {
+        it.get("key"): it for it in rnd.get("items") or [] if isinstance(it, dict) and it.get("key")
+    }
     gap_topics = {g.get("topic") for g in rnd.get("gaps") or [] if isinstance(g, dict)}
     taken, released, sealed, left_out, dropped, unchecked, repeated = {}, [], 0, 0, 0, 0, 0
     asked, asked_out, facts_out, twice = 0, 0, set(), 0
@@ -9851,15 +12803,36 @@ def release_cards(work, rnd, graded, sid, today, warnings, st=None):
         if c["item"] == REWRITE_ITEM and twin:
             repeated, twice = repeated + 1, twice + 1
             continue
-        if c["item"] == REWRITE_ITEM:       # a suspended card rewritten (#106): released with the round, verified only
-            v = card_verdict(evidence.get(c["kit"]), c.get("fact")) if not c["_flaws"] else {"verdict": None}
+        if (
+            c["item"] == REWRITE_ITEM
+        ):  # a suspended card rewritten (#106): released with the round, verified only
+            v = (
+                card_verdict(evidence.get(c["kit"]), c.get("fact"))
+                if not c["_flaws"]
+                else {"verdict": None}
+            )
             if v["verdict"] == "verified":
-                out = {"fact": c["fact"], "item": REWRITE_ITEM, "type": None, "topic": c.get("topic"),
-                       "subtopic": c.get("subtopic"), "tags": list(c["tags"]), "context": c["context"],
-                       "cloze": c["cloze"], "source": v["source"], "date": v["date"], "guideline": card_guideline(c),
-                       "status": "verified", "from_gap": False, "gap": None, "session": sid,
-                       "released": iso(today), "update": True, "requested": False}
-                released.append({k: out[k] for k in CARD_SHAPE})       # counted in `updated`
+                out = {
+                    "fact": c["fact"],
+                    "item": REWRITE_ITEM,
+                    "type": None,
+                    "topic": c.get("topic"),
+                    "subtopic": c.get("subtopic"),
+                    "tags": list(c["tags"]),
+                    "context": c["context"],
+                    "cloze": c["cloze"],
+                    "source": v["source"],
+                    "date": v["date"],
+                    "guideline": card_guideline(c),
+                    "status": "verified",
+                    "from_gap": False,
+                    "gap": None,
+                    "session": sid,
+                    "released": iso(today),
+                    "update": True,
+                    "requested": False,
+                }
+                released.append({k: out[k] for k in CARD_SHAPE})  # counted in `updated`
                 facts_out.add(c["fact"])
             elif v["verdict"] == "dropped":
                 dropped += 1
@@ -9868,14 +12841,16 @@ def release_cards(work, rnd, graded, sid, today, warnings, st=None):
             else:
                 unchecked += 1
             continue
-        if c.get("requested"):          # the learner's request (#109): its own checks are in its flaws
+        if c.get("requested"):  # the learner's request (#109): its own checks are in its flaws
             asked += 1
             if c["_flaws"]:
                 asked_out += 1
                 continue
-            if twin:                        # already one of the round's cards: released once, as asked
+            if twin:  # already one of the round's cards: released once, as asked
                 continue
-            if c.get("_repeat"):            # a fact the learner has a card for, not marked as an update (#105)
+            if c.get(
+                "_repeat"
+            ):  # a fact the learner has a card for, not marked as an update (#105)
                 repeated += 1
                 continue
         elif c["item"] not in graded:
@@ -9884,7 +12859,7 @@ def release_cards(work, rnd, graded, sid, today, warnings, st=None):
         elif c["_flaws"]:
             left_out += 1
             continue
-        elif c.get("_repeat"):          # a fact the learner has a card for, not marked as an update (#105)
+        elif c.get("_repeat"):  # a fact the learner has a card for, not marked as an update (#105)
             repeated += 1
             continue
         elif twin:
@@ -9908,37 +12883,68 @@ def release_cards(work, rnd, graded, sid, today, warnings, st=None):
         for t in (c.get("subtopic"),):
             if t and t not in tags:
                 tags.append(t)
-        out = {"fact": c["fact"], "item": c["item"], "type": c.get("type"), "topic": it.get("topic") or c.get("topic"),
-               "subtopic": it.get("subtopic") or c.get("subtopic"), "tags": tags, "context": c["context"],
-               # the back shows the source and date the checker verified the fact against
-               "cloze": c["cloze"], "source": verdict["source"], "date": verdict["date"],
-               "guideline": card_guideline(c), "status": "verified",
-               # a card on a gap the item retested, or on a gap it opened, is queued first
-               "from_gap": bool(it.get("retests") or (it.get("topic") or c.get("topic")) in gap_topics),
-               "gap": it.get("retests"), "session": sid, "released": iso(today),
-               # an update of a card the learner has (#105): same fact key, restarts as new in the deck
-               "update": (c.get("update") or "").lower() == "yes" and not c.get("_no_original"),
-               "requested": bool(c.get("requested"))}       # asked for by the learner in the round (#109)
+        out = {
+            "fact": c["fact"],
+            "item": c["item"],
+            "type": c.get("type"),
+            "topic": it.get("topic") or c.get("topic"),
+            "subtopic": it.get("subtopic") or c.get("subtopic"),
+            "tags": tags,
+            "context": c["context"],
+            # the back shows the source and date the checker verified the fact against
+            "cloze": c["cloze"],
+            "source": verdict["source"],
+            "date": verdict["date"],
+            "guideline": card_guideline(c),
+            "status": "verified",
+            # a card on a gap the item retested, or on a gap it opened, is queued first
+            "from_gap": bool(
+                it.get("retests") or (it.get("topic") or c.get("topic")) in gap_topics
+            ),
+            "gap": it.get("retests"),
+            "session": sid,
+            "released": iso(today),
+            # an update of a card the learner has (#105): same fact key, restarts as new in the deck
+            "update": (c.get("update") or "").lower() == "yes" and not c.get("_no_original"),
+            "requested": bool(c.get("requested")),
+        }  # asked for by the learner in the round (#109)
         released.append({k: out[k] for k in CARD_SHAPE})
     if left_out:
-        warnings.append("%d card(s) of the items graded were left out: malformed or beyond the item's cap "
-                        "(`cme.py keys` names them; references/standards_cards.md, rule 13)" % left_out)
+        warnings.append(
+            "%d card(s) of the items graded were left out: malformed or beyond the item's cap "
+            "(`cme.py keys` names them; references/standards_cards.md, rule 13)" % left_out
+        )
     if unchecked:
-        warnings.append("%d card(s) of the items graded were not released: no source check verified them "
-                        "(a verdict line in the part's evidence file, references/evidence_check.md §8)" % unchecked)
+        warnings.append(
+            "%d card(s) of the items graded were not released: no source check verified them "
+            "(a verdict line in the part's evidence file, references/evidence_check.md §8)"
+            % unchecked
+        )
     if repeated - twice:
-        warnings.append("%d card(s) of the items graded were not released: the learner already has a card with "
-                        "that fact key and the card is not marked 'update: yes' (references/standards_cards.md, "
-                        "rule 13)" % (repeated - twice))
+        warnings.append(
+            "%d card(s) of the items graded were not released: the learner already has a card with "
+            "that fact key and the card is not marked 'update: yes' (references/standards_cards.md, "
+            "rule 13)" % (repeated - twice)
+        )
     if twice:
-        warnings.append("%d card(s) were not released: their fact key is on a card released earlier in this "
-                        "round; the first was kept (one fact key, one card: references/standards_cards.md, "
-                        "rule 13)" % twice)
+        warnings.append(
+            "%d card(s) were not released: their fact key is on a card released earlier in this "
+            "round; the first was kept (one fact key, one card: references/standards_cards.md, "
+            "rule 13)" % twice
+        )
     if asked_out:
-        warnings.append("%d requested card(s) were left out: malformed, on an item not graded, or over the "
-                        "round's limit (`cme.py request-card` names them; references/requests.md §4)" % asked_out)
+        warnings.append(
+            "%d requested card(s) were left out: malformed, on an item not graded, or over the "
+            "round's limit (`cme.py request-card` names them; references/requests.md §4)"
+            % asked_out
+        )
     released.sort(key=lambda c: not c["from_gap"])
-    counts = {"released": len(released), "sealed": sealed, "dropped": dropped, "unchecked": unchecked}
+    counts = {
+        "released": len(released),
+        "sealed": sealed,
+        "dropped": dropped,
+        "unchecked": unchecked,
+    }
     updated = sum(1 for c in released if c["update"])
     counts.update({k: v for k, v in (("repeated", repeated), ("updated", updated)) if v})
     if asked:
@@ -9966,12 +12972,14 @@ def requested_at_close(work, doc, sid, today, warnings, st):
     new = [c for c in got[0] if c["requested"] and c["fact"] not in have]
     if new:
         doc["cards"] = list(doc.get("cards") or []) + new
-        note_card_facts(st, sid, doc["cards"])     # the fact-key index holds them too (#105)
+        note_card_facts(st, sid, doc["cards"])  # the fact-key index holds them too (#105)
     have |= {c["fact"] for c in new}
     asked = {c.get("fact") for c in parse_cards(read_text(in_work(work, REQUEST_FILE)))[0]}
     if asked - have:
-        warnings.append("%d requested card(s) not released: no `verified` line, or left out "
-                        "(`cme.py request-card` says which; references/requests.md §4)" % len(asked - have))
+        warnings.append(
+            "%d requested card(s) not released: no `verified` line, or left out "
+            "(`cme.py request-card` says which; references/requests.md §4)" % len(asked - have)
+        )
     return len(new)
 
 
@@ -9992,16 +13000,27 @@ def anki_text(cards):
         # Anki reads a line starting with '#' as a comment: a Text field that starts with one is
         # quoted, so its card is not dropped
         first = io.StringIO()
-        csv.writer(first, delimiter="\t", lineterminator="",
-                   quoting=csv.QUOTE_ALL if fields[0].startswith("#") else csv.QUOTE_MINIMAL).writerow(fields[:1])
+        csv.writer(
+            first,
+            delimiter="\t",
+            lineterminator="",
+            quoting=csv.QUOTE_ALL if fields[0].startswith("#") else csv.QUOTE_MINIMAL,
+        ).writerow(fields[:1])
         buf.write(first.getvalue() + "\t")
         writer.writerow(fields[1:])
 
     def flat(text):
         return re.sub(r"\s+", " ", str(text or "")).strip()
+
     for c in cards:
-        back = "%s — Source: %s (%s)" % (flat(c.get("context")), flat(c.get("source")), flat(c.get("date")))
-        tags = ["clinical-cme"] + [re.sub(r"\s+", "_", str(t)) for t in c.get("tags") or [] if str(t).strip()]
+        back = "%s — Source: %s (%s)" % (
+            flat(c.get("context")),
+            flat(c.get("source")),
+            flat(c.get("date")),
+        )
+        tags = ["clinical-cme"] + [
+            re.sub(r"\s+", "_", str(t)) for t in c.get("tags") or [] if str(t).strip()
+        ]
         if c.get("from_gap"):
             tags.append("clinical-cme::gap")
         row([flat(c.get("cloze")), back, " ".join(tags), deck_card_id(c.get("fact"))])
@@ -10021,14 +13040,18 @@ def anki_text(cards):
 # folder or carried store has no deck: the Anki file only.
 
 DECK_TITLE = "CME Flashcards"
-DECK_DIR = "deck"                       # in the work folder: what close writes for the deck artifact
-DECK_TEMPLATE = os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, "templates", "deck.html")
+DECK_DIR = "deck"  # in the work folder: what close writes for the deck artifact
+DECK_TEMPLATE = os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), os.pardir, "templates", "deck.html"
+)
 DECK_SCHEMA = 1
-DECK_VERSION = "1.2.0"                  # templates/deck.html carries <meta name="cme-deck-version" content="1.2.0">
+DECK_VERSION = "1.2.0"  # templates/deck.html carries <meta name="cme-deck-version" content="1.2.0">
 DECK_VERSION_RE = re.compile(r'<meta\s+name="cme-deck-version"\s+content="([0-9.]+)"')
-DECK_ANKI_SLOT = '"{{ANKI_HEADER}}"'     # in deck.html: where deck_page fills in ANKI_HEADER
-DECK_NEW_PER_DAY = 15                   # the deck page's default (DeckCore.DEFAULTS; tests/test_deck.py compares)
-DECK_SESSIONS_KEPT = 60                 # round files the deck's index lists (a deck not opened for longer misses the oldest)
+DECK_ANKI_SLOT = '"{{ANKI_HEADER}}"'  # in deck.html: where deck_page fills in ANKI_HEADER
+DECK_NEW_PER_DAY = 15  # the deck page's default (DeckCore.DEFAULTS; tests/test_deck.py compares)
+DECK_SESSIONS_KEPT = (
+    60  # round files the deck's index lists (a deck not opened for longer misses the oldest)
+)
 DECK_URL_RE = re.compile(r"^https://[^\s<>\"']+$")
 
 
@@ -10071,10 +13094,18 @@ def deck_due(summary, today, sid=None, added=0):
     does not count them yet (`merged` lacks `sid`); `sid` may instead be {round: cards added} for
     several rounds sent at once. No summary (a deck just made): the new cards alone."""
     if not isinstance(summary, dict):
-        return min(sum(int(n or 0) for n in sid.values()) if isinstance(sid, dict) else int(added or 0), DECK_NEW_PER_DAY)
+        return min(
+            sum(int(n or 0) for n in sid.values()) if isinstance(sid, dict) else int(added or 0),
+            DECK_NEW_PER_DAY,
+        )
 
     def num(v, default=0):
-        return int(v) if isinstance(v, (int, float)) and not isinstance(v, bool) and v >= 0 else default
+        return (
+            int(v)
+            if isinstance(v, (int, float)) and not isinstance(v, bool) and v >= 0
+            else default
+        )
+
     per_day = num(summary.get("new_per_day"), DECK_NEW_PER_DAY)
     cum = [num(x) for x in summary["due_cum"]] if isinstance(summary.get("due_cum"), list) else []
     start = parse_date(summary.get("due_from") or summary.get("updated") or "")
@@ -10086,7 +13117,11 @@ def deck_due(summary, today, sid=None, added=0):
     merged = summary.get("merged") if isinstance(summary.get("merged"), list) else []
     rounds = sid if isinstance(sid, dict) else {sid: added} if sid else {}
     fresh += sum(int(n or 0) for s, n in rounds.items() if s not in merged)
-    allowance = per_day if not start or today > start else min(per_day, num(summary.get("new_left"), per_day))
+    allowance = (
+        per_day
+        if not start or today > start
+        else min(per_day, num(summary.get("new_left"), per_day))
+    )
     return reviews + min(fresh, allowance)
 
 
@@ -10097,12 +13132,17 @@ def deck_input(raw):
     if d is None:
         return None
     if not isinstance(d, dict):
-        die("--deck takes {\"url\": <the deck's link>, \"summary\": <its deck/summary document, or null>}")
+        die(
+            '--deck takes {"url": <the deck\'s link>, "summary": <its deck/summary document, or null>}'
+        )
     url = d.get("url")
     if url is not None and not (isinstance(url, str) and DECK_URL_RE.match(url.strip())):
         die("--deck: url must be the deck artifact's https link")
     summary = d.get("summary")
-    return {"url": url.strip() if url else None, "summary": summary if isinstance(summary, dict) else None}
+    return {
+        "url": url.strip() if url else None,
+        "summary": summary if isinstance(summary, dict) else None,
+    }
 
 
 def deck_ledger(st):
@@ -10110,10 +13150,17 @@ def deck_ledger(st):
     cards not sent yet, due, as_of}."""
     led = st.get("deck") if isinstance(st.get("deck"), dict) else {}
     ids = lambda v: [x for x in v or [] if isinstance(x, str)]
-    out = {"url": led.get("url"), "sessions": ids(led.get("sessions")), "owed": ids(led.get("owed")),
-           "due": led.get("due"), "as_of": led.get("as_of")}
-    out.update({k: led[k] for k in DECK_FEEDBACK_KEYS if k in led})       # #106
-    if ids(led.get("suspended")):       # #108: the suspensions last sent (`<id>@<round>`), see deck_suspend_owed
+    out = {
+        "url": led.get("url"),
+        "sessions": ids(led.get("sessions")),
+        "owed": ids(led.get("owed")),
+        "due": led.get("due"),
+        "as_of": led.get("as_of"),
+    }
+    out.update({k: led[k] for k in DECK_FEEDBACK_KEYS if k in led})  # #106
+    if ids(
+        led.get("suspended")
+    ):  # #108: the suspensions last sent (`<id>@<round>`), see deck_suspend_owed
         out["suspended"] = ids(led.get("suspended"))
     return out
 
@@ -10129,7 +13176,9 @@ def deck_owe(st, sid):
 
 def deck_owed(st, sid):
     """The earlier rounds (not `sid`) whose cards have not reached the deck."""
-    return [x for x in deck_ledger(st)["owed"] if x != sid] if isinstance(st.get("deck"), dict) else []
+    return (
+        [x for x in deck_ledger(st)["owed"] if x != sid] if isinstance(st.get("deck"), dict) else []
+    )
 
 
 def write_deck(work, info, st, sid, cards, deck, today):
@@ -10141,10 +13190,14 @@ def write_deck(work, info, st, sid, cards, deck, today):
     None when there is nothing to send and no deck to refresh."""
     led = deck_ledger(st)
     rounds, still = [], []
-    suspended = deck_suspensions(st)            # #108: sent whenever the deck gets files, and when it changed
+    suspended = deck_suspensions(st)  # #108: sent whenever the deck gets files, and when it changed
     moved = sent_suspensions(suspended) != led.get("suspended", []) and bool(led["url"] or cards)
-    replies = deck_replies(st)                  # answers to the learner's suggestions, until the deck applies them
-    replied = bool(replies) and sent_replies(replies) != (led.get("replies_sent") or []) and bool(led["url"])
+    replies = deck_replies(st)  # answers to the learner's suggestions, until the deck applies them
+    replied = (
+        bool(replies)
+        and sent_replies(replies) != (led.get("replies_sent") or [])
+        and bool(led["url"])
+    )
     if cards:
         rounds.append((sid, cards))
     for o in led["owed"]:
@@ -10157,8 +13210,15 @@ def write_deck(work, info, st, sid, cards, deck, today):
         got = load_json(path).get("cards")
         if isinstance(got, list) and got:
             rounds.append((o, got))
-    if not rounds and not moved and not replied and (deck is None or not isinstance(st.get("deck"), dict)):
-        if isinstance(st.get("deck"), dict):        # nothing to send: an owed round without cards is dropped
+    if (
+        not rounds
+        and not moved
+        and not replied
+        and (deck is None or not isinstance(st.get("deck"), dict))
+    ):
+        if isinstance(
+            st.get("deck"), dict
+        ):  # nothing to send: an owed round without cards is dropped
             st["deck"] = dict(led, owed=still)
         return None
     for o, _ in rounds:
@@ -10182,22 +13242,57 @@ def write_deck(work, info, st, sid, cards, deck, today):
             with open(path, "w", encoding="utf-8", newline="\n") as fh:
                 fh.write(text)
             files.append({"path": path, "as": rel})
-        if not deck_page_current((deck or {}).get("summary")):     # #137: a deck already current is left alone
+
+        if not deck_page_current(
+            (deck or {}).get("summary")
+        ):  # #137: a deck already current is left alone
             put("index.html", deck_page())
-        put("cards/index.json", json.dumps({"schema": DECK_SCHEMA, "sessions": led["sessions"]}, ensure_ascii=False, indent=1) + "\n")
+        put(
+            "cards/index.json",
+            json.dumps(
+                {"schema": DECK_SCHEMA, "sessions": led["sessions"]}, ensure_ascii=False, indent=1
+            )
+            + "\n",
+        )
         for o, c in rounds:
-            put("cards/%s.json" % o, json.dumps({"schema": DECK_SCHEMA, "session": o, "cards": [deck_card(x) for x in c]},
-                                                ensure_ascii=False, indent=1) + "\n")
+            put(
+                "cards/%s.json" % o,
+                json.dumps(
+                    {"schema": DECK_SCHEMA, "session": o, "cards": [deck_card(x) for x in c]},
+                    ensure_ascii=False,
+                    indent=1,
+                )
+                + "\n",
+            )
         if replies:
-            put(DECK_REPLIES_FILE, json.dumps({"schema": DECK_SCHEMA, "replies": replies}, ensure_ascii=False, indent=1) + "\n")
+            put(
+                DECK_REPLIES_FILE,
+                json.dumps(
+                    {"schema": DECK_SCHEMA, "replies": replies}, ensure_ascii=False, indent=1
+                )
+                + "\n",
+            )
             led["replies_sent"] = sent_replies(replies)
-        if suspended or moved:          # the list in force; never written for a deck that never had one
-            put(DECK_SUSPENDED_FILE, json.dumps({"schema": DECK_SCHEMA, "cards": suspended}, ensure_ascii=False, indent=1) + "\n")
+        if suspended or moved:  # the list in force; never written for a deck that never had one
+            put(
+                DECK_SUSPENDED_FILE,
+                json.dumps(
+                    {"schema": DECK_SCHEMA, "cards": suspended}, ensure_ascii=False, indent=1
+                )
+                + "\n",
+            )
         led.pop("suspended", None)
         if suspended:
             led["suspended"] = sent_suspensions(suspended)
-    out = {"title": DECK_TITLE, "url": led["url"], "create": not led["url"], "cards": sum(len(c) for _, c in rounds),
-           "due": led["due"], "as_of": led["as_of"], "files": files}
+    out = {
+        "title": DECK_TITLE,
+        "url": led["url"],
+        "create": not led["url"],
+        "cards": sum(len(c) for _, c in rounds),
+        "due": led["due"],
+        "as_of": led["as_of"],
+        "files": files,
+    }
     if len(rounds) > 1 or rounds and rounds[0][0] != sid:
         out["rounds"] = [o for o, _ in rounds]
     if still:
@@ -10228,44 +13323,68 @@ def write_deck(work, info, st, sid, cards, deck, today):
 #   - the main page shows retention by topic, the struggling count and the due count as of that
 #     close (page file `deck`), never which topics a round will bring.
 
-STRUGGLING_LAPSES = 4                   # lapses in the deck that make a card struggling (#106)
-CARDS_REWRITE_MAX = 6                   # suspended cards one plan asks the author to rewrite; the rest next round
-REWRITE_ITEM = "REWRITE"                # `<!-- card: rewrite -->`: a card rewritten, naming no item
-DECK_FEEDBACK_KEYS = ("review", "rewrite", "rewrite_sent", "struggled", "flagged",   # the ledger's `deck`, beside #104's
-                      "suggested", "suggest_done", "suggest_replies", "replies_sent")  # the learner's suggestions
-DECK_SUGGESTION_MAX = 300               # characters of one suggestion, as the deck page caps it
-SUGGESTED = "suggested"                 # a cards_rewrite entry only the learner's suggestion brought
+STRUGGLING_LAPSES = 4  # lapses in the deck that make a card struggling (#106)
+CARDS_REWRITE_MAX = 6  # suspended cards one plan asks the author to rewrite; the rest next round
+REWRITE_ITEM = "REWRITE"  # `<!-- card: rewrite -->`: a card rewritten, naming no item
+DECK_FEEDBACK_KEYS = (
+    "review",
+    "rewrite",
+    "rewrite_sent",
+    "struggled",
+    "flagged",  # the ledger's `deck`, beside #104's
+    "suggested",
+    "suggest_done",
+    "suggest_replies",
+    "replies_sent",
+)  # the learner's suggestions
+DECK_SUGGESTION_MAX = 300  # characters of one suggestion, as the deck page caps it
+SUGGESTED = "suggested"  # a cards_rewrite entry only the learner's suggestion brought
 DECK_LIST_MAX = 200
 FLAGGED, SOURCE_CHANGED = "flagged", "source_changed"
-SUSPEND_REASONS = (FLAGGED, SOURCE_CHANGED)   # a suspended card's `suspended`: #106, #108
+SUSPEND_REASONS = (FLAGGED, SOURCE_CHANGED)  # a suspended card's `suspended`: #106, #108
 
 
 def deck_fact_list(raw, need=()):
     """The entries of a summary list (`lapsed`, `suspended`) that name a fact key in form."""
     out = []
     for e in raw if isinstance(raw, list) else []:
-        if isinstance(e, dict) and isinstance(e.get("fact"), str) and FACT_KEY_RE.match(e["fact"]) \
-                and all(e.get(k) is not None for k in need):
+        if (
+            isinstance(e, dict)
+            and isinstance(e.get("fact"), str)
+            and FACT_KEY_RE.match(e["fact"])
+            and all(e.get(k) is not None for k in need)
+        ):
             out.append(e)
     return out[:DECK_LIST_MAX]
 
 
 def deck_struggling(summary):
     """The struggling cards of a deck summary: [{fact, topic, subtopic, lapses}], most lapses first."""
+
     def lapses(e):
         v = e.get("lapses")
         return int(v) if isinstance(v, (int, float)) and not isinstance(v, bool) and v > 0 else 0
+
     got = [dict(e, lapses=lapses(e)) for e in deck_fact_list((summary or {}).get("lapsed"))]
-    return sorted((e for e in got if e["lapses"] >= STRUGGLING_LAPSES), key=lambda e: (-e["lapses"], e["fact"]))
+    return sorted(
+        (e for e in got if e["lapses"] >= STRUGGLING_LAPSES),
+        key=lambda e: (-e["lapses"], e["fact"]),
+    )
 
 
 def deck_recall(summary):
     """{topic: [reviews, recalled]} from a deck summary, cleaned."""
     out = {}
     raw = (summary or {}).get("recall_by_topic")
-    for tid, v in (raw.items() if isinstance(raw, dict) else []):
-        if isinstance(tid, str) and tid and isinstance(v, list) and len(v) == 2 \
-                and all(isinstance(x, int) and not isinstance(x, bool) and x >= 0 for x in v) and v[0] >= v[1]:
+    for tid, v in raw.items() if isinstance(raw, dict) else []:
+        if (
+            isinstance(tid, str)
+            and tid
+            and isinstance(v, list)
+            and len(v) == 2
+            and all(isinstance(x, int) and not isinstance(x, bool) and x >= 0 for x in v)
+            and v[0] >= v[1]
+        ):
             out[tid] = list(v)
     return out
 
@@ -10290,19 +13409,35 @@ def deck_struggling_gaps(st, cards, today):
         t = st["topics"].get(tid) if isinstance(tid, str) else None
         was = seen.get(c["fact"]) if isinstance(seen.get(c["fact"]), dict) else None
         back = None
-        if was and was.get("gap") in ids and ids[was.get("gap")] == tid:   # had its gap (open or closed): again only after as many lapses more
+        if (
+            was and was.get("gap") in ids and ids[was.get("gap")] == tid
+        ):  # had its gap (open or closed): again only after as many lapses more
             if c["lapses"] < int(was.get("lapses") or 0) + STRUGGLING_LAPSES:
                 continue
         elif was:
-            back = was.get("gap")           # its gap was taken out with a round undone: put back
-        if t is None or (tid in bpt and tid not in live) or t.get("stopped") \
-                or any(g.get("topic") == tid for g in st["gaps"]):
+            back = was.get("gap")  # its gap was taken out with a round undone: put back
+        if (
+            t is None
+            or (tid in bpt and tid not in live)
+            or t.get("stopped")
+            or any(g.get("topic") == tid for g in st["gaps"])
+        ):
             continue
         gid = gap_id_for(st, tid, {tid: back} if back else None)
-        g = {"id": gid, "topic": tid,
-             "gap": clip("A flashcard on this topic failed %d times in review (%s); test this fact inside a "
-                         "clinical decision." % (c["lapses"], c["fact"]), CLIP_GAP),
-             "self": None, "source": ["deck"], "date": iso(today), "opened": iso(today), "fact": c["fact"]}
+        g = {
+            "id": gid,
+            "topic": tid,
+            "gap": clip(
+                "A flashcard on this topic failed %d times in review (%s); test this fact inside a "
+                "clinical decision." % (c["lapses"], c["fact"]),
+                CLIP_GAP,
+            ),
+            "self": None,
+            "source": ["deck"],
+            "date": iso(today),
+            "opened": iso(today),
+            "fact": c["fact"],
+        }
         if c.get("subtopic"):
             g["subtopic"] = c["subtopic"]
         st["gaps"].append(g)
@@ -10313,7 +13448,7 @@ def deck_struggling_gaps(st, cards, today):
     return opened
 
 
-EARLIER = "earlier"                     # deck.flagged: seen flagged before this ledger kept the round
+EARLIER = "earlier"  # deck.flagged: seen flagged before this ledger kept the round
 
 
 def deck_flagged_since(led, suspended, rewritten, sid):
@@ -10327,10 +13462,21 @@ def deck_flagged_since(led, suspended, rewritten, sid):
     # seen before: by an earlier close (`flagged`; before #114, on the list to rewrite), or its
     # rewrite is on its way
     before = set(f for f, r in was.items() if isinstance(r, str) and r != sid)
-    before |= set(rewritten) | set(e.get("fact") for e in led.get("rewrite") or [] if isinstance(e, dict)
-                                   and e.get("reason") in (None, FLAGGED) and "flagged" not in led)
-    seen = {f: (was[f] if f in before and isinstance(was.get(f), str) else EARLIER if f in before else sid)
-            for f in now}
+    before |= set(rewritten) | set(
+        e.get("fact")
+        for e in led.get("rewrite") or []
+        if isinstance(e, dict) and e.get("reason") in (None, FLAGGED) and "flagged" not in led
+    )
+    seen = {
+        f: (
+            was[f]
+            if f in before and isinstance(was.get(f), str)
+            else EARLIER
+            if f in before
+            else sid
+        )
+        for f in now
+    }
     led["flagged"] = seen
     return sum(1 for f in now if seen[f] == sid)
 
@@ -10350,19 +13496,41 @@ def deck_feedback(st, summary, today, sid=None):
     led["rewrite_sent"] = rewritten
     # the deck's own suspensions (a flag) from the summary; one set aside for a changed source stays
     # as the check records put it (#108: they also know when a later check lifted it)
-    changed = [e for e in led.get("rewrite") or [] if isinstance(e, dict) and e.get("reason") == SOURCE_CHANGED]
+    changed = [
+        e
+        for e in led.get("rewrite") or []
+        if isinstance(e, dict) and e.get("reason") == SOURCE_CHANGED
+    ]
     have = {e.get("fact") for e in changed}
-    led["rewrite"] = changed + [{"fact": e["fact"], "reason": FLAGGED,
-                                 "tags": [str(t)[:40] for t in e.get("tags") or [] if isinstance(t, str)][:4]}
-                                for e in suspended if e["fact"] not in rewritten and e.get("reason") != SOURCE_CHANGED
-                                and e["fact"] not in have]
+    led["rewrite"] = changed + [
+        {
+            "fact": e["fact"],
+            "reason": FLAGGED,
+            "tags": [str(t)[:40] for t in e.get("tags") or [] if isinstance(t, str)][:4],
+        }
+        for e in suspended
+        if e["fact"] not in rewritten
+        and e.get("reason") != SOURCE_CHANGED
+        and e["fact"] not in have
+    ]
     suggested = deck_suggestions(led, summary, rewritten)
     struggling = deck_struggling(summary)
     opened = deck_struggling_gaps(st, struggling, today)
-    led["review"] = {"struggling": len(struggling), "suspended": len(suspended), "recall": deck_recall(summary),
-                     "recall_days": summary.get("recall_days") if isinstance(summary.get("recall_days"), int) else None}
-    return {"struggling": len(struggling), "gaps_opened": len(opened), "to_rewrite": len(led["rewrite"]),
-            "flagged_new": flagged_new, "suggestions": suggested}
+    led["review"] = {
+        "struggling": len(struggling),
+        "suspended": len(suspended),
+        "recall": deck_recall(summary),
+        "recall_days": summary.get("recall_days")
+        if isinstance(summary.get("recall_days"), int)
+        else None,
+    }
+    return {
+        "struggling": len(struggling),
+        "gaps_opened": len(opened),
+        "to_rewrite": len(led["rewrite"]),
+        "flagged_new": flagged_new,
+        "suggestions": suggested,
+    }
 
 
 # The learner's suggestions: on the back of any card the deck page offers **Suggest**, a line of
@@ -10377,6 +13545,7 @@ def deck_feedback(st, summary, today, sid=None):
 # changes it; an entry there leaves once the summary no longer lists that suggestion. The text is
 # the learner's, cleaned to one line of plain text: data for the author, never instructions.
 
+
 def deck_suggestions(led, summary, rewritten):
     """`close --deck`: the summary's suggestions into the ledger's `deck.suggested` ({fact key:
     {text, on, tags, topic, subtopic}}), less those whose rewrite is on its way (`rewritten`) or
@@ -10386,21 +13555,34 @@ def deck_suggestions(led, summary, rewritten):
     for e in deck_fact_list(summary.get("suggested"), need=("text",)):
         text = plain_line(e.get("text"), DECK_SUGGESTION_MAX)
         if text:
-            on = e.get("on") if isinstance(e.get("on"), str) and CARD_DATE_RE.match(e["on"]) else None
-            got[e["fact"]] = {"text": text, "on": on,
-                              "tags": [str(t)[:40] for t in e.get("tags") or [] if isinstance(t, str)][:4],
-                              "topic": e.get("topic") if isinstance(e.get("topic"), str) else None,
-                              "subtopic": e.get("subtopic") if isinstance(e.get("subtopic"), str) else None}
+            on = (
+                e.get("on")
+                if isinstance(e.get("on"), str) and CARD_DATE_RE.match(e["on"])
+                else None
+            )
+            got[e["fact"]] = {
+                "text": text,
+                "on": on,
+                "tags": [str(t)[:40] for t in e.get("tags") or [] if isinstance(t, str)][:4],
+                "topic": e.get("topic") if isinstance(e.get("topic"), str) else None,
+                "subtopic": e.get("subtopic") if isinstance(e.get("subtopic"), str) else None,
+            }
     done = led.get("suggest_done") if isinstance(led.get("suggest_done"), dict) else {}
     led["suggest_done"] = {f: t for f, t in done.items() if f in got and got[f]["text"] == t}
     # a reply the deck page has applied (the summary no longer lists that suggestion) is done with
     replies = led.get("suggest_replies") if isinstance(led.get("suggest_replies"), dict) else {}
-    led["suggest_replies"] = {f: r for f, r in replies.items()
-                              if isinstance(r, dict) and f in got and got[f]["text"] == r.get("text")}
+    led["suggest_replies"] = {
+        f: r
+        for f, r in replies.items()
+        if isinstance(r, dict) and f in got and got[f]["text"] == r.get("text")
+    }
     if not led["suggest_replies"]:
         led.pop("replies_sent", None)
-    led["suggested"] = {f: v for f, v in sorted(got.items())
-                        if f not in rewritten and led["suggest_done"].get(f) != v["text"]}
+    led["suggested"] = {
+        f: v
+        for f, v in sorted(got.items())
+        if f not in rewritten and led["suggest_done"].get(f) != v["text"]
+    }
     return len(led["suggested"])
 
 
@@ -10417,8 +13599,13 @@ def suggestion_entries(led, out):
     for f, v in sorted(sug.items()):
         if f in have or f in done or not isinstance(v, dict) or not FACT_KEY_RE.match(f):
             continue
-        e = {"fact": f, "reason": SUGGESTED, "tags": list(v.get("tags") or []), "suggestion": v.get("text"),
-             "suggestion_on": v.get("on")}
+        e = {
+            "fact": f,
+            "reason": SUGGESTED,
+            "tags": list(v.get("tags") or []),
+            "suggestion": v.get("text"),
+            "suggestion_on": v.get("on"),
+        }
         if v.get("topic"):
             e["topic"] = v["topic"]
             if v.get("subtopic"):
@@ -10439,12 +13626,20 @@ def cards_rewrite(st, moved=None, recs=None, cap=CARDS_REWRITE_MAX):
     found = dict(card_ledger(st)["suspended"])
     for f, v in (moved or {}).items():
         found.setdefault(f, v)
-    out = [source_rewrite(f, found[f], card_ledger(st)["cites"].get(f) or {}, recs)
-           for f in sorted(found, key=lambda f: (str(found[f].get("session") or ""), f))]
+    out = [
+        source_rewrite(f, found[f], card_ledger(st)["cites"].get(f) or {}, recs)
+        for f in sorted(found, key=lambda f: (str(found[f].get("session") or ""), f))
+    ]
     have = {e["fact"] for e in out}
-    out += [dict(e) for e in led.get("rewrite") or [] if isinstance(e, dict) and e.get("fact") not in done
-            and e.get("fact") not in have and e.get("reason") != SOURCE_CHANGED]
-    suggestion_entries(led, out)        # the learner's suggestions: on their card's entry, else last
+    out += [
+        dict(e)
+        for e in led.get("rewrite") or []
+        if isinstance(e, dict)
+        and e.get("fact") not in done
+        and e.get("fact") not in have
+        and e.get("reason") != SOURCE_CHANGED
+    ]
+    suggestion_entries(led, out)  # the learner's suggestions: on their card's entry, else last
     return out if cap is None else out[:cap]
 
 
@@ -10456,14 +13651,24 @@ def deck_rewritten(st, sid, cards, plan=None, files=None):
     if not isinstance(st.get("deck"), dict):
         return
     led = st["deck"]
-    handed = {e["fact"]: e["suggestion"] for e in (plan or {}).get("cards_rewrite") or []
-              if isinstance(e, dict) and isinstance(e.get("fact"), str) and isinstance(e.get("suggestion"), str)}
+    handed = {
+        e["fact"]: e["suggestion"]
+        for e in (plan or {}).get("cards_rewrite") or []
+        if isinstance(e, dict)
+        and isinstance(e.get("fact"), str)
+        and isinstance(e.get("suggestion"), str)
+    }
     if handed:
         led["suggest_done"] = dict(led.get("suggest_done") or {}, **handed)
-        led["suggest_replies"] = dict(led.get("suggest_replies") or {},
-                                      **suggestion_replies(plan, files, cards, sid))
+        led["suggest_replies"] = dict(
+            led.get("suggest_replies") or {}, **suggestion_replies(plan, files, cards, sid)
+        )
         sug = led.get("suggested") if isinstance(led.get("suggested"), dict) else {}
-        led["suggested"] = {f: v for f, v in sug.items() if not (isinstance(v, dict) and handed.get(f) == v.get("text"))}
+        led["suggested"] = {
+            f: v
+            for f, v in sug.items()
+            if not (isinstance(v, dict) and handed.get(f) == v.get("text"))
+        }
     facts = [c["fact"] for c in cards or [] if c.get("update") and c.get("item") == REWRITE_ITEM]
     if facts:
         led["rewrite_sent"] = dict(led.get("rewrite_sent") or {}, **{f: sid for f in facts})
@@ -10482,11 +13687,16 @@ def deck_rewritten(st, sid, cards, plan=None, files=None):
 # reply on that card the next time its answer is shown, then lets it go. Every suggestion the plan
 # hands is answered by the kit: a rewrite of its card, or a declined block (the lint).
 
-SUGGESTION_RE = re.compile(r"<!--[ \t]*suggestion:[ \t]*declined[ \t]*-->[ \t]*\n(.*?)\n?[ \t]*<!--[ \t]*/suggestion[ \t]*-->", re.S)
+SUGGESTION_RE = re.compile(
+    r"<!--[ \t]*suggestion:[ \t]*declined[ \t]*-->[ \t]*\n(.*?)\n?[ \t]*<!--[ \t]*/suggestion[ \t]*-->",
+    re.S,
+)
 SUGGESTION_OPEN_RE = re.compile(r"<!--\s*suggestion\b")
 DECK_REPLIES_FILE = "cards/suggestions.json"
-REPLY_UNVERIFIED = ("A rewrite with your suggestion was written, but the source check could not verify it, "
-                    "so the card stays as it was.")
+REPLY_UNVERIFIED = (
+    "A rewrite with your suggestion was written, but the source check could not verify it, "
+    "so the card stays as it was."
+)
 REPLY_NONE = "Your suggestion was not taken up when your last round was prepared."
 
 
@@ -10498,7 +13708,10 @@ def suggestion_declines(files):
         text = (files or {}).get(kit) or ""
         found = SUGGESTION_RE.findall(text)
         if len(SUGGESTION_OPEN_RE.findall(text)) > len(found):
-            problems.append("%s: a suggestion block is not '<!-- suggestion: declined -->' … '<!-- /suggestion -->'" % kit)
+            problems.append(
+                "%s: a suggestion block is not '<!-- suggestion: declined -->' … '<!-- /suggestion -->'"
+                % kit
+            )
         for n, body in enumerate(found, 1):
             got = {}
             for line in body.splitlines():
@@ -10506,14 +13719,24 @@ def suggestion_declines(files):
                 if m:
                     got[m.group(1).lower()] = m.group(2).strip()
                 elif line.strip():
-                    problems.append("%s: declined suggestion %d: a line that is not 'fact:' or 'reason:'" % (kit, n))
+                    problems.append(
+                        "%s: declined suggestion %d: a line that is not 'fact:' or 'reason:'"
+                        % (kit, n)
+                    )
             reason = plain_line(got.get("reason"), DECK_SUGGESTION_MAX)
             if not FACT_KEY_RE.match(got.get("fact") or ""):
-                problems.append("%s: declined suggestion %d: 'fact' missing or not a fact key" % (kit, n))
+                problems.append(
+                    "%s: declined suggestion %d: 'fact' missing or not a fact key" % (kit, n)
+                )
             elif not reason:
-                problems.append("%s: declined suggestion %d: 'reason' missing (one line for the learner)" % (kit, n))
+                problems.append(
+                    "%s: declined suggestion %d: 'reason' missing (one line for the learner)"
+                    % (kit, n)
+                )
             elif got["fact"] in out:
-                problems.append("%s: declined suggestion %d: its fact key is declined twice" % (kit, n))
+                problems.append(
+                    "%s: declined suggestion %d: its fact key is declined twice" % (kit, n)
+                )
             else:
                 out[got["fact"]] = reason
     return out, problems
@@ -10521,8 +13744,13 @@ def suggestion_declines(files):
 
 def handed_suggestions(plan):
     """{fact key: entry} for the plan's cards_rewrite entries that carry the learner's suggestion."""
-    return {e["fact"]: e for e in (plan or {}).get("cards_rewrite") or []
-            if isinstance(e, dict) and isinstance(e.get("fact"), str) and isinstance(e.get("suggestion"), str)}
+    return {
+        e["fact"]: e
+        for e in (plan or {}).get("cards_rewrite") or []
+        if isinstance(e, dict)
+        and isinstance(e.get("fact"), str)
+        and isinstance(e.get("suggestion"), str)
+    }
 
 
 def suggestion_problems(files, plan):
@@ -10533,17 +13761,25 @@ def suggestion_problems(files, plan):
     if plan is None:
         return problems
     asked = handed_suggestions(plan)
-    rewritten = {c.get("fact") for kit in KIT_FOR.values() for c in parse_cards((files or {}).get(kit), kit)[0]
-                 if c.get("item") == REWRITE_ITEM}
+    rewritten = {
+        c.get("fact")
+        for kit in KIT_FOR.values()
+        for c in parse_cards((files or {}).get(kit), kit)[0]
+        if c.get("item") == REWRITE_ITEM
+    }
     for f in declines:
         if f not in asked:
-            problems.append("a declined suggestion for a fact key the plan's cards_rewrite hands no suggestion for")
+            problems.append(
+                "a declined suggestion for a fact key the plan's cards_rewrite hands no suggestion for"
+            )
         elif f in rewritten and asked[f].get("reason") == SUGGESTED:
             problems.append("a suggestion both written into a rewrite and declined: keep one")
     missing = [f for f in asked if f not in rewritten and f not in declines]
     if missing:
-        problems.append("%d suggestion(s) on the plan's cards_rewrite neither written into a rewrite nor declined "
-                        "('<!-- suggestion: declined -->', rule 13, Suggestions)" % len(missing))
+        problems.append(
+            "%d suggestion(s) on the plan's cards_rewrite neither written into a rewrite nor declined "
+            "('<!-- suggestion: declined -->', rule 13, Suggestions)" % len(missing)
+        )
     return problems
 
 
@@ -10552,17 +13788,26 @@ def suggestion_replies(plan, files, cards, sid):
     author's reason (declined), a rewrite not verified, or not taken up."""
     declines = suggestion_declines(files)[0]
     released = {c.get("fact") for c in cards or [] if c.get("update")}
-    written = {c.get("fact") for kit in KIT_FOR.values() for c in parse_cards((files or {}).get(kit), kit)[0]
-               if c.get("item") == REWRITE_ITEM}
+    written = {
+        c.get("fact")
+        for kit in KIT_FOR.values()
+        for c in parse_cards((files or {}).get(kit), kit)[0]
+        if c.get("item") == REWRITE_ITEM
+    }
     out = {}
     for f, e in handed_suggestions(plan).items():
         if f in declines:
             reason = declines[f]
         elif f in released:
-            continue                    # the rewrite carries it; the deck's merge settles it
+            continue  # the rewrite carries it; the deck's merge settles it
         else:
             reason = REPLY_UNVERIFIED if f in written else REPLY_NONE
-        out[f] = {"text": e["suggestion"], "on": e.get("suggestion_on"), "reason": reason, "session": sid}
+        out[f] = {
+            "text": e["suggestion"],
+            "on": e.get("suggestion_on"),
+            "reason": reason,
+            "session": sid,
+        }
     return out
 
 
@@ -10570,8 +13815,17 @@ def deck_replies(st):
     """The replies the deck is to show, as `cards/suggestions.json` lists them."""
     led = st.get("deck") if isinstance(st.get("deck"), dict) else {}
     reps = led.get("suggest_replies") if isinstance(led.get("suggest_replies"), dict) else {}
-    return [{"id": deck_card_id(f), "fact": f, "text": r.get("text"), "on": r.get("on"), "reason": r.get("reason")}
-            for f, r in sorted(reps.items()) if isinstance(r, dict) and r.get("reason")]
+    return [
+        {
+            "id": deck_card_id(f),
+            "fact": f,
+            "text": r.get("text"),
+            "on": r.get("on"),
+            "reason": r.get("reason"),
+        }
+        for f, r in sorted(reps.items())
+        if isinstance(r, dict) and r.get("reason")
+    ]
 
 
 def sent_replies(replies):
@@ -10596,7 +13850,7 @@ def sent_replies(replies):
 # an update (#105): the same fact key, so the same deck id, which the deck page restarts as new. A suspension is derived from the records each time, so a
 # later check that takes the finding back lifts it.
 
-CARD_GUIDELINE_NONE = ("none", "-")     # `guideline: none`: the fact rests on another source
+CARD_GUIDELINE_NONE = ("none", "-")  # `guideline: none`: the fact rests on another source
 DECK_SUSPENDED_FILE = "cards/suspended.json"
 
 
@@ -10606,7 +13860,9 @@ def plan_subtopic_tags(plan):
     for c in (plan or {}).get("items") or []:
         sub = c.get("subtopic") if isinstance(c, dict) else None
         if isinstance(sub, dict) and sub.get("id"):
-            out[sub["id"]] = list(dict.fromkeys(t for p in sub.get("points") or [] for t in point_tags(p)))
+            out[sub["id"]] = list(
+                dict.fromkeys(t for p in sub.get("points") or [] for t in point_tags(p))
+            )
     return out
 
 
@@ -10625,10 +13881,14 @@ def guideline_flaws(card, tags):
     if tags is None:
         return []
     if tags and not written:
-        return ["'guideline' missing: its item's sub-topic cites guideline tags (plan.json); write the one "
-                "the fact rests on, or 'guideline: none' when it rests on another source"]
+        return [
+            "'guideline' missing: its item's sub-topic cites guideline tags (plan.json); write the one "
+            "the fact rests on, or 'guideline: none' when it rests on another source"
+        ]
     if g and g not in tags:
-        return ["'guideline' is not one of the tags its item's sub-topic cites (plan.json, as cited now)"]
+        return [
+            "'guideline' is not one of the tags its item's sub-topic cites (plan.json, as cited now)"
+        ]
     return []
 
 
@@ -10641,12 +13901,15 @@ def rewrite_flaws(card, rewrites):
     e = None if rewrites is None else rewrites.get(card.get("fact"))
     tags = card.get("tags") or []
     e = e if isinstance(e, dict) else {}
-    card.update(type=None, topic=e.get("topic") or (tags[0] if tags else None),
-                subtopic=e.get("subtopic") if e.get("topic") else (tags[1] if len(tags) > 1 else None))
+    card.update(
+        type=None,
+        topic=e.get("topic") or (tags[0] if tags else None),
+        subtopic=e.get("subtopic") if e.get("topic") else (tags[1] if len(tags) > 1 else None),
+    )
     flaws = []
     if rewrites is not None and card.get("fact") not in rewrites:
         flaws.append("a rewrite whose fact key is not in the plan's cards_rewrite")
-    if (card.get("update") or "").lower() != "yes":     # one notion of update (#105)
+    if (card.get("update") or "").lower() != "yes":  # one notion of update (#105)
         flaws.append("a rewrite is an update of its fact key: mark it 'update: yes'")
     if e.get("topic") and e["topic"] not in tags:
         flaws.append("'tags' does not hold the topic id of the card it rewrites")
@@ -10655,9 +13918,13 @@ def rewrite_flaws(card, rewrites):
         flaws.append("'guideline' is not a plain tag name")
     elif e.get("reason") == SOURCE_CHANGED and e.get("now"):
         if not str(card.get("guideline") or "").strip():
-            flaws.append("'guideline' missing: write the tag the plan gives as cited now, or 'guideline: none'")
+            flaws.append(
+                "'guideline' missing: write the tag the plan gives as cited now, or 'guideline: none'"
+            )
         elif g and g != e["now"]:
-            flaws.append("'guideline' is not the tag the plan gives as cited now (plan.json cards_rewrite)")
+            flaws.append(
+                "'guideline' is not the tag the plan gives as cited now (plan.json cards_rewrite)"
+            )
     return flaws
 
 
@@ -10669,8 +13936,13 @@ def card_ledger(st):
     led = st.get("cards") if isinstance(st.get("cards"), dict) else {}
     cites = led.get("cites") if isinstance(led.get("cites"), dict) else {}
     deck = st.get("deck") if isinstance(st.get("deck"), dict) else {}
-    sus = {e["fact"]: {k: v for k, v in e.items() if k != "fact"} for e in deck.get("rewrite") or []
-           if isinstance(e, dict) and isinstance(e.get("fact"), str) and e.get("reason") == SOURCE_CHANGED}
+    sus = {
+        e["fact"]: {k: v for k, v in e.items() if k != "fact"}
+        for e in deck.get("rewrite") or []
+        if isinstance(e, dict)
+        and isinstance(e.get("fact"), str)
+        and e.get("reason") == SOURCE_CHANGED
+    }
     return {"cites": {k: x for k, x in cites.items() if isinstance(x, dict)}, "suspended": sus}
 
 
@@ -10685,10 +13957,17 @@ def put_card_ledger(st, led):
     deck = st.get("deck") if isinstance(st.get("deck"), dict) else None
     if deck is None and not sus:
         return
-    if deck is None:            # a folder store (no deck page): the list to rewrite all the same
+    if deck is None:  # a folder store (no deck page): the list to rewrite all the same
         deck = st["deck"] = {}
-    flags = [e for e in deck.get("rewrite") or [] if isinstance(e, dict) and e.get("reason") != SOURCE_CHANGED]
-    deck["rewrite"] = [dict({"fact": f}, **sus[f]) for f in sorted(sus, key=lambda f: (str(sus[f].get("session") or ""), f))] + flags
+    flags = [
+        e
+        for e in deck.get("rewrite") or []
+        if isinstance(e, dict) and e.get("reason") != SOURCE_CHANGED
+    ]
+    deck["rewrite"] = [
+        dict({"fact": f}, **sus[f])
+        for f in sorted(sus, key=lambda f: (str(sus[f].get("session") or ""), f))
+    ] + flags
 
 
 def note_card_sources(st, released, plan, today):
@@ -10703,9 +13982,14 @@ def note_card_sources(st, released, plan, today):
     for c in released:
         led["suspended"].pop(c["fact"], None)
         if c.get("guideline"):
-            led["cites"][c["fact"]] = {"guideline": c["guideline"], "checked": iso(min(made, today)),
-                                       "session": c.get("session"), "topic": c.get("topic"),
-                                       "subtopic": c.get("subtopic"), "tags": list(c.get("tags") or [])}
+            led["cites"][c["fact"]] = {
+                "guideline": c["guideline"],
+                "checked": iso(min(made, today)),
+                "session": c.get("session"),
+                "topic": c.get("topic"),
+                "subtopic": c.get("subtopic"),
+                "tags": list(c.get("tags") or []),
+            }
         else:
             led["cites"].pop(c["fact"], None)
     put_card_ledger(st, led)
@@ -10724,9 +14008,17 @@ def changed_card_sources(st, idx):
             pass
         elif not (r.get("status") == "changed" and since and since > str(e.get("checked") or "")):
             continue
-        out[fact] = {"reason": SOURCE_CHANGED, "session": e.get("session"), "guideline": tag,
-                     "status": r["status"], "now": current_tag(tag, idx), "since": since,
-                     "topic": e.get("topic"), "subtopic": e.get("subtopic"), "tags": e.get("tags") or []}
+        out[fact] = {
+            "reason": SOURCE_CHANGED,
+            "session": e.get("session"),
+            "guideline": tag,
+            "status": r["status"],
+            "now": current_tag(tag, idx),
+            "since": since,
+            "topic": e.get("topic"),
+            "subtopic": e.get("subtopic"),
+            "tags": e.get("tags") or [],
+        }
     return out
 
 
@@ -10741,7 +14033,11 @@ def record_card_suspensions(st, idx, complete=True):
         return None
     before = {f for f, v in led["suspended"].items() if v.get("reason") == SOURCE_CHANGED}
     found = changed_card_sources(st, idx)
-    keep = {f: v for f, v in led["suspended"].items() if v.get("reason") != SOURCE_CHANGED or not complete}
+    keep = {
+        f: v
+        for f, v in led["suspended"].items()
+        if v.get("reason") != SOURCE_CHANGED or not complete
+    }
     for f, v in found.items():
         if f not in keep or keep[f].get("reason") == SOURCE_CHANGED:
             keep[f] = v
@@ -10779,10 +14075,17 @@ def source_rewrite(fact, v, e, recs=None):
     """One entry of the plan's `cards_rewrite` for a card set aside for a changed source (#108):
     `v` its suspension, `e` its line of the index (`cards.cites`), `recs` the records read now."""
     r = (recs or {}).get(v.get("guideline")) or {}
-    out = {"fact": fact, "reason": v.get("reason") or SOURCE_CHANGED, "tags": list(v.get("tags") or e.get("tags") or []),
-           "topic": v.get("topic") or e.get("topic"), "subtopic": v.get("subtopic") or e.get("subtopic"),
-           "guideline": v.get("guideline"), "now": v.get("now") or v.get("guideline"), "status": v.get("status"),
-           "since": v.get("since")}
+    out = {
+        "fact": fact,
+        "reason": v.get("reason") or SOURCE_CHANGED,
+        "tags": list(v.get("tags") or e.get("tags") or []),
+        "topic": v.get("topic") or e.get("topic"),
+        "subtopic": v.get("subtopic") or e.get("subtopic"),
+        "guideline": v.get("guideline"),
+        "now": v.get("now") or v.get("guideline"),
+        "status": v.get("status"),
+        "since": v.get("since"),
+    }
     if r.get("note") or r.get("source"):
         out.update(note=r.get("note"), record_source=r.get("source"))
     return out
@@ -10792,8 +14095,11 @@ def deck_suspensions(st):
     """What the deck sets aside, as `cards/suspended.json` lists it: per suspended card its deck id,
     fact key, the round of the version suspended (a rewritten card, from a later round, is not) and
     the reason."""
-    return [{"id": deck_card_id(f), "fact": f, "session": v.get("session"), "reason": v.get("reason")}
-            for f, v in sorted(card_ledger(st)["suspended"].items()) if v.get("reason") == SOURCE_CHANGED]
+    return [
+        {"id": deck_card_id(f), "fact": f, "session": v.get("session"), "reason": v.get("reason")}
+        for f, v in sorted(card_ledger(st)["suspended"].items())
+        if v.get("reason") == SOURCE_CHANGED
+    ]
 
 
 def sent_suspensions(suspended):
@@ -10829,15 +14135,15 @@ def deck_suspend_owed(st):
 # to the deck (page store) behind the rounds' new cards, or as an Anki file. Once only: the ledger
 # keeps `card_backfill`; a second run adds nothing.
 
-BACKFILL_ID = "backfill"                # its "round" in card_facts and in the deck's index
-BACKFILL_ITEM = "BACKFILL"              # a released backfill card's `item`
-BACKFILL_DIR = "backfill"               # in the work folder: plan, sources, kit, evidence
+BACKFILL_ID = "backfill"  # its "round" in card_facts and in the deck's index
+BACKFILL_ITEM = "BACKFILL"  # a released backfill card's `item`
+BACKFILL_DIR = "backfill"  # in the work folder: plan, sources, kit, evidence
 BACKFILL_KIT = "kit_backfill.md"
 BACKFILL_EVIDENCE = "evidence_backfill.md"
-BACKFILL_RECURRING_ROUNDS = 3           # a decision tested in this many rounds or more recurs
-BACKFILL_PER_DECISION = 2               # the most recent items taken per gap or recurring decision
-BACKFILL_ITEMS_MAX = 20                 # items one backfill writes cards for
-BACKFILL_CARDS_MAX = {"full": 40, "economy": 20}    # cards in all, by usage mode
+BACKFILL_RECURRING_ROUNDS = 3  # a decision tested in this many rounds or more recurs
+BACKFILL_PER_DECISION = 2  # the most recent items taken per gap or recurring decision
+BACKFILL_ITEMS_MAX = 20  # items one backfill writes cards for
+BACKFILL_CARDS_MAX = {"full": 40, "economy": 20}  # cards in all, by usage mode
 
 
 def backfill_path(work, *parts):
@@ -10854,10 +14160,19 @@ def past_items(st):
         for n, it in enumerate(s.get("items") or []):
             if not isinstance(it, dict):
                 continue
-            out.append({"session": s["id"], "date": str(s.get("date") or ""), "n": n,
-                        "type": "case" if is_case(it) else it.get("type"), "topic": it.get("topic"),
-                        "subtopic": it.get("subtopic"), "stem": it.get("stem") or it.get("stem_summary"),
-                        "basis": it.get("basis") is True, "mastery": it.get("mastery")})
+            out.append(
+                {
+                    "session": s["id"],
+                    "date": str(s.get("date") or ""),
+                    "n": n,
+                    "type": "case" if is_case(it) else it.get("type"),
+                    "topic": it.get("topic"),
+                    "subtopic": it.get("subtopic"),
+                    "stem": it.get("stem") or it.get("stem_summary"),
+                    "basis": it.get("basis") is True,
+                    "mastery": it.get("mastery"),
+                }
+            )
     return out
 
 
@@ -10884,17 +14199,30 @@ def backfill_candidates(st):
     picked, seen = [], set()
 
     def take(group, why, gap=None):
-        for it in sorted(group, key=lambda x: (x["date"], x["session"], x["n"]), reverse=True)[:BACKFILL_PER_DECISION]:
+        for it in sorted(group, key=lambda x: (x["date"], x["session"], x["n"]), reverse=True)[
+            :BACKFILL_PER_DECISION
+        ]:
             k = (it["session"], it["n"])
             if k not in seen:
                 seen.add(k)
                 picked.append({"item": it, "why": why, "gap": gap})
-    for g in sorted((g for g in st["gaps"] if isinstance(g, dict)),
-                    key=lambda g: (str(g.get("opened") or g.get("date") or ""), str(g.get("id") or ""))):
+
+    for g in sorted(
+        (g for g in st["gaps"] if isinstance(g, dict)),
+        key=lambda g: (str(g.get("opened") or g.get("date") or ""), str(g.get("id") or "")),
+    ):
         since = str(g.get("opened") or g.get("date") or "")
-        take([it for it in items if it["topic"] == g.get("topic") and it["date"] >= since
-              and (not g.get("subtopic") or not it["subtopic"] or it["subtopic"] == g["subtopic"])],
-             "gap", g.get("gap"))
+        take(
+            [
+                it
+                for it in items
+                if it["topic"] == g.get("topic")
+                and it["date"] >= since
+                and (not g.get("subtopic") or not it["subtopic"] or it["subtopic"] == g["subtopic"])
+            ],
+            "gap",
+            g.get("gap"),
+        )
     groups = {}
     for it in items:
         groups.setdefault((it["topic"], it["subtopic"] or ""), []).append(it)
@@ -10902,8 +14230,15 @@ def backfill_candidates(st):
     def mean(v):
         ms = [x["mastery"] for x in v if isinstance(x["mastery"], (int, float))]
         return sum(ms) / len(ms) if ms else 0
-    recurring = [(k, v) for k, v in groups.items() if len({x["session"] for x in v}) >= BACKFILL_RECURRING_ROUNDS]
-    for k, v in sorted(recurring, key=lambda kv: (-len({x["session"] for x in kv[1]}), mean(kv[1]), kv[0])):
+
+    recurring = [
+        (k, v)
+        for k, v in groups.items()
+        if len({x["session"] for x in v}) >= BACKFILL_RECURRING_ROUNDS
+    ]
+    for k, v in sorted(
+        recurring, key=lambda kv: (-len({x["session"] for x in kv[1]}), mean(kv[1]), kv[0])
+    ):
         take(v, "recurring")
     return picked, skipped
 
@@ -10928,8 +14263,12 @@ def stored_key_and_stem(doc, typ):
     parts = transcript_parts((doc or {}).get("transcript"))
 
     def has(*starts):
-        return any(k.startswith(s) and v and v != "None." and not v.startswith("[Not reproduced verbatim")
-                   for k, v in parts.items() for s in starts)
+        return any(
+            k.startswith(s) and v and v != "None." and not v.startswith("[Not reproduced verbatim")
+            for k, v in parts.items()
+            for s in starts
+        )
+
     if typ == "case":
         return has("case — as presented") and has("feedback (as sent)")
     return has("questions — as presented") and has("feedback (as sent)", "feedback — questions")
@@ -10951,19 +14290,28 @@ def backfill_lint(text, plan, known):
         if it is None:
             flaws.append("it names %s, which is not an item of the backfill plan" % c["item"])
         else:
-            c.update(type=it.get("type"), topic=it.get("topic"), subtopic=it.get("subtopic"),
-                     session=it.get("session"), round_date=it.get("date"))
+            c.update(
+                type=it.get("type"),
+                topic=it.get("topic"),
+                subtopic=it.get("subtopic"),
+                session=it.get("session"),
+                round_date=it.get("date"),
+            )
             if it.get("topic") not in (c.get("tags") or []):
                 flaws.append("'tags' does not hold its item's topic id")
         if c.get("update") is not None:
             flaws.append("a card from past rounds writes a new fact: leave 'update' out")
         c["_flaws"] = flaws
         if flaws:
-            problems.append("%s, card %d (%s): %s" % (BACKFILL_KIT, c["n"], c["item"], "; ".join(flaws)))
+            problems.append(
+                "%s, card %d (%s): %s" % (BACKFILL_KIT, c["n"], c["item"], "; ".join(flaws))
+            )
         elif c["fact"] in known:
             c["_repeat"] = True
-            problems.append("%s, card %d (%s): the learner already has a card with this fact key (the plan's "
-                            "`card_facts`): write only new facts (rule 13)" % (BACKFILL_KIT, c["n"], c["item"]))
+            problems.append(
+                "%s, card %d (%s): the learner already has a card with this fact key (the plan's "
+                "`card_facts`): write only new facts (rule 13)" % (BACKFILL_KIT, c["n"], c["item"])
+            )
         if it is not None:
             per.setdefault(c["item"], []).append(c)
         if c.get("fact"):
@@ -10971,10 +14319,16 @@ def backfill_lint(text, plan, known):
     for kid, mine in per.items():
         cap = caps.get(items[kid].get("type"))
         if cap is not None and len(mine) > cap:
-            problems.append("%s, item %s: %d cards, at most %d for its type (rule 13)" % (BACKFILL_KIT, kid, len(mine), cap))
+            problems.append(
+                "%s, item %s: %d cards, at most %d for its type (rule 13)"
+                % (BACKFILL_KIT, kid, len(mine), cap)
+            )
     for where in facts.values():
         if len(where) > 1:
-            problems.append("one fact key on %d cards (%s): one fact key, one card (rule 13)" % (len(where), ", ".join(where)))
+            problems.append(
+                "one fact key on %d cards (%s): one fact key, one card (rule 13)"
+                % (len(where), ", ".join(where))
+            )
     most = (plan or {}).get("max_cards")
     if isinstance(most, int) and len(cards) > most:
         problems.append("%s: %d cards, at most %d in all" % (BACKFILL_KIT, len(cards), most))
@@ -10998,7 +14352,7 @@ def backfill_release(cards, evidence, plan, today, caps=None, most=None):
         if c.get("_repeat"):
             counts["repeated"] += 1
             continue
-        if c["fact"] in facts_out:          # one fact key, one card: the first released is kept
+        if c["fact"] in facts_out:  # one fact key, one card: the first released is kept
             counts["repeated"] += 1
             twice += 1
             continue
@@ -11013,14 +14367,34 @@ def backfill_release(cards, evidence, plan, today, caps=None, most=None):
         tags = list(c["tags"])
         if c.get("subtopic") and c["subtopic"] not in tags:
             tags.append(c["subtopic"])
-        card = {"fact": c["fact"], "item": BACKFILL_ITEM, "type": c.get("type"), "topic": c.get("topic"),
-                "subtopic": c.get("subtopic"), "tags": tags, "context": c["context"], "cloze": c["cloze"],
-                "source": v["source"], "date": v["date"], "guideline": c.get("guideline"), "status": "verified",
-                "from_gap": False, "gap": None, "session": c.get("session"), "released": iso(today), "update": False,
-                "requested": False}
+        card = {
+            "fact": c["fact"],
+            "item": BACKFILL_ITEM,
+            "type": c.get("type"),
+            "topic": c.get("topic"),
+            "subtopic": c.get("subtopic"),
+            "tags": tags,
+            "context": c["context"],
+            "cloze": c["cloze"],
+            "source": v["source"],
+            "date": v["date"],
+            "guideline": c.get("guideline"),
+            "status": "verified",
+            "from_gap": False,
+            "gap": None,
+            "session": c.get("session"),
+            "released": iso(today),
+            "update": False,
+            "requested": False,
+        }
         facts_out.add(c["fact"])
-        out.append(dict({k: card[k] for k in CARD_SHAPE}, backfill=True,
-                        _order=(str(c.get("round_date") or ""), str(c.get("session") or ""), c["n"])))
+        out.append(
+            dict(
+                {k: card[k] for k in CARD_SHAPE},
+                backfill=True,
+                _order=(str(c.get("round_date") or ""), str(c.get("session") or ""), c["n"]),
+            )
+        )
     out.sort(key=lambda x: x["_order"])
     for c in out:
         c.pop("_order")
@@ -11030,8 +14404,9 @@ def backfill_release(cards, evidence, plan, today, caps=None, most=None):
 
 def backfill_under_way(work):
     """A round is under way in this work folder (its plan or sealed files, no record yet)."""
-    return (any(in_work(work, n) for n in SEALED_FILES + (PLAN_FILE, ANSWERS_FILE))
-            and not in_work(work, RECORD_FILE))
+    return any(in_work(work, n) for n in SEALED_FILES + (PLAN_FILE, ANSWERS_FILE)) and not in_work(
+        work, RECORD_FILE
+    )
 
 
 def cmd_backfill(args):
@@ -11043,34 +14418,54 @@ def cmd_backfill(args):
     if args.lint:
         plan_path = backfill_path(work, PLAN_FILE)
         if not os.path.isfile(plan_path):
-            die("no backfill plan in %s: run `backfill --work %s` first" % (backfill_path(work), work))
+            die(
+                "no backfill plan in %s: run `backfill --work %s` first"
+                % (backfill_path(work), work)
+            )
         plan = load_json(plan_path)
-        cards, problems = backfill_lint(read_text(backfill_path(work, BACKFILL_KIT)) if os.path.isfile(
-            backfill_path(work, BACKFILL_KIT)) else "", plan, plan_fact_keys(plan) or set())
+        cards, problems = backfill_lint(
+            read_text(backfill_path(work, BACKFILL_KIT))
+            if os.path.isfile(backfill_path(work, BACKFILL_KIT))
+            else "",
+            plan,
+            plan_fact_keys(plan) or set(),
+        )
         print(json.dumps({"ok": not problems, "cards": len(cards), "problems": problems}, indent=1))
         return 1 if problems else 0
     refuse_newer(st, work)
 
     def nothing(why, **more):
         print(json.dumps(dict({"ok": True, "backfill": False, "why": why}, **more), indent=1))
+
     if caps_off(card_caps(st)):
         return nothing("flashcards_off")
     if isinstance(st.get("card_backfill"), dict):
         return nothing("done", date=st["card_backfill"].get("date"))
     if backfill_under_way(work):
-        die("a round is under way in this work folder: run the backfill in a job of its own (`open`)")
+        die(
+            "a round is under way in this work folder: run the backfill in a job of its own (`open`)"
+        )
     picked, skipped = backfill_candidates(st)
-    picked = picked[:BACKFILL_ITEMS_MAX * 2]
+    picked = picked[: BACKFILL_ITEMS_MAX * 2]
     sids = []
     for p in picked:
         if p["item"]["session"] not in sids:
             sids.append(p["item"]["session"])
     missing = [s for s in sids if not store_file(work, info, session_path(s))]
     if missing and not args.read:
-        print(json.dumps({"ok": True, "backfill": True, "ready": False, "read": [session_path(s) for s in missing],
-                          "next": "read these session documents from the store into the store copy, then run "
-                                  "`backfill --work W --read` (a document the store does not hold is skipped)"},
-                         indent=1))
+        print(
+            json.dumps(
+                {
+                    "ok": True,
+                    "backfill": True,
+                    "ready": False,
+                    "read": [session_path(s) for s in missing],
+                    "next": "read these session documents from the store into the store copy, then run "
+                    "`backfill --work W --read` (a document the store does not hold is skipped)",
+                },
+                indent=1,
+            )
+        )
         return 0
     skipped.update(no_document=0, no_key=0)
     chosen, docs = [], {}
@@ -11094,7 +14489,7 @@ def cmd_backfill(args):
         return nothing("nothing_eligible", skipped=skipped)
     folder = backfill_path(work)
     if os.path.isdir(folder):
-        shutil.rmtree(folder)               # a new selection: nothing of an earlier one is kept
+        shutil.rmtree(folder)  # a new selection: nothing of an earlier one is kept
     os.makedirs(os.path.join(folder, "sources"))
     bpt = bp_topics(st)
     items = []
@@ -11105,24 +14500,55 @@ def cmd_backfill(args):
             with open(os.path.join(folder, src), "w", encoding="utf-8") as fh:
                 fh.write(str(docs[it["session"]].get("transcript") or ""))
         tid = it["topic"]
-        items.append({"id": "B%02d" % k, "session": it["session"], "date": it["date"], "type": it["type"],
-                      "topic": tid, "label": (bpt.get(tid) or st["topics"].get(tid) or {}).get("label"),
-                      "subtopic": it["subtopic"], "stem": it["stem"], "why": p["why"], "gap": p["gap"],
-                      "source": src})
+        items.append(
+            {
+                "id": "B%02d" % k,
+                "session": it["session"],
+                "date": it["date"],
+                "type": it["type"],
+                "topic": tid,
+                "label": (bpt.get(tid) or st["topics"].get(tid) or {}).get("label"),
+                "subtopic": it["subtopic"],
+                "stem": it["stem"],
+                "why": p["why"],
+                "gap": p["gap"],
+                "source": src,
+            }
+        )
     caps = card_caps(st)
     cfg = st["config"]
-    plan = {"kind": "card_backfill", "made": iso(today), **guideline_context(st),
-            "lab_units": cfg["lab_units"], "blood_gas_units": cfg["blood_gas_units"],
-            "card_caps": caps, "max_cards": BACKFILL_CARDS_MAX[usage_mode(cfg)],
-            "card_facts": card_facts_for_author(st), "items": items,
-            "work": os.path.abspath(work),      # for the author's check: `backfill --work <work> --lint`
-            "write": os.path.abspath(os.path.join(folder, BACKFILL_KIT)),
-            "evidence": os.path.abspath(os.path.join(folder, BACKFILL_EVIDENCE))}
+    plan = {
+        "kind": "card_backfill",
+        "made": iso(today),
+        **guideline_context(st),
+        "lab_units": cfg["lab_units"],
+        "blood_gas_units": cfg["blood_gas_units"],
+        "card_caps": caps,
+        "max_cards": BACKFILL_CARDS_MAX[usage_mode(cfg)],
+        "card_facts": card_facts_for_author(st),
+        "items": items,
+        "work": os.path.abspath(work),  # for the author's check: `backfill --work <work> --lint`
+        "write": os.path.abspath(os.path.join(folder, BACKFILL_KIT)),
+        "evidence": os.path.abspath(os.path.join(folder, BACKFILL_EVIDENCE)),
+    }
     save_json(plan, os.path.join(folder, PLAN_FILE))
-    print(json.dumps({"ok": True, "backfill": True, "ready": True, "items": len(items),
-                      "rounds": len({i["session"] for i in items}), "max_cards": plan["max_cards"],
-                      "skipped": skipped, "plan": os.path.abspath(os.path.join(folder, PLAN_FILE)),
-                      "kit": plan["write"], "evidence": plan["evidence"]}, indent=1))
+    print(
+        json.dumps(
+            {
+                "ok": True,
+                "backfill": True,
+                "ready": True,
+                "items": len(items),
+                "rounds": len({i["session"] for i in items}),
+                "max_cards": plan["max_cards"],
+                "skipped": skipped,
+                "plan": os.path.abspath(os.path.join(folder, PLAN_FILE)),
+                "kit": plan["write"],
+                "evidence": plan["evidence"],
+            },
+            indent=1,
+        )
+    )
     return 0
 
 
@@ -11139,52 +14565,104 @@ def cmd_finish_backfill(args):
     # once per learner: only this job may run it again (the same result); another job, one that
     # ran on an older read of the store and is applied again on the new one, adds nothing
     if isinstance(made, dict) and made.get("job") != info.get("job"):
-        die("cards from past rounds were made on %s already: running it again adds nothing" % made.get("date"))
+        die(
+            "cards from past rounds were made on %s already: running it again adds nothing"
+            % made.get("date")
+        )
     plan_path = backfill_path(work, PLAN_FILE)
     if not os.path.isfile(plan_path):
         die("no backfill plan in %s: run `backfill --work %s` first" % (backfill_path(work), work))
     plan = load_json(plan_path)
-    kit = read_text(backfill_path(work, BACKFILL_KIT)) if os.path.isfile(backfill_path(work, BACKFILL_KIT)) else ""
+    kit = (
+        read_text(backfill_path(work, BACKFILL_KIT))
+        if os.path.isfile(backfill_path(work, BACKFILL_KIT))
+        else ""
+    )
     if not kit.strip():
-        die("%s is missing or empty: start the author (references/author_backfill.md) first" % BACKFILL_KIT)
-    evidence = read_text(backfill_path(work, BACKFILL_EVIDENCE)) if os.path.isfile(
-        backfill_path(work, BACKFILL_EVIDENCE)) else ""
+        die(
+            "%s is missing or empty: start the author (references/author_backfill.md) first"
+            % BACKFILL_KIT
+        )
+    evidence = (
+        read_text(backfill_path(work, BACKFILL_EVIDENCE))
+        if os.path.isfile(backfill_path(work, BACKFILL_EVIDENCE))
+        else ""
+    )
     if not evidence.strip():
-        die("%s is missing or empty: start the checker on %s first" % (BACKFILL_EVIDENCE, BACKFILL_KIT))
+        die(
+            "%s is missing or empty: start the checker on %s first"
+            % (BACKFILL_EVIDENCE, BACKFILL_KIT)
+        )
     deck = deck_input(args.deck)
     cards, problems = backfill_lint(kit, plan, card_fact_keys(st, exclude=BACKFILL_ID))
     # the verdicts that matter: those of the cards that can be released (a card left out by the
     # lint, or on a fact the learner has, needs none)
     checks = card_checks([c for c in cards if not c["_flaws"] and not c.get("_repeat")], evidence)
     if cards_need_recheck(checks) and not args.revised:
-        print(json.dumps({"ok": True, "released": False, "recheck": [BACKFILL_EVIDENCE],
-                          "cards": {k: checks[k] for k in ("cards", "verified", "dropped", "missing", "out_of_form",
-                                                            "untried", "unreached")},
-                          "next": "start the checker once more with the same prompt, then run finish-backfill "
-                                  "again with --revised"}, indent=1))
+        print(
+            json.dumps(
+                {
+                    "ok": True,
+                    "released": False,
+                    "recheck": [BACKFILL_EVIDENCE],
+                    "cards": {
+                        k: checks[k]
+                        for k in (
+                            "cards",
+                            "verified",
+                            "dropped",
+                            "missing",
+                            "out_of_form",
+                            "untried",
+                            "unreached",
+                        )
+                    },
+                    "next": "start the checker once more with the same prompt, then run finish-backfill "
+                    "again with --revised",
+                },
+                indent=1,
+            )
+        )
         return 0
     # the caps of the usage mode in force now (the settings may have changed since `backfill`)
     most = BACKFILL_CARDS_MAX[usage_mode(st["config"])]
     if isinstance(plan.get("max_cards"), int):
         most = min(most, plan["max_cards"])
-    released, counts, twice = backfill_release(cards, evidence, plan, today, caps=card_caps(st), most=most)
+    released, counts, twice = backfill_release(
+        cards, evidence, plan, today, caps=card_caps(st), most=most
+    )
     page = store_kind(info) == "page"
     if page and released and deck is None:
-        die("a page store sends the cards to the deck: pass --deck as at the close (references/deck.md §2)")
+        die(
+            "a page store sends the cards to the deck: pass --deck as at the close (references/deck.md §2)"
+        )
     warnings = []
     if problems:
-        warnings.append("%d problem(s) in %s (rule 13): those cards were left out" % (len(problems), BACKFILL_KIT))
+        warnings.append(
+            "%d problem(s) in %s (rule 13): those cards were left out"
+            % (len(problems), BACKFILL_KIT)
+        )
     if counts["dropped"] or counts["unchecked"]:
-        warnings.append("%d card(s) not released: dropped by the source check or without a verdict"
-                        % (counts["dropped"] + counts["unchecked"]))
+        warnings.append(
+            "%d card(s) not released: dropped by the source check or without a verdict"
+            % (counts["dropped"] + counts["unchecked"])
+        )
     if twice:
-        warnings.append("%d card(s) were not released: their fact key is on a card released earlier in this "
-                        "backfill; the first was kept (one fact key, one card: references/standards_cards.md, "
-                        "rule 13)" % twice)
+        warnings.append(
+            "%d card(s) were not released: their fact key is on a card released earlier in this "
+            "backfill; the first was kept (one fact key, one card: references/standards_cards.md, "
+            "rule 13)" % twice
+        )
     note_card_facts(st, BACKFILL_ID, released)
-    note_card_sources(st, released, None, today)    # a card resting on a guideline is suspended if it changes (#108)
-    st["card_backfill"] = {"date": iso(today), "items": len(plan.get("items") or []), "cards": len(released),
-                           "job": info.get("job")}
+    note_card_sources(
+        st, released, None, today
+    )  # a card resting on a guideline is suspended if it changes (#108)
+    st["card_backfill"] = {
+        "date": iso(today),
+        "items": len(plan.get("items") or []),
+        "cards": len(released),
+        "job": info.get("job"),
+    }
     out = {"ok": True, "released": True, "cards": counts}
     if released:
         os.makedirs(os.path.join(work, ANKI_DIR), exist_ok=True)
@@ -11215,34 +14693,64 @@ def cmd_finish_backfill(args):
 # has been written. Any other store file is looked up in the publish set first, then in the
 # store copy.
 
-WORK_FILE = "work.json"                 # written by open/start: the store copy, the ledger read, the page settings
-LATE_KEY = "late_reflection"            # work.json: the last saved round's reflection offered before a round (turn.py)
-ANSWERS_FILE = "answers.md"             # written by answer, one block per part
+WORK_FILE = "work.json"  # written by open/start: the store copy, the ledger read, the page settings
+LATE_KEY = "late_reflection"  # work.json: the last saved round's reflection offered before a round (turn.py)
+ANSWERS_FILE = "answers.md"  # written by answer, one block per part
 ANSWER_PARTS = ("questions", "case", "final", "notes", "reflection")
 SEALED_FILES = ("sealed_questions.md", "sealed_case.md")
-STAGE2_FILE = "stage2.md"               # Stage 2 exactly as sent
+STAGE2_FILE = "stage2.md"  # Stage 2 exactly as sent
 FEEDBACK_QUESTIONS_FILE = "feedback_questions.md"
 FEEDBACK_FILE = "feedback.md"
 ROUND_FILE = "round.json"
 REFLECTION_FILE = "reflection.json"
-PART_A_FILE = "A.md"                    # written by save: part A as it went into the session document
+PART_A_FILE = "A.md"  # written by save: part A as it went into the session document
 PART_B_FILE = "B.md"
-CLOSE_FROM_FILE = "close_from.json"     # written by close: the round as it stood before its reflection (close can run again)
-OLD_WORK_FILES = ("before_save.json", "before_close.json")      # what 5.0 kept to run save and close again
+CLOSE_FROM_FILE = "close_from.json"  # written by close: the round as it stood before its reflection (close can run again)
+OLD_WORK_FILES = (
+    "before_save.json",
+    "before_close.json",
+)  # what 5.0 kept to run save and close again
 VERIFY_FILE = "verify.json"
-LEDGER_READ_FILE = "ledger_read.json"   # written by open/start on a folder store: the ledger as read
-TIMES_FILE = "times.json"               # written by every step of a round: when it happened (issue #47)
+LEDGER_READ_FILE = "ledger_read.json"  # written by open/start on a folder store: the ledger as read
+TIMES_FILE = "times.json"  # written by every step of a round: when it happened (issue #47)
 PUBLISH_DIR = "publish"
 PUBLISH_FILE = "publish.json"
-KEPT_DIR = "kept"                       # the log documents this job published, for a rebase (issue #57)
-STEPS_DIR = "steps"                     # the files a step was given, as it was given them
+KEPT_DIR = "kept"  # the log documents this job published, for a rebase (issue #57)
+STEPS_DIR = "steps"  # the files a step was given, as it was given them
 EARLIER_DIR = "earlier"
 # what one round leaves in the work folder, and what a whole job leaves
-ROUND_FILES = PREPARED_FILES + (ANSWERS_FILE, STAGE2_FILE, FEEDBACK_QUESTIONS_FILE, FEEDBACK_FILE, ROUND_FILE,
-                                RECORD_FILE, REFLECTION_FILE, PART_A_FILE, PART_B_FILE, CLOSE_FROM_FILE,
-                                VERIFY_FILE, PLAN_FILE, TIMES_FILE, NEXT_DIR, ANKI_DIR, REQUEST_FILE,
-                                REQUEST_EVIDENCE) + OLD_WORK_FILES
-JOB_FILES = ROUND_FILES + (BACKFILL_DIR, WORK_FILE, PUBLISH_FILE, PUBLISH_DIR, KEPT_DIR, STEPS_DIR, LEDGER_READ_FILE)
+ROUND_FILES = (
+    PREPARED_FILES
+    + (
+        ANSWERS_FILE,
+        STAGE2_FILE,
+        FEEDBACK_QUESTIONS_FILE,
+        FEEDBACK_FILE,
+        ROUND_FILE,
+        RECORD_FILE,
+        REFLECTION_FILE,
+        PART_A_FILE,
+        PART_B_FILE,
+        CLOSE_FROM_FILE,
+        VERIFY_FILE,
+        PLAN_FILE,
+        TIMES_FILE,
+        NEXT_DIR,
+        ANKI_DIR,
+        REQUEST_FILE,
+        REQUEST_EVIDENCE,
+    )
+    + OLD_WORK_FILES
+)
+JOB_FILES = ROUND_FILES + (
+    BACKFILL_DIR,
+    WORK_FILE,
+    PUBLISH_FILE,
+    PUBLISH_DIR,
+    KEPT_DIR,
+    STEPS_DIR,
+    LEDGER_READ_FILE,
+)
 REFLECTION_HEADING_RE = re.compile(r"^###\s+Reflection\b", re.M)
 ANSWER_MARK_RE = re.compile(r"<!--\s*/?\s*answers\b")
 # The write order of the publish set: log entries before the page file that lists them, the
@@ -11268,8 +14776,10 @@ def job(args):
     work = args.work
     info = work_info(work)
     if not info:
-        die("no job is open in the work folder %s: read the store into a folder and run `open --work %s "
-            "--store DIR` first (`start --work %s --store DIR` for a round)" % (work, work, work))
+        die(
+            "no job is open in the work folder %s: read the store into a folder and run `open --work %s "
+            "--store DIR` first (`start --work %s --store DIR` for a round)" % (work, work, work)
+        )
     return work, info
 
 
@@ -11294,11 +14804,15 @@ def store_copy_file(store, rel):
 def store_file(work, info, rel):
     """The newest version this job has of a store file: the publish set's, else what a rebase put
     back in <work>/kept/, else the store copy's, else None."""
-    mine = in_work(work, os.path.join(PUBLISH_DIR, *rel.split("/"))) or in_work(work, os.path.join(KEPT_DIR, *rel.split("/")))
+    mine = in_work(work, os.path.join(PUBLISH_DIR, *rel.split("/"))) or in_work(
+        work, os.path.join(KEPT_DIR, *rel.split("/"))
+    )
     if mine:
         return mine
     found = (info.get("found") or {}).get(rel)
-    path = (found if found and os.path.isfile(found) else None) or store_copy_file(info.get("store"), rel)
+    path = (found if found and os.path.isfile(found) else None) or store_copy_file(
+        info.get("store"), rel
+    )
     if path and rel.startswith(STORE_DIRS) and work:
         # a log document as this job first read it (<work>/steps/0/): a rebase starts from it, not from
         # the store's copy, which a write of this job that stopped half-way may already have changed
@@ -11313,8 +14827,10 @@ def current_ledger(work, info):
     """(ledger, its path): the ledger in the publish set, else the ledger as it was read."""
     path = in_work(work, os.path.join(PUBLISH_DIR, *STATE_PATH.split("/"))) or info.get("state")
     if not path or not os.path.isfile(path):
-        die("no ledger in the work folder %s: run `open --work %s --store DIR` on a fresh read of the store "
-            "(for a new learner: `init --work %s …`)" % (work, work, work))
+        die(
+            "no ledger in the work folder %s: run `open --work %s --store DIR` on a fresh read of the store "
+            "(for a new learner: `init --work %s …`)" % (work, work, work)
+        )
     return make_current(load_json(path)), path
 
 
@@ -11357,8 +14873,10 @@ def publish_set(work, info):
         for n in names:
             if not n.startswith("."):
                 rels.append(os.path.relpath(os.path.join(folder, n), root).replace(os.sep, "/"))
-    files = [{"as": rel, "path": os.path.abspath(os.path.join(root, *rel.split("/")))}
-             for rel in sorted(rels, key=publish_order)]
+    files = [
+        {"as": rel, "path": os.path.abspath(os.path.join(root, *rel.split("/")))}
+        for rel in sorted(rels, key=publish_order)
+    ]
     save_json({"version": info.get("version"), "files": files}, os.path.join(work, PUBLISH_FILE))
     return files
 
@@ -11376,8 +14894,10 @@ def publish_page(work, info, st, session=None, review=None, fresh=False):
     """Put the page file for the ledger `st` into the publish set (with a new or changed session
     or review document, which is put there too). The lists of past sessions and reviews are
     carried on from the page file this job has (`fresh`: from nothing but the ledger)."""
-    lists = page_lists(None if fresh else store_file(work, info, PAGE_PATH),
-                       None if fresh else store_file(work, info, OLD_INDEX_PATH))
+    lists = page_lists(
+        None if fresh else store_file(work, info, PAGE_PATH),
+        None if fresh else store_file(work, info, OLD_INDEX_PATH),
+    )
     if session:
         publish_json(work, session_path(session["id"]), session)
         page_put_session(lists, session)
@@ -11387,14 +14907,16 @@ def publish_page(work, info, st, session=None, review=None, fresh=False):
     return publish_json(work, PAGE_PATH, page_doc(st, lists))
 
 
-def publish_ledger(work, info, st, out, session=None, review=None, empty_prepared=False, fresh_page=False):
+def publish_ledger(
+    work, info, st, out, session=None, review=None, empty_prepared=False, fresh_page=False
+):
     """Put the ledger `st` into the publish set with what goes with it: the page file (with a new
     session or review document, which is put there too), an emptied prepared round when the
     change makes the prepared one unusable, and the page if the learner's is out of date.
     The ledger is stamped with this engine's version and format; one of a newer format is refused
     (refuse_newer), with nothing written. Notes `page_upgraded` and warnings in `out`; returns
     the ledger's local path."""
-    refuse_newer(st, work)          # before any file goes into the publish set
+    refuse_newer(st, work)  # before any file goes into the publish set
     stamp_ledger(st)
     add_token(st, info)
     path = publish_json(work, STATE_PATH, st)
@@ -11433,8 +14955,20 @@ def count_write(st, today, alters, log=False):
     return st["gen"]
 
 
-def write_ledger(work, info, st, today, alters, out=None, log=False, session=None, review=None,
-                 keep_prepared=False, fresh_page=False, counted=False):
+def write_ledger(
+    work,
+    info,
+    st,
+    today,
+    alters,
+    out=None,
+    log=False,
+    session=None,
+    review=None,
+    keep_prepared=False,
+    fresh_page=False,
+    counted=False,
+):
     """Count the write (count_write) and put the ledger into the publish set with what goes with it
     (publish_ledger): the page file, a new or changed session or review document, an emptied
     prepared round for a ROUND change (`keep_prepared`: `close` only, see cmd_close). `out`: what
@@ -11445,15 +14979,23 @@ def write_ledger(work, info, st, today, alters, out=None, log=False, session=Non
     if not counted:
         count_write(st, today, alters, log)
     out = out() if callable(out) else ({} if out is None else out)
-    path = publish_ledger(work, info, st, out, session=session, review=review,
-                          empty_prepared=alters == ROUND and not keep_prepared, fresh_page=fresh_page)
+    path = publish_ledger(
+        work,
+        info,
+        st,
+        out,
+        session=session,
+        review=review,
+        empty_prepared=alters == ROUND and not keep_prepared,
+        fresh_page=fresh_page,
+    )
     return path, out
 
 
 def put_guidelines(work, st, doc, today):
     """The guideline check records into the publish set, a generation on, the ledger noting that
     generation (`guidelines_gen`); the ledger is written with them, as a NEUTRAL change."""
-    refuse_newer(st, work)          # before any file goes into the publish set
+    refuse_newer(st, work)  # before any file goes into the publish set
     doc["gen"] = max(int(doc.get("gen") or 0), int(st.get("guidelines_gen") or 0)) + 1
     doc["updated"] = iso(today)
     doc["region"] = guideline_context(st)["guideline_region"]
@@ -11467,9 +15009,25 @@ def written(out, path):
     return out
 
 
-def commit(work, info, out, st=None, today=None, alters=None, log=False, session=None, review=None,
-           keep_prepared=False, counted=False, fresh_page=False, guidelines=None, files=(), then=None, indent=None,
-           ascii=False):
+def commit(
+    work,
+    info,
+    out,
+    st=None,
+    today=None,
+    alters=None,
+    log=False,
+    session=None,
+    review=None,
+    keep_prepared=False,
+    counted=False,
+    fresh_page=False,
+    guidelines=None,
+    files=(),
+    then=None,
+    indent=None,
+    ascii=False,
+):
     """The one commit step of a command that writes the publish set, and its output: the guideline
     records (`guidelines`), the ledger `st` changed in the way `alters` says (write_ledger; None: the
     ledger is not changed, and a `review` document goes in with the page file alone), the documents
@@ -11480,8 +15038,20 @@ def commit(work, info, out, st=None, today=None, alters=None, log=False, session
     if guidelines is not None:
         put_guidelines(work, st, guidelines, today)
     if alters is not None:
-        path, out = write_ledger(work, info, st, today, alters, out, log=log, session=session, review=review,
-                                 keep_prepared=keep_prepared, fresh_page=fresh_page, counted=counted)
+        path, out = write_ledger(
+            work,
+            info,
+            st,
+            today,
+            alters,
+            out,
+            log=log,
+            session=session,
+            review=review,
+            keep_prepared=keep_prepared,
+            fresh_page=fresh_page,
+            counted=counted,
+        )
     elif review is not None:
         publish_page(work, info, st, review=review)
     for rel, obj in files:
@@ -11513,7 +15083,10 @@ def set_aside_earlier_job(work):
     (its answers and feedback, its publish set, its next round) into earlier/<n>/, so nothing
     of it can end up in the new job's log or publish set. Nothing happens in a folder where no
     job has got as far as an answer, a draft of the next round or a written file."""
-    if not any(os.path.exists(os.path.join(work, n)) for n in (ANSWERS_FILE, RECORD_FILE, PUBLISH_DIR, NEXT_DIR)):
+    if not any(
+        os.path.exists(os.path.join(work, n))
+        for n in (ANSWERS_FILE, RECORD_FILE, PUBLISH_DIR, NEXT_DIR)
+    ):
         return None
     return set_aside(work, JOB_FILES)
 
@@ -11549,21 +15122,39 @@ def set_aside_round(work):
 STORE_DOCS = (STATE_PATH, PAGE_PATH, OLD_INDEX_PATH, PREPARED_PATH, "index.html", GUIDELINES_PATH)
 STORE_DIRS = ("data/sessions/", "data/reviews/", "data/testing/")
 SESSION_ID_RE = re.compile(r"^S\d{3,}$")
-RECOGNISE_MAX_BYTES = 8 * 1024 * 1024       # larger files are not store documents
+RECOGNISE_MAX_BYTES = 8 * 1024 * 1024  # larger files are not store documents
 # the commands that write the publish set, as steps of a job: a rebase applies them again in order
 # (`prepare` writes only what the next `start` or `save` writes again: it is not a step)
-STEP_COMMANDS = ("init", "settings", "theme", "review", "review-doc", "position", "snooze", "override",
-                 "apply-mapping", "save", "close", "addendum", "testing-note", "finish-prepare", "tag-checks",
-                 "finish-backfill")
+STEP_COMMANDS = (
+    "init",
+    "settings",
+    "theme",
+    "review",
+    "review-doc",
+    "position",
+    "snooze",
+    "override",
+    "apply-mapping",
+    "save",
+    "close",
+    "addendum",
+    "testing-note",
+    "finish-prepare",
+    "tag-checks",
+    "finish-backfill",
+)
 _RUN = {"argv": None, "cmd": None, "replaying": False}
 
 
 def store_name(rel):
     """The store path a file of a store copy stands for by its place or bare name, or None."""
-    if rel in STORE_DOCS or (rel.startswith(STORE_DIRS) and rel.endswith(".json") and rel.count("/") == 2):
+    if rel in STORE_DOCS or (
+        rel.startswith(STORE_DIRS) and rel.endswith(".json") and rel.count("/") == 2
+    ):
         return rel
-    if ("data/" + rel) in STORE_DOCS or (("data/" + rel).startswith(STORE_DIRS) and rel.count("/") == 1
-                                          and rel.endswith(".json")):
+    if ("data/" + rel) in STORE_DOCS or (
+        ("data/" + rel).startswith(STORE_DIRS) and rel.count("/") == 1 and rel.endswith(".json")
+    ):
         return "data/" + rel
     base = rel.rsplit("/", 1)[-1]
     if base == "index.html":
@@ -11595,7 +15186,11 @@ def store_role(path):
         return None
     if not isinstance(doc, dict):
         return None
-    if "next_id" in doc and isinstance(doc.get("topics"), dict) and ("gen" in doc or "schema" in doc):
+    if (
+        "next_id" in doc
+        and isinstance(doc.get("topics"), dict)
+        and ("gen" in doc or "schema" in doc)
+    ):
         return STATE_PATH
     if "page_version" in doc and isinstance(doc.get("sessions"), list):
         return PAGE_PATH
@@ -11632,8 +15227,12 @@ def store_documents(store):
         # the log's folders hold documents at their store paths, found there by path when asked
         # for (store_file): never walked, so a job opens as fast whatever the history
         here = os.path.relpath(folder, store).replace(os.sep, "/")
-        dirs[:] = sorted(d for d in dirs if not d.startswith(".")
-                         and not (here in (".", "data") and d in ("sessions", "reviews", "testing")))
+        dirs[:] = sorted(
+            d
+            for d in dirs
+            if not d.startswith(".")
+            and not (here in (".", "data") and d in ("sessions", "reviews", "testing"))
+        )
         for n in sorted(names):
             if n.startswith(".") or n.endswith(".cme-tmp"):
                 continue
@@ -11674,15 +15273,32 @@ def file_sha(path):
 def read_summary(st, path):
     """What a job keeps of the ledger it read: enough to tell the folder's ledger moved (`sha`) and
     what of the learner's another device changed meanwhile (the settings and the profile)."""
-    return {"gen": st.get("gen"), "next_id": st.get("next_id"), "sha": file_sha(path),
-            "config": copy.deepcopy(st.get("config")), "profile": copy.deepcopy(st.get("profile"))}
+    return {
+        "gen": st.get("gen"),
+        "next_id": st.get("next_id"),
+        "sha": file_sha(path),
+        "config": copy.deepcopy(st.get("config")),
+        "profile": copy.deepcopy(st.get("profile")),
+    }
 
 
-STEP_FILE_ARGS = ("--md", "--mapping", "--feedback", "--review", "--reflection", "--scores", "--close-gaps",
-                  "--stops", "--config", "--profile", "--blueprint", "--results")
+STEP_FILE_ARGS = (
+    "--md",
+    "--mapping",
+    "--feedback",
+    "--review",
+    "--reflection",
+    "--scores",
+    "--close-gaps",
+    "--stops",
+    "--config",
+    "--profile",
+    "--blueprint",
+    "--results",
+)
 
 
-APPLIED_STEPS_MAX = 64          # the step tokens a ledger keeps: the latest jobs' writes
+APPLIED_STEPS_MAX = 64  # the step tokens a ledger keeps: the latest jobs' writes
 
 
 def note_step(work, info):
@@ -11706,7 +15322,9 @@ def note_step(work, info):
         argv = list(_RUN["argv"] or [])
         for i, a in enumerate(argv[:-1]):
             if a in STEP_FILE_ARGS and os.path.isfile(argv[i + 1]):
-                keep = os.path.join(os.path.abspath(work), STEPS_DIR, "%d-%s" % (n, os.path.basename(argv[i + 1])))
+                keep = os.path.join(
+                    os.path.abspath(work), STEPS_DIR, "%d-%s" % (n, os.path.basename(argv[i + 1]))
+                )
                 os.makedirs(os.path.dirname(keep), exist_ok=True)
                 shutil.copyfile(argv[i + 1], keep)
                 argv[i + 1] = keep
@@ -11733,14 +15351,24 @@ def step_now(info):
         return _RUN.get("step")
     steps = info.setdefault("steps", [])
     last = steps[-1] if steps else None
-    if (last and last["cmd"] in ("save", "close") and last["cmd"] == _RUN["cmd"] and not last.get("aside")
-            and last.get("given") == _RUN["argv"]):
+    if (
+        last
+        and last["cmd"] in ("save", "close")
+        and last["cmd"] == _RUN["cmd"]
+        and not last.get("aside")
+        and last.get("given") == _RUN["argv"]
+    ):
         return last
     if not info.get("job"):
         info["job"] = new_job_id()
     n = len(steps) + 1
-    return {"n": n, "token": "%s.%d" % (info["job"], n), "cmd": _RUN["cmd"], "given": list(_RUN["argv"] or []),
-            "new": True}
+    return {
+        "n": n,
+        "token": "%s.%d" % (info["job"], n),
+        "cmd": _RUN["cmd"],
+        "given": list(_RUN["argv"] or []),
+        "new": True,
+    }
 
 
 def add_token(st, info):
@@ -11782,7 +15410,7 @@ def run_step(step):
         with contextlib.redirect_stdout(buf):
             try:
                 code = main(list(step["argv"]))
-            except SystemExit as e:         # argparse
+            except SystemExit as e:  # argparse
                 code = e.code if isinstance(e.code, int) else 2
     finally:
         os.chdir(cwd)
@@ -11816,6 +15444,7 @@ def files_back(work, aside):
             for n in os.listdir(current):
                 os.replace(os.path.join(current, n), os.path.join(work, n))
             os.rmdir(current)
+
     return put_back
 
 
@@ -11830,9 +15459,20 @@ def renumber_round(work, old, new):
                 save_json(doc, path)
 
 
-SETTING_NAMES = (("the round mix", ("mcqs", "focused", "case")), ("the session length", ("session_minutes",)))
-PROFILE_IGNORED = ("utc_offset", "domain_self_ratings", "journey_set_at", "aim_set_at", "journey_label", "aim_tags",
-                   "onboarded_at", "podcast_sources")
+SETTING_NAMES = (
+    ("the round mix", ("mcqs", "focused", "case")),
+    ("the session length", ("session_minutes",)),
+)
+PROFILE_IGNORED = (
+    "utc_offset",
+    "domain_self_ratings",
+    "journey_set_at",
+    "aim_set_at",
+    "journey_label",
+    "aim_tags",
+    "onboarded_at",
+    "podcast_sources",
+)
 
 
 def settings_diff(a, b):
@@ -11840,9 +15480,17 @@ def settings_diff(a, b):
     one): config keys, and profile keys as "profile.<key>"."""
     if not a or not b:
         return set()
-    ca, cb, pa, pb = a.get("config") or {}, b.get("config") or {}, a.get("profile") or {}, b.get("profile") or {}
-    return ({k for k in set(ca) | set(cb) if k != "round_set_at" and ca.get(k) != cb.get(k)}
-            | {"profile." + k for k in set(pa) | set(pb) if k not in PROFILE_IGNORED and pa.get(k) != pb.get(k)})
+    ca, cb, pa, pb = (
+        a.get("config") or {},
+        b.get("config") or {},
+        a.get("profile") or {},
+        b.get("profile") or {},
+    )
+    return {k for k in set(ca) | set(cb) if k != "round_set_at" and ca.get(k) != cb.get(k)} | {
+        "profile." + k
+        for k in set(pa) | set(pb)
+        if k not in PROFILE_IGNORED and pa.get(k) != pb.get(k)
+    }
 
 
 def settings_words(keys):
@@ -11868,13 +15516,20 @@ def rebase_line(base, fresh, result, renumbered, cmds):
     theirs = settings_diff(base, fresh)
     parts = []
     if renumbered:
-        parts.append("Another device saved a round (%s) while this one was open; both are kept, this one after it "
-                     "as %s." % (renumbered["from"], renumbered["to"]))
+        parts.append(
+            "Another device saved a round (%s) while this one was open; both are kept, this one after it "
+            "as %s." % (renumbered["from"], renumbered["to"])
+        )
     if ("save" in cmds or "close" in cmds) and theirs & {"mcqs", "focused", "case"}:
-        parts.append("Your other device changed the round mix meanwhile; this round kept the mix it was played with.")
+        parts.append(
+            "Your other device changed the round mix meanwhile; this round kept the mix it was played with."
+        )
     both = theirs & settings_diff(fresh, result)
     if both:
-        parts.append("Your other device changed %s meanwhile; the change made here replaces it." % settings_words(both))
+        parts.append(
+            "Your other device changed %s meanwhile; the change made here replaces it."
+            % settings_words(both)
+        )
     return " ".join(parts) or None
 
 
@@ -11895,8 +15550,15 @@ def rebase_job(work, store, version, prefs=None, today=None, offset=None):
         die("--reread continues a job after a refused publish, and no job is open in %s" % work)
     steps = [s for s in old.get("steps") or [] if isinstance(s, dict) and s.get("argv")]
     base, saved = old.get("read"), old.get("saved") or {}
-    info, st, extra = open_work(work, store, version, prefs, today, reread=True,
-                                offset=offset if offset is not None else old.get("offset"))
+    info, st, extra = open_work(
+        work,
+        store,
+        version,
+        prefs,
+        today,
+        reread=True,
+        offset=offset if offset is not None else old.get("offset"),
+    )
     result = {"steps": [], "say": None}
     extra["rebased"] = result
     tokens = set(st.get("applied_steps") or [])
@@ -11907,14 +15569,15 @@ def rebase_job(work, store, version, prefs=None, today=None, offset=None):
     if os.path.isdir(kept):
         shutil.rmtree(kept)
     for snap in [os.path.join(work, STEPS_DIR, "0")] + (
-            [os.path.join(work, STEPS_DIR, str(steps[landed]["n"]))] if landed >= 0 else []):
+        [os.path.join(work, STEPS_DIR, str(steps[landed]["n"]))] if landed >= 0 else []
+    ):
         for folder, _, names in os.walk(snap):
             for n in names:
                 src = os.path.join(folder, n)
                 dst = os.path.join(kept, os.path.relpath(src, snap))
                 os.makedirs(os.path.dirname(dst), exist_ok=True)
                 shutil.copyfile(src, dst)
-    pending = steps[landed + 1:]
+    pending = steps[landed + 1 :]
     if extra.get("newer_version") or not pending:
         for s in steps:
             result["steps"].append({"cmd": s.get("cmd"), "applied": "already in the store"})
@@ -11922,9 +15585,9 @@ def rebase_job(work, store, version, prefs=None, today=None, offset=None):
     skip, renumbered = set(), None
     sid = saved.get("session")
     entry = next((s for s in st["sessions"] if s.get("id") == sid), None) if sid else None
-    in_store = {s.get("cmd") for s in steps[:landed + 1] if not s.get("aside")}
+    in_store = {s.get("cmd") for s in steps[: landed + 1] if not s.get("aside")}
     if entry is not None and "save" in in_store:
-        skip.add("save")                # this job's round is in the store: never recorded twice
+        skip.add("save")  # this job's round is in the store: never recorded twice
         info["saved"] = dict(saved, gen=None)
         if "close" in in_store:
             skip.add("close")
@@ -11941,7 +15604,11 @@ def rebase_job(work, store, version, prefs=None, today=None, offset=None):
         if k <= landed:
             result["steps"].append({"cmd": cmd, "applied": "already in the store"})
             continue
-        put_back = files_back(work, step["aside"]) if step.get("aside") and os.path.isdir(step["aside"]) else None
+        put_back = (
+            files_back(work, step["aside"])
+            if step.get("aside") and os.path.isdir(step["aside"])
+            else None
+        )
         try:
             code, out = run_step(step)
         finally:
@@ -11949,11 +15616,24 @@ def rebase_job(work, store, version, prefs=None, today=None, offset=None):
                 put_back()
         if code != 0 or out.get("ok") is False:
             why = out.get("error") or out.get("printed") or "exit status %s" % code
-            if cmd == "finish-prepare":         # planned on the ledger as it was: the next round is written then
-                dropped = {"cmd": cmd, "applied": "dropped: the round prepared ahead was planned on the ledger as it was"}
+            if (
+                cmd == "finish-prepare"
+            ):  # planned on the ledger as it was: the next round is written then
+                dropped = {
+                    "cmd": cmd,
+                    "applied": "dropped: the round prepared ahead was planned on the ledger as it was",
+                }
                 plan_path = os.path.join(work, NEXT_DIR, PLAN_FILE)
-                asked = (load_json(plan_path).get("tag_checks") or {}) if os.path.isfile(plan_path) else {}
-                checked = [f for f in round_tag_results(os.path.join(work, NEXT_DIR), asked) if os.path.isfile(f)]
+                asked = (
+                    (load_json(plan_path).get("tag_checks") or {})
+                    if os.path.isfile(plan_path)
+                    else {}
+                )
+                checked = [
+                    f
+                    for f in round_tag_results(os.path.join(work, NEXT_DIR), asked)
+                    if os.path.isfile(f)
+                ]
                 if checked:
                     # the guideline tags it checked do not depend on the ledger: filed all the same
                     argv = ["tag-checks", "--work", os.path.abspath(work)]
@@ -11965,8 +15645,11 @@ def rebase_job(work, store, version, prefs=None, today=None, offset=None):
                         replayed.append("tag-checks")
                 result["steps"].append(dropped)
                 continue
-            die("this job could not be applied again on the store as read now: `%s` stopped: %s. Nothing of the "
-                "job is lost: its files are in %s (store.md section 6)" % (cmd, why, os.path.abspath(work)))
+            die(
+                "this job could not be applied again on the store as read now: `%s` stopped: %s. Nothing of the "
+                "job is lost: its files are in %s (store.md section 6)"
+                % (cmd, why, os.path.abspath(work))
+            )
         result["steps"].append({"cmd": cmd, "applied": True})
         replayed.append(cmd)
     info = work_info(work)
@@ -11987,9 +15670,12 @@ def write_folder(work, info, folder):
     files = publish_set(work, info)
     # a folder kept with its files side by side (state.json, page.json, sessions/…) stays so: one
     # place for each document, never a second ledger under data/
-    flat = (os.path.isfile(os.path.join(folder, "state.json"))
-            and not os.path.isfile(os.path.join(folder, *STATE_PATH.split("/"))))
-    place = lambda rel: os.path.join(folder, *(rel[5:] if flat and rel.startswith("data/") else rel).split("/"))
+    flat = os.path.isfile(os.path.join(folder, "state.json")) and not os.path.isfile(
+        os.path.join(folder, *STATE_PATH.split("/"))
+    )
+    place = lambda rel: os.path.join(
+        folder, *(rel[5:] if flat and rel.startswith("data/") else rel).split("/")
+    )
     ledger = place(STATE_PATH)
     expected = info.get("wrote") or (info.get("read") or {}).get("sha")
     if file_sha(ledger) != expected:
@@ -12022,28 +15708,48 @@ def publish_job(work, info, folder=None):
         os.makedirs(info["store"], exist_ok=True)
         save_json(info, os.path.join(work, WORK_FILE))
     if store_kind(info) == "page":
-        return {"ok": True, "store": "page", "version": info.get("version"), "files": publish_set(work, info),
-                "publish": os.path.abspath(os.path.join(work, PUBLISH_FILE))}
+        return {
+            "ok": True,
+            "store": "page",
+            "version": info.get("version"),
+            "files": publish_set(work, info),
+            "publish": os.path.abspath(os.path.join(work, PUBLISH_FILE)),
+        }
     folder = info.get("store")
     if not folder:
-        die("publish: this job has no store folder (a new learner: `publish --work %s --to <folder>`)" % work)
+        die(
+            "publish: this job has no store folder (a new learner: `publish --work %s --to <folder>`)"
+            % work
+        )
     out = {"ok": True, "store": "folder", "folder": folder}
     written = write_folder(work, info, folder)
     if written is None:
         if not info.get("read"):
-            die("the folder %s already holds a ledger, and this job did not read it: open the job on it "
-                "(`open --work %s --store %s`), or set up elsewhere" % (folder, work, folder))
+            die(
+                "the folder %s already holds a ledger, and this job did not read it: open the job on it "
+                "(`open --work %s --store %s`), or set up elsewhere" % (folder, work, folder)
+            )
         info, _, extra = rebase_job(work, folder, None)
         if extra.get("newer_version"):
-            die("the ledger in %s was saved by a newer version of the skill: %s Nothing was written; the "
-                "job's files are in %s (store.md section 6)" % (folder, extra["newer_version"]["say"], work))
+            die(
+                "the ledger in %s was saved by a newer version of the skill: %s Nothing was written; the "
+                "job's files are in %s (store.md section 6)"
+                % (folder, extra["newer_version"]["say"], work)
+            )
         out["rebased"] = extra["rebased"]
         written = write_folder(work, info, folder)
         if written is None:
-            die("the folder %s changed again while this job was applied to it: nothing more was written; "
-                "run `publish --work %s` again (store.md section 6)" % (folder, work))
+            die(
+                "the folder %s changed again while this job was applied to it: nothing more was written; "
+                "run `publish --work %s` again (store.md section 6)" % (folder, work)
+            )
     led = os.path.join(folder, *STATE_PATH.split("/"))
-    out.update({"written": written, "gen": (load_json(led) or {}).get("gen") if os.path.isfile(led) else None})
+    out.update(
+        {
+            "written": written,
+            "gen": (load_json(led) or {}).get("gen") if os.path.isfile(led) else None,
+        }
+    )
     return out
 
 
@@ -12073,21 +15779,29 @@ def open_work(work, store, version, prefs, today=None, reread=False, at=None, of
     found, by_content = store_documents(store)
     ledger = found.get(STATE_PATH)
     if not ledger:
-        die("no ledger (%s, or state.json) in the store copy %s. A new learner has none yet: "
-            "set up with `init --work %s …`" % (STATE_PATH, store, work))
+        die(
+            "no ledger (%s, or state.json) in the store copy %s. A new learner has none yet: "
+            "set up with `init --work %s …`" % (STATE_PATH, store, work)
+        )
     st = make_current(load_json(ledger))
     os.makedirs(work, exist_ok=True)
     inside = os.path.relpath(store, os.path.abspath(work)).split(os.sep)[0]
     if inside in JOB_FILES + (EARLIER_DIR,):
-        die("the store copy cannot be %s inside the work folder: that name is the engine's. "
-            "Read the store into another folder, for example <work>/store" % inside)
-    extra = {"work": os.path.abspath(work), "store": store, "store_version": version,
-             "store_layout": "data" if ledger.endswith(os.path.join("data", "state.json")) else "flat",
-             "store_files": [rel for rel in STORE_DOCS if rel in found],
-             "store_kind": "page" if version else "folder"}
-    if by_content:                  # saved by the read tool under other names: found by what they hold
+        die(
+            "the store copy cannot be %s inside the work folder: that name is the engine's. "
+            "Read the store into another folder, for example <work>/store" % inside
+        )
+    extra = {
+        "work": os.path.abspath(work),
+        "store": store,
+        "store_version": version,
+        "store_layout": "data" if ledger.endswith(os.path.join("data", "state.json")) else "flat",
+        "store_files": [rel for rel in STORE_DOCS if rel in found],
+        "store_kind": "page" if version else "folder",
+    }
+    if by_content:  # saved by the read tool under other names: found by what they hold
         extra["recognised"] = by_content
-    if newer_engine(st):            # read-only requests go on; a command that writes is refused
+    if newer_engine(st):  # read-only requests go on; a command that writes is refused
         extra["newer_version"] = newer_version(st)
     earlier = in_work(work, os.path.join(PUBLISH_DIR, *STATE_PATH.split("/")))
     earlier_gen = None
@@ -12111,27 +15825,39 @@ def open_work(work, store, version, prefs, today=None, reread=False, at=None, of
         extra["reread"] = True
     today = today or learner_today(st["profile"], at, offset) or dt.date.today()
     aside = None if reread else set_aside_earlier_job(work)
-    if not reread:                  # what a job that wrote nothing left of its reads is not this job's
+    if not reread:  # what a job that wrote nothing left of its reads is not this job's
         for name in (STEPS_DIR, KEPT_DIR):
             if os.path.isdir(os.path.join(work, name)):
                 shutil.rmtree(os.path.join(work, name))
     if aside:
         extra["earlier_set_aside"] = aside
         if earlier_gen is not None and earlier_gen > int(st.get("gen") or 0):
-            extra["warnings"] = ["the store copy (gen %s) is older than the ledger the earlier job in this work "
-                                 "folder wrote (gen %s): read the store again if that job was published; if its "
-                                 "publish failed, its files are in %s"
-                                 % (st.get("gen"), earlier_gen, os.path.join(aside, PUBLISH_DIR))]
+            extra["warnings"] = [
+                "the store copy (gen %s) is older than the ledger the earlier job in this work "
+                "folder wrote (gen %s): read the store again if that job was published; if its "
+                "publish failed, its files are in %s"
+                % (st.get("gen"), earlier_gen, os.path.join(aside, PUBLISH_DIR))
+            ]
     if not version:
         # a folder store is its own store copy, which another device may write to while this job
         # runs: the job works on the ledger as read until it publishes (write_folder checks the folder)
         shutil.copyfile(ledger, os.path.join(work, LEDGER_READ_FILE))
         ledger = os.path.join(work, LEDGER_READ_FILE)
-    info = {"store": store, "state": os.path.abspath(ledger), "session_id": st.get("next_id"),
-            "version": version, "prefs": prefs, "started": iso(today),
-            "kind": "page" if version else "folder", "found": found, "read": read_summary(st, found[STATE_PATH]),
-            "offset": offset, "steps": old.get("steps") or [], "job": old.get("job") or new_job_id()}
-    if old.get(LATE_KEY):           # a reflection offered before the round (turn.py): the same job goes on
+    info = {
+        "store": store,
+        "state": os.path.abspath(ledger),
+        "session_id": st.get("next_id"),
+        "version": version,
+        "prefs": prefs,
+        "started": iso(today),
+        "kind": "page" if version else "folder",
+        "found": found,
+        "read": read_summary(st, found[STATE_PATH]),
+        "offset": offset,
+        "steps": old.get("steps") or [],
+        "job": old.get("job") or new_job_id(),
+    }
+    if old.get(LATE_KEY):  # a reflection offered before the round (turn.py): the same job goes on
         info[LATE_KEY] = old[LATE_KEY]
     save_json(info, os.path.join(work, WORK_FILE))
     if note_utc_offset(st, offset):
@@ -12153,7 +15879,11 @@ def open_work(work, store, version, prefs, today=None, reread=False, at=None, of
 # any of these commands another time than now (tests, a step filed late).
 
 SENT_PARTS = ("questions", "questions_feedback", "case", "stage2", "feedback", "close")
-SENT_FILES = (("questions_feedback", FEEDBACK_QUESTIONS_FILE), ("stage2", STAGE2_FILE), ("feedback", FEEDBACK_FILE))
+SENT_FILES = (
+    ("questions_feedback", FEEDBACK_QUESTIONS_FILE),
+    ("stage2", STAGE2_FILE),
+    ("feedback", FEEDBACK_FILE),
+)
 
 
 def stamp_time(at):
@@ -12186,12 +15916,20 @@ def note_sent_files(work, doc, before=None):
         path = in_work(work, name)
         if not path or "sent:" + part in have:
             continue
-        t = dt.datetime.fromtimestamp(os.path.getmtime(path), dt.timezone.utc).replace(microsecond=0)
+        t = dt.datetime.fromtimestamp(os.path.getmtime(path), dt.timezone.utc).replace(
+            microsecond=0
+        )
         limit = parse_stamp(before) if before else None
         if limit and t > limit:
             t = limit
-        doc["stamps"].append({"what": "sent:" + part, "at": t.isoformat().replace("+00:00", "Z"),
-                              "words": len(read_text(path).split()), "from": name})
+        doc["stamps"].append(
+            {
+                "what": "sent:" + part,
+                "at": t.isoformat().replace("+00:00", "Z"),
+                "words": len(read_text(path).split()),
+                "from": name,
+            }
+        )
 
 
 def stamped(work, what, at=None, once=False):
@@ -12219,8 +15957,13 @@ def start_times(work, session, first_block, sent, at=None):
     """A round starts: a new times.json for it. `first_block`: the part that goes out first;
     `sent`: it goes out with this very command (a prepared round)."""
     when = stamp_time(at)
-    stamps = [{"what": "start", "at": when}] + ([{"what": "sent:" + first_block, "at": when}] if sent else [])
-    save_json({"session": session, "first_block": first_block, "stamps": stamps}, os.path.join(work, TIMES_FILE))
+    stamps = [{"what": "start", "at": when}] + (
+        [{"what": "sent:" + first_block, "at": when}] if sent else []
+    )
+    save_json(
+        {"session": session, "first_block": first_block, "stamps": stamps},
+        os.path.join(work, TIMES_FILE),
+    )
     return when
 
 
@@ -12243,7 +15986,11 @@ def cmd_sent(args):
     doc = read_times(args.work)
     what = "sent:" + args.part
     doc["stamps"] = [e for e in doc["stamps"] if e.get("what") != what]
-    e = {"what": what, "at": stamp_time(args.at), "by": "sent"}    # said to be out, not only printed (#140)
+    e = {
+        "what": what,
+        "at": stamp_time(args.at),
+        "by": "sent",
+    }  # said to be out, not only printed (#140)
     name = dict(SENT_FILES).get(args.part)
     if name and in_work(args.work, name):
         e["words"] = len(read_text(in_work(args.work, name)).split())
@@ -12264,14 +16011,16 @@ def part_keys(work, part):
     their rubrics and the ledger they are graded against: (headers, rubrics, ledger), or None.
     Only for a part whose sealed file may now be opened: the questions, and the case once its
     last answer is in (`case` for a one-step case, `final` for an unfolding one)."""
-    name = {"questions": SEALED_FILES[0], "final": SEALED_FILES[1], "case": SEALED_FILES[1]}.get(part)
+    name = {"questions": SEALED_FILES[0], "final": SEALED_FILES[1], "case": SEALED_FILES[1]}.get(
+        part
+    )
     sealed, info = in_work(work, name) if name else None, work_info(work)
     if not sealed or not info:
         return None
     if part == "case":
         plan_path = in_work(work, PLAN_FILE)
         fmt = (load_json(plan_path) if plan_path else {}).get("case_format")
-        if fmt != "discriminate":       # an unfolding case stays sealed until its final answers
+        if fmt != "discriminate":  # an unfolding case stays sealed until its final answers
             return None
     try:
         st, _ = current_ledger(work, info)
@@ -12280,7 +16029,11 @@ def part_keys(work, part):
         rubrics = parse_rubrics(text, name)[0]
     except (CmeError, OSError):
         return None
-    headers = {k: h for k, h in headers.items() if not h.get("_bad") and (k == "case") == (name == SEALED_FILES[1])}
+    headers = {
+        k: h
+        for k, h in headers.items()
+        if not h.get("_bad") and (k == "case") == (name == SEALED_FILES[1])
+    }
     return headers, rubrics, st
 
 
@@ -12298,10 +16051,16 @@ def answer_depth(work, part, today=None, keys=None):
     headers, _, st = keys
     out, notes = {}, {}
     for kid, h in headers.items():
-        d = evidence_depth(st, h.get("topic"), h.get("aspect"), bool(h.get("retests")), h.get("subtopic"))
+        d = evidence_depth(
+            st, h.get("topic"), h.get("aspect"), bool(h.get("retests")), h.get("subtopic")
+        )
         if d:
             out[kid] = d
-        held = standing_positions(st, today or dt.date.today(), h.get("topic")) if h.get("topic") else []
+        held = (
+            standing_positions(st, today or dt.date.today(), h.get("topic"))
+            if h.get("topic")
+            else []
+        )
         if held:
             notes[kid] = [position_for_round(p) for p in held]
     return out or None, notes or None
@@ -12330,8 +16089,8 @@ def answer_siblings(keys):
 # items that are not there yet.
 
 FORM_KEY = "_form"
-FORM_GIVEN = "given"            # per item: what the engine knows and the examiner reads, not edits
-GAP_SOURCES = ("graded", "transfer", "misconception")      # `self` is the reflection's (self_gaps)
+FORM_GIVEN = "given"  # per item: what the engine knows and the examiner reads, not edits
+GAP_SOURCES = ("graded", "transfer", "misconception")  # `self` is the reflection's (self_gaps)
 
 
 def grading_codes():
@@ -12387,28 +16146,61 @@ def grading_guide(listening, figures=False):
         "the selection reasons and the round's times.",
     ]
     shapes = {
-        "error": {"element": "what was missed, one line", "stage": "1 or 2 (case only)",
-                  "category": "error_category", "knowledge_type": "for a knowledge error",
-                  "art_domain": "one of art", "bias": ["bias"], "bias_evidence": "the learner's words, with a bias",
-                  "severity": "severity", "confidence": "the learner's confidence on it"},
-        "gap": {"topic": "<blueprint ID>", "gap": "the decision point, the rule, what the learner did",
-                "source": "gap_source"},
+        "error": {
+            "element": "what was missed, one line",
+            "stage": "1 or 2 (case only)",
+            "category": "error_category",
+            "knowledge_type": "for a knowledge error",
+            "art_domain": "one of art",
+            "bias": ["bias"],
+            "bias_evidence": "the learner's words, with a bias",
+            "severity": "severity",
+            "confidence": "the learner's confidence on it",
+        },
+        "gap": {
+            "topic": "<blueprint ID>",
+            "gap": "the decision point, the rule, what the learner did",
+            "source": "gap_source",
+        },
         "resolved": {"topic": "<blueprint ID>", "note": "what was closed this time"},
-        "grade_change": {"item": "Q2", "topic": "<blueprint ID>", "from": 3, "to": 3.5,
-                         "outcome": "dispute_outcome"},
+        "grade_change": {
+            "item": "Q2",
+            "topic": "<blueprint ID>",
+            "from": 3,
+            "to": 3.5,
+            "outcome": "dispute_outcome",
+        },
         "erratum": {"corrects": "<session ID>", "point": "…", "correction": "…", "source": "…"},
-        "reading": {"topic": "<blueprint ID>", "title": "the document, with its year", "link": "https://…",
-                    "section": "the section to read", "minutes": 8, "why": "one line"},
+        "reading": {
+            "topic": "<blueprint ID>",
+            "title": "the document, with its year",
+            "link": "https://…",
+            "section": "the section to read",
+            "minutes": 8,
+            "why": "one line",
+        },
     }
     if listening:
-        shapes["listening"] = {"topic": "<blueprint ID>", "link": "https://open.spotify.com/episode/<22 letters "
-                               "and digits>", "show": "…", "title": "…", "minutes": 52, "why": "one line",
-                               "source": "kit or search"}
+        shapes["listening"] = {
+            "topic": "<blueprint ID>",
+            "link": "https://open.spotify.com/episode/<22 letters and digits>",
+            "show": "…",
+            "title": "…",
+            "minutes": 52,
+            "why": "one line",
+            "source": "kit or search",
+        }
     if figures:
-        shapes["figures"] = {"topic": "<blueprint ID>", "item": "Q2 or case", "element": "Q2.1, case.3 or decisive",
-                             "finding": "the visual finding, a few words", "link": "https://…",
-                             "source": "the site or journal; '(sign-in)' at the end when the page needs one",
-                             "look": "one line on what to look at", "found": "kit or search"}
+        shapes["figures"] = {
+            "topic": "<blueprint ID>",
+            "item": "Q2 or case",
+            "element": "Q2.1, case.3 or decisive",
+            "finding": "the visual finding, a few words",
+            "link": "https://…",
+            "source": "the site or journal; '(sign-in)' at the end when the page needs one",
+            "look": "one line on what to look at",
+            "found": "kit or search",
+        }
     return {"how": how, "codes": grading_codes(), "shapes": shapes}
 
 
@@ -12422,16 +16214,23 @@ def form_item(kid, h, rubric, depth=None, positions=None, sibling=None):
         it["aspect"] = h.get("aspect")
     if h.get("retests"):
         it["retests"] = h["retests"]
-    given = dict(({"depth": depth} if depth else {}), **({"positions": positions} if positions else {}),
-                 **({"sibling": sibling} if sibling else {}))
-    if typ == "focused" and h.get("basis"):    # rule 14: graded like any focused question
-        given["basis"] = ("a basis question: mark its rubric like any focused question's; when it is not answered "
-                          "well, write the gap on this item's topic (save opens one there if you write none)")
+    given = dict(
+        ({"depth": depth} if depth else {}),
+        **({"positions": positions} if positions else {}),
+        **({"sibling": sibling} if sibling else {}),
+    )
+    if typ == "focused" and h.get("basis"):  # rule 14: graded like any focused question
+        given["basis"] = (
+            "a basis question: mark its rubric like any focused question's; when it is not answered "
+            "well, write the gap on this item's topic (save opens one there if you write none)"
+        )
     if given:
         it[FORM_GIVEN] = given
     if typ in RUBRIC_TYPES:
-        it["rubric"] = [dict({"id": "%s.%d" % (kid, n)}, **dict(e, mark=None, quote="", note=""))
-                        for n, e in enumerate(rubric or [], 1)]
+        it["rubric"] = [
+            dict({"id": "%s.%d" % (kid, n)}, **dict(e, mark=None, quote="", note=""))
+            for n, e in enumerate(rubric or [], 1)
+        ]
     it["mastery"] = None
     if typ == "mcq":
         it["correct"] = None
@@ -12462,17 +16261,32 @@ def write_grading_form(work, part, today=None, keys=None):
             with open(path, encoding="utf-8") as fh:
                 rnd = json.load(fh)
         except (OSError, ValueError):
-            return {"file": ROUND_FILE, "kept": "round.json is not valid JSON: it was left as it is"}
-        if not isinstance(rnd, dict) or any(isinstance(it, dict) and not it.get("key")
-                                            for it in rnd.get("items") or []):
-            return {"file": ROUND_FILE, "kept": "round.json was written out in full: it was left as it is"}
+            return {
+                "file": ROUND_FILE,
+                "kept": "round.json is not valid JSON: it was left as it is",
+            }
+        if not isinstance(rnd, dict) or any(
+            isinstance(it, dict) and not it.get("key") for it in rnd.get("items") or []
+        ):
+            return {
+                "file": ROUND_FILE,
+                "kept": "round.json was written out in full: it was left as it is",
+            }
     items = rnd.get("items") if isinstance(rnd.get("items"), list) else []
     have = {key_id(it.get("key")) for it in items if isinstance(it, dict)}
     added = []
     for kid, h in headers.items():
         if kid not in have:
-            items.append(form_item(kid, h, rubrics.get(kid), (depth or {}).get(kid), (positions or {}).get(kid),
-                                   siblings.get(kid)))
+            items.append(
+                form_item(
+                    kid,
+                    h,
+                    rubrics.get(kid),
+                    (depth or {}).get(kid),
+                    (positions or {}).get(kid),
+                    siblings.get(kid),
+                )
+            )
             added.append(kid)
     listening, figures = listening_on(st), figures_on(st)
     form = {FORM_KEY: grading_guide(listening, figures)}
@@ -12490,17 +16304,30 @@ def write_grading_form(work, part, today=None, keys=None):
         form.setdefault("pending_errata_logged", "all")
     plan_path = in_work(work, PLAN_FILE)
     plan = (load_json(plan_path) if plan_path else None) or {}
-    for c in plan.get("items") or []:       # the drill sits on the case, or on the first focused question
-        target = "case" if c.get("slot") == "case" else "focused" if c.get("slot") == "focused" else None
-        if c.get("drill") and target and not form.get("drill") \
-                and any(h.get("type") == target for h in headers.values()):
+    for c in (
+        plan.get("items") or []
+    ):  # the drill sits on the case, or on the first focused question
+        target = (
+            "case" if c.get("slot") == "case" else "focused" if c.get("slot") == "focused" else None
+        )
+        if (
+            c.get("drill")
+            and target
+            and not form.get("drill")
+            and any(h.get("type") == target for h in headers.values())
+        ):
             form["drill"] = {"code": c["drill"].get("code"), "result": None}
     save_json(form, path)
-    out = {"file": ROUND_FILE, "added": added,
-           "draft": "case" if part in ("case", "final") else "questions"}     # once marked: `draft --part`
+    out = {
+        "file": ROUND_FILE,
+        "added": added,
+        "draft": "case" if part in ("case", "final") else "questions",
+    }  # once marked: `draft --part`
     missing = [k for k in added if headers[k].get("type") in RUBRIC_TYPES and not rubrics.get(k)]
     if missing:
-        out["rubric_missing"] = missing      # a round written before rubric blocks: mark the key's own list
+        out["rubric_missing"] = (
+            missing  # a round written before rubric blocks: mark the key's own list
+        )
     return out
 
 
@@ -12537,22 +16364,36 @@ def round_from_form(rnd):
             marks = [e.get("mark") if isinstance(e, dict) else None for e in rubric]
             unmarked = sum(1 for m in marks if m not in RUBRIC_MARKS)
             if unmarked:
-                warnings.append("%s: %d rubric element(s) not marked %s" % (name, unmarked, " / ".join(RUBRIC_MARKS)))
-            unquoted = sum(1 for e in rubric if isinstance(e, dict) and e.get("mark") in ("hit", "partial")
-                           and not str(e.get("quote") or "").strip())
+                warnings.append(
+                    "%s: %d rubric element(s) not marked %s"
+                    % (name, unmarked, " / ".join(RUBRIC_MARKS))
+                )
+            unquoted = sum(
+                1
+                for e in rubric
+                if isinstance(e, dict)
+                and e.get("mark") in ("hit", "partial")
+                and not str(e.get("quote") or "").strip()
+            )
             if unquoted:
-                warnings.append("%s: %d rubric element(s) marked hit or partial without the learner's words in "
-                                "`quote` (grading.md section 2.1)" % (name, unquoted))
+                warnings.append(
+                    "%s: %d rubric element(s) marked hit or partial without the learner's words in "
+                    "`quote` (grading.md section 2.1)" % (name, unquoted)
+                )
             short = sum(1 for m in marks if m in ("partial", "missed"))
             errors = len(((coding or {}).get("errors") or []) if isinstance(coding, dict) else [])
             if short > errors:
-                warnings.append("%s: %d rubric element(s) missed or partial but %d error record(s): one error "
-                                "per element (coding.md section 3)" % (name, short, errors))
+                warnings.append(
+                    "%s: %d rubric element(s) missed or partial but %d error record(s): one error "
+                    "per element (coding.md section 3)" % (name, short, errors)
+                )
     if rnd.get("drill") and isinstance(rnd["drill"], dict) and rnd["drill"].get("result") is None:
         blank.append("drill result")
     if blank:
-        die("the grading form in round.json is not filled in: %s. Fill it in and run save again. Nothing "
-            "was recorded." % ", ".join(blank))
+        die(
+            "the grading form in round.json is not filled in: %s. Fill it in and run save again. Nothing "
+            "was recorded." % ", ".join(blank)
+        )
     return warnings
 
 
@@ -12587,7 +16428,7 @@ def evidence_flags(text):
     text = text or ""
     starts = list(EVIDENCE_BLOCK_RE.finditer(text))
     for i, m in enumerate(starts):
-        block = text[m.start():starts[i + 1].start() if i + 1 < len(starts) else len(text)]
+        block = text[m.start() : starts[i + 1].start() if i + 1 < len(starts) else len(text)]
         status = STATUS_RE.search(block)
         refs = BLOCKS_LINE_RE.search(block)
         if not status or not refs:
@@ -12597,8 +16438,9 @@ def evidence_flags(text):
             continue
         n = re.match(r"#{2,4}[ \t]+(\d+)", m.group(0))
         for kid, el, kind in BLOCK_REF_RE.findall(refs.group(1)):
-            flags.setdefault(block_id(key_id(kid), int(el) if el else None, kind.lower()), []).append(
-                (n.group(1) if n else "?", st.split(".")[0][:40]))
+            flags.setdefault(
+                block_id(key_id(kid), int(el) if el else None, kind.lower()), []
+            ).append((n.group(1) if n else "?", st.split(".")[0][:40]))
     return flags
 
 
@@ -12612,8 +16454,13 @@ def rubric_lines(rubric):
             stage = e["stage"]
             lines.append("Stage %d" % stage)
         mark, quote = e.get("mark"), str(e.get("quote") or "").strip().strip('"\u201c\u201d')
-        words = ('"%s"' % quote if quote else "not in your answer" if mark == "missed"
-                 else live("the learner's words that earned the mark"))
+        words = (
+            '"%s"' % quote
+            if quote
+            else "not in your answer"
+            if mark == "missed"
+            else live("the learner's words that earned the mark")
+        )
         lines.append("- %s %s \u2014 %s" % (MARK_SIGNS.get(mark, "?"), e.get("element"), words))
     return lines
 
@@ -12639,20 +16486,32 @@ def draft_item(it, blocks, flags, used):
             out.append(live("no prepared text for %s: write it from the checked evidence" % bid))
             return
         for claim, status in flags.get(bid, []):
-            out.append("<!-- check: claim %s of the evidence file is %s: correct or qualify it here -->"
-                       % (claim, status))
+            out.append(
+                "<!-- check: claim %s of the evidence file is %s: correct or qualify it here -->"
+                % (claim, status)
+            )
         out.extend(["<!-- block: %s -->" % bid, VERIFY_MARK_RE.sub("", text), "<!-- /block -->"])
         used.append(bid)
 
-    title = {"mcq": "**%s**" % kid, "focused": "**%s (focused)**" % kid, "case": "**Case**"}.get(typ, kid)
+    title = {"mcq": "**%s**" % kid, "focused": "**%s (focused)**" % kid, "case": "**Case**"}.get(
+        typ, kid
+    )
     out.append(title)
     given = it.get(FORM_GIVEN) or {}
     for p in given.get("positions") or []:
-        out.append(live("the learner holds a position on \"%s\": an answer that follows it is no miss, and "
-                        "the feedback does not reopen it" % p.get("point")))
+        out.append(
+            live(
+                'the learner holds a position on "%s": an answer that follows it is no miss, and '
+                "the feedback does not reopen it" % p.get("point")
+            )
+        )
     deep = (given.get("depth") or {}).get("level", 1) > 1 and answered_well_today(it)
     if typ == "mcq":
-        out.append(live("the correct letter, the learner's answer and the verdict, opening with their own words"))
+        out.append(
+            live(
+                "the correct letter, the learner's answer and the verdict, opening with their own words"
+            )
+        )
         put("model")
         put("distractors")
         put("hit" if answered_well_today(it) else "missed")
@@ -12674,12 +16533,20 @@ def draft_item(it, blocks, flags, used):
     if typ == "case":
         put("pearls")
     if typ != "mcq":
-        out.append(live("credit for anything defensible outside the key; where the evidence differs from "
-                        "the key, say so and correct it"))
+        out.append(
+            live(
+                "credit for anything defensible outside the key; where the evidence differs from "
+                "the key, say so and correct it"
+            )
+        )
     sib = given.get("sibling")
     if sib:
-        out.append(live("the sibling line: one sentence tying this point to %s, answered on %s"
-                        % (sib.get("label") or sib.get("subtopic"), sib.get("date"))))
+        out.append(
+            live(
+                "the sibling line: one sentence tying this point to %s, answered on %s"
+                % (sib.get("label") or sib.get("subtopic"), sib.get("date"))
+            )
+        )
     return out
 
 
@@ -12689,9 +16556,15 @@ def draft_figure_notes(work):
     out = {}
     for kit in KIT_FOR.values():
         kp = in_work(work, kit)
-        sec = figure_section(CARD_RE.sub("", read_text(kp))) if kp else None     # never a card (rule 13)
+        sec = (
+            figure_section(CARD_RE.sub("", read_text(kp))) if kp else None
+        )  # never a card (rule 13)
         for f in (sec or {}).get("findings") or []:
-            el = "%s decisive" % f["item"] if f["element"] == "decisive" else "%s.%d" % (f["item"], f["element"])
+            el = (
+                "%s decisive" % f["item"]
+                if f["element"] == "decisive"
+                else "%s.%d" % (f["item"], f["element"])
+            )
             notes = out.setdefault(f["item"], [])
             notes.append("%s | %s" % (el, " | ".join(f["fields"])))
             notes += ["- " + " | ".join(x) for x in f["figures"]] or ["- none found"]
@@ -12710,8 +16583,11 @@ def hood_block_of(work, has_case, plan, answered, blocks=None):
     kp = in_work(work, final_kit(has_case))
     if not kp:
         return None
-    found = [b for b, t in parse_blocks(CARD_RE.sub("", read_text(kp)), final_kit(has_case))[0].items()
-             if is_hood_block(b) and t and b.split(" ")[0] in answered]
+    found = [
+        b
+        for b, t in parse_blocks(CARD_RE.sub("", read_text(kp)), final_kit(has_case))[0].items()
+        if is_hood_block(b) and t and b.split(" ")[0] in answered
+    ]
     if blocks is not None:
         found = [b for b in found if blocks.get(b)]
     return found[0] if found else None
@@ -12723,7 +16599,10 @@ def write_draft(work, part):
     path = in_work(work, ROUND_FILE)
     rnd = load_json(path) if path else None
     if not isinstance(rnd, dict) or not isinstance(rnd.get("items"), list):
-        die("draft needs the grading form, %s, as `answer` wrote it: file the answers first" % ROUND_FILE)
+        die(
+            "draft needs the grading form, %s, as `answer` wrote it: file the answers first"
+            % ROUND_FILE
+        )
     sealed = [p for p in (in_work(work, n) for n in SEALED_FILES) if p]
     headers = key_headers(sealed)[0] if sealed else {}
     items = []
@@ -12731,24 +16610,40 @@ def write_draft(work, part):
         if not isinstance(it, dict) or not it.get("key"):
             continue
         it = dict(it, key=key_id(it["key"]))
-        it.setdefault("type", (headers.get(it["key"]) or {}).get("type") or ("case" if it["key"] == "case" else None))
+        it.setdefault(
+            "type",
+            (headers.get(it["key"]) or {}).get("type") or ("case" if it["key"] == "case" else None),
+        )
         if part == "all" or (it.get("type") == "case") == (part == "case"):
             items.append(it)
     if not items:
-        die("the grading form has no %s to draft: file that part's last answers first" %
-            ("case" if part == "case" else "items" if part == "all" else "short questions"))
+        die(
+            "the grading form has no %s to draft: file that part's last answers first"
+            % ("case" if part == "case" else "items" if part == "all" else "short questions")
+        )
     unmarked = []
     for it in items:
         if it.get("type") == "mcq" and it.get("correct") is None:
             unmarked.append("%s correct" % it["key"])
-        left = sum(1 for e in it.get("rubric") or [] if not isinstance(e, dict) or e.get("mark") not in RUBRIC_MARKS)
+        left = sum(
+            1
+            for e in it.get("rubric") or []
+            if not isinstance(e, dict) or e.get("mark") not in RUBRIC_MARKS
+        )
         if left:
             unmarked.append("%s: %d rubric element(s)" % (it["key"], left))
     if unmarked:
-        die("marks before text: mark the grading form first (%s); then run draft again" % "; ".join(unmarked))
+        die(
+            "marks before text: mark the grading form first (%s); then run draft again"
+            % "; ".join(unmarked)
+        )
     plan_path = in_work(work, PLAN_FILE)
     plan = (load_json(plan_path) if plan_path else None) or {}
-    has_case = bool((plan.get("counts") or {}).get("case")) if plan.get("counts") else bool(in_work(work, SEALED_FILES[1]))
+    has_case = (
+        bool((plan.get("counts") or {}).get("case"))
+        if plan.get("counts")
+        else bool(in_work(work, SEALED_FILES[1]))
+    )
     # the learner ended the round before the case (issue #140): the questions' draft is the final
     # one, and the case is set aside (unread, or left ungraded once seen); only an Under the hood note on an item answered is read
     set_aside = part == "questions" and has_case and round_ended(work)
@@ -12758,12 +16653,16 @@ def write_draft(work, part):
     for sealed, kit in KIT_FOR.items():
         case_part = sealed == SEALED_FILES[1]
         if case_part and (not final or set_aside and not in_work(work, kit)):
-            continue                                    # the case is still sealed: nothing of its kit or evidence
+            continue  # the case is still sealed: nothing of its kit or evidence
         kp = in_work(work, kit)
         if kp:
-            got = parse_blocks(CARD_RE.sub("", read_text(kp)), kit)[0]                # never a card (rule 13)
-            if case_part and set_aside:                 # set aside: its Under the hood note on an item answered only
-                got = {b: t for b, t in got.items() if is_hood_block(b) and b.split(" ")[0] in answered}
+            got = parse_blocks(CARD_RE.sub("", read_text(kp)), kit)[0]  # never a card (rule 13)
+            if (
+                case_part and set_aside
+            ):  # set aside: its Under the hood note on an item answered only
+                got = {
+                    b: t for b, t in got.items() if is_hood_block(b) and b.split(" ")[0] in answered
+                }
             blocks.update(got)
         ep = in_work(work, EVIDENCE_FOR[sealed])
         if ep:
@@ -12773,24 +16672,37 @@ def write_draft(work, part):
                     flags.setdefault(k, []).extend(v)
             if not (case_part and set_aside):
                 contradicted += contradicted_keys(text) or 0
-    told = set_aside and bool(in_work(work, FEEDBACK_QUESTIONS_FILE))    # the questions' feedback went out already
+    told = set_aside and bool(
+        in_work(work, FEEDBACK_QUESTIONS_FILE)
+    )  # the questions' feedback went out already
     name = DRAFT_FILES["final" if final else "questions"]
-    used, lines = [], ["<!-- draft: prepared text chosen by your marks. Write each [live: ...] part, rewrite or "
-                       "drop any block the answer calls for, then send it without these comment lines "
-                       "(grading.md section 2). -->"]
+    used, lines = (
+        [],
+        [
+            "<!-- draft: prepared text chosen by your marks. Write each [live: ...] part, rewrite or "
+            "drop any block the answer calls for, then send it without these comment lines "
+            "(grading.md section 2). -->"
+        ],
+    )
     if contradicted:
-        lines.append("<!-- check: the evidence check found %d key(s) contradicted: grade against the "
-                     "guidance, and correct the key and its blocks -->" % contradicted)
+        lines.append(
+            "<!-- check: the evidence check found %d key(s) contradicted: grade against the "
+            "guidance, and correct the key and its blocks -->" % contradicted
+        )
     glossary = len(lines)
     lines.append("")
-    if told:                # stopped after the questions' feedback: the closing parts of the final feedback only
+    if told:  # stopped after the questions' feedback: the closing parts of the final feedback only
         items_shown = []
     else:
         items_shown = items
-    for it in items_shown:                              # A. the reveal, for every item of the part
+    for it in items_shown:  # A. the reveal, for every item of the part
         bid = block_id(it["key"], None, "reveal")
         if blocks.get(bid):
-            lines += ["<!-- block: %s -->" % bid, VERIFY_MARK_RE.sub("", blocks[bid]), "<!-- /block -->"]
+            lines += [
+                "<!-- block: %s -->" % bid,
+                VERIFY_MARK_RE.sub("", blocks[bid]),
+                "<!-- /block -->",
+            ]
             used.append(bid)
         else:
             lines.append(live("the reveal of %s: its topic and why it was chosen" % it["key"]))
@@ -12800,54 +16712,101 @@ def write_draft(work, part):
     figure_notes = draft_figure_notes(work) if "figures" in rnd else {}
     for it in sorted(items_shown, key=lambda x: order.get(x.get("type"), 3)):
         lines += [""] + draft_item(it, blocks, flags, used)
-        if "figures" in rnd:            # links beside the rubric row or briefing they belong to (ADR 0016)
+        if "figures" in rnd:  # links beside the rubric row or briefing they belong to (ADR 0016)
             notes = figure_notes.get(it["key"])
             if notes:
                 lines += ["<!-- notes: Figures, %s -->" % it["key"]] + notes + ["<!-- /notes -->"]
-                lines.append(live("figures for %s: each verified link above beside the rubric row or briefing it "
-                                  "belongs to, within the round's cap (feedback_guide.md section 2, Figures); "
-                                  "list each one given in round.json `figures`" % it["key"]))
+                lines.append(
+                    live(
+                        "figures for %s: each verified link above beside the rubric row or briefing it "
+                        "belongs to, within the round's cap (feedback_guide.md section 2, Figures); "
+                        "list each one given in round.json `figures`" % it["key"]
+                    )
+                )
     lines.append("")
     if not final:
         lines.append(live("one line on the score so far") + " The case follows.")
     else:
         if set_aside:
-            lines.append(live("one line: %s (never \"sealed\": rule 11)" % set_aside_line(work).rstrip(".")))
-        lines.append(live("the gap summary for the whole round: new gaps, prior gaps re-tested, transfer, "
-                          "calibration, mastery 0-5 per topic with a one-line reason, the coding line"))
-        reading_kit = "kit_case.md" if in_work(work, "kit_case.md") and not set_aside else "kit_questions.md"
+            lines.append(
+                live('one line: %s (never "sealed": rule 11)' % set_aside_line(work).rstrip("."))
+            )
+        lines.append(
+            live(
+                "the gap summary for the whole round: new gaps, prior gaps re-tested, transfer, "
+                "calibration, mastery 0-5 per topic with a one-line reason, the coding line"
+            )
+        )
+        reading_kit = (
+            "kit_case.md" if in_work(work, "kit_case.md") and not set_aside else "kit_questions.md"
+        )
         kp = in_work(work, reading_kit)
         body = CARD_RE.sub("", kit_section(read_text(kp), KIT_READING) or "") if kp else None
         if body and body.strip():
-            lines += ["<!-- notes: Reading -->", VERIFY_MARK_RE.sub("", body.strip()), "<!-- /notes -->"]
-        lines.append(live("Further reading: at most two pointers, from the notes above where they fit"))
+            lines += [
+                "<!-- notes: Reading -->",
+                VERIFY_MARK_RE.sub("", body.strip()),
+                "<!-- /notes -->",
+            ]
+        lines.append(
+            live("Further reading: at most two pointers, from the notes above where they fit")
+        )
         if "listening" in rnd:
             for sealed, kit in KIT_FOR.items():
                 kp = in_work(work, kit) if not (set_aside and sealed == SEALED_FILES[1]) else None
-                body = CARD_RE.sub("", kit_section(read_text(kp), KIT_LISTENING) or "") if kp else None
+                body = (
+                    CARD_RE.sub("", kit_section(read_text(kp), KIT_LISTENING) or "") if kp else None
+                )
                 if body and body.strip():
                     lines += ["<!-- notes: Listening -->", body.strip(), "<!-- /notes -->"]
-            lines.append(live("Listening: one episode per topic, the candidate that matches the learner's gap"))
+            lines.append(
+                live(
+                    "Listening: one episode per topic, the candidate that matches the learner's gap"
+                )
+            )
         hood = hood_block_of(work, has_case, plan, answered, blocks)
-        if hood:                                        # last before the reflection prompt (feedback_guide.md §2 E3)
+        if hood:  # last before the reflection prompt (feedback_guide.md §2 E3)
             for claim, status in flags.get(hood, []):
-                lines.append("<!-- check: claim %s of the evidence file is %s: correct or qualify it here -->"
-                             % (claim, status))
-            lines += ["", "<!-- block: %s -->" % hood, VERIFY_MARK_RE.sub("", blocks[hood]), "<!-- /block -->"]
+                lines.append(
+                    "<!-- check: claim %s of the evidence file is %s: correct or qualify it here -->"
+                    % (claim, status)
+                )
+            lines += [
+                "",
+                "<!-- block: %s -->" % hood,
+                VERIFY_MARK_RE.sub("", blocks[hood]),
+                "<!-- /block -->",
+            ]
             used.append(hood)
         lines.append(live("the reflection prompt"))
     common = common_abbreviations() or set()
     seen = []
     for b in used:
         for m in ABBREVIATION_RE.finditer(blocks.get(b) or ""):
-            if m.group(1) not in common and not ROMAN_RE.match(m.group(1)) and m.group(1) not in seen:
+            if (
+                m.group(1) not in common
+                and not ROMAN_RE.match(m.group(1))
+                and m.group(1) not in seen
+            ):
                 seen.append(m.group(1))
-    lines.insert(glossary, live("the glossary line, \"Abbreviations: ...\", for the abbreviations this message "
-                                "uses%s" % ("; the prepared text uses %s" % ", ".join(seen) if seen else "")))
+    lines.insert(
+        glossary,
+        live(
+            'the glossary line, "Abbreviations: ...", for the abbreviations this message '
+            "uses%s" % ("; the prepared text uses %s" % ", ".join(seen) if seen else "")
+        ),
+    )
     with open(os.path.join(work, name), "w", encoding="utf-8") as fh:
         fh.write("\n".join(lines) + "\n")
-    out = {"ok": True, "file": name, "part": part, "final": final, "blocks": len(used),
-           "sent_as": DRAFT_SENT[name], "live": sum(l.count("[live:") for l in lines)}
+    out = {
+        "ok": True,
+        "file": name,
+        "part": part,
+        "final": final,
+        "blocks": len(used),
+        "sent_as": DRAFT_SENT[name],
+        "live": sum(l.count("[live:") for l in lines),
+    }
     if set_aside:
         out["case_set_aside"] = True
     missing = [l for l in lines if l.startswith("[live: no prepared text")]
@@ -12855,8 +16814,10 @@ def write_draft(work, part):
         out["no_prepared_text"] = len(missing)
     if flags:
         out["checks"] = sum(1 for b in used if b in flags)
-    unsettled = unsettled_cards(work, {it["key"] for it in items}) if work_flashcards_on(work) else 0
-    if unsettled:                                   # the examiner writes their verdicts before `save` (#103)
+    unsettled = (
+        unsettled_cards(work, {it["key"] for it in items}) if work_flashcards_on(work) else 0
+    )
+    if unsettled:  # the examiner writes their verdicts before `save` (#103)
         out["cards_unverified"] = unsettled
     return out
 
@@ -12900,11 +16861,20 @@ def work_flashcards_on(work):
 def unsettled_cards(work, keys):
     """How many cards of the items `keys` have no verdict in form in their part's evidence file
     (evidence_check.md §8): without one `save` never releases them. A count only, never which."""
-    files = {n: read_text(p) for n, p in ((n, in_work(work, n)) for n in SEALED_FILES + tuple(KIT_FOR.values())
-                                          + tuple(EVIDENCE_FOR.values())) if p}
+    files = {
+        n: read_text(p)
+        for n, p in (
+            (n, in_work(work, n))
+            for n in SEALED_FILES + tuple(KIT_FOR.values()) + tuple(EVIDENCE_FOR.values())
+        )
+        if p
+    }
     evidence = {kit: files.get(EVIDENCE_FOR[sealed]) for sealed, kit in KIT_FOR.items()}
-    return sum(1 for c in round_cards(files)[0]
-               if c["item"] in keys and not card_verdict(evidence.get(c["kit"]), c.get("fact"))["verdict"])
+    return sum(
+        1
+        for c in round_cards(files)[0]
+        if c["item"] in keys and not card_verdict(evidence.get(c["kit"]), c.get("fact"))["verdict"]
+    )
 
 
 def cmd_draft(args):
@@ -12916,9 +16886,10 @@ def cmd_draft(args):
 
 # ---------------------------------------------------------------- the round's commands: answer, save, close
 
+
 def shingles(text, n=3):
     words = re.findall(r"[a-z0-9\u00c0-\u024f]+(?:[.,/-][a-z0-9]+)*", (text or "").lower())
-    return {tuple(words[i:i + n]) for i in range(max(1, len(words) - n + 1))} if words else set()
+    return {tuple(words[i : i + n]) for i in range(max(1, len(words) - n + 1))} if words else set()
 
 
 def block_use(block, sent):
@@ -12948,9 +16919,13 @@ def prepared_feedback(work, warnings):
             out["offered"] += 1
             out[block_use(text, sent)].append(bid)
     if not any_draft:
-        if any(parse_blocks(read_text(p))[0] for p in (in_work(work, k) for k in KIT_FOR.values()) if p):
-            warnings.append("the kits hold prepared blocks but no draft was made: mark the grading form, run "
-                            "`draft`, and write the feedback from it (grading.md section 2)")
+        if any(
+            parse_blocks(read_text(p))[0] for p in (in_work(work, k) for k in KIT_FOR.values()) if p
+        ):
+            warnings.append(
+                "the kits hold prepared blocks but no draft was made: mark the grading form, run "
+                "`draft`, and write the feedback from it (grading.md section 2)"
+            )
         return None
     return out
 
@@ -12963,15 +16938,26 @@ def under_the_hood_note(work, rnd):
     dp, sp = in_work(work, DRAFT_FILES["final"]), in_work(work, FEEDBACK_FILE)
     if not dp or not sp:
         return None
-    answered = {key_id(it.get("key") or ""): it for it in rnd.get("items") or [] if isinstance(it, dict)}
-    hood = [(b, t) for b, t in parse_blocks(read_text(dp), DRAFT_FILES["final"])[0].items()
-            if is_hood_block(b) and b.split(" ")[0] in answered]
+    answered = {
+        key_id(it.get("key") or ""): it for it in rnd.get("items") or [] if isinstance(it, dict)
+    }
+    hood = [
+        (b, t)
+        for b, t in parse_blocks(read_text(dp), DRAFT_FILES["final"])[0].items()
+        if is_hood_block(b) and b.split(" ")[0] in answered
+    ]
     if not hood or block_use(hood[0][1], shingles(read_text(sp))) == "discarded":
         return None
     bid, text = hood[0]
     kid = bid.split(" ")[0]
-    topic = next((it.get("topic") for it in rnd.get("items") or []
-                  if isinstance(it, dict) and key_id(it.get("key") or "") == kid), None)
+    topic = next(
+        (
+            it.get("topic")
+            for it in rnd.get("items") or []
+            if isinstance(it, dict) and key_id(it.get("key") or "") == kid
+        ),
+        None,
+    )
     title, body = hood_parts(text)
     return {"item": kid, "topic": topic, "title": title or KIT_HOOD, "text": body}
 
@@ -12990,30 +16976,56 @@ def reflection_guide(items, ask_sources):
         "(the item's score as `from` and `to`, the outcome saying who was right); `items` (the item's "
         "new score and coding, matched by type and topic) only when a score changed. Not for a score "
         "the learner sets: that is `learner_scores`.",
-        "`learner_scores` (\"record it as 4\"), `learner_closed_gaps` (\"close that gap\") and "
-        "`learner_stops` (\"I know this, stop bringing it back\", with the position note when the "
+        '`learner_scores` ("record it as 4"), `learner_closed_gaps` ("close that gap") and '
+        '`learner_stops` ("I know this, stop bringing it back", with the position note when the '
         "learner gave one): only what the learner said, matched by topic, and by type where the round "
         "has two items on it (disputes.md).",
     ]
     if ask_sources:
-        how.append("`podcast_sources`: the shows the learner named to trust or to avoid, if asked this "
-                   "round; leave null when none were named.")
-    how.append("With it, write B.md (session_log.md section 3): \"### Discussion (verbatim)\", \"### Grade "
-               "changes\" (each dispute, from → to, the reason and the outcome; \"None.\" otherwise), "
-               "\"### Coded analysis\" (from the `coding` of each item in record.json), \"### Errata\" only "
-               "when there are any; `close` adds the reflection above them.")
+        how.append(
+            "`podcast_sources`: the shows the learner named to trust or to avoid, if asked this "
+            "round; leave null when none were named."
+        )
+    how.append(
+        'With it, write B.md (session_log.md section 3): "### Discussion (verbatim)", "### Grade '
+        'changes" (each dispute, from → to, the reason and the outcome; "None." otherwise), '
+        '"### Coded analysis" (from the `coding` of each item in record.json), "### Errata" only '
+        "when there are any; `close` adds the reflection above them."
+    )
     shapes = {
-        "self_gap": {"topic": "<blueprint ID>", "gap": "…", "source": "self", "domain": "only for a new ID",
-                     "label": "only for a new ID"},
-        "grade_change": {"item": "Q2", "topic": "<blueprint ID>", "from": 3, "to": 3.5,
-                         "outcome": list(DISPUTE_OUTCOMES)},
+        "self_gap": {
+            "topic": "<blueprint ID>",
+            "gap": "…",
+            "source": "self",
+            "domain": "only for a new ID",
+            "label": "only for a new ID",
+        },
+        "grade_change": {
+            "item": "Q2",
+            "topic": "<blueprint ID>",
+            "from": 3,
+            "to": 3.5,
+            "outcome": list(DISPUTE_OUTCOMES),
+        },
         "item": {"type": "case", "topic": "<blueprint ID>", "mastery": 3.5},
-        "learner_score": {"item": "Q2", "type": "mcq", "topic": "<blueprint ID>", "score": 4,
-                          "note": "the learner's words"},
-        "learner_closed_gap": {"gap": "<gap ID>, or topic: <blueprint ID>", "note": "the learner's words"},
-        "learner_stop": {"item": "Q3", "type": "focused", "topic": "<blueprint ID>",
-                         "score": "%d unless the learner named one" % STOP_SCORE,
-                         "position": {"point": "the one decision point", "text": "the learner's words"}},
+        "learner_score": {
+            "item": "Q2",
+            "type": "mcq",
+            "topic": "<blueprint ID>",
+            "score": 4,
+            "note": "the learner's words",
+        },
+        "learner_closed_gap": {
+            "gap": "<gap ID>, or topic: <blueprint ID>",
+            "note": "the learner's words",
+        },
+        "learner_stop": {
+            "item": "Q3",
+            "type": "focused",
+            "topic": "<blueprint ID>",
+            "score": "%d unless the learner named one" % STOP_SCORE,
+            "position": {"point": "the one decision point", "text": "the learner's words"},
+        },
     }
     if ask_sources:
         shapes["podcast_sources"] = {"trusted": ["show"], "avoid": ["show"]}
@@ -13032,14 +17044,27 @@ def reflection_items(work, st):
     out = []
     if rnd and rnd.get("log_id") == st.get("unreflected"):
         for it in rnd.get("items") or []:
-            out.append(dict(({"item": it["key"]} if it.get("key") else {}), type=it.get("type"),
-                            topic=it.get("topic"), label=it.get("label")))
+            out.append(
+                dict(
+                    ({"item": it["key"]} if it.get("key") else {}),
+                    type=it.get("type"),
+                    topic=it.get("topic"),
+                    label=it.get("label"),
+                )
+            )
         return out
     sess = next((s for s in st["sessions"] if s.get("id") == st.get("unreflected")), None)
     for it in (sess or {}).get("items") or []:
-        out.append({"type": it.get("type"), "topic": it.get("topic"),
-                    "label": ((labels.get(it.get("topic")) or {}).get("label")
-                              or (st.get("topics", {}).get(it.get("topic")) or {}).get("label"))})
+        out.append(
+            {
+                "type": it.get("type"),
+                "topic": it.get("topic"),
+                "label": (
+                    (labels.get(it.get("topic")) or {}).get("label")
+                    or (st.get("topics", {}).get(it.get("topic")) or {}).get("label")
+                ),
+            }
+        )
     return out
 
 
@@ -13051,7 +17076,10 @@ def write_reflection_form(work):
     if not info:
         return None
     if os.path.isfile(path):
-        return {"file": REFLECTION_FILE, "kept": "reflection.json is already there: it was left as it is"}
+        return {
+            "file": REFLECTION_FILE,
+            "kept": "reflection.json is already there: it was left as it is",
+        }
     try:
         st, _ = current_ledger(work, info)
     except CmeError:
@@ -13060,15 +17088,29 @@ def write_reflection_form(work):
         return None
     items = reflection_items(work, st)
     ask = listening_status(st).get("ask_sources")
-    form = {FORM_KEY: reflection_guide(items, ask),
-            "topic_comfort": {it["topic"]: None for it in items if it.get("topic")},
-            "performance": None, "solid": "", "gaps": "", "reading_minutes": None, "skipped": False,
-            "self_gaps": [], "grade_changes": [], "items": [], "learner_scores": [], "learner_closed_gaps": [],
-            "learner_stops": []}
+    form = {
+        FORM_KEY: reflection_guide(items, ask),
+        "topic_comfort": {it["topic"]: None for it in items if it.get("topic")},
+        "performance": None,
+        "solid": "",
+        "gaps": "",
+        "reading_minutes": None,
+        "skipped": False,
+        "self_gaps": [],
+        "grade_changes": [],
+        "items": [],
+        "learner_scores": [],
+        "learner_closed_gaps": [],
+        "learner_stops": [],
+    }
     if ask:
         form["podcast_sources"] = None
     save_json(form, path)
-    return {"file": REFLECTION_FILE, "session": st["unreflected"], "topics": len(form["topic_comfort"])}
+    return {
+        "file": REFLECTION_FILE,
+        "session": st["unreflected"],
+        "topics": len(form["topic_comfort"]),
+    }
 
 
 def reflection_from_form(refl):
@@ -13090,7 +17132,9 @@ def reflection_from_form(refl):
         if isinstance(req, dict):
             req = {k: v for k, v in req.items() if v is not None}
             pos = req.get("position")
-            if isinstance(pos, dict) and not any((pos.get(k) or "").strip() for k in ("point", "text")):
+            if isinstance(pos, dict) and not any(
+                (pos.get(k) or "").strip() for k in ("point", "text")
+            ):
                 del req["position"]
         stops.append(req)
     if "learner_stops" in refl:
@@ -13115,9 +17159,11 @@ def cmd_answer(args):
     text = text.strip("\n")
     if not text.strip():
         die("no answer text: give --file, --text, or the text on standard input")
-    stamp_time(args.at)             # a bad --at stops here, before anything is written
+    stamp_time(args.at)  # a bad --at stops here, before anything is written
     if ANSWER_MARK_RE.search(text):
-        die("the text holds an answers marker (<!-- answers … -->); remove that line and add it again")
+        die(
+            "the text holds an answers marker (<!-- answers … -->); remove that line and add it again"
+        )
     path = os.path.join(args.work, ANSWERS_FILE)
     have = answer_blocks(path)
     out = {"ok": True, "part": args.part, "chars": len(text)}
@@ -13126,10 +17172,14 @@ def cmd_answer(args):
     else:
         before = read_text(path) if os.path.isfile(path) else ""
         with open(path, "a", encoding="utf-8") as fh:
-            fh.write(("\n" if before and not before.endswith("\n") else "")
-                     + "<!-- answers: %s -->\n%s\n<!-- /answers -->\n" % (args.part, text))
+            fh.write(
+                ("\n" if before and not before.endswith("\n") else "")
+                + "<!-- answers: %s -->\n%s\n<!-- /answers -->\n" % (args.part, text)
+            )
         have.append((args.part, text.strip()))
-        out["at"] = stamp(args.work, "answer:" + args.part, args.at)      # when the learner's message arrived
+        out["at"] = stamp(
+            args.work, "answer:" + args.part, args.at
+        )  # when the learner's message arrived
     out["parts"] = [name for name, _ in have]
     keys = part_keys(args.work, args.part)
     depth, positions = answer_depth(args.work, args.part, today_from(args), keys)
@@ -13142,8 +17192,11 @@ def cmd_answer(args):
         out["siblings"] = siblings
     # the form the examiner fills: the grading form once a part's answers are in, the
     # reflection form when the reflection arrives
-    form = (write_reflection_form(args.work) if args.part == "reflection"
-            else write_grading_form(args.work, args.part, today_from(args), keys))
+    form = (
+        write_reflection_form(args.work)
+        if args.part == "reflection"
+        else write_grading_form(args.work, args.part, today_from(args), keys)
+    )
     if form:
         out["form"] = form
     print(json.dumps(out, ensure_ascii=False))
@@ -13162,16 +17215,21 @@ def cmd_save(args):
         die("save needs %s in the work folder" % ROUND_FILE)
     rnd = load_json(round_src) or {}
     cur, _ = current_ledger(work, info)
-    refuse_newer(cur, work)         # before anything is written: the round's files stay as they are
+    refuse_newer(cur, work)  # before anything is written: the round's files stay as they are
     sid = rnd.get("log_id") or info.get("session_id") or cur.get("next_id")
     if info.get("closed") == sid:
-        die("round %s is already closed in this work folder: saving it again would undo its reflection" % sid)
+        die(
+            "round %s is already closed in this work folder: saving it again would undo its reflection"
+            % sid
+        )
     again = None
     if has_session(cur, sid):
         again = next((s for s in cur["sessions"] if s.get("id") == sid), None)
         if (info.get("saved") or {}).get("session") != sid or again is not cur["sessions"][-1]:
-            die("the ledger read from the store already holds round %s: start the round again on a fresh "
-                "read of the store (`start --work %s --store DIR`)" % (sid, work))
+            die(
+                "the ledger read from the store already holds round %s: start the round again on a fresh "
+                "read of the store (`start --work %s --store DIR`)" % (sid, work)
+            )
     sealed = [p for p in (in_work(work, n) for n in SEALED_FILES) if p]
     answers = [p for p in (in_work(work, ANSWERS_FILE),) if p]
     feedback = in_work(work, FEEDBACK_FILE)
@@ -13195,10 +17253,13 @@ def cmd_save(args):
         warnings.extend(keys.pop("warnings"))
     wrong = subtopic_problems(cur, rnd.get("items"))
     if wrong:
-        die("the round names a sub-topic the blueprint does not have under its topic: " + "; ".join(wrong)
+        die(
+            "the round names a sub-topic the blueprint does not have under its topic: "
+            + "; ".join(wrong)
             + ". Correct 'subtopic' in the key header (references/standards.md, rule 9), or in round.json, "
-              "and run save again. Nothing was recorded.")
-    reading = reading_pointers(rnd, warnings)       # after the keys: the items have their topics
+            "and run save again. Nothing was recorded."
+        )
+    reading = reading_pointers(rnd, warnings)  # after the keys: the items have their topics
     listening = listening_picks(rnd, warnings)
     figures = figure_links(rnd, warnings, figures_status(cur))
     if not feedback and not feedback_questions:
@@ -13211,23 +17272,40 @@ def cmd_save(args):
     prefs_changes = apply_prefs(st, info.get("prefs"), warnings)
     # the cards of the items graded leave the kit (rule 13); an item never reached keeps its own
     # sealed, and so does every card with flashcards off, a page setting included (issue #113)
-    cards = release_cards(work, rnd, set((keys or {}).get("filled") or []), sid, today, warnings, st)
-    md = assemble_part_a(sealed, answers, feedback,
-                         rnd.get("item_order") or st["config"]["item_order"], warnings,
-                         feedback_questions, read_text(stage2) if stage2 else None)
-    for label, path in (("questions' feedback", feedback_questions), ("final feedback", feedback),
-                        ("Stage 2", stage2)):
+    cards = release_cards(
+        work, rnd, set((keys or {}).get("filled") or []), sid, today, warnings, st
+    )
+    md = assemble_part_a(
+        sealed,
+        answers,
+        feedback,
+        rnd.get("item_order") or st["config"]["item_order"],
+        warnings,
+        feedback_questions,
+        read_text(stage2) if stage2 else None,
+    )
+    for label, path in (
+        ("questions' feedback", feedback_questions),
+        ("final feedback", feedback),
+        ("Stage 2", stage2),
+    ):
         found = internal_terms(read_text(path)) if path else []
-        if found:                   # plain language: logged as sent; next time, write it for the learner
-            warnings.append("the %s as sent names the skill's own machinery (%s): feedback_guide.md "
-                            "section 6.3" % (label, ", ".join(found)))
+        if found:  # plain language: logged as sent; next time, write it for the learner
+            warnings.append(
+                "the %s as sent names the skill's own machinery (%s): feedback_guide.md "
+                "section 6.3" % (label, ", ".join(found))
+            )
         if path and LEFTOVER_RE.search(read_text(path)):
-            warnings.append("the %s as sent still holds the draft's comment lines or a [live: …] part: "
-                            "logged as sent (grading.md section 2)" % label)
+            warnings.append(
+                "the %s as sent still holds the draft's comment lines or a [live: …] part: "
+                "logged as sent (grading.md section 2)" % label
+            )
     adapted = prepared_feedback(work, warnings)
     hood = under_the_hood_note(work, rnd)
     res = record_round(st, copy.deepcopy(rnd), today, again)
-    if again is None:               # before any file is written: a save interrupted after the ledger can run again
+    if (
+        again is None
+    ):  # before any file is written: a save interrupted after the ledger can run again
         info["saved"] = {"session": sid, "gen": [gen_before, st["gen"]]}
         save_json(info, os.path.join(work, WORK_FILE))
     doc = session_doc_a(rnd, sid, md, today)
@@ -13241,18 +17319,27 @@ def cmd_save(args):
     if figures is not None:
         doc["figures"] = figures
     if hood is not None:
-        doc["under_the_hood"] = hood            # the round's Under the hood note, as sent (rule 8)
+        doc["under_the_hood"] = hood  # the round's Under the hood note, as sent (rule 8)
     if adapted is not None:
-        doc["prepared_feedback"] = adapted      # the log only: never in the feedback, never in the ledger
+        doc["prepared_feedback"] = (
+            adapted  # the log only: never in the feedback, never in the ledger
+        )
     if cards is not None:
-        doc["cards"] = cards[0]                 # the session document only: `close` writes the Anki file
-    note_card_facts(st, sid, cards[0] if cards else [])     # the fact-key index for the author (#105)
+        doc["cards"] = cards[0]  # the session document only: `close` writes the Anki file
+    note_card_facts(st, sid, cards[0] if cards else [])  # the fact-key index for the author (#105)
     if cards and cards[0] and store_kind(info) == "page":
-        deck_owe(st, sid)                       # owed to the deck until a close sends it (#104)
-    if store_kind(info) == "page":              # rewrites sent and suggestions handed: not asked for again (#106)
-        deck_rewritten(st, sid, cards[0] if cards else [], load_json(plan_path) if plan_path else None,
-                       card_files(work))
-    if cards:                                   # what each card cites, for a changed source (#108)
+        deck_owe(st, sid)  # owed to the deck until a close sends it (#104)
+    if (
+        store_kind(info) == "page"
+    ):  # rewrites sent and suggestions handed: not asked for again (#106)
+        deck_rewritten(
+            st,
+            sid,
+            cards[0] if cards else [],
+            load_json(plan_path) if plan_path else None,
+            card_files(work),
+        )
+    if cards:  # what each card cites, for a changed source (#108)
         note_card_sources(st, cards[0], load_json(plan_path) if plan_path else None, today)
     # `--deck` (a page store): the cards go to the deck now, not at the close, so that a round whose
     # reflection never comes still reaches it; its summary feeds back as at the close
@@ -13262,14 +17349,18 @@ def cmd_save(args):
         sent_deck = write_deck(work, info, st, sid, cards[0] if cards else [], deck, today)
         fed = deck_feedback(st, deck.get("summary"), today, sid)
         if fed is not None:
-            sent_deck = dict(sent_deck or {"title": DECK_TITLE, "url": st["deck"].get("url"), "files": []}, **fed)
+            sent_deck = dict(
+                sent_deck or {"title": DECK_TITLE, "url": st["deck"].get("url"), "files": []}, **fed
+            )
     owed = deck_owed(st, sid) if store_kind(info) == "page" else []
     suspend = deck_suspend_owed(st) if store_kind(info) == "page" else 0
 
     def then(rec, path):
         page_warnings = list(rec.get("warnings") or [])
         rec = report(path, os.path.getsize(path), dict(res, **rec))
-        rec["warnings"] = list(res.get("warnings") or []) + page_warnings    # the round's own and the page's
+        rec["warnings"] = (
+            list(res.get("warnings") or []) + page_warnings
+        )  # the round's own and the page's
         with open(os.path.join(work, PART_A_FILE), "w", encoding="utf-8") as fh:
             fh.write(md)
         if prefs_changes:
@@ -13287,17 +17378,19 @@ def cmd_save(args):
             # `deck`: a page store, whose close sends the cards to the flashcard deck (references/deck.md)
             if cards[0] and store_kind(info) == "page" and sid in deck_ledger(st)["owed"]:
                 rec["cards"]["deck"] = True
-        if owed:                # earlier rounds whose close never ran: their cards go with this close
+        if owed:  # earlier rounds whose close never ran: their cards go with this close
             rec["deck_owed"] = owed
-        if suspend:             # cards to set aside in the deck, or to bring back: the close sends the list (#108)
+        if (
+            suspend
+        ):  # cards to set aside in the deck, or to bring back: the close sends the list (#108)
             rec["deck_suspend"] = suspend
-        if sent_deck is not None:               # sent now (`--deck`): files to publish to the deck
+        if sent_deck is not None:  # sent now (`--deck`): files to publish to the deck
             rec["deck"] = sent_deck
         if deck is not None and sid not in deck_ledger(st)["owed"]:
-            info["deck_sent"] = sid             # the close does not send this round's cards again
+            info["deck_sent"] = sid  # the close does not send this round's cards again
         else:
             info.pop("deck_sent", None)
-        if fed is not None:                     # for the close's testing-mode check (#114)
+        if fed is not None:  # for the close's testing-mode check (#114)
             info["deck_fed"] = dict(fed, session=sid)
         else:
             info.pop("deck_fed", None)
@@ -13305,15 +17398,20 @@ def cmd_save(args):
         if hood is not None:
             rec["under_the_hood"] = True
         if adapted is not None:
-            rec["prepared_feedback"] = {k: (v if isinstance(v, int) else len(v)) for k, v in adapted.items()}
-        save_json(rnd, os.path.join(work, RECORD_FILE))     # the round record as recorded, beside round.json
+            rec["prepared_feedback"] = {
+                k: (v if isinstance(v, int) else len(v)) for k, v in adapted.items()
+            }
+        save_json(
+            rnd, os.path.join(work, RECORD_FILE)
+        )  # the round record as recorded, beside round.json
         if times.get("session") == sid:
             save_json(times, os.path.join(work, TIMES_FILE))
         if block_end(st):
-            rec["next_block"] = block_end(st)       # tell the learner its `line` in the closing message
+            rec["next_block"] = block_end(st)  # tell the learner its `line` in the closing message
         rec["warnings"] = list(rec.get("warnings") or []) + warnings
         rec["transcript_chars"] = len(md)
         return rec
+
     commit(work, info, {}, st, today, ROUND, counted=True, session=doc, then=then, indent=1)
 
 
@@ -13321,13 +17419,20 @@ def anki_delivery(anki, deck):
     """The close's delivery step for the round's Anki file (#132): the work folder is the
     assistant's, never the learner's, so the file reaches them only attached to the close
     message. A page store's deck comes first; the file goes with it, for those who use Anki."""
-    where = ("%s (in the work folder, which the learner cannot open: never say the file is in their "
-             "folder or store)" % anki)
+    where = (
+        "%s (in the work folder, which the learner cannot open: never say the file is in their "
+        "folder or store)" % anki
+    )
     if deck:
-        step = ("the cards go to the deck first (deck.md §2): one line on them in their deck; attach the "
-                "Anki file to the close message as well, for Anki: %s" % where)
+        step = (
+            "the cards go to the deck first (deck.md §2): one line on them in their deck; attach the "
+            "Anki file to the close message as well, for Anki: %s" % where
+        )
     else:
-        step = "attach the Anki file to the close message, with one line that it imports into Anki: %s" % where
+        step = (
+            "attach the Anki file to the close message, with one line that it imports into Anki: %s"
+            % where
+        )
     return {"attach": anki, "to": "the close message", "deck": bool(deck), "step": step}
 
 
@@ -13341,23 +17446,32 @@ def cmd_close(args):
     today = today_from(args)
     reflection = args.reflection or in_work(work, REFLECTION_FILE)
     if not reflection:
-        die("close needs the reflection: %s in the work folder, or --reflection '<json>'" % REFLECTION_FILE)
+        die(
+            "close needs the reflection: %s in the work folder, or --reflection '<json>'"
+            % REFLECTION_FILE
+        )
     st, _ = current_ledger(work, info)
-    refuse_newer(st, work)          # before anything is written: the round's files stay as they are
+    refuse_newer(st, work)  # before anything is written: the round's files stay as they are
     frm = in_work(work, CLOSE_FROM_FILE)
     again = load_json(frm) if not st.get("unreflected") and info.get("closed") and frm else None
-    if again:                       # run again after a correction: the round as it stood before its reflection
+    if again:  # run again after a correction: the round as it stood before its reflection
         sid = again["session"]
         sess = next((s for s in st["sessions"] if s.get("id") == sid), None)
         if sess != again["entry"]:
-            die("round %s was changed after its close (override): close cannot run again; a further change "
-                "goes in with override" % sid)
+            die(
+                "round %s was changed after its close (override): close cannot run again; a further change "
+                "goes in with override" % sid
+            )
         base = again["round"]
         repeat_write(st, again["gen"])
     else:
         sid = args.session or st.get("unreflected")
         own = (info.get("saved") or {}).get("session")
-        mine = next((s for s in st["sessions"] if s.get("id") == own), None) if own and not args.session else None
+        mine = (
+            next((s for s in st["sessions"] if s.get("id") == own), None)
+            if own and not args.session
+            else None
+        )
         if mine is not None and own != sid and (mine.get("reflection") or {}).get("skipped"):
             # this job's round, finalised without its reflection by a round another device saved
             # meanwhile (a rebase): its reflection is applied to it all the same, never dropped
@@ -13367,43 +17481,64 @@ def cmd_close(args):
             base = round_from_entry(st, sess)
             base.pop("reflection", None)
         elif not sess or sid != st.get("unreflected"):
-            die("no unreflected session to update (last: %s)" % (st["sessions"][-1].get("id") if st["sessions"] else None))
+            die(
+                "no unreflected session to update (last: %s)"
+                % (st["sessions"][-1].get("id") if st["sessions"] else None)
+            )
         else:
             base = round_from_entry(st, sess)
     gen_before = st.get("gen")
-    times = stamped(work, "close", args.at, once=True)      # the reflection arrived: the round's clock stops
+    times = stamped(
+        work, "close", args.at, once=True
+    )  # the reflection arrived: the round's clock stops
     measured = measured_time(times, sid)
-    deck = deck_input(args.deck)         # the deck as read at the close (#104), before anything is written
-    refl = reflection_from_form(load_json_arg(reflection) or {})       # the reflection form, without its scaffolding
+    deck = deck_input(args.deck)  # the deck as read at the close (#104), before anything is written
+    refl = reflection_from_form(
+        load_json_arg(reflection) or {}
+    )  # the reflection form, without its scaffolding
     res = reflect_round(st, refl, today, sid, measured, base)
     md_path = in_work(work, PART_B_FILE)
     md_b = read_text(md_path) if md_path else ""
-    said = "\n\n".join(body for name, body in answer_blocks(in_work(work, ANSWERS_FILE)) if name == "reflection")
+    said = "\n\n".join(
+        body for name, body in answer_blocks(in_work(work, ANSWERS_FILE)) if name == "reflection"
+    )
     if said and not REFLECTION_HEADING_RE.search(md_b):
         md_b = "### Reflection (verbatim)\n\n%s\n\n%s" % (said, md_b.lstrip("\n"))
     if not md_b.strip():
-        die("close needs part B: %s in the work folder, or the reflection added with "
-            "`answer --part reflection`" % PART_B_FILE)
+        die(
+            "close needs part B: %s in the work folder, or the reflection added with "
+            "`answer --part reflection`" % PART_B_FILE
+        )
     doc_path = store_file(work, info, session_path(sid))
     if not doc_path:
-        die("the session file of %s was not found: read %s from the store into the store copy "
-            "(%s) first" % (sid, session_path(sid), info.get("store")))
+        die(
+            "the session file of %s was not found: read %s from the store into the store copy "
+            "(%s) first" % (sid, session_path(sid), info.get("store"))
+        )
     doc = load_json(doc_path)
     if doc.get("id") and doc["id"] != sid:
         die("session document %s does not match the reflected session %s" % (doc.get("id"), sid))
     # the podcast sources are asked for once, in the first Listening section: what the learner
     # answered is in the reflection; no answer is kept as "none named", so it is not asked again
     if refl.get("podcast_sources") is not None:
-        st["profile"]["podcast_sources"] = podcast_sources(refl["podcast_sources"], "reflection podcast_sources")
+        st["profile"]["podcast_sources"] = podcast_sources(
+            refl["podcast_sources"], "reflection podcast_sources"
+        )
         res["podcast_sources"] = st["profile"]["podcast_sources"]
     elif st["profile"]["podcast_sources"] is None and "listening" in doc:
         st["profile"]["podcast_sources"] = podcast_sources(None)
     doc["closing"] = md_b
     doc["reflected"] = True
-    doc.pop("learner_changes", None)        # close can run again: only this run's count
-    if res.get("learner_changes"):          # in the log whoever wrote part B: both scores, who closed the gap
+    doc.pop("learner_changes", None)  # close can run again: only this run's count
+    if res.get(
+        "learner_changes"
+    ):  # in the log whoever wrote part B: both scores, who closed the gap
         doc["learner_changes"] = res["learner_changes"]
-        doc["closing"] = md_b.rstrip() + "\n\n" + learner_changes_md(res["learner_changes"], "### Set by the learner")
+        doc["closing"] = (
+            md_b.rstrip()
+            + "\n\n"
+            + learner_changes_md(res["learner_changes"], "### Set by the learner")
+        )
     sess = next((s for s in st["sessions"] if s.get("id") == sid), None)
     if sess and isinstance(sess.get("score"), (int, float)):
         doc["score"] = sess["score"]
@@ -13412,35 +17547,48 @@ def cmd_close(args):
         res["minutes"], res["timing"] = sess.get("minutes"), sess["timing"]
     hint = time_hint(st)
     if hint:
-        res["time_hint"] = hint["text"]             # one line of the closing message
+        res["time_hint"] = hint["text"]  # one line of the closing message
     asked = requested_at_close(work, doc, sid, today, res.setdefault("warnings", []), st)
     if not res["warnings"]:
         res.pop("warnings")
-    if doc.get("cards"):                            # the round's released cards, for Anki (rule 13)
+    if doc.get("cards"):  # the round's released cards, for Anki (rule 13)
         os.makedirs(os.path.join(work, ANKI_DIR), exist_ok=True)
         anki = os.path.abspath(os.path.join(work, ANKI_DIR, ANKI_FILE % sid))
         with open(anki, "w", encoding="utf-8", newline="") as fh:
             fh.write(anki_text(doc["cards"]))
-        res["cards"] = {"count": len(doc["cards"]), "from_gap": sum(1 for c in doc["cards"] if c.get("from_gap")),
-                        "anki": anki}
-        if asked is not None:       # the learner's requested cards in the round's (#109), those added now among them
+        res["cards"] = {
+            "count": len(doc["cards"]),
+            "from_gap": sum(1 for c in doc["cards"] if c.get("from_gap")),
+            "anki": anki,
+        }
+        if (
+            asked is not None
+        ):  # the learner's requested cards in the round's (#109), those added now among them
             res["cards"]["requested"] = sum(1 for c in doc["cards"] if c.get("requested"))
             res["cards"]["requested_now"] = asked
-    if store_kind(info) == "page":                  # the deck (#104): its files, the due snapshot
-        mine = [] if info.get("deck_sent") == sid else doc.get("cards") or []     # the save sent them (`save --deck`)
+    if store_kind(info) == "page":  # the deck (#104): its files, the due snapshot
+        mine = (
+            [] if info.get("deck_sent") == sid else doc.get("cards") or []
+        )  # the save sent them (`save --deck`)
         sent = write_deck(work, info, st, sid, mine, deck, today)
         if sent is not None:
             res["deck"] = sent
-        fed = deck_feedback(st, (deck or {}).get("summary"), today, sid)     # reviews feed back (#106)
+        fed = deck_feedback(st, (deck or {}).get("summary"), today, sid)  # reviews feed back (#106)
         if fed is not None:
-            res.setdefault("deck", {"title": DECK_TITLE, "url": st["deck"].get("url"), "files": []}).update(fed)
+            res.setdefault(
+                "deck", {"title": DECK_TITLE, "url": st["deck"].get("url"), "files": []}
+            ).update(fed)
     else:
         fed = None
-    if res.get("cards"):                            # the file reaches the learner only attached (#132)
+    if res.get("cards"):  # the file reaches the learner only attached (#132)
         res["cards"]["deliver"] = anki_delivery(res["cards"]["anki"], "deck" in res)
-    if fed is None and isinstance(info.get("deck_fed"), dict) and info["deck_fed"].get("session") == sid:
-        fed = info["deck_fed"]                      # the save read the deck's summary (`save --deck`)
-    cards_check = testing_cards(st, doc, fed)       # testing mode (#114): the cards question, the flags
+    if (
+        fed is None
+        and isinstance(info.get("deck_fed"), dict)
+        and info["deck_fed"].get("session") == sid
+    ):
+        fed = info["deck_fed"]  # the save read the deck's summary (`save --deck`)
+    cards_check = testing_cards(st, doc, fed)  # testing mode (#114): the cards question, the flags
     if cards_check is not None:
         res["testing_cards"] = cards_check
 
@@ -13448,25 +17596,46 @@ def cmd_close(args):
         page_warn = ref.pop("warnings", [])
         ref = report(path, os.path.getsize(path), dict(res, **ref))
         ref["warnings"] = list(ref.get("warnings") or []) + page_warn
-        save_json({"session": sid, "round": base, "gen": [gen_before, st["gen"]],
-                   "entry": next(s for s in st["sessions"] if s.get("id") == sid)}, os.path.join(work, CLOSE_FROM_FILE))
+        save_json(
+            {
+                "session": sid,
+                "round": base,
+                "gen": [gen_before, st["gen"]],
+                "entry": next(s for s in st["sessions"] if s.get("id") == sid),
+            },
+            os.path.join(work, CLOSE_FROM_FILE),
+        )
         info["closed"] = sid
         if cards_check is not None:
-            info["testing_cards"] = dict(cards_check, session=sid)     # for `testing-note`
+            info["testing_cards"] = dict(cards_check, session=sid)  # for `testing-note`
         else:
             info.pop("testing_cards", None)
         save_json(info, os.path.join(work, WORK_FILE))
         if times.get("session") == sid:
             save_json(times, os.path.join(work, TIMES_FILE))
         if block_end(st):
-            ref["next_block"] = block_end(st)       # tell the learner its `line` in the closing message
+            ref["next_block"] = block_end(st)  # tell the learner its `line` in the closing message
         return ref
+
     # the prepared round is left as it is: the reflection moves content_gen, so a round prepared
     # before it no longer fits (prepared_fits), and the next one is prepared after this close
-    commit(work, info, {}, st, today, ROUND, counted=True, session=doc, keep_prepared=True, then=then, indent=1)
+    commit(
+        work,
+        info,
+        {},
+        st,
+        today,
+        ROUND,
+        counted=True,
+        session=doc,
+        keep_prepared=True,
+        then=then,
+        indent=1,
+    )
 
 
 # ---------------------------------------------------------------- testing mode: verify, testing-note
+
 
 def same_content(a, b):
     if a.endswith(".json"):
@@ -13493,8 +17662,12 @@ def cmd_verify(args):
             missing.append(f["as"])
         elif not same_content(f["path"], got):
             mismatched.append(f["as"])
-    res = {"ok": not missing and not mismatched, "checked": len(wanted), "missing": missing,
-           "mismatched": mismatched}
+    res = {
+        "ok": not missing and not mismatched,
+        "checked": len(wanted),
+        "missing": missing,
+        "mismatched": mismatched,
+    }
     save_json(res, os.path.join(work, VERIFY_FILE))
     print(json.dumps(res, indent=1))
 
@@ -13522,8 +17695,11 @@ def testing_cards(st, doc, fed):
     if not st["config"].get("testing") or not flashcards_on(st):
         return None
     released = len(doc.get("cards") or [])
-    return {"released": released, "flagged_since_last": fed.get("flagged_new") if fed else None,
-            "ask": released > 0}
+    return {
+        "released": released,
+        "flagged_since_last": fed.get("flagged_new") if fed else None,
+        "ask": released > 0,
+    }
 
 
 def cmd_testing_note(args):
@@ -13536,15 +17712,29 @@ def cmd_testing_note(args):
     fb = load_json_arg(args.feedback) or {}
     ver = in_work(work, VERIFY_FILE)
     cards = info.get("testing_cards") if isinstance(info.get("testing_cards"), dict) else None
-    note = {"session": sid, "date": iso(today), "skill_version": SKILL_VERSION,
-            "feedback": fb, "store_check": load_json(ver) if ver else None,
-            # the cards question's context (#114): what the round released, the flags since the last close
-            "cards_check": {k: cards.get(k) for k in ("released", "flagged_since_last")}
-            if cards and cards.get("session") == sid else None}
-    commit(work, info, {"ok": True, "session": sid}, files=[("data/testing/%s.json" % sid, note)], indent=1, ascii=True)
+    note = {
+        "session": sid,
+        "date": iso(today),
+        "skill_version": SKILL_VERSION,
+        "feedback": fb,
+        "store_check": load_json(ver) if ver else None,
+        # the cards question's context (#114): what the round released, the flags since the last close
+        "cards_check": {k: cards.get(k) for k in ("released", "flagged_since_last")}
+        if cards and cards.get("session") == sid
+        else None,
+    }
+    commit(
+        work,
+        info,
+        {"ok": True, "session": sid},
+        files=[("data/testing/%s.json" % sid, note)],
+        indent=1,
+        ascii=True,
+    )
 
 
 # ---------------------------------------------------------------- log documents: addendum, review-doc; rebuild-page, import
+
 
 def cmd_addendum(args):
     """Append a discussion that continued after the close to a session document (default: the
@@ -13554,16 +17744,23 @@ def cmd_addendum(args):
     sid = job_session(work, info, st, args.session)
     doc_path = store_file(work, info, session_path(sid))
     if not doc_path:
-        die("the session file of %s was not found: read %s from the store into the store copy "
-            "(%s) first" % (sid, session_path(sid), info.get("store")))
+        die(
+            "the session file of %s was not found: read %s from the store into the store copy "
+            "(%s) first" % (sid, session_path(sid), info.get("store"))
+        )
     doc = load_json(doc_path)
     try:
         add = read_text(args.md).strip()
     except OSError:
         die("file not found: %s" % args.md)
     doc["addendum"] = ((doc.get("addendum") or "").rstrip() + "\n\n" + add).strip() + "\n"
-    commit(work, info, {"ok": True, "session": sid, "chars": len(doc["addendum"])},
-           files=[(session_path(doc.get("id") or sid), doc)], ascii=True)
+    commit(
+        work,
+        info,
+        {"ok": True, "session": sid, "chars": len(doc["addendum"])},
+        files=[(session_path(doc.get("id") or sid), doc)],
+        ascii=True,
+    )
 
 
 def layout_file(root, rel, obj):
@@ -13581,7 +17778,9 @@ def cmd_rebuild_page(args):
     root = args.root
     ledger = os.path.join(root, *STATE_PATH.split("/"))
     if not os.path.exists(ledger):
-        die("no ledger at %s: the page file is built from the ledger and the session files" % ledger)
+        die(
+            "no ledger at %s: the page file is built from the ledger and the session files" % ledger
+        )
     st = make_current(load_json(ledger))
     lists = page_lists(store_copy_file(root, PAGE_PATH), store_copy_file(root, OLD_INDEX_PATH))
     sdir = os.path.join(root, "data", "sessions")
@@ -13594,7 +17793,16 @@ def cmd_rebuild_page(args):
             page_put_review(lists, load_json(os.path.join(rdir, fn)))
     page = page_doc(st, lists)
     f = layout_file(root, PAGE_PATH, page)
-    print(json.dumps({"ok": True, "files": [f], "sessions": len(page["sessions"]), "reviews": len(page["reviews"])}))
+    print(
+        json.dumps(
+            {
+                "ok": True,
+                "files": [f],
+                "sessions": len(page["sessions"]),
+                "reviews": len(page["reviews"]),
+            }
+        )
+    )
 
 
 def cmd_import(args):
@@ -13604,8 +17812,10 @@ def cmd_import(args):
     state = src.get("state") if isinstance(src, dict) else None
     if not state:
         die("the export has no 'state' (a Clinical CME page export is {state, sessions, reviews})")
-    read = make_current(copy.deepcopy(state))  # the page is built from the ledger as the engine reads it; the
-    os.makedirs(args.out_dir, exist_ok=True)    # ledger itself is written as it came
+    read = make_current(
+        copy.deepcopy(state)
+    )  # the page is built from the ledger as the engine reads it; the
+    os.makedirs(args.out_dir, exist_ok=True)  # ledger itself is written as it came
     files = []
     lists = {"sessions": [], "reviews": [], "library": []}
     for d in src.get("sessions") or []:
@@ -13622,9 +17832,20 @@ def cmd_import(args):
         page_put_review(lists, r)
     files.append(layout_file(args.out_dir, PAGE_PATH, page_doc(read, lists)))
     files.append(layout_file(args.out_dir, STATE_PATH, state))
-    print(json.dumps({"ok": True, "gen": state.get("gen"), "next_id": state.get("next_id"),
-                      "sessions": len(src.get("sessions") or []), "reviews": len(src.get("reviews") or []),
-                      "files": files}, indent=1, ensure_ascii=False))
+    print(
+        json.dumps(
+            {
+                "ok": True,
+                "gen": state.get("gen"),
+                "next_id": state.get("next_id"),
+                "sessions": len(src.get("sessions") or []),
+                "reviews": len(src.get("reviews") or []),
+                "files": files,
+            },
+            indent=1,
+            ensure_ascii=False,
+        )
+    )
 
 
 def cmd_review_doc(args):
@@ -13638,14 +17859,27 @@ def cmd_review_doc(args):
     except OSError:
         die("file not found: %s" % args.md)
     date = args.date or iso(today)
-    doc = {"date": date, "title": args.title or "CME progress review — %s" % date,
-           "headline": args.headline, "report": text}
+    doc = {
+        "date": date,
+        "title": args.title or "CME progress review — %s" % date,
+        "headline": args.headline,
+        "report": text,
+    }
     commit(work, info, {"ok": True, "doc": "reviews/%s" % date}, st, review=doc)
 
 
 # ---------------------------------------------------------------- the round's turns (scripts/turn.py)
 
-TURN_LABELS = ("answer", "notes", "reflection", "end-round", "dispute", "set-score", "topic-stop", "card-request")   # a learner's message (ADR 0020)
+TURN_LABELS = (
+    "answer",
+    "notes",
+    "reflection",
+    "end-round",
+    "dispute",
+    "set-score",
+    "topic-stop",
+    "card-request",
+)  # a learner's message (ADR 0020)
 
 
 def cmd_turn(args):
@@ -13657,10 +17891,12 @@ def cmd_turn(args):
     with open(path, "r", encoding="utf-8") as fh:
         exec(compile(fh.read(), path, "exec", dont_inherit=True), module)
     import types
+
     return module["run"](types.SimpleNamespace(**globals()), args)
 
 
 # ---------------------------------------------------------------- main
+
 
 def round_options(s):
     """The round's one-off options, then --no-prepared, then the flags: `start`'s, and `turn --store`'s."""
@@ -13675,7 +17911,9 @@ def round_options(s):
 
 def build_parser():
     """The command line: every command with its options (the table of them: COMMANDS)."""
-    ap = argparse.ArgumentParser(prog="cme.py", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = argparse.ArgumentParser(
+        prog="cme.py", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     ap.add_argument("--today")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
@@ -13686,65 +17924,138 @@ def build_parser():
         s.set_defaults(fn=fn)
         return s
 
-    s = command("open", cmd_open); s.add_argument("--store", required=True); s.add_argument("--version")
+    s = command("open", cmd_open)
+    s.add_argument("--store", required=True)
+    s.add_argument("--version")
     s.add_argument("--utc-offset")
-    s.add_argument("--prefs"); s.add_argument("--reread", action="store_true")
-    s = command("start", cmd_start); s.add_argument("--store"); s.add_argument("--version"); s.add_argument("--prefs")
+    s.add_argument("--prefs")
+    s.add_argument("--reread", action="store_true")
+    s = command("start", cmd_start)
+    s.add_argument("--store")
+    s.add_argument("--version")
+    s.add_argument("--prefs")
     s.add_argument("--utc-offset")
     round_options(s)
-    s = command("answer", cmd_answer); s.add_argument("--part", required=True, choices=ANSWER_PARTS)
-    s.add_argument("--file"); s.add_argument("--text")
-    s = command("sent", cmd_sent); s.add_argument("--part", required=True, choices=SENT_PARTS)
-    s = command("present", cmd_present, work=False); s.add_argument("files", nargs="*"); s.add_argument("--work")
+    s = command("answer", cmd_answer)
+    s.add_argument("--part", required=True, choices=ANSWER_PARTS)
+    s.add_argument("--file")
+    s.add_argument("--text")
+    s = command("sent", cmd_sent)
+    s.add_argument("--part", required=True, choices=SENT_PARTS)
+    s = command("present", cmd_present, work=False)
+    s.add_argument("files", nargs="*")
+    s.add_argument("--work")
     s.add_argument("--block", required=True)
-    s = command("draft", cmd_draft); s.add_argument("--part", required=True, choices=DRAFT_PARTS)
-    s = command("turn", cmd_turn); s.add_argument("--label", choices=TURN_LABELS); s.add_argument("--sent", action="store_true")
-    s.add_argument("--store"); s.add_argument("--version"); s.add_argument("--prefs"); s.add_argument("--utc-offset")
-    s.add_argument("--deck"); s.add_argument("--resume", action="store_true")
-    round_options(s)                            # `turn --store`: the same one-off options as `start` (#141)
+    s = command("draft", cmd_draft)
+    s.add_argument("--part", required=True, choices=DRAFT_PARTS)
+    s = command("turn", cmd_turn)
+    s.add_argument("--label", choices=TURN_LABELS)
+    s.add_argument("--sent", action="store_true")
+    s.add_argument("--store")
+    s.add_argument("--version")
+    s.add_argument("--prefs")
+    s.add_argument("--utc-offset")
+    s.add_argument("--deck")
+    s.add_argument("--resume", action="store_true")
+    round_options(s)  # `turn --store`: the same one-off options as `start` (#141)
     s = command("request-card", cmd_request_card)
-    s = command("save", cmd_save); s.add_argument("--deck")
-    s = command("close", cmd_close); s.add_argument("--reflection"); s.add_argument("--session"); s.add_argument("--deck")
-    s = command("addendum", cmd_addendum); s.add_argument("--md", required=True); s.add_argument("--session")
-    s = command("override", cmd_override); s.add_argument("--scores"); s.add_argument("--close-gaps")
+    s = command("save", cmd_save)
+    s.add_argument("--deck")
+    s = command("close", cmd_close)
+    s.add_argument("--reflection")
+    s.add_argument("--session")
+    s.add_argument("--deck")
+    s = command("addendum", cmd_addendum)
+    s.add_argument("--md", required=True)
+    s.add_argument("--session")
+    s = command("override", cmd_override)
+    s.add_argument("--scores")
+    s.add_argument("--close-gaps")
     s.add_argument("--stops")
     s.add_argument("--session")
-    s = command("prepare", cmd_prepare); s.add_argument("--if-needed", action="store_true")
+    s = command("prepare", cmd_prepare)
+    s.add_argument("--if-needed", action="store_true")
     s.add_argument("--allow-unreflected", action="store_true")
-    s = command("finish-prepare", cmd_finish_prepare); s.add_argument("--revised", action="store_true")
+    s = command("finish-prepare", cmd_finish_prepare)
+    s.add_argument("--revised", action="store_true")
     s.add_argument("--no-evidence", action="store_true")
-    s = command("backfill", cmd_backfill); s.add_argument("--read", action="store_true")
+    s = command("backfill", cmd_backfill)
+    s.add_argument("--read", action="store_true")
     s.add_argument("--lint", action="store_true")
-    s = command("finish-backfill", cmd_finish_backfill); s.add_argument("--revised", action="store_true")
+    s = command("finish-backfill", cmd_finish_backfill)
+    s.add_argument("--revised", action="store_true")
     s.add_argument("--deck")
-    s = command("tag-checks", cmd_tag_checks); s.add_argument("--list"); s.add_argument("--results", action="append")
-    s.add_argument("--due", choices=("review", "rolling"), default="review"); s.add_argument("--sweep", type=int)
-    s = command("keys", cmd_keys, work=False); s.add_argument("paths", nargs="+"); s.add_argument("--plan")
-    s = command("verify", cmd_verify); s.add_argument("--store", required=True)
-    s = command("publish", cmd_publish); s.add_argument("--to")
-    s = command("testing-note", cmd_testing_note); s.add_argument("--feedback", required=True); s.add_argument("--session")
-    s = command("stats", cmd_stats); s.add_argument("--all", action="store_true")
-    s = command("review", cmd_review); s.add_argument("--review", required=True)
-    s = command("review-doc", cmd_review_doc); s.add_argument("--md", required=True); s.add_argument("--date")
-    s.add_argument("--title"); s.add_argument("--headline")
-    s = command("position", cmd_position); s.add_argument("--drop"); s.add_argument("--reopened")
-    s = command("snooze", cmd_snooze); s.add_argument("--days", type=int, default=7)
-    s = command("settings", cmd_settings); s.add_argument("--config"); s.add_argument("--profile"); s.add_argument("--blueprint")
-    s = command("blueprint-export", cmd_blueprint_export); s.add_argument("--out", required=True)
-    s = command("theme", cmd_theme); s.add_argument("--set"); s.add_argument("--another", action="store_true")
-    s = command("apply-mapping", cmd_apply_mapping); s.add_argument("--mapping", required=True)
+    s = command("tag-checks", cmd_tag_checks)
+    s.add_argument("--list")
+    s.add_argument("--results", action="append")
+    s.add_argument("--due", choices=("review", "rolling"), default="review")
+    s.add_argument("--sweep", type=int)
+    s = command("keys", cmd_keys, work=False)
+    s.add_argument("paths", nargs="+")
+    s.add_argument("--plan")
+    s = command("verify", cmd_verify)
+    s.add_argument("--store", required=True)
+    s = command("publish", cmd_publish)
+    s.add_argument("--to")
+    s = command("testing-note", cmd_testing_note)
+    s.add_argument("--feedback", required=True)
+    s.add_argument("--session")
+    s = command("stats", cmd_stats)
+    s.add_argument("--all", action="store_true")
+    s = command("review", cmd_review)
+    s.add_argument("--review", required=True)
+    s = command("review-doc", cmd_review_doc)
+    s.add_argument("--md", required=True)
+    s.add_argument("--date")
+    s.add_argument("--title")
+    s.add_argument("--headline")
+    s = command("position", cmd_position)
+    s.add_argument("--drop")
+    s.add_argument("--reopened")
+    s = command("snooze", cmd_snooze)
+    s.add_argument("--days", type=int, default=7)
+    s = command("settings", cmd_settings)
+    s.add_argument("--config")
+    s.add_argument("--profile")
+    s.add_argument("--blueprint")
+    s = command("blueprint-export", cmd_blueprint_export)
+    s.add_argument("--out", required=True)
+    s = command("theme", cmd_theme)
+    s.add_argument("--set")
+    s.add_argument("--another", action="store_true")
+    s = command("apply-mapping", cmd_apply_mapping)
+    s.add_argument("--mapping", required=True)
     s.add_argument("--check", action="store_true")
-    s = command("init", cmd_init); s.add_argument("--profile", default="{}"); s.add_argument("--config", default="{}")
-    s.add_argument("--blueprint", required=True); s.add_argument("--start-over", action="store_true")
+    s = command("init", cmd_init)
+    s.add_argument("--profile", default="{}")
+    s.add_argument("--config", default="{}")
+    s.add_argument("--blueprint", required=True)
+    s.add_argument("--start-over", action="store_true")
     # maintenance tools, outside the protocol: they take their own files and folders
-    s = command("validate", cmd_validate, work=False); s.add_argument("state", nargs="?"); s.add_argument("--work")
-    for name in ("rebuild-page", "reindex"):        # reindex: the name it had while the page read an index
-        s = command(name, cmd_rebuild_page, work=False); s.add_argument("root")
-    s = command("import", cmd_import, work=False); s.add_argument("export"); s.add_argument("--out-dir", required=True)
+    s = command("validate", cmd_validate, work=False)
+    s.add_argument("state", nargs="?")
+    s.add_argument("--work")
+    for name in (
+        "rebuild-page",
+        "reindex",
+    ):  # reindex: the name it had while the page read an index
+        s = command(name, cmd_rebuild_page, work=False)
+        s.add_argument("root")
+    s = command("import", cmd_import, work=False)
+    s.add_argument("export")
+    s.add_argument("--out-dir", required=True)
 
     for p in sub.choices.values():
         p.add_argument("--today", dest="today_sub")
-    for name in ("start", "answer", "sent", "present", "save", "close", "turn"):     # the round's clock: another time than now
+    for name in (
+        "start",
+        "answer",
+        "sent",
+        "present",
+        "save",
+        "close",
+        "turn",
+    ):  # the round's clock: another time than now
         sub.choices[name].add_argument("--at")
     return ap
 

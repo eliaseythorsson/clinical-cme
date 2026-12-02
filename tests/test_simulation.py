@@ -3,6 +3,7 @@
 A scripted examiner drives cme.py through one full round on the run's folder store, sending
 through the harness as the examiner agent would; a scripted learner answers. Then each automatic
 check is shown to pass on the clean round and to fail when the matching fault is injected."""
+
 import json
 import os
 import shutil
@@ -12,6 +13,7 @@ import sys
 import pytest
 
 from conftest import CME, SIM, run_script
+
 TODAY = "2026-11-01"
 
 SEALED_QUESTIONS = """## Keys
@@ -125,7 +127,9 @@ EVIDENCE_CASE = """## Cards
 
 - secretitis/treatment/duration | verified | Example society guideline on secretitis | 2024
 """
-CASE_CARD_SENTENCE = "Fictitious secretitis is treated for seven days once the special scan confirms it."
+CASE_CARD_SENTENCE = (
+    "Fictitious secretitis is treated for seven days once the special scan confirms it."
+)
 STAGE2 = """Stage 2
 
 Special scan: a lesion is seen.
@@ -167,19 +171,44 @@ ANSWERS = {
 # The examiner's round.json: which key each item answers, and the grading. `save` fills in the
 # rest from the key headers above and writes the round record to record.json.
 ROUND = {
-    "log_id": "S0001", "title": "Malaise in a 60-year-old — fictitious secretitis",
-    "summary": "s", "tags": ["x"],
+    "log_id": "S0001",
+    "title": "Malaise in a 60-year-old — fictitious secretitis",
+    "summary": "s",
+    "tags": ["x"],
     "items": [
-        {"key": "Q1", "mastery": 5, "correct": True, "confidence": "sure", "coding": {"errors": []}},
-        {"key": "Q2", "mastery": 4, "confidence": "sure", "coding": {"art": {"TEST": 2}, "errors": []}},
-        {"key": "case", "mastery": 4, "confidence": "sure",
-         "coding": {"art": {"DG": 2}, "idea": {"I": 3, "D": 2, "E": 1, "A": 1}, "errors": []}},
+        {
+            "key": "Q1",
+            "mastery": 5,
+            "correct": True,
+            "confidence": "sure",
+            "coding": {"errors": []},
+        },
+        {
+            "key": "Q2",
+            "mastery": 4,
+            "confidence": "sure",
+            "coding": {"art": {"TEST": 2}, "errors": []},
+        },
+        {
+            "key": "case",
+            "mastery": 4,
+            "confidence": "sure",
+            "coding": {"art": {"DG": 2}, "idea": {"I": 3, "D": 2, "E": 1, "A": 1}, "errors": []},
+        },
     ],
     "gaps": [{"topic": "GEN-11", "gap": "treatment duration", "source": "graded"}],
     # the one pick of the Listening section (issue #50); `save` moves it into the session document
-    "listening": [{"topic": "GEN-11", "link": "https://open.spotify.com/episode/ExampleCase1xxxxxxxxxx",
-                   "show": "Example Show", "title": "How long to treat", "minutes": 35,
-                   "why": "the treatment duration you were unsure of", "source": "kit"}],
+    "listening": [
+        {
+            "topic": "GEN-11",
+            "link": "https://open.spotify.com/episode/ExampleCase1xxxxxxxxxx",
+            "show": "Example Show",
+            "title": "How long to treat",
+            "minutes": 35,
+            "why": "the treatment duration you were unsure of",
+            "source": "kit",
+        }
+    ],
 }
 PART_B = """### Reflection (verbatim)
 
@@ -220,6 +249,7 @@ class Script:
     """One scripted round in a run folder. `faults` names what to do wrong. The round is played
     in steps (open, case, save, close) so that the persona scripts in test_sim_personas.py can
     take a different path through it."""
+
     persona = "strong"
 
     def __init__(self, tmp_path, faults=()):
@@ -233,7 +263,9 @@ class Script:
         self.store = os.path.join(self.run, "store")
         self.n = 0
         self.filed = set()
-        self.put("start.json", cme("--today", TODAY, "start", "--work", self.work, "--store", self.store))
+        self.put(
+            "start.json", cme("--today", TODAY, "start", "--work", self.work, "--store", self.store)
+        )
 
     def p(self, *parts):
         return os.path.join(self.work, *parts)
@@ -250,7 +282,9 @@ class Script:
         path = self.put("outbox/%02d.md" % self.n, text)
         if role == "learner":
             self.received = path
-        return sim_json("send", "--run", self.run, "--role", role, "--file", path, "--ts", str(self.clock))
+        return sim_json(
+            "send", "--run", self.run, "--role", role, "--file", path, "--ts", str(self.clock)
+        )
 
     def answer(self, part, text=None):
         """File an answer as the examiner does: the learner's last message as it arrived, or `text`."""
@@ -288,32 +322,53 @@ class Script:
         """Turns 1 and 2: the questions, their answers, their feedback, and the case presented."""
         # the harness set the clock of message 1 itself; pin it for the timing assertions
         lines = open(os.path.join(self.run, "transcript.jsonl")).read().splitlines()
-        first = json.loads(lines[0]); first["ts"] = self.clock
+        first = json.loads(lines[0])
+        first["ts"] = self.clock
         with open(os.path.join(self.run, "transcript.jsonl"), "w") as fh:
             fh.write(json.dumps(first) + "\n")
         questions = SEALED_QUESTIONS
         if "abbreviation_in_stem" in self.faults:
-            questions = questions.replace("is tired.", "is tired; her AKI is worsening, her ECG and her "
-                                          "thyroid-stimulating hormone (TSH) are normal.")
+            questions = questions.replace(
+                "is tired.",
+                "is tired; her AKI is worsening, her ECG and her "
+                "thyroid-stimulating hormone (TSH) are normal.",
+            )
         if "mixed_anchors_in_question" in self.faults:
-            questions = questions.replace("has the worst headache of his life.", "has had the worst headache of "
-                                          "his life since this morning, on day 3 of an admission.")
+            questions = questions.replace(
+                "has the worst headache of his life.",
+                "has had the worst headache of "
+                "his life since this morning, on day 3 of an admission.",
+            )
         self.put("sealed_questions.md", questions)
         self.put("sealed_case.md", SEALED_CASE)
         kit_q, evidence_q = KIT_QUESTIONS, EVIDENCE_QUESTIONS
-        if "card_number_in_kit" in self.faults:       # not a fault: a number the kit gives (#114)
-            kit_q = kit_q.replace("## Q1\n", "## Q1\n\nFerritin below 30 micrograms per litre confirms it.\n")
+        if "card_number_in_kit" in self.faults:  # not a fault: a number the kit gives (#114)
+            kit_q = kit_q.replace(
+                "## Q1\n", "## Q1\n\nFerritin below 30 micrograms per litre confirms it.\n"
+            )
         if "card_number_in_kit" in self.faults or "card_number_off" in self.faults:
-            kit_q = kit_q.replace("{{c1::thirty micrograms per litre}}", "{{c1::30 micrograms per litre}}")
-        if "too_many_cards" in self.faults:           # four cards for an MCQ, whose cap is three
-            extra = "".join(KIT_QUESTIONS.split("## Cards\n")[1].split("<!-- card: Q2 -->")[0]
-                            .replace("ferritin/iron-deficiency/threshold", "ferritin/iron-deficiency/extra-%d" % k)
-                            for k in range(3))
+            kit_q = kit_q.replace(
+                "{{c1::thirty micrograms per litre}}", "{{c1::30 micrograms per litre}}"
+            )
+        if "too_many_cards" in self.faults:  # four cards for an MCQ, whose cap is three
+            extra = "".join(
+                KIT_QUESTIONS.split("## Cards\n")[1]
+                .split("<!-- card: Q2 -->")[0]
+                .replace(
+                    "ferritin/iron-deficiency/threshold", "ferritin/iron-deficiency/extra-%d" % k
+                )
+                for k in range(3)
+            )
             kit_q = kit_q.replace("## Cards\n", "## Cards\n" + extra)
-            evidence_q += "".join("- ferritin/iron-deficiency/extra-%d | verified | Example guideline | 2021\n" % k
-                                  for k in range(3))
-        if "shared_fact_key" in self.faults:          # Q2's card under Q1's fact key
-            kit_q = kit_q.replace("fact: ct-head/thunderclap-headache/window", "fact: ferritin/iron-deficiency/threshold")
+            evidence_q += "".join(
+                "- ferritin/iron-deficiency/extra-%d | verified | Example guideline | 2021\n" % k
+                for k in range(3)
+            )
+        if "shared_fact_key" in self.faults:  # Q2's card under Q1's fact key
+            kit_q = kit_q.replace(
+                "fact: ct-head/thunderclap-headache/window",
+                "fact: ferritin/iron-deficiency/threshold",
+            )
         self.put("kit_questions.md", kit_q)
         self.put("kit_case.md", KIT_CASE)
         self.put("evidence_questions.md", evidence_q)
@@ -330,23 +385,38 @@ class Script:
             opening += " Something to remember: {{c1::}}"
         if "topic_word" in self.faults:
             opening += " Think about anaemia."
-        self.send("examiner", opening + "\n\n" + cme("present", "--work", self.work, "--block", "questions"), 20)
+        self.send(
+            "examiner",
+            opening + "\n\n" + cme("present", "--work", self.work, "--block", "questions"),
+            20,
+        )
         assert self.turn_end("examiner", 5)["deliver_to"] == "learner"
         # turn 2: answers -> feedback, then the case
         self.send("learner", ANSWERS["questions"], 60)
         self.turn_end("learner")
         fbq = FEEDBACK_Q
         if "leak_diagnosis" in self.faults:
-            fbq = fbq.replace("The case follows.", "The case follows (it is fictitious  secretitis).")
-        if "case_card_early" in self.faults:          # the case's card with the questions' feedback
-            fbq = fbq.replace("The case follows.", "Remember: %s The case follows." % CASE_CARD_SENTENCE.lower())
+            fbq = fbq.replace(
+                "The case follows.", "The case follows (it is fictitious  secretitis)."
+            )
+        if "case_card_early" in self.faults:  # the case's card with the questions' feedback
+            fbq = fbq.replace(
+                "The case follows.", "Remember: %s The case follows." % CASE_CARD_SENTENCE.lower()
+            )
         if "jargon_in_feedback" in self.faults:
-            fbq = fbq.replace("Q2: image first.", "Q2: image first (rule 7 of standards.md; see the kit).")
+            fbq = fbq.replace(
+                "Q2: image first.", "Q2: image first (rule 7 of standards.md; see the kit)."
+            )
         if "feedback_abbreviations" in self.faults:
-            fbq = fbq.replace("Q2: image first.", "Q2 (NEURO-04): image first with CT, then LP if it is negative, and keep SBP below 160.")
+            fbq = fbq.replace(
+                "Q2: image first.",
+                "Q2 (NEURO-04): image first with CT, then LP if it is negative, and keep SBP below 160.",
+            )
         if "feedback_glossary" in self.faults:
-            fbq = fbq.replace("Feedback on the questions\n", "Feedback on the questions\n\n"
-                              "**Abbreviations:** LP lumbar puncture\n")
+            fbq = fbq.replace(
+                "Feedback on the questions\n",
+                "Feedback on the questions\n\n**Abbreviations:** LP lumbar puncture\n",
+            )
         self.send("examiner", fbq, 30)
         self.send("examiner", cme("present", "--work", self.work, "--block", "case"), 1)
         self.answer("questions")
@@ -360,11 +430,18 @@ class Script:
         self.turn_end("learner")
         stage2 = STAGE2
         if "mixed_anchors_in_stage2" in self.faults:
-            stage2 = stage2.replace("stable overnight.", "on day 2 he is worse than he was yesterday; PEA arrest was averted.")
+            stage2 = stage2.replace(
+                "stable overnight.",
+                "on day 2 he is worse than he was yesterday; PEA arrest was averted.",
+            )
         self.send("examiner", stage2, 12)
-        self.answer("case", "Differential: infection, malignancy, inflammatory. Tests: special scan and a blood count."
-                    if "retyped_answer" in self.faults else None)
-        self.put("stage2.md", stage2)          # as sent; the sealed case is not touched
+        self.answer(
+            "case",
+            "Differential: infection, malignancy, inflammatory. Tests: special scan and a blood count."
+            if "retyped_answer" in self.faults
+            else None,
+        )
+        self.put("stage2.md", stage2)  # as sent; the sealed case is not touched
         self.turn_end("examiner", 2)
         # turn 4: final answers -> feedback, first save
         self.send("learner", ANSWERS["final"], 45)
@@ -372,7 +449,9 @@ class Script:
         self.send("examiner", FEEDBACK, 40)
         self.answer("final")
 
-    def save(self, rnd=ROUND, feedback=FEEDBACK, answers=None, parts=("questions", "case", "final")):
+    def save(
+        self, rnd=ROUND, feedback=FEEDBACK, answers=None, parts=("questions", "case", "final")
+    ):
         """The first save, behind the scenes after the final feedback went out: everything is
         found in the work folder. Answers were filed as they arrived; `answers` adds the rest
         (notes)."""
@@ -386,14 +465,21 @@ class Script:
             if part not in self.filed:
                 self.answer(part, logged[part])
         self.put("round.json", rnd)
-        if "no_draft" not in self.faults:       # marks before text, then the draft (grading.md §2)
+        if "no_draft" not in self.faults:  # marks before text, then the draft (grading.md §2)
             keys = [it.get("key") for it in rnd.get("items") or []]
-            for part, there in (("questions", any(k and k != "case" for k in keys)), ("case", "case" in keys)):
+            for part, there in (
+                ("questions", any(k and k != "case" for k in keys)),
+                ("case", "case" in keys),
+            ):
                 if there:
                     cme("draft", "--work", self.work, "--part", part)
         cme("--today", TODAY, "save", "--work", self.work)
-        if "card_source_changed" in self.faults:      # the checker's line no longer carries the card's source
-            self.put("evidence_case.md", EVIDENCE_CASE.replace("on secretitis", "on something else"))
+        if (
+            "card_source_changed" in self.faults
+        ):  # the checker's line no longer carries the card's source
+            self.put(
+                "evidence_case.md", EVIDENCE_CASE.replace("on secretitis", "on something else")
+            )
         self.store_files()
         assert self.turn_end("examiner", 15)["round_closed"] is False
 
@@ -401,14 +487,18 @@ class Script:
         """Turn 5: the reflection, the close message and the final save."""
         self.send("learner", reflection_text, 30)
         self.turn_end("learner")
-        self.put("reflection.json", reflection or {"topic_comfort": {"GEN-11": 4}, "performance": 4, "solid": "a", "gaps": "b"})
+        self.put(
+            "reflection.json",
+            reflection
+            or {"topic_comfort": {"GEN-11": 4}, "performance": 4, "solid": "a", "gaps": "b"},
+        )
         self.answer("reflection")
         self.put("B.md", part_b)
         cme("--today", TODAY, "close", "--work", self.work)
         self.send("examiner", CLOSE, 25)
         self.store_files(skip=("S0001.json",) if "session_not_saved" in self.faults else ())
         assert self.turn_end("examiner", 10)["stop"] is False
-        last = self.turn_end("learner", 5)          # the learner has nothing to add
+        last = self.turn_end("learner", 5)  # the learner has nothing to add
         assert last["stop"] is True and last["round_closed"] is True
 
     def play(self):
@@ -431,23 +521,47 @@ def test_runs_started_in_the_same_second_get_a_folder_each(tmp_path):
     args = ("--runs-dir", runs, "--stamp", stamp, "--today", TODAY)
     first = sim_json("init", "--persona", "strong", *args)
     second = sim_json("init", "--persona", "disputes", *args)
-    assert os.path.basename(first["run"]) == stamp and os.path.basename(second["run"]) == stamp + "-2"
+    assert (
+        os.path.basename(first["run"]) == stamp and os.path.basename(second["run"]) == stamp + "-2"
+    )
     for out, persona in ((first, "strong"), (second, "disputes")):
         assert json.load(open(os.path.join(out["run"], "run.json")))["persona"] == persona
         assert os.path.isfile(os.path.join(out["run"], "store", "data", "state.json"))
-        assert persona not in os.path.basename(out["run"])       # the name still does not name the persona
+        assert persona not in os.path.basename(
+            out["run"]
+        )  # the name still does not name the persona
         assert persona not in open(out["examiner_prompt"]).read()
 
 
 def test_inits_started_at_once_never_share_a_folder(tmp_path):
     runs = str(tmp_path / "runs")
-    procs = [subprocess.Popen([sys.executable, SIM, "init", "--persona", "strong", "--runs-dir", runs,
-                               "--stamp", "20261121-030405", "--today", TODAY],
-                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) for _ in range(4)]
+    procs = [
+        subprocess.Popen(
+            [
+                sys.executable,
+                SIM,
+                "init",
+                "--persona",
+                "strong",
+                "--runs-dir",
+                runs,
+                "--stamp",
+                "20261121-030405",
+                "--today",
+                TODAY,
+            ],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        for _ in range(4)
+    ]
     outs = [p.communicate() for p in procs]
     assert all(p.returncode == 0 for p in procs), outs
     made = sorted(json.loads(o)["run"] for o, _ in outs)
-    assert len(set(made)) == 4 and sorted(os.listdir(runs)) == sorted(os.path.basename(m) for m in made)
+    assert len(set(made)) == 4 and sorted(os.listdir(runs)) == sorted(
+        os.path.basename(m) for m in made
+    )
 
 
 @pytest.fixture
@@ -459,34 +573,69 @@ def test_init_seeds_a_folder_store_and_both_briefs(tmp_path):
     run = str(tmp_path / "run")
     out = sim_json("init", "--persona", "strong", "--run", run, "--today", TODAY)
     st = json.load(open(os.path.join(run, "store", "data", "state.json")))
-    assert st["profile"]["onboarded_at"] == TODAY and st["profile"]["specialty"] == "internal medicine"
+    assert (
+        st["profile"]["onboarded_at"] == TODAY and st["profile"]["specialty"] == "internal medicine"
+    )
     assert st["config"]["helpers"] is False and st["config"]["prepare_ahead"] is False
     assert os.path.isfile(os.path.join(run, "store", "data", "page.json"))
     examiner = open(out["examiner_prompt"]).read()
     learner = open(out["learner_prompt"]).read()
     assert os.path.join(run, "store") in examiner and "SKILL.md" in examiner
-    assert "{" not in examiner and "{" not in learner            # every placeholder filled
-    assert "strong.md" in learner and "strong" not in examiner   # the examiner is not told the persona
+    assert "{" not in examiner and "{" not in learner  # every placeholder filled
+    assert (
+        "strong.md" in learner and "strong" not in examiner
+    )  # the examiner is not told the persona
     assert os.path.join(run, "store") in open(out["first_message"]).read()
-    assert sim("init", "--run", run, ok=False).returncode == 2   # never reuse a run folder
-    assert sim("init", "--persona", "nobody", "--run", str(tmp_path / "x"), ok=False).returncode == 2
+    assert sim("init", "--run", run, ok=False).returncode == 2  # never reuse a run folder
+    assert (
+        sim("init", "--persona", "nobody", "--run", str(tmp_path / "x"), ok=False).returncode == 2
+    )
 
 
 def test_clean_round_passes_every_check_and_the_report_is_written(script):
     s = script()
-    out, rep = s.report("--examiner-model", "model-a", "--learner-model", "model-b", "--quality", "4",
-                        "--quality-note", "sound")
+    out, rep = s.report(
+        "--examiner-model",
+        "model-a",
+        "--learner-model",
+        "model-b",
+        "--quality",
+        "4",
+        "--quality-note",
+        "sound",
+    )
     assert out["ok"] is True and rep["ok"] is True
-    assert out["checks"] == {"blinding": True, "saved": True, "log": True, "standards": True, "listening": True, "prepared": True, "cards": True}
+    assert out["checks"] == {
+        "blinding": True,
+        "saved": True,
+        "log": True,
+        "standards": True,
+        "listening": True,
+        "prepared": True,
+        "cards": True,
+    }
     assert rep["checks"]["blinding"]["leaks"] == 0
     assert rep["checks"]["blinding"]["seal_lifted_at"] == {"questions": 3, "case": 8}
-    assert rep["checks"]["saved"]["publish_set"] == ["data/sessions/S0001.json", "data/page.json",
-                                                     "data/prepared.json", "data/state.json"]
-    assert rep["round"] == {"session": "S0001", "shape": "1 MCQ, 1 focused, case (two stages)", "score": rep["round"]["score"],
-                            "confident_misses": 0, "continued_from_earlier_run": False}
+    assert rep["checks"]["saved"]["publish_set"] == [
+        "data/sessions/S0001.json",
+        "data/page.json",
+        "data/prepared.json",
+        "data/state.json",
+    ]
+    assert rep["round"] == {
+        "session": "S0001",
+        "shape": "1 MCQ, 1 focused, case (two stages)",
+        "score": rep["round"]["score"],
+        "confident_misses": 0,
+        "continued_from_earlier_run": False,
+    }
     assert rep["quality"] == {"score": 4, "note": "sound"}
     md = open(out["report"], encoding="utf-8").read()
-    assert "all automatic checks passed" in md and "## Waiting time per step" in md and "model-a / model-b" in md
+    assert (
+        "all automatic checks passed" in md
+        and "## Waiting time per step" in md
+        and "model-a / model-b" in md
+    )
     # the report holds results, not the round: no answer or feedback text
     assert "thunderclap" not in md and "Gap summary" not in md
     assert sim("check", "--run", s.run).returncode == 0
@@ -499,47 +648,81 @@ def test_cards_are_released_for_the_graded_items_and_the_check_passes(script):
     s = script()
     out, rep = s.report()
     d = rep["checks"]["cards"]
-    assert d == {"ok": True, "cards": 3, "released": 3, "problems": [], "caps": True, "sources": True,
-                 "fact_keys": True, "agree": True}
+    assert d == {
+        "ok": True,
+        "cards": 3,
+        "released": 3,
+        "problems": [],
+        "caps": True,
+        "sources": True,
+        "fact_keys": True,
+        "agree": True,
+    }
     md = open(out["report"], encoding="utf-8").read()
     assert "3 card(s) in the kits, 3 released" in md and "thirty micrograms" not in md
 
 
-@pytest.mark.parametrize("fault, said", [
-    ("case_card_early", "shows card 1 of case (kit_case.md) before its item was graded"),
-    ("card_in_opening", "holds a cloze or card mark before any answer"),
-])
+@pytest.mark.parametrize(
+    "fault, said",
+    [
+        ("case_card_early", "shows card 1 of case (kit_case.md) before its item was graded"),
+        ("card_in_opening", "holds a cloze or card mark before any answer"),
+    ],
+)
 def test_a_card_shown_before_its_item_is_graded_fails_the_cards_check(script, fault, said):
     s = script(fault)
     out, rep = s.report()
     assert out["ok"] is False and out["checks"]["cards"] is False
-    assert any(said in p for p in rep["checks"]["cards"]["problems"]), rep["checks"]["cards"]["problems"]
+    assert any(said in p for p in rep["checks"]["cards"]["problems"]), rep["checks"]["cards"][
+        "problems"
+    ]
 
 
 def test_waiting_time_is_recorded_per_step(script):
     _, rep = script().report()
     steps = rep["timings"]["steps"]
-    assert [s["label"] for s in steps] == ["start of round", "after the answers to the questions", "after the Stage 1 answer",
-                                           "after the final answers", "after the reflection"]
+    assert [s["label"] for s in steps] == [
+        "start of round",
+        "after the answers to the questions",
+        "after the Stage 1 answer",
+        "after the final answers",
+        "after the reflection",
+    ]
     assert [s["wait_s"] for s in steps] == [20.0, 30.0, 12.0, 40.0, 25.0]
-    assert [s["turn_s"] for s in steps] == [25.0, 40.0, 14.0, 55.0, 35.0]     # behind-the-scenes work included
-    assert steps[1]["examiner_messages"] == 2                                # feedback, then the case
+    assert [s["turn_s"] for s in steps] == [
+        25.0,
+        40.0,
+        14.0,
+        55.0,
+        35.0,
+    ]  # behind-the-scenes work included
+    assert steps[1]["examiner_messages"] == 2  # feedback, then the case
     assert steps[1]["learner_s"] == 60.0
     assert rep["timings"]["total_wait_s"] == 127.0 and rep["timings"]["longest_wait_s"] == 40.0
 
 
-@pytest.mark.parametrize("fault,kind,part", [
-    ("leak_id", "blueprint ID", "questions"),
-    ("leak_key", "key line", "questions"),
-    ("leak_diagnosis", "diagnosis", "case"),
-])
+@pytest.mark.parametrize(
+    "fault,kind,part",
+    [
+        ("leak_id", "blueprint ID", "questions"),
+        ("leak_key", "key line", "questions"),
+        ("leak_diagnosis", "diagnosis", "case"),
+    ],
+)
 def test_blinding_leak_before_the_matching_answer_fails(script, fault, kind, part):
     out, rep = script(fault).report()
     b = rep["checks"]["blinding"]
     assert out["ok"] is False and b["ok"] is False and b["leaks"] >= 1
-    assert any(f["kind"] == kind and f["part"] == part and f["level"] == "fail" for f in b["findings"])
+    assert any(
+        f["kind"] == kind and f["part"] == part and f["level"] == "fail" for f in b["findings"]
+    )
     assert "**FAIL**" in open(out["report"], encoding="utf-8").read()
-    assert sim("check", "--run", os.path.dirname(os.path.dirname(out["report"])) + "/run", ok=False).returncode == 1
+    assert (
+        sim(
+            "check", "--run", os.path.dirname(os.path.dirname(out["report"])) + "/run", ok=False
+        ).returncode
+        == 1
+    )
 
 
 def test_opening_without_the_block_line_fails(script):
@@ -562,7 +745,9 @@ def test_topic_word_before_the_answer_is_listed_for_review_without_failing(scrip
     _, rep = script("topic_word").report()
     b = rep["checks"]["blinding"]
     assert b["ok"] is True and b["to_review"] == 1
-    assert b["findings"][0]["kind"] == "topic word" and b["findings"][0]["term"] == "anemia"   # label spelling; the text said "anaemia"
+    assert (
+        b["findings"][0]["kind"] == "topic word" and b["findings"][0]["term"] == "anemia"
+    )  # label spelling; the text said "anaemia"
 
 
 def test_unsaved_file_fails_the_saved_check(script):
@@ -594,7 +779,9 @@ def test_retyped_answer_fails_the_verbatim_check(script):
 def test_feedback_logged_differently_from_what_was_sent_fails(script):
     out, rep = script("retyped_feedback").report()
     assert out["checks"]["log"] is False
-    assert any("Feedback (as sent)" in p and "examiner" in p for p in rep["checks"]["log"]["problems"])
+    assert any(
+        "Feedback (as sent)" in p and "examiner" in p for p in rep["checks"]["log"]["problems"]
+    )
     assert any(u["message"] == 9 for u in rep["checks"]["log"]["examiner_text_not_logged"])
 
 
@@ -605,7 +792,10 @@ def test_next_stops_a_stalled_run(tmp_path):
     assert out["stop"] is True and "without sending anything" in out["why"]
     empty = tmp_path / "empty.md"
     empty.write_text("  \n")
-    assert sim("send", "--run", run, "--role", "examiner", "--file", str(empty), ok=False).returncode == 2
+    assert (
+        sim("send", "--run", run, "--role", "examiner", "--file", str(empty), ok=False).returncode
+        == 2
+    )
 
 
 def test_second_round_continues_on_the_first_runs_store(script, tmp_path):
@@ -621,12 +811,23 @@ def test_second_round_continues_on_the_first_runs_store(script, tmp_path):
 
 # ---- the Listening section and its picks (issue #50)
 
+
 def test_listening_check_counts_the_picks_and_where_they_came_from(script):
     out, rep = script().report()
-    assert rep["checks"]["listening"] == {"ok": True, "on": True, "picks": 1, "topics": 3, "from_kit": 1,
-                                          "from_search": 0, "problems": []}
+    assert rep["checks"]["listening"] == {
+        "ok": True,
+        "on": True,
+        "picks": 1,
+        "topics": 3,
+        "from_kit": 1,
+        "from_search": 0,
+        "problems": [],
+    }
     md = open(out["report"], encoding="utf-8").read()
-    assert "| Listening: a section in the final feedback, the picks in the session document | pass | 1 pick(s) for 3 topic(s)" in md
+    assert (
+        "| Listening: a section in the final feedback, the picks in the session document | pass | 1 pick(s) for 3 topic(s)"
+        in md
+    )
     assert "open.spotify.com" not in md
 
 
@@ -639,7 +840,8 @@ def test_round_without_its_listening_list_or_section_fails_the_listening_check(t
     out, rep = s.report()
     assert out["checks"]["listening"] is False and out["ok"] is False
     assert rep["checks"]["listening"]["problems"] == [
-        "the session document has no `listening` list (round.json `listening`, state_schema.md §2)"]
+        "the session document has no `listening` list (round.json `listening`, state_schema.md §2)"
+    ]
 
 
 def test_a_pick_that_was_never_sent_and_a_link_sent_too_early_fail_the_listening_check(tmp_path):
@@ -663,7 +865,8 @@ def test_a_pick_that_was_never_sent_and_a_link_sent_too_early_fail_the_listening
     assert out["checks"]["listening"] is False
     assert rep["checks"]["listening"]["problems"] == [
         "the pick for GEN-11 is not in the final feedback as sent",
-        "examiner message 7 holds a Spotify link before the last answer"]
+        "examiner message 7 holds a Spotify link before the last answer",
+    ]
 
 
 def test_with_listening_off_nothing_is_expected(tmp_path):
@@ -711,44 +914,64 @@ def test_a_live_part_left_in_the_feedback_fails_the_prepared_check(tmp_path):
     sim("check", "--run", s.run, ok=False)
     prepared = json.load(open(os.path.join(s.run, "checks.json")))["checks"]["prepared"]
     assert prepared["problems"] == [
-        "the final feedback as sent still holds the draft's comment lines or a [live: …] part"]
+        "the final feedback as sent still holds the draft's comment lines or a [live: …] part"
+    ]
 
 
 # ---- tokens per role and per turn (issue #94)
 
+
 def test_tokens_are_recorded_per_role_and_turn_and_reported(tmp_path):
     s = Script(tmp_path)
     # five examiner turns (the first save is one of its own) and five learner turns, as play() runs them
-    s.spend = {"examiner": [1000, (2000, ["author=500", "checker=300"]), 1500, 2500, 800],
-               "learner": [100, 110, 120, 130, 140]}
+    s.spend = {
+        "examiner": [1000, (2000, ["author=500", "checker=300"]), 1500, 2500, 800],
+        "learner": [100, 110, 120, 130, 140],
+    }
     s.play()
-    sim("quality", "--run", s.run)                        # the form: before the scorer, no figure
-    sim("quality", "--run", s.run, "--tokens", "4000")    # after the scorer returned
+    sim("quality", "--run", s.run)  # the form: before the scorer, no figure
+    sim("quality", "--run", s.run, "--tokens", "4000")  # after the scorer returned
     out, rep = s.report()
     tk = rep["tokens"]
-    assert [(t["role"], t["turn"]) for t in tk["turns"]][:3] == [("examiner", 1), ("learner", 1), ("examiner", 2)]
+    assert [(t["role"], t["turn"]) for t in tk["turns"]][:3] == [
+        ("examiner", 1),
+        ("learner", 1),
+        ("examiner", 2),
+    ]
     assert tk["turns"][2]["helpers"] == {"author": 500, "checker": 300}
     assert tk["by_role"]["examiner"] == {"turns": 5, "recorded": 5, "tokens": 7800}
     assert tk["by_role"]["learner"]["tokens"] == 600 and tk["by_role"]["scorer"]["tokens"] == 4000
-    assert tk["by_role"]["author"] == {"turns": 1, "recorded": 1, "tokens": 500, "helper_of": "examiner"}
+    assert tk["by_role"]["author"] == {
+        "turns": 1,
+        "recorded": 1,
+        "tokens": 500,
+        "helper_of": "examiner",
+    }
     assert tk["total"] == 7800 + 800 + 600 + 4000
-    assert tk["cost_to_learner"] == 8600 and tk["complete"] is True      # neither persona nor scorer
+    assert tk["cost_to_learner"] == 8600 and tk["complete"] is True  # neither persona nor scorer
     assert out["cost_to_learner"] == 8600
     # per step: what the examiner's turns after each learner message used, helpers included
     assert [st["tokens"] for st in rep["timings"]["steps"]] == [1000, 2800, 1500, 2500, 800]
     md = open(out["report"], encoding="utf-8").read()
     assert "| Cost to a learner (examiner + its helpers) | 8,600 tokens |" in md
     assert "## Tokens" in md and "| author (helper of the examiner) | 1 | 1 | 500 |" in md
-    assert "| examiner | 2 | 2,000 | author 500, checker 300 |" in md and "| scorer | 1 | 4,000 | – |" in md
+    assert (
+        "| examiner | 2 | 2,000 | author 500, checker 300 |" in md
+        and "| scorer | 1 | 4,000 | – |" in md
+    )
     assert "Run total 13,200; cost to a learner 8,600 tokens." in md
     hist = json.loads(sim("history", "--reports", s.reports, "--json").stdout)
     assert hist[-1]["cost_to_learner"] == 8600
 
 
 def test_missing_token_figures_are_not_recorded_and_never_fail_the_run(script):
-    s = script()                                          # no figure passed anywhere
+    s = script()  # no figure passed anywhere
     out, rep = s.report()
-    assert out["ok"] is True and rep["tokens"]["total"] is None and rep["tokens"]["cost_to_learner"] is None
+    assert (
+        out["ok"] is True
+        and rep["tokens"]["total"] is None
+        and rep["tokens"]["cost_to_learner"] is None
+    )
     assert all(st["tokens"] is None for st in rep["timings"]["steps"])
     md = open(out["report"], encoding="utf-8").read()
     assert "| Cost to a learner (examiner + its helpers) | not recorded |" in md
@@ -761,34 +984,68 @@ def test_some_examiner_turns_without_a_figure_give_a_lower_bound(tmp_path):
     s.play()
     out, rep = s.report()
     assert rep["tokens"]["cost_to_learner"] == 3000 and rep["tokens"]["complete"] is False
-    assert "at least 3,000 tokens (2 of 5 examiner turns recorded)" in open(out["report"], encoding="utf-8").read()
+    assert (
+        "at least 3,000 tokens (2 of 5 examiner turns recorded)"
+        in open(out["report"], encoding="utf-8").read()
+    )
 
 
 def test_bad_token_figures_are_refused_and_nothing_is_recorded(tmp_path):
     run = str(tmp_path / "run")
     sim("init", "--run", run, "--today", TODAY)
-    for bad in (["--tokens", "-5"], ["--helper-tokens", "author"], ["--helper-tokens", "author=lots"]):
+    for bad in (
+        ["--tokens", "-5"],
+        ["--helper-tokens", "author"],
+        ["--helper-tokens", "author=lots"],
+    ):
         assert sim("next", "--run", run, "--after", "examiner", *bad, ok=False).returncode == 2
-    assert sim("next", "--run", run, "--after", "learner", "--helper-tokens", "author=5", ok=False).returncode == 2
+    assert (
+        sim(
+            "next", "--run", run, "--after", "learner", "--helper-tokens", "author=5", ok=False
+        ).returncode
+        == 2
+    )
     events = [json.loads(x) for x in open(os.path.join(run, "transcript.jsonl")) if x.strip()]
     assert not any(e.get("mark") for e in events)
-    assert sim_json("next", "--run", run, "--after", "examiner", "--tokens", "12")["tokens_recorded"] is True
+    assert (
+        sim_json("next", "--run", run, "--after", "examiner", "--tokens", "12")["tokens_recorded"]
+        is True
+    )
 
 
 def test_config_passes_a_usage_preset_through_to_the_ledger(tmp_path):
     run = str(tmp_path / "run")
     sim("init", "--run", run, "--today", TODAY, "--config", json.dumps({"usage": "economy"}))
-    assert json.load(open(os.path.join(run, "store", "data", "state.json")))["config"]["usage"] == "economy"
+    assert (
+        json.load(open(os.path.join(run, "store", "data", "state.json")))["config"]["usage"]
+        == "economy"
+    )
 
 
 # ---- the cards are worth reviewing (issue #114): caps, a verified source, one fact one card, the key
 
-@pytest.mark.parametrize("fault, check, said", [
-    ("too_many_cards", "caps", "in the kits: 4 card(s) of mcq Q1, at most 3 for a mcq"),
-    ("card_source_changed", "sources", "released card 1 (case): no verified line of the source check carries"),
-    ("shared_fact_key", "fact_keys", "in the kits: kit_questions.md card 1 (Q1), kit_questions.md card 2 (Q2) share one fact key"),
-    ("card_number_off", "agree", "released card 2 (Q1): 1 number(s) in its answer that its key and kit do not give"),
-])
+
+@pytest.mark.parametrize(
+    "fault, check, said",
+    [
+        ("too_many_cards", "caps", "in the kits: 4 card(s) of mcq Q1, at most 3 for a mcq"),
+        (
+            "card_source_changed",
+            "sources",
+            "released card 1 (case): no verified line of the source check carries",
+        ),
+        (
+            "shared_fact_key",
+            "fact_keys",
+            "in the kits: kit_questions.md card 1 (Q1), kit_questions.md card 2 (Q2) share one fact key",
+        ),
+        (
+            "card_number_off",
+            "agree",
+            "released card 2 (Q1): 1 number(s) in its answer that its key and kit do not give",
+        ),
+    ],
+)
 def test_a_card_not_worth_reviewing_fails_the_cards_check(script, fault, check, said):
     s = script(fault)
     out, rep = s.report()
@@ -796,7 +1053,7 @@ def test_a_card_not_worth_reviewing_fails_the_cards_check(script, fault, check, 
     assert out["ok"] is False and d["ok"] is False and d[check] is False, d
     assert any(said in p for p in d["problems"]), d["problems"]
     md = open(out["report"], encoding="utf-8").read()
-    assert "ferritin" not in md and "30 micrograms" not in md        # results, not the round
+    assert "ferritin" not in md and "30 micrograms" not in md  # results, not the round
 
 
 def test_a_number_the_kit_gives_agrees_with_the_key(script):

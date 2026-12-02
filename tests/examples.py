@@ -12,6 +12,7 @@ ledger's expected/ folder. To accept a deliberate change to planning, scheduling
 
 and review the diff of tests/fixtures/ledgers/*/expected/ like any other change.
 """
+
 import argparse
 import copy
 import datetime as dt
@@ -33,17 +34,26 @@ LEDGERS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures
 
 # name -> the date on which the tests plan and play the next round
 LEDGERS = {
-    "fresh": "2026-11-20",             # set up today, nothing answered yet
-    "mid_curriculum": "2026-10-28",    # ten reflected rounds, the last five days ago
-    "overdue": "2026-11-20",           # six rounds in August, then three months away
-    "unreflected": "2026-10-19",       # the last round was saved but never reflected on
-    "stale_prepared": "2026-11-20",    # a round was prepared on 2026-09-10 and never taken
-    "drilled": "2026-10-22",           # seven rounds by an engine with no drill-down limit, every repeat missed
+    "fresh": "2026-11-20",  # set up today, nothing answered yet
+    "mid_curriculum": "2026-10-28",  # ten reflected rounds, the last five days ago
+    "overdue": "2026-11-20",  # six rounds in August, then three months away
+    "unreflected": "2026-10-19",  # the last round was saved but never reflected on
+    "stale_prepared": "2026-11-20",  # a round was prepared on 2026-09-10 and never taken
+    "drilled": "2026-10-22",  # seven rounds by an engine with no drill-down limit, every repeat missed
 }
-PREPARED_MADE = "2026-09-10"           # stale_prepared: the day its prepared round was made
+PREPARED_MADE = "2026-09-10"  # stale_prepared: the day its prepared round was made
 
-PLAN_OPTIONS = dict(focused=None, mcqs=None, no_case=False, domain=None, no_new=False,
-                    allow_repeat=False, no_drill=False, force_drill=False, seed=None)
+PLAN_OPTIONS = dict(
+    focused=None,
+    mcqs=None,
+    no_case=False,
+    domain=None,
+    no_new=False,
+    allow_repeat=False,
+    no_drill=False,
+    force_drill=False,
+    seed=None,
+)
 
 
 def plan_options(**changes):
@@ -82,9 +92,9 @@ OUTCOMES = (
     ("good", 4, "unsure", True, 4),
     ("weak", 2, "unsure", False, 2),
     ("strong", 5, "sure", True, 4),
-    ("lucky", 4, "guess", True, 5),            # MCQ: a correct guess counts as 3; comfort 5 is overconfident
+    ("lucky", 4, "guess", True, 5),  # MCQ: a correct guess counts as 3; comfort 5 is overconfident
     ("underconfident", 5, "unsure", True, 2),
-    ("misconception", 1, "sure", False, 4),    # confident and wrong
+    ("misconception", 1, "sure", False, 4),  # confident and wrong
 )
 
 
@@ -106,14 +116,20 @@ def round_for(st, plan):
     """The graded round a scripted learner produces for `plan` on ledger `st`."""
     n = cme.id_num(plan["session_id"])
     labels = cme.bp_topics(st)
-    rnd = {"log_id": plan["session_id"], "case_format": plan["case_format"],
-           "title": "Example round %s" % plan["session_id"],
-           "summary": "Synthetic round %d of an example ledger." % n,
-           "tags": ["example"], "minutes": plan["estimated_minutes"],
-           "items": [], "gaps": [], "selection_reasons": {}}
+    rnd = {
+        "log_id": plan["session_id"],
+        "case_format": plan["case_format"],
+        "title": "Example round %s" % plan["session_id"],
+        "summary": "Synthetic round %d of an example ledger." % n,
+        "tags": ["example"],
+        "minutes": plan["estimated_minutes"],
+        "items": [],
+        "gaps": [],
+        "selection_reasons": {},
+    }
     taken = set()
     basis = basis_item(plan)
-    if basis is not None:       # the author wrote the plan's basis question (rule 14)
+    if basis is not None:  # the author wrote the plan's basis question (rule 14)
         rnd["basis"] = {"why": plan["basis_question"]["why"]}
     for i, planned in enumerate(plan["items"]):
         tid = topic_for(st, planned, taken)
@@ -122,9 +138,16 @@ def round_for(st, plan):
         name, mastery, confidence, correct, _ = outcome(n, i)
         errors = []
         if mastery <= 2:
-            errors = [{"category": "knowledge", "knowledge_type": "missing", "severity": "important"}]
-        item = {"type": planned["slot"], "topic": tid, "mastery": mastery, "confidence": confidence,
-                "coding": {"errors": errors}}
+            errors = [
+                {"category": "knowledge", "knowledge_type": "missing", "severity": "important"}
+            ]
+        item = {
+            "type": planned["slot"],
+            "topic": tid,
+            "mastery": mastery,
+            "confidence": confidence,
+            "coding": {"errors": errors},
+        }
         if planned["slot"] == "mcq":
             item["correct"] = correct
             item["stem_summary"] = "Example MCQ stem %d.%d" % (n, i)
@@ -134,22 +157,42 @@ def round_for(st, plan):
             item["coding"]["art"] = {"DDX": 2 if mastery >= 4 else 1}
         else:
             good = mastery >= 4
-            item["coding"]["art"] = {"DG": 2 if good else 1, "PR": 2 if good else 1, "DDX": 2 if good else 0,
-                                     "TEST": 2 if good else 1, "META": 1, "MGMT": 2 if good else 1}
-            item["coding"]["idea"] = {"I": 4 if good else 2, "D": 2 if good else 1, "E": 2 if good else 1,
-                                      "A": 2 if good else 0}
-            rnd["case"] = {"patient": "Example patient %d" % n, "setting": "ward",
-                           "presentation": "Example presentation %d" % n,
-                           "diagnosis": "Example diagnosis: %s" % label}
-        if planned.get("subtopic"):        # a two-level blueprint: the item is written to the planned sub-topic
+            item["coding"]["art"] = {
+                "DG": 2 if good else 1,
+                "PR": 2 if good else 1,
+                "DDX": 2 if good else 0,
+                "TEST": 2 if good else 1,
+                "META": 1,
+                "MGMT": 2 if good else 1,
+            }
+            item["coding"]["idea"] = {
+                "I": 4 if good else 2,
+                "D": 2 if good else 1,
+                "E": 2 if good else 1,
+                "A": 2 if good else 0,
+            }
+            rnd["case"] = {
+                "patient": "Example patient %d" % n,
+                "setting": "ward",
+                "presentation": "Example presentation %d" % n,
+                "diagnosis": "Example diagnosis: %s" % label,
+            }
+        if planned.get(
+            "subtopic"
+        ):  # a two-level blueprint: the item is written to the planned sub-topic
             item["subtopic"] = planned["subtopic"]["id"]
-        if planned.get("retest_gap"):      # the author wrote the item on the open gap, as the plan asks
+        if planned.get("retest_gap"):  # the author wrote the item on the open gap, as the plan asks
             item["retests"] = planned["retest_gap"]["id"]
         if planned is basis:
             item["basis"] = True
         if name == "weak":
-            rnd["gaps"].append({"topic": tid, "gap": "Example gap %d.%d: missed the decision point" % (n, i),
-                                "source": "graded"})
+            rnd["gaps"].append(
+                {
+                    "topic": tid,
+                    "gap": "Example gap %d.%d: missed the decision point" % (n, i),
+                    "source": "graded",
+                }
+            )
         rnd["items"].append(item)
         rnd["selection_reasons"][tid] = planned["reason_code"]
     return rnd
@@ -171,33 +214,52 @@ def miss_repeats(rnd, plan):
         if planned["reason_code"] not in ("due", "gap", "revisit"):
             continue
         item.update(mastery=2, confidence="unsure")
-        item["coding"]["errors"] = [{"category": "knowledge", "knowledge_type": "missing", "severity": "important"}]
+        item["coding"]["errors"] = [
+            {"category": "knowledge", "knowledge_type": "missing", "severity": "important"}
+        ]
         if item["type"] == "mcq":
             item["correct"] = False
         if not any(g["topic"] == item["topic"] for g in rnd["gaps"]):
-            rnd["gaps"].append({"topic": item["topic"], "source": "graded",
-                                "gap": "Example gap: missed the decision point again in %s" % rnd["log_id"]})
+            rnd["gaps"].append(
+                {
+                    "topic": item["topic"],
+                    "source": "graded",
+                    "gap": "Example gap: missed the decision point again in %s" % rnd["log_id"],
+                }
+            )
     return rnd
 
 
 def reflection_for(rnd):
     """The scripted learner's reflection on `rnd`."""
     n = cme.id_num(rnd["log_id"])
-    refl = {"topic_comfort": {it["topic"]: outcome(n, i)[4] for i, it in enumerate(rnd["items"])},
-            "performance": 3, "solid": "Example: what felt solid in round %d" % n,
-            "gaps": "Example: what felt shaky in round %d" % n}
-    if n % 3 == 0:      # every third round the learner also names a gap of their own
-        refl["self_gaps"] = [{"topic": rnd["items"][0]["topic"], "source": "self",
-                              "gap": "Example self-reported gap %d" % n}]
+    refl = {
+        "topic_comfort": {it["topic"]: outcome(n, i)[4] for i, it in enumerate(rnd["items"])},
+        "performance": 3,
+        "solid": "Example: what felt solid in round %d" % n,
+        "gaps": "Example: what felt shaky in round %d" % n,
+    }
+    if n % 3 == 0:  # every third round the learner also names a gap of their own
+        refl["self_gaps"] = [
+            {
+                "topic": rnd["items"][0]["topic"],
+                "source": "self",
+                "gap": "Example self-reported gap %d" % n,
+            }
+        ]
     return refl
 
 
 # ---- what is saved as expected output
 
+
 def due_on(st, today):
     """The topics due on `today`, most overdue first."""
-    due = [(t["due"], tid) for tid, t in st["topics"].items()
-           if cme.parse_date(t.get("due")) and cme.parse_date(t["due"]) <= today]
+    due = [
+        (t["due"], tid)
+        for tid, t in st["topics"].items()
+        if cme.parse_date(t.get("due")) and cme.parse_date(t["due"]) <= today
+    ]
     return [{"topic": tid, "due": d} for d, tid in sorted(due)]
 
 
@@ -209,12 +271,22 @@ def ledger_summary(st):
     """The parts of the ledger that applying a round changes, apart from the topics (a copy:
     applying the round again later changes the ledger in place)."""
     last = {k: v for k, v in st["sessions"][-1].items() if k not in ("_snapshot", "_round")}
-    return copy.deepcopy({"gen": st["gen"], "next_id": st["next_id"], "updated": st["updated"],
-            "unreflected": st["unreflected"], "session": last,
+    return copy.deepcopy(
+        {
+            "gen": st["gen"],
+            "next_id": st["next_id"],
+            "updated": st["updated"],
+            "unreflected": st["unreflected"],
+            "session": last,
             "session_ids": [s["id"] for s in st["previous"] + st["sessions"]],
-            "block": st.get("block"), "blocks": st.get("blocks"),
-            "gaps": st["gaps"], "resolved": st["resolved"], "agg": st["agg"],
-            "domain_self_ratings": st["profile"].get("domain_self_ratings")})
+            "block": st.get("block"),
+            "blocks": st.get("blocks"),
+            "gaps": st["gaps"],
+            "resolved": st["resolved"],
+            "agg": st["agg"],
+            "domain_self_ratings": st["profile"].get("domain_self_ratings"),
+        }
+    )
 
 
 def play(name, st=None):
@@ -231,9 +303,14 @@ def play(name, st=None):
         waiting = copy.deepcopy(st)
         rnd0 = next(s for s in waiting["sessions"] if s["id"] == waiting["unreflected"])["_round"]
         refl0 = reflection_for(rnd0)
-        applied["waiting_round"] = {"reflection": refl0, "reflect": cme.reflect_round(waiting, refl0, today),
-                                    "ledger_after": ledger_summary(waiting)}
-        schedule["after_reflecting_waiting_round"] = schedule_of(waiting, [it["topic"] for it in rnd0["items"]])
+        applied["waiting_round"] = {
+            "reflection": refl0,
+            "reflect": cme.reflect_round(waiting, refl0, today),
+            "ledger_after": ledger_summary(waiting),
+        }
+        schedule["after_reflecting_waiting_round"] = schedule_of(
+            waiting, [it["topic"] for it in rnd0["items"]]
+        )
     rnd = round_for(st, plan)
     tids = [it["topic"] for it in rnd["items"]]
     applied["round"] = copy.deepcopy(rnd)
@@ -245,10 +322,13 @@ def play(name, st=None):
     applied["reflect"] = cme.reflect_round(st, refl, today + dt.timedelta(days=1))
     applied["ledger_after_reflect"] = ledger_summary(st)
     schedule["after_reflect"] = schedule_of(st, tids)
-    return json.loads(json.dumps({"plan": plan, "schedule": schedule, "applied": applied, "ledger": st}))
+    return json.loads(
+        json.dumps({"plan": plan, "schedule": schedule, "applied": applied, "ledger": st})
+    )
 
 
 # ---- sealed files for a plan, as an author would draft them: keys outside the present blocks
+
 
 def key_header(kid, st, item, taken, basis=False):
     """The key header an author writes for one item of the plan (references/standards.md, rule 9);
@@ -256,29 +336,46 @@ def key_header(kid, st, item, taken, basis=False):
     tid = topic_for(st, item, taken)
     taken.add(tid)
     label = (cme.bp_topics(st).get(tid) or {}).get("label") or tid
-    lines = ["type: %s" % item["slot"], "topic: %s" % tid, "label: %s" % label, "reason: %s" % item["reason_code"]]
+    lines = [
+        "type: %s" % item["slot"],
+        "topic: %s" % tid,
+        "label: %s" % label,
+        "reason: %s" % item["reason_code"],
+    ]
     if item.get("retest_gap"):
         lines.append("retests: %s" % item["retest_gap"]["id"])
     if item["slot"] == "case":
-        lines += ["patient: 60F", "setting: ward", "presentation: Example presentation",
-                  "diagnosis: Example diagnosis: %s" % label]
+        lines += [
+            "patient: 60F",
+            "setting: ward",
+            "presentation: Example presentation",
+            "diagnosis: Example diagnosis: %s" % label,
+        ]
     else:
         if item["slot"] == "focused":
             lines.append("aspect: %s" % (item.get("aspect_hint") or "diagnosis"))
             if basis:
                 lines.append("basis: yes")
         lines.append("stem_summary: Example stem %s" % kid)
-    return "<!-- key: %s -->\n%s\n<!-- /key -->%s" % (kid, "\n".join(lines), rubric(kid, item["slot"]))
+    return "<!-- key: %s -->\n%s\n<!-- /key -->%s" % (
+        kid,
+        "\n".join(lines),
+        rubric(kid, item["slot"]),
+    )
 
 
 def rubric(kid, slot):
     """The rubric block beside a focused question's or the case's key header (rule 9); none for an MCQ."""
     if slot == "case":
-        return ("\n<!-- rubric: case -->\nStage 1\n- SEALED element: the leading diagnosis\n- SEALED element: the "
-                "discriminating test\nStage 2\n- SEALED element: the treatment\n<!-- /rubric -->")
+        return (
+            "\n<!-- rubric: case -->\nStage 1\n- SEALED element: the leading diagnosis\n- SEALED element: the "
+            "discriminating test\nStage 2\n- SEALED element: the treatment\n<!-- /rubric -->"
+        )
     if slot == "focused":
-        return ("\n<!-- rubric: %s -->\n- SEALED element: the decision\n- SEALED element: the decisive reason\n"
-                "<!-- /rubric -->" % kid)
+        return (
+            "\n<!-- rubric: %s -->\n- SEALED element: the decision\n- SEALED element: the decisive reason\n"
+            "<!-- /rubric -->" % kid
+        )
     return ""
 
 
@@ -293,22 +390,29 @@ def listening_section(kids, candidates=3):
     lines = ["## Listening", "Sources | trusted: none | avoid: none"]
     for kid in kids:
         lines.append("%s | points: SEALED point tested; SEALED tempting wrong turn" % kid)
-        lines += ["- %s | SEALED Show %d | SEALED episode on %s | %d min | covers: SEALED content | matches: SEALED point"
-                  % (episode_link(kid, n), n, kid, 20 + 10 * n) for n in range(1, candidates + 1)]
+        lines += [
+            "- %s | SEALED Show %d | SEALED episode on %s | %d min | covers: SEALED content | matches: SEALED point"
+            % (episode_link(kid, n), n, kid, 20 + 10 * n)
+            for n in range(1, candidates + 1)
+        ]
     return "\n".join(lines) + "\n"
 
 
-FIGURES_NONE = "## Figures\nnone: SEALED no visual finding is a rubric element or a decisive datum here\n"
+FIGURES_NONE = (
+    "## Figures\nnone: SEALED no visual finding is a rubric element or a decisive datum here\n"
+)
 
 
 def hood_section(kid):
     """The kit's "## Under the hood" section (rule 8): one note for the item `kid`, in form."""
-    return ("## Under the hood\n<!-- block: %s hood -->\n**Under the hood: SEALED how the test is measured**\n\n"
-            "SEALED mechanism behind the decision of %s.\n\n**How this changes what you do:** SEALED the practice.\n"
-            "<!-- /block -->\n" % (kid, kid))
+    return (
+        "## Under the hood\n<!-- block: %s hood -->\n**Under the hood: SEALED how the test is measured**\n\n"
+        "SEALED mechanism behind the decision of %s.\n\n**How this changes what you do:** SEALED the practice.\n"
+        "<!-- /block -->\n" % (kid, kid)
+    )
 
 
-RUBRIC_SIZE = {"focused": 2, "case": 3}         # the elements of the example rubric blocks above
+RUBRIC_SIZE = {"focused": 2, "case": 3}  # the elements of the example rubric blocks above
 
 
 def prepared_blocks(kid, slot, planned):
@@ -318,8 +422,11 @@ def prepared_blocks(kid, slot, planned):
     want += [(n, m) for n in range(1, RUBRIC_SIZE.get(slot, 0) + 1) for m in cme.RUBRIC_MARKS]
     if planned.get("depth"):
         want.append((None, cme.BLOCK_DEEPER))
-    return "".join("<!-- block: %s -->\nSEALED prepared text for %s, as the learner will read it.\n<!-- /block -->\n"
-                   % (cme.block_id(kid, n, k), cme.block_id(kid, n, k)) for n, k in want)
+    return "".join(
+        "<!-- block: %s -->\nSEALED prepared text for %s, as the learner will read it.\n<!-- /block -->\n"
+        % (cme.block_id(kid, n, k), cme.block_id(kid, n, k))
+        for n, k in want
+    )
 
 
 def sealed_files(st, plan):
@@ -338,18 +445,33 @@ def sealed_files(st, plan):
     case = next((it for it in plan["items"] if it["slot"] == "case"), None)
     files, taken = {}, set()
     if shorts:
-        keys = ["SEALED KEY Q%d: B (%s %s)" % (i + 1, it.get("topic") or it["domain"],
-                                              (labels.get(it.get("topic")) or {}).get("label") or "")
-                for i, it in enumerate(shorts)]
+        keys = [
+            "SEALED KEY Q%d: B (%s %s)"
+            % (
+                i + 1,
+                it.get("topic") or it["domain"],
+                (labels.get(it.get("topic")) or {}).get("label") or "",
+            )
+            for i, it in enumerate(shorts)
+        ]
         basis = basis_item(plan)
-        headed = ["%s\n%s" % (key_header("Q%d" % (i + 1), st, it, taken, it is basis), key)
-                  for i, (it, key) in enumerate(zip(shorts, keys))]
-        stems = ["Q%d. Example stem %d. A) one B) two C) three" % (i + 1, i + 1) for i in range(len(shorts))]
-        files["sealed_questions.md"] = ("%s\n<!-- present: questions -->\n%s\n<!-- /present -->\n"
-                                        % ("\n".join(headed), "\n".join(stems)))
-        files["kit_questions.md"] = "".join("## Q%d\nSEALED feedback notes: %s\n%s\n"
-                                            % (i + 1, key, prepared_blocks("Q%d" % (i + 1), it["slot"], it))
-                                            for i, (it, key) in enumerate(zip(shorts, keys)))
+        headed = [
+            "%s\n%s" % (key_header("Q%d" % (i + 1), st, it, taken, it is basis), key)
+            for i, (it, key) in enumerate(zip(shorts, keys))
+        ]
+        stems = [
+            "Q%d. Example stem %d. A) one B) two C) three" % (i + 1, i + 1)
+            for i in range(len(shorts))
+        ]
+        files["sealed_questions.md"] = (
+            "%s\n<!-- present: questions -->\n%s\n<!-- /present -->\n"
+            % ("\n".join(headed), "\n".join(stems))
+        )
+        files["kit_questions.md"] = "".join(
+            "## Q%d\nSEALED feedback notes: %s\n%s\n"
+            % (i + 1, key, prepared_blocks("Q%d" % (i + 1), it["slot"], it))
+            for i, (it, key) in enumerate(zip(shorts, keys))
+        )
         if not case:
             files["kit_questions.md"] += "## Reading\nSEALED reading pointer (verify)\n"
             if plan.get("under_the_hood"):
@@ -357,16 +479,21 @@ def sealed_files(st, plan):
         if figures:
             files["kit_questions.md"] += FIGURES_NONE
         if listening:
-            files["kit_questions.md"] += listening_section(["Q%d" % (i + 1) for i in range(len(shorts))])
+            files["kit_questions.md"] += listening_section(
+                ["Q%d" % (i + 1) for i in range(len(shorts))]
+            )
     if case:
         label = (labels.get(case.get("topic")) or {}).get("label") or case["domain"]
         files["sealed_case.md"] = (
             "%s\nSEALED KEY: Diagnosis: Example diagnosis: %s\nSEALED topic: %s\n"
             "<!-- present: case -->\nAn example patient presents. What do you do first?\n<!-- /present -->\n"
             "<!-- bank -->\nExample result: sodium 140 mmol/L.\nStage 2: what now?\n<!-- /bank -->\n"
-            % (key_header("case", st, case, taken), label, case.get("topic") or case["domain"]))
-        files["kit_case.md"] = "".join("## %s\nSEALED feedback notes for the case: Example diagnosis: %s\n\n"
-                                       % (name, label) for name in cme.KIT_CASE_SECTIONS)
+            % (key_header("case", st, case, taken), label, case.get("topic") or case["domain"])
+        )
+        files["kit_case.md"] = "".join(
+            "## %s\nSEALED feedback notes for the case: Example diagnosis: %s\n\n" % (name, label)
+            for name in cme.KIT_CASE_SECTIONS
+        )
         files["kit_case.md"] += "## Blocks\n%s\n" % prepared_blocks("case", "case", case)
         if plan.get("under_the_hood"):
             files["kit_case.md"] += hood_section("case")

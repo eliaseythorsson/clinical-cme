@@ -8,6 +8,7 @@ the last round saved (in full, or without its reflection), then what became of a
 (the same prepared round again, the answers given there given again; or a new round, for one
 written at its session). Each test drives a round with `turn` to a stopping point, drops the work
 folder (a new conversation: only the store is left) and starts again on the same store."""
+
 import os
 import shutil
 
@@ -25,6 +26,7 @@ _T = load_turn()
 class lines:
     """The one line `--resume` opens `say` with (turn.py): what the store holds of the last saved
     round, then what became of a round after it."""
+
     SAME = _T.RESUME_SAME % _T.RESUME_ONLY
     NEW = _T.RESUME_NEW % _T.RESUME_ONLY
 
@@ -35,8 +37,12 @@ class lines:
     @classmethod
     def all(cls):
         firsts = (_T.RESUME_LAST_UNREFLECTED, _T.RESUME_LAST_FULL)
-        return {cls.SAME, cls.NEW} | {cls.after(f, t, w) for f in firsts
-                                      for t in (_T.RESUME_SAME, _T.RESUME_NEW) for w in ("today", DAY)}
+        return {cls.SAME, cls.NEW} | {
+            cls.after(f, t, w)
+            for f in firsts
+            for t in (_T.RESUME_SAME, _T.RESUME_NEW)
+            for w in ("today", DAY)
+        }
 
 
 FEEDBACK = "Abbreviations: LP, lumbar puncture.\n\nQ1 correct.\n\nQ2 well reasoned.\n"
@@ -80,10 +86,10 @@ class Round:
         once the round is closed. A save or a close publishes into the folder store, as `next.publish`
         asks."""
         t, p, nxt = self.t, out["phase"], out["next"]
-        if p == "writing":                           # a round written now: the author writes its first part
+        if p == "writing":  # a round written now: the author writes its first part
             t.write("sealed_questions.md", Q_KEYS)
             return t.turn("--at", self.tick())
-        if p in ("asked", "case") and nxt.get("then") == "turn --sent":       # the first message
+        if p in ("asked", "case") and nxt.get("then") == "turn --sent":  # the first message
             first = "\n\n".join([s for s in self.say if s not in lines.all()] + [nxt["present"]])
             return self.send(first)
         if p == "asked":
@@ -152,8 +158,14 @@ def recorded(t):
     """What the store holds of the learner's rounds: (the sessions as the ledger has them, without
     times and job ids, and each session document's transcript)."""
     st = t.read_ledger()
-    sessions = [{"id": s["id"], "items": [(i["type"], i.get("topic"), i.get("score")) for i in s["items"]],
-                 "reflected": bool(s.get("reflection"))} for s in st["sessions"]]
+    sessions = [
+        {
+            "id": s["id"],
+            "items": [(i["type"], i.get("topic"), i.get("score")) for i in s["items"]],
+            "reflected": bool(s.get("reflection")),
+        }
+        for s in st["sessions"]
+    ]
     docs = {}
     for s in st["sessions"]:
         doc = t.read_json("store", "data", "sessions", "%s.json" % s["id"])
@@ -177,11 +189,13 @@ SHAPES_PREPARED = ["questions", "questions_unfolding", "case_first"]
 
 # ---------------------------------------------------------------- not saved: the same prepared round again
 
+
 @pytest.mark.parametrize("shape", SHAPES_PREPARED)
-def test_a_prepared_round_stopped_before_its_save_comes_back_whole_and_the_answers_given_are_kept(tmp_path,
-                                                                                                    shape):
+def test_a_prepared_round_stopped_before_its_save_comes_back_whole_and_the_answers_given_are_kept(
+    tmp_path, shape
+):
     steps, whole, _ = full_round_steps(tmp_path, shape)
-    for stop in range(steps + 1):                  # every step up to the feedback sent, the save not run
+    for stop in range(steps + 1):  # every step up to the feedback sent, the save not run
         base = tmp_path / ("stop%d" % stop)
         t = learner_with(base, shape)
         r = Round(t)
@@ -195,10 +209,14 @@ def test_a_prepared_round_stopped_before_its_save_comes_back_whole_and_the_answe
         out = n.begin("--resume", "--at", at("10:00"))
         nxt = out["next"]
         assert nxt["keep"]["prepared"]["used"] is True
-        assert out["phase"] == first["phase"] and nxt["present"] == present, "the same round, from its start"
+        assert out["phase"] == first["phase"] and nxt["present"] == present, (
+            "the same round, from its start"
+        )
         assert nxt["say"][0] == {"line": lines.SAME, "as": "word for word"}
         assert [s["line"] for s in nxt["say"]].count(lines.SAME) == 1
-        assert not set(s["line"] for s in nxt["say"][1:]) & lines.all(), "one line on the stopped round"
+        assert not set(s["line"] for s in nxt["say"][1:]) & lines.all(), (
+            "one line on the stopped round"
+        )
         assert nxt["then"] == "turn --sent"
 
         # the learner gives again what they gave there: the round records what the whole one did
@@ -218,7 +236,7 @@ def test_in_the_same_conversation_the_messages_already_exchanged_are_filed_not_s
     steps, whole, log = full_round_steps(tmp_path, "questions_unfolding")
     t = learner_with(tmp_path / "cut", "questions_unfolding")
     r = Round(t)
-    r.play(r.begin(), steps=steps)                 # the final feedback is out; the save never ran
+    r.play(r.begin(), steps=steps)  # the final feedback is out; the save never ran
     assert recorded(t)[0] == []
     n = new_conversation(t)
     out = n.begin("--resume", "--at", at("10:00"))
@@ -226,15 +244,17 @@ def test_in_the_same_conversation_the_messages_already_exchanged_are_filed_not_s
     again = Round(n, replay=r.log)
     again.say = [s["line"] for s in out["next"]["say"]]
     again.play(out)
-    assert again.log == log[:len(again.log)] and again.log[:len(r.log)] == r.log
+    assert again.log == log[: len(again.log)] and again.log[: len(r.log)] == r.log
     assert recorded(n) == whole
 
 
 # ---------------------------------------------------------------- not saved: a round written at its session
 
+
 def test_a_round_written_at_its_session_stopped_before_its_save_restarts_as_a_new_round_on_the_same_topics(
-        tmp_path):
-    for stop in range(0, 7):                     # writing, presented, sent, answered, marked, feedback sent
+    tmp_path,
+):
+    for stop in range(0, 7):  # writing, presented, sent, answered, marked, feedback sent
         t = Turns(tmp_path / ("stop%d" % stop) / "old")
         os.makedirs(t.path)
         t.page = False
@@ -251,11 +271,13 @@ def test_a_round_written_at_its_session_stopped_before_its_save_restarts_as_a_ne
         assert out["phase"] == "writing" and nxt["keep"]["prepared"]["used"] is False
         assert nxt["say"][0] == {"line": lines.NEW, "as": "word for word"}
         assert recorded(n)[0] == [], "nothing of the stopped round was recorded"
-        assert [i.get("topic") for i in n.read_json("plan.json")["items"]] == \
-            [i.get("topic") for i in plan["items"]], "the same topics come back"
+        assert [i.get("topic") for i in n.read_json("plan.json")["items"]] == [
+            i.get("topic") for i in plan["items"]
+        ], "the same topics come back"
 
 
 # ---------------------------------------------------------------- saved
+
 
 def test_a_round_stopped_after_its_save_keeps_everything_but_the_reflection(tmp_path):
     t = Turns(tmp_path / "old")
@@ -265,20 +287,27 @@ def test_a_round_stopped_after_its_save_keeps_everything_but_the_reflection(tmp_
     r = Round(t)
     out = r.begin()
     while out["phase"] != "reflection":
-        out = r.step(out)                         # saved and published
+        out = r.step(out)  # saved and published
     for stopped_at in ("reflection", "reflection_filed"):
-        if stopped_at == "reflection_filed":     # the reflection filed, the close never ran
+        if stopped_at == "reflection_filed":  # the reflection filed, the close never ran
             out = r.step(out)
             assert out["phase"] == "closing"
         n = new_conversation(t, "new_" + stopped_at)
         sessions, docs, unreflected = recorded(n)
         assert [s["id"] for s in sessions] == ["S0001"] and unreflected == "S0001"
-        assert ANSWER_Q.splitlines()[0] in docs["S0001"] and FEEDBACK.splitlines()[-1] in docs["S0001"]
+        assert (
+            ANSWER_Q.splitlines()[0] in docs["S0001"] and FEEDBACK.splitlines()[-1] in docs["S0001"]
+        )
         offered = n.begin("--resume", "--at", at("10:00"))
-        assert offered["phase"] == "late_reflection"        # its reflection is offered first (#176)
-        nxt = n.turn("--at", at("10:01"))["next"]       # skipped: test_late_reflection.py
-        assert nxt["say"][0] == {"line": lines.after(_T.RESUME_LAST_UNREFLECTED, _T.RESUME_NEW), "as": "word for word"}
-        assert "The last round was saved without its reflection, and stays so." not in [s["line"] for s in nxt["say"]]
+        assert offered["phase"] == "late_reflection"  # its reflection is offered first (#176)
+        nxt = n.turn("--at", at("10:01"))["next"]  # skipped: test_late_reflection.py
+        assert nxt["say"][0] == {
+            "line": lines.after(_T.RESUME_LAST_UNREFLECTED, _T.RESUME_NEW),
+            "as": "word for word",
+        }
+        assert "The last round was saved without its reflection, and stays so." not in [
+            s["line"] for s in nxt["say"]
+        ]
 
 
 def test_a_round_closed_in_full_is_said_so(tmp_path):
@@ -291,7 +320,10 @@ def test_a_round_closed_in_full_is_said_so(tmp_path):
     assert recorded(t)[0][0]["reflected"]
     n = new_conversation(t)
     nxt = n.begin("--resume", "--at", at("10:00"))["next"]
-    assert nxt["say"][0] == {"line": lines.after(_T.RESUME_LAST_FULL, _T.RESUME_NEW), "as": "word for word"}
+    assert nxt["say"][0] == {
+        "line": lines.after(_T.RESUME_LAST_FULL, _T.RESUME_NEW),
+        "as": "word for word",
+    }
 
 
 def test_a_second_round_the_same_day_stopped_before_its_save_is_not_said_to_be_saved(tmp_path):
@@ -316,7 +348,9 @@ def test_a_second_round_the_same_day_stopped_before_its_save_is_not_said_to_be_s
     line = lines.after(_T.RESUME_LAST_FULL, _T.RESUME_NEW)
     assert nxt["say"][0] == {"line": line, "as": "word for word"}
     assert "If a round stopped after that, it was not saved" in line
-    assert [s["id"] for s in recorded(n)[0]] == ["S0001"], "nothing of the second round was recorded"
+    assert [s["id"] for s in recorded(n)[0]] == ["S0001"], (
+        "nothing of the second round was recorded"
+    )
 
 
 def test_the_work_folder_still_there_carries_the_round_on_and_publishes_the_save_again(tmp_path):
@@ -330,7 +364,7 @@ def test_the_work_folder_still_there_carries_the_round_on_and_publishes_the_save
     out = r.begin()
     while out["phase"] != "saving":
         out = r.step(out)
-    t.turn("--at", r.tick())                      # saved, but the publish never happened
+    t.turn("--at", r.tick())  # saved, but the publish never happened
     assert recorded(t)[0] == []
     again = t.turn("--at", r.tick())
     assert again["phase"] == "reflection" and again["next"]["publish"]["files"]
@@ -339,6 +373,7 @@ def test_the_work_folder_still_there_carries_the_round_on_and_publishes_the_save
 
 
 # ---------------------------------------------------------------- the option itself
+
 
 def test_resume_goes_with_store_and_the_no_round_error_points_to_it(tmp_path):
     t = Turns(tmp_path)

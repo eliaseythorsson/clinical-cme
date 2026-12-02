@@ -2,6 +2,7 @@
 output; and the same ledger and date always give the same plan and due dates (issue #6).
 
 See tests/examples.py for the ledgers and for how to accept a deliberate change."""
+
 import copy
 import datetime as dt
 import json
@@ -33,6 +34,7 @@ def run_cme(args, hashseed=None):
 
 
 # ---- the example ledgers themselves
+
 
 @ledgers
 def test_example_ledger_is_valid_and_synthetic(name, capsys):
@@ -74,6 +76,7 @@ def test_example_ledgers_are_what_their_names_say():
 
 # ---- expected output
 
+
 @ledgers
 def test_plan_schedule_and_applied_round_match_the_expected_output(name):
     result = examples.play(name)
@@ -84,8 +87,10 @@ def test_plan_schedule_and_applied_round_match_the_expected_output(name):
                 json.dump(result[part], fh, ensure_ascii=False, indent=1, sort_keys=True)
                 fh.write("\n")
     for part in PARTS:
-        assert result[part] == read(examples.expected_path(name, part)), \
-            "%s/%s changed; see tests/examples.py for how to accept a deliberate change" % (name, part)
+        assert result[part] == read(examples.expected_path(name, part)), (
+            "%s/%s changed; see tests/examples.py for how to accept a deliberate change"
+            % (name, part)
+        )
 
 
 @ledgers
@@ -103,7 +108,9 @@ def test_unreflected_ledger_reflecting_or_moving_on():
     waiting = result["applied"]["waiting_round"]
     assert waiting["reflect"]["session_id"] == st["unreflected"]
     assert waiting["ledger_after"]["unreflected"] is None
-    assert waiting["ledger_after"]["session"]["date"] == st["sessions"][-1]["date"]   # not the day of reflecting
+    assert (
+        waiting["ledger_after"]["session"]["date"] == st["sessions"][-1]["date"]
+    )  # not the day of reflecting
     skipped = next(s for s in result["ledger"]["sessions"] if s["id"] == st["unreflected"])
     assert skipped["reflection"] == {"skipped": True} and "_round" not in skipped
     assert result["ledger"]["agg"]["reflection_skipped"] == st["agg"]["reflection_skipped"] + 1
@@ -121,20 +128,43 @@ def store_copy(tmp_path, st, prepared=None):
 
 def start(tmp_path, today, st, prepared=None, hashseed=None):
     work = tmp_path / "work"
-    out = json.loads(run_cme(["--today", today, "start", "--work", str(work),
-                              "--store", store_copy(tmp_path, st, prepared)], hashseed))
+    out = json.loads(
+        run_cme(
+            [
+                "--today",
+                today,
+                "start",
+                "--work",
+                str(work),
+                "--store",
+                store_copy(tmp_path, st, prepared),
+            ],
+            hashseed,
+        )
+    )
     return out, read(str(work / "plan.json"))
 
 
 def start_with_prepared(tmp_path, today):
-    return start(tmp_path, today, examples.load_ledger("stale_prepared"), examples.prepared_path("stale_prepared"))
+    return start(
+        tmp_path,
+        today,
+        examples.load_ledger("stale_prepared"),
+        examples.prepared_path("stale_prepared"),
+    )
 
 
 def test_stale_prepared_round_is_not_used_and_a_new_round_is_planned(tmp_path):
     out, plan = start_with_prepared(tmp_path, LEDGERS["stale_prepared"])
     assert out["prepared"] == {"used": False, "why": "too old"}
-    assert "present" not in out                             # no drafted files
-    assert sorted(os.listdir(str(tmp_path / "work"))) == ["ledger_read.json", "plan.json", "publish.json", "times.json", "work.json"]
+    assert "present" not in out  # no drafted files
+    assert sorted(os.listdir(str(tmp_path / "work"))) == [
+        "ledger_read.json",
+        "plan.json",
+        "publish.json",
+        "times.json",
+        "work.json",
+    ]
     assert "prepared" not in plan
     assert plan == read(examples.expected_path("stale_prepared", "plan"))
 
@@ -144,7 +174,10 @@ def test_round_prepared_before_blocks_is_not_used(tmp_path):
     the theme of the block that starts with the next round, so it is set aside."""
     soon = cme.iso(cme.parse_date(PREPARED_MADE) + dt.timedelta(days=2))
     out, plan = start_with_prepared(tmp_path, soon)
-    assert out["prepared"] == {"used": False, "why": "it was not prepared for this round of the block"}
+    assert out["prepared"] == {
+        "used": False,
+        "why": "it was not prepared for this round of the block",
+    }
     assert "prepared" not in plan and plan["block"]["line"] == out["block"]["line"]
 
 
@@ -158,17 +191,30 @@ def test_a_newly_prepared_round_is_used_while_it_is_fresh(tmp_path):
     for fname, text in examples.sealed_files(st, read(str(work / "next" / "plan.json"))).items():
         (work / "next" / fname).write_text(text, encoding="utf-8")
     packed = json.loads(run_cme(["finish-prepare", *w, "--no-evidence"]))
-    for f in packed["files"]:                               # published to the store
+    for f in packed["files"]:  # published to the store
         shutil.copy(f["path"], os.path.join(store, *f["as"].split("/")))
     soon = cme.iso(cme.parse_date(PREPARED_MADE) + dt.timedelta(days=2))
     out = json.loads(run_cme(["--today", soon, "start", *w, "--store", store]))
     plan = read(str(work / "plan.json"))
     assert out["prepared"]["used"] is True and out["prepared"]["made"] == PREPARED_MADE
-    assert out["plan"]["prepared"] is True and plan["prepared"]["used"] is True and plan["date"] == soon
+    assert (
+        out["plan"]["prepared"] is True
+        and plan["prepared"]["used"] is True
+        and plan["date"] == soon
+    )
     assert plan["block"]["line"] == out["block"]["line"]
-    assert sorted(os.listdir(str(work))) == ["earlier", "kit_case.md", "kit_questions.md", "ledger_read.json", "plan.json",
-                                             "publish.json",
-                                             "sealed_case.md", "sealed_questions.md", "times.json", "work.json"]
+    assert sorted(os.listdir(str(work))) == [
+        "earlier",
+        "kit_case.md",
+        "kit_questions.md",
+        "ledger_read.json",
+        "plan.json",
+        "publish.json",
+        "sealed_case.md",
+        "sealed_questions.md",
+        "times.json",
+        "work.json",
+    ]
     # and it is left alone when the round is asked for without it
     out = json.loads(run_cme(["--today", soon, "start", *w, "--store", store, "--no-prepared"]))
     assert out["prepared"]["used"] is False and "present" not in out
@@ -181,6 +227,7 @@ def test_prepared_round_no_longer_fits_once_the_ledger_has_moved_on(tmp_path):
 
 
 # ---- the same ledger and date always give the same plan and due dates
+
 
 @ledgers
 def test_playing_a_round_twice_gives_the_same_result_and_leaves_the_ledger_alone(name):
@@ -205,9 +252,11 @@ def test_plan_and_due_dates_do_not_depend_on_the_process(name, tmp_path):
         assert plan == expected
         cme.save_json(rnd, str(folder / "work" / "round.json"))
         (folder / "work" / "feedback.md").write_text("Example feedback", encoding="utf-8")
-        saved = json.loads(run_cme(["--today", today, "save", "--work", str(folder / "work")], seed))
+        saved = json.loads(
+            run_cme(["--today", today, "save", "--work", str(folder / "work")], seed)
+        )
         led = json.loads(open(saved["files"][-1]["path"], encoding="utf-8").read())
-        assert len(led.pop("applied_steps")) == 1           # this job's save (a random job id: issue #57)
+        assert len(led.pop("applied_steps")) == 1  # this job's save (a random job id: issue #57)
         ledgers_after.append(json.dumps(led, sort_keys=True).encode("utf-8"))
     assert ledgers_after[0] == ledgers_after[1] == ledgers_after[2]
     after = json.loads(ledgers_after[0].decode("utf-8"))
@@ -242,7 +291,9 @@ def test_spacing_is_a_pure_function_of_its_inputs():
                     for misconception in (False, True):
                         for self_gap in (False, True):
                             key = (step, mastery, comfort, misconception, self_gap)
-                            got = cme.schedule_topic(step, mastery, comfort, misconception, self_gap, intervals, day)
+                            got = cme.schedule_topic(
+                                step, mastery, comfort, misconception, self_gap, intervals, day
+                            )
                             assert seen.setdefault(key, got) == got
                             new_step, due, _, interval = got
                             assert 0 <= new_step < len(intervals)

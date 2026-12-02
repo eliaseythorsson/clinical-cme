@@ -5,6 +5,7 @@ time). The author may skip it when no item fits; the round then owes one and the
 has one for certain. Graded like a focused question; a miss is a gap on the item's clinical topic.
 A round with a basis question has no Under the hood note; one whose author skips it has no basis
 question after all, so it has its note as any round does."""
+
 import copy
 import json
 
@@ -15,7 +16,7 @@ from test_keys import CASE_KEY, Q_KEYS
 from test_work_folder import rnd  # noqa: F401  (the fixture)
 
 DAY = examples.dt.date(2026, 11, 20)
-MIX = {"mcqs": 1, "focused": 2, "case": True}          # two focused questions to choose from
+MIX = {"mcqs": 1, "focused": 2, "case": True}  # two focused questions to choose from
 
 
 def ledger():
@@ -47,6 +48,7 @@ MAKE_UP_SKIPPED = {"why": "make_up", "asked": False}
 
 # ---------------------------------------------------------------- selection: seeded, p = 0.2
 
+
 def test_the_draw_is_seeded_and_about_one_round_in_five():
     st = ledger()
     drawn = [s for s in range(1000) if plan(st, s)["basis_question"]]
@@ -77,7 +79,9 @@ def test_a_round_with_a_basis_question_has_no_under_the_hood_note_and_marks_its_
     assert p["under_the_hood"] is False
     assert set(p["basis_question"]) == {"why", "how"}
     marked = [c for c in p["items"] if c.get("basis_candidate")]
-    assert marked and all(c["slot"] == "focused" and not c.get("drill") and not c.get("retest_gap") for c in marked)
+    assert marked and all(
+        c["slot"] == "focused" and not c.get("drill") and not c.get("retest_gap") for c in marked
+    )
     q = plan(st, next(s for s in range(100) if not plan(st, s)["basis_question"]))
     assert q["under_the_hood"] is True and q["basis_question"] is None
     assert not any(c.get("basis_candidate") for c in q["items"])
@@ -89,13 +93,18 @@ def test_a_round_without_a_focused_question_to_turn_has_none_and_draws_nothing()
     st = ledger()
     assert not any(plan(st, s, focused=0)["basis_question"] for s in range(200))
     # an item with a drill or a gap to retest is not a candidate
-    items = [{"slot": "focused", "drill": {"code": "x"}}, {"slot": "focused", "retest_gap": {"id": "G0001"}},
-             {"slot": "mcq"}, {"slot": "case"}]
+    items = [
+        {"slot": "focused", "drill": {"code": "x"}},
+        {"slot": "focused", "retest_gap": {"id": "G0001"}},
+        {"slot": "mcq"},
+        {"slot": "case"},
+    ]
     assert cme.basis_candidates(items) == [] and not cme.basis_question_eligible(st, items)
     assert cme.basis_candidates(items + [{"slot": "focused"}]) == [{"slot": "focused"}]
 
 
 # ---------------------------------------------------------------- never twice, and the make-up
+
 
 def test_never_in_two_rounds_in_a_row():
     st = with_sessions(ledger(), CHANCE_ASKED)
@@ -118,7 +127,9 @@ def test_a_skipped_basis_question_is_made_up_at_the_next_eligible_round():
     # paid back once asked; a make-up skipped still owes
     assert cme.basis_owed(with_sessions(ledger(), CHANCE_SKIPPED, MADE_UP)) == 0
     assert cme.basis_owed(with_sessions(ledger(), CHANCE_SKIPPED, MAKE_UP_SKIPPED)) == 1
-    assert cme.basis_owed(with_sessions(ledger(), CHANCE_SKIPPED, None, MAKE_UP_SKIPPED, MADE_UP)) == 0
+    assert (
+        cme.basis_owed(with_sessions(ledger(), CHANCE_SKIPPED, None, MAKE_UP_SKIPPED, MADE_UP)) == 0
+    )
     # a round drawn by chance and asked changes nothing; at most two are owed
     assert cme.basis_owed(with_sessions(ledger(), CHANCE_ASKED, None, CHANCE_ASKED)) == 0
     assert cme.basis_owed(with_sessions(ledger(), *[CHANCE_SKIPPED] * 5)) == cme.BASIS_OWED_MAX == 2
@@ -145,21 +156,46 @@ def test_nothing_the_learner_sees_says_basis(rnd):
     st = rnd.read_ledger()
     st["config"].update(MIX)
     rnd.write_ledger(st)
-    seed = next(s for s in range(100) if cme.plan_round(cme.make_current(st), {"seed": s},
-                                                        examples.dt.date(2026, 11, 1))["basis_question"])
-    out = rnd.run("--today", "2026-11-01", "start", "--work", rnd.path, "--store", rnd.store(), "--seed", str(seed)).stdout
-    assert rnd.read_json("plan.json")["basis_question"]            # the author's plan has it
+    seed = next(
+        s
+        for s in range(100)
+        if cme.plan_round(cme.make_current(st), {"seed": s}, examples.dt.date(2026, 11, 1))[
+            "basis_question"
+        ]
+    )
+    out = rnd.run(
+        "--today",
+        "2026-11-01",
+        "start",
+        "--work",
+        rnd.path,
+        "--store",
+        rnd.store(),
+        "--seed",
+        str(seed),
+    ).stdout
+    assert rnd.read_json("plan.json")["basis_question"]  # the author's plan has it
     assert "basis_question" not in out and "basis_candidate" not in out
     assert "basis" not in json.dumps(json.loads(out).get("opening") or "").lower()
-    assert "basis" not in json.dumps(cme.plan_summary(rnd.read_json("plan.json"), "plan.json")).lower()
+    assert (
+        "basis" not in json.dumps(cme.plan_summary(rnd.read_json("plan.json"), "plan.json")).lower()
+    )
     # `present` prints the stem only; the lint refuses a stem that names the kind of question
     rnd.write("sealed_questions.md", BASIS_KEYS)
     shown = rnd.run("present", "--work", rnd.path, "--block", "questions").stdout
     assert "basis" not in shown.lower()
-    announced = BASIS_KEYS.replace("Question 2 — focused. stem", "Question 2 — basis question. stem")
-    assert any("unannounced" in p for p in cme.basis_problems({"sealed_questions.md": announced},
-                                                              {"basis_question": {"why": "chance"}}))
-    assert cme.internal_terms("This basis question asked how the analyser counts.") == ["basis question"]
+    announced = BASIS_KEYS.replace(
+        "Question 2 — focused. stem", "Question 2 — basis question. stem"
+    )
+    assert any(
+        "unannounced" in p
+        for p in cme.basis_problems(
+            {"sealed_questions.md": announced}, {"basis_question": {"why": "chance"}}
+        )
+    )
+    assert cme.internal_terms("This basis question asked how the analyser counts.") == [
+        "basis question"
+    ]
 
 
 # ---------------------------------------------------------------- the lint (rule 14)
@@ -188,15 +224,17 @@ def test_the_lint_wants_the_basis_question_or_the_skip_never_both():
     assert any("not a field of a mcq header" in p for p in cme.parse_key_headers(two)[1])
     retest = BASIS_KEYS.replace("aspect: testing\n", "aspect: testing\nretests: G0002\n")
     assert any("does not retest a gap" in p for p in lint(retest))
-    for p in neither + both:                     # names no content
+    for p in neither + both:  # names no content
         assert "SEALED" not in p and "RUBRIC" not in p
 
 
 def test_no_basis_question_where_the_plan_has_none():
     for plan in ({"basis_question": None}, {}, None):
         assert any("this round has no basis question" in p for p in lint(BASIS_KEYS, plan=plan))
-        assert any("section 'Basis question' in a round without one" in p
-                   for p in lint(Q_KEYS, "## Q1\n## Q2\n" + SKIP, plan=plan))
+        assert any(
+            "section 'Basis question' in a round without one" in p
+            for p in lint(Q_KEYS, "## Q1\n## Q2\n" + SKIP, plan=plan)
+        )
         assert lint(Q_KEYS, plan=plan) == []
     bad = Q_KEYS.replace("aspect: testing\n", "aspect: testing\nbasis: maybe\n")
     assert any("'basis' is 'yes'" in p for p in cme.parse_key_headers(bad)[1])
@@ -209,20 +247,29 @@ def test_finish_prepare_lints_a_whole_round_with_a_basis_question():
     p = plan(st, next(s for s in range(100) if plan(st, s)["basis_question"]))
     files = examples.sealed_files(st, p)
     assert cme.kit_problems(files, p) == []
-    assert "basis: yes" in files["sealed_questions.md"] and "## Under the hood" not in json.dumps(files)
+    assert "basis: yes" in files["sealed_questions.md"] and "## Under the hood" not in json.dumps(
+        files
+    )
     files["sealed_questions.md"] = files["sealed_questions.md"].replace("basis: yes\n", "")
     assert any("the plan asks for a basis question" in x for x in cme.kit_problems(files, p))
 
 
 # ---------------------------------------------------------------- grading: a miss is a gap on the clinical tag
 
+
 def missed(f, kid):
     it = item(f, kid)
     for e in it["rubric"]:
         e["mark"], e["quote"] = "missed", ""
     it["mastery"], it["confidence"] = 2, "unsure"
-    it["coding"]["errors"] = [{"element": "the basis", "category": "knowledge", "knowledge_type": "missing",
-                               "severity": "important"}] * len(it["rubric"])
+    it["coding"]["errors"] = [
+        {
+            "element": "the basis",
+            "category": "knowledge",
+            "knowledge_type": "missing",
+            "severity": "important",
+        }
+    ] * len(it["rubric"])
     return f
 
 
@@ -231,7 +278,9 @@ def saved_ledger(rnd):
     return rnd.read_ledger()
 
 
-def test_a_missed_basis_question_is_graded_like_a_focused_question_and_opens_a_gap_on_its_topic(rnd):
+def test_a_missed_basis_question_is_graded_like_a_focused_question_and_opens_a_gap_on_its_topic(
+    rnd,
+):
     answered(rnd, "questions", "case", "final", questions=BASIS_KEYS)
     basis_plan(rnd)
     f = form(rnd)
@@ -241,12 +290,16 @@ def test_a_missed_basis_question_is_graded_like_a_focused_question_and_opens_a_g
     r = finish(rnd, missed(fill(f), "Q2"))
     assert r.returncode == 0, r.stdout + r.stderr
     rec = rnd.read_json("record.json")
-    assert item(rec, "Q2")["basis"] is True and "basis" not in item(rec, "Q1") and rec["basis"] == {"why": "chance"}
+    assert (
+        item(rec, "Q2")["basis"] is True
+        and "basis" not in item(rec, "Q1")
+        and rec["basis"] == {"why": "chance"}
+    )
     st = saved_ledger(rnd)
     s = st["sessions"][-1]
     assert s["basis"] == {"why": "chance", "asked": True}
     assert next(i for i in s["items"] if i["topic"] == "NEURO-04")["basis"] is True
-    gap = next(g for g in st["gaps"] if g["topic"] == "NEURO-04")      # the clinical tag of the item
+    gap = next(g for g in st["gaps"] if g["topic"] == "NEURO-04")  # the clinical tag of the item
     assert "basis of a decision" in gap["gap"] and gap["source"] == ["graded"]
     # the next round may not have one
     assert cme.basis_question_eligible(cme.make_current(st), [{"slot": "focused"}]) is False
@@ -256,7 +309,9 @@ def test_the_examiners_own_gap_on_the_topic_is_kept(rnd):
     answered(rnd, "questions", "case", "final", questions=BASIS_KEYS)
     basis_plan(rnd)
     f = missed(fill(form(rnd)), "Q2")
-    f["gaps"] = [{"topic": "NEURO-04", "gap": "EXAMINER: what CT sensitivity rests on", "source": "graded"}]
+    f["gaps"] = [
+        {"topic": "NEURO-04", "gap": "EXAMINER: what CT sensitivity rests on", "source": "graded"}
+    ]
     assert finish(rnd, f).returncode == 0
     gap = next(g for g in saved_ledger(rnd)["gaps"] if g["topic"] == "NEURO-04")
     assert gap["gap"] == "EXAMINER: what CT sensitivity rests on"
@@ -300,11 +355,16 @@ def test_the_record_survives_the_round_applied_again():
 
 # ---------------------------------------------------------------- a skipped basis question and the Under the hood note
 
+
 def test_a_round_that_skips_its_basis_question_has_its_under_the_hood_note():
     from test_under_the_hood import FILES, hood
     from test_prepared_feedback import KIT_CASE, KIT_QUESTIONS
-    planned = {"under_the_hood": False, "basis_question": {"why": "chance", "how": "…"},
-               "counts": {"mcqs": 1, "focused": 1, "case": 1}}
+
+    planned = {
+        "under_the_hood": False,
+        "basis_question": {"why": "chance", "how": "…"},
+        "counts": {"mcqs": 1, "focused": 1, "case": 1},
+    }
     skipped = dict(FILES, **{"kit_questions.md": KIT_QUESTIONS + SKIP})
     # skipped: the note is expected as in any round (and may itself be a `none:` line)
     assert cme.under_the_hood_expected(planned, skipped["kit_questions.md"])
@@ -312,12 +372,21 @@ def test_a_round_that_skips_its_basis_question_has_its_under_the_hood_note():
     assert cme.basis_problems(skipped, planned) == []
     missing = cme.hood_problems(dict(skipped, **{"kit_case.md": KIT_CASE}), planned)
     assert len(missing) == 1 and "section 'Under the hood' missing" in missing[0]
-    assert cme.hood_problems(dict(skipped, **{"kit_case.md": KIT_CASE + "## Under the hood\n- none: no mechanism\n"}),
-                             planned) == []
+    assert (
+        cme.hood_problems(
+            dict(
+                skipped, **{"kit_case.md": KIT_CASE + "## Under the hood\n- none: no mechanism\n"}
+            ),
+            planned,
+        )
+        == []
+    )
     # asked: no note, as before
     asked = dict(FILES, **{"sealed_questions.md": BASIS_KEYS})
     assert not cme.under_the_hood_expected(planned, asked["kit_questions.md"])
-    assert any("this round has no Under the hood note" in p for p in cme.hood_problems(asked, planned))
+    assert any(
+        "this round has no Under the hood note" in p for p in cme.hood_problems(asked, planned)
+    )
     assert cme.hood_problems(dict(asked, **{"kit_case.md": KIT_CASE}), planned) == []
     # the skip line counts only where the plan had a basis question
     assert not cme.under_the_hood_expected({"under_the_hood": False}, skipped["kit_questions.md"])
@@ -326,6 +395,7 @@ def test_a_round_that_skips_its_basis_question_has_its_under_the_hood_note():
 def test_the_final_draft_offers_the_note_of_a_round_that_skipped_its_basis_question(rnd):
     from test_under_the_hood import hood
     from test_prepared_feedback import KIT_CASE, KIT_QUESTIONS, draft, read
+
     answered(rnd, "questions", "case", "final")
     basis_plan(rnd, why="chance")
     rnd.write("kit_questions.md", KIT_QUESTIONS + SKIP)

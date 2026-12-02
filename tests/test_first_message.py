@@ -4,6 +4,7 @@ Before the first message the assistant makes one `start` call. These tests guard
 costs and what it gives: its time stays flat as sessions pile up (ledgers of 10, 40, 100 and 300
 sessions, grown from an example ledger), it never opens a session document, a review report or
 the page file, and it prints everything the first message needs, so nothing else is run or read."""
+
 import copy
 import datetime as dt
 import json
@@ -19,11 +20,11 @@ from examples import cme
 from test_finish_prepare import evidence
 
 SIZES = (10, 40, 100, 300)
-START_LIMIT = 1.0           # seconds for one `start` (or `open`), interpreter included
-GROWTH_LIMIT = 3.0          # the 300-session store against the 10-session one
-GROWTH_FLOOR = 0.05         # ... or this many seconds more: below it a ratio of timings is noise
-RUNS = 7                    # runs of each call; the fastest counts
-TRANSCRIPT = "Verbatim transcript of an example round. " * 600      # ~25 KB a session document
+START_LIMIT = 1.0  # seconds for one `start` (or `open`), interpreter included
+GROWTH_LIMIT = 3.0  # the 300-session store against the 10-session one
+GROWTH_FLOOR = 0.05  # ... or this many seconds more: below it a ratio of timings is noise
+RUNS = 7  # runs of each call; the fastest counts
+TRANSCRIPT = "Verbatim transcript of an example round. " * 600  # ~25 KB a session document
 
 
 def any_topic(st, plan):
@@ -32,7 +33,11 @@ def any_topic(st, plan):
     taken = {it["topic"] for it in plan["items"] if it.get("topic")}
     for it in plan["items"]:
         if not it.get("topic"):
-            pool = sorted(t for t, info in cme.bp_topics(st).items() if info["domain"] == it["domain"] and t not in taken)
+            pool = sorted(
+                t
+                for t, info in cme.bp_topics(st).items()
+                if info["domain"] == it["domain"] and t not in taken
+            )
             it["topic"] = next((t for t in pool if t not in st["topics"]), pool[0])
             taken.add(it["topic"])
     return plan
@@ -48,7 +53,9 @@ def grow(st, last, upto, docs):
         cme.record_round(st, copy.deepcopy(rnd), last)
         cme.reflect_round(st, examples.reflection_for(rnd), last)
         entry = st["sessions"][-1]
-        docs[entry["id"]] = dict(cme.page_session(entry), transcript=TRANSCRIPT, closing="Reflection verbatim")
+        docs[entry["id"]] = dict(
+            cme.page_session(entry), transcript=TRANSCRIPT, closing="Reflection verbatim"
+        )
     return last
 
 
@@ -88,7 +95,9 @@ def stores(tmp_path_factory):
     st = examples.load_ledger("mid_curriculum")
     last, docs, out = dt.date.fromisoformat(st["sessions"][-1]["date"]), {}, {}
     for s in st["sessions"]:
-        docs[s["id"]] = dict(cme.page_session(s), transcript=TRANSCRIPT, closing="Reflection verbatim")
+        docs[s["id"]] = dict(
+            cme.page_session(s), transcript=TRANSCRIPT, closing="Reflection verbatim"
+        )
     for n in SIZES:
         last = grow(st, last, n, docs)
         root = str(tmp_path_factory.mktemp("history%d" % n))
@@ -125,10 +134,12 @@ def test_the_stores_grow_with_history_and_the_ledger_stays_capped(stores):
         assert len(os.listdir(w.store("data", "sessions"))) == n
         assert len(w.read_json("store", "data", "page.json")["sessions"]) == n
         st = w.read_ledger()
-        assert len(st["sessions"]) + len(st["previous"]) == min(n, cme.CAP_SESSIONS + cme.CAP_PREVIOUS)
+        assert len(st["sessions"]) + len(st["previous"]) == min(
+            n, cme.CAP_SESSIONS + cme.CAP_PREVIOUS
+        )
         sizes[n] = os.path.getsize(w.ledger)
     assert sizes[10] < sizes[40] < sizes[100]
-    assert sizes[300] < 1.25 * sizes[100]          # the caps hold: history beyond them costs nothing
+    assert sizes[300] < 1.25 * sizes[100]  # the caps hold: history beyond them costs nothing
 
 
 @pytest.mark.parametrize("command", ["start", "open"])
@@ -161,14 +172,21 @@ def test_start_reads_no_session_document_review_or_page_file(stores, monkeypatch
 
     for name in ("listdir", "scandir", "walk"):
         real = getattr(os, name)
-        monkeypatch.setattr(cme.os, name, lambda path=".", *a, _real=real, **k: (listed.append(os.path.abspath(path)),
-                                                                              _real(path, *a, **k))[1])
+        monkeypatch.setattr(
+            cme.os,
+            name,
+            lambda path=".", *a, _real=real, **k: (
+                listed.append(os.path.abspath(path)),
+                _real(path, *a, **k),
+            )[1],
+        )
     monkeypatch.setattr(cme, "open", noting_open, raising=False)
     assert cme.main(["--today", day, "start", "--work", w.path, "--store", w.store()]) == 0
     assert json.loads(capsys.readouterr().out)["prepared"]["used"] is True
     store = w.store() + os.sep
-    assert {os.path.relpath(p, w.store()).replace(os.sep, "/") for p in opened if p.startswith(store)} == {
-        "data/state.json", "data/prepared.json"}
+    assert {
+        os.path.relpath(p, w.store()).replace(os.sep, "/") for p in opened if p.startswith(store)
+    } == {"data/state.json", "data/prepared.json"}
     assert not [p for p in listed if (p + os.sep).startswith(w.store("data", "sessions") + os.sep)]
     assert {p for p in listed if (p + os.sep).startswith(store)} <= {w.store(), w.store("data")}
 
@@ -195,17 +213,31 @@ def test_start_prints_all_the_first_message_needs(stores):
     out = w.start(day)
     assert out["present"].startswith("Q1.") and out["prepared"]["present_block"] == "questions"
     last = dt.date.fromisoformat(out["last_session"]["date"])
-    assert out["opening"] == "Today's round: 3 MCQs + 1 focused question + the case, about %d minutes. %s. " \
-                             "Last saved session: %d %s." % (out["plan"]["estimated_minutes"], out["block"]["line"],
-                                                             last.day, cme.MONTHS[last.month - 1])
+    assert (
+        out["opening"]
+        == "Today's round: 3 MCQs + 1 focused question + the case, about %d minutes. %s. "
+        "Last saved session: %d %s."
+        % (
+            out["plan"]["estimated_minutes"],
+            out["block"]["line"],
+            last.day,
+            cme.MONTHS[last.month - 1],
+        )
+    )
     assert cme.parse_stamp(out["started_at"])
-    assert out["prepared"]["unchecked"] == []          # both evidence files came with the prepared round
+    assert out["prepared"]["unchecked"] == []  # both evidence files came with the prepared round
     plan = w.read_json("plan.json")
     labels = cme.bp_topics(w.read_ledger())
     for it in plan["items"]:
-        if it["domain"] == out["block"]["theme"]:      # the theme is the one thing the opening line names
+        if (
+            it["domain"] == out["block"]["theme"]
+        ):  # the theme is the one thing the opening line names
             continue
-        for word in (it["topic"], labels[it["topic"]]["label"], cme.domain_name(w.read_ledger(), it["domain"])):
+        for word in (
+            it["topic"],
+            labels[it["topic"]]["label"],
+            cme.domain_name(w.read_ledger(), it["domain"]),
+        ):
             assert word not in out["opening"]
 
 
@@ -225,10 +257,19 @@ def test_unchecked_names_the_sealed_files_without_an_evidence_file(stores, tmp_p
 def test_the_opening_line_of_a_new_block_and_of_a_round_written_now(work):
     work.init(today="2026-11-01")
     out = work.start("2026-11-02")
-    assert out["prepared"]["used"] is False and "present" not in out and "unchecked" not in out["prepared"]
+    assert (
+        out["prepared"]["used"] is False
+        and "present" not in out
+        and "unchecked" not in out["prepared"]
+    )
     assert out["block"]["starts"] is True
-    assert out["opening"] == "Today's round: 3 MCQs + the case, about %d minutes. %s. New block: %s." % (
-        out["plan"]["estimated_minutes"], out["block"]["line"], out["block"]["reason"].rstrip("."))
+    assert out[
+        "opening"
+    ] == "Today's round: 3 MCQs + the case, about %d minutes. %s. New block: %s." % (
+        out["plan"]["estimated_minutes"],
+        out["block"]["line"],
+        out["block"]["reason"].rstrip("."),
+    )
     # a one-off mix for this round is the mix the line gives
     work.forget_job()
     out = work.start("2026-11-02", "--mcqs", "1", "--no-case")
@@ -237,22 +278,37 @@ def test_the_opening_line_of_a_new_block_and_of_a_round_written_now(work):
 
 # ---------------------------------------------------------------- the protocol (SKILL.md, starting a round)
 
+
 def turn_1():
     """SKILL.md's "Starting a round" (#141: the first turn of a round, run through `turn --store`)."""
     with open(os.path.join(SKILL, "SKILL.md"), encoding="utf-8") as fh:
         text = fh.read()
-    return " ".join(text[text.index("### Starting a round"):text.index("### Every message from the learner")].split())
+    return " ".join(
+        text[
+            text.index("### Starting a round") : text.index("### Every message from the learner")
+        ].split()
+    )
 
 
 def test_turn_1_sends_the_questions_before_any_reference_reading():
     text = turn_1()
     before, after = text.split("**Send the first message**")
-    assert "no reference" in before and "One shell call" in before and "one parallel batch" in before
+    assert (
+        "no reference" in before and "One shell call" in before and "one parallel batch" in before
+    )
     assert "turn --work <work> --store <work>/store" in before
     # the guides for grading and publishing are read behind the scenes, after the message is out: since
     # #141 the engine names them in `next.read` after `turn --sent` (test_turn.py checks it does)
-    for name in ("grading.md", "feedback_guide.md", "publishing.md", "standards.md", "analysis_framework.md",
-                 "coding.md", "disputes.md", "state_schema.md"):
+    for name in (
+        "grading.md",
+        "feedback_guide.md",
+        "publishing.md",
+        "standards.md",
+        "analysis_framework.md",
+        "coding.md",
+        "disputes.md",
+        "state_schema.md",
+    ):
         assert name not in text, name
     assert "`turn --sent`" in after and "behind the scenes" in after
     # before the message, a reference is named only for the cases that are not a prepared round

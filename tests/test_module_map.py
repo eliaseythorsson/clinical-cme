@@ -1,6 +1,7 @@
 """The engine's module map (issue #134): the comment at the top of cme.py names every section in
 order and the commands whose handlers each holds, so a reader finds a command without searching;
 every command of the parser has its handler in the section the map names."""
+
 import argparse
 import re
 
@@ -19,7 +20,7 @@ def the_map():
     lines = engine_lines()
     start = next(i for i, line in enumerate(lines) if line.startswith("# Module map:"))
     rows, seen = [], False
-    for line in lines[start + 1:]:
+    for line in lines[start + 1 :]:
         if not line.startswith("#"):
             break
         if line.startswith("#   "):

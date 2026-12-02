@@ -2,6 +2,7 @@
 today's engine: it builds every example the same way each time, and without names it leaves the
 frozen ledgers alone. The era ledgers (`--era`) need the git history of old commits, which a
 shallow clone lacks, and are not built here."""
+
 import filecmp
 import os
 import shutil
@@ -21,7 +22,9 @@ def build(*args):
 
 
 def files(root):
-    return sorted(os.path.relpath(os.path.join(d, f), root) for d, _, fs in os.walk(root) for f in fs)
+    return sorted(
+        os.path.relpath(os.path.join(d, f), root) for d, _, fs in os.walk(root) for f in fs
+    )
 
 
 def assert_same_tree(a, b):
@@ -34,10 +37,14 @@ def test_every_example_is_built_the_same_way_twice(tmp_path, capsys):
     first, second = str(tmp_path / "first"), str(tmp_path / "second")
     out = build("--out", first)
     build("--out", second)
-    assert [line.split(":")[0] for line in out.splitlines()] == ["built %s" % n for n in examples.LEDGERS]
+    assert [line.split(":")[0] for line in out.splitlines()] == [
+        "built %s" % n for n in examples.LEDGERS
+    ]
     assert_same_tree(first, second)
-    assert files(first) == sorted([os.path.join(n, "ledger.json") for n in examples.LEDGERS]
-                                  + [os.path.join("stale_prepared", "prepared.json")])
+    assert files(first) == sorted(
+        [os.path.join(n, "ledger.json") for n in examples.LEDGERS]
+        + [os.path.join("stale_prepared", "prepared.json")]
+    )
     for name in examples.LEDGERS:
         ledger = os.path.join(first, name, "ledger.json")
         assert cme.main(["validate", ledger]) == 0, capsys.readouterr().out
@@ -48,7 +55,10 @@ def test_every_example_is_built_the_same_way_twice(tmp_path, capsys):
         # checks for the committed ledgers. Not for `unreflected`: examples.play reflects its waiting
         # round from the `_round` that the frozen (5.0) ledger keeps and today's engine no longer writes
         if st["unreflected"] is not None:
-            assert st["unreflected"] == st["sessions"][-1]["id"] and st["sessions"][-1]["reflection"] is None
+            assert (
+                st["unreflected"] == st["sessions"][-1]["id"]
+                and st["sessions"][-1]["reflection"] is None
+            )
             continue
         applied = examples.play(name, cme.make_current(st))["applied"]
         assert applied["record"]["warnings"] == [] and applied["reflect"]["warnings"] == [], name
@@ -60,12 +70,15 @@ def test_every_example_is_built_the_same_way_twice(tmp_path, capsys):
 
 def test_without_names_the_frozen_ledgers_are_left_alone(tmp_path):
     copy = str(tmp_path / "ledgers")
-    shutil.copytree(examples.LEDGERS_DIR, copy, ignore=shutil.ignore_patterns("__pycache__", "*.py"))
+    shutil.copytree(
+        examples.LEDGERS_DIR, copy, ignore=shutil.ignore_patterns("__pycache__", "*.py")
+    )
     out = build("--out", copy)
     assert out.strip() == "every example ledger is built already; name one to build it again"
     # nothing was written: the copy holds the same files, and each ledger is still the committed one
-    assert files(copy) == [f for f in files(examples.LEDGERS_DIR)
-                           if not f.endswith(".py") and "__pycache__" not in f]
+    assert files(copy) == [
+        f for f in files(examples.LEDGERS_DIR) if not f.endswith(".py") and "__pycache__" not in f
+    ]
     for name in examples.LEDGERS:
         for f in ("ledger.json", "prepared.json"):
             committed = os.path.join(examples.LEDGERS_DIR, name, f)

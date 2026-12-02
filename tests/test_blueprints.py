@@ -1,6 +1,7 @@
 """Blueprints for other specialties (issue #56): a blueprint drafted at setup is exported as files the
 learner can send back to the repo, with nothing of the learner in them, and every blueprint kept in
 the skill's blueprints/ folder builds a ledger."""
+
 import glob
 import json
 import os
@@ -14,10 +15,24 @@ SHARED = sorted(glob.glob(os.path.join(SKILL, "blueprints", "*.json")))
 
 
 def test_blueprint_export_writes_the_blueprint_and_a_note_without_the_learner(work, tmp_path):
-    work.init(profile={"specialty": "Paediatrics", "subspecialty": "Neonatology",
-                       "journey": "A private paragraph about me", "display_name": "Dr Example"})
+    work.init(
+        profile={
+            "specialty": "Paediatrics",
+            "subspecialty": "Neonatology",
+            "journey": "A private paragraph about me",
+            "display_name": "Dr Example",
+        }
+    )
     work.open()
-    out = work.run_json("--today", "2026-11-02", "blueprint-export", "--work", work.path, "--out", str(tmp_path / "x"))
+    out = work.run_json(
+        "--today",
+        "2026-11-02",
+        "blueprint-export",
+        "--work",
+        work.path,
+        "--out",
+        str(tmp_path / "x"),
+    )
     assert out["ok"] is True and out["specialty"] == "Paediatrics / Neonatology"
     jpath, mpath = out["files"]
     assert os.path.basename(jpath) == "paediatrics-neonatology.json" and mpath.endswith(".md")

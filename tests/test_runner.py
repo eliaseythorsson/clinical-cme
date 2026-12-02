@@ -1,6 +1,7 @@
 """The test runner itself (tests/conftest.py, issue #73): a script run in the test process behaves
 as the same script run as its own process, so the suite means the same either way. Each check
 runs the script both ways and compares."""
+
 import json
 import os
 
@@ -8,7 +9,7 @@ import pytest
 
 from conftest import run_script
 
-PROBE = '''
+PROBE = """
 import json, os, sys, warnings
 COUNT = []                                  # module state: a new process starts with it empty
 
@@ -42,7 +43,7 @@ def main(argv=None):
 
 if __name__ == "__main__":
     sys.exit(main())
-'''
+"""
 
 
 @pytest.fixture
@@ -95,11 +96,17 @@ def test_output_is_captured_as_a_pipe_in_text_mode_gives_it(probe):
 def test_warnings_go_to_standard_error_as_a_fresh_interpreter_shows_them(probe):
     a, b = both(probe, "warn")
     same(a, b)
-    assert "DeprecationWarning: old" in a.stderr and "UserWarning: careful" in a.stderr and "hidden" not in a.stderr
+    assert (
+        "DeprecationWarning: old" in a.stderr
+        and "UserWarning: careful" in a.stderr
+        and "hidden" not in a.stderr
+    )
 
 
-@pytest.mark.parametrize("args, status", [(("exit", "3"), 3), (("exit", "300"), 44), (("exit", "stop"), 1),
-                                          (("--bad",), 2), ((), 2)])
+@pytest.mark.parametrize(
+    "args, status",
+    [(("exit", "3"), 3), (("exit", "300"), 44), (("exit", "stop"), 1), (("--bad",), 2), ((), 2)],
+)
 def test_exit_status_is_what_the_process_would_return(probe, args, status):
     a, b = both(probe, *args)
     same(a, b)
@@ -110,4 +117,8 @@ def test_an_uncaught_exception_is_status_1_with_the_traceback(probe):
     a, b = both(probe, "crash")
     assert a.returncode == b.returncode == 1
     for r in (a, b):
-        assert r.stdout == "" and r.stderr.rstrip().endswith("ValueError: boom") and "Traceback" in r.stderr
+        assert (
+            r.stdout == ""
+            and r.stderr.rstrip().endswith("ValueError: boom")
+            and "Traceback" in r.stderr
+        )

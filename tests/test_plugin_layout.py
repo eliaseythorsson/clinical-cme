@@ -8,6 +8,7 @@ https://claude.com/docs/plugins/pre-submission-checklist.
 The checks read what is committed (`git ls-files`), as the portal does, so a `__pycache__` left by
 a local run does not count. Each check is a plain function, tested once on a bad example here, and
 then run on the plugin folder."""
+
 import json
 import os
 import re
@@ -21,9 +22,9 @@ PLUGIN_REL = "plugins/clinical-cme"
 PLUGIN = os.path.join(ROOT, *PLUGIN_REL.split("/"))
 
 KIB = 1024
-REVIEW_LIMIT = 256 * KIB        # above this a file that is not an image or font is held for review
-HARD_LIMIT = 5 * 1024 * KIB     # above this validation stops
-MAX_FILES = 512                 # above this the plugin is held for review
+REVIEW_LIMIT = 256 * KIB  # above this a file that is not an image or font is held for review
+HARD_LIMIT = 5 * 1024 * KIB  # above this validation stops
+MAX_FILES = 512  # above this the plugin is held for review
 
 # Files over REVIEW_LIMIT that are known and accepted for now, each with the issue that removes it.
 # When the file shrinks below the limit, this test fails until its entry is taken out.
@@ -32,13 +33,17 @@ KNOWN_OVER_LIMIT = {
 }
 
 SYSTEM_FILES = {".ds_store", "thumbs.db", "desktop.ini", "__macosx"}
-WINDOWS_DEVICES = ({"con", "prn", "aux", "nul"} | {"com%d" % i for i in range(1, 10)}
-                   | {"lpt%d" % i for i in range(1, 10)})
+WINDOWS_DEVICES = (
+    {"con", "prn", "aux", "nul"}
+    | {"com%d" % i for i in range(1, 10)}
+    | {"lpt%d" % i for i in range(1, 10)}
+)
 BAD_CHARS = set('<>:"\\|?*') | {chr(c) for c in range(32)}
 FONT_EXTENSIONS = {".woff", ".woff2", ".ttf", ".otf"}
 
 
 # ---- the checks: each takes (path, mode) entries or (path, bytes) entries, returns problems ----
+
 
 def system_files(paths):
     """macOS and Windows system files, anywhere on the path."""
@@ -52,7 +57,7 @@ def invalid_names(paths):
     for p in paths:
         for part in p.split("/"):
             stem = part.split(".")[0].lower()
-            if (set(part) & BAD_CHARS or part.endswith((".", " ")) or stem in WINDOWS_DEVICES):
+            if set(part) & BAD_CHARS or part.endswith((".", " ")) or stem in WINDOWS_DEVICES:
                 bad.append(p)
                 break
     return bad
@@ -64,7 +69,7 @@ def case_clashes(paths):
     for p in paths:
         parts = p.split("/")
         for i in range(len(parts)):
-            prefix = "/".join(parts[:i + 1])
+            prefix = "/".join(parts[: i + 1])
             key = prefix.lower()
             if key in seen and seen[key] != prefix:
                 clashes.append((seen[key], prefix))
@@ -105,52 +110,86 @@ def uninspectable(files):
     for p, data in files:
         if data.startswith(b"version https://git-lfs.github.com/spec/"):
             bad.append(p)
-        elif not (is_text(data) or is_image(data)
-                  or os.path.splitext(p)[1].lower() in FONT_EXTENSIONS):
+        elif not (
+            is_text(data) or is_image(data) or os.path.splitext(p)[1].lower() in FONT_EXTENSIONS
+        ):
             bad.append(p)
     return bad
 
 
 def over_review_limit(files):
     """Files over 256 KiB that are not images or fonts: these are held for a reviewer."""
-    return sorted(p for p, data in files if len(data) > REVIEW_LIMIT and not is_image(data)
-                  and os.path.splitext(p)[1].lower() not in FONT_EXTENSIONS)
+    return sorted(
+        p
+        for p, data in files
+        if len(data) > REVIEW_LIMIT
+        and not is_image(data)
+        and os.path.splitext(p)[1].lower() not in FONT_EXTENSIONS
+    )
 
 
 # ---- the checks on bad examples ----
 
+
 def test_each_check_finds_what_it_is_for():
-    assert system_files(["a/.DS_Store", "Thumbs.db", "x/desktop.ini", "__MACOSX/a.md", "ok.md"]) == [
-        "a/.DS_Store", "Thumbs.db", "x/desktop.ini", "__MACOSX/a.md"]
-    assert invalid_names(["a:b.md", "dot.", "space ", "con.md", "x/PRN", "lpt1.txt", "q?.md",
-                          "console.md", "ok/name.md"]) == [
-        "a:b.md", "dot.", "space ", "con.md", "x/PRN", "lpt1.txt", "q?.md"]
+    assert system_files(
+        ["a/.DS_Store", "Thumbs.db", "x/desktop.ini", "__MACOSX/a.md", "ok.md"]
+    ) == ["a/.DS_Store", "Thumbs.db", "x/desktop.ini", "__MACOSX/a.md"]
+    assert invalid_names(
+        [
+            "a:b.md",
+            "dot.",
+            "space ",
+            "con.md",
+            "x/PRN",
+            "lpt1.txt",
+            "q?.md",
+            "console.md",
+            "ok/name.md",
+        ]
+    ) == ["a:b.md", "dot.", "space ", "con.md", "x/PRN", "lpt1.txt", "q?.md"]
     assert case_clashes(["a/README.md", "a/readme.md", "Skills/x", "skills/y", "b/c"]) == [
-        ("Skills", "skills"), ("a/README.md", "a/readme.md")]
-    assert not_regular_files([("a", "100644"), ("b", "100755"), ("link", "120000"),
-                              ("sub", "160000")]) == ["link", "sub"]
+        ("Skills", "skills"),
+        ("a/README.md", "a/readme.md"),
+    ]
+    assert not_regular_files(
+        [("a", "100644"), ("b", "100755"), ("link", "120000"), ("sub", "160000")]
+    ) == ["link", "sub"]
     png = b"\x89PNG\r\n\x1a\n" + b"\x00" * 300 * KIB + b"IEND\xaeB`\x82"
     big_text = b"x" * (REVIEW_LIMIT + 1)
-    assert over_review_limit([("i.png", png), ("big.md", big_text), ("small.md", b"x")]) == ["big.md"]
-    assert uninspectable([("cut.png", png[:-4]), ("f.ico", b"\x00\x00\x01\x00"), ("t.md", b"text"),
-                          ("i.png", png), ("lfs.json",
-                                           b"version https://git-lfs.github.com/spec/v1\noid x")]) == [
-        "cut.png", "f.ico", "lfs.json"]
+    assert over_review_limit([("i.png", png), ("big.md", big_text), ("small.md", b"x")]) == [
+        "big.md"
+    ]
+    assert uninspectable(
+        [
+            ("cut.png", png[:-4]),
+            ("f.ico", b"\x00\x00\x01\x00"),
+            ("t.md", b"text"),
+            ("i.png", png),
+            ("lfs.json", b"version https://git-lfs.github.com/spec/v1\noid x"),
+        ]
+    ) == ["cut.png", "f.ico", "lfs.json"]
 
 
 # ---- the plugin folder ----
 
+
 def committed():
     """(path relative to the plugin folder, git mode) for every committed entry in it."""
     try:
-        out = subprocess.run(["git", "ls-files", "-s", "--", PLUGIN_REL], cwd=ROOT,
-                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True)
+        out = subprocess.run(
+            ["git", "ls-files", "-s", "--", PLUGIN_REL],
+            cwd=ROOT,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            check=True,
+        )
     except (OSError, subprocess.CalledProcessError):
         pytest.skip("not a git checkout: the layout checks read the committed files")
     entries = []
     for line in out.stdout.decode("utf-8").splitlines():
         meta, path = line.split("\t", 1)
-        entries.append((path[len(PLUGIN_REL) + 1:], meta.split()[0]))
+        entries.append((path[len(PLUGIN_REL) + 1 :], meta.split()[0]))
     assert entries, "git lists no files in " + PLUGIN_REL
     return entries
 
@@ -185,18 +224,25 @@ def test_files_over_256_kib_are_only_the_known_exceptions():
     assert new == [], (
         "%s: over 256 KiB, and the directory holds a plugin with such a file for a reviewer. Make "
         "the file smaller or split it. If it has to stay large for now, add it to KNOWN_OVER_LIMIT "
-        "at the top of tests/test_plugin_layout.py, with the issue that will shrink it." % new)
+        "at the top of tests/test_plugin_layout.py, with the issue that will shrink it." % new
+    )
     assert gone == [], (
         "%s: now 256 KiB or less, so the directory no longer holds the plugin for it. Delete its "
-        "entry from KNOWN_OVER_LIMIT at the top of tests/test_plugin_layout.py." % gone)
+        "entry from KNOWN_OVER_LIMIT at the top of tests/test_plugin_layout.py." % gone
+    )
 
 
 def test_repository_has_no_gitattributes_the_portal_refuses():
     """`export-ignore`/`export-subst` anywhere, and content filters (Git LFS included), stop
     validation; the repository has no .gitattributes today, and any that comes must keep clear."""
     try:
-        out = subprocess.run(["git", "ls-files", "--", ":(glob)**/.gitattributes"], cwd=ROOT,
-                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True)
+        out = subprocess.run(
+            ["git", "ls-files", "--", ":(glob)**/.gitattributes"],
+            cwd=ROOT,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            check=True,
+        )
     except (OSError, subprocess.CalledProcessError):
         pytest.skip("not a git checkout")
     for rel in out.stdout.decode("utf-8").split():

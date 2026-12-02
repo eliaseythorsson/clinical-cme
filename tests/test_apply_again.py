@@ -1,6 +1,7 @@
 """One way to apply a round again (issue #74): `save` run again, the reflection (`close`), a
 learner-set score and a gap the learner closes all undo the round and apply it again with the
 amended input, through the one apply_round. Run on every example ledger."""
+
 import copy
 import datetime as dt
 import json
@@ -36,7 +37,12 @@ def session(st, sid):
 def score_request(rnd):
     """A learner-set score that changes what the round's first item counts as."""
     it = rnd["items"][0]
-    return {"topic": it["topic"], "type": it["type"], "score": 1 if it["mastery"] >= 4 else 5, "note": "mine"}
+    return {
+        "topic": it["topic"],
+        "type": it["type"],
+        "score": 1 if it["mastery"] >= 4 else 5,
+        "note": "mine",
+    }
 
 
 def gap_to_close(st, rnd):
@@ -47,6 +53,7 @@ def gap_to_close(st, rnd):
 
 
 # ---- decision 1: the same result whenever it is said
+
 
 @ledgers
 def test_a_learner_set_score_after_the_close_equals_the_same_score_in_the_reflection(name):
@@ -72,7 +79,9 @@ def test_a_gap_closed_after_the_close_equals_the_same_gap_closed_in_the_reflecti
         pytest.skip("no open gap")
     sid, refl, later = rnd["log_id"], examples.reflection_for(rnd), day + dt.timedelta(days=1)
     before = copy.deepcopy(st)
-    cme.reflect_round(before, dict(refl, learner_closed_gaps=[{"gap": gid, "note": "known"}]), later)
+    cme.reflect_round(
+        before, dict(refl, learner_closed_gaps=[{"gap": gid, "note": "known"}]), later
+    )
     after = copy.deepcopy(st)
     cme.reflect_round(after, refl, later)
     cme.amend_round(after, sid, [], [{"gap": gid, "note": "known"}], cme.iso(day), later)
@@ -96,7 +105,7 @@ def test_a_score_set_after_a_later_round_reschedules_only_the_topics_not_tested_
     kept = [r for r in reqs if r["topic"] not in again][:1]
     since = [r for r in reqs if r["topic"] in again][:1]
 
-    said_before = copy.deepcopy(st)          # the same scores, given before the later round
+    said_before = copy.deepcopy(st)  # the same scores, given before the later round
     cme.amend_round(said_before, sid, kept, [], cme.iso(day2), day2)
     cme.record_round(said_before, copy.deepcopy(rnd2), day2)
 
@@ -110,13 +119,17 @@ def test_a_score_set_after_a_later_round_reschedules_only_the_topics_not_tested_
     for r in since:
         assert st["topics"][r["topic"]] == second["topics"][r["topic"]]
         assert any(r["topic"] in w and "tested again since" in w for w in warnings)
-    assert {t: v for t, v in st["topics"].items() if t not in {r["topic"] for r in kept}} == \
-        {t: v for t, v in second["topics"].items() if t not in {r["topic"] for r in kept}}
+    assert {t: v for t, v in st["topics"].items() if t not in {r["topic"] for r in kept}} == {
+        t: v for t, v in second["topics"].items() if t not in {r["topic"] for r in kept}
+    }
     assert session(st, rnd2["log_id"]) == session(second, rnd2["log_id"])
-    assert [i["mastery"] for i in session(st, sid)["items"]] != [i["mastery"] for i in session(second, sid)["items"]]
+    assert [i["mastery"] for i in session(st, sid)["items"]] != [
+        i["mastery"] for i in session(second, sid)["items"]
+    ]
 
 
 # ---- applying the same input again changes nothing
+
 
 @ledgers
 def test_a_round_applied_again_from_its_entry_gives_the_same_ledger(name):
@@ -151,7 +164,9 @@ def test_the_undo_record_holds_only_what_the_round_changed_and_a_later_round_tak
     st, rnd, day = recorded("mid_curriculum")
     sid = rnd["log_id"]
     undo = session(st, sid)["undo"]
-    assert set(undo["topics"]) == {it["topic"] for it in rnd["items"]} | {g["topic"] for g in rnd["gaps"]}
+    assert set(undo["topics"]) == {it["topic"] for it in rnd["items"]} | {
+        g["topic"] for g in rnd["gaps"]
+    }
     assert all("history" not in json.dumps(r.get("was") or {}) for r in undo["topics"].values())
     assert "_snapshot" not in session(st, sid) and "_round" not in session(st, sid)
     assert "steps_before" not in session(st, sid)
@@ -166,6 +181,7 @@ def test_the_undo_record_holds_only_what_the_round_changed_and_a_later_round_tak
 
 # ---- ledgers written by 5.0
 
+
 def test_a_round_saved_by_5_0_and_unreflected_closes_once_in_the_new_shape():
     st = examples.load_ledger("unreflected")
     waiting = session(st, st["unreflected"])
@@ -176,7 +192,12 @@ def test_a_round_saved_by_5_0_and_unreflected_closes_once_in_the_new_shape():
     cme.reflect_round(with_score, dict(examples.reflection_for(rnd0), learner_scores=[req]), day)
     cme.reflect_round(st, examples.reflection_for(rnd0), day)
     s = session(st, rnd0["log_id"])
-    assert "_snapshot" not in s and "_round" not in s and s["undo"]["topics"] and st["unreflected"] is None
+    assert (
+        "_snapshot" not in s
+        and "_round" not in s
+        and s["undo"]["topics"]
+        and st["unreflected"] is None
+    )
     # once in the new shape, a score set after the close is the same as one in the reflection
     cme.amend_round(st, rnd0["log_id"], [req], [], waiting["date"], day)
     assert plain(st) == plain(with_score)
@@ -197,21 +218,38 @@ def test_a_score_set_on_a_round_closed_by_5_0_reschedules_its_topic_from_where_i
     before = copy.deepcopy(st)
     day = examples.today_of(name)
     score = 1 if it["mastery"] >= 4 else 5
-    changes, topics, warnings = cme.amend_round(st, last["id"], [{"topic": it["topic"], "type": it["type"],
-                                                                   "score": score}], [], cme.iso(day), day)
+    changes, topics, warnings = cme.amend_round(
+        st,
+        last["id"],
+        [{"topic": it["topic"], "type": it["type"], "score": score}],
+        [],
+        cme.iso(day),
+        day,
+    )
     t = st["topics"][it["topic"]]
     assert topics[it["topic"]]["step"] == t["step"] and t["mastery"] == score
-    started = (last.get("steps_before") or {}).get(it["topic"], before["topics"][it["topic"]]["step"])
-    assert t["step"] == (min(started + 1, len(st["config"]["intervals_days"]) - 1) if score >= 4 else 0)
-    assert t["history"][:-1] == before["topics"][it["topic"]]["history"][:-1] and t["attempts"] == \
-        before["topics"][it["topic"]]["attempts"]
+    started = (last.get("steps_before") or {}).get(
+        it["topic"], before["topics"][it["topic"]]["step"]
+    )
+    assert t["step"] == (
+        min(started + 1, len(st["config"]["intervals_days"]) - 1) if score >= 4 else 0
+    )
+    assert (
+        t["history"][:-1] == before["topics"][it["topic"]]["history"][:-1]
+        and t["attempts"] == before["topics"][it["topic"]]["attempts"]
+    )
     # what the 5.0 round does not say it changed stays as it is
     assert st["profile"]["domain_self_ratings"] == before["profile"]["domain_self_ratings"]
-    def no_ids(gaps):           # a ledger written before gaps had ids gets them once
+
+    def no_ids(gaps):  # a ledger written before gaps had ids gets them once
         return [{k: v for k, v in g.items() if k != "id"} for g in gaps]
+
     assert no_ids(st["gaps"]) == no_ids(before["gaps"])
     assert st["resolved"] == before["resolved"]
-    assert {k: v for k, v in st["topics"].items() if k not in last["topics"]} == \
-        {k: v for k, v in before["topics"].items() if k not in last["topics"]}
+    assert {k: v for k, v in st["topics"].items() if k not in last["topics"]} == {
+        k: v for k, v in before["topics"].items() if k not in last["topics"]
+    }
     assert st["sessions"][:-1] == before["sessions"][:-1]
-    assert st["agg"]["overrides"]["scores"] == before["agg"].get("overrides", {}).get("scores", 0) + 1
+    assert (
+        st["agg"]["overrides"]["scores"] == before["agg"].get("overrides", {}).get("scores", 0) + 1
+    )

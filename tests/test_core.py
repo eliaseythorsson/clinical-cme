@@ -1,4 +1,5 @@
 """Commands share plain functions: nothing captures printed output, and errors raise (issue #5)."""
+
 import argparse
 import copy
 import datetime as dt
@@ -15,8 +16,17 @@ cme = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(cme)
 
 TODAY = dt.date(2026, 11, 1)
-PLAN_OPTIONS = dict(focused=None, mcqs=None, no_case=False, domain=None, no_new=False,
-                    allow_repeat=False, no_drill=False, force_drill=False, seed=None)
+PLAN_OPTIONS = dict(
+    focused=None,
+    mcqs=None,
+    no_case=False,
+    domain=None,
+    no_new=False,
+    allow_repeat=False,
+    no_drill=False,
+    force_drill=False,
+    seed=None,
+)
 
 
 def ledger(work):
@@ -28,6 +38,7 @@ def stdout_lines(result):
 
 
 # ---- errors raise in the core; the command line turns them into the message and exit code
+
 
 def test_core_errors_raise_instead_of_exiting(work):
     with pytest.raises(cme.CmeError) as e:
@@ -41,7 +52,10 @@ def test_core_errors_raise_instead_of_exiting(work):
 
 def test_main_returns_the_exit_code_and_prints_the_error(work, capsys):
     assert cme.main(["validate", work.p("missing.json")]) == 2
-    assert json.loads(capsys.readouterr().out) == {"ok": False, "error": "file not found: %s" % work.p("missing.json")}
+    assert json.loads(capsys.readouterr().out) == {
+        "ok": False,
+        "error": "file not found: %s" % work.p("missing.json"),
+    }
     assert cme.main(["validate", work.init()]) == 0
 
 
@@ -57,7 +71,10 @@ def test_command_line_error_is_one_json_line_with_exit_code_2(work):
         (("--today", "garbage", "start", *w), "--today must be YYYY-MM-DD"),
         (("--today", "2026-11-01", "start", *w, "--mcqs", "99"), "--mcqs must be between 0 and 10"),
         (("--today", "2026-11-01", "save", *w), "round JSON must contain a non-empty 'items' list"),
-        (("--today", "2026-11-01", "close", *w, "--reflection", "{}"), "no unreflected session to update (last: None)"),
+        (
+            ("--today", "2026-11-01", "close", *w, "--reflection", "{}"),
+            "no unreflected session to update (last: None)",
+        ),
     ):
         r = work.run(*args, ok=False)
         assert r.returncode == 2, args
@@ -76,6 +93,7 @@ def test_validate_exits_1_on_problems_and_still_prints_them(work):
 
 
 # ---- the shared functions print nothing and work on the ledger they are given
+
 
 def test_plan_round_is_silent_and_leaves_the_ledger_alone(work, capsys):
     st = ledger(work)
@@ -105,6 +123,7 @@ def test_record_and_reflect_are_silent_and_change_the_ledger_in_place(work, caps
 
 # ---- the commands built on them behave as before
 
+
 def test_start_prints_one_line_and_writes_the_plan_plan_round_makes(work):
     state = work.init()
     r = work.run("--today", "2026-11-01", "start", "--work", work.path, "--store", work.store())
@@ -125,15 +144,21 @@ def test_save_and_close_match_record_and_reflect(work):
     st = ledger(work)
     saved = work.save_round("2026-11-01")
     rec = cme.record_round(st, copy.deepcopy(ROUND), TODAY)
-    assert steps_aside(work.read_json("publish", "data", "state.json")) == steps_aside(json.loads(json.dumps(st)))
-    assert saved["out"] == work.pub("data", "state.json") and saved["bytes"] == os.path.getsize(saved["out"])
+    assert steps_aside(work.read_json("publish", "data", "state.json")) == steps_aside(
+        json.loads(json.dumps(st))
+    )
+    assert saved["out"] == work.pub("data", "state.json") and saved["bytes"] == os.path.getsize(
+        saved["out"]
+    )
     assert list(saved)[:3] == ["ok", "out", "bytes"]
     for k in ("gen", "session_id", "next_id", "score", "topics", "open_gaps", "reflection_pending"):
         assert saved[k] == rec[k]
 
     closed = work.close_round("2026-11-03")
     ref = cme.reflect_round(st, dict(REFLECTION), dt.date(2026, 11, 3))
-    assert steps_aside(work.read_json("publish", "data", "state.json")) == steps_aside(json.loads(json.dumps(st)))
+    assert steps_aside(work.read_json("publish", "data", "state.json")) == steps_aside(
+        json.loads(json.dumps(st))
+    )
     assert closed["bytes"] == os.path.getsize(closed["out"])
     for k in ("gen", "session_id", "topics", "open_gaps"):
         assert closed[k] == ref[k]
@@ -141,8 +166,13 @@ def test_save_and_close_match_record_and_reflect(work):
 
 def test_failed_save_and_close_leave_no_files(work):
     work.init()
-    prefs = json.dumps({"round": {"mcqs": 4}, "base": work.read_ledger()["config"]["round_set_at"],
-                        "updated": "2026-11-01T10:00"})
+    prefs = json.dumps(
+        {
+            "round": {"mcqs": 4},
+            "base": work.read_ledger()["config"]["round_set_at"],
+            "updated": "2026-11-01T10:00",
+        }
+    )
     work.open("--prefs", prefs)
     work.write("round.json", {"items": []})
     work.write("feedback.md", "x")
@@ -151,7 +181,9 @@ def test_failed_save_and_close_leave_no_files(work):
     work.run("--today", "2026-11-01", "close", "--work", work.path, "--reflection", "{}", ok=False)
     assert not os.path.exists(work.pub())
     assert work.read_json("publish.json")["files"] == []
-    assert not os.path.exists(work.p("before_save.json")) and not os.path.exists(work.p("before_close.json"))
+    assert not os.path.exists(work.p("before_save.json")) and not os.path.exists(
+        work.p("before_close.json")
+    )
 
 
 def test_prepare_plans_tomorrow_and_marks_the_plan(work):
