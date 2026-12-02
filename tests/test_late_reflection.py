@@ -34,7 +34,7 @@ AREAS = "Anemia workup (inpatient); Altered mental status / delirium"
 
 
 def offer_line(n):
-    return _T.LATE_OFFER % ("today", AREAS)
+    return _T.LATE_OFFER % ("today", _T.LATE_AREAS % AREAS)
 
 
 def play_round(n, out):
@@ -70,6 +70,19 @@ def test_a_new_conversation_offers_the_missing_reflection_first_in_one_line(tmp_
     assert nxt["then"] == "wait" and nxt["expect"] == ["reflection"] and "turn" in nxt["decline"]
     assert "present" not in nxt and not os.path.exists(n.p("plan.json")), "nothing of the round before the offer"
     assert n.read_json("work.json")["late_reflection"]["session"] == "S0001"
+
+
+def test_an_offer_on_many_areas_counts_them_instead_of_naming_them(tmp_path):
+    """A round of up to 16 items: the offer stays one short line."""
+    t = saved_unreflected(tmp_path)
+    st = t.read_ledger()
+    sess = st["sessions"][0]
+    sess["items"] = [dict(sess["items"][0], topic="T%d" % i) for i in range(_T.LATE_AREAS_LISTED + 3)]
+    with open(t.store("data", "state.json"), "w", encoding="utf-8") as fh:
+        json.dump(st, fh)
+    n = new_conversation(t)
+    line = n.begin("--at", at("10:00"))["next"]["say"][0]["line"]
+    assert line == _T.LATE_OFFER % ("today", _T.LATE_AREAS_MANY % (_T.LATE_AREAS_LISTED + 3))
 
 
 def test_no_offer_without_a_missing_reflection(tmp_path):

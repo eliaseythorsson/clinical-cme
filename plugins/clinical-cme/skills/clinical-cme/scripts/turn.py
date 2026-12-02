@@ -446,9 +446,11 @@ def started(E, args, out, resume=False, late=None):
 # the round; a skip starts it at once, and the ledger is as if nothing had been offered (the next save
 # finalises the round as "reflection skipped"). work.json's `late_reflection` keeps what was offered
 # and the round's options, for the start.
-LATE_OFFER = ("Your last round, from %s, was saved without its reflection. To add it now: your comfort with "
-              "each area, 1–5 (%s); how you think you did overall, 1–5; and what felt solid or shaky. Or say "
-              "skip to start today's round.")
+LATE_OFFER = ("Your last round, from %s, was saved without its reflection. To add it now: %s; how you think "
+              "you did overall, 1–5; and what felt solid or shaky. Or say skip to start today's round.")
+LATE_AREAS = "your comfort with each area, 1–5 (%s)"
+LATE_AREAS_MANY = "your comfort with its %d areas, 1–5 (one number for all is fine)"
+LATE_AREAS_LISTED = 4       # more areas than this: counted, not named, so that the offer stays one short line
 LATE_SAVED = "Your reflection on the round from %s is saved."
 
 
@@ -482,7 +484,9 @@ def late_offer(E, args):
         label = it.get("label") or it.get("topic")
         if label and label not in areas:
             areas.append(label)
-    line = LATE_OFFER % (late_when(sess.get("date"), out.get("date")), "; ".join(areas))
+    comfort = (LATE_AREAS % "; ".join(areas) if len(areas) <= LATE_AREAS_LISTED
+               else LATE_AREAS_MANY % len(areas))
+    line = LATE_OFFER % (late_when(sess.get("date"), out.get("date")), comfort)
     return {"say": [{"line": line, "as": "word for word"}],
             "send": "the line in `say`, alone: nothing of today's round yet",
             "decline": "the learner says skip, or anything but that reflection: run `turn` with nothing given "
