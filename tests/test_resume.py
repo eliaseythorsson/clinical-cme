@@ -274,7 +274,9 @@ def test_a_round_stopped_after_its_save_keeps_everything_but_the_reflection(tmp_
         sessions, docs, unreflected = recorded(n)
         assert [s["id"] for s in sessions] == ["S0001"] and unreflected == "S0001"
         assert ANSWER_Q.splitlines()[0] in docs["S0001"] and FEEDBACK.splitlines()[-1] in docs["S0001"]
-        nxt = n.begin("--resume", "--at", at("10:00"))["next"]
+        offered = n.begin("--resume", "--at", at("10:00"))
+        assert offered["phase"] == "late_reflection"        # its reflection is offered first (#176)
+        nxt = n.turn("--at", at("10:01"))["next"]       # skipped: test_late_reflection.py
         assert nxt["say"][0] == {"line": lines.after(_T.RESUME_LAST_UNREFLECTED, _T.RESUME_NEW), "as": "word for word"}
         assert "The last round was saved without its reflection, and stays so." not in [s["line"] for s in nxt["say"]]
 

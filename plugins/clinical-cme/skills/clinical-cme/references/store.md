@@ -152,7 +152,8 @@ its store and continue, or start a fresh ledger in it only if the learner asks t
   2. The work folder is gone but this is the same conversation and the round was saved (its
      reflection was asked for): take the reflection as below (**Session saved without a
      reflection**), then the next round only if the learner wants one.
-  3. Otherwise read the store as at a start and run `turn --store … --resume`. `say` opens with
+  3. Otherwise read the store as at a start and run `turn --store … --resume` (a last round saved
+     without its reflection is offered first, as below). `say` opens with
      one line, word for word: the last round the store holds (in full, or without its
      reflection), then what became of a round after it (the same prepared round again, or a new
      round: a round written at its session cannot be picked up, its sealed files were in the
@@ -164,9 +165,15 @@ its store and continue, or start a fresh ledger in it only if the learner asks t
      you know it: every message you sent with `turn --sent` instead of sending it (a feedback
      once the form is marked again and `turn` has drafted it), every message of the learner's
      with its label; then carry on from where it stopped.
-- **Session saved without a reflection** (the learner left after the feedback): nothing to do.
-  `start` reports `last_session.unreflected`; the next `save` finalises it as "reflection
-  skipped". If the learner wants to add the reflection at the start of the next session
+- **Session saved without a reflection** (the learner left after the feedback): the next
+  `turn --store` (a new conversation) offers it first, in one line sent alone (phase
+  `late_reflection`), before anything of the round. The reflection: `turn --label reflection`,
+  the form and part B as `next` says (with a `fix` to read the session's file into the store copy
+  when it was not read), `turn` (the close: publish), `turn` (the round starts; its first message
+  opens with the line that the reflection is saved). A skip, or any reply but the reflection:
+  `turn` with nothing given, nothing filed; the round starts and the next `save` finalises the
+  old round as "reflection skipped", as without the offer. By hand, the same late path: if the
+  learner wants to add the reflection at the start of the next session
   (the snapshot is still in the ledger): read that session's file into the store copy with the
   rest (`data/sessions/<id>.json`), `open` the work folder, add the reflection with `cme.py
   answer --part reflection`, write `reflection.json` and `B.md`, run `cme.py close --work

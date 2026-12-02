@@ -179,3 +179,19 @@ at its session had its sealed files only in the lost work folder). In the same c
 assistant knows which round stopped: a saved one takes its reflection by the late path, and a
 prepared one has the messages already exchanged filed instead of sent again (`store.md` §6).
 Tests: `test_resume.py`.
+
+## Note, 2026-12-02: the missing reflection offered first (#176)
+
+Decided by the owner on #159: a new conversation whose store's last round was saved without its
+reflection offers it before the next round. `turn --store` (a plain start or `--resume`) then runs
+`open`, not `start`, keeps what it offered and the round's options in `work.json`
+(`late_reflection`), and prints one line to send alone. Three phases come before the round, read
+from that key while no plan is written: `late_reflection` (offered), `late_closing` (filed with
+`--label reflection`) and `late_closed` (closed by the late path of `store.md` §6). `turn` then
+starts the round in the same job with those options, its first message opening with "Your
+reflection on the round from … is saved." A skip is `turn` with nothing given: nothing is filed
+and the round starts, so the ledger is what it was before the offer existed (the next save
+finalises the old round as "reflection skipped"). Rejected: closing a skip as a reflection marked
+skipped (it would write a part B and a publish that today's skip does not), and starting the round
+before the close (the close's clock stamp would land in the new round's times). No ledger change.
+Tests: `test_late_reflection.py`.

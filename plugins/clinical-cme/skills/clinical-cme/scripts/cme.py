@@ -8092,13 +8092,19 @@ COMMANDS = (
      'Stage 1), `case` (the case out, its answer awaited), `stage2` (Stage 2 to send), `final` (the final '
      'answers awaited), `marking`, `questions_feedback` (the questions\' feedback, then the case), '
      '`feedback`, `saving`, `reflection`, `closing`, `closed`, `ended` (the learner ended the round before any '
-     'item could be graded: nothing is recorded)), whatever started it: the older commands included, the '
+     'item could be graded: nothing is recorded); before a round, `late_reflection`, `late_closing`, '
+     '`late_closed`: below), whatever started it: the older commands included, the '
      'first message counted as out once `sent` stamped it or the learner answered it. With `--store` it '
      'starts the round (`start`, with its one-off options: `--mcqs`, `--focused`, `--domain`, `--case`, '
      '`--no-case`, `--no-prepared` and the rest; `--resume` when the learner says a round stopped before its '
      'end, a usage limit or a closed chat: `say` opens with one line, read from the store: the last round saved '
      '(in full, or without its reflection) and whether a round after it comes back with the same prepared '
-     'questions or as a new round, `store.md` §6); with `--label` it files the learner\'s message on standard input under '
+     'questions or as a new round, `store.md` §6; a last round saved without its reflection: `open` only, and '
+     '`say` offers that reflection in one line sent alone (phase `late_reflection`, `next.decline`: a skip is '
+     '`turn` with nothing given, nothing filed, and the round starts); the reflection is filed with `--label '
+     'reflection` and closed by `turn` (`late_closing`, then `late_closed`: publish), and the next `turn` '
+     'starts the round with the options given, its first `say` line that the reflection is saved, '
+     '`store.md` §6); with `--label` it files the learner\'s message on standard input under '
      'that label, refused in one line (why, and the labels the phase takes) where the phase does not take '
      'it: `answer` (to the part the phase awaits), `notes`, `reflection`; `end-round` (the learner ends the '
      'round: filed as notes, an `end_round` stamp; with short questions answered the round is graded, saved and '
@@ -8448,7 +8454,8 @@ WORK_FILES = (
      '`save`, `close`: the round each recorded (`saved`, `closed`), so that either can be run '
      "again in this job; every command that writes: itself, as one of the job's `steps` (a rebase"
      " runs them again), with the job's id (`job`) that makes its token; `publish` to a folder: "
-     "the ledger it wrote (`wrote`)",
+     "the ledger it wrote (`wrote`); `turn --store`: the last saved round's reflection offered before the "
+     "round, with the round's options, until the round starts (`late_reflection`)",
      'every command'),
     ('`ledger_read.json`',
      '`open`, `start` on a folder store: the ledger as read, so that another device writing to the '
@@ -11209,6 +11216,7 @@ def cmd_finish_backfill(args):
 # store copy.
 
 WORK_FILE = "work.json"                 # written by open/start: the store copy, the ledger read, the page settings
+LATE_KEY = "late_reflection"            # work.json: the last saved round's reflection offered before a round (turn.py)
 ANSWERS_FILE = "answers.md"             # written by answer, one block per part
 ANSWER_PARTS = ("questions", "case", "final", "notes", "reflection")
 SEALED_FILES = ("sealed_questions.md", "sealed_case.md")
@@ -12123,6 +12131,8 @@ def open_work(work, store, version, prefs, today=None, reread=False, at=None, of
             "version": version, "prefs": prefs, "started": iso(today),
             "kind": "page" if version else "folder", "found": found, "read": read_summary(st, found[STATE_PATH]),
             "offset": offset, "steps": old.get("steps") or [], "job": old.get("job") or new_job_id()}
+    if old.get(LATE_KEY):           # a reflection offered before the round (turn.py): the same job goes on
+        info[LATE_KEY] = old[LATE_KEY]
     save_json(info, os.path.join(work, WORK_FILE))
     if note_utc_offset(st, offset):
         write_ledger(work, info, st, today, NEUTRAL, extra)

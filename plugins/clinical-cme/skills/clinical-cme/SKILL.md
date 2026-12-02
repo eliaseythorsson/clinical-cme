@@ -194,7 +194,7 @@ standard input, exactly as written) before anything else in the turn: it times t
 | `set-score` | "record it as 4", "close that gap" (`disputes.md` §1): done without arguing |
 | `topic-stop` | "I know this, stop bringing it back", in any words (`disputes.md` §2): a **Stop** is always of a topic, never the end of the round |
 | `card-request` | "make a card for …" (`requests.md` §4) |
-| `reflection` | the reflection, or the learner skipping it |
+| `reflection` | the reflection, or the learner skipping it (an offered one: `next.decline`) |
 
 A label the phase does not take is refused in one line saying why and which labels it takes:
 choose again. A reflection that also disputes a grade: `dispute` first, its reply (not asking
