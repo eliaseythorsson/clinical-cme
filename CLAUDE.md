@@ -67,6 +67,8 @@ an agent session: releasing is the owner's.
   pass before committing (GitHub Actions runs both on every pull request). With `pytest-xdist`
   installed (test-only; the engine stays standard library), `-n auto` runs it on every core, as CI
   does; tests must stay independent under it: own `tmp_path`, nothing written into the repo tree.
+- Run `ruff format .` and `ruff check .` before committing (CI's `lint` job; settings in
+  `pyproject.toml`, the ruff version pinned in the workflow); a `noqa` names its reason on its line.
 - Domain vocabulary: `CONTEXT.md`. Decisions: `docs/adr/`. Current work: GitHub issues.
 - A rule for writing items is written once, in the rulebook (`references/standards.md`; rules 2, 8, 8's
   Listening section, 12, 13 and the lint in `standards_region.md`, `standards_kits.md`, `standards_listening.md`,
