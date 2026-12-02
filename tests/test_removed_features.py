@@ -1,10 +1,12 @@
 """Version 5 drops the database store, the Drive mirror and the version-3 migration (ADR 0002).
 Ledgers written by 4.3.x, which may still carry their fields, load and play as before."""
+import argparse
 import os
 
 import pytest
 
 from conftest import SKILL
+from examples import cme
 
 
 REMOVED_COMMANDS = ["migrate-v3", "unescape",
@@ -20,7 +22,6 @@ def test_removed_commands_are_gone(work, command):
 
 
 def test_core_functions_of_the_removed_commands_remain():
-    from examples import cme
     for name in ("plan_round", "record_round", "reflect_round", "status_dict", "plan_summary", "session_doc_a"):
         assert callable(getattr(cme, name)), name
     for name in ("cmd_record", "cmd_reflect", "cmd_doc", "cmd_plan", "cmd_status", "cmd_stash", "cmd_place"):
@@ -36,9 +37,10 @@ def test_old_output_folders_are_gone_from_the_engine_and_from_a_round(work):
         source = fh.read()
     for name in OLD_FOLDERS[:-1]:
         assert '"%s"' % name not in source and "/%s" % name not in source, name
+    sub = next(a for a in cme.build_parser()._actions if isinstance(a, argparse._SubParsersAction))
     for flag in ("--out-dir", "--work-dir", "--prepared", "--written"):
-        used_by = [line for line in source.splitlines() if 'add_argument("%s"' % flag in line]
-        assert all('command("import"' in line for line in used_by), flag      # only the import tool keeps one
+        used_by = {name for name, p in sub.choices.items() if flag in p._option_string_actions}
+        assert used_by <= {"import"}, flag      # only the import tool keeps one
     work.init()
     work.save_round("2026-11-01")
     work.close_round("2026-11-01")
