@@ -1,34 +1,32 @@
-# The learner chooses the model; the skill never picks one
+# The learner chooses the round's model; each preset sets its checker and its lowest tier
 
-Status: accepted (2026-12-01, version 8.1.0). Supersedes the author's and checker's model in
+Status: accepted (2026-12-02, version 8.1.0). Supersedes the author's and checker's model in
 ADR 0015.
 
-Until 8.1.0, SKILL.md's roles table asked for the author on "the most capable model the session
-offers" with Full usage and the checker on "a mid-tier model". A learner who started a
-conversation in one model could therefore have rounds written on another, and the learner did
-not know it: the owner ran rounds on Claude Fable 5.2 because of it, without having chosen to.
-Which model to use (quality against usage, and which models a plan includes) is the learner's
-decision, and the app already has a way to make it: the model a conversation is started in.
+Until 8.1.0, SKILL.md asked for the author on "the most capable model the session offers" with
+Full usage and the checker on "a mid-tier model". A learner who started a conversation in one
+model could have rounds written on another without knowing it: the owner ran rounds on Claude
+Fable 5.2 because of it, without having chosen to.
 
-- **Rounds run on the conversation's model.** The examiner is the conversation; every helper
-  (author, checker, tag checker) runs on the same model: `turn` prints `model: examiner` for
-  each, and the examiner starts them without a model of their own. `USAGE_WORK`'s `author` is
-  `examiner` for both presets. Full and Economy no longer differ in the model.
-- **The learner's model is a setting**, `config.model` (a name, null until chosen). Setup writes
-  the setup conversation's model unless the learner names another. `start --model M` (and `turn
-  --store --model M`) records M only while the setting is null, so learners from before 8.1.0
-  get the model of their next round, which is the model they chose by starting it there. It is
-  content-neutral: a prepared round stands when it changes.
-- **The warning.** `usage.model` reaches the examiner in `next.keep`. When it names a higher
-  model than the examiner's own (a higher tier, Haiku < Sonnet < Opus < Mythos-class, or the
-  same tier at a higher version), the examiner asks before the first message whether to go on
-  or start again in the learner's model. Nothing is filed or saved before the answer. A lower or
-  equal setting is never mentioned, and when the examiner cannot tell which is higher it does not
-  warn. The comparison is the examiner's judgement, not the engine's: model names change faster
-  than releases.
+- **The round runs on the conversation's model.** The examiner is the conversation, and the
+  author runs on the same model (`model: examiner`). `USAGE_WORK`'s `author` is `examiner` for
+  both presets.
+- **The checker has a set model per preset**: Opus with Full, Sonnet with Economy
+  (`usage.checker`, printed on each checker helper). A session that cannot start that model runs
+  the checker on the examiner's own. Measured 2026-12-02 (project doc
+  `checker-model-test-2026-12-02.md`): 5 kits, 30 planted errors (19 subtle), 25 correct
+  controls, one run per model per kit. No model verified a planted error. Opus 5.5 and Fable 5.2
+  caught 29 each; Sonnet 5.5 caught 22, skipped the card checks in 2 of 5 kits and lost more
+  controls as "not reached". Sonnet is safe but less complete, so it suits Economy; Fable adds
+  nothing over Opus for this job and is slower.
+- **Each preset has a lowest tier** (`usage.min_model`: Full `opus`, Economy `sonnet`). When the
+  conversation's model is a lower tier (Haiku < Sonnet < Opus < Mythos-class), the examiner asks
+  before the first message whether to go on or start again in a stronger model. Nothing is
+  filed or saved before the answer; at or above the tier the model is never mentioned. The tier
+  comparison is the examiner's judgement, not the engine's: model names change faster than
+  releases. A per-learner "my model" setting was built and dropped the same day: the usage
+  preset already says what the learner wants.
 
-Consequences: usage under Full no longer depends on which models the session offers, and
-Economy users no longer get a cheaper checker than their conversation's model, so a round's
-checker may cost more for a learner who runs rounds on a large model. The measurements in
+Consequences: Full's author cost now follows the learner's own model choice. The measurements in
 `docs/usage-measurement.md` were taken with the author on the most capable model; they describe
 8.0.0.

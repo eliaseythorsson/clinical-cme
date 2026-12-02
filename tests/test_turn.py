@@ -456,21 +456,25 @@ def test_a_page_store_s_save_asks_for_the_deck_first_and_sends_the_cards_without
     assert "deck" not in out["next"]["result"].get("cards", {})
 
 
-def test_the_round_s_model_is_recorded_as_the_learner_s_when_none_is_set_and_never_overwritten(t):
-    """ADR 0023: the learner chooses the model by starting the conversation in it. `turn --store
-    --model` records it when the ledger has none yet; a model already chosen stays, and `next.keep.usage`
-    carries it so the examiner can warn before a round on a lower model. Helpers run on the
-    examiner's own model, never one the skill picks."""
-    out = t.begin("--model", "Claude Fable 5.2", "--no-prepared")
-    assert out["next"]["keep"]["usage"]["model"] == "Claude Fable 5.2"
-    assert t.read_json("publish", "data", "state.json")["config"]["model"] == "Claude Fable 5.2"
-    assert {h["model"] for h in out["next"].get("helpers") or []} <= {"examiner"}
-    assert "most_capable" not in json.dumps(out) and "mid-tier" not in json.dumps(out)
 
 
-def test_a_model_already_chosen_is_not_changed_by_the_round_s_model(tmp_path):
-    t = Turns(tmp_path).setup(config={"model": "Claude Opus 5.5"})
-    out = t.begin("--model", "Claude Sonnet 5.5", "--no-prepared")
-    assert out["next"]["keep"]["usage"]["model"] == "Claude Opus 5.5"
-    assert not os.path.exists(t.pub("data", "state.json")) or \
-        t.read_json("publish", "data", "state.json")["config"]["model"] == "Claude Opus 5.5"
+def checker_models(t):
+    """The checkers `turn` asks for once the author has written the questions."""
+    outs = play(t, until="asked")
+    start = outs["start"]
+    models = [h["model"] for o in outs.values() for h in o["next"].get("helpers") or [] if h["role"] == "checker"]
+    authors = [h["model"] for h in start["next"].get("helpers") or [] if h["role"] == "author"]
+    return start["next"]["keep"]["usage"]["min_model"], models, authors
+
+
+def test_the_checker_runs_on_the_usage_preset_s_model_and_the_author_on_the_examiner_s(t):
+    """ADR 0023: the author is the conversation's own model; the checker is Opus with Full and Sonnet
+    with Economy; `next.keep.usage.min_model` is the lowest tier the preset is meant for, and the
+    examiner warns before a round started below it."""
+    floor, checkers, authors = checker_models(t)
+    assert floor == "opus" and checkers and set(checkers) == {"opus"} and set(authors) <= {"examiner"}
+
+
+def test_economy_checks_on_sonnet_and_is_meant_for_sonnet_or_above(tmp_path):
+    floor, checkers, _ = checker_models(Turns(tmp_path).setup(config={"usage": "economy"}))
+    assert floor == "sonnet" and checkers and set(checkers) == {"sonnet"}

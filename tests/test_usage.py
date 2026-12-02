@@ -35,7 +35,7 @@ def test_full_is_the_config_as_it_stands():
     st = ledger()
     eff = cme.effective_config(st["config"])
     assert {k: eff[k] for k in st["config"]} == st["config"] and eff["case_every"] == 1
-    assert cme.usage_status(st) == {"mode": "full", "author": "examiner", "evidence": "full", "model": None,
+    assert cme.usage_status(st) == {"mode": "full", "author": "examiner", "checker": "opus", "min_model": "opus", "evidence": "full",
                                     "evidence_ladder": True, "listening": True, "guideline_sweeps": "custom",
                                     "figures": True, "case_every": 1, "kept": []}
 
@@ -46,7 +46,7 @@ def test_economy_resolves_to_its_preset_without_writing_it_into_the_config():
     eff = cme.effective_config(st["config"])
     assert {k: eff[k] for k in cme.USAGE_PRESETS["economy"]} == cme.USAGE_PRESETS["economy"]
     assert eff["case_every"] == 2 and st["config"] == stored        # the learner's values stay in the config
-    assert cme.usage_status(st) == {"mode": "economy", "author": "examiner", "evidence": "keys", "model": None,
+    assert cme.usage_status(st) == {"mode": "economy", "author": "examiner", "checker": "sonnet", "min_model": "sonnet", "evidence": "keys",
                                     "evidence_ladder": False, "listening": False, "guideline_sweeps": "off",
                                     "figures": True, "case_every": 2, "kept": []}
     assert cme.listening_on(st) is False and cme.guideline_sweeps(st) == "off"

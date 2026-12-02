@@ -7,23 +7,21 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 
 ## What is new in version 8.1.0
 
-- **You choose the model, never the skill** (ADR 0023). Rounds, and the helpers that write and
-  check them, run on the model you start the conversation in. Before, Full asked for "the most
-  capable model the session offers" for the author and a lighter one for the checker, so a
-  round could run on a model you had not chosen. Full and Economy now differ only in how many
-  sources are checked, podcast picks, deeper evidence and the round's size.
-- **Your model is a setting** (`config.model`). Setup notes the model it runs on (or the one you
-  name); a ledger without one takes the model of its next round. Change it by asking ("my model
-  is Claude Opus 5.5").
-- **A warning before a round on a lower model.** If you start a round in a less capable model
-  than yours, you are asked first whether to go on or start again in your model. Nothing is
-  saved until you say go on. The same or a more capable model is never mentioned.
-- No change to the ledger's format: older engines keep the new setting as it is.
+- **The model you start the conversation in runs your round** (ADR 0023): it writes the questions
+  and grades them. Before, Full asked for "the most capable model the session offers" for the
+  author, so a round could be written on a model you had not chosen.
+- **The source check has a set model: Opus with Full, Sonnet with Economy.** In a test on 30
+  planted errors (subtle and obvious), no model passed a wrong fact as correct; Opus and Fable
+  caught 29, Sonnet 22, the rest left unchecked rather than wrongly confirmed.
+- **A warning before a round below your setting's model.** Full is meant for Opus or above,
+  Economy for Sonnet or above. A round started on Haiku (or on Sonnet with Full) asks you first
+  whether to go on or start again in a stronger model; nothing is saved until you say go on.
+- No change to the ledger's format.
 
 ## Page update 5.8.2
 
-- The Full and Economy descriptions under Settings no longer say which model writes the
-  questions: the model is the one you start the conversation in.
+- The Full and Economy descriptions under Settings say which model checks the sources and which
+  conversation model each is meant for.
 
 ## Flashcard deck 1.2.0: Suggest
 

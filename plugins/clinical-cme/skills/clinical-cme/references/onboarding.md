@@ -182,9 +182,8 @@ usage, a short wait before each feedback. With helpers → `helpers` true; Singl
 false. `prepare_ahead` stays true unless the learner asks otherwise.
 
 Model, one line, not a question (ADR 0023): "Rounds run on the model you start the conversation
-in, and the questions and grading are only as good as that model. I've noted <your model> as
-yours; if you start a round on a less capable one, I'll check with you first. Say 'my model is …'
-to change it." → `config.model`, your own model's name, unless the learner names another.
+in, and the questions and grading are only as good as that model: Full is meant for Opus or
+above, Economy for Sonnet or above. If you start a round below that, I'll check with you first."
 
 **Batch 3 — where you stand** (free text is fine): the domain list with a 1–5 self-rating per
 domain, or the two or three strongest and weakest areas; resource preferences (free only?);
@@ -239,7 +238,7 @@ pick other numbers, here or on the page.
 ## 3. Create the ledger and the page
 
 `store.md` §5: `cme.py --today <date> init --work <work>` with the answers (the profile holds `journey`, `aim`
-and their labels; the config holds `usage`, `model` and, unless the learner took Economy's own round, `mcqs`,
+and their labels; the config holds `usage` and, unless the learner took Economy's own round, `mcqs`,
 `focused`, `case`). Pass only what the learner chose or answered: `init` counts every setting a
 usage preset decides that it is given as the learner's own, kept whatever the usage (`usage.kept`
 in its output). Then create the store from the `files` it prints: where the
@@ -286,8 +285,9 @@ checked against its source, each round ends with podcast picks, and repeat topic
 well get the studies behind the recommendation. Economy uses noticeably less: only the
 facts the answer keys turn on are checked, there are no podcast picks or deeper evidence, and
 rounds are smaller (2 MCQs and a focused question, the case every other round). The quality is
-lower, as fewer sources are checked. Neither picks the model: that is the one you start the
-conversation in (see "Which model runs my rounds?").
+lower, as fewer sources are checked. The sources are checked on Opus with Full and on Sonnet with
+Economy; the rest runs on the model you start the conversation in (see "Which model runs my
+rounds?").
 Switch at any time: "use Full", "economy please", or Settings on your page. A setting you chose
 yourself (the round mix, listening) stays as you chose it either way.
 
@@ -349,14 +349,16 @@ scheduled task checks each night and prepares one only if none is ready.
 An *author* writes the round. The assistant you talk to *examines*:
 it grades your answers against the checked evidence, and treats the author's answer key as a
 colleague's opinion, not as the truth — if the key is wrong or too narrow, it says so and
-credits you. A *checker* looks up and reports the sources. All three run on the model you
-started the conversation in. With helpers off, one assistant does all three.
+credits you. A *checker* looks up and reports the sources. The author and the examiner run on
+the model you started the conversation in; the checker on Opus with Full, on Sonnet with Economy.
+With helpers off, one assistant does all three.
 
-**Which model runs my rounds?** The one you start the conversation in: the skill never picks a
-model for you. Your chosen model (`config.model`) was noted at setup (or at your first round
-after this was added) from the model you used; say "my model is Claude Opus 5.5" to change it.
-If you start a round on a less capable model than that, you are asked first whether to go on
-or start again in your model. A more capable or the same model is never mentioned.
+**Which model runs my rounds?** The one you start the conversation in, which writes and grades
+your round. Only the source check has a set model: Opus with Full, Sonnet with Economy (in a test
+on 30 planted errors, Sonnet passed none as correct but checked less thoroughly; Opus caught
+nearly all). Full is meant for Opus or above, Economy for Sonnet or above: a round started on a
+smaller model (Haiku, or Sonnet with Full) asks you first whether to go on or start again in a
+stronger model.
 
 **Why did my round start with a pause this time?** The prepared round is used only if nothing
 changed since it was written (the round mix, a setting that changes the questions, a review) and you did not ask for

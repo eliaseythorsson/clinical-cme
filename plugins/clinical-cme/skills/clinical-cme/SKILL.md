@@ -76,7 +76,7 @@ With `helpers` true (`next.keep`) and a session that can start helper agents:
 |---|---|---|---|
 | **Author** | a helper agent | your own model | writes the round: sealed questions, sealed case with its results bank, the kits with the feedback's prepared text (`author.md`) |
 | **Examiner** | you, in this conversation | the model the learner runs the round with | presents, marks against the evidence, writes and adapts all feedback, codes, records |
-| **Checker** | a helper agent | your own model | verifies the evidence on the verification lists and finds the podcast candidates (`evidence_check.md`) |
+| **Checker** | a helper agent | `usage.checker`: Opus with Full, Sonnet with Economy | verifies the evidence on the verification lists and finds the podcast candidates (`evidence_check.md`) |
 
 - **You never mark your own items.** While an author exists you never read `case_design.md` or
   `author.md`, and you are the second opinion on the author's keys: grade what the learner
@@ -87,13 +87,15 @@ With `helpers` true (`next.keep`) and a session that can start helper agents:
   case's only after its final answers. Before Stage 2 you read only the case's results bank
   (`next.bank`, what `present --block bank` prints). Until then you send what `next.present`
   gives, which never contains a key. What you have not read, you cannot leak.
-- **The learner chooses the model, never the skill** (ADR 0023): they start the conversation in
-  the model they want, and every helper runs on that model (`model: examiner`: start it with no
-  model of its own). Mechanical steps (running `cme.py`, filing, saving) stay with you.
+- **The learner chooses the model** (ADR 0023): they start the conversation in the model they
+  want; you and the author run on it (`model: examiner`: start the author with no model of its
+  own). Only the checker has a set model, the one its preset names; a session that cannot start
+  that model runs it on yours. Mechanical steps (running `cme.py`, filing, saving) stay with you.
 
 Starting a helper: `next.helpers` gives each one's role, model, description and brief (paths
 only); start it as given, in the background or waited for as it says, and one with `after` once
-that helper is done. Outside a round (preparing, `preparing.md` §2) the prompts are:
+that helper is done. Outside a round (preparing, `preparing.md` §2) the prompts are these, the
+author on your model and every checker, the tag checker too, on `usage.checker`:
 
 > Author ("Prepare the round"): Follow `<skill>/references/author.md`. Plan: `<plan file>`.
 > Write into: `<folder>`. Parts: `all`. Reply only "done".
@@ -158,18 +160,16 @@ request → `requests.md`.
    All but the ledger may be missing. No store → ask once (`store.md` §3) or `onboarding.md`.
 2. **One shell call**: copy the saved files (any names) into `<work>/store/` and run `python3
    cme.py --today D turn --work <work> --store <work>/store --version <version read> --utc-offset
-   H --model "<your model>"` (D, H: the learner's local date and UTC offset in hours from the app's
-   message timestamp, never asked, each left out without it; your model's name as you know it,
-   for example `Claude Opus 5.5`; plus `--prefs '<cme/prefs JSON>'` if any, and here
+   H` (D, H: the learner's local date and UTC offset in hours from the app's message timestamp,
+   never asked, each left out without it; plus `--prefs '<cme/prefs JSON>'` if any, and here
    too the one-round options of `requests.md` §3). `next.read` naming `onboarding.md` → setup first.
-3. **The model check**, only when `next.keep.usage.model` (the model the learner chose) is a
-   higher model than yours: higher tier (Haiku < Sonnet < Opus < Mythos-class: Fable, Mythos), or
-   the same tier with a higher version. Send instead of the first message only: "You chose
-   <their model> for your rounds; this conversation runs on <yours>, which writes and grades less
-   well. Start a new conversation in <their model>, or say **go on** to have this round on
-   <yours>." File nothing; on "go on", send the first message; otherwise stop (nothing was saved).
-   Once a conversation, never when you cannot tell which is higher. A lower or equal model is
-   never mentioned; the first round of a learner who had none records yours as their choice.
+3. **The model check**, only when your model's tier is below `next.keep.usage.min_model` (Haiku
+   < Sonnet < Opus < Mythos-class, such as Fable: Full is meant for Opus or above, Economy for
+   Sonnet or above). Send instead of the first message only: "Your <Full/Economy> rounds are
+   meant for <Opus/Sonnet> or above; this conversation runs on <your model>, which writes and
+   grades less well. Start a new conversation in a stronger model, or say **go on** to have this
+   round here." File nothing; on "go on", send the first message; otherwise stop (nothing was
+   saved). Once a conversation. At or above the tier, the model is never mentioned.
 4. **Send the first message**: `next.say`'s lines (the opening word for word; after a long gap at
    most add "Welcome back — N items are waiting; we'll start with the most overdue", without
    scolding or enlarging the round), then `next.present` exactly as printed. Nothing else about

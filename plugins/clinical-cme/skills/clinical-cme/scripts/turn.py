@@ -333,7 +333,7 @@ def turn_start(E, args):
     """Start the round (`start --store`): what the first message needs, and nothing of its content
     beyond the text to present."""
     argv = ["start", "--work", args.work, "--store", args.store]
-    for opt in ("version", "prefs", "utc_offset", "model"):
+    for opt in ("version", "prefs", "utc_offset"):
         if getattr(args, opt, None) is not None:
             argv += ["--" + opt.replace("_", "-"), getattr(args, opt)]
     for name, _, kind in E.PLAN_OPTIONS:          # the one-off options of a round (requests.md §3), as `start`'s
@@ -401,9 +401,9 @@ def author(work, parts, model, wait):
                 os.path.join(SKILL, "references", "author.md"), os.path.join(folder, "plan.json"), folder, parts)}
 
 
-def checker(E, work, sealed, scope):
+def checker(E, work, sealed, scope, model=None):
     folder = os.path.abspath(work)
-    return {"role": "checker", "description": "Check sources", "model": "examiner", "background": True,
+    return {"role": "checker", "description": "Check sources", "model": model or "opus", "background": True,
             "wait": False,
             "brief": "Follow %s. List: %s. Write: %s. Scope: %s. Reply only \"done\"." % (
                 os.path.join(SKILL, "references", "evidence_check.md"), os.path.join(folder, sealed),
@@ -468,7 +468,8 @@ def card_check(E, work, nxt):
     if waiting and not E.in_work(work, E.REQUEST_EVIDENCE):
         if ledger_flags(E, work)["helpers"]:
             nxt.setdefault("helpers", []).append({
-                "role": "checker", "description": "Check sources", "model": "examiner", "background": True,
+                "role": "checker", "description": "Check sources", "model": ledger_flags(E, work)["checker"] or "opus",
+                "background": True,
                 "wait": False, "once": "unless one is checking these cards already",
                 "brief": "Follow %s. List: %s. Write: %s. Scope: cards. Reply only \"done\"." % (
                     os.path.join(SKILL, "references", "evidence_check.md"), os.path.join(folder, E.REQUEST_FILE),
@@ -652,12 +653,13 @@ def ledger_flags(E, work):
         st, _ = E.current_ledger(work, info)
     except E.CmeError:
         return {"helpers": False, "testing": False, "listening": False, "evidence": "full", "author": None,
+                "checker": None,
                 "deck": False, "labels": None}
     led = E.deck_ledger(st)
     page = E.store_kind(info) == "page"
     return {"helpers": E.speed_settings(st)["helpers"], "testing": E.speed_settings(st)["testing"],
             "listening": E.listening_status(st)["on"], "evidence": E.usage_status(st).get("evidence") or "full",
-            "author": E.usage_status(st).get("author"),
+            "author": E.usage_status(st).get("author"), "checker": E.usage_status(st).get("checker"),
             "deck": page and bool(led["owed"] or E.deck_suspend_owed(st)), "labels": E.labels_needed(st)}
 
 
@@ -1014,7 +1016,7 @@ def behind_the_scenes(E, work, shape, flags):
     helpers, later = [], []
     for sealed in E.SEALED_FILES:
         if E.in_work(work, sealed) and not E.in_work(work, E.EVIDENCE_FOR[sealed]):
-            helpers.append(checker(E, work, sealed, flags["evidence"]))
+            helpers.append(checker(E, work, sealed, flags["evidence"], flags["checker"]))
     if shape["shorts"] and not E.in_work(work, E.SEALED_FILES[0]):          # case_first, written now
         helpers.append(author(work, "questions", flags["author"], wait=True))
         later.append(E.SEALED_FILES[0])
@@ -1024,7 +1026,7 @@ def behind_the_scenes(E, work, shape, flags):
     elif not shape["case"] and not E.in_work(work, "kit_questions.md"):    # the kits, behind the scenes
         helpers.append(author(work, "case", flags["author"], wait=False))
     for sealed in later:
-        helpers.append(dict(checker(E, work, sealed, flags["evidence"]), after="the author above is done"))
+        helpers.append(dict(checker(E, work, sealed, flags["evidence"], flags["checker"]), after="the author above is done"))
     return helpers
 
 

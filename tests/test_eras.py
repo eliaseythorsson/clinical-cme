@@ -115,7 +115,6 @@ def test_a_6_0_ledger_is_left_as_it_is_but_for_what_came_after_it():
     old["config"]["figures"] = True                  # links to figures of visual findings (issue #95): on
     # the extras (issue #113): missing, so on, as the usage preset has them; never set by the learner
     old["config"].update(flashcards=True, under_the_hood=True, basis_questions=True, extras_set_at=None)
-    old["config"]["model"] = None                     # the learner's model (ADR 0023): not chosen yet
     assert cme.make_current(raw("6_0")) == dict(old, positions=[], mappings=[], skill_version=cme.SKILL_VERSION,
                                                  ledger_format=cme.LEDGER_FORMAT)
 
@@ -131,7 +130,6 @@ def test_a_newer_ledger_is_filled_for_reading_and_nothing_else():
     assert st["config"].pop("figures") is True                 # filled for reading (issue #95)
     assert [st["config"].pop(k) for k in ("flashcards", "under_the_hood", "basis_questions", "extras_set_at")] \
         == [True, True, True, None]                             # filled for reading (issue #113)
-    assert st["config"].pop("model") is None                    # filled for reading (ADR 0023)
     assert {k: v for k, v in st.items() if k not in ("positions", "mappings")} == old
 
 
