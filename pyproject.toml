@@ -1,0 +1,33 @@
+# Developer tooling only: nothing here ships, and the engine stays standard library (issue #162).
+# The repo is not a Python package; this file configures ruff, the linter and formatter that CI
+# runs (pinned at ruff 0.16.9 in .github/workflows/tests.yml; keep the two in step):
+#
+#     ruff check . && ruff format --check .
+
+[tool.ruff]
+# the engine promises Python 3.8 (CLAUDE.md), so pyupgrade (UP) suggests nothing newer
+target-version = "py38"
+# issue #156
+line-length = 100
+# where the modules that the tests and the simulator import by bare name live, so that import
+# sorting (I) groups them as first-party
+src = [".", "tests", "sim", "plugins/clinical-cme/skills/clinical-cme/scripts"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "B", "UP", "SIM", "I"]
+ignore = [
+    # %-formatting is the engine's style for its ~1,000 messages and tables, many compared byte
+    # for byte by the tests; rewriting them as f-strings would churn every message for no change
+    # in behaviour
+    "UP031",
+]
+
+[tool.ruff.lint.per-file-ignores]
+# pytest fixtures are imported by name (`from test_work_folder import rnd  # noqa: F401`) and then
+# named again as a test's parameter, which pyflakes reads as a redefinition
+"tests/**" = ["F811"]
+
+[tool.ruff.lint.pycodestyle]
+# The formatter wraps code at line-length (100) but never splits a string literal or a comment;
+# E501 flags only the lines that run well past it, as Black's B950 does
+max-line-length = 120
