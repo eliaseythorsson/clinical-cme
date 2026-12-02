@@ -87,6 +87,7 @@ references/analysis_framework.md  the deep review, and calibration as `stats` re
 references/session_log.md     the per-session document, errata, search, teaching export
 references/progress_review.md the periodic review
 references/onboarding.md      first run, FAQ
+references/missing_tools.md   the message to send when a tool is missing
 references/preparing.md       preparing a round ahead: what is made ready, after the close
 references/prepare_only.md    prepare-only sessions and overnight (always-ready) preparation
 references/unprepared.md      a round that was not prepared: written at the session
