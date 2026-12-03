@@ -337,21 +337,7 @@ def cmd_finish_prepare(args):
         [os.path.join(folder, n) for n in SEALED_FILES if n in files], plan
     )
     lint = lint_round(files, plan, kits_required=True, candidates=not args.no_evidence)
-    if key_problems or lint["blocking"]:
-        stops = []
-        if key_problems:
-            stops.append(
-                "the key headers are not complete in %s: %s" % (folder, "; ".join(key_problems))
-            )
-        if lint["blocking"]:
-            stops.append(
-                "the kits are not complete in %s: %s" % (folder, "; ".join(lint["blocking"]))
-            )
-        die(
-            "%s. Nothing was stashed. Have them corrected in the files (references/standards.md, rule 9 for "
-            "key headers, rule 8 for kits; `keys` runs this check alone), then run this command again"
-            % ". Also, ".join(stops)
-        )
+    _stop_on_incomplete(folder, key_problems, lint)
     out = {"ok": True}
     if args.no_evidence:
         # no checker was run (no helpers): the evidence is checked at the session, after the answers
@@ -361,44 +347,93 @@ def cmd_finish_prepare(args):
         out.update({"evidence": "not checked", "contradicted": None})
         total, checked = 0, {}
     else:
-        per_file, checked, problems = {}, {}, []
-        for sealed, evidence in EVIDENCE_FOR.items():
-            if sealed not in files:
-                continue
-            path = os.path.join(folder, evidence)
-            if evidence not in files:
-                problems.append(
-                    "%s is %s" % (evidence, "empty" if os.path.exists(path) else "missing")
-                )
-                continue
-            n, counts = contradicted_keys(files[evidence]), checked_counts(files[evidence])
-            if counts is None:
-                problems.append(
-                    "%s has no readable `Checked: <date>, <n> claims, <n> not verified` line"
-                    % evidence
-                )
-            if n is None:
-                problems.append("%s has no `Keys contradicted: <n>` line" % evidence)
-            if n is not None and counts is not None:
-                per_file[evidence], checked[evidence] = n, counts
-        if problems:
-            die(
-                "the evidence check is not complete in %s: %s. Nothing was stashed. Run the checker for it "
-                "again (references/evidence_check.md), or pass --no-evidence if no checker is run in this session"
-                % (folder, "; ".join(problems))
-            )
-        total = sum(per_file.values())
+        total, checked = _evidence_counts(folder, files, out)
+    results, tagged = _tag_check_counts(folder, plan, out)
+    flagged = [name for name, counts in checked.items() if needs_recheck(counts)]
+    carded = {} if args.no_evidence else _card_checks(files, plan, out)
+    recheck = _sent_back(args, folder, out, lint, total, tagged, flagged, carded)
+    warnings = _finish_warnings(args, out, warnings, lint, checked, flagged, carded, recheck)
+    if warnings:
+        out["warnings"] = warnings
+    if out["revise"] or recheck:
         out.update(
             {
-                "evidence": per_file,
-                "contradicted": total,
-                "not_verified": checked,
-                "not_verified_total": sum(c["not_verified"] for c in checked.values()),
-                "claims_total": sum(c["claims"] for c in checked.values()),
+                "stashed": False,
+                "next": "%s, then run this command again with --revised"
+                % "; then ".join(_send_back_steps(out, recheck, flagged)),
             }
         )
-    # the guideline tags checked with the round (issue #90): counted now, filed when the round is stashed;
-    # a review sweep (review_checks_<n>.md) is never waited for: `tag-checks --results` files it afterwards
+        print(json.dumps(out, ensure_ascii=False))
+        return
+    _stash_prepared(args, work, info, st, plan, files, has, results, tagged, out)
+
+
+# ---- cmd_finish_prepare's steps
+
+
+def _stop_on_incomplete(folder, key_problems, lint):
+    """Stop, with nothing stashed, on key headers or kits that are not complete."""
+    if not (key_problems or lint["blocking"]):
+        return
+    stops = []
+    if key_problems:
+        stops.append(
+            "the key headers are not complete in %s: %s" % (folder, "; ".join(key_problems))
+        )
+    if lint["blocking"]:
+        stops.append("the kits are not complete in %s: %s" % (folder, "; ".join(lint["blocking"])))
+    die(
+        "%s. Nothing was stashed. Have them corrected in the files (references/standards.md, rule 9 for "
+        "key headers, rule 8 for kits; `keys` runs this check alone), then run this command again"
+        % ". Also, ".join(stops)
+    )
+
+
+def _evidence_counts(folder, files, out):
+    """The evidence files' counts (keys contradicted; claims checked and not verified), added to
+    `out`; stops, with nothing stashed, on a file missing, empty or without its count lines.
+    Returns (keys contradicted in all, {evidence file: its counts of claims})."""
+    per_file, checked, problems = {}, {}, []
+    for sealed, evidence in EVIDENCE_FOR.items():
+        if sealed not in files:
+            continue
+        path = os.path.join(folder, evidence)
+        if evidence not in files:
+            problems.append("%s is %s" % (evidence, "empty" if os.path.exists(path) else "missing"))
+            continue
+        n, counts = contradicted_keys(files[evidence]), checked_counts(files[evidence])
+        if counts is None:
+            problems.append(
+                "%s has no readable `Checked: <date>, <n> claims, <n> not verified` line" % evidence
+            )
+        if n is None:
+            problems.append("%s has no `Keys contradicted: <n>` line" % evidence)
+        if n is not None and counts is not None:
+            per_file[evidence], checked[evidence] = n, counts
+    if problems:
+        die(
+            "the evidence check is not complete in %s: %s. Nothing was stashed. Run the checker for it "
+            "again (references/evidence_check.md), or pass --no-evidence if no checker is run in this session"
+            % (folder, "; ".join(problems))
+        )
+    total = sum(per_file.values())
+    out.update(
+        {
+            "evidence": per_file,
+            "contradicted": total,
+            "not_verified": checked,
+            "not_verified_total": sum(c["not_verified"] for c in checked.values()),
+            "claims_total": sum(c["claims"] for c in checked.values()),
+        }
+    )
+    return total, checked
+
+
+def _tag_check_counts(folder, plan, out):
+    """The guideline tags checked with the round (issue #90): counted now, filed when the round is
+    stashed; a review sweep (review_checks_<n>.md) is never waited for: `tag-checks --results`
+    files it afterwards. Returns (the results by tag, their counts or None), the counts also in
+    `out`."""
     asked = plan.get("tag_checks") or {}
     results, tagged = {}, None
     if asked.get("lists"):
@@ -419,24 +454,35 @@ def cmd_finish_prepare(args):
         if missing:
             tagged["results_missing"] = (
                 "%d of %d: those tags come due again at the next preparation"
-                % (missing, len(asked["lists"]))
+                % (
+                    missing,
+                    len(asked["lists"]),
+                )
             )
         out["tag_checks"] = tagged
-    flagged = [name for name, counts in checked.items() if needs_recheck(counts)]
-    # the cards' source check (issue #103): the checker's verdict on every card of its part, or the
-    # card is never released; a verdict missing, out of form or given up too soon sends it back once
+    return results, tagged
+
+
+def _card_checks(files, plan, out):
+    """The cards' source check (issue #103): the checker's verdict on every card of its part, or
+    the card is never released; a verdict missing, out of form or given up too soon sends it back
+    once. Returns {evidence file: its counts of cards}, also in `out` when there are any."""
     carded = {}
-    if not args.no_evidence:
-        kit_cards = {}
-        for c in round_cards(files, caps=plan.get("card_caps"))[0]:
-            kit_cards.setdefault(c["kit"], []).append(c)
-        for sealed, kit in KIT_FOR.items():
-            if kit_cards.get(kit) and EVIDENCE_FOR[sealed] in files:
-                carded[EVIDENCE_FOR[sealed]] = card_checks(
-                    kit_cards[kit], files[EVIDENCE_FOR[sealed]]
-                )
-        if carded:
-            out["cards"] = carded
+    kit_cards = {}
+    for c in round_cards(files, caps=plan.get("card_caps"))[0]:
+        kit_cards.setdefault(c["kit"], []).append(c)
+    for sealed, kit in KIT_FOR.items():
+        if kit_cards.get(kit) and EVIDENCE_FOR[sealed] in files:
+            carded[EVIDENCE_FOR[sealed]] = card_checks(kit_cards[kit], files[EVIDENCE_FOR[sealed]])
+    if carded:
+        out["cards"] = carded
+    return carded
+
+
+def _sent_back(args, folder, out, lint, total, tagged, flagged, carded):
+    """What goes back once, with the lint's summary (its details written to lint.md): to the
+    author (`out["revise"]`), and to the checkers (the evidence files whose checker runs again,
+    returned and, when checkers ran, in `out["recheck"]`)."""
     recard = [name for name, counts in carded.items() if cards_need_recheck(counts)]
     # listening candidates are the checker's (it searched for them): a kit whose candidates are
     # not three episodes in form sends its checker back once, not the author
@@ -472,6 +518,12 @@ def cmd_finish_prepare(args):
     )
     if not args.no_evidence:
         out["recheck"] = recheck
+    return recheck
+
+
+def _finish_warnings(args, out, warnings, lint, checked, flagged, carded, recheck):
+    """The warnings: what was accepted after the one revision or retry (`out["revised"]`), the
+    cards that will not be released, the figures and the lint's notes."""
     figure_lines = [line for line in lint_lines(lint) if "Figures section" in line]
     if args.revised:
         out["revised"] = True
@@ -498,32 +550,31 @@ def cmd_finish_prepare(args):
         for line in figure_lines
         if not (retrying and "verified figure" in line)
     ]
-    warnings = warnings + lint["notes"]
-    if warnings:
-        out["warnings"] = warnings
-    if out["revise"] or recheck:
-        steps = []
-        if recheck:
-            steps.append(
-                "start the checker once more for %s (same prompt; it finds its own file and retries "
-                "only what is not verified, the cards without a verdict or dropped for a source not "
-                "reached, the listening candidates that are not complete and the figures not in form, "
-                "references/evidence_check.md §3, §6, §7 and §8) and wait for it"
-                % " and ".join(recheck)
-            )
-        if out["revise"] or flagged:
-            steps.append(
-                "start the author once more with Parts `revise` on this folder (it reads the evidence "
-                "files, the tag results (tag_results_<n>.md) and lint.md there) and wait for it"
-            )
-        out.update(
-            {
-                "stashed": False,
-                "next": "%s, then run this command again with --revised" % "; then ".join(steps),
-            }
+    return warnings + lint["notes"]
+
+
+def _send_back_steps(out, recheck, flagged):
+    """What to do before the command is run again with --revised."""
+    steps = []
+    if recheck:
+        steps.append(
+            "start the checker once more for %s (same prompt; it finds its own file and retries "
+            "only what is not verified, the cards without a verdict or dropped for a source not "
+            "reached, the listening candidates that are not complete and the figures not in form, "
+            "references/evidence_check.md §3, §6, §7 and §8) and wait for it"
+            % " and ".join(recheck)
         )
-        print(json.dumps(out, ensure_ascii=False))
-        return
+    if out["revise"] or flagged:
+        steps.append(
+            "start the author once more with Parts `revise` on this folder (it reads the evidence "
+            "files, the tag results (tag_results_<n>.md) and lint.md there) and wait for it"
+        )
+    return steps
+
+
+def _stash_prepared(args, work, info, st, plan, files, has, results, tagged, out):
+    """File the tag results with the round and stash it as data/prepared.json, through the
+    publish set."""
     doc = None
     if results:
         doc, how = load_guidelines(work, info, st)
