@@ -241,6 +241,82 @@ def hood_block_of(work, has_case, plan, answered, blocks=None):
 def write_draft(work, part):
     """Write the draft of one feedback message (DRAFT_FILES) from the marked grading form and
     the kits' blocks. Returns what `draft` prints: file, blocks used, live parts, flags."""
+    rnd = _grading_form(work)
+    items = _draft_items(work, rnd, part)
+    _require_marks(items)
+    plan_path = in_work(work, PLAN_FILE)
+    plan = (load_json(plan_path) if plan_path else None) or {}
+    has_case = (
+        bool((plan.get("counts") or {}).get("case"))
+        if plan.get("counts")
+        else bool(in_work(work, SEALED_FILES[1]))
+    )
+    # the learner ended the round before the case (issue #140): the questions' draft is the final
+    # one, and the case is set aside (unread, or left ungraded once seen); only an Under the hood
+    # note on an item answered is read
+    set_aside = part == "questions" and has_case and round_ended(work)
+    final = part != "questions" or not has_case or set_aside
+    answered = {key_id(it["key"]) for it in rnd["items"] if isinstance(it, dict) and it.get("key")}
+    blocks, flags, contradicted = _draft_blocks(work, final, set_aside, answered)
+    told = set_aside and bool(
+        in_work(work, FEEDBACK_QUESTIONS_FILE)
+    )  # the questions' feedback went out already
+    name = DRAFT_FILES["final" if final else "questions"]
+    used, lines = (
+        [],
+        [
+            "<!-- draft: prepared text chosen by your marks. Write each [live: ...] part, rewrite or "
+            "drop any block the answer calls for, then send it without these comment lines "
+            "(grading.md section 2). -->"
+        ],
+    )
+    if contradicted:
+        lines.append(
+            "<!-- check: the evidence check found %d key(s) contradicted: grade against the "
+            "guidance, and correct the key and its blocks -->" % contradicted
+        )
+    glossary = len(lines)
+    lines.append("")
+    # stopped after the questions' feedback: the closing parts of the final feedback only
+    items_shown = [] if told else items
+    lines += _draft_feedback(work, rnd, plan, part, items_shown, blocks, flags, used)
+    lines.append("")
+    if not final:
+        lines.append(live("one line on the score so far") + " The case follows.")
+    else:
+        lines += _draft_closing(work, rnd, plan, has_case, set_aside, answered, blocks, flags, used)
+    lines.insert(glossary, _glossary_line(blocks, used))
+    with open(os.path.join(work, name), "w", encoding="utf-8") as fh:
+        fh.write("\n".join(lines) + "\n")
+    out = {
+        "ok": True,
+        "file": name,
+        "part": part,
+        "final": final,
+        "blocks": len(used),
+        "sent_as": DRAFT_SENT[name],
+        "live": sum(line.count("[live:") for line in lines),
+    }
+    if set_aside:
+        out["case_set_aside"] = True
+    missing = [line for line in lines if line.startswith("[live: no prepared text")]
+    if missing:
+        out["no_prepared_text"] = len(missing)
+    if flags:
+        out["checks"] = sum(1 for b in used if b in flags)
+    unsettled = (
+        unsettled_cards(work, {it["key"] for it in items}) if work_flashcards_on(work) else 0
+    )
+    if unsettled:  # the examiner writes their verdicts before `save` (#103)
+        out["cards_unverified"] = unsettled
+    return out
+
+
+# ---- write_draft's steps
+
+
+def _grading_form(work):
+    """The grading form as `answer` wrote it; stops without one."""
     path = in_work(work, ROUND_FILE)
     rnd = load_json(path) if path else None
     if not isinstance(rnd, dict) or not isinstance(rnd.get("items"), list):
@@ -248,6 +324,11 @@ def write_draft(work, part):
             "draft needs the grading form, %s, as `answer` wrote it: file the answers first"
             % ROUND_FILE
         )
+    return rnd
+
+
+def _draft_items(work, rnd, part):
+    """The form's items of the part drafted, each with its key id and type; stops if none."""
     sealed = [p for p in (in_work(work, n) for n in SEALED_FILES) if p]
     headers = key_headers(sealed)[0] if sealed else {}
     items = []
@@ -266,6 +347,11 @@ def write_draft(work, part):
             "the grading form has no %s to draft: file that part's last answers first"
             % ("case" if part == "case" else "items" if part == "all" else "short questions")
         )
+    return items
+
+
+def _require_marks(items):
+    """Marks before text: stop while an MCQ or a rubric element is not marked."""
     unmarked = []
     for it in items:
         if it.get("type") == "mcq" and it.get("correct") is None:
@@ -282,19 +368,12 @@ def write_draft(work, part):
             "marks before text: mark the grading form first (%s); then run draft again"
             % "; ".join(unmarked)
         )
-    plan_path = in_work(work, PLAN_FILE)
-    plan = (load_json(plan_path) if plan_path else None) or {}
-    has_case = (
-        bool((plan.get("counts") or {}).get("case"))
-        if plan.get("counts")
-        else bool(in_work(work, SEALED_FILES[1]))
-    )
-    # the learner ended the round before the case (issue #140): the questions' draft is the final
-    # one, and the case is set aside (unread, or left ungraded once seen); only an Under the hood
-    # note on an item answered is read
-    set_aside = part == "questions" and has_case and round_ended(work)
-    final = part != "questions" or not has_case or set_aside
-    answered = {key_id(it["key"]) for it in rnd["items"] if isinstance(it, dict) and it.get("key")}
+
+
+def _draft_blocks(work, final, set_aside, answered):
+    """The kits' prepared blocks the draft may use, the evidence file's flags on them and the
+    count of keys contradicted. Nothing of the case while it is sealed; of a case set aside, only
+    its Under the hood note on an item answered."""
     blocks, flags, contradicted = {}, {}, 0
     for sealed, kit in KIT_FOR.items():
         case_part = sealed == SEALED_FILES[1]
@@ -318,27 +397,13 @@ def write_draft(work, part):
                     flags.setdefault(k, []).extend(v)
             if not (case_part and set_aside):
                 contradicted += contradicted_keys(text) or 0
-    told = set_aside and bool(
-        in_work(work, FEEDBACK_QUESTIONS_FILE)
-    )  # the questions' feedback went out already
-    name = DRAFT_FILES["final" if final else "questions"]
-    used, lines = (
-        [],
-        [
-            "<!-- draft: prepared text chosen by your marks. Write each [live: ...] part, rewrite or "
-            "drop any block the answer calls for, then send it without these comment lines "
-            "(grading.md section 2). -->"
-        ],
-    )
-    if contradicted:
-        lines.append(
-            "<!-- check: the evidence check found %d key(s) contradicted: grade against the "
-            "guidance, and correct the key and its blocks -->" % contradicted
-        )
-    glossary = len(lines)
-    lines.append("")
-    # stopped after the questions' feedback: the closing parts of the final feedback only
-    items_shown = [] if told else items
+    return blocks, flags, contradicted
+
+
+def _draft_feedback(work, rnd, plan, part, items_shown, blocks, flags, used):
+    """The items' feedback: the reveals first, for every item of the part, then each item in the
+    round's order, with the figures' notes beside it. Returns its lines."""
+    lines = []
     for it in items_shown:  # A. the reveal, for every item of the part
         bid = block_id(it["key"], None, "reveal")
         if blocks.get(bid):
@@ -367,62 +432,64 @@ def write_draft(work, part):
                         "list each one given in round.json `figures`" % it["key"]
                     )
                 )
-    lines.append("")
-    if not final:
-        lines.append(live("one line on the score so far") + " The case follows.")
-    else:
-        if set_aside:
-            lines.append(
-                live('one line: %s (never "sealed": rule 11)' % set_aside_line(work).rstrip("."))
-            )
+    return lines
+
+
+def _draft_closing(work, rnd, plan, has_case, set_aside, answered, blocks, flags, used):
+    """The closing parts of the final feedback: the case set aside, the gap summary, reading,
+    listening, the Under the hood note and the reflection prompt. Returns their lines."""
+    lines = []
+    if set_aside:
         lines.append(
-            live(
-                "the gap summary for the whole round: new gaps, prior gaps re-tested, transfer, "
-                "calibration, mastery 0-5 per topic with a one-line reason, the coding line"
-            )
+            live('one line: %s (never "sealed": rule 11)' % set_aside_line(work).rstrip("."))
         )
-        reading_kit = (
-            "kit_case.md" if in_work(work, "kit_case.md") and not set_aside else "kit_questions.md"
+    lines.append(
+        live(
+            "the gap summary for the whole round: new gaps, prior gaps re-tested, transfer, "
+            "calibration, mastery 0-5 per topic with a one-line reason, the coding line"
         )
-        kp = in_work(work, reading_kit)
-        body = CARD_RE.sub("", kit_section(read_text(kp), KIT_READING) or "") if kp else None
-        if body and body.strip():
-            lines += [
-                "<!-- notes: Reading -->",
-                VERIFY_MARK_RE.sub("", body.strip()),
-                "<!-- /notes -->",
-            ]
+    )
+    reading_kit = (
+        "kit_case.md" if in_work(work, "kit_case.md") and not set_aside else "kit_questions.md"
+    )
+    kp = in_work(work, reading_kit)
+    body = CARD_RE.sub("", kit_section(read_text(kp), KIT_READING) or "") if kp else None
+    if body and body.strip():
+        lines += [
+            "<!-- notes: Reading -->",
+            VERIFY_MARK_RE.sub("", body.strip()),
+            "<!-- /notes -->",
+        ]
+    lines.append(live("Further reading: at most two pointers, from the notes above where they fit"))
+    if "listening" in rnd:
+        for sealed, kit in KIT_FOR.items():
+            kp = in_work(work, kit) if not (set_aside and sealed == SEALED_FILES[1]) else None
+            body = CARD_RE.sub("", kit_section(read_text(kp), KIT_LISTENING) or "") if kp else None
+            if body and body.strip():
+                lines += ["<!-- notes: Listening -->", body.strip(), "<!-- /notes -->"]
         lines.append(
-            live("Further reading: at most two pointers, from the notes above where they fit")
+            live("Listening: one episode per topic, the candidate that matches the learner's gap")
         )
-        if "listening" in rnd:
-            for sealed, kit in KIT_FOR.items():
-                kp = in_work(work, kit) if not (set_aside and sealed == SEALED_FILES[1]) else None
-                body = (
-                    CARD_RE.sub("", kit_section(read_text(kp), KIT_LISTENING) or "") if kp else None
-                )
-                if body and body.strip():
-                    lines += ["<!-- notes: Listening -->", body.strip(), "<!-- /notes -->"]
+    hood = hood_block_of(work, has_case, plan, answered, blocks)
+    if hood:  # last before the reflection prompt (feedback_guide.md §2 E3)
+        for claim, status in flags.get(hood, []):
             lines.append(
-                live(
-                    "Listening: one episode per topic, the candidate that matches the learner's gap"
-                )
+                "<!-- check: claim %s of the evidence file is %s: correct or qualify it here -->"
+                % (claim, status)
             )
-        hood = hood_block_of(work, has_case, plan, answered, blocks)
-        if hood:  # last before the reflection prompt (feedback_guide.md §2 E3)
-            for claim, status in flags.get(hood, []):
-                lines.append(
-                    "<!-- check: claim %s of the evidence file is %s: correct or qualify it here -->"
-                    % (claim, status)
-                )
-            lines += [
-                "",
-                "<!-- block: %s -->" % hood,
-                VERIFY_MARK_RE.sub("", blocks[hood]),
-                "<!-- /block -->",
-            ]
-            used.append(hood)
-        lines.append(live("the reflection prompt"))
+        lines += [
+            "",
+            "<!-- block: %s -->" % hood,
+            VERIFY_MARK_RE.sub("", blocks[hood]),
+            "<!-- /block -->",
+        ]
+        used.append(hood)
+    lines.append(live("the reflection prompt"))
+    return lines
+
+
+def _glossary_line(blocks, used):
+    """The live part for the glossary line, with the abbreviations the prepared text uses."""
     common = common_abbreviations() or set()
     seen = []
     for b in used:
@@ -433,37 +500,10 @@ def write_draft(work, part):
                 and m.group(1) not in seen
             ):
                 seen.append(m.group(1))
-    lines.insert(
-        glossary,
-        live(
-            'the glossary line, "Abbreviations: ...", for the abbreviations this message '
-            "uses%s" % ("; the prepared text uses %s" % ", ".join(seen) if seen else "")
-        ),
+    return live(
+        'the glossary line, "Abbreviations: ...", for the abbreviations this message '
+        "uses%s" % ("; the prepared text uses %s" % ", ".join(seen) if seen else "")
     )
-    with open(os.path.join(work, name), "w", encoding="utf-8") as fh:
-        fh.write("\n".join(lines) + "\n")
-    out = {
-        "ok": True,
-        "file": name,
-        "part": part,
-        "final": final,
-        "blocks": len(used),
-        "sent_as": DRAFT_SENT[name],
-        "live": sum(line.count("[live:") for line in lines),
-    }
-    if set_aside:
-        out["case_set_aside"] = True
-    missing = [line for line in lines if line.startswith("[live: no prepared text")]
-    if missing:
-        out["no_prepared_text"] = len(missing)
-    if flags:
-        out["checks"] = sum(1 for b in used if b in flags)
-    unsettled = (
-        unsettled_cards(work, {it["key"] for it in items}) if work_flashcards_on(work) else 0
-    )
-    if unsettled:  # the examiner writes their verdicts before `save` (#103)
-        out["cards_unverified"] = unsettled
-    return out
 
 
 def round_ended(work):
