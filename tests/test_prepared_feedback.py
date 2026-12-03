@@ -162,6 +162,26 @@ def test_the_draft_is_refused_before_the_marks(rnd):
     assert not os.path.exists(os.path.join(rnd.path, "draft_questions.md"))
 
 
+def test_the_draft_needs_the_grading_form_and_items_of_the_part(rnd):
+    # issue #165: the refusals no other test reached, written before write_draft was broken up
+    answered(rnd)
+    out = draft(rnd, "questions", ok=False)
+    assert "draft needs the grading form, round.json" in out["error"]
+    rnd.answer("questions")
+    kits(rnd)
+    out = draft(rnd, "case", ok=False)
+    assert "the grading form has no case to draft" in out["error"]
+
+
+def test_a_form_entry_without_a_key_is_passed_over(rnd):
+    answered(rnd, "questions")
+    kits(rnd)
+    f = marked(rnd)
+    f["items"] += [{"type": "mcq", "correct": None}, "not an item"]
+    rnd.write("round.json", f)
+    assert draft(rnd, "questions")["blocks"] == 9
+
+
 def test_the_marks_choose_the_blocks_and_the_rubric_is_shown_with_the_learners_words(rnd):
     answered(rnd, "questions")
     kits(rnd)
