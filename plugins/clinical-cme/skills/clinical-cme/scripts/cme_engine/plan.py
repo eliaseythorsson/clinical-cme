@@ -332,93 +332,113 @@ class Eligible:
         return code
 
 
-def slotted(st, el, size, opts, rng):
-    """Slotting, the second part of a plan: the case first (a block's case on its theme), then the
-    short questions, focused before MCQs. In a block each short slot draws on one share (repeat,
-    theme, wildcard: block_mix) and a share with nothing to give passes its slot on; outside a
-    block (a one-off domain round) they take what is due, then the gaps, then something new.
-    Items of the round stay apart (unrelated topics, other domains where they can). Returns
-    (the items chosen, the block's mix or None)."""
-    n_case, n_mcqs, n_focused = size
-    cfg = st["config"]
-    topics, bpt, live, eff, log, today = el.topics, el.bpt, el.live, el.eff, el.log, el.today
-    restrict, block, theme, backlog = el.restrict, el.block, el.theme, el.backlog
-    due_ids, gap_ids = el.due_ids, el.gap_ids
-    allowed, dom, label_of, reason_for = el.allowed, el.dom, el.label_of, el.reason_for
-    new_candidates, domain_only_candidates = el.new_candidates, el.domain_only_candidates
+class _Slots:
+    """Slotting, the second part of a plan of ledger `st`, on the eligibility `el`: what the
+    round's items have taken so far (`chosen`, with their topics and domains, the case's apart)
+    and the ways a slot is filled. `slotted` fills the slots in their order."""
 
-    def weighted_pick(pool):
-        return pick_weighted(rng, pool)
+    def __init__(self, st, el, rng):
+        self.st, self.rng = st, rng
+        self.topics, self.bpt, self.live, self.eff = el.topics, el.bpt, el.live, el.eff
+        self.log, self.today = el.log, el.today
+        self.restrict, self.block, self.theme = el.restrict, el.block, el.theme
+        self.due_ids, self.gap_ids = el.due_ids, el.gap_ids
+        self.allowed, self.dom, self.label_of = el.allowed, el.dom, el.label_of
+        self.reason_for = el.reason_for
+        self.new_candidates = el.new_candidates
+        self.domain_only_candidates = el.domain_only_candidates
+        self.labels = {
+            tid: {"label": self.label_of(tid) or ""} for tid in set(self.bpt) | set(self.topics)
+        }
+        self.refs = blueprint_refs(self.labels)
+        self.chosen, self.used_topics, self.used_domains = [], set(), []
+        self.case_topics, self.case_domains = [], []
+        self.last_case = (self.log[-1].get("case") or {}).get("topic") if self.log else None
 
-    labels = {tid: {"label": label_of(tid) or ""} for tid in set(bpt) | set(topics)}
-    refs = blueprint_refs(labels)
+    def weighted_pick(self, pool):
+        return pick_weighted(self.rng, pool)
 
-    def related(a, b):
+    def add(self, item):
+        """Take `item` into the round."""
+        self.chosen.append(item)
+        self.used_topics.add(item.get("topic"))
+        self.used_domains.append(item["domain"])
+        if item["slot"] == "case":
+            self.case_topics.append(item["topic"])
+            self.case_domains.append(item["domain"])
+
+    def related(self, a, b):
         if not a or not b:
             return False
         if a == b:
             return True
-        ra_t, ra_d = refs.get(a, (set(), set()))
-        rb_t, rb_d = refs.get(b, (set(), set()))
-        da, db = topic_domain(st, a, bpt), topic_domain(st, b, bpt)
+        ra_t, ra_d = self.refs.get(a, (set(), set()))
+        rb_t, rb_d = self.refs.get(b, (set(), set()))
+        da, db = topic_domain(self.st, a, self.bpt), topic_domain(self.st, b, self.bpt)
         if b in ra_t or a in rb_t or (ra_t & rb_t) or db in ra_d or da in rb_d:
             return True
-        return bool(significant_tokens(labels[a]["label"]) & significant_tokens(labels[b]["label"]))
+        return bool(
+            significant_tokens(self.labels[a]["label"])
+            & significant_tokens(self.labels[b]["label"])
+        )
 
-    chosen, used_topics, used_domains, case_topics, case_domains = [], set(), [], [], []
-
-    def mcq_ok(tid, domain, level):
-        if tid in used_topics:
+    def mcq_ok(self, tid, domain, level):
+        if tid in self.used_topics:
             return False
-        if tid and any(related(tid, c) for c in case_topics):
+        if tid and any(self.related(tid, c) for c in self.case_topics):
             return False
-        shared = bool(restrict) or domain == theme  # a domain several items of the round may share
-        if level <= 1 and not shared and domain in case_domains:
+        # a domain several items of the round may share
+        shared = bool(self.restrict) or domain == self.theme
+        if level <= 1 and not shared and domain in self.case_domains:
             return False
-        if level == 0 and not shared and domain in used_domains:
+        if level == 0 and not shared and domain in self.used_domains:
             return False
         return not (
             level <= 1
             and tid
             and any(
-                related(tid, c["topic"]) for c in chosen if c["slot"] != "case" and c.get("topic")
+                self.related(tid, c["topic"])
+                for c in self.chosen
+                if c["slot"] != "case" and c.get("topic")
             )
         )
 
-    def take(slot, level=0, new_only=False):
-        sources = () if new_only else ((due_ids, "due"), (gap_ids, "gap"))
+    # ---- outside a block (a one-off domain round): what is due, then the gaps, then new
+
+    def take(self, slot, level=0, new_only=False):
+        sources = () if new_only else ((self.due_ids, "due"), (self.gap_ids, "gap"))
         for source, code in sources:
             for tid in source:
-                if tid in used_topics:
+                if tid in self.used_topics:
                     continue
-                d = topic_domain(st, tid, bpt)
-                if slot != "case" and not mcq_ok(tid, d, level):
+                d = topic_domain(self.st, tid, self.bpt)
+                if slot != "case" and not self.mcq_ok(tid, d, level):
                     continue
                 return {
                     "slot": slot,
                     "topic": tid,
-                    "label": label_of(tid),
+                    "label": self.label_of(tid),
                     "domain": d,
                     "reason_code": code,
-                    "reason": reason_for(tid, code),
+                    "reason": self.reason_for(tid, code),
                 }
-        pool = new_candidates()
+        pool = self.new_candidates()
         if slot != "case":
-            pool = [x for x in pool if mcq_ok(x[1], x[2], level)]
-        pick = weighted_pick(pool)
+            pool = [x for x in pool if self.mcq_ok(x[1], x[2], level)]
+        pick = self.weighted_pick(pool)
         if pick:
             return {
                 "slot": slot,
                 "topic": pick[1],
-                "label": label_of(pick[1]),
+                "label": self.label_of(pick[1]),
                 "domain": pick[2],
                 "reason_code": "new",
-                "reason": reason_for(pick[1], "new"),
+                "reason": self.reason_for(pick[1], "new"),
             }
-        excl = set(case_domains if slot != "case" and not restrict else [])
+        excl = set(self.case_domains if slot != "case" and not self.restrict else [])
         if slot != "case" and level == 0:
-            excl |= set(used_domains)
-        pick = weighted_pick(domain_only_candidates(excl))
+            excl |= set(self.used_domains)
+        pick = self.weighted_pick(self.domain_only_candidates(excl))
         if pick:
             return {
                 "slot": slot,
@@ -430,110 +450,122 @@ def slotted(st, el, size, opts, rng):
             }
         return None
 
-    def separation(item, level):
+    def separation(self, item, level):
         return (
             "no case this round; unrelated to the other questions"
-            if not case_topics
+            if not self.case_topics
             else "same domain as the case (the block's theme), unrelated topic"
-            if item["domain"] in case_domains and item["domain"] == theme
+            if item["domain"] in self.case_domains and item["domain"] == self.theme
             else "same domain as the case (domain round), unrelated topic"
-            if item["domain"] in case_domains
+            if item["domain"] in self.case_domains
             else "other domain"
             if level == 0
             else "other domain than the case"
         )
 
-    def take_short(slot, new_only=False):
+    def take_short(self, slot, new_only=False):
         for level in (0, 1, 2):
-            if level == 2 and not restrict and [d for d in eff if d not in case_domains]:
+            if (
+                level == 2
+                and not self.restrict
+                and [d for d in self.eff if d not in self.case_domains]
+            ):
                 break
-            item = take(slot, level, new_only)
+            item = self.take(slot, level, new_only)
             if item:
-                item["separation"] = separation(item, level)
+                item["separation"] = self.separation(item, level)
                 return item
         return None
 
     # ---- a round of a themed block: each slot draws on one share (theme, repeat, wildcard)
 
-    def fits(slot, tid, d, level):
-        return tid not in used_topics and (slot == "case" or mcq_ok(tid, d, level))
+    def fits(self, slot, tid, d, level):
+        return tid not in self.used_topics and (slot == "case" or self.mcq_ok(tid, d, level))
 
-    def entry(slot, tid, d, code, share):
+    def entry(self, slot, tid, d, code, share):
         return {
             "slot": slot,
             "topic": tid,
-            "label": label_of(tid),
+            "label": self.label_of(tid),
             "domain": d,
             "share": share,
             "reason_code": code,
-            "reason": reason_for(tid, code),
+            "reason": self.reason_for(tid, code),
         }
 
-    last_case = (log[-1].get("case") or {}).get("topic") if log else None
-
-    def take_waiting(slot, level, share, where=None):
+    def take_waiting(self, slot, level, share, where=None):
         """The most urgent due topic, then a gap ready for its retest. `where`: True for the
         theme only, False for the other domains only. The case is not on the topic of the last
         round's case while the theme has anything else to give (level 0)."""
-        for source, code in ((due_ids, "due"), (gap_ids, "gap")):
+        for source, code in ((self.due_ids, "due"), (self.gap_ids, "gap")):
             for tid in source:
-                if where is not None and (dom(tid) == theme) != where:
+                if where is not None and (self.dom(tid) == self.theme) != where:
                     continue
-                if slot == "case" and level == 0 and tid == last_case:
+                if slot == "case" and level == 0 and tid == self.last_case:
                     continue
-                if fits(slot, tid, dom(tid), level):
-                    return entry(slot, tid, dom(tid), code, share)
+                if self.fits(slot, tid, self.dom(tid), level):
+                    return self.entry(slot, tid, self.dom(tid), code, share)
         return None
 
-    def take_new(slot, level, share, in_theme):
-        pick = weighted_pick(
+    def take_new(self, slot, level, share, in_theme):
+        pick = self.weighted_pick(
             [
                 x
-                for x in new_candidates()
-                if (x[2] == theme) == in_theme and fits(slot, x[1], x[2], level)
+                for x in self.new_candidates()
+                if (x[2] == self.theme) == in_theme and self.fits(slot, x[1], x[2], level)
             ]
         )
-        return entry(slot, pick[1], pick[2], "new", share) if pick else None
+        return self.entry(slot, pick[1], pick[2], "new", share) if pick else None
 
-    def take_theme(slot, level, new_first=False):
+    def take_theme(self, slot, level, new_first=False):
         """Theme material: what is due or awaits a retest in the theme, then an untested topic,
         then the theme topic tested longest ago (another decision point of it)."""
         item = None
         if not new_first:
-            item = take_waiting(slot, level, "theme", True)
-        item = item or take_new(slot, level, "theme", True)
+            item = self.take_waiting(slot, level, "theme", True)
+        item = item or self.take_new(slot, level, "theme", True)
         if not item and new_first:
-            item = take_waiting(slot, level, "theme", True)
+            item = self.take_waiting(slot, level, "theme", True)
         if item:
             return item
-        # a topic the learner stopped is not revisited before its date comes (issue #75)
+        return self.revisit_theme(slot, level) or self.theme_to_author(slot)
+
+    def revisit_theme(self, slot, level):
+        """The theme topic tested longest ago that fits the slot. A topic the learner stopped is
+        not revisited before its date comes (issue #75)."""
+        theme, today = self.theme, self.today
         seen = sorted(
             (t.get("last") or "", t.get("mastery") if t.get("mastery") is not None else 0, tid)
-            for tid, t in topics.items()
-            if dom(tid) == theme
-            and allowed(tid)
+            for tid, t in self.topics.items()
+            if self.dom(tid) == theme
+            and self.allowed(tid)
             and not (t.get("stopped") and (parse_date(t.get("due")) or today) > today)
         )
         for _, _, tid in seen:
-            if slot == "case" and level == 0 and tid == last_case:
+            if slot == "case" and level == 0 and tid == self.last_case:
                 continue
-            if fits(slot, tid, theme, level):
-                return entry(slot, tid, theme, "revisit", "theme")
-        # no untested topic of the theme left for the author to choose (the others resting,
-        # drilled or paused, or taken by this round's items left to the author): a short question
-        # goes elsewhere rather than to a topic the limits hold back; the case stays on the theme
+            if self.fits(slot, tid, theme, level):
+                return self.entry(slot, tid, theme, "revisit", "theme")
+        return None
+
+    def theme_to_author(self, slot):
+        """A slot on the theme with the topic left to the author, unless no untested topic of
+        the theme is left for the author to choose (the others resting, drilled or paused, or
+        taken by this round's items left to the author): a short question then goes elsewhere
+        rather than to a topic the limits hold back; the case stays on the theme."""
+        theme = self.theme
         untested = [
             tid
-            for tid, i in live.items()
-            if i["domain"] == theme and tid not in topics and tid not in used_topics
+            for tid, i in self.live.items()
+            if i["domain"] == theme and tid not in self.topics and tid not in self.used_topics
         ]
         tested_out = (
             slot != "case"
-            and any(i["domain"] == theme for i in live.values())
+            and any(i["domain"] == theme for i in self.live.values())
             and len(untested)
-            <= sum(1 for c in chosen if c.get("topic") is None and c.get("domain") == theme)
+            <= sum(1 for c in self.chosen if c.get("topic") is None and c.get("domain") == theme)
         )
-        if (eff.get(theme, 0) > 0 or theme in bp_weights(st)) and not tested_out:
+        if (self.eff.get(theme, 0) > 0 or theme in bp_weights(self.st)) and not tested_out:
             return {
                 "slot": slot,
                 "topic": None,
@@ -545,13 +577,17 @@ def slotted(st, el, size, opts, rng):
             }
         return None
 
-    def take_wildcard(slot, level):
+    def take_wildcard(self, slot, level):
         """Something new from outside the theme, by domain weight."""
-        item = take_new(slot, level, "wildcard", False)
+        item = self.take_new(slot, level, "wildcard", False)
         if item:
             return item
-        excl = set(case_domains) | {theme} | (set(used_domains) if level == 0 else set())
-        pick = weighted_pick(domain_only_candidates(excl))
+        excl = (
+            set(self.case_domains)
+            | {self.theme}
+            | (set(self.used_domains) if level == 0 else set())
+        )
+        pick = self.weighted_pick(self.domain_only_candidates(excl))
         if pick:
             return {
                 "slot": slot,
@@ -563,54 +599,68 @@ def slotted(st, el, size, opts, rng):
             }
         return None
 
-    def take_share(slot, share, new_first=False):
+    def take_share(self, slot, share, new_first=False):
         """A short question for one share. A share with nothing to give passes its slot on: a
         repeat or wildcard slot to the theme, and the theme to whatever the ledger has."""
         # a repeat slot goes first to what waits outside the theme: the theme's own slots take the rest
         for level, where in ((0, False), (1, False), (1, None)):
             item = (
-                take_waiting(slot, level, "repeat", where)
+                self.take_waiting(slot, level, "repeat", where)
                 if share == "repeat"
-                else take_wildcard(slot, level)
+                else self.take_wildcard(slot, level)
                 if share == "wildcard" and where is False
                 else None
             )
             if item:
-                item["separation"] = separation(item, level)
+                item["separation"] = self.separation(item, level)
                 return item
         for level in (1, 2):
-            item = take_theme(slot, level, new_first)
+            item = self.take_theme(slot, level, new_first)
             if item:
-                item["separation"] = separation(item, level)
+                item["separation"] = self.separation(item, level)
                 return item
-        item = take_short(slot)
+        item = self.take_short(slot)
         if item:
             item["share"] = "repeat" if item["reason_code"] in ("due", "gap") else "wildcard"
         return item
 
+    def has_new(self):
+        """Whether an item taken so far is on new material."""
+        return any(c["reason_code"].startswith("new") for c in self.chosen)
+
+    def last_session_had_new(self):
+        return bool(self.log) and any(v == "new" for v in (self.log[-1].get("why") or {}).values())
+
+
+def slotted(st, el, size, opts, rng):
+    """Slotting, the second part of a plan: the case first (a block's case on its theme), then the
+    short questions, focused before MCQs. In a block each short slot draws on one share (repeat,
+    theme, wildcard: block_mix) and a share with nothing to give passes its slot on; outside a
+    block (a one-off domain round) they take what is due, then the gaps, then something new.
+    Items of the round stay apart (unrelated topics, other domains where they can). Returns
+    (the items chosen, the block's mix or None)."""
+    n_case, n_mcqs, n_focused = size
+    s = _Slots(st, el, rng)
+    theme = el.theme
     for _ in range(n_case):
         # the case of a block is always on its theme
-        item = (take_theme("case", 0) or take_theme("case", 1)) if theme else None
-        item = item or take("case")
+        item = (s.take_theme("case", 0) or s.take_theme("case", 1)) if theme else None
+        item = item or s.take("case")
         if item:
-            chosen.append(item)
-            used_topics.add(item["topic"])
-            used_domains.append(item["domain"])
-            case_topics.append(item["topic"])
-            case_domains.append(item["domain"])
-
-    def last_session_had_new():
-        return bool(log) and any(v == "new" for v in (log[-1].get("why") or {}).values())
+            s.add(item)
 
     # Short items: focused questions take the due and gap topics before the MCQs (free text shows
     # the reasoning on a re-tested decision point); the last short slot may be kept for a new topic.
     shorts = ["focused"] * n_focused + ["mcq"] * n_mcqs
     total = n_case + len(shorts)
-    wants_new = int(cfg["new_topics_per_round"]) > 0 and not opts["no_new"]
+    wants_new = int(st["config"]["new_topics_per_round"]) > 0 and not opts["no_new"]
     reserve_new = (
-        wants_new and len(shorts) >= 1 and total >= 2 and (total >= 4 or not last_session_had_new())
+        wants_new
+        and len(shorts) >= 1
+        and total >= 2
+        and (total >= 4 or not s.last_session_had_new())
     )
-    mix = block_mix(len(shorts), block["round"], backlog) if theme else None
+    mix = block_mix(len(shorts), el.block["round"], el.backlog) if theme else None
     # Due repeats take the first slots (the focused questions, when the round has them), then the
     # theme, then the wildcard.
     shares = (
@@ -627,27 +677,18 @@ def slotted(st, el, size, opts, rng):
         if share:
             # the last theme slot is kept for new theme material when the round has nothing new yet
             last_theme = share == "theme" and "theme" not in shares[i + 1 :]
-            item = take_share(
+            item = s.take_share(
                 slot,
                 share,
-                new_first=reserve_new
-                and last_theme
-                and not mix["wildcard"]
-                and not any(c["reason_code"].startswith("new") for c in chosen),
+                new_first=reserve_new and last_theme and not mix["wildcard"] and not s.has_new(),
             )
         else:
-            if (
-                reserve_new
-                and i == len(shorts) - 1
-                and not any(c["reason_code"].startswith("new") for c in chosen)
-            ):
-                item = take_short(slot, new_only=True)
-            item = item or take_short(slot)
+            if reserve_new and i == len(shorts) - 1 and not s.has_new():
+                item = s.take_short(slot, new_only=True)
+            item = item or s.take_short(slot)
         if item:
-            chosen.append(item)
-            used_topics.add(item.get("topic"))
-            used_domains.append(item["domain"])
-    return chosen, mix
+            s.add(item)
+    return s.chosen, mix
 
 
 def briefed(st, el, chosen, mix, opts, rng):
@@ -655,11 +696,27 @@ def briefed(st, el, chosen, mix, opts, rng):
     the learner's position notes, what was already used, the aspect and the evidence depth of
     each item, and the plan around them (format, order, estimate, the settings the author writes
     to, the block). Returns the plan."""
-    cfg, today = st["config"], el.today
-    gaps_by_topic, block, backlog, overdue = el.gaps_by_topic, el.block, el.backlog, el.overdue
+    today, gaps_by_topic = el.today, el.gaps_by_topic
     fmt = next_case_format(st)
+    _brief_drill(st, today, chosen, opts, rng)
+    _brief_retests(chosen, gaps_by_topic)
+    _brief_subtopics(st, chosen, gaps_by_topic)
+    _brief_positions(st, today, chosen)
+    used_cases, used_stems = all_sessions_for_novelty(st)
+    _brief_already_used(chosen, used_cases, used_stems)
+    _brief_aspects(chosen, used_stems)
+    _brief_depths(st, chosen)
+    # the basis question (rule 14): drawn last, after the drill, so the rest of the plan is the
+    # same with or without it; the candidates are marked for the author, never for the learner
+    basis = basis_question_this_round(st, chosen, rng)
+    if basis:
+        for c in basis_candidates(chosen):
+            c["basis_candidate"] = True
+    return _plan_doc(st, el, chosen, mix, fmt, basis, used_cases)
 
-    drill = None
+
+def _brief_drill(st, today, chosen, opts, rng):
+    """The drill of the round, if one is drawn: on the case, else on the first focused question."""
     active = [
         d for d in st["drills"] if not parse_date(d.get("until")) or parse_date(d["until"]) >= today
     ]
@@ -670,7 +727,7 @@ def briefed(st, el, chosen, mix, opts, rng):
     if active and target is not None and not opts["no_drill"]:
         d = active[rng.randrange(len(active))]
         if opts["force_drill"] or rng.random() < float(d.get("rate", 0.33)):
-            drill = {
+            target["drill"] = {
                 "code": d.get("code"),
                 "pattern": d.get("description") or d.get("code"),
                 "how": (
@@ -682,8 +739,10 @@ def briefed(st, el, chosen, mix, opts, rng):
                     "in the feedback."
                 ),
             }
-            target["drill"] = drill
 
+
+def _brief_retests(chosen, gaps_by_topic):
+    """The open gap each item retests, with how to write the item on it."""
     for c in chosen:
         g = gaps_by_topic.get(c.get("topic"))
         if g:
@@ -694,8 +753,11 @@ def briefed(st, el, chosen, mix, opts, rng):
                 "write the line 'retests: %s' in the item's key header (references/standards.md, "
                 "rule 9). Only an item that says so, answered well, closes the gap." % gap_ref(g),
             }
-    # two levels (issue #81): the topic (the disease) came by its schedule; the sub-topic rotates
-    # within it, the gap's own sub-topic first, so a missed point comes back exactly
+
+
+def _brief_subtopics(st, chosen, gaps_by_topic):
+    """Two levels (issue #81): the topic (the disease) came by its schedule; the sub-topic rotates
+    within it, the gap's own sub-topic first, so a missed point comes back exactly."""
     sub_info = bp_subtopics(st)
     for c in chosen:
         sid, why = (
@@ -716,6 +778,10 @@ def briefed(st, el, chosen, mix, opts, rng):
                 % sid
                 + (" It retests the gap: ask about the gap's own point." if why == "gap" else "")
             )
+
+
+def _brief_positions(st, today, chosen):
+    """The learner's standing position notes on each item's topic (rule 12)."""
     for c in chosen:
         notes = standing_positions(st, today, c.get("topic")) if c.get("topic") else []
         if notes:
@@ -725,13 +791,19 @@ def briefed(st, el, chosen, mix, opts, rng):
                 "on the disputed point, and write the kit so the learner is not marked down for it "
                 "(references/standards.md, rule 12). Any other decision point of the topic is open.",
             }
-    used_cases, used_stems = all_sessions_for_novelty(st)
+
+
+def _brief_already_used(chosen, used_cases, used_stems):
+    """The cases and stems already used on each item's topic, the latest twelve."""
     for c in chosen:
         same = [x for x in used_cases if x.get("topic") == c.get("topic")]
         same += [x for x in used_stems if x.get("topic") == c.get("topic")]
         if same:
             c["already_used"] = same[-12:]
-    # Focused questions: suggest the aspect tested least recently, so rounds vary what is asked.
+
+
+def _brief_aspects(chosen, used_stems):
+    """Focused questions: suggest the aspect tested least recently, so rounds vary what is asked."""
     last_seen = {a: -1 for a in FOCUSED_ASPECTS}
     for n, x in enumerate(used_stems):
         if x.get("kind") == "focused" and x.get("aspect") in last_seen:
@@ -772,9 +844,12 @@ def briefed(st, el, chosen, mix, opts, rng):
             "Suggested aspect (least recently tested). If this item re-tests an open "
             "gap, ask about the gap's decision point instead, whatever its aspect."
         )
+
+
+def _brief_depths(st, chosen):
+    """The evidence depth each item earns if it is answered well (the first depth is not
+    written): the author prepares the notes for it; `answer` gives the examiner the figure."""
     for c in chosen:
-        # the evidence depth the item earns if it is answered well (the first depth is not
-        # written): the author prepares the notes for it; `answer` gives the examiner the figure
         d = evidence_depth(
             st,
             c.get("topic"),
@@ -789,12 +864,12 @@ def briefed(st, el, chosen, mix, opts, rng):
                 "the notes for it under 'Deeper' in the item's kit section and put its "
                 "studies on the verification list (references/standards.md, rule 8).",
             )
-    # the basis question (rule 14): drawn last, after the drill, so the rest of the plan is the
-    # same with or without it; the candidates are marked for the author, never for the learner
-    basis = basis_question_this_round(st, chosen, rng)
-    if basis:
-        for c in basis_candidates(chosen):
-            c["basis_candidate"] = True
+
+
+def _plan_doc(st, el, chosen, mix, fmt, basis, used_cases):
+    """The plan around the briefed items: format, order, estimate, the settings the author
+    writes to, the block."""
+    cfg, today, block, backlog, overdue = st["config"], el.today, el.block, el.backlog, el.overdue
     order = cfg["item_order"]
     by_slot = {k: [c for c in chosen if c["slot"] == k] for k in ("case", "mcq", "focused")}
     present = (
