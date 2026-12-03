@@ -5,6 +5,28 @@ describe the skill; **page update** entries describe the learner's page, which u
 at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 [eliaseythorsson/clinical-cme](https://github.com/eliaseythorsson/clinical-cme/issues).
 
+## What is new in version 8.2.0
+
+Ready to share with colleagues (spec #155).
+
+- **A step-by-step install and first-run guide** in the plugin README, written for physicians who
+  have never installed a plugin: the setting to turn on, both ways to install, the first round,
+  the three most likely problems, and everything the plugin sends and fetches (#157, #163).
+- **Plain messages when something is missing.** Without code execution, Python, the artifact tools
+  or web search, Claude now says in two sentences or fewer exactly what to turn on, for example
+  Settings → Capabilities → "Code execution and file creation" (#158).
+- **A round that stopped can be picked up.** After a usage limit or a closed chat, say "my last
+  round stopped" in a new chat: Claude says in one line where things stand. A saved round keeps
+  everything; a prepared round that was not saved comes back with the same questions (#159).
+- **A missed reflection is offered first.** If your last round was saved without its reflection,
+  a new conversation offers it in one line before the next round; say "skip" to go straight on
+  (#176).
+- For maintainers: the engine is now the package `scripts/cme_engine/` (ADR 0024), its longest
+  functions are broken into named steps, the repo is linted and formatted with ruff in CI, the
+  plugin has its icon and licence in the manifest, and `docs/how-it-works.md` explains the method
+  (#160, #161, #162, #164, #165). `scripts/cme.py` is still the command to run.
+- No change to the ledger's format.
+
 ## What is new in version 8.1.0
 
 - **The model you start the conversation in runs your round** (ADR 0023): it writes the questions

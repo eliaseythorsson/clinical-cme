@@ -8,7 +8,7 @@ import re
 # ---------------------------------------------------------------- the defaults and the constants
 
 SCHEMA = 4
-SKILL_VERSION = "8.1.0"
+SKILL_VERSION = "8.2.0"
 PAGE_VERSION = "5.8.2"  # templates/page.html carries <meta name="cme-page-version" content="5.8.2">
 
 DEFAULT_CONFIG = {
