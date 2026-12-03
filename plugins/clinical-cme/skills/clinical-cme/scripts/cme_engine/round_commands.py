@@ -429,20 +429,7 @@ def cmd_save(args):
     rnd = load_json(round_src) or {}
     cur, _ = current_ledger(work, info)
     refuse_newer(cur, work)  # before anything is written: the round's files stay as they are
-    sid = rnd.get("log_id") or info.get("session_id") or cur.get("next_id")
-    if info.get("closed") == sid:
-        die(
-            "round %s is already closed in this work folder: saving it again would undo its reflection"
-            % sid
-        )
-    again = None
-    if has_session(cur, sid):
-        again = next((s for s in cur["sessions"] if s.get("id") == sid), None)
-        if (info.get("saved") or {}).get("session") != sid or again is not cur["sessions"][-1]:
-            die(
-                "the ledger read from the store already holds round %s: start the round again on a fresh "
-                "read of the store (`start --work %s --store DIR`)" % (sid, work)
-            )
+    sid, again = _save_target(work, info, cur, rnd)
     sealed = [p for p in (in_work(work, n) for n in SEALED_FILES) if p]
     answers = [p for p in (in_work(work, ANSWERS_FILE),) if p]
     feedback = in_work(work, FEEDBACK_FILE)
@@ -497,22 +484,7 @@ def cmd_save(args):
         feedback_questions,
         read_text(stage2) if stage2 else None,
     )
-    for label, path in (
-        ("questions' feedback", feedback_questions),
-        ("final feedback", feedback),
-        ("Stage 2", stage2),
-    ):
-        found = internal_terms(read_text(path)) if path else []
-        if found:  # plain language: logged as sent; next time, write it for the learner
-            warnings.append(
-                "the %s as sent names the skill's own machinery (%s): feedback_guide.md "
-                "section 6.3" % (label, ", ".join(found))
-            )
-        if path and LEFTOVER_RE.search(read_text(path)):
-            warnings.append(
-                "the %s as sent still holds the draft's comment lines or a [live: …] part: "
-                "logged as sent (grading.md section 2)" % label
-            )
+    _sent_text_warnings(feedback_questions, feedback, stage2, warnings)
     adapted = prepared_feedback(work, warnings)
     hood = under_the_hood_note(work, rnd)
     res = record_round(st, copy.deepcopy(rnd), today, again)
@@ -525,46 +497,9 @@ def cmd_save(args):
     if measured:
         doc["minutes"], doc["timing"] = measured["minutes"], measured["timing"]
         res["minutes"], res["timing"] = measured["minutes"], measured["timing"]
-    if reading is not None:
-        doc["reading"] = reading
-    if listening is not None:
-        doc["listening"] = listening
-    if figures is not None:
-        doc["figures"] = figures
-    if hood is not None:
-        doc["under_the_hood"] = hood  # the round's Under the hood note, as sent (rule 8)
-    if adapted is not None:
-        doc["prepared_feedback"] = (
-            adapted  # the log only: never in the feedback, never in the ledger
-        )
-    if cards is not None:
-        doc["cards"] = cards[0]  # the session document only: `close` writes the Anki file
-    note_card_facts(st, sid, cards[0] if cards else [])  # the fact-key index for the author (#105)
-    if cards and cards[0] and store_kind(info) == "page":
-        deck_owe(st, sid)  # owed to the deck until a close sends it (#104)
-    if (
-        store_kind(info) == "page"
-    ):  # rewrites sent and suggestions handed: not asked for again (#106)
-        deck_rewritten(
-            st,
-            sid,
-            cards[0] if cards else [],
-            load_json(plan_path) if plan_path else None,
-            card_files(work),
-        )
-    if cards:  # what each card cites, for a changed source (#108)
-        note_card_sources(st, cards[0], load_json(plan_path) if plan_path else None, today)
-    # `--deck` (a page store): the cards go to the deck now, not at the close, so that a round whose
-    # reflection never comes still reaches it; its summary feeds back as at the close
-    deck = deck_input(getattr(args, "deck", None)) if store_kind(info) == "page" else None
-    sent_deck = fed = None
-    if deck is not None:
-        sent_deck = write_deck(work, info, st, sid, cards[0] if cards else [], deck, today)
-        fed = deck_feedback(st, deck.get("summary"), today, sid)
-        if fed is not None:
-            sent_deck = dict(
-                sent_deck or {"title": DECK_TITLE, "url": st["deck"].get("url"), "files": []}, **fed
-            )
+    _session_doc_parts(doc, reading, listening, figures, hood, adapted, cards)
+    _note_saved_cards(work, info, st, sid, cards, plan_path, today)
+    deck, sent_deck, fed = _save_deck(args, work, info, st, sid, cards, today)
     owed = deck_owed(st, sid) if store_kind(info) == "page" else []
     suspend = deck_suspend_owed(st) if store_kind(info) == "page" else 0
 
@@ -580,17 +515,7 @@ def cmd_save(args):
             rec["page_settings_applied"] = prefs_changes
         if keys:
             rec["keys"] = keys
-        if reading is not None:
-            rec["reading"] = len(reading)
-        if listening is not None:
-            rec["listening"] = len(listening)
-        if figures is not None:
-            rec["figures"] = len(figures)
-        if cards is not None:
-            rec["cards"] = dict(cards[1])
-            # `deck`: a page store, whose close sends the cards to the flashcard deck (references/deck.md)
-            if cards[0] and store_kind(info) == "page" and sid in deck_ledger(st)["owed"]:
-                rec["cards"]["deck"] = True
+        _saved_counts(rec, info, st, sid, reading, listening, figures, cards)
         if owed:  # earlier rounds whose close never ran: their cards go with this close
             rec["deck_owed"] = owed
         if (
@@ -599,14 +524,7 @@ def cmd_save(args):
             rec["deck_suspend"] = suspend
         if sent_deck is not None:  # sent now (`--deck`): files to publish to the deck
             rec["deck"] = sent_deck
-        if deck is not None and sid not in deck_ledger(st)["owed"]:
-            info["deck_sent"] = sid  # the close does not send this round's cards again
-        else:
-            info.pop("deck_sent", None)
-        if fed is not None:  # for the close's testing-mode check (#114)
-            info["deck_fed"] = dict(fed, session=sid)
-        else:
-            info.pop("deck_fed", None)
+        _note_deck_in_job(info, st, sid, deck, fed)
         save_json(info, os.path.join(work, WORK_FILE))
         if hood is not None:
             rec["under_the_hood"] = True
@@ -626,6 +544,132 @@ def cmd_save(args):
         return rec
 
     commit(work, info, {}, st, today, ROUND, counted=True, session=doc, then=then, indent=1)
+
+
+# ---- cmd_save's steps
+
+
+def _save_target(work, info, cur, rnd):
+    """The id of the round saved, and its session entry when this job saved it before (it is
+    recorded again); stops on a round closed in this job or one the store already holds."""
+    sid = rnd.get("log_id") or info.get("session_id") or cur.get("next_id")
+    if info.get("closed") == sid:
+        die(
+            "round %s is already closed in this work folder: saving it again would undo its reflection"
+            % sid
+        )
+    again = None
+    if has_session(cur, sid):
+        again = next((s for s in cur["sessions"] if s.get("id") == sid), None)
+        if (info.get("saved") or {}).get("session") != sid or again is not cur["sessions"][-1]:
+            die(
+                "the ledger read from the store already holds round %s: start the round again on a fresh "
+                "read of the store (`start --work %s --store DIR`)" % (sid, work)
+            )
+    return sid, again
+
+
+def _sent_text_warnings(feedback_questions, feedback, stage2, warnings):
+    """Warnings on the feedback as sent: the skill's own machinery named, or the draft's comment
+    lines left in. Logged as sent; next time, written for the learner."""
+    for label, path in (
+        ("questions' feedback", feedback_questions),
+        ("final feedback", feedback),
+        ("Stage 2", stage2),
+    ):
+        found = internal_terms(read_text(path)) if path else []
+        if found:  # plain language: logged as sent; next time, write it for the learner
+            warnings.append(
+                "the %s as sent names the skill's own machinery (%s): feedback_guide.md "
+                "section 6.3" % (label, ", ".join(found))
+            )
+        if path and LEFTOVER_RE.search(read_text(path)):
+            warnings.append(
+                "the %s as sent still holds the draft's comment lines or a [live: …] part: "
+                "logged as sent (grading.md section 2)" % label
+            )
+
+
+def _session_doc_parts(doc, reading, listening, figures, hood, adapted, cards):
+    """The parts of the session document beside the transcript, each when the round has it."""
+    if reading is not None:
+        doc["reading"] = reading
+    if listening is not None:
+        doc["listening"] = listening
+    if figures is not None:
+        doc["figures"] = figures
+    if hood is not None:
+        doc["under_the_hood"] = hood  # the round's Under the hood note, as sent (rule 8)
+    if adapted is not None:
+        doc["prepared_feedback"] = (
+            adapted  # the log only: never in the feedback, never in the ledger
+        )
+    if cards is not None:
+        doc["cards"] = cards[0]  # the session document only: `close` writes the Anki file
+
+
+def _note_saved_cards(work, info, st, sid, cards, plan_path, today):
+    """What the ledger keeps of the round's released cards: their fact keys, the deck's debts and
+    rewrites (a page store), and what each card cites."""
+    note_card_facts(st, sid, cards[0] if cards else [])  # the fact-key index for the author (#105)
+    if cards and cards[0] and store_kind(info) == "page":
+        deck_owe(st, sid)  # owed to the deck until a close sends it (#104)
+    if (
+        store_kind(info) == "page"
+    ):  # rewrites sent and suggestions handed: not asked for again (#106)
+        deck_rewritten(
+            st,
+            sid,
+            cards[0] if cards else [],
+            load_json(plan_path) if plan_path else None,
+            card_files(work),
+        )
+    if cards:  # what each card cites, for a changed source (#108)
+        note_card_sources(st, cards[0], load_json(plan_path) if plan_path else None, today)
+
+
+def _save_deck(args, work, info, st, sid, cards, today):
+    """`--deck` (a page store): the cards go to the deck now, not at the close, so that a round
+    whose reflection never comes still reaches it; its summary feeds back as at the close.
+    Returns (the deck as read, what is sent to it, what its summary fed back)."""
+    deck = deck_input(getattr(args, "deck", None)) if store_kind(info) == "page" else None
+    sent_deck = fed = None
+    if deck is not None:
+        sent_deck = write_deck(work, info, st, sid, cards[0] if cards else [], deck, today)
+        fed = deck_feedback(st, deck.get("summary"), today, sid)
+        if fed is not None:
+            sent_deck = dict(
+                sent_deck or {"title": DECK_TITLE, "url": st["deck"].get("url"), "files": []}, **fed
+            )
+    return deck, sent_deck, fed
+
+
+def _saved_counts(rec, info, st, sid, reading, listening, figures, cards):
+    """What `save` prints of the reading, listening, figures and cards the round recorded."""
+    if reading is not None:
+        rec["reading"] = len(reading)
+    if listening is not None:
+        rec["listening"] = len(listening)
+    if figures is not None:
+        rec["figures"] = len(figures)
+    if cards is not None:
+        rec["cards"] = dict(cards[1])
+        # `deck`: a page store, whose close sends the cards to the flashcard deck (references/deck.md)
+        if cards[0] and store_kind(info) == "page" and sid in deck_ledger(st)["owed"]:
+            rec["cards"]["deck"] = True
+
+
+def _note_deck_in_job(info, st, sid, deck, fed):
+    """What the job keeps for the close of a round whose cards went to the deck at the save: not
+    to send them again, and the deck's summary as read (for testing mode, #114)."""
+    if deck is not None and sid not in deck_ledger(st)["owed"]:
+        info["deck_sent"] = sid  # the close does not send this round's cards again
+    else:
+        info.pop("deck_sent", None)
+    if fed is not None:  # for the close's testing-mode check (#114)
+        info["deck_fed"] = dict(fed, session=sid)
+    else:
+        info.pop("deck_fed", None)
 
 
 def anki_delivery(anki, deck):
@@ -665,41 +709,7 @@ def cmd_close(args):
         )
     st, _ = current_ledger(work, info)
     refuse_newer(st, work)  # before anything is written: the round's files stay as they are
-    frm = in_work(work, CLOSE_FROM_FILE)
-    again = load_json(frm) if not st.get("unreflected") and info.get("closed") and frm else None
-    if again:  # run again after a correction: the round as it stood before its reflection
-        sid = again["session"]
-        sess = next((s for s in st["sessions"] if s.get("id") == sid), None)
-        if sess != again["entry"]:
-            die(
-                "round %s was changed after its close (override): close cannot run again; a further change "
-                "goes in with override" % sid
-            )
-        base = again["round"]
-        repeat_write(st, again["gen"])
-    else:
-        sid = args.session or st.get("unreflected")
-        own = (info.get("saved") or {}).get("session")
-        mine = (
-            next((s for s in st["sessions"] if s.get("id") == own), None)
-            if own and not args.session
-            else None
-        )
-        if mine is not None and own != sid and (mine.get("reflection") or {}).get("skipped"):
-            # this job's round, finalised without its reflection by a round another device saved
-            # meanwhile (a rebase): its reflection is applied to it all the same, never dropped
-            sid = own
-        sess = next((s for s in st["sessions"] if s.get("id") == sid), None)
-        if sess is not None and sess is mine and sid != st.get("unreflected"):
-            base = round_from_entry(st, sess)
-            base.pop("reflection", None)
-        elif not sess or sid != st.get("unreflected"):
-            die(
-                "no unreflected session to update (last: %s)"
-                % (st["sessions"][-1].get("id") if st["sessions"] else None)
-            )
-        else:
-            base = round_from_entry(st, sess)
+    sid, base = _close_target(args, work, info, st)
     gen_before = st.get("gen")
     times = stamped(
         work, "close", args.at, once=True
@@ -710,27 +720,8 @@ def cmd_close(args):
         load_json_arg(reflection) or {}
     )  # the reflection form, without its scaffolding
     res = reflect_round(st, refl, today, sid, measured, base)
-    md_path = in_work(work, PART_B_FILE)
-    md_b = read_text(md_path) if md_path else ""
-    said = "\n\n".join(
-        body for name, body in answer_blocks(in_work(work, ANSWERS_FILE)) if name == "reflection"
-    )
-    if said and not REFLECTION_HEADING_RE.search(md_b):
-        md_b = "### Reflection (verbatim)\n\n%s\n\n%s" % (said, md_b.lstrip("\n"))
-    if not md_b.strip():
-        die(
-            "close needs part B: %s in the work folder, or the reflection added with "
-            "`answer --part reflection`" % PART_B_FILE
-        )
-    doc_path = store_file(work, info, session_path(sid))
-    if not doc_path:
-        die(
-            "the session file of %s was not found: read %s from the store into the store copy "
-            "(%s) first" % (sid, session_path(sid), info.get("store"))
-        )
-    doc = load_json(doc_path)
-    if doc.get("id") and doc["id"] != sid:
-        die("session document %s does not match the reflected session %s" % (doc.get("id"), sid))
+    md_b = _part_b(work)
+    doc = _reflected_session_doc(work, info, sid)
     # the podcast sources are asked for once, in the first Listening section: what the learner
     # answered is in the reflection; no answer is kept as "none named", so it is not asked again
     if refl.get("podcast_sources") is not None:
@@ -740,24 +731,7 @@ def cmd_close(args):
         res["podcast_sources"] = st["profile"]["podcast_sources"]
     elif st["profile"]["podcast_sources"] is None and "listening" in doc:
         st["profile"]["podcast_sources"] = podcast_sources(None)
-    doc["closing"] = md_b
-    doc["reflected"] = True
-    doc.pop("learner_changes", None)  # close can run again: only this run's count
-    if res.get(
-        "learner_changes"
-    ):  # in the log whoever wrote part B: both scores, who closed the gap
-        doc["learner_changes"] = res["learner_changes"]
-        doc["closing"] = (
-            md_b.rstrip()
-            + "\n\n"
-            + learner_changes_md(res["learner_changes"], "### Set by the learner")
-        )
-    sess = next((s for s in st["sessions"] if s.get("id") == sid), None)
-    if sess and isinstance(sess.get("score"), (int, float)):
-        doc["score"] = sess["score"]
-    if sess and isinstance(sess.get("timing"), dict):
-        doc["minutes"], doc["timing"] = sess.get("minutes"), sess["timing"]
-        res["minutes"], res["timing"] = sess.get("minutes"), sess["timing"]
+    _close_doc(doc, md_b, st, sid, res)
     hint = time_hint(st)
     if hint:
         res["time_hint"] = hint["text"]  # one line of the closing message
@@ -765,34 +739,8 @@ def cmd_close(args):
     if not res["warnings"]:
         res.pop("warnings")
     if doc.get("cards"):  # the round's released cards, for Anki (rule 13)
-        os.makedirs(os.path.join(work, ANKI_DIR), exist_ok=True)
-        anki = os.path.abspath(os.path.join(work, ANKI_DIR, ANKI_FILE % sid))
-        with open(anki, "w", encoding="utf-8", newline="") as fh:
-            fh.write(anki_text(doc["cards"]))
-        res["cards"] = {
-            "count": len(doc["cards"]),
-            "from_gap": sum(1 for c in doc["cards"] if c.get("from_gap")),
-            "anki": anki,
-        }
-        if (
-            asked is not None
-        ):  # the learner's requested cards in the round's (#109), those added now among them
-            res["cards"]["requested"] = sum(1 for c in doc["cards"] if c.get("requested"))
-            res["cards"]["requested_now"] = asked
-    if store_kind(info) == "page":  # the deck (#104): its files, the due snapshot
-        mine = (
-            [] if info.get("deck_sent") == sid else doc.get("cards") or []
-        )  # the save sent them (`save --deck`)
-        sent = write_deck(work, info, st, sid, mine, deck, today)
-        if sent is not None:
-            res["deck"] = sent
-        fed = deck_feedback(st, (deck or {}).get("summary"), today, sid)  # reviews feed back (#106)
-        if fed is not None:
-            res.setdefault(
-                "deck", {"title": DECK_TITLE, "url": st["deck"].get("url"), "files": []}
-            ).update(fed)
-    else:
-        fed = None
+        res["cards"] = _anki_file(work, doc, sid, asked)
+    fed = _close_deck(work, info, st, sid, doc, deck, today, res)
     if res.get("cards"):  # the file reaches the learner only attached (#132)
         res["cards"]["deliver"] = anki_delivery(res["cards"]["anki"], "deck" in res)
     if (
@@ -845,3 +793,144 @@ def cmd_close(args):
         then=then,
         indent=1,
     )
+
+
+# ---- cmd_close's steps
+
+
+def _close_target(args, work, info, st):
+    """The round the reflection is for, and that round as it stood before its reflection
+    (`base`): the round this job closed, when close runs again after a correction; else the
+    unreflected round (or the one --session names), or this job's own round finalised without its
+    reflection by a rebase. Returns (its id, base)."""
+    frm = in_work(work, CLOSE_FROM_FILE)
+    again = load_json(frm) if not st.get("unreflected") and info.get("closed") and frm else None
+    if again:  # run again after a correction: the round as it stood before its reflection
+        sid = again["session"]
+        sess = next((s for s in st["sessions"] if s.get("id") == sid), None)
+        if sess != again["entry"]:
+            die(
+                "round %s was changed after its close (override): close cannot run again; a further change "
+                "goes in with override" % sid
+            )
+        base = again["round"]
+        repeat_write(st, again["gen"])
+        return sid, base
+    sid = args.session or st.get("unreflected")
+    own = (info.get("saved") or {}).get("session")
+    mine = (
+        next((s for s in st["sessions"] if s.get("id") == own), None)
+        if own and not args.session
+        else None
+    )
+    if mine is not None and own != sid and (mine.get("reflection") or {}).get("skipped"):
+        # this job's round, finalised without its reflection by a round another device saved
+        # meanwhile (a rebase): its reflection is applied to it all the same, never dropped
+        sid = own
+    sess = next((s for s in st["sessions"] if s.get("id") == sid), None)
+    if sess is not None and sess is mine and sid != st.get("unreflected"):
+        base = round_from_entry(st, sess)
+        base.pop("reflection", None)
+    elif not sess or sid != st.get("unreflected"):
+        die(
+            "no unreflected session to update (last: %s)"
+            % (st["sessions"][-1].get("id") if st["sessions"] else None)
+        )
+    else:
+        base = round_from_entry(st, sess)
+    return sid, base
+
+
+def _part_b(work):
+    """Part B of the session document, with the reflection the learner gave (`answer --part
+    reflection`) at its head; stops without one."""
+    md_path = in_work(work, PART_B_FILE)
+    md_b = read_text(md_path) if md_path else ""
+    said = "\n\n".join(
+        body for name, body in answer_blocks(in_work(work, ANSWERS_FILE)) if name == "reflection"
+    )
+    if said and not REFLECTION_HEADING_RE.search(md_b):
+        md_b = "### Reflection (verbatim)\n\n%s\n\n%s" % (said, md_b.lstrip("\n"))
+    if not md_b.strip():
+        die(
+            "close needs part B: %s in the work folder, or the reflection added with "
+            "`answer --part reflection`" % PART_B_FILE
+        )
+    return md_b
+
+
+def _reflected_session_doc(work, info, sid):
+    """The session document of round `sid`, from the publish set or the store copy; stops when
+    it is not there or is another round's."""
+    doc_path = store_file(work, info, session_path(sid))
+    if not doc_path:
+        die(
+            "the session file of %s was not found: read %s from the store into the store copy "
+            "(%s) first" % (sid, session_path(sid), info.get("store"))
+        )
+    doc = load_json(doc_path)
+    if doc.get("id") and doc["id"] != sid:
+        die("session document %s does not match the reflected session %s" % (doc.get("id"), sid))
+    return doc
+
+
+def _close_doc(doc, md_b, st, sid, res):
+    """Part B into the session document, with the learner's own changes, and the round's score
+    and time as the ledger now has them."""
+    doc["closing"] = md_b
+    doc["reflected"] = True
+    doc.pop("learner_changes", None)  # close can run again: only this run's count
+    if res.get(
+        "learner_changes"
+    ):  # in the log whoever wrote part B: both scores, who closed the gap
+        doc["learner_changes"] = res["learner_changes"]
+        doc["closing"] = (
+            md_b.rstrip()
+            + "\n\n"
+            + learner_changes_md(res["learner_changes"], "### Set by the learner")
+        )
+    sess = next((s for s in st["sessions"] if s.get("id") == sid), None)
+    if sess and isinstance(sess.get("score"), (int, float)):
+        doc["score"] = sess["score"]
+    if sess and isinstance(sess.get("timing"), dict):
+        doc["minutes"], doc["timing"] = sess.get("minutes"), sess["timing"]
+        res["minutes"], res["timing"] = sess.get("minutes"), sess["timing"]
+
+
+def _anki_file(work, doc, sid, asked):
+    """Write the round's released cards as an Anki file in the work folder. Returns what close
+    prints of them."""
+    os.makedirs(os.path.join(work, ANKI_DIR), exist_ok=True)
+    anki = os.path.abspath(os.path.join(work, ANKI_DIR, ANKI_FILE % sid))
+    with open(anki, "w", encoding="utf-8", newline="") as fh:
+        fh.write(anki_text(doc["cards"]))
+    out = {
+        "count": len(doc["cards"]),
+        "from_gap": sum(1 for c in doc["cards"] if c.get("from_gap")),
+        "anki": anki,
+    }
+    if (
+        asked is not None
+    ):  # the learner's requested cards in the round's (#109), those added now among them
+        out["requested"] = sum(1 for c in doc["cards"] if c.get("requested"))
+        out["requested_now"] = asked
+    return out
+
+
+def _close_deck(work, info, st, sid, doc, deck, today, res):
+    """A page store's deck (#104): its files and the due snapshot, into `res["deck"]`; the
+    reviews feed back (#106). Returns what the deck's summary fed back, or None."""
+    if store_kind(info) != "page":
+        return None
+    mine = (
+        [] if info.get("deck_sent") == sid else doc.get("cards") or []
+    )  # the save sent them (`save --deck`)
+    sent = write_deck(work, info, st, sid, mine, deck, today)
+    if sent is not None:
+        res["deck"] = sent
+    fed = deck_feedback(st, (deck or {}).get("summary"), today, sid)  # reviews feed back (#106)
+    if fed is not None:
+        res.setdefault(
+            "deck", {"title": DECK_TITLE, "url": st["deck"].get("url"), "files": []}
+        ).update(fed)
+    return fed
