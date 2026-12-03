@@ -452,3 +452,29 @@ def test_a_damaged_page_file_costs_nothing_the_ledger_knows(work):
     assert [s["id"] for s in work.read_json("publish", "data", "page.json")["sessions"]] == [
         "S0001"
     ]
+
+
+def test_the_page_file_passes_over_an_entry_without_an_id_and_lists_each_written_review_once():
+    # issue #165: the branches no other test reached, written before page_doc was broken up
+    st = examples.load_ledger("mid_curriculum")
+    st["previous"] = [{"date": "2026-01-01", "score": 3}]  # a fragment of an old ledger: no id
+    st["reviews"] = [
+        {"date": "2026-09-01", "doc": "data/reviews/2026-09-01.md", "headline": "Steady"},
+        {"date": "2026-10-01", "headline": "never written"},  # no document: not listed
+        {"date": "2026-08-01", "doc": "data/reviews/2026-08-01.md", "headline": "From the ledger"},
+    ]
+    lists = {
+        "sessions": [],
+        "reviews": [{"date": "2026-08-01", "title": "Kept as carried", "headline": "Carried"}],
+        "library": [],
+    }
+    page = cme.page_doc(st, lists)
+    assert [s["id"] for s in page["sessions"]] == [s["id"] for s in reversed(st["sessions"])]
+    assert page["reviews"] == [
+        {
+            "date": "2026-09-01",
+            "title": "CME progress review — 2026-09-01",
+            "headline": "Steady",
+        },
+        {"date": "2026-08-01", "title": "Kept as carried", "headline": "Carried"},
+    ]

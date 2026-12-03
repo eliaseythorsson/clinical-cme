@@ -696,6 +696,22 @@ def test_records_the_job_did_not_read_are_never_published_over(learner):
     assert r.returncode == 2 and "not read" in json.loads(r.stdout)["error"]
 
 
+def test_results_of_records_no_longer_read_at_finish_prepare_are_not_filed(learner):
+    """The records were read at `prepare` and are gone by `finish-prepare` (issue #165): the round
+    is stashed, the results are counted and none is filed, and the learner is told why."""
+    filed(learner)
+    learner.prepare()
+    listed = learner.listed()
+    learner.draft(lines(listed))
+    os.remove(learner.store(*GUIDE.split("/")))
+    os.remove(learner.p("steps", "0", *GUIDE.split("/")))
+    out = learner.finish()
+    tc = out["tag_checks"]
+    assert out["stashed"] is True and tc["answered"] == len(listed)
+    assert tc["filed"] == 0 and tc["not_filed"] == cme.NOT_READ
+    assert GUIDE not in [f["as"] for f in out["files"]]
+
+
 def test_a_stale_copy_of_the_records_counts_as_not_read(learner):
     filed(learner)
     old = learner.read_json("store", *GUIDE.split("/"))

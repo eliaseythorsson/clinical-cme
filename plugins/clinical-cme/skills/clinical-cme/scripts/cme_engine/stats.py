@@ -29,60 +29,12 @@ from .work import current_ledger, job
 
 
 def coding_analytics(log):
+    """The analysis of the coded rounds in `log`: reasoning (ART) and note quality (revised IDEA)
+    scores, errors, confidence calibration, drills, grade disputes and what the learner set
+    themselves."""
     items = [(s, it) for s in log for it in (s.get("items") or [])]
     coded = [(s, it, it.get("coding")) for s, it in items if it.get("coding")]
-    art = {k: {"n": 0, "sum": 0.0, "scores": {}} for k in ART_MAX}
-    art_f = {k: {"n": 0, "sum": 0.0, "scores": {}} for k in ART_MAX}
-    idea_tot, idea_dom, errs = [], {k: [] for k in IDEA_MAX}, []
-    for s, it, c in coded:
-        bucket = art_f if it.get("type") == "focused" else art
-        for k, v in (c.get("art") or {}).items():
-            if k in bucket and isinstance(v, (int, float)):
-                bucket[k]["n"] += 1
-                bucket[k]["sum"] += float(v) / ART_MAX[k]
-                bucket[k]["scores"][str(v)] = bucket[k]["scores"].get(str(v), 0) + 1
-        idea = c.get("idea") or {}
-        if idea and all(isinstance(idea.get(k), (int, float)) for k in IDEA_MAX):
-            idea_tot.append(sum(idea[k] for k in IDEA_MAX))
-            for k in IDEA_MAX:
-                idea_dom[k].append(idea[k])
-        for e in c.get("errors") or []:
-            errs.append(
-                dict(
-                    e,
-                    id=s.get("id"),
-                    date=s.get("date"),
-                    topic=it.get("topic"),
-                    item_type=it.get("type"),
-                )
-            )
-
-    def count(key, multi=False):
-        out = {}
-        for e in errs:
-            vals = e.get(key) or []
-            for v in vals if multi else [vals]:
-                if v:
-                    out.setdefault(v, []).append(e.get("id"))
-        return {
-            k: {"n": len(v), "sessions": sorted(set(x for x in v if x), key=id_num)}
-            for k, v in sorted(out.items(), key=lambda kv: -len(kv[1]))
-        }
-
-    table, brier, exp_all, obs_all = {}, [], [], []
-    for _s, it in items:
-        conf = (it.get("confidence") or "").lower()
-        out = item_outcome(it)
-        if conf in CONF_PROB and out is not None:
-            row = table.setdefault(conf, {"n": 0, "expected": CONF_PROB[conf], "obs_sum": 0.0})
-            row["n"] += 1
-            row["obs_sum"] += out
-            brier.append((CONF_PROB[conf] - out) ** 2)
-            exp_all.append(CONF_PROB[conf])
-            obs_all.append(out)
-    for row in table.values():
-        row["observed"] = round(row.pop("obs_sum") / row["n"], 2)
-        row["gap"] = round(row["expected"] - row["observed"], 2)
+    art, art_f, idea_tot, idea_dom, errs = _coding_tallies(coded)
     drills = [s.get("drill") for s in log if isinstance(s.get("drill"), dict)]
     gch = [g for s in log for g in (s.get("grade_changes") or [])]
     own = [g for g in gch if g.get("outcome") in LEARNER_SET_OUTCOMES]
@@ -125,40 +77,8 @@ def coding_analytics(log):
                 k: round(sum(v) / len(v), 2) if v else None for k, v in idea_dom.items()
             },
         },
-        "errors": {
-            "total": len(errs),
-            "per_session": round(len(errs) / len(log), 2) if log else None,
-            "by_category": count("category"),
-            "by_knowledge_type": count("knowledge_type"),
-            "by_reasoning_step": count("art_domain"),
-            "by_severity": count("severity"),
-            "by_bias": count("bias", multi=True),
-            "critical": [
-                {"id": e["id"], "topic": e["topic"], "element": e.get("element")}
-                for e in errs
-                if e.get("severity") == "critical"
-            ],
-            "with_bias_evidence": [
-                {
-                    "id": e["id"],
-                    "topic": e["topic"],
-                    "bias": e.get("bias"),
-                    "evidence": e.get("bias_evidence"),
-                }
-                for e in errs
-                if e.get("bias")
-            ],
-        },
-        "confidence_calibration": {
-            "table": table,
-            "brier_score": round(sum(brier) / len(brier), 3) if brier else None,
-            "overconfidence_index": round(
-                sum(exp_all) / len(exp_all) - sum(obs_all) / len(obs_all), 2
-            )
-            if obs_all
-            else None,
-            "items_with_confidence": len(brier),
-        },
+        "errors": _error_analytics(errs, log),
+        "confidence_calibration": _confidence_calibration(items),
         "reflection_skipped_share": round(
             sum(1 for s in log if (s.get("reflection") or {}).get("skipped")) / len(log), 2
         )
@@ -188,6 +108,108 @@ def coding_analytics(log):
             # "I know this, stop bringing it back": counted apart (its score is among `scores`)
             "stops": sum(len(s.get("stops") or []) for s in log),
         },
+    }
+
+
+def _coding_tallies(coded):
+    """The coded items' scores and errors: ART per domain (cases and MCQs apart from focused
+    questions), revised IDEA totals and per domain, and every error with its session and item.
+    Returns (art, art_focused, idea_totals, idea_by_domain, errors)."""
+    art = {k: {"n": 0, "sum": 0.0, "scores": {}} for k in ART_MAX}
+    art_f = {k: {"n": 0, "sum": 0.0, "scores": {}} for k in ART_MAX}
+    idea_tot, idea_dom, errs = [], {k: [] for k in IDEA_MAX}, []
+    for s, it, c in coded:
+        bucket = art_f if it.get("type") == "focused" else art
+        for k, v in (c.get("art") or {}).items():
+            if k in bucket and isinstance(v, (int, float)):
+                bucket[k]["n"] += 1
+                bucket[k]["sum"] += float(v) / ART_MAX[k]
+                bucket[k]["scores"][str(v)] = bucket[k]["scores"].get(str(v), 0) + 1
+        idea = c.get("idea") or {}
+        if idea and all(isinstance(idea.get(k), (int, float)) for k in IDEA_MAX):
+            idea_tot.append(sum(idea[k] for k in IDEA_MAX))
+            for k in IDEA_MAX:
+                idea_dom[k].append(idea[k])
+        for e in c.get("errors") or []:
+            errs.append(
+                dict(
+                    e,
+                    id=s.get("id"),
+                    date=s.get("date"),
+                    topic=it.get("topic"),
+                    item_type=it.get("type"),
+                )
+            )
+    return art, art_f, idea_tot, idea_dom, errs
+
+
+def _error_counts(errs, key, multi=False):
+    """The errors by the value of `key` (each of its values with `multi`), most frequent first,
+    each with the sessions it came up in."""
+    out = {}
+    for e in errs:
+        vals = e.get(key) or []
+        for v in vals if multi else [vals]:
+            if v:
+                out.setdefault(v, []).append(e.get("id"))
+    return {
+        k: {"n": len(v), "sessions": sorted(set(x for x in v if x), key=id_num)}
+        for k, v in sorted(out.items(), key=lambda kv: -len(kv[1]))
+    }
+
+
+def _error_analytics(errs, log):
+    """The errors: how many, by kind, the critical ones and those with a bias named."""
+    return {
+        "total": len(errs),
+        "per_session": round(len(errs) / len(log), 2) if log else None,
+        "by_category": _error_counts(errs, "category"),
+        "by_knowledge_type": _error_counts(errs, "knowledge_type"),
+        "by_reasoning_step": _error_counts(errs, "art_domain"),
+        "by_severity": _error_counts(errs, "severity"),
+        "by_bias": _error_counts(errs, "bias", multi=True),
+        "critical": [
+            {"id": e["id"], "topic": e["topic"], "element": e.get("element")}
+            for e in errs
+            if e.get("severity") == "critical"
+        ],
+        "with_bias_evidence": [
+            {
+                "id": e["id"],
+                "topic": e["topic"],
+                "bias": e.get("bias"),
+                "evidence": e.get("bias_evidence"),
+            }
+            for e in errs
+            if e.get("bias")
+        ],
+    }
+
+
+def _confidence_calibration(items):
+    """Confidence against outcome: per confidence level, the expected and observed share right,
+    the Brier score and the overconfidence index."""
+    table, brier, exp_all, obs_all = {}, [], [], []
+    for _s, it in items:
+        conf = (it.get("confidence") or "").lower()
+        out = item_outcome(it)
+        if conf in CONF_PROB and out is not None:
+            row = table.setdefault(conf, {"n": 0, "expected": CONF_PROB[conf], "obs_sum": 0.0})
+            row["n"] += 1
+            row["obs_sum"] += out
+            brier.append((CONF_PROB[conf] - out) ** 2)
+            exp_all.append(CONF_PROB[conf])
+            obs_all.append(out)
+    for row in table.values():
+        row["observed"] = round(row.pop("obs_sum") / row["n"], 2)
+        row["gap"] = round(row["expected"] - row["observed"], 2)
+    return {
+        "table": table,
+        "brier_score": round(sum(brier) / len(brier), 3) if brier else None,
+        "overconfidence_index": round(sum(exp_all) / len(exp_all) - sum(obs_all) / len(obs_all), 2)
+        if obs_all
+        else None,
+        "items_with_confidence": len(brier),
     }
 
 
@@ -296,30 +318,7 @@ def cmd_stats(args):
         if it.get("type") == "focused"
     ]
     period_ids = {s.get("id") for s in log}
-    per_domain, calib = {}, {}
-    improved, declined = [], []
-    for tid, t in st["topics"].items():
-        hist = [
-            h
-            for h in t.get("history") or []
-            if parse_date(h[0]) and start and parse_date(h[0]) >= start
-        ]
-        if hist:
-            d = t.get("domain") or domain_of(tid)
-            dd = per_domain.setdefault(d, {"topics": 0, "attempts": 0, "mastery_sum": 0.0})
-            dd["topics"] += 1
-            dd["attempts"] += len(hist)
-            dd["mastery_sum"] += float(hist[-1][1] or 0)
-            for h in hist:
-                calib[h[3] or "not_rated"] = calib.get(h[3] or "not_rated", 0) + 1
-        full = t.get("history") or []
-        if len(full) >= 2 and full[0][1] is not None and full[-1][1] is not None:
-            if full[-1][1] - full[0][1] >= 1.5:
-                improved.append({"topic": tid, "from": full[0][1], "to": full[-1][1]})
-            elif full[0][1] - full[-1][1] >= 1.5:
-                declined.append({"topic": tid, "from": full[0][1], "to": full[-1][1]})
-    for v in per_domain.values():
-        v["mean_latest_mastery"] = round(v.pop("mastery_sum") / v["topics"], 2)
+    per_domain, calib, improved, declined = _topic_trends(st, start)
     perf = [
         s.get("self_performance")
         for s in log
@@ -345,14 +344,7 @@ def cmd_stats(args):
     ]
     checks = st["teaching_point_checks"]
     unchecked = [p for p in learning if "%s.%s" % (p["id"], p["n"]) not in checks]
-    blind = []
-    named = " ".join(((s.get("reflection") or {}).get("gaps") or "") for s in log).lower()
-    for g in st["gaps"]:
-        lbl = (st["topics"].get(g["topic"]) or {}).get("label") or ""
-        if "self" not in (g.get("source") or []) and not (
-            significant_tokens(lbl) & set(re.findall(r"[a-z]{5,}", named))
-        ):
-            blind.append({"topic": g["topic"], "label": lbl, "gap": g.get("gap")})
+    blind = _never_self_reported(st, log)
     in_period = [
         g
         for g in st["resolved"]
@@ -432,3 +424,51 @@ def cmd_stats(args):
         "guidelines": stats_guidelines(work, info, st, today),
     }
     print(json.dumps(out, indent=1, ensure_ascii=False))
+
+
+# ---- cmd_stats' steps
+
+
+def _topic_trends(st, start):
+    """Per domain, the topics tested since `start` (attempts, mean latest mastery), the
+    calibration of those attempts, and the topics whose mastery rose or fell by 1.5 or more over
+    their whole history. Returns (per_domain, calibration counts, improved, declined)."""
+    per_domain, calib = {}, {}
+    improved, declined = [], []
+    for tid, t in st["topics"].items():
+        hist = [
+            h
+            for h in t.get("history") or []
+            if parse_date(h[0]) and start and parse_date(h[0]) >= start
+        ]
+        if hist:
+            d = t.get("domain") or domain_of(tid)
+            dd = per_domain.setdefault(d, {"topics": 0, "attempts": 0, "mastery_sum": 0.0})
+            dd["topics"] += 1
+            dd["attempts"] += len(hist)
+            dd["mastery_sum"] += float(hist[-1][1] or 0)
+            for h in hist:
+                calib[h[3] or "not_rated"] = calib.get(h[3] or "not_rated", 0) + 1
+        full = t.get("history") or []
+        if len(full) >= 2 and full[0][1] is not None and full[-1][1] is not None:
+            if full[-1][1] - full[0][1] >= 1.5:
+                improved.append({"topic": tid, "from": full[0][1], "to": full[-1][1]})
+            elif full[0][1] - full[-1][1] >= 1.5:
+                declined.append({"topic": tid, "from": full[0][1], "to": full[-1][1]})
+    for v in per_domain.values():
+        v["mean_latest_mastery"] = round(v.pop("mastery_sum") / v["topics"], 2)
+    return per_domain, calib, improved, declined
+
+
+def _never_self_reported(st, log):
+    """The open gaps the grading found that the learner never named in a reflection (by the
+    significant words of the topic's label)."""
+    blind = []
+    named = " ".join(((s.get("reflection") or {}).get("gaps") or "") for s in log).lower()
+    for g in st["gaps"]:
+        lbl = (st["topics"].get(g["topic"]) or {}).get("label") or ""
+        if "self" not in (g.get("source") or []) and not (
+            significant_tokens(lbl) & set(re.findall(r"[a-z]{5,}", named))
+        ):
+            blind.append({"topic": g["topic"], "label": lbl, "gap": g.get("gap")})
+    return blind

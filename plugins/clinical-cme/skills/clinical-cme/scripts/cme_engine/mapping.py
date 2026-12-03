@@ -141,7 +141,6 @@ def apply_mapping(st, mapping, today):
     """Apply `mapping` (read_mapping) to ledger `st`, in place. Every problem is collected and
     the command stops with all of them before anything changes. Returns what apply-mapping
     prints."""
-    problems = []
     if st.get("unreflected"):
         die(
             "round %s is waiting for its reflection: close it (or record it as skipped) before the mapping "
@@ -159,10 +158,71 @@ def apply_mapping(st, mapping, today):
     number_gaps(st)  # gaps from older ledgers are named by id from here on
     bpt = bp_topics(st)
     history = st["previous"] + st["sessions"]
+    problems = []
+    moves = _mapped_items(st, mapping["items"], history, problems)
+    retire = _retired_topics(st, mapping["topics"], history, bpt, problems)
+    gap_to = _mapped_gaps(st, mapping["gaps"], problems)
+    if problems:
+        die("the mapping cannot be applied: " + "; ".join(problems) + ". Nothing was changed.")
+
+    date = iso(today)
+    topics_before = copy.deepcopy(st["topics"])
+    affected, changed_sessions, moved_out = set(), set(), []
+    sources = {}  # a topic the mapping gives items to: the topics they came from, latest last
+    moved = (affected, changed_sessions, moved_out, sources)
+    for sess, it, (topic, sub) in moves:
+        _move_item(sess, it, topic, sub, moved)
+    for sess in history:
+        for it in sess.get("items") or []:
+            if it.get("topic") in retire:
+                _move_item(sess, it, retire[it["topic"]], None, moved)
+    _sessions_follow_items(history, changed_sessions)
+    gaps_out, merged = _move_gaps(st, gap_to, retire, affected)
+    _retire_records(st, retire, bpt, affected)
+    new_records = _records_from_items(st, sources, history, topics_before)
+    # the rounds the mapping changed, or that were the latest on a topic it changed, can no longer
+    # be applied again: their undo records no longer fit the ledger (state_schema.md §9)
+    affected.discard(None)
+    frozen = _freeze_rounds(st, changed_sessions, affected, date)
+    for g in st["gaps"]:
+        if g.get("topic") and g["topic"] not in st["topics"]:
+            ensure_topic(st, g["topic"])
+    entry = {
+        "date": date,
+        "name": mapping.get("name"),
+        "sha256": digest,
+        "items": len(moved_out),
+        "gaps": len(gaps_out),
+        "topics": sorted(retire),
+    }
+    if merged:
+        entry["merged"] = merged
+    st["mappings"].append(entry)
+    out = {
+        "mapping": mapping.get("name"),
+        "items": moved_out,
+        "gaps": gaps_out,
+        "merged": merged,
+        "retired": [{"topic": a, "into": b} for a, b in retire.items()],
+        "new_records": new_records,
+        "frozen": frozen,
+        "not_in_blueprint": sorted(
+            t for t in st["topics"] if t not in bpt or is_retired(bpt[t]["label"])
+        ),
+    }
+    return out
+
+
+# ---- apply_mapping's steps: reading the mapping (each problem added to `problems`), then
+# applying it
+
+
+def _mapped_items(st, entries, history, problems):
+    """The items the mapping moves: each entry names one recorded item, by session, type and the
+    topic it was recorded under. Returns [(session, item, (topic, sub-topic))]."""
     by_id = {s.get("id"): s for s in history}
-    # items: each entry names one recorded item, by session, type and the topic it was recorded under
     moves, seen = [], {}
-    for n, e in enumerate(mapping["items"], 1):
+    for n, e in enumerate(entries, 1):
         e = e if isinstance(e, dict) else {}
         tag = "items[%d] (%s %s %s)" % (n, e.get("session"), e.get("type"), e.get("topic"))
         sess = by_id.get(e.get("session"))
@@ -211,9 +271,14 @@ def apply_mapping(st, mapping, today):
             continue
         seen[id(cands[0])] = n
         moves.append((sess, cands[0], target))
-    # retired topics: every item and gap still on them goes to the topic named
+    return moves
+
+
+def _retired_topics(st, entries, history, bpt, problems):
+    """The topics the mapping retires: every item and gap still on them goes to the topic named.
+    Returns {retired topic: the topic it folds into}."""
     retire = {}
-    for n, e in enumerate(mapping["topics"], 1):
+    for n, e in enumerate(entries, 1):
         e = e if isinstance(e, dict) else {}
         tag = "topics[%d] (%s)" % (n, e.get("topic"))
         src, dst = e.get("topic"), e.get("to")
@@ -226,9 +291,14 @@ def apply_mapping(st, mapping, today):
             problems.append("%s: 'to' must be another topic of the blueprint" % tag)
         else:
             retire[src] = dst
-    # gaps: by id, or as the open gap on a topic
+    return retire
+
+
+def _mapped_gaps(st, entries, problems):
+    """The open gaps the mapping moves, by id or as the open gap on a topic. Returns
+    {id(gap): (topic, sub-topic)}."""
     gap_to = {}
-    for n, e in enumerate(mapping["gaps"], 1):
+    for n, e in enumerate(entries, 1):
         e = e if isinstance(e, dict) else {}
         ref = e.get("gap") or e.get("topic")
         tag = "gaps[%d] (%s)" % (n, ref)
@@ -245,45 +315,42 @@ def apply_mapping(st, mapping, today):
             problems.append("%s: that gap is mapped twice" % tag)
         else:
             gap_to[id(g)] = target
-    if problems:
-        die("the mapping cannot be applied: " + "; ".join(problems) + ". Nothing was changed.")
+    return gap_to
 
-    date = iso(today)
-    topics_before = copy.deepcopy(st["topics"])
-    affected, changed_sessions, moved_out = set(), set(), []
-    sources = {}  # a topic the mapping gives items to: the topics they came from, latest last
 
-    def move(sess, it, topic, sub):
-        was = it.get("topic")
-        if topic != was:
-            it.setdefault("recorded_under", was)
-            it["topic"] = topic
-            affected.update((was, topic))
-            sources.setdefault(topic, []).append((sess.get("date") or "", was))
-        if sub:
-            it["subtopic"] = sub
-        else:
-            it.pop("subtopic", None)
-        changed_sessions.add(sess.get("id"))
-        moved_out.append(
-            dict(
-                {
-                    "session": sess.get("id"),
-                    "type": "case" if is_case(it) else it.get("type"),
-                    "from": it.get("recorded_under") or was,
-                    "topic": topic,
-                },
-                **({"subtopic": sub} if sub else {}),
-            )
+def _move_item(sess, it, topic, sub, moved):
+    """Move the recorded item `it` of `sess` to `topic` and sub-topic `sub` (None: none), noting
+    it in `moved`: (the topics affected, the sessions changed, the moves for the output, the
+    topics each topic given items took them from)."""
+    affected, changed_sessions, moved_out, sources = moved
+    was = it.get("topic")
+    if topic != was:
+        it.setdefault("recorded_under", was)
+        it["topic"] = topic
+        affected.update((was, topic))
+        sources.setdefault(topic, []).append((sess.get("date") or "", was))
+    if sub:
+        it["subtopic"] = sub
+    else:
+        it.pop("subtopic", None)
+    changed_sessions.add(sess.get("id"))
+    moved_out.append(
+        dict(
+            {
+                "session": sess.get("id"),
+                "type": "case" if is_case(it) else it.get("type"),
+                "from": it.get("recorded_under") or was,
+                "topic": topic,
+            },
+            **({"subtopic": sub} if sub else {}),
         )
+    )
 
-    for sess, it, (topic, sub) in moves:
-        move(sess, it, topic, sub)
+
+def _sessions_follow_items(history, changed_sessions):
+    """What each changed session says it tested (its topics, reasons and case) follows its
+    items."""
     for sess in history:
-        for it in sess.get("items") or []:
-            if it.get("topic") in retire:
-                move(sess, it, retire[it["topic"]], None)
-    for sess in history:  # what each session says it tested follows its items
         if sess.get("id") not in changed_sessions:
             continue
         old = list(sess.get("topics") or [])
@@ -305,7 +372,11 @@ def apply_mapping(st, mapping, today):
                 case["subtopic"] = it["subtopic"]
             else:
                 case.pop("subtopic", None)
-    # gaps: moved, and merged where two land on one topic (the ledger keeps one open gap per topic)
+
+
+def _move_gaps(st, gap_to, retire, affected):
+    """The open gaps moved, and merged where two land on one topic (the ledger keeps one open gap
+    per topic). Returns (the moves, the merges) for the output."""
     gaps_out, merged, staged = [], [], []
     for g in st["gaps"]:
         ng = dict(g)
@@ -342,7 +413,12 @@ def apply_mapping(st, mapping, today):
         new_gaps.append(merge_gaps(ng, others))
         merged += [{"id": o.get("id"), "into": ng.get("id"), "topic": ng["topic"]} for o in others]
     st["gaps"] = new_gaps
-    # retired topics: their record goes to the topic they fold into, unless it has its own
+    return gaps_out, merged
+
+
+def _retire_records(st, retire, bpt, affected):
+    """Retired topics: their record goes to the topic they fold into, unless it has its own, and
+    the learner's position notes on them follow."""
     for src, dst in retire.items():
         affected.update((src, dst))
         rec = st["topics"].pop(src, None)
@@ -352,8 +428,12 @@ def apply_mapping(st, mapping, today):
         for p in st["positions"]:
             if p.get("topic") == src:
                 p["topic"] = dst
-    # a topic that gets items and has no record yet: built from its items, on the schedule (step
-    # and due date) of the topic its latest item came from
+
+
+def _records_from_items(st, sources, history, topics_before):
+    """A topic that gets items and has no record yet: built from its items, on the schedule (step
+    and due date) of the topic its latest item came from. Returns the records made, for the
+    output."""
     new_records = []
     intervals = [int(x) for x in st["config"]["intervals_days"]]
     for tid, srcs in sources.items():
@@ -386,9 +466,12 @@ def apply_mapping(st, mapping, today):
             }
         )
         new_records.append({"topic": tid, "due": due, "from": sorted(srcs)[-1][1]})
-    # the rounds the mapping changed, or that were the latest on a topic it changed, can no longer
-    # be applied again: their undo records no longer fit the ledger (state_schema.md §9)
-    affected.discard(None)
+    return new_records
+
+
+def _freeze_rounds(st, changed_sessions, affected, date):
+    """Freeze the undo records of the rounds the mapping changed or that were the latest on a
+    topic it changed. Returns their ids."""
     frozen = []
     for sess in st["sessions"]:
         u = sess.get("undo")
@@ -399,33 +482,7 @@ def apply_mapping(st, mapping, today):
             sess["undo"] = dict(u or {}, topics={}, frozen=date)
             sess["undo"].pop("partial", None)
             frozen.append(sess.get("id"))
-    for g in st["gaps"]:
-        if g.get("topic") and g["topic"] not in st["topics"]:
-            ensure_topic(st, g["topic"])
-    entry = {
-        "date": date,
-        "name": mapping.get("name"),
-        "sha256": digest,
-        "items": len(moved_out),
-        "gaps": len(gaps_out),
-        "topics": sorted(retire),
-    }
-    if merged:
-        entry["merged"] = merged
-    st["mappings"].append(entry)
-    out = {
-        "mapping": mapping.get("name"),
-        "items": moved_out,
-        "gaps": gaps_out,
-        "merged": merged,
-        "retired": [{"topic": a, "into": b} for a, b in retire.items()],
-        "new_records": new_records,
-        "frozen": frozen,
-        "not_in_blueprint": sorted(
-            t for t in st["topics"] if t not in bpt or is_retired(bpt[t]["label"])
-        ),
-    }
-    return out
+    return frozen
 
 
 def cmd_apply_mapping(args):

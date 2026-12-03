@@ -427,3 +427,59 @@ def test_the_page_file_carries_the_deck_summary_and_the_page_names_no_coming_top
     data["deck"] = {"url": URL, "cards_due": 3, "as_of": DAY}  # a page file from before #106
     Path(pf).write_text(json.dumps(data))
     assert render(store)["hidden"]["cards-wrap"]
+
+
+def second_round_with_rewrites(tmp_path, *rewrites, verdicts=""):
+    """A second round whose kit holds `rewrites` of the card the deck flagged after the first,
+    with the checker's verdict lines `verdicts` on them (issue #165: the rewrites not released)."""
+    rnd = page_round(tmp_path)
+    rnd.save()
+    close(rnd, {"url": URL, "summary": summary(suspended=flagged("aspirin/acs/loading-dose"))})
+    rnd.publish()
+    rnd.forget_job()
+    rnd.start("2026-11-05", "--version", "6")
+    rnd.play_to_feedback(GRADES, start=False)
+    rnd.write("sealed_questions.md", Q_KEYS)
+    rnd.write("sealed_case.md", CASE_KEY)
+    rnd.write("kit_questions.md", kit_q(*rewrites))
+    rnd.write("kit_case.md", kit_c())
+    rnd.write("evidence_questions.md", "## Cards\n\n" + verdicts)
+    rnd.write("evidence_case.md", "## Cards\n\n")
+    return rnd.run_json("--today", "2026-11-05", "save", "--work", rnd.path)
+
+
+REWRITE = card("rewrite", "aspirin/acs/loading-dose", topic="HEME-01", update="yes")
+VERIFIED = "- aspirin/acs/loading-dose | verified | ESC 2023 | 2023-08\n"
+
+
+def test_a_rewrite_without_a_verdict_is_not_released(tmp_path):
+    saved = second_round_with_rewrites(tmp_path, REWRITE)
+    assert saved["cards"] == {"released": 0, "sealed": 0, "dropped": 0, "unchecked": 1}
+    assert any("no source check verified them" in w for w in saved["warnings"])
+
+
+def test_a_rewrite_the_checker_dropped_is_not_released(tmp_path):
+    dropped = "- aspirin/acs/loading-dose | dropped | contradicted by ESC 2023 | tried: ESC 2023\n"
+    saved = second_round_with_rewrites(tmp_path, REWRITE, verdicts=dropped)
+    assert saved["cards"] == {"released": 0, "sealed": 0, "dropped": 1, "unchecked": 0}
+
+
+def test_a_malformed_rewrite_is_left_out(tmp_path):
+    bad = card("rewrite", "aspirin/acs/loading-dose", topic="HEME-01", update="yes", cloze=None)
+    saved = second_round_with_rewrites(tmp_path, bad, verdicts=VERIFIED)
+    assert saved["cards"] == {"released": 0, "sealed": 0, "dropped": 0, "unchecked": 0}
+    assert any("were left out: malformed" in w for w in saved["warnings"])
+
+
+def test_a_second_rewrite_of_one_fact_is_left_out_and_the_first_kept(tmp_path):
+    saved = second_round_with_rewrites(tmp_path, REWRITE, REWRITE, verdicts=VERIFIED)
+    assert saved["cards"] == {
+        "released": 1,
+        "sealed": 0,
+        "dropped": 0,
+        "unchecked": 0,
+        "repeated": 1,
+        "updated": 1,
+        "deck": True,
+    }
+    assert any("released earlier in this round" in w for w in saved["warnings"])

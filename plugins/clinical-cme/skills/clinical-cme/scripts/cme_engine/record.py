@@ -287,44 +287,14 @@ def apply_round(state, rnd, today, theme=None, gap_ids=None, block=None):
         die("round JSON must contain a non-empty 'items' list")
     warnings = validate_round(rnd)
     rdate = parse_date(rnd.get("date")) or today
-    cfg = state["config"]
-    intervals = [int(x) for x in cfg["intervals_days"]]
+    intervals = [int(x) for x in state["config"]["intervals_days"]]
     refl = rnd.get("reflection") or {}
     comfort_map = refl.get("topic_comfort") or {}
 
-    by_topic = {}
-    for it in rnd["items"]:
-        tid = it.get("topic")
-        if not tid:
-            die("every item needs a 'topic' id")
-        conf = it.get("confidence")
-        if conf and str(conf).lower() not in CONFIDENCE_LEVELS:
-            die("confidence must be one of %s" % (CONFIDENCE_LEVELS,))
-        by_topic.setdefault(tid, []).append(it)
-
-    gaps_in = list(rnd.get("gaps") or []) + list(refl.get("self_gaps") or [])
-    new_gaps_by_topic = {}
-    for g in gaps_in:
-        if not g.get("topic") or not g.get("gap"):
-            die("each gap needs 'topic' and 'gap'")
-        new_gaps_by_topic.setdefault(g["topic"], []).append(g)
-    self_gap_topics = {g["topic"] for g in gaps_in if g.get("source") == "self"}
-    self_gap_topics |= set(
-        rnd.get("self_gap_topics") or []
-    )  # a round recorded by 5.0 or earlier applied again
-
-    resolved_by_topic = {}
-    for r in rnd.get("resolved") or []:
-        if isinstance(r, str):
-            r = {"topic": r, "note": None}
-        resolved_by_topic.setdefault(r.get("topic"), []).append(r.get("note"))
-    # the learner's stops (issue #75): the topic goes to the longest interval and its gaps close
-    stops = {}
-    for s in rnd.get("stops") or []:
-        s = {"topic": s} if isinstance(s, str) else dict(s or {})
-        if not s.get("topic"):
-            die("each stop needs 'topic'")
-        stops.setdefault(s["topic"], s)
+    by_topic = _items_by_topic(rnd)
+    new_gaps_by_topic, self_gap_topics = _round_gaps(rnd, refl)
+    resolved_by_topic = _resolved_notes(rnd)
+    stops = _round_stops(rnd)
 
     summary = {}
     number_gaps(state)
@@ -342,7 +312,126 @@ def apply_round(state, rnd, today, theme=None, gap_ids=None, block=None):
         )
     )
     before = touched_before(state, touched)
-    inputs = {
+    inputs = _gap_inputs(new_gaps_by_topic)
+    item_subs = _items_subtopic(by_topic)
+    _warn_unknown_retests(rnd, gap_index, warnings)
+    for tid, items in by_topic.items():
+        summary[tid] = _schedule_tested_topic(
+            state,
+            tid,
+            items,
+            comfort_map.get(tid),
+            tid in self_gap_topics,
+            stops,
+            intervals,
+            rdate,
+            theme,
+            block,
+            new_gaps_by_topic,
+        )
+    _schedule_untested_topics(
+        state, by_topic, new_gaps_by_topic, self_gap_topics, stops, intervals, rdate, summary
+    )
+    for tid in list(by_topic) + [t for t in new_gaps_by_topic if t not in by_topic]:
+        _apply_gap(
+            state,
+            tid,
+            by_topic,
+            new_gaps_by_topic.get(tid),
+            [n for n in resolved_by_topic.get(tid, []) if n],
+            gap_index,
+            item_subs,
+            gap_ids,
+            rdate,
+            summary,
+            warnings,
+        )
+    changes, closed = _learner_closures(state, rnd, closures, stops, rdate, summary)
+    ratings_before = _rate_domains(state, summary)
+
+    started, ended, minutes, timing = _round_time(rnd)
+    sid = rnd.get("log_id") or rnd.get("id") or state["next_id"]
+    if any(x.get("id") == sid for x in state["sessions"] + state["previous"]):
+        die("session id %s is already recorded" % sid)
+    entry = _session_entry(
+        rnd, refl, by_topic, sid, rdate, started, ended, minutes, timing, comfort_map
+    )
+    errata_ids = _log_errata(state, rnd, sid, rdate, warnings)
+    if errata_ids:
+        entry["errata"] = errata_ids
+    if closed:
+        entry["learner_closed_gaps"] = closed
+    if stops:
+        entry["stops"] = [
+            {k: s[k] for k in ("topic", "date", "item") if s.get(k) is not None}
+            for s in stops.values()
+        ]
+    entry["undo"] = undo_record(state, before, by_topic, inputs, resolved_by_topic, ratings_before)
+
+    state["sessions"].append(entry)
+    state["next_id"] = "S%04d" % (max(id_num(sid), id_num(state["next_id"]) - 1) + 1)
+    state["updated"] = iso(today)
+    return entry, summary, warnings, errata_ids, changes
+
+
+# ---- apply_round's steps, in the order it takes them
+
+
+def _items_by_topic(rnd):
+    """The round's items by topic, each checked for its topic and confidence."""
+    by_topic = {}
+    for it in rnd["items"]:
+        tid = it.get("topic")
+        if not tid:
+            die("every item needs a 'topic' id")
+        conf = it.get("confidence")
+        if conf and str(conf).lower() not in CONFIDENCE_LEVELS:
+            die("confidence must be one of %s" % (CONFIDENCE_LEVELS,))
+        by_topic.setdefault(tid, []).append(it)
+    return by_topic
+
+
+def _round_gaps(rnd, refl):
+    """The gaps the round writes (the examiner's, then the learner's own from the reflection),
+    by topic, and the topics with a gap the learner reported themselves."""
+    gaps_in = list(rnd.get("gaps") or []) + list(refl.get("self_gaps") or [])
+    new_gaps_by_topic = {}
+    for g in gaps_in:
+        if not g.get("topic") or not g.get("gap"):
+            die("each gap needs 'topic' and 'gap'")
+        new_gaps_by_topic.setdefault(g["topic"], []).append(g)
+    self_gap_topics = {g["topic"] for g in gaps_in if g.get("source") == "self"}
+    self_gap_topics |= set(
+        rnd.get("self_gap_topics") or []
+    )  # a round recorded by 5.0 or earlier applied again
+    return new_gaps_by_topic, self_gap_topics
+
+
+def _resolved_notes(rnd):
+    """The round's notes of what is now clear, by topic (a topic alone: no note)."""
+    resolved_by_topic = {}
+    for r in rnd.get("resolved") or []:
+        if isinstance(r, str):
+            r = {"topic": r, "note": None}
+        resolved_by_topic.setdefault(r.get("topic"), []).append(r.get("note"))
+    return resolved_by_topic
+
+
+def _round_stops(rnd):
+    """The learner's stops (issue #75), by topic: the topic goes to the longest interval and its
+    gaps close."""
+    stops = {}
+    for s in rnd.get("stops") or []:
+        s = {"topic": s} if isinstance(s, str) else dict(s or {})
+        if not s.get("topic"):
+            die("each stop needs 'topic'")
+        stops.setdefault(s["topic"], s)
+    return stops
+
+
+def _gap_inputs(new_gaps_by_topic):
+    """The round's own gaps as the undo record keeps them, to apply the round again."""
+    return {
         tid: [
             {
                 k: (clip(g[k], CLIP_GAP) if k == "gap" else g[k])
@@ -353,13 +442,21 @@ def apply_round(state, rnd, today, theme=None, gap_ids=None, block=None):
         ]
         for tid, gs in new_gaps_by_topic.items()
     }
-    # the sub-topic a gap is on (issue #81): the one it names, else the one this round's items on
-    # its topic were on, when they were on one
+
+
+def _items_subtopic(by_topic):
+    """The sub-topic a gap is on (issue #81) when it names none: the one this round's items on
+    its topic were on, when they were all on one."""
     item_subs = {}
     for tid, items in by_topic.items():
         subs = {i.get("subtopic") for i in items}
         if len(subs) == 1 and None not in subs:
             item_subs[tid] = subs.pop()
+    return item_subs
+
+
+def _warn_unknown_retests(rnd, gap_index, warnings):
+    """A warning for each item whose `retests` names no open gap on its topic."""
     for it in rnd["items"]:
         g = gap_index.get(it["topic"])
         if it.get("retests") and (not g or it["retests"] not in (g["id"], it["topic"])):
@@ -367,105 +464,132 @@ def apply_round(state, rnd, today, theme=None, gap_ids=None, block=None):
                 "%s %s: 'retests' names %s, which is not an open gap on that topic"
                 % (it.get("type"), it["topic"], it["retests"])
             )
-    for tid, items in by_topic.items():
-        t = ensure_topic(
-            state,
-            tid,
-            items[0].get("domain"),
-            next((i.get("label") for i in items if i.get("label")), None),
-        )
-        adj = [adjusted_item_mastery(i) for i in items]
-        mastery = round_half(sum(m for m, _ in adj) / len(adj))
-        misconception = any(mc for _, mc in adj)
-        comfort = comfort_map.get(tid)
-        try:
-            comfort = None if comfort is None else max(1, min(5, int(round(float(comfort)))))
-        except (TypeError, ValueError):
-            comfort = None
-        step, due, calibration, interval = schedule_topic(
-            t.get("step"), mastery, comfort, misconception, tid in self_gap_topics, intervals, rdate
-        )
-        limited = (
-            not answered_well(mastery, calibration)
-            and interval < DRILLDOWN_PAUSE_DAYS
-            and drilldown_over(state, tid, theme, block)
-        )
-        if limited:  # the drill-down on this topic is used up: it comes back later, not next round
-            interval, due = DRILLDOWN_PAUSE_DAYS, rdate + dt.timedelta(days=DRILLDOWN_PAUSE_DAYS)
-        if tid in stops:  # the learner's stop: the longest interval, whatever the rules above said
-            limited, step, interval = False, len(intervals) - 1, intervals[-1]
-            due = rdate + dt.timedelta(days=interval)
-        t.update(
-            {
-                "last": iso(rdate),
-                "attempts": int(t.get("attempts") or 0) + 1,
-                "mastery": mastery,
-                "step": step,
-                "due": iso(due),
-                "comfort": comfort,
-                "calibration": calibration,
-            }
-        )
-        if tid in stops:
-            t["stopped"] = iso(rdate)
-        else:
-            t.pop("stopped", None)  # tested again: the stop has done its work
-        t["history"].append([iso(rdate), mastery, comfort, calibration])
-        t["history"] = t["history"][-CAP_HISTORY:]
-        if misconception and not any(
-            g.get("source") == "misconception" for g in new_gaps_by_topic.get(tid, [])
-        ):
-            wrong = next(
-                (i.get("subtopic") for i, (_, mc) in zip(items, adj) if mc and i.get("subtopic")),
-                None,
-            )
-            new_gaps_by_topic.setdefault(tid, []).append(
-                dict(
-                    {
-                        "topic": tid,
-                        "source": "misconception",
-                        "auto": True,
-                        "gap": "Confident but incorrect answer on %s; re-test the same decision point."
-                        % iso(rdate),
-                    },
-                    **({"subtopic": wrong} if wrong else {}),
-                )
-            )
-        # a basis question missed (rule 14): a gap on the item's own clinical topic, unless the
-        # examiner wrote one there (or the misconception above did)
-        missed = next(
-            (i for i in items if i.get("basis") is True and not item_answered_well(i)), None
-        )
-        if missed and not any(g.get("source") != "self" for g in new_gaps_by_topic.get(tid, [])):
-            new_gaps_by_topic.setdefault(tid, []).append(
-                dict(
-                    {
-                        "topic": tid,
-                        "source": "graded",
-                        "auto": True,
-                        "gap": "Missed the basis of a decision on %s (%s); re-test the decision and what it rests on."
-                        % (
-                            iso(rdate),
-                            clip(missed.get("stem_summary") or "the basis question", 90),
-                        ),
-                    },
-                    **({"subtopic": missed["subtopic"]} if missed.get("subtopic") else {}),
-                )
-            )
-        summary[tid] = {
+
+
+def _schedule_tested_topic(
+    state,
+    tid,
+    items,
+    comfort,
+    self_gap,
+    stops,
+    intervals,
+    rdate,
+    theme,
+    block,
+    new_gaps_by_topic,
+):
+    """Schedule a topic the round tested, from its items' scores and the learner's comfort, and
+    add the gaps its items open by themselves (a misconception, a missed basis question) to
+    `new_gaps_by_topic`. Returns the topic's line of the summary."""
+    t = ensure_topic(
+        state,
+        tid,
+        items[0].get("domain"),
+        next((i.get("label") for i in items if i.get("label")), None),
+    )
+    adj = [adjusted_item_mastery(i) for i in items]
+    mastery = round_half(sum(m for m, _ in adj) / len(adj))
+    misconception = any(mc for _, mc in adj)
+    try:
+        comfort = None if comfort is None else max(1, min(5, int(round(float(comfort)))))
+    except (TypeError, ValueError):
+        comfort = None
+    step, due, calibration, interval = schedule_topic(
+        t.get("step"), mastery, comfort, misconception, self_gap, intervals, rdate
+    )
+    limited = (
+        not answered_well(mastery, calibration)
+        and interval < DRILLDOWN_PAUSE_DAYS
+        and drilldown_over(state, tid, theme, block)
+    )
+    if limited:  # the drill-down on this topic is used up: it comes back later, not next round
+        interval, due = DRILLDOWN_PAUSE_DAYS, rdate + dt.timedelta(days=DRILLDOWN_PAUSE_DAYS)
+    if tid in stops:  # the learner's stop: the longest interval, whatever the rules above said
+        limited, step, interval = False, len(intervals) - 1, intervals[-1]
+        due = rdate + dt.timedelta(days=interval)
+    t.update(
+        {
+            "last": iso(rdate),
+            "attempts": int(t.get("attempts") or 0) + 1,
             "mastery": mastery,
             "step": step,
             "due": iso(due),
-            "interval_days": interval,
-            "calibration": calibration,
             "comfort": comfort,
-            "misconception": misconception,
+            "calibration": calibration,
         }
-        if limited:
-            summary[tid]["drilldown_limit"] = True
-        if tid in stops:
-            summary[tid]["stopped"] = True
+    )
+    if tid in stops:
+        t["stopped"] = iso(rdate)
+    else:
+        t.pop("stopped", None)  # tested again: the stop has done its work
+    t["history"].append([iso(rdate), mastery, comfort, calibration])
+    t["history"] = t["history"][-CAP_HISTORY:]
+    _add_automatic_gaps(tid, items, adj, misconception, rdate, new_gaps_by_topic)
+    line = {
+        "mastery": mastery,
+        "step": step,
+        "due": iso(due),
+        "interval_days": interval,
+        "calibration": calibration,
+        "comfort": comfort,
+        "misconception": misconception,
+    }
+    if limited:
+        line["drilldown_limit"] = True
+    if tid in stops:
+        line["stopped"] = True
+    return line
 
+
+def _add_automatic_gaps(tid, items, adj, misconception, rdate, new_gaps_by_topic):
+    """The gaps a tested topic's items open by themselves: a confident wrong answer (unless the
+    examiner wrote a misconception gap), and a basis question missed (rule 14: on the item's own
+    clinical topic, unless the examiner wrote a gap there or the misconception did)."""
+    if misconception and not any(
+        g.get("source") == "misconception" for g in new_gaps_by_topic.get(tid, [])
+    ):
+        wrong = next(
+            (i.get("subtopic") for i, (_, mc) in zip(items, adj) if mc and i.get("subtopic")),
+            None,
+        )
+        new_gaps_by_topic.setdefault(tid, []).append(
+            dict(
+                {
+                    "topic": tid,
+                    "source": "misconception",
+                    "auto": True,
+                    "gap": "Confident but incorrect answer on %s; re-test the same decision point."
+                    % iso(rdate),
+                },
+                **({"subtopic": wrong} if wrong else {}),
+            )
+        )
+    missed = next((i for i in items if i.get("basis") is True and not item_answered_well(i)), None)
+    if missed and not any(g.get("source") != "self" for g in new_gaps_by_topic.get(tid, [])):
+        new_gaps_by_topic.setdefault(tid, []).append(
+            dict(
+                {
+                    "topic": tid,
+                    "source": "graded",
+                    "auto": True,
+                    "gap": "Missed the basis of a decision on %s (%s); re-test the decision and what it rests on."
+                    % (
+                        iso(rdate),
+                        clip(missed.get("stem_summary") or "the basis question", 90),
+                    ),
+                },
+                **({"subtopic": missed["subtopic"]} if missed.get("subtopic") else {}),
+            )
+        )
+
+
+def _schedule_untested_topics(
+    state, by_topic, new_gaps_by_topic, self_gap_topics, stops, intervals, rdate, summary
+):
+    """The topics the round writes on without testing them: a gap from the examiner (e.g. a
+    transfer gap) only makes sure the topic is in the ledger; a gap the learner reported brings
+    the topic back within a week; a stop sends it to the longest interval."""
     for tid in [t for t in new_gaps_by_topic if t not in self_gap_topics and t not in by_topic]:
         g0 = new_gaps_by_topic[tid][0]  # e.g. a transfer gap on a topic not tested this round
         ensure_topic(state, tid, g0.get("domain"), g0.get("label"))
@@ -490,123 +614,136 @@ def apply_round(state, rnd, today, theme=None, gap_ids=None, block=None):
         )
         summary.setdefault(tid, {}).update({"due": t["due"], "stopped": True})
 
-    gaps = state["gaps"]
-    for tid in list(by_topic) + [t for t in new_gaps_by_topic if t not in by_topic]:
-        existing = gap_index.get(tid)
-        new = new_gaps_by_topic.get(tid)
-        mastery = summary.get(tid, {}).get("mastery")
-        cal = summary.get(tid, {}).get("calibration")
-        notes = [n for n in resolved_by_topic.get(tid, []) if n]
-        # the items of this round that say they test the open gap (by its id; by its topic for a
-        # round planned before the gap had an id)
-        retests = [
-            i
-            for i in by_topic.get(tid, [])
-            if existing and i.get("retests") in (existing["id"], tid)
-        ]
-        if existing and tid in by_topic and not retests:
-            warnings.append(
-                "%s has open gap %s and no item says it retests it; if an item tested that "
-                'point, add "retests": "%s" to it (the gap stays open otherwise)'
-                % (tid, existing["id"], existing["id"])
-            )
-        if new:
-            graded = [g["gap"] for g in new if g.get("source") != "self"]
-            selfrep = [g["gap"] for g in new if g.get("source") == "self"]
-            sources = sorted({g.get("source") or "graded" for g in new})
-            gap_text = "; ".join(graded) if graded else "; ".join(selfrep)
-            if existing and all(g.get("auto") for g in new if g.get("source") != "self"):
-                gap_text = (
-                    "%s | %s" % (existing.get("gap"), gap_text) if existing.get("gap") else gap_text
-                )
-                sources = sorted(set(sources) | set(existing.get("source") or []))
-            entry = {
-                "topic": tid,
-                "gap": clip(gap_text, CLIP_GAP),
-                "self": clip("; ".join(selfrep), 200) or None,
-                "source": sources,
-                "date": iso(rdate),
-                "opened": (existing or {}).get("opened")
-                or (existing or {}).get("date")
-                or iso(rdate),
-            }
-            sub = (
-                next(
-                    (
-                        g.get("subtopic")
-                        for g in new
-                        if g.get("subtopic") and g.get("source") != "self"
-                    ),
-                    None,
-                )
-                or next((g.get("subtopic") for g in new if g.get("subtopic")), None)
-                or item_subs.get(tid)
-                or (existing or {}).get("subtopic")
-            )
-            if sub:
-                entry["subtopic"] = sub
-            if existing:
-                entry["id"] = existing["id"]
-                # a gap written again after its retest has had its one targeted retest
-                if tid in by_topic and (retests or not gap_awaits_retest(existing)):
-                    entry["last_retested"] = iso(rdate)
-                gaps.remove(existing)
-            else:
-                entry["id"] = gap_id_for(state, tid, gap_ids)
-            gaps.append(entry)
-            gap_index[tid] = entry
-            for n in notes:
-                state["resolved"].append(
-                    {"topic": tid, "note": clip(n, 200), "resolved": iso(rdate), "partial": True}
-                )
-        elif existing and tid in by_topic:
-            ex_date = parse_date(existing.get("date"))
-            # A gap closes only on an item that tested that gap and was answered well. A good
-            # score on another point of the same topic says nothing about the point that was missed.
-            answered = [adjusted_item_mastery(i) for i in retests]
-            well = (
-                bool(answered)
-                and not any(mc for _, mc in answered)
-                and round_half(sum(m for m, _ in answered) / len(answered)) >= 4
-            )
-            summary.setdefault(tid, {})["gap_retested"] = bool(retests)
-            if (
-                well
-                and cal not in ("overconfident", "confident_error")
-                and (ex_date is None or ex_date < rdate)
-            ):
-                gaps.remove(existing)
-                del gap_index[tid]
-                state["resolved"].append(
-                    {
-                        "id": existing["id"],
-                        "topic": tid,
-                        "note": clip(existing.get("gap"), 200),
-                        "opened": existing.get("opened") or existing.get("date"),
-                        "resolved": iso(rdate),
-                        "partial": False,
-                    }
-                )
-                summary.setdefault(tid, {})["gap_resolved"] = True
-            else:
-                if retests:
-                    existing["last_retested"] = iso(rdate)
-                for n in notes:
-                    state["resolved"].append(
-                        {
-                            "topic": tid,
-                            "note": clip(n, 200),
-                            "resolved": iso(rdate),
-                            "partial": True,
-                        }
-                    )
-        elif notes:
-            for n in notes:
-                state["resolved"].append(
-                    {"topic": tid, "note": clip(n, 200), "resolved": iso(rdate), "partial": True}
-                )
 
-    # the gaps the learner closes, after the round: a gap it opened can be closed too
+def _apply_gap(
+    state,
+    tid,
+    by_topic,
+    new,
+    notes,
+    gap_index,
+    item_subs,
+    gap_ids,
+    rdate,
+    summary,
+    warnings,
+):
+    """The open gap on `tid` after the round: written (or written again) from the round's new
+    gaps `new`, closed by a retest answered well, or kept; `notes` (what is now clear) are
+    resolved as partial."""
+    existing = gap_index.get(tid)
+    # the items of this round that say they test the open gap (by its id; by its topic for a
+    # round planned before the gap had an id)
+    retests = [
+        i for i in by_topic.get(tid, []) if existing and i.get("retests") in (existing["id"], tid)
+    ]
+    if existing and tid in by_topic and not retests:
+        warnings.append(
+            "%s has open gap %s and no item says it retests it; if an item tested that "
+            'point, add "retests": "%s" to it (the gap stays open otherwise)'
+            % (tid, existing["id"], existing["id"])
+        )
+    if new:
+        gap_index[tid] = _write_gap(
+            state, tid, existing, new, by_topic, retests, item_subs, gap_ids, rdate
+        )
+        _partial_notes(state, tid, notes, rdate)
+    elif existing and tid in by_topic:
+        calibration = summary.get(tid, {}).get("calibration")
+        summary.setdefault(tid, {})["gap_retested"] = bool(retests)
+        if _retest_closes(existing, retests, calibration, rdate):
+            state["gaps"].remove(existing)
+            del gap_index[tid]
+            state["resolved"].append(
+                {
+                    "id": existing["id"],
+                    "topic": tid,
+                    "note": clip(existing.get("gap"), 200),
+                    "opened": existing.get("opened") or existing.get("date"),
+                    "resolved": iso(rdate),
+                    "partial": False,
+                }
+            )
+            summary.setdefault(tid, {})["gap_resolved"] = True
+        else:
+            if retests:
+                existing["last_retested"] = iso(rdate)
+            _partial_notes(state, tid, notes, rdate)
+    elif notes:
+        _partial_notes(state, tid, notes, rdate)
+
+
+def _write_gap(state, tid, existing, new, by_topic, retests, item_subs, gap_ids, rdate):
+    """Write the open gap on `tid` from the round's new gaps, in place of `existing` (keeping
+    its id and the date it opened), at the end of the ledger's gaps. Returns the gap."""
+    graded = [g["gap"] for g in new if g.get("source") != "self"]
+    selfrep = [g["gap"] for g in new if g.get("source") == "self"]
+    sources = sorted({g.get("source") or "graded" for g in new})
+    gap_text = "; ".join(graded) if graded else "; ".join(selfrep)
+    if existing and all(g.get("auto") for g in new if g.get("source") != "self"):
+        gap_text = "%s | %s" % (existing.get("gap"), gap_text) if existing.get("gap") else gap_text
+        sources = sorted(set(sources) | set(existing.get("source") or []))
+    entry = {
+        "topic": tid,
+        "gap": clip(gap_text, CLIP_GAP),
+        "self": clip("; ".join(selfrep), 200) or None,
+        "source": sources,
+        "date": iso(rdate),
+        "opened": (existing or {}).get("opened") or (existing or {}).get("date") or iso(rdate),
+    }
+    sub = (
+        next(
+            (g.get("subtopic") for g in new if g.get("subtopic") and g.get("source") != "self"),
+            None,
+        )
+        or next((g.get("subtopic") for g in new if g.get("subtopic")), None)
+        or item_subs.get(tid)
+        or (existing or {}).get("subtopic")
+    )
+    if sub:
+        entry["subtopic"] = sub
+    if existing:
+        entry["id"] = existing["id"]
+        # a gap written again after its retest has had its one targeted retest
+        if tid in by_topic and (retests or not gap_awaits_retest(existing)):
+            entry["last_retested"] = iso(rdate)
+        state["gaps"].remove(existing)
+    else:
+        entry["id"] = gap_id_for(state, tid, gap_ids)
+    state["gaps"].append(entry)
+    return entry
+
+
+def _retest_closes(existing, retests, calibration, rdate):
+    """Whether the round's retests close the open gap `existing`. A gap closes only on an item
+    that tested that gap and was answered well. A good score on another point of the same topic
+    says nothing about the point that was missed."""
+    ex_date = parse_date(existing.get("date"))
+    answered = [adjusted_item_mastery(i) for i in retests]
+    well = (
+        bool(answered)
+        and not any(mc for _, mc in answered)
+        and round_half(sum(m for m, _ in answered) / len(answered)) >= 4
+    )
+    return (
+        well
+        and calibration not in ("overconfident", "confident_error")
+        and (ex_date is None or ex_date < rdate)
+    )
+
+
+def _partial_notes(state, tid, notes, rdate):
+    """The round's notes of what is now clear on `tid`, resolved as partial."""
+    for n in notes:
+        state["resolved"].append(
+            {"topic": tid, "note": clip(n, 200), "resolved": iso(rdate), "partial": True}
+        )
+
+
+def _learner_closures(state, rnd, closures, stops, rdate, summary):
+    """The gaps the learner closes, after the round (a gap it opened can be closed too), and
+    every gap still open on a topic the learner stopped. Returns (changes, closed): the
+    closures for the log (none for one said again) and for the session entry."""
     changes, closed = [], []
     for req, tid in closures:
         if tid is None:  # closed elsewhere since this round first closed it: kept as it was
@@ -649,7 +786,12 @@ def apply_round(state, rnd, today, theme=None, gap_ids=None, block=None):
             summary.setdefault(tid, {})["gap_closed_by_learner"] = True
             if not s.get("again"):
                 changes.append(ch)
+    return changes, closed
 
+
+def _rate_domains(state, summary):
+    """The learner's comfort with each topic, folded into their rating of its domain. Returns
+    the ratings as they were before."""
     ratings = state["profile"].setdefault("domain_self_ratings", {})
     ratings_before = copy.deepcopy(ratings)
     for tid, s in summary.items():
@@ -660,12 +802,15 @@ def apply_round(state, rnd, today, theme=None, gap_ids=None, block=None):
         prev = ratings.get(d)
         prev = prev.get("rating") if isinstance(prev, dict) else prev
         ratings[d] = c if prev is None else round((2 * float(prev) + c) / 3.0, 1)
+    return ratings_before
 
-    # session entry
-    # time: measured from the round's stamps (`save` and `close` put `timing` there from the
-    # work folder; a round.json may carry its own `stamps`). Without stamps there is only the
-    # start and the end: no idle time can be cut from that, so a whole session of more than
-    # LEGACY_MINUTES_CAP minutes is not recorded as a duration at all, and none is `timing`.
+
+def _round_time(rnd):
+    """The round's start, end, minutes and timing. Measured from the round's stamps (`save` and
+    `close` put `timing` there from the work folder; a round.json may carry its own `stamps`).
+    Without stamps there is only the start and the end: no idle time can be cut from that, so a
+    whole session of more than LEGACY_MINUTES_CAP minutes is not recorded as a duration at all,
+    and none is `timing`."""
     timing = rnd.get("timing") if isinstance(rnd.get("timing"), dict) else None
     if timing is None and rnd.get("stamps"):
         measured = round_timing(rnd["stamps"])
@@ -678,12 +823,14 @@ def apply_round(state, rnd, today, theme=None, gap_ids=None, block=None):
         minutes = max(1, int(round((b - a).total_seconds() / 60.0))) if a and b and b >= a else None
         if minutes is not None and minutes > LEGACY_MINUTES_CAP:
             minutes = None
+    return started, ended, minutes, timing
+
+
+def _session_entry(rnd, refl, by_topic, sid, rdate, started, ended, minutes, timing, comfort_map):
+    """The round's session entry, before its errata, closures, stops and undo record."""
     mcq_items = [it for it in rnd["items"] if it.get("type") == "mcq"]
     has_case = any(is_case(it) for it in rnd["items"])
     all_m = [adjusted_item_mastery(it)[0] for it in rnd["items"]]
-    sid = rnd.get("log_id") or rnd.get("id") or state["next_id"]
-    if any(x.get("id") == sid for x in state["sessions"] + state["previous"]):
-        die("session id %s is already recorded" % sid)
     entry = {
         "id": sid,
         "date": iso(rdate),
@@ -736,8 +883,11 @@ def apply_round(state, rnd, today, theme=None, gap_ids=None, block=None):
         sub = next((it.get("subtopic") for it in rnd["items"] if is_case(it)), None)
         if sub:
             entry["case"]["subtopic"] = sub
+    return entry
 
-    # errata
+
+def _log_errata(state, rnd, sid, rdate, warnings):
+    """Log the round's errata, and the pending errata it says it logged. Returns their ids."""
     errata_ids = []
     n = max([id_num(e.get("id")) for e in state["errata"] + state["pending_errata"]] + [0]) + 1
     for e in rnd.get("errata") or []:
@@ -777,22 +927,7 @@ def apply_round(state, rnd, today, theme=None, gap_ids=None, block=None):
         state["pending_errata"].remove(hit)
         state["errata"].append(dict(hit, logged_in=sid))
         errata_ids.append(eid)
-    errata_ids = list(dict.fromkeys(errata_ids))
-    if errata_ids:
-        entry["errata"] = errata_ids
-    if closed:
-        entry["learner_closed_gaps"] = closed
-    if stops:
-        entry["stops"] = [
-            {k: s[k] for k in ("topic", "date", "item") if s.get(k) is not None}
-            for s in stops.values()
-        ]
-    entry["undo"] = undo_record(state, before, by_topic, inputs, resolved_by_topic, ratings_before)
-
-    state["sessions"].append(entry)
-    state["next_id"] = "S%04d" % (max(id_num(sid), id_num(state["next_id"]) - 1) + 1)
-    state["updated"] = iso(today)
-    return entry, summary, warnings, errata_ids, changes
+    return list(dict.fromkeys(errata_ids))
 
 
 # ---------------------------------------------------------------- a round in the ledger: record, amend, undo

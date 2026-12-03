@@ -699,18 +699,7 @@ def release_cards(work, rnd, graded, sid, today, warnings, st=None):
     files = card_files(work)
     caps = card_caps(st)
     if caps_off(caps):
-        held = round_cards(files)[0]
-        kit = sum(1 for c in held if not c.get("requested"))
-        if kit:
-            warnings.append(
-                "flashcards are off in the settings: the %d card(s) prepared with this round stay "
-                "sealed, none is released" % kit
-            )
-        if len(held) > kit:
-            warnings.append(
-                "flashcards are off in the settings: the %d requested card(s) are not released "
-                "(references/requests.md §4)" % (len(held) - kit)
-            )
+        _cards_held_off(files, warnings)
         return None
     plan_path = in_work(work, PLAN_FILE)
     plan = load_json(plan_path) if plan_path else None
@@ -731,163 +720,208 @@ def release_cards(work, rnd, graded, sid, today, warnings, st=None):
         it.get("key"): it for it in rnd.get("items") or [] if isinstance(it, dict) and it.get("key")
     }
     gap_topics = {g.get("topic") for g in rnd.get("gaps") or [] if isinstance(g, dict)}
-    taken, released, sealed, left_out, dropped, unchecked, repeated = {}, [], 0, 0, 0, 0, 0
-    asked, asked_out, facts_out, twice = 0, 0, set(), 0
+    taken, released, facts_out = {}, [], set()
+    n = dict.fromkeys(
+        ("sealed", "left_out", "dropped", "unchecked", "repeated", "asked", "asked_out", "twice"), 0
+    )
     for c in cards:
         # one fact key, one card, within the round too: a card on a fact key already released in
         # this round is left out and the first kept (the lint blocks two in a round prepared ahead;
         # a round written live reaches `save` unchecked); counted in `repeated`
         twin = not c["_flaws"] and c.get("fact") in facts_out
-        if c["item"] == REWRITE_ITEM and twin:
-            repeated, twice = repeated + 1, twice + 1
-            continue
-        if (
-            c["item"] == REWRITE_ITEM
-        ):  # a suspended card rewritten (#106): released with the round, verified only
-            v = (
-                card_verdict(evidence.get(c["kit"]), c.get("fact"))
-                if not c["_flaws"]
-                else {"verdict": None}
-            )
-            if v["verdict"] == "verified":
-                out = {
-                    "fact": c["fact"],
-                    "item": REWRITE_ITEM,
-                    "type": None,
-                    "topic": c.get("topic"),
-                    "subtopic": c.get("subtopic"),
-                    "tags": list(c["tags"]),
-                    "context": c["context"],
-                    "cloze": c["cloze"],
-                    "source": v["source"],
-                    "date": v["date"],
-                    "guideline": card_guideline(c),
-                    "status": "verified",
-                    "from_gap": False,
-                    "gap": None,
-                    "session": sid,
-                    "released": iso(today),
-                    "update": True,
-                    "requested": False,
-                }
-                released.append({k: out[k] for k in CARD_SHAPE})  # counted in `updated`
+        if c["item"] == REWRITE_ITEM:
+            out = _released_rewrite(c, twin, evidence, sid, today, n)
+            if out is not None:
+                released.append(out)  # counted in `updated`
                 facts_out.add(c["fact"])
-            elif v["verdict"] == "dropped":
-                dropped += 1
-            elif c["_flaws"]:
-                left_out += 1
-            else:
-                unchecked += 1
             continue
-        if c.get("requested"):  # the learner's request (#109): its own checks are in its flaws
-            asked += 1
-            if c["_flaws"]:
-                asked_out += 1
-                continue
-            if twin:  # already one of the round's cards: released once, as asked
-                continue
-            if c.get(
-                "_repeat"
-            ):  # a fact the learner has a card for, not marked as an update (#105)
-                repeated += 1
-                continue
-        elif c["item"] not in graded:
-            sealed += 1
+        if not _card_may_go(c, twin, graded, caps, taken, n):
             continue
-        elif c["_flaws"]:
-            left_out += 1
-            continue
-        elif c.get("_repeat"):  # a fact the learner has a card for, not marked as an update (#105)
-            repeated += 1
-            continue
-        elif twin:
-            repeated, twice = repeated + 1, twice + 1
-            continue
-        else:
-            taken[c["item"]] = taken.get(c["item"], 0) + 1
-            if taken[c["item"]] > caps.get(c.get("type"), taken[c["item"]]):
-                left_out += 1
-                continue
         verdict = card_verdict(evidence.get(c["kit"]), c["fact"])
         if verdict["verdict"] == "dropped":
-            dropped += 1
+            n["dropped"] += 1
             continue
         if verdict["verdict"] != "verified":
-            unchecked += 1
+            n["unchecked"] += 1
             continue
         facts_out.add(c["fact"])
-        it = items.get(c["item"]) or {}
-        tags = list(c["tags"])
-        for t in (c.get("subtopic"),):
-            if t and t not in tags:
-                tags.append(t)
-        out = {
-            "fact": c["fact"],
-            "item": c["item"],
-            "type": c.get("type"),
-            "topic": it.get("topic") or c.get("topic"),
-            "subtopic": it.get("subtopic") or c.get("subtopic"),
-            "tags": tags,
-            "context": c["context"],
-            # the back shows the source and date the checker verified the fact against
-            "cloze": c["cloze"],
-            "source": verdict["source"],
-            "date": verdict["date"],
-            "guideline": card_guideline(c),
-            "status": "verified",
-            # a card on a gap the item retested, or on a gap it opened, is queued first
-            "from_gap": bool(
-                it.get("retests") or (it.get("topic") or c.get("topic")) in gap_topics
-            ),
-            "gap": it.get("retests"),
-            "session": sid,
-            "released": iso(today),
-            # an update of a card the learner has (#105): same fact key, restarts as new in the deck
-            "update": (c.get("update") or "").lower() == "yes" and not c.get("_no_original"),
-            "requested": bool(c.get("requested")),
-        }  # asked for by the learner in the round (#109)
-        released.append({k: out[k] for k in CARD_SHAPE})
-    if left_out:
-        warnings.append(
-            "%d card(s) of the items graded were left out: malformed or beyond the item's cap "
-            "(`cme.py keys` names them; references/standards_cards.md, rule 13)" % left_out
+        released.append(
+            _released_card(c, items.get(c["item"]) or {}, gap_topics, verdict, sid, today)
         )
-    if unchecked:
-        warnings.append(
-            "%d card(s) of the items graded were not released: no source check verified them "
-            "(a verdict line in the part's evidence file, references/evidence_check.md §8)"
-            % unchecked
-        )
-    if repeated - twice:
-        warnings.append(
-            "%d card(s) of the items graded were not released: the learner already has a card with "
-            "that fact key and the card is not marked 'update: yes' (references/standards_cards.md, "
-            "rule 13)" % (repeated - twice)
-        )
-    if twice:
-        warnings.append(
-            "%d card(s) were not released: their fact key is on a card released earlier in this "
-            "round; the first was kept (one fact key, one card: references/standards_cards.md, "
-            "rule 13)" % twice
-        )
-    if asked_out:
-        warnings.append(
-            "%d requested card(s) were left out: malformed, on an item not graded, or over the "
-            "round's limit (`cme.py request-card` names them; references/requests.md §4)"
-            % asked_out
-        )
+    _release_warnings(n, warnings)
     released.sort(key=lambda c: not c["from_gap"])
     counts = {
         "released": len(released),
-        "sealed": sealed,
-        "dropped": dropped,
-        "unchecked": unchecked,
+        "sealed": n["sealed"],
+        "dropped": n["dropped"],
+        "unchecked": n["unchecked"],
     }
     updated = sum(1 for c in released if c["update"])
-    counts.update({k: v for k, v in (("repeated", repeated), ("updated", updated)) if v})
-    if asked:
+    counts.update({k: v for k, v in (("repeated", n["repeated"]), ("updated", updated)) if v})
+    if n["asked"]:
         counts["requested"] = sum(1 for c in released if c["requested"])
     return released, counts
+
+
+# ---- release_cards' steps; `n` holds its counts
+
+
+def _cards_held_off(files, warnings):
+    """Flashcards off (issue #113): the warnings for the cards that stay sealed in the kit and
+    the requested cards not released."""
+    held = round_cards(files)[0]
+    kit = sum(1 for c in held if not c.get("requested"))
+    if kit:
+        warnings.append(
+            "flashcards are off in the settings: the %d card(s) prepared with this round stay "
+            "sealed, none is released" % kit
+        )
+    if len(held) > kit:
+        warnings.append(
+            "flashcards are off in the settings: the %d requested card(s) are not released "
+            "(references/requests.md §4)" % (len(held) - kit)
+        )
+
+
+def _released_rewrite(c, twin, evidence, sid, today, n):
+    """A suspended card rewritten (#106): released with the round, verified only, as an update.
+    Returns the card released, or None (counted in `n`)."""
+    if twin:
+        n["repeated"], n["twice"] = n["repeated"] + 1, n["twice"] + 1
+        return None
+    v = (
+        card_verdict(evidence.get(c["kit"]), c.get("fact"))
+        if not c["_flaws"]
+        else {"verdict": None}
+    )
+    if v["verdict"] == "verified":
+        out = {
+            "fact": c["fact"],
+            "item": REWRITE_ITEM,
+            "type": None,
+            "topic": c.get("topic"),
+            "subtopic": c.get("subtopic"),
+            "tags": list(c["tags"]),
+            "context": c["context"],
+            "cloze": c["cloze"],
+            "source": v["source"],
+            "date": v["date"],
+            "guideline": card_guideline(c),
+            "status": "verified",
+            "from_gap": False,
+            "gap": None,
+            "session": sid,
+            "released": iso(today),
+            "update": True,
+            "requested": False,
+        }
+        return {k: out[k] for k in CARD_SHAPE}
+    if v["verdict"] == "dropped":
+        n["dropped"] += 1
+    elif c["_flaws"]:
+        n["left_out"] += 1
+    else:
+        n["unchecked"] += 1
+    return None
+
+
+def _card_may_go(c, twin, graded, caps, taken, n):
+    """Whether a card of an item (or one the learner requested) goes on to its verdict: not when
+    its item was never graded, it is malformed, beyond its item's cap, a repeat of a fact the
+    learner has a card for (#105) or of one released in this round (each counted in `n`)."""
+    if c.get("requested"):  # the learner's request (#109): its own checks are in its flaws
+        n["asked"] += 1
+        if c["_flaws"]:
+            n["asked_out"] += 1
+            return False
+        if twin:  # already one of the round's cards: released once, as asked
+            return False
+        if c.get("_repeat"):  # a fact the learner has a card for, not marked as an update (#105)
+            n["repeated"] += 1
+            return False
+        return True
+    if c["item"] not in graded:
+        n["sealed"] += 1
+        return False
+    if c["_flaws"]:
+        n["left_out"] += 1
+        return False
+    if c.get("_repeat"):  # a fact the learner has a card for, not marked as an update (#105)
+        n["repeated"] += 1
+        return False
+    if twin:
+        n["repeated"], n["twice"] = n["repeated"] + 1, n["twice"] + 1
+        return False
+    taken[c["item"]] = taken.get(c["item"], 0) + 1
+    if taken[c["item"]] > caps.get(c.get("type"), taken[c["item"]]):
+        n["left_out"] += 1
+        return False
+    return True
+
+
+def _released_card(c, it, gap_topics, verdict, sid, today):
+    """A card of the item `it` (the grading form's), verified, in CARD_SHAPE."""
+    tags = list(c["tags"])
+    for t in (c.get("subtopic"),):
+        if t and t not in tags:
+            tags.append(t)
+    out = {
+        "fact": c["fact"],
+        "item": c["item"],
+        "type": c.get("type"),
+        "topic": it.get("topic") or c.get("topic"),
+        "subtopic": it.get("subtopic") or c.get("subtopic"),
+        "tags": tags,
+        "context": c["context"],
+        # the back shows the source and date the checker verified the fact against
+        "cloze": c["cloze"],
+        "source": verdict["source"],
+        "date": verdict["date"],
+        "guideline": card_guideline(c),
+        "status": "verified",
+        # a card on a gap the item retested, or on a gap it opened, is queued first
+        "from_gap": bool(it.get("retests") or (it.get("topic") or c.get("topic")) in gap_topics),
+        "gap": it.get("retests"),
+        "session": sid,
+        "released": iso(today),
+        # an update of a card the learner has (#105): same fact key, restarts as new in the deck
+        "update": (c.get("update") or "").lower() == "yes" and not c.get("_no_original"),
+        "requested": bool(c.get("requested")),
+    }  # asked for by the learner in the round (#109)
+    return {k: out[k] for k in CARD_SHAPE}
+
+
+def _release_warnings(n, warnings):
+    """The warnings for the cards of the items graded that were not released."""
+    if n["left_out"]:
+        warnings.append(
+            "%d card(s) of the items graded were left out: malformed or beyond the item's cap "
+            "(`cme.py keys` names them; references/standards_cards.md, rule 13)" % n["left_out"]
+        )
+    if n["unchecked"]:
+        warnings.append(
+            "%d card(s) of the items graded were not released: no source check verified them "
+            "(a verdict line in the part's evidence file, references/evidence_check.md §8)"
+            % n["unchecked"]
+        )
+    if n["repeated"] - n["twice"]:
+        warnings.append(
+            "%d card(s) of the items graded were not released: the learner already has a card with "
+            "that fact key and the card is not marked 'update: yes' (references/standards_cards.md, "
+            "rule 13)" % (n["repeated"] - n["twice"])
+        )
+    if n["twice"]:
+        warnings.append(
+            "%d card(s) were not released: their fact key is on a card released earlier in this "
+            "round; the first was kept (one fact key, one card: references/standards_cards.md, "
+            "rule 13)" % n["twice"]
+        )
+    if n["asked_out"]:
+        warnings.append(
+            "%d requested card(s) were left out: malformed, on an item not graded, or over the "
+            "round's limit (`cme.py request-card` names them; references/requests.md §4)"
+            % n["asked_out"]
+        )
 
 
 def requested_at_close(work, doc, sid, today, warnings, st):
