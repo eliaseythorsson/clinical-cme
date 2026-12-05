@@ -20,8 +20,10 @@ from .cards import (
     cards_line,
     cards_need_recheck,
     cards_rewrite,
+    deck_input,
     moved_card_sources,
     round_cards,
+    send_rewrites_at_prepare,
     suspend_for_records,
 )
 from .clock import read_times, stamp
@@ -41,7 +43,7 @@ from .layout import PREPARED_PATH
 from .lint import lint_lines, lint_round, lint_summary, write_lint_details
 from .plan import plan_options_given, plan_round, plan_summary
 from .round_text import BANK_RE, PRESENT_RE, blocks, present_blocks
-from .store import NEUTRAL, ROUND, commit, published, write_ledger
+from .store import NEUTRAL, ROUND, commit, published, store_kind, write_ledger
 from .themed_blocks import block_status, plan_counts
 from .usage import (
     apply_extras_pref,
@@ -587,6 +589,14 @@ def _stash_prepared(args, work, info, st, plan, files, has, results, tagged, out
     suspended = suspend_for_records(work, info, st, doc)
     if suspended and (suspended["suspended"] or suspended["lifted"]):
         out["cards_suspended"] = suspended
+    # the rewrites and the answers to the learner's suggestions go to the deck now (`--deck`), not
+    # when the round is played; without --deck (or unchecked) they wait for its save, as before
+    deck = deck_input(getattr(args, "deck", None))
+    sent = None
+    if deck is not None and not args.no_evidence and store_kind(info) == "page":
+        sent = send_rewrites_at_prepare(work, info, st, plan, files, deck, today_from(args))
+        if sent is not None:
+            out["deck"] = sent
 
     def stashed(out, _):
         publish_json(work, PREPARED_PATH, prepared_doc(st, plan, files, has))
@@ -601,7 +611,7 @@ def _stash_prepared(args, work, info, st, plan, files, has, results, tagged, out
         out,
         st,
         today_from(args),
-        None if doc is None and not moved else NEUTRAL,
+        None if doc is None and not moved and sent is None else NEUTRAL,
         guidelines=doc,
         then=stashed,
     )
