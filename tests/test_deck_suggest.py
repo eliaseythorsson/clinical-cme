@@ -5,11 +5,15 @@ on the card's `cards_rewrite` entry (`suggestion`); a saved round that was hande
 it again unless the learner changes it; the rewrite, merged by the deck page, settles it."""
 
 import json
+import os
+from pathlib import Path
 
+import examples
 from examples import cme, plan_options
-from test_cards import card, kit_q
+from test_cards import card, kit_q, verdicts
 from test_deck import SUMMARY, URL, close, core, page, page_round, round_card, round_files
 from test_deck_feedback import HEME, NEURO, flagged, ledger
+from test_finish_prepare import evidence
 
 DAY2 = "2026-11-05"
 
@@ -328,3 +332,83 @@ def test_a_round_that_declines_a_suggestion_answers_it_at_save_and_the_close_sen
         f["as"] == "cards/suggestions.json" for f in out["deck"]["files"]
     )
     assert out["deck"]["suggestions"] == 0  # handed once: not handed again
+
+
+# ---- the rewrites go to the deck when the next round is prepared, not when it is played ----------
+
+
+def prepared_with(rnd, kit_extra, facts, deck=None):
+    """Prepare the next round in the close's job (preparing.md §2), the author adding `kit_extra`
+    under the first kit's `## Cards` and the checker verifying `facts`; finish-prepare (with
+    `--deck` when given)."""
+    rnd.run("--today", DAY2, "prepare", "--work", rnd.path)
+    st = rnd.read_json("publish", "data", "state.json")
+    p = rnd.read_json("next", "plan.json")
+    for name, text in examples.sealed_files(st, p).items():
+        if name == "kit_questions.md":
+            text = text.rstrip("\n") + "\n\n## Cards\n\n" + kit_extra
+        rnd.write(os.path.join("next", name), text)
+    for part in ("questions", "case"):
+        rnd.write(
+            os.path.join("next", "evidence_%s.md" % part),
+            evidence() + "\n" + (verdicts(*facts) if part == "questions" else ""),
+        )
+    args = ["--today", DAY2, "finish-prepare", "--work", rnd.path]
+    if deck is not None:
+        args += ["--deck", json.dumps(deck)]
+    return p, rnd.run_json(*args)
+
+
+def test_finish_prepare_with_the_deck_sends_the_rewrite_and_the_answer_at_once(tmp_path):
+    rnd = page_round(tmp_path)
+    rnd.save()
+    sm = dict(
+        SUMMARY,
+        suggested=[suggested(HEME, "Add the max dose"), suggested(NEURO, "Say it is for adults")],
+    )
+    close(rnd, {"url": URL, "summary": sm})
+    rewrite = card("rewrite", HEME, update="yes", cloze="Ferritin below {{c1::CARD-SECRET-RW}}.")
+    plan_, out = prepared_with(
+        rnd,
+        rewrite + "\n" + DECLINE % (NEURO, "The guideline gives no age limit."),
+        [HEME],
+        deck={"url": URL, "summary": sm},
+    )
+    assert [e["fact"] for e in plan_["cards_rewrite"]] == [HEME, NEURO]
+    assert out["stashed"] is True
+    d = out["deck"]
+    assert (d["rewrites"], d["replies"], d["not_sent"]) == (1, 1, 0)
+    files = {f["as"]: f["path"] for f in d["files"]}
+    rid = "S0002-rw"
+    assert set(files) >= {"cards/index.json", "cards/%s.json" % rid, "cards/suggestions.json"}
+    sent = json.loads(Path(files["cards/%s.json" % rid]).read_text())["cards"]
+    assert [(c["fact"], c["update"], c["session"]) for c in sent] == [(HEME, True, rid)]
+    assert "CARD-SECRET-RW" in sent[0]["cloze"]
+    replies = json.loads(Path(files["cards/suggestions.json"]).read_text())["replies"]
+    assert [r["reason"] for r in replies] == ["The guideline gives no age limit."]
+    # the ledger as a save would leave it: rewrite on its way, both suggestions handed
+    led = ledger(rnd)["deck"]
+    assert led["rewrite_sent"] == {HEME: rid} and led["suggested"] == {}
+    assert led["suggest_done"] == {HEME: "Add the max dose", NEURO: "Say it is for adults"}
+    assert rid in led["sessions"]
+    # the stash keeps neither: the save of that round has nothing to send or answer again
+    inner = cme.unpack(rnd.read_json("publish", "data", "prepared.json")["payload"])
+    assert "cards_rewrite" not in inner["plan"] and inner["plan"]["cards_rewrite_sent"] == rid
+    kit = inner["files"]["kit_questions.md"]
+    assert "card: rewrite" not in kit and "suggestion" not in kit
+    # the next plan asks for neither while the deck has not merged the rewrite
+    st = cme.make_current(ledger(rnd))
+    assert "cards_rewrite" not in cme.plan_round(st, plan_options(), cme.parse_date(DAY2))
+
+
+def test_finish_prepare_without_the_deck_leaves_the_rewrites_to_the_save(tmp_path):
+    rnd = page_round(tmp_path)
+    rnd.save()
+    close(rnd, {"url": URL, "summary": dict(SUMMARY, suggested=[suggested(HEME, "Add it")])})
+    rewrite = card("rewrite", HEME, update="yes")
+    _, out = prepared_with(rnd, rewrite, [HEME])
+    assert out["stashed"] is True and "deck" not in out
+    inner = cme.unpack(rnd.read_json("publish", "data", "prepared.json")["payload"])
+    assert [e["fact"] for e in inner["plan"]["cards_rewrite"]] == [HEME]
+    assert "card: rewrite" in inner["files"]["kit_questions.md"]
+    assert ledger(rnd)["deck"]["suggested"][HEME]["text"] == "Add it"

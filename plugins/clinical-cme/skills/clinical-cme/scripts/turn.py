@@ -1036,6 +1036,20 @@ def saved(E, work, args):
                     "as": "one line, in your words, before asking for the reflection",
                 }
             ]
+        n = out["deck"].get("suggestions") or 0
+        if n:  # the learner's card suggestions, read now: the next preparation answers them
+            nxt.setdefault("say", []).append(
+                {
+                    "line": "%s with the author: the next round's preparation, after the "
+                    "reflection, rewrites the card or says why not (deck.md §5)"
+                    % (
+                        "their card suggestion is"
+                        if n == 1
+                        else "%d of their card suggestions are" % n
+                    ),
+                    "as": "one line, in your words, before asking for the reflection",
+                }
+            )
     nxt["read"] = publishing_reads(out)
     if not nxt["read"]:
         del nxt["read"]

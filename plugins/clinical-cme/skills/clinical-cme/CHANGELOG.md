@@ -5,6 +5,14 @@ describe the skill; **page update** entries describe the learner's page, which u
 at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 [eliaseythorsson/clinical-cme](https://github.com/eliaseythorsson/clinical-cme/issues).
 
+## Unreleased
+
+- **Card suggestions are answered a round sooner.** A suggestion made on a card in the deck is
+  read at your next save; the rewritten card (or the reason it was not changed) now reaches the
+  deck as soon as the next round is prepared, right after that round's reflection, instead of
+  waiting until the prepared round is played. Claude also tells you at the save that your
+  suggestions are with the author. No change to the ledger's format or the deck page.
+
 ## What is new in version 8.2.0
 
 Ready to share with colleagues (spec #155).
