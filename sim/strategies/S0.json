@@ -1,0 +1,6 @@
+{
+  "name": "S0",
+  "label": "Today's rules (baseline)",
+  "note": "The engine's defaults: ladder 1-3-7-16-35-90 days, 3-day minimum return, 12-round themed blocks at 60/25/15; a struggling card only opens a candidate gap.",
+  "config": {}
+}
