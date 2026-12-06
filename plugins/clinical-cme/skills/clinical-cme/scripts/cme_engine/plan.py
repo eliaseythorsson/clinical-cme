@@ -18,15 +18,9 @@ from .blueprint import (
 )
 from .cards import card_facts_for_author, cards_rewrite
 from .constants import (
-    BACKLOG_OVERDUE,
-    BACKLOG_SHARES,
-    BLOCK_SHARES,
     CLIP_GAP,
-    DRILLDOWN_BLOCK_ROUNDS,
-    DRILLDOWN_MAX_ROUNDS,
     FOCUSED_ASPECTS,
     FOCUSED_DRILLS_EXCLUDED,
-    MIN_RETURN_DAYS,
     ROUND_LIMITS,
 )
 from .record import position_for_round, standing_positions
@@ -38,6 +32,7 @@ from .scheduling import (
     gap_awaits_retest,
     gap_ref,
 )
+from .spacing import spacing_policy
 from .themed_blocks import (
     all_sessions_for_novelty,
     block_mix,
@@ -144,6 +139,8 @@ class Eligible:
 
     def __init__(self, st, opts, today):
         self.st, self.today = st, today
+        # every spacing number of this ledger (spacing.py, issue #194)
+        self.policy = policy = spacing_policy(st)
         self.topics = topics = st["topics"]
         self.bpt = bpt = bp_topics(st)
         self.live = bp_live_topics(st)
@@ -162,20 +159,23 @@ class Eligible:
         self.overdue = sum(
             1 for t in topics.values() if parse_date(t.get("due")) and parse_date(t["due"]) <= today
         )
-        self.backlog = bool(theme) and self.overdue >= BACKLOG_OVERDUE
+        self.backlog = bool(theme) and self.overdue >= policy.backlog_overdue
 
         # Tested in the last few days: left to rest, whatever its due date says (a ledger written by
         # an older version can hold a topic due the day after a miss).
         self.resting = {
             tid
             for tid, t in topics.items()
-            if parse_date(t.get("last")) and (today - parse_date(t["last"])).days < MIN_RETURN_DAYS
+            if parse_date(t.get("last"))
+            and (today - parse_date(t["last"])).days < policy.min_return_days
         }
         # In each of the last two rounds: left out of this one, due or not (the drill-down limit).
         self.history = history = st["previous"] + log
-        last_rounds = [set(s.get("topics") or []) for s in history[-DRILLDOWN_MAX_ROUNDS:]]
+        last_rounds = [set(s.get("topics") or []) for s in history[-policy.drilldown_max_rounds :]]
         self.drilled = (
-            set.intersection(*last_rounds) if len(last_rounds) == DRILLDOWN_MAX_ROUNDS else set()
+            set.intersection(*last_rounds)
+            if len(last_rounds) == policy.drilldown_max_rounds
+            else set()
         )
         # A theme topic missed when it was seen in two rounds of the block waits for its date (the
         # pause, issue #79): no gap retest or revisit brings it back sooner, as with the learner's
@@ -188,7 +188,7 @@ class Eligible:
             and (parse_date(t.get("due")) or today) > today
             and t.get("history")
             and not answered_well(t["history"][-1][1], t["history"][-1][3])
-            and block_rounds_on(st, tid, block) >= DRILLDOWN_BLOCK_ROUNDS
+            and block_rounds_on(st, tid, block) >= policy.drilldown_block_rounds
         }
         self.recent = set()
         for s in log[-3:]:
@@ -229,7 +229,7 @@ class Eligible:
             # gap is a few days old; after that the gap comes back with its topic's spacing.
             gd = parse_date(g.get("date"))
             if gap_awaits_retest(g) and (
-                gd is None or (today - gd).days >= MIN_RETURN_DAYS or self.allow_repeat
+                gd is None or (today - gd).days >= policy.min_return_days or self.allow_repeat
             ):
                 gap_ids.append(tid)
             # A gap of the theme whose topic was last tested under another theme: the pause it was
@@ -660,13 +660,13 @@ def slotted(st, el, size, opts, rng):
         and total >= 2
         and (total >= 4 or not s.last_session_had_new())
     )
-    mix = block_mix(len(shorts), el.block["round"], el.backlog) if theme else None
+    mix = block_mix(len(shorts), el.block["round"], el.backlog, el.policy) if theme else None
     # Due repeats take the first slots (the focused questions, when the round has them), then the
     # theme, then the wildcard.
     shares = (
         [
             name
-            for name, _ in sorted(BLOCK_SHARES, key=lambda x: x[0] != "repeat")
+            for name, _ in sorted(el.policy.block_shares, key=lambda x: x[0] != "repeat")
             for _ in range(mix[name])
         ]
         if theme
@@ -953,7 +953,9 @@ def _plan_doc(st, el, chosen, mix, fmt, basis, used_cases):
             block,
             mix=mix,
             **(
-                {"backlog": {"overdue": overdue, "shares": dict(BACKLOG_SHARES)}} if backlog else {}
+                {"backlog": {"overdue": overdue, "shares": dict(spacing_policy(st).backlog_shares)}}
+                if backlog
+                else {}
             ),
         )
         if block

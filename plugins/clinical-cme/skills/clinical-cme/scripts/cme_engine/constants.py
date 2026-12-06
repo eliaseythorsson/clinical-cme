@@ -159,7 +159,11 @@ FIGURE_CAPS = {"full": {"prepared": 3, "round": None}, "economy": {"prepared": 1
 FIGURE_FOUND = ("kit", "search")  # prepared with the round; found by the examiner after the answers
 FIGURE_SIGN_IN = "(sign-in)"  # marks a source that is only a fallback: the page needs a sign-in
 SELF_RATING_FACTOR = {1: 1.6, 2: 1.3, 3: 1.0, 4: 0.8, 5: 0.6}
+# The spacing numbers below are the defaults of the spacing policy (spacing.py, issue #194): the
+# engine reads them through spacing_policy, which a ledger's config.spacing can change.
 MIN_RETURN_DAYS = 3  # no tested topic and no open gap comes back sooner than this (ADR 0003)
+OVERCONFIDENT_RETURN_DAYS = 3  # an overconfident answer returns at most this soon
+SELF_GAP_RETURN_DAYS = 7  # a gap the learner reported caps the interval at this
 # Drill-down limit (ADR 0003): no topic is in more than this many rounds in a row, and a topic
 # missed again once its drill-down is used up waits at least the pause before it comes back. A
 # theme topic seen in this many rounds of the block waits the pause after each further round on

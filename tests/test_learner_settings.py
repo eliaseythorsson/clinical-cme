@@ -159,6 +159,33 @@ def test_labels_come_from_the_fixed_lists_and_paragraphs_are_text(w, profile, me
     assert not os.path.exists(w.pub("data", "state.json"))
 
 
+@pytest.mark.parametrize(
+    "spacing,message",
+    [
+        ({"min_return_days": "14"}, "config.spacing.min_return_days must be a whole number"),
+        ({"block_length": 0}, "config.spacing.block_length must be a whole number of at least 1"),
+        ({"block_shares": {"theme": 50, "repeat": 50}}, "config.spacing.block_shares must name"),
+        ({"min_return": 5}, "config.spacing.min_return is not a spacing setting"),
+        ([5], "config.spacing must be a JSON object"),
+    ],
+)
+def test_a_spacing_setting_that_does_not_fit_is_refused(w, spacing, message):
+    """The policy reads such a value as the default (spacing.py), so storing it would change
+    nothing while the learner thinks it did: settings refuses it and names what is wrong."""
+    w.open(today=DAY)
+    r = w.run("settings", "--work", w.path, "--config", json.dumps({"spacing": spacing}), ok=False)
+    assert r.returncode == 2 and message in r.stdout + r.stderr
+
+
+def test_a_spacing_setting_is_stored_and_read_by_the_policy(w):
+    out = settings(w, "--config", json.dumps({"spacing": {"min_return_days": 5}}))
+    assert out["config"]["spacing"] == {"min_return_days": 5}
+    # kept when the ledger is read again (fill_defaults, make_current)
+    st = dict(w.read_ledger(), config=out["config"])
+    st = cme.make_current(st)
+    assert cme.spacing_policy(st).min_return_days == 5
+
+
 # ---------------------------------------------------------------- migration of older ledgers
 
 OLD_NOTES = (
