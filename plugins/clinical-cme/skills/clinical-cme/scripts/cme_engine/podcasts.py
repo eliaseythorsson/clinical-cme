@@ -10,6 +10,7 @@ import os
 import re
 import sys
 import xml.etree.ElementTree as ET
+from xml.parsers import expat
 
 from .constants import (
     LISTEN_FEEDS_MAX,
@@ -69,22 +70,52 @@ def readable(show):
     return bool(show.get("feed")) and show.get("feed_checked", True) is not False
 
 
+def _area_words(data):
+    return {
+        a: re.compile(r"(?<![^\W_])(?:%s)" % "|".join(re.escape(w.casefold()) for w in words))
+        for a, words in data["areas"].items()
+    }
+
+
 def topic_areas(st, item, data):
-    """The shipped list's areas of a planned item: those whose words are in its blueprint
-    domain's name, else the general area."""
+    """The shipped list's areas of a planned item, most specific first: those whose words begin a
+    word of its sub-topic's or topic's label (febrile neutropenia, invasive fungal infection: ID,
+    whatever the domain), then of its blueprint domain's name; none: the general area."""
     code = canon_domain(st, item.get("domain") or domain_of(item.get("topic") or ""))
-    name = (((st.get("blueprint") or {}).get(code) or {}).get("name") or code or "").casefold()
-    found = [a for a, words in data["areas"].items() if any(w in name for w in words)]
+    dom = (st.get("blueprint") or {}).get(code) or {}
+    texts = [
+        ((item.get("subtopic") or {}).get("label") or "")
+        + " "
+        + ((dom.get("topics") or {}).get(item.get("topic")) or ""),
+        dom.get("name") or code or "",
+    ]
+    words = _area_words(data)
+    found = []
+    for text in texts:
+        found += [a for a, w in words.items() if a not in found and w.search(text.casefold())]
     return found or [data["general_area"]]
+
+
+def topic_pool(st, item, data, avoid):
+    """The shipped shows a topic's feeds come from, in reading order: its areas' shows taking
+    turns (each area in the list's order), then the general area's; readable and not avoided."""
+    shows = [s for s in data["shows"] if readable(s) and _key(s["name"]) not in avoid]
+    lanes = [[s for s in shows if s["area"] == a] for a in topic_areas(st, item, data)]
+    pool = []
+    for rank in range(max([len(x) for x in lanes] or [0])):
+        pool += [lane[rank] for lane in lanes if rank < len(lane)]
+    pool += [s for s in shows if s["area"] == data["general_area"] and s not in pool]
+    return pool[:LISTEN_FEEDS_PER_TOPIC]
 
 
 def podcast_feeds(st, plan):
     """The feeds each kit's checker reads: {"questions": [...], "case": [...], "no_feed": [...]},
     each feed {"show", "feed", "mine"} (+ "area" for a shipped show). The learner's shows with a
-    feed come first (up to LISTEN_FEEDS_MINE), then per topic of the kit the shipped shows of its
-    area(s), in the list's order, topped up from the general area, up to LISTEN_FEEDS_PER_TOPIC
-    a topic; LISTEN_FEEDS_MAX in all. `no_feed`: the learner's trusted shows without a known feed
-    (searched by their Spotify page, as before). None with listening off."""
+    feed come first (up to LISTEN_FEEDS_MINE), then the shipped shows of each topic of the kit
+    (`topic_pool`, up to LISTEN_FEEDS_PER_TOPIC a topic), the topics taking turns so that each
+    gets its first shows before any gets its later ones; LISTEN_FEEDS_MAX in all. `no_feed`: the
+    learner's trusted shows without a known feed (searched by their Spotify page, as before).
+    None with listening off."""
     if not listening_on(st):
         return None
     data = shipped_shows()
@@ -109,22 +140,16 @@ def podcast_feeds(st, plan):
         items = [
             it for it in plan.get("items") or [] if (it.get("slot") == "case") == (part == "case")
         ]
-        for it in items:
-            areas = topic_areas(st, it, data)
-            pool = [s for a in areas for s in shows if s["area"] == a]
-            pool += [s for s in shows if s["area"] == data["general_area"] and s not in pool]
-            taken = 0
-            for s in pool:
-                if taken >= LISTEN_FEEDS_PER_TOPIC or len(feeds) >= LISTEN_FEEDS_MAX:
-                    break
-                if not readable(s) or _key(s["name"]) in avoid:
-                    continue
-                taken += 1
-                if s["feed"] not in seen:
-                    seen.add(s["feed"])
-                    feeds.append(
-                        {"show": s["name"], "feed": s["feed"], "mine": False, "area": s["area"]}
-                    )
+        pools = [topic_pool(st, it, data, avoid) for it in items]
+        for rank in range(LISTEN_FEEDS_PER_TOPIC):
+            for pool in pools:
+                if rank < len(pool) and len(feeds) < LISTEN_FEEDS_MAX:
+                    s = pool[rank]
+                    if s["feed"] not in seen:
+                        seen.add(s["feed"])
+                        feeds.append(
+                            {"show": s["name"], "feed": s["feed"], "mine": False, "area": s["area"]}
+                        )
         out[part] = feeds if items else []
     out["no_feed"] = no_feed
     return out
@@ -173,12 +198,36 @@ def duration_minutes(value):
     return int(round(secs / 60.0))
 
 
+class _Entities(Exception):
+    pass
+
+
+def _refuse(*_args):
+    raise _Entities()
+
+
+def _declares_entities(data):
+    """Whether the XML declares an entity, in whatever encoding it is written (a UTF-16 feed hides
+    `<!ENTITY` from a byte search): expat reads the declarations and stops at the first one, before
+    any is expanded."""
+    p = expat.ParserCreate()
+    p.EntityDeclHandler = _refuse
+    p.UnparsedEntityDeclHandler = _refuse
+    try:
+        p.Parse(data, True)
+    except _Entities:
+        return True
+    except expat.ExpatError:
+        return False  # not well formed: ElementTree says so next
+    return False
+
+
 def feed_entries(data):
     """The episodes of an RSS (or Atom) feed: [{"title", "description", "minutes", "date",
     "link"}]. Refuses a feed that declares entities (stdlib XML is not read with them)."""
     if len(data) > FEED_MAX_BYTES:
         die("the feed is larger than %d MB: not read" % (FEED_MAX_BYTES // (1024 * 1024)))
-    if re.search(rb"<!ENTITY", data, re.I):
+    if re.search(rb"<!ENTITY", data, re.I) or _declares_entities(data):
         die("the feed declares XML entities: not read")
     try:
         root = ET.fromstring(data)

@@ -152,12 +152,16 @@ LISTEN_PICKS = 2
 LISTEN_SOURCES = ("kit", "search")
 # The feeds a kit's checker reads (issue #211; references/evidence_check.md §6): the learner's own
 # shows with a feed first (up to LISTEN_FEEDS_MINE), then the shipped list's shows
-# (templates/podcast_shows.json) in each topic's area, up to LISTEN_FEEDS_PER_TOPIC a topic, and
-# LISTEN_FEEDS_MAX for the kit in all: one parallel batch of fetches, each feed read once for every
-# topic of the kit.
+# (templates/podcast_shows.json) of each topic's areas, then of the general area, up to
+# LISTEN_FEEDS_PER_TOPIC a topic, the topics taking turns, and LISTEN_FEEDS_MAX for the kit in
+# all: one parallel batch of fetches, each feed read once for every topic of the kit. Eight a
+# topic covers a whole small area (ID's five) and the general area's leading shows.
 LISTEN_FEEDS_MINE = 6
-LISTEN_FEEDS_PER_TOPIC = 5
-LISTEN_FEEDS_MAX = 12
+LISTEN_FEEDS_PER_TOPIC = 8
+LISTEN_FEEDS_MAX = 16
+# A feed's URL: http(s), and none of the characters that end or open a quoted shell word (' " ` $
+# \), so the checker can put it in single quotes for curl (evidence_check.md §6).
+FEED_URL_RE = r"^https?://[A-Za-z0-9\-._~:/?#\[\]@!&()*+,;=%]+$"
 # Further reading (issue #51; references/feedback_guide.md §2 E): at most two pointers a round,
 # each an http(s) link to the document with the section to read.
 READING_MAX = 2

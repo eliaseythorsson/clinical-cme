@@ -82,6 +82,13 @@ def test_a_feed_with_entities_or_no_names_is_refused(tmp_path):
     bomb.write_text('<?xml version="1.0"?><!DOCTYPE r [<!ENTITY a "aaaa">]><rss>&a;</rss>')
     r = run_script(CME, ["feed-match", "--names", "x", "--file", str(bomb)])
     assert r.returncode != 0 and "entities" in r.stdout
+    wide = tmp_path / "wide.xml"  # UTF-16 hides "<!ENTITY" from a byte search
+    wide.write_bytes(
+        '<?xml version="1.0" encoding="UTF-16"?><!DOCTYPE r [<!ENTITY a "neutropenia">]>'
+        "<rss><channel><item><title>&a;</title></item></channel></rss>".encode("utf-16")
+    )
+    r = run_script(CME, ["feed-match", "--names", "neutropenia", "--file", str(wide)])
+    assert r.returncode != 0 and "entities" in r.stdout
     r = run_script(
         CME, ["feed-match", "--names", " ; ", "--file", os.path.join(FEEDS, "emdocs.xml")]
     )
@@ -100,7 +107,7 @@ def test_the_shipped_list_has_each_show_with_its_area_spotify_link_and_feed():
     for s in shows:
         assert set(s) <= {"name", "area", "spotify", "feed", "feed_checked"}
         assert re.fullmatch(r"https://open\.spotify\.com/show/[A-Za-z0-9]{22}", s["spotify"])
-        assert s["feed"] is None or re.fullmatch(r"https?://\S+", s["feed"])
+        assert s["feed"] is None or re.match(cme.FEED_URL_RE, s["feed"])
     assert sum(s["feed"] is None for s in shows) == 6
     assert [s["name"] for s in shows if s.get("feed_checked") is False] == [
         "ER-Rx: An ER + ICU Podcast"
@@ -126,8 +133,9 @@ def test_a_trusted_show_can_carry_its_feed_and_nothing_else_can():
     }
     with pytest.raises(cme.CmeError, match="not on the trusted list"):
         cme.podcast_sources({"trusted": [], "avoid": ["B"], "feeds": {"B": "https://x.org"}})
-    with pytest.raises(cme.CmeError, match="http"):
-        cme.podcast_sources({"trusted": ["A"], "feeds": {"A": "feed.xml"}})
+    for bad in ("feed.xml", "file:///etc/passwd", "https://x.org/$(id)", "https://x.org/a'b"):
+        with pytest.raises(cme.CmeError, match="http"):
+            cme.podcast_sources({"trusted": ["A"], "feeds": {"A": bad}})
 
 
 def state(trusted=(), avoid=(), feeds=None, listening=True):
@@ -173,6 +181,40 @@ def test_the_learners_shows_come_first_then_the_shipped_shows_of_the_topics_area
     case_areas = {f.get("area") for f in feeds["case"] if not f["mine"]}
     assert case_areas <= {"Pulmonology", "ICU"}  # Pulmonary & Critical Care
     assert all(f["feed"] and "rss.buzzsprout.com/1028296" not in f["feed"] for f in feeds["case"])
+
+
+def shows_of(st, *items):
+    return [f["show"] for f in cme.podcast_feeds(st, {"items": list(items)})["case"]]
+
+
+def test_a_topic_reaches_the_shows_its_label_names_whatever_its_domain():
+    """The owner's misses (#193): febrile neutropenia sits in the haematology domain, mucormycosis
+    in its invasive fungal sub-topic; both must reach the ID shows and the general area's lead."""
+    fungal = {"label": "Persistent fever, neutropenic enterocolitis, invasive fungal infection"}
+    for item in (
+        {"slot": "case", "topic": "HEME-08", "domain": "HEME"},
+        {"slot": "case", "topic": "HEME-08", "domain": "HEME", "subtopic": fungal},
+        {"slot": "case", "topic": "ID-11", "domain": "ID"},
+    ):
+        names = shows_of(state(), item)
+        assert "ID:IOTS - Infectious Disease Insight Of Two Specialists" in names, item
+        assert "Core IM | Internal Medicine Podcast" in names, item
+        assert len(names) == cme.LISTEN_FEEDS_PER_TOPIC
+    names = shows_of(state(), {"slot": "case", "topic": "HEME-08", "domain": "HEME"})
+    assert "The Fellow on Call: The Heme/Onc Podcast" in names  # the domain's own show too
+    # two areas take turns: the small one is not crowded out by the large one
+    assert "PulmPEEPs" in shows_of(state(), {"slot": "case", "topic": "PULM-04", "domain": "PULM"})
+
+
+def test_the_topics_of_a_kit_take_turns_up_to_the_cap():
+    items = [
+        {"slot": "mcq", "topic": t, "domain": t.split("-")[0]}
+        for t in ("ID-11", "CARD-01", "NEURO-01", "RENAL-01", "PULM-01", "GI-01")
+    ]
+    q = cme.podcast_feeds(state(), {"items": items})["questions"]
+    assert len(q) == cme.LISTEN_FEEDS_MAX
+    areas = {f["area"] for f in q}
+    assert {"ID", "Cardiology", "Neurology", "Internal medicine", "GI/Hepatology"} <= areas
 
 
 def test_no_feeds_with_listening_off():

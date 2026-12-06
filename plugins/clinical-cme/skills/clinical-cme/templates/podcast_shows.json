@@ -1,7 +1,7 @@
 {
  "v": 1,
  "kind": "podcast_shows",
- "about": "The podcast shows shipped as the default list of the listening search (issue #211): curated by the skill's owner on 2026-12-06 from his Spotify follows (issue #193), with each show's RSS feed as Apple's podcast directory gave it. Content under CC BY-NC 4.0 (LICENSE.md). `areas`: the words of a blueprint domain's name (or its code) that put a topic in a show's area, matched case-blind as parts of the name; a domain that matches none is in `general_area`. Within an area the shows' order is the order they are read in; `feed` null: no feed known; `feed_checked` false: the feed is still to be checked, and is not read. The engine (scripts/cme_engine/podcasts.py) picks the feeds of a round from here; areas not listed in `areas` (Journal/news, Methods/statistics, Procedures, Non-medical) are only read when the learner names the show.",
+ "about": "The podcast shows shipped as the default list of the listening search (issue #211): curated by the skill's owner on 2026-12-06 from his Spotify follows (issue #193), with each show's RSS feed as Apple's podcast directory gave it. Content under CC BY-NC 4.0 (LICENSE.md). `areas`: the words that put a topic in a show's area, matched case-blind at the start of a word of the topic's sub-topic or topic label (first) or of its blueprint domain's name; a topic that matches none is in `general_area`, whose leading shows also top up every topic. Within an area the shows' order is the order they are read in; `feed` null: no feed known; `feed_checked` false: the feed is still to be checked, and is not read. The engine (scripts/cme_engine/podcasts.py) picks the feeds of a round from here; areas not listed in `areas` (Journal/news, Methods/statistics, Procedures, Non-medical) are only read when the learner names the show.",
  "general_area": "Internal medicine",
  "areas": {
   "Cardiology": [
@@ -22,7 +22,16 @@
   ],
   "ID": [
    "infect",
-   "microbio"
+   "microbio",
+   "sepsis",
+   "septic",
+   "fung",
+   "febrile",
+   "fever",
+   "antibiot",
+   "antimicrob",
+   "tubercul",
+   "hiv"
   ],
   "GI/Hepatology": [
    "gastro",
@@ -33,7 +42,13 @@
    "haemat",
    "hemat",
    "oncolog",
-   "cancer"
+   "cancer",
+   "neutropen",
+   "leuk",
+   "lymphom",
+   "myelom",
+   "tumour",
+   "tumor"
   ],
   "Immunology": [
    "immunol",

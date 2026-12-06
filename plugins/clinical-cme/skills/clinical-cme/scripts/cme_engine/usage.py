@@ -15,6 +15,7 @@ from .constants import (
     DISPUTE_OUTCOMES,
     DRILL_RESULTS,
     EXTRAS,
+    FEED_URL_RE,
     FIGURE_CAPS,
     PARAGRAPHS,
     ROUND_LIMITS,
@@ -573,8 +574,11 @@ def podcast_sources(value, where="podcast_sources"):
                 "%s.feeds: %r is not on the trusted list (a feed is for a trusted show)"
                 % (where, show)
             )
-        if not isinstance(url, str) or not re.match(r"^https?://\S+$", url.strip()):
-            die("%s.feeds: the feed of %r must be an http(s) URL" % (where, name))
+        if not isinstance(url, str) or not re.match(FEED_URL_RE, url.strip()):
+            die(
+                "%s.feeds: the feed of %r must be an http(s) URL without quotes, spaces or $"
+                % (where, name)
+            )
         kept[name] = url.strip()
     if kept:
         out["feeds"] = {n: kept[n] for n in out["trusted"] if n in kept}

@@ -260,10 +260,10 @@ or in the first Listening section, and `close` then writes the answer from the r
 two empty lists when none was given. `start`, `open` and `settings` print `listening`: `{"on",
 "trusted", "avoid", "ask_sources"}`; the plan carries `listening` and `podcast_sources` for
 the author. `settings` stores the lists without blanks or repeats and refuses any other
-shape, and a feed for a show that is not trusted or that is not an http(s) URL. With listening on,
+shape, and a feed for a show that is not trusted or that is not an http(s) URL (nor one holding a quote, a space or `$`). With listening on,
 `start` and `prepare` write `feeds.json` beside the plan (§6.1): the learner's shows with a feed
 first (a trusted show on the shipped list, `templates/podcast_shows.json`, takes its feed from
-there), then the shipped shows of each topic's area, read by the checker. Both settings change what a kit holds (§8).
+there), then the shipped shows of each topic's areas (from its sub-topic's and topic's label, then its domain's name) and of the general area, read by the checker. Both settings change what a kit holds (§8).
 
 Figures (issue #95, ADR 0016): `config.figures` (true by default, also in a ledger that has no
 such key; `settings` refuses anything but true or false) puts a `## Figures` section into the
