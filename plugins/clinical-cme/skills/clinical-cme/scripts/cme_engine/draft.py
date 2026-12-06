@@ -550,7 +550,8 @@ def unsettled_cards(work, keys):
     return sum(
         1
         for c in round_cards(files)[0]
-        if c["item"] in keys and not card_verdict(evidence.get(c["kit"]), c.get("fact"))["verdict"]
+        if c["item"] in keys
+        and not card_verdict(evidence.get(c["kit"]), c.get("fact"), c)["verdict"]
     )
 
 
