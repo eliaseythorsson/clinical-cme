@@ -218,7 +218,7 @@ def listening_topics(text):
 
 def listening_entry_flaws(fields, avoid=()):
     """What is wrong with one candidate line, as words that name no content: [] when it has its
-    six fields, a link to one Spotify episode, a length of 15 to 90 minutes and a show the
+    six fields, a link to one Spotify episode, a length of 5 to 120 minutes and a show the
     learner does not avoid."""
     flaws = []
     if len(fields) != LISTEN_FIELDS or not all(fields):

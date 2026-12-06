@@ -29,8 +29,8 @@ What the heuristics look at, so that a finding can be judged:
 
 - **Listening candidates**: under each topic's line, every line with a link or with fields
   is a candidate. It is in form when it has its six fields, a link to one Spotify episode
-  (`https://open.spotify.com/episode/` and an id of 22 letters and digits), a length of 15 to
-  90 minutes ("52 min") and a show that is not on the plan's `avoid` list. A topic is flagged
+  (`https://open.spotify.com/episode/` and an id of 22 letters and digits), a length of 5 to
+  120 minutes ("52 min") and a show that is not on the plan's `avoid` list. A topic is flagged
   for a candidate out of form, for fewer than three in form without a `none:` line, and for
   more than three. Whether the episode exists and fits is the checker's work, not the lint's.
 

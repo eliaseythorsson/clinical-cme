@@ -138,11 +138,13 @@ CONTENT_NEUTRAL_PROFILE = (
     "aim_set_at",
     "utc_offset",
 )
-# Listening (issue #50; references/standards_listening.md, rule 8): a pick is one Spotify episode of
-# 15 to 90 minutes; a kit keeps three candidates per topic.
+# Listening (issues #50, #209; references/standards_listening.md, rule 8): a pick is one Spotify
+# episode of 5 to 120 minutes; a kit keeps three candidates per topic, and a topic gets up to two
+# picks in the final feedback, with no split by length.
 SPOTIFY_EPISODE_RE = re.compile(r"^https://open\.spotify\.com/episode/[A-Za-z0-9]{22}$")
-LISTEN_MINUTES = (15, 90)
+LISTEN_MINUTES = (5, 120)
 LISTEN_CANDIDATES = 3
+LISTEN_PICKS = 2
 LISTEN_SOURCES = ("kit", "search")
 # Further reading (issue #51; references/feedback_guide.md §2 E): at most two pointers a round,
 # each an http(s) link to the document with the section to read.

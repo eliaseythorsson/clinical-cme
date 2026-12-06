@@ -77,7 +77,7 @@ references/grading.md         the examiner's brief: verifying, marks before text
 references/feedback_guide.md  what the feedback says (examiner and author): guidance, structure,
                               evidence briefing, scaling, length, the rules it keeps
 references/evidence_depth.md  how far behind the recommendation feedback goes on a topic known well
-references/listening.md       the final feedback's Listening section: one episode per topic
+references/listening.md       the final feedback's Listening section: up to two episodes per topic
 references/coding.md          coding a round at grading time (ART, Revised-IDEA, errors)
 references/disputes.md        disputes, scores and gaps the learner sets, the learner's stop
 references/author.md          the author's brief: how a round's items and prepared feedback are written

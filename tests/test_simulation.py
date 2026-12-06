@@ -198,7 +198,7 @@ ROUND = {
         },
     ],
     "gaps": [{"topic": "GEN-11", "gap": "treatment duration", "source": "graded"}],
-    # the one pick of the Listening section (issue #50); `save` moves it into the session document
+    # a pick of the Listening section (issues #50, #209); `save` moves it into the session document
     "listening": [
         {
             "topic": "GEN-11",

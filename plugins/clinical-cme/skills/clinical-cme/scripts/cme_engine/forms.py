@@ -88,7 +88,7 @@ def grading_guide(listening, figures=False):
         "one-line teaching points; `grade_changes`, each dispute settled (also an upheld one); `errata`, a correction "
         "to an earlier round.",
         "`reading`: the Further reading pointers of the feedback, at most two; `listening` (when "
-        "present): the Listening picks, one per topic; `figures` (when present): the figure links the "
+        "present): the Listening picks, up to two per topic; `figures` (when present): the figure links the "
         "feedback gave, each with `found` kit or search (feedback_guide.md section 2, Figures). Empty "
         "lists when the feedback gave none.",
         "Leave out `reflection` and every time: `save` fills title, summary, tags, the compact case, "

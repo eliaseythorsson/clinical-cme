@@ -106,7 +106,7 @@ The note is sealed with the kit; the final feedback gives it last, before the re
 
 **Listening** (`## Listening`, the last section of both kits; left out only when the plan
 has `listening` false): the candidate podcast episodes, three per topic, from which each topic
-gets one pick in the final feedback. What the section holds, who writes which part and the form
+gets up to two picks in the final feedback. What the section holds, who writes which part and the form
 of a candidate line: `standards_listening.md`.
 
 **Figures** (`## Figures`, in both kits; left out only when the plan has `figures.on` false):

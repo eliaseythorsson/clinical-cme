@@ -145,8 +145,8 @@ offers it):
 > What should each round add? Untick anything you'd rather not have:
 > - **Flashcards**: cards for the facts each question touched, released when it is graded, to
 >   review daily. A few minutes more preparation per round, and about 10–15 minutes of review a day.
-> - **Podcast picks**: one episode per topic at the end of a round, as a Spotify link. Some usage
->   to find them.
+> - **Podcast picks**: up to two episodes per topic at the end of a round, as Spotify links. Some
+>   usage to find them.
 > - **Under the hood**: a short note at the end of the feedback on how something behind a decision
 >   works, and what it changes. About a minute to read.
 > - **Basis questions**: about one round in five, a question asks what a decision rests on. It
@@ -366,8 +366,8 @@ whether to go on or start again in a stronger model.
 changed since it was written (the round mix, a setting that changes the questions, a review) and you did not ask for
 a special round; otherwise it is written at the start.
 
-**What is the Listening section?** One podcast episode per topic of the round, 15 to 90 minutes,
-picked for what you missed, as a Spotify link. Candidates are found when the round is prepared,
+**What is the Listening section?** Up to two podcast episodes per topic of the round, 5 to 120
+minutes, picked for what you missed, as a Spotify link. Candidates are found when the round is prepared,
 so nothing is searched while you answer. The link opens the episode in Spotify and one tap
 there saves it (no link can save it for you). Name shows you trust or want avoided at any
 time, or say "listening off".
