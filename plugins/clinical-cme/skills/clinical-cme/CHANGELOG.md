@@ -5,12 +5,50 @@ describe the skill; **page update** entries describe the learner's page, which u
 at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 [eliaseythorsson/clinical-cme](https://github.com/eliaseythorsson/clinical-cme/issues).
 
-## Unreleased
+## What is new in version 8.4.0
 
-- Round plans no longer depend on Python's hash seed (#182): the domain weights, and the ratings an amended round restores, follow the ledger's order instead of a set's, so the same ledger always gives the same plan. Plans of an existing ledger may shift once.
-- A card's source is its tagged guideline where that guideline states the fact; otherwise another reputable source, marked openly `(not in <tag>)` on the source and on the deck's back; the checker checks the tagged guideline first, and `cme.py` checks the mark's form (#132).
-- **One figure per round with Economy, cards included** (#232): card figures share the Economy cap with feedback figures (a finding first, at `save` the feedback's figure before a gap card's); Full unchanged.
-- Spacing presets Focused, Balanced and Wide (#200, ADR 0026), asked at setup and changeable in a chat ("spacing focused") or on the page (new Spacing control, page update without a version bump); Wide is the new default for new and existing learners, who keep their due dates and are told once: a ledger from before keeps its own ladder only if its learner changed it (the old default 1-3-7-16-35-90 reads as the preset's); no ledger-format change, so other devices need not update first. A case on a theme whose every topic is tested and still resting revisits the topic tested longest ago instead of asking for an untested one the theme no longer has.
+Spacing presets (#200, ADR 0026). The default spacing is now **Wide** (strategy S6 of the
+spacing report, #199): topics come back in three weeks to a year and a half, and about half of
+each round covers new ground. New learners choose Wide, Balanced or Focused at setup (no answer:
+Wide); an existing learner keeps every due date and, at the close of the first round after the
+update, is told once in one line what their spacing now is and how to change it ("spacing
+focused" or "spacing balanced" in a chat, or the new Spacing control on the page).
+
+Spacing:
+- **Three presets** (#200): Focused (S7, ladder 7 to 180 days), Balanced (S4, 14 to 365) and
+  Wide (S6, 21 to 545, the default for new and existing learners). Each preset also turns on the
+  8.3.0 switches: fact misses go to cards and open no gap (#196, #228), nearness (#198) and card
+  pull-back of 14 days (#197). A ledger from before keeps its own ladder only if its learner
+  changed it (the old default 1-3-7-16-35-90 reads as the preset's); a change of preset leaves
+  dates already set as they are.
+- **Exhausted themes** (#200): a case on a theme whose every topic is tested and still resting
+  revisits the topic tested longest ago instead of asking for an untested one the theme no
+  longer has.
+- **Plans independent of the hash seed** (#182): the domain weights, and the ratings an amended
+  round restores, follow the ledger's order instead of a set's, so the same ledger always gives
+  the same plan. Plans of an existing ledger may shift once.
+
+Cards and figures:
+- **Card sources** (#132): a card's source is its tagged guideline where that guideline states
+  the fact; otherwise another reputable source, marked openly `(not in <tag>)` on the source and
+  on the deck's back. The checker checks the tagged guideline first, and `cme.py` checks the
+  mark's form.
+- **One figure per round with Economy, cards included** (#232): card figures share the Economy
+  cap with feedback figures (a finding first; at `save` the feedback's figure before a gap
+  card's). Full is unchanged.
+
+Developer tools (not shipped):
+- The simulation's blinding check lists two known false positives as to review instead of as
+  leaks: a topic label that stands only as a component of a standard score named near it, and
+  the case's own label inside the case's own presented text (#132).
+
+No change to the ledger's format: the preset is a new setting (`config.spacing_preset`) that the
+first save writes, so other devices need not update first.
+
+## Page update 5.10.0
+
+- A **Spacing** section ("How soon topics come back") to choose Wide, Balanced or Focused; the
+  change applies from the next round, and the settings list shows the spacing (#200).
 
 ## What is new in version 8.3.0
 
