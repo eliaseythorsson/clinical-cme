@@ -66,7 +66,8 @@ its answers are committed:
   does not cover (a stated uncertainty, an unexpected but defensible answer). A claim the file
   marks "not verified" is stated qualitatively or left out; search it yourself only if the
   learner's answer turns on it. If the file says a key is contradicted by current guidance,
-  correct the key before grading and grade against the guidance. A claim the file does not
+  correct the key before grading and grade against the guidance (a **Note** on pure recall,
+  rule 15, is no such finding: that key stands). A claim the file does not
   confirm that a prepared block states is flagged in the draft (§2.2): correct it there.
 
 ## 2. Prepared text and live text
