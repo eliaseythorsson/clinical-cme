@@ -72,10 +72,13 @@ def test_well_formed_cards_pass_and_carry_their_items_header():
     "change, said",
     [
         ({"fact": "Ferritin threshold"}, "fact key"),
-        ({"fact": "ferritin/threshold"}, "fact key"),
-        ({"cloze": "Ferritin below {{c1::30}} and above {{c1::15}}."}, "exactly one blank"),
-        ({"cloze": "Ferritin below {{c2::30}}."}, "exactly one blank"),
-        ({"cloze": "Ferritin below 30."}, "exactly one blank"),
+        ({"fact": "ferritin/iron-deficiency/threshold/adult"}, "fact key"),
+        ({"cloze": "Ferritin below {{c1::30}} and above {{c1::15}}."}, "each number once"),
+        ({"cloze": "Ferritin below {{c2::30}}."}, "numbered from 1"),
+        ({"cloze": "Ferritin below 30."}, "numbered from 1"),
+        ({"cloze": "Ferritin below {{c1:: }}."}, "none empty"),
+        ({"cloze": "Ferritin below {{c1::30}} and above {{c2::15}}."}, "is a statement"),
+        ({"cloze": "Ferritin. Is. Low. Below {{c1::30}}."}, "more than 3 sentences"),
         ({"context": None}, "'context' missing"),
         ({"source": None}, "'source' missing"),
         ({"date": "last year"}, "'date'"),
@@ -93,6 +96,79 @@ def test_a_malformed_card_is_a_blocking_problem_that_names_no_content(change, sa
         and found[0].startswith("kit_questions.md, card 1 (Q1)")
     )
     assert "ferritin" not in found[0].lower() and "CARD-SECRET" not in found[0]
+
+
+# ---- statement cards (#201): one key, 2-3 sentences, up to six blanks -----------------------------
+
+STATEMENT = (
+    "In streptococcal endocarditis, gentamicin is given at {{c1::3 mg/kg IV}} {{c2::once daily}}, "
+    "with a trough below {{c3::1 mg/L}}. It is given for the first {{c4::2 weeks}}, with levels "
+    "{{c5::twice weekly}}."
+)
+
+
+@pytest.mark.parametrize(
+    "fact, cloze",
+    [
+        ("gentamicin/endocarditis", STATEMENT),
+        ("gentamicin/endocarditis", "Gentamicin in endocarditis: {{c1::3 mg/kg}}."),  # one blank
+        (
+            "ferritin/iron-deficiency/threshold",
+            "Ferritin below {{c1::30}} confirms it.",
+        ),  # old form
+        (
+            "vancomycin/meningitis",
+            "Vancomycin {{c1::15 mg/kg}} e.g. every {{c2::6 h}}, to a trough of {{c3::15-20}} mg/L. "
+            "Infuse over {{c4::60 min}}. Check levels {{c5::before the 4th dose}}.",
+        ),
+        ("a/b", "{{c2::y}} then {{c1::x}}."),  # numbered from 1, in any order
+    ],
+)
+def test_a_statement_card_passes_the_lint(fact, cloze):
+    cards, found = problems(kq=kit_q(card("Q1", fact, cloze=cloze)))
+    assert found == [] and cards[0]["fact"] == fact
+
+
+@pytest.mark.parametrize(
+    "cloze, said",
+    [
+        (
+            " ".join("{{c%d::x%d}}" % (n, n) for n in range(1, 8)) + ".",
+            "7 blanks: a statement has at most 6",
+        ),
+        ("One. Two. Three. Four {{c1::x}} {{c2::y}}.", "more than 3 sentences"),
+        ("Given at {{c1::x}} and {{c3::y}}.", "numbered from 1"),
+        ("Given at {{c1::x}} and {{c2::y.", "not closed"),
+    ],
+)
+def test_a_malformed_statement_is_a_blocking_problem(cloze, said):
+    _, found = problems(kq=kit_q(card("Q1", "gentamicin/endocarditis", cloze=cloze)))
+    assert len(found) == 1 and said in found[0], found
+    assert "Given at" not in found[0] and "One. Two" not in found[0]
+
+
+def test_sentences_are_counted_with_the_blanks_filled_and_decimals_kept():
+    assert cme.cloze_sentences(STATEMENT) == 2
+    assert cme.cloze_sentences("Give {{c1::7.5 mg}} IV.") == 1
+    assert cme.cloze_sentences("Give {{c1::x}}. Then {{c2::y}}! Then z? Done.") == 4
+
+
+def test_a_statement_verdict_and_release_go_by_its_key():
+    text = "## Cards\n- gentamicin/endocarditis | verified | ESC 2023 | 2023\n"
+    assert cme.card_verdict(text, "gentamicin/endocarditis")["verdict"] == "verified"
+    assert cme.card_verdict(text, "gentamicin/endocarditis/dose")["verdict"] is None
+    st = {}
+    cme.note_card_facts(st, "S0001", [{"fact": "gentamicin/endocarditis"}])
+    assert cme.card_facts_for_author(st) == {"gentamicin": ["endocarditis"]}
+    assert cme.plan_fact_keys({"card_facts": cme.card_facts_for_author(st)}) == {
+        "gentamicin/endocarditis"
+    }
+
+
+def test_the_anki_file_makes_a_statement_one_cloze_note():
+    rows = cme.anki_text([{"fact": "gentamicin/endocarditis", "cloze": STATEMENT}]).splitlines()
+    text, _, _, guid = rows[-1].split("\t")
+    assert text == STATEMENT and guid == cme.deck_card_id("gentamicin/endocarditis")
 
 
 def test_caps_per_item_type_come_from_one_place():

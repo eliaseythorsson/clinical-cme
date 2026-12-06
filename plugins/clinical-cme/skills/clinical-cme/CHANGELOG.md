@@ -12,6 +12,7 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 - **One spacing policy** (#194): every spacing number (interval ladder, minimum return, drill-down
   limits, block length and shares, backlog) is read from the learner's settings through one policy,
   with today's values as defaults; no change to any schedule.
+- **Statement cards** (#201): a card may be a 2-3 sentence statement with 2-6 blanks under one key (`gentamicin/endocarditis`); the deck page (changed, version not bumped) reviews each blank as a sibling with its own schedule, shows the whole statement with only that blank hidden and buries the other siblings for the day. One-blank cards are unchanged.
 
 ## What is new in version 8.2.0
 

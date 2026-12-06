@@ -576,9 +576,10 @@ The round record, as `save` writes it to `record.json`. A
   part's evidence file, `evidence_check.md` §8; a card it dropped, or without a verdict, is never
   released, the latter with a warning), so a card of an item never reached (a stop, a skip) stays
   sealed; a card malformed or beyond its item's cap (`CARD_CAPS`: MCQ 3, focused 6, case 10, Economy 2, 3, 5; the
-  plan's `card_caps`) is left out with a warning. Each released card: `fact` (the fact key),
-  `item` (key id), `type`, `topic`, `subtopic`, `tags`, `context`, `cloze` (one blank,
-  `{{c1::…}}`), `source` and `date` (those the checker verified the fact against, not the
+  plan's `card_caps`) is left out with a warning. Each released card: `fact` (the fact key, or a
+  statement's key `<subject>/<setting>`, #201),
+  `item` (key id), `type`, `topic`, `subtopic`, `tags`, `context`, `cloze` (one to six blanks,
+  `{{c1::…}}` … `{{cN::…}}`: the deck reviews each blank of a statement as its own sibling card), `source` and `date` (those the checker verified the fact against, not the
   author's), `guideline` (the cited guideline tag, or null for none), `status` (always `verified`),
   `update` (a rewrite of a card set aside, issue #108: the deck restarts the card of that fact key),
   `from_gap` (the item retested a gap, or the round opened one on its topic: queued first; `gap`:

@@ -101,6 +101,11 @@ reason to read the deck then.
   and restarts it as new (its reviews start again; a flag or a suspension is settled by the
   rewrite, and a retired card comes back to review: the learner retired the old text). An update read twice changes nothing.
   A rewrite of a suspended card (§5) is such an update.
+- **A statement is its siblings** (#201). A card with several blanks (rule 13) is one card in the
+  round's file, one key and one Anki note; the deck page keeps one sibling per blank (id
+  `<card id>.c<n>`), each with its own schedule, shows the whole statement with only that blank
+  hidden, and shows at most one sibling of a statement a day (the others are buried until the
+  next day). Flagging a sibling, a suspension and an update act on the whole statement.
 
 ## 4. What the learner does on the deck page
 
@@ -124,7 +129,8 @@ Said here so Claude can answer a learner's question; none of it involves Claude.
 ## 5. What the reviews feed back (#106)
 
 The deck page keeps in its summary, besides the counts, by fact key and tag only: the cards
-failed in review with their lapses (`lapsed`), the cards set aside (`suspended`, with the reason)
+failed in review with their lapses (`lapsed`; a statement once, under its key, with the most
+lapses of its blanks and, in `blanks`, `[{blank, lapses}]` for each blank that lapsed, #201), the cards set aside (`suspended`, with the reason)
 and recall by topic (`recall_by_topic`). `close --deck` does the rest; Claude passes the summary
 as read and adds nothing.
 

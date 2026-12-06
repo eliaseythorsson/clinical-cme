@@ -118,7 +118,8 @@ close with the round's tags. Blinding holds throughout (rule 1, SKILL.md "Sealed
   of an item not graded yet (`request-card` refuses it). A fact near no topic of the round is no
   card for this round: say so in one line. A fact the learner already has a card on
   (`request-card` says so) is not written again: tell them it is in their deck, or, when the
-  checked source now says something different, mark it `update: yes`. One fact, one blank, the
+  checked source now says something different, mark it `update: yes`. A statement as rule 13 has it (one to
+  six blanks, at most three sentences, a statement key for more than one blank), the
   plan's units, the source you cite; no `status` line. A fact a clinician looks up rather than
   knows, or a mechanism (Under the hood), is no card: say so in one line and offer the note's
   point instead.

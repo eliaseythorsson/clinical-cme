@@ -10,9 +10,21 @@ the kit like the key: the learner sees an item's cards only once that item is gr
 never reached keeps them sealed. Mechanisms and the reasons behind a decision never become cards.
 
 **What makes a card.** A drug and its dose per kg with the maximum; an infusion rate; how a drug
-is drawn up and given; a threshold that changes a decision; the organisms to cover. One fact per
-card. A fact a clinician looks up rather than knows, and a fact the item did not touch, get no
-card.
+is drawn up and given; a threshold that changes a decision; the organisms to cover. A fact a
+clinician looks up rather than knows, and a fact the item did not touch, get no card.
+
+**Statements.** A card is a **statement**: one to three sentences that say everything important
+about one subject in one setting, with a blank on each part to know by heart. For a drug in a
+disease that is the drug, the dose (per kg and the maximum), the route, how often, the infusion
+time and the interaction that matters; other subjects are a named pathogen, a receptor, a cell
+type, a proportion, an imaging sign. A statement on a subject in a setting has **two to six
+blanks**, `{{c1::…}}`, `{{c2::…}}` … in order; the learner sees the whole statement at every
+review with only the blank under review hidden, and each blank is its own review in the deck
+(they never fall due the same day). Blank the facts, not the words around them: no blank on the
+subject or the setting, which the statement must give. The one exception to two blanks: **a single
+fact that needs no setting is a statement with one blank** (the lint allows one to six blanks for
+that reason). A regimen split into one-blank cards is a problem of quality: write it as one
+statement.
 
 **Where.** In the item's kit (`kit_questions.md` for a short question, `kit_case.md` for the
 case), under a heading `## Cards` placed before `## Listening`. Never in a sealed file: a card
@@ -22,32 +34,38 @@ there is a blocking problem, so that no card can sit near a `present` block.
 
 ```
 <!-- card: Q1 -->
-fact: levetiracetam/status-epilepticus/dose
-cloze: In convulsive status epilepticus after two benzodiazepine doses, levetiracetam is given at {{c1::60 mg/kg IV, maximum 4500 mg}}.
-context: Second-line drug when seizures continue after two benzodiazepine doses.
-tags: NEURO-04, NEURO-04b
-source: NICE NG217, Epilepsies in children, young people and adults
-date: 2022
-guideline: NICE-NG217
+fact: gentamicin/endocarditis
+cloze: In streptococcal endocarditis, gentamicin is given at {{c1::3 mg/kg IV}} {{c2::once daily}}, with a trough below {{c3::1 mg/L}}. It is given for the first {{c4::2 weeks}}, with levels {{c5::twice weekly}}.
+context: Synergy with a penicillin for a fully susceptible streptococcus.
+tags: CARD-04, CARD-04c
+source: ESC Guidelines for the management of endocarditis
+date: 2023
+guideline: ESC-ENDOCARDITIS-2023
 <!-- /card -->
 ```
 
 | Field | Holds |
 |---|---|
-| `fact` | the **fact key**: `<drug or subject>/<context>/<what>`, lower case, words joined by `-` (`levetiracetam/status-epilepticus/dose`). One fact key, one card: the same fact twice in a round is a problem |
-| `cloze` | one sentence that makes sense alone, with **exactly one blank**, `{{c1::…}}` (a hint after a second `::` is allowed). The blank is the fact; the sentence gives the setting that makes it the right answer, in the plan's units (rule 3) |
-| `context` | one line of clinical context: when this fact is the one that matters |
+| `fact` | the card's **key**, lower case, words joined by `-`: a **statement key** `<subject>/<setting>` (`gentamicin/endocarditis`), or for a single fact the **fact key** `<subject>/<context>/<what>` (`levetiracetam/status-epilepticus/dose`). One key, one card: the same key twice in a round is a problem. A card with more than one blank has a statement key |
+| `cloze` | the statement: **at most three sentences** that make sense alone, with **one to six blanks** numbered `{{c1::…}}`, `{{c2::…}}` … in order, each number once (a hint after a second `::` is allowed). Each blank is a fact; the sentences give the setting that makes each the right answer, in the plan's units (rule 3) |
+| `context` | one line of clinical context: when this statement is the one that matters |
 | `tags` | the item's blueprint tags: its topic id, and its sub-topic id where the key header has one |
-| `source` | the guideline or document the fact is from, as the kit cites it (rule 2) |
+| `source` | the guideline or document the statement is from, as the kit cites it (rule 2) |
 | `date` | the source's date: `YYYY`, `YYYY-MM` or `YYYY-MM-DD` |
-| `guideline` | the guideline tag the fact rests on: one of the tags its item's sub-topic cites in the plan (`[ESC ACS 2023]` → `ESC ACS 2023`, as cited now: a superseded tag is already replaced there), or `none` when the fact rests on another source (a product text, a paper). Required when the sub-topic's decision points cite a tag; it is how a card is suspended when that guideline changes (below) |
+| `guideline` | the guideline tag the statement rests on: one of the tags its item's sub-topic cites in the plan (`[ESC ACS 2023]` → `ESC ACS 2023`, as cited now: a superseded tag is already replaced there), or `none` when it rests on another source (a product text, a paper). Required when the sub-topic's decision points cite a tag; it is how a card is suspended when that guideline changes (below) |
 | `update` | optional: `yes` only on a card that rewrites one the learner already has (see below) |
+
+A one-blank card written before statements (`levetiracetam/status-epilepticus/dose`, one
+sentence) is still a card in this form and stays in the learner's deck as it is.
 
 **Only new facts.** The plan's `card_facts` lists the fact keys the learner already has cards
 for, grouped by subject (`{"levetiracetam": ["status-epilepticus/dose"]}` is
 `levetiracetam/status-epilepticus/dose`). Before writing a card, look its key up there: a fact
 the learner has gets no new card, even when this round touches it again. Use the same key for
-the same fact (look under the subject first) rather than coining a near twin. The one exception:
+the same fact (look under the subject first) rather than coining a near twin. A statement does
+not blank a fact the learner already has a card for (a known key under its subject, such as
+`gentamicin/endocarditis/dose` for the statement `gentamicin/endocarditis`): it states that fact
+as plain text and blanks only the new ones; the learner's old card stays as it is. The one exception:
 when the source you check now says something different from what that fact said (a new dose, a
 changed threshold), write the card again under the **same** key with `update: yes`; it replaces
 the learner's card, which restarts as new in their deck. A known key without `update: yes`, or
@@ -120,7 +138,9 @@ update: yes
 <!-- /card -->
 ```
 
-`cme.py keys` and `finish-prepare` block a card that is malformed (a `status` line included),
+`cme.py keys` and `finish-prepare` block a card that is malformed (a key in neither form, blanks
+not numbered c1..cN or more than six, more than one blank under a fact key, more than three
+sentences, a `status` line included),
 names no item of its kit, lacks its item's topic among its tags, lacks or misnames its
 `guideline` (with the plan), goes over its item's cap, repeats a fact key, or repeats one of the
 plan's `card_facts` without `update: yes`; and a rewrite whose fact key the plan does not list,
