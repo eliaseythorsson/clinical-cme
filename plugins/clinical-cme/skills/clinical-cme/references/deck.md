@@ -144,7 +144,15 @@ as read and adds nothing.
   (source `deck`, dated that day, so it rests like any new gap), unless the topic has an open gap
   already, was stopped by the learner or has left the blueprint; one per topic, and a card again
   only after as many lapses more. A later round tests the fact in context, as a retest. The
-  topic's own schedule is untouched: retention does not steer it.
+  topic's own schedule is untouched: retention does not steer it, unless the pull-back is on.
+- **Pull-back** (#197; `config.spacing.card_pullback_days`, 0 and off by default,
+  `state_schema.md` §4.3). With it above 0 a struggling card also brings its topic's due date
+  that many days forward, never sooner than the minimum return from that day and never later
+  than it was: only a tested topic still in the blueprint and not stopped; one pull per topic a
+  close, and a card again only after as many lapses more (or once a rewrite restarted it). The
+  pulled date holds until the topic is tested again: a reflection applied after it keeps it (the
+  close puts it back, with or without the deck's summary), and the plan's nearness delay
+  (`state_schema.md` §4.3) does not push it later. The candidate gap is opened as above.
 - **This card is wrong.** On the back of a card the learner can flag it (a second tap confirms).
   The card is **suspended** (`suspended: "flagged"`), out of review, until it is rewritten. The
   close puts it on the list to rewrite; the next plan names it in `cards_rewrite` (at most 6 a
@@ -169,7 +177,8 @@ as read and adds nothing.
 - **The main page** shows, as of the last close that read the summary, about how many cards are
   due, how many are struggling and recall by topic already tested (Progress, **Your
   flashcards**), never which topic a struggling card brings back.
-- `close` prints only counts (`deck.struggling`, `deck.gaps_opened`, `deck.to_rewrite`, and
+- `close` prints only counts (`deck.struggling`, `deck.gaps_opened`, `deck.topics_pulled`: topics a
+  struggling card brought forward, `deck.to_rewrite`, and
   `deck.flagged_new`, the cards flagged wrong since the last close that read the summary, which
   testing mode keeps with its note, `requests.md` §2; `deck.suggestions`); say nothing of them to the learner unless asked.
 

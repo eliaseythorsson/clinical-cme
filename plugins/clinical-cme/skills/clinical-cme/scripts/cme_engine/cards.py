@@ -5,6 +5,7 @@
 reviews and changed sources."""
 
 import csv
+import datetime as dt
 import hashlib
 import io
 import json
@@ -39,6 +40,7 @@ from .layout import session_path
 from .record import gap_id_for
 from .round_text import figure_line_flaws, key_id, version_tuple
 from .scheduling import number_gaps
+from .spacing import spacing_policy
 from .store import NEUTRAL, commit, store_kind
 from .usage import caps_off, card_caps, cards_per_round, flashcards_on
 from .utilities import (
@@ -1425,6 +1427,10 @@ def write_deck(work, info, st, sid, cards, deck, today):
 #     tested in context by a later round, unless that topic has an open gap already, was stopped
 #     by the learner or has left the blueprint. The gap is dated today, so it rests like any new
 #     gap; the topic's own schedule is untouched (retention does not steer it).
+#   - with config.spacing.card_pullback_days above 0 (#197), a struggling card also PULLS ITS TOPIC
+#     BACK: the topic's due date comes that many days sooner, never sooner than min_return_days
+#     from the close and never later than it was; once per card per struggle (again only after
+#     STRUGGLING_LAPSES lapses more, or once a rewrite restarted it), one pull per topic a close.
 #   - a suspended card is to be REWRITTEN at the next preparation: the plan lists its fact key
 #     (`cards_rewrite`), the author writes it again under `## Cards` as `<!-- card: rewrite -->`,
 #     the checker verifies it like any card, and `save` releases it as an update (`update: true`)
@@ -1440,6 +1446,7 @@ DECK_FEEDBACK_KEYS = (
     "rewrite",
     "rewrite_sent",
     "struggled",
+    "pulled",  # #197
     "flagged",  # the ledger's `deck`, beside #104's
     "suggested",
     "suggest_done",
@@ -1557,6 +1564,93 @@ def deck_struggling_gaps(st, cards, today):
     return opened
 
 
+def _pull_topic(st, tid):
+    """(topic, due) of a topic a struggling card may pull back: tested (with a due date), still in
+    the blueprint and not stopped by the learner; else (None, None)."""
+    t = st["topics"].get(tid) if isinstance(tid, str) else None
+    due = parse_date(t.get("due")) if t else None
+    bpt = bp_topics(st)
+    if due is None or (tid in bpt and tid not in bp_live_topics(st)) or t.get("stopped"):
+        return None, None
+    return t, due
+
+
+def deck_pulls_held(st):
+    """{topic: the date a struggling card pulled it to} for every pull still holding (#197): the
+    pull-back on, and the topic not tested since (its `attempts` as they were at the pull)."""
+    if spacing_policy(st).card_pullback_days <= 0 or not isinstance(st.get("deck"), dict):
+        return {}
+    held = {}
+    for e in (st["deck"].get("pulled") or {}).values():
+        date = parse_date(e.get("due")) if isinstance(e, dict) else None
+        t, _ = _pull_topic(st, e.get("topic")) if date else (None, None)
+        if t is not None and t.get("attempts") == e.get("attempts"):
+            held[e["topic"]] = min(date, held.get(e["topic"], date))
+    return held
+
+
+def deck_hold_pulls(st):
+    """Put back the date of every pull still holding (#197) where the topic's due date is later:
+    the reflection sets the dates of the round's topics afresh, and a `save --deck` (or a close
+    run again) pulled before it. Never a further pull: the recorded date, nothing sooner.
+    Returns the topics moved: {topic: {topic, was, due}}."""
+    moved = {}
+    for tid, date in deck_pulls_held(st).items():
+        t, due = _pull_topic(st, tid)
+        if date < due:
+            t["due"] = iso(date)
+            moved[tid] = {"topic": tid, "was": iso(due), "due": iso(date)}
+    return moved
+
+
+def deck_struggling_pullback(st, cards, today):
+    """Struggling cards pull their topic back (issue #197; config.spacing.card_pullback_days, 0:
+    off): the due date of a struggling card's topic comes card_pullback_days sooner, never sooner
+    than min_return_days from today and never later than it was. Only a topic tested (with a due
+    date), still in the blueprint and not stopped by the learner. A card's struggle is answered
+    once (the ledger's `deck.pulled`, by fact key: {lapses, topic, date}, and the card that moved
+    its topic also `due`, the date set, and `attempts`, the topic's attempts then): again only after
+    STRUGGLING_LAPSES lapses more, or when its lapses fell (a rewrite restarted it); a struggle
+    seen while the topic is due within the floor anyway is answered by that return. One pull per
+    topic a close. A pull holds until the topic is tested again (deck_hold_pulls: `close` puts it
+    back after the reflection, with or without the deck's summary), and the plan's nearness delay
+    (#198) leaves a topic whose pull holds alone. Returns the topics moved: [{topic, was, due}]."""
+    policy = spacing_policy(st)
+    if policy.card_pullback_days <= 0:
+        return []
+    led = st["deck"]
+    seen = dict(led.get("pulled") or {})
+    moved = deck_hold_pulls(st)  # a pull holds while its topic was not tested since
+
+    def move(tid, t, due, new):
+        if new < due:
+            t["due"] = iso(new)
+            moved.setdefault(tid, {"topic": tid, "was": iso(due)})["due"] = iso(new)
+            return True
+        return False
+
+    floor = today + dt.timedelta(days=policy.min_return_days)
+    done = set()
+    for c in cards:
+        was = seen.get(c["fact"]) if isinstance(seen.get(c["fact"]), dict) else None
+        before = int(was.get("lapses") or 0) if was else None
+        if before is not None and before <= c["lapses"] < before + STRUGGLING_LAPSES:
+            continue  # this struggle was answered already
+        tid = c.get("topic")
+        t, due = _pull_topic(st, tid)
+        if t is None:
+            continue
+        entry = seen[c["fact"]] = {"lapses": c["lapses"], "topic": tid, "date": iso(today)}
+        if tid in done:
+            continue  # one pull per topic a close
+        done.add(tid)
+        new = max(floor, due - dt.timedelta(days=policy.card_pullback_days))
+        if move(tid, t, due, new):
+            entry.update(due=iso(new), attempts=t.get("attempts"))
+    led["pulled"] = seen
+    return list(moved.values())
+
+
 EARLIER = "earlier"  # deck.flagged: seen flagged before this ledger kept the round
 
 
@@ -1592,8 +1686,9 @@ def deck_flagged_since(led, suspended, rewritten, sid):
 
 def deck_feedback(st, summary, today, sid=None):
     """`close --deck` with the deck's summary (page store, a deck in the ledger): struggling cards
-    become candidate gaps, suspended cards go on the list to rewrite (less those whose rewrite
-    was sent and not yet merged by the deck page), and the snapshot for the main page is kept
+    become candidate gaps (and, with card_pullback_days, pull their topic back, #197), suspended
+    cards go on the list to rewrite (less those whose rewrite was sent and not yet merged by the
+    deck page), and the snapshot for the main page is kept
     (`deck.review`). Prints counts only. None without a summary."""
     if not isinstance(summary, dict) or not isinstance(st.get("deck"), dict):
         return None
@@ -1625,6 +1720,7 @@ def deck_feedback(st, summary, today, sid=None):
     suggested = deck_suggestions(led, summary, rewritten)
     struggling = deck_struggling(summary)
     opened = deck_struggling_gaps(st, struggling, today)
+    pulled = deck_struggling_pullback(st, struggling, today)
     led["review"] = {
         "struggling": len(struggling),
         "suspended": len(suspended),
@@ -1636,6 +1732,7 @@ def deck_feedback(st, summary, today, sid=None):
     return {
         "struggling": len(struggling),
         "gaps_opened": len(opened),
+        "topics_pulled": len(pulled),
         "to_rewrite": len(led["rewrite"]),
         "flagged_new": flagged_new,
         "suggestions": suggested,

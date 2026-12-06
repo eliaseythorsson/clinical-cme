@@ -26,6 +26,7 @@ from .constants import (
     BACKLOG_SHARES,
     BLOCK_LENGTH,
     BLOCK_SHARES,
+    CARD_PULLBACK_DAYS,
     DEFAULT_CONFIG,
     DRILLDOWN_BLOCK_ROUNDS,
     DRILLDOWN_MAX_ROUNDS,
@@ -81,6 +82,9 @@ class SpacingPolicy:
     nearness_window_days: int
     # fact misses go to cards (issue #196): a topic whose misses are all facts keeps its rung
     fact_misses_to_cards: bool
+    # struggling cards pull their topic back (issue #197): the days a struggling card brings its
+    # topic's due date forward at a close (never sooner than min_return_days from then); 0: off
+    card_pullback_days: int
 
 
 def spacing_defaults():
@@ -106,6 +110,7 @@ def spacing_defaults():
         nearness_delay_days=0,
         nearness_window_days=14,
         fact_misses_to_cards=FACT_MISSES_TO_CARDS,
+        card_pullback_days=CARD_PULLBACK_DAYS,
     )
 
 
@@ -131,6 +136,7 @@ SPACING_SETTINGS = {
     "nearness_delay_days": 0,
     "nearness_window_days": 1,
     "fact_misses_to_cards": "switch",
+    "card_pullback_days": 0,
 }
 
 

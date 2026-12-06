@@ -190,6 +190,9 @@ SHORT_BLOCK_ROUNDS = 2
 # Fact misses go to cards (issue #196): a topic whose only misses are facts (knowledge: missing,
 # numeric, outdated) keeps its rung instead of resetting. Off until the integration check (#191).
 FACT_MISSES_TO_CARDS = False
+# Struggling cards pull their topic back (issue #197): days a struggling card brings its topic's
+# due date forward at a close. 0 (off) until the integration check (#191).
+CARD_PULLBACK_DAYS = 0
 # The measured weakness of an area in the theme proposal (issue #80): (mean current mastery of its
 # tested topics, factor), linear between the points and clamped outside them. Nothing tested: 1.0.
 THEME_MASTERY_FACTOR = ((2.5, 1.5), (3.5, 1.0), (4.5, 0.7))
