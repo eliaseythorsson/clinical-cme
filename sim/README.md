@@ -213,9 +213,10 @@ python3 sim/schedule_sim.py --learner replay --ledger <private state.json>
   a ledger continued from the day after its last round. A replay reads a learner's data: run it
   privately, outside the repo or in `sim/runs/`, and never commit the ledger or the output.
 - **Measures**, medians over the seeds: sub-topics back within 8 weeks (share of those tested, and
-  the returns), share of the blueprint's topics touched by 3 and 12 months, cards released per week
-  beside the deck's new-cards-per-day setting, and topics pulled back by struggling cards (0 under
-  today's rules; #197 adds the switch).
+  the returns) and, beside it, diseases (blueprint topics) back within 8 weeks; share of the
+  blueprint's topics touched by 3 and 12 months; cards released per week (each round held to its
+  cards-per-round budget) beside the deck's new-cards-per-day setting; and topics pulled back by
+  struggling cards (0 under today's rules; #197 adds the switch).
 - **Output**: `results.json` (one record per strategy x learner, each seed's run, the learner model)
   and `summary.md`, in `--out` (default `sim/runs/schedule-<strategies>/`, not committed). A year of
   rounds takes about a second per seed. `tests/test_schedule_sim.py` runs a tiny one in CI.

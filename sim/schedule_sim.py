@@ -36,9 +36,12 @@ deck summary at the next close, as the deck page would send it.
 
 **Measures** (one record per strategy x learner; medians over the seeds):
 1. `same_subtopic_8w`: tested sub-topics that came back within 8 weeks of an earlier test (count,
-   share of sub-topics tested, and the returns counted one by one);
+   share of sub-topics tested, and the returns counted one by one); beside it `same_disease_8w`,
+   the same for the blueprint topic (the disease), since near-identical scenarios can sit on
+   different sub-topics of one disease;
 2. `blueprint_touched`: share of the blueprint's topics (the diseases) tested by 3 and 12 months;
-3. `cards_per_week`: cards released per week, beside the deck's new-cards-per-day setting;
+3. `cards_per_week`: cards released per week (each round held to the plan's cards_per_round,
+   gap items first, as save holds it), beside the deck's new-cards-per-day setting;
 4. `card_pullbacks`: topics whose due date the close's deck step moved earlier (struggling cards
    pulling their topic back, #197; 0 under today's rules), and beside it `deck_gap_retests`, the
    items that retested a gap a struggling card opened.
@@ -282,6 +285,20 @@ def topic_for(st, planned, taken):
     raise SystemExit("no topic left in %s" % planned["domain"])
 
 
+def within_budget(played, budget):
+    """The round's cards held to the plan's cards_per_round (#203) as save holds them: the gap
+    items (a fact miss, or a mastery of 2 or less) take theirs first, then the rest in order."""
+    if budget is None:
+        return played
+    left = int(budget)
+    order = sorted(range(len(played)), key=lambda i: not (played[i][4] or played[i][2] <= 2))
+    n = {}
+    for i in order:
+        n[i] = min(played[i][5], left)
+        left -= n[i]
+    return [p[:5] + (n[i],) for i, p in enumerate(played)]
+
+
 def play_round(st, plan, learner, today, rng):
     """The graded round, with its reflection, that the scripted learner gives for `plan`; and
     for each item (topic, unit, knowledge type of a fact miss or None, cards to release)."""
@@ -381,6 +398,7 @@ def play_round(st, plan, learner, today, rng):
             LEARNER_MODEL["cards_per_item"].get(planned["slot"], 0) + (1 if fact_miss else 0),
         )
         played.append((tid, uid, mastery, known, fact_miss, n_cards))
+    played = within_budget(played, plan.get("cards_per_round"))
     rnd["reflection"] = {
         "topic_comfort": comfort,
         "performance": 3,
@@ -446,6 +464,13 @@ def run_one(strategy, learner_kind, seed, weeks, ledger=None, blueprint=DEFAULT_
             if day and uid:
                 seen_units[uid] = max(day, seen_units.get(uid, day))
     units_tested, units_back, returns = set(), set(), 0
+    topics_tested, topics_back, topic_returns = set(), set(), 0
+    seen_topics = {}  # topic (disease) -> last date tested
+    for s in st["previous"] + st["sessions"]:
+        day = cme.parse_date(s.get("date"))
+        for it in s.get("items") or []:
+            if day and it.get("topic"):
+                seen_topics[it["topic"]] = max(day, seen_topics.get(it["topic"], day))
     touched = {}  # topic -> first day tested in the run
     cards_released, card_pullbacks, deck_gap_retests, items_n = 0, 0, 0, 0
     for week in range(weeks):
@@ -467,6 +492,12 @@ def run_one(strategy, learner_kind, seed, weeks, ledger=None, blueprint=DEFAULT_
                 returns += 1
                 units_back.add(uid)
             seen_units[uid] = today
+            topics_tested.add(tid)
+            last = seen_topics.get(tid)
+            if last is not None and (today - last).days <= RETURN_WINDOW_DAYS:
+                topic_returns += 1
+                topics_back.add(tid)
+            seen_topics[tid] = today
             touched.setdefault(tid, today)
             learner.seen(uid, today, mastery, known)
             cards_released += len(learner.release(tid, uid, n_cards, today))
@@ -492,9 +523,16 @@ def run_one(strategy, learner_kind, seed, weeks, ledger=None, blueprint=DEFAULT_
             "share": round(len(units_back) / len(units_tested), 4) if units_tested else 0.0,
             "returns": returns,
         },
+        "same_disease_8w": {
+            "diseases_tested": len(topics_tested),
+            "diseases_back": len(topics_back),
+            "share": round(len(topics_back) / len(topics_tested), 4) if topics_tested else 0.0,
+            "returns": topic_returns,
+        },
         "blueprint_touched": {},
         "cards_per_week": round(cards_released / weeks, 2) if weeks else 0.0,
         "cards_released": cards_released,
+        "cards_per_round": cme.cards_per_round(st),
         "card_pullbacks": card_pullbacks,
         "deck_gap_retests": deck_gap_retests,
         "struggling_cards": sum(1 for c in learner.cards if c["lapses"] >= cme.STRUGGLING_LAPSES),
@@ -532,6 +570,11 @@ def summarise(strategy, learner_kind, runs):
         "blueprint_touched_3_months": median([r["blueprint_touched"]["3_months"] for r in runs]),
         "blueprint_touched_12_months": median([r["blueprint_touched"]["12_months"] for r in runs]),
         "cards_per_week": median([r["cards_per_week"] for r in runs]),
+        "same_disease_8w_share": median([r["same_disease_8w"]["share"] for r in runs]),
+        "same_disease_8w_diseases": median([r["same_disease_8w"]["diseases_back"] for r in runs]),
+        "same_disease_8w_returns": median([r["same_disease_8w"]["returns"] for r in runs]),
+        "diseases_tested": median([r["same_disease_8w"]["diseases_tested"] for r in runs]),
+        "cards_per_round": median([r["cards_per_round"] for r in runs]),
         "deck_new_per_day": cme.DECK_NEW_PER_DAY,
         "card_pullbacks": median([r["card_pullbacks"] for r in runs]),
         "deck_gap_retests": median([r["deck_gap_retests"] for r in runs]),
@@ -580,14 +623,16 @@ def markdown(result):
         "%d weeks, one round a week; seeds %s; medians over the seeds (skill %s)."
         % (result["weeks"], ", ".join(str(s) for s in result["seeds"]), result["skill_version"]),
         "",
-        "| Strategy | Learner | Sub-topics back within 8 wk | Diseases touched 3 mo | 12 mo "
-        "| Cards / week (deck: %d new/day) | Card pull-backs |" % cme.DECK_NEW_PER_DAY,
-        "|---|---|---|---|---|---|---|",
+        "| Strategy | Learner | Sub-topics back within 8 wk | Diseases back within 8 wk "
+        "| Diseases touched 3 mo | 12 mo | Cards / week (deck: %d new/day) | Card pull-backs |"
+        % cme.DECK_NEW_PER_DAY,
+        "|---|---|---|---|---|---|---|---|",
     ]
     for r in result["records"]:
         m = r["measures"]
         lines.append(
-            "| %s | %s | %s (%s of %s tested; %s returns) | %s | %s | %s | %s |"
+            "| %s | %s | %s (%s of %s tested; %s returns) | %s (%s of %s; %s returns) "
+            "| %s | %s | %s (round budget %s) | %s |"
             % (
                 r["strategy"],
                 r["learner"],
@@ -595,9 +640,14 @@ def markdown(result):
                 fmt(m["same_subtopic_8w_subtopics"]),
                 fmt(m["subtopics_tested"]),
                 fmt(m["same_subtopic_8w_returns"]),
+                fmt(m["same_disease_8w_share"], pct=True),
+                fmt(m["same_disease_8w_diseases"]),
+                fmt(m["diseases_tested"]),
+                fmt(m["same_disease_8w_returns"]),
                 fmt(m["blueprint_touched_3_months"], pct=True),
                 fmt(m["blueprint_touched_12_months"], pct=True),
                 fmt(m["cards_per_week"]),
+                fmt(m["cards_per_round"]),
                 fmt(m["card_pullbacks"]),
             )
         )

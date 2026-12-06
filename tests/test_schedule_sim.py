@@ -94,3 +94,24 @@ def test_a_strategy_with_a_bad_spacing_field_is_refused(sim, tmp_path):
     path.write_text(json.dumps({"name": "BAD", "config": {"spacing": {"no_such": 1}}}))
     with pytest.raises(SystemExit):
         sim.load_strategy(str(path))
+
+
+def test_a_round_keeps_to_its_card_budget(sim):
+    played = [
+        ("A", "A-1", 4, 0.8, None, 4),
+        ("B", "B-1", 2, 0.3, "missing", 3),
+        ("C", "C-1", 3, 0.5, None, 2),
+    ]
+    held = sim.within_budget(played, 4)
+    assert [p[5] for p in held] == [1, 3, 0]  # the gap item first
+    assert sim.within_budget(played, None) == played
+    strategy = {"name": "FEW", "label": "FEW", "note": "", "config": {"cards_per_round": 2}}
+    run = sim.run_one(strategy, "synthetic", 1, 8)
+    assert run["cards_per_round"] == 2 and run["cards_released"] <= 2 * 8
+
+
+def test_same_disease_back_is_measured_beside_the_subtopic(sim):
+    run = sim.run_one(sim.load_strategy("S0"), "synthetic", 1, 20)
+    sub, dis = run["same_subtopic_8w"], run["same_disease_8w"]
+    assert dis["diseases_tested"] <= sub["subtopics_tested"]
+    assert dis["returns"] >= sub["returns"]  # a sub-topic's return is its disease's return too
