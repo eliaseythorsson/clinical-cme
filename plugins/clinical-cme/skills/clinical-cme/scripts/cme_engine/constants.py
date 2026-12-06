@@ -8,8 +8,8 @@ import re
 # ---------------------------------------------------------------- the defaults and the constants
 
 SCHEMA = 4
-SKILL_VERSION = "8.2.0"
-PAGE_VERSION = "5.8.2"  # templates/page.html carries <meta name="cme-page-version" content="5.8.2">
+SKILL_VERSION = "8.3.0"
+PAGE_VERSION = "5.9.0"  # templates/page.html carries <meta name="cme-page-version" content="5.9.0">
 
 DEFAULT_CONFIG = {
     # The mix a new learner starts with: one focused question and the case, about 35 minutes

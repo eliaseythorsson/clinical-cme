@@ -5,30 +5,98 @@ describe the skill; **page update** entries describe the learner's page, which u
 at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 [eliaseythorsson/clinical-cme](https://github.com/eliaseythorsson/clinical-cme/issues).
 
-## Unreleased
+## What is new in version 8.3.0
 
-- **Pictures go to Anki** (#208, ADR 0025): the deck's Anki export carries a card's suggested figure (link and what to look at) on Back Extra; a deck with the learner's screenshots exports a ZIP instead (the notes as HTML with `<img>`, the pictures in `collection.media/`, a READ ME saying where they go; without pictures the plain file as before); the CSV gains a `figure` column (the link), before `blanks`; the engine's own Anki file at close carries the same figure line, so it still equals the deck's plain export (never a picture); a ZIP's picture names are kept apart when two card ids sanitise to the same name; the READ ME says to keep Anki's "Allow HTML in fields" (deck page changed, version not bumped).
-- **A fact-only miss opens no gap** (#228, behind `config.spacing.fact_misses_to_cards`): on a topic whose misses are all facts, the main decision right or wrong (no basis question, no confident error), `save` drops the examiner's gap with a warning and releases the items' cards as gap cards, queued first; a transfer gap, the learner's own report and an open gap stay; the scheduler simulation's sim-only `fact_only_gaps` key is gone and the #199 report rerun with the engine's rule.
-- **Figures to add** (#207, ADR 0025): the deck lists the cards with a suggested figure and no picture; the learner pastes or chooses a screenshot (shrunk on the device to 1000 px, JPEG, refused over about 175 KB), kept in the deck's own database only (one document a picture) and shown on the card's back only, or marks it "doesn't fit" (reversible); a card not yet reviewed is listed with its answer and figure behind Show answer; items still never carry images (ADR 0016) (deck page changed, version not bumped).
-- **Spacing strategies simulated** (#199, developer tools only, no change to the skill): strategies S1-S8 of #191 in `sim/strategies/`, run for the weekly synthetic learner over 52 and 104 weeks (seeds 1-10), results, the assumptions they rest on, and a proposed default (S4, with S6 as the alternative the numbers favour) and presets (focused S7, balanced S4, wide S6) in `sim/reports/spacing-strategies-2026-12/`; the simulation also measures retention and can set its scripted examiner to open no gap for a fact-only miss.
-- **Figure link on visual cards**: the author marks a card whose fact is seen with `visual:`; the checker adds a verified `figure:` link by the feedback figures' rule (or `none found`); the lint warns, `save` carries it, and the deck shows it on the card's back only (deck page changed, version unchanged) (#206). Card figures are not counted against the figure caps (`FIGURE_CAPS`: one figure per round in Economy); the ADR for #192 will settle that.
-- **Statement cards, finished** (#202): the deck's CSV export has one row per statement (its blanks' schedules in a new column `blanks`, before `reviews`, empty for a one-blank card; their reviews tagged `:c<n>`: a spreadsheet that reads an older export's columns by position needs the change), as the Anki file has one note; a statement's Anki note is tagged retired only when every blank is (deck page changed, version not bumped); a changed source suspends and restarts all blanks together (tested); the lint points the author at a card whose key nests with a known one (a statement over known facts, a fact under a known statement), a judgement call revised once.
-- **Struggling cards pull their topic back** (#197, behind settings): with `config.spacing.card_pullback_days` above 0 a struggling card brings its topic's due date that many days forward at the close (no sooner than the minimum return, once per struggle), counted as `deck.topics_pulled`; 0 by default, so no schedule changes.
-- **Podcast shows with feeds** (#211): a default list of 95 shows ships with the skill (`templates/podcast_shows.json`: name, area, Spotify show, RSS feed); a trusted show can carry its feed (`podcast_sources.feeds`, "my shows"), and `start`/`prepare` write `feeds.json`, the feeds each checker reads (the learner's first, then the shipped shows of the topics' areas, at most 12 a kit), matched by the new `cme.py feed-match`.
-- **Podcast shows with feeds** (#211): a default list of 95 shows ships with the skill (`templates/podcast_shows.json`: name, area, Spotify show, RSS feed); a trusted show can carry its feed (`podcast_sources.feeds`, "my shows"), and `start`/`prepare` write `feeds.json`, the feeds each checker reads (the learner's first, then the shipped shows of each topic's areas, its sub-topic's and topic's label first, so that febrile neutropenia reaches the ID shows whatever its domain, at most 16 a kit), matched by the new `cme.py feed-match`, which refuses a feed declaring XML entities in any encoding.
-- **Fact-gap pass** (#205, behind `config.spacing.fact_misses_to_cards`, flashcards on): once per ledger, `backfill --gaps` turns open gaps that are fact-only by their coding (fact misses alone, the decision right or wrong as in #228; uncoded or mixed gaps stay) into statement cards through the backfill route and closes them (`closed_by: cards`); the next close lists them once. No change to the ledger's format: `fact_gap_pass` is a new kind of top-level record (`LEDGER_CARRIED`, ADR 0021) that an older engine carries through as it is; a closed gap is resolved `closed_by: cards` and the progress review lists it apart from the gaps a retest closed (`gaps_closed_by_cards`).
-- **Podcast search by name** (#210): each topic line of a kit's Listening section carries `names:` (the disease, organism or drug and its synonyms, e.g. mucormycosis; Mucorales; zygomycosis), and the checker searches by those names, then within the trusted shows, then the failure points' wording, then the web; a kit without the field still goes through with a warning.
-- **Nearness in spacing** (#198, behind settings): `config.spacing.nearness_*` weights hold back a due or new topic whose near neighbours in the blueprint (same sub-topic, disease, domain) were tested lately; all weights 0 by default, so no plan changes.
-- **Nearness in spacing** (#198, behind settings): `config.spacing.nearness_*` weights hold back a due or new topic tested lately itself (same disease) or whose near neighbours in the blueprint (same domain) were, and rank a topic's sub-topics by how lately they and their siblings were tested; all weights 0 by default, so no plan changes.
-- **Podcast picks**: episodes of 5 to 120 minutes (was 15 to 90), and up to two picks per topic with no split by length (the kit still keeps three candidates); the page's extras hint says so, page version unchanged (#209).
-- No pure-recall MCQs (rule 15): the fact becomes a card, the MCQ tests a decision or an interpretation, and the checker flags a breach (#204).
-- **One spacing policy** (#194): every spacing number (interval ladder, minimum return, drill-down
-  limits, block length and shares, backlog) is read from the learner's settings through one policy,
-  with today's values as defaults; no change to any schedule.
-- Developer tool, not shipped: `sim/schedule_sim.py` plays spacing strategies (S0 = today's rules) over a year of weekly rounds with a scripted learner, no LLM, and reports the four measures of the integration check (#195).
-- **Statement cards** (#201): a card may be a 2-3 sentence statement with 2-6 blanks under one key (`gentamicin/endocarditis`); the deck page (changed, version not bumped) reviews each blank as a sibling with its own schedule, shows the whole statement with only that blank hidden and buries the other siblings for the day. One-blank cards are unchanged.
-- **Cards per round** (#203): a learner setting (16 by default, 8 with Economy, 1 to 100), set in setup, in a chat or under Extras on the page (page changed, version not bumped), replaces the fixed per-item card caps with a round budget spread over the items, gap cards first; the lint and `save` enforce it, and flashcards off still means none.
-- **Fact misses keep the topic's rung** (#196), behind `config.spacing.fact_misses_to_cards` (off by default): a topic whose misses are all facts (knowledge: missing, numeric, outdated) neither resets nor advances (with the decision wrong because of the fact, it returns after the step below's interval); the facts go to cards as before.
+Spacing, cards, figures and podcasts (#191, #192, #193). The new spacing switches are off (or
+zero) by default: rounds are scheduled as in 8.2.0 until a default and presets are chosen from
+the spacing strategies report (#199, #200).
+
+Spacing:
+- **One spacing policy** (#194): every spacing number (interval ladder, minimum return,
+  drill-down limits, block length and shares, backlog) is read from the learner's settings
+  through one policy, with today's values as defaults; no schedule changes.
+- **Fact misses keep the topic's rung** (#196, `config.spacing.fact_misses_to_cards`, off by
+  default): a topic whose misses are all facts (knowledge: missing, numeric, outdated) neither
+  resets nor advances (with the decision wrong because of the fact, it returns after the step
+  below's interval); the facts go to cards.
+- **A fact-only miss opens no gap** (#228, same switch): on a topic whose misses are all facts,
+  `save` drops the examiner's gap with a warning and releases the items' cards as gap cards,
+  queued first; a transfer gap, the learner's own report and an open gap stay.
+- **Fact-gap pass** (#205, same switch, flashcards on): once per ledger, `backfill --gaps` turns
+  open gaps that are fact-only by their coding into statement cards and closes them
+  (`closed_by: cards`); the next close lists them once, and the progress review counts them
+  apart (`gaps_closed_by_cards`).
+- **Nearness in spacing** (#198, `config.spacing.nearness_*`, all weights 0 by default): holds
+  back a due or new topic tested lately itself (same disease) or whose near neighbours in the
+  blueprint (same domain) were, and ranks a topic's sub-topics by how lately they and their
+  siblings were tested.
+- **Struggling cards pull their topic back** (#197, `config.spacing.card_pullback_days`, 0 by
+  default): a struggling card brings its topic's due date that many days forward at the close
+  (no sooner than the minimum return, once per struggle), counted as `deck.topics_pulled`.
+
+Cards:
+- **Statement cards** (#201, #202): a card may be a 2-3 sentence statement with 2-6 blanks under
+  one key (`gentamicin/endocarditis`); the deck reviews each blank as a sibling with its own
+  schedule, showing the statement with only that blank hidden and burying the others for the
+  day. One-blank cards are unchanged. A statement is one Anki note and one CSV row (the blanks'
+  schedules in a new `blanks` column, before `reviews`: a spreadsheet that reads an older export
+  by column position needs the change); a changed source suspends and restarts all its blanks
+  together; the lint points at a card whose key nests with a known fact.
+- **Cards per round** (#203): a learner setting (16 by default, 8 with Economy, 1 to 100), set
+  in setup, in a chat or under Extras on the page, replaces the fixed per-item card caps with a
+  round budget spread over the items, gap cards first; the lint and `save` enforce it.
+- **No pure-recall MCQs** (#204, rule 15): the fact becomes a card, the MCQ tests a decision or
+  an interpretation, and the checker flags a breach.
+
+Figures:
+- **Figure link on visual cards** (#206): the author marks a card whose fact is seen with
+  `visual:`; the checker adds a verified `figure:` link (or `none found`), shown on the card's
+  back only. Card figures are not counted against the round's figure caps.
+- **Figures to add** (#207, ADR 0025): the deck lists the cards with a suggested figure and no
+  picture; paste or choose a screenshot (shrunk on the device to 1000 px JPEG, about 175 KB at
+  most), kept in the deck's own database and shown on the card's back only, or mark it "doesn't
+  fit" (reversible). Items still never carry images (ADR 0016).
+- **Pictures go to Anki** (#208): the deck's Anki export carries a card's suggested figure on
+  Back Extra; a deck with screenshots exports a ZIP (notes as HTML, pictures in
+  `collection.media/`, a READ ME); the CSV gains a `figure` column. The close's Anki file carries
+  the same figure line (never a picture).
+
+Podcasts:
+- **Podcast picks** (#209): episodes of 5 to 120 minutes (was 15 to 90), up to two picks per
+  topic.
+- **Search by name** (#210): each topic line of a kit's Listening section carries `names:` (the
+  disease, organism or drug and its synonyms); the checker searches by those names, then within
+  the trusted shows, then the failure points' wording, then the web.
+- **Shows with feeds** (#211): a default list of 95 shows ships with the skill
+  (`templates/podcast_shows.json`: name, area, Spotify show, RSS feed); a trusted show can carry
+  its feed ("my shows"), and `start`/`prepare` write `feeds.json` (the learner's feeds first,
+  then the shipped shows of each topic's areas, at most 16 a kit), matched by the new
+  `cme.py feed-match`, which refuses a feed declaring XML entities.
+
+Developer tools (not shipped):
+- `sim/schedule_sim.py` plays spacing strategies over weekly rounds with a scripted learner, no
+  LLM (#195); strategies S1-S8 of #191 are in `sim/strategies/`, with results, assumptions and a
+  proposed default (S4, S6 as the alternative) and presets in
+  `sim/reports/spacing-strategies-2026-12/` (#199).
+
+No change to the ledger's format: the fact-gap pass's record (`fact_gap_pass`) is a new kind of
+top-level record (`LEDGER_CARRIED`, ADR 0021) that an older engine carries through as it is.
+
+## Page update 5.9.0
+
+- Under Extras, a **Cards per round** field (1 to 100) beside the Flashcards switch (#203).
+- The Podcast picks hint says up to two episodes per topic (#209).
+
+## Flashcard deck 1.3.0: statements and figures
+
+- **Statement cards**: each blank is reviewed on its own schedule, with the rest of the
+  statement shown (#201, #202).
+- **Figures**: a suggested figure link on the back of visual cards (#206), and a **Figures to
+  add** list where you paste a screenshot for a card or mark it "doesn't fit" (#207).
+- **Exports**: the CSV has one row per statement (new `blanks` and `figure` columns); the Anki
+  export carries the figure, as a ZIP with your pictures when you have added any (#202, #208).
+- Existing decks pick this up at the next close (the deck page is republished when its version
+  is older).
 
 ## What is new in version 8.2.0
 
