@@ -166,3 +166,31 @@ def test_a_ledger_s_own_spacing_changes_its_schedule():
     assert got["schedule"] != PINNED["mid_curriculum"]["schedule"]
     earliest = cme.parse_date("2026-10-28") + dt.timedelta(days=14)
     assert all(cme.parse_date(due) >= earliest for _, due in got["schedule"].values())
+
+
+def test_a_backlog_share_below_the_block_s_never_leaves_fewer_than_no_repeats():
+    """A ledger's own backlog shares may give the repeats less than the block's: the backlog then
+    moves slots back to the theme, and no round has a negative count."""
+    p = cme.spacing_policy(
+        {"config": {"spacing": {"backlog_shares": {"theme": 80, "repeat": 5, "wildcard": 15}}}}
+    )
+    for n in range(1, 13):
+        mix = cme.block_mix(3, n, backlog=True, policy=p)
+        assert min(mix.values()) >= 0 and sum(mix.values()) == 3
+
+
+def test_a_self_reported_gap_on_an_untested_topic_follows_the_policy():
+    """A gap the learner reports on a topic the round did not test brings it back within
+    self_gap_return_days (a week by default)."""
+    st = load_ledger("mid_curriculum")
+    st["config"]["spacing"] = {"self_gap_return_days": 4}
+    today = cme.parse_date("2026-11-01")
+    tid = next(iter(st["topics"]))
+    st["topics"][tid]["due"] = "2027-01-01"
+    target = cme.iso(today + dt.timedelta(days=4))
+    by_topic, summary = {}, {}
+    gaps = {tid: [{"domain": st["topics"][tid].get("domain"), "label": "x"}]}
+    cme._schedule_untested_topics(
+        st, by_topic, gaps, {tid}, set(), cme.spacing_policy(st), today, summary
+    )
+    assert st["topics"][tid]["due"] == target

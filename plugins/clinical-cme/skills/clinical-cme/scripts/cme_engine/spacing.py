@@ -131,6 +131,37 @@ def _shares(v, default):
     return out
 
 
+def spacing_problems(own):
+    """What is wrong with `own`, a config.spacing given to `settings --config`: a list of
+    messages, empty when every field it names is one of SPACING_SETTINGS with a value that fits.
+    The policy itself reads a value that does not fit as the default (a ledger edited by hand still
+    plans); this is what keeps such a value from being stored in the first place."""
+    if not isinstance(own, dict):
+        return ["config.spacing must be a JSON object of spacing settings"]
+    problems = []
+    defaults = spacing_defaults()
+    for name, v in own.items():
+        least = SPACING_SETTINGS.get(name)
+        if least is None:
+            problems.append(
+                "config.spacing.%s is not a spacing setting (settings: %s)"
+                % (name, ", ".join(SPACING_SETTINGS))
+            )
+        elif v is None:
+            continue  # null: the default
+        elif least == "shares":
+            if _shares(v, getattr(defaults, name)) is None:
+                problems.append(
+                    "config.spacing.%s must name theme, repeat and wildcard with whole"
+                    " percentages adding up to 100" % name
+                )
+        elif _whole(v, least) is None:
+            problems.append(
+                "config.spacing.%s must be a whole number of at least %d" % (name, least)
+            )
+    return problems
+
+
 def spacing_policy(st=None):
     """The spacing policy of ledger `st` (None: the defaults): its config.intervals_days and what
     its config.spacing names, the rest as spacing_defaults gives it."""

@@ -964,8 +964,10 @@ fit, reads as the default.
 
 Numbers are whole days or counts, at least the value in "Least". Shares are given as
 `{"theme": …, "repeat": …, "wildcard": …}` (or a list of `[name, percent]` pairs) naming exactly
-these three, whole percentages adding up to 100. `config.spacing` is a setting like any other (`settings --config '{"spacing": {…}}'`): a change
-to it can change the plan, so it sets a prepared round aside (§8).
+these three, whole percentages adding up to 100. `config.spacing` is a setting like any other
+(`settings --config '{"spacing": {…}}'`): `settings` refuses a field it does not know or a value
+that does not fit (one in a ledger edited by hand reads as the default), and a change to it can
+change the plan, so it sets a prepared round aside (§8).
 
 **New switches.** Later rules of the spacing design (#187: fact-miss routing #196, card pull-back
 #197, nearness weights #198, presets #200) add their numbers here: a field of the policy, its

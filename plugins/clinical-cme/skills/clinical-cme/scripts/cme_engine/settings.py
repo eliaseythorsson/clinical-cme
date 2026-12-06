@@ -12,6 +12,7 @@ from .constants import CONTENT_NEUTRAL_CONFIG, CONTENT_NEUTRAL_PROFILE, EXTRAS
 from .ledger import fill_defaults, to_previous
 from .page import position_lapses
 from .record import lapse_positions, position_for_round, standing_positions
+from .spacing import spacing_problems
 from .start import status_block
 from .store import NEUTRAL, ROUND, commit, written
 from .themed_blocks import (
@@ -297,7 +298,8 @@ def settings_in_effect(st, section):
 def check_setting_changes(changes):
     """Refuse a settings change the engine would not store as given: an on/off setting that is
     not true or false (null included), and a session length that is not a positive number of
-    minutes (null leaves the length to the default, 20, as in a stored ledger)."""
+    minutes (null leaves the length to the default, 20, as in a stored ledger), and a
+    config.spacing that names a field it has not or a value that does not fit (spacing.py)."""
     if not isinstance(changes, dict):
         die("config changes must be a JSON object")
     for k in (
@@ -320,6 +322,10 @@ def check_setting_changes(changes):
     v = changes.get("session_minutes")
     if v is not None and (isinstance(v, bool) or not isinstance(v, (int, float)) or v <= 0):
         die("config.session_minutes must be a positive number of minutes")
+    if changes.get("spacing") is not None:
+        problems = spacing_problems(changes["spacing"])
+        if problems:
+            die("; ".join(problems))
 
 
 def cmd_settings(args):

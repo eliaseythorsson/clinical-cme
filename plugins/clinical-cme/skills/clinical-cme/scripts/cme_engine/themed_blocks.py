@@ -352,7 +352,12 @@ def block_mix(shorts, n, backlog=False, policy=None):
         def ceil_owed(k):
             return -(-shorts * k * extra // 100)
 
-        shift = min(mix["theme"], ceil_owed(max(1, n)) - ceil_owed(max(1, n) - 1))
+        # (a backlog share smaller than the block's, possible only in a ledger's own policy, moves
+        # slots back from the repeats, never below none)
+        shift = max(
+            -mix["repeat"],
+            min(mix["theme"], ceil_owed(max(1, n)) - ceil_owed(max(1, n) - 1)),
+        )
         mix["theme"] -= shift
         mix["repeat"] += shift
     return mix
