@@ -12,14 +12,15 @@ from .cards import (
     CARD_RE,
     FACT_KEY_RE,
     STATEMENT_KEY_RE,
+    card_figure_flaws,
     parse_cards,
     plan_fact_keys,
     round_cards,
     suggestion_problems,
 )
-from .constants import LISTEN_CANDIDATES, LISTEN_MINUTES, READING_LINK_RE, SPOTIFY_EPISODE_RE
+from .constants import LISTEN_CANDIDATES, LISTEN_MINUTES, SPOTIFY_EPISODE_RE
 from .keys import RUBRIC_MARKS, RUBRIC_TYPES, check_key_headers, parse_key_headers, parse_rubrics
-from .round_text import BANK_RE, key_id, present_blocks
+from .round_text import BANK_RE, figure_line_flaws, key_id, present_blocks
 from .usage import KIT_BASIS
 from .utilities import die, load_json, read_text
 from .work import KIT_FOR, SEALED_FILES
@@ -92,7 +93,6 @@ KIT_FIGURES = "Figures"
 FIGURE_SLOT_RE = re.compile(
     r"^[*_`]*(Q[1-9][0-9]?|case)(?:\.(\d+)|[ \t]+(decisive))[*_`]*[ \t]*(?:\||$)", re.I
 )
-FIGURE_FIELDS = 3
 # The feedback's finished text sits in the kits as prepared blocks (rule 8; ADR 0009), one per
 # part of an item's feedback and one per rubric element and mark:
 #   <!-- block: Q1 model -->           the item's own text (BLOCK_ITEM_KINDS)
@@ -367,17 +367,20 @@ def figure_section(text):
     return out
 
 
-def figure_line_flaws(fields):
-    """What is wrong with one figure line the checker wrote, as words that name no content: []
-    when it has its three fields, an http(s) link and a `look:` line."""
-    flaws = []
-    if len(fields) != FIGURE_FIELDS or not all(fields):
-        flaws.append("fields")
-    if not READING_LINK_RE.match(fields[0].strip("<>") if fields else ""):
-        flaws.append("link")
-    if len(fields) < 3 or not fields[2].lower().startswith("look:") or not fields[2][5:].strip():
-        flaws.append("look")
-    return flaws
+def card_figure_findings(files, candidates=False):
+    """The figures of the kits' visual cards (#206), in figure_findings' form: a figure on a card
+    with no `visual` line (the author's), and once the checker has run (`candidates`) a visual
+    card without a figure in form or 'none found' (the checker's). Names the file, the card's
+    number and its item only."""
+    found = []
+    for kit in KIT_FOR.values():
+        for c in parse_cards(files.get(kit), kit)[0]:
+            for by, detail in card_figure_flaws(c):
+                if by == "checker" and not candidates:
+                    continue
+                where = "Cards, card %d (%s)" % (c["n"], c["item"])
+                found.append({"file": kit, "where": where, "by": by, "detail": detail})
+    return found
 
 
 def figure_findings(files, plan=None, candidates=False):
@@ -385,7 +388,8 @@ def figure_findings(files, plan=None, candidates=False):
     "where", "detail", "by"}], `by` "author" for the finding lines (a missing section, a line out
     of form, an item or element the round does not have, more findings than the usage mode allows)
     and "checker" for the figures under them, looked at only once the checker has run
-    (`candidates`). Names files, key ids, element numbers and counts only."""
+    (`candidates`); and the figures of the visual cards (card_figure_findings, #206). Names files,
+    key ids, element numbers and counts only."""
     fig = (plan or {}).get("figures")
     if isinstance(fig, dict) and fig.get("on") is False or fig is False:
         return []
@@ -467,6 +471,7 @@ def figure_findings(files, plan=None, candidates=False):
                 found.append(
                     {"file": kit, "where": where, "by": "checker", "detail": "; ".join(said)}
                 )
+    found.extend(card_figure_findings(files, candidates))
     if cap is not None and total > cap:
         found.append(
             {
@@ -989,8 +994,9 @@ def lint_lines(lint):
     """The judgement calls as lines that name no content: file, rule and a count."""
     lines = []
     for name in sorted({r["file"] for r in lint.get("figures") or []}):
+        mine = [r for r in lint["figures"] if r["file"] == name]
         for by in ("author", "checker"):
-            n = sum(1 for r in lint["figures"] if r["file"] == name and r["by"] == by)
+            n = sum(1 for r in mine if r["by"] == by and not r["where"].startswith("Cards"))
             if n:
                 lines.append(
                     "%s: %d place%s in the Figures section %s (references/standards_kits.md, rule 8; "
@@ -1000,6 +1006,20 @@ def lint_lines(lint):
                         n,
                         "" if n == 1 else "s",
                         "out of form" if by == "author" else "without one verified figure in form",
+                    )
+                )
+        for by in ("author", "checker"):
+            n = sum(1 for r in mine if r["by"] == by and r["where"].startswith("Cards"))
+            if n:
+                lines.append(
+                    "%s: %d card%s %s (references/standards_cards.md, rule 13; a warning only)"
+                    % (
+                        name,
+                        n,
+                        "" if n == 1 else "s",
+                        "with a figure line but no 'visual' line"
+                        if by == "author"
+                        else "marked visual without one verified figure in form",
                     )
                 )
     for name in sorted({r["file"] for r in lint["review"]}):
@@ -1080,11 +1100,14 @@ def write_lint_details(folder, lint):
             lines += ["- %s, %s: %s" % (r["file"], r["where"], r["detail"]) for r in rows]
             lines.append("")
     for by, title in (
-        ("author", "Figures: finding lines (the author's; a warning, never a block)"),
+        (
+            "author",
+            "Figures: finding lines and visual cards (the author's; a warning, never a block)",
+        ),
         (
             "checker",
-            "Figures: the figures under them (for the checker, evidence_check.md §7; the "
-            "author changes nothing here)",
+            "Figures: the figures under them and on visual cards (for the checker, "
+            "evidence_check.md §7; the author changes nothing here)",
         ),
     ):
         rows = [r for r in lint.get("figures") or [] if r["by"] == by]

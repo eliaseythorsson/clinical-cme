@@ -12,7 +12,7 @@ import os
 import re
 
 from .blueprint import bp_live_topics, bp_topics
-from .constants import CLIP_GAP
+from .constants import CLIP_GAP, FIGURE_SIGN_IN
 from .guidelines import (
     NOT_READ,
     SWEEP_DIVISORS,
@@ -37,7 +37,7 @@ from .guidelines import (
 from .keys import RUBRIC_MARKS, parse_key_headers
 from .layout import session_path
 from .record import gap_id_for
-from .round_text import key_id, version_tuple
+from .round_text import figure_line_flaws, key_id, version_tuple
 from .scheduling import number_gaps
 from .store import NEUTRAL, commit, store_kind
 from .usage import caps_off, card_caps, cards_per_round, flashcards_on
@@ -109,8 +109,18 @@ CARD_OPEN_RE = re.compile(r"<!--\s*card\b")
 CARD_REQUIRED = ("fact", "cloze", "context", "tags", "source", "date")
 CARD_OPTIONAL = (
     "guideline",
-    "update",
-)  # update: yes, a card that rewrites one the learner has (#105)
+    "update",  # update: yes, a card that rewrites one the learner has (#105)
+    "visual",  # the author's: what an image of the fact must show (#206)
+    "figure",  # the checker's: the figure it verified for a visual card, or "none found" (#206)
+)
+# A visual card (#206; rule 13, evidence_check.md §7): the author marks a card whose fact is seen
+# (an imaging sign, an ECG pattern, a rash) with `visual: <what the image must show>`; the
+# checker, which searches, adds `figure: <link> | <source>[ (sign-in)] | look: <what to look at>`
+# by the rule for feedback figures, or `figure: none found`. A released card carries the figure
+# as CARD_FIGURE, {"link", "source", "look"} (and `sign_in`), outside CARD_SHAPE like `backfill`;
+# the deck shows it on the card's back only. A figure line out of form is a warning, never a block.
+CARD_FIGURE = "figure"
+FIGURE_NONE = "none found"
 # the source check's verdict on a card, written by the checker in its evidence file (never in the
 # kit): `save` releases a card only when it is `verified` there, and never a `dropped` one
 CARD_VERDICTS = ("verified", "dropped")
@@ -209,7 +219,54 @@ def card_flaws(card):
         flaws.append("'date' (the source's date) is not YYYY, YYYY-MM or YYYY-MM-DD")
     if card.get("update") is not None and card["update"].lower() != "yes":
         flaws.append("'update' is 'yes' or left out")
+    if card.get("visual") is not None and not card["visual"]:
+        flaws.append("'visual' says what an image of the fact must show, or is left out")
     return flaws
+
+
+def card_figure_fields(card):
+    """The fields of a card's `figure:` line, split at '|'; None without one, [] for 'none found'."""
+    raw = card.get("figure") if isinstance(card, dict) else None
+    if raw is None:
+        return None
+    if raw.strip("*_` .").lower() == FIGURE_NONE:
+        return []
+    return [f.strip() for f in raw.split("|")]
+
+
+def card_figure_flaws(card):
+    """What is wrong with a card's figure (#206), as words that name no content, each with who
+    mends it: [(by, detail)], `by` "author" or "checker". A figure on a card with no `visual`
+    line; and, once the checker has run, a visual card without a figure line or 'none found',
+    or with a line out of form (figure_line_flaws). Warnings only: a figure never stops a card."""
+    fields = card_figure_fields(card)
+    if not card.get("visual"):
+        return [("author", "a figure line on a card with no 'visual' line")] if fields else []
+    if fields is None:
+        return [("checker", "no figure line and no 'figure: none found'")]
+    bad = figure_line_flaws(fields) if fields else []
+    return [("checker", "figure line malformed (%s)" % ", ".join(bad))] if bad else []
+
+
+def card_figure(card):
+    """The figure a released card carries (CARD_FIGURE): {"link", "source", "look"}, with
+    `sign_in` true for a source marked "(sign-in)"; None for a card that is not visual, has no
+    figure, 'none found', or a figure line out of form."""
+    fields = card_figure_fields(card)
+    if not card.get("visual") or not fields or figure_line_flaws(fields):
+        return None
+    out = {"link": fields[0].strip("<>"), "source": fields[1], "look": fields[2][5:].strip()}
+    if out["source"].lower().endswith(FIGURE_SIGN_IN):
+        out["sign_in"] = True
+    return out
+
+
+def with_figure(out, c):
+    """A released card `out` (CARD_SHAPE) with the figure of its kit card `c`, when it has one."""
+    fig = card_figure(c)
+    if fig:
+        out[CARD_FIGURE] = fig
+    return out
 
 
 def cloze_blanks(text):
@@ -887,7 +944,7 @@ def _released_rewrite(c, twin, evidence, sid, today, n):
             "update": True,
             "requested": False,
         }
-        return {k: out[k] for k in CARD_SHAPE}
+        return with_figure({k: out[k] for k in CARD_SHAPE}, c)
     if v["verdict"] == "dropped":
         n["dropped"] += 1
     elif c["_flaws"]:
@@ -960,7 +1017,7 @@ def _released_card(c, it, gap_topics, verdict, sid, today):
         "update": (c.get("update") or "").lower() == "yes" and not c.get("_no_original"),
         "requested": bool(c.get("requested")),
     }  # asked for by the learner in the round (#109)
-    return {k: out[k] for k in CARD_SHAPE}
+    return with_figure({k: out[k] for k in CARD_SHAPE}, c)
 
 
 def _release_warnings(n, warnings):
@@ -1125,10 +1182,13 @@ def deck_page_current(summary):
 
 def deck_card(c):
     """A released card (CARD_SHAPE) as the deck's round file carries it: its id first. A card from
-    past rounds (#110) also carries `backfill`, which queues it behind the rounds' new cards."""
+    past rounds (#110) also carries `backfill`, which queues it behind the rounds' new cards, and a
+    visual card its verified figure (CARD_FIGURE, #206)."""
     out = dict({"id": deck_card_id(c.get("fact"))}, **{k: c.get(k) for k in CARD_SHAPE})
     if c.get("backfill"):
         out["backfill"] = True
+    if isinstance(c.get(CARD_FIGURE), dict):  # #206: shown on the card's back only
+        out[CARD_FIGURE] = dict(c[CARD_FIGURE])
     return out
 
 

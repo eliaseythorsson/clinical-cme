@@ -315,8 +315,16 @@ embedded, and the items never show an image (ADR 0016).
    found` under that finding. An honest "none found" is better than a figure that does not
    show the finding.
 
-`cme.py finish-prepare` checks the lines: a finding without a figure in form and without
-`none found`, or a figure line out of form, sends you back once (the retry pass above). After
+**Visual cards.** In the same batches, when the kit has a `## Figures` section: a card in its
+`## Cards` section with a `visual:` line (what an image of its fact must show) gets one figure by
+steps 2 and 3 (free pages first, `(sign-in)` only as the fallback, verified from its own page:
+reached, and its text or caption states the finding). Write it into the card, one line after
+`visual:`, changing nothing else: `figure: <link> | <source> | look: <one line on what to look
+at>`, or `figure: none found`. The deck shows it on the card's back only, never with the blank.
+A card without `visual:` gets no figure; a card you drop (§8) needs none.
+
+`cme.py finish-prepare` checks the lines: a finding or a visual card without a figure in form and
+without `none found`, or a figure line out of form, sends you back once (the retry pass above). After
 that the round is kept as it is, with a warning: the Figures section never stops a round.
 
 ## 8. Cards: every card source-checked
