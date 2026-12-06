@@ -31,7 +31,7 @@ updated, even when the release changed nothing an older engine could get wrong i
 - **A carried record is not in the snapshot either** (`LEDGER_CARRIED`, added for #205): an
   optional top-level record that only the release that writes it reads, and that an older engine
   leaves nothing wrong by not knowing (a one-off marker such as `fact_gap_pass`). An older engine
-  keeps an unknown top-level key as it is (the load step fills, never drops; tested against the
+  keeps an unknown top-level key as it is (the load step fills, never drops; checked by hand against the
   engine before #205), so it needs no bump; its type is still checked. A record an older engine
   would have to maintain (an index, a count, a link other records rely on) is never carried: it is
   declared in `LEDGER_OPTIONAL`, with a bump.
