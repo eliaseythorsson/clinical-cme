@@ -1087,8 +1087,9 @@ def round_caps(rnd, engine):
 
 
 def card_caps_problems(rnd, engine, cards, released):
-    """No item has more cards than its type allows (rule 13), in the kit or released; with
-    flashcards off, no card at all. A rewrite (`<!-- card: rewrite -->`) has no cap."""
+    """No item has more cards than its type allows and the round no more than its cards per round
+    (rule 13), in the kit or released; with flashcards off, no card at all. A rewrite
+    (`<!-- card: rewrite -->`) has no cap."""
     caps, problems = round_caps(rnd, engine), []
     if engine.caps_off(caps) and (cards or released):
         return [
@@ -1106,7 +1107,26 @@ def card_caps_problems(rnd, engine, cards, released):
                     "%s: %d card(s) of %s %s, at most %d for a %s"
                     % (where, len(mine), kind, item, caps[kind], kind)
                 )
+    budget = round_budget(rnd, engine)
+    for where, group in (("in the kits", cards), ("released", released)):
+        mine = [c for c in group if c.get("item") != engine.REWRITE_ITEM and not c.get("requested")]
+        if budget and len(mine) > budget:
+            problems.append(
+                "%s: %d card(s) for the round's items, at most %d (cards per round)"
+                % (where, len(mine), budget)
+            )
     return problems
+
+
+def round_budget(rnd, engine):
+    """The cards allowed for the round's items in all (issue #203): the plan's `cards_per_round`,
+    else the engine's for the ledger as the run started."""
+    budget = rnd.plan.get("cards_per_round")
+    if isinstance(budget, int) and not isinstance(budget, bool):
+        return budget
+    return engine.cards_per_round(
+        engine.make_current(json.loads(json.dumps(rnd.start_state))) if rnd.start_state else None
+    )
 
 
 def card_source_problems(rnd, engine, cards, released):

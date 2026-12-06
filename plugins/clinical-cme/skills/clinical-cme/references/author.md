@@ -173,7 +173,8 @@ Each kit also holds its items' **cards** under `## Cards`, before `## Listening`
 cloze card for every important fact each item touches (a dose per kg and its maximum, a rate,
 how a drug is drawn up and given, a threshold, the organisms), one blank per card, each with its
 fact key, the item's tags, one line of context and its source with date, at most the plan's
-`card_caps` per item (all 0: the learner turned flashcards off, so no cards and no `## Cards`). Write them with the item's key, never in a sealed file. A card has no
+`cards_per_round` in all, gap items first, and `card_caps` per item (all 0: the learner turned
+flashcards off, so no cards and no `## Cards`). Write them with the item's key, never in a sealed file. A card has no
 `status`: the checker verifies each one and only a verified card is released (rule 13). Give each
 card its `guideline`: the tag (from the plan's decision points) the fact rests on, or `none`. Write
 only facts whose key is not in the plan's `card_facts` (the learner has those already); a known

@@ -265,3 +265,20 @@ def test_a_line_both_parts_kits_hold_is_searched_for_only_until_the_first_part_i
     ) in terms  # sealed until the questions' answers
     assert ("case", "nothing on it in your record yet") not in terms
     assert ("case", "The conduction block is unmasked by eye drops") in terms
+
+
+def test_the_cards_check_holds_the_round_to_its_cards_per_round():
+    # issue #203: beyond the plan's cards_per_round, in the kits or released, is a problem
+    import types
+
+    rnd = types.SimpleNamespace(
+        plan={"cards_per_round": 2, "card_caps": {"mcq": 6}}, start_state=None
+    )
+    three = [{"item": "Q%d" % n, "type": "mcq"} for n in (1, 2, 3)]
+    assert simulate.card_caps_problems(rnd, cme, three[:2], []) == []
+    assert simulate.card_caps_problems(rnd, cme, three, three) == [
+        "in the kits: 3 card(s) for the round's items, at most 2 (cards per round)",
+        "released: 3 card(s) for the round's items, at most 2 (cards per round)",
+    ]
+    rewrite = dict(three[0], item=cme.REWRITE_ITEM)
+    assert simulate.card_caps_problems(rnd, cme, three[:2] + [rewrite], []) == []

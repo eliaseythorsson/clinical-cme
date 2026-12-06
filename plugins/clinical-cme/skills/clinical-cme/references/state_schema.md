@@ -25,7 +25,7 @@ memory: one JSON document, read to a file and written from a file (`publishing.m
              "lab_units": "SI", "blood_gas_units": "mmHg", "guideline_region": "International",
              "item_order": "mcqs_first", "helpers": true, "prepare_ahead": true,
              "show_coding": true, "reminders": false, "listening": true, "figures": true,
-             "flashcards": true, "under_the_hood": true, "basis_questions": true, "extras_set_at": null,
+             "flashcards": true, "cards_per_round": 16, "under_the_hood": true, "basis_questions": true, "extras_set_at": null,
              "usage": "full", "usage_set_at": null, "set_by_learner": ["mcqs", "focused", "case"],
              "resource_preferences": {"free_only": false, "formats": ["guidelines"]}},
   "review": {"last": null, "next_due": "2026-11-19", "period_start": "2026-10-08"},
@@ -282,10 +282,16 @@ The extras (issue #113): `config.flashcards`, `config.listening` (the podcast pi
 `config.under_the_hood` and `config.basis_questions`, each true by default (also in a ledger that
 has no such key, and when null) and refused by `settings` unless true or false. Each is one of
 the settings `set_by_learner` records, so the usage preset decides it unless the learner set it:
-Full has them all on; Economy has the podcast picks off and the others on, with smaller card
-caps. The caps per item are `CARD_CAPS` by usage mode (Full: MCQ 3, focused 6, case 10; Economy
-2, 3, 5), and the plan's `card_caps` is 0 for each type with flashcards off: the author then
-writes no cards and no `## Cards` section, and the lint refuses a card. `save` releases no card
+Full has them all on; Economy has the podcast picks off and the others on, with fewer cards.
+`config.cards_per_round` (issue #203; 1 to 100, `CARDS_PER_ROUND_LIMITS`, refused by `settings`
+otherwise) is the most cards a round's items get in all: 16 by default, Economy's preset 8, also a
+setting `set_by_learner` records, and content-neutral (§8). The plan carries it as
+`cards_per_round` and derives `card_caps` from it, the most per item by type: the type's share of
+the budget over the round mix in effect (`CARD_WEIGHTS` MCQ 3, focused 6, case 10), twice over
+(`CARD_SPREAD`), rounded up, at most the budget. The lint refuses kits whose items' cards exceed
+the budget; `save` releases the gap cards first and leaves out those beyond it (rewrites and the
+learner's requests do not count). With flashcards off both are 0: the author then writes no cards
+and no `## Cards` section, and the lint refuses a card. `save` releases no card
 with flashcards off, a page setting applied at that `save` included (a round prepared with cards
 keeps them sealed in its kit and they are never released; a warning gives the count), so `close`
 writes no Anki file; the deck and its reviews are left as they are. Flashcards are therefore
@@ -294,7 +300,7 @@ content-neutral (§8): a prepared round stands when they are turned off or on. W
 drawn then has `note_if_skipped: false` (no note even when the author skips it). With
 `basis_questions` off nothing is drawn and no item is marked `basis_candidate`; what is owed stays
 owed, and the next eligible round after they are turned on makes it up. `settings` and `init`
-print `extras`: `{"flashcards", "card_caps", "listening", "under_the_hood", "basis_questions"}`
+print `extras`: `{"flashcards", "cards_per_round", "card_caps", "listening", "under_the_hood", "basis_questions"}`
 as they take effect (`start` does not, so its output never names basis questions).
 `extras_set_at` is when an extra was last set (setup, a chat, the page: §7.1).
 
@@ -575,8 +581,9 @@ The round record, as `save` writes it to `record.json`. A
   them) only those of the items graded that the checker verified (a `verified` line in the
   part's evidence file, `evidence_check.md` §8; a card it dropped, or without a verdict, is never
   released, the latter with a warning), so a card of an item never reached (a stop, a skip) stays
-  sealed; a card malformed or beyond its item's cap (`CARD_CAPS`: MCQ 3, focused 6, case 10, Economy 2, 3, 5; the
-  plan's `card_caps`) is left out with a warning. Each released card: `fact` (the fact key, or a
+  sealed; a card malformed, beyond its item's cap (the plan's `card_caps`) or beyond the round's
+  `cards_per_round` (the gap cards kept first; a statement counts as one card) is left out with a
+  warning. Each released card: `fact` (the fact key, or a
   statement's key `<subject>/<setting>`, #201),
   `item` (key id), `type`, `topic`, `subtopic`, `tags`, `context`, `cloze` (one to six blanks,
   `{{c1::…}}` … `{{cN::…}}`: the deck reviews each blank of a statement as its own sibling card), `source` and `date` (those the checker verified the fact against, not the
@@ -1194,8 +1201,9 @@ and review documents the learner opens, and the ledger when the learner exports.
 - `settings.usage`: `{"value": "full" or "economy", "set_at"}` (`config.usage` and when it was
   set: the page's own usage setting goes by it, §7.1). With Economy's own mix `round.mix` has
   `case_every: 2` and `round.minutes` is the estimate of a round with its case.
-- `settings.extras`: `{"flashcards", "listening", "under_the_hood", "basis_questions", "set_at"}`,
-  each as it takes effect, and `config.extras_set_at` (the page's own extras setting goes by it, §7.1).
+- `settings.extras`: `{"flashcards", "listening", "under_the_hood", "basis_questions",
+  "cards_per_round", "set_at"}`, each as it takes effect (`cards_per_round` as set, whatever the
+  flashcards switch), and `config.extras_set_at` (the page's own extras setting goes by it, §7.1).
 - `settings.level` (`{"label", "text"}`) and `settings.aim` (`{"tags", "text"}`): where the
   learner is and is aiming, the paragraph in their own words with the stage label (null until
   derived) or the goal tags derived from it; each is null while the paragraph is empty.
@@ -1278,7 +1286,7 @@ reports `page_settings_applied` `{"usage": "economy"}`; an invalid one is ignore
 
 **The extras** are `extras`, `{"flashcards": false, …, "updated"}` (issue #113), holding only the
 switches the learner changed (any of `flashcards`, `listening`, `under_the_hood`,
-`basis_questions`). It goes by its `updated` against `config.extras_set_at` as the usage does
+`basis_questions`), and `cards_per_round` (1 to 100) when the learner changed it. It goes by its `updated` against `config.extras_set_at` as the usage does
 (applied once; a later change made in a chat wins). Only a switch whose value differs from the one
 in effect is applied, and it becomes the learner's own (`set_by_learner`). Podcast picks, Under
 the hood and basis questions change what a kit holds: `start` and `prepare` write them to the

@@ -8,7 +8,12 @@ import datetime as dt
 import json
 
 from .blueprint import migrate_domains, read_blueprint
-from .constants import CONTENT_NEUTRAL_CONFIG, CONTENT_NEUTRAL_PROFILE, EXTRAS
+from .constants import (
+    CARDS_PER_ROUND_LIMITS,
+    CONTENT_NEUTRAL_CONFIG,
+    CONTENT_NEUTRAL_PROFILE,
+    EXTRAS,
+)
 from .ledger import fill_defaults, to_previous
 from .page import position_lapses
 from .record import lapse_positions, position_for_round, standing_positions
@@ -319,6 +324,15 @@ def check_setting_changes(changes):
     mine = changes.get("set_by_learner", [])
     if not isinstance(mine, list) or any(k not in PRESET_KEYS for k in mine):
         die("config.set_by_learner must be a list of settings among %s" % ", ".join(PRESET_KEYS))
+    v = changes.get("cards_per_round")
+    lo, hi = CARDS_PER_ROUND_LIMITS
+    if "cards_per_round" in changes and (
+        isinstance(v, bool) or not isinstance(v, int) or not lo <= v <= hi
+    ):
+        die(
+            "config.cards_per_round must be a whole number from %d to %d (no cards: flashcards false)"
+            % (lo, hi)
+        )
     v = changes.get("session_minutes")
     if v is not None and (isinstance(v, bool) or not isinstance(v, (int, float)) or v <= 0):
         die("config.session_minutes must be a positive number of minutes")
@@ -346,7 +360,10 @@ def cmd_settings(args):
         st["config"]["usage_set_at"] = (
             now_ts()
         )  # a later page setting of the usage is judged against it
-    if any(k in EXTRAS for k in cfg_changes or {}) and "extras_set_at" not in cfg_changes:
+    if (
+        any(k in EXTRAS or k == "cards_per_round" for k in cfg_changes or {})
+        and "extras_set_at" not in cfg_changes
+    ):
         st["config"]["extras_set_at"] = now_ts()  # and one of the extras against this
     if "utc_offset" in (prof_changes or {}):
         utc_offset(prof_changes["utc_offset"])

@@ -35,6 +35,8 @@ NEUTRAL_CONFIG = {
     "set_by_learner": ["listening"],
     # flashcards only add to a round (#113): turned off, the prepared round's cards stay sealed
     "flashcards": False,
+    # and so does the cards per round (#203): `save` releases no more than the budget in effect
+    "cards_per_round": 40,
     "extras_set_at": "2026-11-01T08:00:00Z",
 }
 CONTENT_CONFIG = {

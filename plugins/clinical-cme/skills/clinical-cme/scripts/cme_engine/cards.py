@@ -40,7 +40,7 @@ from .record import gap_id_for
 from .round_text import key_id, version_tuple
 from .scheduling import number_gaps
 from .store import NEUTRAL, commit, store_kind
-from .usage import caps_off, card_caps, flashcards_on
+from .usage import caps_off, card_caps, cards_per_round, flashcards_on
 from .utilities import (
     CmeError,
     clip,
@@ -349,6 +349,13 @@ def round_cards(files, headers=None, caps=None, known=None, rewrite=None, graded
                 "one fact key on %d cards (%s): one fact key, one card (rule 13)"
                 % (len(where), ", ".join(where))
             )
+    budget, mine = (plan or {}).get("cards_per_round"), item_cards(cards)
+    if isinstance(budget, int) and budget and len(mine) > budget:  # issue #203: the round's budget
+        problems.append(
+            "the kits hold %d cards for the round's items, at most %d (the plan's cards_per_round): "
+            "keep the gap items' cards first, then those a wrong answer would hurt most (rule 13)"
+            % (len(mine), budget)
+        )
     if files.get(
         REQUEST_FILE
     ):  # the learner's own requests (#109): checked here, so every rule on cards holds
@@ -356,6 +363,12 @@ def round_cards(files, headers=None, caps=None, known=None, rewrite=None, graded
         cards.extend(more)
         problems.extend(bad)
     return cards, problems
+
+
+def item_cards(cards):
+    """The cards written for the round's items: not a rewrite (no item) nor the learner's request,
+    which the budget (`cards_per_round`, issue #203) does not count."""
+    return [c for c in cards if c["item"] != REWRITE_ITEM and not c.get("requested")]
 
 
 def card_repeat(c, known, kit):
@@ -801,8 +814,13 @@ def release_cards(work, rnd, graded, sid, today, warnings, st=None):
         released.append(
             _released_card(c, items.get(c["item"]) or {}, gap_topics, verdict, sid, today)
         )
-    _release_warnings(n, warnings)
     released.sort(key=lambda c: not c["from_gap"])
+    # the round's budget (issue #203): beyond it, the last of the items' cards are left out, so
+    # the gap cards (first) are kept; a budget lowered after the round was prepared applies here
+    over = item_cards(released)[cards_per_round(st) :]
+    released = [c for c in released if not any(c is o for o in over)]
+    n["left_out"] += len(over)
+    _release_warnings(n, warnings)
     counts = {
         "released": len(released),
         "sealed": n["sealed"],
@@ -948,7 +966,8 @@ def _release_warnings(n, warnings):
     """The warnings for the cards of the items graded that were not released."""
     if n["left_out"]:
         warnings.append(
-            "%d card(s) of the items graded were left out: malformed or beyond the item's cap "
+            "%d card(s) of the items graded were left out: malformed, beyond the item's cap or "
+            "beyond the cards per round "
             "(`cme.py keys` names them; references/standards_cards.md, rule 13)" % n["left_out"]
         )
     if n["unchecked"]:

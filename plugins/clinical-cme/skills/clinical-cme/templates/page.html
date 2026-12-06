@@ -199,6 +199,8 @@ table.plain tr.sub td:first-child{padding-left:32px}
 .stepper button:disabled{opacity:.35;cursor:default}
 .stepper output{min-width:26px;text-align:center;font-weight:600;font-variant-numeric:tabular-nums}
 .stepper.off{opacity:.4}
+.num-in{width:4.5em;padding:5px 8px;border:1px solid var(--line);border-radius:9px;background:var(--panel);color:inherit;font:inherit;font-weight:600;font-variant-numeric:tabular-nums;text-align:center}
+.num-in:disabled{opacity:.4}
 .mix-foot{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;border-top:1px solid var(--line);padding-top:14px;margin-top:2px}
 .mix-foot .est{color:var(--muted);font-size:.85rem;flex:1 1 220px}
 .mix-status{font-size:.84rem}
@@ -344,6 +346,11 @@ dl.kv dt:first-of-type,dl.kv dt:first-of-type + dd{border-top:0}
         <span class="lbl" id="l-ex-flashcards">Flashcards</span>
         <span class="hint">Cards for the facts each question touched, released when it is graded, for daily review. A few minutes more preparation, and about 10–15 minutes of review a day. Turned off, your deck and its reviews stay as they are.</span>
         <span class="mix-ctl"><label class="switch"><input type="checkbox" role="switch" id="sw-ex-flashcards" aria-labelledby="l-ex-flashcards"><span></span></label></span>
+      </div>
+      <div class="mix-row">
+        <span class="lbl" id="l-ex-cards">Cards per round</span>
+        <span class="hint">The most cards a round makes, spread over its questions, the gaps it finds first (1 to 100). How many new cards reach you each day is set on your deck.</span>
+        <span class="mix-ctl"><input type="number" class="num-in" id="extras-input" min="1" max="100" step="1" inputmode="numeric" aria-labelledby="l-ex-cards"></span>
       </div>
       <div class="mix-row">
         <span class="lbl" id="l-ex-listening">Podcast picks</span>
@@ -999,31 +1006,41 @@ dl.kv dt:first-of-type,dl.kv dt:first-of-type + dd{border-top:0}
     } finally { savingUsage = false; }
   });
   // ---- extras: flashcards, podcast picks, Under the hood, basis questions ---------------------
-  // Stored in cme/prefs as extras: {<name>: true/false, updated}, holding only the switches the
+  // Stored in cme/prefs as extras: {<name>: true/false, cards_per_round: n, updated}, holding only the switches the
   // learner changed; the next round applies them if nothing set an extra later (the page file's
   // settings.extras.set_at), so a later change made in a chat wins.
   const EXTRAS = [["flashcards", "sw-ex-flashcards", "Flashcards"], ["listening", "sw-ex-listening", "Podcast picks"],
     ["under_the_hood", "sw-ex-hood", "Under the hood"], ["basis_questions", "sw-ex-basis", "Basis questions"]];
+  // Cards per round (issue #203): a number, stored beside the switches as extras.cards_per_round.
+  const CARDS = ["cards_per_round", "extras-input"], CARDS_MIN = 1, CARDS_MAX = 100;
+  const okCards = (v) => Number.isInteger(v) && v >= CARDS_MIN && v <= CARDS_MAX;
   const X = () => (page && page.settings && page.settings.extras) || null;
-  const fileExtras = () => Object.fromEntries(EXTRAS.map(([k]) => [k, !X() || X()[k] !== false]));
+  const fileExtras = () => Object.assign(Object.fromEntries(EXTRAS.map(([k]) => [k, !X() || X()[k] !== false])),
+    {[CARDS[0]]: X() && okCards(X()[CARDS[0]]) ? X()[CARDS[0]] : 16});
   const extrasPending = () => !!(prefs && prefs.extras && later(prefs.extras.updated, (X() || {}).set_at)
-    && EXTRAS.some(([k]) => typeof prefs.extras[k] === "boolean" && prefs.extras[k] !== fileExtras()[k]));
+    && (EXTRAS.some(([k]) => typeof prefs.extras[k] === "boolean" && prefs.extras[k] !== fileExtras()[k])
+      || okCards(prefs.extras[CARDS[0]]) && prefs.extras[CARDS[0]] !== fileExtras()[CARDS[0]]));
   const effectiveExtras = () => {
     const f = fileExtras();
     if (!extrasPending()) return f;
     EXTRAS.forEach(([k]) => { if (typeof prefs.extras[k] === "boolean") f[k] = prefs.extras[k]; });
+    if (okCards(prefs.extras[CARDS[0]])) f[CARDS[0]] = prefs.extras[CARDS[0]];
     return f;
   };
-  const extrasText = (x) => EXTRAS.filter(([k]) => x[k]).map(([, , name]) => name).join(", ") || "None";
-  const readExtras = () => Object.fromEntries(EXTRAS.map(([k, id]) => [k, !!$(id).checked]));
+  const extrasText = (x) => EXTRAS.filter(([k]) => x[k]).map(([k, , name]) => k === "flashcards" ? name + " (" + x[CARDS[0]] + " per round)" : name).join(", ") || "None";
+  const readExtras = () => Object.assign(Object.fromEntries(EXTRAS.map(([k, id]) => [k, !!$(id).checked])),
+    {[CARDS[0]]: Number($(CARDS[1]).value)});
   let savingExtras = false;
   function extrasStatus(text, cls){ const el = $("extras-status"); el.textContent = text || ""; el.className = "mix-status" + (cls ? " " + cls : ""); }
   function refreshExtras(){
     const shown = effectiveExtras(), now = readExtras();
-    const changed = EXTRAS.some(([k]) => now[k] !== shown[k]);
+    const valid = okCards(now[CARDS[0]]);
+    const changed = EXTRAS.some(([k]) => now[k] !== shown[k]) || now[CARDS[0]] !== shown[CARDS[0]];
+    $(CARDS[1]).disabled = !dbRef || !now.flashcards;
     $("extras-save").hidden = !dbRef;
-    $("extras-save").disabled = !dbRef || !changed;
-    if (dbRef && changed) extrasStatus("Not saved yet", "pending");
+    $("extras-save").disabled = !dbRef || !changed || !valid;
+    if (dbRef && !valid) extrasStatus("Cards per round: a whole number from " + CARDS_MIN + " to " + CARDS_MAX, "err");
+    else if (dbRef && changed) extrasStatus("Not saved yet", "pending");
     else if (dbRef && extrasPending()) extrasStatus("Saved · applies from your next round", "ok");
     else extrasStatus("");
   }
@@ -1032,16 +1049,20 @@ dl.kv dt:first-of-type,dl.kv dt:first-of-type + dd{border-top:0}
     $("extras").hidden = false;
     const x = effectiveExtras();
     EXTRAS.forEach(([k, id]) => { $(id).checked = x[k]; $(id).disabled = !dbRef; });
+    $(CARDS[1]).value = String(x[CARDS[0]]);
     $("extras-lead").textContent = dbRef
       ? "What each round adds to its questions, each with what it costs. The change applies from your next round."
       : "On now: " + extrasText(x) + ". To change this, ask your assistant (for example “no flashcards”); this view of the page cannot save settings.";
     refreshExtras();
   }
   EXTRAS.forEach(([, id]) => $(id).addEventListener("change", refreshExtras));
+  $(CARDS[1]).addEventListener("input", refreshExtras);
   $("extras-save").addEventListener("click", async () => {
     if (!dbRef || savingExtras) return;
     const shown = fileExtras(), now = readExtras();
+    if (!okCards(now[CARDS[0]])) return;
     const changes = Object.fromEntries(EXTRAS.filter(([k]) => now[k] !== shown[k]).map(([k]) => [k, now[k]]));
+    if (now[CARDS[0]] !== shown[CARDS[0]]) changes[CARDS[0]] = now[CARDS[0]];
     savingExtras = true; $("extras-save").disabled = true; extrasStatus("Saving…");
     // only what differs from the settings as they stand: a switch left as it was stays the usage's
     const doc = Object.assign({}, prefs || {}, {extras: Object.assign(changes, {updated: new Date().toISOString()})});

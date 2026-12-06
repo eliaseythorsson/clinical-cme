@@ -92,7 +92,7 @@ def cmd_init(args):
     )  # what setup was told counts as the learner's own
     if "usage" in cfg_changes:
         st["config"]["usage_set_at"] = st["config"]["usage_set_at"] or now_ts()
-    if any(k in EXTRAS for k in cfg_changes):
+    if any(k in EXTRAS or k == "cards_per_round" for k in cfg_changes):
         st["config"]["extras_set_at"] = st["config"]["extras_set_at"] or now_ts()
     if blank(
         st["config"].get("guideline_region")

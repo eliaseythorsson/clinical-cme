@@ -4,10 +4,13 @@
 """Usage: full or economy (issue #93, ADR 0015), and the settings that follow from it."""
 
 import json
+import math
 
 from .constants import (
     ART_MAX,
+    CARDS_PER_ROUND_LIMITS,
     CONF_PROB,
+    DEFAULT_CONFIG,
     DISPUTE_OUTCOMES,
     DRILL_RESULTS,
     EXTRAS,
@@ -129,23 +132,34 @@ def apply_usage_pref(state, prefs, warnings):
 
 def apply_extras_pref(state, prefs, warnings):
     """The extras the learner switched on their page (issue #113): prefs["extras"] = {"flashcards":
-    true/false, "listening": …, "under_the_hood": …, "basis_questions": …, "updated": "<ISO time>"},
-    any of the four (none: the page was set back to the settings as they stand, which overrides an
-    earlier page document). Applied once, like the usage: when its `updated` is later than
-    config.extras_set_at (or that was never set), so a later change made in a chat wins. Only an
-    extra whose value differs from the one in effect (the usage preset's, where the learner set
-    none) is applied, and it becomes the learner's own (set_by_learner): saving the page as it
-    showed takes nothing away from the preset. Returns {extra: value} for those it changed."""
+    true/false, "listening": …, "under_the_hood": …, "basis_questions": …, "cards_per_round": <n>
+    (issue #203), "updated": "<ISO time>"}, any of the five (none: the page was set back to the
+    settings as they stand, which overrides an earlier page document). Applied once, like the
+    usage: when its `updated` is later than config.extras_set_at (or that was never set), so a
+    later change made in a chat wins. Only an extra whose value differs from the one in effect (the
+    usage preset's, where the learner set none) is applied, and it becomes the learner's own
+    (set_by_learner): saving the page as it showed takes nothing away from the preset. Returns
+    {extra: value} for those it changed."""
     doc = prefs.get("extras")
     if doc is None:
         return {}
     stamp = parse_stamp(doc.get("updated")) if isinstance(doc, dict) else None
     given = {k: v for k, v in doc.items() if k in EXTRAS} if isinstance(doc, dict) else {}
-    if not stamp or any(not isinstance(v, bool) for v in given.values()):
+    budget = doc.get("cards_per_round") if isinstance(doc, dict) else None
+    lo, hi = CARDS_PER_ROUND_LIMITS
+    if (
+        not stamp
+        or any(not isinstance(v, bool) for v in given.values())
+        or budget is not None
+        and (isinstance(budget, bool) or not isinstance(budget, int) or not lo <= budget <= hi)
+    ):
         warnings.append(
-            "page settings ignored: extras needs {%s: true or false, updated}" % ", ".join(EXTRAS)
+            "page settings ignored: extras needs {%s: true or false, cards_per_round: %d to %d, "
+            "updated}" % (", ".join(EXTRAS), lo, hi)
         )
         return {}
+    if budget is not None:
+        given["cards_per_round"] = budget
     cfg = state["config"]
     set_at = cfg.get("extras_set_at")
     theirs = parse_stamp(set_at)
@@ -172,9 +186,10 @@ USAGE_PRESETS = {
         "mcqs": 2,
         "focused": 1,
         "case": True,
-        # the extras it keeps (issue #113): flashcards at smaller caps (CARD_CAPS), Under the
-        # hood and the basis questions as in Full
+        # the extras it keeps (issue #113): flashcards with a smaller budget (cards_per_round,
+        # issue #203), Under the hood and the basis questions as in Full
         "flashcards": True,
+        "cards_per_round": 8,
         "under_the_hood": True,
         "basis_questions": True,
     },
@@ -190,6 +205,7 @@ PRESET_KEYS = (
     "guideline_sweeps",
     "figures",
     "flashcards",
+    "cards_per_round",
     "under_the_hood",
     "basis_questions",
 )
@@ -215,18 +231,66 @@ USAGE_WORK = {
     },
 }
 CASE_EVERY = {"economy": 2}  # the preset's mix has the case every Nth round (case_in_turn)
-# Flashcards (issue #102, ADR 0017): the most cards the author may write per item, by the item's
-# type and the usage mode (issue #113). The one place they are set: the plan carries them to the
-# author (`card_caps`), the lint and `save` enforce them. With flashcards off every cap is 0.
+# Flashcards (issue #102, ADR 0017; issue #203): a round's cards are budgeted, not capped per item.
+# The learner sets `cards_per_round` (default 16, Economy's preset 8; CARDS_PER_ROUND_LIMITS); the
+# plan carries it to the author, who spreads it over the items, gap items first (rule 13), and the
+# lint and `save` enforce it. The per-item caps (`card_caps`, by item type) follow from it: an item
+# may take up to CARD_SPREAD times its share of the budget, its share weighted by CARD_WEIGHTS over
+# the round mix in effect, so a gap item can take more than its share and no item takes it all
+# alone unless the budget is that small. With flashcards off the budget and every cap are 0.
+CARD_WEIGHTS = {"mcq": 3, "focused": 6, "case": 10}
+CARD_SPREAD = 2
+# The most cards per past item in a backfill (#110, issue #113), by usage mode: a backfill is not a
+# round, and keeps the fixed caps rounds had before issue #203.
 CARD_CAPS = {
     "full": {"mcq": 3, "focused": 6, "case": 10},
     "economy": {"mcq": 2, "focused": 3, "case": 5},
 }
 
 
+def cards_per_round(st=None):
+    """The most cards a round's items may get in all, for ledger `st`: the learner's setting (or
+    the usage preset's), 0 with flashcards off. Without a ledger, the default."""
+    if st is None:
+        return DEFAULT_CONFIG["cards_per_round"]
+    return cards_per_round_setting(st) if flashcards_on(st) else 0
+
+
+def cards_per_round_setting(st):
+    """The cards per round set for ledger `st` (the learner's, else the usage preset's), as it
+    would take effect with flashcards on: what the page shows, whatever the switch."""
+    v = effective_config(st["config"]).get("cards_per_round")
+    lo, hi = CARDS_PER_ROUND_LIMITS
+    if isinstance(v, bool) or not isinstance(v, int) or not lo <= v <= hi:
+        v = USAGE_PRESETS[usage_mode(st["config"])].get(
+            "cards_per_round", DEFAULT_CONFIG["cards_per_round"]
+        )
+    return v
+
+
 def card_caps(st=None):
-    """The cards allowed per item, by item type, for ledger `st`: its usage mode's caps, or 0 for
-    each type with flashcards off. Without a ledger, Full's."""
+    """The cards allowed per item of a round, by item type, for ledger `st` (issue #203): each
+    type's share of `cards_per_round` over the round mix in effect (CARD_WEIGHTS), times
+    CARD_SPREAD, rounded up, at least 1 and at most the budget; 0 for each type with flashcards
+    off. Without a ledger, the default budget over the default mix."""
+    budget = cards_per_round(st)
+    if not budget:
+        return dict.fromkeys(CARD_WEIGHTS, 0)
+    eff = effective_config(st["config"]) if st is not None else DEFAULT_CONFIG
+    weight = (
+        CARD_WEIGHTS["mcq"] * int(eff.get("mcqs") or 0)
+        + CARD_WEIGHTS["focused"] * int(eff.get("focused") or 0)
+        + (CARD_WEIGHTS["case"] if eff.get("case") else 0)
+    ) or sum(CARD_WEIGHTS.values())
+    return {
+        t: min(budget, max(1, math.ceil(CARD_SPREAD * budget * w / weight)))
+        for t, w in CARD_WEIGHTS.items()
+    }
+
+
+def backfill_card_caps(st=None):
+    """The cards allowed per past item in a backfill, by item type, for ledger `st`: its usage
+    mode's CARD_CAPS, or 0 for each type with flashcards off. Without a ledger, Full's."""
     if st is None:
         return dict(CARD_CAPS["full"])
     if not flashcards_on(st):
@@ -347,10 +411,12 @@ def basis_questions_on(st):
 
 def extras_status(st):
     """What `settings` and `init` print as `extras` (issue #113): each extra on or off as it takes
-    effect, and the cards allowed per item (`card_caps`, all 0 with flashcards off). Not printed by
-    `start`: the round's own output never names the basis questions (rule 14)."""
+    effect, the cards a round may get in all (`cards_per_round`, issue #203) and per item
+    (`card_caps`), all 0 with flashcards off. Not printed by `start`: the round's own output never
+    names the basis questions (rule 14)."""
     return {
         "flashcards": flashcards_on(st),
+        "cards_per_round": cards_per_round(st),
         "card_caps": card_caps(st),
         "listening": listening_on(st),
         "under_the_hood": under_the_hood_on(st),

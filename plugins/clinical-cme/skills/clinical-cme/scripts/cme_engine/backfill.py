@@ -27,7 +27,7 @@ from .cards import (
 )
 from .layout import session_path
 from .store import NEUTRAL, commit, store_kind
-from .usage import caps_off, card_caps, guideline_context, usage_mode
+from .usage import backfill_card_caps, caps_off, guideline_context, usage_mode
 from .utilities import die, is_case, iso, load_json, read_text, save_json, today_from
 from .work import (
     ANKI_DIR,
@@ -205,7 +205,7 @@ def backfill_lint(text, plan, known):
     of the learner has (`known`) and that no other card of the kit repeats; a backfill writes new
     facts only, never an update."""
     items = {i["id"]: i for i in (plan or {}).get("items") or [] if isinstance(i, dict)}
-    caps = (plan or {}).get("card_caps") or card_caps()
+    caps = (plan or {}).get("card_caps") or backfill_card_caps()
     cards, problems = parse_cards(text, BACKFILL_KIT)
     per, facts = {}, {}
     for c in cards:
@@ -265,7 +265,7 @@ def backfill_release(cards, evidence, plan, today, caps=None, most=None):
     repeated, left_out (malformed or over a cap), and how many of `repeated` were a second card on
     a fact key already released in this backfill (the first kept, as `release_cards` does, #114).
     `caps` (per item, by type) and `most` (in all) default to the plan's."""
-    caps = caps or (plan or {}).get("card_caps") or card_caps()
+    caps = caps or (plan or {}).get("card_caps") or backfill_card_caps()
     most = (plan or {}).get("max_cards") or 0 if most is None else most
     counts = dict.fromkeys(("released", "dropped", "unchecked", "repeated", "left_out"), 0)
     taken, out, facts_out, twice = {}, [], set(), 0
@@ -361,7 +361,7 @@ def cmd_backfill(args):
     def nothing(why, **more):
         print(json.dumps(dict({"ok": True, "backfill": False, "why": why}, **more), indent=1))
 
-    if caps_off(card_caps(st)):
+    if caps_off(backfill_card_caps(st)):
         return nothing("flashcards_off")
     if isinstance(st.get("card_backfill"), dict):
         return nothing("done", date=st["card_backfill"].get("date"))
@@ -439,7 +439,7 @@ def cmd_backfill(args):
                 "source": src,
             }
         )
-    caps = card_caps(st)
+    caps = backfill_card_caps(st)
     cfg = st["config"]
     plan = {
         "kind": "card_backfill",
@@ -483,7 +483,7 @@ def cmd_finish_backfill(args):
     work, info = job(args)
     st, _ = current_ledger(work, info)
     refuse_newer(st, work)
-    if caps_off(card_caps(st)):
+    if caps_off(backfill_card_caps(st)):
         die("flashcards are off in the learner's settings: no cards from past rounds")
     made = st.get("card_backfill")
     # once per learner: only this job may run it again (the same result); another job, one that
@@ -553,7 +553,7 @@ def cmd_finish_backfill(args):
     if isinstance(plan.get("max_cards"), int):
         most = min(most, plan["max_cards"])
     released, counts, twice = backfill_release(
-        cards, evidence, plan, today, caps=card_caps(st), most=most
+        cards, evidence, plan, today, caps=backfill_card_caps(st), most=most
     )
     page = store_kind(info) == "page"
     if page and released and deck is None:

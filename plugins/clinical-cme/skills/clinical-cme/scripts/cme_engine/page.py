@@ -27,7 +27,13 @@ from .themed_blocks import (
     round_minutes,
     time_hint,
 )
-from .usage import extras_status, guideline_context, mix_in_force, usage_mode
+from .usage import (
+    cards_per_round_setting,
+    extras_status,
+    guideline_context,
+    mix_in_force,
+    usage_mode,
+)
 from .utilities import id_num, parse_date
 
 # ---------------------------------------------------------------- the page file
@@ -438,6 +444,8 @@ def _page_settings(st, context):
         # the extras as they take effect, and when one was last set: the page's `extras` goes by it
         "extras": dict(
             {k: v for k, v in extras_status(st).items() if k in EXTRAS},
+            # the cards per round set (issue #203), shown whatever the flashcards switch
+            cards_per_round=cards_per_round_setting(st),
             set_at=cfg["extras_set_at"],
         ),
         "emphasis": dict(prof["domain_emphasis"]),
