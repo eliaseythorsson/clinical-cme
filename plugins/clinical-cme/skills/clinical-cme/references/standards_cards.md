@@ -1,6 +1,7 @@
 # Rule 13. Cards
 
-A rule of the rulebook (`standards.md`), kept in its own file so that a checker can read it alone.
+A rule of the rulebook (`standards.md`), kept in its own file so that a checker can read it alone,
+with rule 15 (no pure-recall MCQs) after it, which rests on it.
 
 The author writes the round's **cards** when the round is prepared, with the keys and the kits:
 cloze flashcards for the facts a physician has to have by heart, for **every important fact each
@@ -136,3 +137,28 @@ learner already has a card for (or one on the plan's `cards_rewrite`) is refused
 `update: yes`, as in a kit.
 `cme.py request-card` checks it as the lint checks a kit's; the checker's verdict goes in
 `evidence_requests.md`, and only a `verified` one is released, with the round's cards.
+
+## Rule 15. No pure-recall MCQs
+
+An MCQ whose only point is recalling a fact (a dose, a named organism, a threshold, an imaging
+sign's name) is not written. The fact becomes a **card** on an item of the round (rule 13), and
+the MCQ slot tests a **decision or an interpretation**: what to do for this patient, or what
+these findings mean. The fact may still be needed to answer; it is never all the answer needs.
+
+1. **How to decide.** Read the lead-in and the options with the vignette deleted. If a learner
+   who knows the fact now picks the keyed option as surely as before, the MCQ is pure recall:
+   the vignette only dresses the fact. If the vignette decides between options (an age, a renal
+   function, an allergy, a result that changes the drug, the dose or the next step), it is not.
+2. **What to write instead.** Keep the topic, the sub-topic and the reason the plan gives; put the
+   patient's features to work, so that the keyed option is right for this patient and a
+   distractor is right for a neighbouring one (`case_design.md` §6). Give the fact its card
+   unless the plan's `card_facts` already has it; it counts against the MCQ's cap, and with
+   flashcards off it gets none. The rule holds all the same.
+3. **The example.** "A man with neutropenic fever has a reversed halo sign on CT: which organism
+   is most likely?" is pure recall: the stem names the sign, and the answer is its textbook
+   association. Written to this rule, the card carries the sign and the organism, and the MCQ
+   gives the CT and the patient on voriconazole prophylaxis and asks for the next step in
+   treatment, so that the learner has to read the finding and act on it.
+4. **Checked.** The checker reads every MCQ against this rule and flags a breach in its
+   evidence file (`evidence_check.md` §1.2); the author then rewrites the item once
+   (`author_revise.md`). Focused questions and the case are free text and are not judged by it.

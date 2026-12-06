@@ -181,6 +181,8 @@ depth of feedback and the spacing of the topic.
 - Clinical stem (patient, setting, findings) followed by a single, focused lead-in
   question ("What is the most appropriate next step?"). The lead-in must be answerable
   before reading the options.
+- It tests a decision or an interpretation, never a fact recalled for its own sake: that fact
+  becomes a card (rule 15, `standards_cards.md`).
 - Four or five options, homogeneous in kind (all diagnoses, all tests or all
   management steps), similar in length and specificity. The correct option must not be
   the longest, the most hedged or the only one using guideline language.

@@ -10,14 +10,17 @@ the rules a correction must meet are in the rulebook (`standards.md`).
   headers (rule 9), kit sections and prepared blocks (rule 8) and run the check of `author.md` §4 until it prints
   `"ok": true`. Change nothing else.
 - `Parts: revise`: the round is written and `cme.py finish-prepare` printed `"revise": true`:
-  a key is contradicted, or the lint made a judgement call, or both; or the checker retried
+  a key is contradicted or an MCQ flagged pure recall, or the lint made a judgement call, or both; or the checker retried
   claims it had not verified, and the kits are to take up what it confirmed. Change nothing
   but what these name, and leave the evidence files as they are: the round is stashed after
   your "done", whatever the lint still finds.
   - Read `evidence_questions.md` and `evidence_case.md` in the output folder, where they
     exist. Wherever a **Note** says a key is contradicted by current guidance, correct the
     item so that it has one best answer under that guidance: the key, the kit, and the stem or
-    options if they no longer work, keeping the `present` block complete. Replace every
+    options if they no longer work, keeping the `present` block complete. Wherever a **Note**
+    starts "Pure recall (rule 15)", rewrite that MCQ as rule 15 (`standards_cards.md`) says: the
+    same topic, a decision or an interpretation, its key header, kit section and `present` block
+    made to match, and the fact as a card where the rule allows one. Replace every
     `(verify)` in the kits' notes that the check confirmed with the confirmed figure and
     source, and correct every prepared block that a claim marked changed, regional difference
     or not verified names under **Blocks:** (state a claim not verified qualitatively).
