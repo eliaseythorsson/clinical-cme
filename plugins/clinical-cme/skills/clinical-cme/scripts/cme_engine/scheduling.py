@@ -9,6 +9,7 @@ import datetime as dt
 from .blueprint import bp_subtopics, bp_topics, subtopics_of
 from .constants import (
     EVIDENCE_DEPTHS,
+    FACT_KNOWLEDGE_TYPES,
     MIN_SESSIONS_FOR_REVIEW,
     REVIEW_GRACE_DAYS,
 )
@@ -20,11 +21,22 @@ from .utilities import domain_of, id_num, iso, parse_date, round_half
 
 
 def schedule_topic(
-    prev_step, mastery, comfort, misconception, self_gap, intervals, today, policy=None
+    prev_step,
+    mastery,
+    comfort,
+    misconception,
+    self_gap,
+    intervals,
+    today,
+    policy=None,
+    fact_miss=None,
 ):
     """(step, due date, calibration, interval) of a topic answered on `today`. `intervals` is the
     ladder; `policy` (the ledger's spacing policy, spacing.py; None: the defaults) gives the
-    other numbers."""
+    other numbers. `fact_miss` (fact_miss_kind; heeded only with the policy's
+    fact_misses_to_cards, issue #196): "decision_right", the topic keeps its rung and returns
+    after that rung's interval; "decision_wrong", it keeps its rung but returns after the
+    shortest interval, as a reset would bring it back. A misconception schedules as before."""
     policy = policy or spacing_policy()
     n = len(intervals)
     k = max(0, min(int(prev_step or 0), n - 1))
@@ -32,13 +44,16 @@ def schedule_topic(
     if misconception:
         k_new, interval, calibration = 0, intervals[0], "confident_error"
     else:
-        if mastery >= 4:
+        fact = fact_miss if policy.fact_misses_to_cards else None
+        if fact:  # the fact goes to cards: no advance, no reset
+            k_new = k
+        elif mastery >= 4:
             k_new = min(k + 1, n - 1)
         elif mastery <= 2:
             k_new = 0
         else:
             k_new = k
-        interval = intervals[k_new]
+        interval = intervals[0] if fact == "decision_wrong" else intervals[k_new]
         if comfort is not None:
             delta = comfort - mastery
             if delta >= 2:
@@ -54,6 +69,47 @@ def schedule_topic(
     # feedback just read, so it neither measures nor builds what the learner will keep.
     interval = max(policy.min_return_days, int(interval))
     return k_new, today + dt.timedelta(days=interval), calibration, interval
+
+
+def _decision_right(item):
+    """Was the item's main decision right? An MCQ: its `correct`. A focused question or the case:
+    the examiner's score is 3 or more, which the grading tables give only to the right decision
+    (feedback_guide.md §B2: 2 and below is a wrong decision, or a right one with an important
+    unsafe element). The examiner's score where the learner set their own (`graded`)."""
+    if item.get("type") == "mcq":
+        return item.get("correct") is True
+    m = item.get("graded") if item.get("set_by") == "learner" else item.get("mastery")
+    if m is None:
+        m = item.get("mastery")
+    try:
+        return float(m) >= 3
+    except (TypeError, ValueError):
+        return False
+
+
+def _is_fact_miss(error):
+    return error.get("category") == "knowledge" and error.get("knowledge_type") in (
+        FACT_KNOWLEDGE_TYPES
+    )
+
+
+def fact_miss_kind(items):
+    """Whether the misses on a topic's items are fact misses only (issue #196): None when they are
+    not (or when there is no miss); otherwise "decision_right" when every item's main decision
+    was right (_decision_right), "decision_wrong" when one was not. Every error record of every
+    item must be a fact miss (`category` knowledge, `knowledge_type` missing, numeric or
+    outdated), at least one must be there, and an item without an error record must have been
+    answered well: a miss nobody coded is not known to be a fact."""
+    errors, right = [], True
+    for it in items:
+        own = list(((it.get("coding") or {}).get("errors")) or [])
+        if not own and not item_answered_well(it):
+            return None
+        errors += own
+        right = right and _decision_right(it)
+    if not errors or not all(isinstance(e, dict) and _is_fact_miss(e) for e in errors):
+        return None
+    return "decision_right" if right else "decision_wrong"
 
 
 def adjusted_item_mastery(item):

@@ -187,6 +187,9 @@ BACKLOG_SHARES = (("theme", 45), ("repeat", 40), ("wildcard", 15))
 # a short block of SHORT_BLOCK_ROUNDS rounds per topic (three topics, six rounds).
 SHORT_BLOCK_TOPICS = 4
 SHORT_BLOCK_ROUNDS = 2
+# Fact misses go to cards (issue #196): a topic whose only misses are facts (knowledge: missing,
+# numeric, outdated) keeps its rung instead of resetting. Off until the integration check (#191).
+FACT_MISSES_TO_CARDS = False
 # The measured weakness of an area in the theme proposal (issue #80): (mean current mastery of its
 # tested topics, factor), linear between the points and clamped outside them. Nothing tested: 1.0.
 THEME_MASTERY_FACTOR = ((2.5, 1.5), (3.5, 1.0), (4.5, 0.7))
@@ -214,6 +217,9 @@ ART_LABELS = {
 IDEA_MAX = {"I": 4, "D": 2, "E": 2, "A": 2}
 ERROR_CATEGORIES = ("knowledge", "data_gathering", "synthesis", "slip", "unclassified")
 KNOWLEDGE_TYPES = ("missing", "outdated", "misapplied", "numeric")
+# The knowledge types that make a miss a fact miss (issue #196); `misapplied` is a transfer failure,
+# a reasoning miss like every other category.
+FACT_KNOWLEDGE_TYPES = ("missing", "numeric", "outdated")
 SEVERITIES = ("minor", "important", "critical")
 BIASES = (
     "anchoring",
