@@ -12,9 +12,12 @@ sealed with the kit. Two hands write the section:
   `podcast_sources`, and one line per topic of that kit, headed with its key id (`Q1`, `Q2`,
   …; `case` in `kit_case.md`): the point the item tests and its likely failure points (the
   tempting wrong turn, the rubric elements a learner may miss), then a `names:` field, the
-  names to search by: the disease, organism or drug the topic turns on and its synonyms, the
-  older and the group names an episode may be titled by (mucormycosis; Mucorales;
-  zygomycosis), separated by `;`, plain words with no link or markup. The author searches for
+  names to search by: the disease, organism or drug the topic turns on, its synonyms and older
+  names, and always the broader term an episode may be titled by: the parent condition
+  (neutropenia, for neutropenic fever), the organism's order or group (Mucorales, for
+  mucormycosis), the drug's class. So `names: mucormycosis; Mucorales; zygomycosis` and
+  `names: neutropenic fever; febrile neutropenia; neutropenia`: separated by `;`, plain words
+  (parentheses, hyphens and digits are fine) with no link or markup. The author searches for
   nothing (rule 1.3): naming the terms is not searching;
 - the **checker** finds the episodes (`evidence_check.md` §6) and writes them under each
   topic's line, one line per candidate, six fields separated by ` | `: the link

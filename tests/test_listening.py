@@ -314,7 +314,11 @@ def test_a_names_field_that_is_empty_or_not_plain_text_blocks_the_stash(nxt, nam
         ("trimethoprim-sulfamethoxazole; co-trimoxazole; TMP-SMX", None),
         ("", "empty"),
         (" ; ;", "empty"),
-        ("mucormycosis (Mucorales)", "not plain text"),
+        ("mucormycosis (Mucorales); zygomycosis", None),
+        ("COVID-19; SARS-CoV-2", None),
+        ("Crohn's disease; inflammatory bowel disease", None),
+        ("[Mucorales](x)", "not plain text"),
+        ("mucormycosis <Mucorales>", "not plain text"),
         ("see example.com", "not plain text"),
         ("`mucormycosis`", "not plain text"),
     ],
@@ -329,6 +333,10 @@ def test_the_rulebooks_example_has_names_in_form():
     example = text[start : text.index("```", start)]
     topics = cme.listening_topics(example)
     assert topics["Q1"]["names"] and cme.listening_names_flaw(topics["Q1"]["names"]) is None
+    # the motivating misses of #193: episodes titled by the broader term ("Moulds: Mucorales",
+    # "Neutropenia: 5 Pearls"), so the rule asks for it in so many words
+    rule = text[: text.index("```\n## Listening")]
+    assert "broader term" in rule and "Mucorales" in rule and "neutropenia," in rule
     route = read(os.path.join(SKILL, "references", "evidence_check.md"))
     six = route[route.index("## 6. Listening") : route.index("## 7. Figures")]
     order = [

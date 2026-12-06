@@ -83,7 +83,8 @@ Planning notes:
 - Unless the plan's `listening` is false, each kit ends with `## Listening` (rule 8): the
   `Sources` line from the plan's `podcast_sources`, and one line per topic with the point
   tested, its likely failure points and the names to search by (`names:` the disease, organism
-  or drug and its synonyms). You name no episode and search for none: the checker fills in the
+  or drug, its synonyms and the broader term an episode may be titled by, as rule 8's Listening
+  section says). You name no episode and search for none: the checker fills in the
   candidates.
 - Unless the plan's `figures.on` is false, each kit also gets `## Figures` (§3, "The kits'
   `## Figures` section").

@@ -232,8 +232,9 @@ rule 8's Listening section (`standards_listening.md`); this is how the candidate
    and 4 in a second batch, only for the topics still short of three episodes that fit. Which
    three are kept is step 4's choice, whatever step found them.
 
-   1. **The names**: each name of the topic's `names:` field, the synonyms and the older or
-      group names included (an episode on *Mucorales* is one on mucormycosis): episodes are
+   1. **The names**: each name of the topic's `names:` field, the synonyms, the older names and
+      the broader terms included (an episode on *Mucorales* is one on mucormycosis, one on
+      *neutropenia* may well cover neutropenic fever): episodes are
       titled by the disease, organism or drug far more often than by a failure point. A topic
       line without the field (a kit written before it): take the disease, organism or drug from
       its points yourself.

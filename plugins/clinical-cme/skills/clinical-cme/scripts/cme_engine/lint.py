@@ -116,9 +116,10 @@ LISTEN_TOPIC_RE = re.compile(r"^[*_`]*(Q[1-9][0-9]?|case)[*_`]*[ \t]*(?:\||$)", 
 LISTEN_LENGTH_RE = re.compile(r"^(?:about[ \t]+|~[ \t]*)?(\d{1,3})[ \t]*min", re.I)
 LISTEN_FIELDS = 6
 # the topic line's names to search by (issue #210): disease, organism or drug names and their
-# synonyms, separated by ";", in plain words: no link, no markup
+# synonyms, separated by ";", in plain words: no link, no markup. Parentheses, hyphens,
+# apostrophes and digits are names' own ("COVID-19", "Crohn's", "mucormycosis (Mucorales)")
 LISTEN_NAMES_RE = re.compile(r"^[*_`]*names[*_`]*[ \t]*:[ \t]*(.*)$", re.I)
-LISTEN_NAMES_NOT_PLAIN_RE = re.compile(r"[\[\]()<>*_`#{}\\]|://|\bwww\.|\.(?:com|org|net)\b", re.I)
+LISTEN_NAMES_NOT_PLAIN_RE = re.compile(r"[\[\]<>*_`#{}\\]|://|\bwww\.|\.(?:com|org|net)\b", re.I)
 HEADING_RE = re.compile(r"^[ \t]{0,3}#{1,6}[ \t]*(.+?)[ \t#:]*$", re.M)
 
 # Rule 5: the abbreviations that need no spelling out are listed in the rulebook, between these
