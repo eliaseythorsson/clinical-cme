@@ -28,7 +28,7 @@ the conversation, and the keys must be good enough for another clinician to grad
 1. `standards.md` (same folder as this file), all of it, with the parts kept in their own
    files: `standards_region.md` (rule 2), `standards_kits.md` (rule 8), `standards_listening.md`
    (rule 8's Listening section), `standards_positions.md` (rule 12) and `standards_cards.md`
-   (rule 13, the cards): the numbered rules every
+   (rule 13, the cards, and rule 15, no pure-recall MCQs): the numbered rules every
    item, key and kit must meet. This brief and
    `case_design.md` cite them as "rule N".
 2. `case_design.md`, all of it: how items are designed.

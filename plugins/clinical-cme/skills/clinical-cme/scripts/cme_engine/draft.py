@@ -272,8 +272,9 @@ def write_draft(work, part):
     )
     if contradicted:
         lines.append(
-            "<!-- check: the evidence check found %d key(s) contradicted: grade against the "
-            "guidance, and correct the key and its blocks -->" % contradicted
+            "<!-- check: the evidence check found %d key(s) contradicted (an MCQ flagged pure "
+            "recall, rule 15, counts here too: its key stands): read its Notes, grade against the "
+            "guidance, and correct a contradicted key and its blocks -->" % contradicted
         )
     glossary = len(lines)
     lines.append("")

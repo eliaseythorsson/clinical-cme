@@ -14,7 +14,7 @@ The rules a checker works to are in five files of the rulebook (`standards.md`),
 `standards_region.md` (rule 2), `standards_kits.md` (rule 8: prepared blocks, reading pointers,
 `deeper` blocks, the Figures section, the Under the hood note), `standards_listening.md` (rule 8's
 Listening section), `standards_positions.md` (rule 12: position notes) and `standards_cards.md`
-(rule 13: cards).
+(rule 13: cards; rule 15: no pure-recall MCQs).
 
 A third kind of checker, the **tag checker**, has its own brief: `tag_check.md`.
 
@@ -66,7 +66,8 @@ paragraph says follows from it, against rule 2.
 A list line that asks whether guidance on a point has changed since a date (a learner's
 position note, `standards_positions.md` rule 12) gets **changed** only for a change on that exact point
 published after that date, with the source and its date; otherwise **confirmed** (unchanged).
-Nothing else, apart from the cards of §8, the listening candidates of §6 and the figures of §7.
+Nothing else, apart from the MCQs of §1.2, the cards of §8, the listening candidates of §6 and
+the figures of §7.
 
 ### 1.1 Scope: `full` or `keys`
 
@@ -90,6 +91,21 @@ learner asked for in a round: only the cards of the list file, §8's last paragr
   one search and one fetch on top of the caps, in the same batches, by the first route of §3 for
   its kind, and a card not reached then is dropped with that route on its `tried:` part (the
   retry pass takes the next route).
+
+### 1.2 Pure-recall MCQs
+
+Read every MCQ of the list file (its `present` block and its key) against rule 15
+(`standards_cards.md`), in either scope; it needs no search. An MCQ that is pure recall by the
+rule's test gets a **Note** on the block of the claim its key rests on (add that claim's block if
+the list has none), starting with these words:
+
+```
+**Note:** Pure recall (rule 15), Q2: the vignette does not change the answer; test a decision on the same topic.
+```
+
+The item id, then one line on why. Count each such MCQ in the
+`Keys contradicted` line (§4), as a key to correct: that is what sends the author back to rewrite
+it. When in doubt, it is not a breach: an MCQ whose vignette changes the answer passes.
 
 ## 2. How
 
@@ -157,7 +173,8 @@ A "not verified" block without its **Tried:** line counts as not retried: the sc
 the file back to you.
 
 If a key in the list file is contradicted by current guidance, say so plainly under **Note**:
-that is the most useful thing this check can find.
+that is the most useful thing this check can find. An MCQ that breaks rule 15 gets its **Note**
+as §1.2 says.
 
 End the file with exactly these two lines (both are read by a script, and must carry no
 content):
@@ -171,7 +188,8 @@ Every `<n>` is a plain number, `0` when there is none, and the date is `YYYY-MM-
 lines even then: the script (`cme.py finish-prepare`) stops when the output file is missing,
 empty or ends without either line in this form, and the round is not kept until the check is
 run again. It also compares the count with the blocks marked "not verified", so count
-honestly. What the script then does:
+honestly. `Keys contradicted` counts the items whose key current guidance contradicts and the
+MCQs flagged pure recall (§1.2), each item once. What the script then does:
 
 - **Keys contradicted** above zero → the author is started once more to revise those items
   before the round is kept (`author_revise.md`, Parts `revise`).

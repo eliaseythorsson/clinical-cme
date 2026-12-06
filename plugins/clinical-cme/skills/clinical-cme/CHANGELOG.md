@@ -8,6 +8,7 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 ## Unreleased
 
 - **Podcast picks**: episodes of 5 to 120 minutes (was 15 to 90), and up to two picks per topic with no split by length (the kit still keeps three candidates); the page's extras hint says so, page version unchanged (#209).
+- No pure-recall MCQs (rule 15): the fact becomes a card, the MCQ tests a decision or an interpretation, and the checker flags a breach (#204).
 
 ## What is new in version 8.2.0
 

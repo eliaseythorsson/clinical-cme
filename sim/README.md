@@ -105,8 +105,9 @@ fails as undetermined. A case the learner never answered (the round was stopped 
 sealed to the end: every examiner message of the round is searched for its topic, its diagnosis
 and its key.
 
-Rule 7 (a crux test is requested, not given) cannot be checked mechanically: the quality scorer
-is asked to look for it and lists a breach among its concerns (see Clinical-quality score).
+Rule 7 (a crux test is requested, not given) and rule 15 (no pure-recall MCQs) cannot be checked
+mechanically: the quality scorer is asked to look for them and lists a breach among its concerns,
+as a line starting "Rule 7:" or "Rule 15:" (see Clinical-quality score).
 
 Two personas must also produce something, and their runs are checked for it. The check is named
 in the persona's file (`"expect"`) and fails the run like the others:

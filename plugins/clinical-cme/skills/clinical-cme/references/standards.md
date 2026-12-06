@@ -8,8 +8,8 @@ SKILL.md) cite it by number ("rule 5") and do not restate it.
 
 Who reads what: the **author** all of it, with the parts a checker needs kept in their own
 files so that it reads them alone: rule 2 (`standards_region.md`), rule 8 (`standards_kits.md`,
-its Listening section in `standards_listening.md`), rule 12 (`standards_positions.md`) and rule 13
-(`standards_cards.md`); the
+its Listening section in `standards_listening.md`), rule 12 (`standards_positions.md`) and rules 13
+and 15 (`standards_cards.md`); the
 **checker** those four files only; the **examiner** none of it
 before grading, and all of it when it writes items itself. What binds the feedback is in
 `feedback_guide.md`: rules 5.3, 10 and 11 are written there, and the author reads them there for
@@ -32,6 +32,7 @@ it at any time.
 | 12 | The learner's position notes | – (nothing a lint can check) |
 | 13 | Cards | lint, blocking (form, caps, fact key, tags, no author-written `status`); every card source-checked (`evidence_check.md` §8, one retry); `present` never prints a card, `save` releases only the graded items' cards the checker verified |
 | 14 | Basis questions | lint, blocking (one per planned round or the skip line, never unplanned, unannounced in the text to present); `save` records it, a miss opens a gap on its topic |
+| 15 | No pure-recall MCQs | – (no reliable heuristic); the checker flags a breach (`evidence_check.md` §1.2) and the author rewrites the item once; the simulation's quality scorer |
 
 Numbers are never reused or renumbered: a new rule gets the next number, a withdrawn one
 keeps its number with the word "withdrawn". How the lint works: last section (`standards_lint.md`).
@@ -342,6 +343,12 @@ now?"; ADR 0017). It **replaces** that item, never adds one, so the round's mix 
 Graded like any focused question (`grading.md` §2.1); a miss is a **gap on the item's own
 topic**, the clinical tag, not on a topic of lab methods or pharmacology: `save` opens it when the
 examiner wrote none there.
+
+## Rule 15. No pure-recall MCQs
+
+Written in `standards_cards.md`, beside rule 13, so that a checker reads it without the rest of
+the rulebook: an MCQ whose only point is recalling a fact (a dose, a named organism, a threshold)
+is not written; the fact becomes a card and the MCQ tests a decision or an interpretation.
 
 ## The lint
 
