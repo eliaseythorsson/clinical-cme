@@ -53,6 +53,7 @@ work.json; every later command of the job reads it there (a `--today` given to i
 #     scheduling
 #     sub-topics (issue #81)
 #     status
+#     nearness in the blueprint (issue #198)
 #   ledger.py
 #     engine stamp and ledger format (issues #83, #136)
 #     the ledger's shape and the load step (issue #83)

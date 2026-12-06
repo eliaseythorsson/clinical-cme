@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Elias Eythorsson. The skill's content (SKILL.md, references, templates)
 # is CC BY-NC 4.0: LICENSE.md.
-"""Scheduling: when a topic returns; sub-topics (issue #81); the review's status."""
+"""Scheduling: when a topic returns; sub-topics (issue #81); the review's status; nearness in
+the blueprint (issue #198)."""
 
 import datetime as dt
 
@@ -210,12 +211,15 @@ def last_round_subtopics(st, tid):
     return set()
 
 
-def choose_subtopic(st, tid, gap=None):
+def choose_subtopic(st, tid, gap=None, today=None):
     """The sub-topic an item on topic `tid` is written to: (id, why) or (None, None) for a topic
     without sub-topics. A gap's own sub-topic first (`gap`: the open gap the item retests: the
     exact point comes back); else one not yet tested, in blueprint order; else the weakest
     (lowest last score, then tested longest ago). Never the sub-topic of the last round on the
-    topic while it has another."""
+    topic while it has another. With nearness on (issue #198) and `today` given, a tested
+    sub-topic held back by recent tests (its own at `nearness_subtopic`, its siblings' at
+    `nearness_disease`) comes after one that is not: the least held back first, then the
+    weakest."""
     subs = subtopics_of(st, tid)
     if not subs:
         return None, None
@@ -227,8 +231,20 @@ def choose_subtopic(st, tid, gap=None):
     untested = [x for x in pool if x not in status]
     if untested:
         return untested[0], "untested"
+    policy = spacing_policy(st)
+    held = {}
+    if today is not None and nearness_on(policy):
+        paths = blueprint_paths(st)
+        tested = {sid: parse_date(v.get("last")) for sid, v in status.items()}
+        held = {x: round(nearness_pull(x, tested, today, policy, paths), 6) for x in pool}
     return min(
-        pool, key=lambda x: (status[x]["mastery"], status[x]["last"] or "", subs.index(x))
+        pool,
+        key=lambda x: (
+            held.get(x, 0.0),
+            status[x]["mastery"],
+            status[x]["last"] or "",
+            subs.index(x),
+        ),
     ), "weakest"
 
 
@@ -348,3 +364,65 @@ def review_status(state, today):
     if today >= due + dt.timedelta(days=REVIEW_GRACE_DAYS):
         return True, iso(due)
     return False, iso(due)
+
+
+# ---------------------------------------------------------------- nearness in the blueprint (issue #198)
+
+
+def blueprint_paths(st):
+    """Where each id of the blueprint sits in its tree: {id: (domain, topic, sub-topic)}, with
+    None below the id's own level (a domain is (domain, None, None), a topic (domain, topic,
+    None)). The topic is the blueprint's disease (CARD-03), the sub-topic one point of it
+    (CARD-03c)."""
+    out = {d: (d, None, None) for d in st.get("blueprint") or {}}
+    for tid, info in bp_topics(st).items():
+        out[tid] = (info["domain"], tid, None)
+    for sid, info in bp_subtopics(st).items():
+        out[sid] = (info["domain"], info["topic"], sid)
+    return out
+
+
+def nearness(a, b, policy, paths=None):
+    """How near blueprint ids `a` and `b` are (0 to 1), by the policy's weights: the same
+    sub-topic `nearness_subtopic`, the same disease (topic) `nearness_disease`, the same domain
+    `nearness_domain`, else 0. `paths`: blueprint_paths of the ledger; an id it does not hold is
+    read as a topic of the domain its id prefix names."""
+    paths = paths or {}
+    da, ta, sa = paths.get(a) or (domain_of(a), a, None)
+    db, tb, sb = paths.get(b) or (domain_of(b), b, None)
+    if sa is not None and sa == sb:
+        return policy.nearness_subtopic
+    if ta is not None and ta == tb:
+        return policy.nearness_disease
+    if da == db:
+        return policy.nearness_domain
+    return 0.0
+
+
+def nearness_on(policy):
+    """Whether nearness acts at all: some weight above zero."""
+    return policy.nearness_subtopic > 0 or policy.nearness_disease > 0 or policy.nearness_domain > 0
+
+
+def nearness_pull(tid, tested, today, policy, paths=None):
+    """How strongly recent tests hold id `tid` back (0 to 1): the most, over the ids in `tested`
+    ({id: date last tested}), of their nearness to `tid` times how recent the test is (1 the same
+    day, fading evenly to 0 after `nearness_window_days`). The id's own test counts at its own
+    level: a topic's (a disease's) at `nearness_disease`, since its next item is on another of its
+    sub-topics (AF treatment tested lately holds AF back), a sub-topic's at `nearness_subtopic`."""
+    window = max(1, policy.nearness_window_days)
+    pull = 0.0
+    for other, last in tested.items():
+        if last is None:
+            continue
+        recency = 1.0 - max(0, (today - last).days) / float(window)
+        if recency <= 0:
+            continue
+        pull = max(pull, nearness(tid, other, policy, paths) * recency)
+    return pull
+
+
+def nearness_delay(pull, policy):
+    """The days a due date is pushed back for a pull (nearness_pull): up to
+    `nearness_delay_days`, in proportion."""
+    return int(round(policy.nearness_delay_days * pull))
