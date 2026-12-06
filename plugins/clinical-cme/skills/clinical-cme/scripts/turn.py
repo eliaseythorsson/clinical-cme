@@ -202,6 +202,7 @@ KEEP = (
     "prepared",
     "testing",
     "speed_settings_new",
+    "spacing_new",
     "pending_errata_count",
     "listening",
     "figures",

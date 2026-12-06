@@ -118,7 +118,7 @@
   "block": {
    "chosen": "auto",
    "last": "2026-11-20",
-   "length": 12,
+   "length": 6,
    "reason": "Gastroenterology & Hepatology: mean 1.0 of 5 over 1 topic tested, 1 open gap, not yet a theme",
    "round": 1,
    "started": "2026-11-20",
@@ -147,17 +147,6 @@
      "misconception"
     ],
     "topic": "GI-06"
-   },
-   {
-    "date": "2026-11-20",
-    "gap": "Example gap 5.2: missed the decision point",
-    "id": "G0002",
-    "opened": "2026-11-20",
-    "self": null,
-    "source": [
-     "graded"
-    ],
-    "topic": "RHEUM-04"
    }
   ],
   "gen": 10,
@@ -180,7 +169,7 @@
   ],
   "session": {
    "block": {
-    "length": 12,
+    "length": 6,
     "round": 1,
     "theme": "GI"
    },
@@ -262,7 +251,7 @@
      "correct": true,
      "mastery": 4,
      "stem": "Example MCQ stem 5.3",
-     "topic": "GI-04",
+     "topic": "NEURO-01",
      "type": "mcq"
     }
    ],
@@ -285,14 +274,14 @@
     "GI-07",
     "RENAL-06",
     "RHEUM-04",
-    "GI-04"
+    "NEURO-01"
    ],
    "undo": {
     "topics": {
-     "GI-04": {
+     "GI-07": {
       "new": true
      },
-     "GI-07": {
+     "NEURO-01": {
       "new": true
      },
      "RENAL-06": {
@@ -307,13 +296,6 @@
       }
      },
      "RHEUM-04": {
-      "gap": null,
-      "in": [
-       {
-        "gap": "Example gap 5.2: missed the decision point",
-        "source": "graded"
-       }
-      ],
       "row": true,
       "was": {
        "attempts": 1,
@@ -321,15 +303,14 @@
        "comfort": 4,
        "due": "2026-09-06",
        "last": "2026-09-03",
-       "mastery": 4.0,
-       "step": 1
+       "mastery": 4.0
       }
      }
     }
    },
    "why": {
-    "GI-04": "new",
     "GI-07": "new",
+    "NEURO-01": "new",
     "RENAL-06": "due",
     "RHEUM-04": "due"
    }
@@ -463,7 +444,7 @@
   "block": {
    "chosen": "auto",
    "last": "2026-11-20",
-   "length": 12,
+   "length": 6,
    "reason": "Gastroenterology & Hepatology: mean 1.0 of 5 over 1 topic tested, 1 open gap, not yet a theme",
    "round": 1,
    "started": "2026-11-20",
@@ -472,10 +453,10 @@
   "blocks": [],
   "domain_self_ratings": {
    "GEN": 4.3,
-   "GI": 3.3,
+   "GI": 2.5,
    "HEME": 4.0,
    "ID": 4.3,
-   "NEURO": 4,
+   "NEURO": 4.3,
    "PULM": 2.0,
    "RENAL": 5.0,
    "RHEUM": 3.3
@@ -492,17 +473,6 @@
      "misconception"
     ],
     "topic": "GI-06"
-   },
-   {
-    "date": "2026-11-20",
-    "gap": "Example gap 5.2: missed the decision point",
-    "id": "G0002",
-    "opened": "2026-11-20",
-    "self": null,
-    "source": [
-     "graded"
-    ],
-    "topic": "RHEUM-04"
    }
   ],
   "gen": 11,
@@ -525,7 +495,7 @@
   ],
   "session": {
    "block": {
-    "length": 12,
+    "length": 6,
     "round": 1,
     "theme": "GI"
    },
@@ -607,7 +577,7 @@
      "correct": true,
      "mastery": 4,
      "stem": "Example MCQ stem 5.3",
-     "topic": "GI-04",
+     "topic": "NEURO-01",
      "type": "mcq"
     }
    ],
@@ -623,8 +593,8 @@
    },
    "score": 3.75,
    "self_comfort": {
-    "GI-04": 5,
     "GI-07": 2,
+    "NEURO-01": 5,
     "RENAL-06": 5,
     "RHEUM-04": 2
    },
@@ -639,18 +609,19 @@
     "GI-07",
     "RENAL-06",
     "RHEUM-04",
-    "GI-04"
+    "NEURO-01"
    ],
    "undo": {
     "ratings": {
      "GI": 2.7,
+     "NEURO": 4,
      "RHEUM": 4
     },
     "topics": {
-     "GI-04": {
+     "GI-07": {
       "new": true
      },
-     "GI-07": {
+     "NEURO-01": {
       "new": true
      },
      "RENAL-06": {
@@ -663,28 +634,20 @@
       }
      },
      "RHEUM-04": {
-      "gap": null,
-      "in": [
-       {
-        "gap": "Example gap 5.2: missed the decision point",
-        "source": "graded"
-       }
-      ],
       "row": true,
       "was": {
        "attempts": 1,
        "comfort": 4,
        "due": "2026-09-06",
        "last": "2026-09-03",
-       "mastery": 4.0,
-       "step": 1
+       "mastery": 4.0
       }
      }
     }
    },
    "why": {
-    "GI-04": "new",
     "GI-07": "new",
+    "NEURO-01": "new",
     "RENAL-06": "due",
     "RHEUM-04": "due"
    }
@@ -704,34 +667,34 @@
   "errata_to_log": [],
   "gen": 10,
   "next_id": "S0006",
-  "open_gaps": 2,
+  "open_gaps": 1,
   "reflection_pending": true,
   "score": 3.75,
   "session_id": "S0005",
   "topics": {
-   "GI-04": {
-    "calibration": "not_rated",
-    "comfort": null,
-    "due": "2026-11-23",
-    "interval_days": 3,
-    "mastery": 3.0,
-    "misconception": false,
-    "step": 0
-   },
    "GI-07": {
     "calibration": "not_rated",
     "comfort": null,
-    "due": "2026-11-23",
-    "interval_days": 3,
+    "due": "2027-01-04",
+    "interval_days": 45,
     "mastery": 5.0,
     "misconception": false,
     "step": 1
    },
+   "NEURO-01": {
+    "calibration": "not_rated",
+    "comfort": null,
+    "due": "2026-12-11",
+    "interval_days": 21,
+    "mastery": 3.0,
+    "misconception": false,
+    "step": 0
+   },
    "RENAL-06": {
     "calibration": "not_rated",
     "comfort": null,
-    "due": "2026-11-27",
-    "interval_days": 7,
+    "due": "2027-02-18",
+    "interval_days": 90,
     "mastery": 5.0,
     "misconception": false,
     "step": 2
@@ -739,11 +702,12 @@
    "RHEUM-04": {
     "calibration": "not_rated",
     "comfort": null,
-    "due": "2026-11-23",
-    "interval_days": 3,
+    "due": "2026-12-11",
+    "fact_miss": "decision_wrong",
+    "interval_days": 21,
     "mastery": 2.0,
     "misconception": false,
-    "step": 0
+    "step": 1
    }
   },
   "warnings": []
@@ -752,32 +716,32 @@
   "errata_ids": [],
   "errata_to_log": [],
   "gen": 11,
-  "open_gaps": 2,
+  "open_gaps": 1,
   "session_id": "S0005",
   "topics": {
-   "GI-04": {
-    "calibration": "overconfident",
-    "comfort": 5,
-    "due": "2026-11-23",
-    "interval_days": 3,
-    "mastery": 3.0,
-    "misconception": false,
-    "step": 0
-   },
    "GI-07": {
     "calibration": "underconfident",
     "comfort": 2,
-    "due": "2026-11-23",
-    "interval_days": 3,
+    "due": "2026-12-12",
+    "interval_days": 22,
     "mastery": 5.0,
     "misconception": false,
     "step": 1
    },
+   "NEURO-01": {
+    "calibration": "overconfident",
+    "comfort": 5,
+    "due": "2026-12-11",
+    "interval_days": 21,
+    "mastery": 3.0,
+    "misconception": false,
+    "step": 0
+   },
    "RENAL-06": {
     "calibration": "aligned",
     "comfort": 5,
-    "due": "2026-11-27",
-    "interval_days": 7,
+    "due": "2027-02-18",
+    "interval_days": 90,
     "mastery": 5.0,
     "misconception": false,
     "step": 2
@@ -785,11 +749,12 @@
    "RHEUM-04": {
     "calibration": "aligned",
     "comfort": 2,
-    "due": "2026-11-23",
-    "interval_days": 3,
+    "due": "2026-12-11",
+    "fact_miss": "decision_wrong",
+    "interval_days": 21,
     "mastery": 2.0,
     "misconception": false,
-    "step": 0
+    "step": 1
    }
   },
   "warnings": []
@@ -799,8 +764,8 @@
   "performance": 3,
   "solid": "Example: what felt solid in round 5",
   "topic_comfort": {
-   "GI-04": 5,
    "GI-07": 2,
+   "NEURO-01": 5,
    "RENAL-06": 5,
    "RHEUM-04": 2
   }
@@ -813,13 +778,7 @@
    "setting": "ward"
   },
   "case_format": "unfolding",
-  "gaps": [
-   {
-    "gap": "Example gap 5.2: missed the decision point",
-    "source": "graded",
-    "topic": "RHEUM-04"
-   }
-  ],
+  "gaps": [],
   "items": [
    {
     "coding": {
@@ -883,15 +842,15 @@
     "correct": true,
     "mastery": 4,
     "stem_summary": "Example MCQ stem 5.3",
-    "topic": "GI-04",
+    "topic": "NEURO-01",
     "type": "mcq"
    }
   ],
   "log_id": "S0005",
   "minutes": 45,
   "selection_reasons": {
-   "GI-04": "new",
    "GI-07": "new",
+   "NEURO-01": "new",
    "RENAL-06": "due",
    "RHEUM-04": "due"
   },

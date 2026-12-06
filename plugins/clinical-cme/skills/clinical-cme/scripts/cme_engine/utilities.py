@@ -302,12 +302,13 @@ def paragraphs_changed(changes):
 def page_rewrites(changes):
     """What a page setting changed that a round prepared before it was not written for: the
     paragraphs (what the author pitches to), the usage (who writes the items and how far they
-    are checked, issue #93) and an extra that changes what the kits hold (issue #113; not the
-    flashcards, CONTENT_NEUTRAL_CONFIG), by its name on the page. Kept in the ledger at once; the
-    prepared round is set aside."""
+    are checked, issue #93), the spacing preset (which topics the plan takes, issue #200) and an
+    extra that changes what the kits hold (issue #113; not the flashcards, CONTENT_NEUTRAL_CONFIG),
+    by its name on the page. Kept in the ledger at once; the prepared round is set aside."""
     return (
         paragraphs_changed(changes)
         + (["usage"] if "usage" in (changes or {}) else [])
+        + (["spacing"] if "spacing_preset" in (changes or {}) else [])
         + [EXTRAS[k] for k in EXTRAS if k in (changes or {}) and k not in CONTENT_NEUTRAL_CONFIG]
     )
 

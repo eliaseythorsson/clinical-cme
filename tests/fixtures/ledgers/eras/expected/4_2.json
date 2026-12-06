@@ -70,6 +70,8 @@
    "case"
   ],
   "evidence_ladder": true,
+  "spacing_preset": "wide",
+  "spacing_preset_set_at": null,
   "guideline_sweeps": "custom",
   "helpers": true,
   "prepare_ahead": true,

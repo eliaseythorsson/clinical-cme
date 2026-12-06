@@ -1,20 +1,23 @@
 {
- "basis_question": null,
+ "basis_question": {
+  "how": "Turn one of the focused questions marked basis_candidate into a basis question (references/standards.md, rule 14): the one whose decision rests most on how something works (how a test is measured, how a dose was derived, how an analyser classifies cells). Ask the basis and the decision inside its clinical setting, and write 'basis: yes' in its key header (rule 9). Unannounced: nothing the learner reads says what kind of question it is. When no candidate fits, write '## Basis question' in kit_questions.md with the one line 'none: <why>'; a later round makes it up. This round has no Under the hood note, unless you skip the basis question: then it has one as any round does (rule 8).",
+  "why": "chance"
+ },
  "block": {
   "backlog": {
    "overdue": 13,
    "shares": {
-    "repeat": 40,
-    "theme": 45,
-    "wildcard": 15
+    "repeat": 35,
+    "theme": 15,
+    "wildcard": 50
    }
   },
-  "length": 12,
-  "line": "Block: Endocrinology, round 1 of 12",
+  "length": 6,
+  "line": "Block: Endocrinology, round 1 of 6",
   "mix": {
    "repeat": 2,
-   "theme": 1,
-   "wildcard": 1
+   "theme": 0,
+   "wildcard": 2
   },
   "name": "Endocrinology",
   "round": 1,
@@ -49,129 +52,56 @@
  "item_order": "mcqs_first",
  "items": [
   {
-   "already_used": [
-    {
-     "date": "2026-10-05",
-     "id": "S0001",
-     "kind": "mcq",
-     "stem": "Example MCQ stem 1.3",
-     "topic": "ENDO-06"
-    },
-    {
-     "date": "2026-10-09",
-     "id": "S0003",
-     "kind": "mcq",
-     "stem": "Example MCQ stem 3.3",
-     "topic": "ENDO-06"
-    },
-    {
-     "date": "2026-10-12",
-     "id": "S0004",
-     "kind": "mcq",
-     "stem": "Example MCQ stem 4.2",
-     "topic": "ENDO-06"
-    },
-    {
-     "date": "2026-10-16",
-     "id": "S0006",
-     "kind": "mcq",
-     "stem": "Example MCQ stem 6.3",
-     "topic": "ENDO-06"
-    },
-    {
-     "date": "2026-10-23",
-     "id": "S0010",
-     "kind": "mcq",
-     "stem": "Example MCQ stem 10.3",
-     "topic": "ENDO-06"
-    }
-   ],
-   "domain": "ENDO",
-   "label": "Pheochromocytoma, hypercalcemia of malignancy",
-   "reason": "spaced review due 2026-10-24; last 2.0/5 on 2026-10-23; open gap: Example gap 10.3: missed the decision point",
-   "reason_code": "due",
-   "retest_gap": {
-    "gap": "Example gap 10.3: missed the decision point",
-    "how": "Write this item on the gap's decision point, in a new clinical context, and write the line 'retests: ENDO-06' in the item's key header (references/standards.md, rule 9). Only an item that says so, answered well, closes the gap.",
-    "id": "ENDO-06"
-   },
-   "share": "theme",
-   "slot": "case",
-   "topic": "ENDO-06"
-  },
-  {
-   "already_used": [
-    {
-     "date": "2026-10-23",
-     "id": "S0010",
-     "kind": "mcq",
-     "stem": "Example MCQ stem 10.4",
-     "topic": "TOX-03"
-    }
-   ],
-   "aspect_hint": "interpretation",
-   "aspect_note": "Suggested aspect (least recently tested). If this item re-tests an open gap, ask about the gap's decision point instead, whatever its aspect.",
-   "domain": "TOX",
-   "label": "Environmental (hypothermia, hyperthermia)",
-   "reason": "spaced review due 2026-10-24; last 3.0/5 on 2026-10-23; flagged overconfident last time",
-   "reason_code": "due",
-   "separation": "other domain",
-   "share": "repeat",
-   "slot": "focused",
-   "topic": "TOX-03"
-  },
-  {
-   "already_used": [
-    {
-     "date": "2026-10-07",
-     "id": "S0002",
-     "kind": "mcq",
-     "stem": "Example MCQ stem 2.3",
-     "topic": "RENAL-03"
-    },
-    {
-     "aspect": "disposition",
-     "date": "2026-10-14",
-     "id": "S0005",
-     "kind": "focused",
-     "stem": "Example focused stem 5.1",
-     "topic": "RENAL-03"
-    }
-   ],
-   "depth": {
-    "how": "If this item is answered well its feedback goes to this depth: write the notes for it under 'Deeper' in the item's kit section and put its studies on the verification list (references/standards.md, rule 8).",
-    "in_a_row": 2,
-    "level": 3,
-    "name": "design"
-   },
-   "domain": "RENAL",
-   "label": "Potassium disorders",
-   "reason": "spaced review due 2026-10-21; last 5.0/5 on 2026-10-14",
-   "reason_code": "due",
-   "separation": "other domain",
-   "share": "repeat",
-   "slot": "mcq",
-   "topic": "RENAL-03"
-  },
-  {
    "domain": "ENDO",
    "label": "Pituitary emergencies, SIADH (see RENAL-02)",
+   "reason": "not yet tested; in the block's theme",
+   "reason_code": "new",
+   "share": "theme",
+   "slot": "case",
+   "topic": "ENDO-05"
+  },
+  {
+   "aspect_hint": "interpretation",
+   "aspect_note": "Suggested aspect (least recently tested). If this item re-tests an open gap, ask about the gap's decision point instead, whatever its aspect.",
+   "basis_candidate": true,
+   "domain": "ENDO",
+   "label": "Adrenal insufficiency / crisis",
+   "reason": "not yet tested; in the block's theme",
+   "reason_code": "new",
+   "separation": "same domain as the case (the block's theme), unrelated topic",
+   "share": "theme",
+   "slot": "focused",
+   "topic": "ENDO-04"
+  },
+  {
+   "domain": "ENDO",
+   "label": "Thyroid storm & myxedema coma",
    "reason": "not yet tested; in the block's theme",
    "reason_code": "new",
    "separation": "same domain as the case (the block's theme), unrelated topic",
    "share": "theme",
    "slot": "mcq",
-   "topic": "ENDO-05"
+   "topic": "ENDO-03"
   },
   {
    "domain": "GEN",
-   "label": "Patient safety, quality improvement, high-value care",
+   "label": "Perioperative anticoagulation / antiplatelet bridging",
    "reason": "not yet tested; chosen by domain weight (blueprint, your self-ratings, emphasis)",
    "reason_code": "new",
    "separation": "other domain",
    "share": "wildcard",
    "slot": "mcq",
-   "topic": "GEN-11"
+   "topic": "GEN-02"
+  },
+  {
+   "domain": "RENAL",
+   "label": "Acid-base disorders (mixed disturbances)",
+   "reason": "not yet tested; chosen by domain weight (blueprint, your self-ratings, emphasis)",
+   "reason_code": "new",
+   "separation": "other domain",
+   "share": "wildcard",
+   "slot": "mcq",
+   "topic": "RENAL-04"
   }
  ],
  "lab_units": "SI",
@@ -185,11 +115,11 @@
  },
  "prepare_ahead": true,
  "presentation_order": [
-  "mcq RENAL-03",
-  "mcq ENDO-05",
-  "mcq GEN-11",
-  "focused TOX-03",
-  "case ENDO-06"
+  "mcq ENDO-03",
+  "mcq GEN-02",
+  "mcq RENAL-04",
+  "focused ENDO-04",
+  "case ENDO-05"
  ],
  "profile": {
   "aim": "",
@@ -295,5 +225,5 @@
  "show_coding": true,
  "specialty": "Internal/hospital medicine",
  "testing": false,
- "under_the_hood": true
+ "under_the_hood": false
 }

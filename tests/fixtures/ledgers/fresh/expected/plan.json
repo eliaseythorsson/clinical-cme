@@ -1,12 +1,12 @@
 {
  "basis_question": null,
  "block": {
-  "length": 12,
-  "line": "Block: Cardiology, round 1 of 12",
+  "length": 6,
+  "line": "Block: Cardiology, round 1 of 6",
   "mix": {
    "repeat": 1,
-   "theme": 2,
-   "wildcard": 0
+   "theme": 1,
+   "wildcard": 1
   },
   "name": "Cardiology",
   "round": 1,
@@ -70,14 +70,14 @@
    "topic": "CARD-02"
   },
   {
-   "domain": "CARD",
-   "label": "Hypertensive emergency/urgency",
-   "reason": "not yet tested; in the block's theme",
+   "domain": "NEURO",
+   "label": "Altered mental status / delirium",
+   "reason": "not yet tested; chosen by domain weight (blueprint, your self-ratings, emphasis)",
    "reason_code": "new",
-   "separation": "same domain as the case (the block's theme), unrelated topic",
-   "share": "theme",
+   "separation": "other domain",
+   "share": "wildcard",
    "slot": "mcq",
-   "topic": "CARD-06"
+   "topic": "NEURO-04"
   }
  ],
  "lab_units": "SI",
@@ -93,7 +93,7 @@
  "presentation_order": [
   "mcq CARD-01",
   "mcq CARD-02",
-  "mcq CARD-06",
+  "mcq NEURO-04",
   "case CARD-08"
  ],
  "profile": {

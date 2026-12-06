@@ -14,6 +14,7 @@ import os
 import re
 from pathlib import Path
 
+from conftest import base_spacing
 from examples import cme, plan_options
 from test_cards import card, checked, kit_c, kit_q
 from test_deck import (
@@ -130,7 +131,7 @@ def test_this_card_is_wrong_on_the_deck_page_asks_once_more_then_sets_it_aside(t
 def test_a_struggling_card_becomes_a_candidate_gap_on_its_tag_and_the_schedule_is_untouched(
     tmp_path,
 ):
-    rnd = page_round(tmp_path)
+    rnd = page_round(tmp_path, base_spacing())  # the base: no pull-back (#197)
     rnd.save()
     close(rnd, {"url": URL, "summary": SUMMARY})
     before = ledger(rnd)
@@ -192,7 +193,7 @@ def test_a_struggling_card_becomes_a_candidate_gap_on_its_tag_and_the_schedule_i
 
 
 def test_a_candidate_gap_rests_like_any_new_gap_and_skips_a_stopped_topic(tmp_path):
-    rnd = page_round(tmp_path)
+    rnd = page_round(tmp_path, base_spacing())  # the base's rest of three days
     rnd.save()
     close(rnd, {"url": URL, "summary": SUMMARY})
     st = cme.make_current(ledger(rnd))
@@ -245,13 +246,14 @@ def test_a_candidate_gap_taken_out_by_a_round_undone_comes_back_even_when_its_id
 
 
 def pullback_ledger(tmp_path, days=14):
-    """A closed page round's ledger with the pull-back set, and HEME-01, NEURO-04 due in 60 days."""
-    rnd = page_round(tmp_path)
+    """A closed page round's ledger on the base with the pull-back set (None: the base's, off), and
+    HEME-01, NEURO-04 due in 60 days."""
+    rnd = page_round(tmp_path, base_spacing())
     rnd.save()
     close(rnd, {"url": URL, "summary": SUMMARY})
     st = cme.make_current(ledger(rnd))
     if days is not None:
-        st["config"]["spacing"] = {"card_pullback_days": days}
+        st["config"]["spacing"]["card_pullback_days"] = days
     today = cme.parse_date(DAY)
     for tid in ("HEME-01", "NEURO-04"):
         st["topics"][tid].update(last=DAY, due=(today + dt.timedelta(days=60)).isoformat())
@@ -300,7 +302,7 @@ def test_the_pull_back_never_goes_below_the_rest_nor_later_than_the_due_date(tmp
     assert NEURO in st["deck"]["pulled"]
 
 
-def test_off_by_default_the_schedule_is_untouched(tmp_path):
+def test_off_in_the_base_the_schedule_is_untouched(tmp_path):
     st, today = pullback_ledger(tmp_path, days=None)
     assert cme.spacing_policy(st).card_pullback_days == 0
     before = dues(st)

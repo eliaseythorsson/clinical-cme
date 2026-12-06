@@ -478,8 +478,8 @@ def test_done_for_the_day_says_what_comes_tomorrow(tmp_path):
 # ---- the engine: the close sends the cards to the deck ------------------------------------------
 
 
-def page_round(tmp_path):
-    rnd = Round(tmp_path).setup()
+def page_round(tmp_path, config=None):
+    rnd = Round(tmp_path).setup(config=config)
     rnd.start(DAY, "--version", "5")
     rnd.play_to_feedback(GRADES, start=False)
     rnd.write("sealed_questions.md", Q_KEYS)

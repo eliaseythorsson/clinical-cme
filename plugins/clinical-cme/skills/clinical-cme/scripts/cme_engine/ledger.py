@@ -228,7 +228,12 @@ LEDGER_CARRIED = {
 }
 # The types of the settings and the profile, read off their defaults; a null default declares
 # the type the value has once set.
-CONFIG_NULLABLE = {"round_set_at": str, "usage_set_at": str, "extras_set_at": str}
+CONFIG_NULLABLE = {
+    "round_set_at": str,
+    "usage_set_at": str,
+    "extras_set_at": str,
+    "spacing_preset_set_at": str,
+}
 PROFILE_NULLABLE = {
     "display_name": str,
     "subspecialty": str,
@@ -258,6 +263,7 @@ CONFIG_NULL = {
     "round_set_at": None,
     "usage_set_at": None,
     "extras_set_at": None,
+    "spacing_preset_set_at": None,
 }
 # Settings whose empty value (0, "", []) means "not set": they read as the default.
 CONFIG_EMPTY = (
@@ -266,6 +272,7 @@ CONFIG_EMPTY = (
     "guideline_region",
     "guideline_sweeps",
     "usage",
+    "spacing_preset",
 )
 PROFILE_EMPTY = ("specialty",)
 # A ledger written before the round mix and its length were settings of their own keeps what every

@@ -21,7 +21,8 @@ memory: one JSON document, read to a file and written from a file (`publishing.m
   "config": {"session_minutes": 35, "mcqs": 0, "focused": 1, "case": true, "case_format": "unfolding",
              "round_set_at": "2026-10-08T09:12:00Z",
              "feedback_depth": "detailed", "evidence_ladder": true, "target_sessions_per_week": 3, "review_interval_days": 42,
-             "intervals_days": [1, 3, 7, 16, 35, 90], "new_topics_per_round": 1,
+             "intervals_days": [1, 3, 7, 16, 35, 90], "spacing_preset": "wide", "spacing_preset_set_at": null,
+             "new_topics_per_round": 1,
              "lab_units": "SI", "blood_gas_units": "mmHg", "guideline_region": "International",
              "item_order": "mcqs_first", "helpers": true, "prepare_ahead": true,
              "show_coding": true, "reminders": false, "listening": true, "figures": true,
@@ -223,7 +224,16 @@ whatever the preset, and the mix counts as one (one of its three set makes it al
 […]}'` replaces the list (`[]`: the preset decides them all). A ledger from before has the list
 filled by the load step (upgrade step `set_by_learner`): its mix, chosen at setup, and each of
 the others whose value differs from the default. `usage_set_at` is when the usage was last set
-(setup, a chat, the page: §7.1). What the preset changes beyond the settings, who writes the items
+(setup, a chat, the page: §7.1).
+
+`spacing_preset` is the learner's spacing, `focused`, `balanced` or `wide` (the default; §4.3,
+issue #200), and `spacing_preset_set_at` when it was last set (setup, a chat, the page: §7.1).
+`intervals_days` holds its stored default, the ladder from before the presets (1, 3, 7, 16, 35,
+90), unless the learner set a ladder of their own: the stored default (or null) reads as the
+preset's ladder, any other as the learner's. So a ledger from before the presets needs no upgrade
+step (and no ledger-format bump, ADR 0026): its old default reads as the preset's, a ladder its
+learner changed stays theirs, and the load step gives it the default preset. A learner who wants
+that very ladder as their own names it in `config.spacing.intervals_days` (§4.3). What the preset changes beyond the settings, who writes the items
 (`author`: always `examiner`, the examiner's own model, the one the learner started the
 conversation in; `checker`: the checker's model, `opus` or `sonnet`; `min_model`: the lowest
 model the preset is meant for, tier and version (`Claude Opus 5.5`, `Claude Sonnet 5.5`), below
@@ -694,6 +704,10 @@ session entry holds it, with the learner's score, closed gap or stop). So:
 
 ## 4. Spacing rules (applied by `save` and `close`)
 
+The numbers below (three days, the steps of the ladder, twelve-round blocks) are the **base**'s;
+the learner's spacing preset changes them (Wide, the default: 21 days' rest, the ladder 21 to 545
+days, six-round blocks): §4.3.
+
 Mastery per topic is the mean of its items' scores this round, after confidence rules:
 
 - MCQ correct but marked **guess** → counts as at most 3.
@@ -706,8 +720,8 @@ Mastery per topic is the mean of its items' scores this round, after confidence 
 | 2.5–3.5 | hold |
 | ≤ 2 | reset to 0 |
 
-**Fact misses** (with `config.spacing.fact_misses_to_cards` true, §4.3; off by default, issue
-#196). When every error record on the topic's items this round is `category: knowledge` with
+**Fact misses** (with `config.spacing.fact_misses_to_cards` true, §4.3: on in every preset, off
+in the base; issue #196). When every error record on the topic's items this round is `category: knowledge` with
 `knowledge_type` `missing`, `numeric` or `outdated` (at least one, and every item without an
 error record answered well: an uncoded miss is not known to be a fact), the topic **keeps its
 step** whatever the mastery: no advance, no reset. Its interval is that step's when the main
@@ -724,8 +738,8 @@ are released as gap cards (`from_gap`, queued first); an open gap on it stays op
 alone, is turned into cards and closed once by the fact-gap pass
 (`backfill --gaps`, #205, `backfill.md`).
 
-**No topic returns sooner than three days**, whatever the step, the answer or the calibration
-(with the default intervals: a miss, a confident error and a topic held at step 0 all return
+**No topic returns sooner than three days** (`min_return_days`; 21 with Wide), whatever the
+step, the answer or the calibration (with the base's intervals: a miss, a confident error and a topic held at step 0 all return
 after three days). The day after a round the learner still holds the feedback in short-term
 memory: a re-test then is answered from the explanation just read, so it shows little about
 what will be kept and adds little to it, and a topic stuck at 3/5 filled every round. `start`
@@ -782,8 +796,8 @@ outright and listed in the session named.
 **The learner's stop** ("I know this, stop bringing it back"; issue #75) is one more amended
 input of a round. The item gets the learner's score (5 unless named), every open gap on the
 topic is closed by the learner (`closed_by: learner`, `stop: true`; also one the same round
-opened), and the topic goes to the last step of `intervals_days` with that interval (90 days by
-default), whatever the score, the drill-down limit, a self-reported gap or the calibration
+opened), and the topic goes to the last step of the ladder with that interval (545 days with
+Wide, §4.3), whatever the score, the drill-down limit, a self-reported gap or the calibration
 would have said. The topic is marked `stopped` and is not revisited in its theme before that
 date; tested again after it, the mark goes. No topic is retired for good. Said after the close
 (`override --stops`), the stop is an amendment of the round that is the latest on the topic
@@ -851,8 +865,9 @@ Each plan item says which `share` it fills:
 - `theme`: a theme topic that is due or has a gap ready for its retest, then an untested theme
   topic, then the theme topic tested longest ago (`reason_code: revisit`: another decision point
   of it), then the domain alone (`new_in_domain`) while the theme has an untested topic left for
-  the author to choose; otherwise a short question's slot goes to whatever the ledger has (the
-  case stays on the theme). The last theme slot goes to an untested topic
+  the author to choose; otherwise a short question's slot goes to whatever the ledger has, and the
+  case stays on the theme, on its topic tested longest ago though it is still resting (`revisit`;
+  not one drilled, paused or stopped, nor the last round's case while another is there). The last theme slot goes to an untested topic
   first when the round has nothing new yet. The case is not on the topic of the last round's
   case while the theme has another to give.
 - `repeat`: the most urgent due topic or gap outside the theme, then inside it. With nothing
@@ -979,14 +994,39 @@ the recorded rounds (`sessions` and `previous`) each time.
 ### 4.3 The spacing policy
 
 Every number in §4 and in the themed blocks is read through one **spacing policy** (the engine's
-`spacing_policy`, issue #194): the ledger's settings, with the engine's constants as the
-defaults. Planning, scheduling and the themed blocks read no spacing number anywhere else. The
-ladder is `config.intervals_days` (§1). Every other number comes from `config.spacing`, an
-optional object that a ledger need not hold (none is written by default, so a ledger without it
-is scheduled exactly as before); a field it does not name, or names with a value that does not
-fit, reads as the default.
+`spacing_policy`, issue #194). Planning, scheduling and the themed blocks read no spacing number
+anywhere else. It is built in three layers, each over the one before:
 
-| `config.spacing` field | Default | Least | What it sets |
+1. **the base**: the engine's constants (`spacing_defaults`; the "Base" column below, and the
+   ladder 1, 3, 7, 16, 35, 90 days), every ledger's spacing until the presets;
+2. **the preset**, `config.spacing_preset` (issue #200, ADR 0026), a whole spacing configuration
+   (`SPACING_PRESETS` in `spacing.py`) laid over the base; a missing or unknown value reads as the
+   default, `wide`;
+3. **the learner's own**: `config.intervals_days` for the ladder (its stored default, 1, 3, 7,
+   16, 35, 90, or null: the preset's) and `config.spacing`, an optional object a ledger need not
+   hold, for every field (its `intervals_days` is read only while `config.intervals_days` is the
+   stored default: the way to keep that ladder as one's own). Each field
+   it names wins over the preset, field by field; one it names with a value that does not fit
+   reads as the preset gives it.
+
+| Preset | Ladder (days) | `min_return_days` | `block_shares` (theme/repeat/wildcard) | `backlog_shares` | Simulated as (#199) |
+|---|---|---|---|---|---|
+| `focused` (Focused) | 7, 14, 30, 60, 120, 180 | 7 | 40/20/40 | 25/35/40 | S7 |
+| `balanced` (Balanced) | 14, 30, 60, 120, 240, 365 | 14 | 40/20/40 | 25/35/40 | S4 |
+| `wide` (Wide, the default) | 21, 45, 90, 180, 365, 545 | 21 | 30/20/50 | 15/35/50 | S6 |
+
+Every preset also sets `block_length` 6, the nearness weights 1.0 / 0.6 / 0.2 with
+`nearness_delay_days` 21 and `nearness_window_days` 28, `card_pullback_days` 14 and
+`fact_misses_to_cards` true (so a fact-only miss opens no gap, #228); the other fields are the
+base's. Each preset equals the simulation strategy named (`sim/strategies/`; a test holds them
+equal). `start`, `settings` and `init` print `spacing`: `preset`, `name`, `line` (the one-line
+description setup and the page show) and `own` (the settings of the learner's own the preset
+leaves alone). `start` also prints `spacing_new`, the line that tells a learner from before the
+presets once what their spacing now is (null for everyone else): it is set while the stored
+ledger has no `spacing_preset`, which the first save writes. Due dates are not touched by a
+change of preset: each topic is spaced by the new one from its next scheduling on.
+
+| `config.spacing` field | Base | Least | What it sets |
 |---|---|---|---|
 | `min_return_days` | 3 | 0 | no tested topic and no open gap returns sooner (the rest above) |
 | `overconfident_return_days` | 3 | 0 | an overconfident answer returns at most this soon |
@@ -1026,12 +1066,13 @@ another topic's at `nearness_domain` when they share a domain. The plan reads a 
 `status`'s count of overdue topics are not changed), and an untested topic's weight as new or
 wildcard material is multiplied by `1 − pull`. When a topic comes, a tested sub-topic's pull
 (its own test at `nearness_subtopic`, its siblings' at `nearness_disease`) ranks it before its
-last score: the least held back first. All three weights at 0 (the default): no delay, no
-down-weighting, the same sub-topic, every plan as before.
+last score: the least held back first. All three weights at 0 (the base): no delay, no
+down-weighting, the same sub-topic, every plan as in the base.
 
 **New switches.** Later rules of the spacing design (#187: fact-miss routing #196, card pull-back
-#197, nearness weights #198, presets #200) add their numbers here: a field of the policy, its
-default, its row in `SPACING_SETTINGS` (`spacing.py`) and a row in this table.
+#197, nearness weights #198) add their numbers here: a field of the policy, its base value, its
+row in `SPACING_SETTINGS` (`spacing.py`) and a row in this table; a preset that sets it names it in
+`SPACING_PRESETS` and in the strategy it equals.
 
 ## 5. Caps that keep the state small
 
@@ -1052,7 +1093,7 @@ order with the ledger last) and `publish`, the path of the manifest `W/publish.j
 | Command | Use |
 |---|---|
 | `open --work W --store DIR [--version V] [--prefs J] [--utc-offset H] [--reread]` | Set up the work folder for any job from `DIR`, the local copy of the store as just read: the store's layout (`DIR/data/state.json`, `DIR/data/page.json`, `DIR/data/prepared.json`, `DIR/index.html`, `DIR/data/sessions/<id>.json`), the files side by side (`DIR/state.json`, …), or the files under whatever names the read tool gave them: each document is recognised by its content (`recognised` lists those; where two files hold the same document, the one at its store path counts, then the one under its bare name, then the higher `gen`; never the newer file). `V` is what makes it a page store (the assistant carries the publish set); without it, a folder store (`publish` writes it); `store_kind` says which. Writes `W/work.json`, with the job's date (`--today`, else the date at `--utc-offset H` or the learner's `utc_offset`, else UTC; every later command of the job reads it), and an empty manifest carrying `V`, the store version read. A `--utc-offset` that differs from the profile's is recorded in the ledger, into the publish set, without setting the prepared round aside (`utc_offset_recorded`). If `W` holds an earlier job (answers, a publish set, drafts of a next round), its files are first moved to `W/earlier/<n>/` (`earlier_set_aside`). Prints neutral status: `gen`, `next_id`, counts, `review_due`, `testing`, the block; never a topic. With `newer_version` the ledger is of a newer ledger format than this engine's (`say`: the line for the learner): read-only requests go on, and every command that would write the ledger (`start` and `prepare` too) stops with nothing written (§1, `store.md` §6). `--reread`: the same job on a fresh read after a refused publish (`publishing.md`): the job's own files stay and the engine applies the job's steps (every command that wrote) the fresh ledger does not hold yet (each step's token goes into the ledger it publishes, `applied_steps`) again on it, printing the new publish set as `files` and `rebased` (`steps`, `renumbered`, `say`: one line for the learner, null when the rebase changed nothing of theirs). This job's round already in the store is not recorded twice; a round another device recorded from the same ledger is kept, and this one is renumbered and applied after it; a round prepared ahead on the ledger as it was is dropped. |
-| `start --work W [--store DIR [--version V]] [--prefs J] [--utc-offset H] [plan options] [--no-prepared]` | Start a round. With `--store` it does what `open` does first; without, it continues the job that is open (a settings change or a late reflection earlier in the same conversation), from the ledger that job wrote. Either way it sets the job's date afresh and records `--utc-offset` as `open` does (with `--at`, the learner's date at that time; without `--store`, `--today` or an offset, the open job's date). The plan is written to `W/plan.json`. Prints the neutral status with the plan's counts (MCQs, focused, case, `estimated_minutes`, and `estimate_rounds` when the estimate is at the learner's own pace, §6.2) under `plan`, plus `helpers`, `prepare_ahead` and `speed_settings_new`. No topic names. With a plan it also prints what the first message needs, so that nothing else is run or read before it: `opening` (the opening line, word for word: the mix, the minutes, "(based on your last N rounds)" once rounds are timed, the block's line, with its reason when a block starts, and the last saved session) and `started_at` (when the round's clock started, §6.2; nothing to copy). `--prefs` is the page's `cme/prefs` document (§7.1); `page_settings_applied` says when it changed the mix or brought a new paragraph (which `start` writes to the ledger at once, into the publish set; §7.1), `pitch` holds the learner's two paragraphs for the examiner and `labels_needed` the display labels still to derive (§1), and `round_mix` says when a prepared round was written for another mix than the one in force (§8). The prepared round is read from the store copy (§8): when it still fits, `prepared.used` is true, `present` holds the first part's text to send (`prepared.present_block` says which) and the drafted files (`prepared.ready`: `sealed_questions.md`, `sealed_case.md`, `kit_questions.md`, `kit_case.md`, `evidence_questions.md`, `evidence_case.md`) are written into the work folder, with `prepared.unchecked` naming the sealed files that came without an evidence file (start a checker for each); otherwise `prepared.why` says why not and the round is planned as usual. Plan options, for this round only: `--mcqs N`, `--focused N`, `--no-case`, `--case` (the case also on a round without it, such as Economy's every other round), `--domain CODE`, `--no-new`, `--allow-repeat`, `--no-drill`. |
+| `start --work W [--store DIR [--version V]] [--prefs J] [--utc-offset H] [plan options] [--no-prepared]` | Start a round. With `--store` it does what `open` does first; without, it continues the job that is open (a settings change or a late reflection earlier in the same conversation), from the ledger that job wrote. Either way it sets the job's date afresh and records `--utc-offset` as `open` does (with `--at`, the learner's date at that time; without `--store`, `--today` or an offset, the open job's date). The plan is written to `W/plan.json`. Prints the neutral status with the plan's counts (MCQs, focused, case, `estimated_minutes`, and `estimate_rounds` when the estimate is at the learner's own pace, §6.2) under `plan`, plus `helpers`, `prepare_ahead`, `speed_settings_new`, `spacing` and `spacing_new` (§4.3). No topic names. With a plan it also prints what the first message needs, so that nothing else is run or read before it: `opening` (the opening line, word for word: the mix, the minutes, "(based on your last N rounds)" once rounds are timed, the block's line, with its reason when a block starts, and the last saved session) and `started_at` (when the round's clock started, §6.2; nothing to copy). `--prefs` is the page's `cme/prefs` document (§7.1); `page_settings_applied` says when it changed the mix or brought a new paragraph (which `start` writes to the ledger at once, into the publish set; §7.1), `pitch` holds the learner's two paragraphs for the examiner and `labels_needed` the display labels still to derive (§1), and `round_mix` says when a prepared round was written for another mix than the one in force (§8). The prepared round is read from the store copy (§8): when it still fits, `prepared.used` is true, `present` holds the first part's text to send (`prepared.present_block` says which) and the drafted files (`prepared.ready`: `sealed_questions.md`, `sealed_case.md`, `kit_questions.md`, `kit_case.md`, `evidence_questions.md`, `evidence_case.md`) are written into the work folder, with `prepared.unchecked` naming the sealed files that came without an evidence file (start a checker for each); otherwise `prepared.why` says why not and the round is planned as usual. Plan options, for this round only: `--mcqs N`, `--focused N`, `--no-case`, `--case` (the case also on a round without it, such as Economy's every other round), `--domain CODE`, `--no-new`, `--allow-repeat`, `--no-drill`. |
 | `present --work W --block questions\|case\|bank` | Print only the text the learner is to see from the sealed files in `W` (one `present` block, or the case's results bank), so it can be sent without opening the keys. For the first part of a round written now it also notes that the part went out (§6.2). A card (rule 13) is never printed: a block holding a card marker that is not a whole card is refused. |
 | `answer --work W --part questions\|case\|final\|notes\|reflection [--file F \| --text T]` | Append what the learner answered for one part to `W/answers.md`, exactly as given (default: standard input). Earlier parts are never rewritten; the same text for the same part is added once; a second message for a part is added after the first. Prints the part names filed so far, never the text. With a part that completes its answers (`questions`; `final`; `case` for a one-step case) it also prints `depth`: the evidence depth of each of that part's items by key id (`level` 1–4, `name`, `in_a_row`; §4.2), read from the key headers and the ledger, for the feedback about to be written. No `depth` with `evidence_ladder` false. It also prints `positions`: the learner's position notes in force on each item's topic, by key id (`standards_positions.md` rule 12), for the grading. With such a part it also writes the **grading form** into `W/round.json` (§2), and with `reflection` the **reflection form** into `W/reflection.json` (§3), and prints `form` (the file, the key ids `added`, `draft`, the part to give `draft` once the form is marked, `rubric_missing` for a focused question or case whose key has no rubric block); a form never overwrites what was filled in. It also notes when it ran, as the time the learner's message arrived (§6.2): run it first when a message arrives. |
 | `draft --work W --part questions\|case\|all` | Once the grading form is marked (every rubric element hit, partial or missed with the learner's words, every MCQ's `correct`; refused while one is blank: marks before text), put together the draft of a feedback message from the kits' prepared blocks (`standards_kits.md` rule 8; ADR 0009): the reveals, then per item the rubric as marked and the blocks its marks call for, with `[live: …]` where only the examiner can write and a `check` line above a block whose claim the evidence file does not confirm; the final message also gets the kit's reading and listening notes. Writes `W/draft_questions.md` (the questions' feedback, with a case still to come) or `W/draft.md` (the final feedback; `all`: every item, as with `case_first`). A round the learner ended before its case (`turn --label end-round`, an `end_round` stamp in `W/times.json`) gets its final draft from `questions`, `case_set_aside` printed: nothing of the case's kit or evidence file but an Under the hood note on an item answered, and, when the questions' feedback went out already, only the closing parts. Prints counts only: `blocks`, `live`, `checks`, `no_prepared_text`, `sent_as`, and `cards_unverified` (the cards of these items with no verdict in the part's evidence file: check them and write their lines, `evidence_check.md` §5 and §8, before `save`, which never releases them otherwise). |
@@ -1078,11 +1119,11 @@ order with the ledger last) and `publish`, the path of the manifest `W/publish.j
 | `review-doc --work W --md REPORT.md [--headline H] [--date D] [--title T]` | A review report as `data/reviews/<date>.json`, listed in the page file. |
 | `position --work W [--drop ID \| --reopened ID]` | The learner's position notes (§1). Alone: the notes in force (`id`, `point`, `text`, `set`, `topic`, `lapses`), writing nothing. `--drop`: the learner takes one back. `--reopened`: the examiner raised a changed guideline on it once more (`standards_positions.md` rule 12); refused the second time. The ledger and the page file go into the publish set; the prepared round is kept. |
 | `snooze --work W [--days 7]` | Postpone a due review. Keeps the prepared round. |
-| `settings --work W [--config J] [--profile J] [--blueprint FILE]` | Change settings: the changed ledger, the page file and the page if it is out of date go into the publish set, with an emptied `data/prepared.json` when the change can alter a round; `prepared` says whether the prepared round was kept and why (§8). A change to `mcqs`, `focused` or `case` is checked (at least one item) and supersedes any older page setting; a refused change writes nothing. Prints `round`: the mix in force in words, its `estimated_minutes`, and once rounds are timed `basis` ("based on your last N rounds") and `time_hint` (§6.2). `--profile '{"journey": "…"}'` or `'{"aim": "…"}'` stores a new paragraph in the learner's words, dates it and clears its label unless the same change gives one; `'{"journey_label": "…", "aim_tags": […]}'` sets the display labels (from their fixed lists, §1) and keeps the prepared round. With a paragraph or a label in the change it prints `profile` (the two paragraphs and their labels), and `labels_needed` while a label is still to derive. |
+| `settings --work W [--config J] [--profile J] [--blueprint FILE]` | Change settings: the changed ledger, the page file and the page if it is out of date go into the publish set, with an emptied `data/prepared.json` when the change can alter a round; `prepared` says whether the prepared round was kept and why (§8). A change to `mcqs`, `focused` or `case` is checked (at least one item) and supersedes any older page setting; a refused change writes nothing. Prints `round`: the mix in force in words, its `estimated_minutes`, and once rounds are timed `basis` ("based on your last N rounds") and `time_hint` (§6.2). `--profile '{"journey": "…"}'` or `'{"aim": "…"}'` stores a new paragraph in the learner's words, dates it and clears its label unless the same change gives one; `'{"journey_label": "…", "aim_tags": […]}'` sets the display labels (from their fixed lists, §1) and keeps the prepared round. With a paragraph or a label in the change it prints `profile` (the two paragraphs and their labels), and `labels_needed` while a label is still to derive. Prints `spacing` (the preset in force and the learner's own spacing settings, §4.3). |
 | `theme --work W [--set DOMAIN \| --another]` | The learner changes the theme of the block (§4.1): `--set` a domain by id or name, `--another` the next proposal. Prints `block`, `was`, `say` and, like `settings`, the `files` to publish. Alone: the block, the proposal and the domains to choose from; writes nothing. |
 | `apply-mapping --work W --mapping FILE [--check]` | Move a ledger with history onto a two-level blueprint, once (§9): the mapping file (JSON, or a markdown table) says which sub-topic each past item tested, where each open gap goes and which retired topics fold into another. Items keep their scores and the topic they were recorded under (`recorded_under`); a topic keeps its due date; gaps landing on one topic are merged. Set the two-level blueprint with `settings --blueprint` first. Refused while a round awaits its reflection, and for a mapping already applied. Prints what moved (`items`, `gaps`, `merged`, `retired`, `new_records`), the rounds that can no longer be applied again (`frozen`), topic records left outside the blueprint or on a retired topic (`not_in_blueprint`) and, like `settings`, the `files` to publish. `--check`: the same, written nowhere. |
 | `blueprint-export --work W --out DIR` | The ledger's blueprint as files to contribute to the repo's `blueprints/` (a specialty drafted at setup): `DIR/<specialty>.json` and a note `DIR/<specialty>.md` (what it is for, its areas, how to send it). Nothing of the learner goes into them; nothing is written to the store. Prints the `files` and `send_to`. |
-| `init --work W --profile J --config J --blueprint FILE [--start-over]` | Setup: the first ledger, its page file and the page, into the publish set. Prints `round` (the mix in words and its `estimated_minutes`) to confirm the mix with, and `labels_needed` when a paragraph came without its label. A profile given in the old fields (`role`, `goals`, `notes`) is folded into the paragraphs (§1). `W` needs no store yet. In a work folder opened on a store that already holds a ledger it stops unless `--start-over` is given. |
+| `init --work W --profile J --config J --blueprint FILE [--start-over]` | Setup: the first ledger, its page file and the page, into the publish set. Prints `round` (the mix in words and its `estimated_minutes`) to confirm the mix with, and `labels_needed` when a paragraph came without its label, and `spacing` (§4.3). A profile given in the old fields (`role`, `goals`, `notes`) is folded into the paragraphs (§1). `W` needs no store yet. In a work folder opened on a store that already holds a ledger it stops unless `--start-over` is given. |
 
 Maintenance tools, outside the protocol; they take their own files and folders:
 
@@ -1255,6 +1296,8 @@ and review documents the learner opens, and the ledger when the learner exports.
 - `settings.usage`: `{"value": "full" or "economy", "set_at"}` (`config.usage` and when it was
   set: the page's own usage setting goes by it, §7.1). With Economy's own mix `round.mix` has
   `case_every: 2` and `round.minutes` is the estimate of a round with its case.
+- `settings.spacing`: `{"value": "focused", "balanced" or "wide", "set_at"}` (the spacing preset
+  and `config.spacing_preset_set_at`: the page's own spacing setting goes by it, §7.1).
 - `settings.extras`: `{"flashcards", "listening", "under_the_hood", "basis_questions",
   "cards_per_round", "set_at"}`, each as it takes effect (`cards_per_round` as set, whatever the
   flashcards switch), and `config.extras_set_at` (the page's own extras setting goes by it, §7.1).
@@ -1338,6 +1381,14 @@ not served: `prepared.why` "usage changed on the page", and `opening` ends "This
 now, for the usage you set on your page: Economy."); `save` applies it if no `start` did. Each
 reports `page_settings_applied` `{"usage": "economy"}`; an invalid one is ignored with a warning. A mix saved on the page is the learner's own (`set_by_learner`), whatever the usage.
 
+**The spacing** is `spacing`, `{"value": "focused", "balanced" or "wide", "updated"}` (issue
+#200). It goes by its `updated` against `config.spacing_preset_set_at` as the usage does (applied
+once; a later change made in a chat wins), and is applied as the usage is: written to the ledger
+at once with an emptied prepared round (`prepared.why` "spacing changed on the page", and
+`opening` ends "This round is written now, for the spacing you set on your page: Focused.");
+`page_settings_applied` `{"spacing_preset": "focused"}`. The page file gives it as
+`settings.spacing` `{"value", "set_at"}`.
+
 **The extras** are `extras`, `{"flashcards": false, …, "updated"}` (issue #113), holding only the
 switches the learner changed (any of `flashcards`, `listening`, `under_the_hood`,
 `basis_questions`), and `cards_per_round` (1 to 100) when the learner changed it. It goes by its `updated` against `config.extras_set_at` as the usage does
@@ -1397,8 +1448,8 @@ aside. What counts is the values that changed, not the keys that were sent; `lis
 
 | Group | Settings | Prepared round |
 |---|---|---|
-| Cannot change what a round contains | config: `testing`, `reminders`, `prepare_task`, `prepare_ahead`, `helpers`, `show_coding`, `target_sessions_per_week`, `review_interval_days`, `guideline_sweeps`, `flashcards` (a round's cards only add to it: a prepared round turned off keeps them sealed) (and `round_set_at`, `usage_set_at`, `extras_set_at`, `set_by_learner` on their own: what they change shows in the settings they decide); profile: `display_name`, `onboarded_at`, the display labels `journey_label` and `aim_tags` (and `journey_set_at`, `aim_set_at` on their own), `utc_offset`. Also `snooze`. | kept, untouched; the next `start` uses it and puts today's `testing`, `helpers`, `prepare_ahead` and `show_coding` into its plan |
-| Can change the plan, the items or the feedback notes | everything else, including any setting not listed above: the mix (`mcqs`, `focused`, `case`), `session_minutes`, `case_format`, `item_order`, `feedback_depth`, `evidence_ladder`, `intervals_days`, `new_topics_per_round`, `lab_units`, `blood_gas_units`, `guideline_region`, `resource_preferences`, `listening`, `figures`, `usage` (the evidence check; the settings its preset decides are compared as they take effect); every other profile field (the paragraphs `journey` and `aim`, from a chat or from the page; `specialty`, `subspecialty`, `practice_setting`, `goals`, `strengths`, `weaknesses`, `domain_self_ratings`, `domain_emphasis`, `notes`, `podcast_sources`); a blueprint that differs from the current one | set aside (emptied), and the output says which setting did it |
+| Cannot change what a round contains | config: `testing`, `reminders`, `prepare_task`, `prepare_ahead`, `helpers`, `show_coding`, `target_sessions_per_week`, `review_interval_days`, `guideline_sweeps`, `flashcards` (a round's cards only add to it: a prepared round turned off keeps them sealed) (and `round_set_at`, `usage_set_at`, `extras_set_at`, `spacing_preset_set_at`, `set_by_learner` on their own: what they change shows in the settings they decide); profile: `display_name`, `onboarded_at`, the display labels `journey_label` and `aim_tags` (and `journey_set_at`, `aim_set_at` on their own), `utc_offset`. Also `snooze`. | kept, untouched; the next `start` uses it and puts today's `testing`, `helpers`, `prepare_ahead` and `show_coding` into its plan |
+| Can change the plan, the items or the feedback notes | everything else, including any setting not listed above: the mix (`mcqs`, `focused`, `case`), `session_minutes`, `case_format`, `item_order`, `feedback_depth`, `evidence_ladder`, `intervals_days`, `spacing_preset`, `spacing`, `new_topics_per_round`, `lab_units`, `blood_gas_units`, `guideline_region`, `resource_preferences`, `listening`, `figures`, `usage` (the evidence check; the settings its preset decides are compared as they take effect); every other profile field (the paragraphs `journey` and `aim`, from a chat or from the page; `specialty`, `subspecialty`, `practice_setting`, `goals`, `strengths`, `weaknesses`, `domain_self_ratings`, `domain_emphasis`, `notes`, `podcast_sources`); a blueprint that differs from the current one | set aside (emptied), and the output says which setting did it |
 
 **The generation it is tied to.** `gen` counts every write of the ledger, also a change of the
 first group. A prepared round is therefore tied to `content_gen`: the generation of the last

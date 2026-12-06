@@ -5,7 +5,7 @@
    "calibration": "not_rated",
    "comfort": null,
    "domain": "CARD",
-   "due": "2026-11-23",
+   "due": "2027-01-04",
    "history": [
     [
      "2026-11-20",
@@ -24,7 +24,7 @@
    "calibration": "not_rated",
    "comfort": null,
    "domain": "CARD",
-   "due": "2026-11-23",
+   "due": "2027-01-04",
    "history": [
     [
      "2026-11-20",
@@ -38,31 +38,12 @@
    "mastery": 5.0,
    "step": 1
   },
-  "CARD-06": {
-   "attempts": 1,
-   "calibration": "not_rated",
-   "comfort": null,
-   "domain": "CARD",
-   "due": "2026-11-23",
-   "history": [
-    [
-     "2026-11-20",
-     5.0,
-     null,
-     "not_rated"
-    ]
-   ],
-   "label": "Hypertensive emergency/urgency",
-   "last": "2026-11-20",
-   "mastery": 5.0,
-   "step": 1
-  },
   "CARD-08": {
    "attempts": 1,
    "calibration": "not_rated",
    "comfort": null,
    "domain": "CARD",
-   "due": "2026-11-23",
+   "due": "2027-01-04",
    "history": [
     [
      "2026-11-20",
@@ -75,6 +56,25 @@
    "last": "2026-11-20",
    "mastery": 4.0,
    "step": 1
+  },
+  "NEURO-04": {
+   "attempts": 1,
+   "calibration": "not_rated",
+   "comfort": null,
+   "domain": "NEURO",
+   "due": "2027-01-04",
+   "history": [
+    [
+     "2026-11-20",
+     5.0,
+     null,
+     "not_rated"
+    ]
+   ],
+   "label": "Altered mental status / delirium",
+   "last": "2026-11-20",
+   "mastery": 5.0,
+   "step": 1
   }
  },
  "after_reflect": {
@@ -83,7 +83,7 @@
    "calibration": "aligned",
    "comfort": 4,
    "domain": "CARD",
-   "due": "2026-11-23",
+   "due": "2027-01-04",
    "history": [
     [
      "2026-11-20",
@@ -102,7 +102,7 @@
    "calibration": "underconfident",
    "comfort": 2,
    "domain": "CARD",
-   "due": "2026-11-23",
+   "due": "2026-12-12",
    "history": [
     [
      "2026-11-20",
@@ -116,31 +116,12 @@
    "mastery": 5.0,
    "step": 1
   },
-  "CARD-06": {
-   "attempts": 1,
-   "calibration": "aligned",
-   "comfort": 5,
-   "domain": "CARD",
-   "due": "2026-11-23",
-   "history": [
-    [
-     "2026-11-20",
-     5.0,
-     5,
-     "aligned"
-    ]
-   ],
-   "label": "Hypertensive emergency/urgency",
-   "last": "2026-11-20",
-   "mastery": 5.0,
-   "step": 1
-  },
   "CARD-08": {
    "attempts": 1,
    "calibration": "aligned",
    "comfort": 4,
    "domain": "CARD",
-   "due": "2026-11-23",
+   "due": "2027-01-04",
    "history": [
     [
      "2026-11-20",
@@ -152,6 +133,25 @@
    "label": "Venous thromboembolism — PE (see also PULM/HEME)",
    "last": "2026-11-20",
    "mastery": 4.0,
+   "step": 1
+  },
+  "NEURO-04": {
+   "attempts": 1,
+   "calibration": "aligned",
+   "comfort": 5,
+   "domain": "NEURO",
+   "due": "2027-01-04",
+   "history": [
+    [
+     "2026-11-20",
+     5.0,
+     5,
+     "aligned"
+    ]
+   ],
+   "label": "Altered mental status / delirium",
+   "last": "2026-11-20",
+   "mastery": 5.0,
    "step": 1
   }
  },

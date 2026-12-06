@@ -339,6 +339,19 @@ dl.kv dt:first-of-type,dl.kv dt:first-of-type + dd{border-top:0}
         <button class="btn primary" id="usage-save" type="button" disabled>Save</button>
       </div>
     </section>
+    <section class="card" id="spacing" aria-labelledby="spacing-h" hidden>
+      <h2 id="spacing-h">How soon topics come back</h2>
+      <p class="lead" id="spacing-lead">The change applies from your next round; dates already set stay as they are.</p>
+      <div class="usage-opts" role="radiogroup" aria-labelledby="spacing-h">
+        <button class="usage-opt" type="button" role="radio" aria-checked="false" id="sp-wide"><span class="lbl">Wide</span><span class="hint">Topics come back in three weeks to a year and a half, and about half of each round covers new ground: the most of your field in the time you have.</span></button>
+        <button class="usage-opt" type="button" role="radio" aria-checked="false" id="sp-balanced"><span class="lbl">Balanced</span><span class="hint">Topics come back in two weeks to a year, with about 40% of each round on new ground.</span></button>
+        <button class="usage-opt" type="button" role="radio" aria-checked="false" id="sp-focused"><span class="lbl">Focused</span><span class="hint">Topics come back sooner (from a week to six months), for a few areas you want to hold tightly.</span></button>
+      </div>
+      <div class="mix-foot">
+        <span class="mix-status" id="spacing-status" role="status" aria-live="polite"></span>
+        <button class="btn primary" id="spacing-save" type="button" disabled>Save</button>
+      </div>
+    </section>
     <section class="card" id="extras" aria-labelledby="extras-h" hidden>
       <h2 id="extras-h">Extras</h2>
       <p class="lead" id="extras-lead">What each round adds to its questions, each with what it costs. The change applies from your next round.</p>
@@ -816,6 +829,7 @@ dl.kv dt:first-of-type,dl.kv dt:first-of-type + dd{border-top:0}
       ["Feedback", (c.feedback || "") + (c.coding_line ? ", with coding line" : "")], ["Target", c.per_week ? c.per_week + " sessions/week" : ""],
       ["Review interval", c.review_every_days ? c.review_every_days + " days" : ""], ["Units", (u.labs || "") + (u.gases ? ", gases in " + u.gases : "")], ["Guidelines", c.region],
       ["Usage", usageName(effectiveUsage()) + (usagePending() ? " (from your next round)" : "")],
+      ["Spacing", spacingName(effectiveSpacing()) + (spacingPending() ? " (from your next round)" : "")],
       ["Extras", X() ? extrasText(effectiveExtras()) + (extrasPending() ? " (from your next round)" : "") : ""],
       ["Reminders", c.reminders ? "On" : "Off"],
       ["Domain emphasis", Object.entries(c.emphasis || {}).map(([k, v]) => k + " ×" + v).join(", ") || "None"],
@@ -1005,6 +1019,49 @@ dl.kv dt:first-of-type,dl.kv dt:first-of-type + dd{border-top:0}
       $("usage-save").disabled = false;
     } finally { savingUsage = false; }
   });
+  // ---- spacing: Wide, Balanced or Focused (issue #200) -----------------------------------------
+  // Stored in cme/prefs as spacing: {value, updated}; the next round applies it if nothing set the
+  // spacing later (the page file's settings.spacing.set_at), so a later change made in a chat wins.
+  const SPACING = [["wide", "sp-wide"], ["balanced", "sp-balanced"], ["focused", "sp-focused"]];
+  const spacingName = (v) => v === "focused" ? "Focused" : v === "balanced" ? "Balanced" : "Wide";
+  const SP = () => (page && page.settings && page.settings.spacing) || {};
+  const fileSpacing = () => SP().value || "wide";
+  const spacingPending = () => !!(prefs && prefs.spacing && prefs.spacing.value && prefs.spacing.value !== fileSpacing()
+    && later(prefs.spacing.updated, SP().set_at));
+  const effectiveSpacing = () => spacingPending() ? prefs.spacing.value : fileSpacing();
+  let spacingChoice = null, savingSpacing = false;
+  function spacingStatus(text, cls){ const el = $("spacing-status"); el.textContent = text || ""; el.className = "mix-status" + (cls ? " " + cls : ""); }
+  function paintSpacing(){
+    SPACING.forEach(([v, id]) => { $(id).setAttribute("aria-checked", String(spacingChoice === v)); $(id).disabled = !dbRef; });
+    const changed = spacingChoice !== effectiveSpacing();
+    $("spacing-save").hidden = !dbRef;
+    $("spacing-save").disabled = !dbRef || !changed;
+    if (dbRef && changed) spacingStatus("Not saved yet", "pending");
+    else if (dbRef && spacingPending()) spacingStatus("Saved · applies from your next round", "ok");
+    else spacingStatus("");
+  }
+  function initSpacing(){
+    if (!page || !page.settings) { $("spacing").hidden = true; return; }
+    $("spacing").hidden = false;
+    spacingChoice = effectiveSpacing();
+    $("spacing-lead").textContent = dbRef ? "The change applies from your next round; dates already set stay as they are."
+      : "Your spacing: " + spacingName(spacingChoice) + ". To change this, ask your assistant (for example “spacing focused”); this view of the page cannot save settings.";
+    paintSpacing();
+  }
+  SPACING.forEach(([v, id]) => $(id).addEventListener("click", () => { if (dbRef) { spacingChoice = v; paintSpacing(); } }));
+  $("spacing-save").addEventListener("click", async () => {
+    if (!dbRef || savingSpacing || spacingChoice === effectiveSpacing()) return;
+    savingSpacing = true; $("spacing-save").disabled = true; spacingStatus("Saving…");
+    const doc = Object.assign({}, prefs || {}, {spacing: {value: spacingChoice, updated: new Date().toISOString()}});
+    try {
+      await dbRef.doc("cme/prefs").set(doc);
+      prefs = doc;
+      renderSettings(); paintSpacing();
+    } catch (e) {
+      spacingStatus("Could not save. Try again, or ask your assistant to change it.", "err");
+      $("spacing-save").disabled = false;
+    } finally { savingSpacing = false; }
+  });
   // ---- extras: flashcards, podcast picks, Under the hood, basis questions ---------------------
   // Stored in cme/prefs as extras: {<name>: true/false, cards_per_round: n, updated}, holding only the switches the
   // learner changed; the next round applies them if nothing set an extra later (the page file's
@@ -1086,7 +1143,7 @@ dl.kv dt:first-of-type,dl.kv dt:first-of-type + dd{border-top:0}
         prefs = snap && snap.exists ? snap.data() : null;
       }
     } catch (e) { prefs = null; }
-    initUsage(); initExtras(); initMix(); renderSettings(); renderAbout();
+    initUsage(); initSpacing(); initExtras(); initMix(); renderSettings(); renderAbout();
     syncDone();
   }
 

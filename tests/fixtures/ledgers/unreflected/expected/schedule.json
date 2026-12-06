@@ -1,30 +1,50 @@
 {
  "after_record": {
-  "GEN-01": {
-   "attempts": 4,
+  "GEN-08": {
+   "attempts": 1,
    "calibration": "not_rated",
    "comfort": null,
    "domain": "GEN",
-   "due": "2026-10-26",
+   "due": "2026-11-09",
    "history": [
     [
-     "2026-10-05",
-     5.0,
-     2,
-     "underconfident"
-    ],
+     "2026-10-19",
+     3.0,
+     null,
+     "not_rated"
+    ]
+   ],
+   "label": "Palliative & end-of-life care, goals of care",
+   "last": "2026-10-19",
+   "mastery": 3.0,
+   "step": 0
+  },
+  "GEN-09": {
+   "attempts": 1,
+   "calibration": "not_rated",
+   "comfort": null,
+   "domain": "GEN",
+   "due": "2026-11-09",
+   "history": [
     [
-     "2026-10-07",
+     "2026-10-19",
      2.0,
-     2,
-     "aligned"
-    ],
-    [
-     "2026-10-09",
-     5.0,
-     5,
-     "aligned"
-    ],
+     null,
+     "not_rated"
+    ]
+   ],
+   "label": "Transitions of care, discharge safety, readmission",
+   "last": "2026-10-19",
+   "mastery": 2.0,
+   "step": 0
+  },
+  "GEN-12": {
+   "attempts": 1,
+   "calibration": "not_rated",
+   "comfort": null,
+   "domain": "GEN",
+   "due": "2026-12-03",
+   "history": [
     [
      "2026-10-19",
      5.0,
@@ -32,17 +52,17 @@
      "not_rated"
     ]
    ],
-   "label": "Perioperative risk assessment & medical consultation",
+   "label": "Fluid & electrolyte therapy, maintenance fluids",
    "last": "2026-10-19",
    "mastery": 5.0,
-   "step": 2
+   "step": 1
   },
-  "GEN-12": {
+  "TOX-01": {
    "attempts": 1,
    "calibration": "confident_error",
    "comfort": null,
-   "domain": "GEN",
-   "due": "2026-10-22",
+   "domain": "TOX",
+   "due": "2026-11-09",
    "history": [
     [
      "2026-10-19",
@@ -51,94 +71,58 @@
      "confident_error"
     ]
    ],
-   "label": "Fluid & electrolyte therapy, maintenance fluids",
+   "label": "Common poisonings & antidotes (acetaminophen, salicylate, TCA, etc.)",
    "last": "2026-10-19",
    "mastery": 1.0,
    "step": 0
-  },
-  "HEME-02": {
-   "attempts": 3,
-   "calibration": "not_rated",
-   "comfort": null,
-   "domain": "HEME",
-   "due": "2026-10-22",
-   "history": [
-    [
-     "2026-10-07",
-     3.0,
-     5,
-     "overconfident"
-    ],
-    [
-     "2026-10-09",
-     5.0,
-     2,
-     "underconfident"
-    ],
-    [
-     "2026-10-19",
-     2.0,
-     null,
-     "not_rated"
-    ]
-   ],
-   "label": "Thrombocytopenia, HIT, TTP/HUS",
-   "last": "2026-10-19",
-   "mastery": 2.0,
-   "step": 0
-  },
-  "ID-02": {
-   "attempts": 2,
-   "calibration": "not_rated",
-   "comfort": null,
-   "domain": "ID",
-   "due": "2026-10-22",
-   "history": [
-    [
-     "2026-10-12",
-     5.0,
-     4,
-     "aligned"
-    ],
-    [
-     "2026-10-19",
-     3.0,
-     null,
-     "not_rated"
-    ]
-   ],
-   "label": "Skin & soft tissue infections, necrotizing fasciitis",
-   "last": "2026-10-19",
-   "mastery": 3.0,
-   "step": 1
   }
  },
  "after_reflect": {
-  "GEN-01": {
-   "attempts": 4,
-   "calibration": "aligned",
+  "GEN-08": {
+   "attempts": 1,
+   "calibration": "overconfident",
    "comfort": 5,
    "domain": "GEN",
-   "due": "2026-10-26",
+   "due": "2026-11-09",
    "history": [
     [
-     "2026-10-05",
-     5.0,
-     2,
-     "underconfident"
-    ],
+     "2026-10-19",
+     3.0,
+     5,
+     "overconfident"
+    ]
+   ],
+   "label": "Palliative & end-of-life care, goals of care",
+   "last": "2026-10-19",
+   "mastery": 3.0,
+   "step": 0
+  },
+  "GEN-09": {
+   "attempts": 1,
+   "calibration": "aligned",
+   "comfort": 2,
+   "domain": "GEN",
+   "due": "2026-11-09",
+   "history": [
     [
-     "2026-10-07",
+     "2026-10-19",
      2.0,
      2,
      "aligned"
-    ],
-    [
-     "2026-10-09",
-     5.0,
-     5,
-     "aligned"
-    ],
+    ]
+   ],
+   "label": "Transitions of care, discharge safety, readmission",
+   "last": "2026-10-19",
+   "mastery": 2.0,
+   "step": 0
+  },
+  "GEN-12": {
+   "attempts": 1,
+   "calibration": "aligned",
+   "comfort": 5,
+   "domain": "GEN",
+   "due": "2026-12-03",
+   "history": [
     [
      "2026-10-19",
      5.0,
@@ -146,17 +130,17 @@
      "aligned"
     ]
    ],
-   "label": "Perioperative risk assessment & medical consultation",
+   "label": "Fluid & electrolyte therapy, maintenance fluids",
    "last": "2026-10-19",
    "mastery": 5.0,
-   "step": 2
+   "step": 1
   },
-  "GEN-12": {
+  "TOX-01": {
    "attempts": 1,
    "calibration": "confident_error",
    "comfort": 4,
-   "domain": "GEN",
-   "due": "2026-10-22",
+   "domain": "TOX",
+   "due": "2026-11-09",
    "history": [
     [
      "2026-10-19",
@@ -165,66 +149,10 @@
      "confident_error"
     ]
    ],
-   "label": "Fluid & electrolyte therapy, maintenance fluids",
+   "label": "Common poisonings & antidotes (acetaminophen, salicylate, TCA, etc.)",
    "last": "2026-10-19",
    "mastery": 1.0,
    "step": 0
-  },
-  "HEME-02": {
-   "attempts": 3,
-   "calibration": "aligned",
-   "comfort": 2,
-   "domain": "HEME",
-   "due": "2026-10-22",
-   "history": [
-    [
-     "2026-10-07",
-     3.0,
-     5,
-     "overconfident"
-    ],
-    [
-     "2026-10-09",
-     5.0,
-     2,
-     "underconfident"
-    ],
-    [
-     "2026-10-19",
-     2.0,
-     2,
-     "aligned"
-    ]
-   ],
-   "label": "Thrombocytopenia, HIT, TTP/HUS",
-   "last": "2026-10-19",
-   "mastery": 2.0,
-   "step": 0
-  },
-  "ID-02": {
-   "attempts": 2,
-   "calibration": "overconfident",
-   "comfort": 5,
-   "domain": "ID",
-   "due": "2026-10-22",
-   "history": [
-    [
-     "2026-10-12",
-     5.0,
-     4,
-     "aligned"
-    ],
-    [
-     "2026-10-19",
-     3.0,
-     5,
-     "overconfident"
-    ]
-   ],
-   "label": "Skin & soft tissue infections, necrotizing fasciitis",
-   "last": "2026-10-19",
-   "mastery": 3.0,
-   "step": 1
   }
  },
  "after_reflecting_waiting_round": {
@@ -233,7 +161,7 @@
    "calibration": "confident_error",
    "comfort": 4,
    "domain": "GEN",
-   "due": "2026-10-23",
+   "due": "2026-11-06",
    "history": [
     [
      "2026-10-14",
@@ -258,7 +186,7 @@
    "calibration": "aligned",
    "comfort": 4,
    "domain": "GI",
-   "due": "2026-10-23",
+   "due": "2027-01-14",
    "history": [
     [
      "2026-10-07",
@@ -283,7 +211,7 @@
    "calibration": "underconfident",
    "comfort": 2,
    "domain": "HEME",
-   "due": "2026-10-19",
+   "due": "2026-11-07",
    "history": [
     [
      "2026-10-16",
@@ -302,7 +230,7 @@
    "calibration": "aligned",
    "comfort": 4,
    "domain": "NEURO",
-   "due": "2026-10-19",
+   "due": "2026-11-30",
    "history": [
     [
      "2026-10-05",

@@ -11,7 +11,7 @@ import json
 import pytest
 
 import examples
-from conftest import REFLECTION, ROUND, Work
+from conftest import REFLECTION, ROUND, Work, base_spacing
 from examples import LEDGERS, cme
 
 POSITION = {
@@ -22,7 +22,7 @@ STOP = {"item": "Case", "type": "case", "topic": "GEN-11", "position": POSITION}
 
 
 def closed(work, reflection=None, config=None):
-    work.init(config=config)
+    work.init(config=dict(base_spacing(), **(config or {})))  # the stop's interval: the base's
     work.save_round("2026-11-02")
     out = work.close_round("2026-11-02", reflection)
     work.publish()
@@ -62,7 +62,7 @@ def test_a_stop_in_the_reflection_sets_the_score_closes_the_gaps_and_goes_to_the
     gc = session(st)["grade_changes"][-1]
     assert gc["outcome"] == "learner_set" and gc["stop"] is True and gc["to"] == 5
     t = st["topics"]["GEN-11"]
-    intervals = st["config"]["intervals_days"]
+    intervals = list(cme.spacing_policy(st).intervals_days)
     assert t["step"] == len(intervals) - 1 and t["stopped"] == "2026-11-02"
     assert t["due"] == cme.iso(dt.date(2026, 11, 2) + dt.timedelta(days=intervals[-1]))
     # every gap on the topic is closed by the learner, the one this round opened included
@@ -98,7 +98,7 @@ def test_a_stop_overrides_the_drill_down_and_the_misconception(work, tmp_path_fa
     st = work.read_ledger()
     t = st["topics"]["NEURO-04"]
     assert t["mastery"] == 3 and t["calibration"] != "confident_error"
-    assert t["step"] == len(st["config"]["intervals_days"]) - 1
+    assert t["step"] == len(list(cme.spacing_policy(st).intervals_days)) - 1
     assert "NEURO-04" not in {g["topic"] for g in st["gaps"]} and not st["positions"]
 
 
@@ -139,7 +139,7 @@ def test_on_every_example_ledger_the_stop_gives_the_same_ledger_either_side_of_t
     assert warnings == [] and changes[0]["kind"] == "stop"
     assert plain(after) == plain(before)
     t = after["topics"][it["topic"]]
-    assert t["step"] == len(after["config"]["intervals_days"]) - 1 and t["stopped"]
+    assert t["step"] == len(list(cme.spacing_policy(after).intervals_days)) - 1 and t["stopped"]
     assert not [g for g in after["gaps"] if g["topic"] == it["topic"]]
 
 
@@ -188,7 +188,7 @@ def test_a_stop_on_a_topic_tested_since_amends_the_latest_round_on_it(work):
     assert session(st, "S0002")["stops"][0]["topic"] == "GEN-11" and "stops" not in session(st)
     t = st["topics"]["GEN-11"]
     assert t["due"] == cme.iso(
-        dt.date(2026, 11, 10) + dt.timedelta(days=st["config"]["intervals_days"][-1])
+        dt.date(2026, 11, 10) + dt.timedelta(days=cme.spacing_policy(st).intervals_days[-1])
     )
     assert "GEN-11" not in {g["topic"] for g in st["gaps"]}
 

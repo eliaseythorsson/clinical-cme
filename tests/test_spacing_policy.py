@@ -1,17 +1,19 @@
 # SPDX-License-Identifier: MIT
 """The spacing policy (issue #194): every spacing number is read from one policy built from the
-learner's settings, with today's constants as the defaults. The characterisation tests pin the
-schedule three example ledgers get today, written out here rather than read from their expected
-files, so that a change of the defaults (#187's presets) shows up as a change of these numbers."""
+learner's settings, over the learner's preset (#200), over the engine's constants (the base). The
+characterisation tests pin the schedule three example ledgers get on the base (the default until
+#200), written out here rather than read from their expected files, so that a change of the base
+shows up as a change of these numbers. The presets: test_spacing_presets.py."""
 
 import dataclasses
 import datetime as dt
 
 import pytest
 
+from conftest import on_base
 from examples import cme, load_ledger, play
 
-# What playing each example ledger gives today (examples.play: plan on its date, record the
+# What playing each example ledger on the base gives (examples.play: plan on its date, record the
 # scripted round, reflect the next day): the plan's items and block mix, and each tested topic's
 # (step, due date) after the reflection.
 PINNED = {
@@ -60,40 +62,50 @@ def summary(result):
     }
 
 
+def preset_policy(name):
+    return cme.spacing_policy({"config": {"spacing_preset": name}})
+
+
 def every_default():
-    """config.spacing naming every field with its default value."""
+    """config.spacing naming every field with its base value, shares as pairs."""
     return {
-        name: [list(pair) for pair in v] if isinstance(v, tuple) else v
+        name: list(v)
+        if name == "intervals_days"
+        else [list(pair) for pair in v]
+        if isinstance(v, tuple)
+        else v
         for name, v in dataclasses.asdict(cme.spacing_defaults()).items()
         if name in cme.SPACING_SETTINGS
     }
 
 
 @pytest.mark.parametrize("name", sorted(PINNED))
-def test_the_schedule_of_an_example_ledger_is_pinned(name):
-    got = summary(play(name))
+def test_the_schedule_of_an_example_ledger_on_the_base_is_pinned(name):
+    got = summary(play(name, on_base(load_ledger(name))))
     assert got == PINNED[name]
 
 
 @pytest.mark.parametrize("name", sorted(PINNED))
-def test_naming_every_default_changes_nothing(name):
-    st = load_ledger(name)
+def test_the_base_given_as_pairs_over_any_preset_is_the_base(name):
+    st = on_base(load_ledger(name))
     st["config"]["spacing"] = every_default()
+    st["config"]["spacing_preset"] = "focused"  # the learner's own settings win field by field
     assert summary(play(name, st)) == PINNED[name]
 
 
-def test_the_defaults_are_the_constants():
-    p = cme.spacing_policy()
-    assert p == cme.spacing_defaults() == cme.spacing_policy({"config": {}})
-    assert p.intervals_days == (1, 3, 7, 16, 35, 90)
+def test_the_base_is_the_constants_and_a_ledger_that_sets_nothing_is_wide():
+    assert cme.spacing_policy() == cme.spacing_policy({"config": {}}) == preset_policy("wide")
+    p = cme.spacing_defaults()
+    assert p.intervals_days == (1, 3, 7, 16, 35, 90) == cme.INTERVALS_DAYS
     assert (p.min_return_days, p.overconfident_return_days, p.self_gap_return_days) == (3, 3, 7)
     assert (p.drilldown_max_rounds, p.drilldown_pause_days, p.drilldown_block_rounds) == (2, 7, 2)
     assert p.block_length == cme.BLOCK_LENGTH == 12
     assert p.block_shares == cme.BLOCK_SHARES and p.backlog_shares == cme.BACKLOG_SHARES
     assert (p.backlog_overdue, p.short_block_topics, p.short_block_rounds) == (6, 4, 2)
-    # every field but the ladder can be set in config.spacing
+    # every field can be set in config.spacing (the ladder there only to keep the stored default
+    # as one's own, ADR 0026)
     names = {f.name for f in dataclasses.fields(cme.SpacingPolicy)}
-    assert set(cme.SPACING_SETTINGS) == names - {"intervals_days"}
+    assert set(cme.SPACING_SETTINGS) == names
 
 
 def test_the_policy_reads_the_ladder_and_config_spacing():
@@ -112,7 +124,7 @@ def test_the_policy_reads_the_ladder_and_config_spacing():
     assert p.intervals_days == (2, 5, 11)
     assert (p.min_return_days, p.block_length, p.drilldown_pause_days) == (14, 6, 0)
     assert p.block_shares == (("theme", 40), ("repeat", 20), ("wildcard", 40))  # default order
-    assert p.backlog_shares == cme.BACKLOG_SHARES  # not named: the default
+    assert p.backlog_shares == cme.spacing_policy().backlog_shares  # not named: the preset's
 
 
 @pytest.mark.parametrize(
@@ -129,39 +141,43 @@ def test_the_policy_reads_the_ladder_and_config_spacing():
         ("backlog_shares", "45/40/15"),
     ],
 )
-def test_a_value_that_does_not_fit_reads_as_the_default(name, value):
+def test_a_value_that_does_not_fit_reads_as_the_preset_gives_it(name, value):
     p = cme.spacing_policy({"config": {"spacing": {name: value}}})
-    assert getattr(p, name) == getattr(cme.spacing_defaults(), name)
+    assert getattr(p, name) == getattr(cme.spacing_policy(), name)
+    p = cme.spacing_policy({"config": {"spacing_preset": "focused", "spacing": {name: value}}})
+    assert getattr(p, name) == getattr(preset_policy("focused"), name)
 
 
 def test_the_readers_follow_the_policy():
     """Each reader takes its number from the policy: a changed setting changes what it gives."""
     day = cme.parse_date("2026-11-01")
     ladder = [1, 3, 7, 16, 35, 90]
-    wide = cme.spacing_policy({"config": {"spacing": {"min_return_days": 14}}})
-    assert cme.schedule_topic(0, 2, None, False, False, ladder, day)[3] == 3
+    base = cme.spacing_defaults()
+    assert cme.spacing_policy(on_base({"config": {}})) == base  # named as the learner's own
+    wide = dataclasses.replace(base, min_return_days=14)
+    assert cme.schedule_topic(0, 2, None, False, False, ladder, day, base)[3] == 3
     assert cme.schedule_topic(0, 2, None, False, False, ladder, day, wide)[3] == 14
     shares = {"theme": 40, "repeat": 20, "wildcard": 40}
-    other = cme.spacing_policy({"config": {"spacing": {"block_shares": shares}}})
+    other = dataclasses.replace(base, block_shares=tuple(shares.items()))
 
     def over_block(p):  # a block of twelve rounds with five short questions each
         return {k: sum(cme.block_mix(5, n, policy=p)[k] for n in range(1, 13)) for k in shares}
 
-    assert over_block(None) == {"theme": 36, "repeat": 15, "wildcard": 9}
+    assert over_block(base) == {"theme": 36, "repeat": 15, "wildcard": 9}
     assert over_block(other) == {"theme": 24, "repeat": 12, "wildcard": 24}
 
-    st = load_ledger("mid_curriculum")
+    st = on_base(load_ledger("mid_curriculum"))
     theme = cme.next_block(st)[0]["theme"]
     assert cme.block_length(st, theme) == cme.BLOCK_LENGTH
-    st["config"]["spacing"] = {"block_length": 6}
-    assert cme.block_length(st, theme) == 6
+    st["config"]["spacing"] = {"block_length": 4}
+    assert cme.block_length(st, theme) == 4
 
 
 def test_a_ledger_s_own_spacing_changes_its_schedule():
     """mid_curriculum with a minimum return of fourteen days: no topic the round tested comes
     back sooner than fourteen days after the round, where today some return after three."""
-    st = load_ledger("mid_curriculum")
-    st["config"]["spacing"] = {"min_return_days": 14}
+    st = on_base(load_ledger("mid_curriculum"))
+    st["config"]["spacing"]["min_return_days"] = 14
     got = summary(play("mid_curriculum", st))
     assert got["schedule"] != PINNED["mid_curriculum"]["schedule"]
     earliest = cme.parse_date("2026-10-28") + dt.timedelta(days=14)

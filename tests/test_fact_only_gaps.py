@@ -45,8 +45,8 @@ def focused(mastery, *errors, **extra):
 def ledger(on):
     st = load_ledger("mid_curriculum")
     st["gaps"] = [g for g in st["gaps"] if g.get("topic") != TOPIC]
-    if on:
-        st["config"].setdefault("spacing", {}).update(SWITCH)
+    # every preset has the switch on: off is the learner's own setting
+    st["config"].setdefault("spacing", {}).update(fact_misses_to_cards=bool(on))
     return st
 
 
@@ -139,7 +139,7 @@ def test_carded_fact_topics():
         dict(focused(4), topic="RENAL-02"),
     ]
     assert cme.carded_fact_topics(items, on) == {TOPIC, "CARD-01"}
-    assert cme.carded_fact_topics(items, cme.spacing_policy()) == set()
+    assert cme.carded_fact_topics(items, cme.spacing_defaults()) == set()  # the base: off
 
 
 # ---- the cards: released as gap cards, queued first
@@ -154,7 +154,7 @@ def numeric_q2():
 
 
 def released(tmp_path, on):
-    rnd = Round(tmp_path).setup(config={"spacing": SWITCH} if on else None)
+    rnd = Round(tmp_path).setup(config={"spacing": {"fact_misses_to_cards": on}})
     play(rnd, grades=numeric_q2())
     rnd.write("kit_questions.md", kit_q(*Q_CARDS))
     rnd.write("kit_case.md", kit_c(*C_CARDS))

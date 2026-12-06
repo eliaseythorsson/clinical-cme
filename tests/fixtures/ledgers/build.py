@@ -33,7 +33,7 @@ import tempfile
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 import examples  # noqa: E402
-from conftest import BLUEPRINT  # noqa: E402
+from conftest import BLUEPRINT, on_base  # noqa: E402
 from examples import cme  # noqa: E402
 
 
@@ -42,9 +42,11 @@ def day(s):
 
 
 def new_ledger(created, config=None):
-    """What `init` writes, with a fixed time stamp."""
+    """What `init` writes, with a fixed time stamp. The rounds are played on the base spacing,
+    which was every ledger's until the presets (issue #200); `old_settings` takes it out again."""
     st = cme.new_state(day(created))
     cme.deep_merge(st["config"], config or {})
+    on_base(st)
     st["profile"]["onboarded_at"] = created
     st["profile"]["display_name"] = "Example learner"
     st["config"]["round_set_at"] = created + "T08:00:00Z"
@@ -57,6 +59,15 @@ def new_ledger(created, config=None):
         "period_start": created,
     }
     st["gen"] = 1
+    return st
+
+
+def old_settings(st):
+    """The settings as an engine from before the presets wrote them: the base's ladder, no
+    config.spacing and no preset (the load step moves such a ledger to the default preset)."""
+    for k in ("spacing", "spacing_preset", "spacing_preset_set_at"):
+        st["config"].pop(k, None)
+    st["config"]["intervals_days"] = list(cme.INTERVALS_DAYS)
     return st
 
 
@@ -73,8 +84,8 @@ def play_rounds(st, dates, reflect_last=True):
 def play_without_drilldown_limit(st, dates):
     """Rounds as an engine from before the drill-down limit (issue #18) planned and scheduled
     them, played by a learner who misses every repeat (examples.miss_repeats)."""
-    limits = cme.DRILLDOWN_MAX_ROUNDS, cme.DRILLDOWN_PAUSE_DAYS
-    cme.DRILLDOWN_MAX_ROUNDS, cme.DRILLDOWN_PAUSE_DAYS = 10**6, 0
+    held = dict(st["config"]["spacing"])  # the base's limit, given back afterwards
+    st["config"]["spacing"].update(drilldown_max_rounds=10**6, drilldown_pause_days=0)
     try:
         for d in dates:
             plan = cme.plan_round(st, examples.plan_options(), day(d))
@@ -93,7 +104,7 @@ def play_without_drilldown_limit(st, dates):
                 if g.get("last_retested") == g.get("date"):
                     del g["last_retested"]
     finally:
-        cme.DRILLDOWN_MAX_ROUNDS, cme.DRILLDOWN_PAUSE_DAYS = limits
+        st["config"]["spacing"] = held
     return st
 
 
@@ -169,6 +180,7 @@ def build(name, out=None):
         )
     else:
         raise SystemExit("unknown example ledger: %s" % name)
+    old_settings(st)
     folder = os.path.join(out or examples.LEDGERS_DIR, name)
     os.makedirs(folder, exist_ok=True)
     cme.save_json(st, os.path.join(folder, "ledger.json"))

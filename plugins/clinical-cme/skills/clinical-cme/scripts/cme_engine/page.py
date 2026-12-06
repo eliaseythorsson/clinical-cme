@@ -17,7 +17,7 @@ from .constants import (
 )
 from .layout import PAGE_SCHEMA
 from .scheduling import subtopic_status
-from .spacing import spacing_policy
+from .spacing import spacing_policy, spacing_preset
 from .themed_blocks import (
     domain_name,
     mix_estimate,
@@ -441,6 +441,8 @@ def _page_settings(st, context):
         "reminders": bool(cfg["reminders"]),
         # full or economy (issue #93), and when it was last set: the page's `usage` setting goes by it
         "usage": {"value": usage_mode(cfg), "set_at": cfg["usage_set_at"]},
+        # the spacing preset (issue #200), and when it was last set: the page's `spacing` goes by it
+        "spacing": {"value": spacing_preset(cfg), "set_at": cfg["spacing_preset_set_at"]},
         # the extras as they take effect, and when one was last set: the page's `extras` goes by it
         "extras": dict(
             {k: v for k, v in extras_status(st).items() if k in EXTRAS},

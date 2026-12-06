@@ -53,7 +53,8 @@ COMMANDS = (
         "`W/plan.json`. Prints the neutral "
         "status with the plan's counts (MCQs, focused, case, `estimated_minutes`, and "
         "`estimate_rounds` when the estimate is at the learner's own pace, §6.2) under `plan`, plus "
-        "`helpers`, `prepare_ahead` and `speed_settings_new`. No topic names. With a plan it also "
+        "`helpers`, `prepare_ahead`, `speed_settings_new`, `spacing` and `spacing_new` (§4.3). "
+        "No topic names. With a plan it also "
         "prints what the first message needs, so that nothing else is run or read before it: "
         '`opening` (the opening line, word for word: the mix, the minutes, "(based on your last N '
         "rounds)\" once rounds are timed, the block's line, with its reason when a block starts, and "
@@ -526,7 +527,8 @@ COMMANDS = (
         'gives one; `\'{"journey_label": "…", "aim_tags": […]}\'` sets the display labels (from their '
         "fixed lists, §1) and keeps the prepared round. With a paragraph or a label in the change it"
         " prints `profile` (the two paragraphs and their labels), and `labels_needed` while a label "
-        "is still to derive.",
+        "is still to derive. Prints `spacing` (the preset in force and the learner's own spacing "
+        "settings, §4.3).",
     ),
     (
         "`theme --work W [--set DOMAIN \\| --another]`",
@@ -559,7 +561,7 @@ COMMANDS = (
         "`init --work W --profile J --config J --blueprint FILE [--start-over]`",
         "Setup: the first ledger, its page file and the page, into the publish set. Prints `round` "
         "(the mix in words and its `estimated_minutes`) to confirm the mix with, and `labels_needed`"
-        " when a paragraph came without its label. A profile given in the old fields (`role`, "
+        " when a paragraph came without its label, and `spacing` (§4.3). A profile given in the old fields (`role`, "
         "`goals`, `notes`) is folded into the paragraphs (§1). `W` needs no store yet. In a work "
         "folder opened on a store that already holds a ledger it stops unless `--start-over` is "
         "given.",

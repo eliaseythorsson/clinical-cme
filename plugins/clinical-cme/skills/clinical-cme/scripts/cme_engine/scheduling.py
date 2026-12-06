@@ -13,7 +13,7 @@ from .constants import (
     MIN_SESSIONS_FOR_REVIEW,
     REVIEW_GRACE_DAYS,
 )
-from .spacing import spacing_policy
+from .spacing import spacing_defaults, spacing_policy
 from .usage import effective_config
 from .utilities import domain_of, id_num, iso, parse_date, round_half
 
@@ -32,13 +32,13 @@ def schedule_topic(
     fact_miss=None,
 ):
     """(step, due date, calibration, interval) of a topic answered on `today`. `intervals` is the
-    ladder; `policy` (the ledger's spacing policy, spacing.py; None: the defaults) gives the
+    ladder; `policy` (the ledger's spacing policy, spacing.py; None: the base, spacing_defaults) gives the
     other numbers. `fact_miss` (fact_miss_kind; heeded only with the policy's
     fact_misses_to_cards, issue #196): "decision_right", the topic keeps its rung and returns
     after that rung's interval; "decision_wrong", it keeps its rung but returns after the
     interval of the rung below: sooner, without the few-day repeat a reset brings. A
     misconception schedules as before."""
-    policy = policy or spacing_policy()
+    policy = policy or spacing_defaults()
     n = len(intervals)
     k = max(0, min(int(prev_step or 0), n - 1))
     calibration = "not_rated" if comfort is None else "aligned"

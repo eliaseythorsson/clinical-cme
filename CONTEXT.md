@@ -382,11 +382,15 @@ A short question on an untested topic outside the theme, so breadth is not lost 
 Successive rounds coming back to one topic after wrong answers. Limited: no topic is in more than two rounds in a row; outside the theme a miss gets one retest, then at least a week between returns; inside the theme a topic missed on its second round of the block (or later) waits at least a week (the **pause**), and no gap retest or revisit brings it back before its date.
 
 **Spacing policy**:
-Every number that decides when a topic returns and how a block shares out its rounds (the interval ladder, the minimum return, the drill-down limits, block length and shares, the backlog), read from the learner's settings with the engine's constants as defaults (`spacing.py`, state_schema.md §4.3). Planning, scheduling and the themed blocks read these numbers only through it.
+Every number that decides when a topic returns and how a block shares out its rounds (the interval ladder, the minimum return, the drill-down limits, block length and shares, the backlog), read from the learner's settings over their spacing preset, over the engine's constants (the **base**) (`spacing.py`, state_schema.md §4.3). Planning, scheduling and the themed blocks read these numbers only through it.
 _Avoid_: spacing constants, schedule config
 
+**Spacing preset**:
+The learner's choice of spacing in one word (`config.spacing_preset`, issue #200, ADR 0026): **Focused** (topics back in a week to six months), **Balanced** (two weeks to a year) or **Wide** (three weeks to a year and a half, about half of each round on new ground; the default for new and existing learners). Each is a whole spacing configuration, equal to a strategy of the spacing simulation (S7, S4, S6), and each sends a fact-only miss to the deck instead of opening a gap. A spacing setting the learner set themselves (`intervals_days`, a `config.spacing` field) wins over the preset, field by field.
+_Avoid_: spacing mode, schedule profile
+
 **Nearness**:
-How near two blueprint ids are, by the deepest level they share: the same sub-topic, the same disease (topic), the same domain; each level's weight is a spacing-policy setting (zero by default). A topic tested lately itself (on any of its sub-topics: the same disease), or whose near neighbours were, is held back: its due date read later and its pull as new material lowered, in proportion to nearness and recency; within a topic, the sub-topic held back least comes first (state_schema.md §4.3).
+How near two blueprint ids are, by the deepest level they share: the same sub-topic, the same disease (topic), the same domain; each level's weight is a spacing-policy setting (zero in the base; every spacing preset sets them). A topic tested lately itself (on any of its sub-topics: the same disease), or whose near neighbours were, is held back: its due date read later and its pull as new material lowered, in proportion to nearness and recency; within a topic, the sub-topic held back least comes first (state_schema.md §4.3).
 _Avoid_: similarity, relatedness (that is the round's separation of items)
 
 **Guideline tag**:

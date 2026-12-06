@@ -375,6 +375,7 @@ class _Slots:
         self.due_ids, self.gap_ids = el.due_ids, el.gap_ids
         self.allowed, self.dom, self.label_of = el.allowed, el.dom, el.label_of
         self.reason_for = el.reason_for
+        self.drilled, self.paused, self.allow_repeat = el.drilled, el.paused, el.allow_repeat
         self.new_candidates = el.new_candidates
         self.domain_only_candidates = el.domain_only_candidates
         self.labels = {
@@ -578,17 +579,43 @@ class _Slots:
                 return self.entry(slot, tid, theme, "revisit", "theme")
         return None
 
+    def revisit_rested_theme(self, slot):
+        """The case's last resort on a theme whose every topic is tested and resting (none may
+        come back yet, the rest of min_return_days: likelier with a wide spacing preset, issue
+        #200): the theme topic tested longest ago, the rest set aside for it, rather than an
+        untested topic the theme no longer has. Not a topic drilled, paused, stopped before its
+        date or retired; the last round's case only when nothing else is left."""
+        theme, today = self.theme, self.today
+        held = (self.drilled | self.paused) if not self.allow_repeat else set()
+        seen = sorted(
+            (t.get("last") or "", t.get("mastery") if t.get("mastery") is not None else 0, tid)
+            for tid, t in self.topics.items()
+            if self.dom(tid) == theme
+            and not (tid in self.bpt and tid not in self.live)
+            and tid not in held
+            and tid not in self.used_topics
+            and not (self.restrict and self.dom(tid) != self.restrict)
+            and not (t.get("stopped") and (parse_date(t.get("due")) or today) > today)
+        )
+        ids = sorted((tid == self.last_case, i) for i, (_, _, tid) in enumerate(seen))
+        return self.entry(slot, seen[ids[0][1]][2], theme, "revisit", "theme") if ids else None
+
     def theme_to_author(self, slot):
         """A slot on the theme with the topic left to the author, unless no untested topic of
         the theme is left for the author to choose (the others resting, drilled or paused, or
         taken by this round's items left to the author): a short question then goes elsewhere
-        rather than to a topic the limits hold back; the case stays on the theme."""
+        rather than to a topic the limits hold back; the case stays on the theme, on the topic
+        tested longest ago when no untested one is left (revisit_rested_theme)."""
         theme = self.theme
         untested = [
             tid
             for tid, i in self.live.items()
             if i["domain"] == theme and tid not in self.topics and tid not in self.used_topics
         ]
+        if slot == "case" and not untested:
+            item = self.revisit_rested_theme(slot)
+            if item:
+                return item
         tested_out = (
             slot != "case"
             and any(i["domain"] == theme for i in self.live.values())

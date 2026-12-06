@@ -69,6 +69,8 @@
    ]
   },
   "a_setting_from_the_future": true,
+  "spacing_preset": "wide",
+  "spacing_preset_set_at": null,
   "guideline_sweeps": "custom",
   "figures": true,
   "flashcards": true,

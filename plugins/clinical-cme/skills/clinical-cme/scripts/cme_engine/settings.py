@@ -17,7 +17,7 @@ from .constants import (
 from .ledger import fill_defaults, to_previous
 from .page import position_lapses
 from .record import lapse_positions, position_for_round, standing_positions
-from .spacing import spacing_problems
+from .spacing import SPACING_PRESETS, spacing_problems, spacing_status
 from .start import status_block
 from .store import NEUTRAL, ROUND, commit, written
 from .themed_blocks import (
@@ -321,6 +321,18 @@ def check_setting_changes(changes):
         die("config.guideline_sweeps must be one of %s" % ", ".join(GUIDELINE_SWEEPS))
     if "usage" in changes and changes["usage"] not in USAGE_MODES:
         die("config.usage must be one of %s" % ", ".join(USAGE_MODES))
+    if "spacing_preset" in changes and changes["spacing_preset"] not in SPACING_PRESETS:
+        die("config.spacing_preset must be one of %s" % ", ".join(SPACING_PRESETS))
+    v = changes.get("intervals_days")
+    if v is not None and (
+        not isinstance(v, list)
+        or not v
+        or any(isinstance(x, bool) or not isinstance(x, int) or x < 1 for x in v)
+    ):
+        die(
+            "config.intervals_days must be a list of whole days of at least 1 (null: the spacing"
+            " preset's ladder)"
+        )
     mine = changes.get("set_by_learner", [])
     if not isinstance(mine, list) or any(k not in PRESET_KEYS for k in mine):
         die("config.set_by_learner must be a list of settings among %s" % ", ".join(PRESET_KEYS))
@@ -365,6 +377,8 @@ def cmd_settings(args):
         and "extras_set_at" not in cfg_changes
     ):
         st["config"]["extras_set_at"] = now_ts()  # and one of the extras against this
+    if "spacing_preset" in (cfg_changes or {}) and "spacing_preset_set_at" not in cfg_changes:
+        st["config"]["spacing_preset_set_at"] = now_ts()  # and the spacing preset against this
     if "utc_offset" in (prof_changes or {}):
         utc_offset(prof_changes["utc_offset"])
     deep_merge(st["profile"], prof_changes or {})
@@ -419,6 +433,7 @@ def cmd_settings(args):
             "figures": figures_status(st),
             "extras": extras_status(st),
             "usage": usage_status(st),
+            "spacing": spacing_status(st),
         }
         out["round"] = round_estimate(st)  # what to confirm a new mix with
         if any(k in (prof_changes or {}) for k in ("journey", "aim", "journey_label", "aim_tags")):

@@ -74,6 +74,9 @@ def test_every_era_is_read_by_the_commands(era, tmp_path):
     out = json.loads(r.stdout)
     assert out["plan"]["case"] in (0, 1) and out["plan"]["estimated_minutes"] > 0
     assert out["speed_settings_new"] is (era in ("4_1_mix_not_a_setting", "4_2"))
+    # every era is from before the spacing presets (#200): told once what its spacing now is
+    assert out["spacing_new"].startswith("Spacing is now Wide: ")
+    assert out["spacing"]["preset"] == "wide" and out["spacing"]["own"] == []
     # the first write stores the current ledger, stamped
     w.run("--today", TODAY, "settings", "--work", w.path, "--config", '{"reminders": false}')
     written = w.read_json("publish", "data", "state.json")
@@ -144,6 +147,9 @@ def test_a_6_0_ledger_is_left_as_it_is_but_for_what_came_after_it():
         flashcards=True, under_the_hood=True, basis_questions=True, extras_set_at=None
     )
     old["config"]["cards_per_round"] = 16  # the round's card budget (issue #203): the default
+    # the spacing presets (issue #200): the default preset, Wide; the old default ladder it holds
+    # stays as stored and reads as the preset's (no upgrade step, ADR 0026)
+    old["config"].update(spacing_preset="wide", spacing_preset_set_at=None)
     assert cme.make_current(raw("6_0")) == dict(
         old,
         positions=[],
@@ -173,6 +179,10 @@ def test_a_newer_ledger_is_filled_for_reading_and_nothing_else():
         for k in ("flashcards", "under_the_hood", "basis_questions", "extras_set_at")
     ] == [True, True, True, None]  # filled for reading (issue #113)
     assert st["config"].pop("cards_per_round") == 16  # filled for reading (issue #203)
+    assert [st["config"].pop(k) for k in ("spacing_preset", "spacing_preset_set_at")] == [
+        "wide",
+        None,
+    ]  # filled for reading (issue #200); the ladder it holds stays, no upgrade step runs
     assert {k: v for k, v in st.items() if k not in ("positions", "mappings")} == old
 
 

@@ -284,7 +284,7 @@ def test_plan_changes_with_the_date_only_through_the_date(name):
 
 
 def test_spacing_is_a_pure_function_of_its_inputs():
-    intervals = cme.DEFAULT_CONFIG["intervals_days"]
+    intervals = list(cme.spacing_policy().intervals_days)  # the default preset's ladder
     day = dt.date(2026, 11, 20)
     seen = {}
     for _ in range(2):

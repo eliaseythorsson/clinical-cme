@@ -230,9 +230,10 @@ def test_theme_command_changes_the_ledger_into_the_publish_set_in_one_command(st
     name = before["blueprint"]["RENAL"]["name"]
     assert out["ok"] and out["changed"] and out["gen"] == before["gen"] + 1
     assert (
-        out["block"]["line"] == "Block: %s, round 1 of 12" % name and out["block"]["starts"] is True
+        out["block"]["line"] == "Block: %s, round 1 of 6" % name  # Wide's six-round blocks
+        and out["block"]["starts"] is True
     )
-    assert out["say"] == "New block: %s: your choice. Round 1 of 12." % name
+    assert out["say"] == "New block: %s: your choice. Round 1 of 6." % name
     assert out["was"]["theme"] == before["block"]["theme"] and out["was"]["round"] == 1
     assert [f["as"] for f in out["files"]] == [
         "data/page.json",
