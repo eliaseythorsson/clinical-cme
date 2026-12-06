@@ -1,0 +1,39 @@
+{
+  "name": "S6",
+  "label": "Aggressive (S4, 21 d to 18 months, 50% new)",
+  "note": "S4 with the ladder 21-45-90-180-365-545 days, nothing back sooner than 21 days, and blocks at 30% theme, 20% repeat, 50% new.",
+  "config": {
+    "intervals_days": [
+      21,
+      45,
+      90,
+      180,
+      365,
+      545
+    ],
+    "spacing": {
+      "fact_misses_to_cards": true,
+      "min_return_days": 21,
+      "nearness_subtopic": 1.0,
+      "nearness_disease": 0.6,
+      "nearness_domain": 0.2,
+      "nearness_delay_days": 21,
+      "nearness_window_days": 28,
+      "block_length": 6,
+      "block_shares": {
+        "theme": 30,
+        "repeat": 20,
+        "wildcard": 50
+      },
+      "backlog_shares": {
+        "theme": 15,
+        "repeat": 35,
+        "wildcard": 50
+      },
+      "card_pullback_days": 14
+    }
+  },
+  "sim": {
+    "fact_only_gaps": false
+  }
+}

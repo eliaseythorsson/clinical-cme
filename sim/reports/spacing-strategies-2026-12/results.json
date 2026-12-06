@@ -1,0 +1,7723 @@
+{
+ "learner_model": {
+  "baseline": [
+   0.3,
+   0.8
+  ],
+  "card_ease": 2.5,
+  "card_first_interval": 1,
+  "card_retention": [
+   0.82,
+   0.96
+  ],
+  "cards_per_item": {
+   "case": 4,
+   "focused": 2,
+   "mcq": 1
+  },
+  "comfort_noise": 0.8,
+  "fact_share": [
+   0.25,
+   0.6
+  ],
+  "gain": 0.5,
+  "score_noise": 0.6,
+  "stability_days": 30.0,
+  "stability_growth": [
+   1.4,
+   2.2
+  ]
+ },
+ "records": [
+  {
+   "config": {},
+   "label": "Today's rules (baseline)",
+   "learner": "synthetic",
+   "measures": {
+    "blueprint_gain": 0.0336,
+    "blueprint_touched_12_months": 0.2014,
+    "blueprint_touched_24_months": null,
+    "blueprint_touched_3_months": 0.0556,
+    "card_pullbacks": 0.0,
+    "cards_per_round": 16.0,
+    "cards_per_week": 6.359999999999999,
+    "deck_gap_retests": 16.0,
+    "deck_new_per_day": 15,
+    "diseases_tested": 29.0,
+    "gain_tested": 0.20795000000000002,
+    "known_tested": 0.7596,
+    "same_disease_8w_diseases": 21.0,
+    "same_disease_8w_returns": 61.5,
+    "same_disease_8w_share": 0.7639,
+    "same_subtopic_8w_returns": 32.0,
+    "same_subtopic_8w_share": 0.404,
+    "same_subtopic_8w_subtopics": 22.0,
+    "subtopics_tested": 56.5
+   },
+   "note": "The engine's defaults: ladder 1-3-7-16-35-90 days, 3-day minimum return, 12-round themed blocks at 60/25/15; a struggling card only opens a candidate gap.",
+   "runs": [
+    {
+     "blueprint_touched": {
+      "12_months": 0.2014,
+      "24_months": null,
+      "3_months": 0.0625
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.48,
+     "cards_released": 337,
+     "deck_gap_retests": 19,
+     "items": 104,
+     "retention": {
+      "blueprint_gain": 0.0327,
+      "blueprint_units": 348,
+      "gain_tested": 0.2032,
+      "known_tested": 0.7659
+     },
+     "rounds": 52,
+     "same_disease_8w": {
+      "diseases_back": 20,
+      "diseases_tested": 29,
+      "returns": 58,
+      "share": 0.6897
+     },
+     "same_subtopic_8w": {
+      "returns": 31,
+      "share": 0.3929,
+      "subtopics_back": 22,
+      "subtopics_tested": 56
+     },
+     "seed": 1,
+     "start": "2027-01-04",
+     "struggling_cards": 23,
+     "weeks": 52
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.1944,
+      "24_months": null,
+      "3_months": 0.0556
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.31,
+     "cards_released": 328,
+     "deck_gap_retests": 18,
+     "items": 104,
+     "retention": {
+      "blueprint_gain": 0.0326,
+      "blueprint_units": 348,
+      "gain_tested": 0.2063,
+      "known_tested": 0.7707
+     },
+     "rounds": 52,
+     "same_disease_8w": {
+      "diseases_back": 21,
+      "diseases_tested": 28,
+      "returns": 61,
+      "share": 0.75
+     },
+     "same_subtopic_8w": {
+      "returns": 32,
+      "share": 0.3818,
+      "subtopics_back": 21,
+      "subtopics_tested": 55
+     },
+     "seed": 2,
+     "start": "2027-01-04",
+     "struggling_cards": 31,
+     "weeks": 52
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.2014,
+      "24_months": null,
+      "3_months": 0.0556
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.35,
+     "cards_released": 330,
+     "deck_gap_retests": 7,
+     "items": 104,
+     "retention": {
+      "blueprint_gain": 0.0359,
+      "blueprint_units": 348,
+      "gain_tested": 0.2192,
+      "known_tested": 0.7522
+     },
+     "rounds": 52,
+     "same_disease_8w": {
+      "diseases_back": 26,
+      "diseases_tested": 29,
+      "returns": 67,
+      "share": 0.8966
+     },
+     "same_subtopic_8w": {
+      "returns": 38,
+      "share": 0.4561,
+      "subtopics_back": 26,
+      "subtopics_tested": 57
+     },
+     "seed": 3,
+     "start": "2027-01-04",
+     "struggling_cards": 9,
+     "weeks": 52
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.2014,
+      "24_months": null,
+      "3_months": 0.0625
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.38,
+     "cards_released": 332,
+     "deck_gap_retests": 14,
+     "items": 104,
+     "retention": {
+      "blueprint_gain": 0.0355,
+      "blueprint_units": 348,
+      "gain_tested": 0.2096,
+      "known_tested": 0.7438
+     },
+     "rounds": 52,
+     "same_disease_8w": {
+      "diseases_back": 21,
+      "diseases_tested": 29,
+      "returns": 62,
+      "share": 0.7241
+     },
+     "same_subtopic_8w": {
+      "returns": 29,
+      "share": 0.3729,
+      "subtopics_back": 22,
+      "subtopics_tested": 59
+     },
+     "seed": 4,
+     "start": "2027-01-04",
+     "struggling_cards": 18,
+     "weeks": 52
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.2014,
+      "24_months": null,
+      "3_months": 0.0625
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.42,
+     "cards_released": 334,
+     "deck_gap_retests": 18,
+     "items": 104,
+     "retention": {
+      "blueprint_gain": 0.0328,
+      "blueprint_units": 348,
+      "gain_tested": 0.2005,
+      "known_tested": 0.761
+     },
+     "rounds": 52,
+     "same_disease_8w": {
+      "diseases_back": 21,
+      "diseases_tested": 29,
+      "returns": 58,
+      "share": 0.7241
+     },
+     "same_subtopic_8w": {
+      "returns": 29,
+      "share": 0.386,
+      "subtopics_back": 22,
+      "subtopics_tested": 57
+     },
+     "seed": 5,
+     "start": "2027-01-04",
+     "struggling_cards": 31,
+     "weeks": 52
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.2014,
+      "24_months": null,
+      "3_months": 0.0556
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.37,
+     "cards_released": 331,
+     "deck_gap_retests": 12,
+     "items": 104,
+     "retention": {
+      "blueprint_gain": 0.0323,
+      "blueprint_units": 348,
+      "gain_tested": 0.1935,
+      "known_tested": 0.7716
+     },
+     "rounds": 52,
+     "same_disease_8w": {
+      "diseases_back": 21,
+      "diseases_tested": 29,
+      "returns": 65,
+      "share": 0.7241
+     },
+     "same_subtopic_8w": {
+      "returns": 32,
+      "share": 0.3621,
+      "subtopics_back": 21,
+      "subtopics_tested": 58
+     },
+     "seed": 6,
+     "start": "2027-01-04",
+     "struggling_cards": 12,
+     "weeks": 52
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.2083,
+      "24_months": null,
+      "3_months": 0.0625
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.31,
+     "cards_released": 328,
+     "deck_gap_retests": 14,
+     "items": 104,
+     "retention": {
+      "blueprint_gain": 0.0348,
+      "blueprint_units": 348,
+      "gain_tested": 0.2019,
+      "known_tested": 0.7582
+     },
+     "rounds": 52,
+     "same_disease_8w": {
+      "diseases_back": 24,
+      "diseases_tested": 30,
+      "returns": 62,
+      "share": 0.8
+     },
+     "same_subtopic_8w": {
+      "returns": 34,
+      "share": 0.4167,
+      "subtopics_back": 25,
+      "subtopics_tested": 60
+     },
+     "seed": 7,
+     "start": "2027-01-04",
+     "struggling_cards": 21,
+     "weeks": 52
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.1875,
+      "24_months": null,
+      "3_months": 0.0556
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.38,
+     "cards_released": 332,
+     "deck_gap_retests": 20,
+     "items": 104,
+     "retention": {
+      "blueprint_gain": 0.0338,
+      "blueprint_units": 348,
+      "gain_tested": 0.2142,
+      "known_tested": 0.7411
+     },
+     "rounds": 52,
+     "same_disease_8w": {
+      "diseases_back": 21,
+      "diseases_tested": 27,
+      "returns": 60,
+      "share": 0.7778
+     },
+     "same_subtopic_8w": {
+      "returns": 27,
+      "share": 0.4182,
+      "subtopics_back": 23,
+      "subtopics_tested": 55
+     },
+     "seed": 8,
+     "start": "2027-01-04",
+     "struggling_cards": 21,
+     "weeks": 52
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.2014,
+      "24_months": null,
+      "3_months": 0.0556
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.27,
+     "cards_released": 326,
+     "deck_gap_retests": 18,
+     "items": 104,
+     "retention": {
+      "blueprint_gain": 0.0334,
+      "blueprint_units": 348,
+      "gain_tested": 0.215,
+      "known_tested": 0.7729
+     },
+     "rounds": 52,
+     "same_disease_8w": {
+      "diseases_back": 24,
+      "diseases_tested": 29,
+      "returns": 63,
+      "share": 0.8276
+     },
+     "same_subtopic_8w": {
+      "returns": 36,
+      "share": 0.463,
+      "subtopics_back": 25,
+      "subtopics_tested": 54
+     },
+     "seed": 9,
+     "start": "2027-01-04",
+     "struggling_cards": 26,
+     "weeks": 52
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.1944,
+      "24_months": null,
+      "3_months": 0.0556
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.29,
+     "cards_released": 327,
+     "deck_gap_retests": 13,
+     "items": 104,
+     "retention": {
+      "blueprint_gain": 0.0342,
+      "blueprint_units": 348,
+      "gain_tested": 0.2243,
+      "known_tested": 0.749
+     },
+     "rounds": 52,
+     "same_disease_8w": {
+      "diseases_back": 22,
+      "diseases_tested": 28,
+      "returns": 61,
+      "share": 0.7857
+     },
+     "same_subtopic_8w": {
+      "returns": 33,
+      "share": 0.4151,
+      "subtopics_back": 22,
+      "subtopics_tested": 53
+     },
+     "seed": 10,
+     "start": "2027-01-04",
+     "struggling_cards": 13,
+     "weeks": 52
+    }
+   ],
+   "seeds": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10
+   ],
+   "sim": {},
+   "strategy": "S0",
+   "weeks": 52
+  },
+  {
+   "config": {},
+   "label": "Today's rules (baseline)",
+   "learner": "synthetic",
+   "measures": {
+    "blueprint_gain": 0.05595,
+    "blueprint_touched_12_months": 0.2014,
+    "blueprint_touched_24_months": 0.3611,
+    "blueprint_touched_3_months": 0.0556,
+    "card_pullbacks": 0.0,
+    "cards_per_round": 16.0,
+    "cards_per_week": 6.37,
+    "deck_gap_retests": 43.0,
+    "deck_new_per_day": 15,
+    "diseases_tested": 52.0,
+    "gain_tested": 0.19269999999999998,
+    "known_tested": 0.7458,
+    "same_disease_8w_diseases": 38.0,
+    "same_disease_8w_returns": 110.5,
+    "same_disease_8w_share": 0.7281500000000001,
+    "same_subtopic_8w_returns": 59.5,
+    "same_subtopic_8w_share": 0.40990000000000004,
+    "same_subtopic_8w_subtopics": 41.0,
+    "subtopics_tested": 100.5
+   },
+   "note": "The engine's defaults: ladder 1-3-7-16-35-90 days, 3-day minimum return, 12-round themed blocks at 60/25/15; a struggling card only opens a candidate gap.",
+   "runs": [
+    {
+     "blueprint_touched": {
+      "12_months": 0.2014,
+      "24_months": 0.3681,
+      "3_months": 0.0625
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.38,
+     "cards_released": 664,
+     "deck_gap_retests": 43,
+     "items": 208,
+     "retention": {
+      "blueprint_gain": 0.0565,
+      "blueprint_units": 348,
+      "gain_tested": 0.1856,
+      "known_tested": 0.754
+     },
+     "rounds": 104,
+     "same_disease_8w": {
+      "diseases_back": 38,
+      "diseases_tested": 53,
+      "returns": 111,
+      "share": 0.717
+     },
+     "same_subtopic_8w": {
+      "returns": 60,
+      "share": 0.4057,
+      "subtopics_back": 43,
+      "subtopics_tested": 106
+     },
+     "seed": 1,
+     "start": "2027-01-04",
+     "struggling_cards": 65,
+     "weeks": 104
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.1944,
+      "24_months": 0.3611,
+      "3_months": 0.0556
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.35,
+     "cards_released": 660,
+     "deck_gap_retests": 47,
+     "items": 208,
+     "retention": {
+      "blueprint_gain": 0.0561,
+      "blueprint_units": 348,
+      "gain_tested": 0.1933,
+      "known_tested": 0.7485
+     },
+     "rounds": 104,
+     "same_disease_8w": {
+      "diseases_back": 37,
+      "diseases_tested": 52,
+      "returns": 107,
+      "share": 0.7115
+     },
+     "same_subtopic_8w": {
+      "returns": 56,
+      "share": 0.3762,
+      "subtopics_back": 38,
+      "subtopics_tested": 101
+     },
+     "seed": 2,
+     "start": "2027-01-04",
+     "struggling_cards": 84,
+     "weeks": 104
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.2014,
+      "24_months": 0.3611,
+      "3_months": 0.0556
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.37,
+     "cards_released": 662,
+     "deck_gap_retests": 34,
+     "items": 208,
+     "retention": {
+      "blueprint_gain": 0.0588,
+      "blueprint_units": 348,
+      "gain_tested": 0.2068,
+      "known_tested": 0.737
+     },
+     "rounds": 104,
+     "same_disease_8w": {
+      "diseases_back": 38,
+      "diseases_tested": 52,
+      "returns": 110,
+      "share": 0.7308
+     },
+     "same_subtopic_8w": {
+      "returns": 65,
+      "share": 0.3838,
+      "subtopics_back": 38,
+      "subtopics_tested": 99
+     },
+     "seed": 3,
+     "start": "2027-01-04",
+     "struggling_cards": 40,
+     "weeks": 104
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.2014,
+      "24_months": 0.3611,
+      "3_months": 0.0625
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.42,
+     "cards_released": 668,
+     "deck_gap_retests": 48,
+     "items": 208,
+     "retention": {
+      "blueprint_gain": 0.0558,
+      "blueprint_units": 348,
+      "gain_tested": 0.1941,
+      "known_tested": 0.7461
+     },
+     "rounds": 104,
+     "same_disease_8w": {
+      "diseases_back": 36,
+      "diseases_tested": 52,
+      "returns": 113,
+      "share": 0.6923
+     },
+     "same_subtopic_8w": {
+      "returns": 60,
+      "share": 0.45,
+      "subtopics_back": 45,
+      "subtopics_tested": 100
+     },
+     "seed": 4,
+     "start": "2027-01-04",
+     "struggling_cards": 53,
+     "weeks": 104
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.2014,
+      "24_months": 0.3611,
+      "3_months": 0.0625
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.49,
+     "cards_released": 675,
+     "deck_gap_retests": 42,
+     "items": 208,
+     "retention": {
+      "blueprint_gain": 0.0581,
+      "blueprint_units": 348,
+      "gain_tested": 0.1982,
+      "known_tested": 0.7436
+     },
+     "rounds": 104,
+     "same_disease_8w": {
+      "diseases_back": 40,
+      "diseases_tested": 52,
+      "returns": 112,
+      "share": 0.7692
+     },
+     "same_subtopic_8w": {
+      "returns": 59,
+      "share": 0.4216,
+      "subtopics_back": 43,
+      "subtopics_tested": 102
+     },
+     "seed": 5,
+     "start": "2027-01-04",
+     "struggling_cards": 65,
+     "weeks": 104
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.2014,
+      "24_months": 0.3542,
+      "3_months": 0.0556
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.42,
+     "cards_released": 668,
+     "deck_gap_retests": 30,
+     "items": 208,
+     "retention": {
+      "blueprint_gain": 0.0531,
+      "blueprint_units": 348,
+      "gain_tested": 0.1777,
+      "known_tested": 0.7513
+     },
+     "rounds": 104,
+     "same_disease_8w": {
+      "diseases_back": 40,
+      "diseases_tested": 51,
+      "returns": 121,
+      "share": 0.7843
+     },
+     "same_subtopic_8w": {
+      "returns": 58,
+      "share": 0.375,
+      "subtopics_back": 39,
+      "subtopics_tested": 104
+     },
+     "seed": 6,
+     "start": "2027-01-04",
+     "struggling_cards": 55,
+     "weeks": 104
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.2083,
+      "24_months": 0.3611,
+      "3_months": 0.0625
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.37,
+     "cards_released": 662,
+     "deck_gap_retests": 48,
+     "items": 208,
+     "retention": {
+      "blueprint_gain": 0.0548,
+      "blueprint_units": 348,
+      "gain_tested": 0.1926,
+      "known_tested": 0.7455
+     },
+     "rounds": 104,
+     "same_disease_8w": {
+      "diseases_back": 38,
+      "diseases_tested": 52,
+      "returns": 108,
+      "share": 0.7308
+     },
+     "same_subtopic_8w": {
+      "returns": 59,
+      "share": 0.4141,
+      "subtopics_back": 41,
+      "subtopics_tested": 99
+     },
+     "seed": 7,
+     "start": "2027-01-04",
+     "struggling_cards": 66,
+     "weeks": 104
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.1875,
+      "24_months": 0.3542,
+      "3_months": 0.0556
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.33,
+     "cards_released": 658,
+     "deck_gap_retests": 57,
+     "items": 208,
+     "retention": {
+      "blueprint_gain": 0.0543,
+      "blueprint_units": 348,
+      "gain_tested": 0.1928,
+      "known_tested": 0.7333
+     },
+     "rounds": 104,
+     "same_disease_8w": {
+      "diseases_back": 34,
+      "diseases_tested": 51,
+      "returns": 107,
+      "share": 0.6667
+     },
+     "same_subtopic_8w": {
+      "returns": 53,
+      "share": 0.398,
+      "subtopics_back": 39,
+      "subtopics_tested": 98
+     },
+     "seed": 8,
+     "start": "2027-01-04",
+     "struggling_cards": 72,
+     "weeks": 104
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.2014,
+      "24_months": 0.375,
+      "3_months": 0.0556
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.37,
+     "cards_released": 662,
+     "deck_gap_retests": 43,
+     "items": 208,
+     "retention": {
+      "blueprint_gain": 0.0569,
+      "blueprint_units": 348,
+      "gain_tested": 0.1923,
+      "known_tested": 0.7392
+     },
+     "rounds": 104,
+     "same_disease_8w": {
+      "diseases_back": 41,
+      "diseases_tested": 54,
+      "returns": 116,
+      "share": 0.7593
+     },
+     "same_subtopic_8w": {
+      "returns": 63,
+      "share": 0.4563,
+      "subtopics_back": 47,
+      "subtopics_tested": 103
+     },
+     "seed": 9,
+     "start": "2027-01-04",
+     "struggling_cards": 75,
+     "weeks": 104
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.1944,
+      "24_months": 0.3542,
+      "3_months": 0.0556
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.33,
+     "cards_released": 658,
+     "deck_gap_retests": 42,
+     "items": 208,
+     "retention": {
+      "blueprint_gain": 0.0531,
+      "blueprint_units": 348,
+      "gain_tested": 0.1926,
+      "known_tested": 0.7541
+     },
+     "rounds": 104,
+     "same_disease_8w": {
+      "diseases_back": 37,
+      "diseases_tested": 51,
+      "returns": 108,
+      "share": 0.7255
+     },
+     "same_subtopic_8w": {
+      "returns": 61,
+      "share": 0.4271,
+      "subtopics_back": 41,
+      "subtopics_tested": 96
+     },
+     "seed": 10,
+     "start": "2027-01-04",
+     "struggling_cards": 46,
+     "weeks": 104
+    }
+   ],
+   "seeds": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10
+   ],
+   "sim": {},
+   "strategy": "S0",
+   "weeks": 104
+  },
+  {
+   "config": {
+    "spacing": {
+     "fact_misses_to_cards": true
+    }
+   },
+   "label": "Fact misses go to cards",
+   "learner": "synthetic",
+   "measures": {
+    "blueprint_gain": 0.03465,
+    "blueprint_touched_12_months": 0.2014,
+    "blueprint_touched_24_months": null,
+    "blueprint_touched_3_months": 0.0556,
+    "card_pullbacks": 0.0,
+    "cards_per_round": 16.0,
+    "cards_per_week": 6.375,
+    "deck_gap_retests": 15.5,
+    "deck_new_per_day": 15,
+    "diseases_tested": 29.0,
+    "gain_tested": 0.2015,
+    "known_tested": 0.7507999999999999,
+    "same_disease_8w_diseases": 22.0,
+    "same_disease_8w_returns": 63.5,
+    "same_disease_8w_share": 0.7762,
+    "same_subtopic_8w_returns": 32.0,
+    "same_subtopic_8w_share": 0.37635,
+    "same_subtopic_8w_subtopics": 22.0,
+    "subtopics_tested": 58.5
+   },
+   "note": "A topic whose misses are all facts keeps its rung: the fact goes to the deck instead of the topic coming back (#196). Everything else as today.",
+   "runs": [
+    {
+     "blueprint_touched": {
+      "12_months": 0.2014,
+      "24_months": null,
+      "3_months": 0.0625
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.48,
+     "cards_released": 337,
+     "deck_gap_retests": 20,
+     "items": 104,
+     "retention": {
+      "blueprint_gain": 0.0348,
+      "blueprint_units": 348,
+      "gain_tested": 0.2016,
+      "known_tested": 0.7502
+     },
+     "rounds": 52,
+     "same_disease_8w": {
+      "diseases_back": 21,
+      "diseases_tested": 29,
+      "returns": 58,
+      "share": 0.7241
+     },
+     "same_subtopic_8w": {
+      "returns": 26,
+      "share": 0.3667,
+      "subtopics_back": 22,
+      "subtopics_tested": 60
+     },
+     "seed": 1,
+     "start": "2027-01-04",
+     "struggling_cards": 23,
+     "weeks": 52
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.1944,
+      "24_months": null,
+      "3_months": 0.0556
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.29,
+     "cards_released": 327,
+     "deck_gap_retests": 18,
+     "items": 104,
+     "retention": {
+      "blueprint_gain": 0.0308,
+      "blueprint_units": 348,
+      "gain_tested": 0.1985,
+      "known_tested": 0.7727
+     },
+     "rounds": 52,
+     "same_disease_8w": {
+      "diseases_back": 21,
+      "diseases_tested": 28,
+      "returns": 65,
+      "share": 0.75
+     },
+     "same_subtopic_8w": {
+      "returns": 38,
+      "share": 0.463,
+      "subtopics_back": 25,
+      "subtopics_tested": 54
+     },
+     "seed": 2,
+     "start": "2027-01-04",
+     "struggling_cards": 34,
+     "weeks": 52
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.2014,
+      "24_months": null,
+      "3_months": 0.0556
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.38,
+     "cards_released": 332,
+     "deck_gap_retests": 7,
+     "items": 104,
+     "retention": {
+      "blueprint_gain": 0.0369,
+      "blueprint_units": 348,
+      "gain_tested": 0.2176,
+      "known_tested": 0.7445
+     },
+     "rounds": 52,
+     "same_disease_8w": {
+      "diseases_back": 24,
+      "diseases_tested": 29,
+      "returns": 66,
+      "share": 0.8276
+     },
+     "same_subtopic_8w": {
+      "returns": 34,
+      "share": 0.4068,
+      "subtopics_back": 24,
+      "subtopics_tested": 59
+     },
+     "seed": 3,
+     "start": "2027-01-04",
+     "struggling_cards": 10,
+     "weeks": 52
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.2083,
+      "24_months": null,
+      "3_months": 0.0556
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.37,
+     "cards_released": 331,
+     "deck_gap_retests": 8,
+     "items": 104,
+     "retention": {
+      "blueprint_gain": 0.0359,
+      "blueprint_units": 348,
+      "gain_tested": 0.2014,
+      "known_tested": 0.7528
+     },
+     "rounds": 52,
+     "same_disease_8w": {
+      "diseases_back": 23,
+      "diseases_tested": 30,
+      "returns": 63,
+      "share": 0.7667
+     },
+     "same_subtopic_8w": {
+      "returns": 28,
+      "share": 0.3548,
+      "subtopics_back": 22,
+      "subtopics_tested": 62
+     },
+     "seed": 4,
+     "start": "2027-01-04",
+     "struggling_cards": 13,
+     "weeks": 52
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.1944,
+      "24_months": null,
+      "3_months": 0.0556
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.46,
+     "cards_released": 336,
+     "deck_gap_retests": 16,
+     "items": 104,
+     "retention": {
+      "blueprint_gain": 0.0311,
+      "blueprint_units": 348,
+      "gain_tested": 0.1934,
+      "known_tested": 0.7498
+     },
+     "rounds": 52,
+     "same_disease_8w": {
+      "diseases_back": 22,
+      "diseases_tested": 28,
+      "returns": 59,
+      "share": 0.7857
+     },
+     "same_subtopic_8w": {
+      "returns": 27,
+      "share": 0.3571,
+      "subtopics_back": 20,
+      "subtopics_tested": 56
+     },
+     "seed": 5,
+     "start": "2027-01-04",
+     "struggling_cards": 28,
+     "weeks": 52
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.2014,
+      "24_months": null,
+      "3_months": 0.0625
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.44,
+     "cards_released": 335,
+     "deck_gap_retests": 9,
+     "items": 104,
+     "retention": {
+      "blueprint_gain": 0.0331,
+      "blueprint_units": 348,
+      "gain_tested": 0.189,
+      "known_tested": 0.7514
+     },
+     "rounds": 52,
+     "same_disease_8w": {
+      "diseases_back": 22,
+      "diseases_tested": 29,
+      "returns": 60,
+      "share": 0.7586
+     },
+     "same_subtopic_8w": {
+      "returns": 25,
+      "share": 0.3115,
+      "subtopics_back": 19,
+      "subtopics_tested": 61
+     },
+     "seed": 6,
+     "start": "2027-01-04",
+     "struggling_cards": 16,
+     "weeks": 52
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.2014,
+      "24_months": null,
+      "3_months": 0.0625
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.46,
+     "cards_released": 336,
+     "deck_gap_retests": 17,
+     "items": 104,
+     "retention": {
+      "blueprint_gain": 0.0358,
+      "blueprint_units": 348,
+      "gain_tested": 0.215,
+      "known_tested": 0.7498
+     },
+     "rounds": 52,
+     "same_disease_8w": {
+      "diseases_back": 23,
+      "diseases_tested": 29,
+      "returns": 65,
+      "share": 0.7931
+     },
+     "same_subtopic_8w": {
+      "returns": 37,
+      "share": 0.431,
+      "subtopics_back": 25,
+      "subtopics_tested": 58
+     },
+     "seed": 7,
+     "start": "2027-01-04",
+     "struggling_cards": 22,
+     "weeks": 52
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.2014,
+      "24_months": null,
+      "3_months": 0.0556
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.37,
+     "cards_released": 331,
+     "deck_gap_retests": 20,
+     "items": 104,
+     "retention": {
+      "blueprint_gain": 0.035,
+      "blueprint_units": 348,
+      "gain_tested": 0.2175,
+      "known_tested": 0.7362
+     },
+     "rounds": 52,
+     "same_disease_8w": {
+      "diseases_back": 22,
+      "diseases_tested": 29,
+      "returns": 65,
+      "share": 0.7586
+     },
+     "same_subtopic_8w": {
+      "returns": 38,
+      "share": 0.4643,
+      "subtopics_back": 26,
+      "subtopics_tested": 56
+     },
+     "seed": 8,
+     "start": "2027-01-04",
+     "struggling_cards": 22,
+     "weeks": 52
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.2014,
+      "24_months": null,
+      "3_months": 0.0556
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.19,
+     "cards_released": 322,
+     "deck_gap_retests": 15,
+     "items": 104,
+     "retention": {
+      "blueprint_gain": 0.0345,
+      "blueprint_units": 348,
+      "gain_tested": 0.1936,
+      "known_tested": 0.7644
+     },
+     "rounds": 52,
+     "same_disease_8w": {
+      "diseases_back": 23,
+      "diseases_tested": 29,
+      "returns": 62,
+      "share": 0.7931
+     },
+     "same_subtopic_8w": {
+      "returns": 31,
+      "share": 0.3548,
+      "subtopics_back": 22,
+      "subtopics_tested": 62
+     },
+     "seed": 9,
+     "start": "2027-01-04",
+     "struggling_cards": 21,
+     "weeks": 52
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.1944,
+      "24_months": null,
+      "3_months": 0.0556
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.31,
+     "cards_released": 328,
+     "deck_gap_retests": 13,
+     "items": 104,
+     "retention": {
+      "blueprint_gain": 0.034,
+      "blueprint_units": 348,
+      "gain_tested": 0.2076,
+      "known_tested": 0.7637
+     },
+     "rounds": 52,
+     "same_disease_8w": {
+      "diseases_back": 22,
+      "diseases_tested": 28,
+      "returns": 64,
+      "share": 0.7857
+     },
+     "same_subtopic_8w": {
+      "returns": 33,
+      "share": 0.386,
+      "subtopics_back": 22,
+      "subtopics_tested": 57
+     },
+     "seed": 10,
+     "start": "2027-01-04",
+     "struggling_cards": 18,
+     "weeks": 52
+    }
+   ],
+   "seeds": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10
+   ],
+   "sim": {
+    "fact_only_gaps": false
+   },
+   "strategy": "S1",
+   "weeks": 52
+  },
+  {
+   "config": {
+    "spacing": {
+     "fact_misses_to_cards": true
+    }
+   },
+   "label": "Fact misses go to cards",
+   "learner": "synthetic",
+   "measures": {
+    "blueprint_gain": 0.057300000000000004,
+    "blueprint_touched_12_months": 0.2014,
+    "blueprint_touched_24_months": 0.3611,
+    "blueprint_touched_3_months": 0.0556,
+    "card_pullbacks": 0.0,
+    "cards_per_round": 16.0,
+    "cards_per_week": 6.365,
+    "deck_gap_retests": 42.5,
+    "deck_new_per_day": 15,
+    "diseases_tested": 52.0,
+    "gain_tested": 0.19419999999999998,
+    "known_tested": 0.7377,
+    "same_disease_8w_diseases": 38.0,
+    "same_disease_8w_returns": 112.0,
+    "same_disease_8w_share": 0.74045,
+    "same_subtopic_8w_returns": 57.0,
+    "same_subtopic_8w_share": 0.4012,
+    "same_subtopic_8w_subtopics": 40.5,
+    "subtopics_tested": 103.5
+   },
+   "note": "A topic whose misses are all facts keeps its rung: the fact goes to the deck instead of the topic coming back (#196). Everything else as today.",
+   "runs": [
+    {
+     "blueprint_touched": {
+      "12_months": 0.2014,
+      "24_months": 0.3611,
+      "3_months": 0.0625
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.34,
+     "cards_released": 659,
+     "deck_gap_retests": 40,
+     "items": 208,
+     "retention": {
+      "blueprint_gain": 0.0593,
+      "blueprint_units": 348,
+      "gain_tested": 0.191,
+      "known_tested": 0.7382
+     },
+     "rounds": 104,
+     "same_disease_8w": {
+      "diseases_back": 40,
+      "diseases_tested": 52,
+      "returns": 113,
+      "share": 0.7692
+     },
+     "same_subtopic_8w": {
+      "returns": 58,
+      "share": 0.4259,
+      "subtopics_back": 46,
+      "subtopics_tested": 108
+     },
+     "seed": 1,
+     "start": "2027-01-04",
+     "struggling_cards": 70,
+     "weeks": 104
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.1944,
+      "24_months": 0.3611,
+      "3_months": 0.0556
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.26,
+     "cards_released": 651,
+     "deck_gap_retests": 51,
+     "items": 208,
+     "retention": {
+      "blueprint_gain": 0.054,
+      "blueprint_units": 348,
+      "gain_tested": 0.1878,
+      "known_tested": 0.7522
+     },
+     "rounds": 104,
+     "same_disease_8w": {
+      "diseases_back": 36,
+      "diseases_tested": 52,
+      "returns": 112,
+      "share": 0.6923
+     },
+     "same_subtopic_8w": {
+      "returns": 60,
+      "share": 0.36,
+      "subtopics_back": 36,
+      "subtopics_tested": 100
+     },
+     "seed": 2,
+     "start": "2027-01-04",
+     "struggling_cards": 88,
+     "weeks": 104
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.2014,
+      "24_months": 0.3611,
+      "3_months": 0.0556
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.42,
+     "cards_released": 668,
+     "deck_gap_retests": 26,
+     "items": 208,
+     "retention": {
+      "blueprint_gain": 0.06,
+      "blueprint_units": 348,
+      "gain_tested": 0.2026,
+      "known_tested": 0.7242
+     },
+     "rounds": 104,
+     "same_disease_8w": {
+      "diseases_back": 38,
+      "diseases_tested": 52,
+      "returns": 120,
+      "share": 0.7308
+     },
+     "same_subtopic_8w": {
+      "returns": 61,
+      "share": 0.3883,
+      "subtopics_back": 40,
+      "subtopics_tested": 103
+     },
+     "seed": 3,
+     "start": "2027-01-04",
+     "struggling_cards": 42,
+     "weeks": 104
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.2083,
+      "24_months": 0.3611,
+      "3_months": 0.0556
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.35,
+     "cards_released": 660,
+     "deck_gap_retests": 31,
+     "items": 208,
+     "retention": {
+      "blueprint_gain": 0.0605,
+      "blueprint_units": 348,
+      "gain_tested": 0.1969,
+      "known_tested": 0.7372
+     },
+     "rounds": 104,
+     "same_disease_8w": {
+      "diseases_back": 39,
+      "diseases_tested": 52,
+      "returns": 112,
+      "share": 0.75
+     },
+     "same_subtopic_8w": {
+      "returns": 51,
+      "share": 0.3551,
+      "subtopics_back": 38,
+      "subtopics_tested": 107
+     },
+     "seed": 4,
+     "start": "2027-01-04",
+     "struggling_cards": 53,
+     "weeks": 104
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.1944,
+      "24_months": 0.3542,
+      "3_months": 0.0556
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.46,
+     "cards_released": 672,
+     "deck_gap_retests": 47,
+     "items": 208,
+     "retention": {
+      "blueprint_gain": 0.0564,
+      "blueprint_units": 348,
+      "gain_tested": 0.1983,
+      "known_tested": 0.7298
+     },
+     "rounds": 104,
+     "same_disease_8w": {
+      "diseases_back": 38,
+      "diseases_tested": 51,
+      "returns": 111,
+      "share": 0.7451
+     },
+     "same_subtopic_8w": {
+      "returns": 56,
+      "share": 0.4141,
+      "subtopics_back": 41,
+      "subtopics_tested": 99
+     },
+     "seed": 5,
+     "start": "2027-01-04",
+     "struggling_cards": 66,
+     "weeks": 104
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.2014,
+      "24_months": 0.3542,
+      "3_months": 0.0625
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.41,
+     "cards_released": 667,
+     "deck_gap_retests": 42,
+     "items": 208,
+     "retention": {
+      "blueprint_gain": 0.0539,
+      "blueprint_units": 348,
+      "gain_tested": 0.1915,
+      "known_tested": 0.7445
+     },
+     "rounds": 104,
+     "same_disease_8w": {
+      "diseases_back": 37,
+      "diseases_tested": 51,
+      "returns": 113,
+      "share": 0.7255
+     },
+     "same_subtopic_8w": {
+      "returns": 55,
+      "share": 0.4184,
+      "subtopics_back": 41,
+      "subtopics_tested": 98
+     },
+     "seed": 6,
+     "start": "2027-01-04",
+     "struggling_cards": 61,
+     "weeks": 104
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.2014,
+      "24_months": 0.3611,
+      "3_months": 0.0625
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.38,
+     "cards_released": 663,
+     "deck_gap_retests": 44,
+     "items": 208,
+     "retention": {
+      "blueprint_gain": 0.057,
+      "blueprint_units": 348,
+      "gain_tested": 0.2026,
+      "known_tested": 0.7453
+     },
+     "rounds": 104,
+     "same_disease_8w": {
+      "diseases_back": 37,
+      "diseases_tested": 52,
+      "returns": 105,
+      "share": 0.7115
+     },
+     "same_subtopic_8w": {
+      "returns": 62,
+      "share": 0.4184,
+      "subtopics_back": 41,
+      "subtopics_tested": 98
+     },
+     "seed": 7,
+     "start": "2027-01-04",
+     "struggling_cards": 58,
+     "weeks": 104
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.2014,
+      "24_months": 0.3611,
+      "3_months": 0.0556
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.38,
+     "cards_released": 664,
+     "deck_gap_retests": 44,
+     "items": 208,
+     "retention": {
+      "blueprint_gain": 0.0591,
+      "blueprint_units": 348,
+      "gain_tested": 0.1979,
+      "known_tested": 0.7233
+     },
+     "rounds": 104,
+     "same_disease_8w": {
+      "diseases_back": 40,
+      "diseases_tested": 52,
+      "returns": 117,
+      "share": 0.7692
+     },
+     "same_subtopic_8w": {
+      "returns": 65,
+      "share": 0.4423,
+      "subtopics_back": 46,
+      "subtopics_tested": 104
+     },
+     "seed": 8,
+     "start": "2027-01-04",
+     "struggling_cards": 68,
+     "weeks": 104
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.2014,
+      "24_months": 0.3681,
+      "3_months": 0.0556
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.27,
+     "cards_released": 652,
+     "deck_gap_retests": 43,
+     "items": 208,
+     "retention": {
+      "blueprint_gain": 0.0576,
+      "blueprint_units": 348,
+      "gain_tested": 0.189,
+      "known_tested": 0.7437
+     },
+     "rounds": 104,
+     "same_disease_8w": {
+      "diseases_back": 39,
+      "diseases_tested": 53,
+      "returns": 105,
+      "share": 0.7358
+     },
+     "same_subtopic_8w": {
+      "returns": 53,
+      "share": 0.3491,
+      "subtopics_back": 37,
+      "subtopics_tested": 106
+     },
+     "seed": 9,
+     "start": "2027-01-04",
+     "struggling_cards": 72,
+     "weeks": 104
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.1944,
+      "24_months": 0.3542,
+      "3_months": 0.0556
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.35,
+     "cards_released": 660,
+     "deck_gap_retests": 33,
+     "items": 208,
+     "retention": {
+      "blueprint_gain": 0.0549,
+      "blueprint_units": 348,
+      "gain_tested": 0.1836,
+      "known_tested": 0.731
+     },
+     "rounds": 104,
+     "same_disease_8w": {
+      "diseases_back": 38,
+      "diseases_tested": 51,
+      "returns": 111,
+      "share": 0.7451
+     },
+     "same_subtopic_8w": {
+      "returns": 52,
+      "share": 0.375,
+      "subtopics_back": 39,
+      "subtopics_tested": 104
+     },
+     "seed": 10,
+     "start": "2027-01-04",
+     "struggling_cards": 53,
+     "weeks": 104
+    }
+   ],
+   "seeds": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10
+   ],
+   "sim": {
+    "fact_only_gaps": false
+   },
+   "strategy": "S1",
+   "weeks": 104
+  },
+  {
+   "config": {
+    "intervals_days": [
+     14,
+     30,
+     60,
+     120,
+     240,
+     365
+    ],
+    "spacing": {
+     "fact_misses_to_cards": true,
+     "min_return_days": 14
+    }
+   },
+   "label": "S1 + longer ladder",
+   "learner": "synthetic",
+   "measures": {
+    "blueprint_gain": 0.03695,
+    "blueprint_touched_12_months": 0.2569,
+    "blueprint_touched_24_months": null,
+    "blueprint_touched_3_months": 0.0764,
+    "card_pullbacks": 0.0,
+    "cards_per_round": 16.0,
+    "cards_per_week": 6.43,
+    "deck_gap_retests": 13.5,
+    "deck_new_per_day": 15,
+    "diseases_tested": 37.0,
+    "gain_tested": 0.18875,
+    "known_tested": 0.7412,
+    "same_disease_8w_diseases": 27.0,
+    "same_disease_8w_returns": 52.5,
+    "same_disease_8w_share": 0.73605,
+    "same_subtopic_8w_returns": 21.5,
+    "same_subtopic_8w_share": 0.24995,
+    "same_subtopic_8w_subtopics": 17.0,
+    "subtopics_tested": 67.5
+   },
+   "note": "S1, with the ladder 14-30-60-120-240-365 days and nothing back sooner than 14 days: a scenario waits at least two weekly rounds, a well-known one up to a year.",
+   "runs": [
+    {
+     "blueprint_touched": {
+      "12_months": 0.2639,
+      "24_months": null,
+      "3_months": 0.0833
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.52,
+     "cards_released": 339,
+     "deck_gap_retests": 16,
+     "items": 104,
+     "retention": {
+      "blueprint_gain": 0.0392,
+      "blueprint_units": 348,
+      "gain_tested": 0.192,
+      "known_tested": 0.7196
+     },
+     "rounds": 52,
+     "same_disease_8w": {
+      "diseases_back": 28,
+      "diseases_tested": 38,
+      "returns": 47,
+      "share": 0.7368
+     },
+     "same_subtopic_8w": {
+      "returns": 19,
+      "share": 0.2394,
+      "subtopics_back": 17,
+      "subtopics_tested": 71
+     },
+     "seed": 1,
+     "start": "2027-01-04",
+     "struggling_cards": 21,
+     "weeks": 52
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.25,
+      "24_months": null,
+      "3_months": 0.0694
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.46,
+     "cards_released": 336,
+     "deck_gap_retests": 12,
+     "items": 104,
+     "retention": {
+      "blueprint_gain": 0.0343,
+      "blueprint_units": 348,
+      "gain_tested": 0.1865,
+      "known_tested": 0.7446
+     },
+     "rounds": 52,
+     "same_disease_8w": {
+      "diseases_back": 24,
+      "diseases_tested": 36,
+      "returns": 52,
+      "share": 0.6667
+     },
+     "same_subtopic_8w": {
+      "returns": 22,
+      "share": 0.2656,
+      "subtopics_back": 17,
+      "subtopics_tested": 64
+     },
+     "seed": 2,
+     "start": "2027-01-04",
+     "struggling_cards": 28,
+     "weeks": 52
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.2639,
+      "24_months": null,
+      "3_months": 0.0764
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.38,
+     "cards_released": 332,
+     "deck_gap_retests": 12,
+     "items": 104,
+     "retention": {
+      "blueprint_gain": 0.0399,
+      "blueprint_units": 348,
+      "gain_tested": 0.2015,
+      "known_tested": 0.7413
+     },
+     "rounds": 52,
+     "same_disease_8w": {
+      "diseases_back": 26,
+      "diseases_tested": 38,
+      "returns": 53,
+      "share": 0.6842
+     },
+     "same_subtopic_8w": {
+      "returns": 21,
+      "share": 0.2464,
+      "subtopics_back": 17,
+      "subtopics_tested": 69
+     },
+     "seed": 3,
+     "start": "2027-01-04",
+     "struggling_cards": 18,
+     "weeks": 52
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.2639,
+      "24_months": null,
+      "3_months": 0.0694
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.44,
+     "cards_released": 335,
+     "deck_gap_retests": 9,
+     "items": 104,
+     "retention": {
+      "blueprint_gain": 0.0368,
+      "blueprint_units": 348,
+      "gain_tested": 0.1803,
+      "known_tested": 0.7556
+     },
+     "rounds": 52,
+     "same_disease_8w": {
+      "diseases_back": 28,
+      "diseases_tested": 38,
+      "returns": 54,
+      "share": 0.7368
+     },
+     "same_subtopic_8w": {
+      "returns": 21,
+      "share": 0.2535,
+      "subtopics_back": 18,
+      "subtopics_tested": 71
+     },
+     "seed": 4,
+     "start": "2027-01-04",
+     "struggling_cards": 15,
+     "weeks": 52
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.2569,
+      "24_months": null,
+      "3_months": 0.0694
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.42,
+     "cards_released": 334,
+     "deck_gap_retests": 14,
+     "items": 104,
+     "retention": {
+      "blueprint_gain": 0.0363,
+      "blueprint_units": 348,
+      "gain_tested": 0.1887,
+      "known_tested": 0.7471
+     },
+     "rounds": 52,
+     "same_disease_8w": {
+      "diseases_back": 26,
+      "diseases_tested": 37,
+      "returns": 53,
+      "share": 0.7027
+     },
+     "same_subtopic_8w": {
+      "returns": 22,
+      "share": 0.2985,
+      "subtopics_back": 20,
+      "subtopics_tested": 67
+     },
+     "seed": 5,
+     "start": "2027-01-04",
+     "struggling_cards": 23,
+     "weeks": 52
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.2431,
+      "24_months": null,
+      "3_months": 0.0694
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.42,
+     "cards_released": 334,
+     "deck_gap_retests": 10,
+     "items": 104,
+     "retention": {
+      "blueprint_gain": 0.0354,
+      "blueprint_units": 348,
+      "gain_tested": 0.1813,
+      "known_tested": 0.7409
+     },
+     "rounds": 52,
+     "same_disease_8w": {
+      "diseases_back": 30,
+      "diseases_tested": 35,
+      "returns": 59,
+      "share": 0.8571
+     },
+     "same_subtopic_8w": {
+      "returns": 24,
+      "share": 0.2647,
+      "subtopics_back": 18,
+      "subtopics_tested": 68
+     },
+     "seed": 6,
+     "start": "2027-01-04",
+     "struggling_cards": 15,
+     "weeks": 52
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.2361,
+      "24_months": null,
+      "3_months": 0.0764
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.4,
+     "cards_released": 333,
+     "deck_gap_retests": 17,
+     "items": 104,
+     "retention": {
+      "blueprint_gain": 0.0358,
+      "blueprint_units": 348,
+      "gain_tested": 0.1888,
+      "known_tested": 0.7411
+     },
+     "rounds": 52,
+     "same_disease_8w": {
+      "diseases_back": 25,
+      "diseases_tested": 34,
+      "returns": 51,
+      "share": 0.7353
+     },
+     "same_subtopic_8w": {
+      "returns": 17,
+      "share": 0.1515,
+      "subtopics_back": 10,
+      "subtopics_tested": 66
+     },
+     "seed": 7,
+     "start": "2027-01-04",
+     "struggling_cards": 28,
+     "weeks": 52
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.2569,
+      "24_months": null,
+      "3_months": 0.0764
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.54,
+     "cards_released": 340,
+     "deck_gap_retests": 13,
+     "items": 104,
+     "retention": {
+      "blueprint_gain": 0.0385,
+      "blueprint_units": 348,
+      "gain_tested": 0.2091,
+      "known_tested": 0.7119
+     },
+     "rounds": 52,
+     "same_disease_8w": {
+      "diseases_back": 28,
+      "diseases_tested": 37,
+      "returns": 54,
+      "share": 0.7568
+     },
+     "same_subtopic_8w": {
+      "returns": 27,
+      "share": 0.2812,
+      "subtopics_back": 18,
+      "subtopics_tested": 64
+     },
+     "seed": 8,
+     "start": "2027-01-04",
+     "struggling_cards": 22,
+     "weeks": 52
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.2431,
+      "24_months": null,
+      "3_months": 0.0764
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.42,
+     "cards_released": 334,
+     "deck_gap_retests": 16,
+     "items": 104,
+     "retention": {
+      "blueprint_gain": 0.0401,
+      "blueprint_units": 348,
+      "gain_tested": 0.2117,
+      "known_tested": 0.7307
+     },
+     "rounds": 52,
+     "same_disease_8w": {
+      "diseases_back": 23,
+      "diseases_tested": 35,
+      "returns": 52,
+      "share": 0.6571
+     },
+     "same_subtopic_8w": {
+      "returns": 22,
+      "share": 0.197,
+      "subtopics_back": 13,
+      "subtopics_tested": 66
+     },
+     "seed": 9,
+     "start": "2027-01-04",
+     "struggling_cards": 19,
+     "weeks": 52
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.2639,
+      "24_months": null,
+      "3_months": 0.0764
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.52,
+     "cards_released": 339,
+     "deck_gap_retests": 16,
+     "items": 104,
+     "retention": {
+      "blueprint_gain": 0.0371,
+      "blueprint_units": 348,
+      "gain_tested": 0.1819,
+      "known_tested": 0.7414
+     },
+     "rounds": 52,
+     "same_disease_8w": {
+      "diseases_back": 29,
+      "diseases_tested": 38,
+      "returns": 50,
+      "share": 0.7632
+     },
+     "same_subtopic_8w": {
+      "returns": 18,
+      "share": 0.2113,
+      "subtopics_back": 15,
+      "subtopics_tested": 71
+     },
+     "seed": 10,
+     "start": "2027-01-04",
+     "struggling_cards": 25,
+     "weeks": 52
+    }
+   ],
+   "seeds": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10
+   ],
+   "sim": {
+    "fact_only_gaps": false
+   },
+   "strategy": "S2",
+   "weeks": 52
+  },
+  {
+   "config": {
+    "intervals_days": [
+     14,
+     30,
+     60,
+     120,
+     240,
+     365
+    ],
+    "spacing": {
+     "fact_misses_to_cards": true,
+     "min_return_days": 14
+    }
+   },
+   "label": "S1 + longer ladder",
+   "learner": "synthetic",
+   "measures": {
+    "blueprint_gain": 0.06225,
+    "blueprint_touched_12_months": 0.2569,
+    "blueprint_touched_24_months": 0.44095,
+    "blueprint_touched_3_months": 0.0764,
+    "card_pullbacks": 0.0,
+    "cards_per_round": 16.0,
+    "cards_per_week": 6.445,
+    "deck_gap_retests": 36.5,
+    "deck_new_per_day": 15,
+    "diseases_tested": 63.5,
+    "gain_tested": 0.18055,
+    "known_tested": 0.732,
+    "same_disease_8w_diseases": 43.0,
+    "same_disease_8w_returns": 89.0,
+    "same_disease_8w_share": 0.67475,
+    "same_subtopic_8w_returns": 37.0,
+    "same_subtopic_8w_share": 0.2385,
+    "same_subtopic_8w_subtopics": 28.5,
+    "subtopics_tested": 119.5
+   },
+   "note": "S1, with the ladder 14-30-60-120-240-365 days and nothing back sooner than 14 days: a scenario waits at least two weekly rounds, a well-known one up to a year.",
+   "runs": [
+    {
+     "blueprint_touched": {
+      "12_months": 0.2639,
+      "24_months": 0.4583,
+      "3_months": 0.0833
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.44,
+     "cards_released": 670,
+     "deck_gap_retests": 48,
+     "items": 208,
+     "retention": {
+      "blueprint_gain": 0.0616,
+      "blueprint_units": 348,
+      "gain_tested": 0.1757,
+      "known_tested": 0.7336
+     },
+     "rounds": 104,
+     "same_disease_8w": {
+      "diseases_back": 43,
+      "diseases_tested": 66,
+      "returns": 81,
+      "share": 0.6515
+     },
+     "same_subtopic_8w": {
+      "returns": 31,
+      "share": 0.1885,
+      "subtopics_back": 23,
+      "subtopics_tested": 122
+     },
+     "seed": 1,
+     "start": "2027-01-04",
+     "struggling_cards": 68,
+     "weeks": 104
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.25,
+      "24_months": 0.4375,
+      "3_months": 0.0694
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.47,
+     "cards_released": 673,
+     "deck_gap_retests": 35,
+     "items": 208,
+     "retention": {
+      "blueprint_gain": 0.0607,
+      "blueprint_units": 348,
+      "gain_tested": 0.1775,
+      "known_tested": 0.7331
+     },
+     "rounds": 104,
+     "same_disease_8w": {
+      "diseases_back": 44,
+      "diseases_tested": 63,
+      "returns": 89,
+      "share": 0.6984
+     },
+     "same_subtopic_8w": {
+      "returns": 36,
+      "share": 0.2437,
+      "subtopics_back": 29,
+      "subtopics_tested": 119
+     },
+     "seed": 2,
+     "start": "2027-01-04",
+     "struggling_cards": 55,
+     "weeks": 104
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.2639,
+      "24_months": 0.4583,
+      "3_months": 0.0764
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.42,
+     "cards_released": 668,
+     "deck_gap_retests": 35,
+     "items": 208,
+     "retention": {
+      "blueprint_gain": 0.0645,
+      "blueprint_units": 348,
+      "gain_tested": 0.187,
+      "known_tested": 0.7301
+     },
+     "rounds": 104,
+     "same_disease_8w": {
+      "diseases_back": 43,
+      "diseases_tested": 66,
+      "returns": 87,
+      "share": 0.6515
+     },
+     "same_subtopic_8w": {
+      "returns": 37,
+      "share": 0.225,
+      "subtopics_back": 27,
+      "subtopics_tested": 120
+     },
+     "seed": 3,
+     "start": "2027-01-04",
+     "struggling_cards": 59,
+     "weeks": 104
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.2639,
+      "24_months": 0.4444,
+      "3_months": 0.0694
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.45,
+     "cards_released": 671,
+     "deck_gap_retests": 31,
+     "items": 208,
+     "retention": {
+      "blueprint_gain": 0.0629,
+      "blueprint_units": 348,
+      "gain_tested": 0.1856,
+      "known_tested": 0.7422
+     },
+     "rounds": 104,
+     "same_disease_8w": {
+      "diseases_back": 42,
+      "diseases_tested": 64,
+      "returns": 93,
+      "share": 0.6562
+     },
+     "same_subtopic_8w": {
+      "returns": 37,
+      "share": 0.2542,
+      "subtopics_back": 30,
+      "subtopics_tested": 118
+     },
+     "seed": 4,
+     "start": "2027-01-04",
+     "struggling_cards": 48,
+     "weeks": 104
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.2569,
+      "24_months": 0.4583,
+      "3_months": 0.0694
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.38,
+     "cards_released": 664,
+     "deck_gap_retests": 37,
+     "items": 208,
+     "retention": {
+      "blueprint_gain": 0.0629,
+      "blueprint_units": 348,
+      "gain_tested": 0.1794,
+      "known_tested": 0.7309
+     },
+     "rounds": 104,
+     "same_disease_8w": {
+      "diseases_back": 45,
+      "diseases_tested": 66,
+      "returns": 89,
+      "share": 0.6818
+     },
+     "same_subtopic_8w": {
+      "returns": 42,
+      "share": 0.2869,
+      "subtopics_back": 35,
+      "subtopics_tested": 122
+     },
+     "seed": 5,
+     "start": "2027-01-04",
+     "struggling_cards": 63,
+     "weeks": 104
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.2431,
+      "24_months": 0.4375,
+      "3_months": 0.0694
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.45,
+     "cards_released": 671,
+     "deck_gap_retests": 28,
+     "items": 208,
+     "retention": {
+      "blueprint_gain": 0.0606,
+      "blueprint_units": 348,
+      "gain_tested": 0.1702,
+      "known_tested": 0.7247
+     },
+     "rounds": 104,
+     "same_disease_8w": {
+      "diseases_back": 49,
+      "diseases_tested": 63,
+      "returns": 106,
+      "share": 0.7778
+     },
+     "same_subtopic_8w": {
+      "returns": 45,
+      "share": 0.2661,
+      "subtopics_back": 33,
+      "subtopics_tested": 124
+     },
+     "seed": 6,
+     "start": "2027-01-04",
+     "struggling_cards": 56,
+     "weeks": 104
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.2361,
+      "24_months": 0.4306,
+      "3_months": 0.0764
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.38,
+     "cards_released": 664,
+     "deck_gap_retests": 44,
+     "items": 208,
+     "retention": {
+      "blueprint_gain": 0.0577,
+      "blueprint_units": 348,
+      "gain_tested": 0.173,
+      "known_tested": 0.7352
+     },
+     "rounds": 104,
+     "same_disease_8w": {
+      "diseases_back": 42,
+      "diseases_tested": 62,
+      "returns": 82,
+      "share": 0.6774
+     },
+     "same_subtopic_8w": {
+      "returns": 28,
+      "share": 0.1638,
+      "subtopics_back": 19,
+      "subtopics_tested": 116
+     },
+     "seed": 7,
+     "start": "2027-01-04",
+     "struggling_cards": 77,
+     "weeks": 104
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.2569,
+      "24_months": 0.4583,
+      "3_months": 0.0764
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.53,
+     "cards_released": 679,
+     "deck_gap_retests": 36,
+     "items": 208,
+     "retention": {
+      "blueprint_gain": 0.0656,
+      "blueprint_units": 348,
+      "gain_tested": 0.192,
+      "known_tested": 0.7098
+     },
+     "rounds": 104,
+     "same_disease_8w": {
+      "diseases_back": 47,
+      "diseases_tested": 66,
+      "returns": 94,
+      "share": 0.7121
+     },
+     "same_subtopic_8w": {
+      "returns": 43,
+      "share": 0.2521,
+      "subtopics_back": 30,
+      "subtopics_tested": 119
+     },
+     "seed": 8,
+     "start": "2027-01-04",
+     "struggling_cards": 69,
+     "weeks": 104
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.2431,
+      "24_months": 0.4236,
+      "3_months": 0.0764
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.44,
+     "cards_released": 670,
+     "deck_gap_retests": 42,
+     "items": 208,
+     "retention": {
+      "blueprint_gain": 0.0668,
+      "blueprint_units": 348,
+      "gain_tested": 0.1936,
+      "known_tested": 0.7275
+     },
+     "rounds": 104,
+     "same_disease_8w": {
+      "diseases_back": 41,
+      "diseases_tested": 61,
+      "returns": 93,
+      "share": 0.6721
+     },
+     "same_subtopic_8w": {
+      "returns": 42,
+      "share": 0.2333,
+      "subtopics_back": 28,
+      "subtopics_tested": 120
+     },
+     "seed": 9,
+     "start": "2027-01-04",
+     "struggling_cards": 53,
+     "weeks": 104
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.2639,
+      "24_months": 0.4375,
+      "3_months": 0.0764
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.45,
+     "cards_released": 671,
+     "deck_gap_retests": 52,
+     "items": 208,
+     "retention": {
+      "blueprint_gain": 0.059,
+      "blueprint_units": 348,
+      "gain_tested": 0.1817,
+      "known_tested": 0.7391
+     },
+     "rounds": 104,
+     "same_disease_8w": {
+      "diseases_back": 38,
+      "diseases_tested": 63,
+      "returns": 73,
+      "share": 0.6032
+     },
+     "same_subtopic_8w": {
+      "returns": 27,
+      "share": 0.2124,
+      "subtopics_back": 24,
+      "subtopics_tested": 113
+     },
+     "seed": 10,
+     "start": "2027-01-04",
+     "struggling_cards": 69,
+     "weeks": 104
+    }
+   ],
+   "seeds": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10
+   ],
+   "sim": {
+    "fact_only_gaps": false
+   },
+   "strategy": "S2",
+   "weeks": 104
+  },
+  {
+   "config": {
+    "intervals_days": [
+     14,
+     30,
+     60,
+     120,
+     240,
+     365
+    ],
+    "spacing": {
+     "fact_misses_to_cards": true,
+     "min_return_days": 14,
+     "nearness_delay_days": 21,
+     "nearness_disease": 0.6,
+     "nearness_domain": 0.2,
+     "nearness_subtopic": 1.0,
+     "nearness_window_days": 28
+    }
+   },
+   "label": "S2 + nearness",
+   "learner": "synthetic",
+   "measures": {
+    "blueprint_gain": 0.0379,
+    "blueprint_touched_12_months": 0.26735,
+    "blueprint_touched_24_months": null,
+    "blueprint_touched_3_months": 0.07985,
+    "card_pullbacks": 0.0,
+    "cards_per_round": 16.0,
+    "cards_per_week": 6.44,
+    "deck_gap_retests": 12.0,
+    "deck_new_per_day": 15,
+    "diseases_tested": 38.5,
+    "gain_tested": 0.18580000000000002,
+    "known_tested": 0.73885,
+    "same_disease_8w_diseases": 29.0,
+    "same_disease_8w_returns": 50.0,
+    "same_disease_8w_share": 0.73985,
+    "same_subtopic_8w_returns": 15.5,
+    "same_subtopic_8w_share": 0.18285,
+    "same_subtopic_8w_subtopics": 13.0,
+    "subtopics_tested": 72.0
+   },
+   "note": "S2, and a test pushes its neighbours back: same sub-topic 1.0, same disease 0.6, same domain 0.2, up to 21 days, fading over 28 days (#198).",
+   "runs": [
+    {
+     "blueprint_touched": {
+      "12_months": 0.2778,
+      "24_months": null,
+      "3_months": 0.0833
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.44,
+     "cards_released": 335,
+     "deck_gap_retests": 14,
+     "items": 104,
+     "retention": {
+      "blueprint_gain": 0.0377,
+      "blueprint_units": 348,
+      "gain_tested": 0.1849,
+      "known_tested": 0.7437
+     },
+     "rounds": 52,
+     "same_disease_8w": {
+      "diseases_back": 31,
+      "diseases_tested": 40,
+      "returns": 52,
+      "share": 0.775
+     },
+     "same_subtopic_8w": {
+      "returns": 19,
+      "share": 0.2394,
+      "subtopics_back": 17,
+      "subtopics_tested": 71
+     },
+     "seed": 1,
+     "start": "2027-01-04",
+     "struggling_cards": 19,
+     "weeks": 52
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.2639,
+      "24_months": null,
+      "3_months": 0.0764
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.52,
+     "cards_released": 339,
+     "deck_gap_retests": 13,
+     "items": 104,
+     "retention": {
+      "blueprint_gain": 0.037,
+      "blueprint_units": 348,
+      "gain_tested": 0.2011,
+      "known_tested": 0.741
+     },
+     "rounds": 52,
+     "same_disease_8w": {
+      "diseases_back": 27,
+      "diseases_tested": 38,
+      "returns": 50,
+      "share": 0.7105
+     },
+     "same_subtopic_8w": {
+      "returns": 25,
+      "share": 0.2656,
+      "subtopics_back": 17,
+      "subtopics_tested": 64
+     },
+     "seed": 2,
+     "start": "2027-01-04",
+     "struggling_cards": 21,
+     "weeks": 52
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.2778,
+      "24_months": null,
+      "3_months": 0.0833
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.4,
+     "cards_released": 333,
+     "deck_gap_retests": 6,
+     "items": 104,
+     "retention": {
+      "blueprint_gain": 0.0422,
+      "blueprint_units": 348,
+      "gain_tested": 0.1813,
+      "known_tested": 0.7169
+     },
+     "rounds": 52,
+     "same_disease_8w": {
+      "diseases_back": 32,
+      "diseases_tested": 40,
+      "returns": 54,
+      "share": 0.8
+     },
+     "same_subtopic_8w": {
+      "returns": 15,
+      "share": 0.1481,
+      "subtopics_back": 12,
+      "subtopics_tested": 81
+     },
+     "seed": 3,
+     "start": "2027-01-04",
+     "struggling_cards": 9,
+     "weeks": 52
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.2639,
+      "24_months": null,
+      "3_months": 0.0764
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.44,
+     "cards_released": 335,
+     "deck_gap_retests": 10,
+     "items": 104,
+     "retention": {
+      "blueprint_gain": 0.0384,
+      "blueprint_units": 348,
+      "gain_tested": 0.1804,
+      "known_tested": 0.7339
+     },
+     "rounds": 52,
+     "same_disease_8w": {
+      "diseases_back": 30,
+      "diseases_tested": 38,
+      "returns": 52,
+      "share": 0.7895
+     },
+     "same_subtopic_8w": {
+      "returns": 18,
+      "share": 0.1892,
+      "subtopics_back": 14,
+      "subtopics_tested": 74
+     },
+     "seed": 4,
+     "start": "2027-01-04",
+     "struggling_cards": 16,
+     "weeks": 52
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.2708,
+      "24_months": null,
+      "3_months": 0.0833
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.56,
+     "cards_released": 341,
+     "deck_gap_retests": 10,
+     "items": 104,
+     "retention": {
+      "blueprint_gain": 0.0397,
+      "blueprint_units": 348,
+      "gain_tested": 0.1867,
+      "known_tested": 0.739
+     },
+     "rounds": 52,
+     "same_disease_8w": {
+      "diseases_back": 30,
+      "diseases_tested": 39,
+      "returns": 50,
+      "share": 0.7692
+     },
+     "same_subtopic_8w": {
+      "returns": 14,
+      "share": 0.1486,
+      "subtopics_back": 11,
+      "subtopics_tested": 74
+     },
+     "seed": 5,
+     "start": "2027-01-04",
+     "struggling_cards": 23,
+     "weeks": 52
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.2639,
+      "24_months": null,
+      "3_months": 0.0833
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.42,
+     "cards_released": 334,
+     "deck_gap_retests": 14,
+     "items": 104,
+     "retention": {
+      "blueprint_gain": 0.0367,
+      "blueprint_units": 348,
+      "gain_tested": 0.1727,
+      "known_tested": 0.7356
+     },
+     "rounds": 52,
+     "same_disease_8w": {
+      "diseases_back": 30,
+      "diseases_tested": 38,
+      "returns": 52,
+      "share": 0.7895
+     },
+     "same_subtopic_8w": {
+      "returns": 15,
+      "share": 0.1486,
+      "subtopics_back": 11,
+      "subtopics_tested": 74
+     },
+     "seed": 6,
+     "start": "2027-01-04",
+     "struggling_cards": 18,
+     "weeks": 52
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.2708,
+      "24_months": null,
+      "3_months": 0.0764
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.42,
+     "cards_released": 334,
+     "deck_gap_retests": 11,
+     "items": 104,
+     "retention": {
+      "blueprint_gain": 0.0365,
+      "blueprint_units": 348,
+      "gain_tested": 0.187,
+      "known_tested": 0.7473
+     },
+     "rounds": 52,
+     "same_disease_8w": {
+      "diseases_back": 25,
+      "diseases_tested": 39,
+      "returns": 48,
+      "share": 0.641
+     },
+     "same_subtopic_8w": {
+      "returns": 13,
+      "share": 0.1765,
+      "subtopics_back": 12,
+      "subtopics_tested": 68
+     },
+     "seed": 7,
+     "start": "2027-01-04",
+     "struggling_cards": 23,
+     "weeks": 52
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.25,
+      "24_months": null,
+      "3_months": 0.0764
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.46,
+     "cards_released": 336,
+     "deck_gap_retests": 12,
+     "items": 104,
+     "retention": {
+      "blueprint_gain": 0.0381,
+      "blueprint_units": 348,
+      "gain_tested": 0.1893,
+      "known_tested": 0.736
+     },
+     "rounds": 52,
+     "same_disease_8w": {
+      "diseases_back": 25,
+      "diseases_tested": 36,
+      "returns": 46,
+      "share": 0.6944
+     },
+     "same_subtopic_8w": {
+      "returns": 15,
+      "share": 0.2,
+      "subtopics_back": 14,
+      "subtopics_tested": 70
+     },
+     "seed": 8,
+     "start": "2027-01-04",
+     "struggling_cards": 17,
+     "weeks": 52
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.2569,
+      "24_months": null,
+      "3_months": 0.0764
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.44,
+     "cards_released": 335,
+     "deck_gap_retests": 14,
+     "items": 104,
+     "retention": {
+      "blueprint_gain": 0.0403,
+      "blueprint_units": 348,
+      "gain_tested": 0.1945,
+      "known_tested": 0.7387
+     },
+     "rounds": 52,
+     "same_disease_8w": {
+      "diseases_back": 26,
+      "diseases_tested": 37,
+      "returns": 49,
+      "share": 0.7027
+     },
+     "same_subtopic_8w": {
+      "returns": 16,
+      "share": 0.1528,
+      "subtopics_back": 11,
+      "subtopics_tested": 72
+     },
+     "seed": 9,
+     "start": "2027-01-04",
+     "struggling_cards": 21,
+     "weeks": 52
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.3056,
+      "24_months": null,
+      "3_months": 0.0972
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.31,
+     "cards_released": 328,
+     "deck_gap_retests": 12,
+     "items": 104,
+     "retention": {
+      "blueprint_gain": 0.0358,
+      "blueprint_units": 348,
+      "gain_tested": 0.1732,
+      "known_tested": 0.7521
+     },
+     "rounds": 52,
+     "same_disease_8w": {
+      "diseases_back": 28,
+      "diseases_tested": 44,
+      "returns": 47,
+      "share": 0.6364
+     },
+     "same_subtopic_8w": {
+      "returns": 21,
+      "share": 0.2083,
+      "subtopics_back": 15,
+      "subtopics_tested": 72
+     },
+     "seed": 10,
+     "start": "2027-01-04",
+     "struggling_cards": 19,
+     "weeks": 52
+    }
+   ],
+   "seeds": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10
+   ],
+   "sim": {
+    "fact_only_gaps": false
+   },
+   "strategy": "S3",
+   "weeks": 52
+  },
+  {
+   "config": {
+    "intervals_days": [
+     14,
+     30,
+     60,
+     120,
+     240,
+     365
+    ],
+    "spacing": {
+     "fact_misses_to_cards": true,
+     "min_return_days": 14,
+     "nearness_delay_days": 21,
+     "nearness_disease": 0.6,
+     "nearness_domain": 0.2,
+     "nearness_subtopic": 1.0,
+     "nearness_window_days": 28
+    }
+   },
+   "label": "S2 + nearness",
+   "learner": "synthetic",
+   "measures": {
+    "blueprint_gain": 0.0637,
+    "blueprint_touched_12_months": 0.26735,
+    "blueprint_touched_24_months": 0.45485,
+    "blueprint_touched_3_months": 0.07985,
+    "card_pullbacks": 0.0,
+    "cards_per_round": 16.0,
+    "cards_per_week": 6.41,
+    "deck_gap_retests": 36.5,
+    "deck_new_per_day": 15,
+    "diseases_tested": 65.5,
+    "gain_tested": 0.18155,
+    "known_tested": 0.73,
+    "same_disease_8w_diseases": 47.0,
+    "same_disease_8w_returns": 87.5,
+    "same_disease_8w_share": 0.7187,
+    "same_subtopic_8w_returns": 30.5,
+    "same_subtopic_8w_share": 0.20500000000000002,
+    "same_subtopic_8w_subtopics": 24.5,
+    "subtopics_tested": 125.5
+   },
+   "note": "S2, and a test pushes its neighbours back: same sub-topic 1.0, same disease 0.6, same domain 0.2, up to 21 days, fading over 28 days (#198).",
+   "runs": [
+    {
+     "blueprint_touched": {
+      "12_months": 0.2778,
+      "24_months": 0.4583,
+      "3_months": 0.0833
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.37,
+     "cards_released": 662,
+     "deck_gap_retests": 37,
+     "items": 208,
+     "retention": {
+      "blueprint_gain": 0.0636,
+      "blueprint_units": 348,
+      "gain_tested": 0.1786,
+      "known_tested": 0.7362
+     },
+     "rounds": 104,
+     "same_disease_8w": {
+      "diseases_back": 50,
+      "diseases_tested": 66,
+      "returns": 86,
+      "share": 0.7576
+     },
+     "same_subtopic_8w": {
+      "returns": 30,
+      "share": 0.2097,
+      "subtopics_back": 26,
+      "subtopics_tested": 124
+     },
+     "seed": 1,
+     "start": "2027-01-04",
+     "struggling_cards": 56,
+     "weeks": 104
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.2639,
+      "24_months": 0.4236,
+      "3_months": 0.0764
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.46,
+     "cards_released": 672,
+     "deck_gap_retests": 37,
+     "items": 208,
+     "retention": {
+      "blueprint_gain": 0.0618,
+      "blueprint_units": 348,
+      "gain_tested": 0.1838,
+      "known_tested": 0.7418
+     },
+     "rounds": 104,
+     "same_disease_8w": {
+      "diseases_back": 49,
+      "diseases_tested": 61,
+      "returns": 88,
+      "share": 0.8033
+     },
+     "same_subtopic_8w": {
+      "returns": 41,
+      "share": 0.2564,
+      "subtopics_back": 30,
+      "subtopics_tested": 117
+     },
+     "seed": 2,
+     "start": "2027-01-04",
+     "struggling_cards": 63,
+     "weeks": 104
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.2778,
+      "24_months": 0.4375,
+      "3_months": 0.0833
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.4,
+     "cards_released": 666,
+     "deck_gap_retests": 28,
+     "items": 208,
+     "retention": {
+      "blueprint_gain": 0.0685,
+      "blueprint_units": 348,
+      "gain_tested": 0.1848,
+      "known_tested": 0.7162
+     },
+     "rounds": 104,
+     "same_disease_8w": {
+      "diseases_back": 47,
+      "diseases_tested": 63,
+      "returns": 88,
+      "share": 0.746
+     },
+     "same_subtopic_8w": {
+      "returns": 29,
+      "share": 0.186,
+      "subtopics_back": 24,
+      "subtopics_tested": 129
+     },
+     "seed": 3,
+     "start": "2027-01-04",
+     "struggling_cards": 34,
+     "weeks": 104
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.2639,
+      "24_months": 0.4514,
+      "3_months": 0.0764
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.42,
+     "cards_released": 668,
+     "deck_gap_retests": 36,
+     "items": 208,
+     "retention": {
+      "blueprint_gain": 0.068,
+      "blueprint_units": 348,
+      "gain_tested": 0.1849,
+      "known_tested": 0.7185
+     },
+     "rounds": 104,
+     "same_disease_8w": {
+      "diseases_back": 47,
+      "diseases_tested": 65,
+      "returns": 87,
+      "share": 0.7231
+     },
+     "same_subtopic_8w": {
+      "returns": 36,
+      "share": 0.2344,
+      "subtopics_back": 30,
+      "subtopics_tested": 128
+     },
+     "seed": 4,
+     "start": "2027-01-04",
+     "struggling_cards": 59,
+     "weeks": 104
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.2708,
+      "24_months": 0.4861,
+      "3_months": 0.0833
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.42,
+     "cards_released": 668,
+     "deck_gap_retests": 34,
+     "items": 208,
+     "retention": {
+      "blueprint_gain": 0.0638,
+      "blueprint_units": 348,
+      "gain_tested": 0.1721,
+      "known_tested": 0.7281
+     },
+     "rounds": 104,
+     "same_disease_8w": {
+      "diseases_back": 50,
+      "diseases_tested": 70,
+      "returns": 93,
+      "share": 0.7143
+     },
+     "same_subtopic_8w": {
+      "returns": 28,
+      "share": 0.186,
+      "subtopics_back": 24,
+      "subtopics_tested": 129
+     },
+     "seed": 5,
+     "start": "2027-01-04",
+     "struggling_cards": 62,
+     "weeks": 104
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.2639,
+      "24_months": 0.4375,
+      "3_months": 0.0833
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.48,
+     "cards_released": 674,
+     "deck_gap_retests": 41,
+     "items": 208,
+     "retention": {
+      "blueprint_gain": 0.0629,
+      "blueprint_units": 348,
+      "gain_tested": 0.1723,
+      "known_tested": 0.7385
+     },
+     "rounds": 104,
+     "same_disease_8w": {
+      "diseases_back": 44,
+      "diseases_tested": 63,
+      "returns": 83,
+      "share": 0.6984
+     },
+     "same_subtopic_8w": {
+      "returns": 24,
+      "share": 0.1339,
+      "subtopics_back": 17,
+      "subtopics_tested": 127
+     },
+     "seed": 6,
+     "start": "2027-01-04",
+     "struggling_cards": 65,
+     "weeks": 104
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.2708,
+      "24_months": 0.4583,
+      "3_months": 0.0764
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.42,
+     "cards_released": 668,
+     "deck_gap_retests": 34,
+     "items": 208,
+     "retention": {
+      "blueprint_gain": 0.0625,
+      "blueprint_units": 348,
+      "gain_tested": 0.1842,
+      "known_tested": 0.7281
+     },
+     "rounds": 104,
+     "same_disease_8w": {
+      "diseases_back": 47,
+      "diseases_tested": 66,
+      "returns": 88,
+      "share": 0.7121
+     },
+     "same_subtopic_8w": {
+      "returns": 32,
+      "share": 0.2034,
+      "subtopics_back": 24,
+      "subtopics_tested": 118
+     },
+     "seed": 7,
+     "start": "2027-01-04",
+     "struggling_cards": 65,
+     "weeks": 104
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.25,
+      "24_months": 0.4444,
+      "3_months": 0.0764
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.38,
+     "cards_released": 664,
+     "deck_gap_retests": 41,
+     "items": 208,
+     "retention": {
+      "blueprint_gain": 0.0647,
+      "blueprint_units": 348,
+      "gain_tested": 0.1861,
+      "known_tested": 0.7213
+     },
+     "rounds": 104,
+     "same_disease_8w": {
+      "diseases_back": 42,
+      "diseases_tested": 64,
+      "returns": 81,
+      "share": 0.6562
+     },
+     "same_subtopic_8w": {
+      "returns": 31,
+      "share": 0.2066,
+      "subtopics_back": 25,
+      "subtopics_tested": 121
+     },
+     "seed": 8,
+     "start": "2027-01-04",
+     "struggling_cards": 69,
+     "weeks": 104
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.2569,
+      "24_months": 0.4722,
+      "3_months": 0.0764
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.4,
+     "cards_released": 666,
+     "deck_gap_retests": 31,
+     "items": 208,
+     "retention": {
+      "blueprint_gain": 0.0678,
+      "blueprint_units": 348,
+      "gain_tested": 0.1788,
+      "known_tested": 0.7329
+     },
+     "rounds": 104,
+     "same_disease_8w": {
+      "diseases_back": 50,
+      "diseases_tested": 68,
+      "returns": 88,
+      "share": 0.7353
+     },
+     "same_subtopic_8w": {
+      "returns": 28,
+      "share": 0.1667,
+      "subtopics_back": 22,
+      "subtopics_tested": 132
+     },
+     "seed": 9,
+     "start": "2027-01-04",
+     "struggling_cards": 62,
+     "weeks": 104
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.3056,
+      "24_months": 0.4792,
+      "3_months": 0.0972
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.4,
+     "cards_released": 666,
+     "deck_gap_retests": 40,
+     "items": 208,
+     "retention": {
+      "blueprint_gain": 0.0623,
+      "blueprint_units": 348,
+      "gain_tested": 0.1793,
+      "known_tested": 0.7319
+     },
+     "rounds": 104,
+     "same_disease_8w": {
+      "diseases_back": 39,
+      "diseases_tested": 69,
+      "returns": 73,
+      "share": 0.5652
+     },
+     "same_subtopic_8w": {
+      "returns": 40,
+      "share": 0.2149,
+      "subtopics_back": 26,
+      "subtopics_tested": 121
+     },
+     "seed": 10,
+     "start": "2027-01-04",
+     "struggling_cards": 59,
+     "weeks": 104
+    }
+   ],
+   "seeds": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10
+   ],
+   "sim": {
+    "fact_only_gaps": false
+   },
+   "strategy": "S3",
+   "weeks": 104
+  },
+  {
+   "config": {
+    "intervals_days": [
+     14,
+     30,
+     60,
+     120,
+     240,
+     365
+    ],
+    "spacing": {
+     "backlog_shares": {
+      "repeat": 35,
+      "theme": 25,
+      "wildcard": 40
+     },
+     "block_length": 6,
+     "block_shares": {
+      "repeat": 20,
+      "theme": 40,
+      "wildcard": 40
+     },
+     "card_pullback_days": 14,
+     "fact_misses_to_cards": true,
+     "min_return_days": 14,
+     "nearness_delay_days": 21,
+     "nearness_disease": 0.6,
+     "nearness_domain": 0.2,
+     "nearness_subtopic": 1.0,
+     "nearness_window_days": 28
+    }
+   },
+   "label": "S3 + short blocks 40/20/40, card pull-back",
+   "learner": "synthetic",
+   "measures": {
+    "blueprint_gain": 0.0392,
+    "blueprint_touched_12_months": 0.33335000000000004,
+    "blueprint_touched_24_months": null,
+    "blueprint_touched_3_months": 0.1042,
+    "card_pullbacks": 5.0,
+    "cards_per_round": 16.0,
+    "cards_per_week": 6.41,
+    "deck_gap_retests": 11.0,
+    "deck_new_per_day": 15,
+    "diseases_tested": 48.0,
+    "gain_tested": 0.18764999999999998,
+    "known_tested": 0.72745,
+    "same_disease_8w_diseases": 21.5,
+    "same_disease_8w_returns": 32.5,
+    "same_disease_8w_share": 0.45220000000000005,
+    "same_subtopic_8w_returns": 15.5,
+    "same_subtopic_8w_share": 0.16820000000000002,
+    "same_subtopic_8w_subtopics": 12.5,
+    "subtopics_tested": 72.5
+   },
+   "note": "S3 in 6-round themed blocks at 40% theme, 20% repeat, 40% new ground (wildcard); a struggling card brings its topic back up to 14 days sooner (#197).",
+   "runs": [
+    {
+     "blueprint_touched": {
+      "12_months": 0.3542,
+      "24_months": null,
+      "3_months": 0.1181
+     },
+     "card_pullbacks": 7,
+     "cards_per_round": 16,
+     "cards_per_week": 6.48,
+     "cards_released": 337,
+     "deck_gap_retests": 16,
+     "items": 104,
+     "retention": {
+      "blueprint_gain": 0.042,
+      "blueprint_units": 348,
+      "gain_tested": 0.206,
+      "known_tested": 0.7274
+     },
+     "rounds": 52,
+     "same_disease_8w": {
+      "diseases_back": 20,
+      "diseases_tested": 51,
+      "returns": 29,
+      "share": 0.3922
+     },
+     "same_subtopic_8w": {
+      "returns": 15,
+      "share": 0.1408,
+      "subtopics_back": 10,
+      "subtopics_tested": 71
+     },
+     "seed": 1,
+     "start": "2027-01-04",
+     "struggling_cards": 27,
+     "weeks": 52
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.3403,
+      "24_months": null,
+      "3_months": 0.1042
+     },
+     "card_pullbacks": 3,
+     "cards_per_round": 16,
+     "cards_per_week": 6.37,
+     "cards_released": 331,
+     "deck_gap_retests": 9,
+     "items": 104,
+     "retention": {
+      "blueprint_gain": 0.0387,
+      "blueprint_units": 348,
+      "gain_tested": 0.1896,
+      "known_tested": 0.7399
+     },
+     "rounds": 52,
+     "same_disease_8w": {
+      "diseases_back": 23,
+      "diseases_tested": 49,
+      "returns": 32,
+      "share": 0.4694
+     },
+     "same_subtopic_8w": {
+      "returns": 16,
+      "share": 0.1972,
+      "subtopics_back": 14,
+      "subtopics_tested": 71
+     },
+     "seed": 2,
+     "start": "2027-01-04",
+     "struggling_cards": 22,
+     "weeks": 52
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.3264,
+      "24_months": null,
+      "3_months": 0.1042
+     },
+     "card_pullbacks": 6,
+     "cards_per_round": 16,
+     "cards_per_week": 6.44,
+     "cards_released": 335,
+     "deck_gap_retests": 8,
+     "items": 104,
+     "retention": {
+      "blueprint_gain": 0.0394,
+      "blueprint_units": 348,
+      "gain_tested": 0.1782,
+      "known_tested": 0.7254
+     },
+     "rounds": 52,
+     "same_disease_8w": {
+      "diseases_back": 25,
+      "diseases_tested": 47,
+      "returns": 33,
+      "share": 0.5319
+     },
+     "same_subtopic_8w": {
+      "returns": 15,
+      "share": 0.1558,
+      "subtopics_back": 12,
+      "subtopics_tested": 77
+     },
+     "seed": 3,
+     "start": "2027-01-04",
+     "struggling_cards": 12,
+     "weeks": 52
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.3125,
+      "24_months": null,
+      "3_months": 0.1111
+     },
+     "card_pullbacks": 1,
+     "cards_per_round": 16,
+     "cards_per_week": 6.56,
+     "cards_released": 341,
+     "deck_gap_retests": 16,
+     "items": 104,
+     "retention": {
+      "blueprint_gain": 0.0347,
+      "blueprint_units": 348,
+      "gain_tested": 0.1703,
+      "known_tested": 0.7497
+     },
+     "rounds": 52,
+     "same_disease_8w": {
+      "diseases_back": 19,
+      "diseases_tested": 45,
+      "returns": 29,
+      "share": 0.4222
+     },
+     "same_subtopic_8w": {
+      "returns": 10,
+      "share": 0.1127,
+      "subtopics_back": 8,
+      "subtopics_tested": 71
+     },
+     "seed": 4,
+     "start": "2027-01-04",
+     "struggling_cards": 19,
+     "weeks": 52
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.3125,
+      "24_months": null,
+      "3_months": 0.0903
+     },
+     "card_pullbacks": 3,
+     "cards_per_round": 16,
+     "cards_per_week": 6.38,
+     "cards_released": 332,
+     "deck_gap_retests": 13,
+     "items": 104,
+     "retention": {
+      "blueprint_gain": 0.0389,
+      "blueprint_units": 348,
+      "gain_tested": 0.1783,
+      "known_tested": 0.7198
+     },
+     "rounds": 52,
+     "same_disease_8w": {
+      "diseases_back": 20,
+      "diseases_tested": 45,
+      "returns": 33,
+      "share": 0.4444
+     },
+     "same_subtopic_8w": {
+      "returns": 13,
+      "share": 0.1447,
+      "subtopics_back": 11,
+      "subtopics_tested": 76
+     },
+     "seed": 5,
+     "start": "2027-01-04",
+     "struggling_cards": 21,
+     "weeks": 52
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.3472,
+      "24_months": null,
+      "3_months": 0.1181
+     },
+     "card_pullbacks": 3,
+     "cards_per_round": 16,
+     "cards_per_week": 6.33,
+     "cards_released": 329,
+     "deck_gap_retests": 10,
+     "items": 104,
+     "retention": {
+      "blueprint_gain": 0.0394,
+      "blueprint_units": 348,
+      "gain_tested": 0.1805,
+      "known_tested": 0.7275
+     },
+     "rounds": 52,
+     "same_disease_8w": {
+      "diseases_back": 22,
+      "diseases_tested": 50,
+      "returns": 33,
+      "share": 0.44
+     },
+     "same_subtopic_8w": {
+      "returns": 20,
+      "share": 0.2237,
+      "subtopics_back": 17,
+      "subtopics_tested": 76
+     },
+     "seed": 6,
+     "start": "2027-01-04",
+     "struggling_cards": 13,
+     "weeks": 52
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.3542,
+      "24_months": null,
+      "3_months": 0.1042
+     },
+     "card_pullbacks": 5,
+     "cards_per_round": 16,
+     "cards_per_week": 6.46,
+     "cards_released": 336,
+     "deck_gap_retests": 11,
+     "items": 104,
+     "retention": {
+      "blueprint_gain": 0.0435,
+      "blueprint_units": 348,
+      "gain_tested": 0.1993,
+      "known_tested": 0.7192
+     },
+     "rounds": 52,
+     "same_disease_8w": {
+      "diseases_back": 19,
+      "diseases_tested": 51,
+      "returns": 28,
+      "share": 0.3725
+     },
+     "same_subtopic_8w": {
+      "returns": 12,
+      "share": 0.1316,
+      "subtopics_back": 10,
+      "subtopics_tested": 76
+     },
+     "seed": 7,
+     "start": "2027-01-04",
+     "struggling_cards": 25,
+     "weeks": 52
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.3472,
+      "24_months": null,
+      "3_months": 0.1042
+     },
+     "card_pullbacks": 6,
+     "cards_per_round": 16,
+     "cards_per_week": 6.5,
+     "cards_released": 338,
+     "deck_gap_retests": 13,
+     "items": 104,
+     "retention": {
+      "blueprint_gain": 0.0411,
+      "blueprint_units": 348,
+      "gain_tested": 0.1988,
+      "known_tested": 0.7412
+     },
+     "rounds": 52,
+     "same_disease_8w": {
+      "diseases_back": 23,
+      "diseases_tested": 50,
+      "returns": 34,
+      "share": 0.46
+     },
+     "same_subtopic_8w": {
+      "returns": 18,
+      "share": 0.1806,
+      "subtopics_back": 13,
+      "subtopics_tested": 72
+     },
+     "seed": 8,
+     "start": "2027-01-04",
+     "struggling_cards": 18,
+     "weeks": 52
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.3056,
+      "24_months": null,
+      "3_months": 0.1111
+     },
+     "card_pullbacks": 5,
+     "cards_per_round": 16,
+     "cards_per_week": 6.29,
+     "cards_released": 327,
+     "deck_gap_retests": 8,
+     "items": 104,
+     "retention": {
+      "blueprint_gain": 0.0375,
+      "blueprint_units": 348,
+      "gain_tested": 0.1917,
+      "known_tested": 0.731
+     },
+     "rounds": 52,
+     "same_disease_8w": {
+      "diseases_back": 24,
+      "diseases_tested": 44,
+      "returns": 37,
+      "share": 0.5455
+     },
+     "same_subtopic_8w": {
+      "returns": 22,
+      "share": 0.2206,
+      "subtopics_back": 15,
+      "subtopics_tested": 68
+     },
+     "seed": 9,
+     "start": "2027-01-04",
+     "struggling_cards": 20,
+     "weeks": 52
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.3056,
+      "24_months": null,
+      "3_months": 0.1042
+     },
+     "card_pullbacks": 7,
+     "cards_per_round": 16,
+     "cards_per_week": 6.38,
+     "cards_released": 332,
+     "deck_gap_retests": 11,
+     "items": 104,
+     "retention": {
+      "blueprint_gain": 0.039,
+      "blueprint_units": 348,
+      "gain_tested": 0.1857,
+      "known_tested": 0.7229
+     },
+     "rounds": 52,
+     "same_disease_8w": {
+      "diseases_back": 21,
+      "diseases_tested": 44,
+      "returns": 30,
+      "share": 0.4773
+     },
+     "same_subtopic_8w": {
+      "returns": 16,
+      "share": 0.1918,
+      "subtopics_back": 14,
+      "subtopics_tested": 73
+     },
+     "seed": 10,
+     "start": "2027-01-04",
+     "struggling_cards": 25,
+     "weeks": 52
+    }
+   ],
+   "seeds": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10
+   ],
+   "sim": {
+    "fact_only_gaps": false
+   },
+   "strategy": "S4",
+   "weeks": 52
+  },
+  {
+   "config": {
+    "intervals_days": [
+     14,
+     30,
+     60,
+     120,
+     240,
+     365
+    ],
+    "spacing": {
+     "backlog_shares": {
+      "repeat": 35,
+      "theme": 25,
+      "wildcard": 40
+     },
+     "block_length": 6,
+     "block_shares": {
+      "repeat": 20,
+      "theme": 40,
+      "wildcard": 40
+     },
+     "card_pullback_days": 14,
+     "fact_misses_to_cards": true,
+     "min_return_days": 14,
+     "nearness_delay_days": 21,
+     "nearness_disease": 0.6,
+     "nearness_domain": 0.2,
+     "nearness_subtopic": 1.0,
+     "nearness_window_days": 28
+    }
+   },
+   "label": "S3 + short blocks 40/20/40, card pull-back",
+   "learner": "synthetic",
+   "measures": {
+    "blueprint_gain": 0.06434999999999999,
+    "blueprint_touched_12_months": 0.33335000000000004,
+    "blueprint_touched_24_months": 0.5382,
+    "blueprint_touched_3_months": 0.1042,
+    "card_pullbacks": 12.5,
+    "cards_per_round": 16.0,
+    "cards_per_week": 6.415,
+    "deck_gap_retests": 38.0,
+    "deck_new_per_day": 15,
+    "diseases_tested": 77.5,
+    "gain_tested": 0.1777,
+    "known_tested": 0.7273000000000001,
+    "same_disease_8w_diseases": 31.0,
+    "same_disease_8w_returns": 48.0,
+    "same_disease_8w_share": 0.3845,
+    "same_subtopic_8w_returns": 25.0,
+    "same_subtopic_8w_share": 0.16075,
+    "same_subtopic_8w_subtopics": 20.5,
+    "subtopics_tested": 126.0
+   },
+   "note": "S3 in 6-round themed blocks at 40% theme, 20% repeat, 40% new ground (wildcard); a struggling card brings its topic back up to 14 days sooner (#197).",
+   "runs": [
+    {
+     "blueprint_touched": {
+      "12_months": 0.3542,
+      "24_months": 0.5556,
+      "3_months": 0.1181
+     },
+     "card_pullbacks": 14,
+     "cards_per_round": 16,
+     "cards_per_week": 6.4,
+     "cards_released": 666,
+     "deck_gap_retests": 43,
+     "items": 208,
+     "retention": {
+      "blueprint_gain": 0.0718,
+      "blueprint_units": 348,
+      "gain_tested": 0.1982,
+      "known_tested": 0.7265
+     },
+     "rounds": 104,
+     "same_disease_8w": {
+      "diseases_back": 28,
+      "diseases_tested": 80,
+      "returns": 40,
+      "share": 0.35
+     },
+     "same_subtopic_8w": {
+      "returns": 23,
+      "share": 0.1429,
+      "subtopics_back": 18,
+      "subtopics_tested": 126
+     },
+     "seed": 1,
+     "start": "2027-01-04",
+     "struggling_cards": 62,
+     "weeks": 104
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.3403,
+      "24_months": 0.5486,
+      "3_months": 0.1042
+     },
+     "card_pullbacks": 6,
+     "cards_per_round": 16,
+     "cards_per_week": 6.42,
+     "cards_released": 668,
+     "deck_gap_retests": 25,
+     "items": 208,
+     "retention": {
+      "blueprint_gain": 0.0633,
+      "blueprint_units": 348,
+      "gain_tested": 0.1805,
+      "known_tested": 0.7251
+     },
+     "rounds": 104,
+     "same_disease_8w": {
+      "diseases_back": 40,
+      "diseases_tested": 79,
+      "returns": 59,
+      "share": 0.5063
+     },
+     "same_subtopic_8w": {
+      "returns": 32,
+      "share": 0.2131,
+      "subtopics_back": 26,
+      "subtopics_tested": 122
+     },
+     "seed": 2,
+     "start": "2027-01-04",
+     "struggling_cards": 55,
+     "weeks": 104
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.3264,
+      "24_months": 0.5417,
+      "3_months": 0.1042
+     },
+     "card_pullbacks": 11,
+     "cards_per_round": 16,
+     "cards_per_week": 6.4,
+     "cards_released": 666,
+     "deck_gap_retests": 39,
+     "items": 208,
+     "retention": {
+      "blueprint_gain": 0.0643,
+      "blueprint_units": 348,
+      "gain_tested": 0.1775,
+      "known_tested": 0.7265
+     },
+     "rounds": 104,
+     "same_disease_8w": {
+      "diseases_back": 35,
+      "diseases_tested": 78,
+      "returns": 49,
+      "share": 0.4487
+     },
+     "same_subtopic_8w": {
+      "returns": 25,
+      "share": 0.1587,
+      "subtopics_back": 20,
+      "subtopics_tested": 126
+     },
+     "seed": 3,
+     "start": "2027-01-04",
+     "struggling_cards": 63,
+     "weeks": 104
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.3125,
+      "24_months": 0.5139,
+      "3_months": 0.1111
+     },
+     "card_pullbacks": 8,
+     "cards_per_round": 16,
+     "cards_per_week": 6.47,
+     "cards_released": 673,
+     "deck_gap_retests": 42,
+     "items": 208,
+     "retention": {
+      "blueprint_gain": 0.0607,
+      "blueprint_units": 348,
+      "gain_tested": 0.1731,
+      "known_tested": 0.7372
+     },
+     "rounds": 104,
+     "same_disease_8w": {
+      "diseases_back": 27,
+      "diseases_tested": 74,
+      "returns": 41,
+      "share": 0.3649
+     },
+     "same_subtopic_8w": {
+      "returns": 15,
+      "share": 0.0984,
+      "subtopics_back": 12,
+      "subtopics_tested": 122
+     },
+     "seed": 4,
+     "start": "2027-01-04",
+     "struggling_cards": 61,
+     "weeks": 104
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.3125,
+      "24_months": 0.5486,
+      "3_months": 0.0903
+     },
+     "card_pullbacks": 7,
+     "cards_per_round": 16,
+     "cards_per_week": 6.38,
+     "cards_released": 664,
+     "deck_gap_retests": 37,
+     "items": 208,
+     "retention": {
+      "blueprint_gain": 0.0613,
+      "blueprint_units": 348,
+      "gain_tested": 0.1655,
+      "known_tested": 0.7162
+     },
+     "rounds": 104,
+     "same_disease_8w": {
+      "diseases_back": 31,
+      "diseases_tested": 79,
+      "returns": 52,
+      "share": 0.3924
+     },
+     "same_subtopic_8w": {
+      "returns": 23,
+      "share": 0.1628,
+      "subtopics_back": 21,
+      "subtopics_tested": 129
+     },
+     "seed": 5,
+     "start": "2027-01-04",
+     "struggling_cards": 59,
+     "weeks": 104
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.3472,
+      "24_months": 0.5347,
+      "3_months": 0.1181
+     },
+     "card_pullbacks": 14,
+     "cards_per_round": 16,
+     "cards_per_week": 6.41,
+     "cards_released": 667,
+     "deck_gap_retests": 35,
+     "items": 208,
+     "retention": {
+      "blueprint_gain": 0.0657,
+      "blueprint_units": 348,
+      "gain_tested": 0.1759,
+      "known_tested": 0.7281
+     },
+     "rounds": 104,
+     "same_disease_8w": {
+      "diseases_back": 29,
+      "diseases_tested": 77,
+      "returns": 45,
+      "share": 0.3766
+     },
+     "same_subtopic_8w": {
+      "returns": 26,
+      "share": 0.1692,
+      "subtopics_back": 22,
+      "subtopics_tested": 130
+     },
+     "seed": 6,
+     "start": "2027-01-04",
+     "struggling_cards": 53,
+     "weeks": 104
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.3542,
+      "24_months": 0.5972,
+      "3_months": 0.1042
+     },
+     "card_pullbacks": 15,
+     "cards_per_round": 16,
+     "cards_per_week": 6.42,
+     "cards_released": 668,
+     "deck_gap_retests": 43,
+     "items": 208,
+     "retention": {
+      "blueprint_gain": 0.0651,
+      "blueprint_units": 348,
+      "gain_tested": 0.1783,
+      "known_tested": 0.7286
+     },
+     "rounds": 104,
+     "same_disease_8w": {
+      "diseases_back": 32,
+      "diseases_tested": 86,
+      "returns": 47,
+      "share": 0.3721
+     },
+     "same_subtopic_8w": {
+      "returns": 25,
+      "share": 0.1654,
+      "subtopics_back": 21,
+      "subtopics_tested": 127
+     },
+     "seed": 7,
+     "start": "2027-01-04",
+     "struggling_cards": 65,
+     "weeks": 104
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.3472,
+      "24_months": 0.5347,
+      "3_months": 0.1042
+     },
+     "card_pullbacks": 11,
+     "cards_per_round": 16,
+     "cards_per_week": 6.48,
+     "cards_released": 674,
+     "deck_gap_retests": 45,
+     "items": 208,
+     "retention": {
+      "blueprint_gain": 0.0653,
+      "blueprint_units": 348,
+      "gain_tested": 0.1894,
+      "known_tested": 0.7288
+     },
+     "rounds": 104,
+     "same_disease_8w": {
+      "diseases_back": 35,
+      "diseases_tested": 77,
+      "returns": 53,
+      "share": 0.4545
+     },
+     "same_subtopic_8w": {
+      "returns": 29,
+      "share": 0.1833,
+      "subtopics_back": 22,
+      "subtopics_tested": 120
+     },
+     "seed": 8,
+     "start": "2027-01-04",
+     "struggling_cards": 58,
+     "weeks": 104
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.3056,
+      "24_months": 0.5278,
+      "3_months": 0.1111
+     },
+     "card_pullbacks": 15,
+     "cards_per_round": 16,
+     "cards_per_week": 6.33,
+     "cards_released": 658,
+     "deck_gap_retests": 34,
+     "items": 208,
+     "retention": {
+      "blueprint_gain": 0.0644,
+      "blueprint_units": 348,
+      "gain_tested": 0.1779,
+      "known_tested": 0.7355
+     },
+     "rounds": 104,
+     "same_disease_8w": {
+      "diseases_back": 31,
+      "diseases_tested": 76,
+      "returns": 50,
+      "share": 0.4079
+     },
+     "same_subtopic_8w": {
+      "returns": 25,
+      "share": 0.1349,
+      "subtopics_back": 17,
+      "subtopics_tested": 126
+     },
+     "seed": 9,
+     "start": "2027-01-04",
+     "struggling_cards": 60,
+     "weeks": 104
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.3056,
+      "24_months": 0.5,
+      "3_months": 0.1042
+     },
+     "card_pullbacks": 15,
+     "cards_per_round": 16,
+     "cards_per_week": 6.43,
+     "cards_released": 669,
+     "deck_gap_retests": 36,
+     "items": 208,
+     "retention": {
+      "blueprint_gain": 0.0622,
+      "blueprint_units": 348,
+      "gain_tested": 0.176,
+      "known_tested": 0.7264
+     },
+     "rounds": 104,
+     "same_disease_8w": {
+      "diseases_back": 27,
+      "diseases_tested": 72,
+      "returns": 41,
+      "share": 0.375
+     },
+     "same_subtopic_8w": {
+      "returns": 23,
+      "share": 0.1545,
+      "subtopics_back": 19,
+      "subtopics_tested": 123
+     },
+     "seed": 10,
+     "start": "2027-01-04",
+     "struggling_cards": 65,
+     "weeks": 104
+    }
+   ],
+   "seeds": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10
+   ],
+   "sim": {
+    "fact_only_gaps": false
+   },
+   "strategy": "S4",
+   "weeks": 104
+  },
+  {
+   "config": {
+    "intervals_days": [
+     14,
+     30,
+     60,
+     120,
+     240,
+     365
+    ],
+    "spacing": {
+     "backlog_shares": {
+      "repeat": 40,
+      "theme": 0,
+      "wildcard": 60
+     },
+     "block_length": 1,
+     "block_shares": {
+      "repeat": 40,
+      "theme": 0,
+      "wildcard": 60
+     },
+     "fact_misses_to_cards": true,
+     "min_return_days": 14,
+     "nearness_delay_days": 21,
+     "nearness_disease": 0.6,
+     "nearness_domain": 0.2,
+     "nearness_subtopic": 1.0,
+     "nearness_window_days": 28
+    }
+   },
+   "label": "S3 without themes",
+   "learner": "synthetic",
+   "measures": {
+    "blueprint_gain": 0.04065,
+    "blueprint_touched_12_months": 0.4097,
+    "blueprint_touched_24_months": null,
+    "blueprint_touched_3_months": 0.1319,
+    "card_pullbacks": 0.0,
+    "cards_per_round": 16.0,
+    "cards_per_week": 6.43,
+    "deck_gap_retests": 9.5,
+    "deck_new_per_day": 15,
+    "diseases_tested": 59.0,
+    "gain_tested": 0.18475,
+    "known_tested": 0.73035,
+    "same_disease_8w_diseases": 15.0,
+    "same_disease_8w_returns": 24.5,
+    "same_disease_8w_share": 0.25639999999999996,
+    "same_subtopic_8w_returns": 12.0,
+    "same_subtopic_8w_share": 0.13335,
+    "same_subtopic_8w_subtopics": 10.0,
+    "subtopics_tested": 75.5
+   },
+   "note": "S3 with the theme's share of the short questions at 0 (40% repeat, 60% wildcard) and 1-round blocks, so the case's area changes every round. The engine has no switch for 'no blocks': a block's case is always on its theme; this is the closest legal policy.",
+   "runs": [
+    {
+     "blueprint_touched": {
+      "12_months": 0.4236,
+      "24_months": null,
+      "3_months": 0.1389
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.42,
+     "cards_released": 334,
+     "deck_gap_retests": 9,
+     "items": 104,
+     "retention": {
+      "blueprint_gain": 0.0422,
+      "blueprint_units": 348,
+      "gain_tested": 0.1834,
+      "known_tested": 0.7267
+     },
+     "rounds": 52,
+     "same_disease_8w": {
+      "diseases_back": 13,
+      "diseases_tested": 61,
+      "returns": 19,
+      "share": 0.2131
+     },
+     "same_subtopic_8w": {
+      "returns": 10,
+      "share": 0.1125,
+      "subtopics_back": 9,
+      "subtopics_tested": 80
+     },
+     "seed": 1,
+     "start": "2027-01-04",
+     "struggling_cards": 23,
+     "weeks": 52
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.4028,
+      "24_months": null,
+      "3_months": 0.125
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.4,
+     "cards_released": 333,
+     "deck_gap_retests": 13,
+     "items": 104,
+     "retention": {
+      "blueprint_gain": 0.038,
+      "blueprint_units": 348,
+      "gain_tested": 0.1812,
+      "known_tested": 0.7459
+     },
+     "rounds": 52,
+     "same_disease_8w": {
+      "diseases_back": 16,
+      "diseases_tested": 58,
+      "returns": 25,
+      "share": 0.2759
+     },
+     "same_subtopic_8w": {
+      "returns": 11,
+      "share": 0.1507,
+      "subtopics_back": 11,
+      "subtopics_tested": 73
+     },
+     "seed": 2,
+     "start": "2027-01-04",
+     "struggling_cards": 27,
+     "weeks": 52
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.4097,
+      "24_months": null,
+      "3_months": 0.1319
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.44,
+     "cards_released": 335,
+     "deck_gap_retests": 9,
+     "items": 104,
+     "retention": {
+      "blueprint_gain": 0.0406,
+      "blueprint_units": 348,
+      "gain_tested": 0.1861,
+      "known_tested": 0.736
+     },
+     "rounds": 52,
+     "same_disease_8w": {
+      "diseases_back": 18,
+      "diseases_tested": 59,
+      "returns": 29,
+      "share": 0.3051
+     },
+     "same_subtopic_8w": {
+      "returns": 12,
+      "share": 0.1316,
+      "subtopics_back": 10,
+      "subtopics_tested": 76
+     },
+     "seed": 3,
+     "start": "2027-01-04",
+     "struggling_cards": 16,
+     "weeks": 52
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.4097,
+      "24_months": null,
+      "3_months": 0.1319
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.35,
+     "cards_released": 330,
+     "deck_gap_retests": 9,
+     "items": 104,
+     "retention": {
+      "blueprint_gain": 0.0399,
+      "blueprint_units": 348,
+      "gain_tested": 0.1735,
+      "known_tested": 0.7321
+     },
+     "rounds": 52,
+     "same_disease_8w": {
+      "diseases_back": 14,
+      "diseases_tested": 59,
+      "returns": 22,
+      "share": 0.2373
+     },
+     "same_subtopic_8w": {
+      "returns": 12,
+      "share": 0.1,
+      "subtopics_back": 8,
+      "subtopics_tested": 80
+     },
+     "seed": 4,
+     "start": "2027-01-04",
+     "struggling_cards": 20,
+     "weeks": 52
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.4097,
+      "24_months": null,
+      "3_months": 0.1389
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.52,
+     "cards_released": 339,
+     "deck_gap_retests": 14,
+     "items": 104,
+     "retention": {
+      "blueprint_gain": 0.0419,
+      "blueprint_units": 348,
+      "gain_tested": 0.1893,
+      "known_tested": 0.7286
+     },
+     "rounds": 52,
+     "same_disease_8w": {
+      "diseases_back": 16,
+      "diseases_tested": 59,
+      "returns": 21,
+      "share": 0.2712
+     },
+     "same_subtopic_8w": {
+      "returns": 14,
+      "share": 0.1558,
+      "subtopics_back": 12,
+      "subtopics_tested": 77
+     },
+     "seed": 5,
+     "start": "2027-01-04",
+     "struggling_cards": 25,
+     "weeks": 52
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.4097,
+      "24_months": null,
+      "3_months": 0.1319
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.62,
+     "cards_released": 344,
+     "deck_gap_retests": 5,
+     "items": 104,
+     "retention": {
+      "blueprint_gain": 0.0407,
+      "blueprint_units": 348,
+      "gain_tested": 0.189,
+      "known_tested": 0.733
+     },
+     "rounds": 52,
+     "same_disease_8w": {
+      "diseases_back": 15,
+      "diseases_tested": 59,
+      "returns": 28,
+      "share": 0.2542
+     },
+     "same_subtopic_8w": {
+      "returns": 16,
+      "share": 0.1467,
+      "subtopics_back": 11,
+      "subtopics_tested": 75
+     },
+     "seed": 6,
+     "start": "2027-01-04",
+     "struggling_cards": 10,
+     "weeks": 52
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.4097,
+      "24_months": null,
+      "3_months": 0.1319
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.33,
+     "cards_released": 329,
+     "deck_gap_retests": 13,
+     "items": 104,
+     "retention": {
+      "blueprint_gain": 0.0395,
+      "blueprint_units": 348,
+      "gain_tested": 0.1935,
+      "known_tested": 0.7275
+     },
+     "rounds": 52,
+     "same_disease_8w": {
+      "diseases_back": 12,
+      "diseases_tested": 59,
+      "returns": 23,
+      "share": 0.2034
+     },
+     "same_subtopic_8w": {
+      "returns": 16,
+      "share": 0.1972,
+      "subtopics_back": 14,
+      "subtopics_tested": 71
+     },
+     "seed": 7,
+     "start": "2027-01-04",
+     "struggling_cards": 24,
+     "weeks": 52
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.3958,
+      "24_months": null,
+      "3_months": 0.125
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.58,
+     "cards_released": 342,
+     "deck_gap_retests": 7,
+     "items": 104,
+     "retention": {
+      "blueprint_gain": 0.0422,
+      "blueprint_units": 348,
+      "gain_tested": 0.1813,
+      "known_tested": 0.718
+     },
+     "rounds": 52,
+     "same_disease_8w": {
+      "diseases_back": 13,
+      "diseases_tested": 57,
+      "returns": 26,
+      "share": 0.2281
+     },
+     "same_subtopic_8w": {
+      "returns": 10,
+      "share": 0.0864,
+      "subtopics_back": 7,
+      "subtopics_tested": 81
+     },
+     "seed": 8,
+     "start": "2027-01-04",
+     "struggling_cards": 16,
+     "weeks": 52
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.4028,
+      "24_months": null,
+      "3_months": 0.125
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.46,
+     "cards_released": 336,
+     "deck_gap_retests": 10,
+     "items": 104,
+     "retention": {
+      "blueprint_gain": 0.0423,
+      "blueprint_units": 348,
+      "gain_tested": 0.1987,
+      "known_tested": 0.7147
+     },
+     "rounds": 52,
+     "same_disease_8w": {
+      "diseases_back": 15,
+      "diseases_tested": 58,
+      "returns": 27,
+      "share": 0.2586
+     },
+     "same_subtopic_8w": {
+      "returns": 18,
+      "share": 0.1351,
+      "subtopics_back": 10,
+      "subtopics_tested": 74
+     },
+     "seed": 9,
+     "start": "2027-01-04",
+     "struggling_cards": 20,
+     "weeks": 52
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.3958,
+      "24_months": null,
+      "3_months": 0.125
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.4,
+     "cards_released": 333,
+     "deck_gap_retests": 14,
+     "items": 104,
+     "retention": {
+      "blueprint_gain": 0.0371,
+      "blueprint_units": 348,
+      "gain_tested": 0.1747,
+      "known_tested": 0.7412
+     },
+     "rounds": 52,
+     "same_disease_8w": {
+      "diseases_back": 15,
+      "diseases_tested": 57,
+      "returns": 24,
+      "share": 0.2632
+     },
+     "same_subtopic_8w": {
+      "returns": 8,
+      "share": 0.0811,
+      "subtopics_back": 6,
+      "subtopics_tested": 74
+     },
+     "seed": 10,
+     "start": "2027-01-04",
+     "struggling_cards": 31,
+     "weeks": 52
+    }
+   ],
+   "seeds": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10
+   ],
+   "sim": {
+    "fact_only_gaps": false
+   },
+   "strategy": "S5",
+   "weeks": 52
+  },
+  {
+   "config": {
+    "intervals_days": [
+     14,
+     30,
+     60,
+     120,
+     240,
+     365
+    ],
+    "spacing": {
+     "backlog_shares": {
+      "repeat": 40,
+      "theme": 0,
+      "wildcard": 60
+     },
+     "block_length": 1,
+     "block_shares": {
+      "repeat": 40,
+      "theme": 0,
+      "wildcard": 60
+     },
+     "fact_misses_to_cards": true,
+     "min_return_days": 14,
+     "nearness_delay_days": 21,
+     "nearness_disease": 0.6,
+     "nearness_domain": 0.2,
+     "nearness_subtopic": 1.0,
+     "nearness_window_days": 28
+    }
+   },
+   "label": "S3 without themes",
+   "learner": "synthetic",
+   "measures": {
+    "blueprint_gain": 0.06920000000000001,
+    "blueprint_touched_12_months": 0.4097,
+    "blueprint_touched_24_months": 0.7708,
+    "blueprint_touched_3_months": 0.1319,
+    "card_pullbacks": 0.0,
+    "cards_per_round": 16.0,
+    "cards_per_week": 6.44,
+    "deck_gap_retests": 30.5,
+    "deck_new_per_day": 15,
+    "diseases_tested": 111.0,
+    "gain_tested": 0.17459999999999998,
+    "known_tested": 0.7217,
+    "same_disease_8w_diseases": 21.0,
+    "same_disease_8w_returns": 36.0,
+    "same_disease_8w_share": 0.19005,
+    "same_subtopic_8w_returns": 22.5,
+    "same_subtopic_8w_share": 0.11685000000000001,
+    "same_subtopic_8w_subtopics": 16.0,
+    "subtopics_tested": 138.5
+   },
+   "note": "S3 with the theme's share of the short questions at 0 (40% repeat, 60% wildcard) and 1-round blocks, so the case's area changes every round. The engine has no switch for 'no blocks': a block's case is always on its theme; this is the closest legal policy.",
+   "runs": [
+    {
+     "blueprint_touched": {
+      "12_months": 0.4236,
+      "24_months": 0.7917,
+      "3_months": 0.1389
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.43,
+     "cards_released": 669,
+     "deck_gap_retests": 29,
+     "items": 208,
+     "retention": {
+      "blueprint_gain": 0.073,
+      "blueprint_units": 348,
+      "gain_tested": 0.1753,
+      "known_tested": 0.7242
+     },
+     "rounds": 104,
+     "same_disease_8w": {
+      "diseases_back": 19,
+      "diseases_tested": 114,
+      "returns": 25,
+      "share": 0.1667
+     },
+     "same_subtopic_8w": {
+      "returns": 16,
+      "share": 0.1034,
+      "subtopics_back": 15,
+      "subtopics_tested": 145
+     },
+     "seed": 1,
+     "start": "2027-01-04",
+     "struggling_cards": 61,
+     "weeks": 104
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.4028,
+      "24_months": 0.7708,
+      "3_months": 0.125
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.49,
+     "cards_released": 675,
+     "deck_gap_retests": 30,
+     "items": 208,
+     "retention": {
+      "blueprint_gain": 0.0699,
+      "blueprint_units": 348,
+      "gain_tested": 0.175,
+      "known_tested": 0.7268
+     },
+     "rounds": 104,
+     "same_disease_8w": {
+      "diseases_back": 27,
+      "diseases_tested": 111,
+      "returns": 42,
+      "share": 0.2432
+     },
+     "same_subtopic_8w": {
+      "returns": 24,
+      "share": 0.1583,
+      "subtopics_back": 22,
+      "subtopics_tested": 139
+     },
+     "seed": 2,
+     "start": "2027-01-04",
+     "struggling_cards": 71,
+     "weeks": 104
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.4097,
+      "24_months": 0.7708,
+      "3_months": 0.1319
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.37,
+     "cards_released": 662,
+     "deck_gap_retests": 31,
+     "items": 208,
+     "retention": {
+      "blueprint_gain": 0.0673,
+      "blueprint_units": 348,
+      "gain_tested": 0.1674,
+      "known_tested": 0.7283
+     },
+     "rounds": 104,
+     "same_disease_8w": {
+      "diseases_back": 26,
+      "diseases_tested": 111,
+      "returns": 40,
+      "share": 0.2342
+     },
+     "same_subtopic_8w": {
+      "returns": 21,
+      "share": 0.1214,
+      "subtopics_back": 17,
+      "subtopics_tested": 140
+     },
+     "seed": 3,
+     "start": "2027-01-04",
+     "struggling_cards": 56,
+     "weeks": 104
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.4097,
+      "24_months": 0.7708,
+      "3_months": 0.1319
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.35,
+     "cards_released": 660,
+     "deck_gap_retests": 34,
+     "items": 208,
+     "retention": {
+      "blueprint_gain": 0.0685,
+      "blueprint_units": 348,
+      "gain_tested": 0.1668,
+      "known_tested": 0.7229
+     },
+     "rounds": 104,
+     "same_disease_8w": {
+      "diseases_back": 20,
+      "diseases_tested": 111,
+      "returns": 30,
+      "share": 0.1802
+     },
+     "same_subtopic_8w": {
+      "returns": 19,
+      "share": 0.1049,
+      "subtopics_back": 15,
+      "subtopics_tested": 143
+     },
+     "seed": 4,
+     "start": "2027-01-04",
+     "struggling_cards": 54,
+     "weeks": 104
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.4097,
+      "24_months": 0.7708,
+      "3_months": 0.1389
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.47,
+     "cards_released": 673,
+     "deck_gap_retests": 29,
+     "items": 208,
+     "retention": {
+      "blueprint_gain": 0.0703,
+      "blueprint_units": 348,
+      "gain_tested": 0.1799,
+      "known_tested": 0.7205
+     },
+     "rounds": 104,
+     "same_disease_8w": {
+      "diseases_back": 24,
+      "diseases_tested": 111,
+      "returns": 36,
+      "share": 0.2162
+     },
+     "same_subtopic_8w": {
+      "returns": 28,
+      "share": 0.1397,
+      "subtopics_back": 19,
+      "subtopics_tested": 136
+     },
+     "seed": 5,
+     "start": "2027-01-04",
+     "struggling_cards": 70,
+     "weeks": 104
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.4097,
+      "24_months": 0.7708,
+      "3_months": 0.1319
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.58,
+     "cards_released": 684,
+     "deck_gap_retests": 29,
+     "items": 208,
+     "retention": {
+      "blueprint_gain": 0.0653,
+      "blueprint_units": 348,
+      "gain_tested": 0.1696,
+      "known_tested": 0.7305
+     },
+     "rounds": 104,
+     "same_disease_8w": {
+      "diseases_back": 21,
+      "diseases_tested": 111,
+      "returns": 36,
+      "share": 0.1892
+     },
+     "same_subtopic_8w": {
+      "returns": 21,
+      "share": 0.1119,
+      "subtopics_back": 15,
+      "subtopics_tested": 134
+     },
+     "seed": 6,
+     "start": "2027-01-04",
+     "struggling_cards": 49,
+     "weeks": 104
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.4097,
+      "24_months": 0.7708,
+      "3_months": 0.1319
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.43,
+     "cards_released": 669,
+     "deck_gap_retests": 29,
+     "items": 208,
+     "retention": {
+      "blueprint_gain": 0.0679,
+      "blueprint_units": 348,
+      "gain_tested": 0.175,
+      "known_tested": 0.7163
+     },
+     "rounds": 104,
+     "same_disease_8w": {
+      "diseases_back": 21,
+      "diseases_tested": 111,
+      "returns": 35,
+      "share": 0.1892
+     },
+     "same_subtopic_8w": {
+      "returns": 27,
+      "share": 0.163,
+      "subtopics_back": 22,
+      "subtopics_tested": 135
+     },
+     "seed": 7,
+     "start": "2027-01-04",
+     "struggling_cards": 63,
+     "weeks": 104
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.3958,
+      "24_months": 0.7569,
+      "3_months": 0.125
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.47,
+     "cards_released": 673,
+     "deck_gap_retests": 36,
+     "items": 208,
+     "retention": {
+      "blueprint_gain": 0.0701,
+      "blueprint_units": 348,
+      "gain_tested": 0.1742,
+      "known_tested": 0.7104
+     },
+     "rounds": 104,
+     "same_disease_8w": {
+      "diseases_back": 21,
+      "diseases_tested": 109,
+      "returns": 42,
+      "share": 0.1927
+     },
+     "same_subtopic_8w": {
+      "returns": 24,
+      "share": 0.1143,
+      "subtopics_back": 16,
+      "subtopics_tested": 140
+     },
+     "seed": 8,
+     "start": "2027-01-04",
+     "struggling_cards": 62,
+     "weeks": 104
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.4028,
+      "24_months": 0.7639,
+      "3_months": 0.125
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.44,
+     "cards_released": 670,
+     "deck_gap_retests": 36,
+     "items": 208,
+     "retention": {
+      "blueprint_gain": 0.0727,
+      "blueprint_units": 348,
+      "gain_tested": 0.1888,
+      "known_tested": 0.7125
+     },
+     "rounds": 104,
+     "same_disease_8w": {
+      "diseases_back": 21,
+      "diseases_tested": 110,
+      "returns": 42,
+      "share": 0.1909
+     },
+     "same_subtopic_8w": {
+      "returns": 31,
+      "share": 0.1194,
+      "subtopics_back": 16,
+      "subtopics_tested": 134
+     },
+     "seed": 9,
+     "start": "2027-01-04",
+     "struggling_cards": 68,
+     "weeks": 104
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.3958,
+      "24_months": 0.7569,
+      "3_months": 0.125
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.44,
+     "cards_released": 670,
+     "deck_gap_retests": 41,
+     "items": 208,
+     "retention": {
+      "blueprint_gain": 0.0679,
+      "blueprint_units": 348,
+      "gain_tested": 0.1712,
+      "known_tested": 0.7204
+     },
+     "rounds": 104,
+     "same_disease_8w": {
+      "diseases_back": 19,
+      "diseases_tested": 109,
+      "returns": 33,
+      "share": 0.1743
+     },
+     "same_subtopic_8w": {
+      "returns": 14,
+      "share": 0.0652,
+      "subtopics_back": 9,
+      "subtopics_tested": 138
+     },
+     "seed": 10,
+     "start": "2027-01-04",
+     "struggling_cards": 70,
+     "weeks": 104
+    }
+   ],
+   "seeds": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10
+   ],
+   "sim": {
+    "fact_only_gaps": false
+   },
+   "strategy": "S5",
+   "weeks": 104
+  },
+  {
+   "config": {
+    "intervals_days": [
+     21,
+     45,
+     90,
+     180,
+     365,
+     545
+    ],
+    "spacing": {
+     "backlog_shares": {
+      "repeat": 35,
+      "theme": 15,
+      "wildcard": 50
+     },
+     "block_length": 6,
+     "block_shares": {
+      "repeat": 20,
+      "theme": 30,
+      "wildcard": 50
+     },
+     "card_pullback_days": 14,
+     "fact_misses_to_cards": true,
+     "min_return_days": 21,
+     "nearness_delay_days": 21,
+     "nearness_disease": 0.6,
+     "nearness_domain": 0.2,
+     "nearness_subtopic": 1.0,
+     "nearness_window_days": 28
+    }
+   },
+   "label": "Aggressive (S4, 21 d to 18 months, 50% new)",
+   "learner": "synthetic",
+   "measures": {
+    "blueprint_gain": 0.0406,
+    "blueprint_touched_12_months": 0.3854,
+    "blueprint_touched_24_months": null,
+    "blueprint_touched_3_months": 0.1319,
+    "card_pullbacks": 3.5,
+    "cards_per_round": 16.0,
+    "cards_per_week": 6.49,
+    "deck_gap_retests": 11.5,
+    "deck_new_per_day": 15,
+    "diseases_tested": 55.5,
+    "gain_tested": 0.18155,
+    "known_tested": 0.7315,
+    "same_disease_8w_diseases": 16.0,
+    "same_disease_8w_returns": 20.0,
+    "same_disease_8w_share": 0.2924,
+    "same_subtopic_8w_returns": 11.5,
+    "same_subtopic_8w_share": 0.11945,
+    "same_subtopic_8w_subtopics": 9.5,
+    "subtopics_tested": 79.0
+   },
+   "note": "S4 with the ladder 21-45-90-180-365-545 days, nothing back sooner than 21 days, and blocks at 30% theme, 20% repeat, 50% new.",
+   "runs": [
+    {
+     "blueprint_touched": {
+      "12_months": 0.3958,
+      "24_months": null,
+      "3_months": 0.1528
+     },
+     "card_pullbacks": 2,
+     "cards_per_round": 16,
+     "cards_per_week": 6.52,
+     "cards_released": 339,
+     "deck_gap_retests": 12,
+     "items": 104,
+     "retention": {
+      "blueprint_gain": 0.043,
+      "blueprint_units": 348,
+      "gain_tested": 0.1739,
+      "known_tested": 0.7339
+     },
+     "rounds": 52,
+     "same_disease_8w": {
+      "diseases_back": 15,
+      "diseases_tested": 57,
+      "returns": 16,
+      "share": 0.2632
+     },
+     "same_subtopic_8w": {
+      "returns": 5,
+      "share": 0.0581,
+      "subtopics_back": 5,
+      "subtopics_tested": 86
+     },
+     "seed": 1,
+     "start": "2027-01-04",
+     "struggling_cards": 22,
+     "weeks": 52
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.4444,
+      "24_months": null,
+      "3_months": 0.125
+     },
+     "card_pullbacks": 3,
+     "cards_per_round": 16,
+     "cards_per_week": 6.58,
+     "cards_released": 342,
+     "deck_gap_retests": 12,
+     "items": 104,
+     "retention": {
+      "blueprint_gain": 0.0396,
+      "blueprint_units": 348,
+      "gain_tested": 0.1722,
+      "known_tested": 0.7548
+     },
+     "rounds": 52,
+     "same_disease_8w": {
+      "diseases_back": 18,
+      "diseases_tested": 64,
+      "returns": 22,
+      "share": 0.2812
+     },
+     "same_subtopic_8w": {
+      "returns": 12,
+      "share": 0.125,
+      "subtopics_back": 10,
+      "subtopics_tested": 80
+     },
+     "seed": 2,
+     "start": "2027-01-04",
+     "struggling_cards": 23,
+     "weeks": 52
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.3819,
+      "24_months": null,
+      "3_months": 0.1319
+     },
+     "card_pullbacks": 3,
+     "cards_per_round": 16,
+     "cards_per_week": 6.52,
+     "cards_released": 339,
+     "deck_gap_retests": 9,
+     "items": 104,
+     "retention": {
+      "blueprint_gain": 0.0415,
+      "blueprint_units": 348,
+      "gain_tested": 0.183,
+      "known_tested": 0.7241
+     },
+     "rounds": 52,
+     "same_disease_8w": {
+      "diseases_back": 14,
+      "diseases_tested": 55,
+      "returns": 17,
+      "share": 0.2545
+     },
+     "same_subtopic_8w": {
+      "returns": 9,
+      "share": 0.1139,
+      "subtopics_back": 9,
+      "subtopics_tested": 79
+     },
+     "seed": 3,
+     "start": "2027-01-04",
+     "struggling_cards": 16,
+     "weeks": 52
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.375,
+      "24_months": null,
+      "3_months": 0.1389
+     },
+     "card_pullbacks": 6,
+     "cards_per_round": 16,
+     "cards_per_week": 6.58,
+     "cards_released": 342,
+     "deck_gap_retests": 5,
+     "items": 104,
+     "retention": {
+      "blueprint_gain": 0.0402,
+      "blueprint_units": 348,
+      "gain_tested": 0.177,
+      "known_tested": 0.7528
+     },
+     "rounds": 52,
+     "same_disease_8w": {
+      "diseases_back": 17,
+      "diseases_tested": 54,
+      "returns": 23,
+      "share": 0.3148
+     },
+     "same_subtopic_8w": {
+      "returns": 12,
+      "share": 0.1266,
+      "subtopics_back": 10,
+      "subtopics_tested": 79
+     },
+     "seed": 4,
+     "start": "2027-01-04",
+     "struggling_cards": 16,
+     "weeks": 52
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.3403,
+      "24_months": null,
+      "3_months": 0.125
+     },
+     "card_pullbacks": 4,
+     "cards_per_round": 16,
+     "cards_per_week": 6.35,
+     "cards_released": 330,
+     "deck_gap_retests": 13,
+     "items": 104,
+     "retention": {
+      "blueprint_gain": 0.0402,
+      "blueprint_units": 348,
+      "gain_tested": 0.1971,
+      "known_tested": 0.7291
+     },
+     "rounds": 52,
+     "same_disease_8w": {
+      "diseases_back": 18,
+      "diseases_tested": 49,
+      "returns": 23,
+      "share": 0.3673
+     },
+     "same_subtopic_8w": {
+      "returns": 13,
+      "share": 0.1408,
+      "subtopics_back": 10,
+      "subtopics_tested": 71
+     },
+     "seed": 5,
+     "start": "2027-01-04",
+     "struggling_cards": 21,
+     "weeks": 52
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.3889,
+      "24_months": null,
+      "3_months": 0.1389
+     },
+     "card_pullbacks": 7,
+     "cards_per_round": 16,
+     "cards_per_week": 6.5,
+     "cards_released": 338,
+     "deck_gap_retests": 7,
+     "items": 104,
+     "retention": {
+      "blueprint_gain": 0.041,
+      "blueprint_units": 348,
+      "gain_tested": 0.1784,
+      "known_tested": 0.7405
+     },
+     "rounds": 52,
+     "same_disease_8w": {
+      "diseases_back": 13,
+      "diseases_tested": 56,
+      "returns": 16,
+      "share": 0.2321
+     },
+     "same_subtopic_8w": {
+      "returns": 5,
+      "share": 0.0625,
+      "subtopics_back": 5,
+      "subtopics_tested": 80
+     },
+     "seed": 6,
+     "start": "2027-01-04",
+     "struggling_cards": 18,
+     "weeks": 52
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.4097,
+      "24_months": null,
+      "3_months": 0.1319
+     },
+     "card_pullbacks": 2,
+     "cards_per_round": 16,
+     "cards_per_week": 6.48,
+     "cards_released": 337,
+     "deck_gap_retests": 12,
+     "items": 104,
+     "retention": {
+      "blueprint_gain": 0.0397,
+      "blueprint_units": 348,
+      "gain_tested": 0.1818,
+      "known_tested": 0.7261
+     },
+     "rounds": 52,
+     "same_disease_8w": {
+      "diseases_back": 19,
+      "diseases_tested": 59,
+      "returns": 21,
+      "share": 0.322
+     },
+     "same_subtopic_8w": {
+      "returns": 13,
+      "share": 0.1579,
+      "subtopics_back": 12,
+      "subtopics_tested": 76
+     },
+     "seed": 7,
+     "start": "2027-01-04",
+     "struggling_cards": 18,
+     "weeks": 52
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.3333,
+      "24_months": null,
+      "3_months": 0.1389
+     },
+     "card_pullbacks": 5,
+     "cards_per_round": 16,
+     "cards_per_week": 6.46,
+     "cards_released": 336,
+     "deck_gap_retests": 8,
+     "items": 104,
+     "retention": {
+      "blueprint_gain": 0.0401,
+      "blueprint_units": 348,
+      "gain_tested": 0.1813,
+      "known_tested": 0.7251
+     },
+     "rounds": 52,
+     "same_disease_8w": {
+      "diseases_back": 15,
+      "diseases_tested": 48,
+      "returns": 18,
+      "share": 0.3125
+     },
+     "same_subtopic_8w": {
+      "returns": 8,
+      "share": 0.0779,
+      "subtopics_back": 6,
+      "subtopics_tested": 77
+     },
+     "seed": 8,
+     "start": "2027-01-04",
+     "struggling_cards": 24,
+     "weeks": 52
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.3472,
+      "24_months": null,
+      "3_months": 0.1319
+     },
+     "card_pullbacks": 6,
+     "cards_per_round": 16,
+     "cards_per_week": 6.44,
+     "cards_released": 335,
+     "deck_gap_retests": 14,
+     "items": 104,
+     "retention": {
+      "blueprint_gain": 0.041,
+      "blueprint_units": 348,
+      "gain_tested": 0.1878,
+      "known_tested": 0.7356
+     },
+     "rounds": 52,
+     "same_disease_8w": {
+      "diseases_back": 14,
+      "diseases_tested": 50,
+      "returns": 22,
+      "share": 0.28
+     },
+     "same_subtopic_8w": {
+      "returns": 14,
+      "share": 0.1053,
+      "subtopics_back": 8,
+      "subtopics_tested": 76
+     },
+     "seed": 9,
+     "start": "2027-01-04",
+     "struggling_cards": 21,
+     "weeks": 52
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.3889,
+      "24_months": null,
+      "3_months": 0.1319
+     },
+     "card_pullbacks": 3,
+     "cards_per_round": 16,
+     "cards_per_week": 6.46,
+     "cards_released": 336,
+     "deck_gap_retests": 11,
+     "items": 104,
+     "retention": {
+      "blueprint_gain": 0.0421,
+      "blueprint_units": 348,
+      "gain_tested": 0.1856,
+      "known_tested": 0.7179
+     },
+     "rounds": 52,
+     "same_disease_8w": {
+      "diseases_back": 17,
+      "diseases_tested": 56,
+      "returns": 19,
+      "share": 0.3036
+     },
+     "same_subtopic_8w": {
+      "returns": 11,
+      "share": 0.1392,
+      "subtopics_back": 11,
+      "subtopics_tested": 79
+     },
+     "seed": 10,
+     "start": "2027-01-04",
+     "struggling_cards": 21,
+     "weeks": 52
+    }
+   ],
+   "seeds": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10
+   ],
+   "sim": {
+    "fact_only_gaps": false
+   },
+   "strategy": "S6",
+   "weeks": 52
+  },
+  {
+   "config": {
+    "intervals_days": [
+     21,
+     45,
+     90,
+     180,
+     365,
+     545
+    ],
+    "spacing": {
+     "backlog_shares": {
+      "repeat": 35,
+      "theme": 15,
+      "wildcard": 50
+     },
+     "block_length": 6,
+     "block_shares": {
+      "repeat": 20,
+      "theme": 30,
+      "wildcard": 50
+     },
+     "card_pullback_days": 14,
+     "fact_misses_to_cards": true,
+     "min_return_days": 21,
+     "nearness_delay_days": 21,
+     "nearness_disease": 0.6,
+     "nearness_domain": 0.2,
+     "nearness_subtopic": 1.0,
+     "nearness_window_days": 28
+    }
+   },
+   "label": "Aggressive (S4, 21 d to 18 months, 50% new)",
+   "learner": "synthetic",
+   "measures": {
+    "blueprint_gain": 0.06620000000000001,
+    "blueprint_touched_12_months": 0.3854,
+    "blueprint_touched_24_months": 0.6007,
+    "blueprint_touched_3_months": 0.1319,
+    "card_pullbacks": 10.0,
+    "cards_per_round": 16.0,
+    "cards_per_week": 6.44,
+    "deck_gap_retests": 35.5,
+    "deck_new_per_day": 15,
+    "diseases_tested": 86.5,
+    "gain_tested": 0.1765,
+    "known_tested": 0.7321500000000001,
+    "same_disease_8w_diseases": 28.0,
+    "same_disease_8w_returns": 34.0,
+    "same_disease_8w_share": 0.32945,
+    "same_subtopic_8w_returns": 21.0,
+    "same_subtopic_8w_share": 0.1303,
+    "same_subtopic_8w_subtopics": 17.0,
+    "subtopics_tested": 132.0
+   },
+   "note": "S4 with the ladder 21-45-90-180-365-545 days, nothing back sooner than 21 days, and blocks at 30% theme, 20% repeat, 50% new.",
+   "runs": [
+    {
+     "blueprint_touched": {
+      "12_months": 0.3958,
+      "24_months": 0.6111,
+      "3_months": 0.1528
+     },
+     "card_pullbacks": 8,
+     "cards_per_round": 16,
+     "cards_per_week": 6.44,
+     "cards_released": 670,
+     "deck_gap_retests": 36,
+     "items": 208,
+     "retention": {
+      "blueprint_gain": 0.0669,
+      "blueprint_units": 348,
+      "gain_tested": 0.1764,
+      "known_tested": 0.7331
+     },
+     "rounds": 104,
+     "same_disease_8w": {
+      "diseases_back": 23,
+      "diseases_tested": 88,
+      "returns": 25,
+      "share": 0.2614
+     },
+     "same_subtopic_8w": {
+      "returns": 14,
+      "share": 0.0985,
+      "subtopics_back": 13,
+      "subtopics_tested": 132
+     },
+     "seed": 1,
+     "start": "2027-01-04",
+     "struggling_cards": 53,
+     "weeks": 104
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.4444,
+      "24_months": 0.625,
+      "3_months": 0.125
+     },
+     "card_pullbacks": 9,
+     "cards_per_round": 16,
+     "cards_per_week": 6.46,
+     "cards_released": 672,
+     "deck_gap_retests": 44,
+     "items": 208,
+     "retention": {
+      "blueprint_gain": 0.0644,
+      "blueprint_units": 348,
+      "gain_tested": 0.1766,
+      "known_tested": 0.7459
+     },
+     "rounds": 104,
+     "same_disease_8w": {
+      "diseases_back": 30,
+      "diseases_tested": 90,
+      "returns": 40,
+      "share": 0.3333
+     },
+     "same_subtopic_8w": {
+      "returns": 26,
+      "share": 0.1575,
+      "subtopics_back": 20,
+      "subtopics_tested": 127
+     },
+     "seed": 2,
+     "start": "2027-01-04",
+     "struggling_cards": 66,
+     "weeks": 104
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.3819,
+      "24_months": 0.6042,
+      "3_months": 0.1319
+     },
+     "card_pullbacks": 9,
+     "cards_per_round": 16,
+     "cards_per_week": 6.49,
+     "cards_released": 675,
+     "deck_gap_retests": 22,
+     "items": 208,
+     "retention": {
+      "blueprint_gain": 0.0711,
+      "blueprint_units": 348,
+      "gain_tested": 0.1781,
+      "known_tested": 0.7189
+     },
+     "rounds": 104,
+     "same_disease_8w": {
+      "diseases_back": 29,
+      "diseases_tested": 87,
+      "returns": 36,
+      "share": 0.3333
+     },
+     "same_subtopic_8w": {
+      "returns": 20,
+      "share": 0.1295,
+      "subtopics_back": 18,
+      "subtopics_tested": 139
+     },
+     "seed": 3,
+     "start": "2027-01-04",
+     "struggling_cards": 50,
+     "weeks": 104
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.375,
+      "24_months": 0.5833,
+      "3_months": 0.1389
+     },
+     "card_pullbacks": 10,
+     "cards_per_round": 16,
+     "cards_per_week": 6.48,
+     "cards_released": 674,
+     "deck_gap_retests": 29,
+     "items": 208,
+     "retention": {
+      "blueprint_gain": 0.068,
+      "blueprint_units": 348,
+      "gain_tested": 0.1752,
+      "known_tested": 0.7325
+     },
+     "rounds": 104,
+     "same_disease_8w": {
+      "diseases_back": 24,
+      "diseases_tested": 84,
+      "returns": 34,
+      "share": 0.2857
+     },
+     "same_subtopic_8w": {
+      "returns": 21,
+      "share": 0.1259,
+      "subtopics_back": 17,
+      "subtopics_tested": 135
+     },
+     "seed": 4,
+     "start": "2027-01-04",
+     "struggling_cards": 60,
+     "weeks": 104
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.3403,
+      "24_months": 0.5972,
+      "3_months": 0.125
+     },
+     "card_pullbacks": 8,
+     "cards_per_round": 16,
+     "cards_per_week": 6.44,
+     "cards_released": 670,
+     "deck_gap_retests": 29,
+     "items": 208,
+     "retention": {
+      "blueprint_gain": 0.0702,
+      "blueprint_units": 348,
+      "gain_tested": 0.1771,
+      "known_tested": 0.7147
+     },
+     "rounds": 104,
+     "same_disease_8w": {
+      "diseases_back": 28,
+      "diseases_tested": 86,
+      "returns": 36,
+      "share": 0.3256
+     },
+     "same_subtopic_8w": {
+      "returns": 19,
+      "share": 0.1159,
+      "subtopics_back": 16,
+      "subtopics_tested": 138
+     },
+     "seed": 5,
+     "start": "2027-01-04",
+     "struggling_cards": 49,
+     "weeks": 104
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.3889,
+      "24_months": 0.6319,
+      "3_months": 0.1389
+     },
+     "card_pullbacks": 20,
+     "cards_per_round": 16,
+     "cards_per_week": 6.43,
+     "cards_released": 669,
+     "deck_gap_retests": 28,
+     "items": 208,
+     "retention": {
+      "blueprint_gain": 0.0672,
+      "blueprint_units": 348,
+      "gain_tested": 0.1745,
+      "known_tested": 0.7318
+     },
+     "rounds": 104,
+     "same_disease_8w": {
+      "diseases_back": 26,
+      "diseases_tested": 91,
+      "returns": 33,
+      "share": 0.2857
+     },
+     "same_subtopic_8w": {
+      "returns": 17,
+      "share": 0.1119,
+      "subtopics_back": 15,
+      "subtopics_tested": 134
+     },
+     "seed": 6,
+     "start": "2027-01-04",
+     "struggling_cards": 59,
+     "weeks": 104
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.4097,
+      "24_months": 0.6111,
+      "3_months": 0.1319
+     },
+     "card_pullbacks": 10,
+     "cards_per_round": 16,
+     "cards_per_week": 6.38,
+     "cards_released": 663,
+     "deck_gap_retests": 36,
+     "items": 208,
+     "retention": {
+      "blueprint_gain": 0.0645,
+      "blueprint_units": 348,
+      "gain_tested": 0.17,
+      "known_tested": 0.7339
+     },
+     "rounds": 104,
+     "same_disease_8w": {
+      "diseases_back": 31,
+      "diseases_tested": 88,
+      "returns": 34,
+      "share": 0.3523
+     },
+     "same_subtopic_8w": {
+      "returns": 21,
+      "share": 0.1515,
+      "subtopics_back": 20,
+      "subtopics_tested": 132
+     },
+     "seed": 7,
+     "start": "2027-01-04",
+     "struggling_cards": 55,
+     "weeks": 104
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.3333,
+      "24_months": 0.5556,
+      "3_months": 0.1389
+     },
+     "card_pullbacks": 12,
+     "cards_per_round": 16,
+     "cards_per_week": 6.41,
+     "cards_released": 667,
+     "deck_gap_retests": 39,
+     "items": 208,
+     "retention": {
+      "blueprint_gain": 0.063,
+      "blueprint_units": 348,
+      "gain_tested": 0.1782,
+      "known_tested": 0.7235
+     },
+     "rounds": 104,
+     "same_disease_8w": {
+      "diseases_back": 28,
+      "diseases_tested": 80,
+      "returns": 35,
+      "share": 0.35
+     },
+     "same_subtopic_8w": {
+      "returns": 21,
+      "share": 0.1382,
+      "subtopics_back": 17,
+      "subtopics_tested": 123
+     },
+     "seed": 8,
+     "start": "2027-01-04",
+     "struggling_cards": 64,
+     "weeks": 104
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.3472,
+      "24_months": 0.5556,
+      "3_months": 0.1319
+     },
+     "card_pullbacks": 16,
+     "cards_per_round": 16,
+     "cards_per_week": 6.4,
+     "cards_released": 666,
+     "deck_gap_retests": 47,
+     "items": 208,
+     "retention": {
+      "blueprint_gain": 0.0628,
+      "blueprint_units": 348,
+      "gain_tested": 0.179,
+      "known_tested": 0.7342
+     },
+     "rounds": 104,
+     "same_disease_8w": {
+      "diseases_back": 22,
+      "diseases_tested": 80,
+      "returns": 33,
+      "share": 0.275
+     },
+     "same_subtopic_8w": {
+      "returns": 23,
+      "share": 0.1311,
+      "subtopics_back": 16,
+      "subtopics_tested": 122
+     },
+     "seed": 9,
+     "start": "2027-01-04",
+     "struggling_cards": 55,
+     "weeks": 104
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.3889,
+      "24_months": 0.5833,
+      "3_months": 0.1319
+     },
+     "card_pullbacks": 10,
+     "cards_per_round": 16,
+     "cards_per_week": 6.47,
+     "cards_released": 673,
+     "deck_gap_retests": 35,
+     "items": 208,
+     "retention": {
+      "blueprint_gain": 0.0655,
+      "blueprint_units": 348,
+      "gain_tested": 0.174,
+      "known_tested": 0.7161
+     },
+     "rounds": 104,
+     "same_disease_8w": {
+      "diseases_back": 28,
+      "diseases_tested": 84,
+      "returns": 31,
+      "share": 0.3333
+     },
+     "same_subtopic_8w": {
+      "returns": 22,
+      "share": 0.1603,
+      "subtopics_back": 21,
+      "subtopics_tested": 131
+     },
+     "seed": 10,
+     "start": "2027-01-04",
+     "struggling_cards": 64,
+     "weeks": 104
+    }
+   ],
+   "seeds": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10
+   ],
+   "sim": {
+    "fact_only_gaps": false
+   },
+   "strategy": "S6",
+   "weeks": 104
+  },
+  {
+   "config": {
+    "intervals_days": [
+     7,
+     14,
+     30,
+     60,
+     120,
+     180
+    ],
+    "spacing": {
+     "backlog_shares": {
+      "repeat": 35,
+      "theme": 25,
+      "wildcard": 40
+     },
+     "block_length": 6,
+     "block_shares": {
+      "repeat": 20,
+      "theme": 40,
+      "wildcard": 40
+     },
+     "card_pullback_days": 14,
+     "fact_misses_to_cards": true,
+     "min_return_days": 7,
+     "nearness_delay_days": 21,
+     "nearness_disease": 0.6,
+     "nearness_domain": 0.2,
+     "nearness_subtopic": 1.0,
+     "nearness_window_days": 28
+    }
+   },
+   "label": "Gentle (S4, 7 d to 6 months)",
+   "learner": "synthetic",
+   "measures": {
+    "blueprint_gain": 0.03815,
+    "blueprint_touched_12_months": 0.28125,
+    "blueprint_touched_24_months": null,
+    "blueprint_touched_3_months": 0.0833,
+    "card_pullbacks": 2.5,
+    "cards_per_round": 16.0,
+    "cards_per_week": 6.45,
+    "deck_gap_retests": 12.5,
+    "deck_new_per_day": 15,
+    "diseases_tested": 40.5,
+    "gain_tested": 0.196,
+    "known_tested": 0.7406999999999999,
+    "same_disease_8w_diseases": 25.0,
+    "same_disease_8w_returns": 45.0,
+    "same_disease_8w_share": 0.5883,
+    "same_subtopic_8w_returns": 20.0,
+    "same_subtopic_8w_share": 0.22145,
+    "same_subtopic_8w_subtopics": 14.5,
+    "subtopics_tested": 67.0
+   },
+   "note": "S4 with the ladder 7-14-30-60-120-180 days and nothing back sooner than 7 days.",
+   "runs": [
+    {
+     "blueprint_touched": {
+      "12_months": 0.2917,
+      "24_months": null,
+      "3_months": 0.0833
+     },
+     "card_pullbacks": 10,
+     "cards_per_round": 16,
+     "cards_per_week": 6.44,
+     "cards_released": 335,
+     "deck_gap_retests": 15,
+     "items": 104,
+     "retention": {
+      "blueprint_gain": 0.0391,
+      "blueprint_units": 348,
+      "gain_tested": 0.1917,
+      "known_tested": 0.736
+     },
+     "rounds": 52,
+     "same_disease_8w": {
+      "diseases_back": 25,
+      "diseases_tested": 42,
+      "returns": 45,
+      "share": 0.5952
+     },
+     "same_subtopic_8w": {
+      "returns": 19,
+      "share": 0.1972,
+      "subtopics_back": 14,
+      "subtopics_tested": 71
+     },
+     "seed": 1,
+     "start": "2027-01-04",
+     "struggling_cards": 26,
+     "weeks": 52
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.2917,
+      "24_months": null,
+      "3_months": 0.0833
+     },
+     "card_pullbacks": 2,
+     "cards_per_round": 16,
+     "cards_per_week": 6.35,
+     "cards_released": 330,
+     "deck_gap_retests": 12,
+     "items": 104,
+     "retention": {
+      "blueprint_gain": 0.0353,
+      "blueprint_units": 348,
+      "gain_tested": 0.1835,
+      "known_tested": 0.7575
+     },
+     "rounds": 52,
+     "same_disease_8w": {
+      "diseases_back": 28,
+      "diseases_tested": 42,
+      "returns": 44,
+      "share": 0.6667
+     },
+     "same_subtopic_8w": {
+      "returns": 20,
+      "share": 0.2388,
+      "subtopics_back": 16,
+      "subtopics_tested": 67
+     },
+     "seed": 2,
+     "start": "2027-01-04",
+     "struggling_cards": 15,
+     "weeks": 52
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.2986,
+      "24_months": null,
+      "3_months": 0.0833
+     },
+     "card_pullbacks": 1,
+     "cards_per_round": 16,
+     "cards_per_week": 6.56,
+     "cards_released": 341,
+     "deck_gap_retests": 10,
+     "items": 104,
+     "retention": {
+      "blueprint_gain": 0.0368,
+      "blueprint_units": 348,
+      "gain_tested": 0.178,
+      "known_tested": 0.7454
+     },
+     "rounds": 52,
+     "same_disease_8w": {
+      "diseases_back": 25,
+      "diseases_tested": 43,
+      "returns": 44,
+      "share": 0.5814
+     },
+     "same_subtopic_8w": {
+      "returns": 20,
+      "share": 0.2361,
+      "subtopics_back": 17,
+      "subtopics_tested": 72
+     },
+     "seed": 3,
+     "start": "2027-01-04",
+     "struggling_cards": 18,
+     "weeks": 52
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.2569,
+      "24_months": null,
+      "3_months": 0.0833
+     },
+     "card_pullbacks": 3,
+     "cards_per_round": 16,
+     "cards_per_week": 6.52,
+     "cards_released": 339,
+     "deck_gap_retests": 9,
+     "items": 104,
+     "retention": {
+      "blueprint_gain": 0.0389,
+      "blueprint_units": 348,
+      "gain_tested": 0.2053,
+      "known_tested": 0.7463
+     },
+     "rounds": 52,
+     "same_disease_8w": {
+      "diseases_back": 21,
+      "diseases_tested": 37,
+      "returns": 46,
+      "share": 0.5676
+     },
+     "same_subtopic_8w": {
+      "returns": 19,
+      "share": 0.2121,
+      "subtopics_back": 14,
+      "subtopics_tested": 66
+     },
+     "seed": 4,
+     "start": "2027-01-04",
+     "struggling_cards": 17,
+     "weeks": 52
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.2778,
+      "24_months": null,
+      "3_months": 0.0833
+     },
+     "card_pullbacks": 2,
+     "cards_per_round": 16,
+     "cards_per_week": 6.46,
+     "cards_released": 336,
+     "deck_gap_retests": 13,
+     "items": 104,
+     "retention": {
+      "blueprint_gain": 0.0386,
+      "blueprint_units": 348,
+      "gain_tested": 0.2068,
+      "known_tested": 0.7286
+     },
+     "rounds": 52,
+     "same_disease_8w": {
+      "diseases_back": 25,
+      "diseases_tested": 40,
+      "returns": 46,
+      "share": 0.625
+     },
+     "same_subtopic_8w": {
+      "returns": 21,
+      "share": 0.2308,
+      "subtopics_back": 15,
+      "subtopics_tested": 65
+     },
+     "seed": 5,
+     "start": "2027-01-04",
+     "struggling_cards": 27,
+     "weeks": 52
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.2917,
+      "24_months": null,
+      "3_months": 0.0903
+     },
+     "card_pullbacks": 1,
+     "cards_per_round": 16,
+     "cards_per_week": 6.46,
+     "cards_released": 336,
+     "deck_gap_retests": 8,
+     "items": 104,
+     "retention": {
+      "blueprint_gain": 0.0391,
+      "blueprint_units": 348,
+      "gain_tested": 0.1945,
+      "known_tested": 0.7372
+     },
+     "rounds": 52,
+     "same_disease_8w": {
+      "diseases_back": 28,
+      "diseases_tested": 42,
+      "returns": 45,
+      "share": 0.6667
+     },
+     "same_subtopic_8w": {
+      "returns": 22,
+      "share": 0.2714,
+      "subtopics_back": 19,
+      "subtopics_tested": 70
+     },
+     "seed": 6,
+     "start": "2027-01-04",
+     "struggling_cards": 13,
+     "weeks": 52
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.2778,
+      "24_months": null,
+      "3_months": 0.0903
+     },
+     "card_pullbacks": 6,
+     "cards_per_round": 16,
+     "cards_per_week": 6.4,
+     "cards_released": 333,
+     "deck_gap_retests": 12,
+     "items": 104,
+     "retention": {
+      "blueprint_gain": 0.0377,
+      "blueprint_units": 348,
+      "gain_tested": 0.1986,
+      "known_tested": 0.7243
+     },
+     "rounds": 52,
+     "same_disease_8w": {
+      "diseases_back": 22,
+      "diseases_tested": 40,
+      "returns": 41,
+      "share": 0.55
+     },
+     "same_subtopic_8w": {
+      "returns": 20,
+      "share": 0.2424,
+      "subtopics_back": 16,
+      "subtopics_tested": 66
+     },
+     "seed": 7,
+     "start": "2027-01-04",
+     "struggling_cards": 21,
+     "weeks": 52
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.2639,
+      "24_months": null,
+      "3_months": 0.0694
+     },
+     "card_pullbacks": 1,
+     "cards_per_round": 16,
+     "cards_per_week": 6.5,
+     "cards_released": 338,
+     "deck_gap_retests": 15,
+     "items": 104,
+     "retention": {
+      "blueprint_gain": 0.0391,
+      "blueprint_units": 348,
+      "gain_tested": 0.1999,
+      "known_tested": 0.7244
+     },
+     "rounds": 52,
+     "same_disease_8w": {
+      "diseases_back": 25,
+      "diseases_tested": 38,
+      "returns": 47,
+      "share": 0.6579
+     },
+     "same_subtopic_8w": {
+      "returns": 19,
+      "share": 0.2059,
+      "subtopics_back": 14,
+      "subtopics_tested": 68
+     },
+     "seed": 8,
+     "start": "2027-01-04",
+     "struggling_cards": 20,
+     "weeks": 52
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.2847,
+      "24_months": null,
+      "3_months": 0.0972
+     },
+     "card_pullbacks": 11,
+     "cards_per_round": 16,
+     "cards_per_week": 6.38,
+     "cards_released": 332,
+     "deck_gap_retests": 15,
+     "items": 104,
+     "retention": {
+      "blueprint_gain": 0.0375,
+      "blueprint_units": 348,
+      "gain_tested": 0.1975,
+      "known_tested": 0.7488
+     },
+     "rounds": 52,
+     "same_disease_8w": {
+      "diseases_back": 23,
+      "diseases_tested": 41,
+      "returns": 39,
+      "share": 0.561
+     },
+     "same_subtopic_8w": {
+      "returns": 21,
+      "share": 0.197,
+      "subtopics_back": 13,
+      "subtopics_tested": 66
+     },
+     "seed": 9,
+     "start": "2027-01-04",
+     "struggling_cards": 25,
+     "weeks": 52
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.2708,
+      "24_months": null,
+      "3_months": 0.0764
+     },
+     "card_pullbacks": 3,
+     "cards_per_round": 16,
+     "cards_per_week": 6.33,
+     "cards_released": 329,
+     "deck_gap_retests": 15,
+     "items": 104,
+     "retention": {
+      "blueprint_gain": 0.0369,
+      "blueprint_units": 348,
+      "gain_tested": 0.1916,
+      "known_tested": 0.7442
+     },
+     "rounds": 52,
+     "same_disease_8w": {
+      "diseases_back": 22,
+      "diseases_tested": 39,
+      "returns": 47,
+      "share": 0.5641
+     },
+     "same_subtopic_8w": {
+      "returns": 20,
+      "share": 0.1791,
+      "subtopics_back": 12,
+      "subtopics_tested": 67
+     },
+     "seed": 10,
+     "start": "2027-01-04",
+     "struggling_cards": 16,
+     "weeks": 52
+    }
+   ],
+   "seeds": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10
+   ],
+   "sim": {
+    "fact_only_gaps": false
+   },
+   "strategy": "S7",
+   "weeks": 52
+  },
+  {
+   "config": {
+    "intervals_days": [
+     7,
+     14,
+     30,
+     60,
+     120,
+     180
+    ],
+    "spacing": {
+     "backlog_shares": {
+      "repeat": 35,
+      "theme": 25,
+      "wildcard": 40
+     },
+     "block_length": 6,
+     "block_shares": {
+      "repeat": 20,
+      "theme": 40,
+      "wildcard": 40
+     },
+     "card_pullback_days": 14,
+     "fact_misses_to_cards": true,
+     "min_return_days": 7,
+     "nearness_delay_days": 21,
+     "nearness_disease": 0.6,
+     "nearness_domain": 0.2,
+     "nearness_subtopic": 1.0,
+     "nearness_window_days": 28
+    }
+   },
+   "label": "Gentle (S4, 7 d to 6 months)",
+   "learner": "synthetic",
+   "measures": {
+    "blueprint_gain": 0.061149999999999996,
+    "blueprint_touched_12_months": 0.28125,
+    "blueprint_touched_24_months": 0.4757,
+    "blueprint_touched_3_months": 0.0833,
+    "card_pullbacks": 9.5,
+    "cards_per_round": 16.0,
+    "cards_per_week": 6.395,
+    "deck_gap_retests": 45.5,
+    "deck_new_per_day": 15,
+    "diseases_tested": 68.5,
+    "gain_tested": 0.18895,
+    "known_tested": 0.7363999999999999,
+    "same_disease_8w_diseases": 37.0,
+    "same_disease_8w_returns": 67.5,
+    "same_disease_8w_share": 0.5323,
+    "same_subtopic_8w_returns": 35.0,
+    "same_subtopic_8w_share": 0.22845,
+    "same_subtopic_8w_subtopics": 26.0,
+    "subtopics_tested": 113.0
+   },
+   "note": "S4 with the ladder 7-14-30-60-120-180 days and nothing back sooner than 7 days.",
+   "runs": [
+    {
+     "blueprint_touched": {
+      "12_months": 0.2917,
+      "24_months": 0.4931,
+      "3_months": 0.0833
+     },
+     "card_pullbacks": 22,
+     "cards_per_round": 16,
+     "cards_per_week": 6.44,
+     "cards_released": 670,
+     "deck_gap_retests": 51,
+     "items": 208,
+     "retention": {
+      "blueprint_gain": 0.0636,
+      "blueprint_units": 348,
+      "gain_tested": 0.1942,
+      "known_tested": 0.7388
+     },
+     "rounds": 104,
+     "same_disease_8w": {
+      "diseases_back": 37,
+      "diseases_tested": 71,
+      "returns": 68,
+      "share": 0.5211
+     },
+     "same_subtopic_8w": {
+      "returns": 34,
+      "share": 0.2281,
+      "subtopics_back": 26,
+      "subtopics_tested": 114
+     },
+     "seed": 1,
+     "start": "2027-01-04",
+     "struggling_cards": 70,
+     "weeks": 104
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.2917,
+      "24_months": 0.4861,
+      "3_months": 0.0833
+     },
+     "card_pullbacks": 5,
+     "cards_per_round": 16,
+     "cards_per_week": 6.29,
+     "cards_released": 654,
+     "deck_gap_retests": 33,
+     "items": 208,
+     "retention": {
+      "blueprint_gain": 0.0598,
+      "blueprint_units": 348,
+      "gain_tested": 0.1763,
+      "known_tested": 0.7448
+     },
+     "rounds": 104,
+     "same_disease_8w": {
+      "diseases_back": 41,
+      "diseases_tested": 70,
+      "returns": 67,
+      "share": 0.5857
+     },
+     "same_subtopic_8w": {
+      "returns": 35,
+      "share": 0.2288,
+      "subtopics_back": 27,
+      "subtopics_tested": 118
+     },
+     "seed": 2,
+     "start": "2027-01-04",
+     "struggling_cards": 54,
+     "weeks": 104
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.2986,
+      "24_months": 0.4792,
+      "3_months": 0.0833
+     },
+     "card_pullbacks": 4,
+     "cards_per_round": 16,
+     "cards_per_week": 6.46,
+     "cards_released": 672,
+     "deck_gap_retests": 36,
+     "items": 208,
+     "retention": {
+      "blueprint_gain": 0.0593,
+      "blueprint_units": 348,
+      "gain_tested": 0.1749,
+      "known_tested": 0.7396
+     },
+     "rounds": 104,
+     "same_disease_8w": {
+      "diseases_back": 31,
+      "diseases_tested": 69,
+      "returns": 62,
+      "share": 0.4493
+     },
+     "same_subtopic_8w": {
+      "returns": 31,
+      "share": 0.2119,
+      "subtopics_back": 25,
+      "subtopics_tested": 118
+     },
+     "seed": 3,
+     "start": "2027-01-04",
+     "struggling_cards": 54,
+     "weeks": 104
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.2569,
+      "24_months": 0.4514,
+      "3_months": 0.0833
+     },
+     "card_pullbacks": 11,
+     "cards_per_round": 16,
+     "cards_per_week": 6.4,
+     "cards_released": 666,
+     "deck_gap_retests": 44,
+     "items": 208,
+     "retention": {
+      "blueprint_gain": 0.065,
+      "blueprint_units": 348,
+      "gain_tested": 0.202,
+      "known_tested": 0.7409
+     },
+     "rounds": 104,
+     "same_disease_8w": {
+      "diseases_back": 30,
+      "diseases_tested": 65,
+      "returns": 69,
+      "share": 0.4615
+     },
+     "same_subtopic_8w": {
+      "returns": 33,
+      "share": 0.1964,
+      "subtopics_back": 22,
+      "subtopics_tested": 112
+     },
+     "seed": 4,
+     "start": "2027-01-04",
+     "struggling_cards": 58,
+     "weeks": 104
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.2778,
+      "24_months": 0.4653,
+      "3_months": 0.0833
+     },
+     "card_pullbacks": 5,
+     "cards_per_round": 16,
+     "cards_per_week": 6.38,
+     "cards_released": 664,
+     "deck_gap_retests": 55,
+     "items": 208,
+     "retention": {
+      "blueprint_gain": 0.0606,
+      "blueprint_units": 348,
+      "gain_tested": 0.2029,
+      "known_tested": 0.7321
+     },
+     "rounds": 104,
+     "same_disease_8w": {
+      "diseases_back": 37,
+      "diseases_tested": 67,
+      "returns": 75,
+      "share": 0.5522
+     },
+     "same_subtopic_8w": {
+      "returns": 44,
+      "share": 0.2885,
+      "subtopics_back": 30,
+      "subtopics_tested": 104
+     },
+     "seed": 5,
+     "start": "2027-01-04",
+     "struggling_cards": 66,
+     "weeks": 104
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.2917,
+      "24_months": 0.4861,
+      "3_months": 0.0903
+     },
+     "card_pullbacks": 8,
+     "cards_per_round": 16,
+     "cards_per_week": 6.44,
+     "cards_released": 670,
+     "deck_gap_retests": 41,
+     "items": 208,
+     "retention": {
+      "blueprint_gain": 0.0632,
+      "blueprint_units": 348,
+      "gain_tested": 0.1912,
+      "known_tested": 0.734
+     },
+     "rounds": 104,
+     "same_disease_8w": {
+      "diseases_back": 38,
+      "diseases_tested": 70,
+      "returns": 67,
+      "share": 0.5429
+     },
+     "same_subtopic_8w": {
+      "returns": 38,
+      "share": 0.2609,
+      "subtopics_back": 30,
+      "subtopics_tested": 115
+     },
+     "seed": 6,
+     "start": "2027-01-04",
+     "struggling_cards": 54,
+     "weeks": 104
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.2778,
+      "24_months": 0.4722,
+      "3_months": 0.0903
+     },
+     "card_pullbacks": 14,
+     "cards_per_round": 16,
+     "cards_per_week": 6.37,
+     "cards_released": 662,
+     "deck_gap_retests": 47,
+     "items": 208,
+     "retention": {
+      "blueprint_gain": 0.0593,
+      "blueprint_units": 348,
+      "gain_tested": 0.186,
+      "known_tested": 0.73
+     },
+     "rounds": 104,
+     "same_disease_8w": {
+      "diseases_back": 34,
+      "diseases_tested": 68,
+      "returns": 60,
+      "share": 0.5
+     },
+     "same_subtopic_8w": {
+      "returns": 33,
+      "share": 0.2342,
+      "subtopics_back": 26,
+      "subtopics_tested": 111
+     },
+     "seed": 7,
+     "start": "2027-01-04",
+     "struggling_cards": 68,
+     "weeks": 104
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.2639,
+      "24_months": 0.4653,
+      "3_months": 0.0694
+     },
+     "card_pullbacks": 8,
+     "cards_per_round": 16,
+     "cards_per_week": 6.42,
+     "cards_released": 668,
+     "deck_gap_retests": 50,
+     "items": 208,
+     "retention": {
+      "blueprint_gain": 0.0617,
+      "blueprint_units": 348,
+      "gain_tested": 0.1933,
+      "known_tested": 0.7305
+     },
+     "rounds": 104,
+     "same_disease_8w": {
+      "diseases_back": 37,
+      "diseases_tested": 67,
+      "returns": 77,
+      "share": 0.5522
+     },
+     "same_subtopic_8w": {
+      "returns": 40,
+      "share": 0.2432,
+      "subtopics_back": 27,
+      "subtopics_tested": 111
+     },
+     "seed": 8,
+     "start": "2027-01-04",
+     "struggling_cards": 70,
+     "weeks": 104
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.2847,
+      "24_months": 0.4722,
+      "3_months": 0.0972
+     },
+     "card_pullbacks": 19,
+     "cards_per_round": 16,
+     "cards_per_week": 6.39,
+     "cards_released": 665,
+     "deck_gap_retests": 49,
+     "items": 208,
+     "retention": {
+      "blueprint_gain": 0.0601,
+      "blueprint_units": 348,
+      "gain_tested": 0.1867,
+      "known_tested": 0.7433
+     },
+     "rounds": 104,
+     "same_disease_8w": {
+      "diseases_back": 37,
+      "diseases_tested": 68,
+      "returns": 67,
+      "share": 0.5441
+     },
+     "same_subtopic_8w": {
+      "returns": 40,
+      "share": 0.2143,
+      "subtopics_back": 24,
+      "subtopics_tested": 112
+     },
+     "seed": 9,
+     "start": "2027-01-04",
+     "struggling_cards": 67,
+     "weeks": 104
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.2708,
+      "24_months": 0.4792,
+      "3_months": 0.0764
+     },
+     "card_pullbacks": 15,
+     "cards_per_round": 16,
+     "cards_per_week": 6.37,
+     "cards_released": 662,
+     "deck_gap_retests": 34,
+     "items": 208,
+     "retention": {
+      "blueprint_gain": 0.0632,
+      "blueprint_units": 348,
+      "gain_tested": 0.1817,
+      "known_tested": 0.7316
+     },
+     "rounds": 104,
+     "same_disease_8w": {
+      "diseases_back": 36,
+      "diseases_tested": 69,
+      "returns": 74,
+      "share": 0.5217
+     },
+     "same_subtopic_8w": {
+      "returns": 35,
+      "share": 0.2066,
+      "subtopics_back": 25,
+      "subtopics_tested": 121
+     },
+     "seed": 10,
+     "start": "2027-01-04",
+     "struggling_cards": 52,
+     "weeks": 104
+    }
+   ],
+   "seeds": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10
+   ],
+   "sim": {
+    "fact_only_gaps": false
+   },
+   "strategy": "S7",
+   "weeks": 104
+  },
+  {
+   "config": {
+    "intervals_days": [
+     14,
+     30,
+     60,
+     120,
+     240,
+     365
+    ],
+    "spacing": {
+     "backlog_shares": {
+      "repeat": 35,
+      "theme": 25,
+      "wildcard": 40
+     },
+     "block_length": 6,
+     "block_shares": {
+      "repeat": 20,
+      "theme": 40,
+      "wildcard": 40
+     },
+     "card_pullback_days": 0,
+     "fact_misses_to_cards": true,
+     "min_return_days": 14,
+     "nearness_delay_days": 21,
+     "nearness_disease": 0.6,
+     "nearness_domain": 0.2,
+     "nearness_subtopic": 1.0,
+     "nearness_window_days": 28
+    }
+   },
+   "label": "S4 without card pull-backs",
+   "learner": "synthetic",
+   "measures": {
+    "blueprint_gain": 0.039349999999999996,
+    "blueprint_touched_12_months": 0.32289999999999996,
+    "blueprint_touched_24_months": null,
+    "blueprint_touched_3_months": 0.1042,
+    "card_pullbacks": 0.0,
+    "cards_per_round": 16.0,
+    "cards_per_week": 6.42,
+    "deck_gap_retests": 11.0,
+    "deck_new_per_day": 15,
+    "diseases_tested": 46.5,
+    "gain_tested": 0.18735,
+    "known_tested": 0.73095,
+    "same_disease_8w_diseases": 20.5,
+    "same_disease_8w_returns": 30.0,
+    "same_disease_8w_share": 0.44155,
+    "same_subtopic_8w_returns": 13.5,
+    "same_subtopic_8w_share": 0.14185,
+    "same_subtopic_8w_subtopics": 10.5,
+    "subtopics_tested": 74.0
+   },
+   "note": "S4 with card_pullback_days 0: struggling cards stay in the deck and never bring their topic back sooner.",
+   "runs": [
+    {
+     "blueprint_touched": {
+      "12_months": 0.3125,
+      "24_months": null,
+      "3_months": 0.1181
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.44,
+     "cards_released": 335,
+     "deck_gap_retests": 23,
+     "items": 104,
+     "retention": {
+      "blueprint_gain": 0.0411,
+      "blueprint_units": 348,
+      "gain_tested": 0.2201,
+      "known_tested": 0.7392
+     },
+     "rounds": 52,
+     "same_disease_8w": {
+      "diseases_back": 15,
+      "diseases_tested": 45,
+      "returns": 27,
+      "share": 0.3333
+     },
+     "same_subtopic_8w": {
+      "returns": 16,
+      "share": 0.1231,
+      "subtopics_back": 8,
+      "subtopics_tested": 65
+     },
+     "seed": 1,
+     "start": "2027-01-04",
+     "struggling_cards": 30,
+     "weeks": 52
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.3333,
+      "24_months": null,
+      "3_months": 0.1042
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.42,
+     "cards_released": 334,
+     "deck_gap_retests": 8,
+     "items": 104,
+     "retention": {
+      "blueprint_gain": 0.0383,
+      "blueprint_units": 348,
+      "gain_tested": 0.1851,
+      "known_tested": 0.736
+     },
+     "rounds": 52,
+     "same_disease_8w": {
+      "diseases_back": 22,
+      "diseases_tested": 48,
+      "returns": 31,
+      "share": 0.4583
+     },
+     "same_subtopic_8w": {
+      "returns": 14,
+      "share": 0.1667,
+      "subtopics_back": 12,
+      "subtopics_tested": 72
+     },
+     "seed": 2,
+     "start": "2027-01-04",
+     "struggling_cards": 25,
+     "weeks": 52
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.3333,
+      "24_months": null,
+      "3_months": 0.1042
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.42,
+     "cards_released": 334,
+     "deck_gap_retests": 9,
+     "items": 104,
+     "retention": {
+      "blueprint_gain": 0.0395,
+      "blueprint_units": 348,
+      "gain_tested": 0.1763,
+      "known_tested": 0.7263
+     },
+     "rounds": 52,
+     "same_disease_8w": {
+      "diseases_back": 25,
+      "diseases_tested": 48,
+      "returns": 34,
+      "share": 0.5208
+     },
+     "same_subtopic_8w": {
+      "returns": 16,
+      "share": 0.1538,
+      "subtopics_back": 12,
+      "subtopics_tested": 78
+     },
+     "seed": 3,
+     "start": "2027-01-04",
+     "struggling_cards": 14,
+     "weeks": 52
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.3125,
+      "24_months": null,
+      "3_months": 0.1111
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.56,
+     "cards_released": 341,
+     "deck_gap_retests": 16,
+     "items": 104,
+     "retention": {
+      "blueprint_gain": 0.0347,
+      "blueprint_units": 348,
+      "gain_tested": 0.1703,
+      "known_tested": 0.7497
+     },
+     "rounds": 52,
+     "same_disease_8w": {
+      "diseases_back": 19,
+      "diseases_tested": 45,
+      "returns": 29,
+      "share": 0.4222
+     },
+     "same_subtopic_8w": {
+      "returns": 10,
+      "share": 0.1127,
+      "subtopics_back": 8,
+      "subtopics_tested": 71
+     },
+     "seed": 4,
+     "start": "2027-01-04",
+     "struggling_cards": 19,
+     "weeks": 52
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.3056,
+      "24_months": null,
+      "3_months": 0.0903
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.4,
+     "cards_released": 333,
+     "deck_gap_retests": 13,
+     "items": 104,
+     "retention": {
+      "blueprint_gain": 0.0403,
+      "blueprint_units": 348,
+      "gain_tested": 0.1896,
+      "known_tested": 0.7257
+     },
+     "rounds": 52,
+     "same_disease_8w": {
+      "diseases_back": 20,
+      "diseases_tested": 44,
+      "returns": 30,
+      "share": 0.4545
+     },
+     "same_subtopic_8w": {
+      "returns": 11,
+      "share": 0.1351,
+      "subtopics_back": 10,
+      "subtopics_tested": 74
+     },
+     "seed": 5,
+     "start": "2027-01-04",
+     "struggling_cards": 20,
+     "weeks": 52
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.3542,
+      "24_months": null,
+      "3_months": 0.1181
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.38,
+     "cards_released": 332,
+     "deck_gap_retests": 13,
+     "items": 104,
+     "retention": {
+      "blueprint_gain": 0.0386,
+      "blueprint_units": 348,
+      "gain_tested": 0.1792,
+      "known_tested": 0.7345
+     },
+     "rounds": 52,
+     "same_disease_8w": {
+      "diseases_back": 20,
+      "diseases_tested": 51,
+      "returns": 30,
+      "share": 0.3922
+     },
+     "same_subtopic_8w": {
+      "returns": 13,
+      "share": 0.16,
+      "subtopics_back": 12,
+      "subtopics_tested": 75
+     },
+     "seed": 6,
+     "start": "2027-01-04",
+     "struggling_cards": 18,
+     "weeks": 52
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.3542,
+      "24_months": null,
+      "3_months": 0.1042
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.46,
+     "cards_released": 336,
+     "deck_gap_retests": 11,
+     "items": 104,
+     "retention": {
+      "blueprint_gain": 0.0435,
+      "blueprint_units": 348,
+      "gain_tested": 0.1993,
+      "known_tested": 0.7192
+     },
+     "rounds": 52,
+     "same_disease_8w": {
+      "diseases_back": 19,
+      "diseases_tested": 51,
+      "returns": 28,
+      "share": 0.3725
+     },
+     "same_subtopic_8w": {
+      "returns": 12,
+      "share": 0.1316,
+      "subtopics_back": 10,
+      "subtopics_tested": 76
+     },
+     "seed": 7,
+     "start": "2027-01-04",
+     "struggling_cards": 25,
+     "weeks": 52
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.3403,
+      "24_months": null,
+      "3_months": 0.1042
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.46,
+     "cards_released": 336,
+     "deck_gap_retests": 9,
+     "items": 104,
+     "retention": {
+      "blueprint_gain": 0.0421,
+      "blueprint_units": 348,
+      "gain_tested": 0.1978,
+      "known_tested": 0.7309
+     },
+     "rounds": 52,
+     "same_disease_8w": {
+      "diseases_back": 21,
+      "diseases_tested": 49,
+      "returns": 35,
+      "share": 0.4286
+     },
+     "same_subtopic_8w": {
+      "returns": 16,
+      "share": 0.1216,
+      "subtopics_back": 9,
+      "subtopics_tested": 74
+     },
+     "seed": 8,
+     "start": "2027-01-04",
+     "struggling_cards": 18,
+     "weeks": 52
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.3056,
+      "24_months": null,
+      "3_months": 0.1111
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.29,
+     "cards_released": 327,
+     "deck_gap_retests": 8,
+     "items": 104,
+     "retention": {
+      "blueprint_gain": 0.0375,
+      "blueprint_units": 348,
+      "gain_tested": 0.1917,
+      "known_tested": 0.731
+     },
+     "rounds": 52,
+     "same_disease_8w": {
+      "diseases_back": 24,
+      "diseases_tested": 44,
+      "returns": 37,
+      "share": 0.5455
+     },
+     "same_subtopic_8w": {
+      "returns": 22,
+      "share": 0.2206,
+      "subtopics_back": 15,
+      "subtopics_tested": 68
+     },
+     "seed": 9,
+     "start": "2027-01-04",
+     "struggling_cards": 20,
+     "weeks": 52
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.3056,
+      "24_months": null,
+      "3_months": 0.1042
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.4,
+     "cards_released": 333,
+     "deck_gap_retests": 11,
+     "items": 104,
+     "retention": {
+      "blueprint_gain": 0.0392,
+      "blueprint_units": 348,
+      "gain_tested": 0.1842,
+      "known_tested": 0.7232
+     },
+     "rounds": 52,
+     "same_disease_8w": {
+      "diseases_back": 21,
+      "diseases_tested": 44,
+      "returns": 27,
+      "share": 0.4773
+     },
+     "same_subtopic_8w": {
+      "returns": 12,
+      "share": 0.1486,
+      "subtopics_back": 11,
+      "subtopics_tested": 74
+     },
+     "seed": 10,
+     "start": "2027-01-04",
+     "struggling_cards": 24,
+     "weeks": 52
+    }
+   ],
+   "seeds": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10
+   ],
+   "sim": {
+    "fact_only_gaps": false
+   },
+   "strategy": "S8",
+   "weeks": 52
+  },
+  {
+   "config": {
+    "intervals_days": [
+     14,
+     30,
+     60,
+     120,
+     240,
+     365
+    ],
+    "spacing": {
+     "backlog_shares": {
+      "repeat": 35,
+      "theme": 25,
+      "wildcard": 40
+     },
+     "block_length": 6,
+     "block_shares": {
+      "repeat": 20,
+      "theme": 40,
+      "wildcard": 40
+     },
+     "card_pullback_days": 0,
+     "fact_misses_to_cards": true,
+     "min_return_days": 14,
+     "nearness_delay_days": 21,
+     "nearness_disease": 0.6,
+     "nearness_domain": 0.2,
+     "nearness_subtopic": 1.0,
+     "nearness_window_days": 28
+    }
+   },
+   "label": "S4 without card pull-backs",
+   "learner": "synthetic",
+   "measures": {
+    "blueprint_gain": 0.06555,
+    "blueprint_touched_12_months": 0.32289999999999996,
+    "blueprint_touched_24_months": 0.5347,
+    "blueprint_touched_3_months": 0.1042,
+    "card_pullbacks": 0.0,
+    "cards_per_round": 16.0,
+    "cards_per_week": 6.415,
+    "deck_gap_retests": 38.5,
+    "deck_new_per_day": 15,
+    "diseases_tested": 77.0,
+    "gain_tested": 0.1802,
+    "known_tested": 0.7276,
+    "same_disease_8w_diseases": 31.0,
+    "same_disease_8w_returns": 45.5,
+    "same_disease_8w_share": 0.39075000000000004,
+    "same_subtopic_8w_returns": 22.5,
+    "same_subtopic_8w_share": 0.14615,
+    "same_subtopic_8w_subtopics": 19.0,
+    "subtopics_tested": 127.5
+   },
+   "note": "S4 with card_pullback_days 0: struggling cards stay in the deck and never bring their topic back sooner.",
+   "runs": [
+    {
+     "blueprint_touched": {
+      "12_months": 0.3125,
+      "24_months": 0.5347,
+      "3_months": 0.1181
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.45,
+     "cards_released": 671,
+     "deck_gap_retests": 49,
+     "items": 208,
+     "retention": {
+      "blueprint_gain": 0.0656,
+      "blueprint_units": 348,
+      "gain_tested": 0.1902,
+      "known_tested": 0.7307
+     },
+     "rounds": 104,
+     "same_disease_8w": {
+      "diseases_back": 22,
+      "diseases_tested": 77,
+      "returns": 42,
+      "share": 0.2857
+     },
+     "same_subtopic_8w": {
+      "returns": 26,
+      "share": 0.1167,
+      "subtopics_back": 14,
+      "subtopics_tested": 120
+     },
+     "seed": 1,
+     "start": "2027-01-04",
+     "struggling_cards": 79,
+     "weeks": 104
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.3333,
+      "24_months": 0.5139,
+      "3_months": 0.1042
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.38,
+     "cards_released": 664,
+     "deck_gap_retests": 34,
+     "items": 208,
+     "retention": {
+      "blueprint_gain": 0.062,
+      "blueprint_units": 348,
+      "gain_tested": 0.1813,
+      "known_tested": 0.7337
+     },
+     "rounds": 104,
+     "same_disease_8w": {
+      "diseases_back": 29,
+      "diseases_tested": 74,
+      "returns": 49,
+      "share": 0.3919
+     },
+     "same_subtopic_8w": {
+      "returns": 29,
+      "share": 0.2017,
+      "subtopics_back": 24,
+      "subtopics_tested": 119
+     },
+     "seed": 2,
+     "start": "2027-01-04",
+     "struggling_cards": 56,
+     "weeks": 104
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.3333,
+      "24_months": 0.5347,
+      "3_months": 0.1042
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.4,
+     "cards_released": 666,
+     "deck_gap_retests": 40,
+     "items": 208,
+     "retention": {
+      "blueprint_gain": 0.064,
+      "blueprint_units": 348,
+      "gain_tested": 0.1741,
+      "known_tested": 0.7254
+     },
+     "rounds": 104,
+     "same_disease_8w": {
+      "diseases_back": 33,
+      "diseases_tested": 77,
+      "returns": 46,
+      "share": 0.4286
+     },
+     "same_subtopic_8w": {
+      "returns": 21,
+      "share": 0.125,
+      "subtopics_back": 16,
+      "subtopics_tested": 128
+     },
+     "seed": 3,
+     "start": "2027-01-04",
+     "struggling_cards": 61,
+     "weeks": 104
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.3125,
+      "24_months": 0.5139,
+      "3_months": 0.1111
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.46,
+     "cards_released": 672,
+     "deck_gap_retests": 43,
+     "items": 208,
+     "retention": {
+      "blueprint_gain": 0.0604,
+      "blueprint_units": 348,
+      "gain_tested": 0.1724,
+      "known_tested": 0.7365
+     },
+     "rounds": 104,
+     "same_disease_8w": {
+      "diseases_back": 27,
+      "diseases_tested": 74,
+      "returns": 41,
+      "share": 0.3649
+     },
+     "same_subtopic_8w": {
+      "returns": 15,
+      "share": 0.0984,
+      "subtopics_back": 12,
+      "subtopics_tested": 122
+     },
+     "seed": 4,
+     "start": "2027-01-04",
+     "struggling_cards": 61,
+     "weeks": 104
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.3056,
+      "24_months": 0.5278,
+      "3_months": 0.0903
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.43,
+     "cards_released": 669,
+     "deck_gap_retests": 34,
+     "items": 208,
+     "retention": {
+      "blueprint_gain": 0.0655,
+      "blueprint_units": 348,
+      "gain_tested": 0.1796,
+      "known_tested": 0.7225
+     },
+     "rounds": 104,
+     "same_disease_8w": {
+      "diseases_back": 32,
+      "diseases_tested": 76,
+      "returns": 50,
+      "share": 0.4211
+     },
+     "same_subtopic_8w": {
+      "returns": 22,
+      "share": 0.1575,
+      "subtopics_back": 20,
+      "subtopics_tested": 127
+     },
+     "seed": 5,
+     "start": "2027-01-04",
+     "struggling_cards": 50,
+     "weeks": 104
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.3542,
+      "24_months": 0.5347,
+      "3_months": 0.1181
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.37,
+     "cards_released": 662,
+     "deck_gap_retests": 41,
+     "items": 208,
+     "retention": {
+      "blueprint_gain": 0.0648,
+      "blueprint_units": 348,
+      "gain_tested": 0.1763,
+      "known_tested": 0.7241
+     },
+     "rounds": 104,
+     "same_disease_8w": {
+      "diseases_back": 28,
+      "diseases_tested": 77,
+      "returns": 42,
+      "share": 0.3636
+     },
+     "same_subtopic_8w": {
+      "returns": 20,
+      "share": 0.1406,
+      "subtopics_back": 18,
+      "subtopics_tested": 128
+     },
+     "seed": 6,
+     "start": "2027-01-04",
+     "struggling_cards": 57,
+     "weeks": 104
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.3542,
+      "24_months": 0.5972,
+      "3_months": 0.1042
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.4,
+     "cards_released": 666,
+     "deck_gap_retests": 41,
+     "items": 208,
+     "retention": {
+      "blueprint_gain": 0.0675,
+      "blueprint_units": 348,
+      "gain_tested": 0.1808,
+      "known_tested": 0.7298
+     },
+     "rounds": 104,
+     "same_disease_8w": {
+      "diseases_back": 33,
+      "diseases_tested": 86,
+      "returns": 45,
+      "share": 0.3837
+     },
+     "same_subtopic_8w": {
+      "returns": 23,
+      "share": 0.1538,
+      "subtopics_back": 20,
+      "subtopics_tested": 130
+     },
+     "seed": 7,
+     "start": "2027-01-04",
+     "struggling_cards": 59,
+     "weeks": 104
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.3403,
+      "24_months": 0.5417,
+      "3_months": 0.1042
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.49,
+     "cards_released": 675,
+     "deck_gap_retests": 33,
+     "items": 208,
+     "retention": {
+      "blueprint_gain": 0.0677,
+      "blueprint_units": 348,
+      "gain_tested": 0.1841,
+      "known_tested": 0.724
+     },
+     "rounds": 104,
+     "same_disease_8w": {
+      "diseases_back": 33,
+      "diseases_tested": 78,
+      "returns": 52,
+      "share": 0.4231
+     },
+     "same_subtopic_8w": {
+      "returns": 28,
+      "share": 0.1484,
+      "subtopics_back": 19,
+      "subtopics_tested": 128
+     },
+     "seed": 8,
+     "start": "2027-01-04",
+     "struggling_cards": 54,
+     "weeks": 104
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.3056,
+      "24_months": 0.5278,
+      "3_months": 0.1111
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.37,
+     "cards_released": 662,
+     "deck_gap_retests": 37,
+     "items": 208,
+     "retention": {
+      "blueprint_gain": 0.0658,
+      "blueprint_units": 348,
+      "gain_tested": 0.1833,
+      "known_tested": 0.7318
+     },
+     "rounds": 104,
+     "same_disease_8w": {
+      "diseases_back": 32,
+      "diseases_tested": 76,
+      "returns": 53,
+      "share": 0.4211
+     },
+     "same_subtopic_8w": {
+      "returns": 31,
+      "share": 0.16,
+      "subtopics_back": 20,
+      "subtopics_tested": 125
+     },
+     "seed": 9,
+     "start": "2027-01-04",
+     "struggling_cards": 61,
+     "weeks": 104
+    },
+    {
+     "blueprint_touched": {
+      "12_months": 0.3056,
+      "24_months": 0.5347,
+      "3_months": 0.1042
+     },
+     "card_pullbacks": 0,
+     "cards_per_round": 16,
+     "cards_per_week": 6.43,
+     "cards_released": 669,
+     "deck_gap_retests": 28,
+     "items": 208,
+     "retention": {
+      "blueprint_gain": 0.0678,
+      "blueprint_units": 348,
+      "gain_tested": 0.1786,
+      "known_tested": 0.7154
+     },
+     "rounds": 104,
+     "same_disease_8w": {
+      "diseases_back": 30,
+      "diseases_tested": 77,
+      "returns": 40,
+      "share": 0.3896
+     },
+     "same_subtopic_8w": {
+      "returns": 20,
+      "share": 0.1439,
+      "subtopics_back": 19,
+      "subtopics_tested": 132
+     },
+     "seed": 10,
+     "start": "2027-01-04",
+     "struggling_cards": 51,
+     "weeks": 104
+    }
+   ],
+   "seeds": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10
+   ],
+   "sim": {
+    "fact_only_gaps": false
+   },
+   "strategy": "S8",
+   "weeks": 104
+  }
+ ],
+ "seeds": [
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8,
+  9,
+  10
+ ],
+ "skill_version": "8.2.0",
+ "tool": "sim/schedule_sim.py",
+ "weeks": [
+  52,
+  104
+ ]
+}

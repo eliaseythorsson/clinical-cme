@@ -1,0 +1,13 @@
+{
+  "name": "S1",
+  "label": "Fact misses go to cards",
+  "note": "A topic whose misses are all facts keeps its rung: the fact goes to the deck instead of the topic coming back (#196). Everything else as today.",
+  "config": {
+    "spacing": {
+      "fact_misses_to_cards": true
+    }
+  },
+  "sim": {
+    "fact_only_gaps": false
+  }
+}
