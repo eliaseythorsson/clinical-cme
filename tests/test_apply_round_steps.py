@@ -8,6 +8,7 @@ import datetime as dt
 import pytest
 
 import examples
+from conftest import on_base
 from examples import cme
 
 NAME = "mid_curriculum"
@@ -16,7 +17,7 @@ DAY = examples.today_of(NAME)
 
 def scripted():
     """The example ledger and the scripted round for its plan, not yet applied."""
-    st = examples.load_ledger(NAME)
+    st = on_base(examples.load_ledger(NAME))
     rnd = examples.round_for(st, cme.plan_round(st, examples.plan_options(), DAY))
     return st, rnd
 
@@ -69,7 +70,7 @@ def test_a_stop_given_as_a_topic_alone_sends_it_to_the_longest_interval():
     tid = rnd["items"][-1]["topic"]
     rnd["stops"] = [tid]
     _, summary, *_ = applied(st, rnd)
-    intervals = st["config"]["intervals_days"]
+    intervals = list(cme.spacing_policy(st).intervals_days)
     assert summary[tid]["stopped"] is True and summary[tid]["interval_days"] == intervals[-1]
     assert st["topics"][tid]["stopped"] == cme.iso(DAY)
     assert st["sessions"][-1]["stops"] == [{"topic": tid}]
@@ -117,7 +118,7 @@ def test_a_stop_on_a_topic_the_round_only_writes_a_gap_on_goes_to_the_longest_in
     rnd["gaps"] = [{"topic": tid, "gap": "a transfer gap", "source": "transfer"}]
     rnd["stops"] = [{"topic": tid, "date": cme.iso(DAY), "item": "Case"}]
     entry, summary, _, _, changes = applied(st, rnd)
-    intervals = st["config"]["intervals_days"]
+    intervals = list(cme.spacing_policy(st).intervals_days)
     t = st["topics"][tid]
     assert t["step"] == len(intervals) - 1 and t["stopped"] == cme.iso(DAY)
     assert t["due"] == cme.iso(DAY + dt.timedelta(days=intervals[-1]))

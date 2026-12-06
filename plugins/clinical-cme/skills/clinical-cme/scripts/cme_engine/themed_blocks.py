@@ -17,7 +17,7 @@ from .constants import (
     THEME_REST_BLOCKS,
     TIMED_MIN_MINUTES,
 )
-from .spacing import spacing_policy
+from .spacing import spacing_defaults, spacing_policy
 from .usage import case_in_turn, mix_in_force
 from .utilities import canon_domain, die, iso, parse_stamp
 
@@ -328,8 +328,8 @@ def block_mix(shorts, n, backlog=False, policy=None):
     difference of the two shares owes the first n rounds (rounded up, so the first round of a
     backlog gains at once) less what the first n-1 were owed; the wildcard is untouched, so its
     share over the block holds however often the backlog comes and goes. The shares are the
-    ledger's spacing `policy` (spacing.py; None: the defaults)."""
-    policy = policy or spacing_policy()
+    ledger's spacing `policy` (spacing.py; None: the base, spacing_defaults)."""
+    policy = policy or spacing_defaults()
     block_shares, backlog_shares = policy.block_shares, policy.backlog_shares
 
     def owed(k):

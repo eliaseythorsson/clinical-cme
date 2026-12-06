@@ -4,17 +4,17 @@
   "backlog": {
    "overdue": 9,
    "shares": {
-    "repeat": 40,
-    "theme": 45,
-    "wildcard": 15
+    "repeat": 35,
+    "theme": 15,
+    "wildcard": 50
    }
   },
-  "length": 12,
-  "line": "Block: Gastroenterology & Hepatology, round 1 of 12",
+  "length": 6,
+  "line": "Block: Gastroenterology & Hepatology, round 1 of 6",
   "mix": {
    "repeat": 2,
-   "theme": 1,
-   "wildcard": 0
+   "theme": 0,
+   "wildcard": 1
   },
   "name": "Gastroenterology & Hepatology",
   "round": 1,
@@ -110,14 +110,14 @@
    "topic": "RHEUM-04"
   },
   {
-   "domain": "GI",
-   "label": "Acute liver failure, drug-induced liver injury",
-   "reason": "not yet tested; in the block's theme",
+   "domain": "NEURO",
+   "label": "Acute ischemic stroke & TIA",
+   "reason": "not yet tested; chosen by domain weight (blueprint, your self-ratings, emphasis)",
    "reason_code": "new",
-   "separation": "same domain as the case (the block's theme), unrelated topic",
-   "share": "theme",
+   "separation": "other domain",
+   "share": "wildcard",
    "slot": "mcq",
-   "topic": "GI-04"
+   "topic": "NEURO-01"
   }
  ],
  "lab_units": "SI",
@@ -132,7 +132,7 @@
  "prepare_ahead": true,
  "presentation_order": [
   "mcq RHEUM-04",
-  "mcq GI-04",
+  "mcq NEURO-01",
   "focused RENAL-06",
   "case GI-07"
  ],

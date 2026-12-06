@@ -308,7 +308,7 @@ def test_a_settings_change_and_a_theme_change_reach_the_page_file(work):
         "theme": "CARD",
         "name": page["block"]["name"],
         "done": 0,
-        "length": 12,
+        "length": 6,  # Wide's six-round blocks
     }
     assert page["gen"] == work.read_json("publish", "data", "state.json")["gen"]
 

@@ -74,6 +74,9 @@ def test_every_era_is_read_by_the_commands(era, tmp_path):
     out = json.loads(r.stdout)
     assert out["plan"]["case"] in (0, 1) and out["plan"]["estimated_minutes"] > 0
     assert out["speed_settings_new"] is (era in ("4_1_mix_not_a_setting", "4_2"))
+    # every era is from before the spacing presets (#200): told once what its spacing now is
+    assert out["spacing_new"].startswith("Spacing is now Wide: ")
+    assert out["spacing"]["preset"] == "wide" and out["spacing"]["own"] == []
     # the first write stores the current ledger, stamped
     w.run("--today", TODAY, "settings", "--work", w.path, "--config", '{"reminders": false}')
     written = w.read_json("publish", "data", "state.json")
@@ -101,7 +104,12 @@ def test_a_ledger_from_before_the_mix_was_a_setting_keeps_the_mix_and_length_of_
 def test_a_4_2_ledger_gets_its_paragraphs_one_area_code_and_the_settings_of_later_versions():
     old = raw("4_2")
     st = cme.make_current(copy.deepcopy(old))
-    assert cme.upgrades_needed(old) == ["paragraphs", "one_code_per_area", "set_by_learner"]
+    assert cme.upgrades_needed(old) == [
+        "paragraphs",
+        "one_code_per_area",
+        "set_by_learner",
+        "spacing_preset",
+    ]
     prof = st["profile"]
     assert (
         prof["journey"] == "Consultant physician\n\nExample: night shifts"
@@ -144,6 +152,8 @@ def test_a_6_0_ledger_is_left_as_it_is_but_for_what_came_after_it():
         flashcards=True, under_the_hood=True, basis_questions=True, extras_set_at=None
     )
     old["config"]["cards_per_round"] = 16  # the round's card budget (issue #203): the default
+    # the spacing presets (issue #200): the old default ladder handed to the default preset, Wide
+    old["config"].update(intervals_days=None, spacing_preset="wide", spacing_preset_set_at=None)
     assert cme.make_current(raw("6_0")) == dict(
         old,
         positions=[],
@@ -157,7 +167,7 @@ def test_a_newer_ledger_is_filled_for_reading_and_nothing_else():
     old = raw("newer")
     st = cme.make_current(copy.deepcopy(old))
     assert (
-        st["skill_version"] == "99.0.0" and st["ledger_format"] == 2 and cme.newer_engine(st) == 2
+        st["skill_version"] == "99.0.0" and st["ledger_format"] == 3 and cme.newer_engine(st) == 3
     )
     assert st["config"]["a_setting_from_the_future"] is True
     assert st["profile"].pop("utc_offset") is None  # filled for reading (issue #84)
@@ -173,6 +183,10 @@ def test_a_newer_ledger_is_filled_for_reading_and_nothing_else():
         for k in ("flashcards", "under_the_hood", "basis_questions", "extras_set_at")
     ] == [True, True, True, None]  # filled for reading (issue #113)
     assert st["config"].pop("cards_per_round") == 16  # filled for reading (issue #203)
+    assert [st["config"].pop(k) for k in ("spacing_preset", "spacing_preset_set_at")] == [
+        "wide",
+        None,
+    ]  # filled for reading (issue #200); the ladder it holds stays, no upgrade step runs
     assert {k: v for k, v in st.items() if k not in ("positions", "mappings")} == old
 
 
@@ -218,7 +232,7 @@ def test_validate_reports_what_does_not_fit_the_declared_shape(tmp_path, capsys)
     cme.save_json(st, path)
     assert cme.main(["validate", path]) == 1
     out = json.loads(capsys.readouterr().out)
-    assert out["ok"] is False and out["upgrades"] == ["set_by_learner"]
+    assert out["ok"] is False and out["upgrades"] == ["set_by_learner", "spacing_preset"]
     for part in (
         "config.mcqs is str",
         "config.helpers is int, not bool",

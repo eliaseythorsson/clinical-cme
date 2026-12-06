@@ -38,6 +38,8 @@ NEUTRAL_CONFIG = {
     # and so does the cards per round (#203): `save` releases no more than the budget in effect
     "cards_per_round": 40,
     "extras_set_at": "2026-11-01T08:00:00Z",
+    # when the spacing preset was set (#200): the preset itself changes the plan
+    "spacing_preset_set_at": "2026-11-01T08:00:00Z",
 }
 CONTENT_CONFIG = {
     "session_minutes": 30,
@@ -59,6 +61,7 @@ CONTENT_CONFIG = {
     "under_the_hood": False,  # no Under the hood note in the last kit (#113)
     "basis_questions": False,  # no basis question drawn (#113)
     "usage": "economy",  # the author's model and the evidence check (#93)
+    "spacing_preset": "focused",  # which topics come back when (#200)
 }
 NEUTRAL_PROFILE = {
     "display_name": "Dr Example",

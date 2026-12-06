@@ -10,6 +10,7 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 - Round plans no longer depend on Python's hash seed (#182): the domain weights, and the ratings an amended round restores, follow the ledger's order instead of a set's, so the same ledger always gives the same plan. Plans of an existing ledger may shift once.
 - A card's source is its tagged guideline where that guideline states the fact; otherwise another reputable source, marked openly `(not in <tag>)` on the source and on the deck's back; the checker checks the tagged guideline first, and `cme.py` checks the mark's form (#132).
 - **One figure per round with Economy, cards included** (#232): card figures share the Economy cap with feedback figures (a finding first, at `save` the feedback's figure before a gap card's); Full unchanged.
+- Spacing presets Focused, Balanced and Wide (#200, ADR 0026), asked at setup and changeable in a chat ("spacing focused") or on the page (new Spacing control, page update without a version bump); Wide is the new default for new and existing learners, who keep their due dates and are told once: a ledger from before keeps its own ladder only if its learner changed it (the old default 1-3-7-16-35-90 reads as the preset's); no ledger-format change, so other devices need not update first.
 
 ## What is new in version 8.3.0
 

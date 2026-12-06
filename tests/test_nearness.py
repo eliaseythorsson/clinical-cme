@@ -2,13 +2,14 @@
 """Nearness in the blueprint (issue #198): how near two blueprint ids are at each level of the
 tree (domain -> disease -> sub-topic), the delay a due topic gets when its near neighbours were
 tested lately, the lower pull of a new topic beside them, and no change at all with the weights at
-zero (the default)."""
+zero (the base's; every preset turns them on). The ledgers here are on the base."""
 
 import dataclasses
 import datetime as dt
 
 import pytest
 
+from conftest import on_base
 from examples import cme, load_ledger, play, today_of
 
 D = dt.date(2026, 11, 20)
@@ -118,16 +119,15 @@ def test_the_sub_topic_held_back_least_comes_first():
     # weights at zero: the weakest
     assert cme.choose_subtopic(st, "CARD-03", today=today) == ("CARD-03b", "weakest")
     # nearness on: the one tested longer ago is held back less and comes first
-    st["config"]["spacing"] = {"nearness_subtopic": 1.0, "nearness_window_days": 14}
+    st["config"]["spacing"].update(nearness_subtopic=1.0, nearness_window_days=14)
     assert cme.choose_subtopic(st, "CARD-03", today=today) == ("CARD-03a", "weakest")
     # without a day nothing is held back
     assert cme.choose_subtopic(st, "CARD-03") == ("CARD-03b", "weakest")
 
 
 def eligible(name, **spacing):
-    st = load_ledger(name)
-    if spacing:
-        st["config"]["spacing"] = spacing
+    st = on_base(load_ledger(name))
+    st["config"]["spacing"].update(spacing)
     return cme.Eligible(st, cme.plan_options(), today_of(name))
 
 
@@ -155,8 +155,8 @@ def test_a_topic_a_struggling_card_pulled_back_is_not_held_back_by_nearness():
     spacing = dict(
         nearness_domain=1.0, nearness_delay_days=10, nearness_window_days=14, card_pullback_days=14
     )
-    st = load_ledger("mid_curriculum")
-    st["config"]["spacing"] = spacing
+    st = on_base(load_ledger("mid_curriculum"))
+    st["config"]["spacing"].update(spacing)
     t = st["topics"]["TOX-03"]
     pull = {"lapses": 4, "topic": "TOX-03", "due": t["due"], "attempts": t.get("attempts")}
     st["deck"] = {"pulled": {"tox/fact/key": pull}}
@@ -185,17 +185,17 @@ def test_a_new_topic_beside_a_lately_tested_neighbour_weighs_less():
 
 
 @pytest.mark.parametrize("name", ["mid_curriculum", "overdue", "drilled"])
-def test_zero_weights_plan_as_today(name):
-    st = load_ledger(name)
-    st["config"]["spacing"] = {
-        "nearness_subtopic": 0,
-        "nearness_disease": 0,
-        "nearness_domain": 0,
-        "nearness_delay_days": 30,
-        "nearness_window_days": 60,
-    }
+def test_zero_weights_plan_as_the_base(name):
+    st = on_base(load_ledger(name))
+    st["config"]["spacing"].update(
+        nearness_subtopic=0,
+        nearness_disease=0,
+        nearness_domain=0,
+        nearness_delay_days=30,
+        nearness_window_days=60,
+    )
     got = play(name, st)
-    want = play(name)
+    want = play(name, on_base(load_ledger(name)))
     assert got["plan"] == want["plan"]
     assert got["schedule"] == want["schedule"]
 
@@ -221,6 +221,6 @@ def test_settings_take_the_weights_and_refuse_what_does_not_fit():
         {"nearness_delay_days": 1.5},
     ):
         assert cme.spacing_problems(bad), bad
-        # one in a ledger edited by hand reads as the default
+        # one in a ledger edited by hand reads as the preset gives it
         p = cme.spacing_policy({"config": {"spacing": bad}})
-        assert p == cme.spacing_defaults()
+        assert p == cme.spacing_policy()

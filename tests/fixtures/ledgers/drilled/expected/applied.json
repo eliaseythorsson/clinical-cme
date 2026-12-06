@@ -128,6 +128,17 @@
   "domain_self_ratings": {},
   "gaps": [
    {
+    "date": "2026-10-16",
+    "gap": "Example gap: missed the decision point again in S0006",
+    "id": "G0005",
+    "opened": "2026-10-13",
+    "self": null,
+    "source": [
+     "graded"
+    ],
+    "topic": "GI-05"
+   },
+   {
     "date": "2026-10-19",
     "gap": "Example gap: missed the decision point again in S0007",
     "id": "G0004",
@@ -170,31 +181,11 @@
      "graded"
     ],
     "topic": "CARD-03"
-   },
-   {
-    "date": "2026-10-22",
-    "gap": "Example gap 8.4: missed the decision point",
-    "id": "G0006",
-    "opened": "2026-10-22",
-    "self": null,
-    "source": [
-     "graded"
-    ],
-    "topic": "NEURO-04"
    }
   ],
   "gen": 16,
   "next_id": "S0009",
-  "resolved": [
-   {
-    "id": "G0005",
-    "note": "Example gap: missed the decision point again in S0006",
-    "opened": "2026-10-13",
-    "partial": false,
-    "resolved": "2026-10-22",
-    "topic": "GI-05"
-   }
-  ],
+  "resolved": [],
   "session": {
    "block": {
     "length": 12,
@@ -246,9 +237,8 @@
      "confidence": "sure",
      "correct": true,
      "mastery": 5,
-     "retests": "G0005",
      "stem": "Example MCQ stem 8.1",
-     "topic": "GI-05",
+     "topic": "CARD-04",
      "type": "mcq"
     },
     {
@@ -259,7 +249,7 @@
      "correct": true,
      "mastery": 5,
      "stem": "Example MCQ stem 8.2",
-     "topic": "CARD-07",
+     "topic": "ID-03",
      "type": "mcq"
     },
     {
@@ -270,7 +260,7 @@
      "correct": true,
      "mastery": 5,
      "stem": "Example MCQ stem 8.3",
-     "topic": "CARD-06",
+     "topic": "RENAL-04",
      "type": "mcq"
     },
     {
@@ -288,7 +278,7 @@
      "correct": false,
      "mastery": 2,
      "stem": "Example MCQ stem 8.4",
-     "topic": "NEURO-04",
+     "topic": "ENDO-01",
      "type": "mcq"
     }
    ],
@@ -309,30 +299,15 @@
    "title": "Example round S0008",
    "topics": [
     "CARD-08",
-    "GI-05",
-    "CARD-07",
-    "CARD-06",
-    "NEURO-04"
+    "CARD-04",
+    "ID-03",
+    "RENAL-04",
+    "ENDO-01"
    ],
    "undo": {
     "topics": {
-     "CARD-06": {
-      "row": true,
-      "was": {
-       "attempts": 1,
-       "due": "2026-10-13",
-       "last": "2026-10-10",
-       "step": 1
-      }
-     },
-     "CARD-07": {
-      "row": true,
-      "was": {
-       "attempts": 1,
-       "due": "2026-10-07",
-       "last": "2026-10-04",
-       "step": 1
-      }
+     "CARD-04": {
+      "new": true
      },
      "CARD-08": {
       "row": true,
@@ -344,49 +319,23 @@
        "step": 1
       }
      },
-     "GI-05": {
-      "gap": [
-       0,
-       {
-        "date": "2026-10-16",
-        "gap": "Example gap: missed the decision point again in S0006",
-        "id": "G0005",
-        "opened": "2026-10-13",
-        "self": null,
-        "source": [
-         "graded"
-        ],
-        "topic": "GI-05"
-       }
-      ],
-      "resolved": 1,
-      "row": true,
-      "was": {
-       "attempts": 2,
-       "due": "2026-10-19",
-       "last": "2026-10-16",
-       "mastery": 2.0,
-       "step": 0
-      }
+     "ENDO-01": {
+      "new": true
      },
-     "NEURO-04": {
-      "gap": null,
-      "in": [
-       {
-        "gap": "Example gap 8.4: missed the decision point",
-        "source": "graded"
-       }
-      ],
+     "ID-03": {
+      "new": true
+     },
+     "RENAL-04": {
       "new": true
      }
     }
    },
    "why": {
-    "CARD-06": "due",
-    "CARD-07": "due",
+    "CARD-04": "new",
     "CARD-08": "due",
-    "GI-05": "due",
-    "NEURO-04": "new"
+    "ENDO-01": "new",
+    "ID-03": "new",
+    "RENAL-04": "new"
    }
   },
   "session_ids": [
@@ -529,11 +478,23 @@
   },
   "blocks": [],
   "domain_self_ratings": {
-   "CARD": 3.9,
-   "GI": 4,
-   "NEURO": 2
+   "CARD": 4.0,
+   "ENDO": 2,
+   "ID": 2,
+   "RENAL": 5
   },
   "gaps": [
+   {
+    "date": "2026-10-16",
+    "gap": "Example gap: missed the decision point again in S0006",
+    "id": "G0005",
+    "opened": "2026-10-13",
+    "self": null,
+    "source": [
+     "graded"
+    ],
+    "topic": "GI-05"
+   },
    {
     "date": "2026-10-19",
     "gap": "Example gap: missed the decision point again in S0007",
@@ -577,31 +538,11 @@
      "graded"
     ],
     "topic": "CARD-03"
-   },
-   {
-    "date": "2026-10-22",
-    "gap": "Example gap 8.4: missed the decision point",
-    "id": "G0006",
-    "opened": "2026-10-22",
-    "self": null,
-    "source": [
-     "graded"
-    ],
-    "topic": "NEURO-04"
    }
   ],
   "gen": 17,
   "next_id": "S0009",
-  "resolved": [
-   {
-    "id": "G0005",
-    "note": "Example gap: missed the decision point again in S0006",
-    "opened": "2026-10-13",
-    "partial": false,
-    "resolved": "2026-10-22",
-    "topic": "GI-05"
-   }
-  ],
+  "resolved": [],
   "session": {
    "block": {
     "length": 12,
@@ -653,9 +594,8 @@
      "confidence": "sure",
      "correct": true,
      "mastery": 5,
-     "retests": "G0005",
      "stem": "Example MCQ stem 8.1",
-     "topic": "GI-05",
+     "topic": "CARD-04",
      "type": "mcq"
     },
     {
@@ -666,7 +606,7 @@
      "correct": true,
      "mastery": 5,
      "stem": "Example MCQ stem 8.2",
-     "topic": "CARD-07",
+     "topic": "ID-03",
      "type": "mcq"
     },
     {
@@ -677,7 +617,7 @@
      "correct": true,
      "mastery": 5,
      "stem": "Example MCQ stem 8.3",
-     "topic": "CARD-06",
+     "topic": "RENAL-04",
      "type": "mcq"
     },
     {
@@ -695,7 +635,7 @@
      "correct": false,
      "mastery": 2,
      "stem": "Example MCQ stem 8.4",
-     "topic": "NEURO-04",
+     "topic": "ENDO-01",
      "type": "mcq"
     }
    ],
@@ -711,11 +651,11 @@
    },
    "score": 4.2,
    "self_comfort": {
-    "CARD-06": 5,
-    "CARD-07": 2,
+    "CARD-04": 4,
     "CARD-08": 4,
-    "GI-05": 4,
-    "NEURO-04": 2
+    "ENDO-01": 2,
+    "ID-03": 2,
+    "RENAL-04": 5
    },
    "self_performance": 3,
    "started_at": null,
@@ -726,39 +666,21 @@
    "title": "Example round S0008",
    "topics": [
     "CARD-08",
-    "GI-05",
-    "CARD-07",
-    "CARD-06",
-    "NEURO-04"
+    "CARD-04",
+    "ID-03",
+    "RENAL-04",
+    "ENDO-01"
    ],
    "undo": {
     "ratings": {
      "CARD": null,
-     "GI": null,
-     "NEURO": null
+     "ENDO": null,
+     "ID": null,
+     "RENAL": null
     },
     "topics": {
-     "CARD-06": {
-      "row": true,
-      "was": {
-       "attempts": 1,
-       "calibration": "not_rated",
-       "comfort": null,
-       "due": "2026-10-13",
-       "last": "2026-10-10",
-       "step": 1
-      }
-     },
-     "CARD-07": {
-      "row": true,
-      "was": {
-       "attempts": 1,
-       "calibration": "not_rated",
-       "comfort": null,
-       "due": "2026-10-07",
-       "last": "2026-10-04",
-       "step": 1
-      }
+     "CARD-04": {
+      "new": true
      },
      "CARD-08": {
       "row": true,
@@ -772,51 +694,23 @@
        "step": 1
       }
      },
-     "GI-05": {
-      "gap": [
-       0,
-       {
-        "date": "2026-10-16",
-        "gap": "Example gap: missed the decision point again in S0006",
-        "id": "G0005",
-        "opened": "2026-10-13",
-        "self": null,
-        "source": [
-         "graded"
-        ],
-        "topic": "GI-05"
-       }
-      ],
-      "resolved": 1,
-      "row": true,
-      "was": {
-       "attempts": 2,
-       "calibration": "not_rated",
-       "comfort": null,
-       "due": "2026-10-19",
-       "last": "2026-10-16",
-       "mastery": 2.0,
-       "step": 0
-      }
+     "ENDO-01": {
+      "new": true
      },
-     "NEURO-04": {
-      "gap": null,
-      "in": [
-       {
-        "gap": "Example gap 8.4: missed the decision point",
-        "source": "graded"
-       }
-      ],
+     "ID-03": {
+      "new": true
+     },
+     "RENAL-04": {
       "new": true
      }
     }
    },
    "why": {
-    "CARD-06": "due",
-    "CARD-07": "due",
+    "CARD-04": "new",
     "CARD-08": "due",
-    "GI-05": "due",
-    "NEURO-04": "new"
+    "ENDO-01": "new",
+    "ID-03": "new",
+    "RENAL-04": "new"
    }
   },
   "session_ids": [
@@ -842,52 +736,51 @@
   "score": 4.2,
   "session_id": "S0008",
   "topics": {
-   "CARD-06": {
+   "CARD-04": {
     "calibration": "not_rated",
     "comfort": null,
-    "due": "2026-10-29",
-    "interval_days": 7,
-    "mastery": 5.0,
-    "misconception": false,
-    "step": 2
-   },
-   "CARD-07": {
-    "calibration": "not_rated",
-    "comfort": null,
-    "due": "2026-10-29",
-    "interval_days": 7,
-    "mastery": 5.0,
-    "misconception": false,
-    "step": 2
-   },
-   "CARD-08": {
-    "calibration": "not_rated",
-    "comfort": null,
-    "due": "2026-10-29",
-    "interval_days": 7,
-    "mastery": 4.0,
-    "misconception": false,
-    "step": 2
-   },
-   "GI-05": {
-    "calibration": "not_rated",
-    "comfort": null,
-    "due": "2026-10-25",
-    "gap_resolved": true,
-    "gap_retested": true,
-    "interval_days": 3,
+    "due": "2026-12-06",
+    "interval_days": 45,
     "mastery": 5.0,
     "misconception": false,
     "step": 1
    },
-   "NEURO-04": {
+   "CARD-08": {
     "calibration": "not_rated",
     "comfort": null,
-    "due": "2026-10-25",
-    "interval_days": 3,
+    "due": "2027-01-20",
+    "interval_days": 90,
+    "mastery": 4.0,
+    "misconception": false,
+    "step": 2
+   },
+   "ENDO-01": {
+    "calibration": "not_rated",
+    "comfort": null,
+    "due": "2026-11-12",
+    "fact_miss": "decision_wrong",
+    "interval_days": 21,
     "mastery": 2.0,
     "misconception": false,
     "step": 0
+   },
+   "ID-03": {
+    "calibration": "not_rated",
+    "comfort": null,
+    "due": "2026-12-06",
+    "interval_days": 45,
+    "mastery": 5.0,
+    "misconception": false,
+    "step": 1
+   },
+   "RENAL-04": {
+    "calibration": "not_rated",
+    "comfort": null,
+    "due": "2026-12-06",
+    "interval_days": 45,
+    "mastery": 5.0,
+    "misconception": false,
+    "step": 1
    }
   },
   "warnings": []
@@ -899,52 +792,51 @@
   "open_gaps": 5,
   "session_id": "S0008",
   "topics": {
-   "CARD-06": {
-    "calibration": "aligned",
-    "comfort": 5,
-    "due": "2026-10-29",
-    "interval_days": 7,
-    "mastery": 5.0,
-    "misconception": false,
-    "step": 2
-   },
-   "CARD-07": {
-    "calibration": "underconfident",
-    "comfort": 2,
-    "due": "2026-10-26",
-    "interval_days": 4,
-    "mastery": 5.0,
-    "misconception": false,
-    "step": 2
-   },
-   "CARD-08": {
+   "CARD-04": {
     "calibration": "aligned",
     "comfort": 4,
-    "due": "2026-10-29",
-    "interval_days": 7,
-    "mastery": 4.0,
-    "misconception": false,
-    "step": 2
-   },
-   "GI-05": {
-    "calibration": "aligned",
-    "comfort": 4,
-    "due": "2026-10-25",
-    "gap_resolved": true,
-    "gap_retested": true,
-    "interval_days": 3,
+    "due": "2026-12-06",
+    "interval_days": 45,
     "mastery": 5.0,
     "misconception": false,
     "step": 1
    },
-   "NEURO-04": {
+   "CARD-08": {
+    "calibration": "aligned",
+    "comfort": 4,
+    "due": "2027-01-20",
+    "interval_days": 90,
+    "mastery": 4.0,
+    "misconception": false,
+    "step": 2
+   },
+   "ENDO-01": {
     "calibration": "aligned",
     "comfort": 2,
-    "due": "2026-10-25",
-    "interval_days": 3,
+    "due": "2026-11-12",
+    "fact_miss": "decision_wrong",
+    "interval_days": 21,
     "mastery": 2.0,
     "misconception": false,
     "step": 0
+   },
+   "ID-03": {
+    "calibration": "underconfident",
+    "comfort": 2,
+    "due": "2026-11-13",
+    "interval_days": 22,
+    "mastery": 5.0,
+    "misconception": false,
+    "step": 1
+   },
+   "RENAL-04": {
+    "calibration": "aligned",
+    "comfort": 5,
+    "due": "2026-12-06",
+    "interval_days": 45,
+    "mastery": 5.0,
+    "misconception": false,
+    "step": 1
    }
   },
   "warnings": []
@@ -954,11 +846,11 @@
   "performance": 3,
   "solid": "Example: what felt solid in round 8",
   "topic_comfort": {
-   "CARD-06": 5,
-   "CARD-07": 2,
+   "CARD-04": 4,
    "CARD-08": 4,
-   "GI-05": 4,
-   "NEURO-04": 2
+   "ENDO-01": 2,
+   "ID-03": 2,
+   "RENAL-04": 5
   }
  },
  "round": {
@@ -969,13 +861,7 @@
    "setting": "ward"
   },
   "case_format": "unfolding",
-  "gaps": [
-   {
-    "gap": "Example gap 8.4: missed the decision point",
-    "source": "graded",
-    "topic": "NEURO-04"
-   }
-  ],
+  "gaps": [],
   "items": [
    {
     "coding": {
@@ -1007,9 +893,8 @@
     "confidence": "sure",
     "correct": true,
     "mastery": 5,
-    "retests": "G0005",
     "stem_summary": "Example MCQ stem 8.1",
-    "topic": "GI-05",
+    "topic": "CARD-04",
     "type": "mcq"
    },
    {
@@ -1020,7 +905,7 @@
     "correct": true,
     "mastery": 5,
     "stem_summary": "Example MCQ stem 8.2",
-    "topic": "CARD-07",
+    "topic": "ID-03",
     "type": "mcq"
    },
    {
@@ -1031,7 +916,7 @@
     "correct": true,
     "mastery": 5,
     "stem_summary": "Example MCQ stem 8.3",
-    "topic": "CARD-06",
+    "topic": "RENAL-04",
     "type": "mcq"
    },
    {
@@ -1048,18 +933,18 @@
     "correct": false,
     "mastery": 2,
     "stem_summary": "Example MCQ stem 8.4",
-    "topic": "NEURO-04",
+    "topic": "ENDO-01",
     "type": "mcq"
    }
   ],
   "log_id": "S0008",
   "minutes": 45,
   "selection_reasons": {
-   "CARD-06": "due",
-   "CARD-07": "due",
+   "CARD-04": "new",
    "CARD-08": "due",
-   "GI-05": "due",
-   "NEURO-04": "new"
+   "ENDO-01": "new",
+   "ID-03": "new",
+   "RENAL-04": "new"
   },
   "summary": "Synthetic round 8 of an example ledger.",
   "tags": [

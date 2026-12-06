@@ -118,7 +118,7 @@
   "block": {
    "chosen": "auto",
    "last": "2026-10-19",
-   "length": 12,
+   "length": 6,
    "reason": "General & Perioperative Hospital Medicine: mean 3.0 of 5 over 2 topics tested, 1 open gap, not yet a theme",
    "round": 1,
    "started": "2026-10-19",
@@ -150,25 +150,14 @@
    },
    {
     "date": "2026-10-19",
-    "gap": "Example gap 7.1: missed the decision point",
-    "id": "G0002",
-    "opened": "2026-10-19",
-    "self": null,
-    "source": [
-     "graded"
-    ],
-    "topic": "HEME-02"
-   },
-   {
-    "date": "2026-10-19",
     "gap": "Confident but incorrect answer on 2026-10-19; re-test the same decision point.",
-    "id": "G0003",
+    "id": "G0002",
     "opened": "2026-10-19",
     "self": null,
     "source": [
      "misconception"
     ],
-    "topic": "GEN-12"
+    "topic": "TOX-01"
    }
   ],
   "gen": 13,
@@ -205,16 +194,16 @@
   ],
   "session": {
    "block": {
-    "length": 12,
+    "length": 6,
     "round": 1,
     "theme": "GEN"
    },
    "case": {
-    "diagnosis": "Example diagnosis: Perioperative risk assessment & medical consultation",
+    "diagnosis": "Example diagnosis: Fluid & electrolyte therapy, maintenance fluids",
     "patient": "Example patient 7",
     "presentation": "Example presentation 7",
     "setting": "ward",
-    "topic": "GEN-01"
+    "topic": "GEN-12"
    },
    "date": "2026-10-19",
    "drill": null,
@@ -244,7 +233,7 @@
      },
      "confidence": "sure",
      "mastery": 5,
-     "topic": "GEN-01",
+     "topic": "GEN-12",
      "type": "case"
     },
     {
@@ -262,7 +251,7 @@
      "correct": false,
      "mastery": 2,
      "stem": "Example MCQ stem 7.1",
-     "topic": "HEME-02",
+     "topic": "GEN-09",
      "type": "mcq"
     },
     {
@@ -273,7 +262,7 @@
      "correct": true,
      "mastery": 4,
      "stem": "Example MCQ stem 7.2",
-     "topic": "ID-02",
+     "topic": "GEN-08",
      "type": "mcq"
     },
     {
@@ -291,7 +280,7 @@
      "correct": false,
      "mastery": 1,
      "stem": "Example MCQ stem 7.3",
-     "topic": "GEN-12",
+     "topic": "TOX-01",
      "type": "mcq"
     }
    ],
@@ -311,65 +300,33 @@
    ],
    "title": "Example round S0007",
    "topics": [
-    "GEN-01",
-    "HEME-02",
-    "ID-02",
-    "GEN-12"
+    "GEN-12",
+    "GEN-09",
+    "GEN-08",
+    "TOX-01"
    ],
    "undo": {
     "topics": {
-     "GEN-01": {
-      "row": true,
-      "was": {
-       "attempts": 3,
-       "calibration": "aligned",
-       "comfort": 5,
-       "due": "2026-10-12",
-       "last": "2026-10-09",
-       "step": 1
-      }
-     },
-     "GEN-12": {
-      "gap": null,
+     "GEN-08": {
       "new": true
      },
-     "HEME-02": {
-      "gap": null,
-      "in": [
-       {
-        "gap": "Example gap 7.1: missed the decision point",
-        "source": "graded"
-       }
-      ],
-      "row": true,
-      "was": {
-       "attempts": 2,
-       "calibration": "underconfident",
-       "comfort": 2,
-       "due": "2026-10-11",
-       "last": "2026-10-09",
-       "mastery": 5.0,
-       "step": 1
-      }
+     "GEN-09": {
+      "new": true
      },
-     "ID-02": {
-      "row": true,
-      "was": {
-       "attempts": 1,
-       "calibration": "aligned",
-       "comfort": 4,
-       "due": "2026-10-15",
-       "last": "2026-10-12",
-       "mastery": 5.0
-      }
+     "GEN-12": {
+      "new": true
+     },
+     "TOX-01": {
+      "gap": null,
+      "new": true
      }
     }
    },
    "why": {
-    "GEN-01": "due",
+    "GEN-08": "new",
+    "GEN-09": "new",
     "GEN-12": "new",
-    "HEME-02": "due",
-    "ID-02": "due"
+    "TOX-01": "new"
    }
   },
   "session_ids": [
@@ -503,7 +460,7 @@
   "block": {
    "chosen": "auto",
    "last": "2026-10-19",
-   "length": 12,
+   "length": 6,
    "reason": "General & Perioperative Hospital Medicine: mean 3.0 of 5 over 2 topics tested, 1 open gap, not yet a theme",
    "round": 1,
    "started": "2026-10-19",
@@ -513,13 +470,14 @@
   "domain_self_ratings": {
    "CARD": 4.0,
    "ENDO": 5.0,
-   "GEN": 4.1,
+   "GEN": 3.9,
    "GI": 4,
-   "HEME": 3.3,
-   "ID": 4.3,
+   "HEME": 4.0,
+   "ID": 4,
    "NEURO": 3.3,
    "PULM": 2.5,
-   "RENAL": 4.3
+   "RENAL": 4.3,
+   "TOX": 4
   },
   "gaps": [
    {
@@ -535,25 +493,14 @@
    },
    {
     "date": "2026-10-19",
-    "gap": "Example gap 7.1: missed the decision point",
-    "id": "G0002",
-    "opened": "2026-10-19",
-    "self": null,
-    "source": [
-     "graded"
-    ],
-    "topic": "HEME-02"
-   },
-   {
-    "date": "2026-10-19",
     "gap": "Confident but incorrect answer on 2026-10-19; re-test the same decision point.",
-    "id": "G0003",
+    "id": "G0002",
     "opened": "2026-10-19",
     "self": null,
     "source": [
      "misconception"
     ],
-    "topic": "GEN-12"
+    "topic": "TOX-01"
    }
   ],
   "gen": 14,
@@ -590,16 +537,16 @@
   ],
   "session": {
    "block": {
-    "length": 12,
+    "length": 6,
     "round": 1,
     "theme": "GEN"
    },
    "case": {
-    "diagnosis": "Example diagnosis: Perioperative risk assessment & medical consultation",
+    "diagnosis": "Example diagnosis: Fluid & electrolyte therapy, maintenance fluids",
     "patient": "Example patient 7",
     "presentation": "Example presentation 7",
     "setting": "ward",
-    "topic": "GEN-01"
+    "topic": "GEN-12"
    },
    "date": "2026-10-19",
    "drill": null,
@@ -629,7 +576,7 @@
      },
      "confidence": "sure",
      "mastery": 5,
-     "topic": "GEN-01",
+     "topic": "GEN-12",
      "type": "case"
     },
     {
@@ -647,7 +594,7 @@
      "correct": false,
      "mastery": 2,
      "stem": "Example MCQ stem 7.1",
-     "topic": "HEME-02",
+     "topic": "GEN-09",
      "type": "mcq"
     },
     {
@@ -658,7 +605,7 @@
      "correct": true,
      "mastery": 4,
      "stem": "Example MCQ stem 7.2",
-     "topic": "ID-02",
+     "topic": "GEN-08",
      "type": "mcq"
     },
     {
@@ -676,7 +623,7 @@
      "correct": false,
      "mastery": 1,
      "stem": "Example MCQ stem 7.3",
-     "topic": "GEN-12",
+     "topic": "TOX-01",
      "type": "mcq"
     }
    ],
@@ -692,10 +639,10 @@
    },
    "score": 2.75,
    "self_comfort": {
-    "GEN-01": 5,
-    "GEN-12": 4,
-    "HEME-02": 2,
-    "ID-02": 5
+    "GEN-08": 5,
+    "GEN-09": 2,
+    "GEN-12": 5,
+    "TOX-01": 4
    },
    "self_performance": 3,
    "started_at": null,
@@ -705,67 +652,37 @@
    ],
    "title": "Example round S0007",
    "topics": [
-    "GEN-01",
-    "HEME-02",
-    "ID-02",
-    "GEN-12"
+    "GEN-12",
+    "GEN-09",
+    "GEN-08",
+    "TOX-01"
    ],
    "undo": {
     "ratings": {
      "GEN": 3.7,
-     "HEME": 4.0,
-     "ID": 4
+     "TOX": null
     },
     "topics": {
-     "GEN-01": {
-      "row": true,
-      "was": {
-       "attempts": 3,
-       "due": "2026-10-12",
-       "last": "2026-10-09",
-       "step": 1
-      }
-     },
-     "GEN-12": {
-      "gap": null,
+     "GEN-08": {
       "new": true
      },
-     "HEME-02": {
-      "gap": null,
-      "in": [
-       {
-        "gap": "Example gap 7.1: missed the decision point",
-        "source": "graded"
-       }
-      ],
-      "row": true,
-      "was": {
-       "attempts": 2,
-       "calibration": "underconfident",
-       "due": "2026-10-11",
-       "last": "2026-10-09",
-       "mastery": 5.0,
-       "step": 1
-      }
+     "GEN-09": {
+      "new": true
      },
-     "ID-02": {
-      "row": true,
-      "was": {
-       "attempts": 1,
-       "calibration": "aligned",
-       "comfort": 4,
-       "due": "2026-10-15",
-       "last": "2026-10-12",
-       "mastery": 5.0
-      }
+     "GEN-12": {
+      "new": true
+     },
+     "TOX-01": {
+      "gap": null,
+      "new": true
      }
     }
    },
    "why": {
-    "GEN-01": "due",
+    "GEN-08": "new",
+    "GEN-09": "new",
     "GEN-12": "new",
-    "HEME-02": "due",
-    "ID-02": "due"
+    "TOX-01": "new"
    }
   },
   "session_ids": [
@@ -785,46 +702,47 @@
   "errata_to_log": [],
   "gen": 13,
   "next_id": "S0008",
-  "open_gaps": 3,
+  "open_gaps": 2,
   "reflection_pending": true,
   "score": 2.75,
   "session_id": "S0007",
   "topics": {
-   "GEN-01": {
+   "GEN-08": {
     "calibration": "not_rated",
     "comfort": null,
-    "due": "2026-10-26",
-    "interval_days": 7,
-    "mastery": 5.0,
+    "due": "2026-11-09",
+    "interval_days": 21,
+    "mastery": 3.0,
     "misconception": false,
-    "step": 2
-   },
-   "GEN-12": {
-    "calibration": "confident_error",
-    "comfort": null,
-    "due": "2026-10-22",
-    "interval_days": 3,
-    "mastery": 1.0,
-    "misconception": true,
     "step": 0
    },
-   "HEME-02": {
+   "GEN-09": {
     "calibration": "not_rated",
     "comfort": null,
-    "due": "2026-10-22",
-    "interval_days": 3,
+    "due": "2026-11-09",
+    "fact_miss": "decision_wrong",
+    "interval_days": 21,
     "mastery": 2.0,
     "misconception": false,
     "step": 0
    },
-   "ID-02": {
+   "GEN-12": {
     "calibration": "not_rated",
     "comfort": null,
-    "due": "2026-10-22",
-    "interval_days": 3,
-    "mastery": 3.0,
+    "due": "2026-12-03",
+    "interval_days": 45,
+    "mastery": 5.0,
     "misconception": false,
     "step": 1
+   },
+   "TOX-01": {
+    "calibration": "confident_error",
+    "comfort": null,
+    "due": "2026-11-09",
+    "interval_days": 21,
+    "mastery": 1.0,
+    "misconception": true,
+    "step": 0
    }
   },
   "warnings": []
@@ -833,44 +751,45 @@
   "errata_ids": [],
   "errata_to_log": [],
   "gen": 14,
-  "open_gaps": 3,
+  "open_gaps": 2,
   "session_id": "S0007",
   "topics": {
-   "GEN-01": {
-    "calibration": "aligned",
+   "GEN-08": {
+    "calibration": "overconfident",
     "comfort": 5,
-    "due": "2026-10-26",
-    "interval_days": 7,
-    "mastery": 5.0,
+    "due": "2026-11-09",
+    "interval_days": 21,
+    "mastery": 3.0,
     "misconception": false,
-    "step": 2
-   },
-   "GEN-12": {
-    "calibration": "confident_error",
-    "comfort": 4,
-    "due": "2026-10-22",
-    "interval_days": 3,
-    "mastery": 1.0,
-    "misconception": true,
     "step": 0
    },
-   "HEME-02": {
+   "GEN-09": {
     "calibration": "aligned",
     "comfort": 2,
-    "due": "2026-10-22",
-    "interval_days": 3,
+    "due": "2026-11-09",
+    "fact_miss": "decision_wrong",
+    "interval_days": 21,
     "mastery": 2.0,
     "misconception": false,
     "step": 0
    },
-   "ID-02": {
-    "calibration": "overconfident",
+   "GEN-12": {
+    "calibration": "aligned",
     "comfort": 5,
-    "due": "2026-10-22",
-    "interval_days": 3,
-    "mastery": 3.0,
+    "due": "2026-12-03",
+    "interval_days": 45,
+    "mastery": 5.0,
     "misconception": false,
     "step": 1
+   },
+   "TOX-01": {
+    "calibration": "confident_error",
+    "comfort": 4,
+    "due": "2026-11-09",
+    "interval_days": 21,
+    "mastery": 1.0,
+    "misconception": true,
+    "step": 0
    }
   },
   "warnings": []
@@ -880,27 +799,21 @@
   "performance": 3,
   "solid": "Example: what felt solid in round 7",
   "topic_comfort": {
-   "GEN-01": 5,
-   "GEN-12": 4,
-   "HEME-02": 2,
-   "ID-02": 5
+   "GEN-08": 5,
+   "GEN-09": 2,
+   "GEN-12": 5,
+   "TOX-01": 4
   }
  },
  "round": {
   "case": {
-   "diagnosis": "Example diagnosis: Perioperative risk assessment & medical consultation",
+   "diagnosis": "Example diagnosis: Fluid & electrolyte therapy, maintenance fluids",
    "patient": "Example patient 7",
    "presentation": "Example presentation 7",
    "setting": "ward"
   },
   "case_format": "unfolding",
-  "gaps": [
-   {
-    "gap": "Example gap 7.1: missed the decision point",
-    "source": "graded",
-    "topic": "HEME-02"
-   }
-  ],
+  "gaps": [],
   "items": [
    {
     "coding": {
@@ -922,7 +835,7 @@
     },
     "confidence": "sure",
     "mastery": 5,
-    "topic": "GEN-01",
+    "topic": "GEN-12",
     "type": "case"
    },
    {
@@ -939,7 +852,7 @@
     "correct": false,
     "mastery": 2,
     "stem_summary": "Example MCQ stem 7.1",
-    "topic": "HEME-02",
+    "topic": "GEN-09",
     "type": "mcq"
    },
    {
@@ -950,7 +863,7 @@
     "correct": true,
     "mastery": 4,
     "stem_summary": "Example MCQ stem 7.2",
-    "topic": "ID-02",
+    "topic": "GEN-08",
     "type": "mcq"
    },
    {
@@ -967,17 +880,17 @@
     "correct": false,
     "mastery": 1,
     "stem_summary": "Example MCQ stem 7.3",
-    "topic": "GEN-12",
+    "topic": "TOX-01",
     "type": "mcq"
    }
   ],
   "log_id": "S0007",
   "minutes": 40,
   "selection_reasons": {
-   "GEN-01": "due",
+   "GEN-08": "new",
+   "GEN-09": "new",
    "GEN-12": "new",
-   "HEME-02": "due",
-   "ID-02": "due"
+   "TOX-01": "new"
   },
   "summary": "Synthetic round 7 of an example ledger.",
   "tags": [
@@ -1354,9 +1267,8 @@
     "GEN-04": {
      "calibration": "confident_error",
      "comfort": 4,
-     "drilldown_limit": true,
-     "due": "2026-10-23",
-     "interval_days": 7,
+     "due": "2026-11-06",
+     "interval_days": 21,
      "mastery": 1.0,
      "misconception": true,
      "step": 0
@@ -1364,8 +1276,8 @@
     "GI-03": {
      "calibration": "aligned",
      "comfort": 4,
-     "due": "2026-10-23",
-     "interval_days": 7,
+     "due": "2027-01-14",
+     "interval_days": 90,
      "mastery": 5.0,
      "misconception": false,
      "step": 2
@@ -1373,8 +1285,8 @@
     "HEME-06": {
      "calibration": "underconfident",
      "comfort": 2,
-     "due": "2026-10-19",
-     "interval_days": 3,
+     "due": "2026-11-07",
+     "interval_days": 22,
      "mastery": 5.0,
      "misconception": false,
      "step": 1
@@ -1382,9 +1294,9 @@
     "NEURO-03": {
      "calibration": "aligned",
      "comfort": 4,
-     "due": "2026-10-19",
+     "due": "2026-11-30",
      "gap_retested": false,
-     "interval_days": 3,
+     "interval_days": 45,
      "mastery": 4.0,
      "misconception": false,
      "step": 1

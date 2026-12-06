@@ -20,6 +20,7 @@ from .constants import (
     PARAGRAPHS,
     ROUND_LIMITS,
 )
+from .spacing import SPACING_PRESETS, spacing_preset
 from .utilities import CmeError, apply_paragraphs, die, load_json, parse_stamp
 
 # ---------------------------------------------------------------- usage: full or economy (issue #93, ADR 0015)
@@ -61,10 +62,11 @@ def apply_prefs(state, prefs, warnings=None):
     paragraphs = apply_paragraphs(state, prefs, warnings)
     paragraphs.update(apply_usage_pref(state, prefs, warnings))
     paragraphs.update(apply_extras_pref(state, prefs, warnings))
+    paragraphs.update(apply_spacing_pref(state, prefs, warnings))
     if "round" not in prefs and any(
-        k in prefs for k in [p for p, _, _ in PARAGRAPHS] + ["usage", "extras"]
+        k in prefs for k in [p for p, _, _ in PARAGRAPHS] + ["usage", "extras", "spacing"]
     ):
-        return paragraphs  # a document that holds paragraphs, the usage or the extras only
+        return paragraphs  # a document that holds paragraphs, the usage, extras or spacing only
     if not isinstance(prefs.get("round"), dict) or not prefs.get("updated"):
         warnings.append("page settings ignored: expected {round: {...}, base, updated}")
         return paragraphs
@@ -130,6 +132,34 @@ def apply_usage_pref(state, prefs, warnings):
         return {}
     cfg["usage"] = value
     return {"usage": value}
+
+
+def apply_spacing_pref(state, prefs, warnings):
+    """The spacing preset the learner chose on their page (issue #200): prefs["spacing"] =
+    {"value": "focused", "balanced" or "wide", "updated": "<ISO time>"}. Applied once, like the
+    usage: when its `updated` is later than config.spacing_preset_set_at (or that was never set),
+    so a later change made in a chat wins. Returns {"spacing_preset": <value>} when it changed."""
+    doc = prefs.get("spacing")
+    if doc is None:
+        return {}
+    value = doc.get("value") if isinstance(doc, dict) else None
+    stamp = parse_stamp(doc.get("updated")) if isinstance(doc, dict) else None
+    if value not in SPACING_PRESETS or not stamp:
+        warnings.append(
+            "page settings ignored: spacing needs {value: %s, updated}"
+            % " or ".join(SPACING_PRESETS)
+        )
+        return {}
+    cfg = state["config"]
+    set_at = cfg.get("spacing_preset_set_at")
+    theirs = parse_stamp(set_at)
+    if set_at is not None and not (theirs and stamp > theirs):
+        return {}  # applied before, or overtaken by a later change in a chat
+    cfg["spacing_preset_set_at"] = str(doc["updated"])
+    if spacing_preset(cfg) == value:
+        return {}
+    cfg["spacing_preset"] = value
+    return {"spacing_preset": value}
 
 
 def apply_extras_pref(state, prefs, warnings):
@@ -636,6 +666,18 @@ def speed_settings_new(path):
     except (CmeError, AttributeError, OSError):
         return False
     return isinstance(cfg, dict) and ("helpers" not in cfg or "prepare_ahead" not in cfg)
+
+
+def spacing_preset_new(path):
+    """True while the ledger as stored at `path` holds settings but no spacing preset: it was last
+    written before the presets (issue #200, ADR 0026), and the learner is told once what their
+    spacing now is (`start`'s `spacing_new`). A fact about the stored ledger, which the load step
+    has already filled in memory; the first save writes the preset, so it is said once."""
+    try:
+        cfg = load_json(path).get("config")
+    except (CmeError, AttributeError, OSError):
+        return False
+    return isinstance(cfg, dict) and "spacing_preset" not in cfg
 
 
 def empty_agg():

@@ -16,8 +16,11 @@ is a developer tool: it lives here, never in the plugin, and writes only into it
 
 A **strategy** is a JSON file (sim/strategies/): {"name", "label", "note", "config"}. `config` is
 laid over the ledger's settings before the first round: `intervals_days`, `spacing` (the spacing
-policy's fields, cme_engine/spacing.py, state_schema.md §4.3) or any other setting. S0, today's
-rules, has an empty config. A later switch (fact-miss routing #196, card pull-forward #197,
+policy's fields, cme_engine/spacing.py, state_schema.md §4.3) or any other setting. A strategy names
+what differs from the engine's base spacing (the constants, every ledger's spacing until the presets
+of #200), which `apply_strategy` lays down first as the learner's own; S0, the base, has an empty
+config. The learner's presets are three of them: Focused is S7, Balanced S4, Wide S6
+(tests/test_spacing_presets.py holds them equal). A later switch (fact-miss routing #196, card pull-forward #197,
 nearness weights #198) is one more key under config.spacing: the strategy format does not change.
 S0-S8 (sim/strategies/) are the nine strategies of #191; their results are in
 sim/reports/spacing-strategies-2026-12/ (#199). The scripted examiner writes a gap for every score
@@ -116,9 +119,22 @@ def load_strategy(path):
     return s
 
 
+def base_spacing():
+    """The engine's base spacing named in full, as a learner's own settings (which any preset
+    leaves alone): what a strategy's config is laid over."""
+    policy = cme.spacing_defaults()
+    spacing = {}
+    for name in cme.SPACING_SETTINGS:
+        v = getattr(policy, name)
+        spacing[name] = dict(v) if isinstance(v, tuple) else v
+    return {"intervals_days": list(policy.intervals_days), "spacing": spacing}
+
+
 def apply_strategy(st, strategy):
-    """Lay the strategy's config over the ledger's settings (spacing merged field by field)."""
+    """Lay the base spacing, then the strategy's config, over the ledger's settings (spacing
+    merged field by field)."""
     cfg = st["config"]
+    cfg.update(base_spacing())
     for k, v in strategy["config"].items():
         if k == "spacing" and isinstance(v, dict):
             cfg["spacing"] = dict(cfg.get("spacing") or {}, **v)

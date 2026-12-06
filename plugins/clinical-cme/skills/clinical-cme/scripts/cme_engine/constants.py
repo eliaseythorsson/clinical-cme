@@ -25,7 +25,9 @@ DEFAULT_CONFIG = {
     # topic is answered well (EVIDENCE_DEPTHS)
     "target_sessions_per_week": 3,
     "review_interval_days": 42,
-    "intervals_days": [1, 3, 7, 16, 35, 90],
+    "intervals_days": None,  # the ladder of the learner's own; null: the spacing preset's
+    "spacing_preset": "wide",  # focused | balanced | wide (SPACING_PRESETS, issue #200, ADR 0026)
+    "spacing_preset_set_at": None,  # when the preset was last set (setup, a chat, the page)
     "new_topics_per_round": 1,
     "lab_units": "SI",
     "blood_gas_units": "mmHg",
@@ -130,6 +132,7 @@ CONTENT_NEUTRAL_CONFIG = (
     "flashcards",
     "cards_per_round",
     "extras_set_at",
+    "spacing_preset_set_at",
 )
 # The labels are display only (never used to write an item), and the `_set_at` stamps only date
 # the paragraphs: the paragraphs themselves are not here.
@@ -175,8 +178,12 @@ FIGURE_CAPS = {"full": {"prepared": 3, "round": None}, "economy": {"prepared": 1
 FIGURE_FOUND = ("kit", "search")  # prepared with the round; found by the examiner after the answers
 FIGURE_SIGN_IN = "(sign-in)"  # marks a source that is only a fallback: the page needs a sign-in
 SELF_RATING_FACTOR = {1: 1.6, 2: 1.3, 3: 1.0, 4: 0.8, 5: 0.6}
-# The spacing numbers below are the defaults of the spacing policy (spacing.py, issue #194): the
-# engine reads them through spacing_policy, which a ledger's config.spacing can change.
+# The spacing numbers below are the base of the spacing policy (spacing.py, issue #194): the engine
+# reads them through spacing_policy, where the learner's preset (SPACING_PRESETS, issue #200) and
+# their own config.spacing are laid over them.
+# The ladder under every preset (the default ladder until issue #200; ledgers from before it hold it
+# as their own, which upgrade step `spacing_preset` hands back to the preset)
+INTERVALS_DAYS = (1, 3, 7, 16, 35, 90)
 MIN_RETURN_DAYS = 3  # no tested topic and no open gap comes back sooner than this (ADR 0003)
 OVERCONFIDENT_RETURN_DAYS = 3  # an overconfident answer returns at most this soon
 SELF_GAP_RETURN_DAYS = 7  # a gap the learner reported caps the interval at this
@@ -200,10 +207,10 @@ BACKLOG_SHARES = (("theme", 45), ("repeat", 40), ("wildcard", 15))
 SHORT_BLOCK_TOPICS = 4
 SHORT_BLOCK_ROUNDS = 2
 # Fact misses go to cards (issue #196): a topic whose only misses are facts (knowledge: missing,
-# numeric, outdated) keeps its rung instead of resetting. Off until the integration check (#191).
+# numeric, outdated) keeps its rung instead of resetting. Off in the base; every preset turns it on.
 FACT_MISSES_TO_CARDS = False
 # Struggling cards pull their topic back (issue #197): days a struggling card brings its topic's
-# due date forward at a close. 0 (off) until the integration check (#191).
+# due date forward at a close. 0 (off) in the base; every preset sets 14.
 CARD_PULLBACK_DAYS = 0
 # The measured weakness of an area in the theme proposal (issue #80): (mean current mastery of its
 # tested topics, factor), linear between the points and clamped outside them. Nothing tested: 1.0.

@@ -193,6 +193,9 @@ def round_for(st, plan):
             )
         rnd["items"].append(item)
         rnd["selection_reasons"][tid] = planned["reason_code"]
+    # a fact-only miss opens no gap where the ledger's spacing sends it to cards (grading.md, #228)
+    carded = cme.carded_fact_topics(rnd["items"], cme.spacing_policy(st))
+    rnd["gaps"] = [g for g in rnd["gaps"] if g["topic"] not in carded]
     return rnd
 
 

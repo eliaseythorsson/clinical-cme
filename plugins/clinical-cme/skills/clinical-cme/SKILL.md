@@ -228,7 +228,8 @@ for the reflection), then the same message as `reflection`.
   of items due over the next few days, not their names; in one line how the reflection changed
   the plan, without dates per topic; when the next session fits), with `say`'s lines and the
   file in `attach`; "1 correction to an earlier session was added to your log" if errata were
-  written; with `keep.speed_settings_new`, `preparing.md` §5's line once. No reminders, no other
+  written; with `keep.speed_settings_new`, `preparing.md` §5's line once; with `keep.spacing_new`,
+  that line word for word, once. No reminders, no other
   round unless asked. Then prepare the next round, saying nothing about it. A discussion after
   the close is appended (`session_log.md` §4).
 

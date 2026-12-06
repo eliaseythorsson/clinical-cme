@@ -15,6 +15,7 @@ from .plan import plan_round, plan_summary
 from .podcasts import write_feeds
 from .prepared import take_prepared
 from .scheduling import review_status
+from .spacing import spacing_notice, spacing_status
 from .store import NEUTRAL, ROUND, open_work, set_aside_round, write_ledger
 from .themed_blocks import based_on, block_status, next_block, plan_counts
 from .usage import (
@@ -24,6 +25,7 @@ from .usage import (
     guideline_context,
     listening_status,
     mix_in_force,
+    spacing_preset_new,
     speed_settings,
     speed_settings_new,
     usage_mode,
@@ -127,6 +129,10 @@ def status_dict(st, path, today):
         "bytes": os.path.getsize(path),
         # true until the first save with version 4.3: tell the learner once about the speed settings
         "speed_settings_new": speed_settings_new(path),
+        # the spacing preset in force (issue #200), and `spacing_new`, the line that tells a learner
+        # from before the presets once what their spacing now is (null for everyone else)
+        "spacing": spacing_status(st),
+        "spacing_new": spacing_notice(cfg) if spacing_preset_new(path) else None,
     }
 
 
@@ -170,6 +176,7 @@ def cmd_start(args):
     st, path = current_ledger(work, info)
     today = today or learner_today(st["profile"], at, offset) or job_date(work) or dt.date.today()
     refuse_newer(st)  # a round this engine could not save is not begun
+    spacing_new = spacing_preset_new(path)  # read before a write below stores the preset
     if not args.store and note_utc_offset(st, offset):
         path, _ = write_ledger(work, info, st, today, NEUTRAL, extra)
         extra["utc_offset_recorded"] = offset
@@ -184,6 +191,7 @@ def cmd_start(args):
         # it is set aside
         path, _ = write_ledger(work, info, st, today, ROUND, kept)
     status = status_dict(st, path, today)
+    status["spacing_new"] = spacing_notice(st["config"]) if spacing_new else None
     status.update(extra)
     status.update(kept)
     status["work"] = os.path.abspath(work)
@@ -269,6 +277,11 @@ def cmd_start(args):
         status["opening"] += (
             " This round is written now, for the usage you set on your page: %s."
             % usage_mode(st["config"]).capitalize()
+        )
+    if "spacing" in rewritten:
+        status["opening"] += (
+            " This round is written now, for the spacing you set on your page: %s."
+            % status["spacing"]["name"]
         )
     if any(r in EXTRAS.values() for r in rewritten):
         status["opening"] += " This round is written now, for the extras you switched on your page."

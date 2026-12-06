@@ -17,6 +17,7 @@ from .constants import (
     CAP_SESSIONS,
     DEFAULT_CONFIG,
     DEFAULT_PROFILE,
+    INTERVALS_DAYS,
     SCHEMA,
     SKILL_VERSION,
 )
@@ -63,7 +64,7 @@ def new_state(today):
 
 STAMP_KEY = "skill_version"
 FORMAT_KEY = "ledger_format"
-LEDGER_FORMAT = 1
+LEDGER_FORMAT = 2
 
 
 def version_key(v):
@@ -228,7 +229,13 @@ LEDGER_CARRIED = {
 }
 # The types of the settings and the profile, read off their defaults; a null default declares
 # the type the value has once set.
-CONFIG_NULLABLE = {"round_set_at": str, "usage_set_at": str, "extras_set_at": str}
+CONFIG_NULLABLE = {
+    "round_set_at": str,
+    "usage_set_at": str,
+    "extras_set_at": str,
+    "intervals_days": list,
+    "spacing_preset_set_at": str,
+}
 PROFILE_NULLABLE = {
     "display_name": str,
     "subspecialty": str,
@@ -258,6 +265,7 @@ CONFIG_NULL = {
     "round_set_at": None,
     "usage_set_at": None,
     "extras_set_at": None,
+    "spacing_preset_set_at": None,
 }
 # Settings whose empty value (0, "", []) means "not set": they read as the default.
 CONFIG_EMPTY = (
@@ -266,6 +274,7 @@ CONFIG_EMPTY = (
     "guideline_region",
     "guideline_sweeps",
     "usage",
+    "spacing_preset",
 )
 PROFILE_EMPTY = ("specialty",)
 # A ledger written before the round mix and its length were settings of their own keeps what every
@@ -374,6 +383,20 @@ def upgrade_set_by_learner(st):
     return st
 
 
+def upgrade_spacing_preset(st):
+    """A ledger from before the spacing presets (issue #200, ADR 0026) has no `spacing_preset`: it
+    moves to the default preset, which the load step gives it. The ladder it holds is the old
+    default unless its learner changed it, so that one is handed back to the preset (null); one
+    the learner changed stays theirs. Due dates are not touched: the preset spaces each topic
+    from its next scheduling on."""
+    cfg = st.get("config")
+    if not isinstance(cfg, dict) or "spacing_preset" in cfg:
+        return st
+    if cfg.get("intervals_days") == list(INTERVALS_DAYS):
+        cfg["intervals_days"] = None
+    return st
+
+
 # The upgrade steps, oldest first: each brings a ledger written before one change to what the
 # engine reads since, in place, and is a no-op afterwards. A new step goes at the end.
 UPGRADES = (
@@ -392,6 +415,7 @@ UPGRADES = (
         "set_by_learner",
         upgrade_set_by_learner,
     ),  # what the learner set, before the usage presets (issue #93)
+    ("spacing_preset", upgrade_spacing_preset),  # the old default ladder to the preset (#200)
 )
 
 

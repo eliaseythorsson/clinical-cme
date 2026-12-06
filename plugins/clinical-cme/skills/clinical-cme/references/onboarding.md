@@ -178,6 +178,21 @@ feedback depth (detailed · standard); review with deep analysis every 1 · 2 ·
 Where the app offers structured questions, ask the mix as one multiple-choice question
 allowing several answers; if nothing is chosen, use the default.
 
+Spacing, one question with the three choices and their lines (`spacing.line` in `init`'s output
+says the same; ADR 0026):
+
+> How soon should topics come back?
+> - **Wide** (recommended): topics come back in three weeks to a year and a half, and about half
+>   of each round covers new ground: the most of your field in the time you have.
+> - **Balanced**: topics come back in two weeks to a year, with about 40% of each round on new
+>   ground.
+> - **Focused**: topics come back sooner (from a week to six months), for a few areas you want to
+>   hold tightly.
+
+→ `config.spacing_preset` `wide` / `balanced` / `focused`; no answer: Wide, the default (pass
+nothing). Every choice sends a missed fact to the flashcards rather than bringing the whole topic
+back. It can be changed at any time ("spacing focused") or on the page.
+
 Helpers, one question (only where this session can start helper agents; otherwise keep the
 default and do not ask): **With helpers (default)** — a separate author writes each round, a
 helper checks the sources while you answer, and this conversation only grades, so the grader never marks its own questions and feedback follows
@@ -233,6 +248,7 @@ pick other numbers, here or on the page.
 | Specialty | `profile.specialty` (default "Internal/hospital medicine") |
 | Time per session | `session_minutes` 15 / 25 / 35 / 45, and the mix from the table above |
 | Feedback depth | `feedback_depth` detailed (default) / standard |
+| Spacing: Wide / Balanced / Focused (or no answer) | `spacing_preset` "wide" (default) / "balanced" / "focused" |
 | No deeper evidence on topics answered well | `evidence_ladder` false (default true: `evidence_depth.md`) |
 | Frequency | `target_sessions_per_week` 5 / 3 / 2 / 1 |
 | Self-ratings | `profile.domain_self_ratings` {CODE: n} |

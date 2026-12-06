@@ -125,6 +125,9 @@ so it starts at once and feedback follows your answers directly. Say 'helpers of
 prepare ahead' to change that. I can also set up a nightly task that makes sure a round is
 always ready, even if you close the app early — say 'prepare my rounds overnight'."
 
+Likewise, if `spacing_new` in the `start` output holds a line (a learner from before the spacing
+presets, ADR 0026), add that line to the close message, word for word, once.
+
 ## 6. A round that was not prepared
 
 `prepared.used` is false in the `start` output: the round is written at the session,

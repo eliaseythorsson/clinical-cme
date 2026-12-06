@@ -5,7 +5,7 @@ import copy
 import json
 import re
 
-from conftest import REFLECTION, ROUND
+from conftest import REFLECTION, ROUND, base_spacing
 
 SCORE = {
     "item": "Case",
@@ -19,8 +19,8 @@ DISPUTE = {"item": "Q1", "topic": "PULM-04", "from": 4, "to": 4.5, "outcome": "b
 
 
 def closed(work, reflection=None, config=None):
-    """A round saved, closed and published; returns the close output."""
-    work.init(config=config)
+    """A round saved, closed and published, on the base spacing; returns the close output."""
+    work.init(config=dict(base_spacing(), **(config or {})))
     work.save_round("2026-11-02")
     out = work.close_round("2026-11-02", reflection)
     work.publish()

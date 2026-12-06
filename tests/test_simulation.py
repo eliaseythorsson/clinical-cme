@@ -758,7 +758,7 @@ def test_opening_without_the_block_line_fails(script):
     _, rep = s.report()
     blinding = rep["checks"]["blinding"]
     assert rep["ok"] is False and blinding["leaks"] == 0
-    assert blinding["block_line"] == "Block: Cardiology, round 1 of 12"
+    assert blinding["block_line"] == "Block: Cardiology, round 1 of 6"  # Wide's blocks
     assert any("block line" in p for p in blinding["problems"])
 
 

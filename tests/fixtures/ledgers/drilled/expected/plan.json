@@ -4,17 +4,17 @@
   "backlog": {
    "overdue": 11,
    "shares": {
-    "repeat": 40,
-    "theme": 45,
-    "wildcard": 15
+    "repeat": 35,
+    "theme": 15,
+    "wildcard": 50
    }
   },
   "length": 12,
   "line": "Block: Cardiology, round 8 of 12",
   "mix": {
-   "repeat": 1,
+   "repeat": 0,
    "theme": 2,
-   "wildcard": 1
+   "wildcard": 2
   },
   "name": "Cardiology",
   "round": 8,
@@ -73,95 +73,44 @@
    "topic": "CARD-08"
   },
   {
-   "already_used": [
-    {
-     "date": "2026-10-13",
-     "id": "S0005",
-     "kind": "mcq",
-     "stem": "Example MCQ stem 5.4",
-     "topic": "GI-05"
-    },
-    {
-     "date": "2026-10-16",
-     "id": "S0006",
-     "kind": "mcq",
-     "stem": "Example MCQ stem 6.1",
-     "topic": "GI-05"
-    }
-   ],
-   "domain": "GI",
-   "label": "Inflammatory bowel disease flare",
-   "reason": "spaced review due 2026-10-19; last 2.0/5 on 2026-10-16; open gap: Example gap: missed the decision point again in S0006",
-   "reason_code": "due",
-   "retest_gap": {
-    "gap": "Example gap: missed the decision point again in S0006",
-    "how": "Write this item on the gap's decision point, in a new clinical context, and write the line 'retests: G0005' in the item's key header (references/standards.md, rule 9). Only an item that says so, answered well, closes the gap.",
-    "id": "G0005"
-   },
-   "separation": "other domain",
-   "share": "repeat",
-   "slot": "mcq",
-   "topic": "GI-05"
-  },
-  {
-   "already_used": [
-    {
-     "date": "2026-10-04",
-     "id": "S0002",
-     "kind": "mcq",
-     "stem": "Example MCQ stem 2.4",
-     "topic": "CARD-07"
-    }
-   ],
-   "depth": {
-    "how": "If this item is answered well its feedback goes to this depth: write the notes for it under 'Deeper' in the item's kit section and put its studies on the verification list (references/standards.md, rule 8).",
-    "in_a_row": 1,
-    "level": 2,
-    "name": "studies"
-   },
    "domain": "CARD",
-   "label": "Pericardial disease, myocarditis",
-   "reason": "spaced review due 2026-10-07; last 5.0/5 on 2026-10-04",
-   "reason_code": "due",
+   "label": "Bradyarrhythmias & tachyarrhythmias, syncope",
+   "reason": "not yet tested; in the block's theme",
+   "reason_code": "new",
    "separation": "same domain as the case (the block's theme), unrelated topic",
    "share": "theme",
    "slot": "mcq",
-   "topic": "CARD-07"
+   "topic": "CARD-04"
   },
   {
-   "already_used": [
-    {
-     "date": "2026-10-10",
-     "id": "S0004",
-     "kind": "mcq",
-     "stem": "Example MCQ stem 4.4",
-     "topic": "CARD-06"
-    }
-   ],
-   "depth": {
-    "how": "If this item is answered well its feedback goes to this depth: write the notes for it under 'Deeper' in the item's kit section and put its studies on the verification list (references/standards.md, rule 8).",
-    "in_a_row": 1,
-    "level": 2,
-    "name": "studies"
-   },
-   "domain": "CARD",
-   "label": "Hypertensive emergency/urgency",
-   "reason": "spaced review due 2026-10-13; last 5.0/5 on 2026-10-10",
-   "reason_code": "due",
-   "separation": "same domain as the case (the block's theme), unrelated topic",
-   "share": "theme",
-   "slot": "mcq",
-   "topic": "CARD-06"
-  },
-  {
-   "domain": "NEURO",
-   "label": "Altered mental status / delirium",
+   "domain": "ID",
+   "label": "UTI / pyelonephritis / catheter-associated",
    "reason": "not yet tested; chosen by domain weight (blueprint, your self-ratings, emphasis)",
    "reason_code": "new",
    "separation": "other domain",
    "share": "wildcard",
    "slot": "mcq",
-   "topic": "NEURO-04"
+   "topic": "ID-03"
+  },
+  {
+   "domain": "RENAL",
+   "label": "Acid-base disorders (mixed disturbances)",
+   "reason": "not yet tested; chosen by domain weight (blueprint, your self-ratings, emphasis)",
+   "reason_code": "new",
+   "separation": "other domain",
+   "share": "wildcard",
+   "slot": "mcq",
+   "topic": "RENAL-04"
+  },
+  {
+   "domain": "ENDO",
+   "label": "DKA & hyperosmolar hyperglycemic state",
+   "reason": "not yet tested; chosen by domain weight (blueprint, your self-ratings, emphasis)",
+   "reason_code": "new",
+   "separation": "other domain",
+   "share": "wildcard",
+   "slot": "mcq",
+   "topic": "ENDO-01"
   }
  ],
  "lab_units": "SI",
@@ -175,10 +124,10 @@
  },
  "prepare_ahead": true,
  "presentation_order": [
-  "mcq GI-05",
-  "mcq CARD-07",
-  "mcq CARD-06",
-  "mcq NEURO-04",
+  "mcq CARD-04",
+  "mcq ID-03",
+  "mcq RENAL-04",
+  "mcq ENDO-01",
   "case CARD-08"
  ],
  "profile": {

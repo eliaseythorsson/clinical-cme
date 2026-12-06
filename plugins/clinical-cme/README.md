@@ -75,6 +75,7 @@ Setup takes about five minutes. Claude asks:
 - whose guidelines to follow (International unless you name a country) and your specialty;
 - how much of your Claude usage rounds should take, **Full** or **Economy** (below);
 - what a round should contain, how long a session should be and how often you want one;
+- how soon topics should come back: **Wide** (the default), **Balanced** or **Focused**;
 - optional extras: flashcards, podcast picks, short "under the hood" notes.
 
 Every answer has a sensible default, and everything can be changed later just by asking. Claude

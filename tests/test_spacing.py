@@ -9,12 +9,12 @@ import itertools
 
 import pytest
 
-from conftest import load_engine
+from conftest import base_spacing, load_engine
 
 cme = load_engine()
 
 DAY = dt.date(2026, 11, 2)
-INTERVALS = cme.DEFAULT_CONFIG["intervals_days"]
+INTERVALS = list(cme.INTERVALS_DAYS)  # the base's ladder: these tests are written on the base
 PLAN_OPTIONS = dict(
     focused=None,
     mcqs=None,
@@ -33,7 +33,7 @@ def days(n):
 
 
 def ledger(work):
-    return cme.load_json(work.init())
+    return cme.load_json(work.init(config=base_spacing()))
 
 
 def plan(st, today, **options):

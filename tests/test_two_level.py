@@ -14,7 +14,7 @@ import shutil
 import pytest
 
 import examples
-from conftest import ROOT, Work
+from conftest import ROOT, Work, base_spacing, on_base
 from examples import cme
 from test_forms import fill, form, item
 from test_work_folder import Round
@@ -32,7 +32,7 @@ def two_level():
 
 
 def fresh_two_level():
-    st = examples.load_ledger("fresh")
+    st = on_base(examples.load_ledger("fresh"))  # these tests are written on the base
     st["blueprint"] = two_level()
     return st
 
@@ -465,8 +465,11 @@ def mapped_work(tmp_path, mapping=MAPPING_JSON, check=False, blueprint=True):
     shutil.copy(examples.ledger_path("mid_curriculum"), w.ledger)
     today = examples.LEDGERS["mid_curriculum"]
     w.open(today=today)
+    base = ("--config", json.dumps(base_spacing()))  # the plans asserted here are the base's
     if blueprint:
-        w.run("--today", today, "settings", "--work", w.path, "--blueprint", BLUEPRINT_MD)
+        w.run("--today", today, "settings", "--work", w.path, "--blueprint", BLUEPRINT_MD, *base)
+    else:
+        w.run("--today", today, "settings", "--work", w.path, *base)
     r = w.run(
         "--today",
         today,

@@ -15,7 +15,8 @@ What changed in each version: [CHANGELOG.md](CHANGELOG.md).
 2. **Feedback.** Each answer is graded with evidence-based feedback: the key decision, the
    guideline behind it, and reading or listening to follow up.
 3. **Reflection.** One minute on confidence and what to revisit, which sets when each topic
-   comes back.
+   comes back, within the learner's spacing: **Wide** (the default: three weeks to a year and a
+   half, about half of each round on new ground), **Balanced** or **Focused** (sooner).
 4. **Record.** The round is saved to the learner's ledger and their page: scores, the full
    transcript, mastery by topic, reading list and settings.
 
@@ -30,6 +31,7 @@ weeks by default a **progress review** reports calibration, recurring error type
 | Round mix and settings | "add a focused question", "sessions of 30 minutes", "use kPa", "use UK guidelines" |
 | Level and goals | "I'm a fellow now", "aim at the exam in May", "make it harder" |
 | Usage | "use less of my usage" (Economy), "full quality again" (Full) |
+| Spacing | "spacing focused", "spacing balanced", "spacing wide" |
 | Preparation | "prepare my next round", "prepare my rounds overnight" |
 | Review and search | "how am I doing?", "find my cases on sepsis", "turn S0042 into a teaching case" |
 | Corrections | dispute a grade, "record that as 4", "I know this, stop bringing it back" |

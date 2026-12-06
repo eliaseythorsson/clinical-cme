@@ -7,6 +7,7 @@ decision wrong because of the fact, after the interval of the rung below, still 
 `misapplied`, every other category, an uncoded miss and a confident error schedule as before,
 and with the switch off nothing changes."""
 
+import dataclasses
 import datetime as dt
 
 import pytest
@@ -15,8 +16,9 @@ from examples import cme, load_ledger
 
 DAY = cme.parse_date("2026-11-01")
 LADDER = [1, 3, 7, 16, 35, 90]
-ON = cme.spacing_policy({"config": {"spacing": {"fact_misses_to_cards": True}}})
-OFF = cme.spacing_policy()
+# on the base (the constants under every preset), with the switch on and off
+ON = dataclasses.replace(cme.spacing_defaults(), fact_misses_to_cards=True)
+OFF = cme.spacing_defaults()
 TOPIC = "ENDO-05"
 
 
@@ -185,11 +187,15 @@ def test_recording_a_confident_fact_miss_resets_as_today():
 # ---- the setting
 
 
-def test_the_switch_is_off_by_default_and_read_from_config_spacing():
+def test_the_switch_is_off_in_the_base_on_in_every_preset_and_read_from_config_spacing():
     assert cme.spacing_defaults().fact_misses_to_cards is False
+    for name in cme.SPACING_PRESETS:
+        assert cme.spacing_policy({"config": {"spacing_preset": name}}).fact_misses_to_cards
     assert ON.fact_misses_to_cards is True
     assert cme.spacing_problems({"fact_misses_to_cards": True}) == []
     assert cme.spacing_problems({"fact_misses_to_cards": "yes"}) == [
         "config.spacing.fact_misses_to_cards must be true or false"
     ]
-    assert cme.spacing_policy({"config": {"spacing": {"fact_misses_to_cards": 1}}}) == OFF
+    assert cme.spacing_policy({"config": {"spacing": {"fact_misses_to_cards": 1}}}) == (
+        cme.spacing_policy()
+    )  # a value that does not fit: the preset's
