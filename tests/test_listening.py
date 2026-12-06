@@ -1,4 +1,5 @@
-"""Issue #50: one podcast episode per topic at the end of a round. Three candidates per topic
+"""Issue #50: podcast episodes at the end of a round, up to two per topic of 5 to 120 minutes
+(issue #209). Three candidates per topic
 are kept in the kits under "## Listening" (rule 8 of references/standards.md) and linted at
 `finish-prepare`; the examiner's picks go from round.json into the session document as its
 `listening` list; the learner's shows to prefer and to avoid live in `profile.podcast_sources`
@@ -11,7 +12,7 @@ import os
 import pytest
 
 import examples
-from conftest import REFLECTION, ROUND
+from conftest import REFLECTION, ROUND, SKILL
 from examples import cme, episode_link
 from test_finish_prepare import DAY, Next
 from test_prepared_kept import (  # noqa: F401 (fixtures)
@@ -124,7 +125,8 @@ def test_with_listening_off_the_plan_says_so_and_the_kits_need_no_section(tmp_pa
     [
         ("https://open.spotify.com/episode/", "https://open.spotify.com/show/", "link"),
         ("https://open.spotify.com/episode/", "https://example.org/episode/", "link"),
-        ("| 30 min |", "| 120 min |", "length"),
+        ("| 30 min |", "| 121 min |", "length"),
+        ("| 30 min |", "| 4 min |", "length"),
         ("| 30 min |", "| long |", "length"),
         ("| covers: SEALED content | matches: SEALED point", "", "fields"),
     ],
@@ -169,7 +171,7 @@ def test_fewer_than_three_candidates_need_a_line_saying_so(nxt):
         nxt,
         "kit_questions.md",
         "Q1 | points: SEALED point tested; SEALED tempting wrong turn\n",
-        "Q1 | points: SEALED point tested; SEALED tempting wrong turn\n- none: only two episodes of 15 to 90 minutes\n",
+        "Q1 | points: SEALED point tested; SEALED tempting wrong turn\n- none: only two episodes of 5 to 120 minutes\n",
     )
     _, out = nxt.finish()
     assert out["stashed"] is True and out["recheck"] == [] and "warnings" not in out
@@ -179,7 +181,7 @@ def test_a_topic_with_no_episode_at_all_passes_when_the_kit_says_so(nxt):
     text = read(nxt.p("next", "kit_case.md"))
     text = (
         "\n".join(line for line in text.splitlines() if "spotify" not in line)
-        + "\nnone: nothing of 15 to 90 minutes\n"
+        + "\nnone: nothing of 5 to 120 minutes\n"
     )
     nxt.write(os.path.join("next", "kit_case.md"), text)
     _, out = nxt.check().finish()
@@ -242,7 +244,7 @@ def test_reading_the_listening_section():
     assert cme.listening_topics("## Q1\nnotes\n") is None
     assert cme.listening_entry_flaws(topics["Q1"]["entries"][0]) == []
     assert cme.listening_entry_flaws(topics["Q1"]["entries"][0], avoid=["show"]) == ["avoided show"]
-    assert cme.listening_entry_flaws([LINK + "?si=x", "Show", "Title", "14 min", "c", "m"]) == [
+    assert cme.listening_entry_flaws([LINK + "?si=x", "Show", "Title", "4 min", "c", "m"]) == [
         "link",
         "length",
     ]
@@ -307,8 +309,29 @@ def test_a_pick_that_is_not_complete_is_left_out_with_a_warning(rnd):
         "listening pick 2: left out of the session document; correct link"
     )
     assert "topic (one of this round's:" in saved["warnings"][1]
-    assert "topic (one pick per topic)" in saved["warnings"][2]
+    assert "link (the same episode twice for one topic)" in saved["warnings"][2]
     assert saved["warnings"][3].endswith("correct title, minutes")
+
+
+def test_a_topic_gets_up_to_two_picks_of_any_length_in_range(rnd):
+    # issue #209: up to two picks per topic, with no split by length; a third is left out
+    second = dict(PICKS[0], link=episode_link("Q1", 3), title="Episode two", minutes=6)
+    third = dict(PICKS[0], link=episode_link("Q2", 1), title="Episode three", minutes=118)
+    rnd.play_to_feedback(rnd=dict(ROUND, listening=[PICKS[0], second, third]))
+    saved = rnd.save()
+    kept = rnd.read_json("publish", "data", "sessions", "S0001.json")["listening"]
+    assert [(p["topic"], p["minutes"]) for p in kept] == [("GEN-11", 42), ("GEN-11", 6)]
+    assert saved["listening"] == 2 and len(saved["warnings"]) == 1
+    assert saved["warnings"][0] == (
+        "listening pick 3: left out of the session document; correct topic (at most %d picks "
+        "per topic)" % cme.LISTEN_PICKS
+    )
+
+
+@pytest.mark.parametrize("minutes,ok", [(4, False), (5, True), (120, True), (121, False)])
+def test_a_candidate_is_in_form_from_5_to_120_minutes(minutes, ok):
+    fields = [episode_link("Q1", 1), "Show", "Title", "%d min" % minutes, "covers: x", "matches: y"]
+    assert (cme.listening_entry_flaws(fields) == []) is ok
 
 
 def test_a_round_without_listening_has_no_list_and_an_empty_list_is_kept(rnd):
@@ -458,3 +481,23 @@ def test_sources_are_stored_in_one_form_and_a_mistyped_setting_is_refused(w):
     ):
         r = w.run("--today", DAY, "settings", "--work", w.path, flag, json.dumps(bad), ok=False)
         assert r.returncode != 0 and json.loads(r.stdout)["ok"] is False
+
+
+def test_the_references_give_the_length_range_and_the_picks_of_the_constants():
+    # issue #209: constants, rule 8's Listening section, the examiner's and the checker's
+    # references and the lint's description agree on 5 to 120 minutes and up to two picks
+    def flat(name):
+        return " ".join(read(os.path.join(SKILL, "references", name)).split())
+
+    span = "%d to %d minutes" % cme.LISTEN_MINUTES
+    assert cme.LISTEN_MINUTES == (5, 120) and cme.LISTEN_PICKS == 2
+    for name in (
+        "standards_listening.md",
+        "listening.md",
+        "evidence_check.md",
+        "standards_lint.md",
+    ):
+        assert span in flat(name), name
+        assert "15 to 90" not in flat(name), name
+    assert "up to two picks in the final feedback" in flat("standards_listening.md")
+    assert "Up to two podcast episodes per topic" in flat("listening.md")

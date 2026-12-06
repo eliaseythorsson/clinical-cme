@@ -225,8 +225,8 @@ rule 8's Listening section (`standards_listening.md`); this is how the candidate
    about it. A search result's extract that quotes the Spotify episode page with its title
    counts as reached for existence; the length must then come from that extract or from the
    show's own page for the same episode. Never build or guess a link.
-4. **Keep three per topic**: 15 to 90 minutes, a show a physician can learn from (a
-   clinician-led teaching podcast, a journal's or a society's), never one on the avoid list,
+4. **Keep three per topic**: 5 to 120 minutes, short and long alike, a show a physician can
+   learn from (a clinician-led teaching podcast, a journal's or a society's), never one on the avoid list,
    trusted shows first where they fit the point as well. Prefer the episode that covers a
    failure point over one that covers the topic at large, and spread the three over
    different failure points where episodes exist.

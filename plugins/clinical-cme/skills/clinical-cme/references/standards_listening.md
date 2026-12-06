@@ -5,7 +5,7 @@ it too.
 
 **Listening** (`## Listening`, the last section of both kits; left out only when the plan
 has `listening` false): the candidate podcast episodes from which each topic of the round
-gets one pick in the final feedback (`listening.md`). Three candidates per topic,
+gets up to two picks in the final feedback (`listening.md`). Three candidates per topic,
 sealed with the kit. Two hands write the section:
 
 - the **author** writes the heading, one `Sources` line copied from the plan's
@@ -26,12 +26,13 @@ Q1 | points: when to anticoagulate new AF after surgery; tempting: starting at o
 - …
 - …
 Q2 | points: …
-- none: only one episode of 15 to 90 minutes was found
+- none: only one episode of 5 to 120 minutes was found
 - …
 ```
 
-1. An episode is one a physician would learn the point from, 15 to 90 minutes long, as
-   specific to the topic's failure points as can be found. Shows on the learner's `trusted`
+1. An episode is one a physician would learn the point from, 5 to 120 minutes long, as
+   specific to the topic's failure points as can be found. Length is no reason to prefer one
+   episode over another: a short one and a long one are kept alike, by how well they fit. Shows on the learner's `trusted`
    list come first where they fit; a show on the `avoid` list is never kept.
 2. Only an episode whose own Spotify page was reached is kept, with the title and the length
    read from that page. A link that was not reached is not kept (`evidence_check.md` §6).

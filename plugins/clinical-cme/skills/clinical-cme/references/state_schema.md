@@ -551,12 +551,13 @@ The round record, as `save` writes it to `record.json`. A
   that is not complete, or a third one, with a warning naming what to correct. The feedback
   text keeps its Further reading section as before.
 - `listening`: the picks of the feedback's Listening section (`listening.md`), one
-  per topic that got one: the blueprint ID, the Spotify episode link, the show, the title, the
+  entry per pick, up to two per topic: the blueprint ID, the Spotify episode link, the show, the title, the
   minutes, the one-line reason, and `source` (`kit`: a candidate prepared with the round;
   `search`: found after grading). An empty list when no topic got one; no key at all with
   listening off. `save` moves the list into the session document as its `listening` list (the
   ledger and `record.json` never hold it), drops anything after the id in a link, and leaves
-  out a pick that is not complete, with a warning naming what to correct.
+  out a pick that is not complete, a third for one topic or the same episode twice for one
+  topic, with a warning naming what to correct.
 - `figures`: the figure links the feedback gave (`feedback_guide.md` §2, Figures), one entry
   each: the blueprint ID of the topic (one of this round's), `item` (`Q2`, `case`), `element`
   (`Q2.1`, `case.3` or `decisive`), the `finding` in a few words, the page's own http(s)

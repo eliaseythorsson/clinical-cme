@@ -10,6 +10,7 @@ from .constants import (
     FIGURE_CAPS,
     FIGURE_FOUND,
     FIGURE_SIGN_IN,
+    LISTEN_PICKS,
     LISTEN_SOURCES,
     PAGE_VERSION,
     READING_LINK_RE,
@@ -137,8 +138,8 @@ def session_doc_a(rnd, sid, md, today):
 
 def listening_picks(rnd, warnings):
     """Take the examiner's `listening` list out of the round (it belongs to the session document,
-    not to the ledger) and return it as the document keeps it: one pick per topic of the round,
-    each {topic, link, show, title, minutes, why} and, when given, `source` ("kit": a candidate
+    not to the ledger) and return it as the document keeps it: up to LISTEN_PICKS picks per topic
+    of the round, each {topic, link, show, title, minutes, why} and, when given, `source` ("kit": a candidate
     prepared with the round; "search": found after grading). None when the round has no such
     list (listening is off). A pick that is not complete is left out, with a warning that names
     its place in the list and what is missing."""
@@ -151,7 +152,7 @@ def listening_picks(rnd, warnings):
         )
         return None
     topics = [it.get("topic") for it in rnd.get("items") or [] if isinstance(it, dict)]
-    picks, seen = [], set()
+    picks, seen = [], {}
     for n, p in enumerate(raw, 1):
         tag = "listening pick %d" % n
         if not isinstance(p, dict):
@@ -168,8 +169,10 @@ def listening_picks(rnd, warnings):
         ]
         if topic not in topics:
             wrong.append("topic (one of this round's: %s)" % ", ".join(str(t) for t in topics))
-        elif topic in seen:
-            wrong.append("topic (one pick per topic)")
+        elif len(seen.get(topic, ())) >= LISTEN_PICKS:
+            wrong.append("topic (at most %d picks per topic)" % LISTEN_PICKS)
+        elif link in seen.get(topic, ()):
+            wrong.append("link (the same episode twice for one topic)")
         if not SPOTIFY_EPISODE_RE.match(link):
             wrong.append("link (https://open.spotify.com/episode/<id>)")
         if minutes is None or minutes < 1:
@@ -179,7 +182,7 @@ def listening_picks(rnd, warnings):
                 "%s: left out of the session document; correct %s" % (tag, ", ".join(wrong))
             )
             continue
-        seen.add(topic)
+        seen.setdefault(topic, set()).add(link)
         pick = {
             "topic": topic,
             "link": link,

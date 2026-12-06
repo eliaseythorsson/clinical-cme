@@ -140,7 +140,7 @@ form): `save` writes them into the session document and the learner's page lists
 "Reading, listening & figures", where they can be marked as done. No pointer → an empty list.
 
 ### E2. Listening (when `listening.on` is true in the `start` output)
-One podcast episode per topic of the round, straight after Further reading: how each is picked,
+Up to two podcast episodes per topic of the round, straight after Further reading: how each is picked,
 its form and what goes into `round.json` are in `listening.md`.
 
 ### Figures (when `figures.on` is true in the `start` output)

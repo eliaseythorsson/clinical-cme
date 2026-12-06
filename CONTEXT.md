@@ -194,7 +194,7 @@ The prepared block (`deeper`) that holds the checked studies and design features
 _Avoid_: Deeper notes (the outline it replaced)
 
 **Listening pick**:
-The one podcast episode a topic of the round gets in the final feedback: 15 to 90 minutes, chosen for the gap the learner showed, given as a Spotify link with a one-line reason.
+One of the up to two podcast episodes a topic of the round gets in the final feedback: 5 to 120 minutes, chosen for the gap the learner showed, given as a Spotify link with a one-line reason; a second only where it adds what the first does not, never a split by length.
 _Avoid_: recommendation, podcast link
 
 **Reading pointer**:
@@ -205,7 +205,7 @@ _Avoid_: reference, reading list
 The reading pointers, listening picks and figure links of past sessions as the page lists them under "Reading, listening & figures" (`library` in the page file). Whether one is done (a figure: viewed) is kept in the viewer's browser, never in the store.
 
 **Candidate episode**:
-One of up to three episodes per topic that the checker finds when the round is prepared and that stay sealed in the kit; the pick is taken from them when one covers the learner's gap.
+One of up to three episodes per topic that the checker finds when the round is prepared and that stay sealed in the kit; the picks are taken from them when they cover the learner's gap.
 
 **Podcast sources**:
 The shows the learner trusts and the shows to avoid; asked once, and always respected.

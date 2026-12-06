@@ -5,6 +5,10 @@ describe the skill; **page update** entries describe the learner's page, which u
 at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 [eliaseythorsson/clinical-cme](https://github.com/eliaseythorsson/clinical-cme/issues).
 
+## Unreleased
+
+- **Podcast picks**: episodes of 5 to 120 minutes (was 15 to 90), and up to two picks per topic with no split by length (the kit still keeps three candidates); the page's extras hint says so, page version unchanged (#209).
+
 ## What is new in version 8.2.0
 
 Ready to share with colleagues (spec #155).
