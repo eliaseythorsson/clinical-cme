@@ -256,6 +256,24 @@ def reading_pointers(rnd, warnings):
     return out
 
 
+# A figure line the checker writes (evidence_check.md §7): `<http(s) link> | <source>[ (sign-in)] |
+# look: <what to look at>`, under a finding of a kit's Figures section or as a card's `figure:`
+FIGURE_FIELDS = 3
+
+
+def figure_line_flaws(fields):
+    """What is wrong with one figure line the checker wrote, as words that name no content: []
+    when it has its three fields, an http(s) link and a `look:` line."""
+    flaws = []
+    if len(fields) != FIGURE_FIELDS or not all(fields):
+        flaws.append("fields")
+    if not READING_LINK_RE.match(fields[0].strip("<>") if fields else ""):
+        flaws.append("link")
+    if len(fields) < 3 or not fields[2].lower().startswith("look:") or not fields[2][5:].strip():
+        flaws.append("look")
+    return flaws
+
+
 def figure_links(rnd, warnings, caps=None):
     """Take the examiner's `figures` list out of the round (like `reading`, it belongs to the
     session document, not to the ledger; ADR 0016) and return it as the document keeps it: the

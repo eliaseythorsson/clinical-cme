@@ -51,6 +51,8 @@ h1{font-size:1.25rem;font-weight:600;letter-spacing:-.02em;margin:0}
 .context{color:var(--ink)}
 .source{color:var(--muted);font-size:.82rem;overflow-wrap:anywhere}
 .source a{color:var(--accent)}
+.figure{font-size:.85rem;overflow-wrap:anywhere}
+.figure a{color:var(--accent)}
 .empty{color:var(--muted);text-align:center;margin:auto 0;padding:24px 8px}
 .empty h2{font-size:1.1rem;color:var(--ink);margin:0 0 6px}
 .bar{position:sticky;bottom:0;background:var(--bg);padding:10px 0 max(14px,env(safe-area-inset-bottom,0px));display:flex;gap:8px}
@@ -128,6 +130,7 @@ h1{font-size:1.25rem;font-weight:600;letter-spacing:-.02em;margin:0}
       <div class="cloze" id="cloze"></div>
       <div class="back" id="back" hidden>
         <div class="context" id="context"></div>
+        <div class="figure" id="figure" hidden></div>
         <div class="source" id="source"></div>
         <div class="row" id="retire-box" hidden><button class="mini" id="retire" type="button">Retire this card</button><span class="note">You know it well: it leaves review, kept under More with Bring back.</span></div>
         <div class="suggested" id="suggested" hidden></div>
@@ -246,7 +249,7 @@ var DeckCore = (function(){
   const SUMMARY_DAYS = 30, MERGED_KEEP = 60;
   // the card fields a round's file may give (CARD_SHAPE in cme.py, with the deck's id)
   const CONTENT = ["id", "fact", "item", "type", "topic", "subtopic", "tags", "context", "cloze", "source", "date",
-                   "guideline", "status", "from_gap", "gap", "session", "released", "update", "backfill"];
+                   "guideline", "status", "from_gap", "gap", "session", "released", "update", "backfill", "figure"];
   const ID_RE = /^(?!\.\.?$)[A-Za-z0-9_.~:@+-]{1,120}$/;    // a db path segment, never "." or ".."
   function settings(doc){
     const s = Object.assign({}, DEFAULTS);
@@ -262,6 +265,7 @@ var DeckCore = (function(){
     card.tags = Array.isArray(c.tags) ? c.tags.map(String) : [];
     card.from_gap = !!c.from_gap;
     card.backfill = !!c.backfill;                  // #110: a card from past rounds, queued behind the rounds' new cards
+    card.figure = figureOf(c.figure);              // #206: a visual card's verified figure, shown on the back only
     card.n = Number.isInteger(n) ? n : 0;          // its place in the round's file (gap cards first)
     if (typeof c.statement === "string" && Number.isInteger(c.blank)) {   // #201: one blank of a statement
       card.statement = c.statement; card.blank = c.blank;
@@ -498,6 +502,27 @@ var DeckCore = (function(){
     }
     return out + esc(String(text || "").slice(at));
   }
+  // #206: a visual card's figure, as the round's file gives it ({link, source, look}, `sign_in`
+  // for a page behind a sign-in), or null when it is not one
+  function figureOf(f){
+    if (!f || typeof f !== "object") return null;
+    const str = (v) => typeof v === "string" ? v.replace(/\s+/g, " ").trim() : "";
+    const fig = {link: str(f.link), source: str(f.source), look: str(f.look)};
+    if (!/^https?:\/\/\S+$/i.test(fig.link) || !fig.source || !fig.look) return null;
+    if (f.sign_in === true) fig.sign_in = true;
+    return fig;
+  }
+  // the figure on a card's back: a link (https only, the runtime's rule; any other address
+  // stays text) to the page, named by its source, with what to look at
+  function figureHTML(f){
+    const fig = figureOf(f);
+    if (!fig) return "";
+    const name = esc(fig.source);
+    const link = /^https:\/\//i.test(fig.link)
+      ? `<a href="${esc(fig.link)}" target="_blank" rel="noopener noreferrer">${name}</a>`
+      : `${name} (${esc(fig.link)})`;
+    return `Figure: ${link}. Look at ${esc(fig.look)}`;
+  }
   // a source line: text escaped, https addresses alone as links (the runtime's rule for links
   // found in stored data); any other address stays text
   function sourceHTML(text){
@@ -506,7 +531,7 @@ var DeckCore = (function(){
   }
   const ivlText = (d) => d <= 0 ? "today" : d < 30 ? d + "d" : d < 365 ? Math.round(d / 30) + "mo" : (d / 365).toFixed(1) + "y";
   return {VERSION, DEFAULTS, CONTENT, SUGGEST_MAX, settings, fromRound, merge, mergeAll, siblings, blankNumbers, flag, flagAll, suggest, applyReplies, feedback, applySuspensions, queue, review, summary, active, isNew, newDoneOn,
-          esc, clozeHTML, sourceHTML, ivlText};
+          esc, clozeHTML, sourceHTML, figureOf, figureHTML, ivlText};
 })();
 </script>
 
@@ -761,6 +786,8 @@ var DeckComforts = (function(){
     if (!cur || !$("back").hidden) return;
     $("cloze").innerHTML = DeckCore.clozeHTML(cur.cloze, true, cur.blank);
     $("context").textContent = cur.context || "";
+    $("figure").innerHTML = DeckCore.figureHTML(cur.figure);   // #206: the back only, never the front
+    $("figure").hidden = !$("figure").innerHTML;
     const when = cur.date ? ` (${DeckCore.esc(cur.date)})` : "";
     $("source").innerHTML = cur.source ? "Source: " + DeckCore.sourceHTML(cur.source) + when : "";
     $("back").hidden = false;
