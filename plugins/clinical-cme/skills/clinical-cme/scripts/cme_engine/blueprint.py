@@ -338,11 +338,10 @@ def domain_weights(state):
     ratings = state["profile"]["domain_self_ratings"]
     emphasis = state["profile"]["domain_emphasis"]
     weights = bp_weights(state)
-    domains = (
-        set(weights)
-        | set(ratings)
-        | set(emphasis)
-        | {t.get("domain") for t in state["topics"].values()}
+    # in the order of the sources, not a set's: the order of `eff` reaches weighted picks, and a
+    # set of strings would make it depend on Python's hash seed (issue #182)
+    domains = dict.fromkeys(
+        [*weights, *ratings, *emphasis, *(t.get("domain") for t in state["topics"].values())]
     )
     shown = {}  # domain -> [sum, n] of the current mastery of its tested topics
     for t in state["topics"].values():

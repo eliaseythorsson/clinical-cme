@@ -1417,7 +1417,7 @@ def apply_round_again(st, sess, rnd, today):
         del recs[tid]
         summary.setdefault(tid, {})["tested_since"] = True
     ratings = st["profile"].setdefault("domain_self_ratings", {})
-    for d in set(ratings) | set(ratings_now):
+    for d in sorted(set(ratings) | set(ratings_now)):  # sorted: a set's order follows the hash seed
         if partial or d in later_d:
             if d in ratings_now:
                 ratings[d] = ratings_now[d]
