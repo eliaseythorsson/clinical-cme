@@ -211,12 +211,15 @@ def last_round_subtopics(st, tid):
     return set()
 
 
-def choose_subtopic(st, tid, gap=None):
+def choose_subtopic(st, tid, gap=None, today=None):
     """The sub-topic an item on topic `tid` is written to: (id, why) or (None, None) for a topic
     without sub-topics. A gap's own sub-topic first (`gap`: the open gap the item retests: the
     exact point comes back); else one not yet tested, in blueprint order; else the weakest
     (lowest last score, then tested longest ago). Never the sub-topic of the last round on the
-    topic while it has another."""
+    topic while it has another. With nearness on (issue #198) and `today` given, a tested
+    sub-topic held back by recent tests (its own at `nearness_subtopic`, its siblings' at
+    `nearness_disease`) comes after one that is not: the least held back first, then the
+    weakest."""
     subs = subtopics_of(st, tid)
     if not subs:
         return None, None
@@ -228,8 +231,20 @@ def choose_subtopic(st, tid, gap=None):
     untested = [x for x in pool if x not in status]
     if untested:
         return untested[0], "untested"
+    policy = spacing_policy(st)
+    held = {}
+    if today is not None and nearness_on(policy):
+        paths = blueprint_paths(st)
+        tested = {sid: parse_date(v.get("last")) for sid, v in status.items()}
+        held = {x: round(nearness_pull(x, tested, today, policy, paths), 6) for x in pool}
     return min(
-        pool, key=lambda x: (status[x]["mastery"], status[x]["last"] or "", subs.index(x))
+        pool,
+        key=lambda x: (
+            held.get(x, 0.0),
+            status[x]["mastery"],
+            status[x]["last"] or "",
+            subs.index(x),
+        ),
     ), "weakest"
 
 
@@ -390,13 +405,15 @@ def nearness_on(policy):
 
 
 def nearness_pull(tid, tested, today, policy, paths=None):
-    """How strongly the recent tests of its neighbours hold topic `tid` back (0 to 1): the most,
-    over the other ids in `tested` ({id: date last tested}), of their nearness times how recent
-    the test is (1 the same day, fading evenly to 0 after `nearness_window_days`)."""
+    """How strongly recent tests hold id `tid` back (0 to 1): the most, over the ids in `tested`
+    ({id: date last tested}), of their nearness to `tid` times how recent the test is (1 the same
+    day, fading evenly to 0 after `nearness_window_days`). The id's own test counts at its own
+    level: a topic's (a disease's) at `nearness_disease`, since its next item is on another of its
+    sub-topics (AF treatment tested lately holds AF back), a sub-topic's at `nearness_subtopic`."""
     window = max(1, policy.nearness_window_days)
     pull = 0.0
     for other, last in tested.items():
-        if other == tid or last is None:
+        if last is None:
             continue
         recency = 1.0 - max(0, (today - last).days) / float(window)
         if recency <= 0:

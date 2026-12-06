@@ -9,6 +9,7 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 
 - **Podcast search by name** (#210): each topic line of a kit's Listening section carries `names:` (the disease, organism or drug and its synonyms, e.g. mucormycosis; Mucorales; zygomycosis), and the checker searches by those names, then within the trusted shows, then the failure points' wording, then the web; a kit without the field still goes through with a warning.
 - **Nearness in spacing** (#198, behind settings): `config.spacing.nearness_*` weights hold back a due or new topic whose near neighbours in the blueprint (same sub-topic, disease, domain) were tested lately; all weights 0 by default, so no plan changes.
+- **Nearness in spacing** (#198, behind settings): `config.spacing.nearness_*` weights hold back a due or new topic tested lately itself (same disease) or whose near neighbours in the blueprint (same domain) were, and rank a topic's sub-topics by how lately they and their siblings were tested; all weights 0 by default, so no plan changes.
 - **Podcast picks**: episodes of 5 to 120 minutes (was 15 to 90), and up to two picks per topic with no split by length (the kit still keeps three candidates); the page's extras hint says so, page version unchanged (#209).
 - No pure-recall MCQs (rule 15): the fact becomes a card, the MCQ tests a decision or an interpretation, and the checker flags a breach (#204).
 - **One spacing policy** (#194): every spacing number (interval ladder, minimum return, drill-down

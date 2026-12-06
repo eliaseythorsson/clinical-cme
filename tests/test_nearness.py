@@ -84,11 +84,44 @@ def test_the_delay_grows_with_nearness_and_fades_with_time():
     assert delay("CARD-03a", 5) == 3
     assert delay("CARD-03a", 10) == 0
     assert delay("CARD-03a", 30) == 0
-    # the nearest recent neighbour counts, never the topic's own test, and the cap holds
-    tested = {"CARD-03c": D, "CARD-03a": D, "CARD-04b": D}
-    pull = cme.nearness_pull("CARD-03c", tested, D, NEAR, paths)
-    assert pull == 0.6
+    # the nearest recent test counts, and the cap holds
+    tested = {"CARD-03a": D, "CARD-04b": D}
+    assert cme.nearness_pull("CARD-03c", tested, D, NEAR, paths) == 0.6
     assert cme.nearness_delay(1.0, NEAR) == NEAR.nearness_delay_days
+    # an id's own test counts at its own level: a sub-topic's as the same sub-topic, a topic's
+    # (a disease's) as the same disease, since its next item is on another of its sub-topics
+    assert cme.nearness_pull("CARD-03c", {"CARD-03c": D}, D, NEAR, paths) == 1.0
+    assert delay("CARD-03", 2, tid="CARD-03") == 5  # 10 x 0.6 x (1 - 2/10)
+
+
+def test_a_disease_tested_lately_waits_whatever_sub_topic_it_was():
+    # mid_curriculum on 2026-10-28: TOX-02 is due (10-25), tested itself on 10-22; with the
+    # disease weight alone (no domain weight) its own recent test holds it back
+    near = eligible(
+        "mid_curriculum", nearness_disease=1.0, nearness_delay_days=10, nearness_window_days=14
+    )
+    assert "TOX-02" not in near.due_ids  # 6 days ago: pull 1 - 6/14, delay 6, due 10-31
+    assert "CARD-04" in near.due_ids  # tested long ago: as due as before
+
+
+def test_the_sub_topic_held_back_least_comes_first():
+    # AF (CARD-03): prevention weak but tested 5 days ago, treatment stronger, tested 9 days ago,
+    # and the last round on AF was on a third point
+    from test_two_level import fresh_two_level, it, record
+
+    st = fresh_two_level()
+    day = dt.date(2026, 11, 1)
+    record(st, day, it("CARD-03", "CARD-03a", mastery=4))
+    record(st, day + dt.timedelta(days=4), it("CARD-03", "CARD-03b", mastery=2))
+    record(st, day + dt.timedelta(days=8), it("CARD-03", "CARD-03c", mastery=5))
+    today = day + dt.timedelta(days=9)
+    # weights at zero: the weakest
+    assert cme.choose_subtopic(st, "CARD-03", today=today) == ("CARD-03b", "weakest")
+    # nearness on: the one tested longer ago is held back less and comes first
+    st["config"]["spacing"] = {"nearness_subtopic": 1.0, "nearness_window_days": 14}
+    assert cme.choose_subtopic(st, "CARD-03", today=today) == ("CARD-03a", "weakest")
+    # without a day nothing is held back
+    assert cme.choose_subtopic(st, "CARD-03") == ("CARD-03b", "weakest")
 
 
 def eligible(name, **spacing):

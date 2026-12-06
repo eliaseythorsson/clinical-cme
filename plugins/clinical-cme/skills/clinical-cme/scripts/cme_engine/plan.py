@@ -728,7 +728,7 @@ def briefed(st, el, chosen, mix, opts, rng):
     fmt = next_case_format(st)
     _brief_drill(st, today, chosen, opts, rng)
     _brief_retests(chosen, gaps_by_topic)
-    _brief_subtopics(st, chosen, gaps_by_topic)
+    _brief_subtopics(st, today, chosen, gaps_by_topic)
     _brief_positions(st, today, chosen)
     used_cases, used_stems = all_sessions_for_novelty(st)
     _brief_already_used(chosen, used_cases, used_stems)
@@ -783,13 +783,13 @@ def _brief_retests(chosen, gaps_by_topic):
             }
 
 
-def _brief_subtopics(st, chosen, gaps_by_topic):
+def _brief_subtopics(st, today, chosen, gaps_by_topic):
     """Two levels (issue #81): the topic (the disease) came by its schedule; the sub-topic rotates
     within it, the gap's own sub-topic first, so a missed point comes back exactly."""
     sub_info = bp_subtopics(st)
     for c in chosen:
         sid, why = (
-            choose_subtopic(st, c.get("topic"), gaps_by_topic.get(c.get("topic")))
+            choose_subtopic(st, c.get("topic"), gaps_by_topic.get(c.get("topic")), today)
             if c.get("topic")
             else (None, None)
         )

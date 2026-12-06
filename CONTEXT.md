@@ -382,7 +382,7 @@ Every number that decides when a topic returns and how a block shares out its ro
 _Avoid_: spacing constants, schedule config
 
 **Nearness**:
-How near two blueprint ids are, by the deepest level they share: the same sub-topic, the same disease (topic), the same domain; each level's weight is a spacing-policy setting (zero by default). A topic whose near neighbours were tested lately is held back: its due date read later and its pull as new material lowered, in proportion to nearness and recency (state_schema.md §4.3).
+How near two blueprint ids are, by the deepest level they share: the same sub-topic, the same disease (topic), the same domain; each level's weight is a spacing-policy setting (zero by default). A topic tested lately itself (on any of its sub-topics: the same disease), or whose near neighbours were, is held back: its due date read later and its pull as new material lowered, in proportion to nearness and recency; within a topic, the sub-topic held back least comes first (state_schema.md §4.3).
 _Avoid_: similarity, relatedness (that is the round's separation of items)
 
 **Guideline tag**:
