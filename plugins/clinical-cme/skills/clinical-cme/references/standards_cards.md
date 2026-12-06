@@ -57,6 +57,17 @@ guideline: ESC-ENDOCARDITIS-2023
 | `visual` | optional: only on a card whose fact is **seen** (an imaging sign, an ECG pattern, a rash, a smear): one line on what an image of it must show (`visual: CT with ground glass inside a complete ring of consolidation`). Never a link: you do not search for figures |
 | `figure` | the **checker's**, never yours: the figure it verified for a `visual` card (`evidence_check.md` §7), or `none found`. Shown on the card's back only, as a link with what to look at |
 
+**One figure with Economy** (#232). When the plan's `figures.round` is set (Economy), the
+round has one figure in all, and the visual cards share it with the kits' Figures findings (rule 8,
+`standards_kits.md`): findings and `visual:` lines together at most `figures.prepared`. **A finding
+the feedback teaches comes first**: mark a card `visual` only when the Figures sections hold no
+finding, and then one card, the one whose image teaches most. More is a warning: the checker finds
+a figure for the findings first and then the visual cards in kit order (the questions' kit, then
+the case's) up to the cap, and none for the rest. At `save` the feedback's figure (one the examiner
+found after the answers included) comes first; a card keeps its figure only when the feedback gave
+none, a gap card's first, and the others are released without theirs. With Full usage visual cards
+are not capped.
+
 A one-blank card written before statements (`levetiracetam/status-epilepticus/dose`, one
 sentence) is still a card in this form and stays in the learner's deck as it is.
 

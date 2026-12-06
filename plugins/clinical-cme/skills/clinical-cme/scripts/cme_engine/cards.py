@@ -42,7 +42,7 @@ from .round_text import figure_line_flaws, key_id, version_tuple
 from .scheduling import carded_fact_topics, number_gaps
 from .spacing import spacing_policy
 from .store import NEUTRAL, commit, store_kind
-from .usage import caps_off, card_caps, cards_per_round, flashcards_on
+from .usage import caps_off, card_caps, card_figure_room, cards_per_round, flashcards_on
 from .utilities import (
     CmeError,
     clip,
@@ -851,7 +851,7 @@ def cards_line(name, counts):
     )
 
 
-def release_cards(work, rnd, graded, sid, today, warnings, st=None):
+def release_cards(work, rnd, graded, sid, today, warnings, st=None, figures_given=0):
     """The cards `save` releases into the session document: those of the items graded
     (`graded`: their key ids) that the checker verified (issue #103: its evidence file's verdict,
     evidence_check.md §8, is the only route to `verified`), each in CARD_SHAPE with the source and
@@ -868,7 +868,10 @@ def release_cards(work, rnd, graded, sid, today, warnings, st=None):
     the cards of a round prepared before stay sealed in the kit, none is released (a warning says
     how many), and the deck is untouched; a card the learner asked for (#109) is not released
     either (its own warning). A requested card is released by the same rules (verdict, fact key),
-    and not when its fact is already one of the round's released cards."""
+    and not when its fact is already one of the round's released cards. With a figure cap on the
+    round (Economy, #232) a card keeps its figure only as far as the cap leaves room after the
+    `figures_given` the feedback gave (card_figure_room): gap cards first, the rest are released
+    without theirs (a warning)."""
     files = card_files(work)
     caps = card_caps(st)
     if caps_off(caps):
@@ -929,6 +932,7 @@ def release_cards(work, rnd, graded, sid, today, warnings, st=None):
     over = item_cards(released)[cards_per_round(st) :]
     released = [c for c in released if not any(c is o for o in over)]
     n["left_out"] += len(over)
+    _cap_card_figures(released, card_figure_room(st, figures_given), warnings)
     _release_warnings(n, warnings)
     counts = {
         "released": len(released),
@@ -944,6 +948,22 @@ def release_cards(work, rnd, graded, sid, today, warnings, st=None):
 
 
 # ---- release_cards' steps; `n` holds its counts
+
+
+def _cap_card_figures(released, room, warnings):
+    """Economy (#232): the released cards (gap cards first) keep their figures up to `room` (None:
+    no cap); the others are released without theirs, with a warning (a count only)."""
+    if room is None:
+        return
+    with_fig = [c for c in released if CARD_FIGURE in c]
+    for c in with_fig[room:]:
+        del c[CARD_FIGURE]
+    if len(with_fig) > room:
+        warnings.append(
+            "%d card figure(s) left out: with this usage the round's figure cap counts the "
+            "feedback's and the cards' together, the feedback's first, then a gap card's "
+            "(references/standards_cards.md, rule 13)" % (len(with_fig) - room)
+        )
 
 
 def _cards_held_off(files, warnings):
@@ -1109,7 +1129,8 @@ def requested_at_close(work, doc, sid, today, warnings, st):
     """`close` (#109): the cards the learner asked for after `save` (in the reflection turn), or
     whose verdict came in after it, join the session document's `cards` when the checker verified
     them, by the same rules as at `save` (`release_cards`, the fact-key rule included), each fact
-    once; their fact keys join the ledger's `card_facts`. Needs this job's round
+    once; their fact keys join the ledger's `card_facts`. With Economy a requested card keeps its
+    figure only when the round has given none yet (#232). Needs this job's round
     record (`record.json`); returns how many were added, or None without requested cards."""
     rec_path = in_work(work, RECORD_FILE)
     if not in_work(work, REQUEST_FILE) or not rec_path:
@@ -1118,7 +1139,11 @@ def requested_at_close(work, doc, sid, today, warnings, st):
     if not isinstance(rec, dict) or (rec.get("log_id") and rec["log_id"] != sid):
         return None
     graded = marked_items(work)
-    got = release_cards(work, rec, graded, sid, today, [], st)
+    # the round's figures so far, the feedback's and the released cards' (Economy's cap, #232)
+    given = len(doc.get("figures") or []) + sum(
+        1 for c in doc.get("cards") or [] if isinstance(c, dict) and CARD_FIGURE in c
+    )
+    got = release_cards(work, rec, graded, sid, today, [], st, given)
     if not got:
         return None
     have = {c.get("fact") for c in doc.get("cards") or []}

@@ -475,7 +475,14 @@ def cmd_save(args):
     # the cards of the items graded leave the kit (rule 13); an item never reached keeps its own
     # sealed, and so does every card with flashcards off, a page setting included (issue #113)
     cards = release_cards(
-        work, rnd, set((keys or {}).get("filled") or []), sid, today, warnings, st
+        work,
+        rnd,
+        set((keys or {}).get("filled") or []),
+        sid,
+        today,
+        warnings,
+        st,
+        len(figures or []),
     )
     md = assemble_part_a(
         sealed,

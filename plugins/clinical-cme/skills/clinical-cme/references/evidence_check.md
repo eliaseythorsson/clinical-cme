@@ -334,7 +334,11 @@ steps 2 and 3 (free pages first, `(sign-in)` only as the fallback, verified from
 reached, and its text or caption states the finding). Write it into the card, one line after
 `visual:`, changing nothing else: `figure: <link> | <source> | look: <one line on what to look
 at>`, or `figure: none found`. The deck shows it on the card's back only, never with the blank.
-A card without `visual:` gets no figure; a card you drop (§8) needs none.
+A card without `visual:` gets no figure; a card you drop (§8) needs none. **With Economy** (the
+plan's `figures.round` set) the round has one figure in all (rule 13's "One figure with
+Economy"): search for the findings first, then the visual cards in kit order, the questions' kit
+before the case's, and stop at the plan's `figures.prepared` in all; a visual card beyond it gets
+no figure line and no search.
 
 `cme.py finish-prepare` checks the lines: a finding or a visual card without a figure in form and
 without `none found`, or a figure line out of form, sends you back once (the retry pass above). After
