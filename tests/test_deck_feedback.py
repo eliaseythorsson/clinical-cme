@@ -241,6 +241,149 @@ def test_a_candidate_gap_taken_out_by_a_round_undone_comes_back_even_when_its_id
     assert cme.deck_struggling_gaps(st, cards, day) == []
 
 
+# ---- struggling cards pull their topic back (#197, config.spacing.card_pullback_days) --------------
+
+
+def pullback_ledger(tmp_path, days=14):
+    """A closed page round's ledger with the pull-back set, and HEME-01, NEURO-04 due in 60 days."""
+    rnd = page_round(tmp_path)
+    rnd.save()
+    close(rnd, {"url": URL, "summary": SUMMARY})
+    st = cme.make_current(ledger(rnd))
+    if days is not None:
+        st["config"]["spacing"] = {"card_pullback_days": days}
+    today = cme.parse_date(DAY)
+    for tid in ("HEME-01", "NEURO-04"):
+        st["topics"][tid].update(last=DAY, due=(today + dt.timedelta(days=60)).isoformat())
+    return st, today
+
+
+def dues(st):
+    return {t: v["due"] for t, v in st["topics"].items()}
+
+
+def test_a_struggling_card_brings_its_topic_forward_and_a_healthy_or_retired_one_does_not(tmp_path):
+    st, today = pullback_ledger(tmp_path)
+    before = dues(st)
+    steps = {t: v["step"] for t, v in st["topics"].items()}
+    # HEME's card struggles; NEURO's lapsed below the threshold; a retired card is not reported
+    # by the deck page (only cards in review are), so its topic is not in the summary at all
+    sm = summary(lapsed=[lapsed(HEME, "HEME-01", 5), lapsed(NEURO, "NEURO-04", 3)])
+    out = cme.deck_feedback(st, sm, today)
+    assert out["topics_pulled"] == 1 and out["gaps_opened"] == 1  # the candidate gap as before
+    after = dues(st)
+    assert after["HEME-01"] == (today + dt.timedelta(days=60 - 14)).isoformat()
+    assert {t: d for t, d in after.items() if t != "HEME-01"} == {
+        t: d for t, d in before.items() if t != "HEME-01"
+    }
+    got = st["deck"]["pulled"][HEME]
+    assert (got["lapses"], got["topic"], got["date"], got["due"]) == (
+        5,
+        "HEME-01",
+        DAY,
+        after["HEME-01"],
+    )
+    assert {t: v["step"] for t, v in st["topics"].items()} == steps  # the date only
+    assert "pulled" in cme.deck_ledger(st)  # kept with the ledger's deck
+
+
+def test_the_pull_back_never_goes_below_the_rest_nor_later_than_the_due_date(tmp_path):
+    st, today = pullback_ledger(tmp_path, days=365)
+    st["topics"]["NEURO-04"]["due"] = (today + dt.timedelta(days=1)).isoformat()  # due anyway
+    sm = summary(lapsed=[lapsed(HEME, "HEME-01", 6), lapsed(NEURO, "NEURO-04", 6)])
+    out = cme.deck_feedback(st, sm, today)
+    rest = (today + dt.timedelta(days=cme.MIN_RETURN_DAYS)).isoformat()
+    assert st["topics"]["HEME-01"]["due"] == rest  # no sooner than the rest after today
+    assert st["topics"]["NEURO-04"]["due"] == (today + dt.timedelta(days=1)).isoformat()
+    assert out["topics_pulled"] == 1
+    # NEURO's struggle is answered by the return already coming: not pulled at a later close
+    assert NEURO in st["deck"]["pulled"]
+
+
+def test_off_by_default_the_schedule_is_untouched(tmp_path):
+    st, today = pullback_ledger(tmp_path, days=None)
+    assert cme.spacing_policy(st).card_pullback_days == 0
+    before = dues(st)
+    out = cme.deck_feedback(st, summary(lapsed=[lapsed(HEME, "HEME-01", 9)]), today)
+    assert out["topics_pulled"] == 0 and dues(st) == before and "pulled" not in st["deck"]
+
+
+def test_a_struggle_pulls_once_then_only_after_as_many_lapses_more_or_a_restart(tmp_path):
+    st, today = pullback_ledger(tmp_path)
+    sm = summary(lapsed=[lapsed(HEME, "HEME-01", 5)])
+    assert cme.deck_feedback(st, sm, today)["topics_pulled"] == 1
+    first = st["topics"]["HEME-01"]["due"]
+    # the close run again, a later close with the same lapses or a few more: no second pull
+    for n in (5, 6, 8):
+        out = cme.deck_feedback(st, summary(lapsed=[lapsed(HEME, "HEME-01", n)]), today)
+        assert out["topics_pulled"] == 0 and st["topics"]["HEME-01"]["due"] == first
+    # as many lapses more: a new struggle
+    assert (
+        cme.deck_feedback(st, summary(lapsed=[lapsed(HEME, "HEME-01", 9)]), today)["topics_pulled"]
+        == 1
+    )
+    second = st["topics"]["HEME-01"]["due"]
+    assert second < first
+    # a rewrite restarted the card (its lapses fell) and it struggles again: a new struggle
+    assert (
+        cme.deck_feedback(st, summary(lapsed=[lapsed(HEME, "HEME-01", 4)]), today)["topics_pulled"]
+        == 1
+    )
+    # several struggling cards on one topic: one pull a close, each card's struggle answered
+    (tmp_path / "two").mkdir()
+    st, today = pullback_ledger(tmp_path / "two")
+    other = "ferritin/iron-deficiency/other"
+    sm = summary(lapsed=[lapsed(HEME, "HEME-01", 5), lapsed(other, "HEME-01", 4)])
+    assert cme.deck_feedback(st, sm, today)["topics_pulled"] == 1
+    assert st["topics"]["HEME-01"]["due"] == (today + dt.timedelta(days=60 - 14)).isoformat()
+    assert cme.deck_feedback(st, sm, today)["topics_pulled"] == 0
+    assert set(st["deck"]["pulled"]) == {HEME, other}
+
+
+def test_a_pull_holds_until_the_topic_is_tested_again(tmp_path):
+    st, today = pullback_ledger(tmp_path)
+    sm = summary(lapsed=[lapsed(HEME, "HEME-01", 5)])
+    cme.deck_feedback(st, sm, today)
+    pulled = st["topics"]["HEME-01"]["due"]
+    # a reflection sets the date afresh (the close after `save --deck`): the pull comes back
+    st["topics"]["HEME-01"]["due"] = (today + dt.timedelta(days=60)).isoformat()
+    assert cme.deck_feedback(st, sm, today)["topics_pulled"] == 1
+    assert st["topics"]["HEME-01"]["due"] == pulled
+    # tested again: its own schedule from then on
+    later = (today + dt.timedelta(days=90)).isoformat()
+    st["topics"]["HEME-01"].update(attempts=st["topics"]["HEME-01"]["attempts"] + 1, due=later)
+    assert cme.deck_feedback(st, sm, today)["topics_pulled"] == 0
+    assert st["topics"]["HEME-01"]["due"] == later
+
+
+def test_a_stopped_or_untested_topic_is_not_pulled(tmp_path):
+    st, today = pullback_ledger(tmp_path)
+    st["topics"]["NEURO-04"]["stopped"] = DAY
+    st["topics"]["HEME-01"]["due"] = None
+    before = dues(st)
+    sm = summary(lapsed=[lapsed(HEME, "HEME-01", 5), lapsed(NEURO, "NEURO-04", 5)])
+    assert cme.deck_feedback(st, sm, today)["topics_pulled"] == 0 and dues(st) == before
+
+
+def test_the_close_prints_the_pull_back_as_a_count(tmp_path):
+    rnd = page_round(tmp_path)
+    # the round's topics come back after the rest: a rest of 0 leaves room to pull HEME-01 forward
+    set_it = '{"spacing": {"card_pullback_days": 30, "min_return_days": 0}}'
+    assert rnd.run_json("--today", DAY, "settings", "--work", rnd.path, "--config", set_it)["ok"]
+    rnd.save()
+    before = ledger(rnd)["topics"]["HEME-01"]["due"]
+    sm = summary(lapsed=[lapsed(HEME, "HEME-01", 5)])
+    out = close(rnd, {"url": URL, "summary": sm})
+    after = ledger(rnd)["topics"]["HEME-01"]["due"]
+    assert after == max(DAY, (cme.parse_date(before) - dt.timedelta(days=30)).isoformat())
+    assert after < before and out["deck"]["topics_pulled"] == 1
+    assert "HEME" not in json.dumps(out["deck"])  # counts only
+    # the close run again gives the same: one pull, the same date
+    again = close(rnd, {"url": URL, "summary": sm})
+    assert again["deck"]["topics_pulled"] == 1
+    assert ledger(rnd)["topics"]["HEME-01"]["due"] == after
+
+
 def test_a_suspended_card_s_reason_is_one_the_engine_knows(tmp_path):
     rnd = page_round(tmp_path)
     rnd.save()

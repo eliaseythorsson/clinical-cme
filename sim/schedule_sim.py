@@ -43,8 +43,8 @@ deck summary at the next close, as the deck page would send it.
 3. `cards_per_week`: cards released per week (each round held to the plan's cards_per_round,
    gap items first, as save holds it), beside the deck's new-cards-per-day setting;
 4. `card_pullbacks`: topics whose due date the close's deck step moved earlier (struggling cards
-   pulling their topic back, #197; 0 under today's rules), and beside it `deck_gap_retests`, the
-   items that retested a gap a struggling card opened.
+   pulling their topic back, #197, config.spacing.card_pullback_days; 0 under today's rules), and
+   beside it `deck_gap_retests`, the items that retested a gap a struggling card opened.
 
 Output: <out>/results.json and <out>/summary.md (default out: sim/runs/schedule-<strategies>/,
 never committed).
