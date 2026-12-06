@@ -13,7 +13,7 @@ import pytest
 
 from examples import cme
 from test_keys import CASE_KEY, GRADES, Q_KEYS, play
-from test_work_folder import rnd  # noqa: F401  (the fixture)
+from test_work_folder import Round, rnd  # noqa: F401  (the fixture)
 
 
 def card(item="Q1", fact="ferritin/iron-deficiency/threshold", topic="HEME-01", **fields):
@@ -172,16 +172,66 @@ def test_the_anki_file_makes_a_statement_one_cloze_note():
 
 
 def test_caps_per_item_type_come_from_one_place():
-    assert (
-        cme.CARD_CAPS["full"] == {"mcq": 3, "focused": 6, "case": 10}
-        and cme.card_caps() == cme.CARD_CAPS["full"]
-    )
+    # issue #203: the per-item caps follow from the round's budget, each type's share of it over
+    # the default mix (a focused question and the case), twice over, at most the budget
+    assert cme.cards_per_round() == 16
+    assert cme.card_caps() == {"mcq": 6, "focused": 12, "case": 16}
     four = [card("Q1", "drug/setting/fact-%d" % n) for n in range(4)]
-    _, found = problems(kq=kit_q(*four))
+    _, found = problems(kq=kit_q(*four), caps={"mcq": 3, "focused": 6, "case": 10})
     assert found == ["kit_questions.md, key Q1: 4 cards, at most 3 for an mcq (rule 13)"]
     assert problems(kq=kit_q(*four), caps={"mcq": 4})[1] == []
     eleven = [card("case", "drug/setting/fact-%d" % n, topic="GEN-11") for n in range(11)]
-    assert "at most 10 for a case" in problems(kc=kit_c(*eleven))[1][0]
+    assert "at most 10 for a case" in problems(kc=kit_c(*eleven), caps={"case": 10})[1][0]
+
+
+def test_the_lint_holds_the_round_to_its_cards_per_round():
+    # issue #203: the plan's budget counts the items' cards of every kit together
+    files = {
+        "sealed_questions.md": Q_KEYS,
+        "sealed_case.md": CASE_KEY,
+        "kit_questions.md": kit_q(*[card("Q1", "drug/setting/fact-%d" % n) for n in range(3)]),
+        "kit_case.md": kit_c(
+            *[card("case", "drug/case/fact-%d" % n, topic="GEN-11") for n in range(2)]
+        ),
+    }
+    caps = cme.card_caps()
+    assert cme.round_cards(files, caps=caps, plan={"cards_per_round": 5})[1] == []
+    assert cme.round_cards(files, caps=caps, plan={"cards_per_round": 4})[1] == [
+        "the kits hold 5 cards for the round's items, at most 4 (the plan's cards_per_round; "
+        "a statement is one card): "
+        "keep the gap items' cards first, then those a wrong answer would hurt most (rule 13)"
+    ]
+
+
+def test_a_statement_counts_as_one_card_toward_the_cards_per_round():
+    # a statement with six blanks is one card of the budget, whatever the deck makes of it
+    blanks = ", ".join("{{c%d::x%d}}" % (n, n) for n in range(1, 7))
+    six = card("Q1", "drug/setting", cloze="The drug in this setting is given as %s." % blanks)
+    files = {
+        "sealed_questions.md": Q_KEYS,
+        "sealed_case.md": CASE_KEY,
+        "kit_questions.md": kit_q(six, card("Q1", "drug/setting/other")),
+    }
+    cards, found = cme.round_cards(files, caps=cme.card_caps(), plan={"cards_per_round": 2})
+    assert found == [] and len(cards) == 2
+    assert (
+        "the kits hold 2 cards"
+        in cme.round_cards(files, caps=cme.card_caps(), plan={"cards_per_round": 1})[1][0]
+    )
+
+
+@pytest.mark.parametrize(
+    "budget, mix, caps",
+    [
+        (16, {"mcqs": 3, "focused": 0, "case": True}, {"mcq": 6, "focused": 11, "case": 16}),
+        (40, {"mcqs": 0, "focused": 1, "case": True}, {"mcq": 15, "focused": 30, "case": 40}),
+        (2, {"mcqs": 3, "focused": 2, "case": True}, {"mcq": 1, "focused": 1, "case": 2}),
+        (16, {"mcqs": 0, "focused": 0, "case": False}, {"mcq": 6, "focused": 11, "case": 16}),
+    ],
+)
+def test_the_caps_per_item_are_spread_from_the_budget_over_the_mix(budget, mix, caps):
+    st = {"config": dict(mix, cards_per_round=budget, set_by_learner=["cards_per_round"])}
+    assert cme.cards_per_round(st) == budget and cme.card_caps(st) == caps
 
 
 def test_one_fact_key_one_card():
@@ -222,7 +272,9 @@ def test_keys_blocks_a_bad_card_and_prints_no_content(rnd):
 
 def test_the_plan_tells_the_author_the_caps(rnd):
     rnd.start()
-    assert rnd.read_json("plan.json")["card_caps"] == cme.CARD_CAPS["full"]
+    plan = rnd.read_json("plan.json")
+    assert plan["cards_per_round"] == 16  # issue #203: the round's budget, then the caps per item
+    assert plan["card_caps"] == {"mcq": 6, "focused": 11, "case": 16}
 
 
 # ---- sealed until graded --------------------------------------------------------------------------
@@ -267,7 +319,7 @@ def checked(rnd, *facts):
         "ferritin/iron-deficiency/threshold",
         "lumbar-puncture/thunderclap-headache/timing",
         "secretitis/excision/margin",
-    ) + tuple("drug/setting/fact-%d" % n for n in range(4))
+    ) + tuple("drug/setting/fact-%d" % n for n in range(7))
     rnd.write("evidence_questions.md", verdicts(*facts))
     rnd.write("evidence_case.md", verdicts(*facts))
     return rnd
@@ -325,18 +377,28 @@ def test_a_card_beyond_its_cap_or_malformed_is_left_out_at_save_with_a_warning(r
     rnd.write(
         "kit_questions.md",
         kit_q(
-            *[card("Q1", "drug/setting/fact-%d" % n) for n in range(4)],
+            *[card("Q1", "drug/setting/fact-%d" % n) for n in range(7)],
             card("Q2", "bad key", topic="NEURO-04"),
         ),
     )
     out = rnd.save()
     assert out["cards"] == {
-        "released": 4,
+        "released": 7,
         "sealed": 0,
         "dropped": 0,
         "unchecked": 0,
-    }  # three for Q1, the case's one
+    }  # six for Q1 (its cap: 16 cards over three MCQs and the case), the case's one
     assert any("2 card(s) of the items graded were left out" in w for w in out["warnings"])
+
+
+def test_save_releases_no_more_than_the_cards_per_round_gap_cards_first(tmp_path):
+    # issue #203: a budget of 2 keeps the two gap cards (Q1 retests a gap, the case opened one)
+    rnd = Round(tmp_path).setup(config={"cards_per_round": 2})
+    out = with_cards(rnd).save()
+    assert out["cards"]["released"] == 2
+    assert any("1 card(s) of the items graded were left out" in w for w in out["warnings"])
+    doc = rnd.read_json("publish", "data", "sessions", "S0001.json")
+    assert [c["item"] for c in doc["cards"]] == ["Q1", "case"]
 
 
 def test_a_round_without_cards_saves_as_before(rnd):
@@ -494,6 +556,7 @@ def test_save_takes_the_caps_from_the_ledger(rnd, monkeypatch):
     monkeypatch.setattr(
         cme, "card_caps", lambda st=None: seen.append(st) or {"mcq": 1, "focused": 6, "case": 10}
     )
+    monkeypatch.setattr(cme, "cards_per_round", lambda st=None: 16)
     rnd_items = {"items": [{"key": "Q1", "topic": "HEME-01"}, {"key": "case", "topic": "GEN-11"}]}
     ledger = {"profile": {}}
     released, counts = cme.release_cards(

@@ -72,11 +72,16 @@ the learner's card, which restarts as new in their deck. A known key without `up
 `update: yes` on a key the learner does not have, is a blocking problem; at `save` a repeat is
 not released.
 
-**Caps.** At most `card_caps` in the plan per item: an MCQ 3, a focused question 6, the case 10
-(with Economy usage 2, 3 and 5). When an item touches more facts than that, keep the ones a wrong
-answer would hurt most. **Flashcards off**: `card_caps` is 0 for every type when the learner
-turned flashcards off; write no cards and no `## Cards` section (a card is then a blocking
-problem).
+**Caps.** At most `cards_per_round` in the plan for the round's items in all: the learner's
+setting (16 by default, 8 with Economy usage; they may set up to 100). A statement counts as
+**one card** toward it, whatever its blanks (the deck's new cards per day paces its reviews). Spread it over the items,
+**gap items first**: an item that retests a gap (`retests` in its key header) or whose topic has
+an open gap gets its cards before the others, then the rest go where a wrong answer would hurt
+most. No item takes more than `card_caps` for its type (each type's share of the budget, with room
+to give a gap item more). When the items touch more facts than the budget, leave out the ones that
+matter least; never pad a round up to the budget. Rewrites and the learner's own requests do not
+count. **Flashcards off**: `cards_per_round` and `card_caps` are 0 when the learner turned
+flashcards off; write no cards and no `## Cards` section (a card is then a blocking problem).
 
 **Checked.** Every card is source-checked by the checker against the learner's guideline region
 (`evidence_check.md` §8; issue #103), in either usage mode. The checker alone decides a card's

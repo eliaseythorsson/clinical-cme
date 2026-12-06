@@ -39,20 +39,46 @@ def switches(st):
 
 def test_the_presets_follow_the_issues_table():
     full = ledger()
-    assert switches(full) == ON and cme.card_caps(full) == {"mcq": 3, "focused": 6, "case": 10}
+    assert switches(full) == ON and cme.cards_per_round(full) == 16
     eco = ledger(usage="economy")
-    assert switches(eco) == dict(ON, listening=False) and cme.card_caps(eco) == {
-        "mcq": 2,
-        "focused": 3,
-        "case": 5,
-    }
+    assert switches(eco) == dict(ON, listening=False) and cme.cards_per_round(eco) == 8
     # in USAGE_PRESETS, and among the settings the learner can make their own
     assert {
         k: cme.USAGE_PRESETS["economy"][k]
-        for k in ("flashcards", "under_the_hood", "basis_questions")
-    } == {"flashcards": True, "under_the_hood": True, "basis_questions": True}
-    assert set(cme.EXTRAS) <= set(cme.PRESET_KEYS)
-    assert cme.extras_status(eco)["card_caps"] == cme.CARD_CAPS["economy"]
+        for k in ("flashcards", "under_the_hood", "basis_questions", "cards_per_round")
+    } == {"flashcards": True, "under_the_hood": True, "basis_questions": True, "cards_per_round": 8}
+    assert set(cme.EXTRAS) | {"cards_per_round"} <= set(cme.PRESET_KEYS)
+    assert cme.extras_status(eco)["card_caps"] == cme.card_caps(eco)
+    assert cme.extras_status(eco)["cards_per_round"] == 8
+
+
+def test_cards_per_round_is_the_learners_own_and_off_means_none():
+    # issue #203: set by the learner it is kept whatever the usage; flashcards off still means 0
+    st = ledger(usage="economy", cards_per_round=40, set_by_learner=["cards_per_round"])
+    assert cme.cards_per_round(st) == 40
+    st["config"]["usage"] = "full"
+    assert cme.cards_per_round(st) == 40
+    st["config"].update(flashcards=False, set_by_learner=["cards_per_round", "flashcards"])
+    assert cme.cards_per_round(st) == 0 and cme.caps_off(cme.card_caps(st))
+    assert cme.cards_per_round_setting(st) == 40  # what the page shows, whatever the switch
+
+
+@pytest.mark.parametrize("value", [0, 101, 2.5, True, "40", None])
+def test_cards_per_round_out_of_range_is_refused(value):
+    with pytest.raises(cme.CmeError):
+        cme.check_setting_changes({"cards_per_round": value})
+
+
+def test_cards_per_round_from_the_page_is_applied_once():
+    st = ledger()
+    doc = {"extras": {"cards_per_round": 40, "updated": LATER}}
+    assert cme.apply_prefs(st, doc) == {"cards_per_round": 40}
+    assert cme.cards_per_round(st) == 40 and "cards_per_round" in st["config"]["set_by_learner"]
+    assert cme.apply_prefs(st, doc) == {}  # applied before
+    warnings = []
+    bad = {"extras": {"cards_per_round": 500, "updated": "2099-01-01T00:00:00Z"}}
+    assert cme.apply_prefs(st, bad, warnings) == {} and cme.cards_per_round(st) == 40
+    assert "cards_per_round: 1 to 100" in warnings[0]
 
 
 def test_a_ledger_from_before_has_them_on_as_its_preset_does():
@@ -118,18 +144,16 @@ def test_flashcards_off_gives_the_author_caps_of_zero():
         flashcards=False, set_by_learner=st["config"]["set_by_learner"] + ["flashcards"]
     )
     off = cme.plan_round(copy.deepcopy(st), examples.plan_options(), today)
-    assert on["card_caps"] == cme.CARD_CAPS["full"] and off["card_caps"] == {
-        "mcq": 0,
-        "focused": 0,
-        "case": 0,
-    }
-    assert {k: v for k, v in off.items() if k != "card_caps"} == {
-        k: v for k, v in on.items() if k != "card_caps"
+    assert not cme.caps_off(on["card_caps"])
+    assert (on["cards_per_round"], off["cards_per_round"]) == (16, 0)
+    assert off["card_caps"] == {"mcq": 0, "focused": 0, "case": 0}
+    budget = ("card_caps", "cards_per_round")
+    assert {k: v for k, v in off.items() if k not in budget} == {
+        k: v for k, v in on.items() if k not in budget
     }
     st["config"].update(flashcards=True, usage="economy")
-    assert (
-        cme.plan_round(st, examples.plan_options(), today)["card_caps"] == cme.CARD_CAPS["economy"]
-    )
+    eco = cme.plan_round(st, examples.plan_options(), today)
+    assert eco["cards_per_round"] == 8 and eco["card_caps"] == cme.card_caps(st)
 
 
 def basis_ledger(**config):
@@ -263,7 +287,7 @@ def test_settings_switch_an_extra_record_it_and_print_the_extras(work):
         json.dumps({"flashcards": False}),
     )
     assert out["extras"] == dict(
-        ON, flashcards=False, card_caps={"mcq": 0, "focused": 0, "case": 0}
+        ON, flashcards=False, cards_per_round=0, card_caps={"mcq": 0, "focused": 0, "case": 0}
     )
     assert "flashcards" in out["config"]["set_by_learner"] and out["config"]["extras_set_at"]
     assert out["prepared"]["kept"] is True  # cards only add to a round: it stands
@@ -278,6 +302,18 @@ def test_settings_switch_an_extra_record_it_and_print_the_extras(work):
     )
     assert out["extras"]["under_the_hood"] is False and out["prepared"]["kept"] is False
     assert out["prepared"]["changed"] == ["under_the_hood"]
+    # issue #203: the cards per round, in a chat: the learner's own, and the prepared round kept
+    out = work.run_json(
+        "--today",
+        "2026-11-02",
+        "settings",
+        "--work",
+        work.path,
+        "--config",
+        json.dumps({"flashcards": True, "cards_per_round": 40}),
+    )
+    assert out["extras"]["cards_per_round"] == 40 and out["prepared"]["kept"] is True
+    assert "cards_per_round" in out["config"]["set_by_learner"]
 
 
 def test_init_takes_the_checklist_and_prints_the_extras(tmp_path):
@@ -299,6 +335,7 @@ def test_init_takes_the_checklist_and_prints_the_extras(tmp_path):
     )
     assert out["extras"] == {
         "flashcards": False,
+        "cards_per_round": 0,
         "card_caps": {"mcq": 0, "focused": 0, "case": 0},
         "listening": False,
         "under_the_hood": True,
@@ -348,7 +385,12 @@ def test_a_page_change_sets_the_prepared_round_aside_only_for_what_changes_the_k
 
 def test_the_page_file_shows_the_extras_in_effect():
     page = cme.page_doc(ledger(usage="economy"))
-    assert page["settings"]["extras"] == dict(ON, listening=False, set_at=None)
+    assert page["settings"]["extras"] == dict(ON, listening=False, cards_per_round=8, set_at=None)
+    # the cards per round as set, whatever the flashcards switch (issue #203)
+    off = ledger(
+        flashcards=False, cards_per_round=40, set_by_learner=["flashcards", "cards_per_round"]
+    )
+    assert cme.page_doc(off)["settings"]["extras"]["cards_per_round"] == 40
 
 
 def test_the_page_shows_the_extras_and_saves_only_the_switches_changed(tmp_path):
@@ -359,7 +401,7 @@ def test_the_page_shows_the_extras_and_saves_only_the_switches_changed(tmp_path)
     store = store_with(tmp_path / "store", st)
     shown = render(store, "--db")
     assert shown["hidden"]["extras"] is False and shown["db"] == []
-    assert "Flashcards, Under the hood, Basis questions" in shown["ids"]["settings"]
+    assert "Flashcards (8 per round), Under the hood, Basis questions" in shown["ids"]["settings"]
     with open(cme.PAGE_TEMPLATE, encoding="utf-8") as fh:
         assert "about 10–15 minutes of review a day" in fh.read()  # each with its cost
     out = render(store, "--db", "--toggle", "sw-ex-flashcards", "--click", "extras-save")
@@ -370,6 +412,18 @@ def test_the_page_shows_the_extras_and_saves_only_the_switches_changed(tmp_path)
     # the engine takes that document as it is
     led = cme.make_current(copy.deepcopy(st))
     assert cme.apply_prefs(led, {"extras": doc["extras"]}) == {"flashcards": False}
+    # the cards per round (issue #203): only the number is saved, and the engine takes it
+    out = render(store, "--db", "--set", "extras=40", "--click", "extras-save")
+    doc = out["db"][0]["data"]
+    assert (
+        set(doc["extras"]) == {"cards_per_round", "updated"}
+        and doc["extras"]["cards_per_round"] == 40
+    )
+    assert "Flashcards (40 per round)" in out["ids"]["settings"]
+    led = cme.make_current(copy.deepcopy(st))
+    assert cme.apply_prefs(led, {"extras": doc["extras"]}) == {"cards_per_round": 40}
+    for bad in ("0", "101", "2.5"):  # out of range: nothing saved
+        assert render(store, "--db", "--set", "extras=" + bad, "--click", "extras-save")["db"] == []
     # without its database the page shows the extras and says how to change them
     plain = render(store)
     assert (

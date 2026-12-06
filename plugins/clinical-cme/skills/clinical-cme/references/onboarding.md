@@ -157,7 +157,10 @@ offers it):
 the learner's own (kept whatever the usage); what is not follows the usage. `init` prints `extras`
 as they take effect: confirm from it in one line. Say that each can be changed later by asking
 ("no flashcards") or under Settings → Extras on the page; turning flashcards off stops new cards
-and leaves the cards already in the deck, and their reviews, as they are.
+and leaves the cards already in the deck, and their reviews, as they are. With flashcards kept,
+say in the same line how many cards a round makes at most (`extras.cards_per_round`: 16, Economy
+8) and that they can change it; a number the learner gives (1 to 100) is passed as
+`config.cards_per_round` and stays theirs. The deck's new cards per day is set on the deck itself.
 
 Then what a round should contain. Recommend **one focused
 question and the full case** (the default, about 35 minutes): free-text answers show the
@@ -233,6 +236,7 @@ pick other numbers, here or on the page.
 | Self-ratings | `profile.domain_self_ratings` {CODE: n} |
 | Podcasts trusted / avoided | `profile.podcast_sources` {"trusted": […], "avoid": […]} |
 | Extras unticked (or ticked against the usage) | `flashcards`, `listening`, `under_the_hood`, `basis_questions` false (or true); only those that differ from the usage's |
+| Cards per round named (1 to 100) | `cards_per_round` n (default 16, Economy 8) |
 | Weakest areas named without ratings | 2 for those domains; strongest → 4 |
 | Review every 1 / 2 / 3 months | `review_interval_days` 30 / 60 / 90 |
 | (not asked) The app's message timestamp shows the learner's UTC offset | `profile.utc_offset` in hours (-8, 5.5): the date when no timestamp is given (`state_schema.md` §1); later `start`/`open --utc-offset` keep it current |
@@ -297,7 +301,9 @@ yourself (the round mix, listening) stays as you chose it either way.
 own: ask ("no flashcards", "podcasts back on") or use Settings → Extras on your page. Flashcards
 cost a few minutes more preparation per round and about 10–15 minutes of review a day; turned
 off, no new cards are made, and the cards already in your deck, with their reviews, stay as they
-are. Each choice is yours whatever the usage (Full or Economy).
+are. Each choice is yours whatever the usage (Full or Economy). How many cards a round makes at
+most is yours to set too (16 by default, 8 with Economy): ask ("40 cards per round") or set it
+under Extras.
 
 **How long does a session take?** As long as you set; ask for a shorter or longer round any time
 ("just three MCQs today", "only focused questions today").

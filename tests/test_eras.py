@@ -143,6 +143,7 @@ def test_a_6_0_ledger_is_left_as_it_is_but_for_what_came_after_it():
     old["config"].update(
         flashcards=True, under_the_hood=True, basis_questions=True, extras_set_at=None
     )
+    old["config"]["cards_per_round"] = 16  # the round's card budget (issue #203): the default
     assert cme.make_current(raw("6_0")) == dict(
         old,
         positions=[],
@@ -171,6 +172,7 @@ def test_a_newer_ledger_is_filled_for_reading_and_nothing_else():
         st["config"].pop(k)
         for k in ("flashcards", "under_the_hood", "basis_questions", "extras_set_at")
     ] == [True, True, True, None]  # filled for reading (issue #113)
+    assert st["config"].pop("cards_per_round") == 16  # filled for reading (issue #203)
     assert {k: v for k, v in st.items() if k not in ("positions", "mappings")} == old
 
 

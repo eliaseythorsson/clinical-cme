@@ -48,6 +48,7 @@ from .usage import (
     basis_question_this_round,
     caps_off,
     card_caps,
+    cards_per_round,
     effective_config,
     figures_status,
     guideline_context,
@@ -923,7 +924,9 @@ def _plan_doc(st, el, chosen, mix, fmt, basis, used_cases):
         ),
         # figures (ADR 0016): whether the kits get a "## Figures" section, and the caps of the usage mode
         "figures": figures_status(st),
-        # the cards the author may write per item, by type (rule 13, standards_cards.md)
+        # the cards the author may write for the round in all, gap items first, and per item, by
+        # type (rule 13, standards_cards.md; issue #203)
+        "cards_per_round": cards_per_round(st),
         "card_caps": card_caps(st),
         # the fact keys the learner already has cards for (#105): write only new facts, or mark
         # a card `update: yes` when the checked source now says something different; {} with

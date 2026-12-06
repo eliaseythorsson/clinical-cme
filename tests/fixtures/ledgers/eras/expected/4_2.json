@@ -78,6 +78,7 @@
   "listening": true,
   "figures": true,
   "flashcards": true,
+  "cards_per_round": 16,
   "under_the_hood": true,
   "basis_questions": true,
   "extras_set_at": null,

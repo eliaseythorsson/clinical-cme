@@ -351,19 +351,19 @@ class Script:
             kit_q = kit_q.replace(
                 "{{c1::thirty micrograms per litre}}", "{{c1::30 micrograms per litre}}"
             )
-        if "too_many_cards" in self.faults:  # four cards for an MCQ, whose cap is three
+        if "too_many_cards" in self.faults:  # seven cards for an MCQ, whose cap is six (#203)
             extra = "".join(
                 KIT_QUESTIONS.split("## Cards\n")[1]
                 .split("<!-- card: Q2 -->")[0]
                 .replace(
                     "ferritin/iron-deficiency/threshold", "ferritin/iron-deficiency/extra-%d" % k
                 )
-                for k in range(3)
+                for k in range(6)
             )
             kit_q = kit_q.replace("## Cards\n", "## Cards\n" + extra)
             evidence_q += "".join(
                 "- ferritin/iron-deficiency/extra-%d | verified | Example guideline | 2021\n" % k
-                for k in range(3)
+                for k in range(6)
             )
         if "shared_fact_key" in self.faults:  # Q2's card under Q1's fact key
             kit_q = kit_q.replace(
@@ -1040,7 +1040,7 @@ def test_config_passes_a_usage_preset_through_to_the_ledger(tmp_path):
 @pytest.mark.parametrize(
     "fault, check, said",
     [
-        ("too_many_cards", "caps", "in the kits: 4 card(s) of mcq Q1, at most 3 for a mcq"),
+        ("too_many_cards", "caps", "in the kits: 7 card(s) of mcq Q1, at most 6 for a mcq"),
         (
             "card_source_changed",
             "sources",

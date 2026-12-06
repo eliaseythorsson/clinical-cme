@@ -47,6 +47,8 @@ DEFAULT_CONFIG = {
     # (issue #95, ADR 0016): links only, never an image in an item
     # the extras (issue #113, EXTRAS): each on unless the learner (or their usage preset) turns it off
     "flashcards": True,  # the author writes cards for the facts each item touches (rule 13)
+    "cards_per_round": 16,  # the most cards a round's items may get in all (rule 13, issue #203):
+    # the author spreads them over the items, gap items first (card_caps); Economy's preset is lower
     "under_the_hood": True,  # one Under the hood note per round (rule 8)
     "basis_questions": True,  # about one round in five, a basis question (rule 14)
     "extras_set_at": None,  # when an extra was last set (setup, a chat, the page): see apply_prefs
@@ -111,6 +113,7 @@ PARAGRAPH_MAX = 4000  # characters kept of a paragraph
 # mix: the mix itself (mcqs, focused, case) is not. See state_schema.md §8. `flashcards` is here
 # because a round's cards only add to it: a round prepared with them keeps them sealed when the
 # learner turns them off (`save` releases none), and one prepared without them has none (issue #113).
+# `cards_per_round` likewise: `save` releases no more than the budget in effect (issue #203).
 CONTENT_NEUTRAL_CONFIG = (
     "testing",
     "reminders",
@@ -125,6 +128,7 @@ CONTENT_NEUTRAL_CONFIG = (
     "usage_set_at",
     "set_by_learner",
     "flashcards",
+    "cards_per_round",
     "extras_set_at",
 )
 # The labels are display only (never used to write an item), and the `_set_at` stamps only date
@@ -250,6 +254,7 @@ FOCUSED_ASPECTS = (
 # Drills that can be built into a mini-case (used only when the round has no full case).
 FOCUSED_DRILLS_EXCLUDED = ("bias:anchoring", "bias:search_satisficing", "art:PR", "art:DDX")
 ROUND_LIMITS = {"mcqs": (0, 10), "focused": (0, 6)}
+CARDS_PER_ROUND_LIMITS = (1, 100)  # config.cards_per_round: flashcards off is the way to have none
 # Rough minutes per item, answering plus reading its feedback: the plan's estimate and the one
 # the page shows (round_minutes). A one-step case ("discriminate") is shorter than an unfolding one.
 MINUTES_PER = {"mcq": 5, "focused": 10, "unfolding": 25, "discriminate": 15}
