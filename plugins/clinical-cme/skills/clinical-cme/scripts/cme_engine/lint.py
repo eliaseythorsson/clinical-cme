@@ -367,16 +367,30 @@ def figure_section(text):
     return out
 
 
-def card_figure_findings(files, candidates=False):
+def visual_cards(files):
+    """The kits' cards marked `visual` (#206) as [(kit, card number)], in the order the checker
+    takes them: the questions' kit, then the case's, each in card order."""
+    return [
+        (kit, c["n"])
+        for kit in KIT_FOR.values()
+        for c in parse_cards(files.get(kit), kit)[0]
+        if c.get("visual")
+    ]
+
+
+def card_figure_findings(files, candidates=False, room=None):
     """The figures of the kits' visual cards (#206), in figure_findings' form: a figure on a card
     with no `visual` line (the author's), and once the checker has run (`candidates`) a visual
-    card without a figure in form or 'none found' (the checker's). Names the file, the card's
-    number and its item only."""
+    card without a figure in form or 'none found' (the checker's). With a figure cap on the round
+    (Economy, #232) only the first `room` visual cards (visual_cards' order) get a figure: the
+    checker searches for no other, so none is asked of it. Names the file, the card's number and
+    its item only."""
     found = []
+    beyond = set(visual_cards(files)[room:]) if room is not None else set()
     for kit in KIT_FOR.values():
         for c in parse_cards(files.get(kit), kit)[0]:
             for by, detail in card_figure_flaws(c):
-                if by == "checker" and not candidates:
+                if by == "checker" and (not candidates or (kit, c["n"]) in beyond):
                     continue
                 where = "Cards, card %d (%s)" % (c["n"], c["item"])
                 found.append({"file": kit, "where": where, "by": by, "detail": detail})
@@ -388,8 +402,10 @@ def figure_findings(files, plan=None, candidates=False):
     "where", "detail", "by"}], `by` "author" for the finding lines (a missing section, a line out
     of form, an item or element the round does not have, more findings than the usage mode allows)
     and "checker" for the figures under them, looked at only once the checker has run
-    (`candidates`); and the figures of the visual cards (card_figure_findings, #206). Names files,
-    key ids, element numbers and counts only."""
+    (`candidates`); and the figures of the visual cards (card_figure_findings, #206), which with
+    Economy share the round's one figure with the findings (#232: findings first, then the visual
+    cards in order; more than the cap in all is the author's warning). Names files, key ids,
+    element numbers and counts only."""
     fig = (plan or {}).get("figures")
     if isinstance(fig, dict) and fig.get("on") is False or fig is False:
         return []
@@ -471,14 +487,25 @@ def figure_findings(files, plan=None, candidates=False):
                 found.append(
                     {"file": kit, "where": where, "by": "checker", "detail": "; ".join(said)}
                 )
-    found.extend(card_figure_findings(files, candidates))
-    if cap is not None and total > cap:
+    # Economy (a cap on the whole round, #232): the visual cards share the one figure, and a
+    # finding the feedback teaches comes before a card
+    shared = cap is not None and isinstance(fig, dict) and fig.get("round") is not None
+    room = max(0, cap - total) if shared else None
+    found.extend(card_figure_findings(files, candidates, room))
+    visual = len(visual_cards(files)) if shared else 0
+    if cap is not None and total + visual > cap:
         found.append(
             {
                 "file": "kit_questions.md" if "kit_questions.md" in files else "kit_case.md",
                 "where": "Figures",
                 "by": "author",
-                "detail": "%d findings in the round, at most %d with this usage" % (total, cap),
+                "detail": (
+                    "%d findings and %d visual cards in the round, at most %d figure%s in all "
+                    "with this usage (a finding first, then the first visual card)"
+                    % (total, visual, cap, "" if cap == 1 else "s")
+                    if visual
+                    else "%d findings in the round, at most %d with this usage" % (total, cap)
+                ),
             }
         )
     return found

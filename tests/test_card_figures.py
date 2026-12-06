@@ -15,10 +15,11 @@ import pytest
 from conftest import SKILL
 from examples import cme
 from test_card_check import carded
-from test_cards import Q_CARDS, card, kit_q
+from test_cards import C_CARDS, Q_CARDS, card, checked, kit_c, kit_q
 from test_deck import URL, close, core, page, page_round, round_card, round_files
 from test_finish_prepare import Next, edit
-from test_keys import CASE_KEY, Q_KEYS
+from test_keys import CASE_KEY, GRADES, Q_KEYS
+from test_work_folder import DAY, Round
 
 VISUAL = "SEALED-VISUAL a CT slice with ground glass inside a ring of consolidation"
 LINK = "https://radiopaedia.org/articles/reversed-halo-sign"
@@ -204,6 +205,110 @@ def test_the_deck_shows_the_figure_on_the_back_only(tmp_path):
     assert plain["ids"]["figure"]["hidden"] is True
 
 
+# ---- Economy: card figures share the round's one figure (#232) -------------------------------------
+
+ECONOMY = {"figures": {"on": True, "prepared": 1, "round": 1}}
+FULL = {"figures": {"on": True, "prepared": 3, "round": None}}
+SECOND = card("Q2", "lumbar-puncture/thunderclap-headache/timing", topic="NEURO-04", visual=VISUAL)
+
+
+def figure_lint(plan, *cards):
+    lint = cme.lint_round(files(*cards), plan=plan, candidates=True)
+    asked = [r["where"] for r in lint["figures"] if r["by"] == "checker"]
+    capped = [r["detail"] for r in lint["figures"] if "in the round" in r["detail"]]
+    return asked, capped
+
+
+def test_economy_asks_a_figure_for_the_first_visual_card_only_and_warns_beyond_the_cap():
+    asked, capped = figure_lint(ECONOMY, card("Q1", visual=VISUAL), SECOND)
+    assert asked == ["Cards, card 1 (Q1)"]  # the checker searches for the first only
+    assert capped == [
+        "0 findings and 2 visual cards in the round, at most 1 figure in all with this usage "
+        "(a finding first, then the first visual card)"
+    ]
+    asked, capped = figure_lint(ECONOMY, card("Q1", visual=VISUAL), Q_CARDS[1])
+    assert asked == ["Cards, card 1 (Q1)"] and capped == []  # one visual card: the round's figure
+
+
+def test_with_a_finding_in_economy_no_visual_card_gets_a_figure():
+    fs = files(card("Q1", visual=VISUAL))
+    fs["kit_questions.md"] += "\n## Figures\nQ1 decisive | must show: SEALED an ECG\n- none found\n"
+    lint = cme.lint_round(fs, plan=ECONOMY, candidates=True)
+    assert not [r for r in lint["figures"] if r["by"] == "checker"]  # the finding had it
+    assert [r["detail"] for r in lint["figures"] if "in the round" in r["detail"]] == [
+        "1 findings and 1 visual cards in the round, at most 1 figure in all with this usage "
+        "(a finding first, then the first visual card)"
+    ]
+    full = cme.lint_round(fs, plan=FULL, candidates=True)
+    assert [r["where"] for r in full["figures"] if r["by"] == "checker"] == ["Cards, card 1 (Q1)"]
+
+
+def test_full_asks_a_figure_for_every_visual_card_and_caps_none():
+    asked, capped = figure_lint(FULL, card("Q1", visual=VISUAL), SECOND)
+    assert asked == ["Cards, card 1 (Q1)", "Cards, card 2 (Q2)"] and capped == []
+
+
+def capped_round(tmp_path, usage, feedback_figures):
+    rnd = Round(tmp_path).setup(config={"usage": usage})
+    rnd.start(DAY, "--version", "5")
+    rnd.play_to_feedback(GRADES, start=False)
+    rnd.write("sealed_questions.md", Q_KEYS)
+    rnd.write("sealed_case.md", CASE_KEY)
+    q2 = card(
+        "Q2",
+        "lumbar-puncture/thunderclap-headache/timing",
+        topic="NEURO-04",
+        visual=VISUAL,
+        figure=FIGURE.replace(LINK, LINK + "-2"),
+    )
+    rnd.write(
+        "kit_questions.md",
+        kit_q(card("Q1", "ferritin/iron-deficiency/threshold", visual=VISUAL, figure=FIGURE), q2),
+    )
+    rnd.write("kit_case.md", kit_c(*C_CARDS))
+    checked(rnd)
+    data = rnd.read_json("round.json")
+    data["figures"] = [
+        {
+            "topic": "HEME-01",
+            "finding": "SEALED-FINDING a sign",
+            "link": "https://example.org/figure/%d" % n,
+            "source": "Radiopaedia",
+            "look": "SEALED-LOOK x",
+            "found": "search",
+        }
+        for n in range(feedback_figures)
+    ]
+    rnd.write("round.json", data)
+    saved = rnd.save()
+    doc = rnd.read_json("publish", "data", "sessions", "S0001.json")
+    return saved, doc
+
+
+def card_figure_links(doc):
+    return sorted(c["figure"]["link"] for c in doc["cards"] if "figure" in c)
+
+
+def test_economy_keeps_the_feedbacks_figure_and_releases_the_cards_without_theirs(tmp_path):
+    saved, doc = capped_round(tmp_path, "economy", 1)
+    assert len(doc["figures"]) == 1 and card_figure_links(doc) == []
+    assert saved["cards"]["released"] == 3  # the cards go, without their figures
+    assert any(w.startswith("2 card figure(s) left out") for w in saved["warnings"])
+
+
+def test_economy_without_a_feedback_figure_keeps_one_card_figure(tmp_path):
+    saved, doc = capped_round(tmp_path, "economy", 0)
+    assert card_figure_links(doc) == [LINK] and not doc.get("figures")  # the first in release order
+    assert any(w.startswith("1 card figure(s) left out") for w in saved["warnings"])
+    assert "SEALED" not in json.dumps(saved["warnings"])
+
+
+def test_full_keeps_every_card_figure_beside_the_feedbacks(tmp_path):
+    saved, doc = capped_round(tmp_path, "full", 1)
+    assert len(doc["figures"]) == 1 and card_figure_links(doc) == [LINK, LINK + "-2"]
+    assert not any("card figure(s) left out" in w for w in saved["warnings"])
+
+
 # ---- the briefs ---------------------------------------------------------------------------------------
 
 
@@ -212,5 +317,8 @@ def test_the_rule_and_the_checker_brief_describe_card_figures():
     assert "`visual`" in rule and "`figure`" in rule
     brief = Path(os.path.join(SKILL, "references", "evidence_check.md")).read_text(encoding="utf-8")
     section = brief.split("## 7. Figures")[1].split("## 8.")[0]
-    for words in ("`visual:`", "figure: none found", "(sign-in)", "back"):
+    for words in ("`visual:`", "figure: none found", "(sign-in)", "back", "With Economy"):
         assert words in section, words
+    assert (
+        "One figure with Economy" in rule and "A finding\nthe feedback teaches comes first" in rule
+    )

@@ -119,7 +119,7 @@ radiograph is still described in words, rule 1.1 holds), never one copied into t
    case, or the **decisive datum** of a short question. A finding the text conveys well enough
    (a laboratory value, a creatinine kinase, a blood pressure) never qualifies.
 2. **The cap** is the plan's `figures.prepared`: up to 3 findings in a round with Full usage, 1
-   in all with Economy. More than qualify → the findings the teaching turns on most.
+   in all with Economy, shared with the cards' `visual:` lines (rule 13, a finding first). More than qualify → the findings the teaching turns on most.
 3. **Two hands.** The **author** writes one line per finding, headed with the rubric element's
    id (`Q4.2`, `case.3`, numbered as the blocks are) or the short question's key id and
    `decisive` (`Q1 decisive`), then `must show:` and what the image must show for the finding to

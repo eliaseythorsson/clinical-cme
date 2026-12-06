@@ -164,8 +164,9 @@ a section of its own: each link sits **inline, beside what it belongs to**.
   finding; never a guessed link. Nothing verified → no link, and nothing said about it.
 - **The cap** is `figures.round` in the `start` output. Full (`round` null): the kit's prepared
   figures (up to 3), and those you find for a gap **on top**. Economy (`round` 1): **one figure
-  per round in all**, prepared and found together; a gap the answer exposed outranks a prepared
-  figure, so give that one instead.
+  per round in all**, prepared and found together, a card's figure included (rule 13); a gap
+  the answer exposed outranks a prepared figure, so give that one instead (`save` then releases a
+  visual card without its figure).
 
 Each figure given also goes into `round.json` as `figures`, one entry each, with `found` `kit`
 or `search` (its shape is in the form): `save` writes them into the session document and the

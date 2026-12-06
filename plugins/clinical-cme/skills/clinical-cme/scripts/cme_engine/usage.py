@@ -434,6 +434,17 @@ def figures_status(st):
     return dict(FIGURE_CAPS[usage_mode(st["config"])], on=figures_on(st))
 
 
+def card_figure_room(st, given):
+    """How many released cards may keep their figure (#206) once the feedback gave `given`
+    figures: None with no cap on the round (Full: card figures come on top), otherwise what the
+    round's cap leaves (Economy, #232: one figure in all, card and feedback together; the
+    feedback's comes first). None too with figures off, where nothing changes."""
+    caps = figures_status(st) if isinstance(st, dict) and st.get("config") else None
+    if not caps or not caps["on"] or caps.get("round") is None:
+        return None
+    return max(0, caps["round"] - (given or 0))
+
+
 def under_the_hood_this_round(st, items, basis=None):
     """Is an Under the hood note expected in the round being planned (ADR 0017; rule 8,
     standards_kits.md)? The one place that decides it: the plan carries the answer as

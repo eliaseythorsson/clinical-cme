@@ -30,6 +30,10 @@ the learner reads about something they never see. Decided with the learner on 20
 - **Caps by usage (ADR 0015).** Full: up to 3 prepared findings per round, and figures the
   examiner finds after the answers come on top. Economy: 1 figure per round in all, and a gap
   the answer exposed outranks a prepared one (`save` keeps a `search` figure before a `kit` one).
+  The figures of visual cards (#206) share the Economy cap (#232, the owner's decision in #192):
+  one figure per round, card and feedback together; a finding the feedback teaches comes before
+  a card when preparing, and at `save` the feedback's figure before a card's (a gap card's first).
+  Full leaves card figures uncapped.
   Economy keeps figures on: one search and one fetch buy the cheapest teaching there is for a
   visual finding. `config.figures` (default on) is decided by no preset, but it is among the
   settings `set_by_learner` records, so the learner's own choice wins over any preset.
