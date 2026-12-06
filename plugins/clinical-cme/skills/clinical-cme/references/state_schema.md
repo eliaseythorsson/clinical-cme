@@ -937,6 +937,40 @@ the recorded rounds (`sessions` and `previous`) each time.
   with the focused question's `aspect_hint` as its aspect; `answer` gives the examiner the
   level for the topic and aspect the key header names. `config.evidence_ladder` false: neither.
 
+### 4.3 The spacing policy
+
+Every number in §4 and in the themed blocks is read through one **spacing policy** (the engine's
+`spacing_policy`, issue #194): the ledger's settings, with the engine's constants as the
+defaults. Planning, scheduling and the themed blocks read no spacing number anywhere else. The
+ladder is `config.intervals_days` (§1). Every other number comes from `config.spacing`, an
+optional object that a ledger need not hold (none is written by default, so a ledger without it
+is scheduled exactly as before); a field it does not name, or names with a value that does not
+fit, reads as the default.
+
+| `config.spacing` field | Default | Least | What it sets |
+|---|---|---|---|
+| `min_return_days` | 3 | 0 | no tested topic and no open gap returns sooner (the rest above) |
+| `overconfident_return_days` | 3 | 0 | an overconfident answer returns at most this soon |
+| `self_gap_return_days` | 7 | 0 | a self-reported gap caps the interval at this |
+| `drilldown_max_rounds` | 2 | 1 | no topic in more rounds in a row |
+| `drilldown_pause_days` | 7 | 0 | the pause of a used-up drill-down |
+| `drilldown_block_rounds` | 2 | 1 | rounds of the block on a theme topic before a miss is paused |
+| `block_length` | 12 | 1 | rounds in a block (also what a stored block without a length reads as) |
+| `block_shares` | theme 60, repeat 25, wildcard 15 | — | shares of a round's short questions in a block |
+| `backlog_overdue` | 6 | 1 | overdue topics that make a large backlog |
+| `backlog_shares` | theme 45, repeat 40, wildcard 15 | — | the shares while the backlog is large |
+| `short_block_topics` | 4 | 1 | an area with fewer topics gets a short block… |
+| `short_block_rounds` | 2 | 1 | …of this many rounds per topic |
+
+Numbers are whole days or counts, at least the value in "Least". Shares are given as
+`{"theme": …, "repeat": …, "wildcard": …}` (or a list of `[name, percent]` pairs) naming exactly
+these three, whole percentages adding up to 100. `config.spacing` is a setting like any other (`settings --config '{"spacing": {…}}'`): a change
+to it can change the plan, so it sets a prepared round aside (§8).
+
+**New switches.** Later rules of the spacing design (#187: fact-miss routing #196, card pull-back
+#197, nearness weights #198, presets #200) add their numbers here: a field of the policy, its
+default, its row in `SPACING_SETTINGS` (`spacing.py`) and a row in this table.
+
 ## 5. Caps that keep the state small
 
 `save`, `close` and `review` compact the state: at most 50 full sessions (older ones move to

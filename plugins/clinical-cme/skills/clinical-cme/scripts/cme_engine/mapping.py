@@ -14,6 +14,7 @@ from .blueprint import BP_ID_RE, bp_subtopics, bp_topics, is_retired
 from .constants import CAP_HISTORY, CLIP_GAP
 from .record import lapse_positions
 from .scheduling import adjusted_item_mastery, ensure_topic, gap_awaits_retest, number_gaps
+from .spacing import spacing_policy
 from .store import ROUND, commit
 from .utilities import clip, die, is_case, iso, parse_date, read_text, round_half, today_from
 from .work import current_ledger, job
@@ -435,7 +436,7 @@ def _records_from_items(st, sources, history, topics_before):
     and due date) of the topic its latest item came from. Returns the records made, for the
     output."""
     new_records = []
-    intervals = [int(x) for x in st["config"]["intervals_days"]]
+    intervals = list(spacing_policy(st).intervals_days)
     for tid, srcs in sources.items():
         if tid in st["topics"]:
             continue

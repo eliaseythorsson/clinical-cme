@@ -16,7 +16,6 @@ from .constants import (
     CONF_PROB,
     CONFIDENCE_LEVELS,
     DRILL_RESULTS,
-    DRILLDOWN_PAUSE_DAYS,
     ERROR_CATEGORIES,
     FOCUSED_ASPECTS,
     IDEA_MAX,
@@ -42,6 +41,7 @@ from .scheduling import (
     number_gaps,
     schedule_topic,
 )
+from .spacing import spacing_policy
 from .store import ROUND, commit, count_write
 from .themed_blocks import advance_block, round_timing
 from .usage import agg_overrides
@@ -287,7 +287,8 @@ def apply_round(state, rnd, today, theme=None, gap_ids=None, block=None):
         die("round JSON must contain a non-empty 'items' list")
     warnings = validate_round(rnd)
     rdate = parse_date(rnd.get("date")) or today
-    intervals = [int(x) for x in state["config"]["intervals_days"]]
+    policy = spacing_policy(state)  # every spacing number of this ledger (spacing.py)
+    intervals = list(policy.intervals_days)
     refl = rnd.get("reflection") or {}
     comfort_map = refl.get("topic_comfort") or {}
 
@@ -323,7 +324,7 @@ def apply_round(state, rnd, today, theme=None, gap_ids=None, block=None):
             comfort_map.get(tid),
             tid in self_gap_topics,
             stops,
-            intervals,
+            policy,
             rdate,
             theme,
             block,
@@ -473,7 +474,7 @@ def _schedule_tested_topic(
     comfort,
     self_gap,
     stops,
-    intervals,
+    policy,
     rdate,
     theme,
     block,
@@ -481,7 +482,9 @@ def _schedule_tested_topic(
 ):
     """Schedule a topic the round tested, from its items' scores and the learner's comfort, and
     add the gaps its items open by themselves (a misconception, a missed basis question) to
-    `new_gaps_by_topic`. Returns the topic's line of the summary."""
+    `new_gaps_by_topic`. `policy`: the ledger's spacing policy (spacing.py). Returns the topic's
+    line of the summary."""
+    intervals = list(policy.intervals_days)
     t = ensure_topic(
         state,
         tid,
@@ -496,15 +499,16 @@ def _schedule_tested_topic(
     except (TypeError, ValueError):
         comfort = None
     step, due, calibration, interval = schedule_topic(
-        t.get("step"), mastery, comfort, misconception, self_gap, intervals, rdate
+        t.get("step"), mastery, comfort, misconception, self_gap, intervals, rdate, policy
     )
+    pause = policy.drilldown_pause_days
     limited = (
         not answered_well(mastery, calibration)
-        and interval < DRILLDOWN_PAUSE_DAYS
-        and drilldown_over(state, tid, theme, block)
+        and interval < pause
+        and drilldown_over(state, tid, theme, block, policy)
     )
     if limited:  # the drill-down on this topic is used up: it comes back later, not next round
-        interval, due = DRILLDOWN_PAUSE_DAYS, rdate + dt.timedelta(days=DRILLDOWN_PAUSE_DAYS)
+        interval, due = pause, rdate + dt.timedelta(days=pause)
     if tid in stops:  # the learner's stop: the longest interval, whatever the rules above said
         limited, step, interval = False, len(intervals) - 1, intervals[-1]
         due = rdate + dt.timedelta(days=interval)
@@ -1902,7 +1906,7 @@ def amend_round(st, sid, scores, closes, date, today, stops=()):
             )
         topics.setdefault(ch["topic"], {})["gap_closed_by_learner"] = True
         gap_changes.append(ch)
-    intervals = [int(x) for x in st["config"]["intervals_days"]]
+    intervals = list(spacing_policy(st).intervals_days)
     for (
         stop
     ) in outright_stops:  # no round of this period is the latest on the topic: stopped as it stands

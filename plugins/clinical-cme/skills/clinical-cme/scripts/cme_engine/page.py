@@ -9,7 +9,6 @@ import os
 
 from .blueprint import bp_subtopics, subtopics_of
 from .constants import (
-    BLOCK_LENGTH,
     EXTRAS,
     MINUTES_PER,
     PAGE_VERSION,
@@ -18,6 +17,7 @@ from .constants import (
 )
 from .layout import PAGE_SCHEMA
 from .scheduling import subtopic_status
+from .spacing import spacing_policy
 from .themed_blocks import (
     domain_name,
     mix_estimate,
@@ -390,7 +390,7 @@ def _page_block(st):
     block = st.get("block")
     if not (isinstance(block, dict) and block.get("theme")):
         return None
-    length = int(block.get("length") or BLOCK_LENGTH)
+    length = int(block.get("length") or spacing_policy(st).block_length)
     return {
         "theme": block["theme"],
         "name": domain_name(st, block["theme"]),

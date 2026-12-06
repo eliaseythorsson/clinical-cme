@@ -377,6 +377,10 @@ A short question on an untested topic outside the theme, so breadth is not lost 
 **Drill-down**:
 Successive rounds coming back to one topic after wrong answers. Limited: no topic is in more than two rounds in a row; outside the theme a miss gets one retest, then at least a week between returns; inside the theme a topic missed on its second round of the block (or later) waits at least a week (the **pause**), and no gap retest or revisit brings it back before its date.
 
+**Spacing policy**:
+Every number that decides when a topic returns and how a block shares out its rounds (the interval ladder, the minimum return, the drill-down limits, block length and shares, the backlog), read from the learner's settings with the engine's constants as defaults (`spacing.py`, state_schema.md §4.3). Planning, scheduling and the themed blocks read these numbers only through it.
+_Avoid_: spacing constants, schedule config
+
 **Guideline tag**:
 One guideline a decision point cites, at its end in brackets (`[ESC ACS 2023]`; two or more separated by semicolons); the unit that is checked, once for every point that cites it. A baseline, not the only source.
 _Avoid_: citation check per point, reference

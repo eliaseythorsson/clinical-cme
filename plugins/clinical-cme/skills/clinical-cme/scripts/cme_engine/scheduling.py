@@ -7,19 +7,24 @@ import datetime as dt
 
 from .blueprint import bp_subtopics, bp_topics, subtopics_of
 from .constants import (
-    DRILLDOWN_BLOCK_ROUNDS,
     EVIDENCE_DEPTHS,
-    MIN_RETURN_DAYS,
     MIN_SESSIONS_FOR_REVIEW,
     REVIEW_GRACE_DAYS,
 )
+from .spacing import spacing_policy
 from .usage import effective_config
 from .utilities import domain_of, id_num, iso, parse_date, round_half
 
 # ---------------------------------------------------------------- scheduling
 
 
-def schedule_topic(prev_step, mastery, comfort, misconception, self_gap, intervals, today):
+def schedule_topic(
+    prev_step, mastery, comfort, misconception, self_gap, intervals, today, policy=None
+):
+    """(step, due date, calibration, interval) of a topic answered on `today`. `intervals` is the
+    ladder; `policy` (the ledger's spacing policy, spacing.py; None: the defaults) gives the
+    other numbers."""
+    policy = policy or spacing_policy()
     n = len(intervals)
     k = max(0, min(int(prev_step or 0), n - 1))
     calibration = "not_rated" if comfort is None else "aligned"
@@ -38,15 +43,15 @@ def schedule_topic(prev_step, mastery, comfort, misconception, self_gap, interva
             if delta >= 2:
                 calibration = "overconfident"
                 k_new = min(k_new, k)
-                interval = min(intervals[k_new], 3)
+                interval = min(intervals[k_new], policy.overconfident_return_days)
             elif delta <= -2 and mastery >= 4:
                 calibration = "underconfident"
                 interval = max(intervals[0], int(round(interval * 0.5)))
     if self_gap:
-        interval = min(interval, 7)
+        interval = min(interval, policy.self_gap_return_days)
     # Whatever the answer, the topic rests a few days: a re-test the next day is answered from the
     # feedback just read, so it neither measures nor builds what the learner will keep.
-    interval = max(MIN_RETURN_DAYS, int(interval))
+    interval = max(policy.min_return_days, int(interval))
     return k_new, today + dt.timedelta(days=interval), calibration, interval
 
 
@@ -286,7 +291,7 @@ def block_rounds_on(st, tid, block):
     return n
 
 
-def drilldown_over(state, tid, theme, block=None):
+def drilldown_over(state, tid, theme, block=None, policy=None):
     """True when a miss on topic `tid` in the round being applied should not bring it straight
     back. In the block's theme a topic may be drilled twice in the block (issue #79): over when
     an earlier round of the block (`block`: theme and this round's number) was on it, or the
@@ -296,7 +301,9 @@ def drilldown_over(state, tid, theme, block=None):
     if theme and t.get("domain") == theme:
         return (
             bool(state["sessions"]) and tid in (state["sessions"][-1].get("topics") or [])
-        ) or block_rounds_on(state, tid, block) + 1 >= DRILLDOWN_BLOCK_ROUNDS
+        ) or block_rounds_on(state, tid, block) + 1 >= (
+            policy or spacing_policy(state)
+        ).drilldown_block_rounds
     prev = (t.get("history") or [None])[-1]
     return any(g.get("topic") == tid for g in state["gaps"]) or bool(
         prev and not answered_well(prev[1], prev[3])

@@ -39,6 +39,8 @@ work.json; every later command of the job reads it there (a `--today` given to i
 #
 #   constants.py
 #     the defaults and the constants
+#   spacing.py
+#     the spacing policy (issue #194)
 #   layout.py
 #     store layout, fast path
 #   utilities.py

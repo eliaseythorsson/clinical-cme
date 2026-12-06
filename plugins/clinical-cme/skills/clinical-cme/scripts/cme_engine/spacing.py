@@ -1,0 +1,156 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Elias Eythorsson. The skill's content (SKILL.md, references, templates)
+# is CC BY-NC 4.0: LICENSE.md.
+"""The spacing policy (issue #194): every number that decides when a topic returns and how a
+themed block shares out its rounds, read from the learner's settings, with the engine's constants
+as the defaults. Planning, scheduling and the themed blocks read these numbers here and nowhere
+else, so that a simulation (and later the learner's presets, #200) can vary them.
+
+Where each number comes from (references/state_schema.md §4.3):
+
+- `intervals_days`: the setting of that name (config.intervals_days), as before;
+- every other field: config.spacing.<field>, an optional object a ledger need not hold. A field
+  it does not name, or names with a value that does not fit (below its minimum, not a whole
+  number, shares that do not name the three slots or do not add up to 100), reads as the default.
+
+A new switch of the policy (fact-miss routing #196, card pull-back #197, nearness weights #198,
+presets #200) is added in three places: a field of SpacingPolicy, its default in
+`spacing_defaults` (a constant in constants.py where the number is the engine's), and its row in
+SPACING_SETTINGS (how config.spacing gives it); then a row in state_schema.md §4.3.
+"""
+
+from dataclasses import dataclass, replace
+
+from .constants import (
+    BACKLOG_OVERDUE,
+    BACKLOG_SHARES,
+    BLOCK_LENGTH,
+    BLOCK_SHARES,
+    DEFAULT_CONFIG,
+    DRILLDOWN_BLOCK_ROUNDS,
+    DRILLDOWN_MAX_ROUNDS,
+    DRILLDOWN_PAUSE_DAYS,
+    MIN_RETURN_DAYS,
+    OVERCONFIDENT_RETURN_DAYS,
+    SELF_GAP_RETURN_DAYS,
+    SHORT_BLOCK_ROUNDS,
+    SHORT_BLOCK_TOPICS,
+)
+
+# ---------------------------------------------------------------- the spacing policy (issue #194)
+
+
+@dataclass(frozen=True)
+class SpacingPolicy:
+    """The spacing numbers one ledger is scheduled and planned with (see the module's docstring)."""
+
+    # the interval ladder: the days to the next return at each step (config.intervals_days)
+    intervals_days: tuple
+    # no tested topic and no open gap comes back sooner than this (ADR 0003)
+    min_return_days: int
+    # an overconfident answer (comfort two or more above the score) returns at most this soon
+    overconfident_return_days: int
+    # a gap the learner reported themselves caps the interval at this
+    self_gap_return_days: int
+    # the drill-down limit (ADR 0003, issue #79): no topic in more than this many rounds in a row;
+    # a miss whose drill-down is used up waits at least the pause; a theme topic seen in this many
+    # rounds of the block waits the pause after each further miss
+    drilldown_max_rounds: int
+    drilldown_pause_days: int
+    drilldown_block_rounds: int
+    # themed blocks (ADR 0003): rounds in a block, and the shares of a round's short questions
+    # (percent; theme, repeat, wildcard, in that order)
+    block_length: int
+    block_shares: tuple
+    # a large backlog (issue #79): while this many topics are overdue, these shares instead
+    backlog_overdue: int
+    backlog_shares: tuple
+    # a small area (issue #80): fewer than this many topics gets a short block of this many
+    # rounds per topic
+    short_block_topics: int
+    short_block_rounds: int
+
+
+def spacing_defaults():
+    """The policy of a ledger that sets nothing: the engine's constants. Read when called, so that
+    a test that changes a constant changes the default with it."""
+    return SpacingPolicy(
+        intervals_days=tuple(int(x) for x in DEFAULT_CONFIG["intervals_days"]),
+        min_return_days=MIN_RETURN_DAYS,
+        overconfident_return_days=OVERCONFIDENT_RETURN_DAYS,
+        self_gap_return_days=SELF_GAP_RETURN_DAYS,
+        drilldown_max_rounds=DRILLDOWN_MAX_ROUNDS,
+        drilldown_pause_days=DRILLDOWN_PAUSE_DAYS,
+        drilldown_block_rounds=DRILLDOWN_BLOCK_ROUNDS,
+        block_length=BLOCK_LENGTH,
+        block_shares=tuple(BLOCK_SHARES),
+        backlog_overdue=BACKLOG_OVERDUE,
+        backlog_shares=tuple(BACKLOG_SHARES),
+        short_block_topics=SHORT_BLOCK_TOPICS,
+        short_block_rounds=SHORT_BLOCK_ROUNDS,
+    )
+
+
+# What config.spacing may give: field -> the least whole number it takes, or "shares" for a
+# share of a round's short questions.
+SPACING_SETTINGS = {
+    "min_return_days": 0,
+    "overconfident_return_days": 0,
+    "self_gap_return_days": 0,
+    "drilldown_max_rounds": 1,
+    "drilldown_pause_days": 0,
+    "drilldown_block_rounds": 1,
+    "block_length": 1,
+    "block_shares": "shares",
+    "backlog_overdue": 1,
+    "backlog_shares": "shares",
+    "short_block_topics": 1,
+    "short_block_rounds": 1,
+}
+
+
+def _whole(v, least):
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or v != int(v) or v < least:
+        return None
+    return int(v)
+
+
+def _shares(v, default):
+    """Shares given as {"theme": 60, …} or [["theme", 60], …]: in the default's order, or None
+    when they do not name the same slots with whole percentages adding up to 100."""
+    try:
+        given = dict(v)
+    except (TypeError, ValueError):
+        return None
+    names = [name for name, _ in default]
+    if sorted(given) != sorted(names):
+        return None
+    out = tuple((name, _whole(given[name], 0)) for name in names)
+    if any(pct is None for _, pct in out) or sum(pct for _, pct in out) != 100:
+        return None
+    return out
+
+
+def spacing_policy(st=None):
+    """The spacing policy of ledger `st` (None: the defaults): its config.intervals_days and what
+    its config.spacing names, the rest as spacing_defaults gives it."""
+    policy = spacing_defaults()
+    cfg = (st or {}).get("config")
+    if not isinstance(cfg, dict):
+        return policy
+    changes = {}
+    if cfg.get("intervals_days"):
+        changes["intervals_days"] = tuple(int(x) for x in cfg["intervals_days"])
+    own = cfg.get("spacing")
+    if isinstance(own, dict):
+        for name, least in SPACING_SETTINGS.items():
+            if own.get(name) is None:
+                continue
+            v = (
+                _shares(own[name], getattr(policy, name))
+                if least == "shares"
+                else _whole(own[name], least)
+            )
+            if v is not None:
+                changes[name] = v
+    return replace(policy, **changes) if changes else policy

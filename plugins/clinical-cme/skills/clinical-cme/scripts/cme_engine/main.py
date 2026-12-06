@@ -36,6 +36,7 @@ from . import (
     round_text,
     scheduling,
     settings,
+    spacing,
     start,
     stats,
     store,
@@ -362,6 +363,7 @@ TURN_LABELS = (
 
 MODULES = (
     constants,
+    spacing,
     layout,
     utilities,
     usage,
