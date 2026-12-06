@@ -11,8 +11,11 @@ sealed with the kit. Two hands write the section:
 - the **author** writes the heading, one `Sources` line copied from the plan's
   `podcast_sources`, and one line per topic of that kit, headed with its key id (`Q1`, `Q2`,
   …; `case` in `kit_case.md`): the point the item tests and its likely failure points (the
-  tempting wrong turn, the rubric elements a learner may miss). The author searches for
-  nothing (rule 1.3);
+  tempting wrong turn, the rubric elements a learner may miss), then a `names:` field, the
+  names to search by: the disease, organism or drug the topic turns on and its synonyms, the
+  older and the group names an episode may be titled by (mucormycosis; Mucorales;
+  zygomycosis), separated by `;`, plain words with no link or markup. The author searches for
+  nothing (rule 1.3): naming the terms is not searching;
 - the **checker** finds the episodes (`evidence_check.md` §6) and writes them under each
   topic's line, one line per candidate, six fields separated by ` | `: the link
   (`https://open.spotify.com/episode/<id>`, nothing after the id), the show, the title, the
@@ -21,11 +24,11 @@ sealed with the kit. Two hands write the section:
 ```
 ## Listening
 Sources | trusted: Example Show, Another Show | avoid: none
-Q1 | points: when to anticoagulate new AF after surgery; tempting: starting at once
+Q1 | points: when to anticoagulate new AF after surgery; tempting: starting at once | names: atrial fibrillation; postoperative atrial fibrillation; anticoagulation
 - https://open.spotify.com/episode/<22 letters and digits> | Example Show | <the episode's title> | 52 min | covers: stroke risk and timing after surgery | matches: starting at once
 - …
 - …
-Q2 | points: …
+Q2 | points: … | names: …
 - none: only one episode of 5 to 120 minutes was found
 - …
 ```

@@ -170,8 +170,8 @@ def test_fewer_than_three_candidates_need_a_line_saying_so(nxt):
     edit(
         nxt,
         "kit_questions.md",
-        "Q1 | points: SEALED point tested; SEALED tempting wrong turn\n",
-        "Q1 | points: SEALED point tested; SEALED tempting wrong turn\n- none: only two episodes of 5 to 120 minutes\n",
+        "| names: SEALED disease; SEALED synonym\n",
+        "| names: SEALED disease; SEALED synonym\n- none: only two episodes of 5 to 120 minutes\n",
     )
     _, out = nxt.finish()
     assert out["stashed"] is True and out["recheck"] == [] and "warnings" not in out
@@ -229,7 +229,7 @@ def test_the_lint_prints_nothing_of_the_candidates(nxt):
 def test_reading_the_listening_section():
     kit = (
         "## Q1\nnotes\n\n## Listening\nSources | trusted: A | avoid: B\n"
-        "**Q1** | points: one; two\n"
+        "**Q1** | points: one; two | Names: mucormycosis; Mucorales; zygomycosis\n"
         "1. %s | Show | Title | 45 min | covers: x | matches: one\n"
         "- none: one only\n"
         "q2 | points: three\n"
@@ -240,7 +240,8 @@ def test_reading_the_listening_section():
     assert topics["Q1"]["none"] is True and topics["Q1"]["entries"] == [
         [LINK, "Show", "Title", "45 min", "covers: x", "matches: one"]
     ]
-    assert topics["Q2"] == {"entries": [], "none": False}
+    assert topics["Q1"]["names"] == "mucormycosis; Mucorales; zygomycosis"
+    assert topics["Q2"] == {"entries": [], "none": False, "names": None}
     assert cme.listening_topics("## Q1\nnotes\n") is None
     assert cme.listening_entry_flaws(topics["Q1"]["entries"][0]) == []
     assert cme.listening_entry_flaws(topics["Q1"]["entries"][0], avoid=["show"]) == ["avoided show"]
@@ -248,6 +249,98 @@ def test_reading_the_listening_section():
         "link",
         "length",
     ]
+
+
+# ---------------------------------------------------------------- the names to search by (issue #210)
+
+NAMES = "| names: SEALED disease; SEALED synonym"
+
+
+def test_the_example_round_has_its_names_and_no_warning_about_them(nxt):
+    assert NAMES in read(nxt.p("next", "kit_questions.md"))
+    _, out = nxt.check().finish()
+    assert out["stashed"] is True and "warnings" not in out
+
+
+def test_a_kit_without_names_still_goes_through_with_a_warning(nxt):
+    # a kit written before the field existed: the checker searches by the failure points' words
+    text = read(nxt.p("next", "kit_questions.md")).replace(NAMES, "")
+    nxt.write(os.path.join("next", "kit_questions.md"), text)
+    r, out = nxt.check().finish()
+    assert out["stashed"] is True and out["revise"] is False and out["recheck"] == []
+    assert out["warnings"] == [
+        "kit_questions.md: Listening, Q1, Q2, Q3: no 'names:' field, the names to search by "
+        "(references/standards_listening.md, rule 8; a warning only)"
+    ]
+    assert "SEALED" not in r.stdout
+
+
+def test_the_authors_check_warns_of_a_topic_line_without_names(nxt):
+    text = read(nxt.p("next", "kit_case.md")).replace(NAMES, "")
+    nxt.write(os.path.join("next", "kit_case.md"), text)
+    r = nxt.run("keys", nxt.p("next"), "--plan", nxt.p("next", "plan.json"))
+    out = json.loads(r.stdout)
+    assert out["ok"] is True and out["problems"] == []
+    assert out["warnings"] == [
+        "kit_case.md: Listening, case: no 'names:' field, the names to search by "
+        "(references/standards_listening.md, rule 8; a warning only)"
+    ]
+
+
+@pytest.mark.parametrize(
+    "names,says",
+    [
+        ("| names:", "empty"),
+        ("| names: ; ", "empty"),
+        ("| names: https://open.spotify.com/show/abc", "not plain text"),
+        ("| names: mucormycosis; www.example.org", "not plain text"),
+        ("| names: [Mucorales](https://example.org)", "not plain text"),
+        ("| names: **mucormycosis**; Mucorales", "not plain text"),
+    ],
+)
+def test_a_names_field_that_is_empty_or_not_plain_text_blocks_the_stash(nxt, names, says):
+    edit(nxt, "kit_case.md", NAMES, names)
+    error = refused(nxt)
+    assert "kit_case.md: Listening, case: the names field is %s" % says in error
+    assert "SEALED" not in error
+
+
+@pytest.mark.parametrize(
+    "names,flaw",
+    [
+        ("mucormycosis; Mucorales; zygomycosis", None),
+        ("neutropenic fever; febrile neutropenia; neutropenia", None),
+        ("Staphylococcus aureus; S. aureus; MRSA", None),
+        ("trimethoprim-sulfamethoxazole; co-trimoxazole; TMP-SMX", None),
+        ("", "empty"),
+        (" ; ;", "empty"),
+        ("mucormycosis (Mucorales)", "not plain text"),
+        ("see example.com", "not plain text"),
+        ("`mucormycosis`", "not plain text"),
+    ],
+)
+def test_what_counts_as_plain_names(names, flaw):
+    assert cme.listening_names_flaw(names) == flaw
+
+
+def test_the_rulebooks_example_has_names_in_form():
+    text = read(os.path.join(SKILL, "references", "standards_listening.md"))
+    start = text.index("```\n## Listening") + 4
+    example = text[start : text.index("```", start)]
+    topics = cme.listening_topics(example)
+    assert topics["Q1"]["names"] and cme.listening_names_flaw(topics["Q1"]["names"]) is None
+    route = read(os.path.join(SKILL, "references", "evidence_check.md"))
+    six = route[route.index("## 6. Listening") : route.index("## 7. Figures")]
+    order = [
+        six.index(s)
+        for s in (
+            "**The names**",
+            "**Within the trusted shows**",
+            "**The failure points' wording**",
+            "**General web**",
+        )
+    ]
+    assert order == sorted(order) and "#211" in six
 
 
 # ---------------------------------------------------------------- the picks: from round.json into the session document

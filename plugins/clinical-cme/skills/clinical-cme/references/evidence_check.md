@@ -225,14 +225,32 @@ section, there is nothing to do. What the section holds and the form of a candid
 rule 8's Listening section (`standards_listening.md`); this is how the candidates are found.
 
 1. **Read the section.** Its `Sources` line names the shows the learner trusts and the shows
-   to avoid; each topic's line (`Q1 | points: …`) names the point tested and the likely
-   failure points. A topic that already has three candidates in form is left alone.
-2. **Search**, all topics in one parallel batch: for each topic, episodes on its point and
-   on each failure point, first within the trusted shows, then generally. Routes, in order:
+   to avoid; each topic's line (`Q1 | points: … | names: …`) names the point tested, the likely
+   failure points and the names to search by (the disease, organism or drug and its synonyms).
+   A topic that already has three candidates in form is left alone.
+2. **Search** in this order: steps 1 and 2 for every topic in one parallel batch, then steps 3
+   and 4 in a second batch, only for the topics still short of three episodes that fit. Which
+   three are kept is step 4's choice, whatever step found them.
+
+   1. **The names**: each name of the topic's `names:` field, the synonyms and the older or
+      group names included (an episode on *Mucorales* is one on mucormycosis): episodes are
+      titled by the disease, organism or drug far more often than by a failure point. A topic
+      line without the field (a kit written before it): take the disease, organism or drug from
+      its points yourself.
+   2. **Within the trusted shows** (none listed: skip it): each show on the `Sources` line's
+      `trusted` list, through its own episode list (its Spotify page,
+      `open.spotify.com/show/<id>`, or its own site), for an episode whose title or description
+      carries one of the names. *Feeds:* when the shows carry their RSS feed (issue #211), this
+      step reads each show's feed instead and matches titles and descriptions there.
+   3. **The failure points' wording**: the point tested and each failure point, in the line's
+      own words.
+   4. **General web**: a podcast search on any of the above, outside the trusted shows.
+
+   Routes, for any step:
 
    | Route | Use |
    |---|---|
-   | 1. Spotify itself | a search restricted to `open.spotify.com/episode` with the point's own words; a trusted show's page (`open.spotify.com/show/<id>`) for its episode list |
+   | 1. Spotify itself | a search restricted to `open.spotify.com/episode` with the step's words; a trusted show's page (`open.spotify.com/show/<id>`) for its episode list |
    | 2. The show's own site | its episode list or search, for the episode's title, then the title on Spotify |
    | 3. A podcast directory | Apple Podcasts, Podcast Index or Listen Notes, to find the episode and its length; then the same title on Spotify |
 

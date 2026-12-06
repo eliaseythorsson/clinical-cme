@@ -384,10 +384,13 @@ def episode_link(kid, n):
 
 def listening_section(kids, candidates=3):
     """A kit's "## Listening" section as the author and the checker leave it (rule 8): one line
-    per topic, and three candidate episodes under each."""
+    per topic with the names to search by, and three candidate episodes under each."""
     lines = ["## Listening", "Sources | trusted: none | avoid: none"]
     for kid in kids:
-        lines.append("%s | points: SEALED point tested; SEALED tempting wrong turn" % kid)
+        lines.append(
+            "%s | points: SEALED point tested; SEALED tempting wrong turn | names: SEALED disease; "
+            "SEALED synonym" % kid
+        )
         lines += [
             "- %s | SEALED Show %d | SEALED episode on %s | %d min | covers: SEALED content | matches: SEALED point"
             % (episode_link(kid, n), n, kid, 20 + 10 * n)
