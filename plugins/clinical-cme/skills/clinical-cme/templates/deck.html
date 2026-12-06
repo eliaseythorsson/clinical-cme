@@ -444,7 +444,10 @@ var DeckCore = (function(){
     const once = (list) => { const s = new Set(); return list.filter(c => !s.has(c.fact) && s.add(c.fact)); };
     const lapsed = once(cards.filter(c => active(c) && c.lapses > 0 && c.fact)
                         .sort((a, b) => b.lapses - a.lapses || (a.id < b.id ? -1 : 1))).slice(0, LIST_MAX)
-                        .map(c => Object.assign(keep(c), {lapses: c.lapses}));
+                        .map(c => Object.assign(keep(c), {lapses: c.lapses}, c.statement ? {
+                          // a statement's blanks that lapsed, each with its own lapses
+                          blanks: cards.filter(s => active(s) && s.statement === c.statement && s.lapses > 0)
+                                       .sort((a, b) => a.blank - b.blank).map(s => ({blank: s.blank, lapses: s.lapses}))} : {}));
     const suspended = once(cards.filter(c => c && !c.gone && !c.retired && c.suspended && c.fact)
                            .sort((a, b) => (a.id < b.id ? -1 : 1))).slice(0, LIST_MAX)
                            .map(c => Object.assign(keep(c), {reason: String(c.suspended === true ? "flagged" : c.suspended),

@@ -17,12 +17,14 @@ clinician looks up rather than knows, and a fact the item did not touch, get no 
 about one subject in one setting, with a blank on each part to know by heart. For a drug in a
 disease that is the drug, the dose (per kg and the maximum), the route, how often, the infusion
 time and the interaction that matters; other subjects are a named pathogen, a receptor, a cell
-type, a proportion, an imaging sign. A statement has **two to six blanks**, `{{c1::…}}`,
-`{{c2::…}}` … in order; the learner sees the whole statement at every review with only the blank
-under review hidden, and each blank is its own review in the deck (they never fall due the same
-day). Blank the facts, not the words around them: no blank on the subject or the setting, which
-the statement must give. A single fact that needs no setting is a statement with one blank. A
-regimen split into one-blank cards is a problem of quality: write it as one statement.
+type, a proportion, an imaging sign. A statement on a subject in a setting has **two to six
+blanks**, `{{c1::…}}`, `{{c2::…}}` … in order; the learner sees the whole statement at every
+review with only the blank under review hidden, and each blank is its own review in the deck
+(they never fall due the same day). Blank the facts, not the words around them: no blank on the
+subject or the setting, which the statement must give. The one exception to two blanks: **a single
+fact that needs no setting is a statement with one blank** (the lint allows one to six blanks for
+that reason). A regimen split into one-blank cards is a problem of quality: write it as one
+statement.
 
 **Where.** In the item's kit (`kit_questions.md` for a short question, `kit_case.md` for the
 case), under a heading `## Cards` placed before `## Listening`. Never in a sealed file: a card
@@ -60,7 +62,10 @@ sentence) is still a card in this form and stays in the learner's deck as it is.
 for, grouped by subject (`{"levetiracetam": ["status-epilepticus/dose"]}` is
 `levetiracetam/status-epilepticus/dose`). Before writing a card, look its key up there: a fact
 the learner has gets no new card, even when this round touches it again. Use the same key for
-the same fact (look under the subject first) rather than coining a near twin. The one exception:
+the same fact (look under the subject first) rather than coining a near twin. A statement does
+not blank a fact the learner already has a card for (a known key under its subject, such as
+`gentamicin/endocarditis/dose` for the statement `gentamicin/endocarditis`): it states that fact
+as plain text and blanks only the new ones; the learner's old card stays as it is. The one exception:
 when the source you check now says something different from what that fact said (a new dose, a
 changed threshold), write the card again under the **same** key with `update: yes`; it replaces
 the learner's card, which restarts as new in their deck. A known key without `update: yes`, or

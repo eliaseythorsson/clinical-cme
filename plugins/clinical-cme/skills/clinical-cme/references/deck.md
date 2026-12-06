@@ -129,7 +129,8 @@ Said here so Claude can answer a learner's question; none of it involves Claude.
 ## 5. What the reviews feed back (#106)
 
 The deck page keeps in its summary, besides the counts, by fact key and tag only: the cards
-failed in review with their lapses (`lapsed`), the cards set aside (`suspended`, with the reason)
+failed in review with their lapses (`lapsed`; a statement once, under its key, with the most
+lapses of its blanks and, in `blanks`, `[{blank, lapses}]` for each blank that lapsed, #201), the cards set aside (`suspended`, with the reason)
 and recall by topic (`recall_by_topic`). `close --deck` does the rest; Claude passes the summary
 as read and adds nothing.
 

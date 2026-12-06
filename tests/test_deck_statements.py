@@ -170,3 +170,53 @@ def test_the_engine_and_the_deck_agree_on_a_statement_card(tmp_path):
     GUID and the deck's statement id are one."""
     c = cme.deck_card(dict(statement(), fact=KEY))
     assert c["id"] == ID and c["cloze"] == STATEMENT
+
+
+def test_a_statements_lapses_reach_the_summary_once_with_each_blank(tmp_path):
+    fb = core(
+        tmp_path,
+        """
+      const set = DeckCore.settings(null);
+      let cards = DeckCore.siblings(%s).map((c, n) => DeckCore.fromRound(c, "2026-11-20", n));
+      cards = cards.map((c, n) => Object.assign({}, c, {state: "review", lapses: [5, 0, 2][n]}));
+      DeckCore.feedback(cards, "2026-11-28")"""
+        % json.dumps(statement()),
+    )
+    assert fb["lapsed"] == [
+        {
+            "fact": KEY,
+            "topic": fb["lapsed"][0]["topic"],
+            "subtopic": fb["lapsed"][0]["subtopic"],
+            "lapses": 5,
+            "blanks": [{"blank": 1, "lapses": 5}, {"blank": 3, "lapses": 2}],
+        }
+    ]
+    got = cme.deck_struggling(fb)  # the engine reads it as one struggling card on its topic
+    assert [(e["fact"], e["lapses"]) for e in got] == [(KEY, 5)]
+
+
+def test_an_old_decks_reviewed_one_blank_card_is_left_byte_for_byte(tmp_path):
+    """A deck made before statements: its card, with its review history, is neither rewritten
+    nor reshaped when this page adds a statement beside it."""
+    old = dict(
+        round_card(2),
+        state="review",
+        due="2026-12-10",
+        s=12.3,
+        d=4.5,
+        last="2026-11-25",
+        reps=3,
+        lapses=1,
+        added="2026-11-01",
+        log=[["2026-11-01", 3, 0, 3], ["2026-11-04", 1, 3, 0], ["2026-11-25", 3, 21, 15]],
+        flag=None,
+        retired=False,
+        suspended=False,
+        n=0,
+    )
+    key = "cards/" + old["id"]
+    files = round_files(tmp_path, {"S0001": [round_card(2)], "S0002": [statement("S0002")]})
+    out = page(tmp_path, db={key: old}, files=files, actions=["show-answer", "rate-3"])
+    assert json.dumps(out["db"][key], sort_keys=True) == json.dumps(old, sort_keys=True)
+    assert key not in out["writes"]
+    assert sum(k.startswith("cards/" + ID + ".c") for k in out["db"]) == 3
