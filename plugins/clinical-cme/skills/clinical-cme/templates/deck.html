@@ -617,7 +617,7 @@ var DeckComforts = (function(){
   // retired_on, gone); its reviews, of every blank by date, carry the blank as a fifth part (:c2).
   const CSV_COLUMNS = ["id", "fact", "cloze", "context", "source", "date", "tags", "topic", "subtopic", "item", "type",
                        "from_gap", "session", "released", "added", "state", "due", "stability", "difficulty", "reps",
-                       "lapses", "retired", "retired_on", "suspended", "flag", "suggestion", "blanks", "reviews"];
+                       "lapses", "retired", "retired_on", "suspended", "flag", "suggestion", "figure", "blanks", "reviews"];
   // A cell a spreadsheet would run as a formula (starting with = + - @, a tab or a CR, after any
   // spaces) gets a leading apostrophe, so it opens as text (CSV injection).
   function csvField(v){
@@ -662,6 +662,7 @@ var DeckComforts = (function(){
             retired: use.every(x => x.retired) ? "yes" : "", retired_on: retiredOn[retiredOn.length - 1],
             suspended: first("suspended"), flag: first("flag"),
             suggestion: ((use.find(x => x.suggestion && x.suggestion.text) || {}).suggestion || {}).text || "",
+            figure: (DeckCore.figureOf((use.find(x => DeckCore.figureOf(x.figure)) || {}).figure) || {}).link || "",   // #208: the suggested figure's link
             blanks: group.length > 1 && blanks.length ? blanks : "",
             reviews: reviews.map(r => r[1]).join(";")};
   }
@@ -677,23 +678,32 @@ var DeckComforts = (function(){
   // a retired card carries the tag clinical-cme::retired. Anki's text import takes no review
   // history: the CSV carries it. The header is the engine's (cme.py ANKI_HEADER), filled in
   // when the close writes this page (#137); the template as it stands offers no Anki export.
+  // #208: a card with a suggested figure (#206) carries it on Back Extra, after the source (the
+  // engine's file has none). `media` (Map of card id → picture file name, from
+  // DeckFigures.ankiPackage) makes the file HTML (`#html:true`): every field's text escaped, and a
+  // card with a picture shows it on Back Extra (<img>), from Anki's collection.media folder.
   const ANKI_HEAD = "{{ANKI_HEADER}}";
   const ankiReady = ANKI_HEAD[0] === "#";             // filled: the header's first line
   const flat = (t) => String(t || "").replace(/\s+/g, " ").trim();
   // as Python's csv writer (tab, minimal quoting): a field with a quote is quoted, quotes doubled;
   // the Text field also when it starts with '#' (Anki would read a comment) or is empty
   const ankiField = (s, first) => (/["\t\n\r]/.test(s) || (first && (s === "" || s[0] === "#"))) ? '"' + s.replace(/"/g, '""') + '"' : s;
-  function anki(cards){
-    let out = ANKI_HEAD;
+  function anki(cards, media){
+    const html = !!(media && media.size);
+    const text = html ? (t) => DeckCore.esc(flat(t)) : flat;
+    let out = html ? ANKI_HEAD.replace(/^#html:[a-z]+$/m, "#html:true") : ANKI_HEAD;   // the engine says false
     for (const group of exportGroups(cards)) {     // #201/#202: a statement is one note, its blanks c1..cN
       const live = group.filter(c => !c.gone);
       if (!live.length) continue;
       const c = live[0], id = String(c.statement || c.id || "");
-      const back = `${flat(c.context)} — Source: ${flat(c.source)} (${flat(c.date)})`;
+      let back = `${text(c.context)} — Source: ${text(c.source)} (${text(c.date)})`;
+      const fig = DeckCore.figureOf((live.find(x => DeckCore.figureOf(x.figure)) || {}).figure);
+      if (fig) back += html ? "<br>" + DeckCore.figureHTML(fig) : ` — Figure: ${fig.source} ${fig.link} Look at ${fig.look}`;
+      if (html && media.has(id)) back += `<br><img src="${DeckCore.esc(media.get(id))}">`;
       const tags = ["clinical-cme"].concat((c.tags || []).map(String).filter(t => t.trim()).map(t => t.replace(/\s+/g, "_")));
       if (c.from_gap) tags.push("clinical-cme::gap");
       if (live.every(x => x.retired)) tags.push("clinical-cme::retired");   // a statement: every blank retired
-      out += [ankiField(flat(c.cloze), true), ankiField(back), ankiField(tags.join(" ")), ankiField(id)].join("\t") + "\n";
+      out += [ankiField(text(c.cloze), true), ankiField(back), ankiField(tags.join(" ")), ankiField(id)].join("\t") + "\n";
     }
     return out;
   }
@@ -783,7 +793,90 @@ var DeckFigures = (function(){
     }
     return out;
   }
-  return {MAX_SIDE, QUALITIES, MAX_CHARS, MAX_INPUT, keyOf, fit, check, imageDoc, imageOf, mark, lists};
+
+  // ---- #208: the pictures go with the Anki export ------------------------------------------
+  // Anki's text import carries no media, and a browser cannot write an .apkg (a SQLite file)
+  // without a library, so a deck with pictures exports a ZIP (stored, not compressed: a JPEG does
+  // not shrink): the notes file, as HTML, whose cards show their picture with <img>, the pictures
+  // in a folder `collection.media`, and a short READ ME saying where they go.
+  const B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  // the bytes of a JPEG data URL (one the deck keeps, `check`)
+  function jpegBytes(url){
+    const s = url.slice(PREFIX.length).replace(/=+$/, ""), out = new Uint8Array(Math.floor(s.length * 3 / 4));
+    let bits = 0, n = 0, j = 0;
+    for (let i = 0; i < s.length; i++) {
+      bits = (bits << 6) | B64.indexOf(s[i]); n += 6;
+      if (n >= 8) { n -= 8; out[j++] = (bits >> n) & 255; }
+    }
+    return out.subarray(0, j);
+  }
+  const utf8 = (t) => { const b = unescape(encodeURIComponent(String(t))), out = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) out[i] = b.charCodeAt(i); return out; };
+  let CRC = null;
+  function crc32(bytes){
+    if (!CRC) { CRC = []; for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; CRC[n] = c >>> 0; } }
+    let c = 0xFFFFFFFF;
+    for (let i = 0; i < bytes.length; i++) c = CRC[(c ^ bytes[i]) & 255] ^ (c >>> 8);
+    return (c ^ 0xFFFFFFFF) >>> 0;
+  }
+  // a ZIP of [{name, data: string | Uint8Array}], every entry stored, names in UTF-8, dated `day`
+  // (YYYY-MM-DD, midday); one Uint8Array
+  function zip(files, day){
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day || "") || [0, 1980, 1, 1];
+    const date = ((Math.max(1980, +m[1]) - 1980) << 9) | (+m[2] << 5) | +m[3], time = 12 << 11;
+    const parts = [], central = [];
+    let at = 0;
+    const head = (sig, fields) => {               // [value, bytes] little-endian after a signature
+      const size = 4 + fields.reduce((n, f) => n + f[1], 0), b = new Uint8Array(size), v = new DataView(b.buffer);
+      v.setUint32(0, sig, true);
+      let o = 4;
+      for (const [val, len] of fields) { if (len === 2) v.setUint16(o, val, true); else v.setUint32(o, val, true); o += len; }
+      return b;
+    };
+    for (const f of files) {
+      const name = utf8(f.name), data = typeof f.data === "string" ? utf8(f.data) : f.data, crc = crc32(data);
+      const common = [[20, 2], [0x0800, 2], [0, 2], [time, 2], [date, 2], [crc, 4], [data.length, 4], [data.length, 4], [name.length, 2], [0, 2]];
+      const local = head(0x04034b50, common);
+      parts.push(local, name, data);
+      central.push(head(0x02014b50, [[20, 2]].concat(common, [[0, 2], [0, 2], [0, 2], [0, 4], [at, 4]])), name);
+      at += local.length + name.length + data.length;
+    }
+    const cdSize = central.reduce((n, b) => n + b.length, 0);
+    const end = head(0x06054b50, [[0, 2], [0, 2], [files.length, 2], [files.length, 2], [cdSize, 4], [at, 4], [0, 2]]);
+    const all = parts.concat(central, [end]), out = new Uint8Array(all.reduce((n, b) => n + b.length, 0));
+    let o = 0;
+    for (const b of all) { out.set(b, o); o += b.length; }
+    return out;
+  }
+  // a picture's file name in Anki's collection.media (one folder for every deck there): the
+  // skill's prefix and the card's id, letters, digits, - and _ only
+  const mediaName = (key) => "clinical-cme-" + String(key).replace(/[^A-Za-z0-9_-]/g, "_") + ".jpg";
+  const README = "Pictures for your Clinical CME cards in Anki.\n\n"
+    + "1. Copy every file in the folder collection.media into the collection.media folder of your Anki profile "
+    + "(Windows: %APPDATA%\\Anki2\\<profile>\\collection.media; Mac: ~/Library/Application Support/Anki2/<profile>/collection.media; "
+    + "Linux: ~/.local/share/Anki2/<profile>/collection.media).\n"
+    + "2. In Anki, File > Import the .txt file. Keep \"Allow HTML in fields\" ticked (the file asks for it): "
+    + "the pictures and links are HTML. Syncing then takes the pictures to your phone.\n";
+  // The Anki export with pictures: `pictures` is a Map of card id → JPEG data URL (as read from
+  // `figures/<card id>`). Only the pictures of cards the export holds (not gone), each checked
+  // again; null when none is left, and the plain text file goes instead.
+  function ankiPackage(cards, pictures, day){
+    const live = new Set(cards.filter(c => c && !c.gone).map(keyOf));
+    const media = new Map(), files = [], used = new Set();
+    for (const [key, url] of (pictures || new Map())) {
+      if (!live.has(key) || !check(url).ok || media.has(key)) continue;
+      // two ids made the same name by mediaName ("a.b", "a_b") get -2, -3…: one picture a file
+      let name = mediaName(key);
+      for (let n = 2; used.has(name); n++) name = mediaName(key).replace(/\.jpg$/, "-" + n + ".jpg");
+      used.add(name); media.set(key, name);
+      files.push({name: "collection.media/" + name, data: jpegBytes(url)});
+    }
+    if (!media.size) return null;
+    const base = `clinical-cme-deck-${day}-anki`;
+    files.unshift({name: base + ".txt", data: DeckComforts.anki(cards, media)}, {name: "READ ME.txt", data: README});
+    return {filename: base + ".zip", data: zip(files, day), pictures: media.size};
+  }
+  return {MAX_SIDE, QUALITIES, MAX_CHARS, MAX_INPUT, keyOf, fit, check, imageDoc, imageOf, mark, lists,
+          jpegBytes, crc32, zip, mediaName, ankiPackage};
 })();
 </script>
 
@@ -1174,13 +1267,28 @@ var DeckFigures = (function(){
   async function exportFile(kind){
     if (!downloads || (kind === "anki" && !DeckComforts.ankiReady)) return;
     const all = cards.slice().sort(DeckComforts.byRelease);
-    const file = kind === "csv"
+    let file = kind === "csv"
       ? {filename: `clinical-cme-deck-${today}.csv`, data: "\ufeff" + DeckComforts.csv(all)}
       : {filename: `clinical-cme-deck-${today}-anki.txt`, data: DeckComforts.anki(all)};
-    try { await downloads.save(file); status(""); }
+    if (kind === "anki") {
+      // #208: the learner's pictures go with it, as a ZIP, when any card in it has one
+      const pictures = new Map();
+      try {
+        for (const key of new Set(all.filter(c => !c.gone).map(DeckFigures.keyOf))) {
+          const m = marks.get(key);
+          if (!m || m.image !== true) continue;
+          const url = DeckFigures.imageOf(await Store.getDoc("figures/" + key), key);
+          if (url) pictures.set(key, url);
+        }
+      } catch (e) { return status("Could not read your pictures for the export. Check the connection and try again.", true); }
+      file = DeckFigures.ankiPackage(all, pictures, today) || file;
+    }
+    try { await downloads.save({filename: file.filename, data: file.data}); status(file.pictures ? "Unzip it and follow READ ME.txt: the pictures go into Anki's collection.media folder." : ""); }
     catch (e) {
       const code = e && e.code;
       if (code === "declined") return status("");
+      if (file.pictures && (code === "rejected_extension" || code === "extension_not_enabled"))
+        return status("This app cannot save a .zip, which the cards with your pictures need: open the deck in a browser on a computer to export them.", true);
       if (code === "rate_limited") return status("A save is already waiting for your answer; try again in a moment.", true);
       if (code === "host_unavailable") return status("This app cannot save files: open the deck in a browser or on a computer to export.", true);
       if (["unavailable", "not_granted", "capability_disabled", "capability_removed"].includes(code)) {

@@ -17,7 +17,8 @@
 //     spec.jpeg {<quality>: <data URL>, default: <data URL>} is what the stub canvas's
 //     toDataURL("image/jpeg", quality) gives back (#207).
 //     Prints {ids: {<id>: {text, html, hidden, href, value, disabled, src}}, db: {<path>: <doc>},
-//     writes: [path…], fetched: [path…], saved: [{filename, data}…]}.
+//     writes: [path…], fetched: [path…], saved: [{filename, data}…]} (data as
+//     {base64} when the page saved bytes).
 const fs = require("fs");
 const path = require("path");
 const vm = require("vm");
@@ -110,7 +111,9 @@ async function fetch_(p){
 // downloads: true saves; a string is the error code every save rejects with (as the runtime's)
 const downloads = {save: async (f) => {
   if (typeof spec.downloads === "string") throw {code: spec.downloads, message: spec.downloads};
-  saved.push({filename: f.filename, data: f.data}); return {status: "saved"};
+  // bytes (#208's ZIP) as {base64}
+  const data = typeof f.data === "string" ? f.data : {base64: Buffer.from(f.data.buffer || f.data, f.data.byteOffset || 0, f.data.byteLength).toString("base64")};
+  saved.push({filename: f.filename, data}); return {status: "saved"};
 }};
 const claude = {use: (name) => name === "db" && db ? Promise.resolve(db)
                  : name === "downloads" && spec.downloads ? Promise.resolve(downloads) : Promise.resolve(null)};

@@ -31,7 +31,7 @@ def db_of(*cards, **docs):
     return out
 
 
-def run(tmp_path, db, actions=(), jpeg=None, files=None):
+def run(tmp_path, db, actions=(), jpeg=None, files=None, downloads=None):
     spec = tmp_path / ("spec-%d.json" % len(list(tmp_path.glob("spec-*.json"))))
     spec.write_text(
         json.dumps(
@@ -41,6 +41,7 @@ def run(tmp_path, db, actions=(), jpeg=None, files=None):
                 "today": "2026-11-28",
                 "actions": list(actions),
                 "jpeg": jpeg or {"default": SMALL},
+                "downloads": downloads,
             }
         ),
         encoding="utf-8",
