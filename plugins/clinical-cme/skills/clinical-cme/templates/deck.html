@@ -116,7 +116,7 @@ h1{font-size:1.25rem;font-weight:600;letter-spacing:-.02em;margin:0}
   </div>
   <section class="panel" id="figs" hidden>
     <h2>Figures to add</h2>
-    <p class="note">Cards whose fact is seen (a sign, an ECG, a scan) come with a link to a checked figure. Open it, and if it shows the card's finding, take a screenshot and add it: it shows on the card's answer side only. Paste it here (Ctrl+V or Cmd+V on a computer) or choose the image. Your screenshots stay in this deck, private to you; nothing goes to your rounds.</p>
+    <p class="note">Cards whose fact is seen (a sign, an ECG, a scan) come with a link to a checked figure. Open it, and if it shows the card's finding, take a screenshot and add it: it shows on the card's answer side only. A card you have not reviewed yet keeps its answer and figure behind Show answer. Paste it here (Ctrl+V or Cmd+V on a computer) or choose the image. Your screenshots stay in this deck, private to you; nothing goes to your rounds.</p>
     <div class="fig-list" id="figs-todo"></div>
     <h2>Added (<span id="n-figs-added">0</span>)</h2>
     <div class="fig-list" id="figs-added"></div>
@@ -773,7 +773,10 @@ var DeckFigures = (function(){
     groups.sort(DeckComforts.byRelease);
     for (const c of groups) {
       const k = keyOf(c), m = marks && marks.get ? marks.get(k) : null, figure = DeckCore.figureOf(c.figure);
-      const row = {id: k, cloze: c.cloze, figure, tags: (c.tags || []).map(String)};
+      // `seen`: a blank of it has been reviewed, so its answer may show in the list; a card not yet
+      // reviewed keeps its blanks (and its figure, which names the finding) behind Show answer
+      const seen = by.get(k).some(x => !DeckCore.isNew(x));
+      const row = {id: k, cloze: c.cloze, figure, seen, tags: (c.tags || []).map(String)};
       if (m && m.image === true) out.added.push(row);
       else if (m && m.skip) out.skipped.push(Object.assign(row, {skip: m.skip}));
       else if (figure) out.todo.push(row);
@@ -847,6 +850,7 @@ var DeckFigures = (function(){
   let cards = [], set = DeckCore.settings(null), merged = [], q = [], cur = null, busy = false, lastSummary = null, summaryTimer = null;
   let filterTag = "", cramList = null, cramTag = "", downloads = null;     // #107
   let marks = new Map(), figTarget = null, figBusy = false;               // #207
+  const figOpen = new Set();                                               // rows shown with their answer
   const shots = new Map();                                                 // pictures read this visit
 
   const status = (text, err) => { $("status").textContent = text || ""; $("status").className = "status" + (err ? " err" : ""); };
@@ -1203,15 +1207,19 @@ var DeckFigures = (function(){
       if (url) { shots.set(key, url); put(url); }
     }).catch(() => { /* shown on the next visit */ });
   }
+  // A card not yet reviewed shows its statement with the blanks hidden, and its answer and figure
+  // (whose "look at" line names the finding) only after Show answer: the list must not spoil a
+  // new card's first recall. A reviewed card, or one the learner opened, shows both.
   function figItem(row, kind){
     const id = DeckCore.esc(row.id), target = figTarget === row.id;
+    const open = row.seen || target || figOpen.has(row.id);
     const btn = (act, label) => `<button class="mini" type="button" data-id="${id}" data-act="${act}">${label}</button>`;
-    const fig = row.figure ? `<div class="figure">${DeckCore.figureHTML(row.figure)}</div>` : "";
-    const acts = kind === "skipped" ? btn("unskip", "Put back")
+    const fig = open && row.figure ? `<div class="figure">${DeckCore.figureHTML(row.figure)}</div>` : "";
+    const acts = (open ? "" : btn("reveal", "Show answer")) + (kind === "skipped" ? btn("unskip", "Put back")
       : btn("paste", kind === "added" ? "Replace: paste" : "Paste screenshot") + btn("choose", kind === "added" ? "Replace: choose image" : "Choose image")
-        + (kind === "added" ? btn("remove", "Remove picture") : btn("skip", "Doesn't fit"));
+        + (kind === "added" ? btn("remove", "Remove picture") : btn("skip", "Doesn't fit")));
     const wait = target ? `<span class="note">Paste the screenshot now (Ctrl+V or Cmd+V), or choose the image.</span>` : "";
-    return `<div class="fig-item${target ? " target" : ""}"><span class="cloze">${DeckCore.clozeHTML(row.cloze, true)}</span>${fig}<div class="row">${acts}</div>${wait}</div>`;
+    return `<div class="fig-item${target ? " target" : ""}"><span class="cloze">${DeckCore.clozeHTML(row.cloze, open)}</span>${fig}<div class="row">${acts}</div>${wait}</div>`;
   }
   function renderFigures(){
     const l = DeckFigures.lists(cards, marks);
@@ -1235,6 +1243,8 @@ var DeckFigures = (function(){
   const figError = (e) => {
     const why = e && (e.why || e.code);
     if (why === "too_large") return "This picture is still too large after shrinking: crop the screenshot to the figure and try again.";
+    if (why === "file_too_large") return "That file is too large to read (over 25 MB): take a screenshot of the figure instead.";
+    if (why === "no_canvas") return "This browser could not shrink the picture: try again on another device or browser.";
     if (why === "not_image" || why === "not_jpeg") return "That is not a picture this deck can keep: paste or choose a screenshot (PNG or JPEG).";
     if (why === "quota_exceeded") return "Your deck's storage is full: remove some pictures, then try again.";
     return "Could not keep the picture. Check the connection and try again.";
@@ -1251,21 +1261,26 @@ var DeckFigures = (function(){
   }
   async function shrink(blob){
     if (!blob || !/^image\//.test(String(blob.type || ""))) throw {why: "not_image"};
-    if (blob.size > DeckFigures.MAX_INPUT) throw {why: "too_large"};
+    if (blob.size > DeckFigures.MAX_INPUT) throw {why: "file_too_large"};
     const pic = await decode(blob);
     const size = DeckFigures.fit(pic.naturalWidth || pic.width, pic.naturalHeight || pic.height);
-    const cv = document.createElement("canvas");
-    cv.width = size.w; cv.height = size.h;
-    const g = cv.getContext("2d");
-    g.fillStyle = "#ffffff"; g.fillRect(0, 0, size.w, size.h);
-    g.drawImage(pic, 0, 0, size.w, size.h);
-    if (pic.close) pic.close();
+    let cv;
+    try {                                            // a canvas refused (memory, a locked-down browser)
+      cv = document.createElement("canvas");
+      cv.width = size.w; cv.height = size.h;
+      const g = cv.getContext("2d");
+      g.fillStyle = "#ffffff"; g.fillRect(0, 0, size.w, size.h);
+      g.drawImage(pic, 0, 0, size.w, size.h);
+    } catch (e) { throw {why: "no_canvas"}; }
+    finally { if (pic.close) pic.close(); }
     let last = {why: "not_jpeg"};
     for (const q of DeckFigures.QUALITIES) {
-      const url = cv.toDataURL("image/jpeg", q), c = DeckFigures.check(url);
+      let url;
+      try { url = cv.toDataURL("image/jpeg", q); } catch (e) { throw {why: "no_canvas"}; }
+      const c = DeckFigures.check(url);
       if (c.ok) return {url, w: size.w, h: size.h};
       last = c;
-      if (c.why !== "too_large") break;           // this browser makes no JPEG: lower quality will not help
+      if (c.why !== "too_large") throw {why: "no_canvas"};   // this browser makes no JPEG
     }
     throw last;
   }
@@ -1306,6 +1321,7 @@ var DeckFigures = (function(){
     const b = e && e.target && e.target.closest ? e.target.closest("[data-id]") : null;
     const key = b ? b.getAttribute("data-id") : null, act = b ? b.getAttribute("data-act") : null;
     if (!key || !act) return;
+    if (act === "reveal") { figOpen.add(key); return renderFigures(); }
     if (act === "paste" || act === "choose") {
       figTarget = key;
       renderFigures();

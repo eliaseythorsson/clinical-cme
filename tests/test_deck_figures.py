@@ -131,7 +131,11 @@ def test_the_figures_view_lists_the_cards_waiting_with_their_link(tmp_path):
     closed = run(tmp_path, db_of(a, plain))
     assert not closed["ids"]["figs-open"]["hidden"] and closed["ids"]["n-figs"]["text"] == "1"
     assert closed["ids"]["figs"]["hidden"]
-    out = run(tmp_path, db_of(a, plain), actions=["figs-open"])
+    out = run(
+        tmp_path,
+        db_of(a, plain),
+        actions=["figs-open", {"click": "figs", "data_id": a["id"], "data_act": "reveal"}],
+    )
     html = out["ids"]["figs-todo"]["html"]
     assert not out["ids"]["figs"]["hidden"]
     assert '<a href="https://radiopaedia.org/cases/ring"' in html and 'data-act="skip"' in html
@@ -196,6 +200,47 @@ def test_a_browser_that_makes_no_jpeg_is_refused(tmp_path):
         jpeg={"default": "data:image/png;base64,AAAA"},
     )
     assert not any(w.startswith("figure") for w in out["writes"])
+    assert "could not shrink" in out["ids"]["status"]["text"]
+
+
+def test_a_picture_that_cannot_be_read_says_so(tmp_path):
+    # the stub decodes a picture only when it has a size; a file that is no image is refused first
+    a = card(1)
+    out = run(tmp_path, db_of(a), actions=paste_into(a["id"], {"type": "image/png", "size": 10}))
+    assert not any(w.startswith("figure") for w in out["writes"])
+    assert "not a picture this deck can keep" in out["ids"]["status"]["text"]
+    acts = [
+        "figs-open",
+        {"click": "figs", "data_id": a["id"], "data_act": "choose"},
+        {"file": "fig-file", "picture": {"w": 10, "h": 10, "type": "application/pdf", "size": 10}},
+    ]
+    out = run(tmp_path, db_of(a), actions=acts)
+    assert "not a picture this deck can keep" in out["ids"]["status"]["text"]
+    huge = dict(PNG, size=30 * 1024 * 1024)
+    out = run(tmp_path, db_of(a), actions=paste_into(a["id"], huge))
+    assert "over 25 MB" in out["ids"]["status"]["text"]
+    assert not any(w.startswith("figure") for w in out["writes"])
+
+
+def test_the_list_does_not_spoil_a_card_not_yet_reviewed(tmp_path):
+    # a new card: statement with its blank hidden, no figure (its look line names the finding),
+    # until Show answer; a reviewed card shows both
+    new = card(1, cloze="A {{c1::ring}} enhancing lesion")
+    seen = card(2, cloze="A {{c1::target}} sign", state="review", reps=1, due="2026-12-01")
+    out = run(tmp_path, db_of(new, seen), actions=["figs-open"])
+    html = out["ids"]["figs-todo"]["html"]
+    row_new, row_seen = (html.split('<div class="fig-item')[i] for i in (1, 2))
+    assert "ring" not in row_new and "radiopaedia" not in row_new
+    assert 'class="blank"' in row_new and 'data-act="reveal"' in row_new
+    assert "target" in row_seen and "radiopaedia" in row_seen and "reveal" not in row_seen
+    shown = run(
+        tmp_path,
+        db_of(new, seen),
+        actions=["figs-open", {"click": "figs", "data_id": new["id"], "data_act": "reveal"}],
+    )
+    row = shown["ids"]["figs-todo"]["html"].split('<div class="fig-item')[1]
+    assert "ring" in row and "radiopaedia" in row and "reveal" not in row
+    assert not any(w.startswith("figure") for w in shown["writes"])  # revealing writes nothing
 
 
 def test_the_picture_shows_on_the_back_only(tmp_path):

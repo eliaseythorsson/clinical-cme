@@ -135,7 +135,8 @@ Said here so Claude can answer a learner's question; none of it involves Claude.
 - **Figures to add** (#207, ADR 0025): a card whose fact is seen comes with a checked figure
   link (rule 13). The deck lists those cards; the learner opens the link and adds a screenshot of
   the figure (pasted, or chosen with the file picker; on a phone the picker, or paste on the
-  computer) or marks it "doesn't fit" (Put back undoes it). The page shrinks the picture to at
+  computer) or marks it "doesn't fit" (Put back undoes it). A card not yet reviewed is listed
+  with its blanks hidden and its figure behind Show answer, so the list does not spoil it. The page shrinks the picture to at
   most 1000 px, keeps it as a JPEG of at most about 175 KB (a larger one is refused: crop it) in
   the deck's own database, synced between devices, and shows it on the card's answer side only,
   for every blank of a statement; it can be replaced or removed. It stays private in the deck:

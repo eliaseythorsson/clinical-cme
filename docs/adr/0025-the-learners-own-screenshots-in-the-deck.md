@@ -16,6 +16,12 @@ adds a **Figures to add** view to the deck, where the learner adds a picture the
   the card's finding, and either adds a screenshot of it (pasted, or chosen with the file picker,
   which is what most phones offer; pasting on the computer is the accepted fallback) or marks it
   "doesn't fit" (undone with Put back). A picture can be replaced or removed.
+- **The list does not spoil a new card.** A card none of whose blanks has been reviewed shows
+  its statement with the blanks hidden, and its answer and figure link (whose "look at" line
+  names the finding) only after the learner taps Show answer on that row; a reviewed card shows
+  both. Listing only reviewed cards was rejected: with a few new cards a day a card can wait
+  weeks for its first review and then meet its first reviews without its picture, and the
+  learner has already seen the finding in the round's feedback, so the choice to look is theirs.
 - **Shrunk on the device, kept in the deck's own database.** The page draws the picture at most
   1000 px on its longer side, on white, and keeps it as a JPEG (quality 0.8, then 0.7, then 0.6)
   only if its data URL is under 240,000 characters (about 175 KB): the database holds a document
@@ -23,7 +29,9 @@ adds a **Figures to add** view to the deck, where the learner adds a picture the
   small `figure-marks/<card id>` (picture added, or doesn't fit) that the page reads at every
   visit without the pictures. A picture still over the cap is refused, with a line asking for a
   tighter crop. The database syncs it between the learner's phone and computer, like their
-  reviews; it counts against the database's 25,000 documents, two per picture.
+  reviews; it counts against the database's 25,000 documents, two per picture, and its total
+  size (a full database answers `quota_exceeded`, which the page reports: remove some pictures).
+  The limits are the artifact runtime's `db` contract (0.2.103).
 - **Keyed by card, shown on the back only.** A statement's picture is kept under the statement's
   id, so every blank shows it; it shows with the answer, never on the front, so it cannot give the
   answer away. A picture read from the database is shown only if it is still a JPEG data URL under
