@@ -10,7 +10,7 @@ import json
 import pytest
 
 import examples
-from conftest import Work, on_base
+from conftest import Work
 from examples import cme
 
 LATER = "2099-01-02T21:40:12.512Z"
@@ -148,9 +148,7 @@ def test_an_existing_learner_who_moves_to_economy_keeps_what_they_chose():
 
 
 def test_the_case_comes_every_other_round_by_whether_the_last_round_had_one():
-    # on the base: under Wide no ENDO topic is due again within these four rounds, and the case
-    # then asks for an untested ENDO topic, which this small domain no longer has
-    st = on_base(economy_from("mid_curriculum"))
+    st = economy_from("mid_curriculum")
     today = examples.today_of("mid_curriculum")
     counts = []
     for _n in range(4):

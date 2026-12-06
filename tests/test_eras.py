@@ -104,12 +104,7 @@ def test_a_ledger_from_before_the_mix_was_a_setting_keeps_the_mix_and_length_of_
 def test_a_4_2_ledger_gets_its_paragraphs_one_area_code_and_the_settings_of_later_versions():
     old = raw("4_2")
     st = cme.make_current(copy.deepcopy(old))
-    assert cme.upgrades_needed(old) == [
-        "paragraphs",
-        "one_code_per_area",
-        "set_by_learner",
-        "spacing_preset",
-    ]
+    assert cme.upgrades_needed(old) == ["paragraphs", "one_code_per_area", "set_by_learner"]
     prof = st["profile"]
     assert (
         prof["journey"] == "Consultant physician\n\nExample: night shifts"
@@ -152,8 +147,9 @@ def test_a_6_0_ledger_is_left_as_it_is_but_for_what_came_after_it():
         flashcards=True, under_the_hood=True, basis_questions=True, extras_set_at=None
     )
     old["config"]["cards_per_round"] = 16  # the round's card budget (issue #203): the default
-    # the spacing presets (issue #200): the old default ladder handed to the default preset, Wide
-    old["config"].update(intervals_days=None, spacing_preset="wide", spacing_preset_set_at=None)
+    # the spacing presets (issue #200): the default preset, Wide; the old default ladder it holds
+    # stays as stored and reads as the preset's (no upgrade step, ADR 0026)
+    old["config"].update(spacing_preset="wide", spacing_preset_set_at=None)
     assert cme.make_current(raw("6_0")) == dict(
         old,
         positions=[],
@@ -167,7 +163,7 @@ def test_a_newer_ledger_is_filled_for_reading_and_nothing_else():
     old = raw("newer")
     st = cme.make_current(copy.deepcopy(old))
     assert (
-        st["skill_version"] == "99.0.0" and st["ledger_format"] == 3 and cme.newer_engine(st) == 3
+        st["skill_version"] == "99.0.0" and st["ledger_format"] == 2 and cme.newer_engine(st) == 2
     )
     assert st["config"]["a_setting_from_the_future"] is True
     assert st["profile"].pop("utc_offset") is None  # filled for reading (issue #84)
@@ -232,7 +228,7 @@ def test_validate_reports_what_does_not_fit_the_declared_shape(tmp_path, capsys)
     cme.save_json(st, path)
     assert cme.main(["validate", path]) == 1
     out = json.loads(capsys.readouterr().out)
-    assert out["ok"] is False and out["upgrades"] == ["set_by_learner", "spacing_preset"]
+    assert out["ok"] is False and out["upgrades"] == ["set_by_learner"]
     for part in (
         "config.mcqs is str",
         "config.helpers is int, not bool",

@@ -25,7 +25,9 @@ DEFAULT_CONFIG = {
     # topic is answered well (EVIDENCE_DEPTHS)
     "target_sessions_per_week": 3,
     "review_interval_days": 42,
-    "intervals_days": None,  # the ladder of the learner's own; null: the spacing preset's
+    # the ladder; this one (INTERVALS_DAYS, the default before the presets) reads as the spacing
+    # preset's, any other as the learner's own (issue #200, ADR 0026)
+    "intervals_days": [1, 3, 7, 16, 35, 90],
     "spacing_preset": "wide",  # focused | balanced | wide (SPACING_PRESETS, issue #200, ADR 0026)
     "spacing_preset_set_at": None,  # when the preset was last set (setup, a chat, the page)
     "new_topics_per_round": 1,
@@ -181,8 +183,9 @@ SELF_RATING_FACTOR = {1: 1.6, 2: 1.3, 3: 1.0, 4: 0.8, 5: 0.6}
 # The spacing numbers below are the base of the spacing policy (spacing.py, issue #194): the engine
 # reads them through spacing_policy, where the learner's preset (SPACING_PRESETS, issue #200) and
 # their own config.spacing are laid over them.
-# The ladder under every preset (the default ladder until issue #200; ledgers from before it hold it
-# as their own, which upgrade step `spacing_preset` hands back to the preset)
+# The ladder under every preset, and the stored default of config.intervals_days (the default ladder
+# until issue #200): a ledger holding it has no ladder of its own, so the preset's applies. Kept as
+# the stored default so that no upgrade step, and no ledger-format bump, is needed (ADR 0026).
 INTERVALS_DAYS = (1, 3, 7, 16, 35, 90)
 MIN_RETURN_DAYS = 3  # no tested topic and no open gap comes back sooner than this (ADR 0003)
 OVERCONFIDENT_RETURN_DAYS = 3  # an overconfident answer returns at most this soon

@@ -1,5 +1,5 @@
 {
- "ledger_format": 2,
+ "ledger_format": 1,
  "fields": {
   "schema": [
    "int"
@@ -116,8 +116,7 @@
   "blueprint_shape",
   "one_code_per_area",
   "old_default_region",
-  "set_by_learner",
-  "spacing_preset"
+  "set_by_learner"
  ],
  "card_shape": [
   "fact",

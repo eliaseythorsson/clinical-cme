@@ -31,17 +31,25 @@ default for new and existing learners.
   replayed (#191's learner (i)).
 - **Layers, resolved at read time.** The policy is the engine's constants (the **base**), the
   preset over them, and over that the learner's own settings, field by field: `config.intervals_days`
-  (null: the preset's ladder) and each field of `config.spacing`. As with the usage presets (ADR
+  (its stored default, the old ladder 1-3-7-16-35-90, reads as the preset's) and each field of
+  `config.spacing`. As with the usage presets (ADR
   0015) nothing of the preset is written into the config, so changing presets never has to know
   which values were the preset's. Unlike ADR 0015 no `set_by_learner` list is needed: the
   presence of a spacing field is itself the learner's choice, since setup and the engine write
   none.
-- **Existing ledgers move at their next schedule.** The load step gives a ledger without the
-  setting the default preset. Its ladder is the old default unless its learner changed it; upgrade
-  step `spacing_preset` hands the old default back to the preset (null) and leaves one the learner
-  changed as theirs. That step is why `LEDGER_FORMAT` went to 2: an engine of format 1 would write
-  the old ladder back into the ledger, where a newer engine would then read it as the learner's
-  own. No due date is moved: rescheduling every topic at once would bring a wave of returns (or
+- **Existing ledgers move at their next schedule, with no ledger-format bump.** The load step
+  gives a ledger without the setting the default preset (an older engine keeps the new settings
+  as they are, ADR 0021). Its ladder is the old default unless its learner changed it, and the old
+  default stays the stored default of `config.intervals_days`: the engine reads that one value as
+  "not set", so the preset's ladder applies, and any other as the learner's own. No upgrade step
+  rewrites the ladder, so `LEDGER_FORMAT` stays 1 and a device still on an older plugin keeps
+  saving (#205's choice: no bump where one can be avoided); that device schedules on its own old
+  rules until it updates. The price is that the old ladder cannot be the learner's own in
+  `config.intervals_days`; a learner who wants exactly it names it in
+  `config.spacing.intervals_days`, read only while `config.intervals_days` holds the stored default.
+  (Considered: a null default with an upgrade step nulling the old ladder; it needed a bump, since
+  an older engine fills the null back with the old ladder, which a newer engine would then read
+  as the learner's own.) No due date is moved: rescheduling every topic at once would bring a wave of returns (or
   silence) that no round earned; each topic takes the new spacing when it is next answered.
 - **Told once, in plain words.** While the stored ledger has no `spacing_preset`, `start` prints
   `spacing_new`, one line ("Spacing is now Wide: topics come back in three weeks to a year and a
@@ -53,6 +61,11 @@ default for new and existing learners.
   page has a three-way control (`cme/prefs` `spacing`, applied once by its `updated` against
   `config.spacing_preset_set_at`, as the usage is). A change of preset changes the plan, so it
   sets a prepared round aside; its date stamp alone does not.
+
+- **A theme tested through.** Wide's 21-day rest makes it likelier that every topic of a block's
+  theme is tested and resting with none due; the case, which stays on the theme, then revisits
+  the theme topic tested longest ago instead of asking the author for an untested topic the theme
+  no longer has (`revisit_rested_theme`, `plan.py`).
 
 Not decided here: the base itself is unchanged (the constants stay the rules before #187), so the
 mechanics tests and the simulation's S0-S8 keep their meaning; a preset of the learner's own

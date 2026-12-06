@@ -8,7 +8,7 @@ import os
 import shutil
 
 import examples
-from conftest import on_base, run_script
+from conftest import run_script
 from examples import cme
 
 BUILD = os.path.join(examples.LEDGERS_DIR, "build.py")
@@ -60,9 +60,7 @@ def test_every_example_is_built_the_same_way_twice(tmp_path, capsys):
                 and st["sessions"][-1]["reflection"] is None
             )
             continue
-        # played on the base spacing it was built on (build.py): under Wide the rebuilt
-        # mid_curriculum's case asks for an untested CARD topic, which the scripted author lacks
-        applied = examples.play(name, on_base(cme.make_current(st)))["applied"]
+        applied = examples.play(name, cme.make_current(st))["applied"]
         assert applied["record"]["warnings"] == [] and applied["reflect"]["warnings"] == [], name
     st = cme.load_json(os.path.join(first, "stale_prepared", "ledger.json"))
     prepared = cme.load_json(os.path.join(first, "stale_prepared", "prepared.json"))

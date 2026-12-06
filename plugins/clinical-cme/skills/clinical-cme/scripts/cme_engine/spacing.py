@@ -11,8 +11,11 @@ Where each number comes from (references/state_schema.md §4.3), each layer over
 - the engine's constants (`spacing_defaults`), the base under every preset;
 - the learner's preset (config.spacing_preset, issue #200, ADR 0026): `focused`, `balanced` or
   `wide` (the default), each a whole spacing configuration (SPACING_PRESETS);
-- what the learner set themselves: config.intervals_days for the ladder (null: the preset's) and
-  config.spacing.<field> for every other field, an optional object a ledger need not hold. A field
+- what the learner set themselves: config.intervals_days for the ladder (the stored default,
+  INTERVALS_DAYS, the default before the presets, reads as "not set": the preset's, so no upgrade
+  step and no ledger-format bump is needed; ADR 0026) and config.spacing.<field> for every field,
+  an optional object a ledger need not hold (its `intervals_days` only while config.intervals_days
+  is the stored default: the way to keep that ladder as one's own). A field
   it does not name, or names with a value that does not fit (below its minimum, not a whole
   number, shares that do not name the three slots or do not add up to 100), reads as the preset
   gives it.
@@ -120,9 +123,12 @@ def spacing_defaults():
 
 
 # What config.spacing may give: field -> the least whole number it takes, "shares" for a
-# share of a round's short questions, "fraction" for a number from 0 to 1, or "switch" for
-# true or false.
+# share of a round's short questions, "fraction" for a number from 0 to 1, "switch" for
+# true or false, or "ladder" for a list of whole days of at least 1. `intervals_days` here is read
+# only while config.intervals_days holds its stored default (INTERVALS_DAYS, which reads as the
+# preset's): it is how a learner keeps that ladder, the default before the presets, as their own.
 SPACING_SETTINGS = {
+    "intervals_days": "ladder",
     "min_return_days": 0,
     "overconfident_return_days": 0,
     "self_gap_return_days": 0,
@@ -251,6 +257,11 @@ def spacing_problems(own):
         elif least == "switch":
             if not isinstance(v, bool):
                 problems.append("config.spacing.%s must be true or false" % name)
+        elif least == "ladder":
+            if _ladder(v) is None:
+                problems.append(
+                    "config.spacing.%s must be a list of whole days of at least 1" % name
+                )
         elif least == "shares":
             if _shares(v, getattr(defaults, name)) is None:
                 problems.append(
@@ -277,6 +288,8 @@ def _fitting(own, policy):
             continue
         if least == "switch":
             v = own[name] if isinstance(own[name], bool) else None
+        elif least == "ladder":
+            v = _ladder(own[name])
         elif least == "shares":
             v = _shares(own[name], getattr(policy, name))
         elif least == "fraction":
@@ -297,6 +310,14 @@ def _ladder(v):
     return None if None in days else tuple(days)
 
 
+def _own_ladder(v):
+    """The learner's own ladder, or None: one that does not fit, or the stored default
+    (INTERVALS_DAYS), which every ledger held before the presets and which therefore says nothing
+    about the learner's choice (ADR 0026: no upgrade step rewrites it, so no ledger-format bump)."""
+    days = _ladder(v)
+    return None if days == tuple(INTERVALS_DAYS) else days
+
+
 def spacing_preset(cfg):
     """The preset in force: config.spacing_preset when it is one of SPACING_PRESETS, else the
     default (a missing or unknown value never stops a round)."""
@@ -307,7 +328,8 @@ def spacing_preset(cfg):
 def spacing_policy(st=None):
     """The spacing policy of ledger `st` (None: a ledger that sets nothing, so the default
     preset): the engine's constants, the preset's configuration over them, and over that the
-    learner's own config.intervals_days and config.spacing, field by field."""
+    learner's own config.spacing, field by field, and config.intervals_days when it is not the
+    stored default (that one wins over config.spacing.intervals_days)."""
     cfg = (st or {}).get("config")
     cfg = cfg if isinstance(cfg, dict) else {}
     preset = SPACING_PRESETS[spacing_preset(cfg)]
@@ -318,7 +340,7 @@ def spacing_policy(st=None):
         **_fitting(preset["spacing"], policy),
     )
     changes = _fitting(cfg.get("spacing"), policy)
-    own_ladder = _ladder(cfg.get("intervals_days"))
+    own_ladder = _own_ladder(cfg.get("intervals_days"))
     if own_ladder:
         changes["intervals_days"] = own_ladder
     return replace(policy, **changes) if changes else policy
@@ -328,8 +350,10 @@ def spacing_own(cfg):
     """The spacing settings the learner set themselves, which the preset leaves alone: `intervals_days`
     and the config.spacing fields with a value that fits."""
     cfg = cfg if isinstance(cfg, dict) else {}
-    own = sorted(_fitting(cfg.get("spacing"), spacing_defaults()))
-    return (["intervals_days"] if _ladder(cfg.get("intervals_days")) else []) + own
+    own = set(_fitting(cfg.get("spacing"), spacing_defaults()))
+    if _own_ladder(cfg.get("intervals_days")):
+        own.add("intervals_days")
+    return sorted(own)
 
 
 def spacing_status(st):

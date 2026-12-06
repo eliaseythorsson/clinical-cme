@@ -69,7 +69,11 @@ def preset_policy(name):
 def every_default():
     """config.spacing naming every field with its base value, shares as pairs."""
     return {
-        name: [list(pair) for pair in v] if isinstance(v, tuple) else v
+        name: list(v)
+        if name == "intervals_days"
+        else [list(pair) for pair in v]
+        if isinstance(v, tuple)
+        else v
         for name, v in dataclasses.asdict(cme.spacing_defaults()).items()
         if name in cme.SPACING_SETTINGS
     }
@@ -98,9 +102,10 @@ def test_the_base_is_the_constants_and_a_ledger_that_sets_nothing_is_wide():
     assert p.block_length == cme.BLOCK_LENGTH == 12
     assert p.block_shares == cme.BLOCK_SHARES and p.backlog_shares == cme.BACKLOG_SHARES
     assert (p.backlog_overdue, p.short_block_topics, p.short_block_rounds) == (6, 4, 2)
-    # every field but the ladder can be set in config.spacing
+    # every field can be set in config.spacing (the ladder there only to keep the stored default
+    # as one's own, ADR 0026)
     names = {f.name for f in dataclasses.fields(cme.SpacingPolicy)}
-    assert set(cme.SPACING_SETTINGS) == names - {"intervals_days"}
+    assert set(cme.SPACING_SETTINGS) == names
 
 
 def test_the_policy_reads_the_ladder_and_config_spacing():

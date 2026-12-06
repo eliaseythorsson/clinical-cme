@@ -21,7 +21,7 @@ memory: one JSON document, read to a file and written from a file (`publishing.m
   "config": {"session_minutes": 35, "mcqs": 0, "focused": 1, "case": true, "case_format": "unfolding",
              "round_set_at": "2026-10-08T09:12:00Z",
              "feedback_depth": "detailed", "evidence_ladder": true, "target_sessions_per_week": 3, "review_interval_days": 42,
-             "intervals_days": null, "spacing_preset": "wide", "spacing_preset_set_at": null,
+             "intervals_days": [1, 3, 7, 16, 35, 90], "spacing_preset": "wide", "spacing_preset_set_at": null,
              "new_topics_per_round": 1,
              "lab_units": "SI", "blood_gas_units": "mmHg", "guideline_region": "International",
              "item_order": "mcqs_first", "helpers": true, "prepare_ahead": true,
@@ -228,10 +228,12 @@ the others whose value differs from the default. `usage_set_at` is when the usag
 
 `spacing_preset` is the learner's spacing, `focused`, `balanced` or `wide` (the default; §4.3,
 issue #200), and `spacing_preset_set_at` when it was last set (setup, a chat, the page: §7.1).
-`intervals_days` is null unless the learner set a ladder of their own: null reads as the
-preset's. A ledger from before the presets holds the old default ladder (1, 3, 7, 16, 35, 90): the
-load step's upgrade step `spacing_preset` hands it back to the preset (null), and one the learner
-changed stays theirs; the load step then gives the ledger the default preset. What the preset changes beyond the settings, who writes the items
+`intervals_days` holds its stored default, the ladder from before the presets (1, 3, 7, 16, 35,
+90), unless the learner set a ladder of their own: the stored default (or null) reads as the
+preset's ladder, any other as the learner's. So a ledger from before the presets needs no upgrade
+step (and no ledger-format bump, ADR 0026): its old default reads as the preset's, a ladder its
+learner changed stays theirs, and the load step gives it the default preset. A learner who wants
+that very ladder as their own names it in `config.spacing.intervals_days` (§4.3). What the preset changes beyond the settings, who writes the items
 (`author`: always `examiner`, the examiner's own model, the one the learner started the
 conversation in; `checker`: the checker's model, `opus` or `sonnet`; `min_model`: the lowest
 model the preset is meant for, tier and version (`Claude Opus 5.5`, `Claude Sonnet 5.5`), below
@@ -863,8 +865,9 @@ Each plan item says which `share` it fills:
 - `theme`: a theme topic that is due or has a gap ready for its retest, then an untested theme
   topic, then the theme topic tested longest ago (`reason_code: revisit`: another decision point
   of it), then the domain alone (`new_in_domain`) while the theme has an untested topic left for
-  the author to choose; otherwise a short question's slot goes to whatever the ledger has (the
-  case stays on the theme). The last theme slot goes to an untested topic
+  the author to choose; otherwise a short question's slot goes to whatever the ledger has, and the
+  case stays on the theme, on its topic tested longest ago though it is still resting (`revisit`;
+  not one drilled, paused or stopped, nor the last round's case while another is there). The last theme slot goes to an untested topic
   first when the round has nothing new yet. The case is not on the topic of the last round's
   case while the theme has another to give.
 - `repeat`: the most urgent due topic or gap outside the theme, then inside it. With nothing
@@ -999,8 +1002,10 @@ anywhere else. It is built in three layers, each over the one before:
 2. **the preset**, `config.spacing_preset` (issue #200, ADR 0026), a whole spacing configuration
    (`SPACING_PRESETS` in `spacing.py`) laid over the base; a missing or unknown value reads as the
    default, `wide`;
-3. **the learner's own**: `config.intervals_days` for the ladder (null: the preset's) and
-   `config.spacing`, an optional object a ledger need not hold, for every other field. Each field
+3. **the learner's own**: `config.intervals_days` for the ladder (its stored default, 1, 3, 7,
+   16, 35, 90, or null: the preset's) and `config.spacing`, an optional object a ledger need not
+   hold, for every field (its `intervals_days` is read only while `config.intervals_days` is the
+   stored default: the way to keep that ladder as one's own). Each field
    it names wins over the preset, field by field; one it names with a value that does not fit
    reads as the preset gives it.
 

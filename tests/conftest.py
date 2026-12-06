@@ -374,8 +374,10 @@ def base_spacing():
     spacing = {}
     for name in cme.SPACING_SETTINGS:
         v = getattr(policy, name)
-        spacing[name] = dict(v) if isinstance(v, tuple) else v
-    return {"intervals_days": list(policy.intervals_days), "spacing": spacing}
+        spacing[name] = (
+            list(v) if name == "intervals_days" else dict(v) if isinstance(v, tuple) else v
+        )
+    return {"spacing": spacing}
 
 
 def on_base(st):
