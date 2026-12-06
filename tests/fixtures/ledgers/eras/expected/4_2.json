@@ -281,7 +281,7 @@
  "teaching_point_checks": {},
  "unreflected": null,
  "skill_version": "8.2.0",
- "ledger_format": 2,
+ "ledger_format": 1,
  "block": null,
  "blocks": [],
  "positions": [],

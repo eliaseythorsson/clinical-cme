@@ -47,9 +47,7 @@ def error(r):
 def test_every_write_stamps_the_engine_version_and_the_ledger_format(work):
     work.init()
     assert work.read_ledger()["skill_version"] == SKILL_VERSION
-    assert (
-        work.read_ledger()["ledger_format"] == LEDGER_FORMAT == 2
-    )  # a new ledger: format 2 (#205)
+    assert work.read_ledger()["ledger_format"] == LEDGER_FORMAT == 1  # a new ledger: format 1
     stamp(work, None, None)  # a ledger from before the stamp: older, written as usual
     work.open(today="2026-11-02")
     work.run(

@@ -169,6 +169,10 @@ def test_the_pass_closes_only_the_fact_only_gaps_and_runs_once(tmp_path):
     anki = Path(out["anki"]).read_text(encoding="utf-8")
     assert out["anki"].endswith("clinical-cme-cards-backfill-gaps.txt")
     assert anki.count("clinical-cme::gap") == 2
+    # the progress review lists them apart: carried by cards, not learned by a retest
+    s = w.run_json("--today", TODAY, "stats", "--work", w.path)
+    assert {g["id"] for g in s["gaps_closed_by_cards"]} == FACT_ONLY
+    assert not FACT_ONLY & {g.get("id") for g in s["gaps_resolved"]}
     # run again in the same job: the same result
     again = w.finish()
     assert again["gaps_closed"] == 2

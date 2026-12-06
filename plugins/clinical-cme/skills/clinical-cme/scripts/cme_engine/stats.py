@@ -380,8 +380,10 @@ def cmd_stats(args):
         "calibration_counts": calib,
         "topics_improved": improved,
         "topics_declined": declined,
-        "gaps_resolved": [g for g in in_period if g.get("closed_by") != "learner"],
+        "gaps_resolved": [g for g in in_period if g.get("closed_by") not in ("learner", "cards")],
         "gaps_closed_by_learner": [g for g in in_period if g.get("closed_by") == "learner"],
+        # closed by the fact-gap pass (#205): carried by cards, not learned by a retest
+        "gaps_closed_by_cards": [g for g in in_period if g.get("closed_by") == "cards"],
         "open_gaps": st["gaps"],
         "gaps_open_60_days_or_more": long_open,
         "topics_with_repeated_confident_errors": conf_err,

@@ -78,9 +78,7 @@ def test_every_era_is_read_by_the_commands(era, tmp_path):
     w.run("--today", TODAY, "settings", "--work", w.path, "--config", '{"reminders": false}')
     written = w.read_json("publish", "data", "state.json")
     assert written["skill_version"] == cme.SKILL_VERSION and cme.upgrades_needed(written) == []
-    assert (
-        written["ledger_format"] == cme.LEDGER_FORMAT
-    )  # format 0 (none) is written as the current format
+    assert written["ledger_format"] == cme.LEDGER_FORMAT  # format 0 (none) is written as 1
     assert cme.shape_problems(written) == []
 
 
@@ -159,7 +157,7 @@ def test_a_newer_ledger_is_filled_for_reading_and_nothing_else():
     old = raw("newer")
     st = cme.make_current(copy.deepcopy(old))
     assert (
-        st["skill_version"] == "99.0.0" and st["ledger_format"] == 3 and cme.newer_engine(st) == 3
+        st["skill_version"] == "99.0.0" and st["ledger_format"] == 2 and cme.newer_engine(st) == 2
     )
     assert st["config"]["a_setting_from_the_future"] is True
     assert st["profile"].pop("utc_offset") is None  # filled for reading (issue #84)

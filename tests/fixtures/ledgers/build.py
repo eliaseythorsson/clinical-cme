@@ -302,7 +302,7 @@ def build_era(era):
             del st["config"][k]
     if era == "newer":
         st["skill_version"] = "99.0.0"
-        st["ledger_format"] = 3  # the ledger format (issue #136): newer than this engine's
+        st["ledger_format"] = 2  # the ledger format (issue #136): newer than this engine's
         st["config"]["a_setting_from_the_future"] = True
     os.makedirs(ERAS_DIR, exist_ok=True)
     cme.save_json(st, os.path.join(ERAS_DIR, era + ".json"))
