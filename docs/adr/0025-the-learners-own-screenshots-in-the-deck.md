@@ -37,7 +37,7 @@ adds a **Figures to add** view to the deck, where the learner adds a picture the
   answer away. A picture read from the database is shown only if it is still a JPEG data URL under
   the cap (data from another device is checked again).
 - **Never sent anywhere.** Claude reads only `deck/summary`, which carries no picture and no
-  mark; the engine and the ledger never see one. The Anki export of pictures is #208.
+  mark; the engine and the ledger never see one. The Anki export of pictures (#208) is built in the page, from the learner's own deck: a ZIP of the notes (HTML, `<img>`) and the pictures for Anki's `collection.media` folder, saved to the learner's device only.
 
 ## Why the learner, and why private
 

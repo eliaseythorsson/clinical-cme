@@ -131,6 +131,15 @@ Said here so Claude can answer a learner's question; none of it involves Claude.
   and every blank's reviews by date with the blank as a fifth part (`…:c2`); it is tagged retired
   in Anki only when every blank is. `blanks`, the column before `reviews` since #202, is empty
   for a one-blank card.
+  #208: a card's suggested figure goes on Anki's Back Extra (its source, link and what to look
+  at) and its link into the CSV's `figure` column (before `blanks`). When cards in the export
+  have the learner's pictures (Figures to add, below), the Anki export is a ZIP instead of the
+  text file: the notes file as HTML (`#html:true`, text escaped, a picture shown with
+  `<img src="clinical-cme-<card id>.jpg">`), the pictures in a folder `collection.media`, and
+  `READ ME.txt`: copy the pictures into the Anki profile's `collection.media` folder, then
+  File > Import the notes. Anki's text import carries no media and a browser cannot write an
+  `.apkg` without a library, hence the ZIP. The Anki file `close` writes (`cards.anki`, folder
+  stores and the close's attachment) has neither figure nor picture: the engine never sees one.
 
 - **Figures to add** (#207, ADR 0025): a card whose fact is seen comes with a checked figure
   link (rule 13). The deck lists those cards; the learner opens the link and adds a screenshot of
