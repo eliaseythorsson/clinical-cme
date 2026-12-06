@@ -31,7 +31,7 @@ What the heuristics look at, so that a finding can be judged:
 - **Known facts**: a card's key against the plan's `card_facts`. A statement key
   (`gentamicin/endocarditis`) is flagged when a known key starts with it
   (`gentamicin/endocarditis/dose`); a fact key is flagged when the learner has its first two parts
-  as a statement. The finding does not say a blank is wrong: check that each known fact stands in
+  as a statement (not a card with `update: yes`, which rewrites one the learner keeps). The finding does not say a blank is wrong: check that each known fact stands in
   the statement as plain text, and that a fact under a known statement gets no card of its own.
   A key the learner has itself is the blocking repeat, not this.
 

@@ -128,7 +128,8 @@ Said here so Claude can answer a learner's question; none of it involves Claude.
   Anki note (c1..cN), under its id: the CSV sums its blanks' `reps` and `lapses`, gives the soonest
   `due` and `state` (`mixed` when the blanks differ), each blank's own schedule in `blanks` (JSON),
   and every blank's reviews by date with the blank as a fifth part (`…:c2`); it is tagged retired
-  in Anki only when every blank is.
+  in Anki only when every blank is. `blanks`, the column before `reviews` since #202, is empty
+  for a one-blank card.
 
 ## 5. What the reviews feed back (#106)
 

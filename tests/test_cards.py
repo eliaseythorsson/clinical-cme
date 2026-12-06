@@ -234,6 +234,20 @@ def test_a_key_the_learner_has_itself_stays_the_blocking_repeat():
     assert len(found) == 1 and "already has a card with this fact key" in found[0]
 
 
+def test_a_fact_rewritten_under_a_known_statement_is_not_sent_back():
+    """A rewrite of an old one-blank card (update: yes) whose statement the learner also has is a
+    card the plan asks for, not a new card under the statement: the lint does not point at it."""
+    plan = known_plan("gentamicin/endocarditis", "gentamicin/endocarditis/dose")
+    files = {
+        "kit_questions.md": kit_q(
+            card("rewrite", "gentamicin/endocarditis/dose", update="yes"),
+            card("Q1", "gentamicin/endocarditis/trough"),
+        )
+    }
+    found = cme.known_fact_overlaps(files, plan)
+    assert [r["where"] for r in found] == ["card 2 (Q1)"]
+
+
 def test_caps_per_item_type_come_from_one_place():
     # issue #203: the per-item caps follow from the round's budget, each type's share of it over
     # the default mix (a focused question and the case), twice over, at most the budget

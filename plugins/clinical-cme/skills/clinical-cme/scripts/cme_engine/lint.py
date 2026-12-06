@@ -962,7 +962,9 @@ def known_fact_overlaps(files, plan):
                     ", ".join(near),
                     "it" if len(near) == 1 else "them",
                 )
-            elif FACT_KEY_RE.match(key):
+            elif FACT_KEY_RE.match(key) and (c.get("update") or "").lower() != "yes":
+                # an update (a rewrite the plan lists, or a changed source) rewrites a card the
+                # learner keeps: it is no new card under the statement
                 near = [key.rsplit("/", 1)[0]] if key.rsplit("/", 1)[0] in known else []
                 what = (
                     "%s: the learner has the statement %s; if it holds this fact, write no card "
