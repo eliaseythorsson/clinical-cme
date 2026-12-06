@@ -91,6 +91,13 @@ h1{font-size:1.25rem;font-weight:600;letter-spacing:-.02em;margin:0}
 .retired-list{display:flex;flex-direction:column;gap:8px}
 .retired-item{display:flex;gap:10px;align-items:center;justify-content:space-between;border-top:1px solid var(--line);padding-top:8px}
 .retired-item .cloze{font-size:.95rem}
+/* #207: Figures to add. The learner's own screenshot of a suggested figure, on the back only */
+.shot{max-width:100%;height:auto;border-radius:10px;border:1px solid var(--line);align-self:flex-start}
+.fig-list{display:flex;flex-direction:column;gap:10px}
+.fig-item{display:flex;flex-direction:column;gap:6px;border-top:1px solid var(--line);padding-top:10px}
+.fig-item.target{background:var(--soft);border-radius:10px;padding:10px}
+.fig-item .cloze{font-size:.95rem}
+.fig-item img{max-width:160px;height:auto;border-radius:8px;border:1px solid var(--line)}
 </style>
 </head>
 <body>
@@ -104,8 +111,19 @@ h1{font-size:1.25rem;font-weight:600;letter-spacing:-.02em;margin:0}
   <div class="tools" id="tools" hidden>
     <select id="tag-filter" aria-label="Review one tag"><option value="">All tags</option></select>
     <button class="mini" id="cram" type="button" disabled title="Go through every card of this tag; your schedule does not change">Cram this tag</button>
+    <button class="mini" id="figs-open" type="button" aria-expanded="false" hidden>Figures to add (<span id="n-figs">0</span>)</button>
     <button class="mini" id="more-open" type="button" aria-expanded="false">More</button>
   </div>
+  <section class="panel" id="figs" hidden>
+    <h2>Figures to add</h2>
+    <p class="note">Cards whose fact is seen (a sign, an ECG, a scan) come with a link to a checked figure. Open it, and if it shows the card's finding, take a screenshot and add it: it shows on the card's answer side only. A card you have not reviewed yet keeps its answer and figure behind Show answer. Paste it here (Ctrl+V or Cmd+V on a computer) or choose the image. Your screenshots stay in this deck, private to you; nothing goes to your rounds.</p>
+    <div class="fig-list" id="figs-todo"></div>
+    <h2>Added (<span id="n-figs-added">0</span>)</h2>
+    <div class="fig-list" id="figs-added"></div>
+    <h2>Doesn't fit (<span id="n-figs-skipped">0</span>)</h2>
+    <div class="fig-list" id="figs-skipped"></div>
+    <input type="file" id="fig-file" accept="image/*" hidden>
+  </section>
   <section class="panel" id="more" hidden>
     <h2>Settings</h2>
     <label>New cards a day <input id="set-new" type="number" min="0" max="200" step="1" inputmode="numeric"></label>
@@ -131,6 +149,7 @@ h1{font-size:1.25rem;font-weight:600;letter-spacing:-.02em;margin:0}
       <div class="back" id="back" hidden>
         <div class="context" id="context"></div>
         <div class="figure" id="figure" hidden></div>
+        <img class="shot" id="figure-img" alt="Your screenshot of the figure" hidden>
         <div class="source" id="source"></div>
         <div class="row" id="retire-box" hidden><button class="mini" id="retire" type="button">Retire this card</button><span class="note">You know it well: it leaves review, kept under More with Bring back.</span></div>
         <div class="suggested" id="suggested" hidden></div>
@@ -693,13 +712,90 @@ var DeckComforts = (function(){
 })();
 </script>
 
+<!-- #207, Figures to add, without the page or the storage: which cards wait for the learner's
+     screenshot of their suggested figure, the size a pasted picture is shrunk to, and the check a
+     picture must pass to be kept. Only the learner's own screenshots are stored, in this deck's
+     database (ADR 0025); nothing of them reaches a round, the summary or the engine. -->
+<script id="deck-figures">
+var DeckFigures = (function(){
+  "use strict";
+  // a picture is shrunk to at most 1000 px on its longer side and kept as a JPEG, tried at these
+  // qualities in turn; the data URL must stay under MAX_CHARS so its document stays well inside
+  // the database's 256 KiB a document (one document per picture: `figures/<card id>`)
+  const MAX_SIDE = 1000, QUALITIES = [0.8, 0.7, 0.6], MAX_CHARS = 240000;
+  const MAX_INPUT = 25 * 1024 * 1024;              // a file larger than this is not read at all
+  const PREFIX = "data:image/jpeg;base64,";
+  const IMAGE_RE = /^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/;
+  // a statement's blanks share one picture: it is kept under the statement's id (the card's own
+  // id for a one-blank card), so every blank shows it
+  const keyOf = (c) => String((c && (c.statement || c.id)) || "");
+  // the size to draw at: the longer side at most `max`, never enlarged
+  function fit(w, h, max){
+    w = Math.max(1, Math.round(+w || 0)); h = Math.max(1, Math.round(+h || 0));
+    const k = Math.min(1, (max || MAX_SIDE) / Math.max(w, h));
+    return {w: Math.max(1, Math.round(w * k)), h: Math.max(1, Math.round(h * k))};
+  }
+  const bytes = (url) => { const b = url.length - PREFIX.length; return Math.max(0, Math.floor(b * 3 / 4) - (url.endsWith("==") ? 2 : url.endsWith("=") ? 1 : 0)); };
+  // is this data URL a picture the deck keeps? {ok, bytes} or {ok: false, why: "not_jpeg" | "too_large"}
+  function check(url){
+    if (typeof url !== "string" || !IMAGE_RE.test(url)) return {ok: false, why: "not_jpeg"};
+    if (url.length > MAX_CHARS) return {ok: false, why: "too_large", bytes: bytes(url)};
+    return {ok: true, bytes: bytes(url)};
+  }
+  // the document a picture is stored as, or null when it is not one the deck keeps
+  function imageDoc(key, url, w, h, today){
+    const c = check(url);
+    if (!c.ok || !key) return null;
+    return {id: key, image: url, w: Math.round(+w) || null, h: Math.round(+h) || null, bytes: c.bytes, added: today || null};
+  }
+  // the picture of a stored document, only when it is still one the deck keeps (data synced from
+  // another device is checked again before it is shown)
+  const imageOf = (doc, key) => doc && typeof doc === "object" && (!key || doc.id === key) && check(doc.image).ok ? doc.image : null;
+  // the small document that says what became of a card's figure (`figure-marks/<card id>`): a
+  // picture added, or "doesn't fit" (reversible), read at every visit without the pictures
+  function mark(key, state, today){
+    return {id: key, image: state === "image", skip: state === "skip" ? (today || true) : null, on: today || null};
+  }
+  // The Figures view: every card (a statement once) with a suggested figure and neither a picture
+  // nor "doesn't fit" (todo), the cards with a picture (added) and those marked "doesn't fit"
+  // (skipped), each in the order the cards were released. `marks`: Map of card id → mark.
+  function lists(cards, marks){
+    const by = new Map();
+    for (const c of cards) {
+      if (!c || c.gone) continue;
+      const k = keyOf(c);
+      if (!k) continue;
+      if (!by.has(k)) by.set(k, []);
+      by.get(k).push(c);
+    }
+    const out = {todo: [], added: [], skipped: []};
+    const groups = [...by.values()].map(g => g.sort((a, b) => (a.blank || 0) - (b.blank || 0))[0]);
+    groups.sort(DeckComforts.byRelease);
+    for (const c of groups) {
+      const k = keyOf(c), m = marks && marks.get ? marks.get(k) : null, figure = DeckCore.figureOf(c.figure);
+      // `seen`: a blank of it has been reviewed, so its answer may show in the list; a card not yet
+      // reviewed keeps its blanks (and its figure, which names the finding) behind Show answer
+      const seen = by.get(k).some(x => !DeckCore.isNew(x));
+      const row = {id: k, cloze: c.cloze, figure, seen, tags: (c.tags || []).map(String)};
+      if (m && m.image === true) out.added.push(row);
+      else if (m && m.skip) out.skipped.push(Object.assign(row, {skip: m.skip}));
+      else if (figure) out.todo.push(row);
+    }
+    return out;
+  }
+  return {MAX_SIDE, QUALITIES, MAX_CHARS, MAX_INPUT, keyOf, fit, check, imageDoc, imageOf, mark, lists};
+})();
+</script>
+
 <script id="deck-ui">
 (function(){
   "use strict";
   // ---- Storage: every call to the artifact runtime is in this one object --------------------
   // The cards and their reviews live in the page's own database (`db`, declared as
   // {"db": {}, "user": {}}): `cards/<id>` per card (content, schedule, review log),
-  // `deck/summary` (counts Claude reads at the close), `deck/settings` (#107). The round files
+  // `deck/summary` (counts Claude reads at the close), `deck/settings` (#107), and (#207) the
+  // learner's screenshots: `figures/<card id>` (one picture a document) and `figure-marks/<card
+  // id>` (what became of a card's figure, small, read at every visit). The round files
   // Claude publishes beside this page (`cards/index.json`, `cards/<session>.json`) are fetched
   // as files. Runtime API: claude.use("db") → db.collection(path).get() → {docs: [{id, data()}]},
   // db.doc(path).get() → {exists, data()}, db.doc(path).set(data); a query returns at most 1000
@@ -715,11 +811,12 @@ var DeckComforts = (function(){
       return this.db;
     },
     // A query returns at most 1000 documents: the cards are read in pages ordered by their id.
-    async listCards(){
+    listCards(){ return this.list("cards"); },
+    async list(name){
       const out = [], PAGE = 500;
       let after = null;
       for (;;) {
-        let q = this.db.collection("cards").orderBy("id");
+        let q = this.db.collection(name).orderBy("id");
         if (after !== null) q = q.where("id", ">", after);
         const snap = await q.limit(PAGE).get();
         const docs = snap && snap.docs ? snap.docs : [];
@@ -732,6 +829,7 @@ var DeckComforts = (function(){
     },
     async getDoc(path){ const s = await this.db.doc(path).get(); return s && s.exists ? s.data() : null; },
     async setDoc(path, data){ await this.db.doc(path).set(data); },
+    async deleteDoc(path){ await this.db.doc(path).delete(); },
     putCard(card){ return this.setDoc("cards/" + card.id, card); },
     // #107: the runtime's downloads (declared {"downloads": {}}), null when this view has none
     async downloads(){
@@ -751,6 +849,9 @@ var DeckComforts = (function(){
   let today = localDay();
   let cards = [], set = DeckCore.settings(null), merged = [], q = [], cur = null, busy = false, lastSummary = null, summaryTimer = null;
   let filterTag = "", cramList = null, cramTag = "", downloads = null;     // #107
+  let marks = new Map(), figTarget = null, figBusy = false;               // #207
+  const figOpen = new Set();                                               // rows shown with their answer
+  const shots = new Map();                                                 // pictures read this visit
 
   const status = (text, err) => { $("status").textContent = text || ""; $("status").className = "status" + (err ? " err" : ""); };
   function counts(){
@@ -774,7 +875,7 @@ var DeckComforts = (function(){
       const tomorrow = DeckCore.queue(cards, FSRS.addDays(today, 1), set, {tag: filterTag}).length;
       return empty(filterTag ? `All done for ${filterTag} today` : "All done for today", tomorrow ? `About ${tomorrow} card${tomorrow === 1 ? "" : "s"} tomorrow.` : "Nothing due tomorrow.");
     }
-    $("empty").hidden = true; $("face").hidden = false; $("back").hidden = true;
+    $("empty").hidden = true; $("face").hidden = false; $("back").hidden = true; $("figure-img").hidden = true;
     const tags = (cur.from_gap ? [`<span class="tag gap">gap</span>`] : []).concat((cur.tags || []).map(t => `<span class="tag">${DeckCore.esc(t)}</span>`));
     $("tags").innerHTML = tags.join("");
     $("cloze").innerHTML = DeckCore.clozeHTML(cur.cloze, false, cur.blank);
@@ -788,6 +889,7 @@ var DeckComforts = (function(){
     $("context").textContent = cur.context || "";
     $("figure").innerHTML = DeckCore.figureHTML(cur.figure);   // #206: the back only, never the front
     $("figure").hidden = !$("figure").innerHTML;
+    showShot(cur);                                              // #207: the learner's screenshot, back only
     const when = cur.date ? ` (${DeckCore.esc(cur.date)})` : "";
     $("source").innerHTML = cur.source ? "Source: " + DeckCore.sourceHTML(cur.source) + when : "";
     $("back").hidden = false;
@@ -950,6 +1052,8 @@ var DeckComforts = (function(){
       cards = await Store.listCards();
       set = DeckCore.settings(await Store.getDoc("deck/settings"));
       lastSummary = await Store.getDoc("deck/summary");
+      marks = new Map();
+      for (const m of await Store.list("figure-marks")) if (m && typeof m.id === "string") marks.set(m.id, m);
       merged = lastSummary && Array.isArray(lastSummary.merged) ? lastSummary.merged.map(String) : [];
     } catch (e) {
       return empty("Your cards could not be loaded", "Try again in a moment.");
@@ -985,6 +1089,7 @@ var DeckComforts = (function(){
       `<option value="${DeckCore.esc(t)}"${t === filterTag ? " selected" : ""}>${DeckCore.esc(t)} (${n})</option>`).join("");
     $("tag-filter").value = filterTag;
     $("cram").disabled = !filterTag;
+    renderFigures();
     const retired = cards.filter(c => c.retired).sort(DeckComforts.byRelease);
     $("n-retired").textContent = String(retired.length);
     $("retired-list").innerHTML = retired.length ? retired.map(c =>
@@ -1015,6 +1120,7 @@ var DeckComforts = (function(){
     cur = cramList[0] || null;
     if (!cur) return empty(`Cram of ${cramTag} done`, "Your schedule is as it was: due cards come at their time.");
     $("empty").hidden = true; $("face").hidden = false; $("back").hidden = true; $("retire-box").hidden = true;
+    $("figure-img").hidden = true;
     $("tags").innerHTML = (cur.tags || []).map(t => `<span class="tag">${DeckCore.esc(t)}</span>`).join("");
     $("cloze").innerHTML = DeckCore.clozeHTML(cur.cloze, false, cur.blank);
     $("bar-show").hidden = false; $("bar-rate").hidden = true;
@@ -1085,7 +1191,181 @@ var DeckComforts = (function(){
     }
   }
 
+  // ---- #207: Figures to add -------------------------------------------------------------------
+  // The cards with a suggested figure and no picture yet. The learner opens the link, and either
+  // adds a screenshot (pasted, or chosen with the file picker where paste is not offered, as on
+  // most phones), shrunk here and kept in this deck's database only, or marks "doesn't fit"
+  // (reversible). The picture shows on the card's answer side only, for every blank of a statement.
+  function showShot(card){
+    const img = $("figure-img"), key = DeckFigures.keyOf(card), m = marks.get(key);
+    img.hidden = true;
+    if (!m || m.image !== true) return;
+    const put = (url) => { if (url && cur && DeckFigures.keyOf(cur) === key && !$("back").hidden) { img.src = url; img.hidden = false; } };
+    if (shots.has(key)) return put(shots.get(key));
+    Store.getDoc("figures/" + key).then(doc => {
+      const url = DeckFigures.imageOf(doc, key);
+      if (url) { shots.set(key, url); put(url); }
+    }).catch(() => { /* shown on the next visit */ });
+  }
+  // A card not yet reviewed shows its statement with the blanks hidden, and its answer and figure
+  // (whose "look at" line names the finding) only after Show answer: the list must not spoil a
+  // new card's first recall. A reviewed card, or one the learner opened, shows both.
+  function figItem(row, kind){
+    const id = DeckCore.esc(row.id), target = figTarget === row.id;
+    const open = row.seen || target || figOpen.has(row.id);
+    const btn = (act, label) => `<button class="mini" type="button" data-id="${id}" data-act="${act}">${label}</button>`;
+    const fig = open && row.figure ? `<div class="figure">${DeckCore.figureHTML(row.figure)}</div>` : "";
+    const acts = (open ? "" : btn("reveal", "Show answer")) + (kind === "skipped" ? btn("unskip", "Put back")
+      : btn("paste", kind === "added" ? "Replace: paste" : "Paste screenshot") + btn("choose", kind === "added" ? "Replace: choose image" : "Choose image")
+        + (kind === "added" ? btn("remove", "Remove picture") : btn("skip", "Doesn't fit")));
+    const wait = target ? `<span class="note">Paste the screenshot now (Ctrl+V or Cmd+V), or choose the image.</span>` : "";
+    return `<div class="fig-item${target ? " target" : ""}"><span class="cloze">${DeckCore.clozeHTML(row.cloze, open)}</span>${fig}<div class="row">${acts}</div>${wait}</div>`;
+  }
+  function renderFigures(){
+    const l = DeckFigures.lists(cards, marks);
+    $("n-figs").textContent = String(l.todo.length);
+    $("figs-open").hidden = !(l.todo.length || l.added.length || l.skipped.length);
+    if ($("figs-open").hidden) $("figs").hidden = true;
+    $("n-figs-added").textContent = String(l.added.length);
+    $("n-figs-skipped").textContent = String(l.skipped.length);
+    if ($("figs").hidden) return;
+    $("figs-todo").innerHTML = l.todo.length ? l.todo.map(r => figItem(r, "todo")).join("")
+      : `<p class="note">None waiting. A card whose fact is seen comes here with its figure link.</p>`;
+    $("figs-added").innerHTML = l.added.map(r => figItem(r, "added")).join("");
+    $("figs-skipped").innerHTML = l.skipped.map(r => figItem(r, "skipped")).join("");
+  }
+  function toggleFigures(){
+    $("figs").hidden = !$("figs").hidden;
+    $("figs-open").setAttribute("aria-expanded", String(!$("figs").hidden));
+    if ($("figs").hidden) figTarget = null;
+    renderFigures();
+  }
+  const figError = (e) => {
+    const why = e && (e.why || e.code);
+    if (why === "too_large") return "This picture is still too large after shrinking: crop the screenshot to the figure and try again.";
+    if (why === "file_too_large") return "That file is too large to read (over 25 MB): take a screenshot of the figure instead.";
+    if (why === "no_canvas") return "This browser could not shrink the picture: try again on another device or browser.";
+    if (why === "not_image" || why === "not_jpeg") return "That is not a picture this deck can keep: paste or choose a screenshot (PNG or JPEG).";
+    if (why === "quota_exceeded") return "Your deck's storage is full: remove some pictures, then try again.";
+    return "Could not keep the picture. Check the connection and try again.";
+  };
+  // a picture as the deck keeps it: drawn at most 1000 px on its longer side, on white (a
+  // transparent screenshot), as a JPEG at the first quality that fits under the cap
+  async function decode(blob){
+    if (typeof createImageBitmap === "function") { try { return await createImageBitmap(blob); } catch (e) { /* below */ } }
+    if (typeof Image !== "function" || typeof URL === "undefined" || !URL.createObjectURL) throw {why: "not_image"};
+    const src = URL.createObjectURL(blob);
+    try {
+      return await new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => rej({why: "not_image"}); im.src = src; });
+    } finally { URL.revokeObjectURL(src); }
+  }
+  async function shrink(blob){
+    if (!blob || !/^image\//.test(String(blob.type || ""))) throw {why: "not_image"};
+    if (blob.size > DeckFigures.MAX_INPUT) throw {why: "file_too_large"};
+    const pic = await decode(blob);
+    const size = DeckFigures.fit(pic.naturalWidth || pic.width, pic.naturalHeight || pic.height);
+    let cv;
+    try {                                            // a canvas refused (memory, a locked-down browser)
+      cv = document.createElement("canvas");
+      cv.width = size.w; cv.height = size.h;
+      const g = cv.getContext("2d");
+      g.fillStyle = "#ffffff"; g.fillRect(0, 0, size.w, size.h);
+      g.drawImage(pic, 0, 0, size.w, size.h);
+    } catch (e) { throw {why: "no_canvas"}; }
+    finally { if (pic.close) pic.close(); }
+    let last = {why: "not_jpeg"};
+    for (const q of DeckFigures.QUALITIES) {
+      let url;
+      try { url = cv.toDataURL("image/jpeg", q); } catch (e) { throw {why: "no_canvas"}; }
+      const c = DeckFigures.check(url);
+      if (c.ok) return {url, w: size.w, h: size.h};
+      last = c;
+      if (c.why !== "too_large") throw {why: "no_canvas"};   // this browser makes no JPEG
+    }
+    throw last;
+  }
+  async function addPicture(blob){
+    const key = figTarget;
+    if (!key || figBusy) return;
+    figBusy = true;
+    status("Shrinking the picture…");
+    try {
+      const pic = await shrink(blob);
+      today = localDay();
+      const doc = DeckFigures.imageDoc(key, pic.url, pic.w, pic.h, today);
+      if (!doc) throw {why: "not_jpeg"};
+      await Store.setDoc("figures/" + key, doc);
+      const m = DeckFigures.mark(key, "image", today);
+      await Store.setDoc("figure-marks/" + key, m);
+      marks.set(key, m); shots.set(key, pic.url);
+      figTarget = null;
+      status(`Added (${Math.round(doc.bytes / 1024)} KB): it shows on the card's answer side.`);
+    } catch (e) {
+      status(figError(e), true);
+    } finally { figBusy = false; }
+    renderFigures();
+  }
+  async function setMark(key, state, okText){
+    if (figBusy) return;
+    figBusy = true;
+    try {
+      const m = DeckFigures.mark(key, state, localDay());
+      await Store.setDoc("figure-marks/" + key, m);
+      marks.set(key, m);
+      if (state !== "image" && shots.has(key)) shots.delete(key);
+      status(okText);
+    } catch (e) { status(figError(e), true); }
+    finally { figBusy = false; }
+  }
+  async function figAction(e){
+    const b = e && e.target && e.target.closest ? e.target.closest("[data-id]") : null;
+    const key = b ? b.getAttribute("data-id") : null, act = b ? b.getAttribute("data-act") : null;
+    if (!key || !act) return;
+    if (act === "reveal") { figOpen.add(key); return renderFigures(); }
+    if (act === "paste" || act === "choose") {
+      figTarget = key;
+      renderFigures();
+      if (act === "choose") { $("fig-file").value = ""; if ($("fig-file").click) $("fig-file").click(); return; }
+      // where the browser lets the page read the clipboard on a tap (some phones), take it at once
+      try {
+        if (typeof navigator !== "undefined" && navigator.clipboard && navigator.clipboard.read) {
+          for (const item of await navigator.clipboard.read()) {
+            const type = (item.types || []).find(t => /^image\//.test(t));
+            if (type) return addPicture(await item.getType(type));
+          }
+        }
+      } catch (err) { /* the paste event below, or the file picker */ }
+      return status("Now paste the screenshot (Ctrl+V or Cmd+V). On a phone, use Choose image.");
+    }
+    if (act === "skip") await setMark(key, "skip", "Marked as not fitting this card. Put it back any time below.");
+    else if (act === "unskip") await setMark(key, "none", "Back in Figures to add.");
+    else if (act === "remove") {
+      await setMark(key, "none", "Picture removed.");
+      if (!$("status").className.includes("err")) { try { await Store.deleteDoc("figures/" + key); } catch (err) { /* the mark says none */ } }
+    }
+    renderFigures();
+  }
+  function pasted(e){
+    if ($("figs").hidden || !figTarget) return;
+    const items = (e && e.clipboardData && e.clipboardData.items) ? [...e.clipboardData.items] : [];
+    const item = items.find(i => i.kind === "file" && /^image\//.test(String(i.type || "")));
+    const files = (e && e.clipboardData && e.clipboardData.files) ? [...e.clipboardData.files] : [];
+    const blob = item ? item.getAsFile() : files.find(f => /^image\//.test(String(f.type || "")));
+    if (e && e.preventDefault) e.preventDefault();
+    if (!blob) return status("No picture on the clipboard: take or copy the screenshot first.", true);
+    addPicture(blob);
+  }
+  function chosen(){
+    const f = $("fig-file").files && $("fig-file").files[0];
+    if (f) addPicture(f);
+  }
+
   $("show-answer").addEventListener("click", reveal);
+  // #207
+  $("figs-open").addEventListener("click", toggleFigures);
+  $("figs").addEventListener("click", figAction);
+  $("fig-file").addEventListener("change", chosen);
+  document.addEventListener("paste", pasted);
   // #107
   $("tag-filter").addEventListener("change", chooseTag);
   $("cram").addEventListener("click", startCram);

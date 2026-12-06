@@ -89,7 +89,8 @@ reason to read the deck then.
   conversation: the deck page adds them from the files `close` wrote. A card retyped can carry a
   wrong dose; the files cannot.
 - The summary is the only database document Claude reads, and only at the save or the close. It names cards by fact key
-  and tag only (§5), never by their text.
+  and tag only (§5), never by their text. The learner's screenshots (`figures/`, `figure-marks/`,
+  §4) are never read or written by Claude.
 - A failed deck publish: say so in one line; the attached `cards.anki` holds them; the round's cards
   stay in its session document. Never report cards as in the deck when the publish failed.
 - The deck's own settings (new cards a day, retention) and the learner's reviews belong to the
@@ -130,6 +131,16 @@ Said here so Claude can answer a learner's question; none of it involves Claude.
   and every blank's reviews by date with the blank as a fifth part (`…:c2`); it is tagged retired
   in Anki only when every blank is. `blanks`, the column before `reviews` since #202, is empty
   for a one-blank card.
+
+- **Figures to add** (#207, ADR 0025): a card whose fact is seen comes with a checked figure
+  link (rule 13). The deck lists those cards; the learner opens the link and adds a screenshot of
+  the figure (pasted, or chosen with the file picker; on a phone the picker, or paste on the
+  computer) or marks it "doesn't fit" (Put back undoes it). A card not yet reviewed is listed
+  with its blanks hidden and its figure behind Show answer, so the list does not spoil it. The page shrinks the picture to at
+  most 1000 px, keeps it as a JPEG of at most about 175 KB (a larger one is refused: crop it) in
+  the deck's own database, synced between devices, and shows it on the card's answer side only,
+  for every blank of a statement; it can be replaced or removed. It stays private in the deck:
+  nothing of it reaches a round, the summary or the ledger.
 
 ## 5. What the reviews feed back (#106)
 

@@ -10,8 +10,13 @@
 //     downloads: true (the runtime offers downloads) or an error code
 //     its saves reject with}. An action may also be
 //     {set: <id>, value: <v>} (a field set, then "change"), or {click: <id>, data_id: <v>}
-//     (a click on a child carrying data-id, as the retired list's Bring back).
-//     Prints {ids: {<id>: {text, html, hidden, href, value, disabled}}, db: {<path>: <doc>},
+//     (a click on a child carrying data-id, as the retired list's Bring back; with data_act, a
+//     child carrying data-act too, as the Figures view's buttons), {paste: <picture>} (a paste
+//     event whose clipboard holds the picture; {paste: null}, nothing), or {file: <id>, picture}
+//     (the file picker <id> given the picture, then "change"). A picture is {w, h, type, size};
+//     spec.jpeg {<quality>: <data URL>, default: <data URL>} is what the stub canvas's
+//     toDataURL("image/jpeg", quality) gives back (#207).
+//     Prints {ids: {<id>: {text, html, hidden, href, value, disabled, src}}, db: {<path>: <doc>},
 //     writes: [path…], fetched: [path…], saved: [{filename, data}…]}.
 const fs = require("fs");
 const path = require("path");
@@ -19,7 +24,7 @@ const vm = require("vm");
 const [pagePath, mode, arg] = process.argv.slice(2);
 const html = fs.readFileSync(pagePath, "utf8");
 // the page's logic scripts, in the order the page runs them (#107 added deck-comforts)
-const CORE = ["fsrs", "deck-core", "deck-comforts"];
+const CORE = ["fsrs", "deck-core", "deck-comforts", "deck-figures"];
 const script = (id) => {
   const m = html.match(new RegExp(`<script id="${id}">([\\s\\S]*?)</script>`));
   if (!m) throw new Error("no script " + id);
@@ -29,7 +34,7 @@ if (/<script[^>]*\bsrc=/i.test(html)) throw new Error("the deck loads a script f
 
 if (mode === "core") {
   const ctx = vm.createContext({console});
-  vm.runInContext(CORE.map(script).join("\n") + "\nthis.FSRS = FSRS; this.DeckCore = DeckCore; this.DeckComforts = DeckComforts;", ctx);
+  vm.runInContext(CORE.map(script).join("\n") + "\nthis.FSRS = FSRS; this.DeckCore = DeckCore; this.DeckComforts = DeckComforts; this.DeckFigures = DeckFigures;", ctx);
   const out = vm.runInContext(fs.readFileSync(arg, "utf8"), ctx);
   process.stdout.write(JSON.stringify(out));
   process.exit(0);
@@ -62,6 +67,7 @@ const db = docs && {
   doc: (p) => ({
     get: async () => snap(p.split("/").pop(), docs[p]),
     set: async (data) => { docs[p] = JSON.parse(JSON.stringify(data)); writes.push(p); },
+    delete: async () => { delete docs[p]; writes.push("delete " + p); },
   }),
 };
 
@@ -70,12 +76,17 @@ const hiddenAtStart = new Set([...html.matchAll(/<[a-z][^>]*\bid="([^"]+)"[^>]*>
 const els = {};
 function el(id){
   return els[id] || (els[id] = {id, textContent: "", innerHTML: "", className: "", hidden: hiddenAtStart.has(id), href: "",
-    value: "", disabled: false, _attr: {},
+    value: "", disabled: false, _attr: {}, src: "", files: null, click(){},
     setAttribute(k, v){ this._attr[k] = String(v); }, getAttribute(k){ return k in this._attr ? this._attr[k] : null; },
     _on: {}, addEventListener(ev, fn){ (this._on[ev] = this._on[ev] || []).push(fn); }});
 }
 const docListeners = {};
-const document = {getElementById: el, visibilityState: "visible",
+// #207: a canvas whose JPEG is the spec's (by quality), and pictures decoded to their size
+const drawn = [];
+const canvas = () => ({width: 0, height: 0, getContext: () => ({fillRect(){}, drawImage(p, x, y, w, h){ drawn.push([w, h]); }}),
+  toDataURL: (type, q) => { const j = spec.jpeg || {}; return type === "image/jpeg" ? (j[String(q)] || j.default || "data:,") : "data:,"; }});
+const createImageBitmap = async (b) => { if (!b || !b.w) throw new Error("not a picture"); return {width: b.w, height: b.h, close(){}}; };
+const document = {getElementById: el, visibilityState: "visible", createElement: (t) => t === "canvas" ? canvas() : el("new-" + t),
   addEventListener: (ev, fn) => { (docListeners[ev] = docListeners[ev] || []).push(fn); }};
 
 // timers: run only when the harness flushes them (the 10 s limit on loading never fires)
@@ -104,7 +115,8 @@ const downloads = {save: async (f) => {
 const claude = {use: (name) => name === "db" && db ? Promise.resolve(db)
                  : name === "downloads" && spec.downloads ? Promise.resolve(downloads) : Promise.resolve(null)};
 const ctx = vm.createContext({console, document, fetch: fetch_, setTimeout: setTimeout_, clearTimeout: clearTimeout_,
-                              Date: FakeDate, JSON, Math, Promise, Map, Set, Number, String, Array, Object});
+                              Date: FakeDate, JSON, Math, Promise, Map, Set, Number, String, Array, Object,
+                              createImageBitmap});
 ctx.window = ctx; ctx.claude = claude;
 
 const settle = async () => { for (let i = 0; i < 50; i++) await new Promise(r => setImmediate(r)); };
@@ -113,9 +125,14 @@ const settle = async () => { for (let i = 0; i < 50; i++) await new Promise(r =>
   await settle();
   for (const a of spec.actions || []) {
     if (typeof a === "string") { for (const fn of el(a)._on.click || []) fn({target: el(a)}); }
+    else if ("paste" in a) {
+      const items = a.paste ? [{kind: "file", type: a.paste.type || "image/png", getAsFile: () => a.paste}] : [];
+      for (const fn of docListeners.paste || []) fn({clipboardData: {items, files: []}, preventDefault(){}});
+    }
+    else if (a.file) { el(a.file).files = [a.picture]; for (const fn of el(a.file)._on.change || []) fn({target: el(a.file)}); }
     else if (a.set) { el(a.set).value = a.value; for (const fn of el(a.set)._on.change || []) fn({target: el(a.set)}); }
     else {
-      const child = {getAttribute: (k) => k === "data-id" ? a.data_id : null};
+      const child = {getAttribute: (k) => k === "data-id" ? a.data_id : k === "data-act" && a.data_act !== undefined ? a.data_act : null};
       child.closest = () => child;
       for (const fn of el(a.click)._on.click || []) fn({target: a.data_id === undefined ? el(a.click) : child});
     }
@@ -129,6 +146,6 @@ const settle = async () => { for (let i = 0; i < 50; i++) await new Promise(r =>
   }
   const ids = {};
   for (const [id, e] of Object.entries(els)) ids[id] = {text: e.textContent, html: e.innerHTML, hidden: e.hidden, href: e.href,
-                                                      value: e.value, disabled: e.disabled};
-  process.stdout.write(JSON.stringify({ids, db: docs, writes, fetched, saved}));
+                                                      value: e.value, disabled: e.disabled, src: e.src};
+  process.stdout.write(JSON.stringify({ids, db: docs, writes, fetched, saved, drawn}));
 })().catch(e => { console.error(e && e.stack || e); process.exit(1); });
