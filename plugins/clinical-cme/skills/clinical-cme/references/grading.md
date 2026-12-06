@@ -92,6 +92,13 @@ the checked evidence:
   coded like any focused question. A miss is a gap on that item's own topic, written on the
   decision and what it rests on (`save` opens one there if you write none). The feedback names
   no kind of question.
+- **A fact-only miss opens no gap** when the ledger's `config.spacing.fact_misses_to_cards` is
+  on (issue #228): on a topic where every error this round is coded `knowledge` with
+  `knowledge_type` `missing`, `numeric` or `outdated` (`coding.md` §3) and the main decision of
+  every item was right, the facts are carried by that item's cards, released queued first, not
+  by a retest. Write the gap summary and the `gaps` as you would; `save` drops a gap of yours on
+  such a topic and says so in a warning (a basis question's miss, a transfer gap and the
+  learner's own report keep theirs). Switch off: gaps as before.
 
 Mastery and the coding may wait until after the draft, but not the marks.
 

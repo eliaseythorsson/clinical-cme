@@ -113,6 +113,24 @@ def fact_miss_kind(items):
     return "decision_right" if right else "decision_wrong"
 
 
+def carded_fact_topics(items, policy):
+    """The topics of a round's `items` whose misses go to cards and open no gap (issue #228): with
+    the policy's fact_misses_to_cards, those whose items' misses are fact misses only with every
+    main decision right (fact_miss_kind "decision_right"), and no basis question among them (a
+    basis miss opens its gap by rule 14). Empty with the switch off."""
+    if not policy.fact_misses_to_cards:
+        return set()
+    by_topic = {}
+    for it in items or []:
+        if isinstance(it, dict) and it.get("topic"):
+            by_topic.setdefault(it["topic"], []).append(it)
+    return {
+        tid
+        for tid, its in by_topic.items()
+        if not any(i.get("basis") is True for i in its) and fact_miss_kind(its) == "decision_right"
+    }
+
+
 def adjusted_item_mastery(item):
     m = float(item.get("mastery", 0))
     conf = (item.get("confidence") or "").lower() or None

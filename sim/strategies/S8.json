@@ -32,8 +32,5 @@
       },
       "card_pullback_days": 0
     }
-  },
-  "sim": {
-    "fact_only_gaps": false
   }
 }

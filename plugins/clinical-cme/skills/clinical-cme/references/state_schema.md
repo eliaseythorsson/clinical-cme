@@ -715,8 +715,12 @@ decision of every item was right, and the step below's when one was wrong becaus
 the topic comes back sooner, from its rung, without the few-day repeat of a reset. The main decision is an
 MCQ's `correct`; for a focused question or the case, the examiner's score of 3 or more (the
 grading tables give 3 only to the right decision; `graded` where the learner set the score). A
-confident error, `misapplied`, and every other category schedule as above. Gaps and their cards
-are as without the switch. `save` and `close` report `"fact_miss": "decision_right"` or
+confident error, `misapplied`, and every other category schedule as above. When every main
+decision was right (and no item on the topic is a basis question) the topic **opens no gap**
+(issue #228): `save` drops a gap the round writes on it with source `graded` (with a warning; a
+`transfer` gap and the learner's `self` report are kept) and its items' cards are released as gap
+cards (`from_gap`, queued first); an open gap on it stays open. A fact miss with a wrong decision
+opens its gap as without the switch. `save` and `close` report `"fact_miss": "decision_right"` or
 `"decision_wrong"` for such a topic. A gap a ledger opened before the switch, from fact misses
 alone with every main decision right, is turned into cards and closed once by the fact-gap pass
 (`backfill --gaps`, #205, `backfill.md`).
