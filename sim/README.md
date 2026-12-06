@@ -212,8 +212,8 @@ python3 sim/schedule_sim.py $(for i in 0 1 2 3 4 5 6 7 8; do echo --strategy S$i
   spacing policy's fields, `cme_engine/spacing.py`). `S0.json` (today's rules) has an empty config.
   A new switch of the policy is one more key under `config.spacing`. `S0`-`S8` are the nine
   strategies of #191, with their results and the recommended default and presets in
-  `sim/reports/spacing-strategies-2026-12/summary.md` (#199; the table is the tool's, the sections
-  after it were written by hand). An optional `"sim": {"fact_only_gaps": false}` sets the scripted
+  `sim/reports/spacing-strategies-2026-12/summary.md` (#199; the table and notes are the tool's,
+  the sections around them were written by hand). An optional `"sim": {"fact_only_gaps": false}` sets the scripted
   examiner, not the engine: no gap for an item whose only miss is a fact (#186), as S1-S8 do.
 - **Learners**: `synthetic`, a new learner on the default blueprint doing one round a week; `replay`,
   a ledger continued from the day after its last round. A replay reads a learner's data: run it

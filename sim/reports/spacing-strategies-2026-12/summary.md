@@ -1,3 +1,30 @@
+# Spacing strategies S0-S8 (#199): results for the owner's choice
+
+## Read this first: what these numbers rest on
+
+- **One synthetic learner, scripted.** A new learner on the default blueprint, default settings,
+  one round a week, two graded items a round, with a scripted knowledge model; not real learners.
+  The replay of a real ledger (#191's learner (i)) is run privately and is not here.
+- **A sim-only examiner rule under S1-S8.** The strategy key `"sim": {"fact_only_gaps": false}`
+  makes the scripted examiner open no gap for an item whose only miss is a fact. Neither the engine
+  nor the examiner's rules do that yet (the #205 pass closes the fact-only gaps there are, once;
+  the rule for new misses is a separate change). Without it S1 and S2 behave like S0, so S1-S8 as
+  shown here need that rule as well as their settings.
+- **S5 is an approximation.** The engine cannot switch themed blocks off; S5 uses 1-round blocks
+  with no theme share, and its short questions split 40% repeat / 60% new: more new ground than S4
+  (40%) or S6 (50%), so part of S5's breadth comes from that share, not from dropping themes alone.
+- **Cards are modelled generously.** Every item tested releases cards, and once a sub-topic has a
+  card its fact share (25-60%) is held at the deck's recall (82-96%) for good. That props up what
+  is known of anything touched even once, so it favours the wider strategies (longer ladders, more
+  new ground): under a stricter card model "known at the end" would likely fall further for S5/S6.
+- **Noise.** Across seeds "known at the end" spans 0.71-0.77 under every strategy, wider than
+  the spread of the strategies' medians (0.72-0.76): differences of 0.01-0.02 there are not
+  distinguishable. Medians are taken measure by measure, so a cell's counts (21 of 29) need not
+  divide to its share.
+
+The section from "# Scheduler simulation" down to "## How this was made" is the tool's own
+`summary.md`, unchanged; everything else was written by hand from it.
+
 # Scheduler simulation
 
 52 and 104 weeks, one round a week; seeds 1, 2, 3, 4, 5, 6, 7, 8, 9, 10; medians over the seeds (skill 8.2.0).
@@ -37,8 +64,9 @@ Same disease / sub-topic back: the share of the diseases (sub-topics) tested tha
 ## How this was made
 
 `python3 sim/schedule_sim.py --strategy S0 … --strategy S8 --seeds 1-10 --weeks 52,104 --out
-sim/reports/spacing-strategies-2026-12` (issue #199; about a minute). The table and the notes above
-are written by the tool; the sections from here on were written by hand from it. Learner: the
+sim/reports/spacing-strategies-2026-12` (issue #199; about a minute), then the hand-written
+sections added around the tool's output; rerunning it reproduces the JSON and the tool's section
+byte for byte. Learner: the
 synthetic weekly learner only (a new learner on the default blueprint, default settings, one round
 a week, two graded items a round); the replay of a real ledger is run privately and is not here.
 Seeds 1-10, medians; across the seeds "diseases touched by 12 months" spreads over 2-6 points
@@ -72,13 +100,15 @@ Two choices of the scripted examiner and learner that the strategies rest on (bo
   third of the blueprint in a year and over half in two; about 5 topics a year pulled back by
   struggling cards.
 - **S5, S3 without themes (approximated):** the widest: a quarter of diseases back within 8 weeks,
-  41% of the blueprint in a year and 77% in two, the highest blueprint gain, the least known of
-  what was tested (0.73/0.72); the case's area changes every round.
-- **S6, aggressive:** nearly as wide as S5 in a year (39%) with the blocks kept, the fewest
-  returns of a sub-topic (12%), but less than S5 in the second year (60% vs 77%).
+  41% of the blueprint in a year and 77% in two, the highest blueprint gain; what is known of
+  what was tested is level with S4 in a year (0.73) and the lowest in two (0.72); the case's area
+  changes every round.
+- **S6, aggressive:** nearly as wide as S5 in a year (39%) with the blocks kept, sub-topic
+  returns as rare as S5's (12-13%), but less than S5 in the second year (60% vs 77%); what is
+  known of what was tested is level with S4 (0.73).
 - **S7, gentle:** between S3 and S4: 59% of diseases back within 8 weeks, 28% of the blueprint in
   a year; keeps as much of what was tested as S2 and S3 do (0.74).
-- **S8, S4 without card pull-backs:** within a point or two of S4 on every measure: in this model
+- **S8, S4 without card pull-backs:** within one to three points of S4 on every measure: in this model
   the pull-backs cost little and show no gain.
 
 **Cards** are about 6.4 a week under every strategy (round budget 16 cards, deck 15 new a day), so
@@ -89,20 +119,38 @@ model, within the caveat above that cards hold facts generously.
 
 ## Recommendation (for the owner's choice)
 
-- **Default: S4** (fact misses to cards; ladder 14-30-60-120-240-365 days, nothing back sooner than
-  14 days; nearness 1.0/0.6/0.2, up to 21 days over 28; 6-round blocks at 40% theme, 20% repeat,
-  40% new; card pull-back 14 days). It halves the weekly learner's returns to the same disease
-  (76% → 45%) and the same sub-topic (40% → 17%), reaches 33% of the blueprint in a year and 54%
-  in two (S0: 20% and 36%), keeps themed blocks (ADR 0003) and costs 0.03 of what is known of the
-  topics tested. The pull-back is kept although S8 shows no gain in this model: it is cheap (5-12
-  topics a year) and it is the only way a struggling deck reaches the questions.
-- **Presets:**
-  - **Focused: S7** (7 days to 6 months, same blocks). For a learner preparing for an exam in one
-    area or who wants a scenario back sooner: more returns (59% of diseases within 8 weeks), the
-    most kept of what was tested, 28% of the blueprint in a year.
-  - **Balanced: S4**, the default.
-  - **Wide: S6** (21 days to 18 months, 50% new). For a learner who wants to cover the whole
-    field: 39% of the blueprint in a year, a third of diseases back within 8 weeks, blocks kept.
+**The choice of default is between S4 and S6, and the numbers alone favour S6.** On every measure
+here S6 is level with S4 or ahead of it:
+
+| | Same disease back within 8 wk | Touched 12 / 24 mo | Known at the end (52 / 104 wk) | Blueprint gain (52 / 104 wk) | Cards / week |
+|---|---|---|---|---|---|
+| S4 | 45% | 33% / 54% | 0.73 / 0.73 | 0.039 / 0.064 | 6.4 |
+| S6 | 29% | 39% / 60% | 0.73 / 0.73 | 0.041 / 0.066 | 6.4 |
+
+The case for S4 as the default rests on caution about the model, not on these numbers: the
+generous card model favours longer gaps, so part of S6's free breadth may be the model's; S6's
+21-day minimum keeps a missed scenario away for at least three weekly rounds; and S4 is the smaller
+step from today's rules. The case for S6 is that it is the better strategy on everything this
+simulation measures. The owner chooses; the builder's proposal and the alternative are:
+
+- **Proposed: default S4** (fact misses to cards; ladder 14-30-60-120-240-365 days, nothing back
+  sooner than 14 days; nearness 1.0/0.6/0.2, up to 21 days over 28; 6-round blocks at 40% theme,
+  20% repeat, 40% new; card pull-back 14 days). It cuts the weekly learner's returns to the same
+  disease from 76% to 45% and to the same sub-topic from 40% to 17%, reaches 33% of the blueprint
+  in a year and 54% in two (S0: 20% and 36%), keeps themed blocks (ADR 0003) and costs 0.02-0.03
+  of what is known of the topics tested. The pull-back is kept although S8 shows no gain in this
+  model: it is cheap (5-12 topics a year) and it is the only way a struggling deck reaches the
+  questions.
+  - Presets: **Focused: S7** (7 days to 6 months, same blocks), for a learner preparing for an
+    exam in one area or who wants a scenario back sooner: more returns (59% of diseases within 8
+    weeks), the most kept of what was tested among S2-S8 (0.74), 28% of the blueprint in a year.
+    **Balanced: S4**, the default. **Wide: S6** (21 days to 18 months, 50% new), for a learner who
+    wants to cover the whole field: 39% of the blueprint in a year, under a third of diseases back
+    within 8 weeks, blocks kept.
+- **Alternative: default S6**, with the same presets (focused S7, balanced S4, wide S6 as the
+  default), if the owner trusts the model's verdict on retention.
+- **Either way**, S4 and S6 need the sim-only examiner rule above (no gap for a fact-only miss)
+  made real before their numbers apply.
 - **Not recommended as a preset now: S5.** It is the widest of all, but the engine has no switch
   that turns themed blocks off (a block's case is always on its theme); S5 is an approximation
   with 1-round blocks and no theme share. If the owner wants a "no themes" preset, it needs that
