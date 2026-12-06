@@ -19,6 +19,7 @@ from test_cards import C_CARDS, Q_CARDS, card, checked, kit_c, kit_q
 from test_deck import URL, close, core, page, page_round, round_card, round_files
 from test_finish_prepare import Next, edit
 from test_keys import CASE_KEY, GRADES, Q_KEYS
+from test_requested_cards import ask
 from test_work_folder import DAY, Round
 
 VISUAL = "SEALED-VISUAL a CT slice with ground glass inside a ring of consolidation"
@@ -248,7 +249,7 @@ def test_full_asks_a_figure_for_every_visual_card_and_caps_none():
     assert asked == ["Cards, card 1 (Q1)", "Cards, card 2 (Q2)"] and capped == []
 
 
-def capped_round(tmp_path, usage, feedback_figures):
+def capped_round(tmp_path, usage, feedback_figures, visual=True):
     rnd = Round(tmp_path).setup(config={"usage": usage})
     rnd.start(DAY, "--version", "5")
     rnd.play_to_feedback(GRADES, start=False)
@@ -261,10 +262,8 @@ def capped_round(tmp_path, usage, feedback_figures):
         visual=VISUAL,
         figure=FIGURE.replace(LINK, LINK + "-2"),
     )
-    rnd.write(
-        "kit_questions.md",
-        kit_q(card("Q1", "ferritin/iron-deficiency/threshold", visual=VISUAL, figure=FIGURE), q2),
-    )
+    q1 = card("Q1", "ferritin/iron-deficiency/threshold", visual=VISUAL, figure=FIGURE)
+    rnd.write("kit_questions.md", kit_q(q1, q2) if visual else kit_q(*Q_CARDS))
     rnd.write("kit_case.md", kit_c(*C_CARDS))
     checked(rnd)
     data = rnd.read_json("round.json")
@@ -282,6 +281,7 @@ def capped_round(tmp_path, usage, feedback_figures):
     rnd.write("round.json", data)
     saved = rnd.save()
     doc = rnd.read_json("publish", "data", "sessions", "S0001.json")
+    capped_round.rnd = rnd
     return saved, doc
 
 
@@ -301,6 +301,19 @@ def test_economy_without_a_feedback_figure_keeps_one_card_figure(tmp_path):
     assert card_figure_links(doc) == [LINK] and not doc.get("figures")  # the first in release order
     assert any(w.startswith("1 card figure(s) left out") for w in saved["warnings"])
     assert "SEALED" not in json.dumps(saved["warnings"])
+
+
+def test_a_card_asked_for_at_the_close_keeps_no_figure_beyond_economys_cap(tmp_path):
+    """`close` releases a requested card (#109) by the same cap: the feedback's figure came first."""
+    capped_round(tmp_path, "economy", 1, visual=False)
+    rnd = capped_round.rnd
+    asked = "vancomycin/meningitis/trough"
+    ask(rnd, card("case", asked, topic="GEN-11", visual=VISUAL, figure=FIGURE), checked=(asked,))
+    rnd.write("B.md", "Reflection verbatim")
+    assert rnd.close()["cards"]["requested_now"] == 1
+    doc = rnd.read_json("publish", "data", "sessions", "S0001.json")
+    assert [c["fact"] for c in doc["cards"] if c["requested"]] == [asked]
+    assert card_figure_links(doc) == []
 
 
 def test_full_keeps_every_card_figure_beside_the_feedbacks(tmp_path):

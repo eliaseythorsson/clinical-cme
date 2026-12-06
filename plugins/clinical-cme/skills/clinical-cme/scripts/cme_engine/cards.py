@@ -1129,7 +1129,8 @@ def requested_at_close(work, doc, sid, today, warnings, st):
     """`close` (#109): the cards the learner asked for after `save` (in the reflection turn), or
     whose verdict came in after it, join the session document's `cards` when the checker verified
     them, by the same rules as at `save` (`release_cards`, the fact-key rule included), each fact
-    once; their fact keys join the ledger's `card_facts`. Needs this job's round
+    once; their fact keys join the ledger's `card_facts`. With Economy a requested card keeps its
+    figure only when the round has given none yet (#232). Needs this job's round
     record (`record.json`); returns how many were added, or None without requested cards."""
     rec_path = in_work(work, RECORD_FILE)
     if not in_work(work, REQUEST_FILE) or not rec_path:
@@ -1138,7 +1139,11 @@ def requested_at_close(work, doc, sid, today, warnings, st):
     if not isinstance(rec, dict) or (rec.get("log_id") and rec["log_id"] != sid):
         return None
     graded = marked_items(work)
-    got = release_cards(work, rec, graded, sid, today, [], st)
+    # the round's figures so far, the feedback's and the released cards' (Economy's cap, #232)
+    given = len(doc.get("figures") or []) + sum(
+        1 for c in doc.get("cards") or [] if isinstance(c, dict) and CARD_FIGURE in c
+    )
+    got = release_cards(work, rec, graded, sid, today, [], st, given)
     if not got:
         return None
     have = {c.get("fact") for c in doc.get("cards") or []}
