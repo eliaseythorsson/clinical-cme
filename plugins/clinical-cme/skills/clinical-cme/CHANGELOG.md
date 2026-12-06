@@ -5,6 +5,10 @@ describe the skill; **page update** entries describe the learner's page, which u
 at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 [eliaseythorsson/clinical-cme](https://github.com/eliaseythorsson/clinical-cme/issues).
 
+## Unreleased
+
+- Round plans no longer depend on Python's hash seed (#182): the domain weights, and the ratings an amended round restores, follow the ledger's order instead of a set's, so the same ledger always gives the same plan. Plans of an existing ledger may shift once.
+
 ## What is new in version 8.3.0
 
 Spacing, cards, figures and podcasts (#191, #192, #193). The new spacing switches are off (or
