@@ -150,6 +150,14 @@ LISTEN_MINUTES = (5, 120)
 LISTEN_CANDIDATES = 3
 LISTEN_PICKS = 2
 LISTEN_SOURCES = ("kit", "search")
+# The feeds a kit's checker reads (issue #211; references/evidence_check.md §6): the learner's own
+# shows with a feed first (up to LISTEN_FEEDS_MINE), then the shipped list's shows
+# (templates/podcast_shows.json) in each topic's area, up to LISTEN_FEEDS_PER_TOPIC a topic, and
+# LISTEN_FEEDS_MAX for the kit in all: one parallel batch of fetches, each feed read once for every
+# topic of the kit.
+LISTEN_FEEDS_MINE = 6
+LISTEN_FEEDS_PER_TOPIC = 5
+LISTEN_FEEDS_MAX = 12
 # Further reading (issue #51; references/feedback_guide.md §2 E): at most two pointers a round,
 # each an http(s) link to the document with the section to read.
 READING_MAX = 2

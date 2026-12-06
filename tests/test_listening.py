@@ -348,7 +348,8 @@ def test_the_rulebooks_example_has_names_in_form():
             "**General web**",
         )
     ]
-    assert order == sorted(order) and "#211" in six
+    # step 2 reads the feeds the engine wrote beside the plan (#211), through the matcher
+    assert order == sorted(order) and "feeds.json" in six and "feed-match" in six
 
 
 # ---------------------------------------------------------------- the picks: from round.json into the session document

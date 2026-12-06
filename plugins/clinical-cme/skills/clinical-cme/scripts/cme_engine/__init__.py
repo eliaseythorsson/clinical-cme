@@ -47,6 +47,9 @@ work.json; every later command of the job reads it there (a `--today` given to i
 #     utilities
 #   usage.py
 #     usage: full or economy (issue #93, ADR 0015)
+#   podcasts.py
+#     podcast shows and feeds (issue #211)
+#     the feed matcher -> feed-match
 #   blueprint.py
 #     blueprint
 #   scheduling.py

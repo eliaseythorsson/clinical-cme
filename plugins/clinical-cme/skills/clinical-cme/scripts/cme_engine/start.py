@@ -12,6 +12,7 @@ from .constants import EXTRAS, PARAGRAPHS
 from .layout import PREPARED_PATH
 from .ledger import note_utc_offset
 from .plan import plan_round, plan_summary
+from .podcasts import write_feeds
 from .prepared import take_prepared
 from .scheduling import review_status
 from .store import NEUTRAL, ROUND, open_work, set_aside_round, write_ledger
@@ -243,6 +244,7 @@ def cmd_start(args):
     else:
         plan = plan_round(st, args, today)
         save_json(plan, plan_path)
+        write_feeds(st, plan, work)  # the feeds the checkers read (issue #211)
         plan_out = plan_summary(plan, plan_path)
     status["plan"] = plan_out
     # everything the first message needs, so that nothing else is run or read before it (issue #43)

@@ -438,6 +438,17 @@ COMMANDS = (
         "problem; `review` alone does not fail it.",
     ),
     (
+        "`feed-match --names NAMES [--file FEED]`",
+        "The checker's matcher for a podcast feed it fetched (`evidence_check.md` §6; issue #211): "
+        "reads the RSS (or Atom) XML from `FEED` or standard input and prints `entries` and "
+        "`matched`, the episodes whose title or description carries one of `NAMES` (a topic's "
+        "`names:` field, separated by `;`; case-blind, at the start of a word) and that are 5 to "
+        "120 minutes long, each with `title`, `minutes` (null when the feed gives no length), "
+        "`date`, `link`, the `names` found and where (`in`); `out_of_range` counts the matches of "
+        "another length. Refuses a feed that declares XML entities. Reads no ledger and writes "
+        "nothing.",
+    ),
+    (
         "`publish --work W [--to DIR]`",
         "Publish the job's publish set through its store's adapter. A folder store (or `--to DIR`, "
         "for a new learner's first files): the engine writes every file into the folder at its store "
@@ -573,6 +584,14 @@ WORK_FILES = (
     ),
     ("`plan.json`", "`start`", "whoever writes the items"),
     (
+        "`feeds.json`",
+        "`start` (and `prepare`, in `next/`), with listening on: the podcast feeds each kit's checker "
+        'reads (issue #211), `{"questions": [{"show", "feed", "mine", "area"}, …], "case": […], '
+        '"no_feed": [the trusted shows without a feed]}`: the learner\'s shows first, then the '
+        "shipped list's (`templates/podcast_shows.json`) in the topics' areas",
+        "the checker (`evidence_check.md` §6), the examiner searching after grading (`listening.md`)",
+    ),
+    (
         "`sealed_questions.md`, `sealed_case.md`, `kit_*.md`, `evidence_*.md`",
         "the author and the checker, or `start` from a prepared round",
         "`present`, the examiner once a part is answered, `save` (the `present` blocks; the cards of "
@@ -619,7 +638,7 @@ WORK_FILES = (
     ),
     (
         "`next/`",
-        "`prepare` (`plan.json`; `tag_checks_<n>.md` and `review_checks_<n>.md`, the guideline tags to "
+        "`prepare` (`plan.json`, `feeds.json`; `tag_checks_<n>.md` and `review_checks_<n>.md`, the guideline tags to "
         "check), the author and the checkers (the next round's files; `tag_results_<n>.md`, "
         "`review_results_<n>.md`, the tags' results), `finish-prepare` (`lint.md`: what the lint found, "
         "for the author)",

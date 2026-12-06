@@ -160,6 +160,7 @@ def test_stale_prepared_round_is_not_used_and_a_new_round_is_planned(tmp_path):
     assert out["prepared"] == {"used": False, "why": "too old"}
     assert "present" not in out  # no drafted files
     assert sorted(os.listdir(str(tmp_path / "work"))) == [
+        "feeds.json",  # the podcast feeds the checkers read (issue #211)
         "ledger_read.json",
         "plan.json",
         "publish.json",
@@ -206,6 +207,7 @@ def test_a_newly_prepared_round_is_used_while_it_is_fresh(tmp_path):
     assert plan["block"]["line"] == out["block"]["line"]
     assert sorted(os.listdir(str(work))) == [
         "earlier",
+        "feeds.json",
         "kit_case.md",
         "kit_questions.md",
         "ledger_read.json",

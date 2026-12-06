@@ -238,11 +238,19 @@ rule 8's Listening section (`standards_listening.md`); this is how the candidate
       titled by the disease, organism or drug far more often than by a failure point. A topic
       line without the field (a kit written before it): take the disease, organism or drug from
       its points yourself.
-   2. **Within the trusted shows** (none listed: skip it): each show on the `Sources` line's
-      `trusted` list, through its own episode list (its Spotify page,
-      `open.spotify.com/show/<id>`, or its own site), for an episode whose title or description
-      carries one of the names. *Feeds:* when the shows carry their RSS feed (issue #211), this
-      step reads each show's feed instead and matches titles and descriptions there.
+   2. **Within the trusted shows**, by their feeds: `feeds.json` beside the list file (written with the plan;
+      none: skip to its last sentence) lists, for this kit (`questions` or `case`), the RSS
+      feeds to read: the learner's own shows first (`mine`), then the shipped list's shows in
+      the kit's topics' areas. Fetch each feed once, all in the step's batch, and match every
+      topic's names against each episode's title and description: with a shell that reaches the
+      feed, `curl -sL <feed> | python3 <skill>/scripts/cme.py feed-match --names "<the topic's
+      names>"` prints the episodes that match and are 5 to 120 minutes long; otherwise fetch the
+      feed and ask for the episodes whose title or description carries one of the names, with
+      their length. A match is a lead, not a candidate: find the same episode on Spotify (the
+      show's Spotify page, `spotify` in `templates/podcast_shows.json`, or a search on its title)
+      and verify it there (step 3). A feed that was not reached is skipped. The trusted shows of
+      the `Sources` line under `no_feed` (no feed known) are searched as before, through their
+      own episode list (their Spotify page, `open.spotify.com/show/<id>`, or their own site).
    3. **The failure points' wording**: the point tested and each failure point, in the line's
       own words.
    4. **General web**: a podcast search on any of the above, outside the trusted shows.

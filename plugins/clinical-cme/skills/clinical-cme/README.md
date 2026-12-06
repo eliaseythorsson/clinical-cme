@@ -98,6 +98,7 @@ templates/deck.html           the flashcard deck (CME Flashcards), published at 
 templates/blueprint.json      default internal/hospital-medicine curriculum, two levels (also blueprint.md)
 templates/guideline_checks.json  central check records of the default blueprint's guideline citations
 templates/resource_library.md dependable sources by domain
+templates/podcast_shows.json  the default podcast shows with their feeds, read by the listening search
 blueprints/                   checked blueprints for other specialties, and how one is contributed
 LICENSE.md                    content CC BY-NC 4.0, scripts/ (the engine) MIT
 ```
