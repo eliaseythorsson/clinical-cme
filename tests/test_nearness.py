@@ -149,6 +149,24 @@ def test_a_due_topic_beside_a_lately_tested_neighbour_waits():
     assert "TOX-03" in short
 
 
+def test_a_topic_a_struggling_card_pulled_back_is_not_held_back_by_nearness():
+    # #197: TOX-03 (due 10-24) pulled there by a struggling card, not tested since: its pulled
+    # date stands, whatever its neighbours; tested again, nearness acts on it as on any topic
+    spacing = dict(
+        nearness_domain=1.0, nearness_delay_days=10, nearness_window_days=14, card_pullback_days=14
+    )
+    st = load_ledger("mid_curriculum")
+    st["config"]["spacing"] = spacing
+    t = st["topics"]["TOX-03"]
+    pull = {"lapses": 4, "topic": "TOX-03", "due": t["due"], "attempts": t.get("attempts")}
+    st["deck"] = {"pulled": {"tox/fact/key": pull}}
+    today = today_of("mid_curriculum")
+    near = cme.Eligible(st, cme.plan_options(), today).due_ids
+    assert "TOX-03" in near and "TOX-02" not in near
+    pull["attempts"] = int(t.get("attempts") or 0) - 1  # tested since the pull
+    assert "TOX-03" not in cme.Eligible(st, cme.plan_options(), today).due_ids
+
+
 def test_a_new_topic_beside_a_lately_tested_neighbour_weighs_less():
     plain = {tid: w for w, tid, _ in eligible("mid_curriculum").new_candidates()}
     near = eligible("mid_curriculum", nearness_domain=0.5, nearness_window_days=10)

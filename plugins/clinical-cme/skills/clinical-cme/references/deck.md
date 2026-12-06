@@ -150,8 +150,9 @@ as read and adds nothing.
   that many days forward, never sooner than the minimum return from that day and never later
   than it was: only a tested topic still in the blueprint and not stopped; one pull per topic a
   close, and a card again only after as many lapses more (or once a rewrite restarted it). The
-  pulled date holds until the topic is tested again (a reflection applied after it keeps it). The
-  candidate gap is opened as above.
+  pulled date holds until the topic is tested again: a reflection applied after it keeps it (the
+  close puts it back, with or without the deck's summary), and the plan's nearness delay
+  (`state_schema.md` §4.3) does not push it later. The candidate gap is opened as above.
 - **This card is wrong.** On the back of a card the learner can flag it (a second tap confirms).
   The card is **suspended** (`suspended: "flagged"`), out of review, until it is rewritten. The
   close puts it on the list to rewrite; the next plan names it in `cards_rewrite` (at most 6 a

@@ -1564,6 +1564,45 @@ def deck_struggling_gaps(st, cards, today):
     return opened
 
 
+def _pull_topic(st, tid):
+    """(topic, due) of a topic a struggling card may pull back: tested (with a due date), still in
+    the blueprint and not stopped by the learner; else (None, None)."""
+    t = st["topics"].get(tid) if isinstance(tid, str) else None
+    due = parse_date(t.get("due")) if t else None
+    bpt = bp_topics(st)
+    if due is None or (tid in bpt and tid not in bp_live_topics(st)) or t.get("stopped"):
+        return None, None
+    return t, due
+
+
+def deck_pulls_held(st):
+    """{topic: the date a struggling card pulled it to} for every pull still holding (#197): the
+    pull-back on, and the topic not tested since (its `attempts` as they were at the pull)."""
+    if spacing_policy(st).card_pullback_days <= 0 or not isinstance(st.get("deck"), dict):
+        return {}
+    held = {}
+    for e in (st["deck"].get("pulled") or {}).values():
+        date = parse_date(e.get("due")) if isinstance(e, dict) else None
+        t, _ = _pull_topic(st, e.get("topic")) if date else (None, None)
+        if t is not None and t.get("attempts") == e.get("attempts"):
+            held[e["topic"]] = min(date, held.get(e["topic"], date))
+    return held
+
+
+def deck_hold_pulls(st):
+    """Put back the date of every pull still holding (#197) where the topic's due date is later:
+    the reflection sets the dates of the round's topics afresh, and a `save --deck` (or a close
+    run again) pulled before it. Never a further pull: the recorded date, nothing sooner.
+    Returns the topics moved: {topic: {topic, was, due}}."""
+    moved = {}
+    for tid, date in deck_pulls_held(st).items():
+        t, due = _pull_topic(st, tid)
+        if date < due:
+            t["due"] = iso(date)
+            moved[tid] = {"topic": tid, "was": iso(due), "due": iso(date)}
+    return moved
+
+
 def deck_struggling_pullback(st, cards, today):
     """Struggling cards pull their topic back (issue #197; config.spacing.card_pullback_days, 0:
     off): the due date of a struggling card's topic comes card_pullback_days sooner, never sooner
@@ -1573,25 +1612,15 @@ def deck_struggling_pullback(st, cards, today):
     its topic also `due`, the date set, and `attempts`, the topic's attempts then): again only after
     STRUGGLING_LAPSES lapses more, or when its lapses fell (a rewrite restarted it); a struggle
     seen while the topic is due within the floor anyway is answered by that return. One pull per
-    topic a close. A pull holds until the topic is tested again: a reflection that sets the date
-    afresh (the close after `save --deck`, a close run again) gets the pulled date back.
-    Returns the topics moved: [{topic, was, due}]."""
+    topic a close. A pull holds until the topic is tested again (deck_hold_pulls: `close` puts it
+    back after the reflection, with or without the deck's summary), and the plan's nearness delay
+    (#198) leaves a topic whose pull holds alone. Returns the topics moved: [{topic, was, due}]."""
     policy = spacing_policy(st)
     if policy.card_pullback_days <= 0:
         return []
     led = st["deck"]
     seen = dict(led.get("pulled") or {})
-    live = bp_live_topics(st)
-    bpt = bp_topics(st)
-
-    def open_topic(tid):
-        t = st["topics"].get(tid) if isinstance(tid, str) else None
-        due = parse_date(t.get("due")) if t else None
-        if due is None or (tid in bpt and tid not in live) or t.get("stopped"):
-            return None, None
-        return t, due
-
-    moved = {}
+    moved = deck_hold_pulls(st)  # a pull holds while its topic was not tested since
 
     def move(tid, t, due, new):
         if new < due:
@@ -1600,12 +1629,6 @@ def deck_struggling_pullback(st, cards, today):
             return True
         return False
 
-    # a pull holds while its topic was not tested since
-    for e in seen.values():
-        held = parse_date(e.get("due")) if isinstance(e, dict) else None
-        t, due = open_topic(e.get("topic")) if held else (None, None)
-        if t is not None and t.get("attempts") == e.get("attempts"):
-            move(e["topic"], t, due, held)
     floor = today + dt.timedelta(days=policy.min_return_days)
     done = set()
     for c in cards:
@@ -1614,7 +1637,7 @@ def deck_struggling_pullback(st, cards, today):
         if before is not None and before <= c["lapses"] < before + STRUGGLING_LAPSES:
             continue  # this struggle was answered already
         tid = c.get("topic")
-        t, due = open_topic(tid)
+        t, due = _pull_topic(st, tid)
         if t is None:
             continue
         entry = seen[c["fact"]] = {"lapses": c["lapses"], "topic": tid, "date": iso(today)}

@@ -990,7 +990,7 @@ fit, reads as the default.
 | `nearness_delay_days` | 0 | 0 | the most days a due date is pushed back by a near neighbour |
 | `nearness_window_days` | 14 | 1 | the days over which a neighbour's test fades out |
 | `fact_misses_to_cards` | false | — | a topic whose misses are all facts keeps its step (§4, "Fact misses") |
-| `card_pullback_days` | 0 | 0 | days a struggling card brings its topic's due date forward at a close (`deck.md` §5); 0: off |
+| `card_pullback_days` | 0 | 0 | days a struggling card brings its topic's due date forward at a close (`deck.md` §5), a date the nearness delay leaves alone until the topic is tested again; 0: off |
 
 Numbers are whole days or counts, at least the value in "Least"; the nearness weights are
 numbers from 0 to 1; a switch is `true` or `false`. Shares are given as

@@ -384,6 +384,24 @@ def test_the_close_prints_the_pull_back_as_a_count(tmp_path):
     assert ledger(rnd)["topics"]["HEME-01"]["due"] == after
 
 
+def test_a_pull_at_save_holds_over_a_close_without_the_deck_s_summary(tmp_path):
+    # `save --deck` pulls a topic the round tested; the close's reflection sets its date afresh
+    # and, with no summary to read (the cards went at the save), puts the pull back all the same
+    rnd = page_round(tmp_path)
+    set_it = '{"spacing": {"card_pullback_days": 30, "min_return_days": 0}}'
+    assert rnd.run_json("--today", DAY, "settings", "--work", rnd.path, "--config", set_it)["ok"]
+    sm = summary(lapsed=[lapsed(HEME, "HEME-01", 5)])
+    deck = json.dumps({"url": URL, "summary": sm})
+    out = rnd.run_json("--today", DAY, "save", "--work", rnd.path, "--deck", deck)
+    assert out["deck"]["topics_pulled"] == 1
+    pulled = ledger(rnd)["deck"]["pulled"][HEME]["due"]
+    assert ledger(rnd)["topics"]["HEME-01"]["due"] == pulled
+    close(rnd)
+    assert ledger(rnd)["topics"]["HEME-01"]["due"] == pulled
+    close(rnd)  # run again: the same
+    assert ledger(rnd)["topics"]["HEME-01"]["due"] == pulled
+
+
 def test_a_suspended_card_s_reason_is_one_the_engine_knows(tmp_path):
     rnd = page_round(tmp_path)
     rnd.save()

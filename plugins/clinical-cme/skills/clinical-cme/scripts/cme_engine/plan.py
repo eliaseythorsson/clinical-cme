@@ -17,7 +17,7 @@ from .blueprint import (
     significant_tokens,
     topic_domain,
 )
-from .cards import card_facts_for_author, cards_rewrite
+from .cards import card_facts_for_author, cards_rewrite, deck_pulls_held
 from .constants import (
     CLIP_GAP,
     FOCUSED_ASPECTS,
@@ -208,6 +208,8 @@ class Eligible:
         # weight at zero (the default) nothing is.
         self.near = nearness_on(policy)
         if self.near:
+            # a topic a struggling card pulled back (#197) keeps its pulled date until tested again
+            self.pulled = deck_pulls_held(st)
             self.paths = blueprint_paths(st)
             self.tested = {
                 tid: parse_date(t.get("last"))
@@ -220,7 +222,7 @@ class Eligible:
         due = []
         for tid, t in topics.items():
             nd = parse_date(t.get("due"))
-            if nd and self.near:
+            if nd and self.near and tid not in self.pulled:
                 nd += dt.timedelta(days=nearness_delay(self.pull_of(tid), policy))
             if nd and nd <= today and self.allowed(tid):
                 urgency = 0 if t.get("calibration") in ("overconfident", "confident_error") else 1

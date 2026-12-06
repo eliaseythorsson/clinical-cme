@@ -15,6 +15,7 @@ from .cards import (
     anki_text,
     card_files,
     deck_feedback,
+    deck_hold_pulls,
     deck_input,
     deck_ledger,
     deck_owe,
@@ -929,6 +930,8 @@ def _close_deck(work, info, st, sid, doc, deck, today, res):
     if sent is not None:
         res["deck"] = sent
     fed = deck_feedback(st, (deck or {}).get("summary"), today, sid)  # reviews feed back (#106)
+    if fed is None:  # no summary read: a card's pull holds all the same over the reflection (#197)
+        deck_hold_pulls(st)
     if fed is not None:
         res.setdefault(
             "deck", {"title": DECK_TITLE, "url": st["deck"].get("url"), "files": []}
