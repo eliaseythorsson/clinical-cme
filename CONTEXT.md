@@ -281,6 +281,10 @@ A finding seen rather than measured (an ECG, a skin or other clinical sign, a ra
 A link to a real figure, on a page whose text or caption states the visual finding, given inline in the feedback beside the rubric row or briefing it belongs to, with its source and one line on what to look at (issue #95, ADR 0016). Prepared with the round (the author names the finding in the kit's `## Figures` section, the checker verifies the link) or found by the examiner after the answers; listed in the session document as `figures`. Never an image shown inside an item, never embedded.
 _Avoid_: image, picture (nothing is shown or copied: it is a link)
 
+**Learner's screenshot**:
+A picture the learner took of a card's suggested figure and added in the deck's **Figures to add** view (issue #207, ADR 0025): shrunk on their device, kept in the deck's own database only, shown on the card's back. The only picture the skill ever stores; never made, found or embedded by the author, never in an item, a round or the ledger.
+_Avoid_: card image (the card carries a link; the picture is the learner's)
+
 **Rest**:
 The minimum of three days before a tested topic or a new gap can come back.
 
