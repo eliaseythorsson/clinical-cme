@@ -6,8 +6,5 @@
     "spacing": {
       "fact_misses_to_cards": true
     }
-  },
-  "sim": {
-    "fact_only_gaps": false
   }
 }

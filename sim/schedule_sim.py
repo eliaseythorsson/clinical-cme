@@ -20,10 +20,9 @@ policy's fields, cme_engine/spacing.py, state_schema.md §4.3) or any other sett
 rules, has an empty config. A later switch (fact-miss routing #196, card pull-forward #197,
 nearness weights #198) is one more key under config.spacing: the strategy format does not change.
 S0-S8 (sim/strategies/) are the nine strategies of #191; their results are in
-sim/reports/spacing-strategies-2026-12/ (#199). An optional `sim` object sets what the scripted
-examiner does, not the engine: `{"fact_only_gaps": false}` opens no gap for an item whose only
-miss is a fact (#186: the fact goes to cards), as S1-S8 do; the default, true, opens one for
-every score of 2 or less.
+sim/reports/spacing-strategies-2026-12/ (#199). The scripted examiner writes a gap for every score
+of 2 or less; with fact_misses_to_cards on, the engine drops it for a fact-only miss, the main
+decision right or wrong (#228), as it does for a real examiner.
 
 **Learners**: `synthetic` (iv), a new learner on the default blueprint and default settings doing
 one round a week; `replay` (i), the ledger at --ledger, continued from the day after its last
@@ -114,9 +113,6 @@ def load_strategy(path):
     s.setdefault("label", s["name"])
     s.setdefault("note", "")
     s.setdefault("config", {})
-    s.setdefault("sim", {})
-    if not isinstance(s["sim"], dict) or set(s["sim"]) - {"fact_only_gaps"}:
-        raise SystemExit("%s: sim takes only fact_only_gaps (true or false)" % path)
     return s
 
 
@@ -312,14 +308,9 @@ def within_budget(played, budget):
     return [p[:5] + (n[i],) for i, p in enumerate(played)]
 
 
-FACT_ONLY_TYPES = ("missing", "numeric", "outdated")  # a fact miss as #196 reads one
-
-
-def play_round(st, plan, learner, today, rng, fact_only_gaps=True):
+def play_round(st, plan, learner, today, rng):
     """The graded round, with its reflection, that the scripted learner gives for `plan`; and
-    for each item (topic, unit, knowledge type of a fact miss or None, cards to release).
-    `fact_only_gaps` false: the examiner opens no gap for an item whose only miss is a fact
-    (the design of #186: the fact goes to cards, not to a gap)."""
+    for each item (topic, unit, knowledge type of a fact miss or None, cards to release)."""
     labels = cme.bp_topics(st)
     n = cme.id_num(plan["session_id"])
     rnd = {
@@ -397,7 +388,7 @@ def play_round(st, plan, learner, today, rng, fact_only_gaps=True):
             item["retests"] = planned["retest_gap"]["id"]
         if planned is basis:
             item["basis"] = True
-        if mastery <= 2 and (fact_only_gaps or fact_miss not in FACT_ONLY_TYPES):
+        if mastery <= 2:
             rnd["gaps"].append(
                 {
                     "topic": tid,
@@ -469,7 +460,6 @@ def run_one(strategy, learner_kind, seed, weeks, ledger=None, blueprint=DEFAULT_
     else:
         st, start = synthetic_ledger(blueprint)
     apply_strategy(st, strategy)
-    fact_only_gaps = (strategy.get("sim") or {}).get("fact_only_gaps", True)
     learner = Learner(seed)
     if learner_kind == "replay":
         learner.start_from(st)
@@ -501,7 +491,7 @@ def run_one(strategy, learner_kind, seed, weeks, ledger=None, blueprint=DEFAULT_
         deck_gaps = {
             g.get("id") for g in st["gaps"] if "deck" in (g.get("source") or []) and g.get("id")
         }
-        rnd, played = play_round(st, plan, learner, today, rng, fact_only_gaps)
+        rnd, played = play_round(st, plan, learner, today, rng)
         deck_gap_retests += sum(1 for it in rnd["items"] if it.get("retests") in deck_gaps)
         cme.record_round(st, rnd, today)
         for tid, uid, mastery, known, _fact_miss, n_cards in played:
@@ -629,7 +619,6 @@ def summarise(strategy, learner_kind, runs):
         "label": strategy["label"],
         "note": strategy["note"],
         "config": strategy["config"],
-        "sim": strategy.get("sim") or {},
         "learner": learner_kind,
         "seeds": [r["seed"] for r in runs],
         "weeks": runs[0]["weeks"] if runs else 0,

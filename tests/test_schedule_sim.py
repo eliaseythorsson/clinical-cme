@@ -145,17 +145,8 @@ def test_each_strategy_file_validates_and_runs_four_weeks(sim, name):
     assert run["retention"]["known_tested"] is not None
 
 
-def test_a_fact_only_miss_opens_no_gap_when_the_strategy_says_so(sim):
-    s1 = sim.load_strategy("S1")
-    assert s1["sim"] == {"fact_only_gaps": False}
-    assert sim.load_strategy("S0")["sim"] == {}
-    with_gaps = sim.run_one(dict(s1, sim={}), "synthetic", 1, 16)
-    without = sim.run_one(s1, "synthetic", 1, 16)
-    assert with_gaps != without
-
-
-def test_a_strategy_with_an_unknown_sim_key_is_refused(sim, tmp_path):
-    path = tmp_path / "bad.json"
-    path.write_text(json.dumps({"name": "BAD", "config": {}, "sim": {"no_such": 1}}))
-    with pytest.raises(SystemExit):
-        sim.load_strategy(str(path))
+def test_the_strategies_rely_on_the_engine_for_fact_only_gaps(sim):
+    # #228: the engine opens no gap for a fact-only miss; the sim-only key is gone
+    for name in ("S%d" % i for i in range(9)):
+        assert "sim" not in sim.load_strategy(name)
+    # the rule itself is tested on the engine (tests/test_fact_only_gaps.py)

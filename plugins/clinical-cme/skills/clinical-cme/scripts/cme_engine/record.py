@@ -33,6 +33,7 @@ from .page import position_lapses
 from .scheduling import (
     adjusted_item_mastery,
     answered_well,
+    carded_fact_topics,
     drilldown_over,
     ensure_topic,
     fact_miss_kind,
@@ -294,6 +295,7 @@ def apply_round(state, rnd, today, theme=None, gap_ids=None, block=None):
 
     by_topic = _items_by_topic(rnd)
     new_gaps_by_topic, self_gap_topics = _round_gaps(rnd, refl)
+    _drop_fact_gaps(rnd, policy, new_gaps_by_topic, warnings)
     resolved_by_topic = _resolved_notes(rnd)
     stops = _round_stops(rnd)
 
@@ -406,6 +408,28 @@ def _round_gaps(rnd, refl):
         rnd.get("self_gap_topics") or []
     )  # a round recorded by 5.0 or earlier applied again
     return new_gaps_by_topic, self_gap_topics
+
+
+def _drop_fact_gaps(rnd, policy, new_gaps_by_topic, warnings):
+    """Issue #228: with config.spacing.fact_misses_to_cards, a topic whose misses this round are
+    fact misses only, the main decision right or wrong (carded_fact_topics), opens no gap: its
+    facts go to cards, queued first (a wrong decision also returns sooner, #196). The examiner's
+    gaps on it (source `graded`, or none) are dropped with a warning; a transfer gap and the
+    learner's own report are kept."""
+    for tid in carded_fact_topics(rnd.get("items"), policy):
+        gs = new_gaps_by_topic.get(tid) or []
+        kept = [g for g in gs if (g.get("source") or "graded") != "graded"]
+        if len(kept) == len(gs):
+            continue
+        warnings.append(
+            "%s: the misses are facts only, so no gap is opened "
+            "(config.spacing.fact_misses_to_cards): the examiner's gap was dropped; the facts go "
+            "to cards, queued first" % tid
+        )
+        if kept:
+            new_gaps_by_topic[tid] = kept
+        else:
+            del new_gaps_by_topic[tid]
 
 
 def _resolved_notes(rnd):

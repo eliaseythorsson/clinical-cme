@@ -20,8 +20,5 @@
       "nearness_delay_days": 21,
       "nearness_window_days": 28
     }
-  },
-  "sim": {
-    "fact_only_gaps": false
   }
 }

@@ -429,7 +429,6 @@
     9,
     10
    ],
-   "sim": {},
    "strategy": "S0",
    "weeks": 52
   },
@@ -833,7 +832,6 @@
     9,
     10
    ],
-   "sim": {},
    "strategy": "S0",
    "weeks": 104
   },
@@ -1241,9 +1239,6 @@
     9,
     10
    ],
-   "sim": {
-    "fact_only_gaps": false
-   },
    "strategy": "S1",
    "weeks": 52
   },
@@ -1651,9 +1646,6 @@
     9,
     10
    ],
-   "sim": {
-    "fact_only_gaps": false
-   },
    "strategy": "S1",
    "weeks": 104
   },
@@ -2070,9 +2062,6 @@
     9,
     10
    ],
-   "sim": {
-    "fact_only_gaps": false
-   },
    "strategy": "S2",
    "weeks": 52
   },
@@ -2489,9 +2478,6 @@
     9,
     10
    ],
-   "sim": {
-    "fact_only_gaps": false
-   },
    "strategy": "S2",
    "weeks": 104
   },
@@ -2913,9 +2899,6 @@
     9,
     10
    ],
-   "sim": {
-    "fact_only_gaps": false
-   },
    "strategy": "S3",
    "weeks": 52
   },
@@ -3337,9 +3320,6 @@
     9,
     10
    ],
-   "sim": {
-    "fact_only_gaps": false
-   },
    "strategy": "S3",
    "weeks": 104
   },
@@ -3773,9 +3753,6 @@
     9,
     10
    ],
-   "sim": {
-    "fact_only_gaps": false
-   },
    "strategy": "S4",
    "weeks": 52
   },
@@ -4209,9 +4186,6 @@
     9,
     10
    ],
-   "sim": {
-    "fact_only_gaps": false
-   },
    "strategy": "S4",
    "weeks": 104
   },
@@ -4644,9 +4618,6 @@
     9,
     10
    ],
-   "sim": {
-    "fact_only_gaps": false
-   },
    "strategy": "S5",
    "weeks": 52
   },
@@ -5079,9 +5050,6 @@
     9,
     10
    ],
-   "sim": {
-    "fact_only_gaps": false
-   },
    "strategy": "S5",
    "weeks": 104
   },
@@ -5515,9 +5483,6 @@
     9,
     10
    ],
-   "sim": {
-    "fact_only_gaps": false
-   },
    "strategy": "S6",
    "weeks": 52
   },
@@ -5660,7 +5625,7 @@
      "cards_per_round": 16,
      "cards_per_week": 6.49,
      "cards_released": 675,
-     "deck_gap_retests": 22,
+     "deck_gap_retests": 21,
      "items": 208,
      "retention": {
       "blueprint_gain": 0.0711,
@@ -5951,9 +5916,6 @@
     9,
     10
    ],
-   "sim": {
-    "fact_only_gaps": false
-   },
    "strategy": "S6",
    "weeks": 104
   },
@@ -6387,9 +6349,6 @@
     9,
     10
    ],
-   "sim": {
-    "fact_only_gaps": false
-   },
    "strategy": "S7",
    "weeks": 52
   },
@@ -6823,9 +6782,6 @@
     9,
     10
    ],
-   "sim": {
-    "fact_only_gaps": false
-   },
    "strategy": "S7",
    "weeks": 104
   },
@@ -7259,9 +7215,6 @@
     9,
     10
    ],
-   "sim": {
-    "fact_only_gaps": false
-   },
    "strategy": "S8",
    "weeks": 52
   },
@@ -7695,9 +7648,6 @@
     9,
     10
    ],
-   "sim": {
-    "fact_only_gaps": false
-   },
    "strategy": "S8",
    "weeks": 104
   }

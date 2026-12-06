@@ -39,7 +39,7 @@ from .keys import RUBRIC_MARKS, parse_key_headers
 from .layout import session_path
 from .record import gap_id_for
 from .round_text import figure_line_flaws, key_id, version_tuple
-from .scheduling import number_gaps
+from .scheduling import carded_fact_topics, number_gaps
 from .spacing import spacing_policy
 from .store import NEUTRAL, commit, store_kind
 from .usage import caps_off, card_caps, cards_per_round, flashcards_on
@@ -846,6 +846,8 @@ def release_cards(work, rnd, graded, sid, today, warnings, st=None):
         it.get("key"): it for it in rnd.get("items") or [] if isinstance(it, dict) and it.get("key")
     }
     gap_topics = {g.get("topic") for g in rnd.get("gaps") or [] if isinstance(g, dict)}
+    # a fact-only miss opens no gap, its cards take the gap's place (issue #228): queued first
+    gap_topics |= carded_fact_topics(rnd.get("items"), spacing_policy(st))
     taken, released, facts_out = {}, [], set()
     n = dict.fromkeys(
         ("sealed", "left_out", "dropped", "unchecked", "repeated", "asked", "asked_out", "twice"), 0

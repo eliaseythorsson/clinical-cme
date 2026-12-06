@@ -15,8 +15,5 @@
       "fact_misses_to_cards": true,
       "min_return_days": 14
     }
-  },
-  "sim": {
-    "fact_only_gaps": false
   }
 }

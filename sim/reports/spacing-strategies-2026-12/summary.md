@@ -5,11 +5,14 @@
 - **One synthetic learner, scripted.** A new learner on the default blueprint, default settings,
   one round a week, two graded items a round, with a scripted knowledge model; not real learners.
   The replay of a real ledger (#191's learner (i)) is run privately and is not here.
-- **A sim-only examiner rule under S1-S8.** The strategy key `"sim": {"fact_only_gaps": false}`
-  makes the scripted examiner open no gap for an item whose only miss is a fact. Neither the engine
-  nor the examiner's rules do that yet (the #205 pass closes the fact-only gaps there are, once;
-  the rule for new misses is a separate change). Without it S1 and S2 behave like S0, so S1-S8 as
-  shown here need that rule as well as their settings.
+- **The fact-only gap rule is the engine's (#228).** Under S1-S8 (`fact_misses_to_cards` on)
+  `save` opens no gap for a topic whose misses are all facts, the main decision right or wrong
+  (not for a basis question or a confident error); the first version of this report imitated
+  that with a sim-only examiner rule, now removed. The engine's rule gives the same numbers, to
+  the last digit. A narrower version, keeping the gap when the fact made the decision wrong, was
+  tried first: returns rose again (S4 same sub-topic 17% → 22%, same disease 45% → 48%), because
+  the scripted examiner writes a gap only for a score of 2 or less, a wrong decision, so the
+  narrower rule fired only for an MCQ answered right. Without the rule S1 and S2 behave like S0.
 - **S5 is an approximation.** The engine cannot switch themed blocks off; S5 uses 1-round blocks
   with no theme share, and its short questions split 40% repeat / 60% new: more new ground than S4
   (40%) or S6 (50%), so part of S5's breadth comes from that share, not from dropping themes alone.
@@ -80,11 +83,11 @@ Two choices of the scripted examiner and learner that the strategies rest on (bo
   it (82-96%) instead of fading. That was already the model (#195) and is the same for every
   strategy; it is what lets a longer ladder lose little. It is generous: one card holds all the
   facts of its sub-topic, and cards never retire.
-- **A fact-only miss opens no gap under S1-S8** (strategy key `sim.fact_only_gaps: false`). The
-  engine's switch (#196) keeps the topic's rung but leaves gaps to the examiner, and an open gap is
-  retested as soon as the minimum return allows. #186 sends such a fact to cards instead of a gap
-  (its one-off pass closes the fact-only gaps there are), so the scripted examiner does the same.
-  Without it, S1 and S2 return as S0 does through the gap retests.
+- **The scripted examiner writes a gap for every score of 2 or less**, and under S1-S8 the
+  engine drops it where the misses were facts only, the decision right or wrong (#228): such a
+  fact goes to cards, queued first, and a wrong decision brings the topic back after the
+  interval of the rung below (#196), not through a gap retest. Without that, S1 and S2 return as
+  S0 does through the gap retests.
 
 ## What each strategy did (one line each)
 
@@ -149,8 +152,10 @@ simulation measures. The owner chooses; the builder's proposal and the alternati
     within 8 weeks, blocks kept.
 - **Alternative: default S6**, with the same presets (focused S7, balanced S4, wide S6 as the
   default), if the owner trusts the model's verdict on retention.
-- **Either way**, S4 and S6 need the sim-only examiner rule above (no gap for a fact-only miss)
-  made real before their numbers apply.
+- **Either way**, the rule these numbers rest on (no gap for a fact-only miss, the decision right
+  or wrong) is now the engine's (#228), under the same `fact_misses_to_cards` switch. The owner
+  should confirm that a fact that made the decision wrong (the reverse halo sign missed, so the
+  mucormycosis not treated) belongs to the cards and the shorter return, not to a gap retest.
 - **Not recommended as a preset now: S5.** It is the widest of all, but the engine has no switch
   that turns themed blocks off (a block's case is always on its theme); S5 is an approximation
   with 1-round blocks and no theme share. If the owner wants a "no themes" preset, it needs that

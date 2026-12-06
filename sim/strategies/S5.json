@@ -31,8 +31,5 @@
         "wildcard": 60
       }
     }
-  },
-  "sim": {
-    "fact_only_gaps": false
   }
 }
