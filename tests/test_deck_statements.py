@@ -220,3 +220,112 @@ def test_an_old_decks_reviewed_one_blank_card_is_left_byte_for_byte(tmp_path):
     assert json.dumps(out["db"][key], sort_keys=True) == json.dumps(old, sort_keys=True)
     assert key not in out["writes"]
     assert sum(k.startswith("cards/" + ID + ".c") for k in out["db"]) == 3
+
+
+# ---- #202: the exports and a changed source, statement by statement --------------------------------
+
+
+def test_the_csv_has_one_row_per_statement_with_each_blanks_schedule(tmp_path):
+    import csv
+    import io
+
+    text = core(
+        tmp_path,
+        """
+      const set = DeckCore.settings(null);
+      let cards = DeckCore.siblings(%s).map((c, n) => DeckCore.fromRound(c, "2026-11-20", n))
+        .concat([DeckCore.fromRound(%s, "2026-11-20", 5)]);
+      cards[0] = DeckCore.review(cards[0], 3, "2026-11-20", set);
+      cards[1] = DeckCore.review(cards[1], 1, "2026-11-21", set);
+      cards[2] = Object.assign({}, cards[2], {gone: "2026-11-22"});
+      DeckComforts.csv(cards)"""
+        % (json.dumps(statement()), json.dumps(round_card(2))),
+    )
+    rows = list(csv.DictReader(io.StringIO(text, newline="")))
+    head = text.split("\r\n")[0].split(",")
+    assert head[-2:] == ["blanks", "reviews"]
+    assert [r["id"] for r in rows] == [ID, cme.deck_card_id("drug-2/setting/dose")]
+    st, one = rows
+    assert st["cloze"] == STATEMENT and st["fact"] == KEY
+    assert st["state"] == "mixed" and st["reps"] == "2" and st["stability"] == ""
+    reviews = st["reviews"].split(";")
+    assert len(reviews) == 2 and all(len(r.split(":")) == 5 for r in reviews)
+    assert reviews[0].startswith("2026-11-20:3:") and reviews[0].endswith(":c1")
+    assert reviews[1].startswith("2026-11-21:1:") and reviews[1].endswith(":c2")
+    blanks = json.loads(st["blanks"])
+    assert [(b["blank"], b["state"], b["gone"]) for b in blanks] == [
+        (1, "review", None),
+        (2, "learning", None),
+        (3, "new", "2026-11-22"),
+    ]
+    assert st["due"] == min(b["due"] for b in blanks[:2])
+    # a one-blank card is the row it always was
+    assert one["blanks"] == "" and one["state"] == "new" and one["reviews"] == ""
+
+
+def test_the_anki_note_of_a_statement_is_retired_only_when_every_blank_is(tmp_path):
+    out = core(
+        tmp_path,
+        """
+      const cards = DeckCore.siblings(%s).map((c, n) => DeckCore.fromRound(c, "2026-11-20", n));
+      const some = cards.map((c, n) => n ? c : Object.assign({}, c, {retired: true}));
+      const all = cards.map(c => Object.assign({}, c, {retired: true}));
+      [DeckComforts.anki(some), DeckComforts.anki(all)]"""
+        % json.dumps(statement()),
+    )
+    notes = [[r for r in text.splitlines() if not r.startswith("#")] for text in out]
+    assert [len(n) for n in notes] == [1, 1]
+    assert "clinical-cme::retired" not in notes[0][0] and "clinical-cme::retired" in notes[1][0]
+
+
+def test_a_changed_source_sets_the_whole_statement_aside_and_its_rewrite_restarts_every_blank(
+    tmp_path,
+):
+    """#189: a changed source suspends every sibling together (the engine lists the statement's id
+    in cards/suspended.json, as for any card), and the rewrite, an update of the statement,
+    restarts them together; a blank the rewrite no longer has is laid to rest."""
+
+    def files(sessions, suspended):
+        folder = round_files(tmp_path / ("f%d" % len(sessions)), sessions)
+        (folder / "cards" / "suspended.json").write_text(
+            json.dumps({"schema": 1, "cards": suspended})
+        )
+        return folder
+
+    first = {"S0001": [statement(released="2026-11-01")]}
+    deck = page(
+        tmp_path,
+        db={},
+        files=files(first, []),
+        today="2026-11-02",
+        actions=["show-answer", "rate-3"],
+    )
+    c1 = deck["db"]["cards/" + ID + ".c1"]
+    assert c1["reps"] == 1 and not deck["db"]["cards/" + ID + ".c2"]["log"]
+    listed = [{"id": ID, "fact": KEY, "session": "S0001", "reason": "source_changed"}]
+    deck = page(tmp_path, db=deck["db"], files=files(first, listed), today="2026-11-05")
+    sibs = {k: v for k, v in deck["db"].items() if k.startswith("cards/" + ID)}
+    assert len(sibs) == 3 and {v["suspended"] for v in sibs.values()} == {"source_changed"}
+    assert "set aside" in deck["ids"]["status"]["text"]
+    # the rewrite, released as an update with two blanks; the engine's list is then empty
+    rewrite = statement(
+        session="S0002",
+        released="2026-11-06",
+        update=True,
+        cloze="In endocarditis, gentamicin {{c1::2 mg/kg}} {{c2::once daily}}.",
+    )
+    deck = page(
+        tmp_path,
+        db=deck["db"],
+        files=files(dict(first, S0002=[rewrite]), []),
+        today="2026-11-07",
+    )
+    got = {k.split(".")[-1]: v for k, v in deck["db"].items() if k.startswith("cards/" + ID)}
+    assert [
+        (k, v["state"], v["reps"], v["suspended"], v.get("gone")) for k, v in sorted(got.items())
+    ] == [
+        ("c1", "new", 0, False, None),
+        ("c2", "new", 0, False, None),
+        ("c3", "new", 0, False, "2026-11-07"),
+    ]
+    assert "2 mg/kg" in got["c1"]["cloze"] and got["c1"]["session"] == "S0002"

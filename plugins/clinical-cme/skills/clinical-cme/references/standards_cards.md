@@ -65,7 +65,12 @@ the learner has gets no new card, even when this round touches it again. Use the
 the same fact (look under the subject first) rather than coining a near twin. A statement does
 not blank a fact the learner already has a card for (a known key under its subject, such as
 `gentamicin/endocarditis/dose` for the statement `gentamicin/endocarditis`): it states that fact
-as plain text and blanks only the new ones; the learner's old card stays as it is. The one exception:
+as plain text and blanks only the new ones; the learner's old card stays as it is. Likewise a
+fact whose statement the learner has (`gentamicin/endocarditis/dose` when `gentamicin/endocarditis`
+is known) is part of that statement: no card of its own. The lint cannot see what a blank is
+about, so it only points at the cards where this can happen, a statement key with known keys
+under it or a fact key under a known statement (a judgement call, `standards_lint.md`); whether a
+blank holds the known fact is yours to check. The one exception:
 when the source you check now says something different from what that fact said (a new dose, a
 changed threshold), write the card again under the **same** key with `update: yes`; it replaces
 the learner's card, which restarts as new in their deck. A known key without `update: yes`, or

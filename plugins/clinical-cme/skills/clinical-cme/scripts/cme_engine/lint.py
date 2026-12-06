@@ -7,7 +7,16 @@ import json
 import os
 import re
 
-from .cards import CARD_OPEN_RE, CARD_RE, plan_fact_keys, round_cards, suggestion_problems
+from .cards import (
+    CARD_OPEN_RE,
+    CARD_RE,
+    FACT_KEY_RE,
+    STATEMENT_KEY_RE,
+    parse_cards,
+    plan_fact_keys,
+    round_cards,
+    suggestion_problems,
+)
 from .constants import LISTEN_CANDIDATES, LISTEN_MINUTES, READING_LINK_RE, SPOTIFY_EPISODE_RE
 from .keys import RUBRIC_MARKS, RUBRIC_TYPES, check_key_headers, parse_key_headers, parse_rubrics
 from .round_text import BANK_RE, key_id, present_blocks
@@ -24,8 +33,9 @@ from .work import KIT_FOR, SEALED_FILES
 #   blocking   definite problems: a malformed key header (rule 9, check_key_headers) and a kit
 #              or kit section that is missing (rule 8). Nothing is stashed.
 #   review     judgement calls, found by heuristics: an abbreviation in the presented text that
-#              is not spelled out at first use (rule 5) and time anchors that look mixed
-#              (rule 6). The author revises once; what is still found is accepted with a warning.
+#              is not spelled out at first use (rule 5), time anchors that look mixed
+#              (rule 6) and a card whose key nests with a known one (rule 13, known facts). The
+#              author revises once; what is still found is accepted with a warning.
 #
 # The lint prints file names, key ids, section names and counts only. What it found (the
 # abbreviations, the phrases) names content, so it goes to lint.md beside the sealed files.
@@ -924,9 +934,53 @@ def lint_round(files, plan=None, kits_required=True, standards=None, candidates=
                 % (", ".join('"%s"' % x for x in now), ", ".join('"%s"' % x for x in day)),
             }
         )
+    lint["review"] += known_fact_overlaps(files, plan)
     if candidates:
         lint["review"] += listening_findings(files, plan)
     return lint
+
+
+def known_fact_overlaps(files, plan):
+    """Rule 13, known facts (#202), as a judgement call: a statement does not blank a fact the learner
+    already has a card for. Which fact a blank is about is not for the engine to tell, so it finds
+    only the cards where that can happen, by key against the plan's `card_facts`: a statement key
+    (`<subject>/<setting>`) with known fact keys under it, or a fact key whose statement
+    (`<subject>/<setting>`) the learner already has. A key the learner has itself is the blocking
+    repeat (card_repeat), not this. [{rule: 13, file, where, detail}]; the detail names the keys,
+    so it goes to lint.md only."""
+    known = plan_fact_keys(plan)
+    if not known:
+        return []
+    found = []
+    for kit in KIT_FOR.values():
+        for c in parse_cards(files.get(kit), kit)[0]:
+            key = c.get("fact") or ""
+            if STATEMENT_KEY_RE.match(key):
+                near = sorted(k for k in known if k.startswith(key + "/"))
+                what = "the statement %s; the learner has cards on %s: state %s as plain text" % (
+                    key,
+                    ", ".join(near),
+                    "it" if len(near) == 1 else "them",
+                )
+            elif FACT_KEY_RE.match(key):
+                near = [key.rsplit("/", 1)[0]] if key.rsplit("/", 1)[0] in known else []
+                what = (
+                    "%s: the learner has the statement %s; if it holds this fact, write no card "
+                    "(or rewrite the statement with update: yes when the source changed)"
+                    % (key, near[0] if near else "")
+                )
+            else:
+                near = []
+            if near:
+                found.append(
+                    {
+                        "rule": 13,
+                        "file": kit,
+                        "where": "card %d (%s)" % (c["n"], c["item"]),
+                        "detail": what,
+                    }
+                )
+    return found
 
 
 def lint_lines(lint):
@@ -965,6 +1019,13 @@ def lint_lines(lint):
                 "%s: the listening candidates of %d topic%s are not three episodes in form "
                 "(references/standards_listening.md, rule 8)" % (name, n8, "" if n8 == 1 else "s")
             )
+        n13 = sum(1 for r in lint["review"] if r["file"] == name and r["rule"] == 13)
+        if n13:
+            lines.append(
+                "%s: %d card%s on a subject and setting the learner already has cards for: blank no "
+                "known fact (references/standards_cards.md, rule 13)"
+                % (name, n13, "" if n13 == 1 else "s")
+            )
     return lines
 
 
@@ -975,6 +1036,8 @@ def lint_summary(lint, details=None):
     }
     if any(r["rule"] == 8 for r in lint["review"]):
         out["listening"] = sum(1 for r in lint["review"] if r["rule"] == 8)
+    if any(r["rule"] == 13 for r in lint["review"]):
+        out["known_facts"] = sum(1 for r in lint["review"] if r["rule"] == 13)
     if lint.get("figures"):
         out["figures"] = len(lint["figures"])
     if lint["review"] or lint.get("figures"):
@@ -997,6 +1060,8 @@ def write_lint_details(folder, lint):
         6: "Rule 6: more than one time anchor in one case or question",
         8: "Rule 8: listening candidates that are not three episodes in form (for the checker, "
         "evidence_check.md §6; the author changes nothing here)",
+        13: "Rule 13: cards whose key nests with one the learner has (standards_cards.md, known "
+        "facts): blank no fact the learner already has a card for",
     }
     lines = [
         "# Lint: judgement calls (references/standards.md)",
@@ -1006,7 +1071,7 @@ def write_lint_details(folder, lint):
         "where the finding is wrong.",
         "",
     ]
-    for rule in (5, 6, 8):
+    for rule in (5, 6, 8, 13):
         rows = [r for r in lint["review"] if r["rule"] == rule]
         if rows:
             lines += ["## %s" % titles[rule], ""]
