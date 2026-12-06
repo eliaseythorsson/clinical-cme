@@ -3,7 +3,7 @@
 
 A topic whose misses this round are all facts (knowledge: missing, numeric, outdated) neither
 resets nor advances: with the main decision right it returns after its rung's interval; with the
-decision wrong because of the fact it returns after the shortest interval, still from its rung.
+decision wrong because of the fact, after the interval of the rung below, still from its rung.
 `misapplied`, every other category, an uncoded miss and a confident error schedule as before,
 and with the switch off nothing changes."""
 
@@ -123,12 +123,20 @@ def test_decision_right_keeps_the_rung_and_its_interval(mastery):
 
 
 @pytest.mark.parametrize("mastery", [0, 1, 2, 3])
-def test_decision_wrong_keeps_the_rung_but_comes_back_soon(mastery):
+def test_decision_wrong_keeps_the_rung_and_comes_back_a_rung_sooner(mastery):
     step, _, _, interval = cme.schedule_topic(
         3, mastery, None, False, False, LADDER, DAY, ON, "decision_wrong"
     )
     assert step == 3  # not reset to 0
-    assert interval == ON.min_return_days  # the shortest interval, after the rest
+    assert interval == 7  # the rung below's interval, not a reset's few days
+
+
+@pytest.mark.parametrize("prev, interval", [(0, 3), (1, 3), (2, 3), (4, 16), (5, 35)])
+def test_decision_wrong_on_each_rung(prev, interval):
+    step, _, _, got = cme.schedule_topic(
+        prev, 1, None, False, False, LADDER, DAY, ON, "decision_wrong"
+    )
+    assert (step, got) == (prev, interval)  # the lowest rungs: the minimum return
 
 
 def test_a_confident_error_resets_as_today():
@@ -155,7 +163,7 @@ def test_recording_a_fact_miss_keeps_the_rung(kind):
     items = [mcq(False, error(knowledge_type=kind))]
     assert schedule(items, OFF)[0] == 0  # today: reset
     step, line = schedule(items, ON)
-    assert step == 3 and line["fact_miss"] == "decision_wrong"
+    assert step == 3 and line["fact_miss"] == "decision_wrong" and line["interval_days"] == 7
     step, line = schedule([focused(3, error(knowledge_type=kind))], ON)
     assert step == 3 and line["fact_miss"] == "decision_right"
     assert line["interval_days"] == 16

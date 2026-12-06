@@ -698,8 +698,8 @@ Mastery per topic is the mean of its items' scores this round, after confidence 
 `knowledge_type` `missing`, `numeric` or `outdated` (at least one, and every item without an
 error record answered well: an uncoded miss is not known to be a fact), the topic **keeps its
 step** whatever the mastery: no advance, no reset. Its interval is that step's when the main
-decision of every item was right, and the shortest (`intervals_days[0]`) when one was wrong
-because of the fact: the topic still comes back soon, but from its rung. The main decision is an
+decision of every item was right, and the step below's when one was wrong because of the fact:
+the topic comes back sooner, from its rung, without the few-day repeat of a reset. The main decision is an
 MCQ's `correct`; for a focused question or the case, the examiner's score of 3 or more (the
 grading tables give 3 only to the right decision; `graded` where the learner set the score). A
 confident error, `misapplied`, and every other category schedule as above. Gaps and their cards

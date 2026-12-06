@@ -36,7 +36,8 @@ def schedule_topic(
     other numbers. `fact_miss` (fact_miss_kind; heeded only with the policy's
     fact_misses_to_cards, issue #196): "decision_right", the topic keeps its rung and returns
     after that rung's interval; "decision_wrong", it keeps its rung but returns after the
-    shortest interval, as a reset would bring it back. A misconception schedules as before."""
+    interval of the rung below: sooner, without the few-day repeat a reset brings. A
+    misconception schedules as before."""
     policy = policy or spacing_policy()
     n = len(intervals)
     k = max(0, min(int(prev_step or 0), n - 1))
@@ -53,7 +54,7 @@ def schedule_topic(
             k_new = 0
         else:
             k_new = k
-        interval = intervals[0] if fact == "decision_wrong" else intervals[k_new]
+        interval = intervals[max(k_new - 1, 0) if fact == "decision_wrong" else k_new]
         if comfort is not None:
             delta = comfort - mastery
             if delta >= 2:
