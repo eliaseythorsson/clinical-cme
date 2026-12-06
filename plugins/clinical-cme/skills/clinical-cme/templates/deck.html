@@ -854,17 +854,21 @@ var DeckFigures = (function(){
     + "1. Copy every file in the folder collection.media into the collection.media folder of your Anki profile "
     + "(Windows: %APPDATA%\\Anki2\\<profile>\\collection.media; Mac: ~/Library/Application Support/Anki2/<profile>/collection.media; "
     + "Linux: ~/.local/share/Anki2/<profile>/collection.media).\n"
-    + "2. In Anki, File > Import the .txt file. Syncing then takes the pictures to your phone.\n";
+    + "2. In Anki, File > Import the .txt file. Keep \"Allow HTML in fields\" ticked (the file asks for it): "
+    + "the pictures and links are HTML. Syncing then takes the pictures to your phone.\n";
   // The Anki export with pictures: `pictures` is a Map of card id → JPEG data URL (as read from
   // `figures/<card id>`). Only the pictures of cards the export holds (not gone), each checked
   // again; null when none is left, and the plain text file goes instead.
   function ankiPackage(cards, pictures, day){
     const live = new Set(cards.filter(c => c && !c.gone).map(keyOf));
-    const media = new Map(), files = [];
+    const media = new Map(), files = [], used = new Set();
     for (const [key, url] of (pictures || new Map())) {
       if (!live.has(key) || !check(url).ok || media.has(key)) continue;
-      media.set(key, mediaName(key));
-      files.push({name: "collection.media/" + mediaName(key), data: jpegBytes(url)});
+      // two ids made the same name by mediaName ("a.b", "a_b") get -2, -3…: one picture a file
+      let name = mediaName(key);
+      for (let n = 2; used.has(name); n++) name = mediaName(key).replace(/\.jpg$/, "-" + n + ".jpg");
+      used.add(name); media.set(key, name);
+      files.push({name: "collection.media/" + name, data: jpegBytes(url)});
     }
     if (!media.size) return null;
     const base = `clinical-cme-deck-${day}-anki`;

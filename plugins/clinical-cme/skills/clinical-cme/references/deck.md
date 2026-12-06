@@ -139,7 +139,8 @@ Said here so Claude can answer a learner's question; none of it involves Claude.
   `READ ME.txt`: copy the pictures into the Anki profile's `collection.media` folder, then
   File > Import the notes. Anki's text import carries no media and a browser cannot write an
   `.apkg` without a library, hence the ZIP. The Anki file `close` writes (`cards.anki`, folder
-  stores and the close's attachment) has neither figure nor picture: the engine never sees one.
+  stores and the close's attachment) carries the figure as the deck's plain export does (the two
+  stay the same; a test compares them), and never a picture: the engine never sees one.
 
 - **Figures to add** (#207, ADR 0025): a card whose fact is seen comes with a checked figure
   link (rule 13). The deck lists those cards; the learner opens the link and adds a screenshot of

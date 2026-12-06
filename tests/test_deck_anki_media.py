@@ -74,9 +74,9 @@ def test_the_zip_holds_the_notes_the_pictures_and_where_they_go(tmp_path):
     assert names == ["clinical-cme-deck-%s-anki.txt" % DAY, "READ ME.txt", media_a, media_b]
     assert all(i.compress_type == zipfile.ZIP_STORED for i in z.infolist())
     assert z.read(media_a) == raw_a and z.read(media_b) == raw_b
-    assert "collection.media" in z.read("READ ME.txt").decode() and "File > Import" in z.read(
-        "READ ME.txt"
-    ).decode("utf-8")
+    readme = z.read("READ ME.txt").decode("utf-8")
+    assert "collection.media" in readme and "File > Import" in readme
+    assert "Allow HTML in fields" in readme
     text = z.read(names[0]).decode("utf-8")
     assert (
         "#html:true\n" in text and "#html:false" not in text and text.startswith("#separator:tab")
@@ -117,6 +117,22 @@ def test_without_a_picture_there_is_no_zip(tmp_path):
 def test_a_media_file_name_is_safe(tmp_path):
     out = core(tmp_path, 'DeckFigures.mediaName("cme-a/../b c")')
     assert out == "clinical-cme-cme-a____b_c.jpg"
+
+
+def test_two_ids_made_the_same_file_name_keep_both_pictures(tmp_path):
+    a, b = dict(card(1), id="cme-a.b"), dict(card(2), id="cme-a_b")
+    url_a, raw_a = jpeg(500, 1)
+    url_b, raw_b = jpeg(600, 2)
+    _, z = package(tmp_path, [a, b], {a["id"]: url_a, b["id"]: url_b})
+    pics = [n for n in z.namelist() if n.endswith(".jpg")]
+    assert pics == [
+        "collection.media/clinical-cme-cme-a_b.jpg",
+        "collection.media/clinical-cme-cme-a_b-2.jpg",
+    ]
+    assert [z.read(n) for n in pics] == [raw_a, raw_b]
+    rows = {r[3]: r for r in notes(z.read(z.namelist()[0]).decode())}
+    assert rows["cme-a.b"][1].endswith('<img src="clinical-cme-cme-a_b.jpg">')
+    assert rows["cme-a_b"][1].endswith('<img src="clinical-cme-cme-a_b-2.jpg">')
 
 
 def test_the_plain_anki_file_and_the_csv_carry_the_suggested_figure(tmp_path):

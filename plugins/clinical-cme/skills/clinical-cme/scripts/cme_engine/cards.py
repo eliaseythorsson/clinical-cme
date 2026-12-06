@@ -1095,7 +1095,9 @@ ANKI_HEADER = "#separator:tab\n#html:false\n#notetype:Cloze\n#deck:Clinical CME\
 def anki_text(cards):
     """The cards as a file Anki imports (File > Import): tab-separated, plain text, the Cloze note
     type; columns Text, Back Extra (the context line and the source with its date), tags, and a
-    GUID made from the fact key, so that a card imported again updates its note."""
+    GUID made from the fact key, so that a card imported again updates its note. A card with a
+    figure (CARD_FIGURE, #206) carries it on Back Extra after the source, as the deck's own plain
+    Anki export does (#208): the two files stay the same."""
     buf = io.StringIO()
     buf.write(ANKI_HEADER)
     writer = csv.writer(buf, delimiter="\t", lineterminator="\n")
@@ -1122,6 +1124,10 @@ def anki_text(cards):
             flat(c.get("source")),
             flat(c.get("date")),
         )
+        fig = c.get(CARD_FIGURE) if isinstance(c.get(CARD_FIGURE), dict) else {}
+        link, source, look = (flat(fig.get(k)) for k in ("link", "source", "look"))
+        if re.match(r"https?://\S+\Z", link, re.I) and source and look:  # the deck's figureOf
+            back += " — Figure: %s %s Look at %s" % (source, link, look)
         tags = ["clinical-cme"] + [
             re.sub(r"\s+", "_", str(t)) for t in c.get("tags") or [] if str(t).strip()
         ]
