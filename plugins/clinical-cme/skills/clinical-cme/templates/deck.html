@@ -263,6 +263,9 @@ var DeckCore = (function(){
     card.from_gap = !!c.from_gap;
     card.backfill = !!c.backfill;                  // #110: a card from past rounds, queued behind the rounds' new cards
     card.n = Number.isInteger(n) ? n : 0;          // its place in the round's file (gap cards first)
+    if (typeof c.statement === "string" && Number.isInteger(c.blank)) {   // #201: one blank of a statement
+      card.statement = c.statement; card.blank = c.blank;
+    }
     Object.assign(card, {state: "new", due: null, s: null, d: null, last: null, reps: 0, lapses: 0, added: today,
                          log: [],
                          flag: null,        // #106: "this card is wrong", set on this page
@@ -276,6 +279,46 @@ var DeckCore = (function(){
   // the rewrite comes back as an update (#105's merge), which settles the flag and the suspension
   function flag(card, today){
     return Object.assign({}, card, {flag: {on: today}, suspended: "flagged"});
+  }
+  // #201: a statement card (rule 13: one key, two to six blanks c1..cN) is kept as one sibling
+  // per blank, id `<card id>.c<n>`, each with its own schedule; `statement` is the card's id (its
+  // Anki GUID), `blank` the number of the blank it reviews. A card with one blank stays one card,
+  // under its own id, as every card before statements.
+  function blankNumbers(text){
+    const out = [], re = /\{\{c(\d+)::/g;
+    let m;
+    while ((m = re.exec(String(text || "")))) if (!out.includes(+m[1])) out.push(+m[1]);
+    return out.sort((a, b) => a - b);
+  }
+  function siblings(c){
+    if (!c || typeof c !== "object" || typeof c.cloze !== "string") return [c];
+    const nums = blankNumbers(c.cloze);
+    if (nums.length < 2) return [c];
+    return nums.map(k => Object.assign({}, c, {id: String(c.id) + ".c" + k, statement: String(c.id), blank: k}));
+  }
+  // the cards of one statement (or the card alone) in the deck
+  const sameStatement = (cards, card) => card && card.statement ? cards.filter(c => c.statement === card.statement) : [card];
+  // flagging one sibling sets the whole statement aside: its rewrite replaces every blank
+  function flagAll(cards, card, today){
+    return sameStatement(cards, card).filter(c => c && !c.gone).map(c => c.id === card.id || !c.suspended ? flag(c, today) : c);
+  }
+  // What to write for one card of a round's file: merge() for the card, or for each sibling of a
+  // statement. An update of a statement also lays to rest (`gone`, out of review for good) a
+  // card of its old text that the new one no longer has (fewer blanks, or one blank where there
+  // were several, and the other way round).
+  function mergeAll(have, incoming, today, n){
+    const sibs = siblings(incoming), out = [];
+    for (const s of sibs) {
+      const card = merge(have.get(s && s.id), s, today, n);
+      if (card) out.push(card);
+    }
+    if (incoming && incoming.update === true && out.length) {
+      const ids = new Set(sibs.map(s => s && s.id)), root = String(incoming.id);
+      for (const c of have.values())
+        if (c && (c.id === root || c.statement === root) && !ids.has(c.id) && !c.gone)
+          out.push(Object.assign({}, c, {gone: today, retired: false, suspended: false, flag: null, suggestion: null}));
+    }
+    return out;
   }
   // Suggest: what the learner thinks belongs on this card, one line of at most SUGGEST_MAX
   // characters. The card stays in review; the next preparation's author weighs it (and the
@@ -295,7 +338,7 @@ var DeckCore = (function(){
     for (const r of Array.isArray(list) ? list : []) if (r && r.id && r.text && r.reason) by.set(String(r.id), r);
     const out = [];
     for (const c of cards) {
-      const r = by.get(c.id);
+      const r = by.get(c.id) || (c.statement ? by.get(c.statement) : undefined);   // #201: a sibling, by its statement
       if (!r || !c.suggestion || c.suggestion.text !== String(r.text)) continue;
       out.push(Object.assign({}, c, {suggestion: null,
         reply: {text: String(r.text).slice(0, SUGGEST_MAX), reason: String(r.reason).slice(0, SUGGEST_MAX), on: r.on || null}}));
@@ -335,7 +378,7 @@ var DeckCore = (function(){
     for (const x of Array.isArray(list) ? list : []) if (x && x.id && x.reason === "source_changed") want.set(String(x.id), x);
     const out = [];
     for (const c of cards) {
-      const w = want.get(c.id);
+      const w = want.get(c.id) || (c.statement ? want.get(c.statement) : undefined);   // #201: every sibling
       if (w && (w.session == null || w.session === c.session)) {
         if (!c.suspended) out.push(Object.assign({}, c, {suspended: String(w.reason)}));
       } else if (c.suspended === "source_changed") {
@@ -344,7 +387,7 @@ var DeckCore = (function(){
     }
     return out;
   }
-  const active = (c) => c && !c.retired && !c.suspended && !c.flag;
+  const active = (c) => c && !c.gone && !c.retired && !c.suspended && !c.flag;
   const isNew = (c) => !c.state || c.state === "new";
   const firstReview = (c) => Array.isArray(c.log) && c.log.length ? c.log[0][0] : null;
   const newDoneOn = (cards, day) => cards.filter(c => firstReview(c) === day).length;
@@ -364,7 +407,22 @@ var DeckCore = (function(){
       (b.from_gap ? 1 : 0) - (a.from_gap ? 1 : 0) || (a.backfill ? 1 : 0) - (b.backfill ? 1 : 0)
       || String(a.released || "").localeCompare(String(b.released || ""))
       || String(a.session || "").localeCompare(String(b.session || "")) || (a.n || 0) - (b.n || 0));
-    return due.concat(fresh.slice(0, left));
+    // #201: siblings are buried as Anki buries them: once one blank of a statement is reviewed
+    // today, the others wait for another day, and the queue holds one blank of a statement a day
+    const seen = new Map();
+    for (const c of cards) if (c && c.statement && c.last === today) {
+      if (!seen.has(c.statement)) seen.set(c.statement, new Set());
+      seen.get(c.statement).add(c.id);
+    }
+    const taken = new Set();
+    const free = (c) => {
+      if (!c.statement) return true;
+      const done = seen.get(c.statement);
+      if ((done && [...done].some(id => id !== c.id)) || taken.has(c.statement)) return false;
+      taken.add(c.statement);
+      return true;
+    };
+    return due.filter(free).concat(fresh.filter(free).slice(0, left));
   }
   // The card after rating g today, with the review in its log: [date, rating, elapsed days, interval]
   function review(card, g, today, set){
@@ -382,16 +440,18 @@ var DeckCore = (function(){
   const LIST_MAX = 200, RECALL_DAYS = 90;
   function feedback(cards, today){
     const keep = (c) => ({fact: c.fact || null, topic: c.topic || null, subtopic: c.subtopic || null});
-    const lapsed = cards.filter(c => active(c) && c.lapses > 0 && c.fact)
-                        .sort((a, b) => b.lapses - a.lapses || (a.id < b.id ? -1 : 1)).slice(0, LIST_MAX)
+    // one entry per key: a statement's siblings share it (#201), the most lapses kept
+    const once = (list) => { const s = new Set(); return list.filter(c => !s.has(c.fact) && s.add(c.fact)); };
+    const lapsed = once(cards.filter(c => active(c) && c.lapses > 0 && c.fact)
+                        .sort((a, b) => b.lapses - a.lapses || (a.id < b.id ? -1 : 1))).slice(0, LIST_MAX)
                         .map(c => Object.assign(keep(c), {lapses: c.lapses}));
-    const suspended = cards.filter(c => c && !c.retired && c.suspended && c.fact)
-                           .sort((a, b) => (a.id < b.id ? -1 : 1)).slice(0, LIST_MAX)
+    const suspended = once(cards.filter(c => c && !c.gone && !c.retired && c.suspended && c.fact)
+                           .sort((a, b) => (a.id < b.id ? -1 : 1))).slice(0, LIST_MAX)
                            .map(c => Object.assign(keep(c), {reason: String(c.suspended === true ? "flagged" : c.suspended),
                                                              tags: Array.isArray(c.tags) ? c.tags.map(String) : []}));
     // the learner's suggestions (their own words, never the card's text), for the next author
-    const suggested = cards.filter(c => c && !c.retired && c.fact && c.suggestion && c.suggestion.text)
-                           .sort((a, b) => (a.id < b.id ? -1 : 1)).slice(0, LIST_MAX)
+    const suggested = once(cards.filter(c => c && !c.gone && !c.retired && c.fact && c.suggestion && c.suggestion.text)
+                           .sort((a, b) => (a.id < b.id ? -1 : 1))).slice(0, LIST_MAX)
                            .map(c => Object.assign(keep(c), {text: String(c.suggestion.text).slice(0, SUGGEST_MAX),
                                                              on: c.suggestion.on || null,
                                                              tags: Array.isArray(c.tags) ? c.tags.map(String) : []}));
@@ -415,19 +475,22 @@ var DeckCore = (function(){
       cum.push(act.filter(c => !isNew(c) && c.due && c.due <= day).length);
     }
     const fresh = act.filter(isNew).length;
-    return {format: 1, version: VERSION, updated: today, total: cards.length, new: fresh,
+    return {format: 1, version: VERSION, updated: today, total: cards.filter(c => !c.gone).length, new: fresh,
             new_left: Math.max(0, set.new_per_day - newDoneOn(cards, today)), new_per_day: set.new_per_day,
             retention: set.retention, due_from: today, due_cum: cum,
             merged: (merged || []).slice(-MERGED_KEEP), ...feedback(cards, today)};
   }
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-  // the cloze as HTML: every part escaped; the blank as […] (or its hint) until revealed
-  function clozeHTML(text, reveal){
-    const re = /\{\{c\d+::([\s\S]*?)(?:::([\s\S]*?))?\}\}/g;
+  // the cloze as HTML: every part escaped; the blank as […] (or its hint) until revealed. With
+  // `blank` (a statement's sibling, #201) only that blank is hidden: the others read as text,
+  // so the whole statement is shown at every review
+  function clozeHTML(text, reveal, blank){
+    const re = /\{\{c(\d+)::([\s\S]*?)(?:::([\s\S]*?))?\}\}/g;
     let out = "", at = 0, m;
     while ((m = re.exec(String(text || "")))) {
       out += esc(text.slice(at, m.index));
-      out += reveal ? `<span class="answer">${esc(m[1])}</span>` : `<span class="blank">[${esc(m[2] || "…")}]</span>`;
+      const hidden = !Number.isInteger(blank) || +m[1] === blank;
+      out += !hidden ? esc(m[2]) : reveal ? `<span class="answer">${esc(m[2])}</span>` : `<span class="blank">[${esc(m[3] || "…")}]</span>`;
       at = m.index + m[0].length;
     }
     return out + esc(String(text || "").slice(at));
@@ -439,7 +502,7 @@ var DeckCore = (function(){
       i % 2 ? `<a href="${esc(part)}" target="_blank" rel="noopener noreferrer">${esc(part)}</a>` : esc(part)).join("");
   }
   const ivlText = (d) => d <= 0 ? "today" : d < 30 ? d + "d" : d < 365 ? Math.round(d / 30) + "mo" : (d / 365).toFixed(1) + "y";
-  return {VERSION, DEFAULTS, CONTENT, SUGGEST_MAX, settings, fromRound, merge, flag, suggest, applyReplies, feedback, applySuspensions, queue, review, summary, active, isNew, newDoneOn,
+  return {VERSION, DEFAULTS, CONTENT, SUGGEST_MAX, settings, fromRound, merge, mergeAll, siblings, blankNumbers, flag, flagAll, suggest, applyReplies, feedback, applySuspensions, queue, review, summary, active, isNew, newDoneOn,
           esc, clozeHTML, sourceHTML, ivlText};
 })();
 </script>
@@ -538,12 +601,17 @@ var DeckComforts = (function(){
   const ankiField = (s, first) => (/["\t\n\r]/.test(s) || (first && (s === "" || s[0] === "#"))) ? '"' + s.replace(/"/g, '""') + '"' : s;
   function anki(cards){
     let out = ANKI_HEAD;
+    const seen = new Set();
     for (const c of cards) {
+      if (c.gone) continue;
+      const id = String(c.statement || c.id || "");     // #201: a statement is one note, its blanks c1..cN
+      if (seen.has(id)) continue;
+      seen.add(id);
       const back = `${flat(c.context)} — Source: ${flat(c.source)} (${flat(c.date)})`;
       const tags = ["clinical-cme"].concat((c.tags || []).map(String).filter(t => t.trim()).map(t => t.replace(/\s+/g, "_")));
       if (c.from_gap) tags.push("clinical-cme::gap");
       if (c.retired) tags.push("clinical-cme::retired");
-      out += [ankiField(flat(c.cloze), true), ankiField(back), ankiField(tags.join(" ")), ankiField(String(c.id || ""))].join("\t") + "\n";
+      out += [ankiField(flat(c.cloze), true), ankiField(back), ankiField(tags.join(" ")), ankiField(id)].join("\t") + "\n";
     }
     return out;
   }
@@ -626,7 +694,7 @@ var DeckComforts = (function(){
     const reviewsDue = q.filter(c => !DeckCore.isNew(c)).length;
     $("n-due").textContent = String(reviewsDue);
     $("n-new").textContent = String(q.length - reviewsDue);
-    $("n-total").textContent = String(cards.length);
+    $("n-total").textContent = String(cards.filter(c => !c.gone).length);
   }
   function empty(h, p){
     $("face").hidden = true; $("bar-show").hidden = true; $("bar-rate").hidden = true;
@@ -638,7 +706,7 @@ var DeckComforts = (function(){
     counts();
     renderComforts();
     cur = q[0] || null;
-    if (!cards.length) return empty("No cards yet", "Cards from your rounds arrive here after each round's close: the facts each question rested on, one blank per card.");
+    if (!cards.length) return empty("No cards yet", "Cards from your rounds arrive here after each round's close: the facts each question rested on, one blank at a time.");
     if (!cur) {
       const tomorrow = DeckCore.queue(cards, FSRS.addDays(today, 1), set, {tag: filterTag}).length;
       return empty(filterTag ? `All done for ${filterTag} today` : "All done for today", tomorrow ? `About ${tomorrow} card${tomorrow === 1 ? "" : "s"} tomorrow.` : "Nothing due tomorrow.");
@@ -646,14 +714,14 @@ var DeckComforts = (function(){
     $("empty").hidden = true; $("face").hidden = false; $("back").hidden = true;
     const tags = (cur.from_gap ? [`<span class="tag gap">gap</span>`] : []).concat((cur.tags || []).map(t => `<span class="tag">${DeckCore.esc(t)}</span>`));
     $("tags").innerHTML = tags.join("");
-    $("cloze").innerHTML = DeckCore.clozeHTML(cur.cloze, false);
+    $("cloze").innerHTML = DeckCore.clozeHTML(cur.cloze, false, cur.blank);
     $("bar-show").hidden = false; $("bar-rate").hidden = true; $("retire-box").hidden = true;
     unarm();
     closeSuggest();
   }
   function reveal(){
     if (!cur || !$("back").hidden) return;
-    $("cloze").innerHTML = DeckCore.clozeHTML(cur.cloze, true);
+    $("cloze").innerHTML = DeckCore.clozeHTML(cur.cloze, true, cur.blank);
     $("context").textContent = cur.context || "";
     const when = cur.date ? ` (${DeckCore.esc(cur.date)})` : "";
     $("source").innerHTML = cur.source ? "Source: " + DeckCore.sourceHTML(cur.source) + when : "";
@@ -691,11 +759,12 @@ var DeckComforts = (function(){
     if (!armed) { armed = true; $("flag").textContent = "Set this card aside to be rewritten? Tap again"; $("flag").className = "flag armed"; return; }
     busy = true;
     today = localDay();
-    const next = DeckCore.flag(cur, today);
+    const all = DeckCore.flagAll(cards, cur, today);     // #201: a statement's siblings with it
     try {
-      await Store.putCard(next);
-      cards = cards.map(c => c.id === next.id ? next : c);
-      if (cramList) cramList = cramList.filter(c => c.id !== next.id);     // flagged in a cram (#107): out of it too
+      for (const next of all) await Store.putCard(next);
+      const by = new Map(all.map(c => [c.id, c]));
+      cards = cards.map(c => by.get(c.id) || c);
+      if (cramList) cramList = cramList.filter(c => !by.has(c.id));     // flagged in a cram (#107): out of it too
       status("Set aside. It is rewritten and checked again when your next round is prepared, then comes back as a new card.");
       scheduleSummary();
     } catch (e) {
@@ -771,13 +840,14 @@ var DeckComforts = (function(){
       try { file = await Store.file("cards/" + encodeURIComponent(sid) + ".json"); } catch (e) { continue; }
       const list = file && Array.isArray(file.cards) ? file.cards : [];
       for (let n = 0; n < list.length; n++) {
-        const was = have.get(list[n] && list[n].id);
-        const card = DeckCore.merge(was, list[n], today, n);
-        if (!card) continue;
-        await Store.putCard(card);
-        if (was) cards = cards.map(c => c.id === card.id ? card : c);      // an update (#105): same id, new again
-        else cards.push(card);
-        have.set(card.id, card); added++;
+        // a statement comes as one card and is stored as its siblings (#201)
+        for (const card of DeckCore.mergeAll(have, list[n], today, n)) {
+          await Store.putCard(card);
+          if (have.has(card.id)) cards = cards.map(c => c.id === card.id ? card : c);   // an update (#105): same id, new again
+          else cards.push(card);
+          have.set(card.id, card);
+          if (!card.gone) added++;
+        }
       }
       merged.push(sid); done.add(sid);
     }
@@ -881,7 +951,7 @@ var DeckComforts = (function(){
     if (!cur) return empty(`Cram of ${cramTag} done`, "Your schedule is as it was: due cards come at their time.");
     $("empty").hidden = true; $("face").hidden = false; $("back").hidden = true; $("retire-box").hidden = true;
     $("tags").innerHTML = (cur.tags || []).map(t => `<span class="tag">${DeckCore.esc(t)}</span>`).join("");
-    $("cloze").innerHTML = DeckCore.clozeHTML(cur.cloze, false);
+    $("cloze").innerHTML = DeckCore.clozeHTML(cur.cloze, false, cur.blank);
     $("bar-show").hidden = false; $("bar-rate").hidden = true;
     unarm();
     closeSuggest();

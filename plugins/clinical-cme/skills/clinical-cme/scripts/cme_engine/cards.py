@@ -115,7 +115,18 @@ CARD_OPTIONAL = (
 # kit): `save` releases a card only when it is `verified` there, and never a `dropped` one
 CARD_VERDICTS = ("verified", "dropped")
 FACT_KEY_RE = re.compile(r"^[a-z0-9]+(?:[-_.+][a-z0-9]+)*(?:/[a-z0-9]+(?:[-_.+][a-z0-9]+)*){2}$")
+# a statement card (#201): one key `<subject>/<setting>` (gentamicin/endocarditis) for a 2-3
+# sentence statement with up to STATEMENT_BLANKS_MAX blanks c1..cN, each blank its own review in
+# the deck (siblings, buried the same day). A card's key is a fact key or a statement key; a card
+# with more than one blank has a statement key.
+STATEMENT_KEY_RE = re.compile(r"^[a-z0-9]+(?:[-_.+][a-z0-9]+)*/[a-z0-9]+(?:[-_.+][a-z0-9]+)*$")
+CARD_KEY_RE = re.compile(r"^[a-z0-9]+(?:[-_.+][a-z0-9]+)*(?:/[a-z0-9]+(?:[-_.+][a-z0-9]+)*){1,2}$")
+STATEMENT_BLANKS_MAX = 6
+STATEMENT_SENTENCES_MAX = 3
 CLOZE_RE = re.compile(r"\{\{c(\d+)::(.*?)\}\}", re.S)
+# the end of a sentence: . ! or ? (a closing quote or bracket after it) before a space and a
+# capital or an opening bracket, or at the end; a decimal point (7.5 mg) or "e.g. a" is not one
+SENTENCE_END_RE = re.compile(r"[.!?][\"')\]]*(?=\s+[A-Z(\[]|\s*$)")
 CARD_DATE_RE = re.compile(r"^\d{4}(?:-\d{2}(?:-\d{2})?)?$")
 # a card as `save` releases it into the session document (`cards`)
 CARD_SHAPE = (
@@ -186,21 +197,63 @@ def card_flaws(card):
     missing = [f for f in CARD_REQUIRED if not card.get(f)]
     if missing:
         flaws.append("%s missing" % ", ".join("'%s'" % f for f in missing))
-    if card.get("fact") and not FACT_KEY_RE.match(card["fact"]):
+    if card.get("fact") and not CARD_KEY_RE.match(card["fact"]):
         flaws.append(
-            "'fact' is not a fact key '<subject>/<context>/<what>' in lower case "
-            "(levetiracetam/status-epilepticus/dose)"
+            "'fact' is not a fact key '<subject>/<context>/<what>' "
+            "(levetiracetam/status-epilepticus/dose) or a statement key '<subject>/<setting>' "
+            "(gentamicin/endocarditis), in lower case"
         )
     if card.get("cloze"):
-        blanks = CLOZE_RE.findall(card["cloze"])
-        if len(blanks) != 1 or blanks[0][0] != "1" or not blanks[0][1].split("::")[0].strip():
-            flaws.append("'cloze' needs exactly one blank, written {{c1::…}}")
-        elif "{{" in CLOZE_RE.sub("", card["cloze"]) or "}}" in CLOZE_RE.sub("", card["cloze"]):
-            flaws.append("'cloze' has a blank that is not closed")
+        flaws.extend(cloze_flaws(card["cloze"], card.get("fact")))
     if card.get("date") and not CARD_DATE_RE.match(card["date"]):
         flaws.append("'date' (the source's date) is not YYYY, YYYY-MM or YYYY-MM-DD")
     if card.get("update") is not None and card["update"].lower() != "yes":
         flaws.append("'update' is 'yes' or left out")
+    return flaws
+
+
+def cloze_blanks(text):
+    """The blanks of a cloze, in order: [(number, answer)]."""
+    return [(int(n), body.split("::")[0]) for n, body in CLOZE_RE.findall(text or "")]
+
+
+def cloze_sentences(text):
+    """How many sentences a cloze has, read with its blanks filled in."""
+    plain = CLOZE_RE.sub(lambda m: m.group(2).split("::")[0], text or "").strip()
+    return len(SENTENCE_END_RE.findall(plain)) or (1 if plain else 0)
+
+
+def cloze_flaws(text, key=None):
+    """What is wrong with a card's cloze (rule 13, #201), in words that name no content: one to
+    STATEMENT_BLANKS_MAX blanks numbered c1..cN, each once and not empty, every blank closed, at
+    most STATEMENT_SENTENCES_MAX sentences; more than one blank only under a statement key."""
+    blanks = cloze_blanks(text)
+    nums = [n for n, _ in blanks]
+    rest = CLOZE_RE.sub("", text)
+    flaws = []
+    if (
+        not blanks
+        or sorted(nums) != list(range(1, len(nums) + 1))
+        or any(not a.strip() for _, a in blanks)
+    ):
+        flaws.append(
+            "'cloze' needs its blanks numbered from 1, {{c1::…}}, {{c2::…}} …, each number "
+            "once and none empty"
+        )
+    elif len(blanks) > STATEMENT_BLANKS_MAX:
+        flaws.append(
+            "'cloze' has %d blanks: a statement has at most %d"
+            % (len(blanks), STATEMENT_BLANKS_MAX)
+        )
+    elif "{{" in rest or "}}" in rest:
+        flaws.append("'cloze' has a blank that is not closed")
+    elif len(blanks) > 1 and key and CARD_KEY_RE.match(key) and not STATEMENT_KEY_RE.match(key):
+        flaws.append(
+            "'cloze' has %d blanks: a card with more than one blank is a statement, keyed "
+            "'<subject>/<setting>' (gentamicin/endocarditis)" % len(blanks)
+        )
+    if cloze_sentences(text) > STATEMENT_SENTENCES_MAX:
+        flaws.append("'cloze' has more than %d sentences" % STATEMENT_SENTENCES_MAX)
     return flaws
 
 
@@ -1327,7 +1380,7 @@ def deck_fact_list(raw, need=()):
         if (
             isinstance(e, dict)
             and isinstance(e.get("fact"), str)
-            and FACT_KEY_RE.match(e["fact"])
+            and CARD_KEY_RE.match(e["fact"])
             and all(e.get(k) is not None for k in need)
         ):
             out.append(e)
@@ -1573,7 +1626,7 @@ def suggestion_entries(led, out):
             e["suggestion_on"] = sug[e["fact"]].get("on")
     have = {e.get("fact") for e in out}
     for f, v in sorted(sug.items()):
-        if f in have or f in done or not isinstance(v, dict) or not FACT_KEY_RE.match(f):
+        if f in have or f in done or not isinstance(v, dict) or not CARD_KEY_RE.match(f):
             continue
         e = {
             "fact": f,
@@ -1700,7 +1753,7 @@ def suggestion_declines(files):
                         % (kit, n)
                     )
             reason = plain_line(got.get("reason"), DECK_SUGGESTION_MAX)
-            if not FACT_KEY_RE.match(got.get("fact") or ""):
+            if not CARD_KEY_RE.match(got.get("fact") or ""):
                 problems.append(
                     "%s: declined suggestion %d: 'fact' missing or not a fact key" % (kit, n)
                 )
