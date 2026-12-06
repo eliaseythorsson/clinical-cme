@@ -42,7 +42,7 @@ DEFAULT_CONFIG = {
     "testing": False,  # testing mode: feedback check + store check at the end of each round
     "show_coding": True,
     "reminders": False,
-    "listening": True,  # one podcast episode per topic at the end of a round (issue #50)
+    "listening": True,  # up to two podcast episodes per topic at the end of a round (#50, #209)
     "figures": True,  # links to real figures of the visual findings the feedback teaches
     # (issue #95, ADR 0016): links only, never an image in an item
     # the extras (issue #113, EXTRAS): each on unless the learner (or their usage preset) turns it off

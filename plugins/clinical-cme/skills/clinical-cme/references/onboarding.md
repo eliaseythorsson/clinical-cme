@@ -39,8 +39,8 @@ are in, or attach your `state.json`."
 >   have. Anything more specialised, you ask for, and you say what result you expect.
 > - **Self-contained feedback.** Grading against current guidelines, with the key evidence
 >   summarised in the feedback itself and precise pointers to the source.
-> - **Something to listen to.** Each round ends with one podcast episode per topic, chosen for
->   what you missed, as a Spotify link; you can name shows you trust, or turn it off.
+> - **Something to listen to.** Each round ends with up to two podcast episodes per topic, chosen
+>   for what you missed, as Spotify links; you can name shows you trust, or turn it off.
 > - **One-minute reflection.** You rate your comfort and name what feels shaky; with your score,
 >   this decides when each topic comes back and which areas get more weight.
 > - **A full, searchable log.** Every session is saved word for word in your own private
