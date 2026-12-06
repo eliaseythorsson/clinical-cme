@@ -512,6 +512,7 @@ def build_parser():
     s = command("backfill", cmd_backfill)
     s.add_argument("--read", action="store_true")
     s.add_argument("--lint", action="store_true")
+    s.add_argument("--gaps", action="store_true")
     s = command("finish-backfill", cmd_finish_backfill)
     s.add_argument("--revised", action="store_true")
     s.add_argument("--deck")

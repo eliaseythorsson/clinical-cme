@@ -1054,6 +1054,14 @@ def closed(E, work, args):
         say.append({"line": out["next_block"].get("line"), "as": "word for word"})
     if out.get("time_hint"):
         say.append({"line": out["time_hint"], "as": "one line"})
+    if out.get("fact_gaps_closed"):  # the gaps the fact-gap pass closed, listed once (#205)
+        say.append(
+            {
+                "line": out["fact_gaps_closed"]["say"],
+                "as": "one line, in your words, then the gaps of `result.fact_gaps_closed.gaps` as a "
+                "short list (each gap's label and text)",
+            }
+        )
     deliver = (out.get("cards") or {}).get("deliver")  # the Anki file, attached to the close (#132)
     if out.get("deck"):
         say.append(
@@ -1091,6 +1099,10 @@ def closed(E, work, args):
         )
     if out.get("warnings"):
         nxt["fix"] = list(out["warnings"])
+    if out.get("fact_gap_pass"):  # #205: once, in a job of its own after this close
+        nxt.setdefault("read", []).append(
+            ref("backfill.md", "after the close: `fact_gap_pass`", "Fact-only gaps")
+        )
     if any(e.get("what") == "sent:close" for e in E.read_times(work)["stamps"]):
         for k in (
             "send",

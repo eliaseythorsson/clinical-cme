@@ -1173,7 +1173,11 @@ def undo_round(st, pos, u=None):
         for i in range(len(st["resolved"]) - 1, -1, -1):
             if n <= 0:
                 break
-            if st["resolved"][i].get("topic") == tid:
+            # a gap the fact-gap pass closed (#205) is not the round's to take back
+            if (
+                st["resolved"][i].get("topic") == tid
+                and st["resolved"][i].get("closed_by") != "cards"
+            ):
                 del st["resolved"][i]
                 n -= 1
     moved = {tid: rec["gap"] for tid, rec in recs.items() if "gap" in rec}
@@ -1368,7 +1372,10 @@ def apply_round_again(st, sess, rnd, today):
         for i in range(len(st["resolved"]) - 1, -1, -1):
             if n <= 0:
                 break
-            if st["resolved"][i].get("topic") == tid:
+            if (
+                st["resolved"][i].get("topic") == tid
+                and st["resolved"][i].get("closed_by") != "cards"
+            ):
                 del st["resolved"][i]
                 n -= 1
         t0, g0 = frozen[tid]

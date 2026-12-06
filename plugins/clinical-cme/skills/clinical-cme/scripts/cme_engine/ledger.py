@@ -61,7 +61,7 @@ def new_state(today):
 
 STAMP_KEY = "skill_version"
 FORMAT_KEY = "ledger_format"
-LEDGER_FORMAT = 1
+LEDGER_FORMAT = 2
 
 
 def version_key(v):
@@ -204,6 +204,8 @@ LEDGER_SHAPE = (
 # `cards` (#108): {cites: {fact key: the guideline tag a released card rests on, ...}}; the cards
 # set aside for a changed source are `deck.rewrite` entries (reason source_changed); see card_ledger.
 # `card_backfill`: the cards from past rounds were made (#110), {date, items, cards}: never again.
+# `fact_gap_pass`: the open fact-only gaps were turned into cards (#205), {date, job, cards, closed:
+# the gaps closed, kept, shown: the round whose close listed them}: never again.
 LEDGER_OPTIONAL = {
     "content_gen": int,
     "applied_steps": list,
@@ -212,6 +214,7 @@ LEDGER_OPTIONAL = {
     "card_facts": dict,
     "cards": dict,
     "card_backfill": dict,
+    "fact_gap_pass": dict,
 }
 # The types of the settings and the profile, read off their defaults; a null default declares
 # the type the value has once set.

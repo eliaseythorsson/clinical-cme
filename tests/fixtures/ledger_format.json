@@ -1,5 +1,5 @@
 {
- "ledger_format": 1,
+ "ledger_format": 2,
  "fields": {
   "schema": [
    "int"
@@ -107,6 +107,9 @@
    "dict"
   ],
   "card_backfill": [
+   "dict"
+  ],
+  "fact_gap_pass": [
    "dict"
   ]
  },
