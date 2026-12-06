@@ -5,6 +5,7 @@
 
 import json
 import math
+import re
 
 from .constants import (
     ART_MAX,
@@ -14,6 +15,7 @@ from .constants import (
     DISPUTE_OUTCOMES,
     DRILL_RESULTS,
     EXTRAS,
+    FEED_URL_RE,
     FIGURE_CAPS,
     PARAGRAPHS,
     ROUND_LIMITS,
@@ -537,12 +539,17 @@ def basis_question_this_round(st, items, rng):
 
 def podcast_sources(value, where="podcast_sources"):
     """The learner's podcast sources in their one form: {"trusted": [shows], "avoid": [shows]},
-    each a list of names without blanks or repeats. None (never asked) reads as two empty lists.
-    Stops on anything else, so a mistyped setting is never stored."""
+    each a list of names without blanks or repeats, and, when any trusted show has its RSS feed
+    (issue #211: "my shows"), "feeds": {show: feed URL}, keyed by the name as on `trusted`. None
+    (never asked) reads as two empty lists. Stops on anything else, so a mistyped setting is never
+    stored."""
     if value is None:
         return {"trusted": [], "avoid": []}
-    if not isinstance(value, dict) or set(value) - {"trusted", "avoid"}:
-        die('%s must be {"trusted": [shows], "avoid": [shows]}' % where)
+    if not isinstance(value, dict) or set(value) - {"trusted", "avoid", "feeds"}:
+        die(
+            '%s must be {"trusted": [shows], "avoid": [shows]}, with "feeds": {show: RSS feed '
+            "URL} for trusted shows" % where
+        )
     out = {}
     for k in ("trusted", "avoid"):
         v = value.get(k)
@@ -555,6 +562,26 @@ def podcast_sources(value, where="podcast_sources"):
             if x and x.casefold() not in [n.casefold() for n in names]:
                 names.append(x)
         out[k] = names
+    feeds = value.get("feeds") or {}
+    if not isinstance(feeds, dict):
+        die("%s.feeds must be {show: RSS feed URL}" % where)
+    trusted = {n.casefold(): n for n in out["trusted"]}
+    kept = {}
+    for show, url in feeds.items():
+        name = trusted.get(" ".join(str(show).split()).casefold())
+        if name is None:
+            die(
+                "%s.feeds: %r is not on the trusted list (a feed is for a trusted show)"
+                % (where, show)
+            )
+        if not isinstance(url, str) or not re.match(FEED_URL_RE, url.strip()):
+            die(
+                "%s.feeds: the feed of %r must be an http(s) URL without quotes, spaces or $"
+                % (where, name)
+            )
+        kept[name] = url.strip()
+    if kept:
+        out["feeds"] = {n: kept[n] for n in out["trusted"] if n in kept}
     return out
 
 

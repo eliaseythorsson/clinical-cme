@@ -40,6 +40,7 @@ from .keys import check_key_headers
 from .layout import PREPARED_PATH
 from .lint import lint_lines, lint_round, lint_summary, write_lint_details
 from .plan import plan_options_given, plan_round, plan_summary
+from .podcasts import write_feeds
 from .round_text import BANK_RE, PRESENT_RE, blocks, present_blocks
 from .store import NEUTRAL, ROUND, commit, published, write_ledger
 from .themed_blocks import block_status, plan_counts
@@ -152,6 +153,7 @@ def cmd_prepare(args):
             }
     plan["prepared"] = {"gen": content_gen(st), "made": iso(today), "session_id": st.get("next_id")}
     save_json(plan, out)
+    write_feeds(st, plan, folder)  # the feeds the checkers read (issue #211)
     if tags is not None:
         summary["tag_checks"] = tags
     summary.update(
@@ -719,6 +721,7 @@ def take_prepared(args, st, today, path, work, plan_path):
     plan.update(show_coding=st["config"]["show_coding"], **speed_settings(st))
     plan["prepared"] = dict(plan.get("prepared") or {}, used=True)
     save_json(plan, plan_path)
+    write_feeds(st, plan, work)  # for a search after grading (listening.md)
     written = []
     for name in PREPARED_FILES:
         if files.get(name):

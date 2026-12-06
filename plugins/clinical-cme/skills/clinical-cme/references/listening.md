@@ -26,7 +26,8 @@ the same form. How each pick is chosen, topic by topic:
    the short questions' topics once they are answered, behind the scenes; the case's only after
    its last answer). One batch of searches for all such topics and one batch of fetches, in the
    search order of `evidence_check.md` §6 (the topic's names from its line in the kit first, then
-   the trusted shows, then the gap's own words, then the web), and the same verification: only an episode whose own
+   the trusted shows and the feeds of `feeds.json` in the work folder, then the gap's own words,
+   then the web), and the same verification: only an episode whose own
    Spotify page was reached, with the title and the length read from it. Never build or
    guess a link.
 4. **Nothing better found** → the best of the candidates. **No candidate either** → say so
@@ -46,5 +47,6 @@ out with a warning.
 `listening.ask_sources` true → the learner has not been asked for their shows yet: end the
 section with one line, once: "Tell me any podcasts you trust, or want me to avoid, and I'll
 keep to them; say 'listening off' if you'd rather not have this section." What they answer
-goes into the reflection form as `podcast_sources`; no answer needs nothing, and it is not
-asked again.
+goes into the reflection form as `podcast_sources`, with the RSS feed of each trusted show not on
+the shipped list (`templates/podcast_shows.json`), looked up once (Apple Podcasts or Podcast
+Index), as `feeds`: `{show: feed URL}`; no answer needs nothing, and it is not asked again.

@@ -194,7 +194,9 @@ check with you first."
 domain, or the two or three strongest and weakest areas; resource preferences (free only?);
 anything else to know. And (with podcast picks on) one line on listening: "Any podcast shows you
 trust, or want me to avoid?" → `profile.podcast_sources`, always written at setup, with two empty
-lists when none are named, so that it is not asked again. The link opens the episode in Spotify, where one tap saves it; no link can save it to
+lists when none are named, so that it is not asked again. A trusted show that is not on the shipped
+list (`templates/podcast_shows.json`) gets its RSS feed looked up once now (Apple Podcasts' or Podcast
+Index's entry for the show) and passed as `feeds` (`{show: feed URL}`); none found: the name alone. The link opens the episode in Spotify, where one tap saves it; no link can save it to
 the library by itself.
 
 The mix sets `mcqs`, `focused` and `case`; the time sets `session_minutes` (15, 25, 35 or 45).
@@ -234,7 +236,7 @@ pick other numbers, here or on the page.
 | No deeper evidence on topics answered well | `evidence_ladder` false (default true: `evidence_depth.md`) |
 | Frequency | `target_sessions_per_week` 5 / 3 / 2 / 1 |
 | Self-ratings | `profile.domain_self_ratings` {CODE: n} |
-| Podcasts trusted / avoided | `profile.podcast_sources` {"trusted": […], "avoid": […]} |
+| Podcasts trusted / avoided | `profile.podcast_sources` {"trusted": […], "avoid": […]}, with `"feeds": {show: URL}` for trusted shows off the shipped list |
 | Extras unticked (or ticked against the usage) | `flashcards`, `listening`, `under_the_hood`, `basis_questions` false (or true); only those that differ from the usage's |
 | Cards per round named (1 to 100) | `cards_per_round` n (default 16, Economy 8) |
 | Weakest areas named without ratings | 2 for those domains; strongest → 4 |

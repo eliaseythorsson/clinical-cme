@@ -30,6 +30,7 @@ from . import (
     mapping,
     page,
     plan,
+    podcasts,
     prepared,
     record,
     round_commands,
@@ -58,6 +59,7 @@ from .lint import cmd_keys
 from .logs import cmd_addendum, cmd_import, cmd_rebuild_page, cmd_review_doc
 from .mapping import cmd_apply_mapping
 from .plan import PLAN_OPTIONS
+from .podcasts import cmd_feed_match
 from .prepared import cmd_finish_prepare, cmd_prepare, cmd_present
 from .record import cmd_override
 from .round_commands import cmd_answer, cmd_close, cmd_save
@@ -367,6 +369,7 @@ MODULES = (
     layout,
     utilities,
     usage,
+    podcasts,
     blueprint,
     scheduling,
     ledger,
@@ -517,6 +520,9 @@ def build_parser():
     s.add_argument("--results", action="append")
     s.add_argument("--due", choices=("review", "rolling"), default="review")
     s.add_argument("--sweep", type=int)
+    s = command("feed-match", cmd_feed_match, work=False)
+    s.add_argument("--names", required=True)
+    s.add_argument("--file")
     s = command("keys", cmd_keys, work=False)
     s.add_argument("paths", nargs="+")
     s.add_argument("--plan")
