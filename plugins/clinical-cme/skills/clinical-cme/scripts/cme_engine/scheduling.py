@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Elias Eythorsson. The skill's content (SKILL.md, references, templates)
 # is CC BY-NC 4.0: LICENSE.md.
-"""Scheduling: when a topic returns; sub-topics (issue #81); the review's status."""
+"""Scheduling: when a topic returns; sub-topics (issue #81); the review's status; nearness in
+the blueprint (issue #198)."""
 
 import datetime as dt
 
@@ -348,3 +349,63 @@ def review_status(state, today):
     if today >= due + dt.timedelta(days=REVIEW_GRACE_DAYS):
         return True, iso(due)
     return False, iso(due)
+
+
+# ---------------------------------------------------------------- nearness in the blueprint (issue #198)
+
+
+def blueprint_paths(st):
+    """Where each id of the blueprint sits in its tree: {id: (domain, topic, sub-topic)}, with
+    None below the id's own level (a domain is (domain, None, None), a topic (domain, topic,
+    None)). The topic is the blueprint's disease (CARD-03), the sub-topic one point of it
+    (CARD-03c)."""
+    out = {d: (d, None, None) for d in st.get("blueprint") or {}}
+    for tid, info in bp_topics(st).items():
+        out[tid] = (info["domain"], tid, None)
+    for sid, info in bp_subtopics(st).items():
+        out[sid] = (info["domain"], info["topic"], sid)
+    return out
+
+
+def nearness(a, b, policy, paths=None):
+    """How near blueprint ids `a` and `b` are (0 to 1), by the policy's weights: the same
+    sub-topic `nearness_subtopic`, the same disease (topic) `nearness_disease`, the same domain
+    `nearness_domain`, else 0. `paths`: blueprint_paths of the ledger; an id it does not hold is
+    read as a topic of the domain its id prefix names."""
+    paths = paths or {}
+    da, ta, sa = paths.get(a) or (domain_of(a), a, None)
+    db, tb, sb = paths.get(b) or (domain_of(b), b, None)
+    if sa is not None and sa == sb:
+        return policy.nearness_subtopic
+    if ta is not None and ta == tb:
+        return policy.nearness_disease
+    if da == db:
+        return policy.nearness_domain
+    return 0.0
+
+
+def nearness_on(policy):
+    """Whether nearness acts at all: some weight above zero."""
+    return policy.nearness_subtopic > 0 or policy.nearness_disease > 0 or policy.nearness_domain > 0
+
+
+def nearness_pull(tid, tested, today, policy, paths=None):
+    """How strongly the recent tests of its neighbours hold topic `tid` back (0 to 1): the most,
+    over the other ids in `tested` ({id: date last tested}), of their nearness times how recent
+    the test is (1 the same day, fading evenly to 0 after `nearness_window_days`)."""
+    window = max(1, policy.nearness_window_days)
+    pull = 0.0
+    for other, last in tested.items():
+        if other == tid or last is None:
+            continue
+        recency = 1.0 - max(0, (today - last).days) / float(window)
+        if recency <= 0:
+            continue
+        pull = max(pull, nearness(tid, other, policy, paths) * recency)
+    return pull
+
+
+def nearness_delay(pull, policy):
+    """The days a due date is pushed back for a pull (nearness_pull): up to
+    `nearness_delay_days`, in proportion."""
+    return int(round(policy.nearness_delay_days * pull))

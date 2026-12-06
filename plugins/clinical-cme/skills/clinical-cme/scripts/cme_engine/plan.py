@@ -3,6 +3,7 @@
 # is CC BY-NC 4.0: LICENSE.md.
 """The plan of a round (issue #85: in three parts)."""
 
+import datetime as dt
 import random
 
 from .blueprint import (
@@ -27,10 +28,14 @@ from .record import position_for_round, standing_positions
 from .scheduling import (
     answered_well,
     block_rounds_on,
+    blueprint_paths,
     choose_subtopic,
     evidence_depth,
     gap_awaits_retest,
     gap_ref,
+    nearness_delay,
+    nearness_on,
+    nearness_pull,
 )
 from .spacing import spacing_policy
 from .themed_blocks import (
@@ -198,11 +203,25 @@ class Eligible:
             topic_domain(st, t, bpt) for s in log[-10:] for t in (s.get("topics") or [])
         ]
 
+        # Nearness (issue #198): a topic whose near neighbours in the blueprint were tested lately
+        # is held back, its due date pushed back and its pull as new material lowered; with every
+        # weight at zero (the default) nothing is.
+        self.near = nearness_on(policy)
+        if self.near:
+            self.paths = blueprint_paths(st)
+            self.tested = {
+                tid: parse_date(t.get("last"))
+                for tid, t in topics.items()
+                if parse_date(t.get("last"))
+            }
+
         self.gaps_by_topic = gaps_by_topic = {g["topic"]: g for g in st["gaps"] if g.get("topic")}
         gap_rank = self.gap_rank
         due = []
         for tid, t in topics.items():
             nd = parse_date(t.get("due"))
+            if nd and self.near:
+                nd += dt.timedelta(days=nearness_delay(self.pull_of(tid), policy))
             if nd and nd <= today and self.allowed(tid):
                 urgency = 0 if t.get("calibration") in ("overconfident", "confident_error") else 1
                 g = gaps_by_topic.get(tid)
@@ -250,6 +269,12 @@ class Eligible:
             ):
                 gap_ids.append(tid)
 
+    def pull_of(self, tid):
+        """How strongly near neighbours tested lately hold `tid` back (0 to 1; scheduling.py)."""
+        if not self.near:
+            return 0.0
+        return nearness_pull(tid, self.tested, self.today, self.policy, self.paths)
+
     def allowed(self, tid):
         if tid in self.bpt and tid not in self.live:  # retired from the blueprint: never planned
             return False
@@ -281,6 +306,8 @@ class Eligible:
             if tid in self.topics or tid in self.recent or not self.allowed(tid):
                 continue
             w = self.pull.get(tid, 0.0) / (1.0 + self.recent_domains.count(d))
+            if self.near:
+                w *= 1.0 - self.pull_of(tid)
             if w > 0:
                 pool.append((w, tid, d))
         return pool

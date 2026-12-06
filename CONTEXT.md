@@ -381,6 +381,10 @@ Successive rounds coming back to one topic after wrong answers. Limited: no topi
 Every number that decides when a topic returns and how a block shares out its rounds (the interval ladder, the minimum return, the drill-down limits, block length and shares, the backlog), read from the learner's settings with the engine's constants as defaults (`spacing.py`, state_schema.md §4.3). Planning, scheduling and the themed blocks read these numbers only through it.
 _Avoid_: spacing constants, schedule config
 
+**Nearness**:
+How near two blueprint ids are, by the deepest level they share: the same sub-topic, the same disease (topic), the same domain; each level's weight is a spacing-policy setting (zero by default). A topic whose near neighbours were tested lately is held back: its due date read later and its pull as new material lowered, in proportion to nearness and recency (state_schema.md §4.3).
+_Avoid_: similarity, relatedness (that is the round's separation of items)
+
 **Guideline tag**:
 One guideline a decision point cites, at its end in brackets (`[ESC ACS 2023]`; two or more separated by semicolons); the unit that is checked, once for every point that cites it. A baseline, not the only source.
 _Avoid_: citation check per point, reference

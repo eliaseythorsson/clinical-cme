@@ -969,13 +969,29 @@ fit, reads as the default.
 | `backlog_shares` | theme 45, repeat 40, wildcard 15 | — | the shares while the backlog is large |
 | `short_block_topics` | 4 | 1 | an area with fewer topics gets a short block… |
 | `short_block_rounds` | 2 | 1 | …of this many rounds per topic |
+| `nearness_subtopic` | 0 | 0 to 1 | how near two items on the same sub-topic are (CARD-03c, CARD-03c) |
+| `nearness_disease` | 0 | 0 to 1 | …on the same disease (topic: CARD-03a, CARD-03c) |
+| `nearness_domain` | 0 | 0 to 1 | …in the same domain (CARD-03, CARD-04) |
+| `nearness_delay_days` | 0 | 0 | the most days a due date is pushed back by a near neighbour |
+| `nearness_window_days` | 14 | 1 | the days over which a neighbour's test fades out |
 
-Numbers are whole days or counts, at least the value in "Least". Shares are given as
+Numbers are whole days or counts, at least the value in "Least"; the nearness weights are
+numbers from 0 to 1. Shares are given as
 `{"theme": …, "repeat": …, "wildcard": …}` (or a list of `[name, percent]` pairs) naming exactly
 these three, whole percentages adding up to 100. `config.spacing` is a setting like any other
 (`settings --config '{"spacing": {…}}'`): `settings` refuses a field it does not know or a value
 that does not fit (one in a ledger edited by hand reads as the default), and a change to it can
 change the plan, so it sets a prepared round aside (§8).
+
+**Nearness** (issue #198): how near two blueprint ids are is the weight of the deepest level
+they share (`nearness` in `scheduling.py`). A topic's **pull** is the most, over the other topics
+tested, of its nearness to one times how recent that test is (1 the same day, fading evenly to 0
+after `nearness_window_days`). The plan reads a topic as due `round(nearness_delay_days × pull)`
+days after its due date (the date stored and `status`'s count of overdue topics are not
+changed), and an untested topic's weight as new or wildcard material is multiplied by
+`1 − pull`. Planning picks topics (diseases), so between two topics only the domain weight
+acts; the finer levels are there for ids below a topic. All three weights at 0 (the default):
+no delay and no down-weighting, every plan as before.
 
 **New switches.** Later rules of the spacing design (#187: fact-miss routing #196, card pull-back
 #197, nearness weights #198, presets #200) add their numbers here: a field of the policy, its

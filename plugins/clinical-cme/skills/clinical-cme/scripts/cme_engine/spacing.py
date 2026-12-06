@@ -69,6 +69,15 @@ class SpacingPolicy:
     # rounds per topic
     short_block_topics: int
     short_block_rounds: int
+    # nearness in the blueprint (issue #198): how near two ids are at each level (a fraction, 0
+    # to 1; same sub-topic, same disease, same domain), the most days a due date is pushed back
+    # by a near neighbour tested just now, and the days over which a neighbour's test fades out.
+    # All zero weights (the default): no delay and no down-weighting, the plan as before.
+    nearness_subtopic: float
+    nearness_disease: float
+    nearness_domain: float
+    nearness_delay_days: int
+    nearness_window_days: int
 
 
 def spacing_defaults():
@@ -88,11 +97,16 @@ def spacing_defaults():
         backlog_shares=tuple(BACKLOG_SHARES),
         short_block_topics=SHORT_BLOCK_TOPICS,
         short_block_rounds=SHORT_BLOCK_ROUNDS,
+        nearness_subtopic=0.0,
+        nearness_disease=0.0,
+        nearness_domain=0.0,
+        nearness_delay_days=0,
+        nearness_window_days=14,
     )
 
 
-# What config.spacing may give: field -> the least whole number it takes, or "shares" for a
-# share of a round's short questions.
+# What config.spacing may give: field -> the least whole number it takes, "shares" for a
+# share of a round's short questions, or "fraction" for a number from 0 to 1.
 SPACING_SETTINGS = {
     "min_return_days": 0,
     "overconfident_return_days": 0,
@@ -106,7 +120,18 @@ SPACING_SETTINGS = {
     "backlog_shares": "shares",
     "short_block_topics": 1,
     "short_block_rounds": 1,
+    "nearness_subtopic": "fraction",
+    "nearness_disease": "fraction",
+    "nearness_domain": "fraction",
+    "nearness_delay_days": 0,
+    "nearness_window_days": 1,
 }
+
+
+def _fraction(v):
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or not 0 <= v <= 1:
+        return None
+    return float(v)
 
 
 def _whole(v, least):
@@ -155,6 +180,9 @@ def spacing_problems(own):
                     "config.spacing.%s must name theme, repeat and wildcard with whole"
                     " percentages adding up to 100" % name
                 )
+        elif least == "fraction":
+            if _fraction(v) is None:
+                problems.append("config.spacing.%s must be a number from 0 to 1" % name)
         elif _whole(v, least) is None:
             problems.append(
                 "config.spacing.%s must be a whole number of at least %d" % (name, least)
@@ -180,6 +208,8 @@ def spacing_policy(st=None):
             v = (
                 _shares(own[name], getattr(policy, name))
                 if least == "shares"
+                else _fraction(own[name])
+                if least == "fraction"
                 else _whole(own[name], least)
             )
             if v is not None:
