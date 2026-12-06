@@ -693,6 +693,19 @@ Mastery per topic is the mean of its items' scores this round, after confidence 
 | 2.5–3.5 | hold |
 | ≤ 2 | reset to 0 |
 
+**Fact misses** (with `config.spacing.fact_misses_to_cards` true, §4.3; off by default, issue
+#196). When every error record on the topic's items this round is `category: knowledge` with
+`knowledge_type` `missing`, `numeric` or `outdated` (at least one, and every item without an
+error record answered well: an uncoded miss is not known to be a fact), the topic **keeps its
+step** whatever the mastery: no advance, no reset. Its interval is that step's when the main
+decision of every item was right, and the step below's when one was wrong because of the fact:
+the topic comes back sooner, from its rung, without the few-day repeat of a reset. The main decision is an
+MCQ's `correct`; for a focused question or the case, the examiner's score of 3 or more (the
+grading tables give 3 only to the right decision; `graded` where the learner set the score). A
+confident error, `misapplied`, and every other category schedule as above. Gaps and their cards
+are as without the switch. `save` and `close` report `"fact_miss": "decision_right"` or
+`"decision_wrong"` for such a topic.
+
 **No topic returns sooner than three days**, whatever the step, the answer or the calibration
 (with the default intervals: a miss, a confident error and a topic held at step 0 all return
 after three days). The day after a round the learner still holds the feedback in short-term
@@ -974,9 +987,10 @@ fit, reads as the default.
 | `nearness_domain` | 0 | 0 to 1 | …in the same domain (CARD-03, CARD-04) |
 | `nearness_delay_days` | 0 | 0 | the most days a due date is pushed back by a near neighbour |
 | `nearness_window_days` | 14 | 1 | the days over which a neighbour's test fades out |
+| `fact_misses_to_cards` | false | — | a topic whose misses are all facts keeps its step (§4, "Fact misses") |
 
 Numbers are whole days or counts, at least the value in "Least"; the nearness weights are
-numbers from 0 to 1. Shares are given as
+numbers from 0 to 1; a switch is `true` or `false`. Shares are given as
 `{"theme": …, "repeat": …, "wildcard": …}` (or a list of `[name, percent]` pairs) naming exactly
 these three, whole percentages adding up to 100. `config.spacing` is a setting like any other
 (`settings --config '{"spacing": {…}}'`): `settings` refuses a field it does not know or a value

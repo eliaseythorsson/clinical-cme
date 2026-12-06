@@ -30,6 +30,7 @@ from .constants import (
     DRILLDOWN_BLOCK_ROUNDS,
     DRILLDOWN_MAX_ROUNDS,
     DRILLDOWN_PAUSE_DAYS,
+    FACT_MISSES_TO_CARDS,
     MIN_RETURN_DAYS,
     OVERCONFIDENT_RETURN_DAYS,
     SELF_GAP_RETURN_DAYS,
@@ -78,6 +79,8 @@ class SpacingPolicy:
     nearness_domain: float
     nearness_delay_days: int
     nearness_window_days: int
+    # fact misses go to cards (issue #196): a topic whose misses are all facts keeps its rung
+    fact_misses_to_cards: bool
 
 
 def spacing_defaults():
@@ -102,11 +105,13 @@ def spacing_defaults():
         nearness_domain=0.0,
         nearness_delay_days=0,
         nearness_window_days=14,
+        fact_misses_to_cards=FACT_MISSES_TO_CARDS,
     )
 
 
 # What config.spacing may give: field -> the least whole number it takes, "shares" for a
-# share of a round's short questions, or "fraction" for a number from 0 to 1.
+# share of a round's short questions, "fraction" for a number from 0 to 1, or "switch" for
+# true or false.
 SPACING_SETTINGS = {
     "min_return_days": 0,
     "overconfident_return_days": 0,
@@ -125,6 +130,7 @@ SPACING_SETTINGS = {
     "nearness_domain": "fraction",
     "nearness_delay_days": 0,
     "nearness_window_days": 1,
+    "fact_misses_to_cards": "switch",
 }
 
 
@@ -174,6 +180,9 @@ def spacing_problems(own):
             )
         elif v is None:
             continue  # null: the default
+        elif least == "switch":
+            if not isinstance(v, bool):
+                problems.append("config.spacing.%s must be true or false" % name)
         elif least == "shares":
             if _shares(v, getattr(defaults, name)) is None:
                 problems.append(
@@ -205,13 +214,14 @@ def spacing_policy(st=None):
         for name, least in SPACING_SETTINGS.items():
             if own.get(name) is None:
                 continue
-            v = (
-                _shares(own[name], getattr(policy, name))
-                if least == "shares"
-                else _fraction(own[name])
-                if least == "fraction"
-                else _whole(own[name], least)
-            )
+            if least == "switch":
+                v = own[name] if isinstance(own[name], bool) else None
+            elif least == "shares":
+                v = _shares(own[name], getattr(policy, name))
+            elif least == "fraction":
+                v = _fraction(own[name])
+            else:
+                v = _whole(own[name], least)
             if v is not None:
                 changes[name] = v
     return replace(policy, **changes) if changes else policy

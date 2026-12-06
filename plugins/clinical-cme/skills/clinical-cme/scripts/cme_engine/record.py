@@ -35,6 +35,7 @@ from .scheduling import (
     answered_well,
     drilldown_over,
     ensure_topic,
+    fact_miss_kind,
     gap_awaits_retest,
     item_answered_well,
     item_outcome,
@@ -497,8 +498,9 @@ def _schedule_tested_topic(
         comfort = None if comfort is None else max(1, min(5, int(round(float(comfort)))))
     except (TypeError, ValueError):
         comfort = None
+    fact = fact_miss_kind(items) if policy.fact_misses_to_cards else None
     step, due, calibration, interval = schedule_topic(
-        t.get("step"), mastery, comfort, misconception, self_gap, intervals, rdate, policy
+        t.get("step"), mastery, comfort, misconception, self_gap, intervals, rdate, policy, fact
     )
     pause = policy.drilldown_pause_days
     limited = (
@@ -538,6 +540,8 @@ def _schedule_tested_topic(
         "comfort": comfort,
         "misconception": misconception,
     }
+    if fact and not misconception:  # issue #196: the topic kept its rung, the facts go to cards
+        line["fact_miss"] = fact
     if limited:
         line["drilldown_limit"] = True
     if tid in stops:
