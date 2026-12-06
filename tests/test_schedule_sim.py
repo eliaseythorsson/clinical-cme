@@ -1,0 +1,96 @@
+# SPDX-License-Identifier: MIT
+"""The scheduler simulation (sim/schedule_sim.py, issue #195): the engine's own planning and
+recording over many rounds with a scripted learner, no LLM. A tiny run here: deterministic under a
+seed, the four measures in the record, S0 with no card pull-backs, a replay from a synthetic
+example ledger, and a strategy's config reaching the engine's spacing policy."""
+
+import importlib.util
+import json
+import os
+
+import pytest
+
+from conftest import ROOT
+
+LEDGER = os.path.join(ROOT, "tests", "fixtures", "ledgers", "mid_curriculum", "ledger.json")
+
+
+@pytest.fixture(scope="module")
+def sim():
+    spec = importlib.util.spec_from_file_location(
+        "schedule_sim", os.path.join(ROOT, "sim", "schedule_sim.py")
+    )
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_tiny_run_is_deterministic_and_has_the_measures(sim, tmp_path):
+    argv = ["--seeds", "1-2", "--weeks", "6", "--learner", "synthetic", "--learner", "replay"]
+    argv += ["--ledger", LEDGER]
+    first = sim.main(argv + ["--out", str(tmp_path / "a")])
+    second = sim.main(argv + ["--out", str(tmp_path / "b")])
+    assert (tmp_path / "a" / "results.json").read_bytes() == (
+        tmp_path / "b" / "results.json"
+    ).read_bytes()
+    assert (tmp_path / "a" / "summary.md").read_text().startswith("# Scheduler simulation")
+    assert first == second
+    assert [(r["strategy"], r["learner"]) for r in first["records"]] == [
+        ("S0", "synthetic"),
+        ("S0", "replay"),
+    ]
+    for rec in first["records"]:
+        m = rec["measures"]
+        assert rec["seeds"] == [1, 2] and len(rec["runs"]) == 2
+        assert 0 <= m["same_subtopic_8w_share"] <= 1
+        assert m["subtopics_tested"] > 0
+        assert m["blueprint_touched_3_months"] is None  # six weeks: not reached
+        assert m["cards_per_week"] > 0
+        assert m["card_pullbacks"] == 0  # today's rules never pull a topic forward
+        for run in rec["runs"]:
+            assert run["rounds"] == 6 and run["items"] > 0
+    json.loads((tmp_path / "a" / "results.json").read_text())
+
+
+def test_seeds_differ(sim):
+    s0 = sim.load_strategy("S0")
+    a = sim.run_one(s0, "synthetic", 1, 8)
+    b = sim.run_one(s0, "synthetic", 2, 8)
+    assert a != b
+
+
+def test_blueprint_touched_by_three_months(sim):
+    run = sim.run_one(sim.load_strategy("S0"), "synthetic", 3, 13)
+    share = run["blueprint_touched"]["3_months"]
+    assert 0 < share < 1 and run["blueprint_touched"]["12_months"] is None
+
+
+def test_strategy_config_reaches_the_spacing_policy(sim, tmp_path):
+    path = tmp_path / "long.json"
+    path.write_text(
+        json.dumps(
+            {
+                "name": "LONG",
+                "config": {
+                    "intervals_days": [14, 30, 60, 120, 240, 365],
+                    "spacing": {"min_return_days": 14, "block_length": 6},
+                },
+            }
+        )
+    )
+    strategy = sim.load_strategy(str(path))
+    st, _ = sim.synthetic_ledger()
+    sim.apply_strategy(st, strategy)
+    policy = sim.cme.spacing_policy(st)
+    assert policy.intervals_days[0] == 14 and policy.min_return_days == 14
+    assert policy.block_length == 6
+    long_run = sim.run_one(strategy, "synthetic", 1, 12)
+    base = sim.run_one(sim.load_strategy("S0"), "synthetic", 1, 12)
+    assert long_run["same_subtopic_8w"]["returns"] <= base["same_subtopic_8w"]["returns"]
+
+
+def test_a_strategy_with_a_bad_spacing_field_is_refused(sim, tmp_path):
+    path = tmp_path / "bad.json"
+    path.write_text(json.dumps({"name": "BAD", "config": {"spacing": {"no_such": 1}}}))
+    with pytest.raises(SystemExit):
+        sim.load_strategy(str(path))

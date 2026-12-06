@@ -192,6 +192,34 @@ ledger: it names the extra checks the persona's round must pass.
 
 A persona file elsewhere can be given by path (`--persona path/to/file.md`).
 
+## Scheduler simulation (no LLM)
+
+`schedule_sim.py` is a separate, deterministic tool (issue #195): it drives the engine's own
+planning and recording (`plan_round`, `record_round` with the reflection, then the close's deck
+step) round after round with a scripted learner, under a **strategy**, and measures where the
+schedule sends the learner. It shares nothing with the round flow above and needs no agent.
+
+```
+python3 sim/schedule_sim.py                                  # S0, synthetic learner, seeds 1-5, 52 weeks
+python3 sim/schedule_sim.py --strategy S0 --strategy my.json --seeds 1-9
+python3 sim/schedule_sim.py --learner replay --ledger <private state.json>
+```
+
+- **Strategies** are JSON files in `sim/strategies/` (or any path): `{"name", "label", "note",
+  "config"}`; `config` is laid over the ledger's settings (`intervals_days`, `spacing` with the
+  spacing policy's fields, `cme_engine/spacing.py`). `S0.json` (today's rules) has an empty config.
+  A new switch of the policy is one more key under `config.spacing`.
+- **Learners**: `synthetic`, a new learner on the default blueprint doing one round a week; `replay`,
+  a ledger continued from the day after its last round. A replay reads a learner's data: run it
+  privately, outside the repo or in `sim/runs/`, and never commit the ledger or the output.
+- **Measures**, medians over the seeds: sub-topics back within 8 weeks (share of those tested, and
+  the returns), share of the blueprint's topics touched by 3 and 12 months, cards released per week
+  beside the deck's new-cards-per-day setting, and topics pulled back by struggling cards (0 under
+  today's rules; #197 adds the switch).
+- **Output**: `results.json` (one record per strategy x learner, each seed's run, the learner model)
+  and `summary.md`, in `--out` (default `sim/runs/schedule-<strategies>/`, not committed). A year of
+  rounds takes about a second per seed. `tests/test_schedule_sim.py` runs a tiny one in CI.
+
 ## Files of a run (`sim/runs/<stamp>/`, not committed)
 
 The folder is named after the second the run started (`YYYYmmdd-HHMMSS`); a run started in the
