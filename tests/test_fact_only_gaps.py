@@ -2,10 +2,10 @@
 """A fact-only miss opens no gap (issue #228, behind config.spacing.fact_misses_to_cards).
 
 With the switch on, a topic whose misses this round are all facts (knowledge: missing, numeric,
-outdated) with every main decision right opens no gap: `save` drops the examiner's gap on it with
-a warning, and its items' cards are released as gap cards, queued first. A wrong decision, a
-basis question, a transfer gap and the learner's own report keep their gaps; switch off, nothing
-changes."""
+outdated), the main decision right or wrong, opens no gap: `save` drops the examiner's gap on it
+with a warning, and its items' cards are released as gap cards, queued first (a wrong decision
+also returns sooner, #196). A basis question, a confident error, a transfer gap and the
+learner's own report keep their gaps; switch off, nothing changes."""
 
 import copy
 
@@ -78,9 +78,20 @@ def test_switch_off_opens_the_gap_as_before():
     assert not [w for w in warnings if "facts only" in w]
 
 
-def test_a_fact_miss_with_the_decision_wrong_keeps_its_gap():
-    gaps, warnings, _ = record([focused(2, fact_error())], [GRADED])
-    assert [g["gap"] for g in gaps] == ["the dose"]
+def test_a_fact_miss_with_the_decision_wrong_opens_no_gap_either():
+    gaps, warnings, summary = record([focused(2, fact_error())], [GRADED])
+    assert gaps == [] and summary[TOPIC]["fact_miss"] == "decision_wrong"
+    assert [w for w in warnings if w.startswith(TOPIC + ": the misses are facts only")]
+    mcq = {"type": "mcq", "topic": TOPIC, "mastery": 1, "correct": False, "confidence": "unsure"}
+    mcq["coding"] = {"errors": [fact_error("missing")]}
+    gaps, _, summary = record([mcq], [GRADED])
+    assert gaps == [] and summary[TOPIC]["fact_miss"] == "decision_wrong"
+
+
+def test_a_confident_error_keeps_its_gap():
+    gaps, warnings, summary = record([focused(2, fact_error(), confidence="sure")], [GRADED])
+    assert [sorted(g["source"]) for g in gaps] == [["graded", "misconception"]]
+    assert summary[TOPIC]["misconception"] is True
     assert not [w for w in warnings if "facts only" in w]
 
 
@@ -123,9 +134,11 @@ def test_carded_fact_topics():
     items = [
         focused(3, fact_error()),
         dict(focused(2, fact_error()), topic="CARD-01"),
+        dict(focused(2, fact_error(), confidence="sure"), topic="PULM-01"),
+        dict(focused(3, fact_error(), basis=True), topic="GI-01"),
         dict(focused(4), topic="RENAL-02"),
     ]
-    assert cme.carded_fact_topics(items, on) == {TOPIC}
+    assert cme.carded_fact_topics(items, on) == {TOPIC, "CARD-01"}
     assert cme.carded_fact_topics(items, cme.spacing_policy()) == set()
 
 

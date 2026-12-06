@@ -214,8 +214,8 @@ python3 sim/schedule_sim.py $(for i in 0 1 2 3 4 5 6 7 8; do echo --strategy S$i
   strategies of #191, with their results and the recommended default and presets in
   `sim/reports/spacing-strategies-2026-12/summary.md` (#199; the table and notes are the tool's,
   the sections around them were written by hand). The scripted examiner writes a gap for every
-  score of 2 or less; under `fact_misses_to_cards` the engine drops it for a fact-only miss with
-  the main decision right (#228), as for a real examiner.
+  score of 2 or less; under `fact_misses_to_cards` the engine drops it for a fact-only miss, the
+  main decision right or wrong (#228), as for a real examiner.
 - **Learners**: `synthetic`, a new learner on the default blueprint doing one round a week; `replay`,
   a ledger continued from the day after its last round. A replay reads a learner's data: run it
   privately, outside the repo or in `sim/runs/`, and never commit the ledger or the output.

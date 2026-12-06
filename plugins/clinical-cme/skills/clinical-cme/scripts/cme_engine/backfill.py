@@ -690,8 +690,9 @@ def fact_only_gaps(st):
     index, item) of the items behind it with a miss]). Strict: the examiner wrote it from graded
     items alone (source `graded` only: no confident error, transfer, deck card or the learner's
     own report), on a topic still in play; every item behind it (fact_gap_items) is coded, none a
-    basis question, every error a fact miss (knowledge: missing, numeric, outdated) and every main
-    decision right (fact_miss_kind "decision_right", #196). An uncoded or mixed gap is not one."""
+    basis question, every error a fact miss (knowledge: missing, numeric, outdated; fact_miss_kind,
+    #196), the main decision right or wrong, as a round's fact-only miss opens no gap (#228). An
+    uncoded or mixed gap is not one."""
     live, bpt = bp_live_topics(st), bp_topics(st)
     out = []
     for g in st["gaps"]:
@@ -707,7 +708,7 @@ def fact_only_gaps(st):
         items = [it for _, _, it in behind]
         if not items or any(it.get("basis") is True for it in items):
             continue
-        if fact_miss_kind(items) != "decision_right":
+        if fact_miss_kind(items) is None:
             continue
         out.append((g, [x for x in behind if ((x[2].get("coding") or {}).get("errors"))]))
     return sorted(out, key=lambda x: (str(x[0].get("opened") or x[0].get("date")), x[0]["id"]))

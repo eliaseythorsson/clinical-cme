@@ -15,7 +15,7 @@ from conftest import ROUND
 from examples import cme
 from test_backfill import TODAY, Backfill, cards_for, sess
 
-FACT_ONLY = {"G0001", "G0006"}
+FACT_ONLY = {"G0001", "G0003", "G0006"}
 
 
 def error(category="knowledge", knowledge_type="missing"):
@@ -45,7 +45,7 @@ def gap(gid, topic, date, source=("graded",), **more):
 
 
 def mixed_ledger(switch=True):
-    """A ledger with mixed gaps: two fact-only (G0001, G0006), the others not."""
+    """A ledger with mixed gaps: three fact-only (G0001, G0003, G0006), the others not."""
     st = examples.load_ledger("mid_curriculum")
     st["sessions"] = [
         sess(
@@ -58,7 +58,7 @@ def mixed_ledger(switch=True):
                 {"type": "focused", "topic": "GI-02", "mastery": 3},
                 **coded(error(knowledge_type="misapplied")),
             ),
-            # a fact miss, but the decision was wrong
+            # a fact miss with the decision wrong: G0003 is fact-only too (#228)
             dict(
                 {"type": "mcq", "topic": "CARD-05", "mastery": 1, "correct": False},
                 **coded(error(knowledge_type="numeric")),
@@ -105,7 +105,8 @@ def open_ids(st):
 # ---- which gaps are fact-only
 
 
-def test_only_gaps_coded_with_fact_misses_and_the_decision_right_are_fact_only():
+def test_only_gaps_coded_with_fact_misses_alone_are_fact_only():
+    # the main decision right or wrong (#228): as a round's fact-only miss opens no gap
     found = cme.fact_only_gaps(mixed_ledger())
     assert {g["id"] for g, _ in found} == FACT_ONLY
     assert all(len(missed) == 1 for _, missed in found)
@@ -123,11 +124,11 @@ def test_a_later_reasoning_miss_on_the_topic_takes_the_gap_out():
         )
     )
     st["gaps"][0]["date"] = "2026-10-09"  # the gap was written again by that round
-    assert {g["id"] for g, _ in cme.fact_only_gaps(st)} == {"G0006"}
+    assert {g["id"] for g, _ in cme.fact_only_gaps(st)} == {"G0003", "G0006"}
 
 
 def test_the_pass_waits_only_with_flashcards_on_the_switch_on_and_not_yet_run():
-    assert cme.fact_gap_pass_waiting(mixed_ledger()) == 2
+    assert cme.fact_gap_pass_waiting(mixed_ledger()) == 3
     assert cme.fact_gap_pass_waiting(mixed_ledger(switch=False)) == 0
     off = mixed_ledger()
     off["config"].update(
@@ -144,38 +145,39 @@ def test_the_pass_waits_only_with_flashcards_on_the_switch_on_and_not_yet_run():
 def test_the_pass_closes_only_the_fact_only_gaps_and_runs_once(tmp_path):
     w = Backfill(tmp_path).setup(st=mixed_ledger())
     out = w.backfill("--gaps")
-    assert out["ready"] is True and out["gaps"] == 2 and out["items"] == 2 and out["author"]
+    assert out["ready"] is True and out["gaps"] == 3 and out["items"] == 3 and out["author"]
     plan = w.plan()
     assert plan["kind"] == "fact_gaps"
     assert {i["gap_id"] for i in plan["items"]} == FACT_ONLY
     assert {(i["session"], i["topic"]) for i in plan["items"]} == {
         ("S0001", "HEME-04"),
+        ("S0001", "CARD-05"),
         ("S0002", "ENDO-06"),
     }
     w.write_cards(cards_for(plan))
     lint = w.run("--today", TODAY, "backfill", "--work", w.path, "--lint")
     assert json.loads(lint.stdout)["ok"] is True
     out = w.finish()
-    assert out["gaps_closed"] == 2 and out["cards"]["released"] == 2
+    assert out["gaps_closed"] == 3 and out["cards"]["released"] == 3
     ledger = w.read_json("publish", "data", "state.json")
-    assert open_ids(ledger) == {"G0002", "G0003", "G0004", "G0005", "G0007", "G0008"}
+    assert open_ids(ledger) == {"G0002", "G0004", "G0005", "G0007", "G0008"}
     closed = [r for r in ledger["resolved"] if r.get("closed_by") == "cards"]
     assert {r["id"] for r in closed} == FACT_ONLY
     assert all(r["reason"] == "carried by cards" and r["resolved"] == TODAY for r in closed)
     made = ledger["fact_gap_pass"]
     assert {g["id"] for g in made["closed"]} == FACT_ONLY and made["shown"] is None
-    assert made["cards"] == 2 and made["kept"] == 0
+    assert made["cards"] == 3 and made["kept"] == 0
     assert all(sids == ["backfill-gaps"] for sids in ledger["card_facts"].values())
     anki = Path(out["anki"]).read_text(encoding="utf-8")
     assert out["anki"].endswith("clinical-cme-cards-backfill-gaps.txt")
-    assert anki.count("clinical-cme::gap") == 2
+    assert anki.count("clinical-cme::gap") == 3
     # the progress review lists them apart: carried by cards, not learned by a retest
     s = w.run_json("--today", TODAY, "stats", "--work", w.path)
     assert {g["id"] for g in s["gaps_closed_by_cards"]} == FACT_ONLY
     assert not FACT_ONLY & {g.get("id") for g in s["gaps_resolved"]}
     # run again in the same job: the same result
     again = w.finish()
-    assert again["gaps_closed"] == 2
+    assert again["gaps_closed"] == 3
     ledger2 = w.read_json("publish", "data", "state.json")
     assert open_ids(ledger2) == open_ids(ledger) and ledger2["resolved"] == ledger["resolved"]
     assert {g["id"] for g in ledger2["fact_gap_pass"]["closed"]} == FACT_ONLY
@@ -203,20 +205,23 @@ def test_a_gap_whose_item_got_no_verified_card_stays_open(tmp_path):
     assert out["gaps_closed"] == 1 and any("stay open" in x for x in out["warnings"])
     ledger = w.read_json("publish", "data", "state.json")
     assert "G0006" in open_ids(ledger) and "G0001" not in open_ids(ledger)
-    assert ledger["fact_gap_pass"]["kept"] == 1
+    assert ledger["fact_gap_pass"]["kept"] == 2
 
 
 def test_a_gap_carried_by_a_card_its_round_released_closes_without_the_author(tmp_path):
     w = Backfill(tmp_path).setup(st=mixed_ledger())
-    for sid, topic in (("S0001", "HEME-04"), ("S0002", "ENDO-06")):
+    for sid, topic in (("S0001", ("HEME-04", "CARD-05")), ("S0002", ("ENDO-06",))):
         path = w.store("data", "sessions", "%s.json" % sid)
         doc = json.loads(Path(path).read_text())
-        doc["cards"] = [{"fact": "x-%s/y" % sid.lower(), "topic": topic, "from_gap": True}]
+        doc["cards"] = [
+            {"fact": "x-%s-%s/y" % (sid.lower(), t.lower()), "topic": t, "from_gap": True}
+            for t in topic
+        ]
         Path(path).write_text(json.dumps(doc))
     out = w.backfill("--gaps")
-    assert out["author"] is False and out["items"] == 0 and out["gaps"] == 2
+    assert out["author"] is False and out["items"] == 0 and out["gaps"] == 3
     out = w.finish()
-    assert out["gaps_closed"] == 2 and out["cards"]["released"] == 0
+    assert out["gaps_closed"] == 3 and out["cards"]["released"] == 0
     assert open_ids(w.read_json("publish", "data", "state.json")).isdisjoint(FACT_ONLY)
 
 
@@ -241,7 +246,7 @@ def test_with_no_session_document_the_gaps_stay_open_and_the_pass_is_over(tmp_pa
     assert out["backfill"] is False and out["why"] == "nothing_eligible"
     ledger = w.read_json("publish", "data", "state.json")
     assert open_ids(ledger) >= FACT_ONLY
-    assert ledger["fact_gap_pass"]["closed"] == [] and ledger["fact_gap_pass"]["kept"] == 2
+    assert ledger["fact_gap_pass"]["closed"] == [] and ledger["fact_gap_pass"]["kept"] == 3
 
 
 # ---- the list, shown once at the next close

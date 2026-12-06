@@ -115,9 +115,10 @@ def fact_miss_kind(items):
 
 def carded_fact_topics(items, policy):
     """The topics of a round's `items` whose misses go to cards and open no gap (issue #228): with
-    the policy's fact_misses_to_cards, those whose items' misses are fact misses only with every
-    main decision right (fact_miss_kind "decision_right"), and no basis question among them (a
-    basis miss opens its gap by rule 14). Empty with the switch off."""
+    the policy's fact_misses_to_cards, those whose items' misses are fact misses only
+    (fact_miss_kind, the main decision right or wrong: a wrong one returns sooner by #196), with no
+    basis question among them (a basis miss opens its gap by rule 14) and no confident error (a
+    misconception opens its gap). Empty with the switch off."""
     if not policy.fact_misses_to_cards:
         return set()
     by_topic = {}
@@ -127,8 +128,17 @@ def carded_fact_topics(items, policy):
     return {
         tid
         for tid, its in by_topic.items()
-        if not any(i.get("basis") is True for i in its) and fact_miss_kind(its) == "decision_right"
+        if not any(i.get("basis") is True for i in its)
+        and fact_miss_kind(its) is not None
+        and not any(_confident_error(i) for i in its)
     }
+
+
+def _confident_error(item):
+    try:
+        return adjusted_item_mastery(item)[1]
+    except (TypeError, ValueError):
+        return False
 
 
 def adjusted_item_mastery(item):

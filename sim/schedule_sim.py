@@ -21,8 +21,8 @@ rules, has an empty config. A later switch (fact-miss routing #196, card pull-fo
 nearness weights #198) is one more key under config.spacing: the strategy format does not change.
 S0-S8 (sim/strategies/) are the nine strategies of #191; their results are in
 sim/reports/spacing-strategies-2026-12/ (#199). The scripted examiner writes a gap for every score
-of 2 or less; with fact_misses_to_cards on, the engine drops it for a fact-only miss with the main
-decision right (#228), as it does for a real examiner.
+of 2 or less; with fact_misses_to_cards on, the engine drops it for a fact-only miss, the main
+decision right or wrong (#228), as it does for a real examiner.
 
 **Learners**: `synthetic` (iv), a new learner on the default blueprint and default settings doing
 one round a week; `replay` (i), the ledger at --ledger, continued from the day after its last

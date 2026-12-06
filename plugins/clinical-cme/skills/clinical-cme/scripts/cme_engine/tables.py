@@ -398,7 +398,7 @@ COMMANDS = (
         "`config.spacing.fact_misses_to_cards` true; `why` also `fact_misses_off`): the open gaps that are "
         "fact-only by their coding (source `graded` alone; every item behind the gap, on its topic from "
         "the day it opened to the day it was last written, coded, no basis question, every error knowledge "
-        "`missing`, `numeric` or `outdated`, every main decision right; an uncoded or mixed gap stays "
+        "`missing`, `numeric` or `outdated`, the main decision right or wrong (#228); an uncoded or mixed gap stays "
         "open), the items with a miss as plan items (`gap_id`; one whose round released a card from the "
         "gap is carried already), the gaps as `gaps`; prints `gaps`, `items` and `author` (false: no card to "
         "write, run `finish-backfill` at once). When none can be carried (no session document or key) it "

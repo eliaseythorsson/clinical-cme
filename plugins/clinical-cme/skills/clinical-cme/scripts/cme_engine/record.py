@@ -412,16 +412,17 @@ def _round_gaps(rnd, refl):
 
 def _drop_fact_gaps(rnd, policy, new_gaps_by_topic, warnings):
     """Issue #228: with config.spacing.fact_misses_to_cards, a topic whose misses this round are
-    fact misses only with every main decision right (carded_fact_topics) opens no gap: its facts
-    go to cards, queued first. The examiner's gaps on it (source `graded`, or none) are dropped
-    with a warning; a transfer gap and the learner's own report are kept."""
+    fact misses only, the main decision right or wrong (carded_fact_topics), opens no gap: its
+    facts go to cards, queued first (a wrong decision also returns sooner, #196). The examiner's
+    gaps on it (source `graded`, or none) are dropped with a warning; a transfer gap and the
+    learner's own report are kept."""
     for tid in carded_fact_topics(rnd.get("items"), policy):
         gs = new_gaps_by_topic.get(tid) or []
         kept = [g for g in gs if (g.get("source") or "graded") != "graded"]
         if len(kept) == len(gs):
             continue
         warnings.append(
-            "%s: the misses are facts only and the main decision was right, so no gap is opened "
+            "%s: the misses are facts only, so no gap is opened "
             "(config.spacing.fact_misses_to_cards): the examiner's gap was dropped; the facts go "
             "to cards, queued first" % tid
         )

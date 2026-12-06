@@ -61,7 +61,7 @@ Read this when `close` printed `fact_gap_pass` (with `turn`: its `read`). With f
 card rather than a gap's retest; a ledger kept before that may still hold such gaps. This pass,
 once per ledger and only with flashcards on, turns them into cards and closes them. Strict: only a
 gap every item behind which was coded with fact misses alone (knowledge: missing, numeric,
-outdated) and its main decision right; an uncoded or mixed gap stays open.
+outdated), its main decision right or wrong; an uncoded or mixed gap stays open.
 
 After the close has been sent and published, in a job of its own, the steps above with `--gaps`:
 
