@@ -9,6 +9,7 @@ import os
 import re
 import sys
 
+from .backfill import fact_gap_pass_waiting, fact_gaps_to_show
 from .blueprint import bp_topics
 from .cards import (
     DECK_TITLE,
@@ -736,6 +737,12 @@ def cmd_close(args):
     hint = time_hint(st)
     if hint:
         res["time_hint"] = hint["text"]  # one line of the closing message
+    shown = fact_gaps_to_show(st, sid)  # the gaps the fact-gap pass closed: listed once (#205)
+    if shown:
+        res["fact_gaps_closed"] = shown
+    waiting = fact_gap_pass_waiting(st)  # the fact-gap pass may run after this round (#205)
+    if waiting:
+        res["fact_gap_pass"] = waiting
     asked = requested_at_close(work, doc, sid, today, res.setdefault("warnings", []), st)
     if not res["warnings"]:
         res.pop("warnings")

@@ -26,9 +26,11 @@ from .cards import (
     write_deck,
 )
 from .layout import session_path
+from .scheduling import fact_miss_kind, number_gaps
+from .spacing import spacing_policy
 from .store import NEUTRAL, commit, store_kind
 from .usage import backfill_card_caps, caps_off, guideline_context, usage_mode
-from .utilities import die, is_case, iso, load_json, read_text, save_json, today_from
+from .utilities import clip, die, is_case, iso, load_json, read_text, save_json, today_from
 from .work import (
     ANKI_DIR,
     ANKI_FILE,
@@ -269,6 +271,11 @@ def backfill_release(cards, evidence, plan, today, caps=None, most=None):
     most = (plan or {}).get("max_cards") or 0 if most is None else most
     counts = dict.fromkeys(("released", "dropped", "unchecked", "repeated", "left_out"), 0)
     taken, out, facts_out, twice = {}, [], set(), 0
+    gap_of = {
+        i["id"]: i.get("gap_id")
+        for i in (plan or {}).get("items") or []
+        if isinstance(i, dict) and i.get("id")
+    }
     for c in cards:
         if c["_flaws"]:
             counts["left_out"] += 1
@@ -304,8 +311,9 @@ def backfill_release(cards, evidence, plan, today, caps=None, most=None):
             "date": v["date"],
             "guideline": c.get("guideline"),
             "status": "verified",
-            "from_gap": False,
-            "gap": None,
+            # a card of the fact-gap pass (#205) carries the gap it takes over, and is queued first
+            "from_gap": bool(gap_of.get(c["item"])),
+            "gap": gap_of.get(c["item"]),
             "session": c.get("session"),
             "released": iso(today),
             "update": False,
@@ -335,7 +343,8 @@ def backfill_under_way(work):
 
 def cmd_backfill(args):
     """Cards from past rounds (#110): select the past items, write the author's plan and the
-    rounds' transcripts into W/backfill/; `--lint`: the author's check of the kit it wrote."""
+    rounds' transcripts into W/backfill/; `--lint`: the author's check of the kit it wrote;
+    `--gaps`: the fact-gap pass instead (#205, _fact_gaps_select)."""
     today = today_from(args)
     work, info = job(args)
     st, _ = current_ledger(work, info)
@@ -357,6 +366,8 @@ def cmd_backfill(args):
         print(json.dumps({"ok": not problems, "cards": len(cards), "problems": problems}, indent=1))
         return 1 if problems else 0
     refuse_newer(st, work)
+    if getattr(args, "gaps", False):
+        return _fact_gaps_select(args, today, work, info, st)
 
     def nothing(why, **more):
         print(json.dumps(dict({"ok": True, "backfill": False, "why": why}, **more), indent=1))
@@ -476,90 +487,65 @@ def cmd_backfill(args):
     return 0
 
 
-def cmd_finish_backfill(args):
-    """Release the backfill's verified cards: the fact-key index, the ledger's `card_backfill`,
-    the Anki file and, for a page store, the deck's files (`--deck` as at the close)."""
-    today = today_from(args)
-    work, info = job(args)
-    st, _ = current_ledger(work, info)
-    refuse_newer(st, work)
-    if caps_off(backfill_card_caps(st)):
-        die("flashcards are off in the learner's settings: no cards from past rounds")
-    made = st.get("card_backfill")
-    # once per learner: only this job may run it again (the same result); another job, one that
-    # ran on an older read of the store and is applied again on the new one, adds nothing
-    if isinstance(made, dict) and made.get("job") != info.get("job"):
-        die(
-            "cards from past rounds were made on %s already: running it again adds nothing"
-            % made.get("date")
-        )
-    plan_path = backfill_path(work, PLAN_FILE)
-    if not os.path.isfile(plan_path):
-        die("no backfill plan in %s: run `backfill --work %s` first" % (backfill_path(work), work))
-    plan = load_json(plan_path)
-    kit = (
-        read_text(backfill_path(work, BACKFILL_KIT))
-        if os.path.isfile(backfill_path(work, BACKFILL_KIT))
-        else ""
-    )
+def _kit_and_evidence(work, need=True):
+    """The backfill's kit and the checker's evidence, as written; stops when either is missing or
+    empty (`need` false: an empty kit is no kit, and needs no evidence)."""
+
+    def text(name):
+        path = backfill_path(work, name)
+        return read_text(path) if os.path.isfile(path) else ""
+
+    kit = text(BACKFILL_KIT)
     if not kit.strip():
+        if not need:
+            return "", ""
         die(
             "%s is missing or empty: start the author (references/author_backfill.md) first"
             % BACKFILL_KIT
         )
-    evidence = (
-        read_text(backfill_path(work, BACKFILL_EVIDENCE))
-        if os.path.isfile(backfill_path(work, BACKFILL_EVIDENCE))
-        else ""
-    )
+    evidence = text(BACKFILL_EVIDENCE)
     if not evidence.strip():
         die(
             "%s is missing or empty: start the checker on %s first"
             % (BACKFILL_EVIDENCE, BACKFILL_KIT)
         )
-    deck = deck_input(args.deck)
-    cards, problems = backfill_lint(kit, plan, card_fact_keys(st, exclude=BACKFILL_ID))
-    # the verdicts that matter: those of the cards that can be released (a card left out by the
-    # lint, or on a fact the learner has, needs none)
+    return kit, evidence
+
+
+def _recheck(cards, evidence, revised):
+    """Prints `recheck` and returns True when the verdicts of the cards that can be released (a
+    card left out by the lint, or on a fact the learner has, needs none) send the checker back."""
     checks = card_checks([c for c in cards if not c["_flaws"] and not c.get("_repeat")], evidence)
-    if cards_need_recheck(checks) and not args.revised:
-        print(
-            json.dumps(
-                {
-                    "ok": True,
-                    "released": False,
-                    "recheck": [BACKFILL_EVIDENCE],
-                    "cards": {
-                        k: checks[k]
-                        for k in (
-                            "cards",
-                            "verified",
-                            "dropped",
-                            "missing",
-                            "out_of_form",
-                            "untried",
-                            "unreached",
-                        )
-                    },
-                    "next": "start the checker once more with the same prompt, then run finish-backfill "
-                    "again with --revised",
+    if not cards_need_recheck(checks) or revised:
+        return False
+    print(
+        json.dumps(
+            {
+                "ok": True,
+                "released": False,
+                "recheck": [BACKFILL_EVIDENCE],
+                "cards": {
+                    k: checks[k]
+                    for k in (
+                        "cards",
+                        "verified",
+                        "dropped",
+                        "missing",
+                        "out_of_form",
+                        "untried",
+                        "unreached",
+                    )
                 },
-                indent=1,
-            )
+                "next": "start the checker once more with the same prompt, then run finish-backfill "
+                "again with --revised",
+            },
+            indent=1,
         )
-        return 0
-    # the caps of the usage mode in force now (the settings may have changed since `backfill`)
-    most = BACKFILL_CARDS_MAX[usage_mode(st["config"])]
-    if isinstance(plan.get("max_cards"), int):
-        most = min(most, plan["max_cards"])
-    released, counts, twice = backfill_release(
-        cards, evidence, plan, today, caps=backfill_card_caps(st), most=most
     )
-    page = store_kind(info) == "page"
-    if page and released and deck is None:
-        die(
-            "a page store sends the cards to the deck: pass --deck as at the close (references/deck.md §2)"
-        )
+    return True
+
+
+def _release_warnings(problems, counts, twice):
     warnings = []
     if problems:
         warnings.append(
@@ -577,10 +563,68 @@ def cmd_finish_backfill(args):
             "backfill; the first was kept (one fact key, one card: references/standards_cards.md, "
             "rule 13)" % twice
         )
-    note_card_facts(st, BACKFILL_ID, released)
+    return warnings
+
+
+def _send_cards(work, info, st, sid, released, deck, today, out):
+    """The released cards into `card_facts`, the Anki file and, for a page store, the deck."""
+    note_card_facts(st, sid, released)
     note_card_sources(
         st, released, None, today
     )  # a card resting on a guideline is suspended if it changes (#108)
+    if released:
+        os.makedirs(os.path.join(work, ANKI_DIR), exist_ok=True)
+        anki = os.path.abspath(os.path.join(work, ANKI_DIR, ANKI_FILE % sid))
+        with open(anki, "w", encoding="utf-8", newline="") as fh:
+            fh.write(anki_text(released))
+        out["anki"] = anki
+        if store_kind(info) == "page":
+            sent = write_deck(work, info, st, sid, released, deck, today)
+            if sent is not None:
+                out["deck"] = sent
+
+
+def cmd_finish_backfill(args):
+    """Release the backfill's verified cards: the fact-key index, the ledger's `card_backfill`,
+    the Anki file and, for a page store, the deck's files (`--deck` as at the close). A plan of
+    the fact-gap pass (`backfill --gaps`, #205) is finished by finish_fact_gaps."""
+    today = today_from(args)
+    work, info = job(args)
+    st, _ = current_ledger(work, info)
+    refuse_newer(st, work)
+    if caps_off(backfill_card_caps(st)):
+        die("flashcards are off in the learner's settings: no cards from past rounds")
+    plan_path = backfill_path(work, PLAN_FILE)
+    plan = load_json(plan_path) if os.path.isfile(plan_path) else None
+    if (plan or {}).get("kind") == FACT_GAPS_KIND:
+        return finish_fact_gaps(args, today, work, info, st, plan)
+    made = st.get("card_backfill")
+    # once per learner: only this job may run it again (the same result); another job, one that
+    # ran on an older read of the store and is applied again on the new one, adds nothing
+    if isinstance(made, dict) and made.get("job") != info.get("job"):
+        die(
+            "cards from past rounds were made on %s already: running it again adds nothing"
+            % made.get("date")
+        )
+    if plan is None:
+        die("no backfill plan in %s: run `backfill --work %s` first" % (backfill_path(work), work))
+    kit, evidence = _kit_and_evidence(work)
+    deck = deck_input(args.deck)
+    cards, problems = backfill_lint(kit, plan, card_fact_keys(st, exclude=BACKFILL_ID))
+    if _recheck(cards, evidence, args.revised):
+        return 0
+    # the caps of the usage mode in force now (the settings may have changed since `backfill`)
+    most = BACKFILL_CARDS_MAX[usage_mode(st["config"])]
+    if isinstance(plan.get("max_cards"), int):
+        most = min(most, plan["max_cards"])
+    released, counts, twice = backfill_release(
+        cards, evidence, plan, today, caps=backfill_card_caps(st), most=most
+    )
+    if store_kind(info) == "page" and released and deck is None:
+        die(
+            "a page store sends the cards to the deck: pass --deck as at the close (references/deck.md §2)"
+        )
+    warnings = _release_warnings(problems, counts, twice)
     st["card_backfill"] = {
         "date": iso(today),
         "items": len(plan.get("items") or []),
@@ -588,17 +632,385 @@ def cmd_finish_backfill(args):
         "job": info.get("job"),
     }
     out = {"ok": True, "released": True, "cards": counts}
-    if released:
-        os.makedirs(os.path.join(work, ANKI_DIR), exist_ok=True)
-        anki = os.path.abspath(os.path.join(work, ANKI_DIR, ANKI_FILE % BACKFILL_ID))
-        with open(anki, "w", encoding="utf-8", newline="") as fh:
-            fh.write(anki_text(released))
-        out["anki"] = anki
-        if page:
-            sent = write_deck(work, info, st, BACKFILL_ID, released, deck, today)
-            if sent is not None:
-                out["deck"] = sent
+    _send_cards(work, info, st, BACKFILL_ID, released, deck, today, out)
     if warnings:
         out["warnings"] = warnings
     # the prepared round stays: a card it holds on a fact now carded is not released at its save
+    commit(work, info, lambda: dict(out, gen=st["gen"]), st, today, NEUTRAL, indent=1)
+
+
+# ---- the fact-gap pass (#205): open gaps that are fact-only become cards, once per ledger
+#
+# With facts going to cards (config.spacing.fact_misses_to_cards, #196) a miss that is only about
+# a fact no longer opens a gap's retest; a ledger kept before it still holds such gaps. Once, with
+# flashcards on and that switch on, `backfill --gaps` takes the open gaps that are fact-only by
+# their coding (fact_only_gaps: strict, an uncoded or mixed gap stays open), and the items behind
+# them go through the backfill's route: the author writes statement cards (author_backfill.md),
+# the checker checks them, and `finish-backfill` releases the verified ones (marked with the gap
+# they take over, queued first) and closes each gap whose every missed item is now carried by a
+# card (`resolved`, `closed_by` "cards"); a gap whose round released a card from it already is
+# carried as it is. The ledger keeps `fact_gap_pass` (the gaps closed), never run again; the
+# next `close` prints the list once (fact_gaps_to_show), so no gap disappears unseen.
+
+FACT_GAPS_ID = "backfill-gaps"  # its "round" in card_facts, the deck's index and the Anki file
+FACT_GAPS_KIND = "fact_gaps"  # the plan's `kind`
+FACT_GAPS_REASON = "carried by cards"
+
+
+def fact_gap_items(st, g):
+    """The recorded items behind open gap `g`, oldest round first, each (session entry, index,
+    item): on its topic (and its sub-topic where both name one), in the rounds from the day the
+    gap opened to the day it was last written."""
+    since = str(g.get("opened") or g.get("date") or "")
+    until = str(g.get("date") or since)
+    out = []
+    if not since:
+        return out
+    for s in st["previous"] + st["sessions"]:
+        if not isinstance(s, dict) or not s.get("id"):
+            continue
+        if not since <= str(s.get("date") or "") <= until:
+            continue
+        for n, it in enumerate(s.get("items") or []):
+            if (
+                isinstance(it, dict)
+                and it.get("topic") == g.get("topic")
+                and (
+                    not g.get("subtopic")
+                    or not it.get("subtopic")
+                    or it["subtopic"] == g["subtopic"]
+                )
+            ):
+                out.append((s, n, it))
+    return out
+
+
+def fact_only_gaps(st):
+    """The open gaps that are fact-only by their coding, oldest first, each (gap, [(session entry,
+    index, item) of the items behind it with a miss]). Strict: the examiner wrote it from graded
+    items alone (source `graded` only: no confident error, transfer, deck card or the learner's
+    own report), on a topic still in play; every item behind it (fact_gap_items) is coded, none a
+    basis question, every error a fact miss (knowledge: missing, numeric, outdated) and every main
+    decision right (fact_miss_kind "decision_right", #196). An uncoded or mixed gap is not one."""
+    live, bpt = bp_live_topics(st), bp_topics(st)
+    out = []
+    for g in st["gaps"]:
+        if not isinstance(g, dict) or not g.get("id") or not isinstance(g.get("topic"), str):
+            continue
+        if g.get("source") != ["graded"] or g.get("self") or g.get("fact"):
+            continue
+        tid = g["topic"]
+        t = st["topics"].get(tid)
+        if t is None or t.get("stopped") or (tid in bpt and tid not in live):
+            continue
+        behind = fact_gap_items(st, g)
+        items = [it for _, _, it in behind]
+        if not items or any(it.get("basis") is True for it in items):
+            continue
+        if fact_miss_kind(items) != "decision_right":
+            continue
+        out.append((g, [x for x in behind if ((x[2].get("coding") or {}).get("errors"))]))
+    return sorted(out, key=lambda x: (str(x[0].get("opened") or x[0].get("date")), x[0]["id"]))
+
+
+def fact_gap_pass_off(st):
+    """Why the fact-gap pass does not run for ledger `st`: "flashcards_off", "fact_misses_off"
+    (the switch of #196), "done" (it ran); None when it may."""
+    if caps_off(backfill_card_caps(st)):
+        return "flashcards_off"
+    if not spacing_policy(st).fact_misses_to_cards:
+        return "fact_misses_off"
+    if isinstance(st.get("fact_gap_pass"), dict):
+        return "done"
+    return None
+
+
+def fact_gap_pass_waiting(st):
+    """How many open gaps the fact-gap pass would take, when it may run and has any (`close`
+    prints it, so the assistant runs the pass after the round); else 0."""
+    if fact_gap_pass_off(st):
+        return 0
+    probe = {
+        "gaps": [dict(g) for g in st["gaps"] if isinstance(g, dict)],
+        "resolved": st["resolved"],
+    }
+    number_gaps(probe)  # a gap without an id yet counts; the ledger is not changed here
+    return len(fact_only_gaps(dict(st, gaps=probe["gaps"])))
+
+
+def fact_gaps_to_show(st, sid):
+    """The gaps the fact-gap pass closed, for round `sid`'s close: once, at the first close after
+    the pass (the same close run again shows them again); None otherwise. Marks them shown."""
+    m = st.get("fact_gap_pass")
+    if not isinstance(m, dict) or not m.get("closed") or m.get("shown") not in (None, sid):
+        return None
+    m["shown"] = sid
+    gaps = [
+        {k: g.get(k) for k in ("id", "topic", "label", "gap")}
+        for g in m["closed"]
+        if isinstance(g, dict)
+    ]
+    if len(gaps) == 1:
+        say = (
+            "1 open gap about a fact alone was closed: it is now carried by flashcards in your "
+            "deck and no longer comes back as a retest"
+        )
+    else:
+        say = (
+            "%d open gaps about facts alone were closed: they are now carried by flashcards in "
+            "your deck and no longer come back as retests" % len(gaps)
+        )
+    return {"gaps": gaps, "say": say}
+
+
+def _fact_gaps_select(args, today, work, info, st):
+    """`backfill --gaps`: the plan of the fact-gap pass."""
+
+    def nothing(why, **more):
+        print(json.dumps(dict({"ok": True, "backfill": False, "why": why}, **more), indent=1))
+
+    off = fact_gap_pass_off(st)
+    if off:
+        return nothing(off, **({"date": st["fact_gap_pass"].get("date")} if off == "done" else {}))
+    if backfill_under_way(work):
+        die(
+            "a round is under way in this work folder: run the backfill in a job of its own (`open`)"
+        )
+    number_gaps(st)
+    found = fact_only_gaps(st)
+    if not found:
+        return nothing("nothing_eligible")
+    sids = []
+    for _, missed in found:
+        for s, _, _ in missed:
+            if s["id"] not in sids:
+                sids.append(s["id"])
+    missing = [s for s in sids if not store_file(work, info, session_path(s))]
+    if missing and not args.read:
+        print(
+            json.dumps(
+                {
+                    "ok": True,
+                    "backfill": True,
+                    "ready": False,
+                    "read": [session_path(s) for s in missing],
+                    "next": "read these session documents from the store into the store copy, then run "
+                    "`backfill --work W --gaps --read` (a document the store does not hold is skipped)",
+                },
+                indent=1,
+            )
+        )
+        return 0
+    docs = {}
+    for sid in sids:
+        path = store_file(work, info, session_path(sid))
+        docs[sid] = load_json(path) if path else None
+    skipped = dict.fromkeys(("no_document", "no_key", "over_cap"), 0)
+    gaps, chosen = [], []
+    for g, missed in found:
+        mine, ok = [], True
+        for s, n, it in missed:
+            doc = docs.get(s["id"])
+            typ = "case" if is_case(it) else it.get("type")
+            if doc is None:
+                skipped["no_document"] += 1
+                ok = False
+            elif any(
+                isinstance(c, dict) and c.get("from_gap") and c.get("topic") == g["topic"]
+                for c in doc.get("cards") or []
+            ):
+                continue  # its round released a card from this miss: carried already
+            elif not stored_key_and_stem(doc, typ):
+                skipped["no_key"] += 1
+                ok = False
+            else:
+                mine.append((s, n, it, typ))
+        if not ok:
+            continue
+        if len(chosen) + len(mine) > BACKFILL_ITEMS_MAX:
+            skipped["over_cap"] += 1
+            continue
+        gaps.append((g, mine))
+        chosen += [(g, x) for x in mine]
+    if not gaps:  # fact-only gaps, none of which can be carried: the pass is over all the same
+        st["fact_gap_pass"] = {
+            "date": iso(today),
+            "job": info.get("job"),
+            "cards": 0,
+            "closed": [],
+            "kept": len(found),
+            "shown": None,
+        }
+        out = {"ok": True, "backfill": False, "why": "nothing_eligible", "skipped": skipped}
+        commit(work, info, lambda: dict(out, gen=st["gen"]), st, today, NEUTRAL, indent=1)
+        return 0
+    folder = backfill_path(work)
+    if os.path.isdir(folder):
+        shutil.rmtree(folder)  # a new selection: nothing of an earlier one is kept
+    os.makedirs(os.path.join(folder, "sources"))
+    bpt = bp_topics(st)
+    items, ids = [], {}
+    for k, (g, (s, _n, it, typ)) in enumerate(chosen, 1):
+        src = os.path.join("sources", "%s.md" % s["id"])
+        if not os.path.isfile(os.path.join(folder, src)):
+            with open(os.path.join(folder, src), "w", encoding="utf-8") as fh:
+                fh.write(str(docs[s["id"]].get("transcript") or ""))
+        tid = it.get("topic")
+        iid = "B%02d" % k
+        ids.setdefault(g["id"], []).append(iid)
+        items.append(
+            {
+                "id": iid,
+                "session": s["id"],
+                "date": str(s.get("date") or ""),
+                "type": typ,
+                "topic": tid,
+                "label": (bpt.get(tid) or st["topics"].get(tid) or {}).get("label"),
+                "subtopic": it.get("subtopic"),
+                "stem": it.get("stem") or it.get("stem_summary"),
+                "why": "gap",
+                "gap": g.get("gap"),
+                "gap_id": g["id"],
+                "source": src,
+            }
+        )
+    cfg = st["config"]
+    plan = {
+        "kind": FACT_GAPS_KIND,
+        "made": iso(today),
+        **guideline_context(st),
+        "lab_units": cfg["lab_units"],
+        "blood_gas_units": cfg["blood_gas_units"],
+        "card_caps": backfill_card_caps(st),
+        "max_cards": BACKFILL_CARDS_MAX[usage_mode(cfg)],
+        "card_facts": card_facts_for_author(st),
+        "items": items,
+        # the gaps the pass may close, as they stood: one is closed only while it is still so
+        "gaps": [
+            {
+                "id": g["id"],
+                "topic": g["topic"],
+                "date": g.get("date"),
+                "items": ids.get(g["id"], []),
+            }
+            for g, _ in gaps
+        ],
+        "found": len(found),
+        "work": os.path.abspath(work),  # for the author's check: `backfill --work <work> --lint`
+        "write": os.path.abspath(os.path.join(folder, BACKFILL_KIT)),
+        "evidence": os.path.abspath(os.path.join(folder, BACKFILL_EVIDENCE)),
+    }
+    save_json(plan, os.path.join(folder, PLAN_FILE))
+    print(
+        json.dumps(
+            {
+                "ok": True,
+                "backfill": True,
+                "ready": True,
+                "gaps": len(gaps),
+                "items": len(items),
+                "rounds": len({i["session"] for i in items}),
+                "max_cards": plan["max_cards"],
+                "skipped": skipped,
+                "author": bool(items),
+                "plan": os.path.abspath(os.path.join(folder, PLAN_FILE)),
+                "kit": plan["write"],
+                "evidence": plan["evidence"],
+            },
+            indent=1,
+        )
+    )
+    return 0
+
+
+def _reopen_own(st, made):
+    """Run again in the job that made it: the gaps this job's pass closed are open again, as
+    they were, so that the pass gives the same result."""
+    back = {g["id"]: g for g in made.get("closed") or [] if isinstance(g, dict) and g.get("id")}
+    st["resolved"] = [
+        r for r in st["resolved"] if not (r.get("closed_by") == "cards" and r.get("id") in back)
+    ]
+    for gid, g in back.items():
+        if not any(x.get("id") == gid for x in st["gaps"]):
+            st["gaps"].append({k: v for k, v in g.items() if k != "label"})
+
+
+def finish_fact_gaps(args, today, work, info, st, plan):
+    """`finish-backfill` on a plan of the fact-gap pass: release the verified cards (marked with
+    the gap each takes over), close the gaps they carry, keep `fact_gap_pass`."""
+    off = fact_gap_pass_off(st)
+    made = st.get("fact_gap_pass")
+    if off == "done" and made.get("job") == info.get("job"):
+        _reopen_own(st, made)
+    elif off == "done":
+        die("the fact-gap pass ran on %s already: running it again adds nothing" % made.get("date"))
+    elif off:
+        die(
+            "the fact-gap pass needs flashcards on and fact misses going to cards "
+            "(config.spacing.fact_misses_to_cards)"
+        )
+    number_gaps(st)
+    kit, evidence = _kit_and_evidence(work, need=bool(plan.get("items")))
+    deck = deck_input(args.deck)
+    cards, problems = backfill_lint(kit, plan, card_fact_keys(st, exclude=FACT_GAPS_ID))
+    if _recheck(cards, evidence, args.revised):
+        return 0
+    most = BACKFILL_CARDS_MAX[usage_mode(st["config"])]
+    if isinstance(plan.get("max_cards"), int):
+        most = min(most, plan["max_cards"])
+    released, counts, twice = backfill_release(
+        cards, evidence, plan, today, caps=backfill_card_caps(st), most=most
+    )
+    if store_kind(info) == "page" and released and deck is None:
+        die(
+            "a page store sends the cards to the deck: pass --deck as at the close (references/deck.md §2)"
+        )
+    # a gap closes when it is still open as the plan saw it, still fact-only, and every item the
+    # plan gave for it has a card released now
+    carded = {}
+    by_fact = {c["fact"]: c["item"] for c in cards if c.get("fact")}
+    for c in released:
+        carded[by_fact.get(c["fact"])] = True
+    still = {g["id"]: g for g, _ in fact_only_gaps(st)}
+    bpt = bp_topics(st)
+    closed = []
+    for pg in plan.get("gaps") or []:
+        g = still.get(pg.get("id"))
+        if g is None or g.get("date") != pg.get("date"):
+            continue
+        if not all(carded.get(i) for i in pg.get("items") or []):
+            continue
+        st["gaps"].remove(g)
+        st["resolved"].append(
+            {
+                "id": g["id"],
+                "topic": g["topic"],
+                "note": clip(g.get("gap"), 200),
+                "opened": g.get("opened") or g.get("date"),
+                "resolved": iso(today),
+                "partial": False,
+                "closed_by": "cards",
+                "reason": FACT_GAPS_REASON,
+            }
+        )
+        label = (bpt.get(g["topic"]) or st["topics"].get(g["topic"]) or {}).get("label")
+        closed.append(dict(g, label=label))
+    st["fact_gap_pass"] = {
+        "date": iso(today),
+        "job": info.get("job"),
+        "cards": len(released),
+        "closed": closed,
+        "kept": int(plan.get("found") or len(plan.get("gaps") or [])) - len(closed),
+        "shown": None,
+    }
+    warnings = _release_warnings(problems, counts, twice)
+    kept = len(plan.get("gaps") or []) - len(closed)
+    if kept:
+        warnings.append(
+            "%d gap(s) stay open: not every item behind them has a card released now" % kept
+        )
+    out = {"ok": True, "released": True, "cards": counts, "gaps_closed": len(closed)}
+    _send_cards(work, info, st, FACT_GAPS_ID, released, deck, today, out)
+    if warnings:
+        out["warnings"] = warnings
     commit(work, info, lambda: dict(out, gen=st["gen"]), st, today, NEUTRAL, indent=1)

@@ -38,7 +38,9 @@ from .utilities import die, iso, migrate_profile
 # LEDGER_FORMAT goes up whenever a release adds something an older writer would leave wrong: a
 # top-level field (LEDGER_SHAPE, LEDGER_OPTIONAL), an upgrade step (UPGRADES), a change to the card
 # shape (CARD_SHAPE). tests/test_ledger_format.py keeps a snapshot of those beside the number and
-# fails when they change without a bump.
+# fails when they change without a bump. A top-level record no older engine has to keep right
+# (LEDGER_CARRIED) is outside the snapshot: an older engine carries an unknown top-level key as it
+# is (the load step fills, never drops), so it needs no bump.
 
 
 def note_utc_offset(st, offset):
@@ -212,6 +214,17 @@ LEDGER_OPTIONAL = {
     "card_facts": dict,
     "cards": dict,
     "card_backfill": dict,
+}
+# Optional top-level records that only the release that writes them reads, and that an older
+# engine carries through as they are and leaves nothing wrong by not knowing (ADR 0021): their
+# type is checked, but they are not in the format snapshot, so adding one needs no format bump.
+# Never one an older engine would have to maintain (an index, a count, a link to other records):
+# that goes in LEDGER_OPTIONAL, with a bump.
+# `fact_gap_pass`: the open fact-only gaps were turned into cards (#205), {date, job, cards, closed:
+# the gaps closed, kept, shown: the round whose close listed them}: never again. An older engine
+# neither runs the pass nor lists the gaps; the next close of a newer one lists them.
+LEDGER_CARRIED = {
+    "fact_gap_pass": dict,
 }
 # The types of the settings and the profile, read off their defaults; a null default declares
 # the type the value has once set.
@@ -456,7 +469,7 @@ def shape_problems(st):
 
     for key, types, _ in LEDGER_SHAPE:
         check(key, st.get(key), types)
-    for key, types in LEDGER_OPTIONAL.items():
+    for key, types in list(LEDGER_OPTIONAL.items()) + list(LEDGER_CARRIED.items()):
         if key in st:
             check(key, st[key], types)
     for section, defaults, nullable in (

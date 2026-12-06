@@ -246,7 +246,11 @@ COMMANDS = (
         "correction to `B.md` or to the reflection (§3.1), until `override` changes the round. "
         "Completes the round's measured time (the reading of the final feedback, up to the "
         "reflection) and prints `time_hint` once five rounds are timed (§6.2): one line of the "
-        "closing message. When the session document holds released cards, writes them as an "
+        "closing message. The first close after the fact-gap pass (#205, `backfill --gaps`) prints "
+        "`fact_gaps_closed` (`gaps`: `id`, `topic`, `label`, `gap` of each gap it closed; `say`), and "
+        "never again (the same close run again prints it again); while that pass may run and has gaps "
+        "to take it prints `fact_gap_pass` (how many). When the session document holds released "
+        "cards, writes them as an "
         "Anki-importable file, `W/anki/clinical-cme-cards-<id>.txt`, and prints `cards` (`count`, `from_gap`, `anki`: "
         "its path; `deliver`: the delivery step, `attach` (the file), `to` (the close message), `deck` (a "
         "page store's deck comes first, the file attached as well) and `step` in words: the work folder is "
@@ -373,7 +377,7 @@ COMMANDS = (
         "`cards_suspended` (`suspended`, `new`, `lifted`) when any is.",
     ),
     (
-        "`backfill --work W [--read] [--lint]`",
+        "`backfill --work W [--gaps] [--read] [--lint]`",
         "Cards from past rounds, once per learner (#110, `backfill.md`). Selects the past items to write "
         "cards for from the ledger alone (never the prepared round or a plan): the items on an open gap "
         "(its topic, and its sub-topic where both name one, in rounds from the day it opened) and those of a "
@@ -389,7 +393,16 @@ COMMANDS = (
         "with `why`: `flashcards_off`, `done` (made already: it adds nothing) or `nothing_eligible`. "
         "Writes nothing to the store. `--lint`: the author's check of `kit_backfill.md` (rule 13, as a "
         "round's cards: form, the item's topic among the tags, the caps, a fact key new to the learner "
-        "and once in the kit, no `update`); names card numbers and item ids only; exit code 1 on a problem.",
+        "and once in the kit, no `update`); names card numbers and item ids only; exit code 1 on a problem. "
+        "`--gaps`: the **fact-gap pass** instead (#205, once per ledger, with flashcards on and "
+        "`config.spacing.fact_misses_to_cards` true; `why` also `fact_misses_off`): the open gaps that are "
+        "fact-only by their coding (source `graded` alone; every item behind the gap, on its topic from "
+        "the day it opened to the day it was last written, coded, no basis question, every error knowledge "
+        "`missing`, `numeric` or `outdated`, every main decision right; an uncoded or mixed gap stays "
+        "open), the items with a miss as plan items (`gap_id`; one whose round released a card from the "
+        "gap is carried already), the gaps as `gaps`; prints `gaps`, `items` and `author` (false: no card to "
+        "write, run `finish-backfill` at once). When none can be carried (no session document or key) it "
+        "keeps `fact_gap_pass` all the same, a ledger write to publish.",
     ),
     (
         "`finish-backfill --work W [--revised] [--deck J]`",
@@ -404,7 +417,12 @@ COMMANDS = (
         "`cards/backfill.json` (`--deck` as for `close`; `deck.files` to publish), each marked `backfill` so "
         "the deck queues them behind the rounds' new cards; no gap mark. The prepared round is kept. Run "
         "again in the same job, it gives the same result. Prints counts only (`cards`: `released`, "
-        "`dropped`, `unchecked`, `repeated`, `left_out`).",
+        "`dropped`, `unchecked`, `repeated`, `left_out`). On a plan of `backfill --gaps`: the cards are "
+        "listed under the round `backfill-gaps` (its Anki file and deck file), each carries the gap it "
+        "takes over (`from_gap`, `gap`: queued first); a gap still open as the plan saw it, and every one of "
+        "whose plan items has a card released, is closed (`resolved`, `closed_by` `cards`, `reason` "
+        "`carried by cards`); the ledger keeps `fact_gap_pass` (the gaps closed, for the next `close`); "
+        "prints `gaps_closed`, a count.",
     ),
     (
         "`tag-checks --work W [--list DIR [--due review\\|rolling]] [--results F …] [--sweep N]`",

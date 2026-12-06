@@ -12,8 +12,10 @@ When this test fails because you changed the ledger's shape, an upgrade step or 
 
 The snapshot lists only what an older engine could not keep right. A new setting or profile field
 needs no bump (an older engine keeps a setting it does not know as it is), unless it comes with an
-upgrade step. Only the top level is declared: a new key an older engine would have to maintain
-inside a record or a top-level dict (a session, a topic, `deck`, `cards`) is a bump by judgement."""
+upgrade step; nor does a top-level record in LEDGER_CARRIED (one an older engine carries through
+as it is and need not maintain, ADR 0021). Only the top level is declared: a new key an older
+engine would have to maintain inside a record or a top-level dict (a session, a topic, `deck`,
+`cards`) is a bump by judgement."""
 
 import copy
 import json
@@ -154,3 +156,14 @@ def test_a_change_with_a_bump_asks_only_for_the_snapshot_and_the_format_never_go
         assert problems(new, new) == []
     down = dict(snap, ledger_format=snap["ledger_format"] - 1)
     assert "only ever goes up" in problems(snap, down)[0]
+
+
+def test_a_carried_record_is_type_checked_but_outside_the_snapshot():
+    """LEDGER_CARRIED (ADR 0021, #205): a record an older engine carries as it is; never also
+    declared, its type checked like any declared field."""
+    carried = set(cme.LEDGER_CARRIED)
+    assert not carried & set(cme.LEDGER_OPTIONAL)
+    assert not carried & {k for k, _, _ in cme.LEDGER_SHAPE}
+    st = cme.new_state(cme.parse_date("2026-11-02"))
+    st["fact_gap_pass"] = []
+    assert cme.shape_problems(st) == ["fact_gap_pass is list, not dict"]
