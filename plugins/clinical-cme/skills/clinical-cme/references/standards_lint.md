@@ -10,7 +10,7 @@ section names and counts only.
 | Category | What | Then |
 |---|---|---|
 | **Blocking** (definite) | a key header that is missing or malformed (rule 9); a kit that is missing, a question without its section in `kit_questions.md`, a missing section of `kit_case.md`, a prepared block that is missing, empty, unclosed or names no item, element or kind of the round, or, with listening on, a kit without `## Listening`, a topic without its line there, or a topic line whose `names:` field is empty or not plain text (a link, markup); with the plan's `under_the_hood` true (or its basis question skipped), a last kit without `## Under the hood`, a section with neither a note nor a `none:` line, two notes, a note in another kit or for no item of the round, or one out of form (no heading line, a `#` heading inside, over 150 words, no closing `How this changes what you do`) (rule 8); with the plan's `basis_question`, neither one focused question with `basis: yes` nor a `## Basis question` section with a `none:` line in `kit_questions.md`, or both, or two such questions, or one that retests a gap; without it, a `basis` line or that section; the words "basis question" in the text to present (rule 14) | Nothing is stashed until it is corrected. |
-| **Judgement call** (heuristic) | an abbreviation in the presented text that is not spelled out where the session first shows it (rule 5); a case or short question that counts time both from now and from a numbered day (rule 6) | The author revises once (`author_revise.md`, Parts `revise`); what the lint still finds is accepted, and listed as a warning. A round is never left unprepared over a heuristic. |
+| **Judgement call** (heuristic) | an abbreviation in the presented text that is not spelled out where the session first shows it (rule 5); a case or short question that counts time both from now and from a numbered day (rule 6); a card whose key nests with one of the plan's `card_facts`: a statement key with known keys under it, or a fact key under a known statement (rule 13, only new facts) | The author revises once (`author_revise.md`, Parts `revise`); what the lint still finds is accepted, and listed as a warning. A round is never left unprepared over a heuristic. |
 | **Judgement call** (form) | once a checker has run: a topic's listening candidates that are not three episodes in form (rule 8) | That kit's checker is started once more (`evidence_check.md` §6); what the lint still finds is accepted, and listed as a warning. |
 | **Warning only** (names to search by) | with listening on: a topic line without a `names:` field (rule 8's Listening section) | Never blocks and never sends the author back, so that a kit written before the field still goes through; listed as a warning. The checker then searches with the failure points' words (`evidence_check.md` §6). |
 | **Warning only** (figures) | with figures on: a kit without `## Figures`, a finding line out of form or naming an item or rubric element the kit does not have, more findings in the round than the plan's `figures.prepared`; once a checker has run, a finding without one figure in form and without `none found` (rule 8's Figures section) | Never blocks and never sends the author back: the finding lines are listed as warnings. A finding without its figure sends that kit's checker back once, with the listening candidates (`evidence_check.md` §7); what is still found is then listed as a warning. |
@@ -27,6 +27,13 @@ What the heuristics look at, so that a finding can be judged:
   "hospital day", "the third postoperative day", "POD 2"), within one short question, or
   within the case and its bank together. Periods of months or years ("stopped smoking ten
   years ago") are not counted.
+
+- **Known facts**: a card's key against the plan's `card_facts`. A statement key
+  (`gentamicin/endocarditis`) is flagged when a known key starts with it
+  (`gentamicin/endocarditis/dose`); a fact key is flagged when the learner has its first two parts
+  as a statement (not a card with `update: yes`, which rewrites one the learner keeps). The finding does not say a blank is wrong: check that each known fact stands in
+  the statement as plain text, and that a fact under a known statement gets no card of its own.
+  A key the learner has itself is the blocking repeat, not this.
 
 - **Listening candidates**: under each topic's line, every line with a link or with fields
   is a candidate. It is in form when it has its six fields, a link to one Spotify episode

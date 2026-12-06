@@ -566,10 +566,14 @@ var DeckComforts = (function(){
   // ---- exports -----------------------------------------------------------------------------
   // CSV (RFC 4180): one row per card, every card (retired and set-aside ones too), with its
   // review history in `reviews`: date:rating:elapsed days:interval days, ";" between reviews
-  // (rating 1 Again, 2 Hard, 3 Good, 4 Easy).
+  // (rating 1 Again, 2 Hard, 3 Good, 4 Easy). #202: a statement (#201) is one row, as it is one
+  // Anki note: under its id, its content once, its blanks' schedules summed up (`reps`, `lapses`;
+  // `due` the soonest; `state` the blanks' own when they share it, else "mixed") and each blank's
+  // own in `blanks` (JSON: blank, state, due, stability, difficulty, reps, lapses, retired,
+  // retired_on, gone); its reviews, of every blank by date, carry the blank as a fifth part (:c2).
   const CSV_COLUMNS = ["id", "fact", "cloze", "context", "source", "date", "tags", "topic", "subtopic", "item", "type",
                        "from_gap", "session", "released", "added", "state", "due", "stability", "difficulty", "reps",
-                       "lapses", "retired", "retired_on", "suspended", "flag", "suggestion", "reviews"];
+                       "lapses", "retired", "retired_on", "suspended", "flag", "suggestion", "blanks", "reviews"];
   // A cell a spreadsheet would run as a formula (starting with = + - @, a tab or a CR, after any
   // spaces) gets a leading apostrophe, so it opens as text (CSV injection).
   function csvField(v){
@@ -577,18 +581,51 @@ var DeckComforts = (function(){
     if (/^\s*[=+\-@]|^[\t\r]/.test(s)) s = "'" + s;
     return /[",\r\n]|^\s|\s$/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
   }
+  // the cards of the deck as export rows: a statement's siblings (and an earlier one-blank card of
+  // its id, #201's update) together under the statement's id, every other card alone
+  function exportGroups(cards){
+    const by = new Map();
+    for (const c of cards) {
+      if (!c) continue;
+      const id = String(c.statement || c.id || "");
+      if (!by.has(id)) by.set(id, []);
+      by.get(id).push(c);
+    }
+    return [...by.values()].map(g => g.sort((a, b) => (a.blank || 0) - (b.blank || 0)));
+  }
+  const reviewText = (r, blank) => r.slice(0, 4).join(":") + (blank ? ":c" + blank : "");
+  function csvRow(group){
+    const live = group.filter(c => !c.gone), use = live.length ? live : group, c = use[0];
+    const one = use.length === 1 ? c : null;
+    const first = (k) => (use.find(x => x[k]) || {})[k];
+    const states = [...new Set(use.map(x => x.state || "new"))];
+    const dues = use.filter(x => x.due && !x.retired && !x.suspended).map(x => x.due).sort();
+    const reviews = [];
+    for (const x of group) for (const r of log(x)) if (Array.isArray(r)) reviews.push([String(r[0]), reviewText(r, x.blank)]);
+    reviews.sort((a, b) => a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0);
+    const blanks = group.filter(x => Number.isInteger(x.blank)).map(x => ({
+      blank: x.blank, state: x.state || "new", due: x.due || null, stability: x.s ?? null, difficulty: x.d ?? null,
+      reps: x.reps || 0, lapses: x.lapses || 0, retired: !!x.retired, retired_on: x.retired_on || null,
+      gone: x.gone || null}));
+    const sum = (k) => use.reduce((n, x) => n + (x[k] || 0), 0);
+    const retiredOn = use.map(x => x.retired_on).filter(Boolean).sort();
+    return {id: c.statement || c.id, fact: c.fact, cloze: c.cloze, context: c.context, source: c.source, date: c.date,
+            tags: (c.tags || []).join(" "), topic: c.topic, subtopic: c.subtopic, item: c.item, type: c.type,
+            from_gap: c.from_gap ? "yes" : "", session: c.session, released: c.released, added: c.added,
+            state: states.length === 1 ? states[0] : "mixed",
+            due: one ? c.due : (dues[0] || use.map(x => x.due).filter(Boolean).sort()[0]),
+            stability: one ? c.s : null, difficulty: one ? c.d : null, reps: sum("reps"), lapses: sum("lapses"),
+            retired: use.every(x => x.retired) ? "yes" : "", retired_on: retiredOn[retiredOn.length - 1],
+            suspended: first("suspended"), flag: first("flag"),
+            suggestion: ((use.find(x => x.suggestion && x.suggestion.text) || {}).suggestion || {}).text || "",
+            blanks: group.length > 1 && blanks.length ? blanks : "",
+            reviews: reviews.map(r => r[1]).join(";")};
+  }
   function csv(cards){
     const rows = [CSV_COLUMNS.join(",")];
-    for (const c of cards.slice().sort(byRelease)) {
-      const v = {id: c.id, fact: c.fact, cloze: c.cloze, context: c.context, source: c.source, date: c.date,
-                 tags: (c.tags || []).join(" "), topic: c.topic, subtopic: c.subtopic, item: c.item, type: c.type,
-                 from_gap: c.from_gap ? "yes" : "", session: c.session, released: c.released, added: c.added,
-                 state: c.state || "new", due: c.due, stability: c.s, difficulty: c.d, reps: c.reps || 0,
-                 lapses: c.lapses || 0, retired: c.retired ? "yes" : "", retired_on: c.retired_on,
-                 suspended: c.suspended, flag: c.flag, suggestion: c.suggestion ? c.suggestion.text : "",
-                 reviews: log(c).filter(Array.isArray).map(r => r.slice(0, 4).join(":")).join(";")};
-      rows.push(CSV_COLUMNS.map(k => csvField(v[k])).join(","));
-    }
+    const groups = exportGroups(cards).map(g => [g, csvRow(g)]);
+    groups.sort((a, b) => byRelease(a[0].find(c => !c.gone) || a[0][0], b[0].find(c => !c.gone) || b[0][0]));
+    for (const [, v] of groups) rows.push(CSV_COLUMNS.map(k => csvField(v[k])).join(","));
     return rows.join("\r\n") + "\r\n";
   }
   // Anki: the engine's file (cme.py anki_text), the same header lines and columns: Text, Back
@@ -604,16 +641,14 @@ var DeckComforts = (function(){
   const ankiField = (s, first) => (/["\t\n\r]/.test(s) || (first && (s === "" || s[0] === "#"))) ? '"' + s.replace(/"/g, '""') + '"' : s;
   function anki(cards){
     let out = ANKI_HEAD;
-    const seen = new Set();
-    for (const c of cards) {
-      if (c.gone) continue;
-      const id = String(c.statement || c.id || "");     // #201: a statement is one note, its blanks c1..cN
-      if (seen.has(id)) continue;
-      seen.add(id);
+    for (const group of exportGroups(cards)) {     // #201/#202: a statement is one note, its blanks c1..cN
+      const live = group.filter(c => !c.gone);
+      if (!live.length) continue;
+      const c = live[0], id = String(c.statement || c.id || "");
       const back = `${flat(c.context)} — Source: ${flat(c.source)} (${flat(c.date)})`;
       const tags = ["clinical-cme"].concat((c.tags || []).map(String).filter(t => t.trim()).map(t => t.replace(/\s+/g, "_")));
       if (c.from_gap) tags.push("clinical-cme::gap");
-      if (c.retired) tags.push("clinical-cme::retired");
+      if (live.every(x => x.retired)) tags.push("clinical-cme::retired");   // a statement: every blank retired
       out += [ankiField(flat(c.cloze), true), ankiField(back), ankiField(tags.join(" ")), ankiField(id)].join("\t") + "\n";
     }
     return out;

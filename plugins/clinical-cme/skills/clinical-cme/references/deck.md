@@ -124,7 +124,12 @@ Said here so Claude can answer a learner's question; none of it involves Claude.
   `date:rating:elapsed days:interval days`, `;` between reviews; 1 Again, 2 Hard, 3 Good,
   4 Easy; a cell starting with `=`, `+`, `-`, `@`, a tab or a CR gets a leading `'` so a
   spreadsheet opens it as text), or an Anki file like the one `close` writes (a retired card tagged
-  `clinical-cme::retired`; Anki imports no review history).
+  `clinical-cme::retired`; Anki imports no review history). A statement (§3) is one row and one
+  Anki note (c1..cN), under its id: the CSV sums its blanks' `reps` and `lapses`, gives the soonest
+  `due` and `state` (`mixed` when the blanks differ), each blank's own schedule in `blanks` (JSON),
+  and every blank's reviews by date with the blank as a fifth part (`…:c2`); it is tagged retired
+  in Anki only when every blank is. `blanks`, the column before `reviews` since #202, is empty
+  for a one-blank card.
 
 ## 5. What the reviews feed back (#106)
 

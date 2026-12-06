@@ -171,6 +171,83 @@ def test_the_anki_file_makes_a_statement_one_cloze_note():
     assert text == STATEMENT and guid == cme.deck_card_id("gentamicin/endocarditis")
 
 
+# ---- known facts (#202): a statement blanks no fact the learner already has a card for -------------
+
+
+def known_plan(*keys):
+    st = {}
+    cme.note_card_facts(st, "S0001", [{"fact": k} for k in keys])
+    return {"card_facts": cme.card_facts_for_author(st)}
+
+
+def test_a_key_nesting_with_a_known_one_is_a_judgement_call_for_the_author(tmp_path):
+    """The engine cannot see what a blank is about: it points at the cards whose key nests with a
+    known one (a statement over known facts, a fact under a known statement), for the author to
+    check once; it never blocks, and the lines it prints name no key."""
+    plan = known_plan(
+        "gentamicin/endocarditis/dose", "gentamicin/endocarditis/trough", "vancomycin/meningitis"
+    )
+    files = {
+        "sealed_questions.md": Q_KEYS,
+        "sealed_case.md": CASE_KEY,
+        "kit_questions.md": kit_q(
+            card("Q1", "gentamicin/endocarditis", cloze=STATEMENT),  # over two known facts
+            card("Q2", "vancomycin/meningitis/dose", topic="NEURO-04"),  # under a known statement
+        ),
+        "kit_case.md": kit_c(
+            card("case", "gentamicin/pyelonephritis", topic="GEN-11", cloze=STATEMENT),  # no known
+            card("case", "secretitis/excision/margin", topic="GEN-11"),
+        ),
+    }
+    lint = cme.lint_round(files, plan, kits_required=False)
+    found = [r for r in lint["review"] if r["rule"] == 13]
+    assert [(r["file"], r["where"]) for r in found] == [
+        ("kit_questions.md", "card 1 (Q1)"),
+        ("kit_questions.md", "card 2 (Q2)"),
+    ]
+    assert "gentamicin/endocarditis/dose, gentamicin/endocarditis/trough" in found[0]["detail"]
+    assert "vancomycin/meningitis" in found[1]["detail"]
+    assert not [p for p in lint["blocking"] if "card" in p]  # never a block
+    lines = [line for line in cme.lint_lines(lint) if "rule 13" in line]
+    assert lines == [
+        "kit_questions.md: 2 cards on a subject and setting the learner already has cards for: "
+        "blank no known fact (references/standards_cards.md, rule 13)"
+    ]
+    assert "gentamicin" not in json.dumps(cme.lint_summary(lint))
+    assert cme.lint_summary(lint)["known_facts"] == 2
+    details = Path(cme.write_lint_details(str(tmp_path), lint)).read_text()
+    assert "## Rule 13" in details and "gentamicin/endocarditis/trough" in details
+    # without the plan's fact keys (no plan, or one before #105) nothing is found
+    assert [
+        r for r in cme.lint_round(files, None, kits_required=False)["review"] if r["rule"] == 13
+    ] == []
+    assert cme.known_fact_overlaps(files, {"card_facts": None}) == []
+
+
+def test_a_key_the_learner_has_itself_stays_the_blocking_repeat():
+    plan = known_plan("gentamicin/endocarditis")
+    files = {"kit_questions.md": kit_q(card("Q1", "gentamicin/endocarditis", cloze=STATEMENT))}
+    assert cme.known_fact_overlaps(files, plan) == []
+    _, found = cme.round_cards(
+        dict(files, **{"sealed_questions.md": Q_KEYS}), known=cme.plan_fact_keys(plan)
+    )
+    assert len(found) == 1 and "already has a card with this fact key" in found[0]
+
+
+def test_a_fact_rewritten_under_a_known_statement_is_not_sent_back():
+    """A rewrite of an old one-blank card (update: yes) whose statement the learner also has is a
+    card the plan asks for, not a new card under the statement: the lint does not point at it."""
+    plan = known_plan("gentamicin/endocarditis", "gentamicin/endocarditis/dose")
+    files = {
+        "kit_questions.md": kit_q(
+            card("rewrite", "gentamicin/endocarditis/dose", update="yes"),
+            card("Q1", "gentamicin/endocarditis/trough"),
+        )
+    }
+    found = cme.known_fact_overlaps(files, plan)
+    assert [r["where"] for r in found] == ["card 2 (Q1)"]
+
+
 def test_caps_per_item_type_come_from_one_place():
     # issue #203: the per-item caps follow from the round's budget, each type's share of it over
     # the default mix (a focused question and the case), twice over, at most the budget
