@@ -1,0 +1,27 @@
+{
+  "name": "S3",
+  "label": "S2 + nearness",
+  "note": "S2, and a test pushes its neighbours back: same sub-topic 1.0, same disease 0.6, same domain 0.2, up to 21 days, fading over 28 days (#198).",
+  "config": {
+    "intervals_days": [
+      14,
+      30,
+      60,
+      120,
+      240,
+      365
+    ],
+    "spacing": {
+      "fact_misses_to_cards": true,
+      "min_return_days": 14,
+      "nearness_subtopic": 1.0,
+      "nearness_disease": 0.6,
+      "nearness_domain": 0.2,
+      "nearness_delay_days": 21,
+      "nearness_window_days": 28
+    }
+  },
+  "sim": {
+    "fact_only_gaps": false
+  }
+}

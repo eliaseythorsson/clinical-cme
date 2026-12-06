@@ -1,0 +1,38 @@
+{
+  "name": "S5",
+  "label": "S3 without themes",
+  "note": "S3 with the theme's share of the short questions at 0 (40% repeat, 60% wildcard) and 1-round blocks, so the case's area changes every round. The engine has no switch for 'no blocks': a block's case is always on its theme; this is the closest legal policy.",
+  "config": {
+    "intervals_days": [
+      14,
+      30,
+      60,
+      120,
+      240,
+      365
+    ],
+    "spacing": {
+      "fact_misses_to_cards": true,
+      "min_return_days": 14,
+      "nearness_subtopic": 1.0,
+      "nearness_disease": 0.6,
+      "nearness_domain": 0.2,
+      "nearness_delay_days": 21,
+      "nearness_window_days": 28,
+      "block_length": 1,
+      "block_shares": {
+        "theme": 0,
+        "repeat": 40,
+        "wildcard": 60
+      },
+      "backlog_shares": {
+        "theme": 0,
+        "repeat": 40,
+        "wildcard": 60
+      }
+    }
+  },
+  "sim": {
+    "fact_only_gaps": false
+  }
+}

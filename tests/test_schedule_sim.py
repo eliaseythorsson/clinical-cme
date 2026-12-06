@@ -115,3 +115,47 @@ def test_same_disease_back_is_measured_beside_the_subtopic(sim):
     sub, dis = run["same_subtopic_8w"], run["same_disease_8w"]
     assert dis["diseases_tested"] <= sub["subtopics_tested"]
     assert dis["returns"] >= sub["returns"]  # a sub-topic's return is its disease's return too
+
+
+STRATEGY_FILES = sorted(
+    f[:-5] for f in os.listdir(os.path.join(ROOT, "sim", "strategies")) if f.endswith(".json")
+)
+
+
+def test_the_nine_strategies_of_191_are_there():
+    assert ["S%d" % i for i in range(9)] == STRATEGY_FILES
+
+
+@pytest.mark.parametrize("name", STRATEGY_FILES)
+def test_each_strategy_file_validates_and_runs_four_weeks(sim, name):
+    strategy = sim.load_strategy(name)
+    assert strategy["name"] == name and strategy["label"] and strategy["note"]
+    st, _ = sim.synthetic_ledger()
+    sim.apply_strategy(st, strategy)
+    assert sim.cme.spacing_problems(st["config"].get("spacing") or {}) == []
+    policy = sim.cme.spacing_policy(st)
+    if "intervals_days" in strategy["config"]:
+        assert list(policy.intervals_days) == strategy["config"]["intervals_days"]
+    for field, value in (strategy["config"].get("spacing") or {}).items():
+        got = getattr(policy, field)
+        want = tuple(value.items()) if isinstance(value, dict) else value
+        assert got == want, field  # every field the file names reaches the policy
+    run = sim.run_one(strategy, "synthetic", 1, 4)
+    assert run["rounds"] == 4 and run["items"] > 0
+    assert run["retention"]["known_tested"] is not None
+
+
+def test_a_fact_only_miss_opens_no_gap_when_the_strategy_says_so(sim):
+    s1 = sim.load_strategy("S1")
+    assert s1["sim"] == {"fact_only_gaps": False}
+    assert sim.load_strategy("S0")["sim"] == {}
+    with_gaps = sim.run_one(dict(s1, sim={}), "synthetic", 1, 16)
+    without = sim.run_one(s1, "synthetic", 1, 16)
+    assert with_gaps != without
+
+
+def test_a_strategy_with_an_unknown_sim_key_is_refused(sim, tmp_path):
+    path = tmp_path / "bad.json"
+    path.write_text(json.dumps({"name": "BAD", "config": {}, "sim": {"no_such": 1}}))
+    with pytest.raises(SystemExit):
+        sim.load_strategy(str(path))

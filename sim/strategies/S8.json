@@ -1,0 +1,39 @@
+{
+  "name": "S8",
+  "label": "S4 without card pull-backs",
+  "note": "S4 with card_pullback_days 0: struggling cards stay in the deck and never bring their topic back sooner.",
+  "config": {
+    "intervals_days": [
+      14,
+      30,
+      60,
+      120,
+      240,
+      365
+    ],
+    "spacing": {
+      "fact_misses_to_cards": true,
+      "min_return_days": 14,
+      "nearness_subtopic": 1.0,
+      "nearness_disease": 0.6,
+      "nearness_domain": 0.2,
+      "nearness_delay_days": 21,
+      "nearness_window_days": 28,
+      "block_length": 6,
+      "block_shares": {
+        "theme": 40,
+        "repeat": 20,
+        "wildcard": 40
+      },
+      "backlog_shares": {
+        "theme": 25,
+        "repeat": 35,
+        "wildcard": 40
+      },
+      "card_pullback_days": 0
+    }
+  },
+  "sim": {
+    "fact_only_gaps": false
+  }
+}

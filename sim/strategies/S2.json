@@ -1,0 +1,22 @@
+{
+  "name": "S2",
+  "label": "S1 + longer ladder",
+  "note": "S1, with the ladder 14-30-60-120-240-365 days and nothing back sooner than 14 days: a scenario waits at least two weekly rounds, a well-known one up to a year.",
+  "config": {
+    "intervals_days": [
+      14,
+      30,
+      60,
+      120,
+      240,
+      365
+    ],
+    "spacing": {
+      "fact_misses_to_cards": true,
+      "min_return_days": 14
+    }
+  },
+  "sim": {
+    "fact_only_gaps": false
+  }
+}

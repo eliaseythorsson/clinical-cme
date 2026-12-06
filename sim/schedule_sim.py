@@ -11,6 +11,7 @@ is a developer tool: it lives here, never in the plugin, and writes only into it
 
     python3 sim/schedule_sim.py                               # S0, synthetic learner, 5 seeds
     python3 sim/schedule_sim.py --strategy sim/strategies/S0.json --seeds 1-9
+    python3 sim/schedule_sim.py --strategy S0 --strategy S4 --seeds 1-10 --weeks 52,104
     python3 sim/schedule_sim.py --learner replay --ledger ~/private/state.json   # never commit it
 
 A **strategy** is a JSON file (sim/strategies/): {"name", "label", "note", "config"}. `config` is
@@ -18,6 +19,11 @@ laid over the ledger's settings before the first round: `intervals_days`, `spaci
 policy's fields, cme_engine/spacing.py, state_schema.md §4.3) or any other setting. S0, today's
 rules, has an empty config. A later switch (fact-miss routing #196, card pull-forward #197,
 nearness weights #198) is one more key under config.spacing: the strategy format does not change.
+S0-S8 (sim/strategies/) are the nine strategies of #191; their results are in
+sim/reports/spacing-strategies-2026-12/ (#199). An optional `sim` object sets what the scripted
+examiner does, not the engine: `{"fact_only_gaps": false}` opens no gap for an item whose only
+miss is a fact (#186: the fact goes to cards), as S1-S8 do; the default, true, opens one for
+every score of 2 or less.
 
 **Learners**: `synthetic` (iv), a new learner on the default blueprint and default settings doing
 one round a week; `replay` (i), the ledger at --ledger, continued from the day after its last
@@ -44,8 +50,12 @@ deck summary at the next close, as the deck page would send it.
    gap items first, as save holds it), beside the deck's new-cards-per-day setting;
 4. `card_pullbacks`: topics whose due date the close's deck step moved earlier (struggling cards
    pulling their topic back, #197, config.spacing.card_pullback_days; 0 under today's rules), and
-   beside it `deck_gap_retests`, the items that retested a gap a struggling card opened.
+   beside it `deck_gap_retests`, the items that retested a gap a struggling card opened;
+5. `retention`, so that a wider spread is not bought with forgetting: the learner's mean knowledge
+   of the sub-topics tested a week after the last round, its rise over what practice gave, and
+   that rise summed per sub-topic of the blueprint (`blueprint_gain`: breadth and retention).
 
+`--weeks` takes one run length or several (52,104): one record per strategy x learner x length.
 Output: <out>/results.json and <out>/summary.md (default out: sim/runs/schedule-<strategies>/,
 never committed).
 """
@@ -68,7 +78,7 @@ DEFAULT_BLUEPRINT = os.path.join(
 )
 SYNTHETIC_START = dt.date(2027, 1, 4)  # a Monday; the date does not matter, only the spacing
 RETURN_WINDOW_DAYS = 56  # measure 1: back within 8 weeks
-TOUCHED_AT_DAYS = {"3_months": 91, "12_months": 364}  # measure 2
+TOUCHED_AT_DAYS = {"3_months": 91, "12_months": 364, "24_months": 728}  # measure 2
 LEARNERS = ("synthetic", "replay")
 
 
@@ -104,6 +114,9 @@ def load_strategy(path):
     s.setdefault("label", s["name"])
     s.setdefault("note", "")
     s.setdefault("config", {})
+    s.setdefault("sim", {})
+    if not isinstance(s["sim"], dict) or set(s["sim"]) - {"fact_only_gaps"}:
+        raise SystemExit("%s: sim takes only fact_only_gaps (true or false)" % path)
     return s
 
 
@@ -299,9 +312,14 @@ def within_budget(played, budget):
     return [p[:5] + (n[i],) for i, p in enumerate(played)]
 
 
-def play_round(st, plan, learner, today, rng):
+FACT_ONLY_TYPES = ("missing", "numeric", "outdated")  # a fact miss as #196 reads one
+
+
+def play_round(st, plan, learner, today, rng, fact_only_gaps=True):
     """The graded round, with its reflection, that the scripted learner gives for `plan`; and
-    for each item (topic, unit, knowledge type of a fact miss or None, cards to release)."""
+    for each item (topic, unit, knowledge type of a fact miss or None, cards to release).
+    `fact_only_gaps` false: the examiner opens no gap for an item whose only miss is a fact
+    (the design of #186: the fact goes to cards, not to a gap)."""
     labels = cme.bp_topics(st)
     n = cme.id_num(plan["session_id"])
     rnd = {
@@ -379,7 +397,7 @@ def play_round(st, plan, learner, today, rng):
             item["retests"] = planned["retest_gap"]["id"]
         if planned is basis:
             item["basis"] = True
-        if mastery <= 2:
+        if mastery <= 2 and (fact_only_gaps or fact_miss not in FACT_ONLY_TYPES):
             rnd["gaps"].append(
                 {
                     "topic": tid,
@@ -451,6 +469,7 @@ def run_one(strategy, learner_kind, seed, weeks, ledger=None, blueprint=DEFAULT_
     else:
         st, start = synthetic_ledger(blueprint)
     apply_strategy(st, strategy)
+    fact_only_gaps = (strategy.get("sim") or {}).get("fact_only_gaps", True)
     learner = Learner(seed)
     if learner_kind == "replay":
         learner.start_from(st)
@@ -472,6 +491,7 @@ def run_one(strategy, learner_kind, seed, weeks, ledger=None, blueprint=DEFAULT_
             if day and it.get("topic"):
                 seen_topics[it["topic"]] = max(day, seen_topics.get(it["topic"], day))
     touched = {}  # topic -> first day tested in the run
+    unit_topic = {}  # unit -> its topic, for the retention measure
     cards_released, card_pullbacks, deck_gap_retests, items_n = 0, 0, 0, 0
     for week in range(weeks):
         today = start + dt.timedelta(days=7 * week)
@@ -481,7 +501,7 @@ def run_one(strategy, learner_kind, seed, weeks, ledger=None, blueprint=DEFAULT_
         deck_gaps = {
             g.get("id") for g in st["gaps"] if "deck" in (g.get("source") or []) and g.get("id")
         }
-        rnd, played = play_round(st, plan, learner, today, rng)
+        rnd, played = play_round(st, plan, learner, today, rng, fact_only_gaps)
         deck_gap_retests += sum(1 for it in rnd["items"] if it.get("retests") in deck_gaps)
         cme.record_round(st, rnd, today)
         for tid, uid, mastery, known, _fact_miss, n_cards in played:
@@ -499,6 +519,7 @@ def run_one(strategy, learner_kind, seed, weeks, ledger=None, blueprint=DEFAULT_
                 topics_back.add(tid)
             seen_topics[tid] = today
             touched.setdefault(tid, today)
+            unit_topic[uid] = tid
             learner.seen(uid, today, mastery, known)
             cards_released += len(learner.release(tid, uid, n_cards, today))
         # the close: the deck's summary reaches the engine (cme.py close --deck)
@@ -511,6 +532,7 @@ def run_one(strategy, learner_kind, seed, weeks, ledger=None, blueprint=DEFAULT_
             if due_before.get(tid) and t.get("due") and t["due"] < due_before[tid]
         )
     days_run = 7 * weeks
+    end = start + dt.timedelta(days=days_run)
     out = {
         "seed": seed,
         "start": cme.iso(start),
@@ -536,6 +558,7 @@ def run_one(strategy, learner_kind, seed, weeks, ledger=None, blueprint=DEFAULT_
         "card_pullbacks": card_pullbacks,
         "deck_gap_retests": deck_gap_retests,
         "struggling_cards": sum(1 for c in learner.cards if c["lapses"] >= cme.STRUGGLING_LAPSES),
+        "retention": retention(st, learner, unit_topic, end),
     }
     for name, days in TOUCHED_AT_DAYS.items():
         if days > days_run:
@@ -548,6 +571,24 @@ def run_one(strategy, learner_kind, seed, weeks, ledger=None, blueprint=DEFAULT_
             round(n / len(blueprint_topics), 4) if blueprint_topics else 0.0
         )
     return out
+
+
+def retention(st, learner, unit_topic, end):
+    """Measure 5, so that a wider spread is not bought with forgetting: what the learner knows a
+    week after the last round. `known_tested`: the mean knowledge (0-1) of the sub-topics tested
+    in the run; `gain_tested`: its mean rise over what the learner knew of them from practice;
+    `blueprint_gain`: the rise summed over the sub-topics tested, per sub-topic of the blueprint
+    (a topic without sub-topics counts as one), so it grows both with what is kept and with
+    how much of the blueprint was reached."""
+    units = sum(max(1, len(cme.subtopics_of(st, tid))) for tid in cme.bp_live_topics(st))
+    known = {uid: learner.knowledge(uid, tid, end) for uid, tid in unit_topic.items()}
+    gains = [known[uid] - learner.unit(uid)["base"] for uid in known]
+    return {
+        "known_tested": round(statistics.mean(known.values()), 4) if known else None,
+        "gain_tested": round(statistics.mean(gains), 4) if gains else None,
+        "blueprint_gain": round(sum(gains) / units, 4) if units else None,
+        "blueprint_units": units,
+    }
 
 
 # ---------------------------------------------------------------- many runs, medians, report
@@ -569,6 +610,7 @@ def summarise(strategy, learner_kind, runs):
         "subtopics_tested": median([r["same_subtopic_8w"]["subtopics_tested"] for r in runs]),
         "blueprint_touched_3_months": median([r["blueprint_touched"]["3_months"] for r in runs]),
         "blueprint_touched_12_months": median([r["blueprint_touched"]["12_months"] for r in runs]),
+        "blueprint_touched_24_months": median([r["blueprint_touched"]["24_months"] for r in runs]),
         "cards_per_week": median([r["cards_per_week"] for r in runs]),
         "same_disease_8w_share": median([r["same_disease_8w"]["share"] for r in runs]),
         "same_disease_8w_diseases": median([r["same_disease_8w"]["diseases_back"] for r in runs]),
@@ -578,12 +620,16 @@ def summarise(strategy, learner_kind, runs):
         "deck_new_per_day": cme.DECK_NEW_PER_DAY,
         "card_pullbacks": median([r["card_pullbacks"] for r in runs]),
         "deck_gap_retests": median([r["deck_gap_retests"] for r in runs]),
+        "known_tested": median([r["retention"]["known_tested"] for r in runs]),
+        "gain_tested": median([r["retention"]["gain_tested"] for r in runs]),
+        "blueprint_gain": median([r["retention"]["blueprint_gain"] for r in runs]),
     }
     return {
         "strategy": strategy["name"],
         "label": strategy["label"],
         "note": strategy["note"],
         "config": strategy["config"],
+        "sim": strategy.get("sim") or {},
         "learner": learner_kind,
         "seeds": [r["seed"] for r in runs],
         "weeks": runs[0]["weeks"] if runs else 0,
@@ -593,16 +639,19 @@ def summarise(strategy, learner_kind, runs):
 
 
 def simulate(strategies, learners, seeds, weeks, ledger=None, blueprint=DEFAULT_BLUEPRINT):
+    """Every strategy x learner x run length (`weeks`: a number or a list of them)."""
+    horizons = [weeks] if isinstance(weeks, int) else list(weeks)
     records = []
     for strategy in strategies:
         for kind in learners:
-            runs = [run_one(strategy, kind, seed, weeks, ledger, blueprint) for seed in seeds]
-            records.append(summarise(strategy, kind, runs))
+            for n in horizons:
+                runs = [run_one(strategy, kind, seed, n, ledger, blueprint) for seed in seeds]
+                records.append(summarise(strategy, kind, runs))
     return {
         "tool": "sim/schedule_sim.py",
         "skill_version": cme.SKILL_VERSION,
         "seeds": list(seeds),
-        "weeks": weeks,
+        "weeks": horizons,
         "learner_model": LEARNER_MODEL,
         "records": records,
     }
@@ -620,45 +669,61 @@ def markdown(result):
     lines = [
         "# Scheduler simulation",
         "",
-        "%d weeks, one round a week; seeds %s; medians over the seeds (skill %s)."
-        % (result["weeks"], ", ".join(str(s) for s in result["seeds"]), result["skill_version"]),
+        "%s weeks, one round a week; seeds %s; medians over the seeds (skill %s)."
+        % (
+            " and ".join(str(w) for w in result["weeks"]),
+            ", ".join(str(s) for s in result["seeds"]),
+            result["skill_version"],
+        ),
         "",
-        "| Strategy | Learner | Sub-topics back within 8 wk | Diseases back within 8 wk "
-        "| Diseases touched 3 mo | 12 mo | Cards / week (deck: %d new/day) | Card pull-backs |"
-        % cme.DECK_NEW_PER_DAY,
-        "|---|---|---|---|---|---|---|---|",
+        "| Strategy | Learner | Weeks | Same disease back within 8 wk | Same sub-topic back within"
+        " 8 wk | Diseases touched 3 / 12 / 24 mo | Cards / week (deck: %d new/day) | Card"
+        " pull-backs | Known at the end (tested; gain) | Blueprint gain |" % cme.DECK_NEW_PER_DAY,
+        "|---|---|---|---|---|---|---|---|---|---|",
     ]
     for r in result["records"]:
         m = r["measures"]
         lines.append(
-            "| %s | %s | %s (%s of %s tested; %s returns) | %s (%s of %s; %s returns) "
-            "| %s | %s | %s (round budget %s) | %s |"
+            "| %s | %s | %d | %s (%s of %s; %s returns) | %s (%s of %s; %s returns) "
+            "| %s / %s / %s | %s (round budget %s) | %s | %s (+%s) | %s |"
             % (
                 r["strategy"],
                 r["learner"],
-                fmt(m["same_subtopic_8w_share"], pct=True),
-                fmt(m["same_subtopic_8w_subtopics"]),
-                fmt(m["subtopics_tested"]),
-                fmt(m["same_subtopic_8w_returns"]),
+                r["weeks"],
                 fmt(m["same_disease_8w_share"], pct=True),
                 fmt(m["same_disease_8w_diseases"]),
                 fmt(m["diseases_tested"]),
                 fmt(m["same_disease_8w_returns"]),
+                fmt(m["same_subtopic_8w_share"], pct=True),
+                fmt(m["same_subtopic_8w_subtopics"]),
+                fmt(m["subtopics_tested"]),
+                fmt(m["same_subtopic_8w_returns"]),
                 fmt(m["blueprint_touched_3_months"], pct=True),
                 fmt(m["blueprint_touched_12_months"], pct=True),
+                fmt(m["blueprint_touched_24_months"], pct=True),
                 fmt(m["cards_per_week"]),
                 fmt(m["cards_per_round"]),
                 fmt(m["card_pullbacks"]),
+                "%.2f" % m["known_tested"] if m["known_tested"] is not None else "–",
+                "%.2f" % m["gain_tested"] if m["gain_tested"] is not None else "–",
+                "%.3f" % m["blueprint_gain"] if m["blueprint_gain"] is not None else "–",
             )
         )
     lines.append("")
+    noted = set()
     for r in result["records"]:
-        if r["note"]:
+        if r["note"] and r["strategy"] not in noted:
+            noted.add(r["strategy"])
             lines.append("- **%s** (%s): %s" % (r["strategy"], r["label"], r["note"]))
     lines += [
         "",
-        "Card pull-backs: topics whose due date a close moved earlier because of struggling cards "
-        "(0 while no strategy has the switch, #197). The JSON beside this file has every seed's "
+        "Same disease / sub-topic back: the share of the diseases (sub-topics) tested that came "
+        "back within 8 weeks of an earlier test, with the counts and the returns one by one. "
+        "Card pull-backs: topics whose due date a close moved earlier because of struggling "
+        "cards (#197). Known at the end: the scripted learner's mean knowledge (0-1) of the "
+        "sub-topics tested, a week after the last round, and its rise over what practice alone "
+        "gave; blueprint gain: that rise summed over the sub-topics tested, per sub-topic of the "
+        "blueprint (breadth and retention together). The JSON beside this file has every seed's "
         "run and the learner model.",
         "",
     ]
@@ -687,7 +752,7 @@ def main(argv=None):
     ap.add_argument("--ledger", help="replay: the learner's ledger (state.json); never commit it")
     ap.add_argument("--blueprint", default=DEFAULT_BLUEPRINT, help="synthetic: the blueprint")
     ap.add_argument("--seeds", default="1-5", help="e.g. 1-5 or 1,2,7 (default 1-5)")
-    ap.add_argument("--weeks", type=int, default=52)
+    ap.add_argument("--weeks", default="52", help="e.g. 52 or 52,104 (default 52)")
     ap.add_argument("--out", help="output folder (default sim/runs/schedule-<strategies>)")
     args = ap.parse_args(argv)
     learners = args.learner or ["synthetic"]
@@ -695,7 +760,12 @@ def main(argv=None):
         ap.error("--learner replay needs --ledger")
     strategies = [load_strategy(s) for s in (args.strategy or ["S0"])]
     result = simulate(
-        strategies, learners, parse_seeds(args.seeds), args.weeks, args.ledger, args.blueprint
+        strategies,
+        learners,
+        parse_seeds(args.seeds),
+        parse_seeds(args.weeks),
+        args.ledger,
+        args.blueprint,
     )
     out = args.out or os.path.join(
         HERE, "runs", "schedule-" + "-".join(s["name"] for s in strategies)
