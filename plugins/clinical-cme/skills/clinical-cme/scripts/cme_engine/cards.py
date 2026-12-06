@@ -352,7 +352,8 @@ def round_cards(files, headers=None, caps=None, known=None, rewrite=None, graded
     budget, mine = (plan or {}).get("cards_per_round"), item_cards(cards)
     if isinstance(budget, int) and budget and len(mine) > budget:  # issue #203: the round's budget
         problems.append(
-            "the kits hold %d cards for the round's items, at most %d (the plan's cards_per_round): "
+            "the kits hold %d cards for the round's items, at most %d (the plan's cards_per_round; "
+            "a statement is one card): "
             "keep the gap items' cards first, then those a wrong answer would hurt most (rule 13)"
             % (len(mine), budget)
         )

@@ -73,7 +73,8 @@ the learner's card, which restarts as new in their deck. A known key without `up
 not released.
 
 **Caps.** At most `cards_per_round` in the plan for the round's items in all: the learner's
-setting (16 by default, 8 with Economy usage; they may set up to 100). Spread it over the items,
+setting (16 by default, 8 with Economy usage; they may set up to 100). A statement counts as
+**one card** toward it, whatever its blanks (the deck's new cards per day paces its reviews). Spread it over the items,
 **gap items first**: an item that retests a gap (`retests` in its key header) or whose topic has
 an open gap gets its cards before the others, then the rest go where a wrong answer would hurt
 most. No item takes more than `card_caps` for its type (each type's share of the budget, with room

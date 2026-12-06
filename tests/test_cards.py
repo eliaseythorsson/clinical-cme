@@ -197,9 +197,27 @@ def test_the_lint_holds_the_round_to_its_cards_per_round():
     caps = cme.card_caps()
     assert cme.round_cards(files, caps=caps, plan={"cards_per_round": 5})[1] == []
     assert cme.round_cards(files, caps=caps, plan={"cards_per_round": 4})[1] == [
-        "the kits hold 5 cards for the round's items, at most 4 (the plan's cards_per_round): "
+        "the kits hold 5 cards for the round's items, at most 4 (the plan's cards_per_round; "
+        "a statement is one card): "
         "keep the gap items' cards first, then those a wrong answer would hurt most (rule 13)"
     ]
+
+
+def test_a_statement_counts_as_one_card_toward_the_cards_per_round():
+    # a statement with six blanks is one card of the budget, whatever the deck makes of it
+    blanks = ", ".join("{{c%d::x%d}}" % (n, n) for n in range(1, 7))
+    six = card("Q1", "drug/setting", cloze="The drug in this setting is given as %s." % blanks)
+    files = {
+        "sealed_questions.md": Q_KEYS,
+        "sealed_case.md": CASE_KEY,
+        "kit_questions.md": kit_q(six, card("Q1", "drug/setting/other")),
+    }
+    cards, found = cme.round_cards(files, caps=cme.card_caps(), plan={"cards_per_round": 2})
+    assert found == [] and len(cards) == 2
+    assert (
+        "the kits hold 2 cards"
+        in cme.round_cards(files, caps=cme.card_caps(), plan={"cards_per_round": 1})[1][0]
+    )
 
 
 @pytest.mark.parametrize(
