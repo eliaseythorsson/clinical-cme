@@ -291,7 +291,7 @@ def backfill_release(cards, evidence, plan, today, caps=None, most=None):
         if taken[c["item"]] > caps.get(c.get("type"), taken[c["item"]]) or len(out) >= most:
             counts["left_out"] += 1
             continue
-        v = card_verdict(evidence, c["fact"])
+        v = card_verdict(evidence, c["fact"], c)
         if v["verdict"] != "verified":
             counts["dropped" if v["verdict"] == "dropped" else "unchecked"] += 1
             continue

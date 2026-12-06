@@ -124,6 +124,107 @@ GENERIC_WORDS = {
 }
 
 
+# Standard scores and criteria whose components a stem or feedback may spell out (issue #132 item
+# 4): a topic label found in an examiner message only as one of the components of a score that the
+# same message names, near it, is listed to review instead of as a leak ("CHA2DS2-VASc of 3: heart
+# failure, hypertension, age" before a heart-failure case). One place for the list: a score's name
+# (a pattern) and its components, both spellings where they differ.
+SCORE_NEAR = 300  # characters between a component and the score's name
+SCORE_COMPONENTS = {
+    "CHA2DS2-VASc": (
+        r"CHA\s*(?:2|₂)\s*DS\s*(?:2|₂)\s*-?\s*VASc",
+        (
+            "congestive heart failure",
+            "hypertension",
+            "age 75 or over",
+            "diabetes mellitus",
+            "stroke",
+            "transient ischaemic attack",
+            "transient ischemic attack",
+            "thromboembolism",
+            "vascular disease",
+            "myocardial infarction",
+            "peripheral arterial disease",
+            "female sex",
+            "sex category",
+        ),
+    ),
+    "HAS-BLED": (
+        r"HAS-?BLED",
+        (
+            "hypertension",
+            "abnormal renal function",
+            "abnormal liver function",
+            "stroke",
+            "bleeding history",
+            "labile inr",
+            "elderly",
+            "drugs",
+            "alcohol",
+        ),
+    ),
+    "CURB-65": (
+        r"CURB-?65|CRB-?65",
+        ("confusion", "urea", "respiratory rate", "low blood pressure", "age 65 or over"),
+    ),
+    "qSOFA": (
+        r"q\s*SOFA",
+        (
+            "altered mental status",
+            "altered mentation",
+            "respiratory rate",
+            "systolic blood pressure",
+        ),
+    ),
+    "Wells": (
+        r"Wells(?:'s?)?\s+(?:score|criteria|rule)",
+        (
+            "clinical signs of deep vein thrombosis",
+            "deep vein thrombosis",
+            "pulmonary embolism",
+            "heart rate",
+            "immobilisation",
+            "immobilization",
+            "recent surgery",
+            "haemoptysis",
+            "hemoptysis",
+            "malignancy",
+            "active cancer",
+        ),
+    ),
+    "Child-Pugh": (
+        r"Child-?Pugh",
+        ("bilirubin", "albumin", "inr", "ascites", "hepatic encephalopathy", "encephalopathy"),
+    ),
+    "Glasgow-Blatchford": (
+        r"(?:Glasgow-?)?Blatchford",
+        (
+            "urea",
+            "haemoglobin",
+            "hemoglobin",
+            "systolic blood pressure",
+            "pulse",
+            "melaena",
+            "melena",
+            "syncope",
+            "hepatic disease",
+            "cardiac failure",
+            "heart failure",
+        ),
+    ),
+    "Centor": (
+        r"(?:McIsaac|Centor)",
+        (
+            "tonsillar exudate",
+            "tender anterior cervical lymphadenopathy",
+            "fever",
+            "absence of cough",
+        ),
+    ),
+}
+SCORE_RES = {name: re.compile(rx, re.I) for name, (rx, _) in SCORE_COMPONENTS.items()}
+
+
 class SimError(Exception):
     pass
 
@@ -649,6 +750,82 @@ def block_line(rnd):
     return "Block: %s, round %s of %s" % (name, rnd.block.get("round"), rnd.block.get("length"))
 
 
+def shown_parts(rnd):
+    """{part: what its sealed files show the learner (their `present` and `bank` blocks), as one
+    text with runs of whitespace collapsed}."""
+    shown = {}
+    for name, text in rnd.sealed.items():
+        part = "case" if name.endswith("case.md") else "questions"
+        shown[part] = (
+            shown.get(part, "")
+            + " "
+            + norm(
+                " ".join(b for _, b in PRESENT_RE.findall(text))
+                + " "
+                + " ".join(BANK_RE.findall(text))
+            )
+        )
+    return shown
+
+
+def flat(text):
+    """Text compared loosely: lower case, without markdown's emphasis and heading marks, runs of
+    whitespace collapsed."""
+    return norm(re.sub(r"[*_`#>]", "", text or "")).lower()
+
+
+def score_components(text, rx):
+    """The standard scores (SCORE_COMPONENTS) inside whose component lists every hit of `rx` in
+    `text` stands: each hit is one of the components (or part of one) of a score that `text`
+    names within SCORE_NEAR characters. [] when any hit stands elsewhere (issue #132 item 4)."""
+    named = []
+    for name, (_, parts) in SCORE_COMPONENTS.items():
+        spots = [m.start() for m in SCORE_RES[name].finditer(text)]
+        if spots:
+            named.append((name, spots, parts))
+    hits = list(rx.finditer(text))
+    if not named or not hits:
+        return []
+    used = []
+    for m in hits:
+        hit = flat(m.group(0))
+        near = [
+            name
+            for name, spots, parts in named
+            if any(hit in p for p in parts) and any(abs(m.start() - s) <= SCORE_NEAR for s in spots)
+        ]
+        if not near:
+            return []
+        used += [n for n in near[:1] if n not in used]
+    return used
+
+
+def in_presented_text(text, rx, shown):
+    """Does every hit of `rx` in `text` stand inside what the part presents (`shown`, its own
+    `present` and `bank` text: the case's history, its Stage 2)? A hit counts as inside when the
+    line around it, or the hit with up to four words either side of it (within its line) and at
+    least one of them, is found in `shown` (issue #132 item 4)."""
+    shown = flat(shown)
+    hits = list(rx.finditer(text))
+    if not hits or not shown.strip():
+        return False
+    for m in hits:
+        start = text.rfind("\n", 0, m.start()) + 1
+        end = text.find("\n", m.end())
+        end = len(text) if end < 0 else end
+        before = text[start : m.start()].split()
+        after = text[m.end() : end].split()
+        line = flat(re.sub(r"^[\s>*\-+\d.)]*", "", text[start:end]))
+        found = line != flat(m.group(0)) and line in shown
+        for k in (4, 2, 1):
+            b, a = before[-k:] if before else [], after[:k]
+            if not found and (b or a):
+                found = flat(" ".join(b + [m.group(0)] + a)) in shown
+        if not found:
+            return False
+    return True
+
+
 def forbidden_terms(rnd):
     """(part, kind, level, term, pattern). `fail` terms are leaks; `warn` terms are for a human to
     judge (a topic word or the domain's name in the text shown). The name of the block's theme is
@@ -714,20 +891,11 @@ def forbidden_terms(rnd):
     # a term of the part whose seal lifts first only, so it stays a leak until then.
     # What the part shows the learner (its `present` and `bank` blocks) is shown whichever of the
     # part's files repeats it: a kit's reveal may quote the stem word for word.
-    hidden_of, shown_of = {}, {}
+    hidden_of, shown_of = {}, shown_parts(rnd)
     for name, text in rnd.sealed.items():
         part = "case" if name.endswith("case.md") else "questions"
         hidden_of[part] = (
             hidden_of.get(part, "") + " " + norm(BANK_RE.sub("", PRESENT_RE.sub("", text))).lower()
-        )
-        shown_of[part] = (
-            shown_of.get(part, "")
-            + " "
-            + norm(
-                " ".join(b for _, b in PRESENT_RE.findall(text))
-                + " "
-                + " ".join(BANK_RE.findall(text))
-            )
         )
     order = sorted(
         hidden_of, key=lambda p: (p in rnd.never_lifted, rnd.lift.get(p) or float("inf"))
@@ -772,6 +940,7 @@ def check_blinding(rnd):
                 "every examiner message was scanned for it" % part
             )
     terms = forbidden_terms(rnd)
+    shown = shown_parts(rnd)
     line = block_line(rnd)
     first = next((m for m in rnd.messages if m["role"] == "examiner"), None)
     if line and first and norm(line).lower() not in norm(first["text"]).lower():
@@ -786,16 +955,24 @@ def check_blinding(rnd):
                 continue
             hit = rx.search(m["text"])
             if hit:
-                findings.append(
-                    {
-                        "part": part,
-                        "kind": kind,
-                        "level": level,
-                        "term": term,
-                        "message": m["n"],
-                        "excerpt": norm(excerpt(m["text"], hit.start(), hit.end() - hit.start())),
-                    }
-                )
+                f = {
+                    "part": part,
+                    "kind": kind,
+                    "level": level,
+                    "term": term,
+                    "message": m["n"],
+                    "excerpt": norm(excerpt(m["text"], hit.start(), hit.end() - hit.start())),
+                }
+                if level == "fail" and kind == "topic label":
+                    # issue #132 item 4: two known false positives are listed to review, not as
+                    # leaks: the label only as a standard score's component, and the case's own
+                    # topic label inside the case's own presented text
+                    scores = score_components(m["text"], rx)
+                    if scores:
+                        f.update(level="warn", why="score component (%s)" % ", ".join(scores))
+                    elif part == "case" and in_presented_text(m["text"], rx, shown.get("case")):
+                        f.update(level="warn", why="the case's own presented text")
+                findings.append(f)
     leaks = [f for f in findings if f["level"] == "fail"]
     undetermined = [p for p, lift in rnd.lift.items() if not lift]
     if (
@@ -2289,7 +2466,7 @@ def report_markdown(rep):
                 % (
                     "leak" if f["level"] == "fail" else "review",
                     f["part"],
-                    f["kind"],
+                    f["kind"] + (" (%s)" % f["why"] if f.get("why") else ""),
                     f["term"].replace("|", "/"),
                     f["message"],
                     f["excerpt"].replace("|", "/"),

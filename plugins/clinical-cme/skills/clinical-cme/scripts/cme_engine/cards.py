@@ -223,7 +223,51 @@ def card_flaws(card):
         flaws.append("'update' is 'yes' or left out")
     if card.get("visual") is not None and not card["visual"]:
         flaws.append("'visual' says what an image of the fact must show, or is left out")
+    flaw = not_in_flaw(card.get("source"), card_guideline(card))
+    if flaw:
+        flaws.append(flaw)
     return flaws
+
+
+# A card's source (rule 13, issue #132): its tagged guideline (`guideline:`) where that guideline
+# states the fact; when it does not, another reputable source, and the card says so openly, with
+# the mark `(not in <tag>)` in its source (`source: ESH 2023, pregnancy section (not in ESC hypertension
+# 2024)`). The mark names the card's own tag; a card that rests on no guideline (`guideline: none`)
+# carries none. It holds for the author's `source` (card_flaws: blocking) and for the source the
+# checker verified the fact against (card_verdict: out of form, the checker goes back once), which
+# is the one the deck's back shows, mark included. Whether the tagged guideline states the fact is
+# the checker's to find (evidence_check.md §8); the engine checks the mark's form only.
+NOT_IN_RE = re.compile(r"\(\s*not\s+in\s+([^()]*?)\s*\)", re.I)
+
+
+def same_tag(a, b):
+    """Two spellings of one guideline tag (`ESC ACS 2023`, `ESC-ACS-2023`)."""
+
+    def flat(t):
+        return " ".join(re.findall(r"[a-z0-9]+", str(t or "").lower()))
+
+    return bool(flat(a)) and flat(a) == flat(b)
+
+
+def not_in_flaw(source, guideline, field="'source'"):
+    """What is wrong with the `(not in <tag>)` mark of a source, against the card's guideline tag
+    (`guideline`, card_guideline: None for none): None when the source has no mark or its mark
+    names that tag. Names no tag: the problems reach the conversation."""
+    marks = NOT_IN_RE.findall(source or "")
+    if not marks:
+        return None
+    if len(marks) > 1:
+        return (
+            "%s has more than one '(not in …)' mark: one, naming the card's guideline tag" % field
+        )
+    if guideline is None:
+        return (
+            "%s says '(not in …)', but the card names no guideline tag: the mark is only for a card "
+            "whose tagged guideline does not state the fact" % field
+        )
+    if not same_tag(marks[0], guideline):
+        return "the '(not in …)' mark in %s does not name the card's 'guideline' tag" % field
+    return None
 
 
 def card_figure_fields(card):
@@ -727,12 +771,13 @@ def cmd_request_card(args):
     return 0 if not problems else 1
 
 
-def card_verdict(text, fact):
+def card_verdict(text, fact, card=None):
     """The checker's verdict on the card with fact key `fact`, from its evidence file `text`
     (evidence_check.md §8; the last line for that key, if the file was written twice):
     {"verdict": "verified", "source", "date"}, {"verdict": "dropped", "reason", "contradicted"},
     or {"verdict": None, "problem": "missing" | "out of form" | "untried"} (a drop without its
-    `tried:` part: no other route was attempted)."""
+    `tried:` part: no other route was attempted). With the `card`, a verified source whose
+    `(not in <tag>)` mark does not name the card's guideline tag is out of form (#132)."""
     found = re.findall(
         r"^[ \t]*[-*][ \t]*`?%s`?[ \t]*\|(.*)$" % re.escape(fact or ""), text or "", re.M
     )
@@ -743,6 +788,8 @@ def card_verdict(text, fact):
     if verdict not in CARD_VERDICTS:
         return {"verdict": None, "problem": "out of form"}
     if verdict == "verified" and len(parts) >= 3 and parts[1] and CARD_DATE_RE.match(parts[2]):
+        if card is not None and not_in_flaw(parts[1], card_guideline(card)):
+            return {"verdict": None, "problem": "out of form"}
         return {"verdict": "verified", "source": parts[1], "date": parts[2]}
     if verdict == "dropped" and len(parts) >= 2 and parts[1]:
         tried = [p for p in parts[2:] if re.match(r"tried[ \t]*:[ \t]*\S", p, re.I)]
@@ -762,7 +809,7 @@ def card_checks(cards, text):
     )
     out["cards"] = len(cards)
     for c in cards:
-        v = card_verdict(text, c.get("fact"))
+        v = card_verdict(text, c.get("fact"), c)
         if v["verdict"]:
             out[v["verdict"]] += 1
             if v["verdict"] == "dropped" and not v["contradicted"]:
@@ -865,7 +912,7 @@ def release_cards(work, rnd, graded, sid, today, warnings, st=None):
             continue
         if not _card_may_go(c, twin, graded, caps, taken, n):
             continue
-        verdict = card_verdict(evidence.get(c["kit"]), c["fact"])
+        verdict = card_verdict(evidence.get(c["kit"]), c["fact"], c)
         if verdict["verdict"] == "dropped":
             n["dropped"] += 1
             continue
@@ -923,7 +970,7 @@ def _released_rewrite(c, twin, evidence, sid, today, n):
         n["repeated"], n["twice"] = n["repeated"] + 1, n["twice"] + 1
         return None
     v = (
-        card_verdict(evidence.get(c["kit"]), c.get("fact"))
+        card_verdict(evidence.get(c["kit"]), c.get("fact"), c)
         if not c["_flaws"]
         else {"verdict": None}
     )

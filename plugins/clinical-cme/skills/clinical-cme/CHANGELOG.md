@@ -8,6 +8,7 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 ## Unreleased
 
 - Round plans no longer depend on Python's hash seed (#182): the domain weights, and the ratings an amended round restores, follow the ledger's order instead of a set's, so the same ledger always gives the same plan. Plans of an existing ledger may shift once.
+- A card's source is its tagged guideline where that guideline states the fact; otherwise another reputable source, marked openly `(not in <tag>)` on the source and on the deck's back; the checker checks the tagged guideline first, and `cme.py` checks the mark's form (#132).
 
 ## What is new in version 8.3.0
 

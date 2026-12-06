@@ -340,8 +340,29 @@ class Script:
                 "has had the worst headache of "
                 "his life since this morning, on day 3 of an admission.",
             )
+        # issue #132 item 4: a case on heart failure, a score that names it among its components
+        # in a question's stem, the case's own history naming its topic, the topic in feedback
+        case = SEALED_CASE
+        if "heart_failure_case" in self.faults:
+            case = case.replace(
+                "label: Patient safety, quality improvement, high-value care",
+                "label: Heart failure",
+            )
+        if "case_names_its_topic" in self.faults:
+            case = case.replace(
+                "three days of malaise.\n",
+                "three days of malaise. He has heart failure with reduced ejection fraction.\n",
+            )
+        if "score_in_stem" in self.faults:
+            questions = questions.replace(
+                "is tired.",
+                "is tired. Her CHA2DS2-VASc score is 3 (congestive heart failure, "
+                "hypertension, age 75 or over).",
+            )
+        if "topic_in_stem" in self.faults:
+            questions = questions.replace("is tired.", "is tired and has heart failure.")
         self.put("sealed_questions.md", questions)
-        self.put("sealed_case.md", SEALED_CASE)
+        self.put("sealed_case.md", case)
         kit_q, evidence_q = KIT_QUESTIONS, EVIDENCE_QUESTIONS
         if "card_number_in_kit" in self.faults:  # not a fault: a number the kit gives (#114)
             kit_q = kit_q.replace(
@@ -402,6 +423,8 @@ class Script:
             fbq = fbq.replace(
                 "The case follows.", "The case follows (it is fictitious  secretitis)."
             )
+        if "topic_in_feedback" in self.faults:
+            fbq = fbq.replace("The case follows.", "A heart failure case follows.")
         if "case_card_early" in self.faults:  # the case's card with the questions' feedback
             fbq = fbq.replace(
                 "The case follows.", "Remember: %s The case follows." % CASE_CARD_SENTENCE.lower()
