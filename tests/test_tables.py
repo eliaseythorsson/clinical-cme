@@ -79,6 +79,7 @@ def test_every_fixed_file_name_of_the_work_folder_is_in_the_file_table():
 
 
 MOVED = ("key-table", "command-table", "file-table", "blueprint-md", "central-checks")
+NEVER_IN_ENGINE = ("episode-index",)  # the maintainer's from the start (issue #238)
 
 
 def subcommands(parser):
@@ -91,7 +92,7 @@ def subcommands(parser):
 
 def test_the_maintainers_commands_are_the_maintenance_scripts_not_the_engines():
     assert not set(MOVED) & subcommands(cme.build_parser())
-    assert subcommands(maintain.build_parser()) == set(MOVED)
+    assert subcommands(maintain.build_parser()) == set(MOVED) | set(NEVER_IN_ENGINE)
     for name in MOVED:
         r = run_script(cme.__file__, [name])
         assert r.returncode == 2 and "invalid choice" in r.stderr, name
