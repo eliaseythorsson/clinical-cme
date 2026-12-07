@@ -31,7 +31,9 @@ evidence-based feedback, reflection-informed spaced repetition and periodic reas
     learners' setups; setup looks here before drafting one (`blueprints/README.md`)
 - `maintain.py` — the maintainer's tools, which do not ship (issue #134): `key-table`,
   `command-table`, `file-table` (the tables pasted into the docs), `blueprint-md` and
-  `central-checks`. It imports the engine by path; the engine keeps only what a learner's
+  `central-checks`, and `episode-index` (the podcast episode index, issue #238: its code is
+  `episode_index.py` beside it, run weekly by `.github/workflows/episode-index.yml`, which
+  publishes the file as the only commit of the `episode-index` branch, never on `main`). It imports the engine by path; the engine keeps only what a learner's
   assistant runs, with a module map in `cme_engine/__init__.py` (each command's handler in its
   section)
 - `tests/` — pytest suite for the engine (`conftest.py` runs `cme.py` the way the assistant does,

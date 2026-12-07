@@ -12,6 +12,7 @@ maintainer live here, at the repo root, and import the engine by path:
   file-table      the work-folder file table of state_schema.md §6.1, from the engine's WORK_FILES
   blueprint-md    convert a Markdown blueprint into the JSON the engine reads
   central-checks  the monthly job on templates/guideline_checks.json (docs/maintaining-guidelines.md)
+  episode-index   the podcast episode index the weekly job publishes (episode_index.py, issue #238)
 
 Run from anywhere: `python3 maintain.py <command> …` (Python 3.8+, standard library only). Output
 and exit codes are the engine's: one JSON line, `{"ok": false, "error": …}` and exit 2 on a refusal.
@@ -472,6 +473,20 @@ def cmd_central_checks(args):
     )
 
 
+# ---------------------------------------------------------------- episode-index (issue #238)
+
+
+def cmd_episode_index(args):
+    """Build the podcast episode index: the code is episode_index.py beside this file, loaded
+    only here because it is the one maintainer tool that goes to the network."""
+    spec = importlib.util.spec_from_file_location(
+        "episode_index", os.path.join(ROOT, "episode_index.py")
+    )
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.cmd_episode_index(args, cme)
+
+
 # ---------------------------------------------------------------- main
 
 
@@ -504,6 +519,13 @@ def build_parser():
     s.add_argument("--share", type=int)
     s.add_argument("--days", type=int, default=cme.TAG_FRESH_DAYS)
     s.add_argument("--validate", action="store_true")
+    s = command("episode-index", cmd_episode_index)
+    s.add_argument("--out", required=True)
+    s.add_argument("--extra", action="append")
+    s.add_argument("--shows", type=int)
+    s.add_argument("--apple-max", type=int)
+    s.add_argument("--apple-pause", type=float, default=3.0)
+    s.add_argument("--verbose", action="store_true")
     for p in sub.choices.values():
         p.add_argument("--today", dest="today_sub")
     return ap
