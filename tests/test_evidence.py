@@ -624,3 +624,34 @@ def test_a_build_that_runs_out_of_time_lists_the_rest_as_not_asked():
     assert calls == [] and said == []
     ei.build_open(sources[:1], europe_pmc({"10.1/gone": []}, calls), "2026-12-08", log=said.append)
     assert said == ["A 2024: not found at Europe PMC"]
+
+
+def test_a_tag_the_indexes_list_comes_back_as_the_document_to_read(work):
+    vhd = {
+        "tag": "ESC/EACTS VHD 2025",
+        "title": "2025 ESC/EACTS Guidelines",
+        "year": 2025,
+        "url": "https://doi.org/10.1/vhd",
+        "licence": None,
+        "passages": 0,
+    }
+    bare = {"tag": "No address 2020", "title": "T", "year": 2020, "url": None, "passages": 0}
+    listed = (dict(OPEN[0], documents=OPEN[0]["documents"] + [vhd, bare]), OPEN[1])
+    write(work.p("evidence_open.jsonl.gz"), listed)
+    out = work.run_json(
+        "evidence-match", "--work", work.path,
+        "--find", "1=aortic stenosis; valve replacement", "--tag", "1=ESC EACTS VHD 2025",
+        "--find", "2=sepsis; crystalloid", "--tag", "2=No address 2020",
+        "--find", "3=sepsis; crystalloid",
+    )  # fmt: skip
+    one, two, three = out["claims"]
+    assert one["found"] == [] and one["document"] == {
+        "title": "2025 ESC/EACTS Guidelines",
+        "year": 2025,
+        "url": "https://doi.org/10.1/vhd",
+        "licence": None,
+        "indexed": False,
+    }
+    assert "document" not in two and "document" not in three and two["found"]
+    assert cme.tagged_document(loaded(PERSONAL), "esc af 2024")["url"] == "https://x.example/af"
+    assert cme.tagged_document(loaded(PERSONAL), "ESC HF 2026") is None

@@ -112,6 +112,32 @@ def match_passages(indexes, words, tag=None, top=EVIDENCE_TOP):
     return out, need
 
 
+def tagged_document(indexes, tag):
+    """What the indexes know of the document a guideline tag stands for, whether or not they
+    hold its text: {"title", "year", "url", "licence", "indexed"}, the one with text first;
+    None for a tag no index lists. Its `url` is where the document is read (its DOI), which
+    saves the checker a search."""
+    want = _tag_key(tag)
+    if not want:
+        return None
+    found = [
+        (not doc.get("passages"), at, n, doc)
+        for at, (_source, header, _rows, _low) in enumerate(indexes)
+        for n, doc in enumerate(header["documents"])
+        if _tag_key(doc.get("tag")) == want and (doc.get("url") or doc.get("passages"))
+    ]
+    if not found:
+        return None
+    doc = sorted(found, key=lambda x: x[:3])[0][3]
+    return {
+        "title": doc.get("title"),
+        "year": doc.get("year"),
+        "url": doc.get("url"),
+        "licence": doc.get("licence"),
+        "indexed": bool(doc.get("passages")),
+    }
+
+
 def _finds(values, flag):
     """[(key, words-or-tag)] from repeated `KEY=…` options, in the order given."""
     out = []
@@ -164,5 +190,9 @@ def cmd_evidence_match(args):
         if not words:
             die("--find %s has no keyword" % key)
         passages, need = match_passages(indexes, words, tags.get(key), top)
-        claims.append({"key": key, "need": need, "found": passages})
+        claim = {"key": key, "need": need, "found": passages}
+        document = tagged_document(indexes, tags.get(key))
+        if document:
+            claim["document"] = document
+        claims.append(claim)
     print(json.dumps({"ok": True, "indexes": listing, "claims": claims}, ensure_ascii=False))

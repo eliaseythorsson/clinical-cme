@@ -385,7 +385,7 @@
    "tag": "BSH AIHA 2017",
    "year": 2017,
    "expect": [
-    "autoimmune haemolytic anaemia",
+    "primary autoimmune haemolytic anaemia",
     "diagnosis and management"
    ]
   },
@@ -473,7 +473,7 @@
    "tag": "EULAR PMR and LVV 2025",
    "year": 2025,
    "expect": [
-    "EULAR",
+    "EULAR recommendations",
     "giant cell arteritis"
    ]
   },
@@ -481,8 +481,7 @@
    "tag": "EULAR SLE 2023",
    "year": 2023,
    "expect": [
-    "EULAR",
-    "systemic lupus erythematosus"
+    "EULAR recommendations for the management of systemic lupus erythematosus"
    ]
   },
   {
@@ -506,7 +505,7 @@
    "year": 2025,
    "expect": [
     "status epilepticus",
-    "guideline"
+    "Intensive Care Society"
    ]
   },
   {
@@ -2140,7 +2139,7 @@
    "tag": "EULAR PMR/LVV 2025",
    "year": 2025,
    "expect": [
-    "EULAR",
+    "EULAR recommendations",
     "giant cell arteritis"
    ]
   },

@@ -70,7 +70,9 @@ OPEN_LICENCES = ("cc0", "cc by", "cc by-sa")
 NC_LICENCES = ("cc by-nc", "cc by-nc-sa")
 NOT_THE_DOCUMENT_RE = re.compile(
     r"^\[|^(?:corrigendum|erratum|correction|comment|reply|response|re:|editorial|letter|"
-    r"author'?s'? reply|in reply|retraction)\b|\b(?:corrigendum|erratum) (?:to|for)\b",
+    r"author'?s'? reply|in reply|retraction)\b|\b(?:corrigendum|erratum) (?:to|for)\b|"
+    r"\binforming the\b|\baccording to\b|\badherence to\b|\bdeviations? from\b|"
+    r"\bcompliance with\b|\bimplementation of\b",
     re.I,
 )
 KIND_RE = re.compile(
@@ -682,7 +684,7 @@ def main(argv=None):
     s.add_argument("--pause", type=float, default=0.5)
     s.add_argument("--smoke", action="store_true")
     s.add_argument("--licences", choices=("open", "nc"), default="open")
-    s.add_argument("--minutes", type=float, default=20.0)
+    s.add_argument("--minutes", type=float, default=100.0)
     s.add_argument("--report")
     for p in sub.choices.values():
         p.add_argument("--out", required=True)

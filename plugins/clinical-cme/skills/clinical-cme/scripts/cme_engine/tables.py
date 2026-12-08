@@ -466,7 +466,9 @@ COMMANDS = (
         "`claims`: per claim up to three passages (`--top`, at most five) that hold at least "
         "two of the keywords, best first (the most keywords, then the tagged document, then "
         "the learner's own library, then the newer document), each with `source`, `tag`, "
-        "`title`, `year`, `url`, `locator`, `matched` and `text`. With no index in the folder: "
+        "`title`, `year`, `url`, `locator`, `matched` and `text`; and `document`, when an index "
+        "lists the tagged guideline, with or without its text: its `title`, `year`, `url` "
+        "(where it is read), `licence` and whether it is `indexed`. With no index in the folder: "
         "`indexes` empty and a `note` to check by the web routes.",
     ),
     (
