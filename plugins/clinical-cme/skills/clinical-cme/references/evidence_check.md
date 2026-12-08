@@ -113,8 +113,8 @@ learner asked for in a round: only the cards of the list file, §8's last paragr
   claim), never the background, a pearl, a reading pointer or a figure the key does not turn on. At most **four searches and four fetches per list file**, each in one parallel
   batch; a claim whose source was not reached gets **one** other route (the first of §3 for its
   kind) before it is "not verified". The retry pass works within the same caps. Write the
-  file exactly as §4 says, counting only the claims you checked. There are no listening
-  candidates (with Economy the kits have no `## Listening` section). Figures stay (§7): the
+  file exactly as §4 says, counting only the claims you checked. The kits' `## Listening`
+  keywords need nothing here, as with `full` (§6). Figures stay (§7): the
   author names at most one finding for the whole round, and it gets one search and one fetch
   on top of the caps. **Cards stay too** (§8): every card is checked with either scope. A card
   whose fact a source already fetched for the claims settles needs nothing more; any other gets
