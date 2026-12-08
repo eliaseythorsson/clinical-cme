@@ -6,9 +6,10 @@ one row, read from the text `pdftotext` gives of the learner's own copy. Nothing
 the plugin, and no row is ever put into this repository, the plugin or a data branch: rows hold
 guideline text, so they stay where the learner's library is (`docs/personal-library.md`).
 
-    python3 evidence_rows.py nice FILE.pdf|FOLDER ...  [--json OUT.json]
-        Rows per file as a Markdown table (a folder is read for its `NICE *.pdf`), with the
-        files that gave none named; `--json` writes the rows themselves ({file: [row, ...]}).
+    python3 evidence_rows.py nice|graded FILE.pdf|FOLDER ...  [--json OUT.json]
+        Rows per file as a Markdown table (a folder is read for the family's files: `NICE *.pdf`,
+        every PDF for `graded`), with the files that gave none named; `--json` writes the rows
+        themselves ({file: [row, ...]}).
 
 The row. Every family's parser returns a list of dicts in page order with at least
 
@@ -22,17 +23,28 @@ and, where the family has them,
     section   str or None, the heading of the section it stands in ("1.6 Treating ...")
     dated     str or None, the date the guideline prints with it ("2019, amended 2025")
     class, level   ESC (issue #265)
+    certainty str or None, the grade's certainty part ("B", "moderate", "LoE 2", "II-2")
+    grade     str, the marker as printed ("1B", "LoE 2; weak recommendation; 100% agreement")
 
 Families (each a pure function over the pages' text, `<family>_rows(pages)`, and the same over a
 file, `<family>(path)`; `PARSERS` names them, for the library builder, issue #266):
 
     nice   NICE numbered recommendations. strength: "offer" (NICE's strong wording: offer,
            measure, refer, advise, ...), "consider" (its weaker wording) or "do not".
+    graded A statement that ends in a strength marker (issue #264): KDIGO's "(1B)" and "(Not
+           Graded)" (also BSH, ESE, EXTRIP; "(GRADE 2C, ...)" in UEG, BSH), GRADE in words
+           ("(strong recommendation, moderate certainty evidence)", either order: ERS, ESGE,
+           ECCO, SSC, ACCP, IAP, EASL 2016), EASL and Baveno "(LoE 2; weak recommendation; ...)"
+           and EASL 2018 "(II-2;1)", ESMO "[I, A]". strength: "strong", "weak",
+           "conditional" or "not graded" (KDIGO and EASL 1 = strong, 2 = weak), ESMO's letter
+           (A to E), None for an EASL/Baveno statement graded by LoE alone. number: its label's
+           ("3.6.1", "24", "4-1.2c"), None for a bullet.
 
 Python 3.8+, standard library only; PDFs need `pdftotext` (poppler-utils).
 """
 
 import argparse
+import bisect
 import collections
 import glob
 import json
@@ -222,11 +234,246 @@ def nice(path):
     return nice_rows(pdf_pages(path))
 
 
+# ---------------------------------------------------------------- graded: a statement and its strength marker
+
+# The markers, each at the end of the statement it grades. KDIGO's grade, also used by BSH, ESE
+# and EXTRIP: "(1B)", "(2D)", "(Not Graded)"; with the word: "(Grade 1B)", "(GRADE 2C, strong
+# agreement)".
+GRADED_KDIGO = (
+    r"\((?:Grade\s+|GRADE\s+)?(?P<k_strength>[12])(?P<k_certainty>[A-D])\s*(?:,[^()]{0,60})?\)"
+)
+GRADED_NOT = r"\((?P<not_graded>Not\s+Graded)\)"
+# EASL and Baveno: "(LoE 2; weak recommendation; modified; 100% agreement)", a statement without a
+# strength "(LoE 3; new; 100% agreement)"; EASL 2018: "(II-2;1)"
+GRADED_LOE = r"\(LoE\s*(?P<l_certainty>[1-5])(?P<l_rest>(?:\s*[;,]\s*[^();]{1,40}){0,4})\)"
+GRADED_EASL18 = r"\((?P<e_certainty>I|II-[123]|III)\s*;\s*(?P<e_strength>[12])\)"
+# GRADE in words: "(strong recommendation, moderate certainty evidence)", "[weak
+# recommendation, low certainty of evidence]", "Strong recommendation, high quality evidence."
+# and the other way round, "(moderate quality evidence; weak recommendation)"
+_CERTAINTY = r"(?:very\s+low|low|moderate|high)"
+_EVIDENCE = r"(?:[\s-]+(?:certainty|quality|level))?(?:\s+(?:of\s+)?evidence)?"
+GRADED_WORDS = (
+    r"[(\[]?(?P<g_strength>strong|conditional|weak)\s+recommendation\s*[,;]\s*"
+    r"(?P<g_certainty>" + _CERTAINTY + r")" + _EVIDENCE + r"(?:[^()\[\]\n]{0,60}[)\]])?"
+)
+GRADED_WORDS_REV = (
+    r"[(\[]?(?P<r_certainty>" + _CERTAINTY + r")" + _EVIDENCE + r"\s*[,;]\s*"
+    r"(?P<r_strength>strong|conditional|weak)\s+recommendation(?:[^()\[\]\n]{0,60}[)\]])?"
+)
+# ESMO: level and grade, "[I, A]", "[II, B]"
+GRADED_ESMO = r"\[(?P<s_certainty>I|II|III|IV|V)\s*,\s*(?P<s_strength>[A-E])\]"
+GRADED_MARK = re.compile(
+    "|".join(
+        [
+            GRADED_KDIGO,
+            GRADED_NOT,
+            GRADED_LOE,
+            GRADED_EASL18,
+            GRADED_ESMO,
+            "(?i:%s)" % GRADED_WORDS,
+            "(?i:%s)" % GRADED_WORDS_REV,
+        ]
+    )
+)
+# where a statement starts, at the start of a line: a label ("Recommendation 3.6.1:", "Statement
+# 4-1.2c.", "R12"), its number ("3.8.", "24.", "2.2.1:", "c."), or a bullet (a symbol
+# font's private-use one too)
+GRADED_LABEL = re.compile(
+    r"^(?:(?:Recommendations?|Statements?)\s*(?:(?P<lnum>\d+(?:[-.]\d+)*[a-z]?)\s*[:.]?|[:.])(?=\s|$)"
+    r"|R(?P<rnum>\d+(?:\.\d+)*)\s*[:.]?(?=\s|$)"
+    r"|(?:(?P<num>\d{1,3}(?:\.\d{1,3})+[a-z]?)\s*[:.]?|(?P<one>\d{1,3}|[a-h])[.)])"
+    r"(?=\s+[A-Z\u201c\"(]|\s*$)"
+    r"|(?P<bullet>[\u2022\u25cf\u25aa\u25a0\u25e6\u25cb\u25ba\uf000-\uf0ff\x02-])(?=\s|$))",
+    re.M,
+)
+# a sentence's end, with the reference numbers after its full stop: the next one starts after it
+GRADED_SENTENCE = re.compile(r"[.!?](?:\d{1,3}(?:[,\u2013-]\d{1,3})*)?\s+(?=[A-Z\u201c\"(])")
+# a sentence that says what the grading system means, not what to do
+GRADED_DESCRIBES = re.compile(
+    r"\b(?:recommendations?|grades?|grading|levels?|evidence|quality|certainty|strength|LoE)\b"
+    r"[^.]{0,40}?\b(?:indicates?|implies|means|denotes|is defined as|refers to|"
+    r"(?:was|were|is|are) (?:graded|rated|classified|downgraded|upgraded))\b"
+    r"|\bGRADE (?:system|approach|methodology|framework)\b",
+    re.I,
+)
+# a word that names the statement before its text, after its number ("22. Recommendation: ...")
+GRADED_LEAD = re.compile(r"^(?:Recommendations?|Statements?)\s*:\s*")
+GRADED_WINDOW = 1500  # the most text a statement takes before its marker
+
+
+def graded_grade(m):
+    """The strength, certainty and the marker as printed, of a GRADED_MARK match."""
+    g = m.groupdict()
+    raw = " ".join(m.group(0).split()).strip("()[] ")
+    if g["k_strength"]:
+        strength, certainty = ("strong", "weak")[int(g["k_strength"]) - 1], g["k_certainty"]
+    elif g["not_graded"]:
+        strength, certainty = "not graded", None
+    elif g["l_certainty"]:
+        found = re.search(r"\b(strong|weak|conditional)\b", g["l_rest"] or "", re.I)
+        strength, certainty = (found.group(1).lower() if found else None), "LoE " + g["l_certainty"]
+    elif g["e_strength"]:
+        strength, certainty = ("strong", "weak")[int(g["e_strength"]) - 1], g["e_certainty"]
+    elif g["s_strength"]:
+        strength, certainty = g["s_strength"], g["s_certainty"]
+    else:
+        strength = (g["g_strength"] or g["r_strength"]).lower()
+        certainty = " ".join((g["g_certainty"] or g["r_certainty"]).lower().split())
+    return {"strength": strength, "certainty": certainty, "grade": raw}
+
+
+def _graded_text(lines):
+    """The document as one string with its page furniture left out, and where each page starts."""
+    skip = furniture(lines)
+    out, starts, pos = [], [], 0
+    for page in lines:
+        starts.append(pos)
+        kept = []
+        for raw in page.replace("­", "").splitlines():
+            s = raw.strip()
+            if s in skip or re.match(r"^(?:Page )?\d{1,4}(?: of \d+)?$", s):
+                continue
+            # a bullet some PDFs give as a control character; elsewhere such a character is a space
+            s = re.sub(r"[\x00-\x08\x0e-\x1f]", " ", re.sub(r"^[\x00-\x08\x0e-\x1f]", "\u2022", s))
+            kept.append(s)
+        chunk = "\n".join(kept) + "\n\n"
+        out.append(chunk)
+        pos += len(chunk)
+    return "".join(out), starts
+
+
+def _graded_start(text, lo, hi, reach=None):
+    """Where the statement before text[hi] starts, at or after lo; and its number, if labelled.
+    A blank line followed by a small letter is a page or column break inside the statement, not
+    its start. A bullet's lead-in is looked for back to `reach` (before lo, the previous marker,
+    which may close the bullet before it)."""
+    end = hi
+    while True:
+        seg = text[lo:end]
+        label = None
+        for m in GRADED_LABEL.finditer(seg):
+            label = m
+        blank = seg.rfind("\n\n")
+        if label is not None and label.start() > blank:
+            letter = (label.group("one") or "").isalpha()
+            if letter or (
+                label.group("bullet") and text[lo + label.end() : hi].lstrip()[:1].islower()
+            ):
+                lead_lo = lo if reach is None else max(0, min(lo, reach))
+                found = _graded_lead_in(text, lead_lo, lo + label.start(), lo + label.end())
+                if found[2] is not None or not letter:
+                    if letter:  # "7.5." then "a." is 7.5a
+                        found = (found[0], (found[1] or "") + label.group("one"), found[2])
+                    return found
+            num = label.group("lnum") or label.group("rnum") or label.group("num")
+            return lo + label.end(), num or label.group("one"), None
+        before = text[lo : lo + blank].rstrip("\n").rsplit("\n", 1)[-1] if blank >= 0 else ""
+        if blank >= 0 and (
+            text[lo + blank : hi].lstrip()[:1].islower()
+            # a labelled line cut off by the blank: a column break inside the statement
+            or (GRADED_LABEL.match(before) and not TERMINAL.search(before))
+        ):
+            end = lo + blank
+            continue
+        start = lo + blank + 2 if blank >= 0 else lo
+        break
+    # unlabelled: its last sentence only (a sentence ending right before the marker is that one)
+    body = text[start:hi].rstrip()
+    ends = [m.end() for m in GRADED_SENTENCE.finditer(body) if m.start() < len(body) - 1]
+    return start + (ends[-1] if ends else 0), None, None
+
+
+def _graded_lead_in(text, lo, bullet, after):
+    """A bullet or lettered item that goes on a sentence ("We suggest strategies that include:"
+    then "- using X (2D);"): the start of the item, its number, and the sentence that leads into
+    it (None if none), if a line before it ends with a colon with only such items between."""
+    colon = max(text.rfind(":\n", lo, bullet), text.rfind(": \n", lo, bullet))
+    between = text[colon + 1 : bullet] if colon >= 0 else ""
+    kind = "bullet" if GRADED_LABEL.match(text, bullet).group("bullet") else "one"
+    if colon < 0 or any(not m.group(kind) for m in GRADED_LABEL.finditer(between)):
+        return after, None, None
+    start, number, _ = _graded_start(text, lo, colon + 1)
+    return after, number, " ".join(text[start : colon + 1].split())
+
+
+def _graded_list_after(text, at):
+    """The list a statement's marker leads into ("... for the following (1A):" and its bullets),
+    as text to add to the row; "" when the marker is not followed by a colon."""
+    colon = re.match(r"[ \t]*:[ \t]*\n", text[at:])
+    if not colon:
+        return ""
+    out = [":"]
+    for line in text[at + colon.end() :].split("\n"):
+        label = GRADED_LABEL.match(line)
+        if label and label.group("bullet"):
+            out.append(line[label.end() :].strip())
+        elif line.strip() and len(out) > 1 and not label and line.strip()[:1].islower():
+            out[-1] += " " + line.strip()  # an item that runs over a line
+        else:
+            break
+    return " ".join(" ".join(out).split()) if len(out) > 1 else ""
+
+
+def graded_rows(pages):
+    """Statements that carry a strength marker, from a guideline's pages' text (pdftotext without
+    -layout, one string per page): rows {page, number, text, strength, certainty, grade}.
+
+    A statement ends at its marker (GRADED_MARK) and starts at its label, number or bullet at the
+    start of a line, or else at the start of its sentence (after a blank line or the previous
+    marker); a second marker straight after the first's clause ("... (2C) or in septic shock
+    (2C)") extends the same row. A statement that says what a grade means is left out, and one
+    that comes again (a summary before the body) keeps its first place."""
+    text, starts = _graded_text(pages)
+    # prev: the row the last marker closed, None when it was left out, False before the first
+    rows, seen, prev_end, prev = [], set(), 0, False
+    for m in GRADED_MARK.finditer(text):
+        lo = max(prev_end, m.start() - GRADED_WINDOW)
+        between = text[prev_end : m.start()]
+        grade = graded_grade(m)
+        if (
+            prev is not False
+            and lo == prev_end
+            and len(between) < 400
+            and "\n\n" not in between
+            and not GRADED_LABEL.search(between)
+            and re.match(r"\s*(?:[a-z,;]|or\b|and\b)", between)
+            and not GRADED_SENTENCE.search(between)
+        ):
+            if prev:  # not when that row was left out (a statement that came again)
+                prev["text"] = " ".join((prev["text"] + " " + text[prev_end : m.end()]).split())
+                prev["grade"] += "; " + grade["grade"]
+            prev_end = m.end()
+            continue
+        start, number, lead = _graded_start(text, lo, m.start(), m.start() - GRADED_WINDOW)
+        prev_end = m.end()
+        prev = None
+        statement = GRADED_LEAD.sub(
+            "", " ".join(((lead or "") + " " + text[start : m.start()]).split())
+        )
+        if len(statement) < 25 or GRADED_DESCRIBES.search(statement):
+            continue
+        key = re.sub(r"[^a-z0-9]+", "", statement.lower())
+        if key in seen:
+            continue
+        seen.add(key)
+        page = bisect.bisect_right(starts, start)
+        whole = GRADED_LEAD.sub("", " ".join(((lead or "") + " " + text[start : m.end()]).split()))
+        whole += _graded_list_after(text, m.end())
+        prev = dict(page=page, number=number, text=whole, **grade)
+        rows.append(prev)
+    return rows
+
+
+def graded(path):
+    """`graded_rows` of a PDF."""
+    return graded_rows(pdf_pages(path))
+
+
 # ---------------------------------------------------------------- the families
 
-PARSERS = {"nice": nice}
+PARSERS = {"nice": nice, "graded": graded}
 # the files of a folder each family reads (by the guideline tag the file is named after)
-FAMILY_FILES = {"nice": "NICE *.pdf"}
+FAMILY_FILES = {"nice": "NICE *.pdf", "graded": "*.pdf"}
 
 
 def files_of(family, paths):
