@@ -19,6 +19,9 @@ looks for anything on the web. Nothing here ships with the plugin. Two builders:
         with a full-text index (`library.db`; `--no-db` leaves it out), which the engine asks
         first; a file that is on disk twice under two tags is indexed once and found by
         either, and a file that reads as an erratum or a summary is listed under `check`.
+        A guideline's recommendations are also read as rows (issue #266), by the parsers of
+        `evidence_rows.py` when it is beside this file (`row_families` says which parser reads
+        which document); the summary counts them by family.
         With `--if-changed` nothing is built when the folder is as it was at the last build
         (which a scheduled rebuild asks first).
 
@@ -38,8 +41,9 @@ The file: gzip-compressed JSON lines. Line 1, the header:
      "documents": [{"tag", "title", "year", "url", "licence", "passages", …}]}
 
 then one line per passage, [document, locator, text]: the document's place in the header, where
-the passage is ("p. 23 · 4.2 Anticoagulation"), and its text. The same documents give the same
-file. Python 3.8+, standard library only.
+the passage is ("p. 23 · 4.2 Anticoagulation"), and its text; then, in a library's index, one
+line per recommendation row, [document, locator, text, row] (`ROW_FIELDS`), which a reader that
+knows no rows takes for one more passage. The same documents give the same file. Python 3.8+, standard library only.
 """
 
 import argparse
@@ -48,6 +52,7 @@ import fnmatch
 import gzip
 import hashlib
 import html
+import importlib.util
 import io
 import json
 import os
@@ -366,6 +371,177 @@ def document_blocks(path, run=subprocess.run):
     return [(None, h, p) for h, p in paragraphs(text)]
 
 
+# ---------------------------------------------------------------- recommendation rows (issue #266)
+
+# A row's line in the index: [document, locator, text, row], where row holds ROW_FIELDS; the
+# database's `rows` table holds the same, as ROW_COLUMNS. `id` is the same at every rebuild of
+# the same file: the document's hash and the guideline's own number for the row, or a hash of
+# its text where it has none. `source` says how it was read (`rule`: by a parser of
+# evidence_rows.py; `ai`: by a model, issue #268) and `confirmed` whether a checker has read it
+# against its page (0 until then).
+ROW_FIELDS = (
+    "id",
+    "page",
+    "number",
+    "section",
+    "strength",
+    "level",
+    "family",
+    "source",
+    "confirmed",
+)
+ROW_COLUMNS = (
+    "id text primary key",
+    "doc integer",
+    "page integer",
+    "number text",
+    "section text",
+    "text text",
+    "strength text",
+    "level text",
+    "family text",
+    "source text",
+    "confirmed integer",
+)
+ROWS_FILE = "evidence_rows.py"
+
+
+def split_lines(lines):
+    """(passages, rows) of an index's lines: a passage is [document, locator, text], a row has
+    its fields as a fourth element."""
+    passages, rows = [], []
+    for line in lines:
+        (rows if len(line) > 3 and isinstance(line[3], dict) else passages).append(line)
+    return passages, rows
+
+
+def row_record(line):
+    """A row's line as the values of the database's `rows` table, in ROW_COLUMNS' order."""
+    doc, _, text, row = line[:4]
+    return (
+        row["id"],
+        doc,
+        row.get("page"),
+        row.get("number"),
+        row.get("section"),
+        text,
+        row.get("strength"),
+        row.get("level"),
+        row.get("family"),
+        row.get("source") or "rule",
+        int(row.get("confirmed") or 0),
+    )
+
+
+_ROWS = {}
+
+
+def rows_module():
+    """evidence_rows.py from beside this file, or None when it is not there (a library job that
+    fetched only this file builds passages alone, and its summary says so)."""
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), ROWS_FILE)
+    if path not in _ROWS:
+        module = None
+        if os.path.isfile(path):
+            spec = importlib.util.spec_from_file_location("evidence_rows", path)
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+        _ROWS[path] = module
+    return _ROWS[path]
+
+
+def _patterns(value):
+    if not value:
+        return []
+    return [value] if isinstance(value, str) else list(value)
+
+
+def row_families(parsers, name, tag, family_files=None, fallback=()):
+    """The families whose parsers read a document, in the order they are tried (the first that
+    gives rows is kept): a family the guideline tag's first word names ("NICE NG250 2025":
+    `nice`), then one whose files (`family_files`, evidence_rows.FAMILY_FILES: a pattern or a
+    list of them) match the file's name, in the order of `parsers`; then the families of
+    `fallback` (evidence_rows.FALLBACK, when it has one), for a document no family names or
+    whose own parser found nothing. A family is in `parsers` or it is not tried."""
+    words = re.findall(r"[a-z0-9]+", str(tag or "").lower())
+    first = words[0] if words else None
+    low = name.lower()
+    named = [f for f in parsers if f == first]
+    named += [
+        f
+        for f in parsers
+        if f not in named
+        and any(fnmatch.fnmatch(low, p.lower()) for p in _patterns((family_files or {}).get(f)))
+    ]
+    return named + [f for f in fallback or () if f in parsers and f not in named]
+
+
+def row_lines(doc_index, sha, rows, family):
+    """The index's lines for a document's rows as a parser gave them ({page, text, strength}
+    and what else the family has: number, section, dated, class, level)."""
+    out, seen = [], {}
+    for row in rows:
+        text = " ".join(str(row.get("text") or "").split())
+        if not text:
+            continue
+        number = row.get("number")
+        key = str(number) if number else "t" + hashlib.sha256(text.encode()).hexdigest()[:10]
+        seen[key] = seen.get(key, 0) + 1
+        rid = "%s:%s" % (sha, key) + ("~%d" % seen[key] if seen[key] > 1 else "")
+        strength = row.get("strength")
+        if not strength and row.get("class"):
+            strength = "class %s" % row["class"]
+        page = row.get("page") if isinstance(row.get("page"), int) else None
+        fields = {
+            "id": rid,
+            "page": page,
+            "number": str(number) if number else None,
+            "section": row.get("section"),
+            "strength": strength,
+            "level": row.get("level"),
+            "family": family,
+            "source": "rule",
+            "confirmed": 0,
+        }
+        locator = " · ".join(
+            x
+            for x in (
+                "p. %s" % page if page else "",
+                fields["section"] or "",
+                key if number else "",
+            )
+            if x
+        )
+        out.append([doc_index, locator, text, fields])
+    return out
+
+
+def document_rows(path, name, tag, module):
+    """(family, rows, failure) of one PDF by the parsers of `module` (evidence_rows): the first
+    family of `row_families` that gives rows, or None and no rows. A parser that fails is
+    passed over (`failure` says which and why), so that a document's passages never depend on
+    it."""
+    if module is None or not name.lower().endswith(".pdf"):
+        return None, [], None
+    families = row_families(
+        module.PARSERS,
+        name,
+        tag,
+        getattr(module, "FAMILY_FILES", {}),
+        getattr(module, "FALLBACK", ()),
+    )
+    failed = None
+    for family in families:
+        try:
+            found = module.PARSERS[family](path)
+        except Exception as e:  # noqa: BLE001 - a parser's fault costs its rows, not the build
+            failed = "%s: %s" % (family, (str(e) or type(e).__name__)[:120])
+            continue
+        if found:
+            return family, found, None
+    return None, [], failed
+
+
 # ---------------------------------------------------------------- writing
 
 
@@ -379,7 +555,7 @@ def pack(header, rows):
     return buf.getvalue()
 
 
-DB_VERSION = 1
+DB_VERSION = 2  # 2: the `rows` table beside the passages (issue #266)
 FOLD_VERSION = 1  # the engine folds a claim's keywords the same way (cme_engine/evidence.py)
 
 
@@ -409,7 +585,10 @@ def write_db(path, header, rows):
     """The index as a SQLite database with a full-text index (FTS5) over the folded text: what
     the engine asks first, a lookup in a millisecond with the rarer keyword counting for more.
     Tables: `meta` (key, value), `documents` (id, json), `passages` (id, doc, locator, text) and
-    `passages_fts` (the folded text, by the passage's id)."""
+    `passages_fts` (the folded text, by the passage's id); `rows` (ROW_COLUMNS: a guideline's
+    recommendations, issue #266) and `rows_fts` (the folded text, by the row's rowid). `rows`
+    are the index's lines of passages and of rows as `pack` writes them."""
+    lines, recs = split_lines(rows)
     # built in a temporary folder and copied into place: a synced or mounted folder may not
     # let SQLite delete its journal there
     scratch = tempfile.mkdtemp(prefix="evidence-db-")
@@ -422,6 +601,9 @@ def write_db(path, header, rows):
             "create table passages(id integer primary key, doc integer, locator text, text text);"
             "create virtual table passages_fts using fts5(folded, content='', "
             "tokenize='porter unicode61');"
+            "create table rows(%s);"
+            "create virtual table rows_fts using fts5(folded, content='', "
+            "tokenize='porter unicode61');" % ", ".join(ROW_COLUMNS)
         )
         meta = {
             "kind": "evidence_db",
@@ -429,7 +611,8 @@ def write_db(path, header, rows):
             "fold": FOLD_VERSION,
             "built": header["built"],
             "source": header["source"],
-            "passages": len(rows),
+            "passages": len(lines),
+            "rows": len(recs),
         }
         db.executemany("insert into meta values(?, ?)", [(k, str(v)) for k, v in meta.items()])
         db.executemany(
@@ -438,13 +621,22 @@ def write_db(path, header, rows):
         )
         db.executemany(
             "insert into passages values(?, ?, ?, ?)",
-            [(n + 1, r[0], r[1], r[2]) for n, r in enumerate(rows)],
+            [(n + 1, r[0], r[1], r[2]) for n, r in enumerate(lines)],
         )
         db.executemany(
             "insert into passages_fts(rowid, folded) values(?, ?)",
-            [(n + 1, fold_text(r[2])) for n, r in enumerate(rows)],
+            [(n + 1, fold_text(r[2])) for n, r in enumerate(lines)],
         )
         db.execute("insert into passages_fts(passages_fts) values('optimize')")
+        db.executemany(
+            "insert into rows(rowid, %s) values(?, %s)"
+            % (", ".join(c.split()[0] for c in ROW_COLUMNS), ", ".join("?" * len(ROW_COLUMNS))),
+            [(n + 1,) + row_record(r) for n, r in enumerate(recs)],
+        )
+        db.executemany(
+            "insert into rows_fts(rowid, folded) values(?, ?)",
+            [(n + 1, fold_text(r[2])) for n, r in enumerate(recs)],
+        )
         db.commit()
         db.execute("vacuum")
     finally:
@@ -495,9 +687,15 @@ def library_files(folder, ignore=()):
 def library_fingerprint(folder):
     """What a library folder holds, as one short string: it changes when a document is added,
     taken away or replaced (by path, size and time of change), when `library.json` changes, and
-    when this script writes its index or database in another form."""
+    when this script writes its index or database in another form, or `evidence_rows.py`
+    beside it changes."""
     told = hashlib.sha256()
     told.update(("%d %d %d\n" % (INDEX_VERSION, DB_VERSION, FOLD_VERSION)).encode())
+    # the row parsers as they are now: a new family, or a parser that reads better, rebuilds
+    rows_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), ROWS_FILE)
+    if os.path.isfile(rows_path):
+        with open(rows_path, "rb") as f:
+            told.update(hashlib.sha256(f.read()).hexdigest().encode() + b"\n")
     names = [MANIFEST] if os.path.exists(os.path.join(folder, MANIFEST)) else []
     ignore = []
     if names:
@@ -512,9 +710,13 @@ def library_fingerprint(folder):
     return told.hexdigest()[:24]
 
 
-def build_library(folder, today, run=subprocess.run):
-    """(header, rows) of the index of a library folder. A document that cannot be read is
-    listed with its `error` and no passages."""
+def build_library(folder, today, run=subprocess.run, rows=False):
+    """(header, lines) of the index of a library folder: its passages, then the rows of its
+    guidelines (`document_rows`, by `rows`: the evidence_rows module, by default the one beside
+    this file; None: no rows). A document that cannot be read is listed with its `error` and no
+    passages; one that gave rows with `rows` (how many) and `rows_family`."""
+    module = rows_module() if rows is False else rows
+    recs = []
     listed, ignore = {}, []
     manifest = os.path.join(folder, MANIFEST)
     if os.path.exists(manifest):
@@ -573,7 +775,19 @@ def build_library(folder, today, run=subprocess.run):
         if flag:
             doc["flag"] = flag
         rows += [[len(documents) - 1, locator, text] for locator, text in found]
-    return header_of("personal", today, documents), rows
+        family, parsed, failed = document_rows(
+            os.path.join(folder, rel), os.path.basename(rel), doc["tag"], module
+        )
+        if failed:
+            doc["rows_error"] = failed
+        if parsed:
+            lines = row_lines(len(documents) - 1, doc["sha"], parsed, family)
+            doc["rows"], doc["rows_family"] = len(lines), family
+            recs += lines
+    header = header_of("personal", today, documents)
+    if module is None:
+        header["rows_note"] = "%s is not beside evidence_index.py: no rows" % ROWS_FILE
+    return header, rows + recs
 
 
 SHORT_GUIDELINE = 8  # pages: a guideline tag on a PDF shorter than this is likely a summary
@@ -806,9 +1020,16 @@ def smoke_sources(get, count=4):
 # ---------------------------------------------------------------- the command line
 
 
-def summary(header, rows, out, data):
+def summary(header, lines, out, data):
     docs = header["documents"]
-    return {
+    rows, recs = split_lines(lines)
+    families = {}
+    for d in docs:
+        if d.get("rows"):
+            f = families.setdefault(d["rows_family"], {"documents": 0, "rows": 0})
+            f["documents"] += 1
+            f["rows"] += d["rows"]
+    said = {
         "ok": True,
         "out": out,
         "source": header["source"],
@@ -834,6 +1055,16 @@ def summary(header, rows, out, data):
             d.get("licence") or "none on record" for d in docs if d.get("doi") or d.get("pmcid")
         ),
     }
+    if header["source"] == "personal":
+        # recommendation rows (issue #266): by family, and the parsers that failed on a file
+        said["rows"] = len(recs)
+        said["rows_by_family"] = dict(sorted(families.items()))
+        said["rows_failed"] = [
+            {"document": d.get("file"), "why": d["rows_error"]} for d in docs if d.get("rows_error")
+        ][:40]
+        if header.get("rows_note"):
+            said["rows_note"] = header["rows_note"]
+    return said
 
 
 def _count(values):

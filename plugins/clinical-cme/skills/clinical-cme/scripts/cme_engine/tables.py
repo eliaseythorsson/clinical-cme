@@ -462,10 +462,16 @@ COMMANDS = (
         "(`evidence_library.md`; issue #243): the checker's first route, before any source is "
         "looked for on the web. One `--find` per claim (its number, then two to five keywords "
         "separated by `;`), `--tag` the guideline tag it cites. Prints `indexes` (each one's "
-        "`source`, `personal` or `open`, the date it was built, its documents and passages, and "
+        "`source`, `personal` or `open`, the date it was built, its documents and passages, "
+        "`rows` when it holds recommendation rows, and "
         "its `form`: `database` for the library's `library.db`, read when this Python's sqlite3 "
         "can ask it, else `lines`; issue #247) and "
-        "`claims`: per claim up to three passages (`--top`, at most five) that hold at least "
+        "`claims`: per claim, when the tagged document has recommendation rows (issue #266), "
+        "first `rows`: up to three of its rows that hold at least two of the keywords, best "
+        "first (the keywords held, a rarer one weighing more), each whole with `source`, `tag`, "
+        "`year`, `url`, `row` (its id, the same at every rebuild), `page`, `number`, `section`, "
+        "`strength`, `level`, `read_by` (`rule` or `ai`), `confirmed`, `matched` and `text` "
+        "(an empty list when none holds them); then up to three passages (`--top`, at most five) that hold at least "
         "two of the keywords, best first (the keywords held, a rarer one weighing more; then the "
         "tagged document; then the learner's own library; then the newer document; when the "
         "tagged document answers, only its passages), each with `source`, `tag`, "
@@ -622,7 +628,8 @@ WORK_FILES = (
     (
         "`library.db` (or `library.db.gz`)",
         "the examiner, when the learner's library comes as a database: the same passages with a "
-        "full-text index, copied from where they keep it; a compressed one is unpacked by the "
+        "full-text index, and its guidelines' recommendation rows with theirs (issue #266), "
+        "copied from where they keep it; a compressed one is unpacked by the "
         "engine (`evidence_library.md`; issue #247). Never published",
         "`evidence-match` (before `library.jsonl.gz`)",
     ),

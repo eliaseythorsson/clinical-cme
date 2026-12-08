@@ -21,6 +21,9 @@ jobs:
           sudo apt-get update -qq && sudo apt-get install -y -qq poppler-utils
           curl -fsSL -o /tmp/evidence_index.py \
             https://raw.githubusercontent.com/eliaseythorsson/clinical-cme/main/evidence_index.py
+          # beside it, the parsers that read a guideline's recommendations as rows (issue #266)
+          curl -fsSL -o /tmp/evidence_rows.py \
+            https://raw.githubusercontent.com/eliaseythorsson/clinical-cme/main/evidence_rows.py
       - name: Build the index
         run: |
           mkdir /tmp/out
