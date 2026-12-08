@@ -645,3 +645,70 @@ def test_a_block_that_starts_in_a_thinly_covered_field_is_told_once(tmp_path):
         "thin_coverage" not in started["listening"]
         or started["listening"]["thin_coverage"]["shows"] < 2
     )
+
+
+# ---------------------------------------------------------------- issue #193: the four episodes the old lookup missed
+
+# The owner's four examples (2026-12-06): real episodes of shipped shows, by their titles and
+# lengths; the dates, identifiers and descriptions are written here. Two were under the old
+# 15-minute floor, two are titled by the broader term rather than the topic.
+SHOWS_193 = [
+    ("ID:IOTS - Infectious Disease Insight Of Two Specialists", "ID", 1582476089),
+    ("emDOCs.net Emergency Medicine (EM) Podcast", "EM", 1532133524),
+    ("REBEL Cast", "EM", 1053698003),
+    ("Core IM | Internal Medicine Podcast", "Internal medicine", 1297791208),
+]
+E_193 = [
+    [0, "2025-03-10", 69, "#121 Moulds: Mucorales", "iots-121", "", None,
+     "Rhizopus, Mucor and friends: who gets them, how they present and how to treat them."],
+    [1, "2022-05-02", 11, "Episode 38: Mucormycosis", "emdocs-38", "", None,
+     "Rhino-orbital-cerebral disease in the emergency department."],
+    [2, "2024-02-05", 9, "REBEL Core Cast 122.0 - Neutropenic Fever", "rebel-122", "", None,
+     "Fever after chemotherapy: cultures and antibiotics within the hour."],
+    [3, "2020-11-18", 45, "#185 Neutropenia: 5 Pearls", "coreim-185", "", None,
+     "Pearls on the neutrophil count, its causes and when to worry."],
+    [0, "2025-01-06", 60, "#118 Aspergillus", "iots-118", "", None, "Moulds, part one."],
+    [3, "2021-01-06", 150, "Febrile neutropenia: the long version", "coreim-x", "", None, "Long."],
+]  # fmt: skip
+# the two topics' lines as the rulebook's example writes them (standards_listening.md)
+KIT_193 = (
+    "## Listening\n"
+    "Sources | trusted: none | avoid: none\n"
+    "Q1 | points: … | names: mucormycosis; zygomycosis | broad: Mucorales; invasive fungal "
+    "infection; mould infection\n"
+    "Q2 | points: … | names: neutropenic fever; febrile neutropenia | broad: neutropenia; "
+    "oncologic emergency\n"
+)
+
+
+def test_the_four_episodes_of_issue_193_are_found():
+    header, rows = index(E_193, SHOWS_193)
+    topics = cme.listening_topics(KIT_193)
+    ladder = {
+        k: {"topic": cme.split_words(t["names"]), "broad": cme.split_words(t["broad"])}
+        for k, t in topics.items()
+    }
+    found = {}
+    for key in ("Q1", "Q2"):
+        _, episodes, _ = cme.match_episodes(header, rows, ladder[key])
+        found[key] = [(e["rung"], e["minutes"], e["title"]) for e in episodes]
+    assert found == {
+        "Q1": [
+            (
+                "topic",
+                11,
+                "Episode 38: Mucormycosis",
+            ),  # 11 min: under the old floor
+            ("broad", 69, "#121 Moulds: Mucorales"),  # titled by the order, not the disease
+        ],
+        "Q2": [
+            ("topic", 9, "REBEL Core Cast 122.0 - Neutropenic Fever"),  # 9 min
+            ("broad", 45, "#185 Neutropenia: 5 Pearls"),  # titled by the parent condition
+        ],  # the 150-minute episode is out of range
+    }
+    # every show of the four is on the shipped list with its Spotify show and its feed
+    with open(SHOWS, encoding="utf-8") as f:
+        shipped = {s["name"]: s for s in json.load(f)["shows"]}
+    for name, _, _ in SHOWS_193:
+        assert shipped[name]["spotify"].startswith("https://open.spotify.com/show/"), name
+        assert shipped[name]["feed"].startswith("http"), name
