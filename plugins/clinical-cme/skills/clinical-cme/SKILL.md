@@ -4,7 +4,7 @@ description: "Blinded clinical self-assessment rounds for physicians: MCQs, focu
 license: "CC BY-NC 4.0 for the content; MIT for the engine in scripts/. See LICENSE.md"
 ---
 
-# Clinical CME — continuous clinical self-evaluation (version 8.7.0)
+# Clinical CME — continuous clinical self-evaluation (version 8.8.0)
 
 Each session is one short round, in the mix the learner chose (`config.mcqs`, `config.focused`,
 `config.case`): the **short questions** on unrelated topics (MCQs, and **focused questions**:
@@ -67,7 +67,7 @@ as a round's start has them, and later commands take only `--work <work>` (`stat
 | `references/progress_review.md`, `references/analysis_framework.md` | When a review is due or requested; the deep review (§2) |
 | `references/standards.md` (with `references/standards_region.md`, `references/standards_kits.md`, `references/standards_listening.md`, `references/standards_positions.md`, `references/standards_cards.md`, `references/standards_lint.md`), `references/author.md` (with `references/author_revise.md`, `references/author_backfill.md`), `references/case_design.md` | Only when you write items yourself (the rulebook, the author's brief, how items are designed); `references/drills.md` also for the reveal of a drilled item |
 | `references/evidence_check.md`, `references/tag_check.md` | The checker's brief: the evidence indexes first (§0), then its retry routes (§3); how you check evidence yourself (§5); the tag checker's brief |
-| `references/evidence_library.md` | When the learner keeps a library of their own documents, or asks about one: bringing its index into the work folder |
+| `references/evidence_library.md` | When `start` prints a `library` (the learner keeps their own documents), or they ask about one: bringing its index into the work folder |
 
 ## Roles: who writes, who grades, who checks
 

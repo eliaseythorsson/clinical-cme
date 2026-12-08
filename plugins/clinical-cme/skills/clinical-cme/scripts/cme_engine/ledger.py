@@ -244,6 +244,7 @@ PROFILE_NULLABLE = {
     "onboarded_at": str,
     "podcast_sources": dict,
     "utc_offset": NUMBER,
+    "library": str,
 }
 # A setting given as null (an older page, a hand edit) reads as the engine has always read it:
 # the counts as 0 and the switches as off; one not listed here reads null as its default.

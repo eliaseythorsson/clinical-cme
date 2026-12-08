@@ -9,8 +9,13 @@ compressed, `library.db.gz`). With either in the work folder, the evidence check
 claim's text in it before it looks for anything on the web (`evidence_check.md` §0), which makes
 the check faster and cheaper.
 
+Where the library is, is a setting: `start` prints `library` (a repository as `owner/name`, or
+a folder's path; null: none). A learner who says where it is ("my library is in
+`<owner>/<repo>`") is saying it once: `settings --profile '{"library": "<owner>/<repo>"}'`
+(`null` to forget it); the prepared round stands.
+
 The assistant running the round brings the file in, at the start of the round or of a
-preparation, when the learner has said where their library is:
+preparation, when `library` is set:
 
 - **a repository of theirs that this session can read**: `gh api
   repos/<owner>/<repo>/contents/library.jsonl.gz?ref=<branch> -H 'Accept:
@@ -24,6 +29,10 @@ preparation, when the learner has said where their library is:
 `evidence-match` gives, for each claim, the part of a passage round its keywords. That is
 enough to settle most claims; ask again with `--full` for a claim whose recommendation is cut
 off, not for every claim.
+
+A private repository answers "not found" to a session it is not attached to: where the
+session has a tool for adding a repository, add this one for reading first (it is the learner's
+own, and they named it), then fetch.
 
 A session that can reach neither goes on without it, and says so once in the testing check or
 when asked; the round is checked by the web routes as before.

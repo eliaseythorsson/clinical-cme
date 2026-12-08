@@ -873,3 +873,20 @@ def test_a_tag_the_indexes_list_comes_back_as_the_document_to_read(work):
     assert "document" not in two and "document" not in three and two["found"]
     assert cme.tagged_document(loaded(PERSONAL), "esc af 2024")["url"] == "https://x.example/af"
     assert cme.tagged_document(loaded(PERSONAL), "ESC HF 2026") is None
+
+
+def test_the_place_of_a_library_is_a_setting_that_start_gives_the_examiner(tmp_path):
+    rnd = Round(tmp_path).setup()
+    assert rnd.start()["library"] is None
+    out = rnd.run_json(
+        "settings", "--work", rnd.path,
+        "--profile", json.dumps({"library": "https://github.com/learner/cme-library/"}),
+    )  # fmt: skip
+    assert out["ok"]
+    st = rnd.read_json("publish", "data", "state.json")
+    assert st["profile"]["library"] == "learner/cme-library"
+    for place in ("learner/cme-library", "/Users/learner/library", "~/library", None):
+        assert cme.library_place(place) == place
+    for bad in ("my library", "", 7, "http://example.com/x/y/z", ["a/b"]):
+        with pytest.raises(cme.CmeError):
+            cme.library_place(bad)

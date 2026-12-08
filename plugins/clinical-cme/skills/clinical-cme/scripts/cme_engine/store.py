@@ -619,6 +619,7 @@ PROFILE_IGNORED = (
     "aim_tags",
     "onboarded_at",
     "podcast_sources",
+    "library",
 )
 
 

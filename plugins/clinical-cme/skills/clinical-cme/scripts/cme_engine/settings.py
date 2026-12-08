@@ -53,6 +53,7 @@ from .utilities import (
     id_num,
     iso,
     labels_needed,
+    library_place,
     load_json_arg,
     mix_text,
     now_ts,
@@ -381,6 +382,8 @@ def cmd_settings(args):
         st["config"]["spacing_preset_set_at"] = now_ts()  # and the spacing preset against this
     if "utc_offset" in (prof_changes or {}):
         utc_offset(prof_changes["utc_offset"])
+    if "library" in (prof_changes or {}):
+        prof_changes["library"] = library_place(prof_changes["library"])
     deep_merge(st["profile"], prof_changes or {})
     fill_defaults(st)  # a null given reads as it does in a stored ledger
     set_paragraphs(st["profile"], was["profile"] or {}, prof_changes or {})

@@ -5,6 +5,13 @@ describe the skill; **page update** entries describe the learner's page, which u
 at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 [eliaseythorsson/clinical-cme](https://github.com/eliaseythorsson/clinical-cme/issues).
 
+## What is new in version 8.8.0
+
+- **Where your library is, is remembered** (#245). Say once "my library is in `owner/repo`"
+  (or a folder): it is kept as `profile.library`, `start` gives it to the assistant, and every
+  round and every preparation brings the library's index in by itself. "Forget my library"
+  clears it. The prepared round stands either way.
+
 ## What is new in version 8.7.0
 
 The library as a database, and a lookup that reads less (#247; the first step of #245). Tested
