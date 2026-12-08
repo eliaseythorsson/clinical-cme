@@ -694,6 +694,7 @@ CARDS_VERSION = 1
 CARDS_FILE = "cards.jsonl"
 CARD_ROWS = 3  # rows a card keeps at most
 CARD_SHARE = 0.6  # a row is kept when its rank is at least this share of the card's best
+CARD_SECTION = 0.5  # what a word counts for when only the row's section heading holds it
 BLUEPRINT_FILE = "blueprint.json"
 # the default blueprint in a copy of the repository, when no blueprint.json is beside this file
 REPO_BLUEPRINT = os.path.join(
@@ -763,32 +764,62 @@ def tag_key(tag):
     return " ".join(re.sub(r"[^\w]+", " ", str(tag or "").casefold()).split())
 
 
+def _sections_holding(db, within, words):
+    """{word: rowids whose section heading holds it}, by an FTS5 table of the guideline's
+    headings made for the purpose, read as the rows' text is (folded, porter)."""
+    sections = {}
+    for rowid, section in db.execute("select rowid, section from rows where " + within):
+        if section:
+            sections.setdefault(section, []).append(rowid)
+    out = {w: set() for w in words}
+    if not sections:
+        return out
+    mem = sqlite3.connect(":memory:")
+    try:
+        mem.execute("create virtual table s using fts5(folded, tokenize='porter unicode61')")
+        heads = list(sections)
+        mem.executemany(
+            "insert into s(rowid, folded) values(?, ?)",
+            [(n + 1, fold_text(h)) for n, h in enumerate(heads)],
+        )
+        for w in words:
+            for (n,) in mem.execute("select rowid from s where s match ?", ('"%s"' % w,)):
+                out[w].update(sections[heads[n - 1]])
+    finally:
+        mem.close()
+    return out
+
+
 def card_rows(db, documents, words):
     """The rows of `documents` (their ids in the database) that govern a point with these
-    words, [(rowid, rank, words held)] best first. A word weighs by how rare it is among the
-    guideline's own rows (bm25's idf over them): the guideline's subject ("endocarditis" in
-    the endocarditis guideline), in half its rows or more, weighs nothing. A row counts when it
-    holds at least two words that weigh (the one, when only one does); its rank is the weight
-    of the words it holds, the full-text index's bm25 breaking a tie; a row is kept when its
-    rank is at least CARD_SHARE of the best, up to CARD_ROWS."""
+    words, [(rowid, rank, words held)] best first. A row holds a word when its text does, or
+    (counting CARD_SECTION as much) its section's heading ("Recommendations for antithrombotic
+    therapy in …"). A word weighs by how rare it is among the guideline's own rows (bm25's idf
+    over them): the guideline's subject ("endocarditis" in the endocarditis guideline), in
+    half its rows or more, weighs nothing. A row counts when it holds at least two words that
+    weigh (the one, when only one does); its rank is the weight of the words it holds, the
+    full-text index's bm25 breaking a tie; a row is kept when its rank is at least CARD_SHARE
+    of the best, up to CARD_ROWS."""
     if not words or not documents:
         return []
     within = "rowid in (select rowid from rows where doc in (%s))" % ", ".join(
         str(int(d)) for d in documents
     )
     (total,) = db.execute("select count(*) from rows where " + within).fetchone()
+    headed = _sections_holding(db, within, words)
     held, weight = {}, {}
     for w in words:
-        found = [
+        texts = {
             r
             for (r,) in db.execute(
                 "select rowid from rows_fts where rows_fts match ? and " + within, ('"%s"' % w,)
             )
-        ]
-        weight[w] = max(0.0, math.log((total - len(found) + 0.5) / (len(found) + 0.5)))
+        }
+        either = texts | headed[w]
+        weight[w] = max(0.0, math.log((total - len(either) + 0.5) / (len(either) + 0.5)))
         if weight[w] > 0:
-            for r in found:
-                held.setdefault(r, []).append(w)
+            for r in either:
+                held.setdefault(r, []).append((w, 1.0 if r in texts else CARD_SECTION))
     need = min(2, sum(1 for w in words if weight[w] > 0))
     if not need:
         return []
@@ -800,7 +831,7 @@ def card_rows(db, documents, words):
     )
     found = sorted(
         (
-            (round(sum(weight[w] for w in got), 3), -tie.get(r, 0.0), r, got)
+            (round(sum(weight[w] * share for w, share in got), 3), -tie.get(r, 0.0), r, got)
             for r, got in held.items()
             if len(got) >= need
         ),
@@ -809,7 +840,9 @@ def card_rows(db, documents, words):
     if not found:
         return []
     best = found[0][0]
-    return [(r, rank, got) for rank, _, r, got in found if rank >= CARD_SHARE * best][:CARD_ROWS]
+    return [
+        (r, rank, [w for w, _ in got]) for rank, _, r, got in found if rank >= CARD_SHARE * best
+    ][:CARD_ROWS]
 
 
 def build_cards(db_path, blueprint, today):
