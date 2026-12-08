@@ -480,3 +480,56 @@ def test_the_checker_asks_the_indexes_before_the_web_and_the_library_stays_the_l
         job = f.read()
     # the private repository's job pushes to its own repository only
     assert "github.com/${{ github.repository }}" in job and job.count("git push") == 1
+
+
+def test_a_busy_server_is_tried_again_and_a_refusal_is_not():
+    import urllib.error
+
+    class Reply:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def read(self, n):
+            return b"ok"
+
+    def opener(codes, calls):
+        def open_(req, timeout):
+            calls.append(req.full_url)
+            code = codes.pop(0)
+            if code == "drop":
+                raise urllib.error.URLError("reset")
+            if code != 200:
+                raise urllib.error.HTTPError(req.full_url, code, "x", None, None)
+            return Reply()
+
+        return open_
+
+    waits, calls = [], []
+    got = ei.fetch(
+        "https://x.example/a", sleep=waits.append, opener=opener([503, "drop", 200], calls)
+    )
+    assert got == b"ok" and waits == [5.0, 10.0] and len(calls) == 3
+    with pytest.raises(urllib.error.HTTPError):
+        ei.fetch("https://x.example/a", sleep=waits.append, opener=opener([404, 200], []))
+    with pytest.raises(urllib.error.HTTPError):
+        ei.fetch("https://x.example/a", sleep=lambda s: None, opener=opener([503, 503, 503], []))
+    with pytest.raises(ValueError):
+        ei.fetch("http://x.example/a")
+
+
+def test_the_pull_request_check_takes_a_few_open_guidelines_found_there_and_then():
+    listed = {"resultList": {"result": [
+        {"pmcid": "PMC1", "license": "cc by"},
+        {"pmcid": "PMC2", "license": "cc by-nc"},
+        {"license": "cc by"},
+        {"pmcid": "PMC3", "license": "CC BY"},
+    ]}}  # fmt: skip
+    assert ei.smoke_sources(lambda url: json.dumps(listed).encode()) == [
+        {"tag": None, "pmcid": "PMC1"},
+        {"tag": None, "pmcid": "PMC3"},
+    ]
+    with pytest.raises(ValueError):
+        ei.smoke_sources(lambda url: b'{"resultList": {"result": []}}')

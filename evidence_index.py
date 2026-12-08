@@ -45,6 +45,7 @@ import re
 import subprocess
 import sys
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
@@ -402,12 +403,24 @@ def build_library(folder, today, run=subprocess.run):
 # ---------------------------------------------------------------- the open-text index
 
 
-def fetch(url, timeout=60):
+def fetch(url, timeout=60, tries=3, wait=5.0, sleep=time.sleep, opener=urllib.request.urlopen):
+    """The bytes at an https address. A server that is busy (HTTP 429, 5xx) or a connection
+    that drops is tried again, up to `tries` times, `wait` seconds apart and then twice that."""
     if urllib.parse.urlsplit(url).scheme != "https":
         raise ValueError("not an https address")
     req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-    with urllib.request.urlopen(req, timeout=timeout) as r:  # the scheme is checked above
-        data = r.read(MAX_BYTES + 1)
+    for attempt in range(1, tries + 1):
+        try:
+            with opener(req, timeout=timeout) as r:  # the scheme is checked above
+                data = r.read(MAX_BYTES + 1)
+            break
+        except urllib.error.HTTPError as e:
+            if attempt == tries or (e.code != 429 and e.code < 500):
+                raise
+        except urllib.error.URLError:
+            if attempt == tries:
+                raise
+        sleep(wait * attempt)
     if len(data) > MAX_BYTES:
         raise ValueError("larger than %d MB" % (MAX_BYTES // 2**20))
     return data
@@ -492,22 +505,28 @@ def build_open(sources, get, today, pause=0.0, sleep=time.sleep):
     return header_of("open", today, documents), rows
 
 
-def smoke_source(get):
-    """One article Europe PMC lists now as open access under CC BY with "guideline" in its
-    title: for the workflow's check on a pull request that the search, the licence field and
-    the full text still come as this file reads them. What it builds is not published."""
+def smoke_sources(get, count=4):
+    """A few articles Europe PMC lists now as open access under CC BY with "guideline" in
+    their title: for the workflow's check on a pull request that the
+    search, the licence field and the full text still come as this file reads them (one of
+    them may be without full text that day). What it builds is not published."""
     query = 'TITLE:guideline AND OPEN_ACCESS:y AND LICENSE:"cc by" AND HAS_FT:y'
-    url = "%s/search?query=%s&resultType=core&format=json&pageSize=5" % (
+    url = "%s/search?query=%s&resultType=core&format=json&pageSize=25" % (
         EUROPE_PMC,
         urllib.parse.quote(query),
     )
     found = json.loads(get(url).decode("utf-8", "replace"))
-    for r in (found.get("resultList") or {}).get("result") or []:
-        if r.get("pmcid") and licence_of(r) == "cc by":
-            return {"tag": None, "pmcid": r["pmcid"]}
-    raise ValueError(
-        "Europe PMC returned no open guideline under CC BY: the query or the fields changed"
-    )
+    results = (found.get("resultList") or {}).get("result") or []
+    out = [
+        {"tag": None, "pmcid": r["pmcid"]}
+        for r in results
+        if r.get("pmcid") and licence_of(r) == "cc by"
+    ]
+    if not out:
+        raise ValueError(
+            "Europe PMC returned no open guideline under CC BY: the query or the fields changed"
+        )
+    return out[:count]
 
 
 # ---------------------------------------------------------------- the command line
@@ -555,7 +574,7 @@ def main(argv=None):
         with open(args.sources, encoding="utf-8") as f:
             sources = json.load(f)["sources"]
         if args.smoke:  # a check that the route still works: one open guideline, found now
-            sources = sources + [smoke_source(fetch)]
+            sources = sources + smoke_sources(fetch)
         header, rows = build_open(sources, fetch, today, pause=args.pause)
     data = pack(header, rows)
     with open(args.out, "wb") as f:
