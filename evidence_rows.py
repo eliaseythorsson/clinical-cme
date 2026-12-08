@@ -6,10 +6,10 @@ one row, read from the text `pdftotext` gives of the learner's own copy. Nothing
 the plugin, and no row is ever put into this repository, the plugin or a data branch: rows hold
 guideline text, so they stay where the learner's library is (`docs/personal-library.md`).
 
-    python3 evidence_rows.py nice|graded FILE.pdf|FOLDER ...  [--json OUT.json]
+    python3 evidence_rows.py nice|graded|esc FILE.pdf|FOLDER ...  [--json OUT.json]
         Rows per file as a Markdown table (a folder is read for the family's files: `NICE *.pdf`,
-        every PDF for `graded`), with the files that gave none named; `--json` writes the rows
-        themselves ({file: [row, ...]}).
+        every PDF for `graded`, `ESC *.pdf`), with the files that gave none named; `--json`
+        writes the rows themselves ({file: [row, ...]}).
 
 The row. Every family's parser returns a list of dicts in page order with at least
 
@@ -22,7 +22,8 @@ and, where the family has them,
     number    str, the guideline's own number for it ("1.6.4")
     section   str or None, the heading of the section it stands in ("1.6 Treating ...")
     dated     str or None, the date the guideline prints with it ("2019, amended 2025")
-    class, level   ESC (issue #265)
+    class, level   ESC (issue #265): "I", "IIa", "IIb", "III"; "A", "B", "C" (2026 on also
+                   "B1", "B2")
     certainty str or None, the grade's certainty part ("B", "moderate", "LoE 2", "II-2")
     grade     str, the marker as printed ("1B", "LoE 2; weak recommendation; 100% agreement")
 
@@ -39,8 +40,13 @@ file, `<family>(path)`; `PARSERS` names them, for the library builder, issue #26
            "conditional" or "not graded" (KDIGO and EASL 1 = strong, 2 = weak), ESMO's letter
            (A to E), None for an EASL/Baveno statement graded by LoE alone. number: its label's
            ("3.6.1", "24", "4-1.2c"), None for a bullet.
+    esc    ESC class-and-level recommendation tables (`esc_rows(plain, whole, left, right)`: the
+           pages read without -layout, with it, and by each half), the summary tables (new,
+           revised, what to do) left out. strength: the class. Text is kept only as it stands
+           whole on the page, so a table the rules cannot read gives no row rather than a wrong
+           one; what they miss is for the AI pass (issue #268).
 
-Python 3.8+, standard library only; PDFs need `pdftotext` (poppler-utils).
+Python 3.8+, standard library only; PDFs need `pdftotext` and `pdfinfo` (poppler-utils).
 """
 
 import argparse
@@ -469,11 +475,347 @@ def graded(path):
     return graded_rows(pdf_pages(path))
 
 
+# ---------------------------------------------------------------- ESC: class and level tables
+
+# a class and level cell: "I  A", "IIa  B", and the 2026 levels "B1", "B2"
+ESC_CELL = r"(I|IIa|IIb|III)\s{1,14}([ABC][12]?)"
+ESC_CELL_END = re.compile(r"\s{2,}" + ESC_CELL + r"\s*$")
+ESC_CELL_ONLY = re.compile(r"^\s*" + ESC_CELL + r"\s*$")
+# what the publisher prints over the page: the copyright mark beside a table, the download line
+ESC_FURNITURE = re.compile(
+    r"(?:©\s*(?:The )?|(?<![\w/]))ESC(?:/[A-Z]+)*\s*20\d\d(?![\w/-]| (?:ESC|Guidelines|guidelines))"
+    r"|Downloaded from \S+.*?by guest on \d{1,2} \w+ \d{4}"
+)
+# the dotted rule between the columns (2018 to 2021), which pdftotext gives as ".." on each line
+ESC_DOTS = re.compile(r"(?<!\S)\.{2,3}(?!\S)")
+ESC_SKIP = re.compile(r"^(?:Continued|(?:\d{1,5}\s+)?ESC Guidelines(?:\s+\d{1,5})?|\d{1,5})$")
+# the table's header row: "Recommendations    Classa    Levelb"
+ESC_HEADER = re.compile(r"\bClass\W{0,2}a?\W{0,2}\s+Level\W{0,2}b?\b")
+ESC_HEADER_ALONE = re.compile(r"^Recommendations?$")
+# a table's caption: "Recommendation Table 12 — Recommendations for ..." (2023 on), or
+# "Recommendations for ..." above the header row (before), numbered or not
+ESC_CAPTION = re.compile(
+    r"Recommendation Table \d+\b.*|"
+    r"^(?:\d+(?:\.\d+)*\.?\s+)?Recommendations? (?:for|on|in|regarding|about|to)\b.*"
+)
+# the summary tables, which repeat the body's recommendations: new, revised, what to do
+ESC_SUMMARY = re.compile(
+    r"^(?:Table \d+\.?\s+)?(?:\d+(?:\.\d+)*\.?\s+)?(?:Selected\s+)?"
+    r"(?:(?:New|Revised|Changed)(?:\s+major)?\s+recommendations|What is new|"
+    r"[‘'\"]?What to do[’'\"]? and [‘'\"]?what not to do|Changes in recommendations)",
+    re.I,
+)
+# a line that ends a recommendation: a full stop or closing bracket, then reference numbers or a
+# footnote letter; not an abbreviation that only looks like the end
+ESC_ENDS = re.compile(r"[.)\]][a-z]{0,2}(?:\s?[\d,–-]+)?$")
+ESC_NOT_END = re.compile(r"\b(?:e\.g|i\.e|vs|cf|incl|approx|al|Fig|No)\.$")
+ESC_CITATIONS = re.compile(r"^[\d,–\-\s]+$")
+ESC_TRAILING_CITATIONS = re.compile(r"(?<=\D[.)\]])\s?(?:[a-z]{1,2}\s?)?[\d,–-]+$")
+# rotated text in the margin leaves one or two characters at the start of a column's line
+ESC_MARGIN = re.compile(r"^\s?[^\s•]{1,2}\s{3,}(?=\S)")
+
+
+def _norm(text):
+    return re.sub(r"[^a-z0-9]+", "", text.lower())
+
+
+def _words(text):
+    return " %s " % " ".join(re.findall(r"[a-z0-9]+", text.lower()))
+
+
+def _stands_whole(lines, page):
+    """Whether a row's text stands whole in the page's plain reading (`_norm` of it and
+    `_words` of it): as one run, or else line by line, each line whole words in one run. Some
+    PDFs (ESC HF 2026) give a table's cells in a scrambled order without -layout, so the row
+    is not one run; a line mixed with the other column's text, or cut off mid-word where a
+    table spans the half of the page read, is still not on it."""
+    norm, words = page
+    if _norm(" ".join(lines)) in norm:
+        return True
+    for line in lines:
+        tokens = _words(ESC_TRAILING_CITATIONS.sub("", line)).split()
+        # a footnote letter pdftotext put on a line of its own sits on its word in `plain`
+        if tokens and not re.search(
+            " " + " ".join(re.escape(t) + "[a-z]?" for t in tokens) + " ", words
+        ):
+            return False
+    return True
+
+
+def _esc_join(lines):
+    """The lines of a cell as one text: hyphenated words rejoined, whitespace collapsed (and
+    the control character some PDFs give for a hyphen made a hyphen)."""
+    text = " ".join(" ".join(lines).replace("\x02", "-").split())
+    text = re.sub(r"([a-z])- (?!(?:or|and|to)\b)([a-z])", r"\1\2", text)
+    return re.sub(r"(\w)- (?!(?:or|and|to)\b)(\w)", r"\1-\2", text)
+
+
+class _EscReader:
+    """One stream of layout pages (the whole page, or its columns in reading order), read for
+    rows; its section carries over the page break of a table marked Continued."""
+
+    def __init__(self, whole, split=False):
+        self.whole = whole  # the whole page, whose lines may hold both columns
+        self.split = split  # rows end where a new sentence starts, full stop or not
+        self.section, self.summary, self.caption = None, False, None
+
+    def _may_end(self, buf):
+        """Read by sentence, a row may end without a full stop, but not on a word that leads on."""
+        return self.split and bool(buf) and not ESC_LEADS_ON.search(buf[-1][1])
+
+    def page(self, text):
+        """[(section, text, lines, class, level)] of one page of the stream."""
+        out, buf, cells = [], [], []  # buf: [(indent, line)]
+        ended = False
+
+        def close(emit=True):
+            nonlocal ended
+            if emit and buf and len(set(cells)) == 1 and not self.summary:
+                lines = _esc_drop_heading([s for _, s in buf])
+                indents = [i for i, s in buf[len(buf) - len(lines) :]]
+                rec = ESC_TRAILING_CITATIONS.sub("", _esc_join(lines))
+                if not TERMINAL.search(rec):  # "... treatment decisions25,26"
+                    rec = ESC_GLUED_TAIL.sub("", rec)
+                if (
+                    40 <= len(rec) <= 900
+                    and re.match(r"[A-Z0-9(]", rec)
+                    # one cell, not lines of the two columns in turn
+                    and (not self.whole or max(indents) - min(indents) <= 3)
+                ):
+                    out.append((self.section, rec, lines, cells[0][0], cells[0][1]))
+            buf[:], cells[:] = [], []
+            ended = False
+
+        for raw in text.splitlines():
+            line = ESC_DOTS.sub(lambda m: " " * len(m.group(0)), ESC_FURNITURE.sub("", raw))
+            line = line.rstrip()
+            only = ESC_CELL_ONLY.match(line)
+            if only:
+                if buf:
+                    cells.append(only.groups())
+                continue
+            line = ESC_MARGIN.sub(lambda m: " " * len(m.group(0)), line)
+            if not line.strip():
+                continue
+            end = ESC_CELL_END.search(line)
+            s = (line[: end.start()] if end else line).strip()
+            indent = len(line) - len(line.lstrip())
+            if ESC_SKIP.match(s):
+                continue
+            # a margin mark, a footnote mark or reference numbers on a line of their own
+            if len(s) <= 2 or ESC_CITATIONS.match(s):
+                if end and buf:
+                    cells.append(end.groups())
+                continue
+            if ESC_TABLE_END.match(s):  # the abbreviations and footnotes under a table
+                close(ended or self._may_end(buf))
+                continue
+            if ended:  # the row ended on the line before unless this line carries on its sentence
+                ended = False
+                if not re.match(r"[a-z]", s):
+                    close()
+            elif self.split and buf and re.match(r"[A-Z]", s) and ESC_GLUED.search(buf[-1][1]):
+                close()  # "... CTEPH105" then "CT pulmonary angiography is ..."
+            elif (
+                self.split
+                and buf
+                and re.match(r"[A-Z][a-z]", s)
+                and not ESC_LEADS_ON.search(buf[-1][1])
+            ):
+                if cells:
+                    close()
+                else:  # a heading over the rows that follow
+                    buf[:] = []
+            if ESC_HEADER.search(s) or (ESC_HEADER_ALONE.match(s) and not end):
+                if self.caption:
+                    cap = re.sub(
+                        r"\s*\(see (?:also )?Evidence Tables?[^)]*\)?\s*$",
+                        "",
+                        _esc_join(self.caption),
+                    )
+                    self.section, self.summary = cap, False
+                else:  # a title of another wording just above the header row
+                    title = []
+                    for _, t in reversed(buf):
+                        if TERMINAL.search(t):
+                            break
+                        title.insert(0, t)
+                    # not the list of abbreviations under the table before, nor a recommendation
+                    if (
+                        0 < len(title) <= 3
+                        and len(_esc_join(title)) <= 200
+                        and ";" not in title[-1]
+                        and not REC_VERB.search(_esc_join(title))
+                    ):
+                        self.section = _esc_join(title)
+                        self.summary = bool(ESC_SUMMARY.match(self.section))
+                self.caption = None
+                buf[:], cells[:] = [], []
+                continue
+            if ESC_SUMMARY.match(s) and not end:
+                self.section, self.summary, self.caption = s, True, None
+                buf[:], cells[:] = [], []
+                continue
+            cap = ESC_CAPTION.search(s)
+            if cap and not end and not s.endswith("."):
+                self.caption = [cap.group(0)]
+                buf[:], cells[:] = [], []
+                continue
+            if self.caption is not None:
+                if len(self.caption) < 5:
+                    self.caption.append(s)
+                    continue
+                self.caption = None  # no header row followed: it was a sentence
+            if end:
+                cells.append(end.groups())
+            if not self.whole and re.search(r"\S\s{4,}\S", s):
+                # a table with a column of labels before the recommendations ("CKD", "Cancer")
+                s = re.split(r"\s{4,}", s)[-1]
+            buf.append((indent, s))
+            if ESC_ENDS.search(s) and not ESC_NOT_END.search(s):
+                ended = True
+        close(ended or self._may_end(buf))  # a row the page cuts off is not whole
+        return out
+
+
+# the lines under a table: its abbreviations ("CCB, calcium channel blocker; CO, ..."; "AVB =
+# atrioventricular block;") and the footnotes on class and level
+ESC_TABLE_END = re.compile(
+    r"^(?:(?:[A-Z][\w/+-]*|[a-z]+(?:\.[a-z]+)+\.?)(?: [\w/+-]+)?"
+    r"(?:, (?!(?:and|or|the|in|with|which|who|as|but)\b)[a-z][^;]*;| = [a-z])|"
+    r"[a-z]?\s?(?:Class of recommendation|Level of evidence)\.?$)"
+)
+# reference numbers set against the last word, which end a recommendation without a full stop
+ESC_GLUED = re.compile(r"[A-Za-z)](?:\d{2,}|\d+(?:[,–-]\d+)+)$")
+ESC_GLUED_TAIL = re.compile(r"(?<=[A-Za-z)])(?:\d{2,}|\d+(?:[,–-]\d+)+)$")
+# a line that leads into the next: a new sentence does not start after it
+ESC_LEADS_ON = re.compile(
+    r"(?:[-,;:(–/]|\b(?:a|an|the|of|to|in|on|at|by|for|from|with|and|or|as|than|that|is|are|be|"
+    r"if|who|whom|which|when|where|after|before|during|without|within|into|per|vs|e\.g\.|i\.e\.))$",
+    re.I,
+)
+REC_VERB = re.compile(r"\b(?:recommended|indicated|considered|should|must|may)\b", re.I)
+
+
+def _esc_drop_heading(lines):
+    """A line before the text that heads a group of recommendations ("Suspected PE without
+    haemodynamic instability"): shorter than a wrapped line, or followed by a capitalised word
+    and holding no verb of a recommendation."""
+    lines = list(lines)
+    while len(lines) > 1:
+        width = max(len(x) for x in lines)
+        first, nxt = lines[0], lines[1]
+        if re.search(r"[-,;:(]$", first) or not nxt[:1].isupper():
+            break
+        if len(first) < 0.6 * width or (
+            re.match(r"[A-Z][a-z]", nxt) and not REC_VERB.search(first)
+        ):
+            lines.pop(0)
+        else:
+            break
+    return lines
+
+
+def _esc_read(plain, whole, left, right, split):
+    clean = [ESC_FURNITURE.sub("", p) for p in plain]
+    clean = [(_norm(p), _words(p)) for p in clean]
+    found, seen = [], set()
+    whole_reader, column_reader = _EscReader(True, split), _EscReader(False, split)
+    for n in range(len(whole)):
+        views = [(column_reader, v[n]) for v in (left, right) if n < len(v)]
+        views += [(whole_reader, whole[n])]
+        for reader, text in views:
+            for section, rec, lines, cls, level in reader.page(text):
+                key = _norm(rec)
+                if (n, key) in seen or n >= len(clean) or not _stands_whole(lines, clean[n]):
+                    continue
+                seen.add((n, key))
+                found.append(
+                    {
+                        "page": n + 1,
+                        "section": section,
+                        "text": rec,
+                        "class": cls,
+                        "level": level,
+                        "strength": cls,
+                    }
+                )
+    return _drop_cut(found)
+
+
+def _drop_cut(rows):
+    """Of two rows on a page where one's text is the start of the other's, the longer: the same
+    recommendation read in two views, one of which cut it short."""
+    keys = [(r["page"], _norm(r["text"])) for r in rows]
+    return [
+        r
+        for r, (page, key) in zip(rows, keys)
+        if not any(p == page and k != key and k.startswith(key) for p, k in keys)
+    ]
+
+
+def esc_rows(plain, whole, left=(), right=()):
+    """The recommendations of an ESC guideline's class-and-level tables: rows {page, section,
+    text, class, level, strength} (strength is the class).
+
+    `plain` is pdftotext's reading of each page without -layout; `whole` with -layout, and `left`
+    and `right` the same of each half of the page, so that a table in one column of a two-column
+    page reads without the other column's text. A row is a recommendation's lines up to the one
+    that ends it (a full stop, then reference numbers), holding one class and level cell, whether
+    the cell stands at the end of a line or on a line of its own; it is kept only when its text
+    stands whole in `plain` of its page (`_stands_whole`), which a row mixed with the other
+    column's text, or cut where a table spans the half read, does not.
+    Rows of the summary tables (new, revised, what to do and what not to do) are left out;
+    a section is the caption of the table the row stands in.
+
+    Some guidelines (ESC/ERS PH 2022) end their recommendations without a full stop. The
+    document is therefore read twice, once with rows ending at a full stop and once also where a
+    line starts a new sentence (a capitalised word after a line that does not lead on), and the
+    reading with more rows is kept: the second would cut a row of a document with full stops at
+    a capitalised name ("Heart Team"), so it is not mixed into the first."""
+    by_stop = _esc_read(plain, whole, left, right, split=False)
+    by_sentence = _esc_read(plain, whole, left, right, split=True)
+    return by_sentence if len(by_sentence) > 1.5 * len(by_stop) else by_stop
+
+
+def pdf_halves(path, run=subprocess.run):
+    """The crops (x, w) of the left and right half of a PDF's first page, in the points
+    `pdftotext -x -W` takes: from the left of the media box, split at the middle of the crop
+    box (a page whose crop box sits inside a larger media box, ESC CVD prevention 2021, has its
+    columns off the media box's middle). A4 when `pdfinfo` cannot say."""
+    x0, x1, c0, c1 = 0.0, 595.0, 0.0, 595.0
+    try:
+        done = run(
+            ["pdfinfo", "-box", path], stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False
+        )
+        info = done.stdout.decode("utf-8", "replace")
+    except OSError:
+        info = ""
+    box = r"%s:\s+([\d.]+)\s+[\d.]+\s+([\d.]+)"
+    m, c = re.search(box % "MediaBox", info), re.search(box % "CropBox", info)
+    if m:
+        x0, x1 = float(m.group(1)), float(m.group(2))
+        c0, c1 = (float(c.group(1)), float(c.group(2))) if c else (x0, x1)
+    mid = int((c0 + c1) / 2)
+    return (0, mid + 6), (mid - 6, int(x1) - mid + 12)
+
+
+def esc(path):
+    """`esc_rows` of an ESC PDF, read whole and by column."""
+    left, right = pdf_halves(path)
+    return esc_rows(
+        pdf_pages(path),
+        pdf_pages(path, layout=True),
+        pdf_pages(path, layout=True, crop=left),
+        pdf_pages(path, layout=True, crop=right),
+    )
+
+
 # ---------------------------------------------------------------- the families
 
-PARSERS = {"nice": nice, "graded": graded}
+PARSERS = {"nice": nice, "graded": graded, "esc": esc}
 # the files of a folder each family reads (by the guideline tag the file is named after)
-FAMILY_FILES = {"nice": "NICE *.pdf", "graded": "*.pdf"}
+FAMILY_FILES = {"nice": "NICE *.pdf", "graded": "*.pdf", "esc": "ESC *.pdf"}
 
 
 def files_of(family, paths):
