@@ -195,27 +195,26 @@ def build(name, out=None):
 # ---- era ledgers (tests/test_eras.py)
 
 ERAS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "eras")
-# era -> the commit whose engine wrote it (None: built from the 4.2 one, without its mix settings)
+# era -> the commit whose engine wrote it. Only the eras the engine still reads (issue #135: a
+# ledger from before 7.0 is refused, tests/test_eras.py builds those from these by hand).
 ERAS = {
-    "4_1_mix_not_a_setting": "b0c37ab",  # before the round mix was a setting of its own (synthetic)
-    "4_2": "b0c37ab",  # role, goals and notes; no speed settings; one area under two codes
-    "4_3": "8019a72",  # speed settings and testing mode
-    "5_0": "31b1e02",  # paragraphs, listening, blocks; no engine stamp
-    "6_0": "89805ff",  # the engine stamp: a current ledger
+    "7_0": "bdab9c6",  # 7.0.0: before the usage presets (#93), no ledger format (#136)
     "newer": "89805ff",  # stamped by an engine of a newer ledger format than this one
 }
-SCRIPT = "skills/clinical-cme/scripts/cme.py"  # its path in those commits (issue #56 moved it under plugins/)
+SCRIPT = "skills/clinical-cme/scripts/cme.py"  # its path before issue #56 moved it under plugins/
+SCRIPT_SINCE_56 = "plugins/clinical-cme/" + SCRIPT  # from 7.0 until the engine became a package
 
 
 def engine_of(commit):
     root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-    code = subprocess.run(
-        ["git", "show", "%s:%s" % (commit, SCRIPT)],
-        cwd=root,
-        check=True,
-        capture_output=True,
-        text=True,
-    ).stdout
+    for script in (SCRIPT_SINCE_56, SCRIPT):
+        shown = subprocess.run(
+            ["git", "show", "%s:%s" % (commit, script)], cwd=root, capture_output=True, text=True
+        )
+        if shown.returncode == 0:
+            break
+    shown.check_returncode()
+    code = shown.stdout
     with tempfile.NamedTemporaryFile("w", suffix=".py", delete=False) as fh:
         fh.write(code)
     spec = importlib.util.spec_from_file_location("cme_" + commit, fh.name)
@@ -233,12 +232,6 @@ def build_era(era):
     st["next_id"] = "S0002"
     st["profile"].update(display_name="Example learner", onboarded_at="2026-01-05")
     st["config"]["round_set_at"] = "2026-01-05T08:00:00Z"
-    if "journey" not in st["profile"]:  # the fields the paragraphs replaced
-        st["profile"].update(
-            role="Consultant physician",
-            goals=["Example: pass the exam"],
-            notes="Example: night shifts",
-        )
     # one area under two codes, as the default blueprint had it before issue #80
     st["blueprint"] = {
         "CARD": {
@@ -257,7 +250,7 @@ def build_era(era):
             "topics": {"EMRG-01": "Example emergency"},
         },
     }
-    if era == "6_0" or era == "newer":  # by then they are one area
+    if era in ("7_0", "newer"):  # by then they are one area
         st["blueprint"]["TOX"]["topics"]["EMRG-01"] = st["blueprint"].pop("EMRG")["topics"][
             "EMRG-01"
         ]
@@ -309,9 +302,6 @@ def build_era(era):
             "minutes": 20,
         }
     ]
-    if era == "4_1_mix_not_a_setting":
-        for k in ("mcqs", "focused", "case", "session_minutes", "round_set_at"):
-            del st["config"][k]
     if era == "newer":
         st["skill_version"] = "99.0.0"
         st["ledger_format"] = 2  # the ledger format (issue #136): newer than this engine's

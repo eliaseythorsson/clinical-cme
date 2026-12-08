@@ -2,7 +2,10 @@
 
 The example ledgers in tests/fixtures/ledgers/ are synthetic: no learner ever answered them. They are
 frozen inputs, as a learner's ledger written by an older version would be; tests/fixtures/ledgers/build.py
-made them and is only run again to add a new one.
+made them and is only run again to add a new one. They were made before the engine stamp was
+kept in a saved ledger, so each was brought by hand to what a 7.0 engine saved (the stamp 7.0.0,
+and TOX and EMRG one area, issue #80): the engine no longer reads a ledger from before 7.0, nor
+upgrades one (issue #135).
 
 Each ledger has a fixed date. On that date the tests plan a round, record a scripted round for
 that plan and reflect on it the next day, and compare the result with the files saved in the

@@ -22,7 +22,7 @@ file it loads, and one of them writes a file that ships to every install.
   only the printers moved. A test still fails when a pasted table differs, or when a command of
   the engine's parser is missing from the command table.
 - **Learner-facing commands stay**: `keys`, `rebuild-page`, `tag-checks`, `verify`, `import`,
-  `validate`. `apply-mapping` and the pre-7.0 upgrade steps also stay for now (#135).
+  `validate`. `apply-mapping` and the pre-7.0 upgrade steps stayed at first; #135 then moved `apply-mapping` here too (only the maintainer's own ledger needed it) and replaced the pre-7.0 upgrade steps with one refusal.
 - **A module map** at the top of `cme.py` names its sections in order and the commands whose
   handlers each holds; each handler sits in the section it belongs to. A test keeps the map and
   the file in step, so a reader finds a command without searching.

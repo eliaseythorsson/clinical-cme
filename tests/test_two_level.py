@@ -2,7 +2,8 @@
 sub-topic rotates and is recorded. Sub-topics carry decision points for the author and the
 importance of each aspect; a gap keeps its sub-topic, so the exact point comes back; the
 feedback links the sibling sub-topic answered last time. A ledger with history moves to the two
-levels once, through `apply-mapping` and a mapping file (past item -> sub-topic). A one-level
+levels once, through the maintainer's `maintain.py apply-mapping` (issue #135) and a mapping
+file (past item -> sub-topic). A one-level
 blueprint and the ledgers written on it keep working as before."""
 
 import copy
@@ -14,8 +15,8 @@ import shutil
 import pytest
 
 import examples
-from conftest import ROOT, Work, base_spacing, on_base
-from examples import cme
+from conftest import MAINTAIN, ROOT, Work, base_spacing, on_base, run_script
+from examples import cme, maintain
 from test_forms import fill, form, item
 from test_work_folder import Round
 
@@ -137,10 +138,6 @@ def test_a_json_blueprint_may_nest_sub_topics_under_their_topic():
         }
     }
     assert cme.blueprint_shape(copy.deepcopy(bp)) == bp  # the shape kept is read as it is
-    # a ledger whose blueprint was stored nested is read in the same shape (migrate on load)
-    st = examples.load_ledger("fresh", raw=True)
-    st["blueprint"] = copy.deepcopy(nested)
-    assert cme.make_current(st)["blueprint"] == bp
 
 
 def test_a_sub_topic_id_used_twice_is_refused():
@@ -457,6 +454,14 @@ def test_the_page_lists_tested_sub_topics_under_their_disease_and_nothing_untest
 # ---------------------------------------------------------------- apply-mapping on an example ledger
 
 
+def apply_mapping(w, *args):
+    """`maintain.py apply-mapping --work W …` (the maintainer's tool, issue #135) on the job in `w`;
+    `--today` given first, as to the engine."""
+    today = list(args[:2]) if args[:1] == ("--today",) else []
+    rest = list(args[len(today) :])
+    return run_script(MAINTAIN, today + ["apply-mapping", "--work", w.path] + rest, cwd=w.path)
+
+
 def mapped_work(tmp_path, mapping=MAPPING_JSON, check=False, blueprint=True):
     """The example ledger mid_curriculum in a store, opened; the two-level sample blueprint set
     in the same job; then the mapping applied."""
@@ -470,17 +475,7 @@ def mapped_work(tmp_path, mapping=MAPPING_JSON, check=False, blueprint=True):
         w.run("--today", today, "settings", "--work", w.path, "--blueprint", BLUEPRINT_MD, *base)
     else:
         w.run("--today", today, "settings", "--work", w.path, *base)
-    r = w.run(
-        "--today",
-        today,
-        "apply-mapping",
-        "--work",
-        w.path,
-        "--mapping",
-        mapping,
-        *(("--check",) if check else ()),
-        ok=False,
-    )
+    r = apply_mapping(w, "--today", today, "--mapping", mapping, *(("--check",) if check else ()))
     return w, r
 
 
@@ -561,8 +556,8 @@ def test_the_mapping_moves_each_past_item_to_the_sub_topic_it_tested(tmp_path):
 
 
 def test_the_markdown_table_and_the_json_file_are_the_same_mapping(tmp_path):
-    a = cme.read_mapping(MAPPING_JSON)
-    b = cme.read_mapping(MAPPING_MD)
+    a = maintain.read_mapping(MAPPING_JSON)
+    b = maintain.read_mapping(MAPPING_MD)
     for k in ("items", "gaps", "topics"):
         assert a[k] == b[k]
     w1, _ = mapped_work(tmp_path / "json")
@@ -582,7 +577,7 @@ def test_the_note_style_target_reads_its_first_id(tmp_path):
             "| S0001, S0003 | mcq | ENDO-06 | x | ENDO-06a (touches ENDO-06b) |\n"
             "| gap | | GEN-10 | x | stays GEN-10 |\n"
         )
-    m = cme.read_mapping(md)
+    m = maintain.read_mapping(md)
     assert m["items"] == [
         {"session": "S0001", "type": "mcq", "topic": "ENDO-06", "to": "ENDO-06a"},
         {"session": "S0003", "type": "mcq", "topic": "ENDO-06", "to": "ENDO-06a"},
@@ -636,15 +631,8 @@ def test_a_mapping_needs_the_two_level_blueprint_a_reflected_ledger_and_is_appli
     assert r.returncode != 0 and "has no sub-topics" in r.stdout
     w, r = mapped_work(tmp_path / "b")
     assert r.returncode == 0
-    again = w.run(
-        "--today",
-        examples.LEDGERS["mid_curriculum"],
-        "apply-mapping",
-        "--work",
-        w.path,
-        "--mapping",
-        MAPPING_JSON,
-        ok=False,
+    again = apply_mapping(
+        w, "--today", examples.LEDGERS["mid_curriculum"], "--mapping", MAPPING_JSON
     )
     assert again.returncode != 0 and "applied on 2026-10-28 already" in again.stdout
     w = Work(tmp_path / "c")
@@ -652,7 +640,7 @@ def test_a_mapping_needs_the_two_level_blueprint_a_reflected_ledger_and_is_appli
     shutil.copy(examples.ledger_path("unreflected"), w.ledger)
     w.open(today=examples.LEDGERS["unreflected"])
     w.run("settings", "--work", w.path, "--blueprint", BLUEPRINT_MD)
-    r = w.run("apply-mapping", "--work", w.path, "--mapping", MAPPING_JSON, ok=False)
+    r = apply_mapping(w, "--mapping", MAPPING_JSON)
     assert r.returncode != 0 and "waiting for its reflection" in r.stdout
 
 
@@ -688,7 +676,7 @@ def test_two_gaps_landing_on_one_disease_are_merged_into_one(tmp_path):
         "name": "t",
         "text": "x",
     }
-    out = cme.apply_mapping(st, m, DAY)
+    out = maintain.apply_mapping(st, m, DAY)
     card = [g for g in st["gaps"] if g["topic"] == "CARD-12"]
     assert len(card) == 1 and len([g for g in st["gaps"] if g["topic"] == "CARD-05"]) == 0
     g = card[0]

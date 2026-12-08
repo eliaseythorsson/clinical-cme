@@ -63,8 +63,11 @@ def differences(old, new):
             if k in b and a[k] != b[k]
         ]
     for part in ("upgrade_steps", "card_shape"):
-        if old.get(part) != new.get(part):
-            out.append("%s: %s -> %s" % (part, old.get(part), new.get(part)))
+        a, b = old.get(part), new.get(part)
+        if part == "upgrade_steps" and a and b is not None and a[len(a) - len(b) :] == b:
+            continue  # only the oldest steps dropped (issue #135): nothing an older writer gets wrong
+        if a != b:
+            out.append("%s: %s -> %s" % (part, a, b))
     return out
 
 
@@ -156,6 +159,16 @@ def test_a_change_with_a_bump_asks_only_for_the_snapshot_and_the_format_never_go
         assert problems(new, new) == []
     down = dict(snap, ledger_format=snap["ledger_format"] - 1)
     assert "only ever goes up" in problems(snap, down)[0]
+
+
+def test_dropping_the_oldest_upgrade_steps_needs_no_bump():
+    """Issue #135: the steps for ledgers this engine no longer reads go; a ledger an engine of the
+    same format writes is no different for it, so only the snapshot is updated."""
+    older = changed(lambda s: s["upgrade_steps"].insert(0, "an_old_step"))
+    assert problems(older, current()) == []
+    # any other step taken away still needs one: an older writer would run it
+    later = changed(lambda s: s["upgrade_steps"].append("a_later_step"))
+    assert "without a bump of LEDGER_FORMAT" in problems(later, current())[0]
 
 
 def test_a_carried_record_is_type_checked_but_outside_the_snapshot():

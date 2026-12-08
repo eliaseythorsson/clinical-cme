@@ -10,7 +10,6 @@ import os
 
 import pytest
 
-import examples
 from conftest import Work
 from examples import cme
 from test_blocks import fresh, play_rounds
@@ -293,31 +292,3 @@ def test_theme_output_names_no_topic(store):
     for args in ((), ("--another",), ("--set", "GI")):
         text = store.run("theme", "--work", store.path, *args).stdout
         assert not any(label in text for label in labels)
-
-
-def test_a_store_ledger_with_emrg_is_migrated_and_the_old_code_still_works(tmp_path):
-    """Issue #80: a ledger written with the duplicate TOX/EMRG areas keeps working, and the
-    ledger the command writes has one area."""
-    w = Work(tmp_path)
-    raw = examples.load_ledger("overdue", raw=True)
-    raw["block"] = {
-        "theme": "EMRG",
-        "round": 3,
-        "length": 12,
-        "started": "2026-08-01",
-        "last": "2026-08-20",
-        "chosen": "learner",
-        "reason": "Emergencies / Toxicology: your choice",
-    }
-    w.write_ledger(raw)
-    w.open(today="2026-11-20")
-    listing = theme(w, today="2026-11-20")
-    assert listing["block"]["theme"] == "TOX" and "EMRG" not in [
-        c["id"] for c in listing["choices"]
-    ]
-    out = theme(w, "--set", "renal", today="2026-11-20")
-    assert out["was"]["theme"] == "TOX" and out["was"]["round"] == 3
-    placed = w.read_json("publish", "data", "state.json")
-    assert "EMRG" not in placed["blueprint"] and placed["blocks"][-1]["theme"] == "TOX"
-    assert placed["topics"]["EMRG-02"]["domain"] == "TOX"
-    assert "EMRG" not in placed["profile"]["domain_self_ratings"]

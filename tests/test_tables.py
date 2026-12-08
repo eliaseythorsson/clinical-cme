@@ -78,7 +78,14 @@ def test_every_fixed_file_name_of_the_work_folder_is_in_the_file_table():
         assert "`%s" % name in table, name
 
 
-MOVED = ("key-table", "command-table", "file-table", "blueprint-md", "central-checks")
+MOVED = (
+    "key-table",
+    "command-table",
+    "file-table",
+    "blueprint-md",
+    "central-checks",
+    "apply-mapping",  # issue #135
+)
 NEVER_IN_ENGINE = (
     "episode-index",
     "episode-snapshot",

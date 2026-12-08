@@ -7,7 +7,6 @@ import copy
 import json
 import re
 
-from .blueprint import blueprint_shape, migrate_domains
 from .constants import (
     CAP_ERRATA,
     CAP_HISTORY,
@@ -22,7 +21,7 @@ from .constants import (
 )
 from .scheduling import ensure_topic
 from .usage import MIX_KEYS, PRESET_KEYS, empty_agg
-from .utilities import die, iso, migrate_profile
+from .utilities import die, iso
 
 # ---------------------------------------------------------------- engine stamp and ledger format (issues #83, #136)
 #
@@ -131,10 +130,10 @@ def newer_version(st):
 # ---------------------------------------------------------------- the ledger's shape and the load step (issue #83)
 #
 # Every command reads the ledger through one step, make_current (current_ledger and open_work
-# for a work folder; the maintenance tools and `validate` too): check it, run the named upgrade
-# steps (UPGRADES) in order, fill what it lacks from the one declaration of the ledger's shape
-# (LEDGER_SHAPE, with DEFAULT_CONFIG and DEFAULT_PROFILE), and stamp this engine's version and
-# ledger format.
+# for a work folder; the maintenance tools and `validate` too): check it (a ledger from before
+# 7.0 is refused, issue #135), run the named upgrade steps (UPGRADES) in order, fill what it
+# lacks from the one declaration of the ledger's shape (LEDGER_SHAPE, with DEFAULT_CONFIG and
+# DEFAULT_PROFILE), and stamp this engine's version and ledger format.
 # Code after it reads a current ledger, with no default of its own for a ledger field. ADR
 # 0003 holds: nothing is migrated as an act of its own; the step runs on every read, is a no-op
 # on a current ledger, and what it filled is stored with the next write (it is not a write:
@@ -147,12 +146,48 @@ def newer_version(st):
 
 
 def check_schema(st):
-    """The check of the load step: a version-4 ledger with the fields no ledger was ever without."""
+    """The check of the load step: a version-4 ledger with the fields no ledger was ever without,
+    written by an engine of 7.0 or later."""
     if not isinstance(st, dict) or st.get("schema") != SCHEMA:
         die("not a version-%d state file (schema=%r)." % (SCHEMA, (st or {}).get("schema")))
     for k in ("profile", "config", "topics", "gaps", "sessions", "blueprint"):
         if k not in st:
             die("state lacks '%s'" % k)
+    if too_old(st):
+        die(too_old_line(st))
+
+
+# The oldest release whose ledgers this engine reads (issue #135). The upgrade steps for ledgers
+# written before it are gone: such a ledger is refused before anything reads or writes it, and
+# the learner is told so in one line. Its era test is the engine stamp (every write since 6.0
+# carries it): none, or older than this. A ledger with a ledger format (8.0 on) is never older.
+OLDEST_READ = "7.0"
+
+
+def too_old(st):
+    """True for a ledger last written by an engine from before OLDEST_READ."""
+    if ledger_format(st) >= 1:
+        return False
+    stamp = version_key(st.get(STAMP_KEY))
+    return not stamp or stamp < version_key(OLDEST_READ)
+
+
+def too_old_line(st):
+    """The one line the learner is told about a ledger from before OLDEST_READ."""
+    stamp = st.get(STAMP_KEY)
+    return (
+        "This record was last saved by %s, from before %s, which this version (%s) no longer "
+        "reads: save it once with a release from %s to 8.8 to bring it up to date, then update the "
+        "plugin. Nothing was written."
+        % (
+            "version %s of the skill" % stamp.strip()
+            if isinstance(stamp, str) and stamp.strip()
+            else "a version of the skill",
+            OLDEST_READ,
+            SKILL_VERSION,
+            OLDEST_READ,
+        )
+    )
 
 
 def fresh(default):
@@ -276,9 +311,9 @@ CONFIG_EMPTY = (
     "spacing_preset",
 )
 PROFILE_EMPTY = ("specialty",)
-# A ledger written before the round mix and its length were settings of their own keeps what every
-# round had then, whatever a new learner's default becomes (upgrade step `settings_of_4_2`).
-LEGACY_CONFIG = {"mcqs": 3, "focused": 0, "case": True, "session_minutes": 20}
+# A missing, null or empty round length reads as 20 minutes, whatever a new learner's default
+# (the default until 5.0, and what the statistics and the case format read for it).
+UNSET_SESSION_MINUTES = 20
 
 
 def declared_type(default, nullable, key):
@@ -323,49 +358,6 @@ def fill(target, defaults, null=None, empty=()):
     return target
 
 
-def upgrade_settings_of_4_2(st):
-    """Before 4.2 the round mix (mcqs, focused, case) and its length were not settings of their
-    own: a ledger without them keeps the mix every round had then, three MCQs and the case in 20
-    minutes. A missing or empty length reads as 20 whatever the ledger's era (it was the
-    default until 5.0, and what the statistics and the case format read for it); fill_defaults
-    reads it so too, after a settings change."""
-    cfg = st["config"] if isinstance(st.get("config"), dict) else {}
-    for k, v in LEGACY_CONFIG.items():
-        if k not in cfg or k == "session_minutes" and blank(cfg[k]):
-            cfg[k] = v
-    return st
-
-
-# Until issue #56 a ledger without a guideline region (missing, null or blank) read as "Iceland/Europe";
-# since, it reads as "International". A ledger last written by an engine of that era keeps the region
-# it was read with: the upgrade step `old_default_region` writes the old value into it. Its era test is
-# the engine stamp: none, or not newer than REGION_OLD_DEFAULT_UNTIL (the last version whose default
-# it was). A ledger made since is never left without one (`init` writes the default into it).
-REGION_OLD_DEFAULT = "Iceland/Europe"
-REGION_OLD_DEFAULT_UNTIL = "6.0.0"
-
-
-def upgrade_old_default_region(st):
-    """A ledger from before issue #56 that holds no guideline region of its own read as Iceland/Europe:
-    it keeps that, now written into it, so that its rounds do not change without the learner asking.
-    A no-op on a ledger that names a region, and on one from a later engine."""
-    cfg = st.get("config")
-    if not isinstance(cfg, dict) or not blank(cfg.get("guideline_region")):
-        return st
-    stamp = version_key(st.get(STAMP_KEY))
-    if not stamp or stamp <= version_key(REGION_OLD_DEFAULT_UNTIL):
-        cfg["guideline_region"] = REGION_OLD_DEFAULT
-    return st
-
-
-def upgrade_blueprint_shape(st):
-    """A two-level blueprint given with nested topics is flattened (issue #81); a one-level
-    blueprint stays as it is."""
-    if isinstance(st.get("blueprint"), dict):
-        blueprint_shape(st["blueprint"])
-    return st
-
-
 def upgrade_set_by_learner(st):
     """A ledger from before the usage setting (issue #93) has no `set_by_learner`: what its learner
     set themselves is read off the settings. Its round mix was chosen at setup (or is the mix of
@@ -383,23 +375,13 @@ def upgrade_set_by_learner(st):
 
 
 # The upgrade steps, oldest first: each brings a ledger written before one change to what the
-# engine reads since, in place, and is a no-op afterwards. A new step goes at the end.
+# engine reads since, in place, and is a no-op afterwards. A new step goes at the end. The steps
+# for ledgers from before 7.0 are gone with those ledgers (issue #135, OLDEST_READ).
 UPGRADES = (
-    ("settings_of_4_2", upgrade_settings_of_4_2),  # the round mix as a setting of its own
-    ("paragraphs", migrate_profile),  # where you are / where you're aiming (issue #55)
-    (
-        "blueprint_shape",
-        upgrade_blueprint_shape,
-    ),  # two-level blueprint, flat in the ledger (issue #81)
-    ("one_code_per_area", migrate_domains),  # TOX and EMRG one area (issue #80)
-    (
-        "old_default_region",
-        upgrade_old_default_region,
-    ),  # no region of its own: Iceland/Europe kept (issue #56)
     (
         "set_by_learner",
         upgrade_set_by_learner,
-    ),  # what the learner set, before the usage presets (issue #93)
+    ),  # what the learner set, before the usage presets (7.1, issue #93)
 )
 
 
@@ -411,10 +393,8 @@ def fill_defaults(st):
     for key, types, default in LEDGER_SHAPE:
         if key not in st or st[key] is None and not isinstance(None, types):
             st[key] = fresh(default)
-    if blank(
-        st["config"].get("session_minutes")
-    ):  # missing, null or empty: as upgrade_settings_of_4_2
-        st["config"]["session_minutes"] = LEGACY_CONFIG["session_minutes"]
+    if blank(st["config"].get("session_minutes")):  # missing, null or empty
+        st["config"]["session_minutes"] = UNSET_SESSION_MINUTES
     fill(st["config"], DEFAULT_CONFIG, CONFIG_NULL, CONFIG_EMPTY)
     fill(st["profile"], DEFAULT_PROFILE, empty=PROFILE_EMPTY)
     fill(st["agg"], empty_agg())

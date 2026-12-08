@@ -561,19 +561,6 @@ COMMANDS = (
         "nothing.",
     ),
     (
-        "`apply-mapping --work W --mapping FILE [--check]`",
-        "Move a ledger with history onto a two-level blueprint, once (§9): the mapping file (JSON, or "
-        "a markdown table) says which sub-topic each past item tested, where each open gap goes and "
-        "which retired topics fold into another. Items keep their scores and the topic they were "
-        "recorded under (`recorded_under`); a topic keeps its due date; gaps landing on one topic "
-        "are merged. Set the two-level blueprint with `settings --blueprint` first. Refused while a "
-        "round awaits its reflection, and for a mapping already applied. Prints what moved (`items`, "
-        "`gaps`, `merged`, `retired`, `new_records`), the rounds that can no longer be applied again "
-        "(`frozen`), topic records left outside the blueprint or on a retired topic "
-        "(`not_in_blueprint`) and, like `settings`, "
-        "the `files` to publish. `--check`: the same, written nowhere.",
-    ),
-    (
         "`blueprint-export --work W --out DIR`",
         "The ledger's blueprint as files to contribute to the repo's `blueprints/` (a specialty drafted at "
         "setup): `DIR/<specialty>.json` and a note `DIR/<specialty>.md` (what it is for, its areas, how to "

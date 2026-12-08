@@ -88,7 +88,7 @@ def utc_offset(value, where="profile.utc_offset"):
         or not lo <= value <= hi
     ):
         die(
-            "%s must be the learner's offset from UTC in hours, a number from %d to %d (Reykjavik 0, "
+            "%s must be the learner's offset from UTC in hours, a number from %d to %d (London 0, "
             "Los Angeles -8, New York -5, Berlin 1, Delhi 5.5), or null" % (where, lo, hi)
         )
     return int(value) if value == int(value) else value
@@ -345,48 +345,6 @@ def start_page_changes(changes):
     if len(out) < len(changes or {}):
         out["extras"] = "updated"
     return out
-
-
-STAGE_FROM_ROLE = (  # an old `role`, read for a display label only; first match wins
-    ("medical student", r"student"),
-    ("intern", r"\bintern\b|foundation"),
-    ("resident", r"resident|registrar|trainee|house officer"),
-    ("fellow", r"fellow"),
-    ("senior attending", r"senior (attending|consultant|physician|specialist)|chief|professor"),
-    ("attending", r"attending|consultant|hospitalist|specialist|internist|physician"),
-)
-
-
-def migrate_profile(st):
-    """A ledger from before the paragraphs: fold `role` and `notes` into `journey`, and `goals`
-    into `aim`, where the paragraph is still empty, in the learner's own words (nothing is
-    rephrased or dropped). The old fields stay as they are and are no longer read for the
-    pitch. A stage label is read off `role` when that names a stage; otherwise the labels are
-    left for the assistant (`labels_needed`). Changes `st` in place; a no-op afterwards."""
-    prof = st.get("profile")
-    if not isinstance(prof, dict):
-        return st
-
-    def words(v):
-        if isinstance(v, (list, tuple)):
-            return [x.strip() for x in v if isinstance(x, str) and x.strip()]
-        return [v.strip()] if isinstance(v, str) and v.strip() else []
-
-    if not words(prof.get("journey")):
-        parts = words(prof.get("role")) + words(prof.get("notes"))
-        if parts:
-            prof["journey"] = "\n\n".join(parts)
-            if not prof.get("journey_label"):
-                role = " ".join(words(prof.get("role"))).lower()
-                prof["journey_label"] = next(
-                    (lab for lab, rx in STAGE_FROM_ROLE if role and re.search(rx, role)), None
-                )
-    if not words(prof.get("aim")):
-        parts = words(prof.get("goals"))
-        if parts:
-            prof["aim"] = "\n".join(parts)
-            prof.setdefault("aim_tags", None)
-    return st
 
 
 def canon_domain(st, d):

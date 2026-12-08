@@ -29,7 +29,6 @@ from . import (
     lint,
     listen,
     logs,
-    mapping,
     page,
     plan,
     podcasts,
@@ -61,7 +60,6 @@ from .layout import STATE_PATH
 from .lint import cmd_keys
 from .listen import cmd_listen_match
 from .logs import cmd_addendum, cmd_import, cmd_rebuild_page, cmd_review_doc
-from .mapping import cmd_apply_mapping
 from .plan import PLAN_OPTIONS
 from .prepared import cmd_finish_prepare, cmd_prepare, cmd_present
 from .record import cmd_override
@@ -395,7 +393,6 @@ MODULES = (
     start,
     stats,
     settings,
-    mapping,
     init,
     backfill,
     forms,
@@ -568,9 +565,6 @@ def build_parser():
     s = command("theme", cmd_theme)
     s.add_argument("--set")
     s.add_argument("--another", action="store_true")
-    s = command("apply-mapping", cmd_apply_mapping)
-    s.add_argument("--mapping", required=True)
-    s.add_argument("--check", action="store_true")
     s = command("init", cmd_init)
     s.add_argument("--profile", default="{}")
     s.add_argument("--config", default="{}")
