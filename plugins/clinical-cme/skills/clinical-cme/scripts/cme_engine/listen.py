@@ -188,7 +188,8 @@ def match_episodes(header, rows, ladder, trusted=(), avoid=(), taken=(), low=Non
     (rung, [episode, …] best first, tried). An episode is on the specific rung with one of its
     words and one of the topic's (a gap's words alone, "treatment duration", fit any disease),
     on the topic rung with one of the topic's words, on the broad rung with one of the broad
-    field's. Best first by MATCH_ORDER; then the learner's trusted shows; then a title that is
+    field's. Best first by MATCH_ORDER; among specific matches, the topic in the title before the
+    topic in the notes; then the learner's trusted shows; then a title that is
     about the keyword rather than a list of an episode's parts; then an episode whose length is
     known; then the newest. Episodes of 5 to 120 minutes (or of unknown length), not of an
     avoided show, not in `taken` ((show, title) pairs already given this round), and with a
@@ -230,6 +231,9 @@ def match_episodes(header, rows, ladder, trusted=(), avoid=(), taken=(), low=Non
             listed = hit[1] == 0 and len(title.split()) > 2 * words + FOCUSED_TITLE
             order = (
                 MATCH_ORDER.index(hit),
+                # the gap's words found equally well: the episode titled on the topic first (a
+                # literature round-up names many topics in its notes)
+                topic if hit[0] == "specific" and topic is not None else 0,
                 at not in trusted_at,
                 listed,
                 minutes is None,
