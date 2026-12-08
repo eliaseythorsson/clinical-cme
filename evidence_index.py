@@ -21,7 +21,11 @@ looks for anything on the web. Nothing here ships with the plugin. Two builders:
         either, and a file that reads as an erratum or a summary is listed under `check`.
         A guideline's recommendations are also read as rows (issue #266), by the parsers of
         `evidence_rows.py` when it is beside this file (`row_families` says which parser reads
-        which document); the summary counts them by family.
+        which document); the summary counts them by family. A model's reading of a guideline's
+        recommendations (issue #268, `docs/esc-ai-pass.md`), kept in the folder as
+        `_rows/<file's name without .pdf>.ai.jsonl`, is merged with the rule's rows
+        (`evidence_rows.merge`); the summary counts the rows by how they were read and lists
+        where rule and model disagree.
         With `--if-changed` nothing is built when the folder is as it was at the last build
         (which a scheduled rebuild asks first).
 
@@ -377,8 +381,9 @@ def document_blocks(path, run=subprocess.run):
 # database's `rows` table holds the same, as ROW_COLUMNS. `id` is the same at every rebuild of
 # the same file: the document's hash and the guideline's own number for the row, or a hash of
 # its text where it has none. `source` says how it was read (`rule`: by a parser of
-# evidence_rows.py; `ai`: by a model, issue #268) and `confirmed` whether a checker has read it
-# against its page (0 until then).
+# evidence_rows.py; `ai`: by a model, issue #268; `rule+ai`: by both, with the same class and
+# level, in the rule's wording) and `confirmed` whether it has been read against its page by a
+# second, independent reader (a model agreeing with the rule, or a checker; 0 until then).
 ROW_FIELDS = (
     "id",
     "page",
@@ -404,6 +409,7 @@ ROW_COLUMNS = (
     "confirmed integer",
 )
 ROWS_FILE = "evidence_rows.py"
+AI_FOLDER = "_rows"  # where a model's rows are kept in a library folder (evidence_rows.AI_FOLDER)
 
 
 def split_lines(lines):
@@ -478,7 +484,8 @@ def row_families(parsers, name, tag, family_files=None, fallback=()):
 
 def row_lines(doc_index, sha, rows, family):
     """The index's lines for a document's rows as a parser gave them ({page, text, strength}
-    and what else the family has: number, section, dated, class, level)."""
+    and what else the family has: number, section, dated, class, level; source and confirmed
+    when the rows were merged with a model's, issue #268)."""
     out, seen = [], {}
     for row in rows:
         text = " ".join(str(row.get("text") or "").split())
@@ -500,8 +507,8 @@ def row_lines(doc_index, sha, rows, family):
             "strength": strength,
             "level": row.get("level"),
             "family": family,
-            "source": "rule",
-            "confirmed": 0,
+            "source": row.get("source") or "rule",
+            "confirmed": 1 if row.get("confirmed") else 0,
         }
         locator = " · ".join(
             x
@@ -540,6 +547,18 @@ def document_rows(path, name, tag, module):
         if found:
             return family, found, None
     return None, [], failed
+
+
+def with_ai(module, folder, rel, rows):
+    """(rows, report) of a document's rule rows merged with the model's rows kept for it in the
+    library folder (evidence_rows.ai_file, issue #268); report None when there are none, or
+    when `module` has no merge (an evidence_rows.py from before #268)."""
+    if module is None or not hasattr(module, "with_ai"):
+        return rows, None
+    try:
+        return module.with_ai(rows, module.ai_file(folder, rel))
+    except (OSError, ValueError, KeyError, TypeError):
+        return rows, None
 
 
 # ---------------------------------------------------------------- writing
@@ -696,6 +715,14 @@ def library_fingerprint(folder):
     if os.path.isfile(rows_path):
         with open(rows_path, "rb") as f:
             told.update(hashlib.sha256(f.read()).hexdigest().encode() + b"\n")
+    # a model's rows kept in the folder (issue #268): a new or changed one rebuilds
+    kept = os.path.join(folder, AI_FOLDER)
+    for base, dirs, files in os.walk(kept):
+        dirs.sort()
+        for name in sorted(files):
+            st = os.stat(os.path.join(base, name))
+            rel = os.path.relpath(os.path.join(base, name), folder).replace(os.sep, "/")
+            told.update(("%s\t%d\t%d\n" % (rel, st.st_size, int(st.st_mtime))).encode())
     names = [MANIFEST] if os.path.exists(os.path.join(folder, MANIFEST)) else []
     ignore = []
     if names:
@@ -780,6 +807,16 @@ def build_library(folder, today, run=subprocess.run, rows=False):
         )
         if failed:
             doc["rows_error"] = failed
+        parsed, merged = with_ai(module, folder, rel, parsed)
+        if merged:
+            family = family or "ai"
+            doc["rows_ai"] = {
+                k: merged[k] for k in ("ai", "agree", "rule_only", "ai_only", "problems")
+            }
+            # where rule and model read a different class or level: no wording, only the page
+            doc["rows_ai"]["disagree"] = [
+                {"page": d["page"], "rule": d["rule"], "ai": d["ai"]} for d in merged["disagree"]
+            ]
         if parsed:
             lines = row_lines(len(documents) - 1, doc["sha"], parsed, family)
             doc["rows"], doc["rows_family"] = len(lines), family
@@ -1059,6 +1096,11 @@ def summary(header, lines, out, data):
         # recommendation rows (issue #266): by family, and the parsers that failed on a file
         said["rows"] = len(recs)
         said["rows_by_family"] = dict(sorted(families.items()))
+        said["rows_by_source"] = _count(r[3].get("source") or "rule" for r in recs)
+        # the merge with a model's rows (issue #268), per document that has them
+        said["rows_ai"] = [
+            dict({"document": d.get("file")}, **d["rows_ai"]) for d in docs if d.get("rows_ai")
+        ]
         said["rows_failed"] = [
             {"document": d.get("file"), "why": d["rows_error"]} for d in docs if d.get("rows_error")
         ][:40]
