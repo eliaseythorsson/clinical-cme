@@ -76,6 +76,24 @@ by family (`rows_by_family`) and names a file whose parser failed (`rows_failed`
 keeps its passages. Rows are your documents' text, like the passages: they stay where the index
 is.
 
+## Confirmed rows
+
+When a round's checker has read a row against its page and found it right, it marks the row
+confirmed, and later rounds settle a claim citing that row without reading the page again. The
+marks are one small text file, `confirmed.jsonl` (a line per row: its id, the hash of the file it
+was read in, the guideline tag and the date), kept beside the index and never inside it, so a
+rebuild keeps them:
+
+- with a private repository, at the root of its default branch (`main`), not on `index`, which
+  each rebuild replaces;
+- with a folder, beside `library.db.gz` (in `_index/` when you build there).
+
+The assistant brings it in with the index and writes it back after the check; a session that
+may only read the repository leaves it as it was, and the rows are read again next time. A mark
+goes stale by itself when you replace the document (its hash changes) or a claim cites a newer
+edition of the guideline; the row is then read against its page again. To start afresh, delete
+the file. It holds no guideline text, only ids, tags and dates.
+
 ## Limits
 
 - An older edition than the one a claim cites settles nothing: keep the library current.

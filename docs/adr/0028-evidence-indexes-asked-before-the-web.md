@@ -67,3 +67,19 @@ Decided:
 - `evidence-match` gives a claim that cites a tag the matching rows of that document first
   (`rows`), then the passages as before. Rows are guideline text: like the passages, they stay
   the learner's.
+
+## Amended by issue #267
+
+- A row a checker has read against its page is marked confirmed in a small text file,
+  `confirmed.jsonl` (row id, document hash, guideline tag, date), kept beside the library's index
+  and not in the database, so a rebuild keeps it. The verdict is reused per row, not per claim:
+  the author words a claim afresh each round, so a cache keyed on its wording would not hit
+  (design note on #248).
+- `evidence-match` gives each row a `status`: `confirmed`, `unconfirmed`, or `stale` (the
+  document's hash is no longer the one confirmed, or the claim cites a newer edition). A
+  confirmed row settles its claim; any other is read against its page first, then confirmed with
+  `evidence-confirm`.
+- The file is the learner's like the index: the assistant brings it into the work folder with
+  the index and puts it back after the check (a repository: its default branch, since the
+  `index` branch is replaced at each rebuild; a folder: beside the index). A session that cannot
+  write there goes on without it: the rows are read against their page again next time.

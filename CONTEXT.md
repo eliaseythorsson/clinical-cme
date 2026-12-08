@@ -512,3 +512,7 @@ _Avoid_: search terms, names to search by
 **Evidence index**:
 Passages of sources with their place in the document (page, section), in one file the engine's `evidence-match` searches by a claim's keywords before the checker looks on the web (issue #243, ADR 0028). Two kinds: the **open-text index** (sources whose licence permits redistribution, built by the repository's `evidence-index` workflow) and a learner's **own library** (documents they downloaded themselves, indexed in a private place of theirs, never published).
 _Avoid_: guideline cache, text bank
+
+**Confirmed row**:
+A guideline recommendation row of a learner's own library that a checker has read against its page and found to say what the page says (issue #267): a later claim citing that row is settled by it alone. The mark is a line in `confirmed.jsonl`, kept beside the library's index (not in it, so a rebuild keeps it); it goes **stale** when the document is replaced (its hash changes) or a claim cites a newer edition, and the row is read against its page again.
+_Avoid_: verdict cache, claim cache

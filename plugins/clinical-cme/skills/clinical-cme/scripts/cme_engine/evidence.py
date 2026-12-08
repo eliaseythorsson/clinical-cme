@@ -2,7 +2,8 @@
 # Copyright (c) 2026 Elias Eythorsson. The skill's content (SKILL.md, references, templates)
 # is CC BY-NC 4.0: LICENSE.md.
 """Evidence beforehand (issue #243): passages for a claim's keywords, found in the evidence
-indexes of the work folder before any source is looked for on the web."""
+indexes of the work folder before any source is looked for on the web; and the rows a checker
+has confirmed against their page (issue #267)."""
 
 import gzip
 import json
@@ -12,6 +13,7 @@ import re
 import sqlite3
 
 from .constants import (
+    EVIDENCE_CONFIRMED,
     EVIDENCE_DB,
     EVIDENCE_DB_FOLD,
     EVIDENCE_FILES,
@@ -22,7 +24,7 @@ from .constants import (
 )
 from .listen import SHORT_WORD, Rung, _plain, split_words
 from .podcasts import show_key
-from .utilities import die
+from .utilities import die, today_from
 from .work import in_work
 
 # ---------------------------------------------------------------- the evidence indexes (issue #243)
@@ -337,12 +339,13 @@ def match_passages(indexes, words, tag=None, top=EVIDENCE_TOP, full=False):
     return out, need
 
 
-def match_rows(indexes, words, tag, top=EVIDENCE_TOP):
+def match_rows(indexes, words, tag, top=EVIDENCE_TOP, confirmed=None):
     """The recommendation rows of the document a guideline `tag` stands for that hold a claim's
     keywords: (rows best first, up to `top`; or None when no index has rows of that document).
     A row counts when it holds at least two of the keywords (the one, when only one is given);
     best first: the keywords held, each weighing more the rarer it is among the document's
-    rows; then the order written. A row is given whole (up to EVIDENCE_PASSAGE characters)."""
+    rows; then the order written. A row is given whole (up to EVIDENCE_PASSAGE characters),
+    with its `status` by the confirmations (`confirmed`, as `Confirmations` holds them)."""
     want = _tag_key(tag)
     if not want:
         return None
@@ -371,9 +374,11 @@ def match_rows(indexes, words, tag, top=EVIDENCE_TOP):
                 (-round(sum(weight[w] for w in held), 3), n, index, row, document, text, held)
             )
     found.sort(key=lambda x: x[:2])
+    confirmed = confirmed or Confirmations([])
     out = []
     for _, _, index, row, document, text, held in found[:top]:
         doc = index.header["documents"][document]
+        status, date = confirmed.status(row, doc, tag)
         out.append(
             {
                 "source": index.source,
@@ -387,11 +392,14 @@ def match_rows(indexes, words, tag, top=EVIDENCE_TOP):
                 "strength": row.get("strength"),
                 "level": row.get("level"),
                 "read_by": row.get("source") or "rule",
-                "confirmed": bool(row.get("confirmed")),
+                "status": status,
+                "confirmed": status == "confirmed",
                 "matched": held,
                 "text": text[:EVIDENCE_PASSAGE],
             }
         )
+        if date:
+            out[-1]["confirmed_on"] = date
     return out
 
 
@@ -471,12 +479,13 @@ def cmd_evidence_match(args):
     if not finds:
         die("evidence-match takes --find KEY='keyword; keyword' for each claim")
     top = max(1, min(args.top or EVIDENCE_TOP, 5))
+    confirmed = Confirmations(round_confirmed(args.work))
     claims = []
     for key, text in finds:
         words = split_words(text)
         if not words:
             die("--find %s has no keyword" % key)
-        rows = match_rows(indexes, words, tags.get(key), top)
+        rows = match_rows(indexes, words, tags.get(key), top, confirmed)
         passages, need = match_passages(indexes, words, tags.get(key), top, args.full)
         claim = {"key": key, "need": need}
         if rows is not None:  # the tagged document has rows: those first, then the passages
@@ -487,3 +496,191 @@ def cmd_evidence_match(args):
             claim["document"] = document
         claims.append(claim)
     print(json.dumps({"ok": True, "indexes": listing, "claims": claims}, ensure_ascii=False))
+
+
+# ---------------------------------------------------------------- confirmed rows (issue #267)
+#
+# A row a checker has read against its page and found to say what its page says is confirmed:
+# a later claim that cites it is settled by the row alone. The mark is a line of a small text
+# file kept beside the library's index (EVIDENCE_CONFIRMED: {"row": its id, "sha": the hash of
+# the document it was read in, "tag": that document's guideline tag, "date"}), never in the index
+# or the database, so that a rebuild keeps it. A row's id holds its document's hash, so a
+# confirmation holds only for the file it was read in: a document replaced under the same tag
+# (a corrected file) gives its rows new ids, and a confirmation of a row of the same number in the
+# file it replaced makes that row `stale`; so does a claim citing a newer edition of the guideline
+# than the one confirmed. A stale or unconfirmed row is read against its page again, then
+# confirmed (evidence_check.md §0).
+
+EDITION_YEAR_RE = re.compile(r"(?<!\d)(?:19|20)\d{2}(?!\d)")
+
+
+def _edition(tag):
+    """(the guideline a tag names without its year, the year or 0): "ESC AF 2024" → ("esc af",
+    2024)."""
+    key = _tag_key(tag)
+    years = EDITION_YEAR_RE.findall(key)
+    return " ".join(EDITION_YEAR_RE.sub(" ", key).split()), int(years[-1]) if years else 0
+
+
+def newer_edition(cited, tag):
+    """Whether the tag a claim cites is a later edition of the guideline `tag` names."""
+    (name, year), (was, then) = _edition(cited), _edition(tag)
+    return bool(name) and name == was and year > then > 0
+
+
+def _row_parts(rid):
+    """(the document's hash, the row's key within it) of a row's id ("<sha>:<number>")."""
+    sha, _, key = str(rid or "").partition(":")
+    return sha, key
+
+
+def read_confirmed(path):
+    """The confirmations of a file, one per row id (the latest by date); lines that are not one
+    are passed over. A file that is not there holds none."""
+    out = {}
+    try:
+        with open(path, encoding="utf-8") as f:
+            lines = f.read().splitlines()
+    except FileNotFoundError:
+        return []
+    except (OSError, UnicodeDecodeError) as e:
+        die("%s could not be read: %s" % (path, e))
+    for line in lines:
+        try:
+            rec = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(rec, dict) or not rec.get("row") or not rec.get("sha"):
+            continue
+        rec = {k: rec.get(k) for k in ("row", "sha", "tag", "date")}
+        rec["row"], rec["sha"] = str(rec["row"]), str(rec["sha"])
+        was = out.get(rec["row"])
+        if was is None or str(rec.get("date") or "") >= str(was.get("date") or ""):
+            out[rec["row"]] = rec
+    return [out[k] for k in sorted(out)]
+
+
+def write_confirmed(path, records):
+    """The confirmations as the file holds them: one line each, by row id; written beside the
+    file, then moved over it."""
+    text = "".join(json.dumps(r, ensure_ascii=False, sort_keys=True) + "\n" for r in records)
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write(text)
+    os.replace(tmp, path)
+
+
+class Confirmations:
+    """The confirmations of the work folder, asked for a row's status."""
+
+    def __init__(self, records):
+        self.by_row = {r["row"]: r for r in records}
+        self.by_key = {}
+        for r in records:
+            self.by_key.setdefault(_row_parts(r["row"])[1], []).append(r)
+
+    def status(self, row, doc, cited):
+        """(`confirmed`, `unconfirmed` or `stale`, the date of the confirmation or None) of a
+        row of the document `doc`, for a claim citing the tag `cited`."""
+        rid = row.get("id")
+        sha = doc.get("sha") or _row_parts(rid)[0]
+        rec = self.by_row.get(rid)
+        if rec and rec["sha"] == sha:
+            if newer_edition(cited, rec.get("tag")):
+                return "stale", rec.get("date")
+            return "confirmed", rec.get("date")
+        tags = _tags(doc)
+        older = [
+            r
+            for r in self.by_key.get(_row_parts(rid)[1], [])
+            if r["sha"] != sha and _tag_key(r.get("tag")) in tags
+        ]
+        if older:
+            return "stale", max(str(r.get("date") or "") for r in older) or None
+        return ("confirmed" if row.get("confirmed") else "unconfirmed"), None
+
+
+def round_confirmed(work):
+    """The confirmations in the work folder ([] when it has none)."""
+    path = in_work(work, EVIDENCE_CONFIRMED)
+    return read_confirmed(path) if path else []
+
+
+def find_row(indexes, rid):
+    """(index, document) of the row with id `rid`, or None when no index holds it."""
+    for index in indexes:
+        if not index.row_count:
+            continue
+        if index.db is None:
+            for line in index.recs:
+                if line[3].get("id") == rid:
+                    return index, index.header["documents"][line[0]]
+            continue
+        try:
+            found = index.db.execute("select doc from rows where id = ?", (rid,)).fetchone()
+        except sqlite3.Error:
+            found = None
+        if found:
+            return index, index.header["documents"][found[0]]
+    return None
+
+
+def cmd_evidence_confirm(args):
+    """Mark rows confirmed once a checker has read each against its page (`--row`), and merge
+    another copy of the file into the work folder's (`--merge`): references/evidence_check.md §0,
+    evidence_library.md."""
+    work = args.work
+    ids = list(dict.fromkeys(r.strip() for group in args.row or [] for r in group if r.strip()))
+    merge = args.merge or []
+    if not ids and not merge:
+        die("evidence-confirm takes --row ID… (the rows read against their page) or --merge FILE")
+    path = os.path.join(work, EVIDENCE_CONFIRMED)
+    before = read_confirmed(path)
+    records = {r["row"]: r for r in before}
+    merged = 0
+    for other in merge:
+        if not os.path.isfile(other):
+            die("--merge: file not found: %s" % other)
+        for rec in read_confirmed(other):
+            was = records.get(rec["row"])
+            if was is None or str(rec.get("date") or "") > str(was.get("date") or ""):
+                records[rec["row"]] = rec
+                merged += 1
+    if ids:
+        indexes = round_evidence(work)
+        today = today_from(args).isoformat()
+        unknown = []
+        for rid in ids:
+            found = find_row(indexes, rid)
+            if not found:
+                unknown.append(rid)
+                continue
+            doc = found[1]
+            records[rid] = {
+                "row": rid,
+                "sha": doc.get("sha") or _row_parts(rid)[0],
+                "tag": doc.get("tag"),
+                "date": today,
+            }
+        if unknown:
+            die("no index in the work folder holds the row(s) %s" % ", ".join(unknown))
+    after = [records[k] for k in sorted(records)]
+    changed = after != before
+    if changed:
+        write_confirmed(path, after)
+    print(
+        json.dumps(
+            {
+                "ok": True,
+                "confirmed": ids,
+                "merged": merged,
+                "records": len(after),
+                "changed": changed,
+                "file": path,
+                "then": "put the file back beside the library's index after the check "
+                "(evidence_library.md)"
+                if changed
+                else None,
+            }
+        )
+    )
