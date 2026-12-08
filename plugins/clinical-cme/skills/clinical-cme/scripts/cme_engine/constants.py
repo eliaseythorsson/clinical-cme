@@ -8,7 +8,7 @@ import re
 # ---------------------------------------------------------------- the defaults and the constants
 
 SCHEMA = 4
-SKILL_VERSION = "8.6.0"
+SKILL_VERSION = "8.7.0"
 PAGE_VERSION = "5.11.1"  # page.html carries <meta name="cme-page-version" content="5.11.1">
 
 DEFAULT_CONFIG = {
@@ -172,6 +172,13 @@ LISTEN_URL = (
 EVIDENCE_FILES = {"personal": "library.jsonl.gz", "open": "evidence_open.jsonl.gz"}
 EVIDENCE_TOP = 3
 EVIDENCE_PASSAGE = 1800
+# the learner's library as a SQLite database with a full-text index (issue #247), in the work
+# folder as it is or gzip-compressed; EVIDENCE_DB_FOLD is the folding rule its builder used
+# (evidence_index.py's FOLD_VERSION). A passage is given as the EVIDENCE_WINDOW characters
+# round the claim's keywords unless the whole of it is asked for (`--full`)
+EVIDENCE_DB = "library.db"
+EVIDENCE_DB_FOLD = 1
+EVIDENCE_WINDOW = 700
 EVIDENCE_URL = (
     "https://raw.githubusercontent.com/eliaseythorsson/clinical-cme/evidence-index/"
     "evidence_open.jsonl.gz"

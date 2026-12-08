@@ -28,18 +28,24 @@ yours to check: some (the ESC, NICE) have terms about AI use of their content.
    only for a file you would rather name differently (it can give the tag, title, year and
    the page you got it from).
 5. Each push builds the index and keeps it on the repository's `index` branch
-   (`library.jsonl.gz`, with `summary.json` saying what was read and what was not).
+   (`library.db.gz`, the database a round asks first; `library.jsonl.gz`, the same passages
+   for a Python that cannot ask a database; and `summary.json`, saying what was read, what was
+   not, and under `check` any file that reads as an erratum or a summary).
 6. Tell the assistant once, in a round: "my library is in `<you>/my-cme-library`". The session
    must be able to read that repository.
 
 ## Set up, with a folder
+
+Keeping the documents on your computer and only the index online also works: build as below,
+then put `library.db.gz` (`gzip -9 library.db`) and `library.jsonl.gz` into a private
+repository's `index` branch. The documents themselves then exist in one place only.
 
 Run `python3 evidence_index.py library <folder> --out <folder>/library.jsonl.gz` (it needs
 `pdftotext`, from poppler-utils, for PDFs) and connect the folder to the session.
 
 ## What a round does with it
 
-At the start, the assistant copies `library.jsonl.gz` into the round's work folder. The evidence
+At the start, the assistant copies `library.db.gz` (or `library.jsonl.gz`) into the round's work folder. The evidence
 check then asks the engine (`cme.py evidence-match`) for the passages that hold a claim's
 keywords, and settles the claim from a passage that gives the recommendation or figure, citing
 your document, its year and the page or section. Only what your library does not settle is

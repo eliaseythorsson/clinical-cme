@@ -457,16 +457,20 @@ COMMANDS = (
         "problem; `review` alone does not fail it.",
     ),
     (
-        "`evidence-match --work W --find KEY=WORDS… [--tag KEY=TAG]… [--top N]`",
+        "`evidence-match --work W --find KEY=WORDS… [--tag KEY=TAG]… [--top N] [--full]`",
         "Passages for claims' keywords from the evidence indexes in the work folder "
         "(`evidence_library.md`; issue #243): the checker's first route, before any source is "
         "looked for on the web. One `--find` per claim (its number, then two to five keywords "
         "separated by `;`), `--tag` the guideline tag it cites. Prints `indexes` (each one's "
-        "`source`, `personal` or `open`, the date it was built, its documents and passages) and "
+        "`source`, `personal` or `open`, the date it was built, its documents and passages, and "
+        "its `form`: `database` for the library's `library.db`, read when this Python's sqlite3 "
+        "can ask it, else `lines`; issue #247) and "
         "`claims`: per claim up to three passages (`--top`, at most five) that hold at least "
-        "two of the keywords, best first (the most keywords, then the tagged document, then "
-        "the learner's own library, then the newer document), each with `source`, `tag`, "
-        "`title`, `year`, `url`, `locator`, `matched` and `text`; and `document`, when an index "
+        "two of the keywords, best first (the keywords held, a rarer one weighing more; then the "
+        "tagged document; then the learner's own library; then the newer document; when the "
+        "tagged document answers, only its passages), each with `source`, `tag`, "
+        "`title`, `year`, `url`, `locator`, `matched` and `text` (the part of the passage round "
+        "the keywords, about 700 characters; `--full` gives the passage); and `document`, when an index "
         "lists the tagged guideline, with or without its text: its `title`, `year`, `url` "
         "(where it is read), `licence` and whether it is `indexed`. With no index in the folder: "
         "`indexes` empty and a `note` to check by the web routes.",
@@ -627,6 +631,13 @@ WORK_FILES = (
         "the examiner, when the learner keeps a library of their own: its index, copied from "
         "where they keep it (`evidence_library.md`; issue #243). Never published",
         "`evidence-match`",
+    ),
+    (
+        "`library.db` (or `library.db.gz`)",
+        "the examiner, when the learner's library comes as a database: the same passages with a "
+        "full-text index, copied from where they keep it; a compressed one is unpacked by the "
+        "engine (`evidence_library.md`; issue #247). Never published",
+        "`evidence-match` (before `library.jsonl.gz`)",
     ),
     (
         "`evidence_open.jsonl.gz`",

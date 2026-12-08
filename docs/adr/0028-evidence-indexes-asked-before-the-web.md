@@ -44,3 +44,12 @@ Decided:
 - The open index is empty until sources are resolved; until then only a learner with a library
   of their own sees a saving.
 - The engine still never goes to the network, and still reads only the work folder.
+
+## Amended by issue #247 (8.7.0)
+
+- The learner's library is also written as a SQLite database with a full-text index
+  (`library.db`), which `evidence-match` asks first; sqlite3 is in the standard library, and a
+  Python whose sqlite3 has no FTS5 reads the JSON lines, with the same answer.
+- A passage is given as about 700 characters round the claim's keywords (`--full` for the
+  whole), keywords weigh by rarity, and a tagged document that answers is the only one given.
+- The database holds the documents' text, as the index does: it stays the learner's.

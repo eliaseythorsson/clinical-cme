@@ -51,13 +51,15 @@ your list file; `<skill>` the folder that holds `references/`.
 1. The open-text index, if `<work>/evidence_open.jsonl.gz` is not there yet, in the shell:
    `curl -fsSL --max-time 60 -o <work>/evidence_open.jsonl.gz '<open_index>'`, with the address
    `evidence-match` prints when the folder has no index. A shell that cannot reach it: go on.
-   `<work>/library.jsonl.gz`, when it is there, is the learner's own library
-   (`evidence_library.md`): the assistant running the round put it there.
+   `<work>/library.db` (or `library.db.gz`) or `<work>/library.jsonl.gz`, when it is there, is
+   the learner's own library (`evidence_library.md`): the assistant running the round put it
+   there.
 2. `python3 <skill>/scripts/cme.py evidence-match --work <work> --find '1=<keywords>' --tag
    '1=<guideline tag>' --find '2=…'`: one `--find` per claim of the list (its number, then the
    two to five words or short phrases the source would use for it, separated by `;`: the
    condition, the drug or test, the threshold's name), and `--tag` with the guideline tag the
-   claim cites, when it cites one.
+   claim cites, when it cites one. Each passage comes as the part round the keywords; when a
+   recommendation is cut off there, ask for that claim again with `--full`.
 3. A claim is **settled from a passage** when the passage itself gives the recommendation or
    the figure in question, in a document that is the edition the claim cites (its tag) or a
    newer one. Write its block as §4 says; under **Source** give the document's title, year,

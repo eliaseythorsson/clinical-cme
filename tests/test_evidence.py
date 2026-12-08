@@ -101,7 +101,7 @@ def write(path, index, plain=False):
 
 
 def loaded(*indexes):
-    return [(h["source"], h, rows, [r[2].lower() for r in rows]) for h, rows in indexes]
+    return [cme.Index(h["source"], h, rows=rows) for h, rows in indexes]
 
 
 # ---------------------------------------------------------------- matching
@@ -140,8 +140,139 @@ def test_the_tagged_document_first_then_the_learners_library_then_the_newer_docu
 
 def test_a_passage_is_cut_to_the_length_a_claim_needs():
     long = (dict(PERSONAL[0]), [[0, "p. 1", "anticoagulation atrial fibrillation " + "x" * 5000]])
-    found, _ = cme.match_passages(loaded(long), ["anticoagulation", "atrial fibrillation"])
+    words = ["anticoagulation", "atrial fibrillation"]
+    found, _ = cme.match_passages(loaded(long), words)
+    assert found[0]["text"].startswith("anticoagulation atrial fibrillation")
+    assert len(found[0]["text"]) <= cme.EVIDENCE_WINDOW + 2 and found[0]["text"].endswith(" …")
+    found, _ = cme.match_passages(loaded(long), words, full=True)
     assert len(found[0]["text"]) == cme.EVIDENCE_PASSAGE
+
+
+def test_the_window_is_where_the_keywords_stand_together_and_a_recommendation_is_worded():
+    filler = "The committee reviewed the trials and their limits at length. " * 14
+    text = (
+        "Albumin has been studied in many settings. "
+        + filler
+        + "Albumin is given in spontaneous bacterial peritonitis in some centres. "
+        + filler
+        + "In spontaneous bacterial peritonitis, albumin (1.5 g/kg at diagnosis) is recommended. "
+        + filler
+    )
+    index = (dict(PERSONAL[0]), [[0, "p. 21", text]])
+    found, _ = cme.match_passages(
+        loaded(index), ["albumin", "spontaneous bacterial peritonitis", "1.5 g/kg"]
+    )
+    cut = found[0]["text"]
+    assert "1.5 g/kg at diagnosis) is recommended" in cut and cut.startswith("… ")
+    assert len(cut) <= cme.EVIDENCE_WINDOW + 4
+    assert cme.window("short text", [], 700) == "short text"
+
+
+# ---------------------------------------------------------------- the database (issue #247)
+
+LEGEND = (
+    "HFmrEF, heart failure with mildly reduced ejection fraction; HFpEF, heart failure with "
+    "preserved ejection fraction; LVEF, left ventricular ejection fraction."
+)
+HF = (
+    {
+        "kind": "evidence_index",
+        "built": "2026-12-08",
+        "source": "personal",
+        "documents": [
+            {"tag": "ESC HF 2026", "title": "Heart failure", "year": 2026, "passages": 6},
+            {
+                "tag": "ESC AF 2024",
+                "also": ["ESC atrial fibrillation 2024"],
+                "title": "AF",
+                "year": 2024,
+                "passages": 1,
+            },
+        ],
+    },
+    [[0, "p. %d" % n, "Recommendations, page %d. %s" % (n, LEGEND)] for n in range(11, 16)]
+    + [
+        [
+            0,
+            "p. 32 · 6.1.2.2. MRA",
+            "Finerenone was studied in patients with LVEF above 40% (HFmrEF and HFpEF) and "
+            "lowered heart failure hospitalisation; oedema was uncommon.",
+        ],
+        [1, "p. 27", "For HFpEF with mildly reduced tolerance, SGLT2 inhibitors are used. " + AF],
+    ],
+)
+
+
+@pytest.fixture(params=["lines", "database"])
+def hf(request, tmp_path):
+    """The same index as JSON lines and as the database evidence_index.py writes."""
+    header, rows = HF
+    if request.param == "lines":
+        return [cme.Index("personal", header, rows=rows)]
+    if not ei.has_fts5():
+        pytest.skip("this Python's sqlite3 has no FTS5")
+    ei.write_db(str(tmp_path / "library.db"), header, rows)
+    db, read = cme.open_db(str(tmp_path))
+    assert read["documents"] == header["documents"] and read["passages"] == len(rows)
+    return [cme.Index("personal", read, db=db)]
+
+
+def test_the_rarer_keyword_counts_for_more_than_a_word_of_every_abbreviation_list(hf):
+    found, need = cme.match_passages(hf, ["finerenone", "HFpEF", "mildly reduced"])
+    assert need == 2 and found[0]["locator"] == "p. 32 · 6.1.2.2. MRA"
+    assert found[0]["matched"] == ["finerenone", "HFpEF"]
+
+
+def test_when_the_tagged_document_answers_only_it_does(hf):
+    words = ["HFpEF", "mildly reduced"]
+    assert {p["tag"] for p in cme.match_passages(hf, words)[0]} == {"ESC HF 2026", "ESC AF 2024"}
+    tagged, _ = cme.match_passages(hf, words, tag="ESC HF 2026")
+    assert [p["tag"] for p in tagged] == ["ESC HF 2026"] * 2  # a document gives at most two
+    # a file kept under two tags answers to either
+    also, _ = cme.match_passages(hf, words, tag="ESC atrial fibrillation 2024")
+    assert [p["locator"] for p in also] == ["p. 27"]
+    assert cme.tagged_document(hf, "ESC atrial fibrillation 2024")["title"] == "AF"
+    # a tag whose document does not answer leaves the others
+    assert len(cme.match_passages(hf, ["finerenone", "HFpEF"], tag="ESC AF 2024")[0]) == 1
+
+
+def test_either_spelling_finds_the_other_and_a_keyword_is_the_start_of_a_word(hf):
+    found, _ = cme.match_passages(hf, ["edema", "hospitalization"])
+    assert [p["locator"] for p in found] == ["p. 32 · 6.1.2.2. MRA"]
+    assert cme.match_passages(hf, ["finereno", "hospitalis"])[0][0]["locator"].startswith("p. 32")
+    assert cme.match_passages(hf, ["LVE", "finerenone"])[0] == []  # a short keyword: whole word
+    assert cme.fold_text("Hyponatraemia; oedema/tumour litre") == ei.fold_text(
+        "Hyponatraemia; oedema/tumour litre"
+    )
+    assert cme.EVIDENCE_DB_FOLD == ei.FOLD_VERSION
+    assert ei.fold_text("Anaemia, sulphonylurea, randomised") == "anemia, sulfonylurea, randomized"
+
+
+def test_the_engine_reads_the_database_first_and_the_lines_when_it_cannot(work):
+    if not ei.has_fts5():
+        pytest.skip("this Python's sqlite3 has no FTS5")
+    header, rows = HF
+    write(work.p("library.jsonl.gz"), HF)
+    ei.write_db(work.p("library.db"), header, rows)
+    args = ("evidence-match", "--work", work.path, "--find", "1=finerenone; HFpEF")
+    out = work.run_json(*args)
+    assert out["indexes"][0]["form"] == "database" and out["indexes"][0]["passages"] == 7
+    assert out["claims"][0]["found"][0]["locator"] == "p. 32 · 6.1.2.2. MRA"
+    # compressed, as it is kept in a repository: unpacked beside itself once
+    with open(work.p("library.db"), "rb") as f:
+        packed = gzip.compress(f.read())
+    os.remove(work.p("library.db"))
+    with open(work.p("library.db.gz"), "wb") as f:
+        f.write(packed)
+    assert work.run_json(*args)["indexes"][0]["form"] == "database"
+    assert os.path.isfile(work.p("library.db"))
+    # a file that is not such a database: the JSON lines answer, the same
+    os.remove(work.p("library.db.gz"))
+    with open(work.p("library.db"), "wb") as f:
+        f.write(b"not a database")
+    again = work.run_json(*args)
+    assert again["indexes"][0]["form"] == "lines"
+    assert again["claims"] == out["claims"]
 
 
 # ---------------------------------------------------------------- the command
@@ -171,8 +302,14 @@ def test_it_finds_each_claims_passages_in_the_indexes_of_the_work_folder(work):
         "--top", "1",
     )  # fmt: skip
     assert out["indexes"] == [
-        {"source": "personal", "built": "2026-12-08", "documents": 2, "passages": 5},
-        {"source": "open", "built": "2026-12-07", "documents": 1, "passages": 2},
+        {
+            "source": "personal",
+            "built": "2026-12-08",
+            "documents": 2,
+            "passages": 5,
+            "form": "lines",
+        },
+        {"source": "open", "built": "2026-12-07", "documents": 1, "passages": 2, "form": "lines"},
     ]
     one, two, three = out["claims"]
     assert one["key"] == "1" and one["found"][0]["locator"] == "p. 23 · 4.2 Anticoagulation"
@@ -293,11 +430,15 @@ def library(tmp_path):
     (tmp_path / "cardio").mkdir()
     (tmp_path / "cardio" / "esc-af-2024.pdf").write_bytes(b"%PDF")
     (tmp_path / "notes_2023.txt").write_text("Local notes\n\nVancomycin trough 15 to 20 mg/L.\n")
-    (tmp_path / "scan.pdf").write_bytes(b"%PDF")
+    (tmp_path / "scan.pdf").write_bytes(b"%PDF scanned")
     (tmp_path / ".hidden.txt").write_text("not read")
+    (tmp_path / "_index").mkdir()
+    (tmp_path / "_index" / "summary 2026.txt").write_text("The index's own folder is not read.")
+    (tmp_path / "checklist-2026.md").write_text("A list of what to download, not a document.")
     (tmp_path / "library.json").write_text(
         json.dumps(
             {
+                "ignore": ["checklist-*.md"],
                 "documents": [
                     {
                         "file": "cardio/esc-af-2024.pdf",
@@ -305,7 +446,7 @@ def library(tmp_path):
                         "title": "AF",
                         "url": "https://x.example",
                     }
-                ]
+                ],
             }
         )
     )
@@ -356,6 +497,71 @@ def test_the_library_command_writes_a_file_the_engine_reads(tmp_path, capsys):
     found, _ = cme.match_passages(loaded((header, rows)), ["vancomycin", "trough"])
     assert found[0]["title"] == "notes 2023" and found[0]["source"] == "personal"
     assert ei.main(["library", str(tmp_path / "nowhere"), "--out", str(out)]) == 1
+
+
+def test_a_file_kept_twice_is_indexed_once_and_a_file_that_is_not_the_document_is_flagged(
+    tmp_path, capsys
+):
+    body = "\n\n".join("Section %d text on fluids and sodium in adults." % n for n in range(3))
+    (tmp_path / "ESC PH 2022.txt").write_text(body)
+    (tmp_path / "ESC pulmonary hypertension 2022.txt").write_text(body)  # the same file
+    (tmp_path / "EAN CIDP 2021.txt").write_text(
+        "ERRATUM\n\nIn the guideline, table 2 was wrong. It is corrected here."
+    )
+    (tmp_path / "KDIGO AKI 2012.pdf").write_bytes(b"%PDF summary")
+    run = fake_pdftotext(
+        [
+            "KDIGO guideline for acute kidney injury, part %d: staging by creatinine." % n
+            for n in range(6)
+        ]
+    )
+    header, rows = ei.build_library(str(tmp_path), "2026-12-08", run)
+    by = {d["file"]: d for d in header["documents"]}
+    assert sorted(by) == ["EAN CIDP 2021.txt", "ESC PH 2022.txt", "KDIGO AKI 2012.pdf"]
+    ph = by["ESC PH 2022.txt"]
+    assert ph["also"] == ["ESC pulmonary hypertension 2022"] and len(ph["sha"]) == 16
+    assert ph["same_file"] == ["ESC pulmonary hypertension 2022.txt"] and "flag" not in ph
+    assert "erratum" in by["EAN CIDP 2021.txt"]["flag"]
+    assert by["KDIGO AKI 2012.pdf"]["pages"] == 6
+    assert by["KDIGO AKI 2012.pdf"]["flag"].startswith("6 pages under a guideline tag")
+    out = tmp_path / "out" / "library.jsonl.gz"
+    out.parent.mkdir()
+    (tmp_path / "KDIGO AKI 2012.pdf").unlink()
+    assert ei.main(["library", str(tmp_path), "--out", str(out), "--today", "2026-12-08"]) == 0
+    said = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
+    assert [c["document"] for c in said["check"]] == ["EAN CIDP 2021.txt"]
+    if ei.has_fts5():
+        assert said["db"] == str(tmp_path / "out" / "library.db") and said["db_bytes"] > 0
+        db, read = cme.open_db(str(tmp_path / "out"))
+        found, _ = cme.match_passages(
+            [cme.Index("personal", read, db=db)], ["fluids", "sodium"], tag="ESC PH 2022"
+        )
+        assert found and found[0]["tag"] == "ESC PH 2022"
+    assert ei.main(["library", str(tmp_path), "--out", str(out), "--no-db"]) == 0
+    assert "db" not in json.loads(capsys.readouterr().out.strip().splitlines()[-1])
+
+
+def test_a_reference_list_is_not_indexed_and_a_numbered_sentence_is_not_a_heading():
+    refs = (
+        "255. Pitt B, et al. Spironolactone for heart failure. N Engl J Med 2014;370:1383. "
+        "256. Zannad F, et al. Eplerenone in systolic heart failure. N Engl J Med 2011;364:11. "
+        "257. Solomon SD, et al. Finerenone in heart failure. N Engl J Med 2024;391:1475. "
+        "258. Bakris G, et al. Finerenone in kidney disease. N Engl J Med 2020;383:2219."
+    )
+    blocks = [
+        (31, "6.1 Therapy", "An MRA is recommended in HFrEF to reduce death (Pitt et al.)."),
+        (88, "19. References", "Short entry."),
+        (89, None, refs),
+    ]
+    assert [where for where, _ in ei.passages(blocks)] == ["p. 31 · 6.1 Therapy"]
+    text = (
+        "4.2 Vasopressors\n\nNorepinephrine is the first choice.\n\n"
+        "53. For adults with septic shock\nwe recommend norepinephrine first.\n"
+    )
+    assert ei.paragraphs(text, numbered_only=True) == [
+        ("4.2 Vasopressors", "Norepinephrine is the first choice."),
+        ("4.2 Vasopressors", "53. For adults with septic shock we recommend norepinephrine first."),
+    ]
 
 
 @pytest.mark.skipif(
