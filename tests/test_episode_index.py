@@ -196,10 +196,12 @@ def test_a_show_without_a_feed_or_with_one_that_is_down_is_read_from_apple_s(tmp
 def test_the_snapshot_is_each_show_s_newest_episodes_without_their_notes():
     header, rows = ei.build(SHOWS, fake_get([]), "2026-12-07", sleep=lambda s: None)
     data, per_show = ei.snapshot(header, rows, per_show=2)
-    head, kept = ei.read_index(data)
+    head, kept = ei.read_snapshot(data)
     assert per_show == 2 and head["snapshot"] is True and head["per_show"] == 2
-    assert [r[3][:3] for r in kept] == ["139", "113"] and all(r[7] == "" for r in kept)
-    assert kept[0][:7] == rows[0][:7]
+    assert data.decode("utf-8").count("\n") == 3  # plain text: the plugin ships no binary file
+    assert [r[3][:3] for r in kept] == ["139", "113"] and all(r[5] == r[7] == "" for r in kept)
+    assert kept[0][:5] == rows[0][:5] and kept[0][6] == "1000999"  # the Apple page as its id
+    assert set(head["shows"][0]) == {"name", "area", "apple", "episodes"}
     with pytest.raises(ValueError):
         ei.snapshot(header, rows, per_show=2, limit=10)
 
@@ -266,11 +268,15 @@ def test_the_snapshot_command_cuts_an_index_file(tmp_path, capsys):
     header, rows = ei.build(SHOWS, fake_get([]), "2026-12-07", sleep=lambda s: None)
     index = tmp_path / "episodes.jsonl.gz"
     index.write_bytes(ei.pack(header, rows))
-    out = tmp_path / "snapshot.jsonl.gz"
+    out = tmp_path / "snapshot.jsonl"
     assert maintain.main(["episode-snapshot", "--index", str(index), "--out", str(out)]) == 0
     said = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
     assert said["episodes"] == 3 and said["built"] == "2026-12-07"
-    assert cme.read_index(str(out))[1] == [r[:-1] + [""] for r in rows]  # the engine reads it
+    head, kept = cme.read_index(str(out))  # the engine reads it, and rebuilds the Apple page
+    assert [r[:5] for r in kept] == [r[:5] for r in rows]
+    _, episodes, _ = cme.match_episodes(head, kept, {"topic": ["abscessus"]})
+    assert episodes[0]["apple"] == "https://podcasts.apple.com/podcast/id1544626580?i=1000999"
+    assert episodes[0]["link"].startswith("https://pod.link/1544626580/episode/")
 
 
 def test_the_extra_shows_are_not_on_the_shipped_list():

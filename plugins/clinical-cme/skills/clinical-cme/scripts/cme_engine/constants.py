@@ -161,7 +161,7 @@ LISTEN_LEAD = 500
 LISTEN_RUNGS = ("specific", "topic", "broad")
 LISTEN_INDEX_FILE = "episodes.jsonl.gz"
 LISTEN_PICKS_FILE = "listening_picks.json"
-LISTEN_SNAPSHOT = "episode_snapshot.jsonl.gz"
+LISTEN_SNAPSHOT = "episode_snapshot.jsonl"
 LISTEN_URL = (
     "https://raw.githubusercontent.com/eliaseythorsson/clinical-cme/episode-index/episodes.jsonl.gz"
 )

@@ -12,9 +12,9 @@ Nothing here ships: the weekly job (.github/workflows/episode-index.yml) runs it
 the file on the `episode-index` branch.
 
 `maintain.py episode-snapshot --index FILE --out SNAPSHOT` cuts an index down to the snapshot the
-plugin ships (templates/episode_snapshot.jsonl.gz, read when a round cannot download the index):
-the newest episodes of each show without their descriptions, as many per show as fit under the
-plugin's limit for one file. It goes to the network for nothing.
+plugin ships (templates/episode_snapshot.jsonl, plain text, read when a round cannot download the
+index): the newest episodes of each show without their descriptions, as many per show as fit
+under the plugin's limit for one file. It goes to the network for nothing.
 
 The file is gzip-compressed JSON lines. Line 1, the header:
 
@@ -375,22 +375,37 @@ def read_index(data):
     return json.loads(lines[0]), [json.loads(x) for x in lines[1:]]
 
 
+def apple_episode_id(url):
+    """The episode's id in its Apple Podcasts address (`?i=<digits>`), or None."""
+    m = re.search(r"[?&]i=(\d+)", url or "")
+    return m.group(1) if m else None
+
+
 def snapshot(header, rows, per_show=SNAPSHOT_PER_SHOW, limit=SNAPSHOT_MAX_BYTES):
-    """(bytes, episodes per show) of the snapshot of an index: each show's newest episodes
-    without their descriptions, the most per show (up to `per_show`) that keep the file within
-    `limit` bytes."""
-    head = dict(header, snapshot=True)
+    """(bytes, episodes per show) of the snapshot of an index: plain JSON lines (the plugin
+    ships text), each show's newest episodes without their descriptions and pages, the Apple
+    page as its episode id only (the engine rebuilds the address), and as many episodes per
+    show (up to `per_show`) as keep the file within `limit` bytes."""
+    shows = [{k: s.get(k) for k in ("name", "area", "apple", "episodes")} for s in header["shows"]]
     while per_show > 0:
-        seen, kept = {}, []
+        head = dict(header, shows=shows, snapshot=True, per_show=per_show, description_max=0)
+        seen, lines = {}, [head]
         for r in rows:  # by show, newest first
             seen[r[0]] = seen.get(r[0], 0) + 1
             if seen[r[0]] <= per_show:
-                kept.append(r[:-1] + [""])
-        data = pack(dict(head, per_show=per_show), kept)
+                lines.append(r[:5] + ["", apple_episode_id(r[6]), ""])
+        data = "".join(
+            json.dumps(x, ensure_ascii=False, separators=(",", ":")) + "\n" for x in lines
+        ).encode("utf-8")
         if len(data) <= limit:
             return data, per_show
-        per_show -= 5
+        per_show -= 1
     raise ValueError("no snapshot fits in %d bytes" % limit)
+
+
+def read_snapshot(data):
+    lines = data.decode("utf-8").splitlines()
+    return json.loads(lines[0]), [json.loads(x) for x in lines[1:]]
 
 
 def cmd_episode_snapshot(args, cme):
@@ -407,7 +422,7 @@ def cmd_episode_snapshot(args, cme):
                 "out": args.out,
                 "built": header.get("built"),
                 "per_show": per_show,
-                "episodes": len(read_index(data)[1]),
+                "episodes": len(read_snapshot(data)[1]),
                 "bytes": len(data),
             }
         )

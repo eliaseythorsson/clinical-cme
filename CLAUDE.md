@@ -24,7 +24,7 @@ evidence-based feedback, reflection-informed spaced repetition and periodic reas
     preparing ahead, other requests. Small files, each read whole by the role and turn that needs
     it (SKILL.md's table; #92, `docs/reading-load.md`): split a file rather than point into part of
     a large one, and never send a round to `state_schema.md` whole
-  - `templates/` — learner page (`page.html`), flashcard deck page (`deck.html`, ADR 0018), default blueprint, resource library, the default podcast shows with their feeds (`podcast_shows.json`, #211) and the snapshot of the episode index (`episode_snapshot.jsonl.gz`, #238, ADR 0027; cut from a published index with `maintain.py episode-snapshot` at a release), the default
+  - `templates/` — learner page (`page.html`), flashcard deck page (`deck.html`, ADR 0018), default blueprint, resource library, the default podcast shows with their feeds (`podcast_shows.json`, #211) and the snapshot of the episode index (`episode_snapshot.jsonl`, #238, ADR 0027; cut from a published index with `maintain.py episode-snapshot` at a release), the default
     blueprint's central guideline-tag check records per region (`guideline_checks.json`, #91;
     kept current by `maintain.py central-checks`, procedure in `docs/maintaining-guidelines.md`)
   - `blueprints/` — checked blueprints for specialties other than the default, contributed from

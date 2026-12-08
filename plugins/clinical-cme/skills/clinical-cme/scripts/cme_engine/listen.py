@@ -33,9 +33,10 @@ from .work import KIT_FOR, ROUND_FILE, current_ledger, in_work, work_info
 # The index is built outside the round (the repo's weekly job, episode_index.py) and published as
 # one file; the examiner downloads it into the work folder as LISTEN_INDEX_FILE, and the engine
 # reads it there: the engine never goes to the network. Without it the snapshot shipped in
-# templates/ is read (the newest episodes of each show, titles only). Both have the same form:
-# gzip-compressed JSON lines, a header {"built", "shows": [{"name", "area", "apple", …}], …} and
-# one list per episode, [show, date, minutes, title, guid, link, apple, description].
+# templates/ is read (the newest episodes of each show, titles only, as plain text). Both have
+# the same form: JSON lines (the index gzip-compressed), a header {"built", "shows": [{"name",
+# "area", "apple", …}], …} and one list per episode, [show, date, minutes, title, guid, link,
+# apple, description].
 #
 # A pick is found by a ladder of keywords, most specific first (the owner's rule): the gap the
 # learner showed (`specific`, written after grading), the topic (`topic`, the kit's `names:`) and
@@ -120,12 +121,17 @@ class Rung:
 
 
 def read_index(path):
-    """(header, rows) of an index file; stops on a file that is not one."""
+    """(header, rows) of an index file (gzip-compressed, or plain text as the shipped snapshot
+    is); stops on a file that is not one."""
     try:
-        with gzip.open(path, "rt", encoding="utf-8") as f:
-            header = json.loads(f.readline())
-            rows = [json.loads(line) for line in f if line.strip()]
-    except (OSError, ValueError, EOFError) as e:
+        with open(path, "rb") as f:
+            data = f.read()
+        if data[:2] == b"\x1f\x8b":
+            data = gzip.decompress(data)
+        lines = data.decode("utf-8").splitlines()
+        header = json.loads(lines[0])
+        rows = [json.loads(line) for line in lines[1:] if line.strip()]
+    except (OSError, ValueError, EOFError, IndexError) as e:
         die("%s is not a readable episode index: %s" % (path, e))
     if (
         not isinstance(header, dict)
@@ -256,7 +262,13 @@ def _episode(show, row, rung, level):
     """One episode as a pick gives it, or None when the index has no link for it. `link`: the
     any-app link (the show's Apple id and the episode's identifier), failing that the episode's
     own page, failing that its Apple Podcasts page; `apple`: that page, when the index has it."""
-    apple = (row[APPLE] or "").split("&uo=")[0] or None
+    apple = str(row[APPLE] or "").split("&uo=")[0] or None
+    if apple and apple.isdigit():  # the snapshot keeps the episode's Apple id only
+        apple = (
+            "https://podcasts.apple.com/podcast/id%s?i=%s" % (show["apple"], apple)
+            if show.get("apple")
+            else None
+        )
     if show.get("apple") and row[GUID]:
         link = any_app_link(show["apple"], row[GUID])
     else:

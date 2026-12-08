@@ -19,7 +19,7 @@ matches keywords against the index.
   have an Apple page (Apple's lookup gives a show's newest 200).
 - **The engine still never goes to the network.** The examiner downloads the file into the work
   folder (the shell reaches GitHub in a cloud session); `listen-match` reads it there. Without
-  it, the engine reads `templates/episode_snapshot.jsonl.gz`, the newest episodes of each show
+  it, the engine reads `templates/episode_snapshot.jsonl`, the newest episodes of each show
   without their descriptions, kept under the plugin's 256 KiB limit for one file.
 - **Which items.** Up to three episodes a round, one per item, by a fixed rule: a confident
   error, then the lowest score, then the case before a question. Before the scores are

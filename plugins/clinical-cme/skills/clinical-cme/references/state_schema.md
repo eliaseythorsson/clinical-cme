@@ -280,7 +280,7 @@ carries `listening` and `podcast_sources` for the author. `settings` stores the 
 blanks or repeats and refuses any other shape. The episodes come from the episode index
 (issue #238): a list of every episode of the listed shows, built weekly outside the round and
 downloaded into the work folder after grading (`episodes.jsonl.gz`, §6.1), or the snapshot
-shipped in `templates/episode_snapshot.jsonl.gz`; `listen-match` (§6) finds the round's picks
+shipped in `templates/episode_snapshot.jsonl`; `listen-match` (§6) finds the round's picks
 in it. Both settings change what a kit holds (§8).
 
 Figures (issue #95, ADR 0016): `config.figures` (true by default, also in a ledger that has no

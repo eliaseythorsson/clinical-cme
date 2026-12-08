@@ -13,7 +13,7 @@ maintainer live here, at the repo root, and import the engine by path:
   blueprint-md    convert a Markdown blueprint into the JSON the engine reads
   central-checks  the monthly job on templates/guideline_checks.json (docs/maintaining-guidelines.md)
   episode-index   the podcast episode index the weekly job publishes (episode_index.py, issue #238)
-  episode-snapshot  the snapshot of that index the plugin ships (templates/episode_snapshot.jsonl.gz)
+  episode-snapshot  the snapshot of that index the plugin ships (templates/episode_snapshot.jsonl)
 
 Run from anywhere: `python3 maintain.py <command> …` (Python 3.8+, standard library only). Output
 and exit codes are the engine's: one JSON line, `{"ok": false, "error": …}` and exit 2 on a refusal.

@@ -569,7 +569,9 @@ def test_it_refuses_an_ungraded_round_and_words_for_an_item_that_gets_no_episode
 def test_the_shipped_snapshot_is_an_index_of_titles_within_the_plugin_s_file_limit():
     assert os.path.getsize(cme.SNAPSHOT_PATH) < 256 * 1024
     header, rows = cme.read_index(cme.SNAPSHOT_PATH)
-    assert header["snapshot"] is True and header["per_show"] >= 20 and len(rows) > 1500
+    assert header["snapshot"] is True and header["per_show"] >= 12 and len(rows) > 1000
+    with open(cme.SNAPSHOT_PATH, "rb") as f:
+        f.read().decode("utf-8")  # plain text: the plugin ships no binary file
     assert all(len(r) == 8 and r[7] == "" for r in rows)
     assert sum(1 for s in header["shows"] if s.get("apple")) >= 80
 

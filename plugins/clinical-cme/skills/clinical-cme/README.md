@@ -101,7 +101,7 @@ templates/blueprint.json      default internal/hospital-medicine curriculum, two
 templates/guideline_checks.json  central check records of the default blueprint's guideline citations
 templates/resource_library.md dependable sources by domain
 templates/podcast_shows.json  the default podcast shows with their feeds, whose episodes the episode index holds
-templates/episode_snapshot.jsonl.gz  the newest episodes of each show by title, read when a round cannot fetch the index
+templates/episode_snapshot.jsonl  the newest episodes of each show by title, read when a round cannot fetch the index
 blueprints/                   checked blueprints for other specialties, and how one is contributed
 LICENSE.md                    content CC BY-NC 4.0, scripts/ (the engine) MIT
 ```
