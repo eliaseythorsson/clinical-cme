@@ -28,7 +28,8 @@
   "notes": "",
   "onboarded_at": "2026-01-05",
   "podcast_sources": null,
-  "utc_offset": null
+  "utc_offset": null,
+  "library": null
  },
  "config": {
   "session_minutes": 35,

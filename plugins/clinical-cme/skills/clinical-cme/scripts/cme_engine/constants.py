@@ -8,7 +8,7 @@ import re
 # ---------------------------------------------------------------- the defaults and the constants
 
 SCHEMA = 4
-SKILL_VERSION = "8.7.0"
+SKILL_VERSION = "8.8.0"
 PAGE_VERSION = "5.11.1"  # page.html carries <meta name="cme-page-version" content="5.11.1">
 
 DEFAULT_CONFIG = {
@@ -87,6 +87,10 @@ DEFAULT_PROFILE = {
     "podcast_sources": None,  # {"trusted": [shows], "avoid": [shows]}; None until the learner was asked
     "utc_offset": None,  # hours from UTC (-8, 5.5): the fallback for the learner's date when the
     # assistant does not pass it (issue #84); None: UTC
+    # where the learner keeps the index of a library of their own (issue #245): a repository of
+    # theirs ("owner/name", its `index` branch) or a folder on their computer (an absolute
+    # path); None: none. The examiner fetches it into the work folder (evidence_library.md)
+    "library": None,
 }
 # The two open questions, word for word the same at setup (onboarding.md §2) and on the page.
 JOURNEY_QUESTION = (
@@ -146,6 +150,7 @@ CONTENT_NEUTRAL_PROFILE = (
     "journey_set_at",
     "aim_set_at",
     "utc_offset",
+    "library",
 )
 # Listening (issues #50, #209, #238; references/listening.md): up to LISTEN_PICKS episodes a round,
 # one per item, the learner's biggest problems first; an episode is 5 to 120 minutes long (or of

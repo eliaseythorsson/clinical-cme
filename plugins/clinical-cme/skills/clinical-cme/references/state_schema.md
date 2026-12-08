@@ -17,7 +17,8 @@ memory: one JSON document, read to a file and written from a file (`publishing.m
               "strengths": ["…"], "weaknesses": ["…"], "goals": [],
               "domain_self_ratings": {"CARD": 3.8}, "domain_emphasis": {"GEN": 1.5},
               "notes": "free text", "onboarded_at": "2026-10-08",
-              "podcast_sources": {"trusted": ["The Curbsiders"], "avoid": []}, "utc_offset": null},
+              "podcast_sources": {"trusted": ["The Curbsiders"], "avoid": []}, "utc_offset": null,
+              "library": null},
   "config": {"session_minutes": 35, "mcqs": 0, "focused": 1, "case": true, "case_format": "unfolding",
              "round_set_at": "2026-10-08T09:12:00Z",
              "feedback_depth": "detailed", "evidence_ladder": true, "target_sessions_per_week": 3, "review_interval_days": 42,
@@ -367,6 +368,12 @@ the ledger joins the publish set, and the change, like any to `utc_offset`, leav
 round standing: §8); `init` takes it in its profile and `settings --profile '{"utc_offset": H}'`
 sets it too; anything else is refused. It dates the jobs that have no timestamp to go by, such
 as overnight preparation (`prepare_only.md` §1).
+
+`profile.library` (issue #245): where the learner keeps the index of a library of their own, a
+repository of theirs as `owner/name` or a folder's absolute path; null: none. `settings
+--profile '{"library": …}'` sets it (a GitHub address is cut to `owner/name`; anything else is
+refused), `start` prints it, and the examiner brings the index into the work folder
+(`evidence_library.md`). It leaves the prepared round standing (§8).
 
 Round mix: `mcqs` (0–10), `focused` (0–6) and `case` (true/false); at least one item. A new
 learner starts with one focused question and the case (about 35 minutes; `session_minutes`
@@ -1459,7 +1466,7 @@ aside. What counts is the values that changed, not the keys that were sent; `lis
 
 | Group | Settings | Prepared round |
 |---|---|---|
-| Cannot change what a round contains | config: `testing`, `reminders`, `prepare_task`, `prepare_ahead`, `helpers`, `show_coding`, `target_sessions_per_week`, `review_interval_days`, `guideline_sweeps`, `flashcards` (a round's cards only add to it: a prepared round turned off keeps them sealed) (and `round_set_at`, `usage_set_at`, `extras_set_at`, `spacing_preset_set_at`, `set_by_learner` on their own: what they change shows in the settings they decide); profile: `display_name`, `onboarded_at`, the display labels `journey_label` and `aim_tags` (and `journey_set_at`, `aim_set_at` on their own), `utc_offset`. Also `snooze`. | kept, untouched; the next `start` uses it and puts today's `testing`, `helpers`, `prepare_ahead` and `show_coding` into its plan |
+| Cannot change what a round contains | config: `testing`, `reminders`, `prepare_task`, `prepare_ahead`, `helpers`, `show_coding`, `target_sessions_per_week`, `review_interval_days`, `guideline_sweeps`, `flashcards` (a round's cards only add to it: a prepared round turned off keeps them sealed) (and `round_set_at`, `usage_set_at`, `extras_set_at`, `spacing_preset_set_at`, `set_by_learner` on their own: what they change shows in the settings they decide); profile: `display_name`, `onboarded_at`, the display labels `journey_label` and `aim_tags` (and `journey_set_at`, `aim_set_at` on their own), `utc_offset`, `library`. Also `snooze`. | kept, untouched; the next `start` uses it and puts today's `testing`, `helpers`, `prepare_ahead` and `show_coding` into its plan |
 | Can change the plan, the items or the feedback notes | everything else, including any setting not listed above: the mix (`mcqs`, `focused`, `case`), `session_minutes`, `case_format`, `item_order`, `feedback_depth`, `evidence_ladder`, `intervals_days`, `spacing_preset`, `spacing`, `new_topics_per_round`, `lab_units`, `blood_gas_units`, `guideline_region`, `resource_preferences`, `listening`, `figures`, `usage` (the evidence check; the settings its preset decides are compared as they take effect); every other profile field (the paragraphs `journey` and `aim`, from a chat or from the page; `specialty`, `subspecialty`, `practice_setting`, `goals`, `strengths`, `weaknesses`, `domain_self_ratings`, `domain_emphasis`, `notes`, `podcast_sources`); a blueprint that differs from the current one | set aside (emptied), and the output says which setting did it |
 
 **The generation it is tied to.** `gen` counts every write of the ledger, also a change of the

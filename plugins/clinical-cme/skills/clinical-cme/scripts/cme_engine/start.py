@@ -122,6 +122,9 @@ def status_dict(st, path, today):
         # to avoid, `ask_sources` while the learner has not been asked for them yet, and
         # `thin_coverage` when a block starts in a field the show list hardly covers (issue #238)
         "listening": start_listening(st),
+        # where the learner keeps the index of their own library, or None (evidence_library.md:
+        # the examiner brings it into the work folder before the evidence is checked)
+        "library": st["profile"].get("library"),
         # links to figures of the visual findings the feedback teaches: on or off, and the caps
         # of the usage mode (feedback_guide.md section 2, Figures)
         "figures": figures_status(st),

@@ -71,8 +71,10 @@ NEUTRAL_PROFILE = {
     "aim_tags": ["exam"],
     "journey_set_at": "2026-10-01T08:00:00Z",
     "aim_set_at": "2026-10-01T08:00:00Z",
-    "utc_offset": -8,
-}  # only dates the rounds (issue #84)
+    "utc_offset": -8,  # only dates the rounds (issue #84)
+    # where the learner's own library is: the checker reads it, no item is written from it
+    "library": "learner/cme-library",
+}
 CONTENT_PROFILE = {
     "journey": "Senior registrar in geriatrics, on call alone at night.",
     "aim": "Pass the specialty exam.",

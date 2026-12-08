@@ -94,6 +94,30 @@ def utc_offset(value, where="profile.utc_offset"):
     return int(value) if value == int(value) else value
 
 
+LIBRARY_REPO_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}$")
+
+
+def library_place(value, where="profile.library"):
+    """Where a learner keeps the index of their own library: a repository of theirs as
+    "owner/name" (a GitHub address is cut to that), or a folder as an absolute path; None for
+    none. Dies on anything else."""
+    if value is None:
+        return None
+    if isinstance(value, str):
+        v = re.sub(r"^https?://github\.com/", "", value.strip()).rstrip("/")
+        v = re.sub(r"\.git$", "", v)
+        if LIBRARY_REPO_RE.match(v) or (
+            len(v) <= 300
+            and "\n" not in v
+            and (v.startswith(("/", "~/")) or re.match(r"^[A-Za-z]:\\", v))
+        ):
+            return v
+    die(
+        '%s must be a repository of the learner\'s as "owner/name", a folder as an absolute path, '
+        "or null" % where
+    )
+
+
 def given_offset(args):
     """The UTC offset given with --utc-offset (hours), else None."""
     v = getattr(args, "utc_offset", None)

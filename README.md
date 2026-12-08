@@ -9,7 +9,7 @@ full clinical case, graded against current guidelines with cited sources. A one-
 reflection drives spaced repetition, every round is logged in full, and a periodic progress
 review looks for patterns in clinical reasoning.
 
-Current version: **8.7.0** · [Changelog](plugins/clinical-cme/skills/clinical-cme/CHANGELOG.md) ·
+Current version: **8.8.0** · [Changelog](plugins/clinical-cme/skills/clinical-cme/CHANGELOG.md) ·
 [Skill documentation](plugins/clinical-cme/skills/clinical-cme/README.md)
 
 ## Features
