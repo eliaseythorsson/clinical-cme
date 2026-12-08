@@ -435,7 +435,7 @@ def fetch(url, timeout=60, tries=3, wait=5.0, sleep=time.sleep, opener=urllib.re
         except urllib.error.HTTPError as e:
             if attempt == tries or (e.code != 429 and e.code < 500):
                 raise
-        except urllib.error.URLError:
+        except OSError:  # a dropped connection or a read that timed out (URLError is one)
             if attempt == tries:
                 raise
         sleep(wait * attempt)
@@ -643,6 +643,10 @@ def summary(header, rows, out, data):
             if d.get("error")
         ][:40],
         "not_indexed_count": sum(1 for d in docs if d.get("error")),
+        # sources Europe PMC gave no answer for (timed out, or the build's time ran out)
+        "unanswered": sum(
+            1 for d in docs if re.search(r"timed out|not asked", d.get("error") or "")
+        ),
         "licences": _count(
             d.get("licence") or "none on record" for d in docs if d.get("doi") or d.get("pmcid")
         ),
@@ -704,7 +708,10 @@ def main(argv=None):
         with open(args.sources, encoding="utf-8") as f:
             sources = json.load(f)["sources"]
         if args.smoke:  # a check that the route still works: one open guideline, found now
-            sources = smoke_sources(fetch) + sources
+            try:
+                sources = smoke_sources(fetch) + sources
+            except (OSError, ValueError) as e:  # Europe PMC does not answer today
+                print("smoke: %s" % e, file=sys.stderr, flush=True)
         allowed = OPEN_LICENCES + (NC_LICENCES if args.licences == "nc" else ())
 
         def get(url):  # a search answers in a second or two: a slow one is not waited out

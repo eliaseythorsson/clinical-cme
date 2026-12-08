@@ -35,6 +35,9 @@ jobs:
           import json, os
           s = json.load(open("out/summary.json"))
           assert s["ok"], s
+          if os.environ["GITHUB_EVENT_NAME"] != "pull_request":
+              # a day Europe PMC does not answer must not replace a good index with an empty one
+              assert s["unanswered"] <= s["documents"] / 2, "Europe PMC did not answer: not published"
           if os.environ["GITHUB_EVENT_NAME"] == "pull_request":
               if not (s["indexed"] >= 1 and s["passages"] >= 20):
                   # Europe PMC is slow or down from a runner on some days: say so, do not fail
