@@ -682,6 +682,202 @@ def header_of(source, today, documents):
     }
 
 
+# ---------------------------------------------------------------- topic cards (issue #271)
+#
+# A topic card is, for one decision point of the blueprint and one guideline tag it cites, the
+# few rows of that guideline that govern it, found ahead by the full-text rank of the point's
+# words, so that a round does not search. Cards hold the rows' text: like the index, they stay
+# where the index is (`cards.jsonl` beside it) and never enter the repository.
+
+CARDS_VERSION = 1
+CARDS_FILE = "cards.jsonl"
+CARD_ROWS = 3  # rows a card keeps at most
+CARD_SHARE = 0.6  # a row is kept when its rank is at least this share of the card's best
+CARD_CANDIDATES = 30  # rows of the guideline weighed for one point: its best by the rank
+BLUEPRINT_FILE = "blueprint.json"
+# the default blueprint in a copy of the repository, when no blueprint.json is beside this file
+REPO_BLUEPRINT = os.path.join(
+    "plugins", "clinical-cme", "skills", "clinical-cme", "templates", BLUEPRINT_FILE
+)
+POINT_TAGS_RE = re.compile(r"\[([^\[\]]+)\][ \t]*$")  # as the engine's TAG_BRACKET_RE
+# words of a decision point that say nothing of its subject: the question's frame
+CARD_STOP = frozenset(
+    """a about after against all also an and another any are as at be been before being
+    between both but by call calls can choice choosing could do does done during
+    each every first for from further has have how if in into is it its less may might more
+    most must need needs no nor not of often on once only or other own part per place
+    reason role same second should some such than that the them then these this those time
+    to under up upon versus via vs what when where whether which while who whom why will
+    with within without would""".split()  # noqa: SIM905 - a word list reads best as text
+)
+
+
+def blueprint_path(given=None):
+    """The blueprint the cards are made for: `given`; else blueprint.json beside this file;
+    else the default blueprint of the repository this file is in; None when there is none."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    for path in (given, os.path.join(here, BLUEPRINT_FILE), os.path.join(here, REPO_BLUEPRINT)):
+        if path and os.path.isfile(path):
+            return path
+    return None
+
+
+def blueprint_points(blueprint):
+    """[(subtopic, n, point, tags)] of a blueprint in its JSON form ({domain: {"subtopics":
+    {topic: {subtopic: {"label", "points"}}}}}), in its order; a sub-topic marked retired is
+    left out, and so is a point that cites no guideline."""
+    out = []
+    for domain in blueprint.values():
+        if not isinstance(domain, dict):
+            continue
+        for topic in (domain.get("subtopics") or {}).values():
+            for sid, sub in (topic or {}).items():
+                if not isinstance(sub, dict) or re.search(
+                    r"\(\s*retired\b", sub.get("label") or "", re.I
+                ):
+                    continue
+                for n, point in enumerate(sub.get("points") or [], 1):
+                    m = POINT_TAGS_RE.search(point or "")
+                    tags = [t.strip() for t in m.group(1).split(";") if t.strip()] if m else []
+                    if tags:
+                        out.append((sid, n, point, tags))
+    return out
+
+
+def point_words(point):
+    """The words a decision point is matched by: its own, without the tag it cites and the
+    words of the question's frame (CARD_STOP), folded as the index folds its text, each once."""
+    out = []
+    for raw in re.findall(r"\w+", POINT_TAGS_RE.sub("", point or "")):
+        low = raw.casefold()
+        if low in CARD_STOP or low.isdigit() or (len(low) < 3 and not raw.isupper()):
+            continue
+        for word in fold_text(low).split():
+            if word and word not in out:
+                out.append(word)
+    return out
+
+
+def tag_key(tag):
+    """A guideline tag as the engine compares it (evidence.py's `_tag_key`)."""
+    return " ".join(re.sub(r"[^\w]+", " ", str(tag or "").casefold()).split())
+
+
+def card_rows(db, documents, words):
+    """The rows of `documents` (their ids in the database) that govern a point with these
+    words: those holding at least two of them (the one, when there is one), ranked by the
+    full-text index (bm25, the rarer word counting for more), each kept when its rank is at
+    least CARD_SHARE of the best, up to CARD_ROWS. [(rowid, rank, words held)], best first."""
+    if not words or not documents:
+        return []
+    within = "rowid in (select rowid from rows where doc in (%s))" % ", ".join(
+        str(int(d)) for d in documents
+    )
+    held = {}
+    for w in words:
+        for (rowid,) in db.execute(
+            "select rowid from rows_fts where rows_fts match ? and " + within, ('"%s"' % w,)
+        ):
+            held.setdefault(rowid, []).append(w)
+    need = min(2, len(words))
+    ranked = db.execute(
+        "select rowid, bm25(rows_fts) from rows_fts where rows_fts match ? and %s "
+        "order by bm25(rows_fts), rowid limit %d" % (within, CARD_CANDIDATES),
+        (" OR ".join('"%s"' % w for w in words),),
+    ).fetchall()
+    found = [(r, round(-s, 3), held.get(r, [])) for r, s in ranked if len(held.get(r, [])) >= need]
+    if not found:
+        return []
+    best = found[0][1]
+    return [f for f in found if f[1] >= CARD_SHARE * best][:CARD_ROWS]
+
+
+def build_cards(db_path, blueprint, today):
+    """(lines, report) of the topic cards for a blueprint from a library's database: a header
+    line, then one card per decision point and tag whose guideline has rows that hold the
+    point's words: {"subtopic", "point" (its place in the sub-topic, from 1), "decision" (the
+    point's text), "tag", "rows": [{"row", "page", "number", "section", "strength", "level",
+    "read_by", "rank", "matched", "text"}]}. `report` counts the points, the pairs of point and
+    tag, and why a pair got no card: its guideline is not in the library (`no_document`, with
+    the tags most cited), has no rows (`no_rows`), or no row holds the point's words
+    (`no_match`)."""
+    db = sqlite3.connect(db_path)
+    try:
+        by_tag = {}
+        for n, data in db.execute("select id, json from documents order by id"):
+            doc = json.loads(data)
+            for t in [doc.get("tag")] + list(doc.get("also") or []):
+                if t:
+                    by_tag.setdefault(tag_key(t), []).append(n)
+        with_rows = {d for (d,) in db.execute("select distinct doc from rows")}
+        cards, points, missing = [], set(), {}
+        report = {"pairs": 0, "cards": 0, "no_document": 0, "no_rows": 0, "no_match": 0}
+        listed = blueprint_points(blueprint)
+        for sid, n, point, tags in listed:
+            for tag in tags:
+                report["pairs"] += 1
+                documents = by_tag.get(tag_key(tag))
+                if not documents:
+                    report["no_document"] += 1
+                    missing[tag] = missing.get(tag, 0) + 1
+                    continue
+                documents = [d for d in documents if d in with_rows]
+                if not documents:
+                    report["no_rows"] += 1
+                    continue
+                found = card_rows(db, documents, point_words(point))
+                if not found:
+                    report["no_match"] += 1
+                    continue
+                rows = []
+                for rowid, rank, matched in found:
+                    rid, page, number, section, text, strength, level, source = db.execute(
+                        "select id, page, number, section, text, strength, level, source "
+                        "from rows where rowid = ?",
+                        (rowid,),
+                    ).fetchone()
+                    rows.append(
+                        {
+                            "row": rid,
+                            "page": page,
+                            "number": number,
+                            "section": section,
+                            "strength": strength,
+                            "level": level,
+                            "read_by": source,
+                            "rank": rank,
+                            "matched": matched,
+                            "text": text,
+                        }
+                    )
+                report["cards"] += 1
+                points.add((sid, n))
+                cards.append(
+                    {"subtopic": sid, "point": n, "decision": point, "tag": tag, "rows": rows}
+                )
+    finally:
+        db.close()
+    report["points"] = len({(sid, n) for sid, n, _, _ in listed})
+    report["points_with_card"] = len(points)
+    report["rows"] = sum(len(c["rows"]) for c in cards)
+    report["missing_tags"] = dict(sorted(missing.items(), key=lambda x: (-x[1], x[0]))[:40])
+    header = {"v": CARDS_VERSION, "kind": "topic_cards", "built": today}
+    return [header] + cards, report
+
+
+def write_cards(path, lines):
+    """cards.jsonl: one JSON object a line; the same cards give the same bytes."""
+    with open(path, "w", encoding="utf-8") as f:
+        for obj in lines:
+            f.write(json.dumps(obj, ensure_ascii=False, separators=(",", ":")) + "\n")
+    return os.path.getsize(path)
+
+
+def file_sha(path):
+    with open(path, "rb") as f:
+        return hashlib.sha256(f.read()).hexdigest()[:16]
+
+
 # ---------------------------------------------------------------- a learner's own library
 
 
@@ -1150,6 +1346,13 @@ def main(argv=None):
         action="store_true",
         help="do nothing when the folder is as it was at the last build (OUT.fingerprint)",
     )
+    s.add_argument(
+        "--blueprint",
+        help="the blueprint (JSON) the topic cards are made for (default: blueprint.json "
+        "beside this file, else the repository's default blueprint)",
+    )
+    s.add_argument("--cards", help="where the topic cards go (default: cards.jsonl beside OUT)")
+    s.add_argument("--no-cards", action="store_true")
     s = sub.add_parser("open")
     s.add_argument("--sources", required=True)
     s.add_argument("--pause", type=float, default=0.5)
@@ -1167,6 +1370,9 @@ def main(argv=None):
             print(json.dumps({"ok": False, "error": "%s is not a folder" % args.folder}))
             return 1
         mark, now = args.out + ".fingerprint", library_fingerprint(args.folder)
+        bp = None if args.no_cards or args.no_db else blueprint_path(args.blueprint)
+        if bp:  # a changed blueprint makes new cards, so it rebuilds too
+            now += " cards:%s" % file_sha(bp)
         if args.if_changed and os.path.exists(args.out) and os.path.exists(mark):
             with open(mark, encoding="utf-8") as f:
                 if f.read().strip() == now:
@@ -1212,6 +1418,15 @@ def main(argv=None):
         db = args.db or re.sub(r"(\.jsonl)?(\.gz)?$", "", args.out) + ".db"
         if has_fts5():
             said["db"], said["db_bytes"] = db, write_db(db, header, rows)
+            if bp:
+                with open(bp, encoding="utf-8") as f:
+                    blueprint = json.load(f)
+                lines, said["cards"] = build_cards(db, blueprint, today)
+                lines[0]["blueprint"] = file_sha(bp)
+                out = args.cards or os.path.join(os.path.dirname(args.out) or ".", CARDS_FILE)
+                said["cards"]["out"], said["cards"]["bytes"] = out, write_cards(out, lines)
+            elif not args.no_cards:
+                said["cards_note"] = "no blueprint.json beside evidence_index.py: no topic cards"
         else:
             said["db"] = None
             said["db_note"] = "this Python's sqlite3 has no FTS5: only the index file is written"
