@@ -18,8 +18,10 @@ repository, the plugin or a data branch.
 For each ESC file, in the library folder (`evidence_rows.py` from the repository's root):
 
 1. `python3 evidence_rows.py read "ESC AF 2024.pdf" > /tmp/pages.txt`: the pages that hold a
-   recommendation table (a header row or a class and level cell), each as the whole page and then
-   its left and right half. Its size and about how many tokens go to stderr. `--pages 12-14`
+   recommendation table (a header row or a class and level cell), and the page after such a page
+   when it has a class and a level standing alone (a table continued without its header row, its
+   cells beside the other column's text or on lines of their own; issue #307), each as the whole
+   page and then its left and right half. Its size and about how many tokens go to stderr. `--pages 12-14`
    reads only those pages; `--no-halves` the whole pages alone.
 2. Give one agent (a sub-agent of a session, or a fresh conversation) the section **The brief**
    below and the pages. It writes its answer to `_rows/ESC AF 2024.ai.jsonl` in the library
@@ -80,8 +82,13 @@ them):
   Table ...)".
 - `"text"`: the recommendation's wording exactly as on the page, every word in the page's order:
   lines joined with one space, a word hyphenated at a line end joined again, the reference
-  numbers and footnote letters after its last word left out. Nothing added, nothing paraphrased,
-  nothing corrected.
+  numbers and footnote letters left out, after its last word and inside the sentence alike
+  ("patients with CKDc,12 a widget" reads "patients with CKD, a widget"; where you cannot tell a
+  footnote letter from the word's own last letter, keep the word as printed). Nothing else left
+  out, nothing added, nothing paraphrased, nothing corrected, with one exception: some guidelines
+  (ESC NCS 2022, cardio-oncology 2022) come out of `pdftotext` with "<" as "," and ">" as "."
+  ("LVEF ,40%", "troponin .99th centile"); put the sign back and say so in `"note"` ("',' read
+  as '<'").
 - `"class"`: exactly one of `I`, `IIa`, `IIb`, `III`. `"level"`: exactly one of `A`, `B`, `C`
   (from 2026 also `B1`, `B2`), as printed.
 - `"unsure"`: true when you are not sure of the text's extent, its class or its level (a cell

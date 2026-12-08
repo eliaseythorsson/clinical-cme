@@ -42,6 +42,35 @@ def test_the_pass_reads_the_table_pages_whole_and_by_half():
     assert "ESC 2031" not in text and "page 9" not in text and "page 1 " not in text
 
 
+def test_the_pass_reads_a_table_continued_on_a_page_without_its_header_or_an_end_cell():
+    """Issue #307: a table carried over onto the next page, its cells beside the other column's
+    text (so no cell ends a line), or its class and level on lines of their own a few lines
+    apart, or set wider apart than a cell on one line. Such a page is read when it follows a table
+    page, or a page read so; a page with a lone "I" and "A" that follows none is not."""
+    plain, whole, left, right = page_views(PROSE, TABLE)
+    prose = "\n".join(PROSE)
+    other = "Widget failure is common in adults with a low widget count, and"
+    beside = "%-48s%s%10s%s" % (
+        "a low count, to lower the risk of failure.",
+        "I",
+        "B",
+        " " * 8 + other,
+    )
+    apart = "\n".join(
+        [
+            "%-50s%s" % ("Widgets may be considered in patients", "IIb"),
+            "%-50s%s" % ("with a low count to reduce failure.", ""),
+            "%-56s%s%s" % ("", "C", "      " + other),
+        ]
+    )
+    wide = "%-44s%s%20s" % ("A widget inhibitor should be considered.", "IIa", "B")
+    figure = "\n".join(["%-20s%s" % ("", "A"), "%-20s%s" % ("Figure 4  class  I", "")])
+    pages = [prose, whole, beside, apart, wide, prose, prose + "\n" + figure, prose]
+    assert er.esc_pass_pages(pages) == [2, 3, 4, 5]
+    # a page that only follows a page read for its own cells, not a table page: not read
+    assert er.esc_pass_pages([prose, prose, beside]) == []
+
+
 def test_the_read_command_prints_the_pages_and_their_size(tmp_path, capsys, monkeypatch):
     plain, whole, left, right = page_views(PROSE, TABLE)
     monkeypatch.setattr(

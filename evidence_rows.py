@@ -858,14 +858,32 @@ GAP = re.compile(r" {5,}")
 ESC_CELL_ANY = re.compile(r"(?:^|\s{2,})" + ESC_CELL + r"\s*$", re.M)
 
 
+# a class or a level standing alone between gaps (or a line's ends): a cell beside the other
+# column's text, a class and its level on lines of their own, or set wider apart than ESC_CELL
+ESC_CLASS_LOOSE = re.compile(r"(?:^|(?<=\s\s))(?:I|IIa|IIb|III)(?=\s\s|\s*$)", re.M)
+ESC_LEVEL_LOOSE = re.compile(r"(?:^|(?<=\s\s))[ABC][12]?(?=\s\s|\s*$)", re.M)
+
+
 def esc_pass_pages(whole):
     """The pages (from 1) the AI pass reads: those whose -layout reading has a table's header
-    row or a class and level cell, so that a table continued over a page break is read whole."""
-    return [
-        n + 1
-        for n, text in enumerate(whole)
-        if ESC_HEADER.search(text) or ESC_CELL_ANY.search(text)
-    ]
+    row or a class and level cell, so that a table continued over a page break is read whole;
+    and a page after one read that has a class and a level standing alone (ESC_CLASS_LOOSE,
+    ESC_LEVEL_LOOSE): a table continued without its header row, whose cells stand beside the
+    other column's text or on lines of their own (issue #307)."""
+    pages = []
+    for n, text in enumerate(whole):
+        if (
+            ESC_HEADER.search(text)
+            or ESC_CELL_ANY.search(text)
+            or (
+                pages
+                and pages[-1] == n
+                and ESC_CLASS_LOOSE.search(text)
+                and ESC_LEVEL_LOOSE.search(text)
+            )
+        ):
+            pages.append(n + 1)
+    return pages
 
 
 def esc_pass_text(whole, left=(), right=(), pages=None):
