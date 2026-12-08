@@ -11,6 +11,16 @@ guideline text, so they stay where the learner's library is (`docs/personal-libr
         every PDF for `graded`, `ESC *.pdf`, `BTS *.pdf`), with the files that gave none named;
         `--json` writes the rows themselves ({file: [row, ...]}).
 
+    python3 evidence_rows.py read FILE.pdf [--pages 3,7-9] [--no-halves]
+        The pages of an ESC guideline the AI pass reads (issue #268; the brief is
+        `docs/esc-ai-pass.md`): each page with a recommendation table, whole and by half, as
+        -layout gives it. Its size (and about how many tokens) goes to stderr.
+
+    python3 evidence_rows.py merge FILE.pdf AI.jsonl [--json OUT.json]
+        The rule's rows of an ESC guideline merged with the model's (`merge`): counts, each
+        disagreement on class or level, and each line of the model's file that is not a row.
+        `--pages` takes only the rule's rows of those pages, for a model that read only them.
+
 The row. Every family's parser returns a list of dicts in page order with at least
 
     page      int, the page (from 1) where the recommendation starts
@@ -44,7 +54,8 @@ file, `<family>(path)`; `PARSERS` names them, for the library builder, issue #26
            pages read without -layout, with it, and by each half), the summary tables (new,
            revised, what to do) left out. strength: the class. Text is kept only as it stands
            whole on the page, so a table the rules cannot read gives no row rather than a wrong
-           one; what they miss is for the AI pass (issue #268).
+           one; what they miss is for the AI pass (issue #268), which `merge` sets beside them
+           (each row then also has `source`, "rule", "ai" or "rule+ai", and `confirmed`).
     bts    BTS marked statements (issue #263), read by column from pdftotext -layout. strength:
            "strong" or "conditional", each perhaps ", by consensus" (GRADE, 2023 on); "grade A"
            to "grade D" (older guidelines; several as printed); or "good practice point".
@@ -805,15 +816,282 @@ def pdf_halves(path, run=subprocess.run):
     return (0, mid + 6), (mid - 6, int(x1) - mid + 12)
 
 
-def esc(path):
-    """`esc_rows` of an ESC PDF, read whole and by column."""
+def esc_views(path):
+    """(plain, whole, left, right) of an ESC PDF: the four readings `esc_rows` takes."""
     left, right = pdf_halves(path)
-    return esc_rows(
+    return (
         pdf_pages(path),
         pdf_pages(path, layout=True),
         pdf_pages(path, layout=True, crop=left),
         pdf_pages(path, layout=True, crop=right),
     )
+
+
+def esc(path):
+    """`esc_rows` of an ESC PDF, read whole and by column."""
+    return esc_rows(*esc_views(path))
+
+
+# ---------------------------------------------------------------- ESC: the AI pass (issue #268)
+
+# A model reads the pages of an ESC guideline that hold its recommendation tables
+# (`esc_pass_pages`, printed by the `read` command) under the brief `docs/esc-ai-pass.md`, and
+# returns one JSON object per recommendation, as AI_FIELDS. `merge` then sets its rows beside the
+# rule's: where both read a recommendation with the same class and level, the rule's wording is
+# kept (it stands whole on the page) with source "rule+ai" and confirmed 1; a recommendation only
+# the model read is kept with source "ai", unconfirmed; where the two read a different class or
+# level, the rule's row is kept as it was (source "rule", unconfirmed) and the disagreement is
+# listed for the owner to settle, never guessed. The model's rows are guideline text: they are
+# kept in the library folder (AI_FOLDER), never in this repository.
+ESC_CLASSES = ("I", "IIa", "IIb", "III")
+ESC_LEVELS = ("A", "B", "C", "B1", "B2")
+AI_FIELDS = ("page", "section", "text", "class", "level", "unsure", "note")
+# where the model's rows for a library file are kept: `_rows/<file's name without .pdf>.ai.jsonl`
+# in the library folder (a folder whose name starts with "_" is not read as documents)
+AI_FOLDER = "_rows"
+AI_SUFFIX = ".ai.jsonl"
+# how alike a rule row's words and a model row's must be for the two to be one recommendation
+# (Dice's coefficient of their sets of words), and how far apart their pages may be
+AI_MATCH = 0.7
+AI_PAGES = 1
+GAP = re.compile(r" {5,}")
+ESC_CELL_ANY = re.compile(r"(?:^|\s{2,})" + ESC_CELL + r"\s*$", re.M)
+
+
+def esc_pass_pages(whole):
+    """The pages (from 1) the AI pass reads: those whose -layout reading has a table's header
+    row or a class and level cell, so that a table continued over a page break is read whole."""
+    return [
+        n + 1
+        for n, text in enumerate(whole)
+        if ESC_HEADER.search(text) or ESC_CELL_ANY.search(text)
+    ]
+
+
+def esc_pass_text(whole, left=(), right=(), pages=None):
+    """What the AI pass reads: each page of `pages` (by default `esc_pass_pages`) as -layout
+    gives the whole page, then (when given) each half, under a line that names the page and the
+    view; a run of five spaces or more is cut to four. Page furniture (the download line, the
+    copyright mark) and the dotted rule between the columns (2018 to 2021) are left out."""
+
+    def clean(text):
+        # a run of spaces is kept as a gap of four: the columns and the cells stay apart, and
+        # the page costs a third of the tokens its -layout spacing would
+        lines = [
+            GAP.sub("    ", ESC_DOTS.sub("", ESC_FURNITURE.sub("", line)).rstrip())
+            for line in text.splitlines()
+        ]
+        return "\n".join(line for line in lines if line.strip())
+
+    out = []
+    for p in pages if pages is not None else esc_pass_pages(whole):
+        if not 1 <= p <= len(whole):
+            continue
+        out.append("=== page %d · whole page ===\n%s" % (p, clean(whole[p - 1])))
+        for name, view in (("left half", left), ("right half", right)):
+            if p <= len(view) and view[p - 1].strip():
+                out.append("=== page %d · %s ===\n%s" % (p, name, clean(view[p - 1])))
+    return "\n\n".join(out) + "\n"
+
+
+def ai_rows(text):
+    """(rows, problems) of the model's answer: JSON lines (or one JSON list) of AI_FIELDS. A row
+    is {page, section, text, class, level, strength, unsure} (strength is the class); one that
+    lacks a page or a text, or whose class or level is not ESC's, is not a row but a problem
+    ("line 4: class 'IIc'")."""
+    text = text.strip()
+    items = []
+    if text.startswith("["):
+        try:
+            items = [(n + 1, x) for n, x in enumerate(json.loads(text))]
+        except ValueError as e:
+            return [], ["not JSON: %s" % e]
+    else:
+        for n, line in enumerate(text.splitlines(), 1):
+            line = line.strip()
+            if not line or line.startswith("```"):
+                continue
+            try:
+                items.append((n, json.loads(line)))
+            except ValueError:
+                items.append((n, None))
+    rows, problems = [], []
+    for n, x in items:
+        if not isinstance(x, dict):
+            problems.append("line %d: not a JSON object" % n)
+            continue
+        page, words = x.get("page"), " ".join(str(x.get("text") or "").split())
+        cls, level = str(x.get("class") or "").strip(), str(x.get("level") or "").strip()
+        if not isinstance(page, int) or isinstance(page, bool) or page < 1:
+            problems.append("line %d: page %r" % (n, page))
+        elif not words:
+            problems.append("line %d: no text" % n)
+        elif cls not in ESC_CLASSES:
+            problems.append("line %d: class %r" % (n, cls))
+        elif level not in ESC_LEVELS:
+            problems.append("line %d: level %r" % (n, level))
+        else:
+            section = " ".join(str(x.get("section") or "").split()) or None
+            rows.append(
+                {
+                    "page": page,
+                    "section": section,
+                    "text": words,
+                    "class": cls,
+                    "level": level,
+                    "strength": cls,
+                    "unsure": bool(x.get("unsure")),
+                }
+            )
+    return rows, problems
+
+
+def _word_set(text):
+    return set(re.findall(r"[a-z0-9]+", text.lower()))
+
+
+def _alike(a, b):
+    a, b = _word_set(a), _word_set(b)
+    return 2 * len(a & b) / (len(a) + len(b)) if a and b else 0.0
+
+
+# what may stand between a row's words in a page's plain reading: its class and level cell, a
+# footnote letter, reference numbers (left out of the page and the row alike)
+_CELL_WORDS = {"i", "iia", "iib", "iii", "a", "b", "c", "b1", "b2", "d", "e"}
+
+
+def _bare(text):
+    words = re.findall(r"[a-z0-9]+", ESC_FURNITURE.sub("", text).replace("\x02", "").lower())
+    return "".join(w for w in words if w not in _CELL_WORDS and not w.isdigit())
+
+
+def on_page(text, page):
+    """Whether a row's text stands on its page (the plain reading) word for word, in order: its
+    words one run of the page's, the class and level cell, footnote letters and reference
+    numbers that pdftotext may set among them left out of both, and the spaces between words
+    too (so that a word hyphenated at a line's end, with the cell between its halves, reads
+    whole)."""
+    bare = _bare(text)
+    return bare != "" and bare in _bare(page)
+
+
+def merge(rule, ai, plain=None):
+    """(rows, report) of one guideline's rule rows and the model's rows (`ai_rows`).
+
+    A model row and a rule row are one recommendation when their pages are at most AI_PAGES
+    apart and their words alike by AI_MATCH or more, each paired once, the most alike first.
+    Rows, in page order: a pair that agrees on class and level is the rule's row with source
+    "rule+ai" and confirmed 1; a pair that does not is the rule's row as it was (source "rule",
+    confirmed 0) and is listed under `disagree`; a rule row the model did not read is "rule",
+    and a model row the rule did not read is "ai", both unconfirmed. `plain` (the pages read
+    without -layout, as `esc` reads them) lets the report say how many of the model-only rows
+    stand whole on their page (`ai_whole`): their wording is then the page's.
+
+    report: {rule, ai, agree, disagree: [{page, id_text, rule: [class, level], ai: [...]}],
+    rule_only, ai_only, ai_unsure, ai_whole}."""
+    pairs = []
+    for i, a in enumerate(ai):
+        for j, r in enumerate(rule):
+            if abs(a["page"] - r["page"]) <= AI_PAGES:
+                score = _alike(a["text"], r["text"])
+                if score >= AI_MATCH:
+                    pairs.append((-score, abs(a["page"] - r["page"]), i, j))
+    pairs.sort()
+    of_ai, of_rule = {}, {}
+    for _, _, i, j in pairs:
+        if i not in of_ai and j not in of_rule:
+            of_ai[i], of_rule[j] = j, i
+    out, disagree, whole = [], [], 0
+    for j, r in enumerate(rule):
+        row = dict(r, source="rule", confirmed=0)
+        if j in of_rule:
+            a = ai[of_rule[j]]
+            if (a["class"], a["level"]) == (r.get("class"), r.get("level")):
+                row.update(source="rule+ai", confirmed=1)
+            else:
+                disagree.append(
+                    {
+                        "page": r["page"],
+                        "text": r["text"],
+                        "rule": [r.get("class"), r.get("level")],
+                        "ai": [a["class"], a["level"]],
+                    }
+                )
+        out.append((r["page"], 0, j, row))
+    for i, a in enumerate(ai):
+        if i in of_ai:
+            continue
+        row = {k: a[k] for k in ("page", "section", "text", "class", "level", "strength")}
+        row.update(source="ai", confirmed=0)
+        out.append((a["page"], 1, i, row))
+        if (
+            plain is not None
+            and a["page"] <= len(plain)
+            and on_page(a["text"], plain[a["page"] - 1])
+        ):
+            whole += 1
+    out.sort(key=lambda x: x[:3])
+    rows = [x[3] for x in out]
+    count = collections.Counter(r["source"] for r in rows)
+    report = {
+        "rule": len(rule),
+        "ai": len(ai),
+        "agree": count["rule+ai"],
+        "disagree": disagree,
+        "rule_only": len(rule) - len(of_rule),
+        "ai_only": count["ai"],
+        "ai_unsure": sum(1 for a in ai if a.get("unsure")),
+    }
+    if plain is not None:
+        report["ai_whole"] = whole
+    return rows, report
+
+
+def ai_file(folder, rel):
+    """Where the model's rows for the library file `rel` are kept in `folder`."""
+    stem = os.path.splitext(rel.replace("\\", "/"))[0]
+    return os.path.join(folder, AI_FOLDER, *(stem + AI_SUFFIX).split("/"))
+
+
+def with_ai(rows, path):
+    """(rows, report) of a document's rule rows and the model's rows in the file `path` (a
+    missing file: the rows as they are, report None). Problems with the file's lines are in the
+    report (`problems`, how many)."""
+    if not os.path.isfile(path):
+        return rows, None
+    with open(path, encoding="utf-8") as f:
+        ai, problems = ai_rows(f.read())
+    merged, report = merge(rows, ai)
+    report["problems"] = len(problems)
+    return merged, report
+
+
+def merge_report(name, report, problems=()):
+    """The merge of one file as Markdown: the counts, then each disagreement (page, the rule's
+    class and level, the model's, the row's first words) and each problem of the model's file."""
+    out = [
+        "%s: %d rule rows, %d read by the model; %d agree (rule+ai), %d disagree, %d rule only, "
+        "%d model only (%s%d marked unsure)"
+        % (
+            name,
+            report["rule"],
+            report["ai"],
+            report["agree"],
+            len(report["disagree"]),
+            report["rule_only"],
+            report["ai_only"],
+            "%d stand whole on their page; " % report["ai_whole"] if "ai_whole" in report else "",
+            report["ai_unsure"],
+        )
+    ]
+    for d in report["disagree"]:
+        out.append(
+            "  disagree p. %d: rule %s %s, model %s %s: %s"
+            % (d["page"], d["rule"][0], d["rule"][1], d["ai"][0], d["ai"][1], d["text"][:70])
+        )
+    for p in problems:
+        out.append("  problem: %s" % p)
+    return "\n".join(out)
 
 
 # ---------------------------------------------------------------- BTS: marked statements
@@ -1140,7 +1418,72 @@ def table(family, results):
     return "\n".join(out)
 
 
+def _page_list(spec, last):
+    """Pages from "3,7-9" (None: all of them)."""
+    if not spec:
+        return None
+    out = []
+    for part in spec.split(","):
+        a, _, b = part.strip().partition("-")
+        out += range(int(a), int(b or a) + 1)
+    return [p for p in out if 1 <= p <= last]
+
+
+def main_read(argv):
+    ap = argparse.ArgumentParser(
+        prog="evidence_rows.py read",
+        description="The pages of an ESC guideline the AI pass reads (docs/esc-ai-pass.md).",
+    )
+    ap.add_argument("pdf")
+    ap.add_argument("--pages", help='only these pages ("3,7-9"); default: the table pages')
+    ap.add_argument("--no-halves", action="store_true", help="the whole page only")
+    args = ap.parse_args(argv)
+    _, whole, left, right = esc_views(args.pdf)
+    if args.no_halves:
+        left = right = ()
+    pages = _page_list(args.pages, len(whole))
+    pages = esc_pass_pages(whole) if pages is None else pages
+    text = esc_pass_text(whole, left, right, pages)
+    sys.stdout.write(text)
+    sys.stderr.write(
+        "%d of %d pages, %d characters (about %d tokens)\n"
+        % (len(pages), len(whole), len(text), len(text) // 4)
+    )
+    return 0
+
+
+def main_merge(argv):
+    ap = argparse.ArgumentParser(
+        prog="evidence_rows.py merge",
+        description="An ESC guideline's rule rows merged with the model's (issue #268).",
+    )
+    ap.add_argument("pdf")
+    ap.add_argument("ai", help="the model's rows, JSON lines (docs/esc-ai-pass.md)")
+    ap.add_argument("--json", help="write the merged rows and the report here")
+    ap.add_argument("--pages", help='only the rule rows of these pages ("3,7-9"): a part read')
+    args = ap.parse_args(argv)
+    plain, whole, left, right = esc_views(args.pdf)
+    rule = esc_rows(plain, whole, left, right)
+    pages = _page_list(args.pages, len(whole))
+    if pages is not None:
+        rule = [r for r in rule if r["page"] in pages]
+    with open(args.ai, encoding="utf-8") as f:
+        ai, problems = ai_rows(f.read())
+    rows, report = merge(rule, ai, plain)
+    report["problems"] = len(problems)
+    print(merge_report(os.path.basename(args.pdf), report, problems))
+    if args.json:
+        with open(args.json, "w", encoding="utf-8") as out:
+            json.dump({"rows": rows, "report": report}, out, ensure_ascii=False, indent=1)
+    return 0
+
+
 def main(argv=None):
+    argv = sys.argv[1:] if argv is None else list(argv)
+    if argv[:1] == ["read"]:
+        return main_read(argv[1:])
+    if argv[:1] == ["merge"]:
+        return main_merge(argv[1:])
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("family", choices=sorted(PARSERS))
     ap.add_argument("paths", nargs="+", help="PDF files, or folders read for the family's files")

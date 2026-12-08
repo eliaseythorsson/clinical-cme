@@ -74,7 +74,8 @@ your list file; `<skill>` the folder that holds `references/`.
    recommendation, strength and level), settle the claim, and confirm the row: `python3
    <skill>/scripts/cme.py evidence-confirm --work <work> --row <row id> …` (every such row of the
    list in one call, after the batch). When it does not, confirm nothing and settle from the
-   passage. Rows that do not answer the claim leave it to the passages.
+   passage. A row `read_by` `rule+ai` was read the same by the rule and by a model
+   (issue #268) and counts as confirmed. Rows that do not answer the claim leave it to the passages.
 4. A claim is **settled from a passage** when the passage itself gives the recommendation or
    the figure in question, in a document that is the edition the claim cites (its tag) or a
    newer one. Write its block as §4 says; under **Source** give the document's title, year,

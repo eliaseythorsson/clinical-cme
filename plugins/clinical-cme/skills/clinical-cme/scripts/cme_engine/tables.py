@@ -470,7 +470,7 @@ COMMANDS = (
         "first `rows`: up to three of its rows that hold at least two of the keywords, best "
         "first (the keywords held, a rarer one weighing more), each whole with `source`, `tag`, "
         "`year`, `url`, `row` (its id, the same at every rebuild), `page`, `number`, `section`, "
-        "`strength`, `level`, `read_by` (`rule` or `ai`), `status` (`confirmed`, `unconfirmed` "
+        "`strength`, `level`, `read_by` (`rule`, `ai` or `rule+ai`), `status` (`confirmed`, `unconfirmed` "
         "or `stale`, by `confirmed.jsonl`; issue #267), `confirmed` (true when the status is), "
         "`confirmed_on` (the date of the confirmation, confirmed or stale), `matched` and `text` "
         "(an empty list when none holds them); then up to three passages (`--top`, at most five) that hold at least "

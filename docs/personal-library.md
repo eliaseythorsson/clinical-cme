@@ -73,7 +73,10 @@ goes by its guideline tag's first word (`NICE NG250 2025.pdf`: `nice`), then by 
 file names (`FAMILY_FILES`), then by the fallback order (`FALLBACK`, when there is one). A claim
 that cites the guideline gets its matching rows before any passage. The summary counts the rows
 by family (`rows_by_family`) and names a file whose parser failed (`rows_failed`); that file
-keeps its passages. Rows are your documents' text, like the passages: they stay where the index
+keeps its passages. A model's reading of an ESC guideline's tables (`esc-ai-pass.md`), kept in
+the folder as `_rows/<file's name>.ai.jsonl`, is merged with the rule's rows at each build: a
+row both read alike is marked `rule+ai`, one only the model read `ai` (unconfirmed), and the
+summary lists where the two disagree (`rows_ai`, `rows_by_source`). Rows are your documents' text, like the passages: they stay where the index
 is.
 
 ## Confirmed rows
