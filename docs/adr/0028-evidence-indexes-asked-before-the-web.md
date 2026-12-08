@@ -53,3 +53,17 @@ Decided:
 - A passage is given as about 700 characters round the claim's keywords (`--full` for the
   whole), keywords weigh by rarity, and a tagged document that answers is the only one given.
 - The database holds the documents' text, as the index does: it stays the learner's.
+
+## Amended by issue #266
+
+- A library's index also holds its guidelines' recommendations as rows, read by the parsers of
+  `evidence_rows.py` (one per guideline family; which parser reads a file goes by its tag, then
+  by the family's file names, then a fallback order). In the JSON lines a row is
+  `[document, locator, text, row]` after the passages, which a reader that knows no rows takes
+  for one more passage; in the database, a `rows` table with its own full-text index. A row's id
+  (the document's hash and the guideline's number for it, or a hash of its text) holds across
+  rebuilds; `source` says whether a rule or a model read it, and `confirmed` whether a checker
+  has read it against its page.
+- `evidence-match` gives a claim that cites a tag the matching rows of that document first
+  (`rows`), then the passages as before. Rows are guideline text: like the passages, they stay
+  the learner's.

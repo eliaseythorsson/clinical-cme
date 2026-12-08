@@ -41,7 +41,10 @@ then put `library.db.gz` (`gzip -9 library.db`) and `library.jsonl.gz` into a pr
 repository's `index` branch. The documents themselves then exist in one place only.
 
 Run `python3 evidence_index.py library <folder> --out <folder>/library.jsonl.gz` (it needs
-`pdftotext`, from poppler-utils, for PDFs) and connect the folder to the session.
+`pdftotext`, from poppler-utils, for PDFs) and connect the folder to the session. Keep
+`evidence_rows.py` beside `evidence_index.py` (both from the repository's root): with it, the
+index also holds each guideline's recommendations as rows (below); without it, passages only,
+and the summary says so.
 
 ## Keeping it current
 
@@ -59,6 +62,19 @@ check then asks the engine (`cme.py evidence-match`) for the passages that hold 
 keywords, and settles the claim from a passage that gives the recommendation or figure, citing
 your document, its year and the page or section. Only what your library does not settle is
 looked up on the web. Feedback and cards paraphrase and cite; they do not copy passages.
+
+## Recommendation rows
+
+A guideline whose family has a parser in `evidence_rows.py` (`PARSERS`: NICE's numbered
+recommendations first, more families as they are added) is also read as rows: one
+recommendation each, with its number, page, section, strength and level as the guideline gives
+them, and an id that stays the same at every rebuild of the same file. Which parser reads a file
+goes by its guideline tag's first word (`NICE NG250 2025.pdf`: `nice`), then by the family's
+file names (`FAMILY_FILES`), then by the fallback order (`FALLBACK`, when there is one). A claim
+that cites the guideline gets its matching rows before any passage. The summary counts the rows
+by family (`rows_by_family`) and names a file whose parser failed (`rows_failed`); that file
+keeps its passages. Rows are your documents' text, like the passages: they stay where the index
+is.
 
 ## Limits
 

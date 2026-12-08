@@ -26,6 +26,11 @@ preparation, when `library` is set:
 - **a folder on their computer that is connected to this session**: copy `library.db.gz` (or
   `library.db`), else `library.jsonl.gz`, from it into the work folder.
 
+When the library's index was built with the row parsers (`evidence_rows.py`, beside the
+builder), a guideline's recommendations are also in it as rows: one recommendation each, with
+its number, page, strength and level as the guideline gives them. A claim that cites that
+guideline's tag gets its matching rows first (`rows`), then the passages.
+
 `evidence-match` gives, for each claim, the part of a passage round its keywords. That is
 enough to settle most claims; ask again with `--full` for a claim whose recommendation is cut
 off, not for every claim.

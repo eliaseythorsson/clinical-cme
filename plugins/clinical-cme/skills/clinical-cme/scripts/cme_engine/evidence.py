@@ -41,6 +41,12 @@ from .work import in_work
 # or the same gzip-compressed; issue #247): the same passages, asked in a millisecond. It is read
 # in place of the library's JSON lines when this Python's sqlite3 has FTS5; otherwise the JSON
 # lines are, with the same answer in the same form.
+#
+# A library's index may also hold its guidelines' recommendations as rows (issue #266): in the
+# JSON lines, [document, locator, text, row] after the passages (row: {"id", "page", "number",
+# "section", "strength", "level", "family", "source", "confirmed"}); in the database, the table
+# `rows` with its full-text index `rows_fts`. A claim that cites a guideline tag gets the rows of
+# that document that hold its keywords before any passage (`match_rows`).
 
 DOCUMENT, LOCATOR, TEXT = range(3)
 RECOMMENDS_RE = re.compile(r"\b(?:recommend|suggest|should|offer|consider|advise|indicated)")
@@ -127,7 +133,13 @@ def open_db(work):
         "source": meta.get("source") or "personal",
         "documents": documents,
         "passages": int(meta.get("passages") or 0),
+        "rows": 0,
     }
+    try:  # a database from before the rows (issue #266) has none
+        db.execute("select rowid from rows_fts where rows_fts match ? limit 1", ('"a"',))
+        header["rows"] = db.execute("select count(*) from rows").fetchone()[0]
+    except sqlite3.Error:
+        pass
     return db, header
 
 
@@ -136,9 +148,45 @@ class Index:
     memory (`rows`, from JSON lines) or in a database (`db`)."""
 
     def __init__(self, source, header, rows=None, db=None):
-        self.source, self.header, self.rows, self.db = source, header, rows, db
+        self.source, self.header, self.db = source, header, db
+        self.recs = None
+        if rows is not None:  # the lines: passages, then the rows of a library's guidelines
+            self.recs = [r for r in rows if len(r) > 3 and isinstance(r[3], dict)]
+            rows = [r for r in rows if not (len(r) > 3 and isinstance(r[3], dict))]
+        self.rows = rows
         self.low = [r[TEXT].lower() for r in rows] if rows is not None else None
         self.count = len(rows) if rows is not None else header.get("passages", 0)
+        self.row_count = len(self.recs) if self.recs is not None else header.get("rows", 0)
+
+    def rows_of(self, documents, rungs):
+        """[(row, document, text)] of the given documents (their places in the header) that hold
+        one of a claim's keywords, in the order written: from the lines, or by the database's
+        full-text index of the rows."""
+        if not documents or not self.row_count:
+            return []
+        if self.db is None:
+            out = []
+            for document, _, text, row in (r[:4] for r in self.recs):
+                if document in documents and any(r.where(text.lower(), "") == 0 for _, r in rungs):
+                    out.append((row, document, text))
+            return out
+        query = " OR ".join(ph for ph in (_phrase(w) for w, _ in rungs) if ph)
+        if not query:
+            return []
+        found = self.db.execute(
+            "select r.id, r.doc, r.page, r.number, r.section, r.text, r.strength, r.level, "
+            "r.family, r.source, r.confirmed from rows_fts f join rows r on r.rowid = f.rowid "
+            "where rows_fts match ? and r.doc in (%s) order by r.rowid"
+            % ", ".join("?" * len(documents)),
+            [query] + sorted(documents),
+        ).fetchall()
+        names = ("id", "doc", "page", "number", "section", "text", "strength", "level")
+        names += ("family", "source", "confirmed")
+        out = []
+        for values in found:
+            row = dict(zip(names, values))
+            out.append((row, row.pop("doc"), row.pop("text")))
+        return out
 
     def candidates(self, rungs):
         """([(order, document, locator, text)], {keyword: passages that hold it}) for a
@@ -289,6 +337,64 @@ def match_passages(indexes, words, tag=None, top=EVIDENCE_TOP, full=False):
     return out, need
 
 
+def match_rows(indexes, words, tag, top=EVIDENCE_TOP):
+    """The recommendation rows of the document a guideline `tag` stands for that hold a claim's
+    keywords: (rows best first, up to `top`; or None when no index has rows of that document).
+    A row counts when it holds at least two of the keywords (the one, when only one is given);
+    best first: the keywords held, each weighing more the rarer it is among the document's
+    rows; then the order written. A row is given whole (up to EVIDENCE_PASSAGE characters)."""
+    want = _tag_key(tag)
+    if not want:
+        return None
+    rungs = [(w, Rung([w])) for w in words]
+    need = min(2, len(rungs))
+    asked, has_rows = [], False
+    for index in indexes:
+        documents = {n for n, doc in enumerate(index.header["documents"]) if want in _tags(doc)}
+        if documents and index.row_count:
+            has_rows = has_rows or any(index.header["documents"][n].get("rows") for n in documents)
+            asked += [
+                (index, row, document, text)
+                for row, document, text in index.rows_of(documents, rungs)
+            ]
+    if not has_rows and not asked:
+        return None
+    held_by = [[w for w, r in rungs if r.where(text.lower(), "") == 0] for _, _, _, text in asked]
+    total = len(asked)
+    weight = {
+        w: math.log(1 + (total + 1) / (sum(w in held for held in held_by) + 1)) for w, _ in rungs
+    }
+    found = []
+    for n, ((index, row, document, text), held) in enumerate(zip(asked, held_by)):
+        if len(held) >= need:
+            found.append(
+                (-round(sum(weight[w] for w in held), 3), n, index, row, document, text, held)
+            )
+    found.sort(key=lambda x: x[:2])
+    out = []
+    for _, _, index, row, document, text, held in found[:top]:
+        doc = index.header["documents"][document]
+        out.append(
+            {
+                "source": index.source,
+                "tag": doc.get("tag"),
+                "year": doc.get("year"),
+                "url": doc.get("url"),
+                "row": row.get("id"),
+                "page": row.get("page"),
+                "number": row.get("number"),
+                "section": row.get("section"),
+                "strength": row.get("strength"),
+                "level": row.get("level"),
+                "read_by": row.get("source") or "rule",
+                "confirmed": bool(row.get("confirmed")),
+                "matched": held,
+                "text": text[:EVIDENCE_PASSAGE],
+            }
+        )
+    return out
+
+
 def tagged_document(indexes, tag):
     """What the indexes know of the document a guideline tag stands for, whether or not they
     hold its text: {"title", "year", "url", "licence", "indexed"}, the one with text first;
@@ -345,6 +451,9 @@ def cmd_evidence_match(args):
         }
         for index in indexes
     ]
+    for said, index in zip(listing, indexes):
+        if index.row_count:
+            said["rows"] = index.row_count
     if not indexes:
         print(
             json.dumps(
@@ -367,8 +476,12 @@ def cmd_evidence_match(args):
         words = split_words(text)
         if not words:
             die("--find %s has no keyword" % key)
+        rows = match_rows(indexes, words, tags.get(key), top)
         passages, need = match_passages(indexes, words, tags.get(key), top, args.full)
-        claim = {"key": key, "need": need, "found": passages}
+        claim = {"key": key, "need": need}
+        if rows is not None:  # the tagged document has rows: those first, then the passages
+            claim["rows"] = rows
+        claim["found"] = passages
         document = tagged_document(indexes, tags.get(key))
         if document:
             claim["document"] = document

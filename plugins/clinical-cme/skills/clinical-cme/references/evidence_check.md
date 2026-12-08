@@ -59,15 +59,23 @@ your list file; `<skill>` the folder that holds `references/`.
    two to five words or short phrases the source would use for it, separated by `;`: the
    condition, the drug or test, the threshold's name), and `--tag` with the guideline tag the
    claim cites, when it cites one. Each passage comes as the part round the keywords; when a
-   recommendation is cut off there, ask for that claim again with `--full`.
-3. A claim is **settled from a passage** when the passage itself gives the recommendation or
+   recommendation is cut off there, ask for that claim again with `--full`. When the library
+   holds the tagged guideline's recommendations as rows, the claim comes back with `rows`
+   first, then the passages (`found`).
+3. A claim is **settled from a row** when the row (one recommendation of the cited guideline,
+   in its own words, with its `number`, `page`, `strength` and `level` where the guideline gives
+   them) gives the recommendation in question: under **Source** give the document, the row's
+   number or page and its strength, "read in the learner's own library". A row `read_by` `ai`
+   and not `confirmed` settles nothing by itself: read its page's passage (the same keywords,
+   `--full`) and settle from that. Rows that do not answer the claim leave it to the passages.
+4. A claim is **settled from a passage** when the passage itself gives the recommendation or
    the figure in question, in a document that is the edition the claim cites (its tag) or a
    newer one. Write its block as §4 says; under **Source** give the document's title, year,
    the passage's `locator` and its `url`, and say where it was read: "read in the learner's
    own library" (`source` `personal`) or "read in the open index" (`open`). A passage that is
    on the topic without the figure settles nothing; neither does an older edition than the one
    cited.
-4. Only the claims not settled go on to §2 and §3. For such a claim that came back with a
+5. Only the claims not settled go on to §2 and §3. For such a claim that came back with a
    `document` (the indexes list the guideline its tag stands for, without text that settles
    it), fetch that `url` first: it is the document itself, so no search for it is needed.
 
