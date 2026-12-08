@@ -43,6 +43,15 @@ repository's `index` branch. The documents themselves then exist in one place on
 Run `python3 evidence_index.py library <folder> --out <folder>/library.jsonl.gz` (it needs
 `pdftotext`, from poppler-utils, for PDFs) and connect the folder to the session.
 
+## Keeping it current
+
+Add or replace documents in the folder whenever you like; the index is rebuilt from the whole
+folder (a few hundred guidelines take about a minute). `python3 evidence_index.py library
+<folder> --out <folder>/_index/library.jsonl.gz --if-changed` does nothing when the folder is as
+it was at the last build, so it can run on a schedule (weekly is plenty) at no cost on the weeks
+nothing changed. The summary's `check` lists files that read as an erratum or a summary, to
+replace with the full document.
+
 ## What a round does with it
 
 At the start, the assistant copies `library.db.gz` (or `library.jsonl.gz`) into the round's work folder. The evidence

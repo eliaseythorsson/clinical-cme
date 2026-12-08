@@ -19,6 +19,8 @@ looks for anything on the web. Nothing here ships with the plugin. Two builders:
         with a full-text index (`library.db`; `--no-db` leaves it out), which the engine asks
         first; a file that is on disk twice under two tags is indexed once and found by
         either, and a file that reads as an erratum or a summary is listed under `check`.
+        With `--if-changed` nothing is built when the folder is as it was at the last build
+        (which a scheduled rebuild asks first).
 
     python3 evidence_index.py open --sources evidence_sources.json --out evidence_open.jsonl.gz
         The open-text index: for each source of the list ({"sources": [{"tag", "doi" or
@@ -489,6 +491,26 @@ def library_files(folder, ignore=()):
     return sorted(out)
 
 
+def library_fingerprint(folder):
+    """What a library folder holds, as one short string: it changes when a document is added,
+    taken away or replaced (by path, size and time of change), when `library.json` changes, and
+    when this script writes its index or database in another form."""
+    told = hashlib.sha256()
+    told.update(("%d %d %d\n" % (INDEX_VERSION, DB_VERSION, FOLD_VERSION)).encode())
+    names = [MANIFEST] if os.path.exists(os.path.join(folder, MANIFEST)) else []
+    ignore = []
+    if names:
+        try:
+            with open(os.path.join(folder, MANIFEST), encoding="utf-8") as f:
+                ignore = [str(p) for p in json.load(f).get("ignore") or []]
+        except (OSError, ValueError):
+            pass
+    for rel in names + library_files(folder, ignore):
+        st = os.stat(os.path.join(folder, rel))
+        told.update(("%s\t%d\t%d\n" % (rel, st.st_size, int(st.st_mtime))).encode())
+    return told.hexdigest()[:24]
+
+
 def build_library(folder, today, run=subprocess.run):
     """(header, rows) of the index of a library folder. A document that cannot be read is
     listed with its `error` and no passages."""
@@ -847,6 +869,11 @@ def main(argv=None):
     s.add_argument("folder")
     s.add_argument("--db", help="the database beside the index (default: OUT's name with .db)")
     s.add_argument("--no-db", action="store_true")
+    s.add_argument(
+        "--if-changed",
+        action="store_true",
+        help="do nothing when the folder is as it was at the last build (OUT.fingerprint)",
+    )
     s = sub.add_parser("open")
     s.add_argument("--sources", required=True)
     s.add_argument("--pause", type=float, default=0.5)
@@ -863,6 +890,12 @@ def main(argv=None):
         if not os.path.isdir(args.folder):
             print(json.dumps({"ok": False, "error": "%s is not a folder" % args.folder}))
             return 1
+        mark, now = args.out + ".fingerprint", library_fingerprint(args.folder)
+        if args.if_changed and os.path.exists(args.out) and os.path.exists(mark):
+            with open(mark, encoding="utf-8") as f:
+                if f.read().strip() == now:
+                    print(json.dumps({"ok": True, "unchanged": True, "out": args.out}))
+                    return 0
         header, rows = build_library(args.folder, today)
     else:
         with open(args.sources, encoding="utf-8") as f:
@@ -896,6 +929,9 @@ def main(argv=None):
     with open(args.out, "wb") as f:
         f.write(data)
     said = summary(header, rows, args.out, data)
+    if args.command == "library":
+        with open(mark, "w", encoding="utf-8") as f:
+            f.write(now + "\n")
     if args.command == "library" and not args.no_db:
         db = args.db or re.sub(r"(\.jsonl)?(\.gz)?$", "", args.out) + ".db"
         if has_fts5():
