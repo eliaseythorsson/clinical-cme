@@ -220,17 +220,17 @@ drafts an equivalent blueprint in the same format for you to check.
     - Restriction of exercise and when to resume [ESC myocarditis and pericarditis 2025]
 - CARD-08  Pulmonary embolism
   - CARD-08a  Diagnostic strategy  (aspects: diagnosis very high, testing high)
-    - Pre-test probability and whether to use an age-adjusted D-dimer [ESC PE 2019]
-    - Which imaging to use when CT pulmonary angiography is contraindicated [ESC PE 2019]
-    - Bedside echocardiography in suspected high-risk PE too unstable for CT [ESC PE 2019]
+    - Pre-test probability and whether to use an age-adjusted D-dimer [ESC PE 2019; AHA/ACC PE 2026]
+    - Which imaging to use when CT pulmonary angiography is contraindicated [ESC PE 2019; AHA/ACC PE 2026]
+    - Bedside echocardiography in suspected high-risk PE too unstable for CT [ESC PE 2019; AHA/ACC PE 2026]
   - CARD-08b  Risk stratification and reperfusion  (aspects: prognosis high, management high, disposition high)
-    - Classifying intermediate-high versus intermediate-low risk (PESI, RV dysfunction, troponin) [ESC PE 2019]
-    - Whether systemic thrombolysis is indicated, including rescue in intermediate-high risk [ESC PE 2019]
-    - Which low-risk patients qualify for early discharge [ESC PE 2019]
+    - Classifying intermediate-high versus intermediate-low risk (PESI, RV dysfunction, troponin) [ESC PE 2019; AHA/ACC PE 2026]
+    - Whether systemic thrombolysis is indicated, including rescue in intermediate-high risk [ESC PE 2019; AHA/ACC PE 2026]
+    - Which low-risk patients qualify for early discharge [ESC PE 2019; AHA/ACC PE 2026]
   - CARD-08c  Anticoagulant choice and duration  (aspects: management very high)
-    - Three months or extended anticoagulation, by provoking factor [ESC PE 2019]
+    - Three months or extended anticoagulation, by provoking factor [ESC PE 2019; AHA/ACC PE 2026]
     - Choice of anticoagulant in cancer-associated PE [ESC cardio-oncology 2022]
-    - Whether a DOAC is appropriate with antiphospholipid syndrome [ESC PE 2019]
+    - Whether a DOAC is appropriate with antiphospholipid syndrome [ESC PE 2019; AHA/ACC PE 2026]
 - CARD-13  Aortic and peripheral vascular disease
   - CARD-13a  Acute aortic syndromes  (aspects: diagnosis very high, management high)
     - Clinical probability, D-dimer and imaging in suspected acute aortic syndrome [ESC PAAD 2024]
@@ -318,7 +318,7 @@ drafts an equivalent blueprint in the same format for you to check.
   - HEME-04a  Deep vein thrombosis: diagnosis and treatment  (aspects: diagnosis high, testing high, management high)
     - How pre-test probability decides between D-dimer and compression ultrasound, and age-adjusted D-dimer [ESVS 2021]
     - Whether an isolated distal DVT is anticoagulated or followed with repeat ultrasound [ESVS 2021]
-    - Whether a first DVT is provoked by a transient or a persistent factor, and so the length of anticoagulation [ESC PE 2019]
+    - Whether a first DVT is provoked by a transient or a persistent factor, and so the length of anticoagulation [ESC PE 2019; AHA/ACC PE 2026]
   - HEME-04b  Cancer-associated and unusual-site thrombosis  (aspects: management high, diagnosis medium)
     - Low-molecular-weight heparin versus a DOAC in cancer-associated thrombosis, by bleeding risk and tumour site [ESMO VTE 2023]
     - Whether incidental splanchnic vein thrombosis is anticoagulated, and with which agent in cirrhosis [EASL vascular liver 2025]
@@ -1554,7 +1554,7 @@ drafts an equivalent blueprint in the same format for you to check.
     - Whether new hypertension after 20 weeks with symptoms or abnormal bloods is pre-eclampsia needing obstetric admission and magnesium [ESC CVD and pregnancy 2025]
     - Which women should take aspirin to prevent pre-eclampsia [ESC CVD and pregnancy 2025]
   - WH-01b  Thrombosis, heart and endocrine disease in pregnancy  (aspects: diagnosis high, testing medium, management high)
-    - Diagnostic pathway for suspected PE in pregnancy (D-dimer, leg ultrasound, CT or perfusion scan) [ESC PE 2019]
+    - Diagnostic pathway for suspected PE in pregnancy (D-dimer, leg ultrasound, CT or perfusion scan) [ESC PE 2019; AHA/ACC PE 2026]
     - Dosing of low-molecular-weight heparin and its timing around delivery [ESC CVD and pregnancy 2025]
     - Anticoagulation strategy for a mechanical heart valve in pregnancy [ESC CVD and pregnancy 2025]
     - Recognising peripartum cardiomyopathy and the decisions on breastfeeding and bromocriptine [ESC CVD and pregnancy 2025]

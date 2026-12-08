@@ -93,6 +93,15 @@
    "doi": "10.1183/13993003.01647-2019"
   },
   {
+   "tag": "AHA/ACC PE 2026",
+   "year": 2026,
+   "expect": [
+    "AHA/ACC",
+    "acute pulmonary embolism"
+   ],
+   "doi": "10.1161/cir.0000000000001415"
+  },
+  {
    "tag": "ESICM shock 2025",
    "year": 2025,
    "expect": [

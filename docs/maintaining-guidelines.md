@@ -37,7 +37,7 @@ MAINTAIN="python3 maintain.py"
   successor (the tag as cited now) is.
 - Each set (today **International** and **Europe**) is checked on its own: the same tag can have a
   different "more appropriate guideline" for each.
-- **The monthly run always passes `--share 3`**: at most ceil(391/3) = 131 tags per set, the
+- **The monthly run always passes `--share 3`**: at most ceil(392/3) = 131 tags per set, the
   never-checked and then the oldest first. The records started all dated 2026-11-27, so listing
   every due tag would bunch about 780 checks (391 per set) into one run around 2027-02-26;
   a third a month spreads them so that each tag is checked about every three months and every

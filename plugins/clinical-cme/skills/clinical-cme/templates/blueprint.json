@@ -520,9 +520,9 @@
     "CARD-08a": {
      "label": "Diagnostic strategy",
      "points": [
-      "Pre-test probability and whether to use an age-adjusted D-dimer [ESC PE 2019]",
-      "Which imaging to use when CT pulmonary angiography is contraindicated [ESC PE 2019]",
-      "Bedside echocardiography in suspected high-risk PE too unstable for CT [ESC PE 2019]"
+      "Pre-test probability and whether to use an age-adjusted D-dimer [ESC PE 2019; AHA/ACC PE 2026]",
+      "Which imaging to use when CT pulmonary angiography is contraindicated [ESC PE 2019; AHA/ACC PE 2026]",
+      "Bedside echocardiography in suspected high-risk PE too unstable for CT [ESC PE 2019; AHA/ACC PE 2026]"
      ],
      "aspects": {
       "diagnosis": 1.3,
@@ -532,9 +532,9 @@
     "CARD-08b": {
      "label": "Risk stratification and reperfusion",
      "points": [
-      "Classifying intermediate-high versus intermediate-low risk (PESI, RV dysfunction, troponin) [ESC PE 2019]",
-      "Whether systemic thrombolysis is indicated, including rescue in intermediate-high risk [ESC PE 2019]",
-      "Which low-risk patients qualify for early discharge [ESC PE 2019]"
+      "Classifying intermediate-high versus intermediate-low risk (PESI, RV dysfunction, troponin) [ESC PE 2019; AHA/ACC PE 2026]",
+      "Whether systemic thrombolysis is indicated, including rescue in intermediate-high risk [ESC PE 2019; AHA/ACC PE 2026]",
+      "Which low-risk patients qualify for early discharge [ESC PE 2019; AHA/ACC PE 2026]"
      ],
      "aspects": {
       "prognosis": 1.0,
@@ -545,9 +545,9 @@
     "CARD-08c": {
      "label": "Anticoagulant choice and duration",
      "points": [
-      "Three months or extended anticoagulation, by provoking factor [ESC PE 2019]",
+      "Three months or extended anticoagulation, by provoking factor [ESC PE 2019; AHA/ACC PE 2026]",
       "Choice of anticoagulant in cancer-associated PE [ESC cardio-oncology 2022]",
-      "Whether a DOAC is appropriate with antiphospholipid syndrome [ESC PE 2019]"
+      "Whether a DOAC is appropriate with antiphospholipid syndrome [ESC PE 2019; AHA/ACC PE 2026]"
      ],
      "aspects": {
       "management": 1.3
@@ -830,7 +830,7 @@
      "points": [
       "How pre-test probability decides between D-dimer and compression ultrasound, and age-adjusted D-dimer [ESVS 2021]",
       "Whether an isolated distal DVT is anticoagulated or followed with repeat ultrasound [ESVS 2021]",
-      "Whether a first DVT is provoked by a transient or a persistent factor, and so the length of anticoagulation [ESC PE 2019]"
+      "Whether a first DVT is provoked by a transient or a persistent factor, and so the length of anticoagulation [ESC PE 2019; AHA/ACC PE 2026]"
      ],
      "aspects": {
       "diagnosis": 1.0,
@@ -4593,7 +4593,7 @@
     "WH-01b": {
      "label": "Thrombosis, heart and endocrine disease in pregnancy",
      "points": [
-      "Diagnostic pathway for suspected PE in pregnancy (D-dimer, leg ultrasound, CT or perfusion scan) [ESC PE 2019]",
+      "Diagnostic pathway for suspected PE in pregnancy (D-dimer, leg ultrasound, CT or perfusion scan) [ESC PE 2019; AHA/ACC PE 2026]",
       "Dosing of low-molecular-weight heparin and its timing around delivery [ESC CVD and pregnancy 2025]",
       "Anticoagulation strategy for a mechanical heart valve in pregnancy [ESC CVD and pregnancy 2025]",
       "Recognising peripartum cardiomyopathy and the decisions on breastfeeding and bromocriptine [ESC CVD and pregnancy 2025]"
