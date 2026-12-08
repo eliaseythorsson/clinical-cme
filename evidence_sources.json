@@ -1,7 +1,7 @@
 {
  "v": 1,
  "kind": "evidence_sources",
- "about": "The sources of the open-text evidence index (issue #243; evidence_index.py, the `evidence-index` workflow): one entry per guideline or paper, {\"tag\": the guideline tag as the blueprint cites it (or null for a paper), \"year\", \"expect\": [words its title must hold], and optionally \"doi\" or \"pmcid\"}. With an identifier, Europe PMC is asked for that record; without one, it is searched by the title words within a year of `year`, and the record whose title holds every word is taken. Either way `expect` must be in the title, so that a wrong record indexes nothing. Its text is indexed only under a licence that permits redistribution; any other source is listed with its identifiers and no text. The `expect` words were written from the tags; an identifier is added here only as read off Europe PMC's own record (to pin a source the search gets wrong). Guidelines that are not journal articles (NICE, WHO, GOLD, GINA, EAU, most JBDS) are not on the list.",
+ "about": "The sources of the open-text evidence index (issue #243; evidence_index.py, the `evidence-index` workflow): one entry per guideline or paper, {\"tag\": the guideline tag as the blueprint cites it (or null for a paper), \"year\", \"expect\": [words its title must hold], and optionally \"doi\" or \"pmcid\"}. With an identifier, Europe PMC is asked for that record; without one, it is searched by the title words within a year of `year`, and the record whose title holds every word is taken. Either way `expect` must be in the title, so that a wrong record indexes nothing. Its text is indexed only under a licence that permits redistribution; any other source is listed with its identifiers and no text. The `expect` words were written from the tags; an identifier is added here only as a build read it off Europe PMC (a source its search found under the right title, checked against the document), or, for one the search got wrong, as read off the right document's record at PubMed, PMC or its publisher. Guidelines that are not one journal article (NICE, WHO, GOLD, GINA, EAU, most JBDS, ESUR's contrast agent guidelines, the living EuroGuiDerm guidelines, the ICM's series of papers) are not on the list.",
  "sources": [
   {
    "tag": "ESC AF 2024",
@@ -144,7 +144,8 @@
    "expect": [
     "KDIGO",
     "acute kidney injury"
-   ]
+   ],
+   "doi": "10.1038/kisup.2012.1"
   },
   {
    "tag": "KDIGO CKD 2024",
@@ -872,9 +873,11 @@
    "tag": "EULAR AAV 2022",
    "year": 2022,
    "expect": [
-    "EULAR",
-    "ANCA-associated vasculitis"
-   ]
+    "EULAR recommendations",
+    "ANCA-associated vasculitis",
+    "2022 update"
+   ],
+   "doi": "10.1136/ard-2022-223764"
   },
   {
    "tag": "EULAR gout diagnosis 2018",
@@ -934,7 +937,8 @@
    "expect": [
     "complicated intra-abdominal infection",
     "Infectious Diseases Society of America"
-   ]
+   ],
+   "doi": "10.1093/cid/ciae346"
   },
   {
    "tag": "ISTH DIC 2013",
@@ -986,7 +990,8 @@
    "expect": [
     "neuroleptic malignant syndrome",
     "consensus"
-   ]
+   ],
+   "doi": "10.4088/jcp.10m06438"
   },
   {
    "tag": "Pituitary Society Cushing's disease consensus 2021",
@@ -1013,7 +1018,8 @@
    "expect": [
     "epidermal necrolysis",
     "S3 guideline"
-   ]
+   ],
+   "doi": "10.1111/ddg.15515"
   },
   {
    "tag": "SEIMC septic arthritis 2024",
@@ -1039,7 +1045,8 @@
    "expect": [
     "chronic pancreatitis",
     "HaPanEU"
-   ]
+   ],
+   "doi": "10.1177/2050640616684695"
   },
   {
    "tag": "World Falls Guidelines 2022",
@@ -1082,7 +1089,8 @@
    "expect": [
     "treatment of hypothyroidism",
     "American Thyroid Association"
-   ]
+   ],
+   "doi": "10.1089/thy.2014.0028"
   },
   {
    "tag": "ATS OHS 2019",
@@ -1099,7 +1107,8 @@
    "expect": [
     "chronic diarrhoea in adults",
     "British Society of Gastroenterology"
-   ]
+   ],
+   "doi": "10.1136/gutjnl-2017-315909"
   },
   {
    "tag": "BSH acute chest syndrome 2015",
@@ -1213,17 +1222,20 @@
    "tag": "EHA CLL 2026",
    "year": 2026,
    "expect": [
+    "EHA Guidelines",
     "chronic lymphocytic leukaemia",
-    "guideline"
-   ]
+    "Richter transformation"
+   ],
+   "doi": "10.1002/hem3.70403"
   },
   {
    "tag": "EHA LBCL 2025",
    "year": 2025,
    "expect": [
-    "large B-cell lymphoma",
-    "guideline"
-   ]
+    "EHA Clinical Practice Guidelines",
+    "large B-cell lymphoma"
+   ],
+   "doi": "10.1002/hem3.70207"
   },
   {
    "tag": "ELN AML 2022",
@@ -1322,7 +1334,8 @@
    "expect": [
     "ESCMID",
     "bacterial meningitis"
-   ]
+   ],
+   "doi": "10.1016/j.cmi.2016.01.007"
   },
   {
    "tag": "ESCMID brain abscess 2024",
@@ -1365,7 +1378,8 @@
    "expect": [
     "post-polypectomy colonoscopy surveillance",
     "ESGE"
-   ]
+   ],
+   "doi": "10.1055/a-1185-3109"
   },
   {
    "tag": "ESICM fluid therapy part 1 2024",
@@ -1382,7 +1396,8 @@
    "expect": [
     "European Society for Immunodeficiencies",
     "working definitions"
-   ]
+   ],
+   "doi": "10.1016/j.jaip.2019.02.004"
   },
   {
    "tag": "ESMO cancer pain 2018",
@@ -1410,7 +1425,8 @@
    "expect": [
     "intracerebral haemorrhage",
     "European Stroke Organisation"
-   ]
+   ],
+   "doi": "10.1177/23969873251340815"
   },
   {
    "tag": "ESO TIA 2021",
@@ -1427,15 +1443,8 @@
    "expect": [
     "ESPEN",
     "clinical nutrition and hydration in geriatrics"
-   ]
-  },
-  {
-   "tag": "ESUR contrast media 2025",
-   "year": 2025,
-   "expect": [
-    "contrast media",
-    "ESUR"
-   ]
+   ],
+   "doi": "10.1016/j.clnu.2022.01.024"
   },
   {
    "tag": "ESVS 2021",
@@ -1452,7 +1461,8 @@
    "expect": [
     "carotid and vertebral artery disease",
     "European Society for Vascular Surgery"
-   ]
+   ],
+   "doi": "10.1016/j.ejvs.2022.04.011"
   },
   {
    "tag": "ESVS chronic venous disease 2022",
@@ -1469,7 +1479,8 @@
    "expect": [
     "European Thyroid Association",
     "Graves' hyperthyroidism"
-   ]
+   ],
+   "doi": "10.1159/000490384"
   },
   {
    "tag": "ETA subclinical hypothyroidism 2013",
@@ -1477,15 +1488,18 @@
    "expect": [
     "ETA guideline",
     "subclinical hypothyroidism"
-   ]
+   ],
+   "doi": "10.1159/000356507"
   },
   {
    "tag": "EULAR PsA 2023",
    "year": 2023,
    "expect": [
-    "EULAR",
-    "psoriatic arthritis"
-   ]
+    "EULAR recommendations",
+    "psoriatic arthritis",
+    "pharmacological therapies"
+   ],
+   "doi": "10.1136/ard-2024-225531"
   },
   {
    "tag": "EULAR RA 2025",
@@ -1501,9 +1515,10 @@
    "tag": "EULAR SSc 2023",
    "year": 2023,
    "expect": [
-    "EULAR",
-    "systemic sclerosis"
-   ]
+    "EULAR recommendations",
+    "treatment of systemic sclerosis"
+   ],
+   "doi": "10.1136/ard-2024-226430"
   },
   {
    "tag": "EULAR infection screening points to consider 2022",
@@ -1531,14 +1546,6 @@
    ]
   },
   {
-   "tag": "EuroGuiDerm psoriasis 2025",
-   "year": 2025,
-   "expect": [
-    "EuroGuiDerm",
-    "psoriasis"
-   ]
-  },
-  {
    "tag": "Fifth International Workshop on primary hyperparathyroidism 2022",
    "year": 2022,
    "expect": [
@@ -1546,14 +1553,6 @@
     "Fifth International Workshop"
    ],
    "doi": "10.1002/jbmr.4677"
-  },
-  {
-   "tag": "ICM 2025",
-   "year": 2025,
-   "expect": [
-    "International Consensus Meeting",
-    "periprosthetic joint infection"
-   ]
   },
   {
    "tag": "IDSA infectious diarrhoea 2017",
@@ -1599,7 +1598,8 @@
    "expect": [
     "Society for Endocrinology",
     "acute hypocalcaemia"
-   ]
+   ],
+   "doi": "10.1530/ec-16-0056"
   },
   {
    "tag": "SfE pituitary apoplexy 2011",
@@ -1625,7 +1625,8 @@
    "expect": [
     "adhesive small bowel obstruction",
     "Bologna guidelines"
-   ]
+   ],
+   "doi": "10.1186/s13017-018-0185-2"
   },
   {
    "tag": "AABB 2023",
@@ -1642,7 +1643,8 @@
    "expect": [
     "multiple endocrine neoplasia type 1",
     "consensus"
-   ]
+   ],
+   "doi": "10.1016/j.eprac.2025.02.001"
   },
   {
    "tag": "AACT/EAPCCT single-dose charcoal position 2005",
@@ -1650,7 +1652,8 @@
    "expect": [
     "position paper",
     "single-dose activated charcoal"
-   ]
+   ],
+   "doi": "10.1081/clt-200051867"
   },
   {
    "tag": "AAO-HNS BPPV 2017",
@@ -1685,7 +1688,8 @@
    "expect": [
     "rheumatoid arthritis classification criteria",
     "2010"
-   ]
+   ],
+   "doi": "10.1002/art.27584"
   },
   {
    "tag": "AHA CRAO scientific statement 2021",
@@ -1710,7 +1714,8 @@
    "expect": [
     "catatonia",
     "British Association for Psychopharmacology"
-   ]
+   ],
+   "doi": "10.1177/02698811231158232"
   },
   {
    "tag": "BSG abnormal liver tests 2018",
@@ -1718,7 +1723,8 @@
    "expect": [
     "abnormal liver blood tests",
     "guidelines"
-   ]
+   ],
+   "doi": "10.1136/gutjnl-2017-314924"
   },
   {
    "tag": "BSH thrombophilia 2022",
@@ -1726,7 +1732,8 @@
    "expect": [
     "thrombophilia testing",
     "British Society for Haematology"
-   ]
+   ],
+   "doi": "10.1111/bjh.18239"
   },
   {
    "tag": "BTS bronchiectasis 2019",
@@ -1786,7 +1793,8 @@
    "expect": [
     "chronic inflammatory demyelinating polyradiculoneuropathy",
     "European Academy of Neurology"
-   ]
+   ],
+   "doi": "10.1111/ene.14959"
   },
   {
    "tag": "EANM/SNMMI FDG-PET infection 2013",
@@ -1794,7 +1802,8 @@
    "expect": [
     "EANM/SNMMI",
     "inflammation and infection"
-   ]
+   ],
+   "doi": "10.2967/jnumed.112.112524"
   },
   {
    "tag": "EANO-ESMO brain metastases 2021",
@@ -1845,7 +1854,7 @@
    "tag": "EASL PBC 2025",
    "year": 2025,
    "expect": [
-    "EASL",
+    "EASL Clinical Practice Guidelines",
     "primary biliary cholangitis"
    ]
   },
@@ -1873,7 +1882,8 @@
    "expect": [
     "EASL",
     "haemochromatosis"
-   ]
+   ],
+   "doi": "10.1016/j.jhep.2022.03.033"
   },
   {
    "tag": "EASL liver transplantation 2024",
@@ -1881,15 +1891,17 @@
    "expect": [
     "EASL",
     "liver transplantation"
-   ]
+   ],
+   "doi": "10.1016/j.jhep.2024.07.032"
   },
   {
    "tag": "EASL vascular liver 2025",
    "year": 2025,
    "expect": [
-    "EASL",
-    "vascular"
-   ]
+    "EASL Clinical Practice Guidelines",
+    "vascular diseases of the liver"
+   ],
+   "doi": "10.1016/j.jhep.2025.08.001"
   },
   {
    "tag": "EASL-ERN Wilson 2025",
@@ -1921,9 +1933,10 @@
    "tag": "ECTS denosumab discontinuation 2021",
    "year": 2021,
    "expect": [
-    "denosumab discontinuation",
+    "discontinuation of denosumab",
     "ECTS"
-   ]
+   ],
+   "doi": "10.1210/clinem/dgaa756"
   },
   {
    "tag": "EGS 2025",
@@ -1949,15 +1962,17 @@
    "expect": [
     "European Heart Rhythm Association",
     "non-vitamin K antagonist oral anticoagulants"
-   ]
+   ],
+   "doi": "10.1093/europace/euab065"
   },
   {
    "tag": "EMHG 2020",
    "year": 2020,
    "expect": [
-    "malignant hyperthermia",
-    "European Malignant Hyperthermia Group"
-   ]
+    "European Malignant Hyperthermia Group",
+    "perioperative management"
+   ],
+   "doi": "10.1016/j.bja.2020.09.029"
   },
   {
    "tag": "ENETS functioning pancreatic NET 2023",
@@ -1984,7 +1999,8 @@
     "ERS/ATS",
     "noninvasive ventilation",
     "acute respiratory failure"
-   ]
+   ],
+   "doi": "10.1183/13993003.02426-2016"
   },
   {
    "tag": "ERS/EACTS MPE 2018",
@@ -1992,7 +2008,8 @@
    "expect": [
     "ERS/EACTS",
     "malignant pleural effusions"
-   ]
+   ],
+   "doi": "10.1183/13993003.00349-2018"
   },
   {
    "tag": "ERS/ECDC European TB standards 2017",
@@ -2015,9 +2032,10 @@
    "tag": "ESC ACHD 2020",
    "year": 2020,
    "expect": [
-    "ESC",
+    "2020 ESC Guidelines",
     "adult congenital heart disease"
-   ]
+   ],
+   "doi": "10.1093/eurheartj/ehaa554"
   },
   {
    "tag": "ESC CVD prevention 2021",
@@ -2025,7 +2043,8 @@
    "expect": [
     "ESC",
     "cardiovascular disease prevention"
-   ]
+   ],
+   "doi": "10.1093/eurheartj/ehab484"
   },
   {
    "tag": "ESC diabetes and CVD 2023",
@@ -2033,7 +2052,8 @@
    "expect": [
     "ESC",
     "cardiovascular disease in patients with diabetes"
-   ]
+   ],
+   "doi": "10.1093/eurheartj/ehad192"
   },
   {
    "tag": "ESC/EAS dyslipidaemias 2019, focused update 2025",
@@ -2042,7 +2062,8 @@
     "ESC/EAS",
     "dyslipidaemias",
     "lipid modification"
-   ]
+   ],
+   "doi": "10.1016/j.atherosclerosis.2019.08.014"
   },
   {
    "tag": "ESC/ERS pulmonary hypertension 2022",
@@ -2059,7 +2080,8 @@
    "expect": [
     "knee osteoarthritis",
     "ESCEO"
-   ]
+   ],
+   "doi": "10.1016/j.semarthrit.2019.04.008"
   },
   {
    "tag": "ESCMID antibiotic allergy 2026",
@@ -2084,7 +2106,8 @@
    "expect": [
     "European Society of Endocrinology",
     "hypoparathyroidism"
-   ]
+   ],
+   "doi": "10.1093/ejendo/lvaf222"
   },
   {
    "tag": "ESGE bile duct stones 2019",
@@ -2101,7 +2124,8 @@
    "expect": [
     "small-bowel capsule endoscopy",
     "ESGE"
-   ]
+   ],
+   "doi": "10.1055/a-1973-3796"
   },
   {
    "tag": "ESGE/BSG antithrombotics 2021",
@@ -2110,7 +2134,8 @@
     "antiplatelet or anticoagulant therapy",
     "endoscopy",
     "BSG"
-   ]
+   ],
+   "doi": "10.1136/gutjnl-2021-325184"
   },
   {
    "tag": "ESHRE premature ovarian insufficiency 2024",
@@ -2118,7 +2143,8 @@
    "expect": [
     "premature ovarian insufficiency",
     "guideline"
-   ]
+   ],
+   "doi": "10.1093/hropen/hoae065"
   },
   {
    "tag": "ESICM fluid therapy part 3 2025",
@@ -2145,7 +2171,8 @@
    "expect": [
     "neurotoxicity",
     "ESMO"
-   ]
+   ],
+   "doi": "10.1016/j.annonc.2020.07.003"
   },
   {
    "tag": "ESMO VTE 2023",
@@ -2153,7 +2180,8 @@
    "expect": [
     "venous thromboembolism in cancer patients",
     "ESMO"
-   ]
+   ],
+   "doi": "10.1016/j.annonc.2022.12.014"
   },
   {
    "tag": "ESMO bone health in cancer 2020",
@@ -2161,7 +2189,8 @@
    "expect": [
     "bone health in cancer",
     "ESMO"
-   ]
+   ],
+   "doi": "10.1016/j.annonc.2020.07.019"
   },
   {
    "tag": "ESMO cancer-associated thrombosis 2023",
@@ -2169,7 +2198,8 @@
    "expect": [
     "venous thromboembolism in cancer patients",
     "ESMO"
-   ]
+   ],
+   "doi": "10.1016/j.annonc.2022.12.014"
   },
   {
    "tag": "ESMO dyspnoea 2020",
@@ -2177,7 +2207,8 @@
    "expect": [
     "breathlessness",
     "ESMO"
-   ]
+   ],
+   "doi": "10.1136/esmoopen-2020-001038"
   },
   {
    "tag": "ESMO survivorship 2022",
@@ -2185,7 +2216,8 @@
    "expect": [
     "survivorship",
     "ESMO"
-   ]
+   ],
+   "doi": "10.1016/j.annonc.2022.07.1941"
   },
   {
    "tag": "ESNM/UEG constipation 2020",
@@ -2193,7 +2225,8 @@
    "expect": [
     "functional constipation in adults",
     "European society of neurogastroenterology"
-   ]
+   ],
+   "doi": "10.1111/nmo.13762"
   },
   {
    "tag": "ESO CeAD 2021",
@@ -2209,7 +2242,8 @@
    "expect": [
     "intravenous thrombolysis",
     "European Stroke Organisation"
-   ]
+   ],
+   "doi": "10.1177/2396987321989865"
   },
   {
    "tag": "ESO PFO 2024",
@@ -2217,7 +2251,8 @@
    "expect": [
     "patent foramen ovale",
     "European Stroke Organisation"
-   ]
+   ],
+   "doi": "10.1177/23969873241247978"
   },
   {
    "tag": "ESO secondary prevention 2022",
@@ -2225,7 +2260,8 @@
    "expect": [
     "long-term secondary prevention",
     "European Stroke Organisation"
-   ]
+   ],
+   "doi": "10.1177/23969873221100032"
   },
   {
    "tag": "ESO space-occupying infarction 2021",
@@ -2233,7 +2269,8 @@
    "expect": [
     "space-occupying brain infarction",
     "European Stroke Organisation"
-   ]
+   ],
+   "doi": "10.1177/23969873211014112"
   },
   {
    "tag": "ESO tenecteplase expedited recommendation 2023",
@@ -2241,7 +2278,8 @@
    "expect": [
     "tenecteplase",
     "European Stroke Organisation"
-   ]
+   ],
+   "doi": "10.1177/23969873221150022"
   },
   {
    "tag": "ESO-ESMINT thrombectomy 2019, expedited update 2023",
@@ -2249,7 +2287,8 @@
    "expect": [
     "mechanical thrombectomy",
     "European Stroke Organisation"
-   ]
+   ],
+   "doi": "10.1177/2396987319832140"
   },
   {
    "tag": "ESO-ESSD dysphagia 2021",
@@ -2257,7 +2296,8 @@
    "expect": [
     "post-stroke dysphagia",
     "European Stroke Organisation"
-   ]
+   ],
+   "doi": "10.1177/23969873211039721"
   },
   {
    "tag": "ESPEN nutrition and hydration in dementia 2024",
@@ -2265,7 +2305,8 @@
    "expect": [
     "ESPEN",
     "dementia"
-   ]
+   ],
+   "doi": "10.1016/j.clnu.2024.04.039"
   },
   {
    "tag": "ESsCD coeliac 2025",
@@ -2273,7 +2314,8 @@
    "expect": [
     "European Society for the Study of Coeliac Disease",
     "guideline"
-   ]
+   ],
+   "doi": "10.1002/ueg2.70119"
   },
   {
    "tag": "ETA amiodarone 2018",
@@ -2281,7 +2323,8 @@
    "expect": [
     "European Thyroid Association",
     "amiodarone"
-   ]
+   ],
+   "doi": "10.1159/000486957"
   },
   {
    "tag": "EULAR CPPD 2011",
@@ -2290,7 +2333,8 @@
     "EULAR",
     "calcium pyrophosphate deposition",
     "management"
-   ]
+   ],
+   "doi": "10.1136/ard.2010.139360"
   },
   {
    "tag": "EULAR LVV imaging 2023",
@@ -2298,7 +2342,8 @@
    "expect": [
     "EULAR",
     "imaging in large vessel vasculitis"
-   ]
+   ],
+   "doi": "10.1136/ard-2023-224543"
   },
   {
    "tag": "EULAR PMR/LVV 2025",
@@ -2312,9 +2357,10 @@
    "tag": "EULAR Sjögren's 2019",
    "year": 2019,
    "expect": [
-    "EULAR",
-    "Sjögren's syndrome"
-   ]
+    "EULAR recommendations",
+    "syndrome with topical and systemic therapies"
+   ],
+   "doi": "10.1136/annrheumdis-2019-216114"
   },
   {
    "tag": "EULAR cardiovascular risk in RMDs 2022",
@@ -2323,7 +2369,8 @@
     "EULAR",
     "cardiovascular risk management",
     "rheumatic and musculoskeletal diseases"
-   ]
+   ],
+   "doi": "10.1136/annrheumdis-2021-221733"
   },
   {
    "tag": "EULAR fibromyalgia 2016",
@@ -2331,16 +2378,18 @@
    "expect": [
     "EULAR",
     "fibromyalgia"
-   ]
+   ],
+   "doi": "10.1136/annrheumdis-2016-209724"
   },
   {
    "tag": "EULAR vaccination in AIIRD 2019",
    "year": 2019,
    "expect": [
-    "EULAR",
+    "2019 update of EULAR recommendations",
     "vaccination",
     "autoimmune inflammatory rheumatic diseases"
-   ]
+   ],
+   "doi": "10.1136/annrheumdis-2019-215882"
   },
   {
    "tag": "EULAR/ACR HLH/MAS points to consider 2023",
@@ -2348,7 +2397,8 @@
    "expect": [
     "EULAR/ACR",
     "haemophagocytic lymphohistiocytosis"
-   ]
+   ],
+   "doi": "10.1136/ard-2023-224123"
   },
   {
    "tag": "EULAR/ACR myositis classification 2017",
@@ -2356,7 +2406,8 @@
    "expect": [
     "classification criteria",
     "idiopathic inflammatory myopathies"
-   ]
+   ],
+   "doi": "10.1136/annrheumdis-2017-211468"
   },
   {
    "tag": "EUREOS EoE 2017",
@@ -2364,7 +2415,8 @@
    "expect": [
     "eosinophilic esophagitis",
     "evidence-based statements and recommendations"
-   ]
+   ],
+   "doi": "10.1177/2050640616689525"
   },
   {
    "tag": "EWGSOP2 2019",
@@ -2372,7 +2424,8 @@
    "expect": [
     "Sarcopenia",
     "revised European consensus"
-   ]
+   ],
+   "doi": "10.1093/ageing/afy169"
   },
   {
    "tag": "EXTRIP ethylene glycol 2023",
@@ -2380,7 +2433,8 @@
    "expect": [
     "ethylene glycol poisoning",
     "extracorporeal treatment"
-   ]
+   ],
+   "doi": "10.1186/s13054-022-04227-2"
   },
   {
    "tag": "EXTRIP salicylates 2015",
@@ -2388,7 +2442,8 @@
    "expect": [
     "salicylate poisoning",
     "extracorporeal treatment"
-   ]
+   ],
+   "doi": "10.1016/j.annemergmed.2015.03.031"
   },
   {
    "tag": "EuroGuiDerm atopic eczema 2025",
@@ -2396,7 +2451,8 @@
    "expect": [
     "EuroGuiDerm",
     "atopic eczema"
-   ]
+   ],
+   "doi": "10.1111/jdv.20639"
   },
   {
    "tag": "European trauma bleeding 2023",
@@ -2404,14 +2460,16 @@
    "expect": [
     "European guideline",
     "major bleeding and coagulopathy following trauma"
-   ]
+   ],
+   "doi": "10.1186/s13054-023-04327-7"
   },
   {
    "tag": "Fifth UDMI 2026",
    "year": 2026,
    "expect": [
     "universal definition of myocardial infarction"
-   ]
+   ],
+   "doi": "10.1093/eurheartj/ehag101"
   },
   {
    "tag": "Fleischner 2017",
@@ -2419,7 +2477,8 @@
    "expect": [
     "incidental pulmonary nodules",
     "Fleischner Society"
-   ]
+   ],
+   "doi": "10.1148/radiol.2017161659"
   },
   {
    "tag": "GRADE 2011",
@@ -2427,15 +2486,18 @@
    "expect": [
     "GRADE guidelines",
     "Introduction-GRADE evidence profiles"
-   ]
+   ],
+   "doi": "10.1016/j.jclinepi.2010.04.026"
   },
   {
    "tag": "GRADE diagnostic tests 2020",
    "year": 2020,
    "expect": [
     "GRADE guidelines",
+    "21 part 1",
     "test accuracy"
-   ]
+   ],
+   "doi": "10.1016/j.jclinepi.2019.12.020"
   },
   {
    "tag": "Global cryptococcosis 2024",
@@ -2443,14 +2505,16 @@
    "expect": [
     "global guideline",
     "cryptococcosis"
-   ]
+   ],
+   "doi": "10.1016/s1473-3099(23)00731-4"
   },
   {
    "tag": "Hunter criteria 2003",
    "year": 2003,
    "expect": [
     "Hunter Serotonin Toxicity Criteria"
-   ]
+   ],
+   "doi": "10.1093/qjmed/hcg109"
   },
   {
    "tag": "ICFSR frailty 2019",
@@ -2458,14 +2522,16 @@
    "expect": [
     "physical frailty",
     "ICFSR"
-   ]
+   ],
+   "doi": "10.1007/s12603-019-1273-z"
   },
   {
    "tag": "ICHD-3 2018",
    "year": 2018,
    "expect": [
     "International Classification of Headache Disorders, 3rd edition"
-   ]
+   ],
+   "doi": "10.1177/0333102417738202"
   },
   {
    "tag": "IDSA cUTI 2025",
@@ -2473,7 +2539,8 @@
    "expect": [
     "complicated urinary tract infections",
     "Infectious Diseases Society of America"
-   ]
+   ],
+   "doi": "10.1093/cid/ciaf462"
   },
   {
    "tag": "IDSA vertebral osteomyelitis 2015",
@@ -2481,7 +2548,8 @@
    "expect": [
     "native vertebral osteomyelitis",
     "Infectious Diseases Society of America"
-   ]
+   ],
+   "doi": "10.1093/cid/civ482"
   },
   {
    "tag": "IIH UK consensus 2018",
@@ -2489,7 +2557,8 @@
    "expect": [
     "idiopathic intracranial hypertension",
     "consensus guidelines"
-   ]
+   ],
+   "doi": "10.1136/jnnp-2017-317440"
   },
   {
    "tag": "IUSTI PID 2017",
@@ -2497,7 +2566,8 @@
    "expect": [
     "European guideline",
     "pelvic inflammatory disease"
-   ]
+   ],
+   "doi": "10.1177/0956462417744099"
   },
   {
    "tag": "IUSTI gonorrhoea 2020",
@@ -2505,7 +2575,8 @@
    "expect": [
     "European guideline",
     "gonorrhoea"
-   ]
+   ],
+   "doi": "10.1177/0956462420949126"
   },
   {
    "tag": "IWGDF 2023",
@@ -2513,7 +2584,8 @@
    "expect": [
     "IWGDF",
     "diabetes-related foot disease"
-   ]
+   ],
+   "doi": "10.1002/dmrr.3657"
   },
   {
    "tag": "International PCOS guideline 2023",
@@ -2521,7 +2593,8 @@
    "expect": [
     "international evidence-based guideline",
     "polycystic ovary syndrome"
-   ]
+   ],
+   "doi": "10.1210/clinem/dgad463"
   },
   {
    "tag": "KDIGO ANCA vasculitis 2024",
@@ -2529,7 +2602,8 @@
    "expect": [
     "KDIGO",
     "ANCA"
-   ]
+   ],
+   "doi": "10.1016/j.kint.2023.10.008"
   },
   {
    "tag": "KDIGO aHUS/C3G 2017",
@@ -2538,7 +2612,8 @@
     "atypical hemolytic uremic syndrome",
     "C3 glomerulopathy",
     "KDIGO"
-   ]
+   ],
+   "doi": "10.1016/j.kint.2016.10.005"
   },
   {
    "tag": "KDIGO lupus nephritis 2024",
@@ -2546,7 +2621,8 @@
    "expect": [
     "KDIGO",
     "lupus nephritis"
-   ]
+   ],
+   "doi": "10.1016/j.kint.2023.09.002"
   },
   {
    "tag": "KDIGO transplant recipient 2009",
@@ -2554,7 +2630,8 @@
    "expect": [
     "KDIGO",
     "kidney transplant recipients"
-   ]
+   ],
+   "doi": "10.1111/j.1600-6143.2009.02834.x"
   },
   {
    "tag": "Lugano 2014",
@@ -2562,23 +2639,25 @@
    "expect": [
     "Hodgkin and non-Hodgkin lymphoma",
     "Lugano classification"
-   ]
+   ],
+   "doi": "10.1200/jco.2013.54.8800"
   },
   {
    "tag": "Lyon 2.0 2023",
    "year": 2023,
    "expect": [
     "Lyon Consensus 2.0"
-   ]
+   ],
+   "doi": "10.1136/gutjnl-2023-330616"
   },
   {
    "tag": "MASCC/ESMO antiemesis 2023",
    "year": 2023,
    "expect": [
-    "MASCC",
-    "ESMO",
-    "antiemetic"
-   ]
+    "MASCC and ESMO guideline update",
+    "nausea and vomiting"
+   ],
+   "doi": "10.1016/j.esmoop.2023.102195"
   },
   {
    "tag": "PG Delphi criteria 2018",
@@ -2586,14 +2665,16 @@
    "expect": [
     "ulcerative pyoderma gangrenosum",
     "Delphi consensus"
-   ]
+   ],
+   "doi": "10.1001/jamadermatol.2017.5980"
   },
   {
    "tag": "STOPPFall 2021",
    "year": 2021,
    "expect": [
     "STOPPFall"
-   ]
+   ],
+   "doi": "10.1093/ageing/afaa249"
   },
   {
    "tag": "STOPPFrail v2 2021",
@@ -2601,7 +2682,8 @@
    "expect": [
     "STOPPFrail",
     "version 2"
-   ]
+   ],
+   "doi": "10.1093/ageing/afaa159"
   },
   {
    "tag": "UEG/EMCG microscopic colitis 2021",
@@ -2609,7 +2691,8 @@
    "expect": [
     "microscopic colitis",
     "United European Gastroenterology"
-   ]
+   ],
+   "doi": "10.1177/2050640620951905"
   },
   {
    "tag": "WAO HAE 2025",
@@ -2625,7 +2708,8 @@
    "expect": [
     "5th edition of the World Health Organization Classification of Haematolymphoid Tumours",
     "Myeloid"
-   ]
+   ],
+   "doi": "10.1038/s41375-022-01613-1"
   }
  ]
 }
