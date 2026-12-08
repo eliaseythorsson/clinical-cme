@@ -79,6 +79,26 @@ row both read alike is marked `rule+ai`, one only the model read `ai` (unconfirm
 summary lists where the two disagree (`rows_ai`, `rows_by_source`). Rows are your documents' text, like the passages: they stay where the index
 is.
 
+## Topic cards
+
+With the database, the build also writes `cards.jsonl` beside the index: for each decision
+point of your blueprint that cites a guideline with rows, the few rows of that guideline that
+govern it, found ahead so that a round need not search. The point's words, without the frame
+of the question ("whether", "when", "which"), are ranked against the guideline's rows: a word
+counts for more the rarer it is among that guideline's rows (the guideline's own subject, in
+half its rows or more, counts for nothing), a word only in the row's section heading counts for
+half, and a row must hold two of the words. A card keeps the best row and those ranked close
+to it, three at most (`--card-rows`). The summary's `cards` counts the decision points and
+says why a point got no card: its guideline is not in the library (`no_document`, with the
+tags cited most under `missing_tags`), has no rows (`no_rows`), or no row holds the point's
+words (`no_match`).
+
+The blueprint is `blueprint.json` beside `evidence_index.py` (copy it from
+`plugins/clinical-cme/skills/clinical-cme/templates/` for the default, or give your own with
+`--blueprint`); without one, no cards are written and the summary says so. A changed blueprint
+rebuilds with `--if-changed`. Cards are your documents' text: they stay where the index is
+(publish `cards.jsonl` to the `index` branch with the rest).
+
 ## Confirmed rows
 
 When a round's checker has read a row against its page and found it right, it marks the row

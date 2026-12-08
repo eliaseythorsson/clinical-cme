@@ -28,6 +28,12 @@ looks for anything on the web. Nothing here ships with the plugin. Two builders:
         where rule and model disagree.
         With `--if-changed` nothing is built when the folder is as it was at the last build
         (which a scheduled rebuild asks first).
+        With the database it writes the topic cards (issue #271), `cards.jsonl` beside the
+        index (`--cards`; `--no-cards` leaves them out): for each decision point of the
+        blueprint (`--blueprint`; by default blueprint.json beside this file, else the
+        repository's default blueprint) and each guideline tag it cites, the few rows of that
+        guideline its words rank first (`build_cards`). Cards hold the rows' text: they stay
+        where the index is. A changed blueprint counts as a change for `--if-changed`.
 
     python3 evidence_index.py open --sources evidence_sources.json --out evidence_open.jsonl.gz
         The open-text index: for each source of the list ({"sources": [{"tag", "doi" or
@@ -746,16 +752,15 @@ def blueprint_points(blueprint):
 
 
 def point_words(point):
-    """The words a decision point is matched by: its own, without the tag it cites and the
-    words of the question's frame (CARD_STOP), folded as the index folds its text, each once."""
-    out = []
+    """The words a decision point is matched by, {word folded as the index folds its text: the
+    word as the point writes it}: its own, without the tag it cites and the words of the
+    question's frame (CARD_STOP), each once."""
+    out = {}
     for raw in re.findall(r"\w+", POINT_TAGS_RE.sub("", point or "")):
         low = raw.casefold()
         if low in CARD_STOP or low.isdigit() or (len(low) < 3 and not raw.isupper()):
             continue
-        for word in fold_text(low).split():
-            if word and word not in out:
-                out.append(word)
+        out.setdefault(fold_text(low), low)
     return out
 
 
@@ -790,7 +795,7 @@ def _sections_holding(db, within, words):
     return out
 
 
-def card_rows(db, documents, words):
+def card_rows(db, documents, words, top=CARD_ROWS):
     """The rows of `documents` (their ids in the database) that govern a point with these
     words, [(rowid, rank, words held)] best first. A row holds a word when its text does, or
     (counting CARD_SECTION as much) its section's heading ("Recommendations for antithrombotic
@@ -799,7 +804,7 @@ def card_rows(db, documents, words):
     half its rows or more, weighs nothing. A row counts when it holds at least two words that
     weigh (the one, when only one does); its rank is the weight of the words it holds, the
     full-text index's bm25 breaking a tie; a row is kept when its rank is at least CARD_SHARE
-    of the best, up to CARD_ROWS."""
+    of the best, up to `top`."""
     if not words or not documents:
         return []
     within = "rowid in (select rowid from rows where doc in (%s))" % ", ".join(
@@ -842,10 +847,10 @@ def card_rows(db, documents, words):
     best = found[0][0]
     return [
         (r, rank, [w for w, _ in got]) for rank, _, r, got in found if rank >= CARD_SHARE * best
-    ][:CARD_ROWS]
+    ][:top]
 
 
-def build_cards(db_path, blueprint, today):
+def build_cards(db_path, blueprint, today, top=CARD_ROWS):
     """(lines, report) of the topic cards for a blueprint from a library's database: a header
     line, then one card per decision point and tag whose guideline has rows that hold the
     point's words: {"subtopic", "point" (its place in the sub-topic, from 1), "decision" (the
@@ -878,7 +883,8 @@ def build_cards(db_path, blueprint, today):
                 if not documents:
                     report["no_rows"] += 1
                     continue
-                found = card_rows(db, documents, point_words(point))
+                words = point_words(point)
+                found = card_rows(db, documents, list(words), top)
                 if not found:
                     report["no_match"] += 1
                     continue
@@ -899,7 +905,7 @@ def build_cards(db_path, blueprint, today):
                             "level": level,
                             "read_by": source,
                             "rank": rank,
-                            "matched": matched,
+                            "matched": [words[w] for w in matched],
                             "text": text,
                         }
                     )
@@ -1406,6 +1412,9 @@ def main(argv=None):
     )
     s.add_argument("--cards", help="where the topic cards go (default: cards.jsonl beside OUT)")
     s.add_argument("--no-cards", action="store_true")
+    s.add_argument(
+        "--card-rows", type=int, default=CARD_ROWS, help="rows a topic card keeps at most"
+    )
     s = sub.add_parser("open")
     s.add_argument("--sources", required=True)
     s.add_argument("--pause", type=float, default=0.5)
@@ -1474,7 +1483,7 @@ def main(argv=None):
             if bp:
                 with open(bp, encoding="utf-8") as f:
                     blueprint = json.load(f)
-                lines, said["cards"] = build_cards(db, blueprint, today)
+                lines, said["cards"] = build_cards(db, blueprint, today, args.card_rows)
                 lines[0]["blueprint"] = file_sha(bp)
                 out = args.cards or os.path.join(os.path.dirname(args.out) or ".", CARDS_FILE)
                 said["cards"]["out"], said["cards"]["bytes"] = out, write_cards(out, lines)

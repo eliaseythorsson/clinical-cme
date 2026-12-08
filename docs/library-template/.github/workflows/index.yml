@@ -1,7 +1,8 @@
 name: index
-# Builds library.jsonl.gz from the documents in this (private) repository and keeps it as the
-# only commit of the `index` branch, which a clinical-cme round reads. The documents and the
-# index stay in this repository: nothing is sent anywhere else.
+# Builds the index (library.db.gz, library.jsonl.gz, and cards.jsonl, the topic cards) from
+# the documents in this (private) repository and keeps it as the only commit of the `index`
+# branch, which a clinical-cme round reads. The documents and the index stay in this
+# repository: nothing is sent anywhere else.
 on:
   push:
     branches: [main]
@@ -24,6 +25,10 @@ jobs:
           # beside it, the parsers that read a guideline's recommendations as rows (issue #266)
           curl -fsSL -o /tmp/evidence_rows.py \
             https://raw.githubusercontent.com/eliaseythorsson/clinical-cme/main/evidence_rows.py
+          # and the blueprint whose decision points get topic cards (issue #271): the default,
+          # or put your own blueprint.json here instead
+          curl -fsSL -o /tmp/blueprint.json \
+            https://raw.githubusercontent.com/eliaseythorsson/clinical-cme/main/plugins/clinical-cme/skills/clinical-cme/templates/blueprint.json
       - name: Build the index
         run: |
           mkdir /tmp/out
