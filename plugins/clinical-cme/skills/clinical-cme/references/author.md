@@ -82,10 +82,10 @@ Planning notes:
 - A `drill` is built into its item (`drills.md`; `case_design.md` §11.5).
 - Unless the plan's `listening` is false, each kit ends with `## Listening` (rule 8): the
   `Sources` line from the plan's `podcast_sources`, and one line per topic with the point
-  tested, its likely failure points and the names to search by (`names:` the disease, organism
-  or drug, its synonyms and the broader term an episode may be titled by, as rule 8's Listening
-  section says). You name no episode and search for none: the checker fills in the
-  candidates.
+  tested, its likely failure points, the topic's keywords (`names:` the disease, organism or
+  drug as an episode's title would name it, with its synonyms) and the broader field's
+  (`broad:` the parent condition, the group, the class), as rule 8's Listening section says.
+  You name no episode and search for none: the episodes are matched after grading.
 - Unless the plan's `figures.on` is false, each kit also gets `## Figures` (§3, "The kits'
   `## Figures` section").
 - With the plan's `under_the_hood` true, the kit of the round's last part (`kit_case.md`, or

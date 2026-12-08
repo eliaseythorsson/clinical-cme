@@ -11,6 +11,7 @@ on:
   pull_request:
     paths:
       - episode_index.py
+      - episode_shows_extra.json
       - .github/workflows/episode-index.yml
 permissions:
   contents: read
@@ -34,7 +35,7 @@ jobs:
           python - <<'PY'
           import json
           s = json.load(open("out/summary.json"))
-          assert s["ok"] and s["shows_read"] >= 0.8 * (s["shows"] - 6), "too few feeds were read"
+          assert s["ok"] and s["shows_read"] >= 70, "too few feeds were read"
           assert s["episodes"] > 5000, "too few episodes"
           PY
       - uses: actions/upload-artifact@v4

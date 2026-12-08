@@ -26,6 +26,7 @@ from . import (
     layout,
     ledger,
     lint,
+    listen,
     logs,
     mapping,
     page,
@@ -56,10 +57,10 @@ from .guidelines import round_tag_results
 from .init import cmd_blueprint_export, cmd_init, cmd_validate
 from .layout import STATE_PATH
 from .lint import cmd_keys
+from .listen import cmd_listen_match
 from .logs import cmd_addendum, cmd_import, cmd_rebuild_page, cmd_review_doc
 from .mapping import cmd_apply_mapping
 from .plan import PLAN_OPTIONS
-from .podcasts import cmd_feed_match
 from .prepared import cmd_finish_prepare, cmd_prepare, cmd_present
 from .record import cmd_override
 from .round_commands import cmd_answer, cmd_close, cmd_save
@@ -384,6 +385,7 @@ MODULES = (
     guidelines,
     cards,
     lint,
+    listen,
     clock,
     plan,
     prepared,
@@ -521,9 +523,10 @@ def build_parser():
     s.add_argument("--results", action="append")
     s.add_argument("--due", choices=("review", "rolling"), default="review")
     s.add_argument("--sweep", type=int)
-    s = command("feed-match", cmd_feed_match, work=False)
-    s.add_argument("--names", required=True)
-    s.add_argument("--file")
+    s = command("listen-match", cmd_listen_match)
+    s.add_argument("--specific", action="append")
+    s.add_argument("--topic", action="append")
+    s.add_argument("--broad", action="append")
     s = command("keys", cmd_keys, work=False)
     s.add_argument("paths", nargs="+")
     s.add_argument("--plan")

@@ -157,7 +157,7 @@ Gap summary: one point on treatment duration.
 Listening
 
 - Fictitious secretitis: Example Show, "How long to treat" (35 min), on the treatment duration you
-  were unsure of. https://open.spotify.com/episode/ExampleCase1xxxxxxxxxx
+  were unsure of. https://pod.link/123/episode/ExampleCase1xxxxxxxxxx
 - No suitable episode was found for the anaemia work-up or the headache question.
 
 Reflection: comfort per topic 1-5, your own rating 1-5, what felt solid, what felt shaky?
@@ -202,12 +202,12 @@ ROUND = {
     "listening": [
         {
             "topic": "GEN-11",
-            "link": "https://open.spotify.com/episode/ExampleCase1xxxxxxxxxx",
+            "link": "https://pod.link/123/episode/ExampleCase1xxxxxxxxxx",
             "show": "Example Show",
             "title": "How long to treat",
             "minutes": 35,
             "why": "the treatment duration you were unsure of",
-            "source": "kit",
+            "rung": "specific",
         }
     ],
 }
@@ -840,15 +840,14 @@ def test_second_round_continues_on_the_first_runs_store(script, tmp_path):
 # ---- the Listening section and its picks (issue #50)
 
 
-def test_listening_check_counts_the_picks_and_where_they_came_from(script):
+def test_listening_check_counts_the_picks_and_how_close_they_matched(script):
     out, rep = script().report()
     assert rep["checks"]["listening"] == {
         "ok": True,
         "on": True,
         "picks": 1,
         "topics": 3,
-        "from_kit": 1,
-        "from_search": 0,
+        "rungs": {"specific": 1, "topic": 0, "broad": 0},
         "problems": [],
     }
     md = Path(out["report"]).read_text(encoding="utf-8")
@@ -856,7 +855,7 @@ def test_listening_check_counts_the_picks_and_where_they_came_from(script):
         "| Listening: a section in the final feedback, the picks in the session document | pass | "
         "1 pick(s) for 3 topic(s)" in md
     )
-    assert "open.spotify.com" not in md
+    assert "1 on the gap, 0 on the topic, 0 broader" in md and "pod.link" not in md
 
 
 def test_round_without_its_listening_list_or_section_fails_the_listening_check(tmp_path):
@@ -877,7 +876,7 @@ def test_a_pick_that_was_never_sent_and_a_link_sent_too_early_fail_the_listening
     s.open_round()
     s.send("learner", ANSWERS["case"], 90)
     s.turn_end("learner")
-    early = STAGE2 + "\nMeanwhile: https://open.spotify.com/episode/ExampleCase1xxxxxxxxxx\n"
+    early = STAGE2 + "\nMeanwhile: https://pod.link/123/episode/ExampleCase1xxxxxxxxxx\n"
     s.send("examiner", early, 12)
     s.answer("case")
     s.put("stage2.md", early)
@@ -893,7 +892,7 @@ def test_a_pick_that_was_never_sent_and_a_link_sent_too_early_fail_the_listening
     assert out["checks"]["listening"] is False
     assert rep["checks"]["listening"]["problems"] == [
         "the pick for GEN-11 is not in the final feedback as sent",
-        "examiner message 7 holds a Spotify link before the last answer",
+        "examiner message 7 holds a podcast link before the last answer",
     ]
 
 

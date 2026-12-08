@@ -85,7 +85,7 @@ def page_session(doc):
 PAGE_LIBRARY_MAX = 100
 PAGE_LIBRARY_KINDS = {
     "reading": ("section",),
-    "listening": ("show",),
+    "listening": ("show", "apple"),
     "figures": ("source", "look"),
     "under_the_hood": ("text",),
 }  # kind: its own fields

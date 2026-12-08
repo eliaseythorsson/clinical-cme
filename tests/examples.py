@@ -380,25 +380,15 @@ def rubric(kid, slot):
     return ""
 
 
-def episode_link(kid, n):
-    """A link in the form of a Spotify episode (22 letters and digits); no such episode exists."""
-    return "https://open.spotify.com/episode/%s" % ("Example%s%d" % (kid, n)).ljust(22, "x")
-
-
-def listening_section(kids, candidates=3):
-    """A kit's "## Listening" section as the author and the checker leave it (rule 8): one line
-    per topic with the names to search by, and three candidate episodes under each."""
+def listening_section(kids):
+    """A kit's "## Listening" section as the author leaves it (rule 8): one line per topic with
+    its points, the topic's keywords and the broader field's."""
     lines = ["## Listening", "Sources | trusted: none | avoid: none"]
     for kid in kids:
         lines.append(
             "%s | points: SEALED point tested; SEALED tempting wrong turn | names: SEALED disease; "
-            "SEALED synonym" % kid
+            "SEALED synonym | broad: SEALED field; SEALED syndrome" % kid
         )
-        lines += [
-            "- %s | SEALED Show %d | SEALED episode on %s | %d min | covers: SEALED content | matches: SEALED point"
-            % (episode_link(kid, n), n, kid, 20 + 10 * n)
-            for n in range(1, candidates + 1)
-        ]
     return "\n".join(lines) + "\n"
 
 

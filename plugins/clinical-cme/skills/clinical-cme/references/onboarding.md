@@ -39,8 +39,9 @@ are in, or attach your `state.json`."
 >   have. Anything more specialised, you ask for, and you say what result you expect.
 > - **Self-contained feedback.** Grading against current guidelines, with the key evidence
 >   summarised in the feedback itself and precise pointers to the source.
-> - **Something to listen to.** Each round ends with up to two podcast episodes per topic, chosen
->   for what you missed, as Spotify links; you can name shows you trust, or turn it off.
+> - **Something to listen to.** Each round ends with up to three podcast episodes, chosen for
+>   what you missed, with links that open your podcast app; you can name shows you trust, or
+>   turn it off.
 > - **One-minute reflection.** You rate your comfort and name what feels shaky; with your score,
 >   this decides when each topic comes back and which areas get more weight.
 > - **A full, searchable log.** Every session is saved word for word in your own private
@@ -145,8 +146,8 @@ offers it):
 > What should each round add? Untick anything you'd rather not have:
 > - **Flashcards**: cards for the facts each question touched, released when it is graded, to
 >   review daily. A few minutes more preparation per round, and about 10–15 minutes of review a day.
-> - **Podcast picks**: up to two episodes per topic at the end of a round, as Spotify links. Some
->   usage to find them.
+> - **Podcast picks**: up to three episodes at the end of a round, for what you missed, with a
+>   link for Apple Podcasts and one that opens any podcast app.
 > - **Under the hood**: a short note at the end of the feedback on how something behind a decision
 >   works, and what it changes. About a minute to read.
 > - **Basis questions**: about one round in five, a question asks what a decision rests on. It
@@ -209,10 +210,10 @@ check with you first."
 domain, or the two or three strongest and weakest areas; resource preferences (free only?);
 anything else to know. And (with podcast picks on) one line on listening: "Any podcast shows you
 trust, or want me to avoid?" → `profile.podcast_sources`, always written at setup, with two empty
-lists when none are named, so that it is not asked again. A trusted show that is not on the shipped
-list (`templates/podcast_shows.json`) gets its RSS feed looked up once now (Apple Podcasts' or Podcast
-Index's entry for the show) and passed as `feeds` (`{show: feed URL}`); none found: the name alone. The link opens the episode in Spotify, where one tap saves it; no link can save it to
-the library by itself.
+lists when none are named, so that it is not asked again. Episodes come from the shows on the
+episode index's list (`templates/podcast_shows.json` and the shows added since): a trusted show
+on it comes first among equal matches; one that is not on it is not searched, so say so and
+offer to pass the name on to be added.
 
 The mix sets `mcqs`, `focused` and `case`; the time sets `session_minutes` (15, 25, 35 or 45).
 `cme.py` estimates a round at about 5 minutes per MCQ, 10 per focused question, 15 for a
@@ -252,7 +253,7 @@ pick other numbers, here or on the page.
 | No deeper evidence on topics answered well | `evidence_ladder` false (default true: `evidence_depth.md`) |
 | Frequency | `target_sessions_per_week` 5 / 3 / 2 / 1 |
 | Self-ratings | `profile.domain_self_ratings` {CODE: n} |
-| Podcasts trusted / avoided | `profile.podcast_sources` {"trusted": […], "avoid": […]}, with `"feeds": {show: URL}` for trusted shows off the shipped list |
+| Podcasts trusted / avoided | `profile.podcast_sources` {"trusted": […], "avoid": […]} |
 | Extras unticked (or ticked against the usage) | `flashcards`, `listening`, `under_the_hood`, `basis_questions` false (or true); only those that differ from the usage's |
 | Cards per round named (1 to 100) | `cards_per_round` n (default 16, Economy 8) |
 | Weakest areas named without ratings | 2 for those domains; strongest → 4 |
@@ -390,11 +391,12 @@ whether to go on or start again in a stronger model.
 changed since it was written (the round mix, a setting that changes the questions, a review) and you did not ask for
 a special round; otherwise it is written at the start.
 
-**What is the Listening section?** Up to two podcast episodes per topic of the round, 5 to 120
-minutes, picked for what you missed, as a Spotify link. Candidates are found when the round is prepared,
-so nothing is searched while you answer. The link opens the episode in Spotify and one tap
-there saves it (no link can save it for you). Name shows you trust or want avoided at any
-time, or say "listening off".
+**What is the Listening section?** Up to three podcast episodes for the round, 5 to 120
+minutes, picked for what you missed: the closest match to your gap that exists, then to the
+topic, then to its wider field, and the section says which. Each comes with a link for Apple
+Podcasts and one that opens the episode in whichever podcast app you use. The episodes come
+from a list of about a hundred medical shows that is refreshed weekly; nothing is searched while
+you answer. Name shows you trust or want avoided at any time, or say "listening off".
 
 **Whose guidelines does it use, and for which specialty?** The ones you chose at setup
 (International, meaning the major European and US societies, and internal/hospital medicine

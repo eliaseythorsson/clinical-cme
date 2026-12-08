@@ -270,16 +270,18 @@ old fields stay in the ledger as they were and are no longer read for the pitch;
 Listening: `config.listening` (true by default, also in a ledger that has no such key) puts a
 `## Listening` section into the kits (`standards_kits.md` rule 8) and a Listening section into the
 final feedback (`listening.md`). `profile.podcast_sources` is `{"trusted": [shows],
-"avoid": [shows]}`, with `"feeds": {show: RSS feed URL}` for the trusted shows whose feed is
-known (issue #211, "my shows"; only when there is one), or null while the learner has not been asked: it is asked once, at setup
+"avoid": [shows]}` (a ledger of an older version may also hold `"feeds": {show: RSS feed URL}`
+for trusted shows, which nothing reads any more), or null while the learner has not been asked: it is asked once, at setup
 or in the first Listening section, and `close` then writes the answer from the reflection, or
 two empty lists when none was given. `start`, `open` and `settings` print `listening`: `{"on",
-"trusted", "avoid", "ask_sources"}`; the plan carries `listening` and `podcast_sources` for
-the author. `settings` stores the lists without blanks or repeats and refuses any other
-shape, and a feed for a show that is not trusted or that is not an http(s) URL (nor one holding a quote, a space or `$`). With listening on,
-`start` and `prepare` write `feeds.json` beside the plan (§6.1): the learner's shows with a feed
-first (a trusted show on the shipped list, `templates/podcast_shows.json`, takes its feed from
-there), then the shipped shows of each topic's areas (from its sub-topic's and topic's label, then its domain's name) and of the general area, read by the checker. Both settings change what a kit holds (§8).
+"trusted", "avoid", "ask_sources"}` (`start` adds `thin_coverage`, `{"area", "shows", "field"}`,
+in the first round of a block whose field fewer than two of the listed shows cover); the plan
+carries `listening` and `podcast_sources` for the author. `settings` stores the lists without
+blanks or repeats and refuses any other shape. The episodes come from the episode index
+(issue #238): a list of every episode of the listed shows, built weekly outside the round and
+downloaded into the work folder after grading (`episodes.jsonl.gz`, §6.1), or the snapshot
+shipped in `templates/episode_snapshot.jsonl`; `listen-match` (§6) finds the round's picks
+in it. Both settings change what a kit holds (§8).
 
 Figures (issue #95, ADR 0016): `config.figures` (true by default, also in a ledger that has no
 such key; `settings` refuses anything but true or false) puts a `## Figures` section into the
@@ -579,14 +581,18 @@ The round record, as `save` writes it to `record.json`. A
   as its `reading` list (the ledger and `record.json` never hold it) and leaves out a pointer
   that is not complete, or a third one, with a warning naming what to correct. The feedback
   text keeps its Further reading section as before.
-- `listening`: the picks of the feedback's Listening section (`listening.md`), one
-  entry per pick, up to two per topic: the blueprint ID, the Spotify episode link, the show, the title, the
-  minutes, the one-line reason, and `source` (`kit`: a candidate prepared with the round;
-  `search`: found after grading). An empty list when no topic got one; no key at all with
-  listening off. `save` moves the list into the session document as its `listening` list (the
-  ledger and `record.json` never hold it), drops anything after the id in a link, and leaves
-  out a pick that is not complete, a third for one topic or the same episode twice for one
-  topic, with a warning naming what to correct.
+- `listening`: the picks of the feedback's Listening section (`listening.md`), one entry per
+  pick, up to three a round: `{"key": "Q2", "why": "the one-line reason"}`. `save` completes
+  each from the picks `listen-match` wrote for the round (`listening_picks.json`): the blueprint
+  ID, the `link` (the any-app link, or the episode's own page), the show, the title, the minutes
+  (null when the feed gives none) and, when the pick has them, `apple` (its Apple Podcasts
+  page), `rung` (`specific`, `topic` or `broad`: how close to the gap the match was) and
+  `segment` (true: one part of the episode). An entry may carry those itself. An empty list
+  when no item got one; no key at all with listening off. `save` moves the list into the
+  session document as its `listening` list (the ledger and `record.json` never hold it), and
+  leaves out a pick that is not complete, a fourth one or the same episode twice, with a
+  warning naming what to correct. A session of an older version holds a Spotify episode link
+  as its `link`.
 - `figures`: the figure links the feedback gave (`feedback_guide.md` §2, Figures), one entry
   each: the blueprint ID of the topic (one of this round's), `item` (`Q2`, `case`), `element`
   (`Q2.1`, `case.3` or `decisive`), the `finding` in a few words, the page's own http(s)
@@ -1110,7 +1116,7 @@ order with the ledger last) and `publish`, the path of the manifest `W/publish.j
 | `finish-backfill --work W [--revised] [--deck J]` | After the author and the checker: counts the verdicts of `evidence_backfill.md` (`evidence_check.md` §8) and, when a card has none in form or too many were dropped unreached, prints `recheck` and releases nothing (the checker once more, then `--revised`). Otherwise releases the cards the checker verified, under the caps of the usage mode in force and the fact-key rules of a round (a card malformed, over a cap or on a fact the learner has is left out, with a warning; of two cards on one fact key the first is kept): their fact keys join `card_facts` (round `backfill`), the ledger keeps `card_backfill` (never run again; another job applied again on it is refused), the Anki file `W/anki/clinical-cme-cards-backfill.txt` is written, and a page store's deck gets them as `cards/backfill.json` (`--deck` as for `close`; `deck.files` to publish), each marked `backfill` so the deck queues them behind the rounds' new cards; no gap mark. The prepared round is kept. Run again in the same job, it gives the same result. Prints counts only (`cards`: `released`, `dropped`, `unchecked`, `repeated`, `left_out`). On a plan of `backfill --gaps`: the cards are listed under the round `backfill-gaps` (its Anki file and deck file), each carries the gap it takes over (`from_gap`, `gap`: queued first); a gap still open as the plan saw it, and every one of whose plan items has a card released, is closed (`resolved`, `closed_by` `cards`, `reason` `carried by cards`); the ledger keeps `fact_gap_pass` (the gaps closed, for the next `close`); prints `gaps_closed`, a count. |
 | `tag-checks --work W [--list DIR [--due review\|rolling]] [--results F …] [--sweep N]` | The guideline tags' check records (`data/guidelines.json`, issue #90, read with the shipped central records, issue #91). Alone: what they say of the blueprint's tags (`tags`, `never_checked`, `checked_within_30_days`, `not_checked_90_days`, `review_sweep_due` (of the swept tags), `sweeps`, `swept`, `central` (`set`, `covered`, `updated`), `by_status`, the `superseded`, `changed` and `uncertain` tags by name, `sweep`, `rolling_quota`, and `teaching_to_recheck`: per tag found changed or superseded, the rounds held before that finding on a sub-topic citing it, with their teaching points not checked since, for the review's guideline-change check); writes nothing. `--list DIR`: the tags due written into `DIR` in lists of at most 40 (`tag_checks_<n>.md`, one checker each, results to `tag_results_<n>.md`; `--due review`, the default: every swept tag not checked within 30 days; `rolling`: the rolling sweep); prints `count` and `checkers`. `--results F` (once per file): the checkers' `Tag: <tag> | <status> | <superseded_by> | <source> | <note>` lines filed, each checked on the job's date; a superseded tag's successor gets a record of its own; a tag found changed or superseded keeps the day of that finding (`since`); no erratum is written. `--sweep N`: the rolling sweep's share, 1/N, N from 12 to 16. Either writes the records and the ledger (`guidelines_gen`; the prepared round stays) into the publish set. Refused when the store holds records this job did not read. `--results` also suspends the cards citing a guideline that moved on, as `finish-prepare` does (`cards_suspended`, issue #108). |
 | `keys DIR\|SEALED… [--plan PLAN]` | The author's check before finishing: the key headers and rubric blocks of sealed files (`standards.md` rule 9) and, for a folder, the kits' sections (rule 8; a kit not written yet is not a problem here). Prints the key ids each file has and `problems`, naming file, key, field and section only, never a topic or a value; with `--plan`, also whether the number of headers of each type matches the plan's counts. `review` lists the lint's judgement calls as counts per file; the findings go to `lint.md` in the folder (`details`). Exit code 1 when there is a problem; `review` alone does not fail it. |
-| `feed-match --names NAMES [--file FEED]` | The checker's matcher for a podcast feed it fetched (`evidence_check.md` §6; issue #211): reads the RSS (or Atom) XML from `FEED` or standard input and prints `entries` and `matched`, the episodes whose title or description carries one of `NAMES` (a topic's `names:` field, separated by `;`; case-blind, at the start of a word) and that are 5 to 120 minutes long, each with `title`, `minutes` (null when the feed gives no length), `date`, `link`, the `names` found and where (`in`); `out_of_range` counts the matches of another length. Refuses a feed that declares XML entities. Reads no ledger and writes nothing. |
+| `listen-match --work W [--specific KEY=WORDS]… [--topic KEY=WORDS]… [--broad KEY=WORDS]…` | The Listening section's episodes for a graded round (`listening.md`; issue #238). Without `--specific`: `items`, the up to three items that get an episode, the learner's biggest problem first (a confident error, then the lowest score, then the case before a question), each with the keywords of its kit line (`words`), and `index`, the address the episode index is downloaded from into the work folder as `episodes.jsonl.gz`. With `--specific` (the gap the learner showed, in keywords separated by `;`, once per item): `picks`, one episode per item from the index (the snapshot shipped with the skill when the folder has no index: `index.source` says which, with the date it was built), matched rung by rung (the specific words with a topic word, then the topic's, then the broad field's), each with `show`, `title`, `minutes`, `date`, `rung`, `segment`, `apple` and `link`; `none`, the items without an episode and the rungs tried. Writes the picks to `listening_picks.json`. |
 | `publish --work W [--to DIR]` | Publish the job's publish set through its store's adapter. A folder store (or `--to DIR`, for a new learner's first files): the engine writes every file into the folder at its store path, in write order (the ledger last), after checking that the folder's ledger is the one the job read there or its last write left; if another device saved first it applies the job again on the folder as it is now (as `open --reread` does) and writes then (`rebased`, with its `say`); refused a second time, it stops with nothing more written. Prints `written` and `gen`. A page store: prints the publish set to carry (`files`, `version`) and writes nothing. |
 | `verify --work W --store CHECK` | Testing mode: compare the publish set with the store read again into `CHECK`; the result is also written to `W/verify.json`. |
 | `testing-note --work W --feedback J` | Testing mode: the learner's quick feedback and `W/verify.json`, as `data/testing/<id>.json` for this job's round, with `cards_check` (the close's `testing_cards`: cards released, flagged since the last close; null without it). |
@@ -1153,7 +1159,8 @@ One job is worked on in one scratch folder, and every file has a fixed name ther
 | `work.json` | `open`, `start`: the store copy and the documents found in it (`found`), the store's kind, the ledger as read (`read`: its `gen`, `sha`, settings), the store version, the session ID, the page settings, the job's date (`started`: the learner's date, fixed for the job); `save`, `close`: the round each recorded (`saved`, `closed`), so that either can be run again in this job; every command that writes: itself, as one of the job's `steps` (a rebase runs them again), with the job's id (`job`) that makes its token; `publish` to a folder: the ledger it wrote (`wrote`); `turn --store`: the last saved round's reflection offered before the round, with the round's options, until the round starts (`late_reflection`) | every command |
 | `ledger_read.json` | `open`, `start` on a folder store: the ledger as read, so that another device writing to the folder meanwhile changes nothing of the job until `publish` checks the folder | the commands that follow, while the publish set holds no ledger |
 | `plan.json` | `start` | whoever writes the items |
-| `feeds.json` | `start` (and `prepare`, in `next/`), with listening on: the podcast feeds each kit's checker reads (issue #211), `{"questions": [{"show", "feed", "mine", "area"}, …], "case": […], "no_feed": [the trusted shows without a feed]}`: the learner's shows first, then the shipped list's (`templates/podcast_shows.json`) in the topics' areas | the checker (`evidence_check.md` §6), the examiner searching after grading (`listening.md`) |
+| `episodes.jsonl.gz` | the examiner, after grading with listening on: the episode index, downloaded as it is (`listening.md`; issue #238) | `listen-match` |
+| `listening_picks.json` | `listen-match`: the round's picks by item, `{"picks": [{"key", "topic", "show", "title", "minutes", "date", "rung", "segment", "apple", "link"}]}` | `save` (it completes the round's `listening` entries from it) |
 | `sealed_questions.md`, `sealed_case.md`, `kit_*.md`, `evidence_*.md` | the author and the checker, or `start` from a prepared round | `present`, the examiner once a part is answered, `save` (the `present` blocks; the cards of the items graded, from the kits, released only with the checker's `verified` line in the evidence file) |
 | `requested_cards.md`, `evidence_requests.md` | the examiner: the cards the learner asked for in the round (`requests.md` §4); the checker, or the examiner without helpers: their verdicts (`evidence_check.md` §8) | `request-card`, `save` and `close` (released with the round's cards when verified) |
 | `answers.md` | `answer`, one block per part (`<!-- answers: questions -->` … `<!-- /answers -->`) | `save` (questions, case, final, notes), `close` (reflection) |
@@ -1162,7 +1169,7 @@ One job is worked on in one scratch folder, and every file has a fixed name ther
 | `round.json` (§2) | `answer`: the grading form, one entry per key id, once a part's answers are in; the examiner fills it in | `save` |
 | `record.json` (§2), `A.md` | `save`: the round record, built from the key headers and `round.json`; part A as assembled | the simulation's checks; anyone who wants to see what was recorded |
 | `reflection.json` (§3), `B.md` (`session_log.md` §3) | `answer --part reflection`: the reflection form, which the examiner fills in; `B.md`: the examiner | `close` |
-| `next/` | `prepare` (`plan.json`, `feeds.json`; `tag_checks_<n>.md` and `review_checks_<n>.md`, the guideline tags to check), the author and the checkers (the next round's files; `tag_results_<n>.md`, `review_results_<n>.md`, the tags' results), `finish-prepare` (`lint.md`: what the lint found, for the author) | `finish-prepare` (`tag_results_<n>.md`), `tag-checks --results` (`review_results_<n>.md`); the author for `lint.md` and the tag results; a tag checker for its list |
+| `next/` | `prepare` (`plan.json`; `tag_checks_<n>.md` and `review_checks_<n>.md`, the guideline tags to check), the author and the checkers (the next round's files; `tag_results_<n>.md`, `review_results_<n>.md`, the tags' results), `finish-prepare` (`lint.md`: what the lint found, for the author) | `finish-prepare` (`tag_results_<n>.md`), `tag-checks --results` (`review_results_<n>.md`); the author for `lint.md` and the tag results; a tag checker for its list |
 | `publish/` | every command that writes: the newest version of each store file this job changed, at its store path | the commands that follow (the current ledger is `publish/data/state.json`), `verify`, whoever publishes |
 | `publish.json` | every command that writes: `{"version": <store version read>, "files": [{"as", "path"}, …]}`, in write order | whoever publishes |
 | `verify.json` | `verify` | `testing-note` |
@@ -1256,7 +1263,7 @@ and review documents the learner opens, and the ledger when the learner exports.
  "library": [{"session": "S0004", "date": "2026-11-20", "kind": "reading", "topic": "GI-06", "label": "…",
               "title": "…", "link": "https://…", "minutes": 8, "section": "section 9 and its table"},
              {"session": "S0004", "date": "2026-11-20", "kind": "listening", "topic": "GI-06", "label": "…",
-              "title": "…", "link": "https://open.spotify.com/episode/…", "minutes": 52, "show": "…"},
+              "title": "…", "link": "https://pod.link/…", "minutes": 52, "show": "…", "apple": "https://podcasts.apple.com/…"},
              {"session": "S0004", "date": "2026-11-20", "kind": "figures", "topic": "GI-06", "label": "…",
               "title": "the finding", "link": "https://…", "minutes": null, "source": "…", "look": "…"},
              {"session": "S0004", "date": "2026-11-20", "kind": "under_the_hood", "topic": "GI-06", "label": "…",
@@ -1310,7 +1317,7 @@ and review documents the learner opens, and the ledger when the learner exports.
   `listening` picks and `figures` of saved session documents (§2), newest session first and in
   the order the feedback gave them, then the session's Under the hood note (`under_the_hood`):
   the session and its date, the `kind`, the topic with its label, the title (a figure's finding),
-  the link, the minutes (none for a figure), and the `section` (reading), the `show` (listening)
+  the link, the minutes (none for a figure), and the `section` (reading), the `show` and `apple` (listening)
   or the `source` and `look` (figures); a note has no link and no minutes but its `text`, which
   the page shows as safe Markdown under a "Read the note" toggle. The page makes a link only of
   an http(s) address. The

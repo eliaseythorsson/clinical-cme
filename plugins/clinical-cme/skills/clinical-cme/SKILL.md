@@ -4,7 +4,7 @@ description: "Blinded clinical self-assessment rounds for physicians: MCQs, focu
 license: "CC BY-NC 4.0 for the content; MIT for the engine in scripts/. See LICENSE.md"
 ---
 
-# Clinical CME — continuous clinical self-evaluation (version 8.4.0)
+# Clinical CME — continuous clinical self-evaluation (version 8.5.0)
 
 Each session is one short round, in the mix the learner chose (`config.mcqs`, `config.focused`,
 `config.case`): the **short questions** on unrelated topics (MCQs, and **focused questions**:
@@ -216,7 +216,7 @@ for the reflection), then the same message as `reflection`.
   nothing that touches the case; it ends "The case follows." and the case follows in the same
   message. The final feedback: glossary line → case reveal → case → gap summary for the whole
   round with mastery 0–5 per topic and the coding line → up to two reading pointers → with
-  `listening.on`, up to two episodes per topic (`listening.md`) → the Under the hood note, if the
+  `listening.on`, up to three episodes for the round (`listening.md`) → the Under the hood note, if the
   draft has one → the reflection prompt. Then complete the form with the grading,
   `reading`, `listening` and `figures` only (`save` fills in the rest, times included).
 - **The learner ends the round**: the final feedback goes out without the case, with the line

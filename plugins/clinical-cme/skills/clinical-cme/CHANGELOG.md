@@ -5,6 +5,46 @@ describe the skill; **page update** entries describe the learner's page, which u
 at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 [eliaseythorsson/clinical-cme](https://github.com/eliaseythorsson/clinical-cme/issues).
 
+## What is new in version 8.5.0
+
+Podcast picks from an episode index (#238). The Listening section no longer searches the web
+for episodes after a round, and no longer depends on reaching an episode's Spotify page. Every
+episode of the listed shows (about a hundred, some 14,000 episodes) is kept in one file that is
+rebuilt weekly outside the round; after grading, the assistant downloads it and the engine finds
+the round's episodes in it by keywords, in under a second.
+
+Listening:
+- **Up to three episodes a round, one per item**, for the learner's biggest problems first: a
+  confident error, then the lowest score, then the case before a question (the engine's rule).
+  Before: up to two per topic, chosen from candidates a checker had searched for.
+- **A ladder of keywords.** For each item the examiner names the gap the learner showed in a few
+  keywords; the kit already holds the topic's keywords (`names:`) and, new, the broader field's
+  (`broad:`). The best match wins: the gap's words together with the topic's, then the topic's,
+  then the field's; a title before a description; then the learner's trusted shows; then the
+  newest. The section says when a pick is broader than the gap, or covers the topic as one
+  segment of an episode. British and American spellings match each other.
+- **Links that open a podcast app.** Each pick has a link for Apple Podcasts (when the episode
+  is among the show's newest 200 there) and one that opens the episode in whichever podcast
+  app the listener has (pod.link). Both come from the index and are copied by `save`, never
+  retyped. Spotify links are no longer given; sessions of earlier versions keep theirs.
+- **New command `listen-match`**; `feed-match` and the work folder's `feeds.json` are gone,
+  as are the checkers' episode search and the lint's check of candidate episodes. A prepared
+  round of an earlier version still runs: the candidate lines in its kits are passed over.
+- **Without the index** (a shell that cannot download it), the engine reads a snapshot shipped
+  with the skill, the newest 20 episodes of each show by title, and the section says so.
+- **Thin coverage.** In the first round of a block whose field fewer than two listed shows
+  cover, the section ends with one line asking the learner for shows they trust.
+- **Maintainers**: `maintain.py episode-index` builds the index (run weekly by the
+  `episode-index` workflow, published on the `episode-index` branch) and `episode-snapshot`
+  cuts the shipped snapshot from it; `episode_shows_extra.json` lists shows that are indexed
+  without being on the shipped list.
+
+## Page update 5.11.0
+
+- A podcast pick in "Reading, listening & figures" now shows its two links, "Apple Podcasts"
+  and "Other apps"; a pick of an earlier session keeps its Spotify link.
+- The Podcast picks switch describes the new section.
+
 ## What is new in version 8.4.0
 
 Spacing presets (#200, ADR 0026). The default spacing is now **Wide** (strategy S6 of the

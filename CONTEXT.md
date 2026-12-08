@@ -38,7 +38,7 @@ The prepared results of tests the learner may order in Stage 1 of a case.
 A whole round written and source-checked in advance and stored packed in the learner's store.
 
 **Kit**:
-The sealed file beside an item file that holds its feedback's text: the prepared blocks, and notes for the reading pointers and listening candidates.
+The sealed file beside an item file that holds its feedback's text: the prepared blocks, and notes for the reading pointers and the listening keywords.
 _Avoid_: feedback notes (it now holds finished text)
 
 **Prepared block**:
@@ -500,3 +500,11 @@ _Avoid_: judge
 
 **Clinical-quality score**:
 The quality scorer's rating, 1–5, of one item or one feedback message; kept in the simulation report for comparison over time, never a pass bar.
+
+**Episode index**:
+Every episode of the listed podcast shows in one file (issue #238, ADR 0027): built weekly outside any round by the repository's `episode-index` workflow from the shows' feeds and Apple's directory, published on the `episode-index` branch, downloaded into the work folder after marking. The **snapshot** is the cut-down copy the plugin ships for a round that cannot download it. A round's **picks** are found in it by `listen-match`.
+_Avoid_: feed search, podcast search
+
+**Keyword ladder**:
+The three rungs by which a pick is matched (ADR 0027): **specific** (the gap the learner showed, written by the examiner after marking), **topic** (the kit's `names:`) and **broad** (the kit's `broad:`). A pick records the rung it matched on, and whether the topic is only a **segment** of the episode (found in its description, not its title).
+_Avoid_: search terms, names to search by
