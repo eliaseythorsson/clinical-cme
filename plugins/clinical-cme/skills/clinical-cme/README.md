@@ -1,4 +1,4 @@
-# clinical-cme (version 8.5.1)
+# clinical-cme (version 8.6.0)
 
 Blinded clinical self-assessment rounds for physicians, run by Claude. Each round mixes
 single-best-answer MCQs, focused questions (a short case ending in one free-text decision) and a
@@ -85,6 +85,7 @@ references/disputes.md        disputes, scores and gaps the learner sets, the le
 references/author.md          the author's brief: how a round's items and prepared feedback are written
 references/author_revise.md   the author's pass back on a written round (headers, revise)
 references/evidence_check.md  the checker's brief: how the evidence is verified
+references/evidence_library.md  a learner's own library of documents: bringing its index into a round
 references/tag_check.md       the tag checker's brief: is a cited guideline still the one to cite
 references/analysis_framework.md  the deep review, and calibration as `stats` reports it
 references/session_log.md     the per-session document, errata, search, teaching export

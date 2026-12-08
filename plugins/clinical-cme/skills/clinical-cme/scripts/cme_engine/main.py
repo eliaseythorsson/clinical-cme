@@ -19,6 +19,7 @@ from . import (
     clock,
     constants,
     draft,
+    evidence,
     forms,
     guidelines,
     init,
@@ -53,6 +54,7 @@ from .backfill import cmd_backfill, cmd_finish_backfill
 from .cards import cmd_request_card, cmd_tag_checks
 from .clock import SENT_PARTS, cmd_sent
 from .draft import DRAFT_PARTS, cmd_draft
+from .evidence import cmd_evidence_match
 from .guidelines import round_tag_results
 from .init import cmd_blueprint_export, cmd_init, cmd_validate
 from .layout import STATE_PATH
@@ -386,6 +388,7 @@ MODULES = (
     cards,
     lint,
     listen,
+    evidence,
     clock,
     plan,
     prepared,
@@ -523,6 +526,10 @@ def build_parser():
     s.add_argument("--results", action="append")
     s.add_argument("--due", choices=("review", "rolling"), default="review")
     s.add_argument("--sweep", type=int)
+    s = command("evidence-match", cmd_evidence_match)
+    s.add_argument("--find", action="append")
+    s.add_argument("--tag", action="append")
+    s.add_argument("--top", type=int)
     s = command("listen-match", cmd_listen_match)
     s.add_argument("--specific", action="append")
     s.add_argument("--topic", action="append")

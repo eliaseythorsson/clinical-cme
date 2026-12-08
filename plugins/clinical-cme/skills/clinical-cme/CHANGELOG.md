@@ -5,6 +5,30 @@ describe the skill; **page update** entries describe the learner's page, which u
 at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 [eliaseythorsson/clinical-cme](https://github.com/eliaseythorsson/clinical-cme/issues).
 
+## What is new in version 8.6.0
+
+Evidence beforehand (#243): the checker asks an index before the web. As with the podcast
+picks of 8.5.0, source text that can be prepared outside the round is no longer looked up
+during it.
+
+- **New command `evidence-match`.** It finds, in the evidence indexes of the work folder, the
+  passages that hold a claim's keywords: up to three a claim, the most keywords first, then the
+  document carrying the guideline tag the claim cites, then the learner's own library, then the
+  newer document. A claim whose recommendation or figure is in a passage is settled from it;
+  only the rest is searched for on the web (`evidence_check.md` §0).
+- **A library of your own.** A learner may keep the guidelines and papers they downloaded
+  themselves in a private repository or folder; a script in the source repository
+  (`evidence_index.py library`, `docs/personal-library.md`) cuts them into passages by page and
+  section. The assistant copies that index into the round's work folder
+  (`evidence_library.md`). It stays there: it is never published, and feedback and cards
+  paraphrase and cite as for any source.
+- **The open-text index.** The repository's weekly job builds an index of sources whose licence
+  permits redistribution (CC0, CC BY, CC BY-SA), asked of Europe PMC per source, and publishes
+  it on the `evidence-index` branch; the checker downloads it. The list of sources
+  (`evidence_sources.json`) starts empty: it is filled as guideline tags are resolved to
+  identifiers. A source under any other licence is listed without its text.
+- No guideline text ships with the plugin, and none is distributed unless its licence permits.
+
 ## What is new in version 8.5.1
 
 - **Economy keeps the podcast picks.** They come from the episode index since 8.5.0 and cost

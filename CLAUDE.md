@@ -1,6 +1,6 @@
 # clinical-cme
 
-Source repo for the `clinical-cme` skill (currently version 8.5.1): blinded clinical
+Source repo for the `clinical-cme` skill (currently version 8.6.0): blinded clinical
 self-assessment rounds for physicians — MCQs, focused questions and a full case, with
 evidence-based feedback, reflection-informed spaced repetition and periodic reasoning review.
 
@@ -33,7 +33,7 @@ evidence-based feedback, reflection-informed spaced repetition and periodic reas
   `command-table`, `file-table` (the tables pasted into the docs), `blueprint-md` and
   `central-checks`, and `episode-index` (the podcast episode index, issue #238: its code is
   `episode_index.py` beside it, run weekly by `.github/workflows/episode-index.yml`, which
-  publishes the file as the only commit of the `episode-index` branch, never on `main`; `episode_shows_extra.json` lists the shows it indexes beyond the shipped list). It imports the engine by path; the engine keeps only what a learner's
+  publishes the file as the only commit of the `episode-index` branch, never on `main`; `episode_shows_extra.json` lists the shows it indexes beyond the shipped list). `evidence_index.py` (issue #243, ADR 0028; run on its own, not through `maintain.py`) builds the evidence indexes the engine's `evidence-match` reads: `open`, from `evidence_sources.json` by the `evidence-index` workflow onto the `evidence-index` branch, only for sources whose licence permits redistribution; and `library`, a learner's own documents in a private place of theirs (`docs/personal-library.md`, `docs/library-template/`), which must never be committed here. `maintain.py` imports the engine by path; the engine keeps only what a learner's
   assistant runs, with a module map in `cme_engine/__init__.py` (each command's handler in its
   section)
 - `tests/` — pytest suite for the engine (`conftest.py` runs `cme.py` the way the assistant does,

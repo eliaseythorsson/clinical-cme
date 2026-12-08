@@ -8,7 +8,7 @@ import re
 # ---------------------------------------------------------------- the defaults and the constants
 
 SCHEMA = 4
-SKILL_VERSION = "8.5.1"
+SKILL_VERSION = "8.6.0"
 PAGE_VERSION = "5.11.1"  # page.html carries <meta name="cme-page-version" content="5.11.1">
 
 DEFAULT_CONFIG = {
@@ -164,6 +164,17 @@ LISTEN_PICKS_FILE = "listening_picks.json"
 LISTEN_SNAPSHOT = "episode_snapshot.jsonl"
 LISTEN_URL = (
     "https://raw.githubusercontent.com/eliaseythorsson/clinical-cme/episode-index/episodes.jsonl.gz"
+)
+# Evidence beforehand (issue #243; references/evidence_library.md): the evidence indexes the
+# examiner may put into the work folder, by source: the learner's own library (never shared) and
+# the open-text index (EVIDENCE_URL). `evidence-match` gives up to EVIDENCE_TOP passages a claim,
+# each cut to EVIDENCE_PASSAGE characters.
+EVIDENCE_FILES = {"personal": "library.jsonl.gz", "open": "evidence_open.jsonl.gz"}
+EVIDENCE_TOP = 3
+EVIDENCE_PASSAGE = 1800
+EVIDENCE_URL = (
+    "https://raw.githubusercontent.com/eliaseythorsson/clinical-cme/evidence-index/"
+    "evidence_open.jsonl.gz"
 )
 LISTEN_LINK_RE = re.compile(r"^https?://[^\s<>\"']+$")
 # A feed's URL: http(s), and none of the characters that end or open a quoted shell word (' " ` $

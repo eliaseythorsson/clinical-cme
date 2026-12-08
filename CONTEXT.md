@@ -508,3 +508,7 @@ _Avoid_: feed search, podcast search
 **Keyword ladder**:
 The three rungs by which a pick is matched (ADR 0027): **specific** (the gap the learner showed, written by the examiner after marking), **topic** (the kit's `names:`) and **broad** (the kit's `broad:`). A pick records the rung it matched on, and whether the topic is only a **segment** of the episode (found in its description, not its title).
 _Avoid_: search terms, names to search by
+
+**Evidence index**:
+Passages of sources with their place in the document (page, section), in one file the engine's `evidence-match` searches by a claim's keywords before the checker looks on the web (issue #243, ADR 0028). Two kinds: the **open-text index** (sources whose licence permits redistribution, built by the repository's `evidence-index` workflow) and a learner's **own library** (documents they downloaded themselves, indexed in a private place of theirs, never published).
+_Avoid_: guideline cache, text bank

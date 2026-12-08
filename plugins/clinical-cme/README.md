@@ -6,7 +6,7 @@ case, graded against current guidelines with cited sources, followed by a one-mi
 that decides when each topic comes back. Every round is saved in full to your own private page,
 and a periodic progress review looks for patterns in your clinical reasoning.
 
-Current version: **8.5.1**. Documentation: [skill README](skills/clinical-cme/README.md) ·
+Current version: **8.6.0**. Documentation: [skill README](skills/clinical-cme/README.md) ·
 [changelog](skills/clinical-cme/CHANGELOG.md).
 
 This guide takes you from a Claude account to your first finished round. It needs no technical
@@ -124,6 +124,13 @@ The plugin holds no personal data and sends nothing to its author. It uses only 
 - **Web search and page fetching**, to check the guidelines and studies the feedback cites
   against their sources, and that each figure it suggests is on the page it links to. The
   searches are about clinical topics, never about you.
+- **The open evidence index**: Claude downloads one file from this plugin's GitHub repository,
+  passages of guidelines and papers whose licence permits sharing them, and looks a round's
+  claims up in it on its own side before searching the web. Nothing about you or your round
+  is sent.
+- **A library of your own**, only if you set one up: Claude reads the index of documents you
+  keep in a private place of yours, and does not pass it on (`docs/personal-library.md` in the
+  repository).
 - **The podcast episode list**, with podcast picks on: Claude downloads one file from this
   plugin's GitHub repository, the list of episodes of about a hundred medical podcasts, and
   looks your round's topics up in it on its own side. Nothing about you or your round is sent.

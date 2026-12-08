@@ -1,0 +1,6 @@
+{
+ "v": 1,
+ "kind": "evidence_sources",
+ "about": "The sources of the open-text evidence index (issue #243; evidence_index.py, the `evidence-index` workflow): one entry per guideline or paper, {\"tag\": the guideline tag as the blueprint cites it (or null for a paper), \"doi\" or \"pmcid\", \"expect\": [words its title must hold, so that a wrong identifier indexes nothing]}. Europe PMC is asked for each one's licence; its text is indexed only under a licence that permits redistribution (CC0, CC BY, CC BY-SA), and a source under any other licence is listed with its identifiers and no text. Filled by the resolution pass of ticket D: never add an identifier that was not read off the source itself.",
+ "sources": []
+}
