@@ -1,6 +1,6 @@
 {
  "schema": 2,
- "ok": false,
+ "ok": true,
  "date": "2026-12-08",
  "persona": "strong",
  "skill_version": "8.8.0",
@@ -206,17 +206,13 @@
    "problems": []
   },
   "cards": {
-   "ok": false,
+   "ok": true,
    "cards": 5,
    "released": 5,
-   "problems": [
-    "released card 1 (case): no fact key in form",
-    "released card 3 (case): no fact key in form",
-    "released card 4 (Q1): no fact key in form"
-   ],
+   "problems": [],
    "caps": true,
    "sources": true,
-   "fact_keys": false,
+   "fact_keys": true,
    "agree": true
   }
  },

@@ -75,7 +75,7 @@ pericarditis). Report: `sim/reports/2026-12-08-strong` (`.md`, `.json`); #261's:
 | Items rejected or rewritten before sending | 0: without helpers the evidence is checked only after each part's answers (`evidence_check.md` §5), so a wrong key is corrected in the feedback, not rewritten | 0, for the same reason |
 | Prepared feedback blocks (offered / as prepared / changed / left out) | 18 / 11 / 4 / 3 | 19 / 17 / 2 / 0 |
 | Cards (written / verified / dropped) | 6 / 4 / 2 (1 contradicted, 1 thresholds not reached) | 5 / 5 / 0 |
-| Automatic checks | all pass except `cards`, which fails on a harness bug (statement keys read as malformed fact keys, #294) and on one card whose number its item's key does not give | all pass except `cards`, on the harness bug alone (#294: 3 statement keys) |
+| Automatic checks | all pass except `cards`, which fails on a harness bug (statement keys read as malformed fact keys, #294) and on one card whose number its item's key does not give | all pass (the report written with #294's fix of the cards check; before it, `cards` failed on that bug alone) |
 
 The twelve claims, as `evidence-match` was asked for them (`--find`, with `--tag` where the claim
 cites a guideline), so #261 can ask the same:
