@@ -433,7 +433,8 @@
    "expect": [
     "primary autoimmune haemolytic anaemia",
     "diagnosis and management"
-   ]
+   ],
+   "doi": "10.1111/bjh.14478"
   },
   {
    "tag": "BSH HIT 2023",
@@ -536,7 +537,8 @@
    "year": 2023,
    "expect": [
     "EULAR recommendations for the management of systemic lupus erythematosus"
-   ]
+   ],
+   "doi": "10.1136/ard-2023-224762"
   },
   {
    "tag": "Endocrine Society hypercalcaemia of malignancy 2022",
@@ -829,7 +831,8 @@
    "expect": [
     "intracerebral haemorrhage",
     "European Stroke Organisation"
-   ]
+   ],
+   "doi": "10.1177/23969873251340815"
   },
   {
    "tag": "ESRS European Insomnia Guideline 2023",
@@ -1079,7 +1082,8 @@
    "expect": [
     "obesity hypoventilation syndrome",
     "American Thoracic Society"
-   ]
+   ],
+   "doi": "10.1164/rccm.201905-1071st"
   },
   {
    "tag": "BSG chronic diarrhoea 2018",
@@ -1114,7 +1118,8 @@
    "expect": [
     "dermatologic addendum",
     "Chapel Hill"
-   ]
+   ],
+   "doi": "10.1002/art.40375"
   },
   {
    "tag": "DRESS international consensus 2024",
@@ -1149,7 +1154,8 @@
     "melanoma",
     "European consensus-based interdisciplinary guideline",
     "diagnostics"
-   ]
+   ],
+   "doi": "10.1016/j.ejca.2024.115152"
   },
   {
    "tag": "EAPC dementia white paper 2014",
@@ -1254,7 +1260,8 @@
     "ERS",
     "high-flow nasal cannula",
     "acute respiratory failure"
-   ]
+   ],
+   "doi": "10.1183/13993003.01574-2021"
   },
   {
    "tag": "ERS chronic cough 2020",
@@ -1271,7 +1278,8 @@
    "expect": [
     "ERS",
     "sarcoidosis"
-   ]
+   ],
+   "doi": "10.1183/13993003.04079-2020"
   },
   {
    "tag": "ERS/ATS COPD exacerbations 2017",
