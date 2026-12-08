@@ -440,7 +440,7 @@ def test_text_is_kept_only_under_a_licence_that_permits_redistribution():
     assert docs[1]["error"] == "licence cc by-nc-nd: listed without its text" and docs[1]["url"]
     assert docs[2]["error"] == "licence unknown: listed without its text"
     assert docs[3]["error"].startswith("another paper by its title (Sepsis)")
-    assert docs[4]["error"] == "not found at Europe PMC" and "doi or a pmcid" in docs[5]["error"]
+    assert docs[4]["error"] == "not found at Europe PMC" and "`expect` words" in docs[5]["error"]
     assert sum(1 for c in calls if c.endswith("/fullTextXML")) == 1  # only the open one is fetched
     assert ei.OPEN_LICENCES == ("cc0", "cc by", "cc by-sa")
 
@@ -449,9 +449,86 @@ def test_the_sources_list_ships_no_identifier_that_was_not_resolved():
     with open(os.path.join(ROOT, "evidence_sources.json"), encoding="utf-8") as f:
         listed = json.load(f)
     assert listed["kind"] == "evidence_sources" and isinstance(listed["sources"], list)
+    assert len(listed["sources"]) > 250
+    tags = [s["tag"] for s in listed["sources"]]
+    assert len(tags) == len(set(tags))
     for s in listed["sources"]:
-        assert s.get("doi") or s.get("pmcid")
         assert s.get("expect"), "each source names words its title must hold"
+        assert s.get("doi") or s.get("pmcid") or isinstance(s.get("year"), int)
+        assert set(s) <= {"tag", "year", "expect", "doi", "pmcid"}
+
+
+def test_a_source_without_an_identifier_is_found_by_its_title_words_and_year():
+    results = [
+        {
+            "id": "1",
+            "title": "Corrigendum to: 2024 ESC Guidelines for the management of atrial fibrillation",
+            "pubYear": "2024",
+            "citedByCount": 3,
+        },
+        {
+            "id": "2",
+            "title": "Atrial fibrillation: what the 2024 ESC guidelines mean for practice",
+            "pubYear": "2025",
+            "citedByCount": 900,
+        },
+        {
+            "id": "3",
+            "title": "2024 ESC Guidelines for the management of atrial fibrillation developed with EACTS",
+            "pubYear": "2024",
+            "citedByCount": 500,
+            "doi": "10.1/af",
+            "pmcid": "PMC9",
+            "license": "cc by",
+        },
+        {
+            "id": "4",
+            "title": "A comment on atrial fibrillation",
+            "pubYear": "2024",
+            "citedByCount": 5,
+        },
+        {
+            "id": "5",
+            "title": "[2024 ESC Guidelines for the management of atrial fibrillation]",
+            "pubYear": "2024",
+        },
+    ]
+    asked = []
+
+    def get(url):
+        asked.append(url)
+        if "/search?" in url:
+            return json.dumps({"resultList": {"result": results}}).encode()
+        return JATS
+
+    source = {"tag": "ESC AF 2024", "year": 2024, "expect": ["ESC", "Atrial Fibrillation"]}
+    record, n = ei.find_record(source, get)
+    assert record["id"] == "3" and n == 2  # the year nearest, not the most cited
+    assert "PUB_YEAR%3A%5B2023%20TO%202025%5D" in asked[0] and "TITLE%3A%22ESC%22" in asked[0]
+    header, rows = ei.build_open([source], get, "2026-12-08")
+    doc = header["documents"][0]
+    assert (doc["resolved"], doc["candidates"], doc["doi"], doc["passages"]) == (
+        "search",
+        2,
+        "10.1/af",
+        1,
+    )
+    assert ei.find_record(dict(source, expect=["ESC", "syncope"]), get) == (None, 0)
+    assert (
+        ei.fold("Haemorrhage in Non-Cardiac Surgery: Randomised")
+        == "hemorrhage in non cardiac surgery: randomized"
+    )
+    nc = dict(results[2], license="CC BY-NC")
+    results[2] = nc
+    assert ei.build_open([source], get, "2026-12-08")[0]["documents"][0]["passages"] == 0
+    allowed = ei.OPEN_LICENCES + ei.NC_LICENCES
+    assert (
+        ei.build_open([source], get, "2026-12-08", licences=allowed)[0]["documents"][0]["passages"]
+        == 1
+    )
+    assert "ESC AF 2024\t2024\tcc by-nc\t1\t10.1/af\t2024 ESC Guidelines" in ei.report(
+        ei.build_open([source], get, "2026-12-08", licences=allowed)[0]
+    )
 
 
 # ---------------------------------------------------------------- the references

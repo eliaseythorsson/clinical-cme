@@ -18,7 +18,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -28,8 +28,9 @@ jobs:
         run: |
           mkdir out
           python evidence_index.py open --sources evidence_sources.json \
-            --out out/evidence_open.jsonl.gz \
+            --out out/evidence_open.jsonl.gz --report out/sources.tsv \
             ${{ github.event_name == 'pull_request' && '--smoke' || '' }} | tee out/summary.json
+          cat out/sources.tsv
           python - <<'PY'
           import json, os
           s = json.load(open("out/summary.json"))

@@ -18,7 +18,8 @@ looks for anything on the web. Nothing here ships with the plugin. Two builders:
 
     python3 evidence_index.py open --sources evidence_sources.json --out evidence_open.jsonl.gz
         The open-text index: for each source of the list ({"sources": [{"tag", "doi" or
-        "pmcid", "expect": [words of its title]}]}), Europe PMC is asked for the article's
+        "pmcid", or neither with a "year"; "expect": [words of its title]}]}), Europe PMC is asked
+        for the article (by its identifier, or by those title words) and its
         licence and, only under a licence that permits redistribution (OPEN_LICENCES), for its
         full text. A source under any other licence is listed with its identifiers and no text.
         Run by the repo's `evidence-index` workflow, which publishes the file on the
@@ -61,8 +62,21 @@ USER_AGENT = (
 )
 EUROPE_PMC = "https://www.ebi.ac.uk/europepmc/webservices/rest"
 # licences under which a source's text may be redistributed with attribution (issue #243);
-# anything else, and a source without a licence on record, is listed without its text
+# anything else, and a source without a licence on record, is listed without its text. The
+# non-commercial ones are kept only when asked for (`--licences nc`): whether this index is a
+# non-commercial use is the owner's call, not the script's
 OPEN_LICENCES = ("cc0", "cc by", "cc by-sa")
+NC_LICENCES = ("cc by-nc", "cc by-nc-sa")
+NOT_THE_DOCUMENT_RE = re.compile(
+    r"^\[|^(?:corrigendum|erratum|correction|comment|reply|response|re:|editorial|letter|"
+    r"author'?s'? reply|in reply|retraction)\b|\b(?:corrigendum|erratum) (?:to|for)\b",
+    re.I,
+)
+KIND_RE = re.compile(
+    r"guideline|recommendation|consensus|criteria|statement|definition|classification|"
+    r"standards|guidance|position paper|report",
+    re.I,
+)
 MAX_BYTES = 40 * 1024 * 1024
 
 # ---------------------------------------------------------------- text into passages
@@ -443,15 +457,73 @@ def europe_pmc_record(source, get):
     return results[0] if results else None
 
 
+def fold(text):
+    """Text as titles are compared: lower case, hyphens and dashes as spaces, British and
+    American spelling alike."""
+    t = " ".join(re.sub(r"[-‐‑–—/]", " ", html.unescape(str(text or "")).lower()).split())
+    for a, b in (("ae", "e"), ("oe", "e"), ("our", "or"), ("isation", "ization"), ("ise", "ize")):
+        t = t.replace(a, b)
+    return t
+
+
+def find_record(source, get):
+    """(record, candidates) for a source given by the words its title holds (`expect`) and its
+    year: Europe PMC is searched by title within a year of it, and the record taken is one whose
+    title holds every word, is not a correction or a comment, and comes first by: the year
+    nearest, a title that names a guideline, the most cited. (None, n) when none fits."""
+    words = [w for w in source.get("expect") or [] if str(w).strip()]
+    year = source.get("year")
+    if not words or not isinstance(year, int):
+        raise ValueError("a source without an identifier needs `expect` words and a `year`")
+    span = " AND PUB_YEAR:[%d TO %d]" % (year - 1, year + 1)
+    longest = max(words, key=len)
+    seen, results = set(), []
+    for query in (
+        " AND ".join('TITLE:"%s"' % w.replace('"', "") for w in words),
+        'TITLE:"%s"' % longest.replace('"', ""),
+    ):
+        url = "%s/search?query=%s&resultType=core&format=json&pageSize=50" % (
+            EUROPE_PMC,
+            urllib.parse.quote(query + span),
+        )
+        found = json.loads(get(url).decode("utf-8", "replace"))
+        for r in (found.get("resultList") or {}).get("result") or []:
+            if r.get("id") not in seen:
+                seen.add(r.get("id"))
+                results.append(r)
+        if results:
+            break
+    fits = []
+    for r in results:
+        title = " ".join(html.unescape(str(r.get("title") or "")).split())
+        if NOT_THE_DOCUMENT_RE.search(title) or not all(fold(w) in fold(title) for w in words):
+            continue
+        y = str(r.get("pubYear") or "")
+        fits.append(
+            (
+                (
+                    abs(int(y) - year) if y.isdigit() else 9,
+                    not KIND_RE.search(title),
+                    -int(r.get("citedByCount") or 0),
+                    len(title),
+                ),
+                r,
+            )
+        )
+    fits.sort(key=lambda x: x[0])
+    return (fits[0][1] if fits else None), len(fits)
+
+
 def licence_of(record):
     return " ".join(str(record.get("license") or "").lower().replace("_", " ").split())
 
 
-def build_open(sources, get, today, pause=0.0, sleep=time.sleep):
+def build_open(sources, get, today, pause=0.0, sleep=time.sleep, licences=OPEN_LICENCES):
     """(header, rows) of the open-text index for `sources`. Each is listed with what Europe PMC
-    says of it; its text is kept only under a licence of OPEN_LICENCES, and only when the
-    record's title holds every word of the source's `expect` (so that a wrong identifier does
-    not put another paper under the tag)."""
+    says of it; its text is kept only under a licence of `licences`, and only when the record's
+    title holds every word of the source's `expect` (so that a wrong identifier does not put
+    another paper under the tag). A source with neither a doi nor a pmcid is looked for by those
+    words and its year (`find_record`), and listed as `resolved` by search."""
     documents, rows = [], []
     for source in sources:
         doc = {
@@ -466,13 +538,17 @@ def build_open(sources, get, today, pause=0.0, sleep=time.sleep):
         }
         documents.append(doc)
         try:
-            record = europe_pmc_record(source, get)
+            if source.get("doi") or source.get("pmcid"):
+                record = europe_pmc_record(source, get)
+            else:
+                record, doc["candidates"] = find_record(source, get)
+                doc["resolved"] = "search"
             sleep(pause)
             if not record:
                 doc["error"] = "not found at Europe PMC"
                 continue
             title = " ".join(html.unescape(str(record.get("title") or "")).split())
-            missing = [w for w in source.get("expect") or [] if w.lower() not in title.lower()]
+            missing = [w for w in source.get("expect") or [] if fold(w) not in fold(title)]
             if missing:
                 doc["error"] = "another paper by its title (%s): %s" % (
                     ", ".join(missing),
@@ -485,11 +561,13 @@ def build_open(sources, get, today, pause=0.0, sleep=time.sleep):
             doc["doi"] = record.get("doi") or doc["doi"]
             doc["pmcid"] = record.get("pmcid") or doc["pmcid"]
             doc["licence"] = licence_of(record) or None
+            doc["pmid"] = record.get("pmid")
+            doc["journal"] = ((record.get("journalInfo") or {}).get("journal") or {}).get("title")
             if doc["doi"]:
                 doc["url"] = "https://doi.org/%s" % doc["doi"]
             elif doc["pmcid"]:
                 doc["url"] = "https://europepmc.org/article/PMC/%s" % doc["pmcid"]
-            if doc["licence"] not in OPEN_LICENCES:
+            if doc["licence"] not in licences:
                 doc["error"] = "licence %s: listed without its text" % (doc["licence"] or "unknown")
                 continue
             if not doc["pmcid"]:
@@ -547,8 +625,41 @@ def summary(header, rows, out, data):
             {"document": d.get("file") or d.get("tag") or d.get("doi"), "why": d["error"]}
             for d in docs
             if d.get("error")
-        ],
+        ][:40],
+        "not_indexed_count": sum(1 for d in docs if d.get("error")),
+        "licences": _count(
+            d.get("licence") or "none on record" for d in docs if d.get("doi") or d.get("pmcid")
+        ),
     }
+
+
+def _count(values):
+    out = {}
+    for v in values:
+        out[v] = out.get(v, 0) + 1
+    return dict(sorted(out.items(), key=lambda x: (-x[1], x[0])))
+
+
+def report(header):
+    """The documents of an index as tab-separated lines, for a person to read through: tag,
+    year, licence, passages, identifier, title or why it is not there."""
+    lines = ["tag\tyear\tlicence\tpassages\tidentifier\ttitle or reason"]
+    for d in header["documents"]:
+        found = d.get("doi") or d.get("pmcid")
+        lines.append(
+            "\t".join(
+                str(x if x is not None else "")
+                for x in (
+                    d.get("tag"),
+                    d.get("year"),
+                    d.get("licence"),
+                    d.get("passages"),
+                    found,
+                    (d.get("title") if found else d.get("error")) or "",
+                )
+            )
+        )
+    return "\n".join(lines) + "\n"
 
 
 def main(argv=None):
@@ -560,6 +671,8 @@ def main(argv=None):
     s.add_argument("--sources", required=True)
     s.add_argument("--pause", type=float, default=0.5)
     s.add_argument("--smoke", action="store_true")
+    s.add_argument("--licences", choices=("open", "nc"), default="open")
+    s.add_argument("--report")
     for p in sub.choices.values():
         p.add_argument("--out", required=True)
         p.add_argument("--today")
@@ -575,7 +688,11 @@ def main(argv=None):
             sources = json.load(f)["sources"]
         if args.smoke:  # a check that the route still works: one open guideline, found now
             sources = sources + smoke_sources(fetch)
-        header, rows = build_open(sources, fetch, today, pause=args.pause)
+        allowed = OPEN_LICENCES + (NC_LICENCES if args.licences == "nc" else ())
+        header, rows = build_open(sources, fetch, today, pause=args.pause, licences=allowed)
+        if args.report:
+            with open(args.report, "w", encoding="utf-8") as f:
+                f.write(report(header))
     data = pack(header, rows)
     with open(args.out, "wb") as f:
         f.write(data)
