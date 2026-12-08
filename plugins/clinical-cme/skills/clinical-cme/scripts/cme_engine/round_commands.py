@@ -39,7 +39,7 @@ from .clock import (
     stamp_time,
     stamped,
 )
-from .constants import DISPUTE_OUTCOMES, STOP_SCORE
+from .constants import DISPUTE_OUTCOMES, LISTEN_PICKS_FILE, STOP_SCORE
 from .draft import DRAFT_FILES, DRAFT_SENT, LEFTOVER_RE
 from .forms import FORM_KEY, round_from_form, write_grading_form
 from .keys import fill_round_from_keys
@@ -462,8 +462,18 @@ def cmd_save(args):
             "and run save again. Nothing was recorded."
         )
     reading = reading_pointers(rnd, warnings)  # after the keys: the items have their topics
-    listening = listening_picks(rnd, warnings)
+    matched = in_work(work, LISTEN_PICKS_FILE)  # what listen-match found, by item (issue #238)
+    matched = (load_json(matched).get("picks") or []) if matched else []
+    listening = listening_picks(rnd, warnings, {p.get("key"): p for p in matched})
     figures = figure_links(rnd, warnings, figures_status(cur))
+    sent = read_text(feedback) if feedback else ""
+    for pick in (listening or []) if sent else []:  # a link retyped wrong opens nothing
+        for which in ("link", "apple"):
+            if pick.get(which) and pick[which] not in sent:
+                warnings.append(
+                    "listening: the %s of the pick for %s is not in the feedback as sent; give "
+                    "the learner the link as listen-match printed it" % (which, pick["topic"])
+                )
     if not feedback and not feedback_questions:
         die("save needs the feedback as sent: %s in the work folder" % FEEDBACK_FILE)
     st = cur

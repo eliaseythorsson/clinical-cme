@@ -85,7 +85,7 @@ def fake_get(calls):
 
 
 def test_feed_episodes_newest_first_with_guid_and_fullest_description():
-    eps = ei.feed_episodes(FEED, cme)
+    eps = ei.feed_episodes(FEED)
     assert [e["title"][:3] for e in eps] == ["139", "113", "106"]
     e = eps[2]
     assert e["guid"] == "41e7a78f-6d64-4140-8633-42bbef405e32"
@@ -96,8 +96,10 @@ def test_feed_episodes_newest_first_with_guid_and_fullest_description():
 
 def test_feed_with_entities_is_refused():
     bad = b'<?xml version="1.0"?><!DOCTYPE r [<!ENTITY a "b">]><rss><channel/></rss>'
-    with pytest.raises(cme.CmeError):
-        ei.feed_episodes(bad, cme)
+    with pytest.raises(ei.FeedError):
+        ei.feed_episodes(bad)
+    with pytest.raises(ei.FeedError):
+        ei.feed_episodes(b"<rss><channel>")
 
 
 def test_iso_date():
@@ -106,42 +108,104 @@ def test_iso_date():
     assert ei.iso_date("yesterday") == "" and ei.iso_date(None) == ""
 
 
-def test_apple_show_by_feed_then_by_exact_name():
-    assert ei.apple_show_id("Febrile", SHOWS[0]["feed"], SEARCH["results"]) == 1544626580
-    assert ei.apple_show_id("Febrile", "https://other.example/f", SEARCH["results"]) == 1544626580
-    assert ei.apple_show_id("Feb", "https://other.example/f", SEARCH["results"]) is None
+def test_apple_show_by_feed_then_by_exact_name_then_by_its_beginning():
+    found = SEARCH["results"]
+    theirs = "http://www.feeds.captivate.fm/febrilepodcast"
+    assert ei.apple_show("Febrile", SHOWS[0]["feed"], found) == (1544626580, theirs)
+    assert ei.apple_show("Febrile", "https://other.example/f", found) == (1544626580, theirs)
+    assert ei.apple_show("Febrile", None, found) == (1544626580, theirs)
+    assert ei.apple_show("Febrile Seizures", None, found) == (1, "https://x.example/f")
+    assert ei.apple_show("Feb", None, found) == (None, None)
+    longer = [
+        {"collectionId": 7, "collectionName": "ACCRAC Podcast", "feedUrl": "https://a.example"}
+    ]
+    assert ei.apple_show("ACCRAC", None, longer) == (7, "https://a.example")
+    assert ei.apple_show("ACC", None, longer) == (None, None)  # whole words only
+
+
+def test_duration_in_minutes():
+    assert [ei.duration_minutes(v) for v in ("1800", "42:35", "1:02:03", "", "long")] == [
+        30,
+        43,
+        62,
+        None,
+        None,
+    ]
 
 
 def test_build_links_episodes_and_lists_failures():
     calls, slept = [], []
     header, rows = ei.build(
-        SHOWS, cme, fake_get(calls), "2026-12-07", apple_pause=3.0, sleep=slept.append
+        SHOWS, fake_get(calls), "2026-12-07", apple_pause=3.0, sleep=slept.append
     )
     febrile, no_feed, down = header["shows"]
     assert (febrile["apple"], febrile["episodes"], febrile["apple_links"]) == (1544626580, 3, 2)
     assert no_feed["error"] == "no checked feed" and down["error"].startswith("feed not reached")
+    assert "feed_from" not in febrile
     assert header["fields"] == ei.FIELDS and header["built"] == "2026-12-07"
     assert [r[0] for r in rows] == [0, 0, 0]
     by_title = {r[3][:3]: r for r in rows}
     assert by_title["106"][6].endswith("?i=1000662")  # matched by the feed identifier
     assert by_title["139"][6].endswith("?i=1000999")  # no identifier at Apple: by its title
     assert by_title["113"][6] is None
-    assert slept == [3.0, 3.0]  # Apple is asked slowly: once for the show, once for its episodes
+    # Apple is asked slowly: for the show and its episodes, and for each show that was not read
+    assert slept == [3.0] * 4
 
 
 def test_apple_max_and_a_known_id_skip_the_search():
     calls = []
     shows = [dict(SHOWS[0], apple=1544626580)]
-    header, rows = ei.build(shows, cme, fake_get(calls), "2026-12-07", sleep=lambda s: None)
+    header, rows = ei.build(shows, fake_get(calls), "2026-12-07", sleep=lambda s: None)
     assert not any("search" in c for c in calls) and header["shows"][0]["apple_links"] == 2
     calls = []
-    header, rows = ei.build(SHOWS, cme, fake_get(calls), "2026-12-07", apple_max=0)
+    header, rows = ei.build(SHOWS, fake_get(calls), "2026-12-07", apple_max=0)
     assert not any("itunes" in c for c in calls)
     assert len(rows) == 3 and all(r[6] is None for r in rows)
 
 
+def test_a_show_without_a_feed_or_with_one_that_is_down_is_read_from_apple_s(tmp_path):
+    def get(url):
+        if url in ("https://moved.example/feed", SHOWS[0]["feed"]):
+            return FEED
+        if "itunes.apple.com/search" in url:
+            return json.dumps(
+                {
+                    "results": [
+                        {
+                            "collectionId": 9,
+                            "collectionName": "Down Show"
+                            if "Down" in url
+                            else "No Feed Show: weekly",
+                            "feedUrl": "https://moved.example/feed",
+                        }
+                    ]
+                }
+            ).encode()
+        if "itunes.apple.com/lookup" in url:
+            return json.dumps(EPISODES).encode()
+        raise OSError("gone")
+
+    header, rows = ei.build(SHOWS[1:], get, "2026-12-07", sleep=lambda s: None)
+    no_feed, down = header["shows"]
+    for entry in (no_feed, down):
+        assert entry["feed"] == "https://moved.example/feed" and entry["feed_from"] == "apple"
+        assert entry["apple"] == 9 and entry["episodes"] == 3 and "error" not in entry
+    assert len(rows) == 6
+
+
+def test_the_snapshot_is_each_show_s_newest_episodes_without_their_notes():
+    header, rows = ei.build(SHOWS, fake_get([]), "2026-12-07", sleep=lambda s: None)
+    data, per_show = ei.snapshot(header, rows, per_show=2)
+    head, kept = ei.read_index(data)
+    assert per_show == 2 and head["snapshot"] is True and head["per_show"] == 2
+    assert [r[3][:3] for r in kept] == ["139", "113"] and all(r[7] == "" for r in kept)
+    assert kept[0][:7] == rows[0][:7]
+    with pytest.raises(ValueError):
+        ei.snapshot(header, rows, per_show=2, limit=10)
+
+
 def test_pack_is_reproducible_and_reads_back():
-    header, rows = ei.build(SHOWS, cme, fake_get([]), "2026-12-07", sleep=lambda s: None)
+    header, rows = ei.build(SHOWS, fake_get([]), "2026-12-07", sleep=lambda s: None)
     data = ei.pack(header, rows)
     assert data == ei.pack(header, rows)
     head, back = ei.read_index(data)
@@ -149,7 +213,7 @@ def test_pack_is_reproducible_and_reads_back():
 
 
 def test_descriptions_are_cut_only_when_the_file_is_too_big():
-    header, rows = ei.build(SHOWS, cme, fake_get([]), "2026-12-07", sleep=lambda s: None)
+    header, rows = ei.build(SHOWS, fake_get([]), "2026-12-07", sleep=lambda s: None)
     data, cut = ei.pack_within(header, rows)
     assert cut is None
     data, cut = ei.pack_within(header, rows, limit=10, trim_to=12)
@@ -160,6 +224,8 @@ def test_descriptions_are_cut_only_when_the_file_is_too_big():
 
 def test_command_writes_the_file(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(maintain.cme, "shipped_shows", lambda: {"shows": SHOWS})
+    extra = tmp_path / "extra.json"
+    extra.write_text(json.dumps({"shows": [{"name": "febrile", "feed": None}]}))  # listed twice
     real = maintain.importlib.util.spec_from_file_location
 
     def patched(name, path, *a, **k):
@@ -177,10 +243,40 @@ def test_command_writes_the_file(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(maintain.importlib.util, "spec_from_file_location", patched)
     out = tmp_path / "episodes.jsonl.gz"
     code = maintain.main(
-        ["episode-index", "--out", str(out), "--apple-pause", "0", "--today", "2026-12-07"]
+        [
+            "episode-index",
+            "--out",
+            str(out),
+            "--extra",
+            str(extra),
+            "--apple-pause",
+            "0",
+            "--today",
+            "2026-12-07",
+        ]
     )
     summary = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
     assert code == 0 and summary["ok"] and summary["episodes"] == 3 and summary["apple_links"] == 2
     assert summary["shows_read"] == 1 and len(summary["shows_failed"]) == 2
     head, rows = ei.read_index(out.read_bytes())
     assert head["built"] == "2026-12-07" and len(rows) == 3
+
+
+def test_the_snapshot_command_cuts_an_index_file(tmp_path, capsys):
+    header, rows = ei.build(SHOWS, fake_get([]), "2026-12-07", sleep=lambda s: None)
+    index = tmp_path / "episodes.jsonl.gz"
+    index.write_bytes(ei.pack(header, rows))
+    out = tmp_path / "snapshot.jsonl.gz"
+    assert maintain.main(["episode-snapshot", "--index", str(index), "--out", str(out)]) == 0
+    said = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
+    assert said["episodes"] == 3 and said["built"] == "2026-12-07"
+    assert cme.read_index(str(out))[1] == [r[:-1] + [""] for r in rows]  # the engine reads it
+
+
+def test_the_extra_shows_are_not_on_the_shipped_list():
+    with open(ei.EXTRA_SHOWS, encoding="utf-8") as f:
+        extra = json.load(f)["shows"]
+    shipped = {ei.name_key(s["name"]) for s in cme.shipped_shows()["shows"]}
+    names = [ei.name_key(s["name"]) for s in extra]
+    assert len(names) == len(set(names)) >= 20 and not set(names) & shipped
+    assert all(set(s) == {"name", "area", "feed"} for s in extra)

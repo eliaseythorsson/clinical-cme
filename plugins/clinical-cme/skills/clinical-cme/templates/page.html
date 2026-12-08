@@ -6,7 +6,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Clinical CME</title>
 <meta name="claude:viewport-fit-sides" content="cover">
-<meta name="cme-page-version" content="5.10.0">
+<meta name="cme-page-version" content="5.11.0">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&family=Newsreader:opsz,wght@6..72,400;6..72,500&display=swap">
@@ -367,7 +367,7 @@ dl.kv dt:first-of-type,dl.kv dt:first-of-type + dd{border-top:0}
       </div>
       <div class="mix-row">
         <span class="lbl" id="l-ex-listening">Podcast picks</span>
-        <span class="hint">Up to two episodes per topic at the end of a round, as Spotify links. Some usage to find them; the listening is up to you.</span>
+        <span class="hint">Up to three episodes at the end of a round, for what you missed, with links that open Apple Podcasts or any other podcast app.</span>
         <span class="mix-ctl"><label class="switch"><input type="checkbox" role="switch" id="sw-ex-listening" aria-labelledby="l-ex-listening"><span></span></label></span>
       </div>
       <div class="mix-row">
@@ -777,6 +777,8 @@ dl.kv dt:first-of-type,dl.kv dt:first-of-type + dd{border-top:0}
       }
       const isDone = !!done[libKey(x)], listen = x.kind === "listening", fig = x.kind === "figures", hood = x.kind === "under_the_hood";
       const href = hood ? "" : webLink(x.link);
+      const apple = listen ? webLink(x.apple) : "";
+      const opens = /^https:\/\/pod\.link\//.test(href) ? "Other apps" : /^https:\/\/open\.spotify\.com\//.test(href) ? "Spotify" : "Episode page";
       const row = document.createElement("div"); row.className = "lib-item" + (isDone ? " done" : "");
       const body = document.createElement("div"); body.className = "body";
       const detail = (hood ? [] : fig ? [x.source, x.look ? "look at: " + x.look : ""]
@@ -784,6 +786,7 @@ dl.kv dt:first-of-type,dl.kv dt:first-of-type + dd{border-top:0}
       body.innerHTML = `<span class="chips"><span class="chip">${hood ? "Under the hood" : fig ? "See" : listen ? "Listen" : "Read"}</span>${x.label || x.topic ? `<span class="chip note">${esc(x.label || x.topic)}</span>` : ""}</span>
         ${href ? `<a href="${esc(href)}" target="_blank" rel="noopener noreferrer">${esc(x.title || href)}</a>` : `<span class="t">${esc(x.title || "")}</span>`}
         ${detail ? `<span class="s">${esc(detail)}</span>` : ""}
+        ${listen && href ? `<span class="s lib-links">${apple ? `<a href="${esc(apple)}" target="_blank" rel="noopener noreferrer">Apple Podcasts</a> · ` : ""}<a href="${esc(href)}" target="_blank" rel="noopener noreferrer">${opens}</a></span>` : ""}
         ${hood && x.text ? `<details class="lib-note"><summary>Read the note</summary><div class="md">${md(x.text)}</div></details>` : ""}`;
       const b = document.createElement("button");
       b.type = "button"; b.className = "btn lib-done"; b.id = "lib-done-" + i;

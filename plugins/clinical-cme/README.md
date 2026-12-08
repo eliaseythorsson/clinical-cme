@@ -6,7 +6,7 @@ case, graded against current guidelines with cited sources, followed by a one-mi
 that decides when each topic comes back. Every round is saved in full to your own private page,
 and a periodic progress review looks for patterns in your clinical reasoning.
 
-Current version: **8.4.0**. Documentation: [skill README](skills/clinical-cme/README.md) ·
+Current version: **8.5.0**. Documentation: [skill README](skills/clinical-cme/README.md) ·
 [changelog](skills/clinical-cme/CHANGELOG.md).
 
 This guide takes you from a Claude account to your first finished round. It needs no technical
@@ -122,8 +122,11 @@ mix, always take precedence.
 The plugin holds no personal data and sends nothing to its author. It uses only these:
 
 - **Web search and page fetching**, to check the guidelines and studies the feedback cites
-  against their sources, and that each figure and podcast episode it suggests is on the page it
-  links to. The searches are about clinical topics, never about you.
+  against their sources, and that each figure it suggests is on the page it links to. The
+  searches are about clinical topics, never about you.
+- **The podcast episode list**, with podcast picks on: Claude downloads one file from this
+  plugin's GitHub repository, the list of episodes of about a hundred medical podcasts, and
+  looks your round's topics up in it on its own side. Nothing about you or your round is sent.
 - **Your own Clinical CME page**, a private page in your own Claude account where your record
   is kept. Nobody else sees it unless you share it.
 - **Your own CME Flashcards page**, with flashcards on: a second private page in your account
@@ -131,7 +134,8 @@ The plugin holds no personal data and sends nothing to its author. It uses only 
 - **Google Fonts**: your Clinical CME page loads its typefaces from Google's font service when
   you open it, as many websites do. Nothing from your record goes with that request.
 - **Links in the feedback**: sources, reading, figures (for example on Radiopaedia) and, with
-  podcast picks on, Spotify episodes. Claude opens these pages only to check them, as above; your
+  podcast picks on, podcast episodes (Apple Podcasts, and pod.link, a page that opens the
+  episode in your own podcast app). Claude opens the source and figure pages only to check them, as above; your
   own browser contacts those sites only when you open a link.
 
 Reminders and preparing rounds overnight, if you ask for them, use scheduled tasks in your own

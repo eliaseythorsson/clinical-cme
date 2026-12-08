@@ -13,6 +13,7 @@ maintainer live here, at the repo root, and import the engine by path:
   blueprint-md    convert a Markdown blueprint into the JSON the engine reads
   central-checks  the monthly job on templates/guideline_checks.json (docs/maintaining-guidelines.md)
   episode-index   the podcast episode index the weekly job publishes (episode_index.py, issue #238)
+  episode-snapshot  the snapshot of that index the plugin ships (templates/episode_snapshot.jsonl.gz)
 
 Run from anywhere: `python3 maintain.py <command> …` (Python 3.8+, standard library only). Output
 and exit codes are the engine's: one JSON line, `{"ok": false, "error": …}` and exit 2 on a refusal.
@@ -476,15 +477,25 @@ def cmd_central_checks(args):
 # ---------------------------------------------------------------- episode-index (issue #238)
 
 
-def cmd_episode_index(args):
-    """Build the podcast episode index: the code is episode_index.py beside this file, loaded
-    only here because it is the one maintainer tool that goes to the network."""
+def episode_index_module():
+    """episode_index.py beside this file, loaded only when asked for: it is the one maintainer
+    tool that goes to the network."""
     spec = importlib.util.spec_from_file_location(
         "episode_index", os.path.join(ROOT, "episode_index.py")
     )
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    return module.cmd_episode_index(args, cme)
+    return module
+
+
+def cmd_episode_index(args):
+    """Build the podcast episode index from the shows' feeds and Apple's directory."""
+    return episode_index_module().cmd_episode_index(args, cme)
+
+
+def cmd_episode_snapshot(args):
+    """Cut an index file down to the snapshot the plugin ships."""
+    return episode_index_module().cmd_episode_snapshot(args, cme)
 
 
 # ---------------------------------------------------------------- main
@@ -526,6 +537,9 @@ def build_parser():
     s.add_argument("--apple-max", type=int)
     s.add_argument("--apple-pause", type=float, default=3.0)
     s.add_argument("--verbose", action="store_true")
+    s = command("episode-snapshot", cmd_episode_snapshot)
+    s.add_argument("--index", required=True)
+    s.add_argument("--out", required=True)
     for p in sub.choices.values():
         p.add_argument("--today", dest="today_sub")
     return ap

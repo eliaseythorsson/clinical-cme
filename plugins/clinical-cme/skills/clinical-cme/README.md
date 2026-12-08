@@ -1,4 +1,4 @@
-# clinical-cme (version 8.4.0)
+# clinical-cme (version 8.5.0)
 
 Blinded clinical self-assessment rounds for physicians, run by Claude. Each round mixes
 single-best-answer MCQs, focused questions (a short case ending in one free-text decision) and a
@@ -69,7 +69,7 @@ references/state_schema.md    ledger layout, round and reflection JSON, spacing 
 references/standards.md       the rulebook: numbered rules for items, keys and kits; what the lint checks
 references/standards_region.md     rule 2, guideline region (read by the checkers too)
 references/standards_kits.md  rule 8, what a kit contains (read by the checkers too)
-references/standards_listening.md  rule 8's Listening section (read by the checkers too)
+references/standards_listening.md  rule 8's Listening section (read by the examiner too)
 references/standards_positions.md  rule 12, the learner's position notes (read by the checkers too)
 references/standards_lint.md  what the lint checks, and its heuristics
 references/case_design.md     how cases and MCQs are designed (realism, formats, pre-flight)
@@ -79,7 +79,7 @@ references/grading.md         the examiner's brief: verifying, marks before text
 references/feedback_guide.md  what the feedback says (examiner and author): guidance, structure,
                               evidence briefing, scaling, length, the rules it keeps
 references/evidence_depth.md  how far behind the recommendation feedback goes on a topic known well
-references/listening.md       the final feedback's Listening section: up to two episodes per topic
+references/listening.md       the final feedback's Listening section: up to three episodes a round
 references/coding.md          coding a round at grading time (ART, Revised-IDEA, errors)
 references/disputes.md        disputes, scores and gaps the learner sets, the learner's stop
 references/author.md          the author's brief: how a round's items and prepared feedback are written
@@ -100,7 +100,8 @@ templates/deck.html           the flashcard deck (CME Flashcards), published at 
 templates/blueprint.json      default internal/hospital-medicine curriculum, two levels (also blueprint.md)
 templates/guideline_checks.json  central check records of the default blueprint's guideline citations
 templates/resource_library.md dependable sources by domain
-templates/podcast_shows.json  the default podcast shows with their feeds, read by the listening search
+templates/podcast_shows.json  the default podcast shows with their feeds, whose episodes the episode index holds
+templates/episode_snapshot.jsonl.gz  the newest episodes of each show by title, read when a round cannot fetch the index
 blueprints/                   checked blueprints for other specialties, and how one is contributed
 LICENSE.md                    content CC BY-NC 4.0, scripts/ (the engine) MIT
 ```

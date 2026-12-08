@@ -1,19 +1,18 @@
-"""Issue #50: podcast episodes at the end of a round, up to two per topic of 5 to 120 minutes
-(issue #209). Three candidates per topic
-are kept in the kits under "## Listening" (rule 8 of references/standards.md) and linted at
-`finish-prepare`; the examiner's picks go from round.json into the session document as its
-`listening` list; the learner's shows to prefer and to avoid live in `profile.podcast_sources`
-and `config.listening` turns it all off. Both settings change what a kit holds, so changing
-them sets the round prepared ahead aside."""
+"""Issues #50, #238: podcast episodes at the end of a round, up to three, of 5 to 120 minutes.
+The kits hold each topic's keywords under "## Listening" (rule 8 of references/standards.md),
+linted at `finish-prepare`; after grading `listen-match` finds the episodes in the episode
+index (tests/test_listen_match.py); the examiner's picks go from round.json into the session
+document as its `listening` list; the learner's shows to prefer and to avoid live in
+`profile.podcast_sources` and `config.listening` turns it all off. Both settings change what a
+kit holds, so changing them sets the round prepared ahead aside."""
 
 import json
 import os
 
 import pytest
 
-import examples
 from conftest import REFLECTION, ROUND, SKILL
-from examples import cme, episode_link
+from examples import cme
 from test_finish_prepare import DAY, Next
 from test_prepared_kept import (  # noqa: F401 (fixtures)
     names,
@@ -25,25 +24,29 @@ from test_prepared_kept import (  # noqa: F401 (fixtures)
 from test_standards import edit, read, refused
 from test_work_folder import Round
 
-LINK = "https://open.spotify.com/episode/4rOoJ6Egrf8K2IrywzwOMk"
+LINK = "https://pod.link/1544626580/episode/NDFlN2E3OGYtNmQ2NC00MTQwLTg2MzMtNDJiYmVmNDA1ZTMy"
+APPLE = "https://podcasts.apple.com/us/podcast/x/id1544626580?i=1000662"
+OLD_LINK = "https://open.spotify.com/episode/4rOoJ6Egrf8K2IrywzwOMk"  # a session of before #238
 PICKS = [
     {
         "topic": "GEN-11",
         "link": LINK,
+        "apple": APPLE,
         "show": "Example Show",
         "title": "Episode one",
         "minutes": 42,
         "why": "covers the step you missed",
-        "source": "kit",
+        "rung": "specific",
+        "segment": True,
     },
     {
         "topic": "PULM-04",
-        "link": episode_link("Q1", 2) + "?si=abc",
+        "link": "https://example.org/episodes/two",
         "show": "Other Show",
         "title": "Episode two",
         "minutes": "31",
         "why": "the threshold you were unsure of",
-        "source": "search",
+        "rung": "topic",
     },
 ]
 
@@ -56,15 +59,6 @@ def nxt(tmp_path):
 @pytest.fixture
 def rnd(tmp_path):
     return Round(tmp_path).setup()
-
-
-def candidate(kid="Q1", n=1):
-    return "- %s | SEALED Show %d | SEALED episode on %s | %d min |" % (
-        episode_link(kid, n),
-        n,
-        kid,
-        20 + 10 * n,
-    )
 
 
 # ---------------------------------------------------------------- the kit section: definite problems block
@@ -86,28 +80,6 @@ def test_a_topic_without_its_line_in_the_listening_section_blocks_the_stash(nxt)
     assert "kit_case.md: Listening has no line for case" in refused(nxt)
 
 
-def test_the_authors_check_wants_the_section_and_not_yet_the_candidates(nxt):
-    # before the checker has run, the section holds its topic lines only
-    text = (
-        "\n".join(
-            line
-            for line in read(nxt.p("next", "kit_questions.md")).splitlines()
-            if "spotify" not in line
-        )
-        + "\n"
-    )
-    nxt.write(os.path.join("next", "kit_questions.md"), text)
-    r = nxt.run("keys", nxt.p("next"), "--plan", nxt.p("next", "plan.json"))
-    out = json.loads(r.stdout)
-    assert out["ok"] is True and out["review"] == []
-    edit(nxt, "kit_questions.md", "## Listening\n", "")
-    r = nxt.run("keys", nxt.p("next"), "--plan", nxt.p("next", "plan.json"), ok=False)
-    assert (
-        "kit_questions.md: section 'Listening' missing (a heading for each: '## Listening')"
-        in json.loads(r.stdout)["problems"]
-    )
-
-
 def test_with_listening_off_the_plan_says_so_and_the_kits_need_no_section(tmp_path):
     nxt = Next(tmp_path).setup(config={"listening": False})
     plan = nxt.read_json("next", "plan.json")
@@ -117,174 +89,16 @@ def test_with_listening_off_the_plan_says_so_and_the_kits_need_no_section(tmp_pa
     assert out["stashed"] is True and out["recheck"] == []
 
 
-# ---------------------------------------------------------------- the candidates: one pass back to the checker
-
-
-@pytest.mark.parametrize(
-    "old,new,says",
-    [
-        ("https://open.spotify.com/episode/", "https://open.spotify.com/show/", "link"),
-        ("https://open.spotify.com/episode/", "https://example.org/episode/", "link"),
-        ("| 30 min |", "| 121 min |", "length"),
-        ("| 30 min |", "| 4 min |", "length"),
-        ("| 30 min |", "| long |", "length"),
-        ("| covers: SEALED content | matches: SEALED point", "", "fields"),
-    ],
-)
-def test_a_malformed_candidate_sends_the_checker_back_once_and_is_then_accepted(
-    nxt, old, new, says
-):
-    text = read(nxt.p("next", "kit_case.md"))
-    line = next(ln for ln in text.splitlines() if ln.startswith(candidate("case", 1)))
-    nxt.write(os.path.join("next", "kit_case.md"), text.replace(line, line.replace(old, new)))
-    _, out = nxt.check().finish()
-    assert out["stashed"] is False and not nxt.stashed()
-    assert (
-        out["recheck"] == ["evidence_case.md"] and out["revise"] is False
-    )  # the checker, not the author
-    assert out["lint"]["listening"] == 1 and "author" not in out["next"]
-    assert "evidence_check.md §3, §6, §7 and §8" in out["next"] and out["next"].endswith(
-        "--revised"
-    )
-    details = read(nxt.p("next", "lint.md"))
-    assert "kit_case.md, Listening, case: 1 of 3 candidates malformed (%s)" % says in details
-    # one pass only: what is still found is accepted and listed
-    _, out = nxt.finish("--revised")
-    assert out["stashed"] is True and nxt.stashed()
-    assert out["warnings"] == [
-        "accepted after one revision: kit_case.md: the listening candidates of 1 topic are "
-        "not three episodes in form (references/standards_listening.md, rule 8)"
-    ]
-
-
-def test_fewer_than_three_candidates_need_a_line_saying_so(nxt):
-    edit(nxt, "kit_questions.md", candidate("Q1", 3), "- gone |")
-    text = read(nxt.p("next", "kit_questions.md"))
-    nxt.write(
-        os.path.join("next", "kit_questions.md"),
-        "\n".join(line for line in text.splitlines() if not line.startswith("- gone")) + "\n",
-    )
-    _, out = nxt.check().finish()
-    assert out["recheck"] == ["evidence_questions.md"] and out["stashed"] is False
-    assert "Listening, Q1: 2 usable candidates, 3 wanted" in read(nxt.p("next", "lint.md"))
-    edit(
-        nxt,
-        "kit_questions.md",
-        "| names: SEALED disease; SEALED synonym\n",
-        "| names: SEALED disease; SEALED synonym\n- none: only two episodes of 5 to 120 minutes\n",
-    )
-    _, out = nxt.finish()
-    assert out["stashed"] is True and out["recheck"] == [] and "warnings" not in out
-
-
-def test_a_topic_with_no_episode_at_all_passes_when_the_kit_says_so(nxt):
-    text = read(nxt.p("next", "kit_case.md"))
-    text = (
-        "\n".join(line for line in text.splitlines() if "spotify" not in line)
-        + "\nnone: nothing of 5 to 120 minutes\n"
-    )
-    nxt.write(os.path.join("next", "kit_case.md"), text)
-    _, out = nxt.check().finish()
-    assert out["stashed"] is True and out["recheck"] == []
-
-
-def test_a_show_the_learner_avoids_is_never_kept_as_a_candidate(tmp_path):
-    nxt = Next(tmp_path)
-    nxt.init(
-        today=DAY,
-        profile={"podcast_sources": {"trusted": ["Good Show"], "avoid": ["sealed show 2"]}},
-    )
-    nxt.open(today=DAY)
-    nxt.run("--today", DAY, "prepare", "--work", nxt.path)
-    plan = nxt.read_json("next", "plan.json")
-    assert plan["podcast_sources"] == {"trusted": ["Good Show"], "avoid": ["sealed show 2"]}
-    for name, text in examples.sealed_files(nxt.read_ledger(), plan).items():
-        nxt.write(os.path.join("next", name), text)
-    _, out = nxt.check().finish()
-    assert (
-        out["recheck"] == ["evidence_questions.md", "evidence_case.md"] and out["stashed"] is False
-    )
-    assert "1 of 3 candidates malformed (avoided show)" in read(nxt.p("next", "lint.md"))
-
-
-def test_without_a_checker_the_candidates_are_not_counted(nxt):
-    for kit in ("kit_questions.md", "kit_case.md"):
-        text = (
-            "\n".join(
-                line for line in read(nxt.p("next", kit)).splitlines() if "spotify" not in line
-            )
-            + "\n"
-        )
-        nxt.write(os.path.join("next", kit), text)
-    _, out = nxt.finish("--no-evidence")
-    assert out["stashed"] is True and "recheck" not in out and "listening" not in out["lint"]
-
-
-def test_the_lint_prints_nothing_of_the_candidates(nxt):
-    edit(nxt, "kit_case.md", "| 30 min |", "| 200 min |")
-    r, out = nxt.check().finish()
-    assert "SEALED" not in r.stdout and "spotify" not in r.stdout
-
-
-def test_reading_the_listening_section():
-    kit = (
-        "## Q1\nnotes\n\n## Listening\nSources | trusted: A | avoid: B\n"
-        "**Q1** | points: one; two | Names: mucormycosis; Mucorales; zygomycosis\n"
-        "1. %s | Show | Title | 45 min | covers: x | matches: one\n"
-        "- none: one only\n"
-        "q2 | points: three\n"
-        "## Reading\n- https://example.org | not a candidate\n" % LINK
-    )
-    topics = cme.listening_topics(kit)
-    assert list(topics) == ["Q1", "Q2"]
-    assert topics["Q1"]["none"] is True and topics["Q1"]["entries"] == [
-        [LINK, "Show", "Title", "45 min", "covers: x", "matches: one"]
-    ]
-    assert topics["Q1"]["names"] == "mucormycosis; Mucorales; zygomycosis"
-    assert topics["Q2"] == {"entries": [], "none": False, "names": None}
-    assert cme.listening_topics("## Q1\nnotes\n") is None
-    assert cme.listening_entry_flaws(topics["Q1"]["entries"][0]) == []
-    assert cme.listening_entry_flaws(topics["Q1"]["entries"][0], avoid=["show"]) == ["avoided show"]
-    assert cme.listening_entry_flaws([LINK + "?si=x", "Show", "Title", "4 min", "c", "m"]) == [
-        "link",
-        "length",
-    ]
-
-
-# ---------------------------------------------------------------- the names to search by (issue #210)
+# ---------------------------------------------------------------- the keywords (issues #210, #238)
 
 NAMES = "| names: SEALED disease; SEALED synonym"
+BROAD = " | broad: SEALED field; SEALED syndrome"
 
 
 def test_the_example_round_has_its_names_and_no_warning_about_them(nxt):
     assert NAMES in read(nxt.p("next", "kit_questions.md"))
     _, out = nxt.check().finish()
     assert out["stashed"] is True and "warnings" not in out
-
-
-def test_a_kit_without_names_still_goes_through_with_a_warning(nxt):
-    # a kit written before the field existed: the checker searches by the failure points' words
-    text = read(nxt.p("next", "kit_questions.md")).replace(NAMES, "")
-    nxt.write(os.path.join("next", "kit_questions.md"), text)
-    r, out = nxt.check().finish()
-    assert out["stashed"] is True and out["revise"] is False and out["recheck"] == []
-    assert out["warnings"] == [
-        "kit_questions.md: Listening, Q1, Q2, Q3: no 'names:' field, the names to search by "
-        "(references/standards_listening.md, rule 8; a warning only)"
-    ]
-    assert "SEALED" not in r.stdout
-
-
-def test_the_authors_check_warns_of_a_topic_line_without_names(nxt):
-    text = read(nxt.p("next", "kit_case.md")).replace(NAMES, "")
-    nxt.write(os.path.join("next", "kit_case.md"), text)
-    r = nxt.run("keys", nxt.p("next"), "--plan", nxt.p("next", "plan.json"))
-    out = json.loads(r.stdout)
-    assert out["ok"] is True and out["problems"] == []
-    assert out["warnings"] == [
-        "kit_case.md: Listening, case: no 'names:' field, the names to search by "
-        "(references/standards_listening.md, rule 8; a warning only)"
-    ]
 
 
 @pytest.mark.parametrize(
@@ -327,29 +141,74 @@ def test_what_counts_as_plain_names(names, flaw):
     assert cme.listening_names_flaw(names) == flaw
 
 
-def test_the_rulebooks_example_has_names_in_form():
+def test_reading_the_listening_section():
+    kit = (
+        "## Q1\nnotes\n\n## Listening\nSources | trusted: A | avoid: B\n"
+        "**Q1** | points: one; two | Names: mucormycosis; zygomycosis | broad: Mucorales; mould\n"
+        "1. %s | Show | Title | 45 min | covers: x | matches: one\n"
+        "- none: one only\n"
+        "q2 | points: three\n"
+        "## Reading\n- https://example.org | not a topic line\n" % OLD_LINK
+    )
+    topics = cme.listening_topics(kit)  # a kit of before #238 has candidate lines: passed over
+    assert topics == {
+        "Q1": {"names": "mucormycosis; zygomycosis", "broad": "Mucorales; mould"},
+        "Q2": {"names": None, "broad": None},
+    }
+    assert cme.listening_topics("## Q1\nnotes\n") is None
+
+
+@pytest.mark.parametrize("field,gone", [("names", NAMES), ("broad", BROAD)])
+def test_a_kit_without_a_keyword_field_still_goes_through_with_a_warning(nxt, field, gone):
+    # a kit written before the field existed: the examiner gives listen-match the keywords
+    text = read(nxt.p("next", "kit_questions.md")).replace(gone, "")
+    nxt.write(os.path.join("next", "kit_questions.md"), text)
+    r, out = nxt.check().finish()
+    assert out["stashed"] is True and out["revise"] is False and out["recheck"] == []
+    assert len(out["warnings"]) == 1 and out["warnings"][0].startswith(
+        "kit_questions.md: Listening, Q1, Q2, Q3: no '%s:' field, " % field
+    )
+    assert out["warnings"][0].endswith(
+        "(references/standards_listening.md, rule 8; a warning only)"
+    )
+    assert "SEALED" not in r.stdout
+
+
+def test_the_authors_check_warns_of_a_topic_line_without_names(nxt):
+    text = read(nxt.p("next", "kit_case.md")).replace(NAMES, "")
+    nxt.write(os.path.join("next", "kit_case.md"), text)
+    r = nxt.run("keys", nxt.p("next"), "--plan", nxt.p("next", "plan.json"))
+    out = json.loads(r.stdout)
+    assert out["ok"] is True and out["problems"] == []
+    assert (
+        len(out["warnings"]) == 1
+        and "kit_case.md: Listening, case: no 'names:' field" in (out["warnings"][0])
+    )
+
+
+def test_a_broad_field_that_is_not_plain_text_blocks_the_stash(nxt):
+    edit(nxt, "kit_case.md", BROAD, " | broad: [field](https://example.org)")
+    error = refused(nxt)
+    assert "kit_case.md: Listening, case: the broad field is not plain text" in error
+    assert "SEALED" not in error
+
+
+def test_the_rulebooks_example_has_its_keywords_in_form():
     text = read(os.path.join(SKILL, "references", "standards_listening.md"))
     start = text.index("```\n## Listening") + 4
     example = text[start : text.index("```", start)]
     topics = cme.listening_topics(example)
-    assert topics["Q1"]["names"] and cme.listening_names_flaw(topics["Q1"]["names"]) is None
+    for kid in ("Q1", "Q2"):
+        for field in ("names", "broad"):
+            assert topics[kid][field] and cme.listening_names_flaw(topics[kid][field]) is None
     # the motivating misses of #193: episodes titled by the broader term ("Moulds: Mucorales",
-    # "Neutropenia: 5 Pearls"), so the rule asks for it in so many words
+    # "Neutropenia: 5 Pearls"), which is what `broad:` is for
     rule = text[: text.index("```\n## Listening")]
-    assert "broader term" in rule and "Mucorales" in rule and "neutropenia," in rule
+    assert "`broad:`" in rule and "Mucorales" in rule and "neutropenia" in rule
+    # no checker searches for an episode any more (#238)
     route = read(os.path.join(SKILL, "references", "evidence_check.md"))
     six = route[route.index("## 6. Listening") : route.index("## 7. Figures")]
-    order = [
-        six.index(s)
-        for s in (
-            "**The names**",
-            "**Within the trusted shows**",
-            "**The failure points' wording**",
-            "**General web**",
-        )
-    ]
-    # step 2 reads the feeds the engine wrote beside the plan (#211), through the matcher
-    assert order == sorted(order) and "feeds.json" in six and "feed-match" in six
+    assert "searches for no" in " ".join(six.split()) and "spotify" not in route.lower()
 
 
 # ---------------------------------------------------------------- the picks: from round.json into the session document
@@ -358,29 +217,22 @@ def test_the_rulebooks_example_has_names_in_form():
 def test_save_writes_the_picks_into_the_session_document_and_not_into_the_ledger(rnd):
     rnd.play_to_feedback(rnd=dict(ROUND, listening=PICKS))
     saved = rnd.save()
-    assert saved["warnings"] == [] and saved["listening"] == 2
+    assert saved["listening"] == 2
+    # the example feedback holds no link: `save` says so for each link of each pick
+    assert saved["warnings"] == [
+        "listening: the link of the pick for GEN-11 is not in the feedback as sent; give the "
+        "learner the link as listen-match printed it",
+        "listening: the apple of the pick for GEN-11 is not in the feedback as sent; give the "
+        "learner the link as listen-match printed it",
+        "listening: the link of the pick for PULM-04 is not in the feedback as sent; give the "
+        "learner the link as listen-match printed it",
+    ]
     doc = rnd.read_json("publish", "data", "sessions", "S0001.json")
     assert doc["listening"] == [
-        {
-            "topic": "GEN-11",
-            "link": LINK,
-            "show": "Example Show",
-            "title": "Episode one",
-            "minutes": 42,
-            "why": "covers the step you missed",
-            "source": "kit",
-        },
-        {
-            "topic": "PULM-04",
-            "link": episode_link("Q1", 2),
-            "show": "Other Show",
-            "title": "Episode two",
-            "minutes": 31,
-            "why": "the threshold you were unsure of",
-            "source": "search",
-        },
+        dict(PICKS[0]),
+        dict(PICKS[1], minutes=31),
     ]
-    assert "spotify" not in json.dumps(rnd.read_json("publish", "data", "state.json"))
+    assert "pod.link" not in json.dumps(rnd.read_json("publish", "data", "state.json"))
     assert "listening" not in rnd.read_json("record.json")
     # the close keeps the list; saving again gives the same document
     again = rnd.save()
@@ -393,47 +245,80 @@ def test_save_writes_the_picks_into_the_session_document_and_not_into_the_ledger
     )
 
 
+def test_a_pick_names_its_item_and_save_completes_it_from_what_listen_match_wrote(rnd):
+    rnd.play_to_feedback(
+        rnd=dict(
+            ROUND,
+            listening=[{"key": "q1", "why": "the step you missed"}, {"key": "Q9", "why": "w"}],
+        )
+    )
+    matched = dict(PICKS[0], key="Q1", date="2024-07-15", label="A label")
+    matched.pop("why")
+    rnd.write("listening_picks.json", {"picks": [matched]})
+    saved = rnd.save()
+    kept = rnd.read_json("publish", "data", "sessions", "S0001.json")["listening"]
+    assert kept == [dict(PICKS[0], why="the step you missed")]
+    assert saved["listening"] == 1
+    assert any(w.startswith("listening pick 2: left out") for w in saved["warnings"])
+
+
 def test_a_pick_that_is_not_complete_is_left_out_with_a_warning(rnd):
     picks = [
         PICKS[0],
-        dict(PICKS[1], link="https://open.spotify.com/show/abc"),
-        {"topic": "CARD-99", "link": LINK, "show": "S", "title": "T", "minutes": 20, "why": "w"},
+        dict(PICKS[1], link="episodes/two"),
+        {
+            "topic": "CARD-99",
+            "link": OLD_LINK,
+            "show": "S",
+            "title": "T",
+            "minutes": 20,
+            "why": "w",
+        },
         dict(PICKS[0], title="again"),
-        {"topic": "HEME-01", "link": LINK, "show": "S", "title": "", "minutes": 0, "why": "w"},
+        {"topic": "HEME-01", "link": OLD_LINK, "show": "S", "title": "", "minutes": 0, "why": "w"},
+        dict(PICKS[1], apple="https://example.org/not-apple"),
     ]
     rnd.play_to_feedback(rnd=dict(ROUND, listening=picks))
     saved = rnd.save()
     assert [
         p["topic"] for p in rnd.read_json("publish", "data", "sessions", "S0001.json")["listening"]
     ] == ["GEN-11"]
-    assert saved["listening"] == 1 and len(saved["warnings"]) == 4
-    assert saved["warnings"][0].startswith(
-        "listening pick 2: left out of the session document; correct link"
-    )
-    assert "topic (one of this round's:" in saved["warnings"][1]
-    assert "link (the same episode twice for one topic)" in saved["warnings"][2]
-    assert saved["warnings"][3].endswith("correct title, minutes")
+    left = [w for w in saved["warnings"] if w.startswith("listening pick")]
+    assert saved["listening"] == 1 and len(left) == 5
+    assert left[0].startswith("listening pick 2: left out of the session document; correct link")
+    assert "topic (one of this round's:" in left[1]
+    assert "link (the same episode twice)" in left[2]
+    assert left[3].endswith("correct title, minutes")
+    assert "apple (the episode's Apple Podcasts page)" in left[4]
 
 
-def test_a_topic_gets_up_to_two_picks_of_any_length_in_range(rnd):
-    # issue #209: up to two picks per topic, with no split by length; a third is left out
-    second = dict(PICKS[0], link=episode_link("Q1", 3), title="Episode two", minutes=6)
-    third = dict(PICKS[0], link=episode_link("Q2", 1), title="Episode three", minutes=118)
-    rnd.play_to_feedback(rnd=dict(ROUND, listening=[PICKS[0], second, third]))
+def test_a_round_gets_up_to_three_picks_and_a_length_may_be_unknown(rnd):
+    picks = [
+        dict(PICKS[0], link="https://example.org/e/%d" % n, minutes=None if n == 2 else 6 * n)
+        for n in range(1, 5)
+    ]
+    rnd.play_to_feedback(rnd=dict(ROUND, listening=picks))
     saved = rnd.save()
     kept = rnd.read_json("publish", "data", "sessions", "S0001.json")["listening"]
-    assert [(p["topic"], p["minutes"]) for p in kept] == [("GEN-11", 42), ("GEN-11", 6)]
-    assert saved["listening"] == 2 and len(saved["warnings"]) == 1
-    assert saved["warnings"][0] == (
-        "listening pick 3: left out of the session document; correct topic (at most %d picks "
-        "per topic)" % cme.LISTEN_PICKS
+    assert [p["minutes"] for p in kept] == [6, None, 18] and cme.LISTEN_PICKS == 3
+    assert (
+        "listening pick 4: left out of the session document; correct the list (at most 3 picks "
+        "a round)" in saved["warnings"]
     )
 
 
-@pytest.mark.parametrize("minutes,ok", [(4, False), (5, True), (120, True), (121, False)])
-def test_a_candidate_is_in_form_from_5_to_120_minutes(minutes, ok):
-    fields = [episode_link("Q1", 1), "Show", "Title", "%d min" % minutes, "covers: x", "matches: y"]
-    assert (cme.listening_entry_flaws(fields) == []) is ok
+def test_a_session_of_an_earlier_version_keeps_its_spotify_link(rnd):
+    old = {
+        "topic": "GEN-11",
+        "link": OLD_LINK,
+        "show": "S",
+        "title": "T",
+        "minutes": 42,
+        "why": "w",
+    }
+    rnd.play_to_feedback(rnd=dict(ROUND, listening=[old]))
+    rnd.save()
+    assert rnd.read_json("publish", "data", "sessions", "S0001.json")["listening"] == [old]
 
 
 def test_a_round_without_listening_has_no_list_and_an_empty_list_is_kept(rnd):
@@ -586,20 +471,14 @@ def test_sources_are_stored_in_one_form_and_a_mistyped_setting_is_refused(w):
 
 
 def test_the_references_give_the_length_range_and_the_picks_of_the_constants():
-    # issue #209: constants, rule 8's Listening section, the examiner's and the checker's
-    # references and the lint's description agree on 5 to 120 minutes and up to two picks
+    # issues #209, #238: constants, rule 8's Listening section and the examiner's reference agree
+    # on 5 to 120 minutes and up to three picks a round
     def flat(name):
         return " ".join(read(os.path.join(SKILL, "references", name)).split())
 
     span = "%d to %d minutes" % cme.LISTEN_MINUTES
-    assert cme.LISTEN_MINUTES == (5, 120) and cme.LISTEN_PICKS == 2
-    for name in (
-        "standards_listening.md",
-        "listening.md",
-        "evidence_check.md",
-        "standards_lint.md",
-    ):
+    assert cme.LISTEN_MINUTES == (5, 120) and cme.LISTEN_PICKS == 3
+    for name in ("standards_listening.md", "listening.md"):
         assert span in flat(name), name
-        assert "15 to 90" not in flat(name), name
-    assert "up to two picks in the final feedback" in flat("standards_listening.md")
-    assert "Up to two podcast episodes per topic" in flat("listening.md")
+    assert "Up to three podcast episodes for the round" in flat("listening.md")
+    assert "listen-match" in flat("listening.md") and "spotify" not in flat("listening.md").lower()

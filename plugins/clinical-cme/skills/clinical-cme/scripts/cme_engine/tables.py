@@ -457,15 +457,19 @@ COMMANDS = (
         "problem; `review` alone does not fail it.",
     ),
     (
-        "`feed-match --names NAMES [--file FEED]`",
-        "The checker's matcher for a podcast feed it fetched (`evidence_check.md` §6; issue #211): "
-        "reads the RSS (or Atom) XML from `FEED` or standard input and prints `entries` and "
-        "`matched`, the episodes whose title or description carries one of `NAMES` (a topic's "
-        "`names:` field, separated by `;`; case-blind, at the start of a word) and that are 5 to "
-        "120 minutes long, each with `title`, `minutes` (null when the feed gives no length), "
-        "`date`, `link`, the `names` found and where (`in`); `out_of_range` counts the matches of "
-        "another length. Refuses a feed that declares XML entities. Reads no ledger and writes "
-        "nothing.",
+        "`listen-match --work W [--specific KEY=WORDS]… [--topic KEY=WORDS]… [--broad KEY=WORDS]…`",
+        "The Listening section's episodes for a graded round (`listening.md`; issue #238). Without "
+        "`--specific`: `items`, the up to three items that get an episode, the learner's biggest "
+        "problem first (a confident error, then the lowest score, then the case before a question), "
+        "each with the keywords of its kit line (`words`), and `index`, the address the "
+        "episode index is downloaded from into the work folder as `episodes.jsonl.gz`. With "
+        "`--specific` (the gap the learner showed, in keywords separated by `;`, once per item): "
+        "`picks`, one episode per item from the index (the snapshot shipped with the skill when "
+        "the folder has no index: `index.source` says which, with the date it was built), matched "
+        "rung by rung (the specific words with a topic word, then the topic's, then the broad "
+        "field's), each with `show`, `title`, `minutes`, `date`, `rung`, `segment`, `apple` and "
+        "`link`; `none`, the items without an episode and the rungs tried. Writes the picks to "
+        "`listening_picks.json`.",
     ),
     (
         "`publish --work W [--to DIR]`",
@@ -604,12 +608,16 @@ WORK_FILES = (
     ),
     ("`plan.json`", "`start`", "whoever writes the items"),
     (
-        "`feeds.json`",
-        "`start` (and `prepare`, in `next/`), with listening on: the podcast feeds each kit's checker "
-        'reads (issue #211), `{"questions": [{"show", "feed", "mine", "area"}, …], "case": […], '
-        '"no_feed": [the trusted shows without a feed]}`: the learner\'s shows first, then the '
-        "shipped list's (`templates/podcast_shows.json`) in the topics' areas",
-        "the checker (`evidence_check.md` §6), the examiner searching after grading (`listening.md`)",
+        "`episodes.jsonl.gz`",
+        "the examiner, after grading with listening on: the episode index, downloaded as it is "
+        "(`listening.md`; issue #238)",
+        "`listen-match`",
+    ),
+    (
+        "`listening_picks.json`",
+        '`listen-match`: the round\'s picks by item, `{"picks": [{"key", "topic", "show", '
+        '"title", "minutes", "date", "rung", "segment", "apple", "link"}]}`',
+        "`save` (it completes the round's `listening` entries from it)",
     ),
     (
         "`sealed_questions.md`, `sealed_case.md`, `kit_*.md`, `evidence_*.md`",
@@ -658,7 +666,7 @@ WORK_FILES = (
     ),
     (
         "`next/`",
-        "`prepare` (`plan.json`, `feeds.json`; `tag_checks_<n>.md` and `review_checks_<n>.md`, the guideline tags to "
+        "`prepare` (`plan.json`; `tag_checks_<n>.md` and `review_checks_<n>.md`, the guideline tags to "
         "check), the author and the checkers (the next round's files; `tag_results_<n>.md`, "
         "`review_results_<n>.md`, the tags' results), `finish-prepare` (`lint.md`: what the lint found, "
         "for the author)",

@@ -18,7 +18,6 @@ from .cards import (
     round_cards,
     suggestion_problems,
 )
-from .constants import LISTEN_CANDIDATES, LISTEN_MINUTES, SPOTIFY_EPISODE_RE
 from .keys import RUBRIC_MARKS, RUBRIC_TYPES, check_key_headers, parse_key_headers, parse_rubrics
 from .round_text import BANK_RE, figure_line_flaws, key_id, present_blocks
 from .usage import KIT_BASIS
@@ -68,10 +67,8 @@ LINT_FILE = "lint.md"
 # Rule 8: the sections a kit must have, each under a Markdown heading that starts with the name.
 # kit_questions.md has one heading per question ("## Q1") instead, and "Reading" only in a round
 # without a case. Both kits end with "Listening" unless the learner turned listening off: one
-# line per topic of the kit ("Q1 | points: … | names: …", written by the author: the point and
-# its failure points, and the names to search by, issue #210), and under it the
-# candidate episodes (found by the checker), one line each:
-#   - <link> | <show> | <title> | <n> min | covers: … | matches: …
+# line per topic of the kit ("Q1 | points: … | names: … | broad: …", written by the author: the
+# point and its failure points, the topic's keywords and the broader field's, issues #210, #238).
 KIT_CASE_SECTIONS = (
     "Reveal",
     "Model answer",
@@ -123,12 +120,10 @@ HOOD_MARKUP = " \t*_#>`"
 KIT_QUESTION_HEADING_RE = re.compile(r"^[ \t]{0,3}#{1,6}[ \t]*[*_`]*(Q[1-9][0-9]?)\b", re.I | re.M)
 LISTEN_BULLET_RE = re.compile(r"^[ \t>]*(?:[-*+]|\d+[.)])?[ \t]*")
 LISTEN_TOPIC_RE = re.compile(r"^[*_`]*(Q[1-9][0-9]?|case)[*_`]*[ \t]*(?:\||$)", re.I)
-LISTEN_LENGTH_RE = re.compile(r"^(?:about[ \t]+|~[ \t]*)?(\d{1,3})[ \t]*min", re.I)
-LISTEN_FIELDS = 6
 # the topic line's names to search by (issue #210): disease, organism or drug names and their
 # synonyms, separated by ";", in plain words: no link, no markup. Parentheses, hyphens,
 # apostrophes and digits are names' own ("COVID-19", "Crohn's", "mucormycosis (Mucorales)")
-LISTEN_NAMES_RE = re.compile(r"^[*_`]*names[*_`]*[ \t]*:[ \t]*(.*)$", re.I)
+LISTEN_NAMES_RE = re.compile(r"^[*_`]*(names|broad)[*_`]*[ \t]*:[ \t]*(.*)$", re.I)
 LISTEN_NAMES_NOT_PLAIN_RE = re.compile(r"[\[\]<>*_`#{}\\]|://|\bwww\.|\.(?:com|org|net)\b", re.I)
 HEADING_RE = re.compile(r"^[ \t]{0,3}#{1,6}[ \t]*(.+?)[ \t#:]*$", re.M)
 
@@ -206,54 +201,28 @@ def kit_section(text, name):
 
 
 def listening_topics(text):
-    """The "Listening" section of a kit, read: {topic id: {"entries": [[field, …]], "none": bool,
-    "names": text or None}} in the order written ("Q1", …, "case"), or None when the kit has no
-    such section. A line that starts with a key id opens a topic, and its `names:` field (None
-    when it has none) holds the names to search by; under it every line with a link or with
-    fields is one candidate, and a line starting "none" says that fewer than three were kept on
-    purpose."""
+    """The "Listening" section of a kit, read: {topic id: {"names": text or None, "broad": text
+    or None}} in the order written ("Q1", …, "case"), or None when the kit has no such section.
+    A line that starts with a key id is a topic's: its `names:` field holds the topic's keywords
+    and its `broad:` field the broader field's (None for a field it does not have). Any other
+    line is passed over (a kit of an older version has candidate episodes under each topic)."""
     body = kit_section(text, KIT_LISTENING)
     if body is None:
         return None
-    topics, current = {}, None
+    topics = {}
     for line in body.splitlines():
         line = LISTEN_BULLET_RE.sub("", line, count=1).strip()
-        if not line:
+        m = LISTEN_TOPIC_RE.match(line) if line else None
+        if not m:
             continue
-        m = LISTEN_TOPIC_RE.match(line)
-        if m:
-            kid = m.group(1)
-            kid = "case" if kid.lower() == "case" else kid.upper()
-            current = topics.setdefault(kid, {"entries": [], "none": False, "names": None})
-            for field in line.split("|")[1:]:
-                n = LISTEN_NAMES_RE.match(field.strip())
-                if n and current["names"] is None:
-                    current["names"] = n.group(1).strip()
-        elif current is None or line.lower().startswith("sources"):
-            continue
-        elif line.strip("*_`").lower().startswith("none"):
-            current["none"] = True
-        elif "|" in line or "spotify.com" in line:
-            current["entries"].append([f.strip() for f in line.split("|")])
+        kid = m.group(1)
+        kid = "case" if kid.lower() == "case" else kid.upper()
+        current = topics.setdefault(kid, {"names": None, "broad": None})
+        for field in line.split("|")[1:]:
+            n = LISTEN_NAMES_RE.match(field.strip())
+            if n and current[n.group(1).lower()] is None:
+                current[n.group(1).lower()] = n.group(2).strip()
     return topics
-
-
-def listening_entry_flaws(fields, avoid=()):
-    """What is wrong with one candidate line, as words that name no content: [] when it has its
-    six fields, a link to one Spotify episode, a length of 5 to 120 minutes and a show the
-    learner does not avoid."""
-    flaws = []
-    if len(fields) != LISTEN_FIELDS or not all(fields):
-        flaws.append("fields")
-    link = fields[0].strip("<>") if fields else ""
-    if not SPOTIFY_EPISODE_RE.match(link):
-        flaws.append("link")
-    m = LISTEN_LENGTH_RE.match(fields[3]) if len(fields) > 3 else None
-    if not m or not LISTEN_MINUTES[0] <= int(m.group(1)) <= LISTEN_MINUTES[1]:
-        flaws.append("length")
-    if len(fields) > 1 and fields[1].strip("*_`").casefold() in [a.casefold() for a in avoid]:
-        flaws.append("avoided show")
-    return flaws
 
 
 def listening_names_flaw(names):
@@ -267,68 +236,34 @@ def listening_names_flaw(names):
 
 
 def listening_names(files, plan=None):
-    """Rule 8, the author's names to search by (issue #210), on each topic line of the kits'
-    Listening sections: ([blocking], [notes]). A `names:` field that is empty or not plain text
-    blocks (the author who writes it can correct it); a topic line without one is a note only, so
-    that a kit written before the field existed still goes through, the checker then searching
-    with the failure points' words (evidence_check.md §6). Names files and key ids only."""
+    """Rule 8, the author's keywords (issues #210, #238), on each topic line of the kits'
+    Listening sections: ([blocking], [notes]). A `names:` or `broad:` field that is empty or not
+    plain text blocks (the author who writes it can correct it); a topic line without one of them
+    is a note only, so that a kit written before the field existed still goes through (the
+    examiner then gives the keywords to `listen-match` itself). Names files and key ids only."""
     blocking, notes = [], []
     if plan is not None and plan.get("listening") is False:
         return blocking, notes
     for kit in KIT_FOR.values():
         topics = listening_topics(files.get(kit)) or {}
-        missing = [kid for kid, t in topics.items() if t["names"] is None]
-        for kid, t in topics.items():
-            flaw = t["names"] is not None and listening_names_flaw(t["names"])
-            if flaw:
-                blocking.append(
-                    "%s: Listening, %s: the names field is %s (names only, separated by ';': "
-                    "'names: <disease, organism or drug>; <synonym>')" % (kit, kid, flaw)
+        for field, what in (
+            ("names", "the topic's keywords: '%s: <disease, organism or drug>; <synonym>'"),
+            ("broad", "the broader field's keywords: '%s: <parent condition>; <syndrome>'"),
+        ):
+            for kid, t in topics.items():
+                flaw = t[field] is not None and listening_names_flaw(t[field])
+                if flaw:
+                    blocking.append(
+                        "%s: Listening, %s: the %s field is %s (keywords only, separated by ';'; %s)"
+                        % (kit, kid, field, flaw, what % field)
+                    )
+            missing = [kid for kid, t in topics.items() if t[field] is None]
+            if missing:
+                notes.append(
+                    "%s: Listening, %s: no '%s:' field, %s (references/standards_listening.md, "
+                    "rule 8; a warning only)" % (kit, ", ".join(missing), field, what % field)
                 )
-        if missing:
-            notes.append(
-                "%s: Listening, %s: no 'names:' field, the names to search by (references/"
-                "standards_listening.md, rule 8; a warning only)" % (kit, ", ".join(missing))
-            )
     return blocking, notes
-
-
-def listening_findings(files, plan=None):
-    """Rule 8, the judgement call on the candidates the checker kept: per kit and topic, lines
-    that are not a candidate in form (fields, link, length, an avoided show), fewer than three
-    candidates with no "none" line, or more than three. Names files, key ids and counts only."""
-    if plan is not None and plan.get("listening") is False:
-        return []
-    avoid = ((plan or {}).get("podcast_sources") or {}).get("avoid") or []
-    found = []
-    for kit in KIT_FOR.values():
-        for kid, topic in (listening_topics(files.get(kit)) or {}).items():
-            flaws = [f for e in topic["entries"] for f in listening_entry_flaws(e, avoid)]
-            bad = sum(1 for e in topic["entries"] if listening_entry_flaws(e, avoid))
-            n = len(topic["entries"])
-            said = []
-            if bad:
-                said.append(
-                    "%d of %d candidate%s malformed (%s)"
-                    % (bad, n, "" if n == 1 else "s", ", ".join(sorted(set(flaws))))
-                )
-            if n - bad < LISTEN_CANDIDATES and not topic["none"]:
-                said.append(
-                    "%d usable candidate%s, %d wanted (or a line 'none: why')"
-                    % (n - bad, "" if n - bad == 1 else "s", LISTEN_CANDIDATES)
-                )
-            if n > LISTEN_CANDIDATES:
-                said.append("%d candidates, %d wanted" % (n, LISTEN_CANDIDATES))
-            if said:
-                found.append(
-                    {
-                        "rule": 8,
-                        "file": kit,
-                        "where": "Listening, %s" % kid,
-                        "detail": "; ".join(said),
-                    }
-                )
-    return found
 
 
 def figure_section(text):
@@ -841,7 +776,7 @@ def kit_problems(files, plan=None, kits_required=True):
             missing = [k for k in ids if k not in topics]
             if missing:
                 problems.append(
-                    "%s: Listening has no line for %s (one line per topic: '%s | points: … | names: …')"
+                    "%s: Listening has no line for %s (one line per topic: '%s | points: … | names: … | broad: …')"
                     % (kit, ", ".join(missing), missing[0])
                 )
     rewrite = (
@@ -931,9 +866,8 @@ def mixed_time_anchors(blocks_in_order):
 def lint_round(files, plan=None, kits_required=True, standards=None, candidates=False):
     """Lint a written round ({file name: text}) against the rulebook: {"blocking": [...],
     "review": [...], "notes": [...]}. Key headers are checked separately (check_key_headers).
-    `candidates`: the checker has run, so the listening candidates in the kits are looked at
-    too (before it, the author's "Listening" sections hold only their topic lines), and the
-    figures under the "Figures" sections' finding lines. `figures`: what the Figures sections'
+    `candidates`: the checker has run, so the figures under the "Figures" sections' finding
+    lines are looked at too. `figures`: what the Figures sections'
     check found (ADR 0016), warnings that never block and never send the author back."""
     lint = {
         "blocking": kit_problems(files, plan, kits_required),
@@ -967,8 +901,6 @@ def lint_round(files, plan=None, kits_required=True, standards=None, candidates=
             }
         )
     lint["review"] += known_fact_overlaps(files, plan)
-    if candidates:
-        lint["review"] += listening_findings(files, plan)
     return lint
 
 
@@ -1057,16 +989,10 @@ def lint_lines(lint):
                 "%s: %d abbreviation%s not spelled out at first use (references/standards.md, rule 5)"
                 % (name, n5, "" if n5 == 1 else "s")
             )
-        n8 = sum(1 for r in lint["review"] if r["file"] == name and r["rule"] == 8)
         if n6:
             lines.append(
                 "%s: time anchors look mixed in %d place%s (references/standards.md, rule 6)"
                 % (name, n6, "" if n6 == 1 else "s")
-            )
-        if n8:
-            lines.append(
-                "%s: the listening candidates of %d topic%s are not three episodes in form "
-                "(references/standards_listening.md, rule 8)" % (name, n8, "" if n8 == 1 else "s")
             )
         n13 = sum(1 for r in lint["review"] if r["file"] == name and r["rule"] == 13)
         if n13:
@@ -1083,8 +1009,6 @@ def lint_summary(lint, details=None):
         "abbreviations": sum(1 for r in lint["review"] if r["rule"] == 5),
         "time_anchors": sum(1 for r in lint["review"] if r["rule"] == 6),
     }
-    if any(r["rule"] == 8 for r in lint["review"]):
-        out["listening"] = sum(1 for r in lint["review"] if r["rule"] == 8)
     if any(r["rule"] == 13 for r in lint["review"]):
         out["known_facts"] = sum(1 for r in lint["review"] if r["rule"] == 13)
     if lint.get("figures"):
@@ -1107,8 +1031,6 @@ def write_lint_details(folder, lint):
     titles = {
         5: "Rule 5: abbreviations not spelled out at first use in the presented text",
         6: "Rule 6: more than one time anchor in one case or question",
-        8: "Rule 8: listening candidates that are not three episodes in form (for the checker, "
-        "evidence_check.md §6; the author changes nothing here)",
         13: "Rule 13: cards whose key nests with one the learner has (standards_cards.md, known "
         "facts): blank no fact the learner already has a card for",
     }

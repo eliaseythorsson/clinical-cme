@@ -469,9 +469,7 @@ def _draft_closing(work, rnd, plan, has_case, set_aside, answered, blocks, flags
             if body and body.strip():
                 lines += ["<!-- notes: Listening -->", body.strip(), "<!-- /notes -->"]
         lines.append(
-            live(
-                "Listening: up to two episodes per topic, the candidates that match the learner's gap"
-            )
+            live("Listening: up to three episodes for the round, from listen-match (listening.md)")
         )
     hood = hood_block_of(work, has_case, plan, answered, blocks)
     if hood:  # last before the reflection prompt (feedback_guide.md §2 E3)

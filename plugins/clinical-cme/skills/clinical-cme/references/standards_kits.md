@@ -105,9 +105,9 @@ The note is sealed with the kit; the final feedback gives it last, before the re
 (`feedback_guide.md` §2 E3), and the learner's page lists it under "Reading, listening & figures".
 
 **Listening** (`## Listening`, the last section of both kits; left out only when the plan
-has `listening` false): the candidate podcast episodes, three per topic, from which each topic
-gets up to two picks in the final feedback. What the section holds, who writes which part and the form
-of a candidate line: `standards_listening.md`.
+has `listening` false): the keywords by which the round's podcast episodes, up to three, are
+found once it is graded. What the section holds and the form of a topic line:
+`standards_listening.md`.
 
 **Figures** (`## Figures`, in both kits; left out only when the plan has `figures.on` false):
 links to real figures of the visual findings the feedback teaches, so the learner sees what

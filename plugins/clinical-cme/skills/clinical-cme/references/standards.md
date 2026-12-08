@@ -25,7 +25,7 @@ it at any time.
 | 5 | Abbreviations | lint, judgement call; the simulation's standards check |
 | 6 | One time anchor per case | lint, judgement call; the simulation's standards check |
 | 7 | Crux tests are requested, not given | – (pre-flight line 16; the simulation's quality scorer) |
-| 8 | What a kit contains | lint, blocking (sections, prepared blocks, the Under the hood note's place and form); the listening candidates' form, judgement call |
+| 8 | What a kit contains | lint, blocking (sections, prepared blocks, the Under the hood note's place and form, the listening keywords' form) |
 | 9 | Key headers | lint, blocking |
 | 10 | Results the learner did not see (in `feedback_guide.md` §6.2) | – (the simulation's quality scorer) |
 | 11 | Text for the learner speaks plainly (in `feedback_guide.md` §6.3) | `save` warns; the simulation's standards check fails the run |

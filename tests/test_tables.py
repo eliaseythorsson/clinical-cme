@@ -79,7 +79,10 @@ def test_every_fixed_file_name_of_the_work_folder_is_in_the_file_table():
 
 
 MOVED = ("key-table", "command-table", "file-table", "blueprint-md", "central-checks")
-NEVER_IN_ENGINE = ("episode-index",)  # the maintainer's from the start (issue #238)
+NEVER_IN_ENGINE = (
+    "episode-index",
+    "episode-snapshot",
+)  # the maintainer's from the start (issue #238)
 
 
 def subcommands(parser):

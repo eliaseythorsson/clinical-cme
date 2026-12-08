@@ -1,0 +1,137 @@
+{
+ "v": 1,
+ "kind": "podcast_shows_extra",
+ "about": "Shows whose episodes the episode index also holds (issue #238) without being on the shipped default list (plugins/clinical-cme/skills/clinical-cme/templates/podcast_shows.json): shows learners have named as their own. Same shape as the shipped list's `shows`. `feed` null: the index builder (episode_index.py) looks the show up in Apple's directory by its name and reads the feed found there, so the name is the show's name as Apple lists it, or its beginning in whole words. Does not ship with the plugin.",
+ "shows": [
+  {
+   "name": "Infectious Disease Puscast",
+   "area": "ID",
+   "feed": null
+  },
+  {
+   "name": "ACCRAC",
+   "area": "Anaesthesia",
+   "feed": null
+  },
+  {
+   "name": "Depth of Anesthesia",
+   "area": "Anaesthesia",
+   "feed": null
+  },
+  {
+   "name": "Addiction Medicine Journal Club",
+   "area": "Addiction",
+   "feed": null
+  },
+  {
+   "name": "Eagle's Eye View",
+   "area": "Cardiology",
+   "feed": null
+  },
+  {
+   "name": "ESC TV Today",
+   "area": "Cardiology",
+   "feed": null
+  },
+  {
+   "name": "JAMA Editors' Summary",
+   "area": "Journal/news",
+   "feed": null
+  },
+  {
+   "name": "NEJM This Week",
+   "area": "Journal/news",
+   "feed": null
+  },
+  {
+   "name": "Plenary Session",
+   "area": "Journal/news",
+   "feed": null
+  },
+  {
+   "name": "Sensible Medicine",
+   "area": "Journal/news",
+   "feed": null
+  },
+  {
+   "name": "JASN",
+   "area": "Nephrology",
+   "feed": null
+  },
+  {
+   "name": "Casual Inference",
+   "area": "Methods/statistics",
+   "feed": null
+  },
+  {
+   "name": "In the Interim",
+   "area": "Methods/statistics",
+   "feed": null
+  },
+  {
+   "name": "Increments",
+   "area": "Methods/statistics",
+   "feed": null
+  },
+  {
+   "name": "Learning Bayesian Statistics",
+   "area": "Methods/statistics",
+   "feed": null
+  },
+  {
+   "name": "NEJM AI Grand Rounds",
+   "area": "Methods/statistics",
+   "feed": null
+  },
+  {
+   "name": "Nullius in Verba",
+   "area": "Methods/statistics",
+   "feed": null
+  },
+  {
+   "name": "Quantitude",
+   "area": "Methods/statistics",
+   "feed": null
+  },
+  {
+   "name": "SERious EPI",
+   "area": "Methods/statistics",
+   "feed": null
+  },
+  {
+   "name": "The Effective Statistician",
+   "area": "Methods/statistics",
+   "feed": null
+  },
+  {
+   "name": "The HPS Podcast",
+   "area": "Methods/statistics",
+   "feed": null
+  },
+  {
+   "name": "The Random Sample",
+   "area": "Methods/statistics",
+   "feed": null
+  },
+  {
+   "name": "Healthy Dialogue",
+   "area": "Other",
+   "feed": null
+  },
+  {
+   "name": "Medical Safety Podcast",
+   "area": "Other",
+   "feed": null
+  },
+  {
+   "name": "ESVS",
+   "area": "Vascular surgery",
+   "feed": null
+  },
+  {
+   "name": "Scrubbing In",
+   "area": "Surgery",
+   "feed": null
+  }
+ ]
+}

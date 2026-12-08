@@ -40,7 +40,6 @@ from .keys import check_key_headers
 from .layout import PREPARED_PATH
 from .lint import lint_lines, lint_round, lint_summary, write_lint_details
 from .plan import plan_options_given, plan_round, plan_summary
-from .podcasts import write_feeds
 from .round_text import BANK_RE, PRESENT_RE, blocks, present_blocks
 from .store import NEUTRAL, ROUND, commit, published, write_ledger
 from .themed_blocks import block_status, plan_counts
@@ -153,7 +152,6 @@ def cmd_prepare(args):
             }
     plan["prepared"] = {"gen": content_gen(st), "made": iso(today), "session_id": st.get("next_id")}
     save_json(plan, out)
-    write_feeds(st, plan, folder)  # the feeds the checkers read (issue #211)
     if tags is not None:
         summary["tag_checks"] = tags
     summary.update(
@@ -323,8 +321,7 @@ def cmd_finish_prepare(args):
     Judgement calls go back once: an abbreviation that looks undefined, time anchors that look
     mixed and a contradicted key to the author (`"revise": true`); a part with more than a third
     of its claims not verified, or a claim given up without another route tried, to its checker
-    (`"recheck": [files]`), as are a kit's listening candidates that are not three episodes in
-    form. With --revised whatever is still found is accepted and listed under `warnings`.
+    (`"recheck": [files]`). With --revised whatever is still found is accepted and listed under `warnings`.
     Prints counts, file names and the names of keys, fields and kit sections only; what the lint
     found is written to <work>/next/lint.md, which only the author reads."""
     work, info = job(args)
@@ -486,14 +483,7 @@ def _sent_back(args, folder, out, lint, total, tagged, flagged, carded):
     author (`out["revise"]`), and to the checkers (the evidence files whose checker runs again,
     returned and, when checkers ran, in `out["recheck"]`)."""
     recard = [name for name, counts in carded.items() if cards_need_recheck(counts)]
-    # listening candidates are the checker's (it searched for them): a kit whose candidates are
-    # not three episodes in form sends its checker back once, not the author
-    relisten = [
-        EVIDENCE_FOR[sealed]
-        for sealed, kit in KIT_FOR.items()
-        if any(r["rule"] == 8 and r["file"] == kit for r in lint["review"])
-    ]
-    # so are the figures under the Figures sections' finding lines (ADR 0016): one retry, then
+    # the figures under the Figures sections' finding lines are the checker's (ADR 0016): one retry, then
     # whatever is still found is a warning; the finding lines themselves (the author's) only warn
     refigure = [
         EVIDENCE_FOR[sealed]
@@ -512,11 +502,7 @@ def _sent_back(args, folder, out, lint, total, tagged, flagged, carded):
     recheck = (
         []
         if args.revised
-        else [
-            n
-            for n in EVIDENCE_FOR.values()
-            if n in flagged or n in relisten or n in refigure or n in recard
-        ]
+        else [n for n in EVIDENCE_FOR.values() if n in flagged or n in refigure or n in recard]
     )
     if not args.no_evidence:
         out["recheck"] = recheck
@@ -562,9 +548,8 @@ def _send_back_steps(out, recheck, flagged):
         steps.append(
             "start the checker once more for %s (same prompt; it finds its own file and retries "
             "only what is not verified, the cards without a verdict or dropped for a source not "
-            "reached, the listening candidates that are not complete and the figures not in form, "
-            "references/evidence_check.md §3, §6, §7 and §8) and wait for it"
-            % " and ".join(recheck)
+            "reached, and the figures not in form, "
+            "references/evidence_check.md §3, §7 and §8) and wait for it" % " and ".join(recheck)
         )
     if out["revise"] or flagged:
         steps.append(
@@ -721,7 +706,6 @@ def take_prepared(args, st, today, path, work, plan_path):
     plan.update(show_coding=st["config"]["show_coding"], **speed_settings(st))
     plan["prepared"] = dict(plan.get("prepared") or {}, used=True)
     save_json(plan, plan_path)
-    write_feeds(st, plan, work)  # for a search after grading (listening.md)
     written = []
     for name in PREPARED_FILES:
         if files.get(name):

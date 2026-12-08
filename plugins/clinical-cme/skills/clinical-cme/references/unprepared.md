@@ -30,5 +30,5 @@ learner answers. If `prepared.ready` lists some files, only what is missing is w
   evidence file. Without helpers, the examiner runs each part's verification list only after
   that part's answers are in (`evidence_check.md` §5), and writes the verdicts on that part's
   cards into its evidence file (§8): a card without one is never released.
-- **Listening**: a checker fills in the candidates only when the kit is there when it
-  starts; otherwise the examiner searches after grading (`listening.md`).
+- **Listening**: nothing to prepare beyond the kits' keywords; the episodes are matched after
+  grading (`listening.md`).

@@ -4,9 +4,17 @@
 file, built outside a round so that a round only matches keywords against it.
 
 `maintain.py episode-index --out FILE` reads each show's feed (templates/podcast_shows.json, plus
-any `--extra` list of the same shape), asks Apple's directory for the show's id and its episodes'
-own pages, and writes FILE. Nothing here ships: the weekly job (.github/workflows/
-episode-index.yml) runs it and publishes the file on the `episode-index` branch.
+any `--extra` list of the same shape: episode_shows_extra.json beside this file holds the shows
+that are indexed without being on the shipped list), asks Apple's directory for the show's id
+and its episodes' own pages, and writes FILE. A show without a feed, or whose feed is not
+reached, is looked up in Apple's directory by its name and read from the feed found there.
+Nothing here ships: the weekly job (.github/workflows/episode-index.yml) runs it and publishes
+the file on the `episode-index` branch.
+
+`maintain.py episode-snapshot --index FILE --out SNAPSHOT` cuts an index down to the snapshot the
+plugin ships (templates/episode_snapshot.jsonl.gz, read when a round cannot download the index):
+the newest episodes of each show without their descriptions, as many per show as fit under the
+plugin's limit for one file. It goes to the network for nothing.
 
 The file is gzip-compressed JSON lines. Line 1, the header:
 
@@ -29,24 +37,35 @@ slowly (`--apple-pause` seconds apart) because the directory refuses bursts.
 import datetime as dt
 import email.utils
 import gzip
+import html
 import io
 import json
+import os
 import re
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
+from xml.parsers import expat
 
 INDEX_VERSION = 1
 FIELDS = ["show", "date", "minutes", "title", "guid", "link", "apple", "description"]
-USER_AGENT = "clinical-cme-episode-index/1 (+https://github.com/eliaseythorsson/clinical-cme)"
+# a podcast app's kind of request: some hosts refuse a client they do not know
+USER_AGENT = (
+    "Mozilla/5.0 (compatible; clinical-cme-episode-index/1; "
+    "+https://github.com/eliaseythorsson/clinical-cme) Podcasts/1"
+)
+FEED_MAX_BYTES = 30 * 1024 * 1024
+SNAPSHOT_MAX_BYTES = 240 * 1024  # the plugin holds a file of over 256 KiB for review
+SNAPSHOT_PER_SHOW = 60
 APPLE_SEARCH = "https://itunes.apple.com/search?media=podcast&entity=podcast&limit=10&term=%s"
 APPLE_EPISODES = (
     "https://itunes.apple.com/lookup?id=%s&media=podcast&entity=podcastEpisode&limit=200"
 )
 TRIM_OVER_BYTES = 50 * 1024 * 1024  # past this size compressed, descriptions are cut (issue #238)
 TRIM_TO = 2000
+EXTRA_SHOWS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "episode_shows_extra.json")
 
 
 # ---------------------------------------------------------------- reading a feed
@@ -66,40 +85,96 @@ def iso_date(value):
         return ""
 
 
-def feed_episodes(data, cme):
+class FeedError(ValueError):
+    """A feed that is not read: what is wrong with it, in a few words."""
+
+
+def _local(tag):
+    return tag.rsplit("}", 1)[-1].casefold() if isinstance(tag, str) else ""
+
+
+def _text(el):
+    return "".join(el.itertext()).strip() if el is not None else ""
+
+
+def _plain(text):
+    return " ".join(html.unescape(re.sub(r"<[^>]+>", " ", text or "")).split())
+
+
+def duration_minutes(value):
+    """Minutes of an `itunes:duration` (seconds, MM:SS or HH:MM:SS), rounded; None if unreadable."""
+    v = (value or "").strip()
+    if not v:
+        return None
+    if re.fullmatch(r"\d+(\.\d+)?", v):
+        secs = float(v)
+    elif re.fullmatch(r"\d+(:\d{1,2}){1,2}", v):
+        secs = 0
+        for part in v.split(":"):
+            secs = secs * 60 + int(part)
+    else:
+        return None
+    return int(round(secs / 60.0))
+
+
+class _Entities(Exception):
+    pass
+
+
+def _refuse(*_args):
+    raise _Entities()
+
+
+def _declares_entities(data):
+    """Whether the XML declares an entity, in whatever encoding it is written (a UTF-16 feed hides
+    `<!ENTITY` from a byte search): expat reads the declarations and stops at the first one, before
+    any is expanded."""
+    p = expat.ParserCreate()
+    p.EntityDeclHandler = _refuse
+    p.UnparsedEntityDeclHandler = _refuse
+    try:
+        p.Parse(data, True)
+    except _Entities:
+        return True
+    except expat.ExpatError:
+        return False  # not well formed: ElementTree says so next
+    return False
+
+
+def feed_episodes(data):
     """The episodes of a feed's bytes: [{"title", "date", "minutes", "guid", "link",
-    "description"}], newest first, titled items only. The engine's own guards apply (size, no XML
-    entities); raises cme.CmeError on a feed it would not read."""
-    if len(data) > cme.FEED_MAX_BYTES:
-        cme.die("the feed is larger than %d MB: not read" % (cme.FEED_MAX_BYTES // (1024 * 1024)))
-    if re.search(rb"<!ENTITY", data, re.I) or cme._declares_entities(data):
-        cme.die("the feed declares XML entities: not read")
+    "description"}], newest first, titled items only. Raises FeedError on a feed that is too
+    large, declares XML entities (stdlib XML is not read with them) or is not XML."""
+    if len(data) > FEED_MAX_BYTES:
+        raise FeedError("the feed is larger than %d MB: not read" % (FEED_MAX_BYTES // 2**20))
+    if re.search(rb"<!ENTITY", data, re.I) or _declares_entities(data):
+        raise FeedError("the feed declares XML entities: not read")
     try:
         root = ET.fromstring(data)
     except ET.ParseError as e:
-        cme.die("not a readable feed (XML): %s" % e)
+        raise FeedError("not a readable feed (XML): %s" % e) from None
     out = []
     for el in root.iter():
-        if cme._local(el.tag) not in ("item", "entry"):
+        if _local(el.tag) not in ("item", "entry"):
             continue
         f = {"title": "", "date": "", "minutes": None, "guid": "", "link": "", "description": ""}
         for c in el:
-            name = cme._local(c.tag)
+            name = _local(c.tag)
             if name == "title" and not f["title"]:
-                f["title"] = cme._plain(cme._text(c))
+                f["title"] = _plain(_text(c))
             elif name in ("description", "summary", "encoded", "content", "subtitle"):
                 # a feed repeats its show notes in several of these: keep the fullest one
-                text = cme._plain(cme._text(c))
+                text = _plain(_text(c))
                 if len(text) > len(f["description"]):
                     f["description"] = text
             elif name == "duration":
-                f["minutes"] = cme.duration_minutes(cme._text(c))
+                f["minutes"] = duration_minutes(_text(c))
             elif name in ("pubdate", "published") or (name == "updated" and not f["date"]):
-                f["date"] = iso_date(cme._text(c)) or f["date"]
+                f["date"] = iso_date(_text(c)) or f["date"]
             elif name in ("guid", "id") and not f["guid"]:
-                f["guid"] = cme._text(c)
+                f["guid"] = _text(c)
             elif name == "link" and not f["link"]:
-                f["link"] = c.get("href") or cme._text(c)
+                f["link"] = c.get("href") or _text(c)
         if f["title"]:
             out.append(f)
     out.sort(key=lambda f: f["date"], reverse=True)  # stable: undated items keep the feed's order
@@ -122,14 +197,20 @@ def name_key(name):
     return " ".join(re.sub(r"[^\w]+", " ", str(name).casefold()).split())
 
 
-def apple_show_id(name, feed, results):
-    """The Apple id of a show among the directory's search results: the one with the show's feed;
-    failing that, the only one with exactly the show's name. None when neither is there."""
-    by_feed = [r for r in results if feed_key(r.get("feedUrl")) == feed_key(feed)]
-    if by_feed:
-        return by_feed[0].get("collectionId")
-    by_name = [r for r in results if name_key(r.get("collectionName", "")) == name_key(name)]
-    return by_name[0].get("collectionId") if len(by_name) == 1 else None
+def apple_show(name, feed, results):
+    """A show among the directory's search results, as (Apple id, its feed there): the one with
+    the show's feed; failing that the only one with exactly the show's name; failing that the
+    only one whose name begins with it as whole words. (None, None) when none is."""
+    hit = [r for r in results if feed and feed_key(r.get("feedUrl")) == feed_key(feed)][:1]
+    if not hit:
+        hit = [r for r in results if name_key(r.get("collectionName", "")) == name_key(name)]
+    if not hit:
+        hit = [
+            r
+            for r in results
+            if (name_key(r.get("collectionName", "")) + " ").startswith(name_key(name) + " ")
+        ]
+    return (hit[0].get("collectionId"), hit[0].get("feedUrl")) if len(hit) == 1 else (None, None)
 
 
 def apple_links(episodes, results):
@@ -175,47 +256,54 @@ def fetch_json(url, get):
 # ---------------------------------------------------------------- building and writing
 
 
-def build(shows, cme, get, today, apple_max=None, apple_pause=0.0, sleep=time.sleep, log=None):
+def build(shows, get, today, apple_max=None, apple_pause=0.0, sleep=time.sleep, log=None):
     """(header, rows) of the index for `shows` ([{"name", "area", "feed", …}]): `get(url)` returns
-    bytes or raises. A show whose feed cannot be read is listed with its `error` and no episodes;
-    Apple is asked for the first `apple_max` readable shows (all when None)."""
+    bytes or raises. Apple is asked for the first `apple_max` shows (all when None): for the
+    show's id and each episode's page, and for the feed of a show that has none on the list or
+    whose feed is not reached. A show that still cannot be read is listed with its `error` and
+    no episodes."""
     head, rows, asked = [], [], 0
     for show in shows:
+        feed = show.get("feed") if show.get("feed_checked", True) is not False else None
         entry = {
             "name": show["name"],
             "area": show.get("area"),
-            "feed": show.get("feed"),
+            "feed": feed,
             "apple": show.get("apple"),
             "episodes": 0,
             "apple_links": 0,
         }
         head.append(entry)
-        if not cme.readable(show):
-            entry["error"] = "no checked feed"
-            continue
+        ask = apple_max is None or asked < apple_max
+        asked += ask
+        episodes, error = _read(feed, get) if feed else (None, "no checked feed")
         try:
-            episodes = feed_episodes(get(show["feed"]), cme)
-        except cme.CmeError as e:
-            entry["error"] = e.msg
-            continue
+            if ask and (episodes is None or not entry["apple"]):
+                term = urllib.parse.quote_plus(show["name"])
+                found = fetch_json(APPLE_SEARCH % term, get).get("results") or []
+                sleep(apple_pause)
+                apple, theirs = apple_show(show["name"], feed, found)
+                entry["apple"] = entry["apple"] or apple
+                if episodes is None and theirs and feed_key(theirs) != feed_key(feed):
+                    episodes, again = _read(theirs, get)
+                    if episodes is not None:
+                        entry["feed"], entry["feed_from"], error = theirs, "apple", None
+                    else:
+                        error = "%s; Apple's feed: %s" % (error, again)
+            if episodes is None:
+                entry["error"] = error
+                continue
+            links = [None] * len(episodes)
+            if ask and entry["apple"]:
+                found = fetch_json(APPLE_EPISODES % entry["apple"], get).get("results") or []
+                links = apple_links(episodes, found)
+                sleep(apple_pause)
         except (OSError, ValueError) as e:
-            entry["error"] = "feed not reached: %s" % (str(e) or type(e).__name__)[:120]
-            continue
-        links = [None] * len(episodes)
-        if apple_max is None or asked < apple_max:
-            asked += 1
-            try:
-                if not entry["apple"]:
-                    term = urllib.parse.quote_plus(show["name"])
-                    found = fetch_json(APPLE_SEARCH % term, get).get("results") or []
-                    entry["apple"] = apple_show_id(show["name"], show["feed"], found)
-                    sleep(apple_pause)
-                if entry["apple"]:
-                    found = fetch_json(APPLE_EPISODES % entry["apple"], get).get("results") or []
-                    links = apple_links(episodes, found)
-                    sleep(apple_pause)
-            except (OSError, ValueError) as e:
-                entry["apple_error"] = (str(e) or type(e).__name__)[:120]
+            entry["apple_error"] = (str(e) or type(e).__name__)[:120]
+            if episodes is None:
+                entry["error"] = error
+                continue
+            links = [None] * len(episodes)
         entry["episodes"] = len(episodes)
         entry["apple_links"] = sum(1 for u in links if u)
         at = len(head) - 1
@@ -248,6 +336,16 @@ def build(shows, cme, get, today, apple_max=None, apple_pause=0.0, sleep=time.sl
     return header, rows
 
 
+def _read(feed, get):
+    """(episodes, None) of a feed, or (None, why it was not read)."""
+    try:
+        return feed_episodes(get(feed)), None
+    except FeedError as e:
+        return None, str(e)
+    except (OSError, ValueError) as e:
+        return None, "feed not reached: %s" % (str(e) or type(e).__name__)[:120]
+
+
 def pack(header, rows, description_max=None):
     """The index file's bytes; with `description_max`, descriptions cut to that many characters.
     The same header and rows give the same bytes (no timestamp in the gzip header)."""
@@ -277,10 +375,53 @@ def read_index(data):
     return json.loads(lines[0]), [json.loads(x) for x in lines[1:]]
 
 
+def snapshot(header, rows, per_show=SNAPSHOT_PER_SHOW, limit=SNAPSHOT_MAX_BYTES):
+    """(bytes, episodes per show) of the snapshot of an index: each show's newest episodes
+    without their descriptions, the most per show (up to `per_show`) that keep the file within
+    `limit` bytes."""
+    head = dict(header, snapshot=True)
+    while per_show > 0:
+        seen, kept = {}, []
+        for r in rows:  # by show, newest first
+            seen[r[0]] = seen.get(r[0], 0) + 1
+            if seen[r[0]] <= per_show:
+                kept.append(r[:-1] + [""])
+        data = pack(dict(head, per_show=per_show), kept)
+        if len(data) <= limit:
+            return data, per_show
+        per_show -= 5
+    raise ValueError("no snapshot fits in %d bytes" % limit)
+
+
+def cmd_episode_snapshot(args, cme):
+    """`maintain.py episode-snapshot`: the plugin's snapshot from an index file."""
+    with open(args.index, "rb") as f:
+        header, rows = read_index(f.read())
+    data, per_show = snapshot(header, rows)
+    with open(args.out, "wb") as f:
+        f.write(data)
+    print(
+        json.dumps(
+            {
+                "ok": True,
+                "out": args.out,
+                "built": header.get("built"),
+                "per_show": per_show,
+                "episodes": len(read_index(data)[1]),
+                "bytes": len(data),
+            }
+        )
+    )
+    return 0
+
+
 def cmd_episode_index(args, cme):
     """`maintain.py episode-index`: build the index and write it; one JSON line of what was built."""
     shows = list(cme.shipped_shows()["shows"])
-    for path in args.extra or []:
+    extra = args.extra
+    if extra is None and os.path.exists(EXTRA_SHOWS):
+        extra = [EXTRA_SHOWS]
+    for path in extra or []:
         with open(path, encoding="utf-8") as f:
             shows += json.load(f)["shows"]
     seen, unique = set(), []
@@ -294,14 +435,14 @@ def cmd_episode_index(args, cme):
     started = time.time()
 
     def get(url):
-        return fetch(url, cme.FEED_MAX_BYTES)
+        return fetch(url, FEED_MAX_BYTES)
 
     def log(text):
         if args.verbose:
             print(text, flush=True)
 
     header, rows = build(
-        unique, cme, get, today, apple_max=args.apple_max, apple_pause=args.apple_pause, log=log
+        unique, get, today, apple_max=args.apple_max, apple_pause=args.apple_pause, log=log
     )
     data, cut = pack_within(header, rows)
     with open(args.out, "wb") as f:

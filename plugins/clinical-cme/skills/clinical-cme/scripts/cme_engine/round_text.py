@@ -10,12 +10,12 @@ from .constants import (
     FIGURE_CAPS,
     FIGURE_FOUND,
     FIGURE_SIGN_IN,
+    LISTEN_LINK_RE,
     LISTEN_PICKS,
-    LISTEN_SOURCES,
+    LISTEN_RUNGS,
     PAGE_VERSION,
     READING_LINK_RE,
     READING_MAX,
-    SPOTIFY_EPISODE_RE,
 )
 from .scheduling import adjusted_item_mastery
 from .utilities import is_case, iso, read_text
@@ -136,13 +136,16 @@ def session_doc_a(rnd, sid, md, today):
     return doc
 
 
-def listening_picks(rnd, warnings):
+def listening_picks(rnd, warnings, matched=None):
     """Take the examiner's `listening` list out of the round (it belongs to the session document,
-    not to the ledger) and return it as the document keeps it: up to LISTEN_PICKS picks per topic
-    of the round, each {topic, link, show, title, minutes, why} and, when given, `source` ("kit": a candidate
-    prepared with the round; "search": found after grading). None when the round has no such
-    list (listening is off). A pick that is not complete is left out, with a warning that names
-    its place in the list and what is missing."""
+    not to the ledger) and return it as the document keeps it: up to LISTEN_PICKS picks a round,
+    each {topic, link, show, title, minutes, why} and, when it has them, `apple` (the episode's
+    Apple Podcasts page), `rung` (how close to the learner's gap the match was) and `segment`
+    (true: the topic is one part of the episode). An entry names its item (`key`) and says `why`;
+    the rest comes from `matched`, the picks `listen-match` wrote for the round ({key: pick}),
+    so that no link is retyped. An entry may also carry all of it itself. None when the round
+    has no such list (listening is off). A pick that is not complete is left out, with a warning
+    that names its place in the list and what is missing."""
     raw = rnd.pop("listening", None)
     if raw is None:
         return None
@@ -152,37 +155,42 @@ def listening_picks(rnd, warnings):
         )
         return None
     topics = [it.get("topic") for it in rnd.get("items") or [] if isinstance(it, dict)]
-    picks, seen = [], {}
+    picks, seen = [], set()
     for n, p in enumerate(raw, 1):
         tag = "listening pick %d" % n
         if not isinstance(p, dict):
             warnings.append("%s: not an object; left out" % tag)
             continue
+        key = key_id(p.get("key"))
+        p = dict((matched or {}).get(key) or {}, **{k: v for k, v in p.items() if v is not None})
         topic = p.get("topic")
-        link = str(p.get("link") or "").strip().split("?")[0]
+        link = str(p.get("link") or "").strip()
+        apple = str(p.get("apple") or "").strip() or None
         try:
-            minutes = int(round(float(p.get("minutes"))))
+            minutes = None if p.get("minutes") is None else int(round(float(p["minutes"])))
         except (TypeError, ValueError):
-            minutes = None
+            minutes = 0
         wrong = [
             k for k in ("show", "title", "why") if not (isinstance(p.get(k), str) and p[k].strip())
         ]
         if topic not in topics:
             wrong.append("topic (one of this round's: %s)" % ", ".join(str(t) for t in topics))
-        elif len(seen.get(topic, ())) >= LISTEN_PICKS:
-            wrong.append("topic (at most %d picks per topic)" % LISTEN_PICKS)
-        elif link in seen.get(topic, ()):
-            wrong.append("link (the same episode twice for one topic)")
-        if not SPOTIFY_EPISODE_RE.match(link):
-            wrong.append("link (https://open.spotify.com/episode/<id>)")
-        if minutes is None or minutes < 1:
+        if len(picks) >= LISTEN_PICKS:
+            wrong.append("the list (at most %d picks a round)" % LISTEN_PICKS)
+        elif link in seen:
+            wrong.append("link (the same episode twice)")
+        if not LISTEN_LINK_RE.match(link):
+            wrong.append("link (the pick's link as listen-match printed it)")
+        if apple and not apple.startswith("https://podcasts.apple.com/"):
+            wrong.append("apple (the episode's Apple Podcasts page)")
+        if minutes is not None and minutes < 1:
             wrong.append("minutes")
         if wrong:
             warnings.append(
                 "%s: left out of the session document; correct %s" % (tag, ", ".join(wrong))
             )
             continue
-        seen.setdefault(topic, set()).add(link)
+        seen.add(link)
         pick = {
             "topic": topic,
             "link": link,
@@ -191,8 +199,12 @@ def listening_picks(rnd, warnings):
             "minutes": minutes,
             "why": p["why"].strip(),
         }
-        if p.get("source") in LISTEN_SOURCES:
-            pick["source"] = p["source"]
+        if apple:
+            pick["apple"] = apple
+        if p.get("rung") in LISTEN_RUNGS:
+            pick["rung"] = p["rung"]
+        if p.get("segment") is True:
+            pick["segment"] = True
         picks.append(pick)
     return picks
 

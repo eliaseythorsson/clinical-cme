@@ -24,7 +24,6 @@ the rules a correction must meet are in the rulebook (`standards.md`).
     `(verify)` in the kits' notes that the check confirmed with the confirmed figure and
     source, and correct every prepared block that a claim marked changed, regional difference
     or not verified names under **Blocks:** (state a claim not verified qualitatively).
-    The candidates under `## Listening` are the checker's: leave them as they are.
   - Read the tag results (`tag_results_<n>.md`) in the output folder, if there are any. Where a tag an item's decision
     point rests on is marked `superseded` (or `changed`), make the key, the kit and the
     verification list cite the newer guideline (or the change) and correct any block that

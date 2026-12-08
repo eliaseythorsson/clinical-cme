@@ -12,7 +12,7 @@ from .constants import EXTRAS, PARAGRAPHS
 from .layout import PREPARED_PATH
 from .ledger import note_utc_offset
 from .plan import plan_round, plan_summary
-from .podcasts import write_feeds
+from .podcasts import thin_coverage
 from .prepared import take_prepared
 from .scheduling import review_status
 from .spacing import spacing_notice, spacing_status
@@ -118,9 +118,10 @@ def status_dict(st, path, today):
         **guideline_context(st),  # what the examiner grades against
         # the learner's own paragraphs: the examiner pitches the feedback to them (standards.md rule 4)
         "pitch": {k: (st["profile"][k] or None) for k, _, _ in PARAGRAPHS},
-        # up to two podcast episodes per topic in the final feedback: on or off, the shows to prefer and
-        # to avoid, and `ask_sources` while the learner has not been asked for them yet
-        "listening": listening_status(st),
+        # up to three podcast episodes in the final feedback: on or off, the shows to prefer and
+        # to avoid, `ask_sources` while the learner has not been asked for them yet, and
+        # `thin_coverage` when a block starts in a field the show list hardly covers (issue #238)
+        "listening": start_listening(st),
         # links to figures of the visual findings the feedback teaches: on or off, and the caps
         # of the usage mode (feedback_guide.md section 2, Figures)
         "figures": figures_status(st),
@@ -134,6 +135,17 @@ def status_dict(st, path, today):
         "spacing": spacing_status(st),
         "spacing_new": spacing_notice(cfg) if spacing_preset_new(path) else None,
     }
+
+
+def start_listening(st):
+    """listening_status and, in the first round of a block whose field fewer than two of the
+    listed shows cover, `thin_coverage`: {"area", "shows", "field"}, for one line to the learner."""
+    out = listening_status(st)
+    block = block_status(st)
+    thin = thin_coverage(st, block["name"]) if block and block["starts"] else None
+    if thin:
+        out["thin_coverage"] = dict(thin, field=block["name"])
+    return out
 
 
 def status_block(st):
@@ -252,7 +264,6 @@ def cmd_start(args):
     else:
         plan = plan_round(st, args, today)
         save_json(plan, plan_path)
-        write_feeds(st, plan, work)  # the feeds the checkers read (issue #211)
         plan_out = plan_summary(plan, plan_path)
     status["plan"] = plan_out
     # everything the first message needs, so that nothing else is run or read before it (issue #43)

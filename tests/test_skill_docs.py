@@ -128,8 +128,8 @@ def test_section_pointers_into_the_split_references_exist():
 
 
 def test_listening_is_described_where_each_reader_looks_for_it():
-    """Issue #50: the kit section in the rulebook, the search in the checker's brief, the
-    selection rule in the feedback guide, the settings and the limits of Spotify."""
+    """Issues #50, #238: the kit section in the rulebook, the matching in the examiner's
+    reference, the selection rule in the feedback guide and the settings."""
     refs = os.path.join(os.path.dirname(SKILL_MD), "references")
 
     def doc(name):
@@ -139,26 +139,18 @@ def test_listening_is_described_where_each_reader_looks_for_it():
     rule8 = doc("standards_kits.md")  # rule 8, in its own file (#92)
     assert "**Listening** (`## Listening`" in rule8 and "`standards_listening.md`" in rule8
     listening_rule = doc("standards_listening.md")
-    assert (
-        "Three candidates per topic" in listening_rule
-        and "https://open.spotify.com/episode/<id>" in listening_rule
-    )
-    assert (
-        "no link that saves an episode" in listening_rule
-        and "A link that was not reached is not kept" in listening_rule
-    )
+    assert "`names:`" in listening_rule and "`broad:`" in listening_rule
+    assert "No episode is named in a kit" in " ".join(listening_rule.split())
     checker = doc("evidence_check.md")
-    assert (
-        "## 6. Listening: candidate podcast episodes" in checker
-        and "rule 8's Listening section (`standards_listening.md`)" in checker
-    )
-    assert "Podcast Index" in checker and "the episode is not kept" in checker
+    assert "## 6. Listening: nothing to check" in checker and "`standards_listening.md`" in checker
     guide = doc("feedback_guide.md")
     assert (
         "### E2. Listening" in guide and "`listening.md`" in guide
     )  # the pick, in its own file (#92)
     listening = doc("listening.md")
-    assert "with no new search" in listening and "No suitable episode found" in listening
+    # the episodes come from the index, by the engine's matcher (#238): no search, no link built
+    assert "listen-match" in listening and "No suitable episode found" in listening
+    assert "episodes.jsonl.gz" in listening and "[Other apps](<link>)" in listening
     assert "`listening.ask_sources` true" in listening
     assert "## Listening" in doc("author.md") and "podcast_sources" in doc("onboarding.md")
     assert '"listening": false' in doc("requests.md") and "podcast_sources" in doc("requests.md")

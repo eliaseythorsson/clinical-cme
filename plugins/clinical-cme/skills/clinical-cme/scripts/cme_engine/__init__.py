@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Elias Eythorsson. The skill's content (SKILL.md, references, templates)
 # is CC BY-NC 4.0: LICENSE.md.
-"""clinical-cme v8.4.0 state engine (standard library only, Python 3.8+).
+"""clinical-cme v8.5.0 state engine (standard library only, Python 3.8+).
 
 The assistant runs it as `python3 <skill>/scripts/cme.py <command>`: that file only calls main
 (main.py). The engine is this package, one module per part, as the module map below lists.
@@ -48,8 +48,7 @@ work.json; every later command of the job reads it there (a `--today` given to i
 #   usage.py
 #     usage: full or economy (issue #93, ADR 0015)
 #   podcasts.py
-#     podcast shows and feeds (issue #211)
-#     the feed matcher -> feed-match
+#     podcast shows (issues #211, #238)
 #   blueprint.py
 #     blueprint
 #   scheduling.py
@@ -90,6 +89,8 @@ work.json; every later command of the job reads it there (a `--today` given to i
 #     changed sources (#108, ADR 0017) -> tag-checks
 #   lint.py
 #     the lint of a written round -> keys
+#   listen.py
+#     the listening picks (issue #238) -> listen-match
 #   clock.py
 #     the round's clock (issue #47) -> sent
 #   plan.py

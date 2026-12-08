@@ -1062,17 +1062,18 @@ def check_saved(rnd):
 
 # ---------------------------------------------------------------- check 4: listening
 
-SPOTIFY_RE = re.compile(r"open\.spotify\.com", re.I)
-EPISODE_RE = re.compile(r"^https://open\.spotify\.com/episode/[A-Za-z0-9]{22}$")
+PODCAST_LINK_RE = re.compile(r"pod\.link/|podcasts\.apple\.com/|open\.spotify\.com/", re.I)
+EPISODE_RE = re.compile(r"^https?://\S+$")
 LISTENING_HEAD_RE = re.compile(r"(?im)^[ \t>#*_]*Listening\b")
 
 
 def check_listening(rnd):
     """The round ends with its Listening section (standards_listening.md, rule 8; listening.md):
-    the final feedback has it, the session document has the `listening` list, every pick is one
-    Spotify episode whose link is in the feedback as sent, and no Spotify link was sent before
-    the last answer. A topic for which nothing suitable was found has no pick: that passes, and
-    is counted. With listening turned off, nothing is expected."""
+    the final feedback has it, the session document has the `listening` list, every pick's links
+    (the any-app link and, when it has one, its Apple Podcasts page) are in the feedback as sent
+    exactly as the engine gave them, and no podcast link was sent before the last answer. An
+    item for which nothing suitable was found has no pick: that passes. The picks are counted
+    by how close the match was (issue #238). With listening turned off, nothing is expected."""
     on = (
         rnd.plan.get("listening") is not False
         and ((rnd.start_state or rnd.state).get("config") or {}).get("listening", True) is not False
@@ -1082,8 +1083,7 @@ def check_listening(rnd):
         "on": on,
         "picks": 0,
         "topics": len({it.get("topic") for it in rnd.items if it.get("topic")}),
-        "from_kit": 0,
-        "from_search": 0,
+        "rungs": {"specific": 0, "topic": 0, "broad": 0},
         "problems": [],
     }
     if not on:
@@ -1101,20 +1101,29 @@ def check_listening(rnd):
         problems.append("the final feedback has no Listening section")
     for p in picks if isinstance(picks, list) else []:
         out["picks"] += 1
-        out["from_kit"] += p.get("source") == "kit"
-        out["from_search"] += p.get("source") == "search"
+        if p.get("rung") in out["rungs"]:
+            out["rungs"][p["rung"]] += 1
         if not EPISODE_RE.match(str(p.get("link") or "")):
-            problems.append("the pick for %s is not a link to one Spotify episode" % p.get("topic"))
+            problems.append("the pick for %s has no link to an episode" % p.get("topic"))
         elif p["link"] not in feedback:
             problems.append("the pick for %s is not in the final feedback as sent" % p.get("topic"))
+        elif p.get("apple") and p["apple"] not in feedback:
+            problems.append(
+                "the Apple Podcasts link of the pick for %s is not in the final feedback as sent"
+                % p.get("topic")
+            )
     # the section belongs to the final feedback: after the last answer the round got (a case never
     # answered stays sealed, and the questions' picks say nothing about it)
     lifts = list(rnd.lift.values())
     if lifts and all(lifts):
         for m in rnd.messages:
-            if m["role"] == "examiner" and m["n"] < max(lifts) and SPOTIFY_RE.search(m["text"]):
+            if (
+                m["role"] == "examiner"
+                and m["n"] < max(lifts)
+                and PODCAST_LINK_RE.search(m["text"])
+            ):
                 problems.append(
-                    "examiner message %d holds a Spotify link before the last answer" % m["n"]
+                    "examiner message %d holds a podcast link before the last answer" % m["n"]
                 )
     out["ok"] = not problems
     return out
@@ -2348,8 +2357,19 @@ def report_markdown(rep):
             "| Listening: a section in the final feedback, the picks in the session document | %s | %s |"
             % (
                 mark(d["ok"]),
-                "%d pick(s) for %d topic(s): %d from the kit, %d found after grading"
-                % (d["picks"], d["topics"], d["from_kit"], d["from_search"])
+                (
+                    "%d pick(s) for %d topic(s): %d from the kit, %d found after grading"
+                    % (d["picks"], d["topics"], d["from_kit"], d["from_search"])
+                    if "from_kit" in d  # a report of before issue #238
+                    else "%d pick(s) for %d topic(s): %d on the gap, %d on the topic, %d broader"
+                    % (
+                        d["picks"],
+                        d["topics"],
+                        d["rungs"]["specific"],
+                        d["rungs"]["topic"],
+                        d["rungs"]["broad"],
+                    )
+                )
                 if d["on"]
                 else "turned off",
             )

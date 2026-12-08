@@ -8,8 +8,8 @@ import re
 # ---------------------------------------------------------------- the defaults and the constants
 
 SCHEMA = 4
-SKILL_VERSION = "8.4.0"
-PAGE_VERSION = "5.10.0"  # page.html carries <meta name="cme-page-version" content="5.10.0">
+SKILL_VERSION = "8.5.0"
+PAGE_VERSION = "5.11.0"  # page.html carries <meta name="cme-page-version" content="5.11.0">
 
 DEFAULT_CONFIG = {
     # The mix a new learner starts with: one focused question and the case, about 35 minutes
@@ -147,23 +147,25 @@ CONTENT_NEUTRAL_PROFILE = (
     "aim_set_at",
     "utc_offset",
 )
-# Listening (issues #50, #209; references/standards_listening.md, rule 8): a pick is one Spotify
-# episode of 5 to 120 minutes; a kit keeps three candidates per topic, and a topic gets up to two
-# picks in the final feedback, with no split by length.
-SPOTIFY_EPISODE_RE = re.compile(r"^https://open\.spotify\.com/episode/[A-Za-z0-9]{22}$")
+# Listening (issues #50, #209, #238; references/listening.md): up to LISTEN_PICKS episodes a round,
+# one per item, the learner's biggest problems first; an episode is 5 to 120 minutes long (or of
+# a length its feed does not give). The episodes come from the episode index: the file the
+# examiner downloads from LISTEN_URL into the work folder as LISTEN_INDEX_FILE, or the snapshot
+# shipped in templates/ (LISTEN_SNAPSHOT); `listen-match` writes its picks to LISTEN_PICKS_FILE,
+# which `save` reads. A keyword found in the first LISTEN_LEAD characters of a description counts
+# for more than one further down. LISTEN_LINK_RE: a pick's links (the any-app link, the episode's
+# own page, Apple Podcasts; a Spotify episode page in a session of an older version).
 LISTEN_MINUTES = (5, 120)
-LISTEN_CANDIDATES = 3
-LISTEN_PICKS = 2
-LISTEN_SOURCES = ("kit", "search")
-# The feeds a kit's checker reads (issue #211; references/evidence_check.md §6): the learner's own
-# shows with a feed first (up to LISTEN_FEEDS_MINE), then the shipped list's shows
-# (templates/podcast_shows.json) of each topic's areas, then of the general area, up to
-# LISTEN_FEEDS_PER_TOPIC a topic, the topics taking turns, and LISTEN_FEEDS_MAX for the kit in
-# all: one parallel batch of fetches, each feed read once for every topic of the kit. Eight a
-# topic covers a whole small area (ID's five) and the general area's leading shows.
-LISTEN_FEEDS_MINE = 6
-LISTEN_FEEDS_PER_TOPIC = 8
-LISTEN_FEEDS_MAX = 16
+LISTEN_PICKS = 3
+LISTEN_LEAD = 500
+LISTEN_RUNGS = ("specific", "topic", "broad")
+LISTEN_INDEX_FILE = "episodes.jsonl.gz"
+LISTEN_PICKS_FILE = "listening_picks.json"
+LISTEN_SNAPSHOT = "episode_snapshot.jsonl.gz"
+LISTEN_URL = (
+    "https://raw.githubusercontent.com/eliaseythorsson/clinical-cme/episode-index/episodes.jsonl.gz"
+)
+LISTEN_LINK_RE = re.compile(r"^https?://[^\s<>\"']+$")
 # A feed's URL: http(s), and none of the characters that end or open a quoted shell word (' " ` $
 # \), so the checker can put it in single quotes for curl (evidence_check.md §6).
 FEED_URL_RE = r"^https?://[A-Za-z0-9\-._~:/?#\[\]@!&()*+,;=%]+$"

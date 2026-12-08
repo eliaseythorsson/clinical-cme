@@ -94,7 +94,7 @@ def test_every_brief_cites_the_rulebook():
         ("international non-proprietary name", "standards.md"),  # rule 3
         ("organ system or blueprint ID", "standards.md"),  # rule 1
         ("what a part-answer usually lacks", "standards_kits.md"),  # rule 8
-        ("Three candidates per topic", "standards_listening.md"),  # rule 8, Listening
+        ("No episode is named in a kit", "standards_listening.md"),  # rule 8, Listening
         ("one `field: value` per line", "standards.md"),  # rule 9
     ],
 )
