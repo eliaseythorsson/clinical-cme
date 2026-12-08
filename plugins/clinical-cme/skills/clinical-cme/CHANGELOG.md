@@ -5,6 +5,38 @@ describe the skill; **page update** entries describe the learner's page, which u
 at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 [eliaseythorsson/clinical-cme](https://github.com/eliaseythorsson/clinical-cme/issues).
 
+## What is new in version 8.9.0
+
+Recommendations as rows (#245, steps 1–2 of the evidence ladder), and some old code gone.
+
+- **A claim gets the recommendation itself first** (#266). When your library's index holds a
+  guideline's recommendations as rows, `evidence-match` gives the matching row (number, page,
+  wording, strength, class and level where the guideline has them) before any passage, for a
+  claim that cites that guideline. The library's builder reads the rows by rule, one parser per
+  guideline family: NICE numbered recommendations (#262), BTS graded statements (#263),
+  statements with a strength marker such as KDIGO's (1B), GRADE in words, EASL/Baveno and ESMO
+  grades (#264), and ESC class and level tables (#265). On the owner's 288-document library:
+  about 10,000 rows from 138 documents. Rows hold guideline text, so like the library they stay
+  in the learner's private place and are never published.
+- **Ledgers saved before 7.0 are no longer read** (#135). Every command refuses them in one
+  line and writes nothing; saving once with 7.0–8.8 brings an old ledger up to date. Moving a
+  ledger with history onto a new blueprint is a maintainer's step now (`maintain.py
+  apply-mapping`), not part of a round.
+- **Pulmonary embolism** decision points cite the 2026 AHA/ACC multisociety guideline beside
+  ESC PE 2019 (#279).
+- Docs: the glossary and the evidence check no longer say Economy has no podcast picks; they
+  stay since 8.5.1 (#286).
+- For maintainers: the open evidence index pins 91 more sources to their DOI and fixes 14 wrong
+  matches (#284); the baseline rounds that measure the evidence check with and without a
+  library are in `docs/usage-measurement.md` (#260, #261); the simulation's cards check accepts
+  statement card keys (#294); a test checks the four podcast episodes of #193 are found.
+
+## Flashcard deck 1.3.1
+
+- A screenshot you have just added under **Figures to add** now shows on the card's back at
+  once, in the same visit; before, it showed only from your next visit (#192). Existing decks
+  pick this up at the next close.
+
 ## What is new in version 8.8.0
 
 - **Where your library is, is remembered** (#245). Say once "my library is in `owner/repo`"

@@ -1,4 +1,4 @@
-# clinical-cme (version 8.8.0)
+# clinical-cme (version 8.9.0)
 
 Blinded clinical self-assessment rounds for physicians, run by Claude. Each round mixes
 single-best-answer MCQs, focused questions (a short case ending in one free-text decision) and a
