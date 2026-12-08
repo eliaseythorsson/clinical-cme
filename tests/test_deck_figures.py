@@ -256,6 +256,25 @@ def test_the_picture_shows_on_the_back_only(tmp_path):
     assert nxt["ids"]["figure-img"]["hidden"] and nxt["ids"]["back"]["hidden"]
 
 
+def test_a_picture_added_this_visit_shows_on_the_back_at_once(tmp_path):
+    # #192: a picture already read this visit (just added, or shown before) is put on the back
+    # without waiting for the database; it must still show, and only once the back is open
+    a = card(1)
+    acts = paste_into(a["id"]) + ["figs-open", "show-answer"]
+    out = run(tmp_path, db_of(a), actions=acts)
+    assert not out["ids"]["back"]["hidden"]
+    assert not out["ids"]["figure-img"]["hidden"] and out["ids"]["figure-img"]["src"] == SMALL
+    # the second time a card's picture is shown in a visit (read from the cache) it shows too
+    b = card(2, figure=None, state="review", reps=1, due="2026-11-27")
+    again = run(
+        tmp_path,
+        db_of(a, b, **image_marked(a)),
+        actions=["show-answer", "rate-1", "show-answer", "rate-3", "show-answer"],
+    )
+    assert not again["ids"]["back"]["hidden"]
+    assert not again["ids"]["figure-img"]["hidden"] and again["ids"]["figure-img"]["src"] == SMALL
+
+
 def test_a_picture_not_a_kept_jpeg_is_never_shown(tmp_path):
     a = card(1)
     db = db_of(a, **image_marked(a, url="https://tracker.example/x.jpg"))
