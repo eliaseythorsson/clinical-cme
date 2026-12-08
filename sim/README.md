@@ -192,6 +192,18 @@ ledger: it names the extra checks the persona's round must pass.
 
 A persona file elsewhere can be given by path (`--persona path/to/file.md`).
 
+## A test library (issue #261)
+
+`python3 sim/test_library.py <folder>` writes ten generated documents named after guideline tags
+(the febrile neutropenia and pericarditis guidelines the `strong` round of 2026-12-08 cites,
+their neighbours, and four others whose words overlap); `python3 evidence_index.py library
+<folder> --out <run>/work/library.jsonl.gz` indexes them (gzip the `library.db` beside it into
+the work folder as `library.db.gz`). Put the files into the run's work folder before the examiner
+starts and the round's evidence check finds its claims there first (`docs/usage-measurement.md`
+compares a round with and without it). The text is written for the test and holds every answer
+of that round by construction: it measures the index, not the evidence. Keep the folder outside
+the repository or under `sim/runs/`.
+
 ## Scheduler simulation (no LLM)
 
 `schedule_sim.py` is a separate, deterministic tool (issue #195): it drives the engine's own
