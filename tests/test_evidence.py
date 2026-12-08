@@ -539,6 +539,15 @@ def test_a_file_kept_twice_is_indexed_once_and_a_file_that_is_not_the_document_i
         assert found and found[0]["tag"] == "ESC PH 2022"
     assert ei.main(["library", str(tmp_path), "--out", str(out), "--no-db"]) == 0
     assert "db" not in json.loads(capsys.readouterr().out.strip().splitlines()[-1])
+    # a scheduled rebuild: nothing is built while the folder is as it was
+    again = ["library", str(tmp_path), "--out", str(out), "--no-db", "--if-changed"]
+    assert ei.main(again) == 0
+    assert json.loads(capsys.readouterr().out.strip())["unchanged"] is True
+    (tmp_path / "ESC AF 2024.txt").write_text("Anticoagulation\n\n" + AF)
+    assert ei.main(again) == 0
+    said = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
+    assert "unchanged" not in said and said["documents"] == 3
+    assert ei.main(again) == 0 and json.loads(capsys.readouterr().out.strip())["unchanged"]
 
 
 def test_a_reference_list_is_not_indexed_and_a_numbered_sentence_is_not_a_heading():
