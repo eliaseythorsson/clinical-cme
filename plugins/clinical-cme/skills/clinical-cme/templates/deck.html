@@ -982,10 +982,10 @@ var DeckFigures = (function(){
     $("context").textContent = cur.context || "";
     $("figure").innerHTML = DeckCore.figureHTML(cur.figure);   // #206: the back only, never the front
     $("figure").hidden = !$("figure").innerHTML;
-    showShot(cur);                                              // #207: the learner's screenshot, back only
     const when = cur.date ? ` (${DeckCore.esc(cur.date)})` : "";
     $("source").innerHTML = cur.source ? "Source: " + DeckCore.sourceHTML(cur.source) + when : "";
     $("back").hidden = false;
+    showShot(cur);              // #207: the learner's screenshot, back only; after the back is open (#192)
     const pv = FSRS.preview(cur, today, set.retention);
     for (const g of [1, 2, 3, 4]) $("ivl-" + g).textContent = cramList ? "" : DeckCore.ivlText(pv[g].ivl);
     $("retire-box").hidden = !!cramList || !DeckComforts.canRetire(cur);
