@@ -391,6 +391,13 @@ class Script:
                 "fact: ct-head/thunderclap-headache/window",
                 "fact: ferritin/iron-deficiency/threshold",
             )
+        if "statement_key" in self.faults:  # not a fault: a statement card's key (#201, #294)
+            kit_q = kit_q.replace(
+                "fact: ct-head/thunderclap-headache/window", "fact: ct-head/thunderclap-headache"
+            )
+            evidence_q = evidence_q.replace(
+                "ct-head/thunderclap-headache/window", "ct-head/thunderclap-headache"
+            )
         self.put("kit_questions.md", kit_q)
         self.put("kit_case.md", KIT_CASE)
         self.put("evidence_questions.md", evidence_q)
@@ -1094,6 +1101,14 @@ def test_a_number_the_kit_gives_agrees_with_the_key(script):
     s = script("card_number_in_kit")
     _, rep = s.report()
     assert rep["checks"]["cards"]["ok"] is True and rep["checks"]["cards"]["agree"] is True
+
+
+def test_a_statement_card_key_passes_the_fact_key_check(script):
+    # issue #294: a card's key may be a statement key <subject>/<setting> (#201), not only a fact key
+    s = script("statement_key")
+    _, rep = s.report()
+    d = rep["checks"]["cards"]
+    assert d["released"] == 3 and d["fact_keys"] is True and d["ok"] is True, d
 
 
 def test_a_card_the_learner_already_had_fails_unless_it_is_an_update(script):
