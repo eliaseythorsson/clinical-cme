@@ -1,0 +1,273 @@
+# SPDX-License-Identifier: MIT
+"""Issue #265 (part of #249): ESC class and level tables as rows, by rule. evidence_rows.py does
+not ship; every text here is generated in ESC's layout, none is a guideline's."""
+
+import importlib.util
+import os
+import shutil
+import subprocess
+
+import pytest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+spec = importlib.util.spec_from_file_location(
+    "evidence_rows", os.path.join(ROOT, "evidence_rows.py")
+)
+er = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(er)
+
+WIDTH = 64  # characters of one column in a -layout reading
+
+
+def cell(text, cls=None, level=None):
+    """A table line as -layout gives it: the text, then the class and level far to the right."""
+    if cls is None:
+        return text
+    return "%-48s%6s%10s" % (text, cls, level)
+
+
+def side_by_side(left, right):
+    """The whole page in -layout: the two columns' lines next to each other."""
+    n = max(len(left), len(right))
+    left, right = left + [""] * (n - len(left)), right + [""] * (n - len(right))
+    return "\n".join(("%-*s %s" % (WIDTH, a, b)).rstrip() for a, b in zip(left, right))
+
+
+PROSE = [
+    "4.1. Patients at risk of widget failure",
+    "Widget failure is common in adults with a low widget count,",
+    "and its risk rises with age and with how long the count has",
+    "been low. Treating the count early lowers the risk of failure.12",
+    "Several scores estimate that risk, and they may be considered",
+    "when a decision about treatment is close.13,14",
+]
+
+TABLE = [
+    "Recommendation Table 1 — Recommendations for preven-",
+    "tion of widget failure (see Evidence Tables 1–4)",
+    "",
+    "Recommendations                                   Classa    Levelb",
+    "",
+    "Strict widget control (widget count above",
+    "4 per day) is recommended in patients with",
+    cell("", "I", "A"),
+    "a low count or stage B widget failure to",
+    "reduce the risk of failure.63–69,102",
+    "A widget inhibitor is recommended in patients",
+    cell("with diabetes and CKDc to reduce the risk of", "I", "B1"),
+    "failure or death.e 104",
+    "Widget scores should be considered in",
+    cell("patients at moderate risk.105–108", "IIa", "C"),
+    "                                                         Continued",
+]
+
+
+def page_views(left, right):
+    """(plain, whole, left, right) of one two-column page. `plain`, the reading without -layout,
+    gives each column's lines in turn and the table's cells after its text, scrambled the way
+    pdftotext gives some guidelines' tables (ESC HF 2026)."""
+    strip = [er.ESC_CELL_END.sub("", line).rstrip() for line in right]
+    text = [line for line in strip if line.strip() and not er.ESC_CELL_ONLY.match(line)]
+    cells = [
+        "%s\n%s" % m.groups()
+        for line in right
+        for m in [er.ESC_CELL_END.search(line) or er.ESC_CELL_ONLY.match(line)]
+        if m
+    ]
+    plain = "\n".join(left + text[:9] + cells + text[9:]) + "\n"
+    return plain, side_by_side(left, right), "\n".join(left), "\n".join(right)
+
+
+def rows_of(*pages, **kw):
+    plain, whole, left, right = zip(*pages)
+    return er.esc_rows(list(plain), list(whole), list(left), list(right))
+
+
+def test_a_table_in_one_column_with_its_class_and_level():
+    rows = rows_of(page_views(PROSE, TABLE))
+    assert [(r["class"], r["level"]) for r in rows] == [("I", "A"), ("I", "B1"), ("IIa", "C")]
+    first, second, third = rows
+    assert first == {
+        "page": 1,
+        "section": "Recommendation Table 1 — Recommendations for prevention of widget failure",
+        "text": "Strict widget control (widget count above 4 per day) is recommended in patients "
+        "with a low count or stage B widget failure to reduce the risk of failure.",
+        "class": "I",
+        "level": "A",
+        "strength": "I",
+    }
+    # the cell on a line of the text, a footnote letter and references after the full stop
+    assert second["text"] == (
+        "A widget inhibitor is recommended in patients with diabetes and CKDc to reduce the risk "
+        "of failure or death."
+    )
+    assert third["text"] == "Widget scores should be considered in patients at moderate risk."
+
+
+def test_the_whole_page_alone_gives_no_row_mixed_with_the_other_column():
+    plain, whole, _, _ = page_views(PROSE, TABLE)
+    rows = er.esc_rows([plain], [whole])
+    for r in rows:  # every row it keeps is the table's own text
+        assert "Treating" not in r["text"] and "Several scores" not in r["text"]
+    assert len(rows) <= 3
+
+
+def test_the_summary_tables_are_left_out_and_the_body_kept():
+    summary = [
+        "2.4. What is new",
+        "Table 3 New recommendations",
+        "Recommendations                                   Classa    Levelb",
+        cell("Widget scores should be considered in patients.", "IIa", "C"),
+        "Section 5 — Treatment",
+        cell("A widget inhibitor is recommended in adults.", "I", "A"),
+    ]
+    rows = rows_of(page_views(summary, []), page_views(PROSE, TABLE))
+    assert [r["page"] for r in rows] == [2, 2, 2]
+    what_to_do = [
+        "13. ‘What to do’ and ‘what not to do’ messages from the guidelines",
+        "Recommendations                                   Classa    Levelb",
+        cell("Strict widget control is recommended in adults.", "I", "A"),
+    ]
+    assert len(rows_of(page_views(PROSE, TABLE), page_views(what_to_do, []))) == 3
+
+
+def test_a_heading_row_and_the_abbreviations_under_the_table():
+    table = [
+        "Recommendations for diagnosis",
+        "Recommendations                                   Classa    Levelb",
+        "Suspected widget failure with instability",
+        "In suspected high-risk widget failure, a",
+        cell("bedside widget count is recommended for", "I", "C"),
+        "diagnosis.169",
+        "CKD, chronic kidney disease; HF, heart failure;",
+        "a",
+        "Class of recommendation.",
+    ]
+    (row,) = rows_of(page_views(PROSE, table))
+    assert row["section"] == "Recommendations for diagnosis"
+    assert row["text"] == (
+        "In suspected high-risk widget failure, a bedside widget count is recommended for "
+        "diagnosis."
+    )
+
+
+def test_a_full_width_table_cut_by_the_halves_reads_from_the_whole_page():
+    lines = [
+        "Recommendation Table 8 — Recommendations for discharge",
+        "Recommendations" + " " * 100 + "Classa    Levelb",
+        "Careful evaluation before discharge is recommended in patients hospitalized for widget "
+        "failure to exclude",
+        cell("persistent signs of congestion.", "I", "C"),
+    ]
+    whole = "\n".join(lines)
+    plain = "\n".join(er.ESC_CELL_END.sub("", x) for x in lines) + "\nI\nC\n"
+    cut_left = "\n".join(x[:60] for x in lines)  # a half cuts the long line mid-word
+    cut_right = "\n".join(x[56:] for x in lines)
+    (row,) = er.esc_rows([plain], [whole], [cut_left], [cut_right])
+    assert row["text"].startswith("Careful evaluation before discharge")
+    assert row["text"].endswith("persistent signs of congestion.")
+
+
+def test_a_row_the_page_cuts_off_is_not_kept():
+    table = TABLE[:6] + ["4 per day) is recommended in patients with", cell("", "I", "A")]
+    assert rows_of(page_views(PROSE, table)) == []
+
+
+def test_furniture_margin_marks_and_the_column_rule_are_left_out():
+    table = [
+        "h     Recommendation Table 2 — Recommendations for",
+        "e     treatment",
+        "      Recommendations                                   Classa    Levelb",
+        "d     A widget inhibitor is recommended in all",
+        "                                                                    © ESC 2031",
+        cell("   ..  adults with widget failure.12", "I", "A"),
+        "n",
+    ]
+    (row,) = rows_of(page_views(PROSE, table))
+    assert row["text"] == "A widget inhibitor is recommended in all adults with widget failure."
+    assert row["section"] == "Recommendation Table 2 — Recommendations for treatment"
+
+
+def test_recommendations_without_a_full_stop_are_read_by_sentence():
+    table = ["Recommendation Table 3 — Recommendations for testing", TABLE[3]]
+    for n in range(4):
+        table += [
+            "A widget count number %d is recommended in" % n,
+            cell("patients with suspected widget failure", "I", "C"),
+            "and in their relatives2%d,3%d" % (n, n),
+        ]
+    rows = rows_of(page_views(PROSE, table))
+    assert len(rows) == 4
+    assert rows[0]["text"] == (
+        "A widget count number 0 is recommended in patients with suspected widget failure and "
+        "in their relatives"
+    )
+
+
+def test_pdf_halves_split_at_the_middle_of_the_crop_box():
+    def run(args, **kw):
+        out = b"MediaBox:  0.00  0.00  664.21  862.64\nCropBox:  32.58  34.00  634.58  828.64\n"
+        return subprocess.CompletedProcess(args, 0, out, b"")
+
+    assert er.pdf_halves("x.pdf", run=run) == ((0, 339), (327, 343))
+
+    def fail(args, **kw):
+        raise OSError("no pdfinfo")
+
+    assert er.pdf_halves("x.pdf", run=fail) == ((0, 303), (291, 310))
+
+
+def test_the_esc_family_reads_esc_files_only(tmp_path, capsys, monkeypatch):
+    for name in ("ESC AF 2031.pdf", "ESCMID CDI 2031.pdf", "NICE NG1 2031.pdf"):
+        (tmp_path / name).write_text("x")
+    views = page_views(PROSE, TABLE)
+    monkeypatch.setitem(er.PARSERS, "esc", lambda p: rows_of(views))
+    assert er.main(["esc", str(tmp_path)]) == 0
+    out = capsys.readouterr().out
+    assert "| ESC AF 2031.pdf | 3 | 1 | I 2, IIa 1 |" in out
+    assert "ESCMID" not in out and "NICE" not in out
+
+
+def tiny_pdf(path, lines):
+    """A one-page PDF of text lines in a fixed-width font (so -layout keeps the columns)."""
+    esc = [ln.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)") for ln in lines]
+    body = "BT /F1 8 Tf 10 TL 40 800 Td " + " ".join("(%s) '" % ln for ln in esc) + " ET"
+    objs = [
+        "<< /Type /Catalog /Pages 2 0 R >>",
+        "<< /Type /Pages /Kids [5 0 R] /Count 1 >>",
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>",
+        "<< /Length %d >>\nstream\n%s\nendstream" % (len(body), body),
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R "
+        "/Resources << /Font << /F1 3 0 R >> >> >>",
+    ]
+    out, offsets = "%PDF-1.4\n", []
+    for i, o in enumerate(objs, 1):
+        offsets.append(len(out))
+        out += "%d 0 obj\n%s\nendobj\n" % (i, o)
+    xref = len(out)
+    out += "xref\n0 %d\n0000000000 65535 f \n" % (len(objs) + 1)
+    out += "".join("%010d 00000 n \n" % o for o in offsets)
+    out += "trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (len(objs) + 1, xref)
+    path.write_bytes(out.encode("latin-1"))
+
+
+@pytest.mark.skipif(shutil.which("pdftotext") is None, reason="needs pdftotext")
+def test_a_pdf_read_by_pdftotext(tmp_path):
+    pdf = tmp_path / "ESC AF 2031.pdf"
+    tiny_pdf(
+        pdf,
+        [
+            "Recommendations for treatment",
+            "Recommendations                              Class   Level",
+            "A widget inhibitor is recommended in all       I       A",
+            "adults with widget failure.12",
+            "Widget scores may be considered in adults     IIb      C",
+            "at moderate risk.",
+        ],
+    )
+    rows = er.esc(str(pdf))
+    assert [(r["class"], r["level"], r["section"]) for r in rows] == [
+        ("I", "A", "Recommendations for treatment"),
+        ("IIb", "C", "Recommendations for treatment"),
+    ]
+    assert rows[0]["text"] == "A widget inhibitor is recommended in all adults with widget failure."
