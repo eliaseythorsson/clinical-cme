@@ -499,8 +499,11 @@ def test_a_source_without_an_identifier_is_found_by_its_title_words_and_year():
 
     def get(url):
         asked.append(url)
+        if "resultType=core" in url:  # the full record, asked by the identifier the search gave
+            return json.dumps({"resultList": {"result": [results[2]]}}).encode()
         if "/search?" in url:
-            return json.dumps({"resultList": {"result": results}}).encode()
+            light = [{k: v for k, v in r.items() if k != "license"} for r in results]
+            return json.dumps({"resultList": {"result": light}}).encode()
         return JATS
 
     source = {"tag": "ESC AF 2024", "year": 2024, "expect": ["ESC", "Atrial Fibrillation"]}

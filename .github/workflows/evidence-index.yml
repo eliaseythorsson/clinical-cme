@@ -29,7 +29,7 @@ jobs:
           mkdir out
           python evidence_index.py open --sources evidence_sources.json \
             --out out/evidence_open.jsonl.gz --report out/sources.tsv \
-            ${{ github.event_name == 'pull_request' && '--smoke --minutes 80' || '' }} | tee out/summary.json
+            ${{ github.event_name == 'pull_request' && '--smoke --minutes 45' || '' }} | tee out/summary.json
           cat out/sources.tsv
           python - <<'PY'
           import json, os

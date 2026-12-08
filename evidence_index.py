@@ -486,7 +486,8 @@ def find_record(source, get):
         " AND ".join('TITLE:"%s"' % w.replace('"', "") for w in words),
         'TITLE:"%s"' % longest.replace('"', ""),
     ):
-        url = "%s/search?query=%s&resultType=core&format=json&pageSize=50" % (
+        # the light result: the full one, fifty at a time, is slow enough to time out
+        url = "%s/search?query=%s&resultType=lite&format=json&pageSize=50" % (
             EUROPE_PMC,
             urllib.parse.quote(query + span),
         )
@@ -552,6 +553,9 @@ def build_open(
             else:
                 record, doc["candidates"] = find_record(source, get)
                 doc["resolved"] = "search"
+                found = {k: record[k] for k in ("doi", "pmcid") if record and record.get(k)}
+                if found:  # the search's light record names no licence: ask for the full one
+                    record = europe_pmc_record(found, get) or record
             sleep(pause)
             if not record:
                 doc["error"] = "not found at Europe PMC"
