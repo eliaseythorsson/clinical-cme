@@ -67,7 +67,8 @@ review is saved"); the same commands then plan from the ledger the review wrote.
    `tag_checks.review_checkers` (its `list` → its `results`, `tag_check.md`). Wait for
    the evidence checkers and the `checkers` only: the review sweep is filed in step 5.
    Without helpers, skip this step: the evidence is then checked at the session, after the
-   answers.
+   answers. With a library of the learner's own, put its confirmed rows back once
+   the checkers are done (`evidence_library.md`, "Confirmed rows").
 4. **Finish**: `python3 cme.py finish-prepare --work <work>` (add `--no-evidence` when step 3
    was skipped). It lints the round against the rulebook (`standards.md`; the lint: `standards_lint.md`), reads
    the checkers' counts (keys contradicted; claims and claims not verified, per file under

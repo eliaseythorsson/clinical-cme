@@ -35,6 +35,31 @@ guideline's tag gets its matching rows first (`rows`), then the passages.
 enough to settle most claims; ask again with `--full` for a claim whose recommendation is cut
 off, not for every claim.
 
+## Confirmed rows
+
+A row the checker has read against its page is marked confirmed (`evidence-confirm`,
+`evidence_check.md` §0), and is not read again while its document stays the same file and the
+claims cite the same edition. The marks are a small text file, `confirmed.jsonl`, kept beside the
+library's index and never inside it, so a rebuild keeps them. Like the index, it is the
+learner's: never published, attached or sent anywhere else.
+
+- **Bring it in** with the index, into the same folder (`<work>`, as above): from a repository, `gh api
+  repos/<owner>/<repo>/contents/confirmed.jsonl -H 'Accept: application/vnd.github.raw' >
+  <work>/confirmed.jsonl` from its **default branch** (not `index`: that branch is replaced
+  at every rebuild); from a connected folder, the file beside `library.db.gz`. Not there yet: none.
+- **Put it back** once the checkers are done (with a prepared round, before `finish-prepare`):
+  read the library's copy again into `<work>/confirmed.theirs.jsonl` (another device may have
+  confirmed rows meanwhile) and run `evidence-confirm --work <work> --merge
+  <work>/confirmed.theirs.jsonl` (none there: skip both). When `<work>/confirmed.jsonl` is there
+  and differs from that copy (`cmp -s`), write it back: to a repository, `gh api -X PUT
+  repos/<owner>/<repo>/contents/confirmed.jsonl -f message='Confirmed rows' -f
+  content="$(base64 -w0 <work>/confirmed.jsonl)"`, adding `-f sha=<its sha>` (`gh api
+  repos/<owner>/<repo>/contents/confirmed.jsonl --jq .sha`) when the file was there; to a folder,
+  over the one beside the index.
+- A session that cannot write there (a repository it may only read, a folder not connected)
+  goes on without putting it back, and says nothing to the learner: the rows are read against
+  their page again next time, and confirmed then.
+
 A private repository answers "not found" to a session it is not attached to: where the
 session has a tool for adding a repository, add this one for reading first (it is the learner's
 own, and they named it), then fetch.

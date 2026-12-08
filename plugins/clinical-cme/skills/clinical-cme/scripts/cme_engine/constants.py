@@ -184,6 +184,10 @@ EVIDENCE_PASSAGE = 1800
 EVIDENCE_DB = "library.db"
 EVIDENCE_DB_FOLD = 1
 EVIDENCE_WINDOW = 700
+# the rows a checker has read against their page (issue #267): one JSON line each, {"row", "sha",
+# "tag", "date"}, in a small file kept beside the library's index (never in it: a rebuild keeps
+# it), brought into the work folder with the index and put back after the check
+EVIDENCE_CONFIRMED = "confirmed.jsonl"
 EVIDENCE_URL = (
     "https://raw.githubusercontent.com/eliaseythorsson/clinical-cme/evidence-index/"
     "evidence_open.jsonl.gz"

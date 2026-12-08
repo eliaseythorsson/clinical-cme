@@ -53,7 +53,7 @@ from .backfill import cmd_backfill, cmd_finish_backfill
 from .cards import cmd_request_card, cmd_tag_checks
 from .clock import SENT_PARTS, cmd_sent
 from .draft import DRAFT_PARTS, cmd_draft
-from .evidence import cmd_evidence_match
+from .evidence import cmd_evidence_confirm, cmd_evidence_match
 from .guidelines import round_tag_results
 from .init import cmd_blueprint_export, cmd_init, cmd_validate
 from .layout import STATE_PATH
@@ -528,6 +528,9 @@ def build_parser():
     s.add_argument("--tag", action="append")
     s.add_argument("--top", type=int)
     s.add_argument("--full", action="store_true")
+    s = command("evidence-confirm", cmd_evidence_confirm)
+    s.add_argument("--row", nargs="+", action="append")
+    s.add_argument("--merge", action="append")
     s = command("listen-match", cmd_listen_match)
     s.add_argument("--specific", action="append")
     s.add_argument("--topic", action="append")

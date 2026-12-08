@@ -237,3 +237,104 @@ def test_an_index_from_before_the_rows_reads_as_before(work, tmp_path, nice_pdf)
             "--find", "1=widget count; repeat", "--tag", "1=" + NICE_TAG,
         )  # fmt: skip
         assert again["indexes"][0]["form"] == "database" and "rows" not in again["claims"][0]
+
+
+# ---------------------------------------------------------------- confirmed rows (issue #267)
+
+
+def ask(work, tag=NICE_TAG):
+    out = work.run_json(
+        "evidence-match", "--work", work.path,
+        "--find", "1=widget count; repeat; borderline", "--tag", "1=" + tag,
+    )  # fmt: skip
+    return out["claims"][0]["rows"][0]
+
+
+def confirmed_lines(work):
+    import json
+
+    with open(work.p("confirmed.jsonl"), encoding="utf-8") as f:
+        return [json.loads(line) for line in f]
+
+
+@pytest.mark.parametrize("form", ["lines", "database"])
+def test_a_row_confirmed_once_says_so_at_the_next_lookup(work, tmp_path, nice_pdf, form):
+    place(work, tmp_path, form)
+    row = ask(work)
+    assert (row["status"], row["confirmed"]) == ("unconfirmed", False)
+    assert "confirmed_on" not in row
+    out = work.run_json(
+        "--today", "2026-12-08", "evidence-confirm", "--work", work.path, "--row", row["row"]
+    )
+    assert out["confirmed"] == [row["row"]] and out["changed"] and out["records"] == 1
+    (line,) = confirmed_lines(work)
+    sha = row["row"].split(":")[0]
+    assert line == {"row": row["row"], "sha": sha, "tag": NICE_TAG, "date": "2026-12-08"}
+    again = ask(work)
+    assert (again["status"], again["confirmed"], again["confirmed_on"]) == (
+        "confirmed",
+        True,
+        "2026-12-08",
+    )
+    # confirming it again changes nothing but the date
+    same = work.run_json(
+        "--today", "2026-12-08", "evidence-confirm", "--work", work.path, "--row", row["row"]
+    )
+    assert not same["changed"] and same["then"] is None
+
+
+def test_replacing_the_document_makes_its_confirmed_rows_stale(work, tmp_path, nice_pdf):
+    folder = library(tmp_path)
+    header, lines = ei.build_library(folder, "2026-12-08", fake_run)
+    with open(work.p("library.jsonl.gz"), "wb") as f:
+        f.write(ei.pack(header, lines))
+    row = ask(work)
+    work.run_json("evidence-confirm", "--work", work.path, "--row", row["row"])
+    assert ask(work)["status"] == "confirmed"
+    # a corrected file under the same name: a new hash, so new row ids, the same numbers
+    with open(os.path.join(folder, NICE_TAG + ".pdf"), "wb") as f:
+        f.write(b"%PDF nice, corrected")
+    header, lines = ei.build_library(folder, "2026-12-09", fake_run)
+    with open(work.p("library.jsonl.gz"), "wb") as f:
+        f.write(ei.pack(header, lines))
+    stale = ask(work)
+    assert stale["row"] != row["row"] and stale["number"] == row["number"]
+    assert (stale["status"], stale["confirmed"]) == ("stale", False) and stale["confirmed_on"]
+    # read again against its page and confirmed: confirmed for the new file
+    work.run_json("evidence-confirm", "--work", work.path, "--row", stale["row"])
+    assert ask(work)["status"] == "confirmed"
+    assert len(confirmed_lines(work)) == 2  # the old file's line is kept, harmless
+
+
+def test_a_claim_citing_a_newer_edition_finds_the_confirmation_stale(work, tmp_path, nice_pdf):
+    header, lines = ei.build_library(library(tmp_path), "2026-12-08", fake_run)
+    nice = [d for d in header["documents"] if d.get("tag") == NICE_TAG][0]
+    nice["also"] = ["NICE NG999 2033"]  # the same file now also stands for a later edition
+    with open(work.p("library.jsonl.gz"), "wb") as f:
+        f.write(ei.pack(header, lines))
+    row = ask(work)
+    work.run_json("evidence-confirm", "--work", work.path, "--row", row["row"])
+    assert ask(work)["status"] == "confirmed"
+    assert ask(work, "NICE NG999 2033")["status"] == "stale"
+    assert cme.newer_edition("ESC AF 2028", "ESC AF 2024")
+    assert not cme.newer_edition("ESC AF 2024", "ESC AF 2024")
+    assert not cme.newer_edition("ESC HF 2028", "ESC AF 2024")
+
+
+def test_merge_takes_the_other_copy_and_an_unknown_row_is_refused(work, tmp_path, nice_pdf):
+    import json
+
+    place(work, tmp_path, "lines")
+    row = ask(work)
+    other = tmp_path / "theirs.jsonl"
+    rec = {"row": "abc:1.2.3", "sha": "abc", "tag": "NICE NG1 2030", "date": "2026-11-01"}
+    other.write_text(json.dumps(rec) + "\nnot a line\n")
+    out = work.run_json(
+        "--today", "2026-12-08", "evidence-confirm", "--work", work.path,
+        "--row", row["row"], "--merge", str(other),
+    )  # fmt: skip
+    assert out["merged"] == 1 and out["records"] == 2
+    assert [r["row"] for r in confirmed_lines(work)] == sorted([row["row"], "abc:1.2.3"])
+    bad = work.run("evidence-confirm", "--work", work.path, "--row", "nope:1", ok=False)
+    assert bad.returncode != 0 and "nope:1" in bad.stdout
+    assert work.run("evidence-confirm", "--work", work.path, ok=False).returncode != 0

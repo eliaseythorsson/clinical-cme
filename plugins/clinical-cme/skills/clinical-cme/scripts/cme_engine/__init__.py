@@ -93,6 +93,7 @@ work.json; every later command of the job reads it there (a `--today` given to i
 #     the listening picks (issue #238) -> listen-match
 #   evidence.py
 #     the evidence indexes (issue #243) -> evidence-match
+#     confirmed rows (issue #267) -> evidence-confirm
 #   clock.py
 #     the round's clock (issue #47) -> sent
 #   plan.py

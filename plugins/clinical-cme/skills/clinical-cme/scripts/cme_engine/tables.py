@@ -470,7 +470,9 @@ COMMANDS = (
         "first `rows`: up to three of its rows that hold at least two of the keywords, best "
         "first (the keywords held, a rarer one weighing more), each whole with `source`, `tag`, "
         "`year`, `url`, `row` (its id, the same at every rebuild), `page`, `number`, `section`, "
-        "`strength`, `level`, `read_by` (`rule` or `ai`), `confirmed`, `matched` and `text` "
+        "`strength`, `level`, `read_by` (`rule` or `ai`), `status` (`confirmed`, `unconfirmed` "
+        "or `stale`, by `confirmed.jsonl`; issue #267), `confirmed` (true when the status is), "
+        "`confirmed_on` (the date of the confirmation, confirmed or stale), `matched` and `text` "
         "(an empty list when none holds them); then up to three passages (`--top`, at most five) that hold at least "
         "two of the keywords, best first (the keywords held, a rarer one weighing more; then the "
         "tagged document; then the learner's own library; then the newer document; when the "
@@ -480,6 +482,20 @@ COMMANDS = (
         "lists the tagged guideline, with or without its text: its `title`, `year`, `url` "
         "(where it is read), `licence` and whether it is `indexed`. With no index in the folder: "
         "`indexes` empty and a `note` to check by the web routes.",
+    ),
+    (
+        "`evidence-confirm --work W [--row ID…] [--merge FILE]…`",
+        "Marks recommendation rows confirmed once the checker has read each against its page "
+        "(`evidence_check.md` §0; issue #267): per `--row` id (as `evidence-match` gives it; a row "
+        "no index of the work folder holds is refused) a line `{row, sha, tag, date}` (its "
+        "document's hash and guideline tag, the job's date) in `W/confirmed.jsonl`, one per row. "
+        "A confirmation holds while the document's hash is the one recorded and the claim cites "
+        "no newer edition; `evidence-match` then gives the row `confirmed`, otherwise `stale`. "
+        "`--merge FILE`: another copy of the file (the one beside the library's index, read again "
+        "before it is put back) into the work folder's, the later date winning per row. Prints "
+        "`confirmed` (the ids), `merged`, `records`, `changed` and `file`; with `changed`, the "
+        "file goes back beside the library's index (`evidence_library.md`). Writes nothing to the "
+        "publish set.",
     ),
     (
         "`listen-match --work W [--specific KEY=WORDS]… [--topic KEY=WORDS]… [--broad KEY=WORDS]…`",
@@ -632,6 +648,13 @@ WORK_FILES = (
         "copied from where they keep it; a compressed one is unpacked by the "
         "engine (`evidence_library.md`; issue #247). Never published",
         "`evidence-match` (before `library.jsonl.gz`)",
+    ),
+    (
+        "`confirmed.jsonl`",
+        "the examiner, with the library's index: the rows confirmed so far, copied from beside "
+        "it (none yet: no file); then `evidence-confirm`, one line per row a checker confirmed "
+        "(`evidence_library.md`; issue #267). Never published: it goes back beside the index",
+        "`evidence-match` (each row's `status`), `evidence-confirm`",
     ),
     (
         "`evidence_open.jsonl.gz`",
