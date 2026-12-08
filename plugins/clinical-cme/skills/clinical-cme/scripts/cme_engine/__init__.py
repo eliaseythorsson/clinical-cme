@@ -33,9 +33,9 @@ work.json; every later command of the job reads it there (a `--today` given to i
 # (tests/test_module_map.py), then under each the sections it holds, in order (each opens with
 # a `# ----…` line of its title), and after `->` the commands whose handlers (`cmd_<name>`) a
 # section holds: a command's handler sits in the section it belongs to. main.py, last, builds the
-# parser and dispatches. The maintainer's tools (the pasted tables, blueprint-md, central-checks)
-# are not here: they are the repo's maintain.py. The same test keeps this map and the modules in
-# step; why the engine is a package and how its modules were cut: ADR 0024.
+# parser and dispatches. The maintainer's tools (the pasted tables, blueprint-md, central-checks,
+# apply-mapping) are not here: they are the repo's maintain.py. The same test keeps this map and
+# the modules in step; why the engine is a package and how its modules were cut: ADR 0024.
 #
 #   constants.py
 #     the defaults and the constants
@@ -105,8 +105,6 @@ work.json; every later command of the job reads it there (a `--today` given to i
 #     stats -> stats
 #   settings.py
 #     review, position, snooze, settings, theme -> review, position, snooze, settings, theme
-#   mapping.py
-#     a mapping onto a two-level blueprint (issue #81) -> apply-mapping
 #   init.py
 #     init, blueprint export, validate -> init, blueprint-export, validate
 #   backfill.py

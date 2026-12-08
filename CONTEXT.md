@@ -110,7 +110,7 @@ A whole number in the ledger (`ledger_format`), set on every write to the writin
 _Avoid_: schema version (`schema` stays 4: an older engine would refuse to read a new one at all); release version (that is the engine stamp)
 
 **Load step**:
-The one way every command reads the ledger (`make_current`): check it, run the upgrade steps, fill what it lacks from the declared shape, stamp the engine version and the ledger format. Not a write (`gen` stays); what it filled is stored with the next write. A ledger of a newer ledger format is only filled, for reading.
+The one way every command reads the ledger (`make_current`): check it (a ledger from before 7.0 is refused in one line, never written: issue #135), run the upgrade steps, fill what it lacks from the declared shape, stamp the engine version and the ledger format. Not a write (`gen` stays); what it filled is stored with the next write. A ledger of a newer ledger format is only filled, for reading.
 _Avoid_: migration (nothing is migrated as an act of its own, ADR 0003)
 
 **Declared shape**:
@@ -132,7 +132,7 @@ What a round adds to its items, each one on/off setting decided by the usage pre
 _Avoid_: add-ons, features, options (a plan option is a one-off for one round)
 
 **Upgrade step**:
-One small named change in the load step that brings a ledger written before one change of the engine to what it reads since (`UPGRADES`, oldest first, each a no-op afterwards). History records (sessions, topics, gaps) are not upgraded: they are read as written.
+One small named change in the load step that brings a ledger written before one change of the engine to what it reads since (`UPGRADES`, oldest first, each a no-op afterwards). The steps for ledgers from before 7.0 went with those ledgers (issue #135). History records (sessions, topics, gaps) are not upgraded: they are read as written.
 
 **Log**:
 The verbatim, append-only record of every round, one session document each.
@@ -348,7 +348,7 @@ One decision a sub-topic can be tested on, from the author's list for it in the 
 The one line of an item's feedback tying it to the other sub-topic of the same topic the learner answered last time (the shared frame, and where the two decisions part).
 
 **Mapping file**:
-The learner's list of where their past items and open gaps go on a two-level blueprint (past item → the sub-topic it tested), applied once with `apply-mapping`. Learner data: never committed.
+The learner's list of where their past items and open gaps go on a two-level blueprint (past item → the sub-topic it tested), applied once with the maintainer's `maintain.py apply-mapping` (issue #135). Learner data: never committed.
 
 **Frozen round**:
 A round recorded before a mapping that moved its items or changed its topics: it can no longer be applied again (its scores stay; a gap closed or a stop on its topics applies outright).

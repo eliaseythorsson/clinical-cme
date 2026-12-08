@@ -101,9 +101,7 @@ def cmd_init(args):
         st["config"].get("guideline_region")
     ):  # a skipped answer: today's default, never an older one
         st["config"]["guideline_region"] = DEFAULT_CONFIG["guideline_region"]
-    make_current(
-        st
-    )  # a profile given in the old fields (role, goals, notes) is folded too; a null reads as always
+    make_current(st)  # a null reads as always
     check_paragraphs(st["profile"])
     for key, _, _ in PARAGRAPHS:
         if st["profile"][key].strip() and not st["profile"][key + "_set_at"]:

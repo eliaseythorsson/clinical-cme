@@ -140,15 +140,17 @@ that rest on it (they go on `deck.rewrite` with reason `source_changed`, above).
 
 **The load step** (issue #83). Every command reads the ledger through one step
 (`make_current`, `cme_engine/ledger.py`): it checks the ledger (schema 4, the fields no ledger
-was ever without), runs the named **upgrade steps** in order (`UPGRADES`: `settings_of_4_2`,
-`paragraphs`, `blueprint_shape`, `one_code_per_area`; each a no-op afterwards), fills
+was ever without, written by an engine of 7.0 or later), runs the named **upgrade steps** in
+order (`UPGRADES`: `set_by_learner`; each a no-op afterwards), fills
 everything the ledger lacks from its **declared shape** (`LEDGER_SHAPE`, `DEFAULT_CONFIG`,
 `DEFAULT_PROFILE`), and stamps the engine version. Reading is not a write (`gen` stays); what
 was filled is stored with the next write. A ledger stamped by a newer engine is filled for
-reading only: no upgrade step runs and its stamp stays, so writing it is still refused. How
-an older or odd value reads, once, there: a missing setting reads as its default, except that a
-ledger from before the round mix was a setting gets 3 MCQs and the case, and any ledger without
-a session length 20 minutes (`LEGACY_CONFIG`); a null count reads as 0 and a null switch as
+reading only: no upgrade step runs and its stamp stays, so writing it is still refused. A
+ledger from before 7.0 (`OLDEST_READ`: no engine stamp, or an older one, and no ledger format)
+is refused by every command, `open` and `validate` included, in one line, and never written
+(issue #135): a release from 7.0 to 8.8 still reads it and saves it in a form this one reads. How
+an older or odd value reads, once, there: a missing setting reads as its default, except that
+a ledger without a session length gets 20 minutes; a null count reads as 0 and a null switch as
 off, except `listening`, which is on unless false (`CONFIG_NULL`); an empty review interval,
 spacing intervals, region or specialty reads as the default. The records of history (sessions,
 topics, gaps, blocks) are read as they were written. `schema` stays 4: an older engine meeting a
@@ -179,8 +181,8 @@ of the blueprint, set at `init` and changed only by `settings --blueprint`: a ne
 bullet indented under its topic, starting with its id, with `(aspects: management high,
 testing low)` at the end where known; a decision point is a bullet indented under its
 sub-topic, without an id. A JSON blueprint may nest them (`"CARD-03": {"label": "…",
-"subtopics": {"CARD-03a": "…"}}`); the ledger keeps the flat shape above, and a ledger read
-with the nested shape is brought to it (the load step, below). Nothing is stored per sub-topic:
+"subtopics": {"CARD-03a": "…"}}`); the ledger keeps the flat shape above, to which `init` and
+`settings --blueprint` bring a nested one. Nothing is stored per sub-topic:
 what each has had is counted from the items that name it (§4, "Sub-topics"). An item and a
 gap name theirs as `subtopic`; an item moved by a mapping keeps the topic it was recorded under
 as `recorded_under` (§9); `mappings` lists the mappings applied (`date`, `name`, `sha256`,
@@ -201,10 +203,7 @@ and US societies, differences flagged; `standards.md` rule 2) and `profile.speci
 with `settings`. `start`, the plan and `settings` print both as `guideline_region` and
 `specialty`, with the default standing in where a ledger has none; the author chooses
 guidelines by them and the examiner grades by them. A skipped answer at setup is the default,
-written into the new ledger. Until issue #56 the default was "Iceland/Europe": a ledger last
-written by an engine of that era (no stamp, or one up to 6.0.0) that holds no region of its own
-keeps "Iceland/Europe", written into it by the load step (upgrade step `old_default_region`), so
-an existing learner's rounds never change region without their asking.
+written into the new ledger.
 
 Guideline sweeps: `config.guideline_sweeps` (issue #91, §10) says which guideline tags the
 learner's install sweeps for newer editions: `custom` (the default; a ledger without it gets it
@@ -1135,7 +1134,6 @@ order with the ledger last) and `publish`, the path of the manifest `W/publish.j
 | `snooze --work W [--days 7]` | Postpone a due review. Keeps the prepared round. |
 | `settings --work W [--config J] [--profile J] [--blueprint FILE]` | Change settings: the changed ledger, the page file and the page if it is out of date go into the publish set, with an emptied `data/prepared.json` when the change can alter a round; `prepared` says whether the prepared round was kept and why (§8). A change to `mcqs`, `focused` or `case` is checked (at least one item) and supersedes any older page setting; a refused change writes nothing. Prints `round`: the mix in force in words, its `estimated_minutes`, and once rounds are timed `basis` ("based on your last N rounds") and `time_hint` (§6.2). `--profile '{"journey": "…"}'` or `'{"aim": "…"}'` stores a new paragraph in the learner's words, dates it and clears its label unless the same change gives one; `'{"journey_label": "…", "aim_tags": […]}'` sets the display labels (from their fixed lists, §1) and keeps the prepared round. With a paragraph or a label in the change it prints `profile` (the two paragraphs and their labels), and `labels_needed` while a label is still to derive. Prints `spacing` (the preset in force and the learner's own spacing settings, §4.3). |
 | `theme --work W [--set DOMAIN \| --another]` | The learner changes the theme of the block (§4.1): `--set` a domain by id or name, `--another` the next proposal. Prints `block`, `was`, `say` and, like `settings`, the `files` to publish. Alone: the block, the proposal and the domains to choose from; writes nothing. |
-| `apply-mapping --work W --mapping FILE [--check]` | Move a ledger with history onto a two-level blueprint, once (§9): the mapping file (JSON, or a markdown table) says which sub-topic each past item tested, where each open gap goes and which retired topics fold into another. Items keep their scores and the topic they were recorded under (`recorded_under`); a topic keeps its due date; gaps landing on one topic are merged. Set the two-level blueprint with `settings --blueprint` first. Refused while a round awaits its reflection, and for a mapping already applied. Prints what moved (`items`, `gaps`, `merged`, `retired`, `new_records`), the rounds that can no longer be applied again (`frozen`), topic records left outside the blueprint or on a retired topic (`not_in_blueprint`) and, like `settings`, the `files` to publish. `--check`: the same, written nowhere. |
 | `blueprint-export --work W --out DIR` | The ledger's blueprint as files to contribute to the repo's `blueprints/` (a specialty drafted at setup): `DIR/<specialty>.json` and a note `DIR/<specialty>.md` (what it is for, its areas, how to send it). Nothing of the learner goes into them; nothing is written to the store. Prints the `files` and `send_to`. |
 | `init --work W --profile J --config J --blueprint FILE [--start-over]` | Setup: the first ledger, its page file and the page, into the publish set. Prints `round` (the mix in words and its `estimated_minutes`) to confirm the mix with, and `labels_needed` when a paragraph came without its label, and `spacing` (§4.3). A profile given in the old fields (`role`, `goals`, `notes`) is folded into the paragraphs (§1). `W` needs no store yet. In a work folder opened on a store that already holds a ledger it stops unless `--start-over` is given. |
 
@@ -1503,10 +1501,13 @@ session, from the same plan, while the learner answers the part that is there.
 ## 9. Moving a ledger to a two-level blueprint: the mapping file
 
 A ledger with history moves to a two-level blueprint once: set the blueprint
-(`settings --work W --blueprint FILE`), then, in the same job, `apply-mapping --work W
---mapping FILE` (§6; `--check` first to see what it would do). This is also how an existing
-learner moves onto the two-level default (`templates/blueprint.json`, issue #82), and only
-when they ask: its mapping folds the retired ids into their successors (`PULM-06` into
+(`settings --work W --blueprint FILE`), then, in the same job, apply the mapping with the
+maintainer's tool, `python3 maintain.py apply-mapping --work W --mapping FILE [--check]`
+(`--check` first to see what it would do), and publish the job at once (`publish`, or the
+page's save): the mapping is not a step of the job, so a rebase would not apply it again.
+`maintain.py` is in the skill's source repository and does not ship: only ledgers from before
+the two-level default (issue #82) ever needed it, and since issue #135 a round never runs it. It
+moved those ledgers onto the two-level default (`templates/blueprint.json`): its mapping folds the retired ids into their successors (`PULM-06` into
 `CARD-08`, `EMRG-01` into `RHEUM-04`, and, for a ledger that had them, `GEN-01`/`GEN-02` into
 `PERIOP-01`/`PERIOP-02`) and sends each past item to the sub-topic it tested. A learner who
 added topics or areas of their own (a `PERIOP` area, say) merges them into the new file before

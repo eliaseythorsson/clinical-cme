@@ -21,6 +21,7 @@ HARNESS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "page_harness
 
 STATE = {
     "schema": 4,
+    "skill_version": "8.0.0",
     "gen": 3,
     "next_id": "S0004",
     "updated": "2020-03-05",

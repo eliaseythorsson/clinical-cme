@@ -111,11 +111,6 @@
   ]
  },
  "upgrade_steps": [
-  "settings_of_4_2",
-  "paragraphs",
-  "blueprint_shape",
-  "one_code_per_area",
-  "old_default_region",
   "set_by_learner"
  ],
  "card_shape": [

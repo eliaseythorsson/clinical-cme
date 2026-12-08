@@ -1,5 +1,6 @@
 {
  "schema": 4,
+ "skill_version": "7.0.0",
  "gen": 13,
  "created": "2026-08-03",
  "updated": "2026-08-17",
@@ -18,12 +19,11 @@
    "CARD": 4.3,
    "ID": 3.0,
    "HEME": 3.9,
-   "TOX": 4.0,
+   "TOX": 2,
    "GI": 4.0,
    "RHEUM": 2.5,
    "RENAL": 4,
-   "NEURO": 4.7,
-   "EMRG": 2
+   "NEURO": 4.7
   },
   "domain_emphasis": {},
   "notes": "",
@@ -215,13 +215,7 @@
    "topics": {
     "TOX-01": "Common poisonings & antidotes (acetaminophen, salicylate, TCA, etc.)",
     "TOX-02": "Serotonin syndrome / NMS / malignant hyperthermia",
-    "TOX-03": "Environmental (hypothermia, hyperthermia)"
-   }
-  },
-  "EMRG": {
-   "name": "Emergencies / Toxicology",
-   "weight": 0.6,
-   "topics": {
+    "TOX-03": "Environmental (hypothermia, hyperthermia)",
     "EMRG-01": "Anaphylaxis (see RHEUM-04)",
     "EMRG-02": "Acute agitation, behavioral emergency"
    }
@@ -497,7 +491,7 @@
    ]
   },
   "EMRG-02": {
-   "domain": "EMRG",
+   "domain": "TOX",
    "label": "Acute agitation, behavioral emergency",
    "last": "2026-08-17",
    "attempts": 1,

@@ -1,37 +1,44 @@
 {
  "schema": 4,
+ "skill_version": "8.8.0",
  "gen": 7,
  "created": "2026-01-05",
  "updated": "2026-01-20",
  "next_id": "S0002",
  "profile": {
   "display_name": "Example learner",
-  "role": "Consultant physician",
-  "specialty": null,
+  "specialty": "Internal/hospital medicine",
   "subspecialty": null,
+  "journey": "",
+  "journey_set_at": null,
+  "aim": "",
+  "aim_set_at": null,
+  "journey_label": null,
+  "aim_tags": null,
   "practice_setting": [],
-  "goals": [
-   "Example: pass the exam"
-  ],
+  "goals": [],
   "strengths": [],
   "weaknesses": [],
   "domain_self_ratings": {
    "CARD": 3,
-   "TOX": 4,
-   "EMRG": 2
+   "TOX": 4
   },
   "domain_emphasis": {},
-  "notes": "Example: night shifts",
-  "onboarded_at": "2026-01-05"
+  "notes": "",
+  "onboarded_at": "2026-01-05",
+  "podcast_sources": null,
+  "utc_offset": null,
+  "library": null
  },
  "config": {
-  "session_minutes": 20,
-  "mcqs": 3,
-  "focused": 0,
+  "session_minutes": 35,
+  "mcqs": 0,
+  "focused": 1,
   "case": true,
   "round_set_at": "2026-01-05T08:00:00Z",
   "case_format": "unfolding",
   "feedback_depth": "detailed",
+  "evidence_ladder": true,
   "target_sessions_per_week": 3,
   "review_interval_days": 42,
   "intervals_days": [
@@ -45,7 +52,7 @@
   "new_topics_per_round": 1,
   "lab_units": "SI",
   "blood_gas_units": "mmHg",
-  "guideline_region": "Europe",
+  "guideline_region": "International",
   "item_order": "mcqs_first",
   "helpers": true,
   "prepare_ahead": true,
@@ -53,14 +60,30 @@
   "testing": false,
   "show_coding": true,
   "reminders": false,
-  "mirror": null,
+  "listening": true,
   "resource_preferences": {
    "free_only": false,
    "formats": [
     "guidelines",
     "review articles"
    ]
-  }
+  },
+  "set_by_learner": [
+   "mcqs",
+   "focused",
+   "case"
+  ],
+  "spacing_preset": "wide",
+  "spacing_preset_set_at": null,
+  "guideline_sweeps": "custom",
+  "figures": true,
+  "flashcards": true,
+  "cards_per_round": 16,
+  "under_the_hood": true,
+  "basis_questions": true,
+  "extras_set_at": null,
+  "usage": "full",
+  "usage_set_at": null
  },
  "review": {
   "last": null,
@@ -78,22 +101,16 @@
   },
   "TOX": {
    "name": "Emergencies / Toxicology",
-   "weight": 0.6,
-   "topics": {
-    "TOX-01": "Example poisoning"
-   }
-  },
-  "EMRG": {
-   "name": "Emergencies / Toxicology",
    "weight": 0.8,
    "topics": {
+    "TOX-01": "Example poisoning",
     "EMRG-01": "Example emergency"
    }
   }
  },
  "topics": {
   "EMRG-01": {
-   "domain": "EMRG",
+   "domain": "TOX",
    "label": "Example emergency",
    "last": "2026-01-20",
    "attempts": 1,
@@ -137,7 +154,7 @@
     {
      "type": "mcq",
      "topic": "EMRG-01",
-     "domain": "EMRG",
+     "domain": "TOX",
      "mastery": 2,
      "confidence": "unsure",
      "correct": false
@@ -251,6 +268,10 @@
    "both_defensible": 0,
    "upheld": 0
   },
+  "overrides": {
+   "scores": 0,
+   "gaps": 0
+  },
   "reflection_skipped": 0
  },
  "reviews": [],
@@ -258,5 +279,10 @@
  "errata": [],
  "pending_errata": [],
  "teaching_point_checks": {},
- "unreflected": null
+ "unreflected": null,
+ "block": null,
+ "blocks": [],
+ "positions": [],
+ "mappings": [],
+ "ledger_format": 1
 }

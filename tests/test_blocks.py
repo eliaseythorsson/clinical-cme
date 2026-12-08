@@ -383,13 +383,22 @@ def test_the_default_blueprint_has_each_area_once_and_md_and_json_agree():
     ]
 
 
-def test_a_ledger_with_tox_and_emrg_is_migrated_on_load():
+def test_a_blueprint_with_tox_and_emrg_is_merged_into_one_area():
+    """Issue #80: what `init` and `settings --blueprint` do with a blueprint that lists one area
+    under two codes (the load step no longer does it: no ledger from 7.0 on has two, issue #135)."""
     raw = examples.load_ledger("overdue", raw=True)
-    assert "EMRG" in raw["blueprint"] and raw["topics"]["EMRG-02"]["domain"] == "EMRG"
+    tox = raw["blueprint"]["TOX"]  # as the default had it before #80: the same area twice
+    raw["blueprint"]["EMRG"] = {
+        "name": tox["name"],
+        "weight": 0.6,
+        "topics": {t: tox["topics"].pop(t) for t in ("EMRG-01", "EMRG-02")},
+    }
+    raw["topics"]["EMRG-02"]["domain"] = "EMRG"
+    raw["profile"]["domain_self_ratings"].update(TOX=4.0, EMRG=2)
     raw["block"] = {"theme": "EMRG", "round": 0, "length": 12, "declined": ["TOX", "EMRG", "CARD"]}
     raw["blocks"] = [{"theme": "EMRG", "round": 12, "length": 12}]
     raw["profile"]["domain_emphasis"] = {"EMRG": 1.5}
-    st = cme.make_current(copy.deepcopy(raw))
+    st = cme.make_current(cme.migrate_domains(copy.deepcopy(raw)))
     assert "EMRG" not in st["blueprint"] and len(st["blueprint"]["TOX"]["topics"]) == 5
     assert st["topics"]["EMRG-02"]["domain"] == "TOX"
     assert (
@@ -400,7 +409,7 @@ def test_a_ledger_with_tox_and_emrg_is_migrated_on_load():
     assert st["block"]["theme"] == "TOX" and st["block"]["declined"] == ["TOX", "CARD"]
     assert st["blocks"][0]["theme"] == "TOX"
     again = copy.deepcopy(st)
-    assert cme.make_current(again) == st  # a no-op afterwards
+    assert cme.migrate_domains(again) == st  # a no-op afterwards
     assert cme.canon_domain(st, "EMRG") == "TOX" and cme.find_domain(st, "EMRG") == "TOX"
     assert cme.topic_domain(st, "EMRG-01") == "TOX"
     # a one-off round on the old code is a round on the merged area

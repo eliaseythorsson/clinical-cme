@@ -48,7 +48,7 @@ def test_every_write_stamps_the_engine_version_and_the_ledger_format(work):
     work.init()
     assert work.read_ledger()["skill_version"] == SKILL_VERSION
     assert work.read_ledger()["ledger_format"] == LEDGER_FORMAT == 1  # a new ledger: format 1
-    stamp(work, None, None)  # a ledger from before the stamp: older, written as usual
+    stamp(work, "7.0.0", None)  # a ledger from before the format: older, written as usual
     work.open(today="2026-11-02")
     work.run(
         "--today", "2026-11-02", "settings", "--work", work.path, "--config", '{"lab_units": "SI"}'
@@ -57,9 +57,10 @@ def test_every_write_stamps_the_engine_version_and_the_ledger_format(work):
     assert written["skill_version"] == SKILL_VERSION and written["ledger_format"] == LEDGER_FORMAT
 
 
-@pytest.mark.parametrize("older", [None, "4.3.0", "5.0", "7.2.0", "not a version"])
-def test_an_older_or_unstamped_ledger_is_written(work, older):
-    """A ledger without a format (every engine before #136) reads as format 0 and is written as 1."""
+@pytest.mark.parametrize("older", ["7.0.0", "7.2.0", "8.0"])
+def test_an_older_ledger_is_written(work, older):
+    """A ledger without a format (every engine before #136) reads as format 0 and is written as 1.
+    One from before 7.0 is refused (issue #135, tests/test_eras.py)."""
     work.init()
     stamp(work, older, None)
     work.save_round("2026-11-02")
