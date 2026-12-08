@@ -22,10 +22,11 @@ yours to check: some (the ESC, NICE) have terms about AI use of their content.
 2. Copy the two files of `docs/library-template/` into it: `.github/workflows/index.yml` and
    `library.json`.
 3. Add your documents, in folders as you like, and push.
-4. Optional: list documents in `library.json` so that each carries the guideline tag your
-   blueprint cites (`"tag": "ESC AF 2024"`), its title, year and the page you got it from. A
-   tagged document comes first when a claim cites that guideline. A file you do not list is
-   indexed under its file name.
+4. Name each file after the guideline tag your blueprint cites, with a space or underscore
+   where the tag has a slash: `ESC AF 2024.pdf`, `ESC EACTS VHD 2025.pdf`. A tagged document
+   comes first when a claim cites that guideline. Nothing else is needed; `library.json` is
+   only for a file you would rather name differently (it can give the tag, title, year and
+   the page you got it from).
 5. Each push builds the index and keeps it on the repository's `index` branch
    (`library.jsonl.gz`, with `summary.json` saying what was read and what was not).
 6. Tell the assistant once, in a round: "my library is in `<you>/my-cme-library`". The session

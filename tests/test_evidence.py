@@ -329,12 +329,14 @@ def test_a_library_is_indexed_by_document_with_what_its_list_says_of_each(tmp_pa
         "https://x.example",
         2,
     )
+    # a file named after its tag ("notes_2023.txt") needs no entry in the list
     assert (notes["tag"], notes["title"], notes["year"], notes["passages"]) == (
-        None,
+        "notes 2023",
         "notes 2023",
         2023,
         1,
     )
+    assert scan["tag"] is None
     assert scan["passages"] == 0 and scan["error"].startswith("no text found")
     assert rows[0] == [0, "p. 1 · 4.2 Anticoagulation", AF]
     assert rows[1] == [0, "p. 2 · 5. Cardioversion", "Shock when unstable."]
@@ -610,3 +612,15 @@ def test_the_pull_request_check_takes_a_few_open_guidelines_found_there_and_then
     ]
     with pytest.raises(ValueError):
         ei.smoke_sources(lambda url: b'{"resultList": {"result": []}}')
+
+
+def test_a_build_that_runs_out_of_time_lists_the_rest_as_not_asked():
+    calls, said = [], []
+    sources = [{"tag": "A 2024", "doi": "10.1/gone"}, {"tag": "B 2024", "doi": "10.1/gone"}]
+    header, rows = ei.build_open(
+        sources, europe_pmc({"10.1/gone": []}, calls), "2026-12-08", until=0, log=said.append
+    )
+    assert [d["error"] for d in header["documents"]] == ["not asked: the build's time ran out"] * 2
+    assert calls == [] and said == []
+    ei.build_open(sources[:1], europe_pmc({"10.1/gone": []}, calls), "2026-12-08", log=said.append)
+    assert said == ["A 2024: not found at Europe PMC"]

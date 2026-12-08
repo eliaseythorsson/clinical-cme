@@ -13,7 +13,8 @@ looks for anything on the web. Nothing here ships with the plugin. Two builders:
         FOLDER/library.json may describe the documents:
             {"documents": [{"file": "esc-af-2024.pdf", "tag": "ESC AF 2024",
                             "title": "…", "year": 2024, "url": "https://…"}]}
-        A file it does not list is indexed under its file name. PDFs need `pdftotext`
+        A file it does not list is indexed under its file name, and a file name that ends in
+        a year ("ESC AF 2024.pdf") is taken as the guideline tag. PDFs need `pdftotext`
         (poppler-utils).
 
     python3 evidence_index.py open --sources evidence_sources.json --out evidence_open.jsonl.gz
@@ -393,7 +394,8 @@ def build_library(folder, today, run=subprocess.run):
             m = re.search(r"(?<!\d)(19|20)\d{2}(?!\d)", name)
             year = int(m.group(0)) if m else None
         doc = {
-            "tag": told.get("tag") or None,
+            # a file named after the guideline tag ("ESC AF 2024.pdf") needs no entry in the list
+            "tag": told.get("tag") or (" ".join(name.replace("_", " ").split()) if year else None),
             "title": told.get("title") or " ".join(re.split(r"[-_]+", name)),
             "year": year,
             "url": told.get("url") or None,
@@ -518,7 +520,9 @@ def licence_of(record):
     return " ".join(str(record.get("license") or "").lower().replace("_", " ").split())
 
 
-def build_open(sources, get, today, pause=0.0, sleep=time.sleep, licences=OPEN_LICENCES):
+def build_open(
+    sources, get, today, pause=0.0, sleep=time.sleep, licences=OPEN_LICENCES, until=None, log=None
+):
     """(header, rows) of the open-text index for `sources`. Each is listed with what Europe PMC
     says of it; its text is kept only under a licence of `licences`, and only when the record's
     title holds every word of the source's `expect` (so that a wrong identifier does not put
@@ -537,6 +541,9 @@ def build_open(sources, get, today, pause=0.0, sleep=time.sleep, licences=OPEN_L
             "passages": 0,
         }
         documents.append(doc)
+        if until is not None and time.time() > until:
+            doc["error"] = "not asked: the build's time ran out"
+            continue
         try:
             if source.get("doi") or source.get("pmcid"):
                 record = europe_pmc_record(source, get)
@@ -578,6 +585,9 @@ def build_open(sources, get, today, pause=0.0, sleep=time.sleep, licences=OPEN_L
         except (OSError, ValueError) as e:
             doc["error"] = (str(e) or type(e).__name__)[:160]
             continue
+        finally:
+            if log:
+                log("%s: %s" % (doc["tag"] or doc["pmcid"], doc.get("error") or doc["licence"]))
         doc["passages"] = len(found)
         rows += [[len(documents) - 1, locator, text] for locator, text in found]
     return header_of("open", today, documents), rows
@@ -672,6 +682,7 @@ def main(argv=None):
     s.add_argument("--pause", type=float, default=0.5)
     s.add_argument("--smoke", action="store_true")
     s.add_argument("--licences", choices=("open", "nc"), default="open")
+    s.add_argument("--minutes", type=float, default=20.0)
     s.add_argument("--report")
     for p in sub.choices.values():
         p.add_argument("--out", required=True)
@@ -687,9 +698,24 @@ def main(argv=None):
         with open(args.sources, encoding="utf-8") as f:
             sources = json.load(f)["sources"]
         if args.smoke:  # a check that the route still works: one open guideline, found now
-            sources = sources + smoke_sources(fetch)
+            sources = smoke_sources(fetch) + sources
         allowed = OPEN_LICENCES + (NC_LICENCES if args.licences == "nc" else ())
-        header, rows = build_open(sources, fetch, today, pause=args.pause, licences=allowed)
+
+        def get(url):  # a search answers in a second or two: a slow one is not waited out
+            return fetch(url, timeout=25, tries=2, wait=3.0)
+
+        def log(text):
+            print(text, file=sys.stderr, flush=True)
+
+        header, rows = build_open(
+            sources,
+            get,
+            today,
+            pause=args.pause,
+            licences=allowed,
+            until=time.time() + 60 * args.minutes,
+            log=log,
+        )
         if args.report:
             with open(args.report, "w", encoding="utf-8") as f:
                 f.write(report(header))
