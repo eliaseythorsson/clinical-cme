@@ -516,3 +516,7 @@ _Avoid_: guideline cache, text bank
 **Confirmed row**:
 A guideline recommendation row of a learner's own library that a checker has read against its page and found to say what the page says (issue #267): a later claim citing that row is settled by it alone. The mark is a line in `confirmed.jsonl`, kept beside the library's index (not in it, so a rebuild keeps it); it goes **stale** when the document is replaced (its hash changes) or a claim cites a newer edition, and the row is read against its page again.
 _Avoid_: verdict cache, claim cache
+
+**Topic card**:
+For one decision point of the blueprint and one guideline tag it cites, the few recommendation rows of that guideline in a learner's own library that govern it, matched ahead by the library's build (issue #271), so that a round reads the card instead of searching. A line of `cards.jsonl`, kept beside the library's index; it holds the rows' text, so like the index it never leaves the learner's private place. Not a flashcard (a **card** of the deck).
+_Avoid_: evidence card, row card
