@@ -1350,7 +1350,8 @@ def card_source_problems(rnd, engine, cards, released):
 
 
 def card_fact_key_problems(rnd, engine, cards, released):
-    """One fact, one card: no fact key twice among the kits' cards (the author's fault, which `save`
+    """One fact, one card: every released card's key in form (a fact key or a statement key, as
+    the engine's `CARD_KEY_RE`); no fact key twice among the kits' cards (the author's fault, which `save`
     no longer releases twice) nor among the cards released, and none the learner already had (the
     ledger as the run started, `card_facts`) unless the card is an update."""
     problems, seen = [], {}
@@ -1364,10 +1365,13 @@ def card_fact_key_problems(rnd, engine, cards, released):
         if len(where) > 1:
             problems.append("in the kits: %s share one fact key" % ", ".join(where))
     known = engine.card_fact_keys(rnd.start_state) if rnd.start_state else set()
+    # a card's key is a fact key or, since statement cards (#201), a statement key; an engine
+    # from before them has only the fact key
+    key_re = getattr(engine, "CARD_KEY_RE", None) or engine.FACT_KEY_RE
     for n, c in enumerate(released, 1):
         fact = c.get("fact")
-        if not fact or not engine.FACT_KEY_RE.match(fact):
-            problems.append("released card %d (%s): no fact key in form" % (n, c.get("item")))
+        if not fact or not key_re.match(fact):
+            problems.append("released card %d (%s): no card key in form" % (n, c.get("item")))
             continue
         if fact in seen:
             problems.append("released cards %d and %d share one fact key" % (seen[fact], n))
