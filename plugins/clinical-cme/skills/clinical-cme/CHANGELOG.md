@@ -31,7 +31,7 @@ Listening:
   as are the checkers' episode search and the lint's check of candidate episodes. A prepared
   round of an earlier version still runs: the candidate lines in its kits are passed over.
 - **Without the index** (a shell that cannot download it), the engine reads a snapshot shipped
-  with the skill, the newest 20 episodes of each show by title, and the section says so.
+  with the skill, the newest episodes of each show by title (16 per show), and the section says so.
 - **Thin coverage.** In the first round of a block whose field fewer than two listed shows
   cover, the section ends with one line asking the learner for shows they trust.
 - **Maintainers**: `maintain.py episode-index` builds the index (run weekly by the

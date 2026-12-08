@@ -28,7 +28,8 @@ matches keywords against the index.
   after marking), the topic (`names:` in the kit) and the broader field (`broad:` in the kit).
   The specific rung needs a word of the topic's too. Best first: specific in the title,
   specific in the description's first 500 characters, topic in the title, specific further
-  down, topic in the description, then the broad rung; within one, the learner's trusted shows,
+  down, topic in the description, then the broad rung; within one, for a specific match the
+  topic in the title before the topic in the notes, then the learner's trusted shows,
   a title that is about the keyword rather than a list of segments, a known length, the newest.
   The owner's rule was "the first rung with an episode"; in the first run on real data an
   episode that only mentioned the gap far down its notes beat one titled on the topic, so a

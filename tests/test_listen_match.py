@@ -296,6 +296,21 @@ def test_a_title_about_the_topic_comes_before_a_list_of_segments_and_a_newer_one
     assert [e["date"] for e in episodes] == ["2026-12-02", "2026-07-20"]
 
 
+def test_the_gap_found_equally_well_the_episode_titled_on_the_topic_comes_first():
+    # found on the real index (2026-12-08): a newer literature round-up that names cefazolin and
+    # S. aureus bacteraemia in its notes came before the episode on the SNAP trial
+    header, rows = index()
+    rows.append(
+        [0, "2026-06-24", 25, "Round-up #109", "g-r", "https://febrilepodcast.com/r", None,
+         "Papers this fortnight: cefazolin dosing; S. aureus bacteremia outcomes; and more."]
+    )  # fmt: skip
+    _, episodes, _ = cme.match_episodes(header, rows, S0045["S. aureus bacteraemia"])
+    assert [e["show"] + ": " + e["title"][:13] for e in episodes[:2]] == [
+        "Communicable: Communicable ",
+        "Febrile: Round-up #109",
+    ]
+
+
 def test_a_description_only_match_is_a_segment():
     rung, episode = best({"topic": ["flucloxacillin"]})
     assert rung == "topic" and episode["segment"] is True and episode["show"] == "Communicable"
