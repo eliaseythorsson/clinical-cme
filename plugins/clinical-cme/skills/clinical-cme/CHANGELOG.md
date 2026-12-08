@@ -5,6 +5,28 @@ describe the skill; **page update** entries describe the learner's page, which u
 at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 [eliaseythorsson/clinical-cme](https://github.com/eliaseythorsson/clinical-cme/issues).
 
+## What is new in version 8.7.0
+
+The library as a database, and a lookup that reads less (#247; the first step of #245). Tested
+on ten of a learner's own guideline PDFs: the passage that answers came first for ten of ten
+claims, and the lookup's output was about half the size.
+
+- **`library.db`.** The library's builder (`evidence_index.py library`) now also writes the
+  passages as a SQLite database with a full-text index. `evidence-match` asks it when it is in
+  the work folder (as it is, or gzip-compressed) and this Python's sqlite3 can; otherwise it
+  reads `library.jsonl.gz` as before, with the same answer in the same form.
+- **A rarer keyword counts for more.** Passages are ranked by the keywords they hold, each
+  weighing more the fewer passages hold it, so an abbreviation list no longer outranks the
+  passage that discusses the drug.
+- **When the guideline the claim cites answers, only it does.** No third passage from another
+  document.
+- **A passage is given as the part round the keywords** (about 700 characters, preferring the
+  place that words a recommendation); `--full` gives the whole passage.
+- **The builder**: reference lists are not indexed; a numbered sentence ("53. For adults with
+  septic shock we recommend …") is no longer taken for a heading; a file kept twice under two
+  tags is indexed once and found by either; a file that reads as an erratum or a summary, or a
+  guideline tag on a few pages, is listed for the learner to check.
+
 ## What is new in version 8.6.0
 
 Evidence beforehand (#243): the checker asks an index before the web. As with the podcast

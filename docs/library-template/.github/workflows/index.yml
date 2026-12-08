@@ -25,6 +25,7 @@ jobs:
         run: |
           mkdir /tmp/out
           python /tmp/evidence_index.py library . --out /tmp/out/library.jsonl.gz | tee /tmp/out/summary.json
+          gzip -9 /tmp/out/library.db  # the database a round asks first; the lines are its fallback
       - name: Replace the index branch
         working-directory: /tmp/out
         env:

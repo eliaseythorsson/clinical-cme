@@ -4,7 +4,8 @@ Some learners keep the guidelines and papers they downloaded themselves, for the
 in a place of their own: a private repository or a folder on their computer. A script outside
 the skill (`evidence_index.py library`, in the skill's source repository:
 `docs/personal-library.md` there says how) turns those documents into one index file of
-passages, `library.jsonl.gz`. With that file in the work folder, the evidence check finds a
+passages, `library.jsonl.gz`, and the same passages as a database, `library.db` (kept
+compressed, `library.db.gz`). With either in the work folder, the evidence check finds a
 claim's text in it before it looks for anything on the web (`evidence_check.md` §0), which makes
 the check faster and cheaper.
 
@@ -14,9 +15,15 @@ preparation, when the learner has said where their library is:
 - **a repository of theirs that this session can read**: `gh api
   repos/<owner>/<repo>/contents/library.jsonl.gz?ref=<branch> -H 'Accept:
   application/vnd.github.raw' > <work>/library.jsonl.gz` (the branch the library's own job
-  writes its index to, `index` by default);
-- **a folder on their computer that is connected to this session**: copy `library.jsonl.gz`
-  from it into the work folder.
+  writes its index to, `index` by default); where the repository has `library.db.gz`, fetch
+  that the same way instead (`<work>/library.db.gz`: the engine unpacks it and asks it first,
+  and falls back to the lines by itself when this Python cannot ask a database);
+- **a folder on their computer that is connected to this session**: copy `library.db.gz` (or
+  `library.db`), else `library.jsonl.gz`, from it into the work folder.
+
+`evidence-match` gives, for each claim, the part of a passage round its keywords. That is
+enough to settle most claims; ask again with `--full` for a claim whose recommendation is cut
+off, not for every claim.
 
 A session that can reach neither goes on without it, and says so once in the testing check or
 when asked; the round is checked by the web routes as before.

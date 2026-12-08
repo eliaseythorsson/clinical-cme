@@ -15,7 +15,10 @@ looks for anything on the web. Nothing here ships with the plugin. Two builders:
                             "title": "…", "year": 2024, "url": "https://…"}]}
         A file it does not list is indexed under its file name, and a file name that ends in
         a year ("ESC AF 2024.pdf") is taken as the guideline tag. PDFs need `pdftotext`
-        (poppler-utils).
+        (poppler-utils). Beside the index it writes the same passages as a SQLite database
+        with a full-text index (`library.db`; `--no-db` leaves it out), which the engine asks
+        first; a file that is on disk twice under two tags is indexed once and found by
+        either, and a file that reads as an erratum or a summary is listed under `check`.
 
     python3 evidence_index.py open --sources evidence_sources.json --out evidence_open.jsonl.gz
         The open-text index: for each source of the list ({"sources": [{"tag", "doi" or
@@ -38,14 +41,19 @@ file. Python 3.8+, standard library only.
 
 import argparse
 import datetime as dt
+import fnmatch
 import gzip
+import hashlib
 import html
 import io
 import json
 import os
 import re
+import shutil
+import sqlite3
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.error
 import urllib.parse
@@ -115,16 +123,34 @@ def paragraphs(text, numbered_only=False):
             out.append((heading, " ".join(para.split())))
             del lines[:]
 
-    for raw in text.splitlines():
+    raws = text.splitlines()
+    for at, raw in enumerate(raws):
         line = raw.strip()
+        after = raws[at + 1].strip() if at + 1 < len(raws) else ""
         if not line:
             close()
-        elif not lines and is_heading(line, numbered_only):
+        elif not lines and is_heading(line, numbered_only) and not after[:1].islower():
+            # a numbered line that runs on in lower case is a sentence ("17. For adults with
+            # sepsis" / "we recommend …"), not a heading
             heading = " ".join(line.split())
         else:
             lines.append(line)
     close()
     return out
+
+
+REFERENCE_RE = re.compile(r"\bet al\b|doi\.org/|\b(?:19|20)\d{2};\s?\d+", re.I)
+REFERENCES_HEAD_RE = re.compile(
+    r"^(?:\d+\.?\s+)?(?:references|bibliography|literature cited)$", re.I
+)
+
+
+def is_references(heading, text):
+    """Whether a paragraph belongs to a reference list (under such a heading, or dense with
+    citations): it names trials and drugs without saying anything of them, and is not indexed."""
+    if heading and REFERENCES_HEAD_RE.match(heading.strip()):
+        return True
+    return len(REFERENCE_RE.findall(text)) >= max(4, len(text) // 250)
 
 
 def passages(blocks, size=PASSAGE):
@@ -141,6 +167,8 @@ def passages(blocks, size=PASSAGE):
             del parts[:]
 
     for page, heading, para in blocks:
+        if is_references(heading, para):
+            continue
         for piece in _pieces(para, size):
             if parts and ((page, heading) != where or length + len(piece) > size):
                 close()
@@ -348,6 +376,83 @@ def pack(header, rows):
     return buf.getvalue()
 
 
+DB_VERSION = 1
+FOLD_VERSION = 1  # the engine folds a claim's keywords the same way (cme_engine/evidence.py)
+
+
+def fold_text(text):
+    """Text as the database's full-text index holds it: lower case, hyphens and slashes as
+    spaces, British and American spelling alike. The engine folds keywords by the same rule
+    (`FOLD_VERSION` says which), so that either spelling finds the other."""
+    t = re.sub(r"[-‐‑–—/]", " ", str(text or "").casefold())
+    t = t.replace("sulph", "sulf")
+    t = re.sub(r"ae|oe", "e", t)
+    t = re.sub(r"is(?=[aei])", "iz", t)
+    t = re.sub(r"our\b", "or", t)
+    return re.sub(r"re\b", "er", t)
+
+
+def has_fts5():
+    try:
+        db = sqlite3.connect(":memory:")
+        db.execute("create virtual table t using fts5(x)")
+        db.close()
+        return True
+    except sqlite3.Error:
+        return False
+
+
+def write_db(path, header, rows):
+    """The index as a SQLite database with a full-text index (FTS5) over the folded text: what
+    the engine asks first, a lookup in a millisecond with the rarer keyword counting for more.
+    Tables: `meta` (key, value), `documents` (id, json), `passages` (id, doc, locator, text) and
+    `passages_fts` (the folded text, by the passage's id)."""
+    # built in a temporary folder and copied into place: a synced or mounted folder may not
+    # let SQLite delete its journal there
+    scratch = tempfile.mkdtemp(prefix="evidence-db-")
+    built = os.path.join(scratch, "library.db")
+    db = sqlite3.connect(built)
+    try:
+        db.executescript(
+            "create table meta(key text primary key, value text);"
+            "create table documents(id integer primary key, json text);"
+            "create table passages(id integer primary key, doc integer, locator text, text text);"
+            "create virtual table passages_fts using fts5(folded, content='', "
+            "tokenize='porter unicode61');"
+        )
+        meta = {
+            "kind": "evidence_db",
+            "v": DB_VERSION,
+            "fold": FOLD_VERSION,
+            "built": header["built"],
+            "source": header["source"],
+            "passages": len(rows),
+        }
+        db.executemany("insert into meta values(?, ?)", [(k, str(v)) for k, v in meta.items()])
+        db.executemany(
+            "insert into documents values(?, ?)",
+            [(n, json.dumps(d, ensure_ascii=False)) for n, d in enumerate(header["documents"])],
+        )
+        db.executemany(
+            "insert into passages values(?, ?, ?, ?)",
+            [(n + 1, r[0], r[1], r[2]) for n, r in enumerate(rows)],
+        )
+        db.executemany(
+            "insert into passages_fts(rowid, folded) values(?, ?)",
+            [(n + 1, fold_text(r[2])) for n, r in enumerate(rows)],
+        )
+        db.execute("insert into passages_fts(passages_fts) values('optimize')")
+        db.commit()
+        db.execute("vacuum")
+    finally:
+        db.close()
+    try:
+        shutil.copyfile(built, path)
+    finally:
+        shutil.rmtree(scratch, ignore_errors=True)
+    return os.path.getsize(path)
+
+
 def read_index(data):
     lines = gzip.decompress(data).decode("utf-8").splitlines()
     return json.loads(lines[0]), [json.loads(x) for x in lines[1:]]
@@ -366,29 +471,38 @@ def header_of(source, today, documents):
 # ---------------------------------------------------------------- a learner's own library
 
 
-def library_files(folder):
-    """The documents of a library folder, by path relative to it, in a fixed order."""
+def library_files(folder, ignore=()):
+    """The documents of a library folder, by path relative to it, in a fixed order. Not read:
+    a file or folder whose name starts with a dot or an underscore (where the index itself may
+    be kept), and a file whose name or path matches one of the `ignore` patterns
+    (`library.json`'s "ignore": ["notes-*.md"])."""
     out = []
     for base, dirs, files in os.walk(folder):
-        dirs[:] = sorted(d for d in dirs if not d.startswith("."))
+        dirs[:] = sorted(d for d in dirs if not d.startswith((".", "_")))
         for name in sorted(files):
-            if name.lower().endswith(READ) and not name.startswith("."):
-                out.append(os.path.relpath(os.path.join(base, name), folder).replace(os.sep, "/"))
+            rel = os.path.relpath(os.path.join(base, name), folder).replace(os.sep, "/")
+            if not name.lower().endswith(READ) or name.startswith((".", "_")):
+                continue
+            if any(fnmatch.fnmatch(name, p) or fnmatch.fnmatch(rel, p) for p in ignore):
+                continue
+            out.append(rel)
     return sorted(out)
 
 
 def build_library(folder, today, run=subprocess.run):
     """(header, rows) of the index of a library folder. A document that cannot be read is
     listed with its `error` and no passages."""
-    listed = {}
+    listed, ignore = {}, []
     manifest = os.path.join(folder, MANIFEST)
     if os.path.exists(manifest):
         with open(manifest, encoding="utf-8") as f:
-            for d in json.load(f).get("documents") or []:
-                if isinstance(d, dict) and d.get("file"):
-                    listed[str(d["file"]).replace(os.sep, "/")] = d
-    documents, rows = [], []
-    for rel in library_files(folder):
+            told = json.load(f)
+        for d in told.get("documents") or []:
+            if isinstance(d, dict) and d.get("file"):
+                listed[str(d["file"]).replace(os.sep, "/")] = d
+        ignore = [str(p) for p in told.get("ignore") or []]
+    documents, rows, by_sha = [], [], {}
+    for rel in library_files(folder, ignore):
         told = listed.get(rel, {})
         name = os.path.splitext(os.path.basename(rel))[0]
         year = told.get("year")
@@ -405,17 +519,58 @@ def build_library(folder, today, run=subprocess.run):
             "file": rel,
             "passages": 0,
         }
+        try:
+            with open(os.path.join(folder, rel), "rb") as f:
+                doc["sha"] = hashlib.sha256(f.read()).hexdigest()[:16]
+        except OSError as e:
+            documents.append(doc)
+            doc["error"] = (str(e) or type(e).__name__)[:160]
+            continue
+        first = by_sha.get(doc["sha"])
+        if first is not None:  # one document under two tags: indexed once, found by either
+            if doc["tag"] and doc["tag"] != first["tag"]:
+                first.setdefault("also", []).append(doc["tag"])
+            first.setdefault("same_file", []).append(rel)
+            continue
+        by_sha[doc["sha"]] = doc
         documents.append(doc)
         try:
-            found = passages(document_blocks(os.path.join(folder, rel), run))
+            blocks = document_blocks(os.path.join(folder, rel), run)
+            found = passages(blocks)
         except (OSError, ValueError) as e:
             doc["error"] = (str(e) or type(e).__name__)[:160]
             continue
         doc["passages"] = len(found)
+        pages = max([b[0] for b in blocks if b[0]] or [0])
+        if pages:
+            doc["pages"] = pages
         if not found:
             doc["error"] = "no text found (a scanned PDF has none: it needs text recognition first)"
+        flag = looks_wrong(doc, found)
+        if flag:
+            doc["flag"] = flag
         rows += [[len(documents) - 1, locator, text] for locator, text in found]
     return header_of("personal", today, documents), rows
+
+
+SHORT_GUIDELINE = 8  # pages: a guideline tag on a PDF shorter than this is likely a summary
+NOT_THE_GUIDELINE_RE = re.compile(
+    r"\b(?:erratum|corrigendum|correction to|executive summary|pocket guide|"
+    r"summary of recommendations|at a glance|letter to the editor)\b",
+    re.I,
+)
+
+
+def looks_wrong(doc, found):
+    """Why an indexed file may not be the document its name says, for the person to check, or
+    None: an erratum or a summary by its first lines, or a guideline tag on a few pages."""
+    start = " ".join("%s %s" % (where, text) for where, text in found[:2])[:600]
+    m = NOT_THE_GUIDELINE_RE.search(start)
+    if m:
+        return "its first page reads as %s: is it the full document?" % m.group(0).lower()
+    if doc.get("tag") and doc.get("pages") and doc["pages"] < SHORT_GUIDELINE:
+        return "%d pages under a guideline tag: is it the full document?" % doc["pages"]
+    return None
 
 
 # ---------------------------------------------------------------- the open-text index
@@ -647,6 +802,9 @@ def summary(header, rows, out, data):
         "unanswered": sum(
             1 for d in docs if re.search(r"timed out|not asked", d.get("error") or "")
         ),
+        "check": [{"document": d.get("file"), "why": d["flag"]} for d in docs if d.get("flag")][
+            :60
+        ],
         "licences": _count(
             d.get("licence") or "none on record" for d in docs if d.get("doi") or d.get("pmcid")
         ),
@@ -687,6 +845,8 @@ def main(argv=None):
     sub = ap.add_subparsers(dest="command", required=True)
     s = sub.add_parser("library")
     s.add_argument("folder")
+    s.add_argument("--db", help="the database beside the index (default: OUT's name with .db)")
+    s.add_argument("--no-db", action="store_true")
     s = sub.add_parser("open")
     s.add_argument("--sources", required=True)
     s.add_argument("--pause", type=float, default=0.5)
@@ -735,7 +895,15 @@ def main(argv=None):
     data = pack(header, rows)
     with open(args.out, "wb") as f:
         f.write(data)
-    print(json.dumps(summary(header, rows, args.out, data), ensure_ascii=False))
+    said = summary(header, rows, args.out, data)
+    if args.command == "library" and not args.no_db:
+        db = args.db or re.sub(r"(\.jsonl)?(\.gz)?$", "", args.out) + ".db"
+        if has_fts5():
+            said["db"], said["db_bytes"] = db, write_db(db, header, rows)
+        else:
+            said["db"] = None
+            said["db_note"] = "this Python's sqlite3 has no FTS5: only the index file is written"
+    print(json.dumps(said, ensure_ascii=False))
     return 0
 
 

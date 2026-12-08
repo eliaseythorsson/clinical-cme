@@ -530,6 +530,7 @@ def build_parser():
     s.add_argument("--find", action="append")
     s.add_argument("--tag", action="append")
     s.add_argument("--top", type=int)
+    s.add_argument("--full", action="store_true")
     s = command("listen-match", cmd_listen_match)
     s.add_argument("--specific", action="append")
     s.add_argument("--topic", action="append")
