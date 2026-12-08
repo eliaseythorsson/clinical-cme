@@ -6,10 +6,10 @@ one row, read from the text `pdftotext` gives of the learner's own copy. Nothing
 the plugin, and no row is ever put into this repository, the plugin or a data branch: rows hold
 guideline text, so they stay where the learner's library is (`docs/personal-library.md`).
 
-    python3 evidence_rows.py nice|graded|esc FILE.pdf|FOLDER ...  [--json OUT.json]
+    python3 evidence_rows.py nice|graded|esc|bts FILE.pdf|FOLDER ...  [--json OUT.json]
         Rows per file as a Markdown table (a folder is read for the family's files: `NICE *.pdf`,
-        every PDF for `graded`, `ESC *.pdf`), with the files that gave none named; `--json`
-        writes the rows themselves ({file: [row, ...]}).
+        every PDF for `graded`, `ESC *.pdf`, `BTS *.pdf`), with the files that gave none named;
+        `--json` writes the rows themselves ({file: [row, ...]}).
 
 The row. Every family's parser returns a list of dicts in page order with at least
 
@@ -45,6 +45,10 @@ file, `<family>(path)`; `PARSERS` names them, for the library builder, issue #26
            revised, what to do) left out. strength: the class. Text is kept only as it stands
            whole on the page, so a table the rules cannot read gives no row rather than a wrong
            one; what they miss is for the AI pass (issue #268).
+    bts    BTS marked statements (issue #263), read by column from pdftotext -layout. strength:
+           "strong" or "conditional", each perhaps ", by consensus" (GRADE, 2023 on); "grade A"
+           to "grade D" (older guidelines; several as printed); or "good practice point".
+           `number` where the guideline labels them ("A1", oxygen 2017).
 
 Python 3.8+, standard library only; PDFs need `pdftotext` and `pdfinfo` (poppler-utils).
 """
@@ -52,6 +56,7 @@ Python 3.8+, standard library only; PDFs need `pdftotext` and `pdfinfo` (poppler
 import argparse
 import bisect
 import collections
+import difflib
 import glob
 import json
 import os
@@ -811,11 +816,285 @@ def esc(path):
     )
 
 
+# ---------------------------------------------------------------- BTS: marked statements
+
+# a statement's mark at the start of its line: the recommendation's arrow or bullet (BMJ's
+# text doubles it: "►►"), the good practice point's tick; or a label ("A1: ...", oxygen 2017)
+BTS_MARK = re.compile(r"^(►►?|➢➢?|▸|✓✓?)(?:\s+(.*))?$")
+BTS_LABEL = re.compile(r"^([A-Z]\d{1,2}):\s+(\S.*)$")
+# the grade printed at a recommendation's end: GRADE's strength (2023 on), or an older
+# guideline's grade A to D ("(D)", "Grade D", "(grade A for COPD, grade D for other conditions)")
+BTS_GRADE = re.compile(
+    r"\s*(?:\((?P<grade>Strong|Conditional)(?P<consensus>\s*[—–-]\s*by\s+consensus)?\)"
+    r"|\((?P<letter>[A-D])\)|\bGrade (?P<word>[A-D])|\((?P<words>grade [A-D][^()]{0,80})\))\.?$"
+)
+BTS_FOOTER = re.compile(
+    r"\bet al\. Thorax \d{4}|^Thorax: first published|^Protected by copyright|^i?\d{1,3}$"
+)
+BTS_TERMINAL = re.compile(r"[.:;!?)\]][\d,–-]*$")  # a sentence's end, with its references
+# a heading that ends whatever statement runs before it
+BTS_HEADING = re.compile(r"^(?:Recommendations?|Good practice points?)\b")
+# where the summary of recommendations starts, and where the body after it starts
+BTS_SUMMARY = re.compile(r"^(?:\d+\s+)?summary of (?:the )?(?:guideline|recommendations)", re.I)
+BTS_BODY = re.compile(
+    r"^(?:\d+(?:\.\d+)?\s+)?(?:introduction|methodology|scope of the guideline)", re.I
+)
+# a recommendation in parts: a stem ending in a colon, then dashed or bulleted parts, each
+# graded (the first part ends the stem's row; each next part is a row of its own, the stem first)
+BTS_STEM = re.compile(r"^(.{10,400}?:)\s*(?:–|•)\s")
+BTS_PART = re.compile(r"^(?:–+|•)\s*(\S.*)$")
+# the legend of the tick in the methods, not a point
+BTS_LEGEND = re.compile(r"^(?:Advised|Recommended) best practice based on the clinical experience")
+BTS_LONGEST = 1500  # characters: a marked line with no grade by then was not a recommendation
+LIGATURES = {"ﬁ": "fi", "ﬂ": "fl", "ﬀ": "ff", "ﬃ": "ffi", "ﬄ": "ffl", "\u200b": ""}
+
+
+def bts_strength(m):
+    """The strength in BTS's words from a `BTS_GRADE` match: "strong" or "conditional" (with
+    ", by consensus"), or "grade A" to "grade D" (the grades as printed, where there are several)."""
+    if m.group("grade"):
+        return m.group("grade").lower() + (", by consensus" if m.group("consensus") else "")
+    if m.group("words"):
+        return " ".join(m.group("words").split())
+    return "grade " + (m.group("letter") or m.group("word"))
+
+
+def bts_join(lines):
+    """Lines as one text: a hyphen the line break made (`cytolog-` / `ical`) goes; a word's own
+    hyphen, which BMJ marks with a soft hyphen (`high-\\u00ad` / `risk`), stays."""
+    text = ""
+    for line in lines:
+        if text.endswith("-\u00ad"):
+            text = text[:-1] + line
+        elif text.endswith("-") and line[:1].islower() and text[-2:-1].isalpha():
+            text = text[:-1] + line
+        else:
+            text = (text + " " + line) if text else line
+    return " ".join(text.replace("\u00ad", "").split())
+
+
+def _bts_words(text):
+    return re.findall(r"[a-z0-9]+", text.lower())
+
+
+def _bts_likeness(words, theirs):
+    """How much a body row's words (`theirs`) repeat a summary row's (`words`): the share of the
+    words in order (`difflib`'s ratio), of the body's cut to the summary's count and a few (a body
+    row may run on into the text after it), or the share of the body's own words that the summary
+    has in order (a body row may stop short), whichever is most."""
+    ratios = [
+        difflib.SequenceMatcher(None, words, w, autojunk=False).ratio()
+        for w in (theirs, theirs[: len(words) + 3])
+    ]
+    if len(theirs) >= 6:
+        blocks = difflib.SequenceMatcher(None, words, theirs, autojunk=False).get_matching_blocks()
+        ratios.append(sum(b.size for b in blocks) / len(theirs))
+    return max(ratios)
+
+
+def _bts_twins(summary, body, same):
+    """The body's rows that repeat one of the summary's (same strength, `_bts_likeness` `same` or
+    more), each summary row taken once, the closest pairs first."""
+    pairs = []
+    for i, s in enumerate(summary):
+        words = _bts_words(s["text"])
+        for j, b in enumerate(body):
+            if s["strength"] == b["strength"]:
+                ratio = _bts_likeness(words, _bts_words(b["text"]))
+                if ratio >= same:
+                    pairs.append((-ratio, i, j))
+    taken, twins = set(), set()
+    for _, i, j in sorted(pairs):
+        if i not in taken and j not in twins:
+            taken.add(i)
+            twins.add(j)
+    return twins
+
+
+def bts_rows(pages, same=0.6):
+    """The marked statements of a BTS guideline from its pages' text (pdftotext -layout, read one
+    column after the other): rows {page, text, strength}, and `number` where the guideline
+    labels them ("A1").
+
+    A recommendation starts at its mark (or label) and ends at its grade, which is left out of
+    the text; a mark that reaches no grade (the front matter's arrows) gives no row, and a tick
+    whose text ends in a grade is a recommendation. A good
+    practice point starts at its tick and ends at the next mark or heading, at a blank line (or
+    the page's end) after a sentence's end, or at a line back at the tick's indent (after a
+    sentence's end, or once its text has hung indented under the tick, as BMJ sets it); its
+    strength is "good practice point". Running titles, the citation footer and page numbers are
+    left out wherever they fall. A recommendation in parts (a stem ending in a colon, then dashed
+    or bulleted parts, each with its grade) is a row per part, each with the stem before it.
+
+    BTS prints its statements twice, in a summary at the front and again in the body, where the
+    wording is often shortened ("PSP"): a body row that repeats a summary row (`_bts_twins`) is
+    left out, so each statement is one row with the summary's page and wording; a body row with
+    no twin in the summary stays."""
+    skip = furniture(pages)
+    rows = []
+    region = "body"  # until a summary heading is seen
+    cur = None  # {"page", "lines", "kind": "rec" | "gpp", "number"?}
+    stem = None  # the stem of a recommendation in parts, while its parts go on
+
+    def close(strength=None):
+        nonlocal cur, stem
+        stem = None
+        if cur is not None:
+            text = bts_join(cur["lines"])
+            if cur["kind"] == "gpp" and len(text) > 25 and not BTS_LEGEND.match(text):
+                strength = "good practice point"
+            if strength and text and not text.endswith("?"):  # a question is a heading
+                row = {"page": cur["page"], "text": text, "strength": strength}
+                if cur.get("number"):
+                    row["number"] = cur["number"]
+                rows.append((cur["region"], row))
+                parts = BTS_STEM.match(text) if cur["kind"] == "rec" else None
+                stem = parts and (parts.group(1), cur)
+        cur = None
+
+    def gpp_done():
+        return (
+            cur and cur["kind"] == "gpp" and cur["lines"] and BTS_TERMINAL.search(cur["lines"][-1])
+        )
+
+    for n, page in enumerate(pages, 1):
+        for raw in page.splitlines():
+            s = raw.strip()
+            indent = len(raw) - len(raw.lstrip())
+            for k, v in LIGATURES.items():
+                s = s.replace(k, v)
+            if not s:
+                if gpp_done():
+                    close()
+                continue
+            if s in skip or BTS_FOOTER.search(s):
+                continue
+            if BTS_SUMMARY.match(s):
+                close()
+                region = "summary"
+                continue
+            if region == "summary" and BTS_BODY.match(s):
+                close()
+                region = "body"
+                continue
+            m, lab = BTS_MARK.match(s), BTS_LABEL.match(s)
+            if m or lab:
+                close()
+                gpp = bool(m) and m.group(1).startswith("✓")
+                cur = {"page": n, "lines": [], "kind": "gpp" if gpp else "rec", "region": region}
+                cur.update(indent=indent, hangs=False)
+                if lab:
+                    cur["number"] = lab.group(1)
+                body = m.group(2) if m else lab.group(2)
+                if body:
+                    cur["lines"].append(body)
+            elif BTS_HEADING.match(s):
+                close()
+            elif cur is None and stem and BTS_PART.match(s):
+                (text, was), part = stem, BTS_PART.match(s).group(1)
+                cur = dict(was, page=n, lines=[text, "– " + part])
+            elif cur is not None:
+                if indent > cur["indent"]:
+                    cur["hangs"] = True
+                elif cur["kind"] == "gpp" and (cur["hangs"] or gpp_done()):
+                    close()  # back at the tick's indent: the text after the point
+                    continue
+                cur["lines"].append(s)
+            if cur is not None and cur["lines"]:
+                joined = bts_join(cur["lines"])
+                g = BTS_GRADE.search(joined)
+                if g:  # the grade is the recommendation's last word (a tick's too, if graded)
+                    cur.update(lines=[joined[: g.start()].rstrip()], kind="rec")
+                    close(bts_strength(g))
+                elif len(joined) > BTS_LONGEST:
+                    cur = None
+        if gpp_done():  # the page's end is a blank line too
+            close()
+    close()
+    summary = [r for where, r in rows if where == "summary"]
+    body = [r for where, r in rows if where == "body"]
+    twins = _bts_twins(summary, body, same)
+    kept = summary + [r for j, r in enumerate(body) if j not in twins]
+    return sorted(kept, key=lambda r: r["page"])
+
+
+GAP = re.compile(r"(?<=\S)\s{3,}(?=\S)")
+
+
+def column_cuts(lines, share=0.4):
+    """Where a page set in columns (pdftotext -layout) divides: the positions that fall in a gap
+    (three spaces or more between text) of a `share` of the lines with a gap or more; in each run
+    of them, the position in the most gaps (the leftmost of equals). A table over the page's
+    width, or a mark's space before its text, is in too few lines' gaps to divide it."""
+    gaps = [[m.span() for m in GAP.finditer(line)] for line in lines]
+    gaps = [g for g in gaps if g]
+    if not gaps:
+        return []
+    cover = [0] * max(e for g in gaps for _, e in g)
+    for g in gaps:
+        for a, e in g:
+            for i in range(a, e):
+                cover[i] += 1
+    floor = max(2, share * len(gaps))
+    cuts, i = [], 0
+    while i < len(cover):
+        if cover[i] < floor:
+            i += 1
+            continue
+        j = i
+        while j < len(cover) and cover[j] >= floor:
+            j += 1
+        run = cover[i:j]
+        cuts.append(i + run.index(max(run)))
+        i = j
+    return cuts
+
+
+BAND = 30
+
+
+def layout_columns(page, side=False):
+    """A page of pdftotext -layout as text read one column after the other, each line with its
+    indent within its column. The divisions are the page's (`column_cuts`), and with `side` one
+    left of them that a band of `BAND` lines has (a first page's side column, beside part of the
+    page). A line is divided only where it has two spaces at the division: one that runs across
+    it (a heading over two columns, a footer) stands whole in the column it starts in."""
+    lines = page.splitlines()
+    cuts = column_cuts(lines)
+    for top in range(0, len(lines) if side else 0, BAND // 2):  # beside part of the page
+        band = lines[top : top + BAND]
+        if sum(1 for line in band if GAP.search(line)) >= BAND // 4:
+            side = [c for c in column_cuts(band, share=0.6) if c < min(cuts or [0]) - 10]
+            cuts = sorted(set(cuts) | set(side[:1]))
+    columns = [[] for _ in range(len(cuts) + 1)]
+    for line in lines:
+        at = [c for c in cuts if c < len(line) and "  " in line[max(0, c - 2) : c + 2]]
+        row = [""] * len(columns)
+        for a, b in zip([0] + at, at + [len(line)]):
+            piece = line[a:b]
+            if piece.strip():
+                lead = a + len(piece) - len(piece.lstrip())
+                k = sum(1 for c in cuts if c <= lead)
+                if row[k]:
+                    row[k] += " " + piece.strip()
+                else:  # its indent within the column kept: a mark's text hangs
+                    row[k] = " " * (lead - (cuts[k - 1] if k else 0)) + piece.strip()
+        for column, text in zip(columns, row):
+            column.append(text)
+    return "\n\n".join("\n".join(column) for column in columns)
+
+
+def bts(path):
+    """`bts_rows` of a BTS PDF, read by column (`layout_columns`)."""
+    pages = pdf_pages(path, layout=True)
+    return bts_rows([layout_columns(page, side=n == 0) for n, page in enumerate(pages)])
+
+
 # ---------------------------------------------------------------- the families
 
-PARSERS = {"nice": nice, "graded": graded, "esc": esc}
+PARSERS = {"nice": nice, "graded": graded, "esc": esc, "bts": bts}
 # the files of a folder each family reads (by the guideline tag the file is named after)
-FAMILY_FILES = {"nice": "NICE *.pdf", "graded": "*.pdf", "esc": "ESC *.pdf"}
+FAMILY_FILES = {"nice": "NICE *.pdf", "graded": "*.pdf", "esc": "ESC *.pdf", "bts": "BTS *.pdf"}
 
 
 def files_of(family, paths):
