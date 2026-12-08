@@ -181,7 +181,7 @@ def test_a_setting_that_can_change_the_round_sets_the_prepared_round_aside_and_s
     out = settings(w, flag, json.dumps({key: value}))
     name = key if flag == "--config" else "profile." + key
     # Economy (#93) also turns off what its preset decides and the learner did not set themselves
-    changed = {"usage": ["evidence_ladder", "listening", "usage"]}.get(key, [name])
+    changed = {"usage": ["evidence_ladder", "usage"]}.get(key, [name])
     assert out["prepared"]["kept"] is False and out["prepared"]["changed"] == changed
     assert out["prepared"]["why"].startswith("set aside: %s can change" % ", ".join(changed))
     assert names(out) == ["data/page.json", "data/prepared.json", "data/state.json"]

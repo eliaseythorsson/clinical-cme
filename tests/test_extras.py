@@ -41,7 +41,8 @@ def test_the_presets_follow_the_issues_table():
     full = ledger()
     assert switches(full) == ON and cme.cards_per_round(full) == 16
     eco = ledger(usage="economy")
-    assert switches(eco) == dict(ON, listening=False) and cme.cards_per_round(eco) == 8
+    # Economy keeps the podcast picks since 8.5.1: they cost no search (issue #238)
+    assert switches(eco) == ON and cme.cards_per_round(eco) == 8
     # in USAGE_PRESETS, and among the settings the learner can make their own
     assert {
         k: cme.USAGE_PRESETS["economy"][k]
@@ -106,16 +107,18 @@ def test_a_ledger_from_before_has_them_on_as_its_preset_does():
 def test_the_learners_own_setting_wins_and_can_be_handed_back():
     st = ledger(
         usage="economy",
-        listening=True,
+        listening=False,
         flashcards=False,
         set_by_learner=["listening", "flashcards"],
     )
-    assert switches(st) == dict(ON, flashcards=False)
-    assert cme.usage_status(st)["kept"] == ["flashcards", "listening"]
+    assert switches(st) == dict(ON, flashcards=False, listening=False)
+    assert cme.usage_status(st)["kept"] == ["flashcards"]  # no preset decides the podcast picks
     cme.note_set_by_learner(st["config"], {"set_by_learner": []})
-    assert switches(st) == dict(ON, listening=False)  # the preset's again
+    # the flashcards are the preset's again; the podcast picks stay as stored (no preset's)
+    assert switches(st) == dict(ON, listening=False) and cme.usage_status(st)["kept"] == []
     st["config"]["usage"] = "full"
-    assert switches(st) == dict(ON, flashcards=False)  # the stored value, Full deciding nothing
+    # the stored values, Full deciding nothing
+    assert switches(st) == dict(ON, flashcards=False, listening=False)
 
 
 @pytest.mark.parametrize(
@@ -337,7 +340,7 @@ def test_init_takes_the_checklist_and_prints_the_extras(tmp_path):
         "flashcards": False,
         "cards_per_round": 0,
         "card_caps": {"mcq": 0, "focused": 0, "case": 0},
-        "listening": False,
+        "listening": True,
         "under_the_hood": True,
         "basis_questions": False,
     }
@@ -353,10 +356,10 @@ def test_init_takes_the_checklist_and_prints_the_extras(tmp_path):
 
 def test_the_page_document_is_applied_once_and_only_what_differs_becomes_the_learners():
     st = ledger(usage="economy", set_by_learner=[])
-    doc = {"extras": {"flashcards": False, "listening": False, "updated": LATER}}
+    doc = {"extras": {"flashcards": False, "listening": True, "updated": LATER}}
     assert cme.apply_prefs(st, doc) == {
         "flashcards": False
-    }  # listening off is the preset's already
+    }  # listening on is how it stands already
     assert (
         st["config"]["set_by_learner"] == ["flashcards"] and st["config"]["extras_set_at"] == LATER
     )
@@ -385,7 +388,7 @@ def test_a_page_change_sets_the_prepared_round_aside_only_for_what_changes_the_k
 
 def test_the_page_file_shows_the_extras_in_effect():
     page = cme.page_doc(ledger(usage="economy"))
-    assert page["settings"]["extras"] == dict(ON, listening=False, cards_per_round=8, set_at=None)
+    assert page["settings"]["extras"] == dict(ON, cards_per_round=8, set_at=None)
     # the cards per round as set, whatever the flashcards switch (issue #203)
     off = ledger(
         flashcards=False, cards_per_round=40, set_by_learner=["flashcards", "cards_per_round"]
@@ -401,7 +404,10 @@ def test_the_page_shows_the_extras_and_saves_only_the_switches_changed(tmp_path)
     store = store_with(tmp_path / "store", st)
     shown = render(store, "--db")
     assert shown["hidden"]["extras"] is False and shown["db"] == []
-    assert "Flashcards (8 per round), Under the hood, Basis questions" in shown["ids"]["settings"]
+    assert (
+        "Flashcards (8 per round), Podcast picks, Under the hood, Basis questions"
+        in shown["ids"]["settings"]
+    )
     with open(cme.PAGE_TEMPLATE, encoding="utf-8") as fh:
         assert "about 10–15 minutes of review a day" in fh.read()  # each with its cost
     out = render(store, "--db", "--toggle", "sw-ex-flashcards", "--click", "extras-save")

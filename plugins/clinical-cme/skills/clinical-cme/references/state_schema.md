@@ -215,7 +215,7 @@ Usage (issue #93, ADR 0015): `config.usage` is `full` (the default; a ledger wit
 at the load step, so nothing changes for it) or `economy`, how much of the learner's Claude usage
 rounds take. A preset (`USAGE_PRESETS` in `cme_engine/usage.py`) decides some settings, resolved whenever the
 settings are read (`effective_config`) and never written into the config, so leaving the preset
-gives the settings back as they were. Economy: `evidence_ladder` false, `listening` false,
+gives the settings back as they were. Economy: `evidence_ladder` false,
 `guideline_sweeps` `off`, and the mix 2 MCQs + 1 focused question with the case every other round.
 `set_by_learner` lists the settings among those (`mcqs`, `focused`, `case`, `evidence_ladder`,
 `listening`, `guideline_sweeps`, `figures`, `flashcards`, `under_the_hood`, `basis_questions`) that the learner set themselves: they keep the learner's value
@@ -306,7 +306,7 @@ The extras (issue #113): `config.flashcards`, `config.listening` (the podcast pi
 `config.under_the_hood` and `config.basis_questions`, each true by default (also in a ledger that
 has no such key, and when null) and refused by `settings` unless true or false. Each is one of
 the settings `set_by_learner` records, so the usage preset decides it unless the learner set it:
-Full has them all on; Economy has the podcast picks off and the others on, with fewer cards.
+Full and Economy have them all on, Economy with fewer cards (the podcast picks cost no search since 8.5.0, and Economy keeps them since 8.5.1).
 `config.cards_per_round` (issue #203; 1 to 100, `CARDS_PER_ROUND_LIMITS`, refused by `settings`
 otherwise) is the most cards a round's items get in all: 16 by default, Economy's preset 8, also a
 setting `set_by_learner` records, and content-neutral (§8). The plan carries it as

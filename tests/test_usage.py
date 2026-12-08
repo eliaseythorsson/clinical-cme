@@ -67,13 +67,13 @@ def test_economy_resolves_to_its_preset_without_writing_it_into_the_config():
         "min_model": "Claude Sonnet 5.5",
         "evidence": "keys",
         "evidence_ladder": False,
-        "listening": False,
+        "listening": True,
         "guideline_sweeps": "off",
         "figures": True,
         "case_every": 2,
         "kept": [],
     }
-    assert cme.listening_on(st) is False and cme.guideline_sweeps(st) == "off"
+    assert cme.listening_on(st) is True and cme.guideline_sweeps(st) == "off"
     assert cme.evidence_depth(st, "CARD-01") is None
     assert cme.mix_in_force(st) == {"mcqs": 2, "focused": 1, "case": True, "case_every": 2}
     # back to full: the settings are as they were
@@ -91,14 +91,14 @@ def test_settings_the_learner_set_win_over_the_preset():
         mcqs=0,
         focused=2,
         case=True,
-        set_by_learner=["listening", "guideline_sweeps", "focused"],
+        set_by_learner=["guideline_sweeps", "focused"],
     )
     eff = cme.effective_config(st["config"])
     assert eff["listening"] is True and eff["guideline_sweeps"] == "all"
     assert eff["evidence_ladder"] is False  # not theirs: the preset's
     # one key of the mix set makes the whole mix theirs, the case in every round
     assert cme.mix_in_force(st) == {"mcqs": 0, "focused": 2, "case": True, "case_every": 1}
-    assert cme.usage_status(st)["kept"] == ["guideline_sweeps", "listening", "mix"]
+    assert cme.usage_status(st)["kept"] == ["guideline_sweeps", "mix"]
 
 
 def test_note_set_by_learner_adds_what_a_change_sets_and_can_hand_it_back():
@@ -141,7 +141,8 @@ def test_an_existing_learner_who_moves_to_economy_keeps_what_they_chose():
     mix = {k: st["config"][k] for k in cme.MIX_KEYS}
     st["config"]["usage"] = "economy"
     assert {k: v for k, v in cme.mix_in_force(st).items() if k != "case_every"} == mix
-    assert cme.usage_status(st)["kept"] == ["listening", "mix"]
+    assert cme.usage_status(st)["kept"] == ["mix"]  # the podcast picks are no preset's to decide
+    assert cme.effective_config(st["config"])["listening"] is False  # and stay as they set them
 
 
 # ---------------------------------------------------------------- Economy's mix: the case every other round
@@ -156,7 +157,7 @@ def test_the_case_comes_every_other_round_by_whether_the_last_round_had_one():
         counts.append(plan["counts"])
         assert plan["counts"] == cme.plan_counts(st)
         assert plan["usage"] == {"mode": "economy", "author": "examiner", "evidence": "keys"}
-        assert plan["listening"] is False and plan["evidence_ladder"] is False
+        assert plan["listening"] is True and plan["evidence_ladder"] is False
         cme.record_round(st, examples.round_for(st, plan), today)
         today += dt.timedelta(days=2)
     last_had_case = bool(examples.load_ledger("mid_curriculum")["sessions"][-1].get("case"))
@@ -228,7 +229,7 @@ def test_onboarding_init_with_economy_lets_the_preset_decide_and_says_who_writes
     w.forget_job()
     r = w.start("2026-11-02")
     assert r["usage"]["mode"] == "economy" and r["usage"]["evidence"] == "keys"
-    assert r["listening"]["on"] is False
+    assert r["listening"]["on"] is True  # Economy keeps the podcast picks (8.5.1)
     assert (r["plan"]["mcqs"], r["plan"]["focused"], r["plan"]["case"]) == (2, 1, 1)
     assert r["opening"].startswith("Today's round: 2 MCQs + 1 focused question + the case")
 
