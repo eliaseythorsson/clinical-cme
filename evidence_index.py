@@ -27,7 +27,8 @@ looks for anything on the web. Nothing here ships with the plugin. Two builders:
         "pmcid", or neither with a "year"; "expect": [words of its title]}]}), Europe PMC is asked
         for the article (by its identifier, or by those title words) and its
         licence and, only under a licence that permits redistribution (OPEN_LICENCES), for its
-        full text. A source under any other licence is listed with its identifiers and no text.
+        full text. A source under any other licence is listed with its identifiers and no text,
+        and one pinned to a DOI that Europe PMC does not hold, with its DOI's address.
         Run by the repo's `evidence-index` workflow, which publishes the file on the
         `evidence-index` branch.
 
@@ -736,6 +737,8 @@ def build_open(
             sleep(pause)
             if not record:
                 doc["error"] = "not found at Europe PMC"
+                if doc["doi"]:  # pinned by hand (a supplement Europe PMC lacks): its address
+                    doc["url"] = "https://doi.org/%s" % doc["doi"]
                 continue
             title = " ".join(html.unescape(str(record.get("title") or "")).split())
             missing = [w for w in source.get("expect") or [] if fold(w) not in fold(title)]
@@ -855,7 +858,7 @@ def report(header):
                     d.get("licence"),
                     d.get("passages"),
                     found,
-                    (d.get("title") if found else d.get("error")) or "",
+                    (d.get("title") if found else None) or d.get("error") or "",
                 )
             )
         )

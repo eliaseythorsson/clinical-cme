@@ -658,6 +658,9 @@ def test_text_is_kept_only_under_a_licence_that_permits_redistribution():
     assert docs[2]["error"] == "licence unknown: listed without its text"
     assert docs[3]["error"].startswith("another paper by its title (Sepsis)")
     assert docs[4]["error"] == "not found at Europe PMC" and "`expect` words" in docs[5]["error"]
+    # a DOI pinned by hand that Europe PMC lacks still gives the checker its address
+    assert docs[4]["url"] == "https://doi.org/10.1/gone" and docs[5]["url"] is None
+    assert ei.report(header).splitlines()[5].endswith("10.1/gone\tnot found at Europe PMC")
     assert sum(1 for c in calls if c.endswith("/fullTextXML")) == 1  # only the open one is fetched
     assert ei.OPEN_LICENCES == ("cc0", "cc by", "cc by-sa")
 
