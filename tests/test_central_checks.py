@@ -30,6 +30,11 @@ def default_state(region="International", **config):
     return st
 
 
+# the default blueprint's distinct tags (391 before #279 cited AHA/ACC PE 2026 beside ESC PE 2019)
+N_TAGS = len(cme.blueprint_tags(default_state()))
+assert N_TAGS > 300  # the fixture below checks 300 of them
+
+
 def shipped():
     with open(TEMPLATE) as fh:
         return json.load(fh)
@@ -75,7 +80,9 @@ def rec(tag, day, status="current", by=None, since=None):
 
 def test_the_shipped_template_is_valid_and_holds_international_and_europe():
     doc = shipped()
-    assert doc["kind"] == cme.CENTRAL_KIND and maintain.central_problems(doc, TODAY) == []
+    # checked on any day up to the real one: the records carry the day each filing ran
+    assert doc["kind"] == cme.CENTRAL_KIND
+    assert maintain.central_problems(doc, dt.date.today()) == []
     assert {"International", "Europe"} <= set(doc["sets"])
     for s in doc["sets"].values():
         assert len(s["records"]) > 250 and s["updated"]
@@ -344,7 +351,7 @@ def central(tmp_path, *args, ok=True):
 @pytest.fixture
 def copy_(tmp_path):
     """A copy of the shipped template in a fixed state (what it holds changes with every central run):
-    in each set the first 300 of the default blueprint's 391 tags checked on DAY, current."""
+    in each set the first 300 of the default blueprint's tags (N_TAGS) checked on DAY, current."""
     doc = shipped()
     st = default_state()
     tags = sorted(cme.blueprint_tags(st))[:300]
@@ -357,15 +364,16 @@ def copy_(tmp_path):
 
 def test_central_checks_alone_summarises_and_validates(copy_):
     out = central(copy_)
-    assert out["valid"] and out["problems"] == [] and out["blueprint_tags"] == 391
-    assert out["sets"]["Europe"]["never_checked"] == out["sets"]["Europe"]["due"] == 91
+    assert out["valid"] and out["problems"] == [] and out["blueprint_tags"] == N_TAGS
+    assert out["sets"]["Europe"]["never_checked"] == out["sets"]["Europe"]["due"] == N_TAGS - 300
     assert central(copy_, "--validate")["valid"]
 
 
 def test_central_checks_lists_the_due_tags_never_checked_first_in_lists_of_forty(copy_):
     out = central(copy_, "--list", str(copy_ / "lists"))
-    assert out["due"] == {"International": 91, "Europe": 91} and out["count"] == 182
-    assert len(out["checkers"]) == 6 and {c["set"] for c in out["checkers"]} == {
+    due = N_TAGS - 300
+    assert out["due"] == {"International": due, "Europe": due} and out["count"] == 2 * due
+    assert len(out["checkers"]) == 2 * -(-due // 40) and {c["set"] for c in out["checkers"]} == {
         "International",
         "Europe",
     }
@@ -379,15 +387,16 @@ def test_central_checks_lists_the_due_tags_never_checked_first_in_lists_of_forty
         sum(1 for line in Path(c["list"]).read_text().split("\n") if line.startswith("- ")) <= 40
         for c in out["checkers"]
     )
-    # a share per run: ceil(391 / 12) = 33 of the 91 due, the never-checked first; one set only
+    # a share per run: ceil(N_TAGS / 12) of the due, the never-checked first; one set only
+    share = -(-N_TAGS // 12)
     out = central(copy_, "--list", str(copy_ / "lists"), "--share", "12", "--region", "Europe")
-    assert out["due"] == {"Europe": 33} and sorted(os.listdir(str(copy_ / "lists"))) == [
+    assert out["due"] == {"Europe": share} and sorted(os.listdir(str(copy_ / "lists"))) == [
         "europe_checks_1.md"
     ]
     with open(out["checkers"][0]["list"]) as fh:
         assert [line.endswith("never checked\n") for line in fh if line.startswith("- ")] == [
             True
-        ] * 33
+        ] * share
     # 30 days later, nothing checked: still the never-checked; after 100 days every tag is due
     later = run_script(
         MAINTAIN,
@@ -403,7 +412,7 @@ def test_central_checks_lists_the_due_tags_never_checked_first_in_lists_of_forty
             "International",
         ],
     )
-    assert json.loads(later.stdout)["due"] == {"International": 391}
+    assert json.loads(later.stdout)["due"] == {"International": N_TAGS}
 
 
 def test_central_checks_files_results_into_the_set_and_validates(copy_):
