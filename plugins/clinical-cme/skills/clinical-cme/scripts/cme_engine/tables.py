@@ -457,6 +457,21 @@ COMMANDS = (
         "problem; `review` alone does not fail it.",
     ),
     (
+        "`evidence-match --work W --find KEY=WORDS… [--tag KEY=TAG]… [--top N]`",
+        "Passages for claims' keywords from the evidence indexes in the work folder "
+        "(`evidence_library.md`; issue #243): the checker's first route, before any source is "
+        "looked for on the web. One `--find` per claim (its number, then two to five keywords "
+        "separated by `;`), `--tag` the guideline tag it cites. Prints `indexes` (each one's "
+        "`source`, `personal` or `open`, the date it was built, its documents and passages) and "
+        "`claims`: per claim up to three passages (`--top`, at most five) that hold at least "
+        "two of the keywords, best first (the most keywords, then the tagged document, then "
+        "the learner's own library, then the newer document), each with `source`, `tag`, "
+        "`title`, `year`, `url`, `locator`, `matched` and `text`; and `document`, when an index "
+        "lists the tagged guideline, with or without its text: its `title`, `year`, `url` "
+        "(where it is read), `licence` and whether it is `indexed`. With no index in the folder: "
+        "`indexes` empty and a `note` to check by the web routes.",
+    ),
+    (
         "`listen-match --work W [--specific KEY=WORDS]… [--topic KEY=WORDS]… [--broad KEY=WORDS]…`",
         "The Listening section's episodes for a graded round (`listening.md`; issue #238). Without "
         "`--specific`: `items`, the up to three items that get an episode, the learner's biggest "
@@ -607,6 +622,18 @@ WORK_FILES = (
         "the commands that follow, while the publish set holds no ledger",
     ),
     ("`plan.json`", "`start`", "whoever writes the items"),
+    (
+        "`library.jsonl.gz`",
+        "the examiner, when the learner keeps a library of their own: its index, copied from "
+        "where they keep it (`evidence_library.md`; issue #243). Never published",
+        "`evidence-match`",
+    ),
+    (
+        "`evidence_open.jsonl.gz`",
+        "the examiner, at the start of a check: the open-text evidence index, downloaded as it "
+        "is (`evidence_library.md`; issue #243)",
+        "`evidence-match`",
+    ),
     (
         "`episodes.jsonl.gz`",
         "the examiner, after grading with listening on: the episode index, downloaded as it is "

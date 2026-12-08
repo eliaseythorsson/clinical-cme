@@ -1,0 +1,81 @@
+name: evidence-index
+# The open-text evidence index (issue #243): passages of the sources on evidence_sources.json
+# whose licence permits redistribution, which a round's checker asks before the web. Built weekly
+# and published as the only commit of the `evidence-index` branch (replaced each time), never on
+# main. On a pull request that touches the builder, a run with one open guideline found at Europe
+# PMC there and then checks that the route still works, and publishes nothing.
+on:
+  schedule:
+    - cron: "43 4 * * 1"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - evidence_index.py
+      - evidence_sources.json
+      - .github/workflows/evidence-index.yml
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 130
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build the index
+        run: |
+          mkdir out
+          python evidence_index.py open --sources evidence_sources.json \
+            --out out/evidence_open.jsonl.gz --report out/sources.tsv \
+            ${{ github.event_name == 'pull_request' && '--smoke --minutes 6' || '' }} | tee out/summary.json
+          cat out/sources.tsv
+          python - <<'PY'
+          import json, os
+          s = json.load(open("out/summary.json"))
+          assert s["ok"], s
+          if os.environ["GITHUB_EVENT_NAME"] != "pull_request":
+              # a day Europe PMC does not answer must not replace a good index with an empty one
+              assert s["unanswered"] <= s["documents"] / 2, "Europe PMC did not answer: not published"
+          if os.environ["GITHUB_EVENT_NAME"] == "pull_request":
+              if not (s["indexed"] >= 1 and s["passages"] >= 20):
+                  # Europe PMC is slow or down from a runner on some days: say so, do not fail
+                  print("::warning::the open route gave no text in this run (Europe PMC)")
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: evidence-index
+          path: out/
+          retention-days: 14
+  publish:
+    if: github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: evidence-index
+          path: out
+      - name: Replace the evidence-index branch
+        working-directory: out
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          cat > README.md <<'TXT'
+          # Open-text evidence index
+
+          Built by the `evidence-index` workflow of the `main` branch (issue #243); this branch
+          holds one commit, replaced at every build. `evidence_open.jsonl.gz`: passages of
+          sources whose licence permits redistribution (CC0, CC BY, CC BY-SA), each document
+          listed in the file's header with its licence and address. The format is described at
+          the top of `evidence_index.py` on `main`. `summary.json`: what the build read.
+          TXT
+          git init -q -b evidence-index
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Evidence index $(date -u +%F)"
+          git push -q --force "https://x-access-token:${TOKEN}@github.com/${{ github.repository }}" evidence-index

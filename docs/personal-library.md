@@ -1,0 +1,53 @@
+# A library of your own
+
+Your rounds check their answers against sources. Looking each source up on the web is the slow
+and costly part of a round. If you keep your own copies of the guidelines and papers you rely
+on, a round can read those first.
+
+This is for **your own use**. The documents are ones you downloaded yourself, as any reader
+may; they stay in a place only you can reach; and the assistant reads them, it does not pass
+them on. Nothing of your library enters the clinical-cme repository, the plugin, or anyone
+else's round. Whether a publisher's terms allow you to read your copy with an AI assistant is
+yours to check: some (the ESC, NICE) have terms about AI use of their content.
+
+## What you need
+
+- A **private** GitHub repository (or a folder on your computer).
+- The documents: PDF, HTML, plain text, Markdown or JATS XML. A scanned PDF has no text and is
+  skipped (run text recognition on it first).
+
+## Set up, with a private repository
+
+1. Create a private repository, for example `my-cme-library`.
+2. Copy the two files of `docs/library-template/` into it: `.github/workflows/index.yml` and
+   `library.json`.
+3. Add your documents, in folders as you like, and push.
+4. Name each file after the guideline tag your blueprint cites, with a space or underscore
+   where the tag has a slash: `ESC AF 2024.pdf`, `ESC EACTS VHD 2025.pdf`. A tagged document
+   comes first when a claim cites that guideline. Nothing else is needed; `library.json` is
+   only for a file you would rather name differently (it can give the tag, title, year and
+   the page you got it from).
+5. Each push builds the index and keeps it on the repository's `index` branch
+   (`library.jsonl.gz`, with `summary.json` saying what was read and what was not).
+6. Tell the assistant once, in a round: "my library is in `<you>/my-cme-library`". The session
+   must be able to read that repository.
+
+## Set up, with a folder
+
+Run `python3 evidence_index.py library <folder> --out <folder>/library.jsonl.gz` (it needs
+`pdftotext`, from poppler-utils, for PDFs) and connect the folder to the session.
+
+## What a round does with it
+
+At the start, the assistant copies `library.jsonl.gz` into the round's work folder. The evidence
+check then asks the engine (`cme.py evidence-match`) for the passages that hold a claim's
+keywords, and settles the claim from a passage that gives the recommendation or figure, citing
+your document, its year and the page or section. Only what your library does not settle is
+looked up on the web. Feedback and cards paraphrase and cite; they do not copy passages.
+
+## Limits
+
+- An older edition than the one a claim cites settles nothing: keep the library current.
+- Tables in a PDF come out as lines of text; a recommendation table usually stays readable,
+  a wide dosing table may not.
+- The index holds your documents' text. Treat the `index` branch as you treat the documents.

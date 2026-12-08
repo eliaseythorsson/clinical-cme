@@ -1,0 +1,46 @@
+# Evidence indexes are asked before the web; text is shared only under an open licence
+
+After ADR 0027 the evidence check is the costly live part of a round: every round's checker
+searches for each guideline and trial, retries dead routes and reads whole pages (18 web
+lookups in a Full round, 11 to 14 in Economy, `docs/usage-measurement.md`). The default
+blueprint has about 1,017 decision points citing 383 guidelines, the same for every learner.
+The owner's aim (2026-12-08, #243): prepare beforehand what can be prepared, mostly on the
+owner's account, without infringing copyright.
+
+What the licences allow, as read on 2026-12-08 (not legal advice): the ESC publishes its
+guidelines for personal and educational use and requires explicit permission for AI-related
+use; NICE allows AI use only under licence through its API. Those are the two most cited
+bodies in the blueprint (NICE 40 tags, ESC 26). Full text in the PMC Open Access subset and at
+Europe PMC under CC0, CC BY or CC BY-SA may be redistributed with attribution, and Europe
+PMC's API gives each article's licence. PubMed abstracts may be under publishers' copyright.
+
+Decided:
+
+- **One index format, one engine command.** An evidence index is passages with a locator
+  (`[document, locator, text]` under a header of documents). `evidence-match` finds a claim's
+  passages by keywords in whatever indexes are in the work folder, with the keyword matching of
+  ADR 0027. The checker asks it first (`evidence_check.md` §0) and takes to the web only what
+  no passage settles. An older edition than the one a claim cites settles nothing.
+- **Text is distributed only under a licence that permits it.** The open-text index
+  (`evidence_index.py open`, the `evidence-index` workflow and branch) asks Europe PMC for each
+  source's licence and keeps its text only under CC0, CC BY or CC BY-SA; any other source is
+  listed with its identifiers and no text. A source's `expect` words must be in the title
+  Europe PMC returns, so that a wrong identifier indexes nothing. No model is involved.
+- **A learner's own library is theirs.** Documents a learner downloaded themselves are indexed
+  by the same script in a private place of theirs and copied into the work folder by the
+  assistant. The index is never published, attached or committed to this repository; feedback,
+  cards and logs paraphrase and cite. Whether a publisher's terms allow reading one's own copy
+  with an assistant is the learner's to judge; the guide says so.
+- **Not built yet** (tickets D to H of #243): the table that resolves guideline tags to
+  identifiers; the claims bank (verified claims in our own words, built by scheduled sessions
+  on the owner's account), which needs the owner's decision on how records written by a
+  web-reading session are validated before rounds rely on them; authors drawing on banked
+  claims; a setting for where a learner's library is; a real-app measurement.
+
+## Consequences
+
+- With an index in the folder, a claim it settles costs one engine call and a passage of at
+  most 1,800 characters instead of a search and a page.
+- The open index is empty until sources are resolved; until then only a learner with a library
+  of their own sees a saving.
+- The engine still never goes to the network, and still reads only the work folder.
