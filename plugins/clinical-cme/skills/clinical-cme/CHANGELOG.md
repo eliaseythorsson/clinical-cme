@@ -5,6 +5,17 @@ describe the skill; **page update** entries describe the learner's page, which u
 at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 [eliaseythorsson/clinical-cme](https://github.com/eliaseythorsson/clinical-cme/issues).
 
+## What is new in version 8.5.1
+
+- **Economy keeps the podcast picks.** They come from the episode index since 8.5.0 and cost
+  no search, so the Economy preset no longer turns them off. A learner on Economy gets the
+  Listening section from the next round; one who turned the picks off themselves keeps them
+  off.
+
+## Page update 5.11.1
+
+- The Economy option no longer says "no podcast picks".
+
 ## What is new in version 8.5.0
 
 Podcast picks from an episode index (#238). The Listening section no longer searches the web

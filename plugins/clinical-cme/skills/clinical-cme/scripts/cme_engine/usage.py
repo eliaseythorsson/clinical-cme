@@ -209,11 +209,11 @@ USAGE_MODES = ("full", "economy")
 MIX_KEYS = ("mcqs", "focused", "case")
 USAGE_PRESETS = {
     "full": {},
-    # economy: no evidence deepening, no podcast search, no guideline sweeps of the learner's own, and a
-    # smaller round: 2 MCQs and 1 focused question, the case every other round (CASE_EVERY)
+    # economy: no evidence deepening, no guideline sweeps of the learner's own, and a smaller round:
+    # 2 MCQs and 1 focused question, the case every other round (CASE_EVERY). The podcast picks
+    # stay on since 8.5.1: they come from the episode index and cost no search (issue #238)
     "economy": {
         "evidence_ladder": False,
-        "listening": False,
         "guideline_sweeps": "off",
         "mcqs": 2,
         "focused": 1,

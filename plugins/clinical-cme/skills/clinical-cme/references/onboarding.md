@@ -115,10 +115,10 @@ init` fills them in when they are left out.
 round looks like), asked word for word, with its two answers:
 
 > How much of your Claude usage should rounds use?
-> - **Full**: more sources are checked, and each round ends with podcast picks. Best on a plan
->   with high usage limits.
-> - **Economy**: noticeably lower usage, and lower quality: fewer sources are checked, no podcast
->   picks, and smaller rounds: 2 MCQs and a focused question, with the full case every other round.
+> - **Full**: more sources are checked, and rounds are larger. Best on a plan with high usage
+>   limits.
+> - **Economy**: noticeably lower usage, and lower quality: fewer sources are checked, and
+>   smaller rounds: 2 MCQs and a focused question, with the full case every other round.
 
 → `config.usage` `full` / `economy`. There is no default to accept silently: a learner who does
 not know their plan, or answers "not sure", gets **Economy**, said in one line ("Economy for now;
@@ -139,7 +139,7 @@ evidence (Economy has none) unless they ask; one they ask for is passed and stay
 podcast picks come unticked in the checklist below.
 
 Then, once, **the extras** as one checklist, each with its cost, ticked as the usage answer has
-them (Full: all four; Economy: all but the podcast picks); the learner unticks what they do not
+them (all four, with Full and with Economy); the learner unticks what they do not
 want, or accepts it as it stands (use multiple choice allowing several answers where the app
 offers it):
 
@@ -154,7 +154,7 @@ offers it):
 >   takes the place of a question, so a round is no longer.
 
 → pass **only what differs** from the usage's ticks: `config.flashcards`, `listening`,
-`under_the_hood`, `basis_questions` false (or `listening` true with Economy). What is passed becomes
+`under_the_hood`, `basis_questions` false. What is passed becomes
 the learner's own (kept whatever the usage); what is not follows the usage. `init` prints `extras`
 as they take effect: confirm from it in one line. Say that each can be changed later by asking
 ("no flashcards") or under Settings → Extras on the page; turning flashcards off stops new cards
@@ -308,7 +308,7 @@ Tell the learner (show this):
 take. Full: every claim the feedback rests on is
 checked against its source, each round ends with podcast picks, and repeat topics you answer
 well get the studies behind the recommendation. Economy uses noticeably less: only the
-facts the answer keys turn on are checked, there are no podcast picks or deeper evidence, and
+facts the answer keys turn on are checked, there is no deeper evidence, and
 rounds are smaller (2 MCQs and a focused question, the case every other round). The quality is
 lower, as fewer sources are checked. The sources are checked on Opus with Full and on Sonnet with
 Economy; the rest runs on the model you start the conversation in (see "Which model runs my
