@@ -1,7 +1,7 @@
 {
  "v": 1,
  "kind": "podcast_shows",
- "about": "The podcast shows shipped as the default list of the listening search (issue #211): curated by the skill's owner on 2026-12-06 from his Spotify follows (issue #193), with each show's RSS feed as Apple's podcast directory gave it. Content under CC BY-NC 4.0 (LICENSE.md). `areas`: the words that put a topic in a show's area, matched case-blind at the start of a word of the topic's sub-topic or topic label (first) or of its blueprint domain's name; a topic that matches none is in `general_area`, whose leading shows also top up every topic. Within an area the shows' order is the order they are read in; `feed` null: no feed known; `feed_checked` false: the feed is still to be checked, and is not read. The engine (scripts/cme_engine/podcasts.py) picks the feeds of a round from here; areas not listed in `areas` (Journal/news, Methods/statistics, Procedures, Non-medical) are only read when the learner names the show.",
+ "about": "The podcast shows shipped as the default list of the listening search (issue #211): curated by the skill's owner on 2026-12-06 from his Spotify follows (issue #193), with each show's RSS feed as Apple's podcast directory gave it. Content under CC BY-NC 4.0 (LICENSE.md). `areas`: the words that put a topic in a show's area, matched case-blind at the start of a word of the topic's sub-topic or topic label (first) or of its blueprint domain's name; a topic that matches none is in `general_area`, whose leading shows also top up every topic. Within an area the shows' order is the order they are read in; `feed` null: no feed known; `apple`: the show's id in Apple's directory, where its name there differs; `feed_checked` false: the feed is still to be checked, and is not read. The engine (scripts/cme_engine/podcasts.py) picks the feeds of a round from here; areas not listed in `areas` (Journal/news, Methods/statistics, Procedures, Non-medical) are only read when the learner names the show.",
  "general_area": "Internal medicine",
  "areas": {
   "Cardiology": [
@@ -83,12 +83,6 @@
   ]
  },
  "shows": [
-  {
-   "name": "Cardiology Fellowship Basics",
-   "area": "Cardiology",
-   "spotify": "https://open.spotify.com/show/3G9SLVovGYOSE0SKnVC4rD",
-   "feed": null
-  },
   {
    "name": "Cardionerds: A Cardiology Podcast",
    "area": "Cardiology",
@@ -262,13 +256,8 @@
    "name": "The IBCC Podcast",
    "area": "ICU",
    "spotify": "https://open.spotify.com/show/3jJcVbNOQ9Z8noXfVialvE",
-   "feed": null
-  },
-  {
-   "name": "A Gobbet o' Pus",
-   "area": "ID",
-   "spotify": "https://open.spotify.com/show/76ebtgskBUGpaHV9XO2Cd4",
-   "feed": "http://www.pusware.com/gobbet.xml"
+   "feed": "https://rss.libsyn.com/shows/126812/destinations/759227.xml",
+   "apple": 1435679111
   },
   {
    "name": "Breakpoints",
@@ -313,12 +302,6 @@
    "feed": "https://audioboom.com/channels/5034728.rss"
   },
   {
-   "name": "Hospital Medicine Unplugged",
-   "area": "Internal medicine",
-   "spotify": "https://open.spotify.com/show/7qFFBrdIR5vfyxgp4qTMNs",
-   "feed": "https://feed.podbean.com/rogermusa/feed.xml"
-  },
-  {
    "name": "The Clinical Problem Solvers",
    "area": "Internal medicine",
    "spotify": "https://open.spotify.com/show/6KQCxbfRj2986mE1tj5TF8",
@@ -343,12 +326,6 @@
    "feed": "https://rss.libsyn.com/shows/58274/destinations/220957.xml"
   },
   {
-   "name": "Beyond the Buzzwords: A Podcast for Medical Trainees",
-   "area": "Internal medicine",
-   "spotify": "https://open.spotify.com/show/7dj6bIbfxpSegd6u9MLY4k",
-   "feed": null
-  },
-  {
    "name": "BMJ Best Practice Podcast",
    "area": "Internal medicine",
    "spotify": "https://open.spotify.com/show/6o8LVj3320KyB5FkIYzNCg",
@@ -358,7 +335,8 @@
    "name": "Clinical Conversations",
    "area": "Internal medicine",
    "spotify": "https://open.spotify.com/show/0u7qPQsthMinh1RWNdjSJS",
-   "feed": null
+   "feed": "https://feeds.feedburner.com/Covid-19Conversations",
+   "apple": 1506169643
   },
   {
    "name": "Curbside Consults",
@@ -475,12 +453,6 @@
    "feed": "https://rss.buzzsprout.com/2264174.rss"
   },
   {
-   "name": "Virtual Grand Rounds",
-   "area": "Internal medicine",
-   "spotify": "https://open.spotify.com/show/1mgh6ut8QzQsF84ZyBMuEb",
-   "feed": null
-  },
-  {
    "name": "American Association of Neuromuscular & Electrodiagnostic Medicine (AANEM)",
    "area": "Neurology",
    "spotify": "https://open.spotify.com/show/6gKhpjxnrteh8ZAvFU3eqG",
@@ -535,12 +507,6 @@
    "feed": "https://pckb.org/feed.xml"
   },
   {
-   "name": "Primary Focus with Dr. Tara Kiran",
-   "area": "Primary care",
-   "spotify": "https://open.spotify.com/show/1FpGHTVyiU0nSCZK97a4It",
-   "feed": "https://api.substack.com/feed/podcast/3716448.rss"
-  },
-  {
    "name": "RCGP eLearning Podcast",
    "area": "Primary care",
    "spotify": "https://open.spotify.com/show/5IzsEWgFKZS6CTiN1pQIEc",
@@ -577,12 +543,6 @@
    "feed": "https://feeds.simplecast.com/Ebo3PeIR"
   },
   {
-   "name": "Rheumatology Notebooks",
-   "area": "Rheumatology",
-   "spotify": "https://open.spotify.com/show/0oR4qg0SOVCV3kSPcz9PXv",
-   "feed": null
-  },
-  {
    "name": "Talking Rheumatology Spotlight",
    "area": "Rheumatology",
    "spotify": "https://open.spotify.com/show/0kygBQZldvzL7u79HOLS74",
@@ -593,12 +553,6 @@
    "area": "Rheumatology",
    "spotify": "https://open.spotify.com/show/04xmaNPL4fC3TQyU0qhdlQ",
    "feed": "https://feed.podbean.com/msputman/feed.xml"
-  },
-  {
-   "name": "Cardiology Trials",
-   "area": "Journal/news",
-   "spotify": "https://open.spotify.com/show/0YvuKJbktlqnQIIjOQp3YL",
-   "feed": "https://api.substack.com/feed/podcast/2204012.rss"
   },
   {
    "name": "Freely Filtered, a NephJC Podcast",

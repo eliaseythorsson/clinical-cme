@@ -1,7 +1,7 @@
 {
  "v": 1,
  "kind": "podcast_shows_extra",
- "about": "Shows whose episodes the episode index also holds (issue #238) without being on the shipped default list (plugins/clinical-cme/skills/clinical-cme/templates/podcast_shows.json): shows learners have named as their own. Same shape as the shipped list's `shows`. `feed` null: the index builder (episode_index.py) looks the show up in Apple's directory by its name and reads the feed found there, so the name is the show's name as Apple lists it, or its beginning in whole words. Does not ship with the plugin.",
+ "about": "Shows whose episodes the episode index also holds (issue #238) without being on the shipped default list (plugins/clinical-cme/skills/clinical-cme/templates/podcast_shows.json): shows learners have named as their own, and shows taken off the shipped list because the weekly job cannot read them (issue #287). Same shape as the shipped list's `shows`. `feed` null: the index builder (episode_index.py) looks the show up in Apple's directory by its name and reads the feed found there, so the name is the show's name as Apple lists it, or its beginning in whole words. `apple`: the show's id in Apple's directory. `cannot_read`: why the job cannot read the show, as found when it was checked; the job still tries, and the summary of a build gives it with the show's error. Does not ship with the plugin.",
  "shows": [
   {
    "name": "Infectious Disease Puscast",
@@ -9,9 +9,10 @@
    "feed": null
   },
   {
-   "name": "ACCRAC",
+   "name": "Anesthesia and Critical Care Reviews and Commentary (ACCRAC) Podcast",
    "area": "Anaesthesia",
-   "feed": null
+   "feed": null,
+   "apple": 1116485154
   },
   {
    "name": "Depth of Anesthesia",
@@ -46,17 +47,21 @@
   {
    "name": "Plenary Session",
    "area": "Journal/news",
-   "feed": null
+   "feed": "https://feeds.feedburner.com/PlenarySession",
+   "apple": 1429998903
   },
   {
    "name": "Sensible Medicine",
    "area": "Journal/news",
-   "feed": null
+   "feed": null,
+   "apple": 1667709917,
+   "cannot_read": "Substack answers the job with HTTP 403, and no feed of the show off Substack is known"
   },
   {
-   "name": "JASN",
+   "name": "Journal of the American Society of Nephrology (JASN)",
    "area": "Nephrology",
-   "feed": null
+   "feed": "https://www.asn-online.org/media/podcast/feed.aspx?p=JASN",
+   "apple": 1524579597
   },
   {
    "name": "Casual Inference",
@@ -64,14 +69,16 @@
    "feed": null
   },
   {
-   "name": "In the Interim",
+   "name": "In the Interim...",
    "area": "Methods/statistics",
-   "feed": null
+   "feed": "https://feeds.transistor.fm/in-the-interim",
+   "apple": 1796598706
   },
   {
    "name": "Increments",
    "area": "Methods/statistics",
-   "feed": null
+   "feed": "https://feeds.fireside.fm/increments/rss",
+   "apple": 1514221797
   },
   {
    "name": "Learning Bayesian Statistics",
@@ -86,7 +93,8 @@
   {
    "name": "Nullius in Verba",
    "area": "Methods/statistics",
-   "feed": null
+   "feed": "https://feed.podbean.com/nulliusinverba/feed.xml",
+   "apple": 1672861665
   },
   {
    "name": "Quantitude",
@@ -116,7 +124,7 @@
   {
    "name": "Healthy Dialogue",
    "area": "Other",
-   "feed": null
+   "feed": "https://jamaauthorinterviews.libsyn.com/rss"
   },
   {
    "name": "Medical Safety Podcast",
@@ -124,14 +132,71 @@
    "feed": null
   },
   {
-   "name": "ESVS",
+   "name": "European Society for Vascular Surgery",
    "area": "Vascular surgery",
-   "feed": null
+   "feed": "https://media.rss.com/esvs/feed.xml",
+   "apple": 1599697038
   },
   {
    "name": "Scrubbing In",
    "area": "Surgery",
    "feed": null
+  },
+  {
+   "name": "Cardiology Fellowship Basics",
+   "area": "Cardiology",
+   "feed": null,
+   "spotify": "https://open.spotify.com/show/3G9SLVovGYOSE0SKnVC4rD",
+   "cannot_read": "only on Spotify: no RSS feed and no listing in Apple's directory"
+  },
+  {
+   "name": "A Gobbet o' Pus",
+   "area": "ID",
+   "feed": "http://www.pusware.com/gobbet.xml",
+   "spotify": "https://open.spotify.com/show/76ebtgskBUGpaHV9XO2Cd4",
+   "cannot_read": "pusware.com closes the connection, and Apple's directory gives the same feed"
+  },
+  {
+   "name": "Hospital Medicine Unplugged",
+   "area": "Internal medicine",
+   "feed": "https://feed.podbean.com/rogermusa/feed.xml",
+   "spotify": "https://open.spotify.com/show/7qFFBrdIR5vfyxgp4qTMNs",
+   "cannot_read": "its Podbean feed is gone (HTTP 410, the channel locked; last episode June 2026) and no other feed of it is known"
+  },
+  {
+   "name": "Beyond the Buzzwords: A Podcast for Medical Trainees",
+   "area": "Internal medicine",
+   "feed": null,
+   "spotify": "https://open.spotify.com/show/7dj6bIbfxpSegd6u9MLY4k",
+   "cannot_read": "Apple's directory lists the show (id 1548275842, inactive since 2024) without a feed, and no other feed of it is known"
+  },
+  {
+   "name": "Virtual Grand Rounds",
+   "area": "Internal medicine",
+   "feed": null,
+   "spotify": "https://open.spotify.com/show/1mgh6ut8QzQsF84ZyBMuEb",
+   "cannot_read": "only on Spotify: no RSS feed and no listing in Apple's directory"
+  },
+  {
+   "name": "Primary Focus with Dr. Tara Kiran",
+   "area": "Primary care",
+   "feed": "https://api.substack.com/feed/podcast/3716448.rss",
+   "spotify": "https://open.spotify.com/show/1FpGHTVyiU0nSCZK97a4It",
+   "cannot_read": "Substack answers the job with HTTP 403, and no feed of the show off Substack is known"
+  },
+  {
+   "name": "Rheumatology Notebooks",
+   "area": "Rheumatology",
+   "feed": null,
+   "spotify": "https://open.spotify.com/show/0oR4qg0SOVCV3kSPcz9PXv",
+   "cannot_read": "only on Spotify: no RSS feed and no listing in Apple's directory"
+  },
+  {
+   "name": "Cardiology Trials",
+   "area": "Journal/news",
+   "feed": "https://api.substack.com/feed/podcast/2204012.rss",
+   "spotify": "https://open.spotify.com/show/0YvuKJbktlqnQIIjOQp3YL",
+   "cannot_read": "Substack answers the job with HTTP 403, and no feed of the show off Substack is known"
   }
  ]
 }

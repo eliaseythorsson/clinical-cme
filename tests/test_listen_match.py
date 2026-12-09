@@ -612,13 +612,16 @@ def test_the_shipped_list_has_each_show_with_its_area_spotify_link_and_feed():
     with open(SHOWS, encoding="utf-8") as fh:
         data = json.load(fh)
     shows = data["shows"]
-    assert len(shows) == 95 and len({s["name"] for s in shows}) == 95
+    assert len(shows) == 87 and len({s["name"] for s in shows}) == 87
     assert data["general_area"] in data["areas"]
     for s in shows:
-        assert set(s) <= {"name", "area", "spotify", "feed", "feed_checked"}
+        assert set(s) <= {"name", "area", "spotify", "feed", "feed_checked", "apple"}
         assert re.fullmatch(r"https://open\.spotify\.com/show/[A-Za-z0-9]{22}", s["spotify"])
         assert s["feed"] is None or re.match(cme.FEED_URL_RE, s["feed"])
-    assert sum(s["feed"] is None for s in shows) == 6
+        assert isinstance(s.get("apple", 0), int)
+    # issue #287: a show the weekly job cannot read is not shipped (episode_shows_extra.json
+    # records it with the reason)
+    assert sum(s["feed"] is None for s in shows) == 0
     assert os.path.getsize(SHOWS) < 64 * 1024
 
 
@@ -629,13 +632,13 @@ def test_a_block_that_starts_in_a_thinly_covered_field_is_told_once(tmp_path):
     rnd = Round(tmp_path).setup()
     st = rnd.read_json("store", "data", "state.json")
     data = cme.shipped_shows()
-    assert cme.thin_coverage(st, "Infectious diseases", data) is None  # five shows
+    assert cme.thin_coverage(st, "Infectious diseases", data) is None  # four shows
     assert cme.thin_coverage(st, "Radiology", data) == {"area": "Radiology", "shows": 1}
     assert cme.thin_coverage(st, "General internal medicine", data) is None  # the general area
     assert cme.thin_coverage(st, "Dermatology", data) is None  # no area of its own to count
     st["profile"]["podcast_sources"] = {
         "trusted": [],
-        "avoid": ["Febrile", "Breakpoints", "Communicable", "ID:IOTS"],
+        "avoid": ["Febrile", "Breakpoints", "Communicable"],
     }
     assert cme.thin_coverage(st, "Infectious diseases", data) == {"area": "ID", "shows": 1}
     st["config"]["listening"] = False
