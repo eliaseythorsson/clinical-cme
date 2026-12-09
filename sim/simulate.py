@@ -2556,6 +2556,7 @@ def report_markdown(rep):
     ]
     if "tokens" in rep:  # reports made before issue #94 have no token count
         lines += tokens_markdown(rep["tokens"])
+    lines += ladder_markdown(rep.get("ladder"))  # reports made before issue #273 have none
     q = rep.get("quality") or {}
     if q.get("items") or q.get("feedback") or q.get("problems"):
 
@@ -2653,6 +2654,69 @@ def confident_misses(items):
     return n
 
 
+LADDER = ("confirmed row", "card", "row", "passage", "web", "not settled")
+CLAIM_RE = re.compile(r"^#{2,4}[ \t]+(\d+)[.)]", re.M)
+SETTLED_BY_RE = re.compile(r"^[ \t>*_`-]*Settled by[ \t*_`]*:[ \t*_`]*(.*)$", re.M | re.I)
+
+
+def check_ladder(work):
+    """Which step of the check ladder settled each claim of the round's evidence files (issue
+    #273): {"files": {name: [{"claim": n, "step": step}]}, "totals": {step: n}}, by number only
+    (the claims' text stays in the run folder). A block without a `Settled by:` line is
+    `unrecorded`; a file checked twice counts its last check (the blocks after the last end
+    lines but one). Files of a round prepared ahead (`next/`) are listed under their path."""
+    files, totals = {}, {}
+    for folder in (work, os.path.join(work, "next")):
+        for name in ("evidence_questions.md", "evidence_case.md"):
+            path = os.path.join(folder, name)
+            if not os.path.isfile(path):
+                continue
+            text = read(path)
+            ends = [m.end() for m in re.finditer(r"^Keys contradicted:.*$", text, re.M)]
+            if len(ends) > 1:
+                text = text[ends[-2] :]
+            text = text.split("\n## Cards", 1)[0]
+            heads = list(CLAIM_RE.finditer(text))
+            claims = []
+            for i, m in enumerate(heads):
+                block = text[m.start() : heads[i + 1].start() if i + 1 < len(heads) else len(text)]
+                said = SETTLED_BY_RE.search(block)
+                value = " ".join(said.group(1).strip(" \t*_`.").lower().split()) if said else ""
+                step = next((st for st in LADDER if value.startswith(st)), "unrecorded")
+                claims.append({"claim": int(m.group(1)), "step": step})
+                totals[step] = totals.get(step, 0) + 1
+            files[os.path.relpath(path, work)] = claims
+    return {"files": files, "totals": totals}
+
+
+def ladder_markdown(ladder):
+    """The report's section on the check ladder: the step of each claim, and the totals."""
+    if not ladder or not ladder.get("files"):
+        return []
+    order = LADDER + ("unrecorded",)
+    lines = [
+        "## Check ladder",
+        "",
+        "The step that settled each claim of the evidence files, from their `Settled by:` lines "
+        "(`references/evidence_check.md` §4; issue #273), in the order the steps are tried.",
+        "",
+        "| File | Claims, by number: step |",
+        "|---|---|",
+    ]
+    for name, claims in ladder["files"].items():
+        lines.append(
+            "| %s | %s |"
+            % (name, "; ".join("%d: %s" % (c["claim"], c["step"]) for c in claims) or "none")
+        )
+    t = ladder["totals"]
+    lines += [
+        "",
+        "Totals: %s." % ", ".join("%s %d" % (st, t[st]) for st in order if st in t),
+        "",
+    ]
+    return lines
+
+
 def cmd_report(args):
     rnd, res = run_checks(args.run)
     write_json(rp(args.run, "checks.json"), res)
@@ -2695,6 +2759,7 @@ def cmd_report(args):
         "checks": res["checks"],
         "timings": timings(rnd),
         "tokens": tokens(args.run),
+        "ladder": check_ladder(rnd.work),
         "quality": quality,
         "note": args.note,
     }

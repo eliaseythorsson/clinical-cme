@@ -26,10 +26,11 @@ from .constants import (
     TOPIC_CARDS_FILE,
 )
 from .guidelines import TAG_BRACKET_RE, point_tags
+from .layout import STATE_PATH
 from .listen import SHORT_WORD, Rung, _plain, split_words
 from .podcasts import show_key
-from .utilities import die, load_json, today_from
-from .work import PLAN_FILE, in_work
+from .utilities import LIBRARY_REPO_RE, die, load_json, today_from
+from .work import NEXT_DIR, PLAN_FILE, PUBLISH_DIR, in_work, work_info
 
 # ---------------------------------------------------------------- the evidence indexes (issue #243)
 #
@@ -275,7 +276,9 @@ class Index:
 
 def round_evidence(work):
     """The evidence indexes in the work folder, the learner's own library first: its database
-    when there is one this Python can ask, else its JSON lines; then the open index."""
+    when there is one this Python can ask, else its JSON lines; until the library is brought
+    in, the rows of its topic cards in its place (`cards_index`, the ladder: issue #273); then
+    the open index."""
     out = []
     for source, name in EVIDENCE_FILES.items():
         opened = open_db(work) if source == "personal" else None
@@ -286,6 +289,118 @@ def round_evidence(work):
         if path:
             header, rows = read_evidence(path)
             out.append(Index(source, header, rows=rows))
+        elif source == "personal":
+            cards = cards_index(work)
+            if cards:
+                out.append(cards)
+    return out
+
+
+# ---------------------------------------------------------------- the ladder (issue #273)
+#
+# A round brings in the library's small files first, its topic cards (cards.jsonl) and its
+# confirmations (confirmed.jsonl), and its database only when a claim misses them. Until then the
+# rows the cards hold stand in for the library's rows (an index of source "cards": rows, no
+# passages), so that a claim settled by a confirmed row needs nothing more. A claim the small
+# files cannot settle (no confirmed row that holds it) is a miss: the library is brought in, and
+# the claim asked again. The checker's evidence file records, for each claim, the step that
+# settled it (LADDER_STEPS, `**Settled by:**`), and `finish-prepare` counts them.
+
+
+def cards_index(work):
+    """The rows of the library's topic cards in the work folder as an index of source `cards`
+    (one document per guideline tag and file, no passages), or None when there are no cards or
+    they hold no row."""
+    path = in_work(work, EVIDENCE_CARDS) or in_work(work, EVIDENCE_CARDS + ".gz")
+    if not path:
+        return None
+    header, cards = read_cards(path)
+    documents, places, lines, seen = [], {}, [], set()
+    for card in cards:
+        for row in card["rows"]:
+            rid = str(row.get("row") or "")
+            if not rid or rid in seen or not row.get("text"):
+                continue
+            seen.add(rid)
+            sha = _row_parts(rid)[0]
+            key = (card.get("tag"), sha)
+            if key not in places:
+                places[key] = len(documents)
+                documents.append({"tag": card.get("tag"), "sha": sha, "rows": 0})
+            doc = places[key]
+            documents[doc]["rows"] += 1
+            one = {k: row.get(k) for k in ("page", "number", "section", "strength", "level")}
+            one.update(
+                id=rid,
+                source=row.get("read_by") or "rule",
+                confirmed=bool(row.get("confirmed")) or row.get("read_by") == "rule+ai",
+            )
+            locator = "p. %s" % row["page"] if isinstance(row.get("page"), int) else ""
+            lines.append([doc, locator, str(row["text"]), one])
+    if not lines:
+        return None
+    head = {"kind": "evidence_index", "built": header.get("built"), "source": "cards"}
+    head["documents"] = documents
+    return Index("cards", head, rows=lines)
+
+
+def learner_library(work):
+    """Where the learner keeps their library (`profile.library` of the ledger the job in the
+    work folder opened; for a round prepared ahead, the job of the folder above `next`), or
+    None when there is none or no ledger is at hand."""
+    folders = [work]
+    if os.path.basename(os.path.normpath(work or "")) == NEXT_DIR:
+        folders.append(os.path.dirname(os.path.normpath(work)))
+    for folder in folders:
+        info = work_info(folder)
+        path = in_work(folder, os.path.join(PUBLISH_DIR, *STATE_PATH.split("/")))
+        path = path or info.get("state")
+        if not path or not os.path.isfile(path):
+            continue
+        try:
+            profile = load_json(path).get("profile") or {}
+        except Exception:  # noqa: BLE001 - a ledger that cannot be read names no library
+            return None
+        return profile.get("library") if isinstance(profile, dict) else None
+    return None
+
+
+def library_fetch(work, place):
+    """How the library's database is brought into the work folder from `place` (a repository
+    as "owner/name", or a folder), as evidence_library.md says: a command or a sentence."""
+    if not place:
+        return (
+            "copy the library's database (library.db.gz, else library.jsonl.gz) into %s from "
+            "where `start` printed `library` (evidence_library.md)" % work
+        )
+    if LIBRARY_REPO_RE.match(place):
+        return (
+            "gh api 'repos/%s/contents/%s.gz?ref=index' -H 'Accept: application/vnd.github.raw' "
+            "> %s" % (place, EVIDENCE_DB, os.path.join(work, EVIDENCE_DB + ".gz"))
+        )
+    return "copy %s (else %s) from the folder %s into %s" % (
+        EVIDENCE_DB + ".gz",
+        EVIDENCE_FILES["personal"],
+        place,
+        work,
+    )
+
+
+def ladder_misses(work, indexes, claims, confirmed):
+    """The keys of the claims the small files leave open ([] when the library is in the work
+    folder, or the learner has none): no confirmed row, cited or matched, came back for them."""
+    if any(index.source == "personal" for index in indexes):
+        return []
+    has_small = any(index.source == "cards" for index in indexes) or bool(confirmed.by_row)
+    if not has_small and not learner_library(work):
+        return []
+    out = []
+    for claim in claims:
+        rows = [r for r in claim.get("cited") or [] if r.get("found")] + list(
+            claim.get("rows") or []
+        )
+        if not any(r.get("status") == "confirmed" for r in rows):
+            out.append(claim["key"])
     return out
 
 
@@ -563,18 +678,22 @@ def cmd_evidence_match(args):
         if index.row_count:
             said["rows"] = index.row_count
     if not indexes:
-        print(
-            json.dumps(
-                {
-                    "ok": True,
-                    "indexes": [],
-                    "claims": [],
-                    "open_index": EVIDENCE_URL,
-                    "note": "no evidence index in the work folder: check the claims by the "
-                    "routes of evidence_check.md §2 and §3",
-                }
+        out = {
+            "ok": True,
+            "indexes": [],
+            "claims": [],
+            "open_index": EVIDENCE_URL,
+            "note": "no evidence index in the work folder: check the claims by the "
+            "routes of evidence_check.md §2 and §3",
+        }
+        place = learner_library(args.work)
+        if place:  # the learner keeps one: on a miss it is brought in (the ladder, issue #273)
+            out["library"] = "not brought in"
+            out["then"] = (
+                "the learner keeps a library: bring in its database (%s) and ask again"
+                % (library_fetch(args.work, place))
             )
-        )
+        print(json.dumps(out))
         return
     if not finds:
         die("evidence-match takes --find KEY='keyword; keyword' for each claim")
@@ -600,7 +719,17 @@ def cmd_evidence_match(args):
         if document:
             claim["document"] = document
         claims.append(claim)
-    print(json.dumps({"ok": True, "indexes": listing, "claims": claims}, ensure_ascii=False))
+    out = {"ok": True, "indexes": listing, "claims": claims}
+    misses = ladder_misses(args.work, indexes, claims, confirmed)
+    if misses:
+        out["library"] = "not brought in"
+        out["misses"] = misses
+        out["then"] = (
+            "the small files leave these claims open: bring in the library's database (%s), "
+            "then ask evidence-match again for them only (evidence_check.md §0)"
+            % library_fetch(args.work, learner_library(args.work))
+        )
+    print(json.dumps(out, ensure_ascii=False))
 
 
 # ---------------------------------------------------------------- confirmed rows (issue #267)

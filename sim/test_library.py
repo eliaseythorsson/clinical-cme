@@ -12,6 +12,8 @@ of the round `sim/simulate.py init --persona strong --today 2026-12-08` plans (f
 neutropenia, HEME-08a; pericarditis, CARD-07a), four are their neighbours (an older edition, the
 outpatient and fungal guidance, cardio-oncology) and four are other guidelines whose words
 overlap (troponin, colchicine, vancomycin, one hour, beta-lactam), so that ranking is tested too.
+With `--rows` it also writes their recommendation tables as rows (`_rows/`, issue #273), so that
+the index has rows and the build writes topic cards for the round's decision points.
 
 The text is written for this test: no guideline's wording, structured as a guideline is
 (abbreviations, sections, recommendation tables with class and level). The figures follow what
@@ -22,6 +24,7 @@ library, the folder and its index are never committed; FOLDER should be outside 
 """
 
 import argparse
+import json
 import os
 import sys
 
@@ -448,11 +451,65 @@ def write(folder):
     return paths
 
 
+TABLE_HEAD = "| Recommendation | Class | Level |"
+
+
+def rows_of(body):
+    """The recommendation rows of a test document, as a model's reading of its tables would give
+    them (evidence_rows.ai_rows: page, section, text, class, level): each `## ` section counts as a
+    page (a Markdown document has none), and the class "II" of the documents modelled on ESMO's
+    grading is given as "IIa", the nearest ESC class the reader takes."""
+    rows, page, section, in_table = [], 0, None, False
+    for line in body.splitlines():
+        if line.startswith("## "):
+            page, section, in_table = page + 1, line[3:].strip(), False
+        elif line.strip() == TABLE_HEAD:
+            in_table = True
+        elif in_table and line.startswith("|") and not line.startswith("|---"):
+            text, cls, level = [c.strip() for c in line.strip("|").split("|")]
+            cls = "IIa" if cls == "II" else cls
+            rows.append(
+                {
+                    "page": max(page, 1),
+                    "section": section,
+                    "text": text,
+                    "class": cls,
+                    "level": level,
+                }
+            )
+        else:
+            in_table = in_table and line.startswith("|")
+    return rows
+
+
+def write_rows(folder):
+    """The rows of each document with recommendation tables, where the library builder takes a
+    model's rows (`_rows/<file's name>.ai.jsonl`, issue #268), so that its index, database and
+    topic cards (issues #266, #271) have rows to give (issue #273). Returns their paths."""
+    out = os.path.join(folder, "_rows")
+    os.makedirs(out, exist_ok=True)
+    paths = []
+    for tag, body in DOCUMENTS.items():
+        rows = rows_of(body)
+        if not rows:
+            continue
+        path = os.path.join(out, tag.replace("/", " ") + ".ai.jsonl")
+        with open(path, "w", encoding="utf-8") as f:
+            f.writelines(json.dumps(r, ensure_ascii=False) + "\n" for r in rows)
+        paths.append(path)
+    return paths
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("folder", help="where to write the documents (outside the repository)")
+    ap.add_argument(
+        "--rows",
+        action="store_true",
+        help="also write the documents' recommendation rows, as a model's reading (issue #273)",
+    )
     args = ap.parse_args(argv)
-    for path in write(args.folder):
+    for path in write(args.folder) + (write_rows(args.folder) if args.rows else []):
         print(path)
     return 0
 

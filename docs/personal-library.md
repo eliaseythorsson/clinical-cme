@@ -57,7 +57,9 @@ replace with the full document.
 
 ## What a round does with it
 
-At the start, the assistant copies `library.db.gz` (or `library.jsonl.gz`) into the round's work folder. The evidence
+At the start, the assistant copies only the two small files, `cards.jsonl` and `confirmed.jsonl`, into the
+round's work folder (the check ladder, issue #273); `library.db.gz` (or `library.jsonl.gz`) follows only when a
+claim misses them, by the command `evidence-match` prints. The evidence
 check then asks the engine (`cme.py evidence-match`) for the passages that hold a claim's
 keywords, and settles the claim from a passage that gives the recommendation or figure, citing
 your document, its year and the page or section. Only what your library does not settle is
@@ -99,7 +101,7 @@ The blueprint is `blueprint.json` beside `evidence_index.py` (copy it from
 rebuilds with `--if-changed`. Cards are your documents' text: they stay where the index is
 (publish `cards.jsonl` to the `index` branch with the rest).
 
-In a round (issue #272) the assistant brings `cards.jsonl` in with the index, and the author
+In a round (issue #272) the assistant brings `cards.jsonl` in at the start, and the author
 gets the cards of its items' sub-topics, each row with its status (`cme.py topic-cards`). The
 author writes from a row only when its text answers the decision asked, and cites it by id; the
 checker reads each cited row by its id, against its page until it is confirmed, and judges for
@@ -121,7 +123,7 @@ rebuild keeps them:
   each rebuild replaces;
 - with a folder, beside `library.db.gz` (in `_index/` when you build there).
 
-The assistant brings it in with the index and writes it back after the check; a session that
+The assistant brings it in at the start, with the topic cards, and writes it back after the check; a session that
 may only read the repository leaves it as it was, and the rows are read again next time. A mark
 goes stale by itself when you replace the document (its hash changes) or a claim cites a newer
 edition of the guideline; the row is then read against its page again. To start afresh, delete

@@ -210,6 +210,7 @@ KEEP = (
     "guideline_region",
     "specialty",
     "pitch",
+    "library",
 )
 NOISE = ("files", "publish", "out", "bytes")
 AT_COMMANDS = ("start", "answer", "sent", "present", "save", "close")
@@ -530,6 +531,8 @@ def started(E, args, out, resume=False, late=None):
     """What the round's first message needs, from `start`'s output. `late`: the reflection of the last
     saved round was offered before it (work.json's `late_reflection`): closed now, or skipped."""
     nxt = {"keep": {k: out.get(k) for k in KEEP if k in out}}
+    if not nxt["keep"].get("library"):  # only a learner who keeps one
+        nxt["keep"].pop("library", None)
     if isinstance(nxt["keep"].get("prepared"), dict):
         # which sealed files are ready or unchecked is `turn`'s to act on (the helpers it starts): kept
         # out, so no `next` names the case's files before its last answer
@@ -593,6 +596,16 @@ def started(E, args, out, resume=False, late=None):
         nxt["send"] = "nothing yet: `say` goes out with the %s, once `turn` prints %s" % (
             ("questions", "them") if first == "questions" else ("case", "it")
         )
+        if out.get(
+            "library"
+        ):  # the ladder (issue #273): its small files before the round is written
+            nxt.setdefault("read", []).append(
+                ref(
+                    "evidence_library.md",
+                    "the learner keeps a library: bring in its small files before the round is "
+                    "written, its index only on a miss",
+                )
+            )
     if late and late.get(
         "attach"
     ):  # the late close's Anki file goes with the round's first message

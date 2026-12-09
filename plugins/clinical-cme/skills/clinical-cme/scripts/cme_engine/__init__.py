@@ -92,7 +92,8 @@ work.json; every later command of the job reads it there (a `--today` given to i
 #   listen.py
 #     the listening picks (issue #238) -> listen-match
 #   evidence.py
-#     the evidence indexes (issue #243) -> evidence-match
+#     the evidence indexes (issue #243)
+#     the ladder (issue #273) -> evidence-match
 #     confirmed rows (issue #267) -> evidence-confirm
 #     topic cards (issue #272) -> topic-cards
 #   clock.py
