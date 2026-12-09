@@ -25,7 +25,7 @@ from .cards import (
     suspend_for_records,
 )
 from .clock import read_times, stamp
-from .constants import PARAGRAPHS, PREPARED_MAX_AGE_DAYS
+from .constants import LADDER_STEPS, PARAGRAPHS, PREPARED_MAX_AGE_DAYS
 from .guidelines import (
     GUIDELINE_STATUSES,
     NOT_READ,
@@ -257,6 +257,31 @@ CONTRADICTED_RE = re.compile(
 )
 
 
+SETTLED_RE = re.compile(r"^[ \t>*_`-]*Settled by[ \t*_`]*:[ \t*_`]*(.*)$", re.M | re.I)
+
+
+def ladder_steps(text):
+    """How the claims of an evidence file were settled, by the step of the ladder each block's
+    `Settled by:` line names (LADDER_STEPS, issue #273; `unrecorded` for a block without one),
+    the blocks after the last end lines but one, as `checked_counts` reads them: {step: n}, the
+    steps no claim took left out."""
+    text = text or ""
+    lines = list(CHECKED_RE.finditer(text))
+    body = text[
+        lines[-2].end() if len(lines) > 1 else 0 : lines[-1].start() if lines else len(text)
+    ]
+    starts = [m.start() for m in EVIDENCE_BLOCK_RE.finditer(body)]
+    out = {}
+    for i, at in enumerate(starts):
+        block = body[at : starts[i + 1] if i + 1 < len(starts) else len(body)]
+        block = block.split("\n## ", 1)[0]  # not into the Cards section after the last claim
+        said = SETTLED_RE.search(block)
+        value = " ".join(said.group(1).strip(" \t*_`.").lower().split()) if said else ""
+        step = next((s for s in LADDER_STEPS if value.startswith(s)), "unrecorded")
+        out[step] = out.get(step, 0) + 1
+    return {s: out[s] for s in LADDER_STEPS + ("unrecorded",) if s in out}
+
+
 def contradicted_keys(text):
     """The number on an evidence file's `Keys contradicted: <n>` line (the last one, if the
     file was written twice), or None when the file has no such line."""
@@ -416,6 +441,11 @@ def _evidence_counts(folder, files, out):
             % (folder, "; ".join(problems))
         )
     total = sum(per_file.values())
+    steps = {name: ladder_steps(files[name]) for name in checked}
+    steps_total = {}
+    for counts in steps.values():
+        for step, n in counts.items():
+            steps_total[step] = steps_total.get(step, 0) + n
     out.update(
         {
             "evidence": per_file,
@@ -423,6 +453,8 @@ def _evidence_counts(folder, files, out):
             "not_verified": checked,
             "not_verified_total": sum(c["not_verified"] for c in checked.values()),
             "claims_total": sum(c["claims"] for c in checked.values()),
+            "steps": steps,
+            "steps_total": steps_total,
         }
     )
     return total, checked

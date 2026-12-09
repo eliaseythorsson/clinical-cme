@@ -144,6 +144,16 @@ persona and the scorer exist only in the simulation. A figure not passed is show
 recorded" (a cost with some examiner turns missing is shown as "at least …"); it never fails a
 run. `history` lists the cost to a learner per report.
 
+## Check ladder
+
+The report's **Check ladder** section gives, for each claim of the round's evidence files (and of
+`next/`'s, when the round was prepared ahead), the step that settled it, read from its `Settled
+by:` line (`references/evidence_check.md` §4, issue #273): `confirmed row`, `card`, `row`,
+`passage`, `web`, `not settled`, or `unrecorded` for a claim without the line; by number only,
+with the totals. With a test library (`sim/test_library.py <folder> --rows`, which also writes the
+documents' recommendation rows, so that the build makes topic cards) it is how the ladder's
+saving is measured (`docs/usage-measurement.md`).
+
 ## Clinical-quality score
 
 After the round a separate agent, the quality scorer, reads the messages, the keys and the

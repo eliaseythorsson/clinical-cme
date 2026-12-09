@@ -97,3 +97,16 @@ Decided:
   rule is written once, as rule 16 (`standards_evidence.md`).
 - A pruning pass by a model (#310) changes only what the builder writes into `cards.jsonl`; the
   round's side stays as it is.
+
+## Amended by issue #273
+
+- The check ladder: a round brings in the library's small files only (`cards.jsonl`,
+  `confirmed.jsonl`) at its start, and the database on the first claim they miss. Until then
+  `evidence-match` reads the cards' rows in place of the library's (an index of source `cards`:
+  rows, no passages), lists the claims no confirmed row answers under `misses`, and prints the
+  command that brings the database in from where the ledger's `library` says. The engine still
+  never goes to the network: the command is run by the checker or the assistant.
+- Each claim of an evidence file records the step that settled it (`Settled by:` confirmed row,
+  card, row, passage, web, or not settled), also when the assistant checks for itself;
+  `finish-prepare` and the simulation report count them, so that what the ladder saves can be
+  measured against `docs/usage-measurement.md`.

@@ -14,17 +14,26 @@ a folder's path; null: none). A learner who says where it is ("my library is in
 `<owner>/<repo>`") is saying it once: `settings --profile '{"library": "<owner>/<repo>"}'`
 (`null` to forget it); the prepared round stands.
 
-The assistant running the round brings the file in, at the start of the round or of a
-preparation, when `library` is set:
+**The ladder** (issue #273), with every usage preset, Economy included: the small files first,
+the library itself only when a claim misses them. When `library` is set, the assistant running
+the round brings in, at the start of the round or of a preparation, before the author is
+started, only the library's two small files: its topic cards, `cards.jsonl`, and its confirmed
+rows, `confirmed.jsonl` (below). The index and the database are brought in only when a claim
+misses them: then `evidence-match` lists the claim under `misses` and gives, as `then`, the
+command that fetches the database from where `library` says; whoever runs the check (the checker,
+or the assistant checking for itself) runs it once, and asks again for those claims
+(`evidence_check.md` §0). A round whose claims all rest on confirmed rows never fetches it.
+
+How each file is fetched, into the work folder (`<work>`; when preparing ahead, `<work>/next`):
 
 - **a repository of theirs that this session can read**: `gh api
-  repos/<owner>/<repo>/contents/library.jsonl.gz?ref=<branch> -H 'Accept:
-  application/vnd.github.raw' > <work>/library.jsonl.gz` (the branch the library's own job
-  writes its index to, `index` by default); where the repository has `library.db.gz`, fetch
-  that the same way instead (`<work>/library.db.gz`: the engine unpacks it and asks it first,
-  and falls back to the lines by itself when this Python cannot ask a database);
-- **a folder on their computer that is connected to this session**: copy `library.db.gz` (or
-  `library.db`), else `library.jsonl.gz`, from it into the work folder.
+  'repos/<owner>/<repo>/contents/<file>?ref=<branch>' -H 'Accept: application/vnd.github.raw' >
+  <work>/<file>`, from the branch the library's own job writes its index to (`index` by default)
+  for `cards.jsonl` and, on a miss, `library.db.gz` (the engine unpacks it and asks it first,
+  and falls back to the lines by itself when this Python cannot ask a database; a repository
+  without it: `library.jsonl.gz`); `confirmed.jsonl` from the default branch (below);
+- **a folder on their computer that is connected to this session**: copy the same files from it
+  into the work folder.
 
 When the library's index was built with the row parsers (`evidence_rows.py`, beside the
 builder), a guideline's recommendations are also in it as rows: one recommendation each, with
@@ -39,11 +48,9 @@ words; one not yet confirmed is checked against the guideline by the web routes
 
 When the library's build wrote **topic cards** (`cards.jsonl`, beside the index: for each
 decision point of the blueprint, the few rows of the guideline it cites that its words matched),
-bring that file in too, from the same place and the same way, before the author is started. The
-author runs `topic-cards` on it and writes from the rows that govern a decision, citing them by
+the author runs `topic-cards` on it and writes from the rows that govern a decision, citing them by
 id; the checker reads each cited row by its id and confirms it against its page (`standards_evidence.md`
-rule 16). No file there: the round is written as before. When preparing ahead, the work folder
-for all of these files is `<work>/next`, where the plan and the checkers' list files are.
+rule 16). No file there: the round is written as before.
 
 `evidence-match` gives, for each claim, the part of a passage round its keywords. That is
 enough to settle most claims; ask again with `--full` for a claim whose recommendation is cut
@@ -57,7 +64,7 @@ claims cite the same edition. The marks are a small text file, `confirmed.jsonl`
 library's index and never inside it, so a rebuild keeps them. Like the index, it is the
 learner's: never published, attached or sent anywhere else.
 
-- **Bring it in** with the index, into the same folder (`<work>`, as above): from a repository, `gh api
+- **Bring it in** with the topic cards, at the start, into the same folder (`<work>`, as above): from a repository, `gh api
   repos/<owner>/<repo>/contents/confirmed.jsonl -H 'Accept: application/vnd.github.raw' >
   <work>/confirmed.jsonl` from its **default branch** (not `index`: that branch is replaced
   at every rebuild); from a connected folder, the file beside `library.db.gz`. Not there yet: none.

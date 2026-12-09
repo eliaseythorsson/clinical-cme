@@ -345,7 +345,10 @@ COMMANDS = (
         "file names only: `evidence` (keys contradicted per file), `contradicted` (the total), "
         '`not_verified` (per file: `claims`, `not_verified`, and `untried`, the "not verified" '
         "blocks without a `Tried:` line; `not_verified` is the larger of the line's number and the "
-        "blocks so marked), `not_verified_total`, `claims_total`, `recheck` (the evidence files that"
+        "blocks so marked), `not_verified_total`, `claims_total`, `steps` (per file, its claims "
+        "by the step of the ladder that settled each, from their `Settled by:` lines: `confirmed "
+        "row`, `card`, `row`, `passage`, `web`, `not settled`, and `unrecorded` for a block "
+        "without one; issue #273) and `steps_total`, `recheck` (the evidence files that"
         " go back to their checker: more than a third of the file's claims not verified, or any "
         "`untried`; also a part whose cards are not settled, see `cards`), `revise` and `stashed`. With "
         "cards in a part's kit (rule 13), `cards` per evidence file: `cards`, `verified`, `dropped`, "
@@ -486,8 +489,15 @@ COMMANDS = (
         "keywords, with the fields of `rows` (no `matched`), `found`, `tag_cited` (whether its "
         "document is the guideline the claim's `--tag` names) and, unless it is confirmed, "
         "`passage`: the passage of its page that shares most of its words, to read it against "
-        "(`locator`, `text`); a row no index holds is `{row, found: false}`. With no index in the "
-        "folder: `indexes` empty and a `note` to check by the web routes.",
+        "(`locator`, `text`); a row no index holds is `{row, found: false}`. The ladder (issue "
+        "#273): until the library's index is in the folder, the rows of its topic cards "
+        "(`W/cards.jsonl`) stand in for its rows, as an index of `source` `cards` (rows, no "
+        "passages); then `misses` lists the claims for which no `confirmed` row (cited or "
+        "matched) came back, with `library` `not brought in` and a `then` line: how to bring in "
+        "the library's database (the command for the repository or folder the ledger's "
+        "`profile.library` names) before the claims are asked again. With no index in the "
+        "folder: `indexes` empty and a `note` to check by the web routes (and, when the ledger "
+        "names a library, `library` and `then`).",
     ),
     (
         "`evidence-confirm --work W [--row ID…] [--merge FILE]…`",
@@ -656,13 +666,15 @@ WORK_FILES = (
     ("`plan.json`", "`start`", "whoever writes the items"),
     (
         "`library.jsonl.gz`",
-        "the examiner, when the learner keeps a library of their own: its index, copied from "
-        "where they keep it (`evidence_library.md`; issue #243). Never published",
+        "the examiner, when the learner keeps a library of their own and a claim misses the "
+        "small files: its index, copied from where they keep it (`evidence_library.md`; issues "
+        "#243, #273). Never published",
         "`evidence-match`",
     ),
     (
         "`library.db` (or `library.db.gz`)",
-        "the examiner, when the learner's library comes as a database: the same passages with a "
+        "the examiner (or the checker), on the first claim the small files miss, when the "
+        "learner's library comes as a database: the same passages with a "
         "full-text index, and its guidelines' recommendation rows with theirs (issue #266), "
         "copied from where they keep it; a compressed one is unpacked by the "
         "engine (`evidence_library.md`; issue #247). Never published",
@@ -670,16 +682,17 @@ WORK_FILES = (
     ),
     (
         "`confirmed.jsonl`",
-        "the examiner, with the library's index: the rows confirmed so far, copied from beside "
-        "it (none yet: no file); then `evidence-confirm`, one line per row a checker confirmed "
+        "the examiner, with the topic cards at the start: the rows confirmed so far, copied from "
+        "beside the library's index (none yet: no file); then `evidence-confirm`, one line per row a checker confirmed "
         "(`evidence_library.md`; issue #267). Never published: it goes back beside the index",
         "`evidence-match` (each row's `status`), `evidence-confirm`",
     ),
     (
         "`cards.jsonl` (or `cards.jsonl.gz`)",
-        "the examiner, with the library's index: its topic cards, copied from beside it "
-        "(`evidence_library.md`; issue #271). Never published",
-        "`topic-cards`",
+        "the examiner, at the start of the round or preparation (before the index, which is "
+        "brought in only on a miss): the library's topic cards, copied from beside its index "
+        "(`evidence_library.md`; issues #271, #273). Never published",
+        "`topic-cards`, `evidence-match` (its rows, until the index is in the folder)",
     ),
     (
         "`topic_cards.json`",

@@ -1,0 +1,223 @@
+# SPDX-License-Identifier: MIT
+"""Issue #273 (part of #251): the ladder in a round. The small files come first (the library's
+topic cards and its confirmed rows), and the library's database only when a claim misses them;
+each claim of an evidence file says which step settled it, and `finish-prepare` counts them.
+Every text here is generated; none is a guideline's."""
+
+import json
+import os
+
+import pytest
+
+from examples import cme
+from test_evidence import ei
+from test_finish_prepare import DAY, Next
+from test_topic_cards import PREGNANCY, cite, library
+
+pytestmark = pytest.mark.skipif(not ei.has_fts5(), reason="this Python's sqlite3 has no FTS5")
+
+TAG = "WS widgets 2031"
+
+
+def small_files_only(work, confirm=()):
+    """The work folder as a round starts it: the library built, the rows `confirm` confirmed by
+    an earlier check, then the index and the database taken away (they stay where the library
+    is), leaving cards.jsonl and confirmed.jsonl. Returns the cards."""
+    cards = library(work)
+    for rid in confirm:
+        work.run_json(
+            "--today", "2031-02-01", "evidence-confirm", "--work", work.path, "--row", rid
+        )
+    os.remove(work.p("library.db"))
+    return cards
+
+
+def pregnancy_rid(cards):
+    return next(r["row"] for c in cards[1:] for r in c["rows"] if r["text"] == PREGNANCY)
+
+
+def match(work, *finds):
+    args = []
+    for n, words in enumerate(finds, 1):
+        args += ["--find", "%d=%s" % (n, words), "--tag", "%d=%s" % (n, TAG)]
+    return work.run_json("evidence-match", "--work", work.path, *args)
+
+
+def test_a_confirmed_row_on_the_card_settles_without_the_database(work):
+    cards = library(work)
+    rid = pregnancy_rid(cards)
+    small_files_only(work, confirm=[rid])
+    claim = cite(work, rid)
+    (row,) = claim["cited"]
+    assert (row["source"], row["status"], row["text"]) == ("cards", "confirmed", PREGNANCY)
+    assert "passage" not in row
+    out = work.run_json(
+        "evidence-match", "--work", work.path, "--find", "1=sprocket therapy; pregnancy",
+        "--tag", "1=" + TAG, "--row", "1=" + rid,
+    )  # fmt: skip
+    assert out["indexes"][0]["source"] == "cards" and out["indexes"][0]["passages"] == 0
+    assert "misses" not in out and "then" not in out
+
+
+def test_an_unconfirmed_row_is_a_miss_and_the_library_is_asked_for(work):
+    cards = small_files_only(work)
+    rid = pregnancy_rid(cards)
+    out = work.run_json(
+        "evidence-match", "--work", work.path, "--find", "1=sprocket therapy; pregnancy",
+        "--tag", "1=" + TAG, "--row", "1=" + rid, "--find", "2=zebra; paddock",
+    )  # fmt: skip
+    (row,) = out["claims"][0]["cited"]
+    assert row["status"] == "unconfirmed" and "passage" not in row  # no page to read it against
+    assert out["misses"] == ["1", "2"] and out["library"] == "not brought in"
+    assert "library.db.gz" in out["then"] and "again" in out["then"]
+    # brought in: the same claim gets its passage, and nothing is missed any more
+    library(work)
+    out = work.run_json(
+        "evidence-match", "--work", work.path, "--find", "1=sprocket therapy; pregnancy",
+        "--tag", "1=" + TAG, "--row", "1=" + rid,
+    )  # fmt: skip
+    (row,) = out["claims"][0]["cited"]
+    assert row["source"] == "personal" and row["passage"]["locator"].startswith("p. 4")
+    assert "misses" not in out and out["indexes"][0]["form"] == "database"
+
+
+def test_a_confirmed_row_the_cards_hold_is_found_by_the_claims_words_too(work):
+    cards = library(work)
+    small_files_only(work, confirm=[pregnancy_rid(cards)])
+    out = match(work, "sprocket therapy; pregnancy")
+    (claim,) = out["claims"]
+    assert claim["rows"][0]["text"] == PREGNANCY and claim["rows"][0]["status"] == "confirmed"
+    assert claim["found"] == [] and "misses" not in out
+
+
+def test_the_library_is_fetched_from_where_the_ledger_says(work):
+    small_files_only(work)
+    state = work.p("state_read.json")
+    with open(state, "w", encoding="utf-8") as f:
+        json.dump({"profile": {"library": "someone/their-library"}}, f)
+    work.write("work.json", {"state": state})
+    out = match(work, "zebra; paddock")
+    assert out["misses"] == ["1"]
+    assert "gh api 'repos/someone/their-library/contents/library.db.gz?ref=index'" in out["then"]
+    assert "> %s)" % os.path.join(work.path, "library.db.gz") in out["then"]
+    # a folder the learner keeps it in
+    with open(state, "w", encoding="utf-8") as f:
+        json.dump({"profile": {"library": "/Users/someone/library"}}, f)
+    assert "from the folder /Users/someone/library" in match(work, "zebra; paddock")["then"]
+
+
+def test_a_round_prepared_ahead_finds_the_ledger_above_next(work):
+    state = work.p("state_read.json")
+    with open(state, "w", encoding="utf-8") as f:
+        json.dump({"profile": {"library": "someone/their-library"}}, f)
+    work.write("work.json", {"state": state})
+    os.makedirs(work.p("next"))
+    nxt = work.p("next")
+    out = work.run_json("evidence-match", "--work", nxt, "--find", "1=zebra; paddock")
+    # nothing in next/ yet: the learner keeps a library, so it is to be brought in
+    assert out["indexes"] == [] and out["library"] == "not brought in"
+    assert os.path.join(nxt, "library.db.gz") in out["then"]
+
+
+def test_a_learner_without_a_library_has_no_misses(work):
+    out = work.run_json("evidence-match", "--work", work.path, "--find", "1=zebra; paddock")
+    assert out["indexes"] == [] and "library" not in out and "then" not in out
+
+
+# ---------------------------------------------------------------- the steps, counted
+
+
+STEPS = """### 1. one
+**Status:** confirmed
+**Settled by:** confirmed row
+### 2. two
+**Status:** confirmed
+**Settled by:** card (read against p. 4, then confirmed)
+### 3. three
+**Status:** changed
+**Settled by:** row
+### 4. four
+**Status:** confirmed
+**Settled by:** passage
+### 5. five
+**Status:** confirmed
+**Settled by:** web
+### 6. six
+**Status:** not verified
+**Tried:** PubMed abstract (no figure); Europe PMC (abstract only)
+**Settled by:** not settled
+### 7. seven
+**Status:** confirmed
+
+## Cards
+
+- a/b | verified | SECRET-SOURCE | 2030
+
+Checked: 2031-01-02, 7 claims, 1 not verified
+Keys contradicted: 0
+"""
+
+
+def test_each_claims_step_is_read_from_its_settled_by_line():
+    assert cme.ladder_steps(STEPS) == {
+        "confirmed row": 1,
+        "card": 1,
+        "row": 1,
+        "passage": 1,
+        "web": 1,
+        "not settled": 1,
+        "unrecorded": 1,
+    }
+    assert cme.ladder_steps("") == {}
+    assert cme.LADDER_STEPS[:5] == ("confirmed row", "card", "row", "passage", "web")
+
+
+def test_finish_prepare_counts_the_steps_per_file_and_in_all(tmp_path):
+    nxt = Next(tmp_path).setup()
+    nxt.write(os.path.join("next", "evidence_questions.md"), STEPS)
+    nxt.write(
+        os.path.join("next", "evidence_case.md"),
+        "### 1. x\n**Status:** confirmed\n**Settled by:** confirmed row\n\n"
+        "Checked: %s, 1 claims, 0 not verified\nKeys contradicted: 0\n" % DAY,
+    )
+    r = nxt.run("finish-prepare", "--work", nxt.path)
+    out = json.loads(r.stdout)
+    assert out["steps"]["evidence_case.md"] == {"confirmed row": 1}
+    assert out["steps_total"]["confirmed row"] == 2 and out["steps_total"]["unrecorded"] == 1
+    assert "SECRET" not in r.stdout
+
+
+def test_the_briefs_name_the_steps_and_the_order():
+    here = os.path.join(os.path.dirname(cme.__file__), "..", "references")
+    with open(os.path.join(here, "evidence_check.md"), encoding="utf-8") as fh:
+        check = fh.read()
+    with open(os.path.join(here, "evidence_library.md"), encoding="utf-8") as fh:
+        lib = fh.read()
+    assert "**Settled by:**" in check and "`misses`" in check
+    for step in cme.LADDER_STEPS:
+        assert "`%s`" % step in check, step
+    assert "only when a claim misses" in lib and "Economy" in lib
+
+
+def test_the_simulation_report_gives_each_claims_step_by_number(tmp_path):
+    from test_sim_standards import simulate
+
+    work = tmp_path / "work"
+    (work / "next").mkdir(parents=True)
+    (work / "evidence_questions.md").write_text(STEPS, encoding="utf-8")
+    (work / "next" / "evidence_case.md").write_text(
+        "### 1. SECRET\n**Settled by:** passage\nChecked: x, 1 claims, 0 not verified\n"
+        "Keys contradicted: 0\n",
+        encoding="utf-8",
+    )
+    ladder = simulate.check_ladder(str(work))
+    assert [c["step"] for c in ladder["files"]["evidence_questions.md"]][:2] == [
+        "confirmed row",
+        "card",
+    ]
+    assert ladder["files"][os.path.join("next", "evidence_case.md")] == [
+        {"claim": 1, "step": "passage"}
+    ]
+    assert ladder["totals"]["passage"] == 2 and ladder["totals"]["unrecorded"] == 1
+    text = "\n".join(simulate.ladder_markdown(ladder))
+    assert "## Check ladder" in text and "SECRET" not in text and "Totals: confirmed row 1" in text

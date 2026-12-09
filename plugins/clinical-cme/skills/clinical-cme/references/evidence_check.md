@@ -54,8 +54,10 @@ your list file; `<skill>` the folder that holds `references/`.
    `curl -fsSL --max-time 60 -o <work>/evidence_open.jsonl.gz '<open_index>'`, with the address
    `evidence-match` prints when the folder has no index. A shell that cannot reach it: go on.
    `<work>/library.db` (or `library.db.gz`) or `<work>/library.jsonl.gz`, when it is there, is
-   the learner's own library (`evidence_library.md`): the assistant running the round put it
-   there.
+   the learner's own library (`evidence_library.md`). With a library, a round starts with only
+   its small files in `<work>`: `cards.jsonl` (its topic cards) and `confirmed.jsonl` (the rows
+   checked before). Until the library itself is brought in, `evidence-match` reads the cards'
+   rows in its place (`source` `cards`: rows, no passages).
 2. `python3 <skill>/scripts/cme.py evidence-match --work <work> --find '1=<keywords>' --tag
    '1=<guideline tag>' --find '2=…'`: one `--find` per claim of the list (its number, then the
    two to five words or short phrases the source would use for it, separated by `;`: the
@@ -95,7 +97,14 @@ your list file; `<skill>` the folder that holds `references/`.
    own library" (`source` `personal`) or "read in the open index" (`open`). A passage that is
    on the topic without the figure settles nothing; neither does an older edition than the one
    cited.
-5. Only the claims not settled go on to §2 and §3. For such a claim that came back with a
+5. **The ladder: the library on a miss.** When `evidence-match` prints `misses` (the claims
+   for which the small files gave no `confirmed` row), run its `then` line once: it brings the
+   library's database into `<work>` (a repository: the `gh api` command it gives; a folder:
+   copy the file it names). Then ask `evidence-match` again for those claims only, and settle
+   them by 3 and 4. A confirmed row you judge does not say what its claim says makes that
+   claim a miss too. A shell that cannot bring the library in: go on to the open index's
+   passages and the web for them, and say `library not reached` in the claim's **Note**.
+6. Only the claims not settled go on to §2 and §3. For such a claim that came back with a
    `document` (the indexes list the guideline its tag stands for, without text that settles
    it), fetch that `url` first: it is the document itself, so no search for it is needed.
 
@@ -217,8 +226,17 @@ link (DOI, PubMed or the society's page).
 "not verified", e.g. `PMC (browser check); PubMed abstract (no figure); Europe PMC (abstract
 only); publisher page (paywall)`.
 **Blocks:** the block ids at the end of the list line, copied as they are (`Q1 missed, Q4.2 missed`).
+**Settled by:** the step of the ladder that settled it (below).
 **Note:** anything that changes the key or the grading (optional).
 ```
+
+**Settled by:** is one of these words, the first step that settled the claim, in the order
+they are tried (issue #273; `finish-prepare` counts them, so that what a round costs can be
+measured): `confirmed row` (a row already `confirmed`, read by itself), `card` (a row the
+author cited from a topic card, read against its page now), `row` (a row of the tagged
+guideline found by the claim's words, read against its page now), `passage` (a passage of the
+learner's library or the open index), `web` (§2, §3), or `not settled` (not verified). A claim
+the indexes did not settle and the web did is `web`, whatever was tried first.
 
 After the last claim block, and before the two end lines, comes the `## Cards` section with one
 verdict line per card of the kit (§8), when the kit has cards. The cards are not claims: they are
@@ -262,10 +280,12 @@ MCQs flagged pure recall (§1.2), each item once. What the script then does:
 Same steps, the indexes first (§0), and the same routes (§3), run only **after that part's answers are in** (a search
 names the topic, and the learner can see your searches): one batch of searches, one batch of
 fetches, then grade. With `usage.evidence` `keys`, §1.1's scope and caps hold for you too.
-No file is needed for the claims; cite from what you fetched. The **cards** (§8) are the
-exception: no card is released without a verdict line, so check the graded items' cards in the
-same batches and write their verdicts, in §8's form, into the part's evidence file (create it,
-holding only the `## Cards` section, if there is none) before `save`. Where a file exists but
+Cite from what you fetched. Record the claims in the part's evidence file (create it) in a
+short form, so that the round's log shows which step of the ladder settled each (§4): per claim
+its heading, **Status:**, **Settled by:** and **Source:** in one line (**Tried:** when not
+verified), then the two end lines. The **cards** (§8) go in the same file: no card is released
+without a verdict line, so check the graded items' cards in the same batches and write their
+verdicts, in §8's form, into its `## Cards` section before `save`. Where a file exists but
 lacks a card's verdict (the checker ran before the kit was written), add the missing lines to its
 `## Cards` section the same way. This is for a part that has **no evidence file**. Where a file exists, its list is not run again: search only for
 what the answers raise (`grading.md` §1).

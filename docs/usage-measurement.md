@@ -55,27 +55,27 @@ The plan it gives is one focused question on HEME-08a (febrile neutropenia, risk
 and empirical therapy, aspect management) and an unfolding case on CARD-07a (acute and recurrent
 pericarditis). Report: `sim/reports/2026-12-08-strong` (`.md`, `.json`); #261's: `sim/reports/2026-12-08-strong-2`.
 
-| | Without library (#260) | With test library (#261) |
-|---|---|---|
-| Round | 1 focused + case (two stages), Full | the same plan: 1 focused (HEME-08a) + case (CARD-07a, two stages), Full |
-| Claims on the verification lists | 6 (questions) + 6 (case) = 12 | 5 (questions) + 6 (case) = 11 |
-| Claims settled by `evidence-match` | 0 of 12: the open index (304 documents) held no passage that settled one; it named the guideline document for 6 (ESMO febrile neutropenia 2016, ESC myocarditis and pericarditis 2025), none of them indexed | 11 of 11, every one from the tagged document of the test library, none from the open index; the ten claims asked word for word as #260 asked them: 10 of 10 (see below for what this does and does not show) |
-| Web searches, evidence (questions + case) | 5 + 6 = 11 | 1 + 1 = 2: a card's dose interval (the product text), and a point the learner's answer raised (starting colchicine after clarithromycin) |
-| Page fetches, evidence (questions + case) | 10 + 10 = 20 attempted; 14 reached content, 6 did not (1 site error, 1 browser check, 1 robots refusal, 1 redirect not followed, 2 addresses refused by the session's allowlist because no search had given them) | 1 + 1 = 2, both reached |
-| Web searches + fetches, figures (2 findings) | 2 + 2 | 1 + 1 (1 finding) |
-| Web lookups in all | 13 searches + 22 fetches = **35** (8.0.0 Full: 18) | 3 searches + 3 fetches = **6** |
-| Listening | episode index downloaded, no web lookup | the same |
-| Examiner time, whole round (turns added) | 655 s; whole run 662 s | 473 s; whole run 507 s |
-| Wait after the questions' answers (their evidence check inside it) | 112 s | 82 s (the evidence check about 45 s of it) |
-| Wait after the final answers (the case's evidence check, figures and listening inside it) | 201 s | 104 s (the evidence check about 40 s of it) |
-| Tokens (examiner) | not recorded (no per-turn figure in this session) | not recorded (the same limit) |
-| Reference text read by the examiner (characters, counted from the files read) | about 180 000 (it writes the round itself, so `author.md`, the rulebook and `case_design.md` are in it) | about 192 000, the same files; plus about 11 400 characters of library passages for the 11 claims (20 passages, about 1 000 a claim) |
-| Keys contradicted by the check | 1 (the case's return-to-sport element: ESC 2025 gives at least 1 month of rest, then an individualised return; the key had the older 6 months) | 0 (this round's key already had ESC 2025's one month; the learner gave the older 3 to 6 months) |
-| Other corrections from the check | 1 figure wrong in a prepared block (the colchicine trial's relative risk); 4 citations removed as not checked (ECIL-4, a time-to-antibiotic cohort, the revised Lake Louise criteria, a reading pointer's section, kept without naming one) | 1 citation removed as not checked (IDSA 2010: not in the library) |
-| Items rejected or rewritten before sending | 0: without helpers the evidence is checked only after each part's answers (`evidence_check.md` §5), so a wrong key is corrected in the feedback, not rewritten | 0, for the same reason |
-| Prepared feedback blocks (offered / as prepared / changed / left out) | 18 / 11 / 4 / 3 | 19 / 17 / 2 / 0 |
-| Cards (written / verified / dropped) | 6 / 4 / 2 (1 contradicted, 1 thresholds not reached) | 5 / 5 / 0 |
-| Automatic checks | all pass except `cards`, which fails on a harness bug (statement keys read as malformed fact keys, #294) and on one card whose number its item's key does not give | all pass (the report written with #294's fix of the cards check; before it, `cards` failed on that bug alone) |
+| | Without library (#260) | With test library (#261) | With the check ladder (#273) |
+|---|---|---|---|
+| Round | 1 focused + case (two stages), Full | the same plan: 1 focused (HEME-08a) + case (CARD-07a, two stages), Full | the same plan: 1 focused (HEME-08a) + case (CARD-07a, two stages), Full; written anew |
+| Claims on the verification lists | 6 (questions) + 6 (case) = 12 | 5 (questions) + 6 (case) = 11 | 5 (questions) + 6 (case) = 11 |
+| Claims settled by `evidence-match` | 0 of 12: the open index (304 documents) held no passage that settled one; it named the guideline document for 6 (ESMO febrile neutropenia 2016, ESC myocarditis and pericarditis 2025), none of them indexed | 11 of 11, every one from the tagged document of the test library, none from the open index; the ten claims asked word for word as #260 asked them: 10 of 10 (see below for what this does and does not show) | 9 of 11 from the test library, none from the open index; by step (`Settled by:`): **confirmed row 2**, card 2, row 3, passage 2, web 2 (see below) |
+| Web searches, evidence (questions + case) | 5 + 6 = 11 | 1 + 1 = 2: a card's dose interval (the product text), and a point the learner's answer raised (starting colchicine after clarithromycin) | 2 + 1 = 3: the oral antibiotic doses (questions), the RHAPSODY trial (case) |
+| Page fetches, evidence (questions + case) | 10 + 10 = 20 attempted; 14 reached content, 6 did not (1 site error, 1 browser check, 1 robots refusal, 1 redirect not followed, 2 addresses refused by the session's allowlist because no search had given them) | 1 + 1 = 2, both reached | 6 + 1 = 7, all reached; 5 of the 6 were for one claim (the oral doses: the guidelines named the drugs without doses, read at last in the product text) |
+| Web searches + fetches, figures (2 findings) | 2 + 2 | 1 + 1 (1 finding) | 1 + 1 (1 finding) |
+| Web lookups in all | 13 searches + 22 fetches = **35** (8.0.0 Full: 18) | 3 searches + 3 fetches = **6** | 4 searches + 8 fetches = **12** |
+| Listening | episode index downloaded, no web lookup | the same | the same |
+| Examiner time, whole round (turns added) | 655 s; whole run 662 s | 473 s; whole run 507 s | whole run 410 s |
+| Wait after the questions' answers (their evidence check inside it) | 112 s | 82 s (the evidence check about 45 s of it) | 100 s (the evidence check about 70 s of it, most of it the dose fetches) |
+| Wait after the final answers (the case's evidence check, figures and listening inside it) | 201 s | 104 s (the evidence check about 40 s of it) | 89 s (the evidence check about 35 s of it) |
+| Tokens (examiner) | not recorded (no per-turn figure in this session) | not recorded (the same limit) | not recorded (the same limit) |
+| Reference text read by the examiner (characters, counted from the files read) | about 180 000 (it writes the round itself, so `author.md`, the rulebook and `case_design.md` are in it) | about 192 000, the same files; plus about 11 400 characters of library passages for the 11 claims (20 passages, about 1 000 a claim) | not comparable: the examiner read `author.md`, `evidence_check.md` and `evidence_library.md` whole but took the items' file formats from #261's run rather than reading the rulebook, `case_design.md` and `feedback_guide.md` again; library text: about 6 000 characters of passages and rows for the 11 claims; the small files at the start: `cards.jsonl` 3 KB, `confirmed.jsonl` 0.4 KB |
+| Keys contradicted by the check | 1 (the case's return-to-sport element: ESC 2025 gives at least 1 month of rest, then an individualised return; the key had the older 6 months) | 0 (this round's key already had ESC 2025's one month; the learner gave the older 3 to 6 months) | 0 |
+| Other corrections from the check | 1 figure wrong in a prepared block (the colchicine trial's relative risk); 4 citations removed as not checked (ECIL-4, a time-to-antibiotic cohort, the revised Lake Louise criteria, a reading pointer's section, kept without naming one) | 1 citation removed as not checked (IDSA 2010: not in the library) | 0 (one dose in the key, ciprofloxacin, found to be a range: the learner's lower dose credited) |
+| Items rejected or rewritten before sending | 0: without helpers the evidence is checked only after each part's answers (`evidence_check.md` §5), so a wrong key is corrected in the feedback, not rewritten | 0, for the same reason | 0, for the same reason |
+| Prepared feedback blocks (offered / as prepared / changed / left out) | 18 / 11 / 4 / 3 | 19 / 17 / 2 / 0 | 17 / 4 / 9 / 4 |
+| Cards (written / verified / dropped) | 6 / 4 / 2 (1 contradicted, 1 thresholds not reached) | 5 / 5 / 0 | 4 / 4 / 0 |
+| Automatic checks | all pass except `cards`, which fails on a harness bug (statement keys read as malformed fact keys, #294) and on one card whose number its item's key does not give | all pass (the report written with #294's fix of the cards check; before it, `cards` failed on that bug alone) | all pass |
 
 The twelve claims, as `evidence-match` was asked for them (`--find`, with `--tag` where the claim
 cites a guideline), so #261 can ask the same:
@@ -134,3 +134,45 @@ the piperacillin-tazobactam dose, the high-risk features (only the table of cont
 the place of corticosteroids, and the colchicine interaction (no document of the library holds
 it). That is the gap rows (#266) and topic cards (#271) are to close.
 
+
+### With the check ladder, 2026-12-09 (issue #273)
+
+The third column: the same `init` (`--persona strong --today 2026-12-08`, no `--config`) on the
+branch of #273, run the same way (one Claude Opus 5.5 agent in both roles, no helper agents, no
+quality scorer, no per-turn tokens). The library was the same ten generated documents, this time
+with their recommendation tables as rows (`python3 sim/test_library.py <folder> --rows`, then
+`evidence_index.py library` as before: 18 rows, 5 topic cards for the round's decision points),
+kept in a folder that the ledger's `library` setting named, as a learner's would be. Before the
+run the four rows of the febrile neutropenia cards were marked confirmed, as an earlier round on
+that topic would have left them; the pericarditis rows were not. Report:
+`sim/reports/2026-12-09-strong` (`.md`, `.json`), whose **Check ladder** section gives the step of
+each claim.
+
+What happened, step by step: `turn` named `evidence_library.md` at the start (it now does when
+the ledger names a library), and the examiner brought in only `cards.jsonl` and
+`confirmed.jsonl`. The author wrote two claims from card rows (one per part's list) and cited
+them. At the questions' check `evidence-match` answered claims 1 and 4 from the cards' confirmed
+rows alone and listed claims 2, 3 and 5 under `misses`, with the command that copies the database
+in; after it, claim 3 was settled from a row (read against its passage and confirmed), claim 2
+from its passage and claim 5 (the oral doses, which the library does not hold) on the web. The
+case's check used the database already in the folder: two cited card rows and two matched rows,
+each read against its passage and confirmed (`evidence-confirm`), one passage, and the trial on
+the web. Nine rows were confirmed at the end (four before), and the file was put back.
+
+**What it shows.** The ladder works in a round as designed: the small files settle what they
+hold without the database, a claim they miss brings it in once, and every claim records its step,
+so the totals can be read off the report. Web lookups stayed low (12 against #260's 35); most of
+them were one drug-dose claim that no guideline in the library gives. The rows the author cited
+from the cards governed their claims, and both were confirmed for the next round.
+
+**What it does not show.** The database was still needed in this round: only 2 of 11 claims
+(the two whose rows were already confirmed) were settled by the small files, because one earlier
+"round" had confirmed only four rows. The saving grows with the confirmed rows, round by round;
+measuring that needs a run of several rounds on one library (or the owner's own, #274). The
+library is the generated one of #261, so 9 of 11 is again a ceiling. Two artefacts of the test
+library: its documents are Markdown, which have no pages, so a cited row came without the passage
+of its page and was read against the passage its keywords found (`--full`); and the class "II"
+of its ESMO-style tables was given to the rows as "IIa", so the outpatient rows did not match
+their passage and that claim was settled from the passage, not the rows. Neither happens with
+the PDFs of a real library. The items were written anew, so the claims differ from #260's and
+#261's (11 here).

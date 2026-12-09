@@ -192,6 +192,10 @@ EVIDENCE_CONFIRMED = "confirmed.jsonl"
 # and the cards of a plan's sub-topics that `topic-cards` writes for the author (issue #272)
 EVIDENCE_CARDS = "cards.jsonl"
 TOPIC_CARDS_FILE = "topic_cards.json"
+# the ladder (issue #273): the steps by which an evidence file's claim was settled, in the order
+# they are tried (its `**Settled by:**` line, evidence_check.md §4); `not settled` for a claim not
+# verified. `finish-prepare` counts them per file
+LADDER_STEPS = ("confirmed row", "card", "row", "passage", "web", "not settled")
 EVIDENCE_URL = (
     "https://raw.githubusercontent.com/eliaseythorsson/clinical-cme/evidence-index/"
     "evidence_open.jsonl.gz"
