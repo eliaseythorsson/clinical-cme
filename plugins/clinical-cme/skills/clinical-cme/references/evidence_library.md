@@ -31,6 +31,12 @@ builder), a guideline's recommendations are also in it as rows: one recommendati
 its number, page, strength and level as the guideline gives them. A claim that cites that
 guideline's tag gets its matching rows first (`rows`), then the passages.
 
+A tester's export (the derived layer of someone else's library) has rows and no passages: each
+row's text is a paraphrase of the recommendation, marked `"wording": "paraphrase"`. Cite such a
+row as the guideline (its page, number, strength and level), never quote it as the guideline's
+words; one not yet confirmed is checked against the guideline by the web routes
+(`evidence_check.md` §2, §3), since there is no passage to read it against, and then confirmed.
+
 `evidence-match` gives, for each claim, the part of a passage round its keywords. That is
 enough to settle most claims; ask again with `--full` for a claim whose recommendation is cut
 off, not for every claim.

@@ -975,6 +975,8 @@ def library_fingerprint(folder):
     for base, dirs, files in os.walk(kept):
         dirs.sort()
         for name in sorted(files):
+            if not name.endswith(".ai.jsonl"):  # the paraphrases (evidence_export.py) build nothing
+                continue
             st = os.stat(os.path.join(base, name))
             rel = os.path.relpath(os.path.join(base, name), folder).replace(os.sep, "/")
             told.update(("%s\t%d\t%d\n" % (rel, st.st_size, int(st.st_mtime))).encode())

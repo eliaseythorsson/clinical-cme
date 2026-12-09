@@ -7,6 +7,7 @@
 | [default-blueprint.md](default-blueprint.md) | The default internal and hospital medicine blueprint: domains, weights and sources |
 | [reading-load.md](reading-load.md) | How much reference text each role reads per turn |
 | [esc-ai-pass.md](esc-ai-pass.md) | The AI pass for ESC guidelines' recommendations: the model's brief, and how its rows are merged with the rule's (issue #268) |
+| [tester-export.md](tester-export.md) | The tester export: rows and topic cards as paraphrases without the guidelines' wording, the paraphrase brief, and how a tester builds the full version from their own downloads (issue #275) |
 | [usage-measurement.md](usage-measurement.md) | Measured usage of Full and Economy rounds |
 | [adr/](adr/) | Architecture decision records, one per decision |
 | [agents/](agents/) | Configuration read by the engineering skills (issue tracker, labels, domain docs) |
