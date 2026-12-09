@@ -166,7 +166,10 @@ def test_the_export_holds_no_wording_passage_heading_or_file_name(library, tmp_p
     folder, header, lines = library
     copy = {"row": row_ids(lines)[GADGETS[3][0]], "text_sha": ex.text_sha(GADGETS[3][0])}
     copy["paraphrase"] = "Note: " + GADGETS[3][0]  # the wording, with a word before it
-    write_paraphrases(folder, lines, extra=[copy])
+    # a sentence of the guideline's text, not of the row it stands for
+    lifted = {"row": row_ids(lines)[WIDGETS[4][0]], "text_sha": ex.text_sha(WIDGETS[4][0])}
+    lifted["paraphrase"] = "So: offer sprocket therapy to adults with widget deficiency, yearly."
+    write_paraphrases(folder, lines, extra=[copy, lifted])
     out = tmp_path / "export"
     said = run_export(folder, out)
     assert sorted(os.listdir(str(out))) == [
@@ -188,10 +191,11 @@ def test_the_export_holds_no_wording_passage_heading_or_file_name(library, tmp_p
     # the owner's own file name ("g.pdf"); a file named after its tag is the checklist's name
     assert '"g.pdf"' not in text and "\tg.pdf" not in text
     assert all('"file"' not in line for line in text.splitlines() if line.startswith("{"))
-    for para in PARA.values():
-        assert para in text
-    assert (said["rows"], said["exported"], said["missing"], said["too_close"]) == (10, 7, 2, 1)
-    assert said["too_close_rows"] == [copy["row"]] and said["stale"] == 0
+    for row, para in PARA.items():
+        assert (para in text) is (row != WIDGETS[4][0])
+    assert (said["rows"], said["exported"], said["missing"], said["too_close"]) == (10, 6, 2, 2)
+    assert sorted(said["too_close_rows"]) == sorted([copy["row"], lifted["row"]])
+    assert said["stale"] == 0
     assert said["wording"] == "paraphrase" and said["library_built"] == "2031-01-01"
     # the checklist lists every guideline of the library, with the name to save it under
     listed = (out / "checklist.tsv").read_text().splitlines()

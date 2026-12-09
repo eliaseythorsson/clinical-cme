@@ -32,10 +32,11 @@ the library holds it now (the row was read again, differently) is stale and aske
         the file name to save it under: what a tester downloads to build the full version) and
         `export.json` (what was exported and what was left out, and why). Left out: every
         passage; every row's wording, its section heading and its file name; a row without a
-        current paraphrase; a paraphrase too close to the row's wording (`too_close`: a run of
-        COPY_RUN words of the row, or all of a shorter row, in the same order); a card with no
-        row left. A row confirmed in the library (or in `--confirmed`, the owner's
-        confirmed.jsonl) stays confirmed: its wording was read against its page.
+        current paraphrase; a paraphrase too close to the guideline's wording (`too_close`: a
+        run of COPY_RUN words of the row or of any passage or row of its document, or all of a
+        shorter row, in the same order); a card with no row left. A row confirmed in the library
+        (or in `--confirmed`, the owner's confirmed.jsonl) stays confirmed: its wording was read
+        against its page.
 
 Python 3.8+, standard library only.
 """
@@ -172,6 +173,32 @@ def library_documents(db):
     return [json.loads(j) for _, j in db.execute("select id, json from documents order by id")]
 
 
+def runs(text, run=COPY_RUN):
+    """The runs of `run` words of a text, as a set."""
+    w = words(text)
+    return {tuple(w[i : i + run]) for i in range(len(w) - run + 1)}
+
+
+def document_runs(db, rows, documents, run=COPY_RUN):
+    """{document: the runs of `run` words of its passages and rows}: what a paraphrase of one of
+    its rows must not hold, so that no sentence of the guideline comes back through it."""
+    out = {d: set() for d in documents}
+    if not documents:
+        return out
+    marks = ", ".join(str(int(d)) for d in documents)
+    for doc, text in db.execute("select doc, text from passages where doc in (%s)" % marks):
+        out[doc] |= runs(text, run)
+    for _, row in rows:
+        if row["doc"] in out:
+            out[row["doc"]] |= runs(row["text"], run)
+    return out
+
+
+def copies_text(paraphrase, held, run=COPY_RUN):
+    """Whether a paraphrase holds one of a document's runs of words (`document_runs`)."""
+    return bool(held) and not runs(paraphrase, run).isdisjoint(held)
+
+
 def state(row, paraphrases):
     """(`ok`, the paraphrase) of a row, or (`missing` | `stale` | `not_a_row` | `too_close`,
     None): `not_a_row` when the model returned an empty paraphrase (a heading or a footnote read
@@ -247,6 +274,8 @@ def export(db_path, paraphrases, cards_header, cards, confirmed, today):
         docs = library_documents(db)
         rows = library_rows(db)
         meta = dict(db.execute("select key, value from meta"))
+        wanted = {row["doc"] for _, row in rows if state(row, paraphrases)[0] == "ok"}
+        texts = document_runs(db, rows, wanted)
     finally:
         db.close()
     kept_docs, where, lines = [], {}, []
@@ -255,6 +284,8 @@ def export(db_path, paraphrases, cards_header, cards, confirmed, today):
     copies, paraphrased = [], {}
     for _, row in rows:
         said, para = state(row, paraphrases)
+        if said == "ok" and copies_text(para, texts.get(row["doc"], ())):
+            said, para = "too_close", None
         report["exported" if said == "ok" else said] += 1
         if said == "too_close":
             copies.append(row["id"])
@@ -365,7 +396,8 @@ def write_export(out, header, lines, cards, report, listed=()):
         files["library.db.gz"] = os.path.getsize(os.path.join(out, "library.db.gz"))
     files["cards.jsonl"] = m.write_cards(os.path.join(out, "cards.jsonl"), cards)
     with open(os.path.join(out, "checklist.tsv"), "w", encoding="utf-8") as f:
-        files["checklist.tsv"] = f.write(checklist_tsv(listed))
+        f.write(checklist_tsv(listed))
+    files["checklist.tsv"] = os.path.getsize(os.path.join(out, "checklist.tsv"))
     said = {
         "v": EXPORT_VERSION,
         "kind": "tester_export",
