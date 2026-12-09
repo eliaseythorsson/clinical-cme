@@ -48,8 +48,7 @@
    "name": "Plenary Session",
    "area": "Journal/news",
    "feed": "https://feeds.feedburner.com/PlenarySession",
-   "apple": 1429998903,
-   "cannot_read": "Apple's feed is on Substack, which answers the job with HTTP 403; the show's older FeedBurner feed is tried first. Inactive since 2025"
+   "apple": 1429998903
   },
   {
    "name": "Sensible Medicine",
