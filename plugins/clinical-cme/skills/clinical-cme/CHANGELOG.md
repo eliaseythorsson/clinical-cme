@@ -5,6 +5,36 @@ describe the skill; **page update** entries describe the learner's page, which u
 at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 [eliaseythorsson/clinical-cme](https://github.com/eliaseythorsson/clinical-cme/issues).
 
+## What is new in version 8.10.0
+
+The evidence ladder in a round (#245, steps 3–7): topic cards, rows read once, and a log of
+what settled each claim.
+
+- **The check ladder** (#273). With a library, a round brings in only its topic cards and
+  confirmed rows at the start, and the full database only when a claim misses them.
+  `evidence-match` lists the `misses` and prints the command that brings the database in. Each
+  claim in an evidence file says which step settled it (confirmed row, card, row, passage,
+  web); `finish-prepare` counts them. A measured round settled 11 claims with 12 web lookups,
+  against 35 without a library (#260).
+- **The author writes from the topic card; the checker confirms its rows** (#272). With your
+  library's topic cards, the author is given the rows matched to each item's decision points
+  (`topic-cards`, kept in the work folder as `topic_cards.json`, never in the store) and writes
+  from a row only when it governs the decision, citing it. The checker looks each cited row up
+  (`evidence-match --row`) and reads it against its page until it is confirmed; a citation alone
+  settles nothing (rule 16).
+- **A row confirmed once is not read again** (#267). `evidence-confirm` records a row read
+  against its page in `confirmed.jsonl` beside the library; `evidence-match` gives every row a
+  `status` (confirmed, unconfirmed, or stale when its document was replaced or the claim cites a
+  newer edition).
+- **`turn` shows the `library` setting** (#273): a round run through `turn` now knows the
+  learner has a library.
+- For maintainers: topic cards for each blueprint decision point and the guideline it cites,
+  built with the library (`cards.jsonl`, #271); a model's reading of ESC recommendation tables
+  merged with the rule's (`docs/esc-ai-pass.md`, #268), run for the 16 ESC guidelines among the
+  40 most cited (#269: 4,048 rows across the 38 of the 40 in the owner's library); `read` lists
+  a table's continuation pages (#307); the tester export of rows and cards as paraphrases,
+  without the guidelines' wording (`evidence_export.py`, `docs/tester-export.md`, #275).
+
 ## What is new in version 8.9.0
 
 Recommendations as rows (#245, steps 1–2 of the evidence ladder), and some old code gone.
