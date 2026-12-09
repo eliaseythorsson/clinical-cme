@@ -507,6 +507,12 @@
    "feed": "https://pckb.org/feed.xml"
   },
   {
+   "name": "Primary Focus with Dr. Tara Kiran",
+   "area": "Primary care",
+   "spotify": "https://open.spotify.com/show/1FpGHTVyiU0nSCZK97a4It",
+   "feed": "https://api.substack.com/feed/podcast/3716448.rss"
+  },
+  {
    "name": "RCGP eLearning Podcast",
    "area": "Primary care",
    "spotify": "https://open.spotify.com/show/5IzsEWgFKZS6CTiN1pQIEc",
@@ -553,6 +559,12 @@
    "area": "Rheumatology",
    "spotify": "https://open.spotify.com/show/04xmaNPL4fC3TQyU0qhdlQ",
    "feed": "https://feed.podbean.com/msputman/feed.xml"
+  },
+  {
+   "name": "Cardiology Trials",
+   "area": "Journal/news",
+   "spotify": "https://open.spotify.com/show/0YvuKJbktlqnQIIjOQp3YL",
+   "feed": "https://api.substack.com/feed/podcast/2204012.rss"
   },
   {
    "name": "Freely Filtered, a NephJC Podcast",

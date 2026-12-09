@@ -302,7 +302,7 @@ def test_the_extra_shows_are_not_on_the_shipped_list():
         assert isinstance(s.get("apple", 0), int) and s.get("cannot_read", "x").strip()
     # issue #287: the shows taken off the shipped list, each with why the job cannot read it
     cannot = {s["name"] for s in extra if s.get("cannot_read")}
-    assert {"Hospital Medicine Unplugged", "Cardiology Trials", "Sensible Medicine"} <= cannot
+    assert {"Hospital Medicine Unplugged", "Virtual Grand Rounds"} <= cannot
 
 
 def test_a_show_the_job_cannot_read_is_reported_with_the_recorded_reason():

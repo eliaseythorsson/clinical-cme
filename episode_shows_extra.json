@@ -53,9 +53,8 @@
   {
    "name": "Sensible Medicine",
    "area": "Journal/news",
-   "feed": null,
-   "apple": 1667709917,
-   "cannot_read": "Substack answers the job with HTTP 403, and no feed of the show off Substack is known"
+   "feed": "https://api.substack.com/feed/podcast/1000397.rss",
+   "apple": 1667709917
   },
   {
    "name": "Journal of the American Society of Nephrology (JASN)",
@@ -154,7 +153,7 @@
    "area": "ID",
    "feed": "http://www.pusware.com/gobbet.xml",
    "spotify": "https://open.spotify.com/show/76ebtgskBUGpaHV9XO2Cd4",
-   "cannot_read": "pusware.com closes the connection, and Apple's directory gives the same feed"
+   "cannot_read": "pusware.com's feed is not read: the connection closed (2026-12-08), then not well-formed XML (2026-12-09); Apple's directory gives the same feed"
   },
   {
    "name": "Hospital Medicine Unplugged",
@@ -178,25 +177,11 @@
    "cannot_read": "only on Spotify: no RSS feed and no listing in Apple's directory"
   },
   {
-   "name": "Primary Focus with Dr. Tara Kiran",
-   "area": "Primary care",
-   "feed": "https://api.substack.com/feed/podcast/3716448.rss",
-   "spotify": "https://open.spotify.com/show/1FpGHTVyiU0nSCZK97a4It",
-   "cannot_read": "Substack answers the job with HTTP 403, and no feed of the show off Substack is known"
-  },
-  {
    "name": "Rheumatology Notebooks",
    "area": "Rheumatology",
    "feed": null,
    "spotify": "https://open.spotify.com/show/0oR4qg0SOVCV3kSPcz9PXv",
    "cannot_read": "only on Spotify: no RSS feed and no listing in Apple's directory"
-  },
-  {
-   "name": "Cardiology Trials",
-   "area": "Journal/news",
-   "feed": "https://api.substack.com/feed/podcast/2204012.rss",
-   "spotify": "https://open.spotify.com/show/0YvuKJbktlqnQIIjOQp3YL",
-   "cannot_read": "Substack answers the job with HTTP 403, and no feed of the show off Substack is known"
   }
  ]
 }
