@@ -99,6 +99,16 @@ The blueprint is `blueprint.json` beside `evidence_index.py` (copy it from
 rebuilds with `--if-changed`. Cards are your documents' text: they stay where the index is
 (publish `cards.jsonl` to the `index` branch with the rest).
 
+In a round (issue #272) the assistant brings `cards.jsonl` in with the index, and the author
+gets the cards of its items' sub-topics, each row with its status (`cme.py topic-cards`). The
+author writes from a row only when its text answers the decision asked, and cites it by id; the
+checker reads each cited row by its id, against its page until it is confirmed, and judges for
+itself whether it says what the claim says (rule 16, `standards_evidence.md`). A card is a list of
+candidates found by words, not a verdict: on a first sample of the owner's library half its rows
+did not govern their point (#271), which is why neither role takes a row on trust. An AI pass that
+keeps only the rows that govern each point (#310) would make the cards shorter and right more
+often; it changes the builder only, and the round reads its cards the same way.
+
 ## Confirmed rows
 
 When a round's checker has read a row against its page and found it right, it marks the row

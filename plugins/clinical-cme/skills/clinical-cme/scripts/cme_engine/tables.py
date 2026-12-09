@@ -457,7 +457,7 @@ COMMANDS = (
         "problem; `review` alone does not fail it.",
     ),
     (
-        "`evidence-match --work W --find KEY=WORDS… [--tag KEY=TAG]… [--top N] [--full]`",
+        "`evidence-match --work W --find KEY=WORDS… [--tag KEY=TAG]… [--row KEY=ID…]… [--top N] [--full]`",
         "Passages for claims' keywords from the evidence indexes in the work folder "
         "(`evidence_library.md`; issue #243): the checker's first route, before any source is "
         "looked for on the web. One `--find` per claim (its number, then two to five keywords "
@@ -480,8 +480,14 @@ COMMANDS = (
         "`title`, `year`, `url`, `locator`, `matched` and `text` (the part of the passage round "
         "the keywords, about 700 characters; `--full` gives the passage); and `document`, when an index "
         "lists the tagged guideline, with or without its text: its `title`, `year`, `url` "
-        "(where it is read), `licence` and whether it is `indexed`. With no index in the folder: "
-        "`indexes` empty and a `note` to check by the web routes.",
+        "(where it is read), `licence` and whether it is `indexed`. `--row KEY=ID` (ids separated "
+        "by `;`): the rows the author cites for that claim from a topic card (`standards_evidence.md` "
+        "rule 16; issue #272), first, as `cited`: each by its id whether or not it holds the "
+        "keywords, with the fields of `rows` (no `matched`), `found`, `tag_cited` (whether its "
+        "document is the guideline the claim's `--tag` names) and, unless it is confirmed, "
+        "`passage`: the passage of its page that shares most of its words, to read it against "
+        "(`locator`, `text`); a row no index holds is `{row, found: false}`. With no index in the "
+        "folder: `indexes` empty and a `note` to check by the web routes.",
     ),
     (
         "`evidence-confirm --work W [--row ID…] [--merge FILE]…`",
@@ -496,6 +502,19 @@ COMMANDS = (
         "`confirmed` (the ids), `merged`, `records`, `changed` and `file`; with `changed`, the "
         "file goes back beside the library's index (`evidence_library.md`). Writes nothing to the "
         "publish set.",
+    ),
+    (
+        "`topic-cards --work W [--plan PLAN] [--subtopic ID]…`",
+        "The topic cards for the author (`standards_evidence.md` rule 16; issue #272): from "
+        "`W/cards.jsonl` (or `.gz`, the library's cards, issue #271), the cards of each plan item's "
+        "sub-topic (`PLAN`, by default `W/plan.json`) whose decision point the plan still has with "
+        "the guideline the card was built for, and of each sub-topic asked with `--subtopic` (an "
+        "item placed by the author), each row with its `status` by `W/confirmed.jsonl` "
+        "(`confirmed`, `unconfirmed` or `stale`, as `evidence-match` has it). Writes "
+        "`W/topic_cards.json` and prints counts only: `items` (with a card), `cards`, `rows`, "
+        "`status` (rows per status), `left_out` (`point_changed`, `tag_changed`) and `subtopics` "
+        "(`asked`, `with_cards`). Without `cards.jsonl`: `cards` 0 and a `note`, and an old "
+        "`topic_cards.json` is removed. Writes nothing to the publish set.",
     ),
     (
         "`listen-match --work W [--specific KEY=WORDS]… [--topic KEY=WORDS]… [--broad KEY=WORDS]…`",
@@ -655,6 +674,18 @@ WORK_FILES = (
         "it (none yet: no file); then `evidence-confirm`, one line per row a checker confirmed "
         "(`evidence_library.md`; issue #267). Never published: it goes back beside the index",
         "`evidence-match` (each row's `status`), `evidence-confirm`",
+    ),
+    (
+        "`cards.jsonl` (or `cards.jsonl.gz`)",
+        "the examiner, with the library's index: its topic cards, copied from beside it "
+        "(`evidence_library.md`; issue #271). Never published",
+        "`topic-cards`",
+    ),
+    (
+        "`topic_cards.json`",
+        "`topic-cards`: the cards of the plan's sub-topics, each row with its status, for the "
+        "author (`standards_evidence.md` rule 16; issue #272). Holds library text: never published",
+        "the author",
     ),
     (
         "`evidence_open.jsonl.gz`",

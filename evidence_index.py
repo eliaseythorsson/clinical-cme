@@ -855,7 +855,7 @@ def build_cards(db_path, blueprint, today, top=CARD_ROWS):
     line, then one card per decision point and tag whose guideline has rows that hold the
     point's words: {"subtopic", "point" (its place in the sub-topic, from 1), "decision" (the
     point's text), "tag", "rows": [{"row", "page", "number", "section", "strength", "level",
-    "read_by", "rank", "matched", "text"}]}. `report` counts the points, the pairs of point and
+    "read_by", "confirmed", "rank", "matched", "text"}]}. `report` counts the points, the pairs of point and
     tag, and why a pair got no card: its guideline is not in the library (`no_document`, with
     the tags most cited), has no rows (`no_rows`), or no row holds the point's words
     (`no_match`)."""
@@ -890,9 +890,9 @@ def build_cards(db_path, blueprint, today, top=CARD_ROWS):
                     continue
                 rows = []
                 for rowid, rank, matched in found:
-                    rid, page, number, section, text, strength, level, source = db.execute(
-                        "select id, page, number, section, text, strength, level, source "
-                        "from rows where rowid = ?",
+                    rid, page, number, section, text, strength, level, source, done = db.execute(
+                        "select id, page, number, section, text, strength, level, source, "
+                        "confirmed from rows where rowid = ?",
                         (rowid,),
                     ).fetchone()
                     rows.append(
@@ -904,6 +904,7 @@ def build_cards(db_path, blueprint, today, top=CARD_ROWS):
                             "strength": strength,
                             "level": level,
                             "read_by": source,
+                            "confirmed": bool(done),
                             "rank": rank,
                             "matched": [words[w] for w in matched],
                             "text": text,

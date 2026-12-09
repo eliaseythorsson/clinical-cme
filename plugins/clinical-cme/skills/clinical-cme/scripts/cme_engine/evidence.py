@@ -2,8 +2,9 @@
 # Copyright (c) 2026 Elias Eythorsson. The skill's content (SKILL.md, references, templates)
 # is CC BY-NC 4.0: LICENSE.md.
 """Evidence beforehand (issue #243): passages for a claim's keywords, found in the evidence
-indexes of the work folder before any source is looked for on the web; and the rows a checker
-has confirmed against their page (issue #267)."""
+indexes of the work folder before any source is looked for on the web; the rows a checker has
+confirmed against their page (issue #267); and the topic cards of a plan's sub-topics, for the
+author to write from (issue #272)."""
 
 import gzip
 import json
@@ -13,6 +14,7 @@ import re
 import sqlite3
 
 from .constants import (
+    EVIDENCE_CARDS,
     EVIDENCE_CONFIRMED,
     EVIDENCE_DB,
     EVIDENCE_DB_FOLD,
@@ -21,11 +23,13 @@ from .constants import (
     EVIDENCE_TOP,
     EVIDENCE_URL,
     EVIDENCE_WINDOW,
+    TOPIC_CARDS_FILE,
 )
+from .guidelines import TAG_BRACKET_RE, point_tags
 from .listen import SHORT_WORD, Rung, _plain, split_words
 from .podcasts import show_key
-from .utilities import die, today_from
-from .work import in_work
+from .utilities import die, load_json, today_from
+from .work import PLAN_FILE, in_work
 
 # ---------------------------------------------------------------- the evidence indexes (issue #243)
 #
@@ -191,6 +195,47 @@ class Index:
             row = dict(zip(names, values))
             out.append((row, row.pop("doc"), row.pop("text")))
         return out
+
+    def row_by_id(self, rid):
+        """(row, document, text) of the row with id `rid`, or None when this index has none."""
+        if not self.row_count:
+            return None
+        if self.db is None:
+            for document, _, text, row in (r[:4] for r in self.recs):
+                if row.get("id") == rid:
+                    return dict(row), document, text
+            return None
+        names = ("id", "doc", "page", "number", "section", "text", "strength", "level")
+        names += ("family", "source", "confirmed")
+        try:
+            found = self.db.execute(
+                "select %s from rows where id = ?" % ", ".join(names), (rid,)
+            ).fetchone()
+        except sqlite3.Error:
+            return None
+        if not found:
+            return None
+        row = dict(zip(names, found))
+        return row, row.pop("doc"), row.pop("text")
+
+    def page_passages(self, document, page):
+        """[(locator, text)] of a document's passages on one page (their locator "p. N" or
+        "p. N · heading"), in the order written."""
+        if not isinstance(page, int):
+            return []
+        head = "p. %d" % page
+        if self.db is None:
+            return [
+                (r[LOCATOR], r[TEXT])
+                for r in self.rows
+                if r[DOCUMENT] == document
+                and (r[LOCATOR] == head or str(r[LOCATOR]).startswith(head + " · "))
+            ]
+        return self.db.execute(
+            "select locator, text from passages where doc = ? and (locator = ? or locator like ?) "
+            "order by id",
+            (document, head, head + " · %"),
+        ).fetchall()
 
     def candidates(self, rungs):
         """([(order, document, locator, text)], {keyword: passages that hold it}) for a
@@ -379,32 +424,77 @@ def match_rows(indexes, words, tag, top=EVIDENCE_TOP, confirmed=None):
     confirmed = confirmed or Confirmations([])
     out = []
     for _, _, index, row, document, text, held in found[:top]:
-        doc = index.header["documents"][document]
-        status, date = confirmed.status(row, doc, tag)
-        out.append(
-            {
-                "source": index.source,
-                "tag": doc.get("tag"),
-                "year": doc.get("year"),
-                "url": doc.get("url"),
-                "row": row.get("id"),
-                "page": row.get("page"),
-                "number": row.get("number"),
-                "section": row.get("section"),
-                "strength": row.get("strength"),
-                "level": row.get("level"),
-                "read_by": row.get("source") or "rule",
-                "status": status,
-                "confirmed": status == "confirmed",
-                "matched": held,
-                "text": text[:EVIDENCE_PASSAGE],
-            }
-        )
-        if date:
-            out[-1]["confirmed_on"] = date
-        if doc.get("wording") == "paraphrase":  # a tester's export (issue #275): not the wording
-            out[-1]["wording"] = "paraphrase"
+        out.append(row_out(index, row, document, text, confirmed, tag))
+        out[-1]["matched"] = held
+        out[-1]["text"] = out[-1].pop("text")
     return out
+
+
+def row_out(index, row, document, text, confirmed, tag):
+    """A row as `evidence-match` gives it, with its `status` for a claim citing `tag`."""
+    doc = index.header["documents"][document]
+    status, date = confirmed.status(row, doc, tag or doc.get("tag"))
+    out = {
+        "source": index.source,
+        "tag": doc.get("tag"),
+        "year": doc.get("year"),
+        "url": doc.get("url"),
+        "row": row.get("id"),
+        "page": row.get("page"),
+        "number": row.get("number"),
+        "section": row.get("section"),
+        "strength": row.get("strength"),
+        "level": row.get("level"),
+        "read_by": row.get("source") or "rule",
+        "status": status,
+        "confirmed": status == "confirmed",
+        "text": text[:EVIDENCE_PASSAGE],
+    }
+    if date:
+        out["confirmed_on"] = date
+    if doc.get("wording") == "paraphrase":  # a tester's export (issue #275): not the wording
+        out["wording"] = "paraphrase"
+    return out
+
+
+def _word_set(text):
+    return {w for w in re.findall(r"[^\W_]{4,}", fold_text(text))}
+
+
+def cited_row(indexes, rid, words, tag, confirmed):
+    """The row a claim cites by its id (rule 16: the author wrote from it), whether or not it
+    holds the claim's keywords: as `row_out` gives it, with `tag_cited` (whether its document is
+    the guideline the claim cites) and, unless it is confirmed, `passage`: the passage of its
+    page that shares most of its words, to read it against (the part round the claim's keywords
+    when it is long). {"row": id, "found": false} when no index holds it (a rebuilt library may
+    have given the row another id)."""
+    rungs = [(w, Rung([w])) for w in words]
+    for index in indexes:
+        got = index.row_by_id(rid)
+        if not got:
+            continue
+        row, document, text = got
+        out = row_out(index, row, document, text, confirmed, tag)
+        doc = index.header["documents"][document]
+        out["found"] = True
+        if tag:
+            out["tag_cited"] = _tag_key(tag) in _tags(doc)
+        if out["status"] != "confirmed":
+            mine = _word_set(text)
+            on_page = index.page_passages(document, row.get("page"))
+            best = max(
+                enumerate(on_page),
+                key=lambda x: (len(mine & _word_set(x[1][1])), -x[0]),
+                default=None,
+            )
+            if best:
+                locator, passage = best[1]
+                out["passage"] = {
+                    "locator": locator,
+                    "text": window(passage, rungs, EVIDENCE_PASSAGE),
+                }
+        return out
+    return {"row": rid, "found": False}
 
 
 def tagged_document(indexes, tag):
@@ -450,9 +540,15 @@ def cmd_evidence_match(args):
     indexes = round_evidence(args.work)
     finds = _finds(args.find, "--find")
     tags = dict(_finds(args.tag, "--tag"))
+    cites = {}
+    for k, ids in _finds(args.row, "--row"):
+        cites.setdefault(k, []).extend(i for i in split_words(ids) if i)
     stray = sorted(set(tags) - {k for k, _ in finds})
     if stray:
         die("--tag names %s, which no --find does" % ", ".join(stray))
+    stray = sorted(set(cites) - {k for k, _ in finds})
+    if stray:
+        die("--row names %s, which no --find does" % ", ".join(stray))
     listing = [
         {
             "source": index.source,
@@ -492,6 +588,11 @@ def cmd_evidence_match(args):
         rows = match_rows(indexes, words, tags.get(key), top, confirmed)
         passages, need = match_passages(indexes, words, tags.get(key), top, args.full)
         claim = {"key": key, "need": need}
+        if key in cites:  # the rows the author cites for it (rule 16): read by their id first
+            claim["cited"] = [
+                cited_row(indexes, rid, words, tags.get(key), confirmed)
+                for rid in dict.fromkeys(cites[key])
+            ]
         if rows is not None:  # the tagged document has rows: those first, then the passages
             claim["rows"] = rows
         claim["found"] = passages
@@ -685,6 +786,196 @@ def cmd_evidence_confirm(args):
                 "(evidence_library.md)"
                 if changed
                 else None,
+            }
+        )
+    )
+
+
+# ---------------------------------------------------------------- topic cards (issue #272)
+#
+# A topic card (issue #271: built by evidence_index.py library beside the library's index, a
+# header line {"kind": "topic_cards", "built"} and one line per card, {"subtopic", "point" (its
+# place in the sub-topic, from 1), "decision" (the point's text), "tag", "rows": [{"row", "page",
+# "number", "section", "strength", "level", "read_by", "confirmed", "rank", "matched", "text"}]})
+# holds, for one decision point and one guideline tag it cites, the rows its words ranked first.
+# A rank by words finds candidates, not answers: in the first sample half the rows did not govern
+# their point. So a card settles nothing by itself (rule 16, standards_evidence.md): the author
+# writes from a row only when its text answers the point, and cites it by id on the verification
+# list; the checker reads each cited row by its id (`evidence-match --row`), against its page
+# unless it is confirmed, and judges whether it says what the claim says. `topic-cards` puts the
+# cards of a plan's sub-topics, each row with its status, into the work folder for the author.
+
+
+def read_cards(path):
+    """(header, cards) of a topic cards file, gzip-compressed or plain; stops on one that is not."""
+    try:
+        with open(path, "rb") as f:
+            data = f.read()
+        if data[:2] == b"\x1f\x8b":
+            data = gzip.decompress(data)
+        lines = [line for line in data.decode("utf-8").splitlines() if line.strip()]
+        header = json.loads(lines[0])
+        cards = [json.loads(line) for line in lines[1:]]
+    except (OSError, ValueError, EOFError, IndexError) as e:
+        die("%s is not a readable topic cards file: %s" % (path, e))
+    if not isinstance(header, dict) or header.get("kind") != "topic_cards":
+        die("%s is not a topic cards file" % path)
+    return header, [c for c in cards if isinstance(c, dict) and isinstance(c.get("rows"), list)]
+
+
+def _point_body(point):
+    """A decision point without the tags it cites, as two texts of it are compared."""
+    return " ".join(TAG_BRACKET_RE.sub("", point or "").casefold().split())
+
+
+def card_point(card, points):
+    """((its place among the points, from 1, and the plan's decision point a card was built for),
+    None), or (None, why it is left out):
+    `point_changed` when no point of the sub-topic has the card's words any more (the blueprint
+    changed since the build), `tag_changed` when the point no longer cites the card's guideline
+    (a newer one is cited now: an older edition settles nothing)."""
+    body = _point_body(card.get("decision"))
+    n = card.get("point")
+    at = n - 1 if isinstance(n, int) and 0 < n <= len(points) else None
+    if at is None or _point_body(points[at]) != body:
+        at = next((i for i, p in enumerate(points) if _point_body(p) == body), None)
+    if at is None:
+        return None, "point_changed"
+    if _tag_key(card.get("tag")) not in {_tag_key(t) for t in point_tags(points[at])}:
+        return None, "tag_changed"
+    return (at + 1, points[at]), None
+
+
+def card_rows_out(card, confirmed, counts):
+    """A card's rows as the author reads them, each with its `status` by the confirmations (a
+    row both a rule and a model read alike counts as confirmed, as `evidence-match` has it)."""
+    out = []
+    for row in card["rows"]:
+        rid = str(row.get("row") or "")
+        if not rid:
+            continue
+        sha = _row_parts(rid)[0]
+        seen = {"id": rid, "confirmed": row.get("confirmed") or row.get("read_by") == "rule+ai"}
+        status, date = confirmed.status(seen, {"sha": sha, "tag": card.get("tag")}, card["tag"])
+        counts[status] = counts.get(status, 0) + 1
+        one = {k: row.get(k) for k in ("row", "page", "number", "section", "strength", "level")}
+        one.update(read_by=row.get("read_by") or "rule", status=status)
+        if date:
+            one["confirmed_on"] = date
+        if row.get("wording") == "paraphrase":  # a tester's export (issue #275)
+            one["wording"] = "paraphrase"
+        one["text"] = str(row.get("text") or "")[:EVIDENCE_PASSAGE]
+        out.append(one)
+    return out
+
+
+def _card_out(card, place, confirmed, counts):
+    rows = card_rows_out(card, confirmed, counts)
+    n, point = place
+    return {"point": n, "decision": point, "tag": card.get("tag"), "rows": rows}
+
+
+def cmd_topic_cards(args):
+    """The topic cards of a plan's sub-topics (and of any sub-topic asked with --subtopic), each
+    row with its status, into the work folder's topic_cards.json for the author (rule 16,
+    references/standards_evidence.md; issue #272). Prints counts only."""
+    work = args.work
+    out_path = os.path.join(work, TOPIC_CARDS_FILE)
+    source = in_work(work, EVIDENCE_CARDS) or in_work(work, EVIDENCE_CARDS + ".gz")
+    if not source:
+        if os.path.isfile(out_path):  # the cards of another library or plan: not these
+            os.remove(out_path)
+        print(
+            json.dumps(
+                {
+                    "ok": True,
+                    "cards": 0,
+                    "note": "no cards.jsonl in the work folder: the items are written as before "
+                    "(evidence_library.md, topic cards)",
+                }
+            )
+        )
+        return
+    header, cards = read_cards(source)
+    by_sub = {}
+    for card in cards:
+        by_sub.setdefault(card.get("subtopic"), []).append(card)
+    plan_path = args.plan or in_work(work, PLAN_FILE)
+    if args.plan and not os.path.isfile(args.plan):
+        die("--plan: file not found: %s" % args.plan)
+    plan = load_json(plan_path) if plan_path else {}
+    confirmed = Confirmations(round_confirmed(work))
+    counts, left_out, items, planned = {}, {}, [], {}
+    for n, item in enumerate(plan.get("items") or [], 1):
+        sub = item.get("subtopic") if isinstance(item, dict) else None
+        if not isinstance(sub, dict) or not sub.get("id"):
+            continue
+        planned[sub["id"]] = sub.get("points") or []
+        got = []
+        for card in by_sub.get(sub["id"], []):
+            place, why = card_point(card, sub.get("points") or [])
+            if why:
+                left_out[why] = left_out.get(why, 0) + 1
+                continue
+            got.append(_card_out(card, place, confirmed, counts))
+        if got:
+            items.append(
+                {
+                    "item": n,
+                    "slot": item.get("slot"),
+                    "topic": item.get("topic"),
+                    "subtopic": sub["id"],
+                    "cards": got,
+                }
+            )
+    asked = {}
+    for sid in dict.fromkeys(s.strip() for s in args.subtopic or [] if s.strip()):
+        got = []
+        for card in by_sub.get(sid, []):
+            place = (card.get("point"), card.get("decision"))  # as the cards were built
+            if sid in planned:
+                place, why = card_point(card, planned[sid])
+                if why:
+                    continue
+            got.append(_card_out(card, place, confirmed, counts))
+        asked[sid] = got
+    if args.subtopic and os.path.isfile(out_path):  # sub-topics asked before stay
+        try:
+            before = load_json(out_path).get("subtopics") or {}
+        except Exception:  # noqa: BLE001 - a broken file of ours is simply written again
+            before = {}
+        asked = dict(before, **asked)
+    doc = {
+        "v": 1,
+        "kind": "topic_cards_for_plan",
+        "built": header.get("built"),
+        "how": "Rows matched to each decision point by words, ahead of the round: candidates, "
+        "not answers. Write from a row only when its own text answers the point you ask about, "
+        "and cite it on the verification list; a row's status says whether a checker has read "
+        "it against its page (rule 16, standards_evidence.md). Library text: paraphrase it.",
+        "items": items,
+    }
+    if asked:
+        doc["subtopics"] = asked
+    with open(out_path, "w", encoding="utf-8") as f:
+        json.dump(doc, f, ensure_ascii=False, indent=1)
+        f.write("\n")
+    n_cards = sum(len(i["cards"]) for i in items) + sum(len(c) for c in asked.values())
+    print(
+        json.dumps(
+            {
+                "ok": True,
+                "file": out_path,
+                "built": header.get("built"),
+                "items": len(items),
+                "cards": n_cards,
+                "rows": sum(counts.values()),
+                "status": counts,
+                "left_out": left_out,
+                "subtopics": {
+                    "asked": len(asked),
+                    "with_cards": sum(1 for c in asked.values() if c),
+                },
             }
         )
     )

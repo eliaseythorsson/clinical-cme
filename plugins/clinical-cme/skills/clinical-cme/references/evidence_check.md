@@ -10,11 +10,12 @@ The check runs either when a round is prepared ahead (nobody is waiting) or whil
 is answering questions whose topics are hidden from them. Nothing about the content
 may reach the conversation they see.
 
-The rules a checker works to are in five files of the rulebook (`standards.md`), each read whole:
+The rules a checker works to are in six files of the rulebook (`standards.md`), each read whole:
 `standards_region.md` (rule 2), `standards_kits.md` (rule 8: prepared blocks, reading pointers,
 `deeper` blocks, the Figures section, the Under the hood note), `standards_listening.md` (rule 8's
-Listening section), `standards_positions.md` (rule 12: position notes) and `standards_cards.md`
-(rule 13: cards; rule 15: no pure-recall MCQs).
+Listening section), `standards_positions.md` (rule 12: position notes), `standards_cards.md`
+(rule 13: cards; rule 15: no pure-recall MCQs) and `standards_evidence.md` (rule 16: rows the
+author cites from a topic card).
 
 A third kind of checker, the **tag checker**, has its own brief: `tag_check.md`.
 
@@ -59,8 +60,10 @@ your list file; `<skill>` the folder that holds `references/`.
    '1=<guideline tag>' --find '2=…'`: one `--find` per claim of the list (its number, then the
    two to five words or short phrases the source would use for it, separated by `;`: the
    condition, the drug or test, the threshold's name), and `--tag` with the guideline tag the
-   claim cites, when it cites one. Each passage comes as the part round the keywords; when a
-   recommendation is cut off there, ask for that claim again with `--full`. When the library
+   claim cites, when it cites one; and, for a list line that ends with `rows: <id>; <id>`
+   (rule 16: the author wrote the claim from those rows), `--row '1=<id>; <id>'`. Each passage
+   comes as the part round the keywords; when a recommendation is cut off there, ask for that
+   claim again with `--full`. When the library
    holds the tagged guideline's recommendations as rows, the claim comes back with `rows`
    first, then the passages (`found`).
 3. A claim is **settled from a row** when the row (one recommendation of the cited guideline,
@@ -76,6 +79,15 @@ your list file; `<skill>` the folder that holds `references/`.
    list in one call, after the batch). When it does not, confirm nothing and settle from the
    passage. A row `read_by` `rule+ai` was read the same by the rule and by a model
    (issue #268) and counts as confirmed. Rows that do not answer the claim leave it to the passages.
+   **Rows the author cites** (`--row`) come first, as `cited`, each by its id whatever its
+   words, with the same fields and `status`, and, unless confirmed, `passage`: the passage of
+   its page that shares most of its words. Settle such a claim by key, as rule 16 says: judge
+   yourself whether the row says what the claim says (the citation proves nothing); a
+   `confirmed` row that does settles it alone; an `unconfirmed` or `stale` one is read against
+   its `passage` first (`--full` with the claim's keywords when the passage is cut off or is not
+   the one), then confirmed as above. A cited row that does not govern the claim, is not found
+   (`found` false) or is of another guideline (`tag_cited` false) settles nothing: say so in the
+   claim's **Note** and check the claim as if it cited none.
 4. A claim is **settled from a passage** when the passage itself gives the recommendation or
    the figure in question, in a document that is the edition the claim cites (its tag) or a
    newer one. Write its block as §4 says; under **Source** give the document's title, year,

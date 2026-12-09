@@ -518,5 +518,5 @@ A guideline recommendation row of a learner's own library that a checker has rea
 _Avoid_: verdict cache, claim cache
 
 **Topic card**:
-For one decision point of the blueprint and one guideline tag it cites, the few recommendation rows of that guideline in a learner's own library that govern it, matched ahead by the library's build (issue #271), so that a round reads the card instead of searching. A line of `cards.jsonl`, kept beside the library's index; it holds the rows' text, so like the index it never leaves the learner's private place. Not a flashcard (a **card** of the deck).
+For one decision point of the blueprint and one guideline tag it cites, the few recommendation rows of that guideline in a learner's own library that govern it, matched ahead by the library's build (issue #271), so that a round reads the card instead of searching. A line of `cards.jsonl`, kept beside the library's index; it holds the rows' text, so like the index it never leaves the learner's private place. Matched by words, its rows are candidates: the author writes from one only when it governs the decision and cites it by id, and the checker settles the claim from it alone only when the row is confirmed and says what the claim says (issue #272, rule 16). Not a flashcard (a **card** of the deck).
 _Avoid_: evidence card, row card

@@ -17,8 +17,9 @@ the conversation, and the keys must be good enough for another clinician to grad
   No summary, no topic, no titles.
 - Give every tool call a neutral description ("Prepare the round"). Create no task items.
 - Run no web searches and open no outside sources: a search names the topic, and the evidence
-  is checked separately. Write from what you know, and put every claim that needs checking on
-  the verification list.
+  is checked separately. Write from the topic cards where they hold a row that governs the
+  decision (§1, step 5; rule 16), otherwise from what you know, and put every claim that needs
+  checking on the verification list.
 - Ask nothing. Write only the files named below, each in a single file write, into the output
   folder. If a file already exists there, leave it unless it is one of your parts.
 - Keep your reasoning free of the content: design in the files, not in your thinking.
@@ -27,8 +28,9 @@ the conversation, and the keys must be good enough for another clinician to grad
 
 1. `standards.md` (same folder as this file), all of it, with the parts kept in their own
    files: `standards_region.md` (rule 2), `standards_kits.md` (rule 8), `standards_listening.md`
-   (rule 8's Listening section), `standards_positions.md` (rule 12) and `standards_cards.md`
-   (rule 13, the cards, and rule 15, no pure-recall MCQs): the numbered rules every
+   (rule 8's Listening section), `standards_positions.md` (rule 12), `standards_cards.md`
+   (rule 13, the cards, and rule 15, no pure-recall MCQs) and `standards_evidence.md` (rule 16,
+   topic cards): the numbered rules every
    item, key and kit must meet. This brief and
    `case_design.md` cite them as "rule N".
 2. `case_design.md`, all of it: how items are designed.
@@ -45,6 +47,16 @@ the conversation, and the keys must be good enough for another clinician to grad
    round: `case_format`, units, `guideline_region`, `specialty`, `feedback_depth`, the learner's profile (their own two paragraphs: rule 4),
    `recent_cases_any_topic`, `listening`, `podcast_sources`, `figures`, `under_the_hood` and
    `basis_question`.
+
+5. **The topic cards**, when the learner keeps a library of their own: if `cards.jsonl` is in
+   the output folder, run `python3 <this file's folder>/../scripts/cme.py topic-cards --work
+   <output folder> --plan <plan>` (description "Prepare the round"; it prints counts only) and
+   read `topic_cards.json` there: per item, the cards of its sub-topic, each a decision point
+   with a few rows of the guideline it cites. An item you place yourself (`new_in_domain`): once
+   you have chosen its sub-topic, run the command again with `--subtopic <its id>` and read that
+   sub-topic's cards under `subtopics`. The rows were matched by words and many do not govern
+   their point: write from a row only as rule 16 says, cite it on the list line by its id, and
+   never copy its text (no `cards.jsonl`: skip this step).
 
 Planning notes:
 
@@ -139,7 +151,8 @@ In this order:
    rules 5–7).
 3. **Verification list**: one precise search per claim the feedback will rest on (guideline
    and year, threshold or dose, trial), three to six lines, each ending with the ids of the
-   prepared blocks that state the claim (`[Q1 missed, Q4.2 missed]`; rule 8).
+   prepared blocks that state the claim (`[Q1 missed, Q4.2 missed]`; rule 8), then, for a claim
+   written from a topic card's row, `rows: <row id>` (rule 16).
 4. **The text to present**, exactly as the learner will see it, between
    `<!-- present: questions -->` and `<!-- /present -->`: MCQs first, then focused questions,
    numbered on ("Question 4 — focused"), ending with the answer prompt (`case_design.md`

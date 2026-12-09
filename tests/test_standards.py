@@ -42,6 +42,7 @@ RULES = [
     "Cards",
     "Basis questions",
     "No pure-recall MCQs",
+    "Topic cards: the author writes from the card, the checker confirms its rows",
 ]
 
 
@@ -724,6 +725,7 @@ RULE_HOMES = {
     12: "standards_positions.md",
     13: "standards_cards.md",
     15: "standards_cards.md",
+    16: "standards_evidence.md",
 }
 # What each role reads, as its brief tells it (asserted below), besides the brief itself.
 ROLE_READS = {
@@ -734,6 +736,7 @@ ROLE_READS = {
         "standards_listening.md",
         "standards_positions.md",
         "standards_cards.md",
+        "standards_evidence.md",
         "case_design.md",
         "feedback_guide.md",
     ],
@@ -743,6 +746,7 @@ ROLE_READS = {
         "standards_listening.md",
         "standards_positions.md",
         "standards_cards.md",
+        "standards_evidence.md",
     ],
     "tag_check.md": ["evidence_check.md", "standards_region.md"],
     "author_backfill.md": ["standards.md", "standards_region.md", "standards_cards.md"],

@@ -83,3 +83,17 @@ Decided:
   the index and puts it back after the check (a repository: its default branch, since the
   `index` branch is replaced at each rebuild; a folder: beside the index). A session that cannot
   write there goes on without it: the rows are read against their page again next time.
+
+## Amended by issue #272
+
+- The author writes from the topic cards (`cards.jsonl`, issue #271), which the assistant brings
+  into the work folder with the index; `topic-cards` hands the author the cards of the plan's
+  sub-topics in a file of the work folder (never in the plan, which reaches the store), each row
+  with its status. The author cites the rows it wrote from by id on the verification list.
+- A card is matched by words, so a row may share the point's words without governing it (half
+  of them in #271's sample). Neither role takes a row on trust: the checker asks for the cited
+  rows by id (`evidence-match --row`), judges whether each says what the claim says, and reads
+  an unconfirmed row against the passage of its page (given with it) before it confirms it. The
+  rule is written once, as rule 16 (`standards_evidence.md`).
+- A pruning pass by a model (#310) changes only what the builder writes into `cards.jsonl`; the
+  round's side stays as it is.
