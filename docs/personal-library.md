@@ -117,6 +117,12 @@ goes stale by itself when you replace the document (its hash changes) or a claim
 edition of the guideline; the row is then read against its page again. To start afresh, delete
 the file. It holds no guideline text, only ids, tags and dates.
 
+## The tester export
+
+Rows and cards without the guidelines' wording, each recommendation in a model's paraphrase,
+for others who should not get your copies: `evidence_export.py`, described with the paraphrase
+brief in `tester-export.md`.
+
 ## Limits
 
 - An older edition than the one a claim cites settles nothing: keep the library current.

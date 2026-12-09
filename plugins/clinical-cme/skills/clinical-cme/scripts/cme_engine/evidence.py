@@ -48,7 +48,9 @@ from .work import in_work
 # JSON lines, [document, locator, text, row] after the passages (row: {"id", "page", "number",
 # "section", "strength", "level", "family", "source", "confirmed"}); in the database, the table
 # `rows` with its full-text index `rows_fts`. A claim that cites a guideline tag gets the rows of
-# that document that hold its keywords before any passage (`match_rows`).
+# that document that hold its keywords before any passage (`match_rows`). In a tester's export
+# (evidence_export.py, issue #275) a document marked `"wording": "paraphrase"` has rows whose text
+# is a paraphrase of the recommendation, and no passages: such a row comes with `wording`.
 
 DOCUMENT, LOCATOR, TEXT = range(3)
 RECOMMENDS_RE = re.compile(r"\b(?:recommend|suggest|should|offer|consider|advise|indicated)")
@@ -400,6 +402,8 @@ def match_rows(indexes, words, tag, top=EVIDENCE_TOP, confirmed=None):
         )
         if date:
             out[-1]["confirmed_on"] = date
+        if doc.get("wording") == "paraphrase":  # a tester's export (issue #275): not the wording
+            out[-1]["wording"] = "paraphrase"
     return out
 
 
