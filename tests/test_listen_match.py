@@ -612,7 +612,7 @@ def test_the_shipped_list_has_each_show_with_its_area_spotify_link_and_feed():
     with open(SHOWS, encoding="utf-8") as fh:
         data = json.load(fh)
     shows = data["shows"]
-    assert len(shows) == 87 and len({s["name"] for s in shows}) == 87
+    assert len(shows) == 89 and len({s["name"] for s in shows}) == 89
     assert data["general_area"] in data["areas"]
     for s in shows:
         assert set(s) <= {"name", "area", "spotify", "feed", "feed_checked", "apple"}
