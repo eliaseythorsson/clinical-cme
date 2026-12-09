@@ -260,6 +260,7 @@ def test_command_writes_the_file(tmp_path, monkeypatch, capsys):
     summary = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
     assert code == 0 and summary["ok"] and summary["episodes"] == 3 and summary["apple_links"] == 2
     assert summary["shows_read"] == 1 and len(summary["shows_failed"]) == 2
+    assert summary["shows_failed_unrecorded"] == ["No Feed Show", "Down Show"]
     head, rows = ei.read_index(out.read_bytes())
     assert head["built"] == "2026-12-07" and len(rows) == 3
 
@@ -285,4 +286,34 @@ def test_the_extra_shows_are_not_on_the_shipped_list():
     shipped = {ei.name_key(s["name"]) for s in cme.shipped_shows()["shows"]}
     names = [ei.name_key(s["name"]) for s in extra]
     assert len(names) == len(set(names)) >= 20 and not set(names) & shipped
-    assert all(set(s) == {"name", "area", "feed"} for s in extra)
+    for s in extra:
+        assert (
+            {"name", "area", "feed"}
+            <= set(s)
+            <= {
+                "name",
+                "area",
+                "feed",
+                "apple",
+                "spotify",
+                "cannot_read",
+            }
+        )
+        assert isinstance(s.get("apple", 0), int) and s.get("cannot_read", "x").strip()
+    # issue #287: the shows taken off the shipped list, each with why the job cannot read it
+    cannot = {s["name"] for s in extra if s.get("cannot_read")}
+    assert {"Hospital Medicine Unplugged", "Cardiology Trials", "Sensible Medicine"} <= cannot
+
+
+def test_a_show_the_job_cannot_read_is_reported_with_the_recorded_reason():
+    shows = [
+        dict(SHOWS[1], cannot_read="only on Spotify"),
+        dict(SHOWS[2], cannot_read="the host refuses the job"),
+        SHOWS[0],
+    ]
+    header, rows = ei.build(shows, fake_get([]), "2026-12-07", apple_max=0)
+    spotify, down, read = header["shows"]
+    assert spotify["error"] == "no checked feed; recorded: only on Spotify"
+    assert down["error"].startswith("feed not reached: ")
+    assert down["error"].endswith("; recorded: the host refuses the job")
+    assert "error" not in read and read["episodes"] == 3 and len(rows) == 3

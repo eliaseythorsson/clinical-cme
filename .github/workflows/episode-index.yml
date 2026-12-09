@@ -12,6 +12,7 @@ on:
     paths:
       - episode_index.py
       - episode_shows_extra.json
+      - plugins/clinical-cme/skills/clinical-cme/templates/podcast_shows.json
       - .github/workflows/episode-index.yml
 permissions:
   contents: read

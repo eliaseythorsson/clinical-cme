@@ -261,7 +261,8 @@ def build(shows, get, today, apple_max=None, apple_pause=0.0, sleep=time.sleep, 
     bytes or raises. Apple is asked for the first `apple_max` shows (all when None): for the
     show's id and each episode's page, and for the feed of a show that has none on the list or
     whose feed is not reached. A show that still cannot be read is listed with its `error` and
-    no episodes."""
+    no episodes; where the list records why the job cannot read it (`cannot_read`), the error
+    says so."""
     head, rows, asked = [], [], 0
     for show in shows:
         feed = show.get("feed") if show.get("feed_checked", True) is not False else None
@@ -291,7 +292,7 @@ def build(shows, get, today, apple_max=None, apple_pause=0.0, sleep=time.sleep, 
                     else:
                         error = "%s; Apple's feed: %s" % (error, again)
             if episodes is None:
-                entry["error"] = error
+                entry["error"] = _known(error, show)
                 continue
             links = [None] * len(episodes)
             if ask and entry["apple"]:
@@ -301,7 +302,7 @@ def build(shows, get, today, apple_max=None, apple_pause=0.0, sleep=time.sleep, 
         except (OSError, ValueError) as e:
             entry["apple_error"] = (str(e) or type(e).__name__)[:120]
             if episodes is None:
-                entry["error"] = error
+                entry["error"] = _known(error, show)
                 continue
             links = [None] * len(episodes)
         entry["episodes"] = len(episodes)
@@ -334,6 +335,12 @@ def build(shows, get, today, apple_max=None, apple_pause=0.0, sleep=time.sleep, 
         "shows": head,
     }
     return header, rows
+
+
+def _known(error, show):
+    """A show's error, with why the job cannot read it where the list records that
+    (`cannot_read`, issue #287)."""
+    return "%s; recorded: %s" % (error, show["cannot_read"]) if show.get("cannot_read") else error
 
 
 def _read(feed, get):
@@ -477,6 +484,9 @@ def cmd_episode_index(args, cme):
                 "shows_read": sum(1 for s in head if s["episodes"]),
                 "shows_failed": [
                     {"name": s["name"], "error": s["error"]} for s in head if s.get("error")
+                ],
+                "shows_failed_unrecorded": [
+                    s["name"] for s in head if s.get("error") and "; recorded: " not in s["error"]
                 ],
                 "episodes": len(rows),
                 "apple_shows_found": len(with_apple),
