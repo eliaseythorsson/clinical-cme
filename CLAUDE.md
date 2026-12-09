@@ -81,8 +81,8 @@ an agent session: releasing is the owner's.
   `pyproject.toml`, the ruff version pinned in the workflow); a `noqa` names its reason on its line.
 - Domain vocabulary: `CONTEXT.md`. Decisions: `docs/adr/`. Current work: GitHub issues.
 - A rule for writing items is written once, in the rulebook (`references/standards.md`; rules 2, 8, 8's
-  Listening section, 12, 13 and the lint in `standards_region.md`, `standards_kits.md`, `standards_listening.md`,
-  `standards_positions.md`, `standards_cards.md`, `standards_lint.md`); briefs cite its number, and send their role to the file that holds it.
+  Listening section, 12, 13, 16 and the lint in `standards_region.md`, `standards_kits.md`, `standards_listening.md`,
+  `standards_positions.md`, `standards_cards.md`, `standards_evidence.md`, `standards_lint.md`); briefs cite its number, and send their role to the file that holds it.
   After changing `KEY_*` (in `cme_engine/keys.py`), paste `python3 maintain.py key-table` into rule 9 (a test compares them).
 - After changing a command or a work-folder file (the rows `COMMANDS`, `MAINTENANCE_COMMANDS` and
   `WORK_FILES` in `cme_engine/tables.py`), paste `python3 maintain.py command-table` and `python3 maintain.py file-table`

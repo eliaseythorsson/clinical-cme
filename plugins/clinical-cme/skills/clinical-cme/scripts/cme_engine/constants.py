@@ -188,6 +188,10 @@ EVIDENCE_WINDOW = 700
 # "tag", "date"}, in a small file kept beside the library's index (never in it: a rebuild keeps
 # it), brought into the work folder with the index and put back after the check
 EVIDENCE_CONFIRMED = "confirmed.jsonl"
+# the library's topic cards (issue #271), brought in with the index (as it is or gzip-compressed),
+# and the cards of a plan's sub-topics that `topic-cards` writes for the author (issue #272)
+EVIDENCE_CARDS = "cards.jsonl"
+TOPIC_CARDS_FILE = "topic_cards.json"
 EVIDENCE_URL = (
     "https://raw.githubusercontent.com/eliaseythorsson/clinical-cme/evidence-index/"
     "evidence_open.jsonl.gz"
