@@ -112,17 +112,13 @@ def test_the_guidelines_own_list_in_two_columns():
     assert er._list_page(page) == {"WAG": "widget a gear"}
     assert er._entry("CD", "cog drive, EFx, extra fixings") == ("CD", "cog drive")
     assert er._entry("CHx", "Cog, Hub, Axle") == ("CHx", "Cog, Hub, Axle")
-    # nor does what follows a legend's last entry without a full stop: the next block's heading,
-    # a table's footnote, a new sentence
+    # nor does what follows a legend's last entry without a full stop: the next block's heading
+    # or a table's footnote
     assert er._entry("WAG", "widget a gear AFFILIATIONS: From the widget works (J") == (
         "WAG",
         "widget a gear",
     )
     assert er._entry("WBG", "widget b gear aClass of recommendation") == ("WBG", "widget b gear")
-    assert er._entry("WCG", "widget c gear. Widgets turn") == ("WCG", "widget c gear")
-    # a full stop after "vs" or an initial is not a sentence's end
-    assert er._entry("WVG", "Widget vs. Gear Trial") == ("WVG", "Widget vs. Gear Trial")
-    assert er._entry("WIG", "widget-resistant W. Gearia") == ("WIG", "widget-resistant W. Gearia")
     # a paragraph list under "Abbreviations:"
     para = "Abbreviations: " + "; ".join("%s, %s" % e for e in ENTRIES[:7]) + ".\n"
     found, pages = er.abbreviation_list(["Widgets.", para], ["Widgets.", para])

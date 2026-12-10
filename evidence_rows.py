@@ -361,10 +361,10 @@ def _entry(short, long):
     long = " ".join(long.split())
     # the next entry of a legend that sets some apart by commas: "WDG, widget gear, GTWx, ...";
     # what follows a legend's last entry without a full stop: the heading of the next block
-    # ("AFFILIATIONS: ..."), a table's footnote ("aClass of recommendation"), a new sentence
+    # ("AFFILIATIONS: ...") or a table's footnote ("aClass of recommendation")
     nxt = re.search(
         r", [\w-]*[A-Z][\w-]*[A-Z][\w-]*, |\s[A-Z]{4,}:|\s[a-h] ?(?:Class of recommendation"
-        r"|Level of evidence)|%s\s+[A-Z][a-z]" % ABBREV_STOP_DOT,
+        r"|Level of evidence)",
         long,
     )
     if nxt:
