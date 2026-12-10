@@ -491,3 +491,43 @@ def test_the_readings_of_the_last_pdf_are_kept(tmp_path, monkeypatch):
     monkeypatch.setattr(er, "_READ", {})
     er.abbreviation_sources(str(one))
     assert calls == [("one.pdf", False)]
+
+
+def test_context_todo_reads_the_rows_by_every_view_and_lists_the_pages_rows(tmp_path, monkeypatch):
+    import sqlite3
+
+    views = (["p1", "p2", "p3", "p4"], ["w1", "w2", "w3", "w4"], ["l1"] * 4, ["r1"] * 4)
+    monkeypatch.setattr(er, "esc_views", lambda pdf: views)
+    got = []
+
+    def rows(plain, whole, left, right):
+        got.append((left, right))  # the halves are read even when they are not printed
+        return [{"page": 2, "text": "A widget.", "heading": "Widgets in children"}]
+
+    monkeypatch.setattr(er, "esc_rows", rows)
+    db = tmp_path / "library.db"
+    con = sqlite3.connect(str(db))
+    con.executescript(
+        "create table documents(id integer primary key, json text);"
+        "create table rows(id text, doc integer, page integer, text text);"
+    )
+    con.execute("insert into documents values(0, ?)", (json.dumps({"file": "ESC WG 2031.pdf"}),))
+    con.executemany(
+        "insert into rows values(?, 0, ?, ?)",
+        [("a:1", 2, "A widget is counted."), ("a:2", 3, "Gears are kept."), ("a:3", 4, "No.")],
+    )
+    con.commit()
+    con.close()
+    answers = {"a:2": {"row": "a:2", "text_sha": er.text_sha("Gears are kept."), "context": ""}}
+    text, listed = er.context_todo(str(db), "/x/ESC WG 2031.pdf", answers=answers)
+    assert got == [(["l1"] * 4, ["r1"] * 4)]
+    assert "=== page 2 · whole page ===" in text and "=== page 3 · whole page ===" in text
+    assert "left half" not in text and "page 4" not in text
+    assert listed == [
+        {
+            "row": "a:1",
+            "text_sha": er.text_sha("A widget is counted."),
+            "page": 2,
+            "start": "A widget is counted.",
+        }
+    ]  # the row answered already is left out

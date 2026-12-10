@@ -1038,14 +1038,14 @@ def context_todo(db_path, pdf, pages=None, every=False, halves=False, answers=No
     library's database: [{row, text_sha, page, start}] (`start`: its first eight words). A row
     with a current answer is left out."""
     plain, whole, left, right = esc_views(pdf)
-    if not halves:
-        left = right = ()
     if pages is None:
         if every:
             pages = esc_pass_pages(whole)
-        else:
+        else:  # the rule reads every view for its rows, whether the halves are printed or not
             seen = {r["page"] for r in esc_rows(plain, whole, left, right) if r.get("heading")}
             pages = sorted(p for p in seen | {p + 1 for p in seen} if p <= len(whole))
+    if not halves:
+        left = right = ()
     answers = answers or {}
     db = sqlite3.connect(db_path)
     try:
