@@ -313,5 +313,17 @@ def test_signs_a_font_garbled_are_put_right_and_only_where_the_page_was_seen():
         er.clean_signs(garbled, "ESC VA 2022.pdf")
         == "those <50 years for >4 weeks (<6 months), 12 in all. See 4.5"
     )
+    assert er.clean_signs("LVEF , 50% or (,6%)", "ESC VA 2022.pdf") == "LVEF <50% or (<6%)"
+    # the Journal of Hepatology's at-least sign, in the EASL files whose pages were seen
+    jhep = "a level > −2,000, a score < −64, stage > −F3 and grade > −II; a T-score > −2.5x"
+    assert er.clean_signs(jhep, "EASL HBV 2025.pdf") == (
+        "a level ≥2,000, a score ≤64, stage ≥F3 and grade ≥II; a T-score ≥2.5x"
+    )
+    assert er.clean_signs(jhep, "EASL widgets 2031.pdf") == jhep
+    # IAP 2025's font gives an en dash between figures as "e"
+    assert er.clean_signs("after 3e6 months, 72e96 hours", "IAP 2025.pdf") == (
+        "after 3–6 months, 72–96 hours"
+    )
+    assert er.clean_signs("after 3e6 months", "IAP widgets 2031.pdf") == "after 3e6 months"
     rows = er.tidy([{"text": "value >_20"}], "/lib/ESC widgets 2031.pdf")
     assert rows == [{"text": "value ≥20"}]

@@ -268,3 +268,22 @@ def test_a_pdf_read_by_pdftotext(tmp_path):
         ("1.1.3", 3, "do not"),
     ]
     assert rows[1]["dated"] == "2019, amended 2031"
+
+
+def test_a_page_number_apart_from_its_total_is_page_furniture():
+    """Issue #321: "Page 15" on its line and "of 61" on the next, inside a recommendation that
+    runs over the page."""
+    body = [
+        "1 Recommendations",
+        "1.2 Treating widget deficiency",
+        "1.2.1 Offer oral widgets to adults with confirmed deficiency and",
+    ]
+    first = page(2, 3, body).replace("Page 2 of 3", "Page 2\nof 3")
+    second = page(3, 3, ["review the response after 4 weeks. [2031]"]).replace(
+        "Page 3 of 3", "Page 3\n\nof 3"
+    )
+    rows = er.nice_rows([page(1, 3, INTRO), first, second])
+    assert [r["text"] for r in rows] == [
+        "Offer oral widgets to adults with confirmed deficiency and review the response after "
+        "4 weeks. [2031]"
+    ]

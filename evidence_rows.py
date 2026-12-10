@@ -52,7 +52,9 @@ issue #321):
            "conditional" or "not graded" (KDIGO and EASL 1 = strong, 2 = weak), ESMO's letter
            (A to E), None for an EASL/Baveno statement graded by LoE alone. number: its label's
            ("3.6.1", "24", "4-1.2c"), None for a bullet. A sentence that reports another
-           guideline's graded recommendation is not a row (issue #321).
+           guideline's graded recommendation is not a row, nor a statement whose words a
+           sign's bar read apart from the sign put out of order (`graded_scrambled`, issue
+           #321).
     esc    ESC class-and-level recommendation tables (`esc_rows(plain, whole, left, right)`: the
            pages read without -layout, with it, and by each half), the summary tables (new,
            revised, what to do) left out. strength: the class. Text is kept only as it stands
@@ -136,8 +138,9 @@ SIGNS_OF = (
             "EASL-ERN Wilson 2025",
         ),
         (
-            (re.compile(r">\s?−\s?(?=\d)"), "≥"),
-            (re.compile(r"<\s?−\s?(?=\d)"), "≤"),
+            # before a figure, a fibrosis stage ("F3") or a grade in Roman figures ("II")
+            (re.compile(r">\s?−\s?(?=\d|F\d|[IV]+\b)"), "≥"),
+            (re.compile(r"<\s?−\s?(?=\d|F\d|[IV]+\b)"), "≤"),
         ),
     ),
     # that journal's font gives an en dash between figures as "e" ("3e6 months")
@@ -145,7 +148,7 @@ SIGNS_OF = (
     (
         ("ESC VA 2022", "ESC cardio-oncology 2022", "ESC NCS 2022"),
         (
-            (re.compile(r"(?<=[\s(]),(?=\d)"), "<"),
+            (re.compile(r"(?<=[\s(]),\s?(?=\d)"), "<"),  # also "LVEF , 50%"
             (re.compile(r"(?<=[\s(])\.(?=\d)"), ">"),
         ),
     ),
@@ -1745,13 +1748,13 @@ def main_merge(argv):
     ap.add_argument("--pages", help='only the rule rows of these pages ("3,7-9"): a part read')
     args = ap.parse_args(argv)
     plain, whole, left, right = esc_views(args.pdf)
-    rule = esc_rows(plain, whole, left, right)
+    rule = tidy(esc_rows(plain, whole, left, right), args.pdf)  # as the library has them
     pages = _page_list(args.pages, len(whole))
     if pages is not None:
         rule = [r for r in rule if r["page"] in pages]
     with open(args.ai, encoding="utf-8") as f:
         ai, problems = ai_rows(f.read())
-    rows, report = merge(rule, ai, plain)
+    rows, report = merge(rule, tidy(ai, args.pdf), plain)
     report["problems"] = len(problems)
     print(merge_report(os.path.basename(args.pdf), report, problems))
     if args.json:

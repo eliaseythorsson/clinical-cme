@@ -390,3 +390,56 @@ def test_a_rule_row_cut_at_its_start_takes_the_models_wording():
     rows, report = er.merge([cut], ai)
     assert rows[0]["text"] == whole and rows[0]["source"] == "rule+ai"
     assert report["ai_wording"] == 1
+
+
+def agreeing(page, text, cls="I", level="B"):
+    row = dict(page=page, section="", text=text, level=level, strength=cls)
+    row["class"] = cls
+    return row
+
+
+def test_a_rule_row_cut_at_its_end_takes_the_models_wording():
+    """The rule stopped at a list's first item (or a page's end), the model read the row whole,
+    with one class and level: the model's wording, even where their words are not alike enough
+    to be paired otherwise. A footnote letter of the rule's ("mmHgc") is passed over."""
+    cut = agreeing(
+        5,
+        "Widget repair is recommended when one of the following is present (≥40 mmHgc):  Widget pain.",
+    )
+    whole = (
+        "Widget repair is recommended when one of the following is present (≥40 mmHg): • Widget "
+        "pain. • Widget swelling on exertion. • Widget failure at rest. • A widget count above "
+        "twenty in two readings. • A fall of the widget count by half within one year of follow-up."
+    )
+    assert er._alike(cut["text"], whole) < er.AI_MATCH
+    rows, report = er.merge([cut], [agreeing(5, whole)], rule_only=False)
+    assert [(r["text"], r["source"]) for r in rows] == [(whole, "rule+ai")]
+    assert report["ai_wording"] == 1
+    # with another class or level they are not one row
+    rows, _ = er.merge([cut], [agreeing(5, whole, "IIa")], rule_only=False)
+    assert [r["source"] for r in rows] == ["ai"]
+
+
+def test_a_table_sub_heading_the_rule_read_into_a_row_is_left_to_the_model():
+    """The rule read a table's sub-heading before the row's sentence; the model read the
+    sentence alone: the model's wording. A lead that is a sentence or has a recommendation's
+    verb is not a sub-heading."""
+    headed = agreeing(
+        7, "Tests in all patients with suspected widget failure 12-lead widget ECG is recommended."
+    )
+    alone = agreeing(7, "12-lead widget ECG is recommended.")
+    rows, report = er.merge([headed], [alone], rule_only=False)
+    assert [(r["text"], r["source"]) for r in rows] == [(alone["text"], "rule+ai")]
+    assert report["ai_wording"] == 1
+    assert (
+        er.ai_wording(
+            "Widget disease/widget syndrome Widget ablation should be considered in widget pauses.",
+            "Widget ablation should be considered in widget pauses.",
+        )
+        == "heading"
+    )
+    for lead in ("Widgets are recommended.", "Widgets should be used in", "Widget disease:"):
+        text = lead + " Widget ablation should be considered in widget pauses."
+        assert er.ai_wording(text, "Widget ablation should be considered in widget pauses.") is None
+    same = "Widget ablation should be considered in widget pauses."
+    assert er.ai_wording(same, same) is None

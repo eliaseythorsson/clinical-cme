@@ -346,3 +346,83 @@ def test_the_status_labels_beside_a_tables_statements_are_left_out():
     # without such labels on lines of their own, a line's last word is the sentence's
     plain = er.graded_rows(pages(body[-4:]))
     assert plain[0]["text"].startswith("For adults in New Widgetshire")
+
+
+def test_a_list_whose_bullets_stand_on_lines_of_their_own_is_read_after_the_marker():
+    """Issue #323: the marker leads into a list set with each bullet on a line of its own and
+    each item after a blank line; the list ends at a line after a blank that is not its
+    bullet, and the next statement's bullet is not one of its items."""
+    rows = er.graded_rows(
+        pages(
+            [
+                "• Work-up for widget disease should include, depending on the",
+                "context (LoE 4, strong recommendation):",
+                "○",
+                "",
+                "History of widget use",
+                "",
+                "○",
+                "",
+                "Screening for widget tumours,",
+                "including small ones",
+                "",
+                "○",
+                "",
+                "Testing for widget infection",
+                "",
+                "The natural history of widget disease is unknown.",
+                "• Widgets should not be stopped in stable disease (LoE 3, weak recommendation).",
+            ]
+        )
+    )
+    assert [r["text"] for r in rows] == [
+        "Work-up for widget disease should include, depending on the context (LoE 4, strong "
+        "recommendation): History of widget use Screening for widget tumours, including small "
+        "ones Testing for widget infection",
+        "Widgets should not be stopped in stable disease (LoE 3, weak recommendation)",
+    ]
+
+
+def test_a_statement_whose_sign_came_apart_from_its_bar_is_left_out():
+    """Issue #321: the at-least sign of the Journal of Hepatology's font is ">" with a bar
+    under it; pdftotext can read the bar on a line of its own and the words around it out of
+    order. Such a statement is left out (its first, whole reading is kept), never kept
+    scrambled; one where the bar follows the sign on the next line is whole."""
+    rows = er.graded_rows(
+        pages(
+            [
+                "• In adults with a widget count >",
+                "−200 per ml, widget therapy is recommended (LoE 1, strong recommendation).",
+                "• In children with a widget level >",
+                "−20, widget therapy should be given (LoE 2, strong recommendation).",
+            ],
+            [
+                "In adults with a widget count >",
+                "−200 per ml, widget therapy is recommended (LoE 1, strong recommendation).",
+                ">20, widget therapy should be given",
+                "In children with a widget level −",
+                "(LoE 2, strong recommendation).",
+                "Widget counts are measured yearly (LoE 5, weak recommendation).",
+                "−30% of widgets, and a fall by >",
+                "Widget scores fall in responders (LoE 3).",
+            ],
+        )
+    )
+    texts = [(r["page"], r["text"]) for r in rows]
+    assert texts == [
+        (
+            1,
+            "In adults with a widget count > −200 per ml, widget therapy is recommended (LoE 1, "
+            "strong recommendation)",
+        ),
+        (
+            1,
+            "In children with a widget level > −20, widget therapy should be given (LoE 2, "
+            "strong recommendation)",
+        ),
+    ]
+    assert er.clean_signs(texts[0][1], "EASL HBV 2025.pdf").startswith(
+        "In adults with a widget count ≥200 per ml"
+    )
+    assert er.graded_scrambled("a\nwith a level −\nb") == [(0, 18)]
+    assert er.graded_scrambled("a count >\n−20 per ml") == []

@@ -309,3 +309,27 @@ def test_a_two_column_pdf_read_by_pdftotext(tmp_path):
     assert rows[2]["text"] == (
         "Widget saturation should be checked by trained staff in all breathless patients"
     )
+
+
+def test_a_good_practice_point_that_leads_into_its_list_is_read_with_it():
+    """Issue #323: a point ending with a colon goes on over the blank line a column leaves to
+    its list; the next tick ends it."""
+    rows = er.bts_rows(
+        [
+            page(
+                1,
+                "✓✓ A widget is defined by one or more of",
+                "   the following:",
+                "",
+                "   ºº Widget ratio >1 (internal lumen",
+                "      vs adjacent artery)",
+                "   ºº Lack of widget tapering.",
+                "✓✓ Widget scans should be read by two people.",
+            )
+        ]
+    )
+    assert [r["text"] for r in rows] == [
+        "A widget is defined by one or more of the following: ºº Widget ratio >1 (internal "
+        "lumen vs adjacent artery) ºº Lack of widget tapering.",
+        "Widget scans should be read by two people.",
+    ]

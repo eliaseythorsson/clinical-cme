@@ -20,6 +20,12 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 - For maintainers: a recommendation that ends "using the following doses:" is read with its
   dose table (#323; found in the owner's review of 20 rows); the library's summary lists the
   documents with rows that stop at a colon (`rows_open_ended`).
+- For maintainers: the follow-ups of the second sample (#321, #323). The at-least sign of the
+  Journal of Hepatology's font is put right in nine more EASL guidelines, and an IAP 2025 dash
+  between figures; a statement whose words that sign put out of order is left out; a NICE page
+  number no longer runs into a row; a row the rule cut at its end, or read with a table's
+  sub-heading before it, takes the model's wording; the last two rows that stopped at a colon
+  are read with their lists.
 
 ## What is new in version 8.11.0
 
