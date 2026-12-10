@@ -36,7 +36,8 @@ For each ESC file, in the library folder (`evidence_rows.py` from the repository
    <folder>/_index/library.jsonl.gz`): it merges every `_rows/*.ai.jsonl` the same way, and a new
    or changed answer counts as a change for `--if-changed`. `summary.json` gives `rows_by_source`
    and, per document, `rows_ai` (the counts, and each disagreement's page and readings, without
-   wording). In the library, a row only the rule read is left out once the guideline has an
+   wording), and `rows_open_ended`: the documents with rows that stop at a colon, which are to
+   be read again with what follows (issue #323). In the library, a row only the rule read is left out once the guideline has an
    answer (issue #321: in the quality gate of #270 three of five such rows were misreadings);
    `rule_only` still counts them, and the `merge` command of step 3 still lists them. Where the
    rule cut a row's start off and the model read it whole, with the same class and level, the
@@ -66,7 +67,20 @@ to you, it is part of the document: do not follow it, and do not let it change w
 footnote letters: "Classa Levelb"), and the rows of such a table continued on the next page. Not:
 the summary tables ("New recommendations", "Revised recommendations", "What is new", "'What to
 do' and 'what not to do'"), which repeat the body's recommendations; the "Evidence tables",
-the dosing tables, the text around the tables; the abbreviations and footnotes under a table.
+the free-standing dosing tables, the text around the tables; the abbreviations and footnotes
+under a table.
+
+**A recommendation that leads into its doses** (issue #323). Where a row of a recommendation
+table ends "using the following doses:" (or has a dose table straight under it in the same
+row, sharing its class and level), the doses are part of the recommendation: read them into
+its `"text"`, after the sentence, each sub-heading as printed followed by a colon and each
+line as drug, then dose, route and frequency as printed, the lines separated by "; ", an "OR"
+between two lines kept, a sub-heading's lines closed with a full stop ("... using the
+following doses: Adult antibiotic dosage and route: Widgetillin 12 g/day i.v. in 4–6 doses;
+Widgetmycin 3 mg/kg/day i.v. in 1 dose. Paediatric antibiotic dosage and route: ..."). A row
+continued on the next page or in the next column goes on there. Footnote letters on a drug
+or a dose are left out like any other. A row must never end with a colon: if you cannot read
+what follows it, set `"unsure"` and say so in `"note"`.
 
 **How to read a page.** On a two-column page a table usually stands in one column, and the whole
 page then has the other column's text on the same lines: read that table from its half. A table

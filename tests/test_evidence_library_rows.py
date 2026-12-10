@@ -100,6 +100,35 @@ def test_a_family_added_to_the_parsers_flows_into_the_index_without_other_change
         "graded": {"documents": 1, "rows": 1},
     }
     assert said["rows_failed"] == [{"document": "ESC AF 2024.pdf", "why": esc["rows_error"]}]
+    assert said["rows_open_ended"] == []
+
+
+def test_the_summary_names_the_documents_with_rows_that_stop_at_a_colon(tmp_path):
+    """Issue #323: a recommendation read without the doses or the list it leads into."""
+    folder = tmp_path / "lib"
+    folder.mkdir()
+    for name in ("BTS pleural 2031.pdf", "KDIGO widgets 2031.pdf"):
+        (folder / name).write_bytes(b"%PDF " + name.encode())
+
+    def bts(path):
+        return [
+            {"page": 4, "text": "Widgetillin is recommended using the following doses:"},
+            {"page": 5, "text": "Widgets may be given as follows: "},
+            {"page": 6, "text": "Widgets should be drained: when large, at once."},
+        ]
+
+    def graded(path):
+        return [{"page": 2, "text": "We recommend widgets (1B).", "strength": "strong"}]
+
+    module = types.SimpleNamespace(
+        PARSERS={"bts": bts, "graded": graded},
+        FAMILY_FILES={"bts": "BTS *.pdf"},
+        FALLBACK=("graded",),
+    )
+    header, lines = ei.build_library(str(folder), "2026-12-08", fake_run, rows=module)
+    said = ei.summary(header, lines, "x", b"")
+    assert said["rows_open_ended"] == [{"document": "BTS pleural 2031.pdf", "rows": 2}]
+    assert "Widgetillin" not in str(said["rows_open_ended"])  # no wording in the summary
 
 
 # ---------------------------------------------------------------- the index and the database
