@@ -43,6 +43,13 @@ def test_the_pass_reads_the_pages_with_marks_of_a_recommendation():
     both = er.generic_pass_text(plain, whole, [2, 9])
     assert both.count("=== page") == 2 and "A widget count    Strong" in both
     assert er._page_spans([3, 4, 5, 8, 10, 11]) == "3-5,8,10-11"
+    # with a window, only the lines near a mark, and a line for what was left out
+    long = "\n".join(
+        ["Prose line %d." % n for n in range(9)] + [STATEMENTS] + ["Tail %d." % n for n in range(6)]
+    )
+    cut = er.generic_pass_text([long], pages=[1], window=1).splitlines()
+    assert cut[1:4] == [er.GENERIC_CUT, "Prose line 8.", "Recommendations 2.1"]
+    assert cut[-4:] == ["Tail 0.", "Tail 1.", "Tail 2.", er.GENERIC_CUT] and len(cut) == 12
 
 
 def test_read_generic_prints_the_pages_and_their_size(monkeypatch, capsys):

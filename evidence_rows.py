@@ -17,7 +17,7 @@ guideline text, so they stay where the learner's library is (`docs/personal-libr
         -layout gives it. Its size (and about how many tokens) goes to stderr. `--generic`: of a
         guideline no rule reads (issue #282; the brief is `docs/guideline-ai-pass.md`), the
         pages that hold a strength or grade marker, each in reading order (`--layout`: as
-        -layout gives it too, for a table).
+        -layout gives it too, for a table; `--window N`: only the lines near a marker).
 
     python3 evidence_rows.py abbrev-todo LIBRARY.db [--answers FILE] [--tag TAG ...] [--limit N]
         The rows whose abbreviations no rule source explained, or explained in unlike ways, and
@@ -3812,23 +3812,47 @@ def generic_pass_pages(plain, least=GENERIC_LEAST):
     return [n + 1 for n, text in enumerate(plain) if len(GENERIC_MARK.findall(text)) >= least]
 
 
-def generic_pass_text(plain, whole=(), pages=None):
+GENERIC_CUT = "[…]"  # where lines of a page were left out (`read --generic --window`)
+GENERIC_AFTER = 3  # lines kept after a marked line: a grade set under its statement
+
+
+def generic_pass_text(plain, whole=(), pages=None, window=None):
     """What the generic AI pass reads: each page of `pages` (by default `generic_pass_pages`)
     in reading order (pdftotext without -layout: a column after the other), then, when `whole`
     is given, as -layout gives it (a table's cells beside each other; a run of five spaces or
-    more cut to four), under a line that names the page and the view."""
+    more cut to four), under a line that names the page and the view. `window`: of the reading
+    order only the lines with a mark, that many lines before each and GENERIC_AFTER after it,
+    a GENERIC_CUT line where others were left out (a page of prose with one block of
+    statements costs a fifth of itself); None: the whole page."""
 
     def lines(text, gap=False):
         out = [GENERIC_GAP.sub("    ", x.rstrip()) if gap else x.strip() for x in text.splitlines()]
-        return "\n".join(x for x in out if x.strip())
+        return [x for x in out if x.strip()]
+
+    def near(rows):
+        marked = [i for i, x in enumerate(rows) if GENERIC_MARK.search(x)]
+        keep = set()
+        for m in marked:
+            keep.update(range(m - window, m + GENERIC_AFTER + 1))
+        out = []
+        for i, x in enumerate(rows):
+            if i in keep:
+                out.append(x)
+            elif not out or out[-1] != GENERIC_CUT:
+                out.append(GENERIC_CUT)
+        return out
 
     out = []
     for p in pages if pages is not None else generic_pass_pages(plain):
         if not 1 <= p <= len(plain):
             continue
-        out.append("=== page %d · reading order ===\n%s" % (p, lines(plain[p - 1])))
+        rows = lines(plain[p - 1])
+        rows = rows if window is None else near(rows)
+        out.append("=== page %d · reading order ===\n%s" % (p, "\n".join(rows)))
         if p <= len(whole) and whole[p - 1].strip():
-            out.append("=== page %d · whole page ===\n%s" % (p, lines(whole[p - 1], True)))
+            out.append(
+                "=== page %d · whole page ===\n%s" % (p, "\n".join(lines(whole[p - 1], True)))
+            )
     return "\n\n".join(out) + "\n"
 
 
@@ -4329,6 +4353,11 @@ def main_read(argv):
         "or grade marker, in reading order",
     )
     ap.add_argument("--layout", action="store_true", help="--generic: each page by -layout too")
+    ap.add_argument(
+        "--window",
+        type=int,
+        help="--generic: only the lines with a marker, this many lines before each and a few after",
+    )
     args = ap.parse_args(argv)
     if args.generic:
         return _read_generic(args)
@@ -4351,7 +4380,7 @@ def _read_generic(args):
     whole = pdf_pages(args.pdf, layout=True) if args.layout else ()
     pages = _page_list(args.pages, len(plain))
     pages = generic_pass_pages(plain) if pages is None else pages
-    text = generic_pass_text(plain, whole, pages)
+    text = generic_pass_text(plain, whole, pages, args.window)
     sys.stdout.write(text)
     sys.stderr.write(
         "%d of %d pages (%s), %d characters (about %d tokens)\n"
