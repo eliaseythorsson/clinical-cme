@@ -5,7 +5,8 @@ the job's `next/` folder and the publish set, takes the step it waits for (`prep
 helpers to start (author, checkers, tag checkers), what to publish, and the call that comes after.
 Here: prepare-only from a fixture ledger to a published, tag-checked prepared round; after the close
 of a round played through `turn`; the one pass back; the review sweep; no helpers; and the old
-commands, which write the same files."""
+commands, which write the same files; a call repeated, a work folder copied, a publish refused
+and the store read again; the deck's summary asked for while a round that rewrites cards is not stashed."""
 
 import json
 import os
@@ -15,6 +16,10 @@ import pytest
 
 import examples
 from conftest import Work
+from test_cards import card, verdicts
+from test_deck import SUMMARY, URL, close, page_round
+from test_deck_feedback import HEME
+from test_deck_suggest import DAY2, suggested
 from test_finish_prepare import edit, evidence
 from test_guideline_tags import ALL_TAGS, Learner, lines
 from test_turn import Turns, play
@@ -348,3 +353,211 @@ def test_the_old_commands_and_turn_write_the_same_files(tmp_path):
     assert sorted(sa) == sorted(sb)
     for name in sa:
         assert sa[name] == sb[name], name
+
+
+# ---------------------------------------------------------------- repeated, interrupted, read again
+
+
+def sent_back(learner):
+    """A preparation whose round went back once (a tag the items rest on was superseded)."""
+    turn(learner, "--store", learner.store())
+    item = learner.read_json("next", "plan.json")["tag_checks"]["items"][0]
+    learner.draft(
+        lines([item], "superseded", item + " NEW")
+        + lines([t for t in learner.listed() if t != item])
+    )
+    assert turn(learner)["phase"] == "prepare_revising"
+
+
+def test_the_send_back_is_remembered_whatever_happens_to_the_plan_files_time(learner):
+    sent_back(learner)
+    # the work folder copied or restored: the plan file is the same, its time is not
+    os.utime(learner.p("next", "plan.json"), (1, 1))
+    o = turn(learner)
+    assert o["phase"] == "prepared" and o["next"]["result"]["revised"] is True
+
+
+def test_a_mark_for_another_plan_counts_for_nothing(learner):
+    sent_back(learner)
+    plan = learner.read_json("next", "plan.json")
+    plan["estimated_minutes"] = (
+        plan.get("estimated_minutes") or 0
+    ) + 1  # another plan, same ledger
+    learner.write(os.path.join("next", "plan.json"), plan)
+    o = turn(learner)
+    assert o["phase"] == "prepare_revising" and "revised" not in o["next"]["result"]
+
+
+def test_a_call_repeated_once_all_is_done_gives_the_publish_set_again(learner):
+    turn(learner, "--store", learner.store())
+    learner.draft(lines(learner.listed()))
+    done = turn(learner)
+    assert done["phase"] == "prepared"
+    again = turn(learner)
+    assert again["phase"] == "prepared" and again["next"]["then"] == "done"
+    assert again["next"]["publish"] == done["next"]["publish"]
+    assert "result" not in again["next"]  # nothing ran a second time
+    assert again["next"]["say"] == done["next"]["say"]
+    assert turn(learner) == again
+
+
+def test_a_preparation_under_way_is_not_opened_again(learner):
+    turn(learner, "--store", learner.store())
+    r = learner.run(
+        "turn", "--work", learner.path, "--prepare", "--store", learner.store(), ok=False
+    )
+    assert r.returncode == 2 and "is under way" in json.loads(r.stdout)["error"]
+    assert turn(learner)["phase"] == "prepare_writing"  # carried on, the plan as it was
+
+
+def test_options_that_do_not_go_with_prepare_are_refused(learner):
+    for extra, word in (
+        (("--prepare", "--sent"), "no message"),
+        (("--prepare", "--label", "answer"), "no message"),
+        (("--prepare", "--resume"), "--resume"),
+        (("--no-evidence",), "--no-evidence goes with --prepare"),
+    ):
+        r = learner.run("turn", "--work", learner.path, *extra, ok=False, input="x")
+        assert r.returncode == 2 and word in json.loads(r.stdout)["error"], extra
+
+
+def other_device(w, tmp_path, config):
+    """Another device saved first: the store as it left it, read again into the job's store copy."""
+    other = Work(tmp_path / "other")
+    os.makedirs(other.path, exist_ok=True)
+    shutil.copytree(w.store(), other.store())
+    other.open()
+    other.run("settings", "--work", other.path, "--config", config)
+    other.publish()
+    shutil.rmtree(w.store())
+    shutil.copytree(other.store(), w.store())
+
+
+def test_a_refused_publish_read_again_keeps_the_round_when_the_ledger_still_fits(learner, tmp_path):
+    turn(learner, "--store", learner.store())
+    learner.draft(lines(learner.listed()))
+    assert turn(learner)["phase"] == "prepared"
+    other_device(learner, tmp_path, '{"testing": true}')  # changes no round
+    out = learner.run_json("open", "--work", learner.path, "--store", learner.store(), "--reread")
+    assert out["rebased"]["steps"] == [{"cmd": "finish-prepare", "applied": True}]
+    o = turn(learner)
+    assert o["phase"] == "prepared" and o["next"]["then"] == "done"
+    assert [f["as"] for f in o["next"]["publish"]["files"]] == [f["as"] for f in out["files"]]
+    assert "data/prepared.json" in [f["as"] for f in out["files"]]
+    assert o["next"]["say"][0]["line"] == "Next round prepared."
+    learner.publish()
+    learner.forget_job()
+    assert learner.start("2026-11-28")["prepared"]["used"] is True
+
+
+def test_a_refused_publish_read_again_plans_anew_when_the_round_was_dropped(tmp_path):
+    os.makedirs(str(tmp_path / "w"))
+    t = Turns(tmp_path / "w").setup()
+    play(t)
+    turn(t, today=None)
+    st = t.read_json("publish", "data", "state.json")
+    for name, text in examples.sealed_files(st, t.read_json("next", "plan.json")).items():
+        t.write(os.path.join("next", name), text)
+    t.write(os.path.join("next", "evidence_questions.md"), evidence(0))
+    assert turn(t, today=None)["phase"] == "prepared"
+    other_device(t, tmp_path, '{"session_minutes": 45}')
+    out = t.run_json("open", "--work", t.path, "--store", t.store(), "--version", "9", "--reread")
+    assert out["rebased"]["steps"][-1]["applied"].startswith("dropped")
+    # the round was planned on the ledger as it was: planned again, and written for the new plan
+    o = turn(t, today=None)
+    assert o["phase"] == "prepare_writing" and roles(o["next"]) == [("author", True, None)]
+    assert not os.path.exists(t.p("next", "sealed_questions.md"))
+    assert not os.path.exists(t.p("next", "turn_prepare.json"))
+    st = t.read_json("publish", "data", "state.json")
+    for name, text in examples.sealed_files(st, t.read_json("next", "plan.json")).items():
+        t.write(os.path.join("next", name), text)
+    t.write(os.path.join("next", "evidence_questions.md"), evidence(0))
+    o = turn(t, today=None)
+    assert o["phase"] == "prepared" and o["next"]["result"]["stashed"] is True
+
+
+def test_a_stop_that_is_neither_the_authors_nor_a_checkers_ends_the_preparation(learner):
+    turn(learner, "--store", learner.store())
+    learner.draft(lines(learner.listed()))
+    learner.write(os.path.join("next", "sealed_questions.md"), "no block for the learner\n")
+    o = turn(learner)
+    assert o["phase"] == "prepare_finishing" and o["next"]["then"] == "done"
+    assert "helpers" not in o["next"] and "is missing" in o["next"]["fix"][0]
+
+
+def test_the_stops_turn_tells_apart_are_the_engines_own_words(learner):
+    """`turn` routes a stop of `finish-prepare` by how it begins: the engine's names for them."""
+    turn(learner, "--store", learner.store())
+    learner.draft(lines(learner.listed()))
+    edit(learner, "sealed_case.md", "setting: ward\n", "")
+    r = learner.run("finish-prepare", "--work", learner.path, ok=False)
+    assert examples.cme.STOP_HEADERS in json.loads(r.stdout)["error"]
+    edit(learner, "sealed_case.md", "patient: ", "setting: ward\npatient: ")
+    learner.write(os.path.join("next", "kit_case.md"), "## Nothing\n")
+    r = learner.run("finish-prepare", "--work", learner.path, ok=False)
+    assert examples.cme.STOP_KITS in json.loads(r.stdout)["error"]
+    o = turn(learner)
+    assert roles(o["next"]) == [("author", True, None)]
+    assert "Parts: headers" in o["next"]["helpers"][0]["brief"]
+
+
+def test_a_library_of_the_learners_own_is_brought_in_and_put_back(learner, tmp_path):
+    learner.open(today=DAY)
+    learner.run(
+        "settings", "--work", learner.path, "--profile", json.dumps({"library": str(tmp_path)})
+    )
+    learner.publish()
+    learner.forget_job()
+    o = turn(learner, "--store", learner.store())
+    assert [os.path.basename(r["file"]) for r in o["next"]["read"]] == ["evidence_library.md"]
+    learner.draft(lines(learner.listed()))
+    take_aside(learner, ["evidence_questions.md", "evidence_case.md"])
+    o = turn(learner)
+    assert o["phase"] == "prepare_checking"
+    assert [(os.path.basename(r["file"]), r.get("section")) for r in o["next"]["read"]] == [
+        ("evidence_library.md", "Confirmed rows")
+    ]
+
+
+# ---------------------------------------------------------------- the deck: rewrites sent when the round is stashed
+
+
+def test_a_round_that_rewrites_cards_asks_for_the_decks_summary_until_it_is_stashed(tmp_path):
+    rnd = page_round(tmp_path)
+    rnd.save()
+    deck = {"url": URL, "summary": dict(SUMMARY, suggested=[suggested(HEME, "Add the max dose")])}
+    close(rnd, deck)
+    rnd.run("sent", "--work", rnd.path, "--part", "close")
+    asks = "turn --prepare --deck '<json>'"
+    o = turn(rnd, today=DAY2)
+    assert o["phase"] == "prepare_writing" and o["next"]["then"] == "turn --prepare"
+    assert o["next"]["result"]["cards_rewrite"]["count"] == 1
+    st = rnd.read_json("publish", "data", "state.json")
+    plan = rnd.read_json("next", "plan.json")
+    for name, text in examples.sealed_files(st, plan).items():
+        if name == "kit_questions.md":
+            rewrite = card(
+                "rewrite", HEME, update="yes", cloze="Ferritin below {{c1::CARD-SECRET}}."
+            )
+            text = text.rstrip("\n") + "\n\n## Cards\n\n" + rewrite
+        rnd.write(os.path.join("next", name), text)
+    o = turn(rnd, today=DAY2)
+    assert o["phase"] == "prepare_checking" and o["next"]["then"] == asks
+    assert ("deck.md", "§2") in [
+        (os.path.basename(r["file"]), r.get("section")) for r in o["next"]["read"]
+    ]
+    # the checkers' first pass gives up a claim: the round goes back, and the call after it still
+    # asks for the deck's summary
+    rnd.write(os.path.join("next", "evidence_questions.md"), evidence() + "\n" + verdicts(HEME))
+    rnd.write(os.path.join("next", "evidence_case.md"), evidence(0, claims=3, not_verified=3))
+    o = turn(rnd, "--deck", json.dumps(deck), today=DAY2)
+    assert o["phase"] == "prepare_revising" and o["next"]["then"] == asks
+    assert "publish" not in o["next"]
+    o = turn(rnd, "--deck", json.dumps(deck), today=DAY2)
+    assert o["phase"] == "prepared" and o["next"]["then"] == "done"
+    assert o["next"]["result"]["deck"]["rewrites"] == 1
+    sent = [f["as"] for f in o["next"]["publish"]["deck"]]
+    assert "cards/S0002-rw.json" in sent and "CARD-SECRET" not in json.dumps(o)
+    assert ("deck.md", "§2 step 4") in [
+        (os.path.basename(r["file"]), r.get("section")) for r in o["next"]["read"]
+    ]

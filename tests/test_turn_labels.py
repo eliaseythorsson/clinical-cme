@@ -343,7 +343,7 @@ def test_a_stop_during_the_questions_before_any_answer_records_nothing(tmp_path)
     assert (
         out["phase"] == "ended"
         and out["filed"] == "end-round:notes"
-        and out["next"]["then"] in ("done", "turn --prepare")
+        and out["next"]["then"] == "done"
     )
     assert "nothing is recorded" in out["next"]["say"][0]["line"]
     assert "sealed" not in out["next"]["say"][0]["line"]
@@ -353,7 +353,7 @@ def test_a_stop_during_the_questions_before_any_answer_records_nothing(tmp_path)
         t.p("publish", "data", "state.json")
     )
     assert ledger(t) == at_start
-    assert t.turn()["next"]["then"] in ("done", "turn --prepare")
+    assert t.turn()["next"]["then"] == "done"
     # the next round starts in the same folder
     again = t.turn("--store", t.store(), "--version", "3", "--at", at("09:00"))
     assert again["phase"] == "writing"
@@ -363,7 +363,7 @@ def test_a_stop_before_the_first_part_is_out_records_nothing(tmp_path):
     t = questions_only(tmp_path)
     t.begin()
     out = t.turn("--label", "end-round", input=STOP)
-    assert out["phase"] == "ended" and out["next"]["then"] in ("done", "turn --prepare")
+    assert out["phase"] == "ended" and out["next"]["then"] == "done"
 
 
 def finish(t, out, files_=None):
