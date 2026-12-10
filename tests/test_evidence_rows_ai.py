@@ -372,6 +372,10 @@ def test_a_library_leaves_out_the_rule_rows_the_model_did_not_read(tmp_path):
     path.write_text(ai_line(1, RULE[0]["text"], "I", "A"), encoding="utf-8")
     rows, _ = er.with_ai(RULE, str(path))
     assert [r["source"] for r in rows] == ["rule+ai"]
+    # a row only the model read has its garbled signs put right too
+    path.write_text(ai_line(2, "A widget is recommended at >_20 mmHg.", "I", "C"), encoding="utf-8")
+    rows, _ = er.with_ai([], str(path))
+    assert [r["text"] for r in rows] == ["A widget is recommended at ≥20 mmHg."]
 
 
 def test_a_rule_row_cut_at_its_start_takes_the_models_wording():

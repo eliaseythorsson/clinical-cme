@@ -38,7 +38,9 @@ and, where the family has them,
     grade     str, the marker as printed ("1B", "LoE 2; weak recommendation; 100% agreement")
 
 Families (each a pure function over the pages' text, `<family>_rows(pages)`, and the same over a
-file, `<family>(path)`; `PARSERS` names them, for the library builder, issue #266):
+file, `<family>(path)`; `PARSERS` names them, for the library builder, issue #266; every
+family's rows have the comparison signs a PDF's font garbled put right, `clean_signs`,
+issue #321):
 
     nice   NICE numbered recommendations. strength: "offer" (NICE's strong wording: offer,
            measure, refer, advise, ...), "consider" (its weaker wording) or "do not".
@@ -49,13 +51,16 @@ file, `<family>(path)`; `PARSERS` names them, for the library builder, issue #26
            and EASL 2018 "(II-2;1)", ESMO "[I, A]". strength: "strong", "weak",
            "conditional" or "not graded" (KDIGO and EASL 1 = strong, 2 = weak), ESMO's letter
            (A to E), None for an EASL/Baveno statement graded by LoE alone. number: its label's
-           ("3.6.1", "24", "4-1.2c"), None for a bullet.
+           ("3.6.1", "24", "4-1.2c"), None for a bullet. A sentence that reports another
+           guideline's graded recommendation is not a row (issue #321).
     esc    ESC class-and-level recommendation tables (`esc_rows(plain, whole, left, right)`: the
            pages read without -layout, with it, and by each half), the summary tables (new,
            revised, what to do) left out. strength: the class. Text is kept only as it stands
            whole on the page, so a table the rules cannot read gives no row rather than a wrong
            one; what they miss is for the AI pass (issue #268), which `merge` sets beside them
            (each row then also has `source`, "rule", "ai" or "rule+ai", and `confirmed`).
+           A row that starts inside a sentence is left out, and the abbreviations read on
+           after a table's last row are cut (`esc_whole`, issue #321).
     bts    BTS marked statements (issue #263), read by column from pdftotext -layout. strength:
            "strong" or "conditional", each perhaps ", by consensus" (GRADE, 2023 on); "grade A"
            to "grade D" (older guidelines; several as printed); or "good practice point".
@@ -1206,7 +1211,7 @@ def with_ai(rows, path):
         ai, problems = ai_rows(f.read())
     merged, report = merge(rows, ai, rule_only=False)
     report["problems"] = len(problems)
-    return merged, report
+    return tidy(merged, path), report  # the model's rows too; the file is named after the PDF
 
 
 def merge_report(name, report, problems=()):

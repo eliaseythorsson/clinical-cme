@@ -25,7 +25,8 @@ looks for anything on the web. Nothing here ships with the plugin. Two builders:
         recommendations (issue #268, `docs/esc-ai-pass.md`), kept in the folder as
         `_rows/<file's name without .pdf>.ai.jsonl`, is merged with the rule's rows
         (`evidence_rows.merge`); the summary counts the rows by how they were read and lists
-        where rule and model disagree.
+        where rule and model disagree. In a document a model read, the rows only the rule
+        read are left out (issue #321); `rows_ai` still counts them (`rule_only`).
         With `--if-changed` nothing is built when the folder is as it was at the last build
         (which a scheduled rebuild asks first).
         With the database it writes the topic cards (issue #271), `cards.jsonl` beside the

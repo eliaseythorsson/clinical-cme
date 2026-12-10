@@ -11,6 +11,12 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
   but not its class and level (the table's columns are lost in the text), the checker confirms
   the wording from the page and looks up only the class and level on the web; it never confirms
   a class or level it did not see.
+- For maintainers: the rows of a library read cleaner after the quality gate of #270 (93 of
+  100 right, class and level in all 100; #321). A row only the rule read is left out where a
+  model read the guideline; a row cut at its start takes the model's wording or is left out;
+  a sentence quoting another guideline's recommendation is no row; a statement goes on across
+  a column break; comparison signs a PDF's font garbled are put right; a table's abbreviations
+  and status labels no longer run into a row.
 
 ## What is new in version 8.11.0
 
