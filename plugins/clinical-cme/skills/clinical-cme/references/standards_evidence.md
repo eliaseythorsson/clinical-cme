@@ -33,7 +33,10 @@ the library was built, so that a round need not search.
    says what the claim says settles it alone. An `unconfirmed` or `stale` row is first read
    against the passage of its page: when the passage says the same (recommendation, strength,
    level), the claim is settled from the row and the row is confirmed; when it does not, nothing
-   is confirmed and the claim goes on by the other routes. A row marked `wording: paraphrase` (a
+   is confirmed and the claim goes on by the other routes. Where the passage has the wording
+   but not the strength and level (a table read as text), those two are looked up on the web
+   alone, and the row is confirmed only when they were seen there (`evidence_check.md` §0). A
+   row marked `wording: paraphrase` (a
    tester's export) has no page to read: it is checked against the guideline by the web routes
    first, as `evidence_library.md` says. A cited row that does not govern the
    claim, is not found, or belongs to another guideline than the claim cites settles nothing:
