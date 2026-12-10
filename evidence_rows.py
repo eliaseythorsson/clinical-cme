@@ -101,6 +101,56 @@ def furniture(pages, share=0.5, least=3):
     return {line for line, n in seen.items() if n >= floor}
 
 
+# ---------------------------------------------------------------- tidying a row's text (issue #321)
+
+# Comparison signs a PDF's font gives as other characters. Everywhere: ">_" and "<_" (the sign
+# and its bar apart), a double dagger before a figure (at least), "≏" (about).
+SIGNS = (
+    (re.compile(r">_\s?(?=\d)"), "≥"),
+    (re.compile(r"<_\s?(?=\d)"), "≤"),
+    (re.compile(r"‡\s?(?=\d)"), "≥"),
+    (re.compile(r"≏\s?(?=\d)"), "~"),
+)
+# Only in the files named (by the start of the file's name, the guideline tag), where the page
+# was seen to mean the sign: elsewhere the same characters can be what they look like ("> −2.5").
+SIGNS_OF = (
+    (
+        ("Baveno VIII 2026", "EASL-EASD-EASO MASLD 2024"),
+        (
+            (re.compile(r">\s?−\s?(?=\d)"), "≥"),
+            (re.compile(r"<\s?−\s?(?=\d)"), "≤"),
+        ),
+    ),
+    (
+        ("ESC VA 2022", "ESC cardio-oncology 2022", "ESC NCS 2022"),
+        (
+            (re.compile(r"(?<=[\s(]),(?=\d)"), "<"),
+            (re.compile(r"(?<=[\s(])\.(?=\d)"), ">"),
+        ),
+    ),
+)
+
+
+def clean_signs(text, name=""):
+    """`text` with the comparison signs a font garbled put right (SIGNS, and SIGNS_OF for the
+    file `name`)."""
+    for pattern, sign in SIGNS:
+        text = pattern.sub(sign, text)
+    for names, pairs in SIGNS_OF:
+        if name.startswith(names):
+            for pattern, sign in pairs:
+                text = pattern.sub(sign, text)
+    return text
+
+
+def tidy(rows, path):
+    """The rows of the file at `path` with their signs put right (`clean_signs`)."""
+    name = os.path.basename(path)
+    for r in rows:
+        r["text"] = clean_signs(r["text"], name)
+    return rows
+
+
 # ---------------------------------------------------------------- NICE: numbered recommendations
 
 # a recommendation's number, alone on its line or with the start of its text; not a reference
@@ -253,7 +303,7 @@ def nice_rows(pages):
 
 def nice(path):
     """`nice_rows` of a NICE PDF."""
-    return nice_rows(pdf_pages(path))
+    return tidy(nice_rows(pdf_pages(path)), path)
 
 
 # ---------------------------------------------------------------- graded: a statement and its strength marker
@@ -318,6 +368,22 @@ GRADED_DESCRIBES = re.compile(
     r"|\bGRADE (?:system|approach|methodology|framework)\b",
     re.I,
 )
+# a sentence that reports what another guideline recommends: its grade is that guideline's
+GRADED_QUOTES = re.compile(
+    r"(?<!this )(?<!present )(?<!our )\bguidelines?\s+(?:\w+\s+){0,2}?"
+    r"(?:recommend(?:s|ed)?|suggest(?:s|ed)?|advised?|advises|reported)\b",
+    re.I,
+)
+# a status label a table of statements prints beside each one (SSC): page furniture when the
+# document has it on lines of its own
+GRADED_STATUS = r"(?:Carryover|Revised|New)\.?"
+GRADED_STATUS_LINE = re.compile(r"^%s$" % GRADED_STATUS)
+GRADED_STATUS_END = re.compile(r"(?<=\S)\s+%s$" % GRADED_STATUS)
+GRADED_NUMBERED = re.compile(r"^\d{1,3}\.\s")  # the first line of a numbered statement
+# a line that ends on a word the sentence goes on from: a blank after it is a column break
+GRADED_GOES_ON = re.compile(
+    r"\b(?:with|in|of|for|to|and|or|the|a|an|by|from|that|than|as|on|at)$", re.I
+)
 # a word that names the statement before its text, after its number ("22. Recommendation: ...")
 GRADED_LEAD = re.compile(r"^(?:Recommendations?|Statements?)\s*:\s*")
 GRADED_WINDOW = 1500  # the most text a statement takes before its marker
@@ -347,6 +413,15 @@ def graded_grade(m):
 def _graded_text(lines):
     """The document as one string with its page furniture left out, and where each page starts."""
     skip = furniture(lines)
+    labelled = (
+        sum(
+            1
+            for page in lines
+            for raw in page.splitlines()
+            if GRADED_STATUS_LINE.match(raw.strip())
+        )
+        >= 3
+    )
     out, starts, pos = [], [], 0
     for page in lines:
         starts.append(pos)
@@ -355,6 +430,11 @@ def _graded_text(lines):
             s = raw.strip()
             if s in skip or re.match(r"^(?:Page )?\d{1,4}(?: of \d+)?$", s):
                 continue
+            if labelled:  # the status labels of a table of statements (issue #321)
+                if GRADED_STATUS_LINE.match(s):
+                    continue
+                if GRADED_NUMBERED.match(s):  # beside the statement's first line
+                    s = GRADED_STATUS_END.sub("", s)
             # a bullet some PDFs give as a control character; elsewhere such a character is a space
             s = re.sub(r"[\x00-\x08\x0e-\x1f]", " ", re.sub(r"^[\x00-\x08\x0e-\x1f]", "\u2022", s))
             kept.append(s)
@@ -394,6 +474,8 @@ def _graded_start(text, lo, hi, reach=None):
             text[lo + blank : hi].lstrip()[:1].islower()
             # a labelled line cut off by the blank: a column break inside the statement
             or (GRADED_LABEL.match(before) and not TERMINAL.search(before))
+            # a line that goes on ("in patients with", then the next column; issue #321)
+            or GRADED_GOES_ON.search(before)
         ):
             end = lo + blank
             continue
@@ -472,7 +554,11 @@ def graded_rows(pages):
         statement = GRADED_LEAD.sub(
             "", " ".join(((lead or "") + " " + text[start : m.start()]).split())
         )
-        if len(statement) < 25 or GRADED_DESCRIBES.search(statement):
+        if (
+            len(statement) < 25
+            or GRADED_DESCRIBES.search(statement)
+            or GRADED_QUOTES.search(statement)
+        ):
             continue
         key = re.sub(r"[^a-z0-9]+", "", statement.lower())
         if key in seen:
@@ -488,7 +574,7 @@ def graded_rows(pages):
 
 def graded(path):
     """`graded_rows` of a PDF."""
-    return graded_rows(pdf_pages(path))
+    return tidy(graded_rows(pdf_pages(path)), path)
 
 
 # ---------------------------------------------------------------- ESC: class and level tables
@@ -827,9 +913,35 @@ def esc_views(path):
     )
 
 
+# the abbreviations under a table, read on after its last row: "AF, atrial fibrillation; BP, ..."
+ESC_LEGEND = re.compile(
+    r"(?<=[.)\]])(?:[a-z]{1,2}(?=[,\d\s]))?(?:,?\d[\d,\u2013-]*)?\s+"
+    r"(?:[A-Za-z][\w./+-]{0,14}, [^;.]{2,90}; )+[A-Za-z][\w./+-]{0,14}, [^;]{2,90}\.?$"
+)
+
+
+def starts_mid_sentence(text):
+    """Whether a row's text starts inside a sentence: with an opening bracket's content, or a
+    plain small-lettered word (not "i.v.", "e-cigarettes", "mTOR" or "β-blockers")."""
+    first = text.split(" ", 1)[0]
+    return text[:1] == "(" or bool(re.match(r"^[a-z]{2,}[,;:]?$", first))
+
+
+def esc_whole(rows):
+    """ESC rows fit to keep: the abbreviations read on after a table's last row cut off
+    (ESC_LEGEND), and a row that starts inside a sentence left out (issue #321)."""
+    out = []
+    for r in rows:
+        text = ESC_LEGEND.sub("", r["text"])
+        if starts_mid_sentence(text):
+            continue
+        out.append(dict(r, text=text))
+    return out
+
+
 def esc(path):
-    """`esc_rows` of an ESC PDF, read whole and by column."""
-    return esc_rows(*esc_views(path))
+    """`esc_rows` of an ESC PDF, read whole and by column, kept as `esc_whole` keeps them."""
+    return tidy(esc_whole(esc_rows(*esc_views(path))), path)
 
 
 # ---------------------------------------------------------------- ESC: the AI pass (issue #268)
@@ -993,7 +1105,7 @@ def on_page(text, page):
     return bare != "" and bare in _bare(page)
 
 
-def merge(rule, ai, plain=None):
+def merge(rule, ai, plain=None, rule_only=True):
     """(rows, report) of one guideline's rule rows and the model's rows (`ai_rows`).
 
     A model row and a rule row are one recommendation when their pages are at most AI_PAGES
@@ -1005,8 +1117,13 @@ def merge(rule, ai, plain=None):
     without -layout, as `esc` reads them) lets the report say how many of the model-only rows
     stand whole on their page (`ai_whole`): their wording is then the page's.
 
+    Where the rule's wording of an agreeing pair is the end of the model's (the rule cut the
+    row's start off), the model's is kept (`ai_wording` counts them). `rule_only` False leaves
+    out the rule rows the model did not read: where a model read every table, they were found
+    to be the rule's misreadings (issues #269, #321); the report counts them all the same.
+
     report: {rule, ai, agree, disagree: [{page, id_text, rule: [class, level], ai: [...]}],
-    rule_only, ai_only, ai_unsure, ai_whole}."""
+    rule_only, ai_only, ai_unsure, ai_wording, ai_whole}."""
     pairs = []
     for i, a in enumerate(ai):
         for j, r in enumerate(rule):
@@ -1019,13 +1136,19 @@ def merge(rule, ai, plain=None):
     for _, _, i, j in pairs:
         if i not in of_ai and j not in of_rule:
             of_ai[i], of_rule[j] = j, i
-    out, disagree, whole = [], [], 0
+    out, disagree, whole, wording = [], [], 0, 0
     for j, r in enumerate(rule):
         row = dict(r, source="rule", confirmed=0)
+        if j not in of_rule and not rule_only:
+            continue
         if j in of_rule:
             a = ai[of_rule[j]]
             if (a["class"], a["level"]) == (r.get("class"), r.get("level")):
                 row.update(source="rule+ai", confirmed=1)
+                mine, theirs = _norm(r["text"]), _norm(a["text"])
+                if len(theirs) > len(mine) and theirs.endswith(mine):
+                    row["text"] = a["text"]
+                    wording += 1
             else:
                 disagree.append(
                     {
@@ -1057,6 +1180,7 @@ def merge(rule, ai, plain=None):
         "agree": count["rule+ai"],
         "disagree": disagree,
         "rule_only": len(rule) - len(of_rule),
+        "ai_wording": wording,
         "ai_only": count["ai"],
         "ai_unsure": sum(1 for a in ai if a.get("unsure")),
     }
@@ -1073,13 +1197,14 @@ def ai_file(folder, rel):
 
 def with_ai(rows, path):
     """(rows, report) of a document's rule rows and the model's rows in the file `path` (a
-    missing file: the rows as they are, report None). Problems with the file's lines are in the
+    missing file: the rows as they are, report None), without the rule rows the model did not
+    read (`merge`, `rule_only` False). Problems with the file's lines are in the
     report (`problems`, how many)."""
     if not os.path.isfile(path):
         return rows, None
     with open(path, encoding="utf-8") as f:
         ai, problems = ai_rows(f.read())
-    merged, report = merge(rows, ai)
+    merged, report = merge(rows, ai, rule_only=False)
     report["problems"] = len(problems)
     return merged, report
 
@@ -1383,7 +1508,7 @@ def layout_columns(page, side=False):
 def bts(path):
     """`bts_rows` of a BTS PDF, read by column (`layout_columns`)."""
     pages = pdf_pages(path, layout=True)
-    return bts_rows([layout_columns(page, side=n == 0) for n, page in enumerate(pages)])
+    return tidy(bts_rows([layout_columns(page, side=n == 0) for n, page in enumerate(pages)]), path)
 
 
 # ---------------------------------------------------------------- the families
