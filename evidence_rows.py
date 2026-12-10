@@ -52,7 +52,9 @@ issue #321):
            "conditional" or "not graded" (KDIGO and EASL 1 = strong, 2 = weak), ESMO's letter
            (A to E), None for an EASL/Baveno statement graded by LoE alone. number: its label's
            ("3.6.1", "24", "4-1.2c"), None for a bullet. A sentence that reports another
-           guideline's graded recommendation is not a row (issue #321).
+           guideline's graded recommendation is not a row, nor a statement whose words a
+           sign's bar read apart from the sign put out of order (`graded_scrambled`, in the
+           files of BAR_SIGN_FILES only; issue #321).
     esc    ESC class-and-level recommendation tables (`esc_rows(plain, whole, left, right)`: the
            pages read without -layout, with it, and by each half), the summary tables (new,
            revised, what to do) left out. strength: the class. Text is kept only as it stands
@@ -118,18 +120,47 @@ SIGNS = (
 )
 # Only in the files named (by the start of the file's name, the guideline tag), where the page
 # was seen to mean the sign: elsewhere the same characters can be what they look like ("> −2.5").
+# The Journal of Hepatology's font sets the at-least sign as ">" with a bar under it, which
+# pdftotext reads as "> −" (each EASL file named was compared with its page images, issue #321).
+BAR_SIGN_FILES = (
+    "Baveno VIII 2026",
+    "EASL-EASD-EASO MASLD 2024",
+    "EASL ACLF 2023",
+    "EASL AIH 2025",
+    "EASL HBV 2025",
+    "EASL HCC 2024",
+    "EASL TIPS 2025",
+    "EASL haemochromatosis 2022",
+    "EASL hepatic encephalopathy 2022",
+    "EASL liver transplantation 2024",
+    "EASL-ERN Wilson 2025",
+)
 SIGNS_OF = (
     (
-        ("Baveno VIII 2026", "EASL-EASD-EASO MASLD 2024"),
+        BAR_SIGN_FILES,
         (
-            (re.compile(r">\s?−\s?(?=\d)"), "≥"),
-            (re.compile(r"<\s?−\s?(?=\d)"), "≤"),
+            # before a figure, a fibrosis stage ("F3") or a grade in Roman figures ("II")
+            (re.compile(r">\s?−\s?(?=\d|F\d|[IV]+\b)"), "≥"),
+            (re.compile(r"<\s?−\s?(?=\d|F\d|[IV]+\b)"), "≤"),
         ),
     ),
+    # these journals' fonts give an en dash between figures as "e" ("3e6 months"); the ESMO
+    # files' three places were seen on the page (issue #321)
     (
-        ("ESC VA 2022", "ESC cardio-oncology 2022", "ESC NCS 2022"),
+        ("IAP 2025", "ESMO CIPN 2020", "ESMO bone health in cancer 2020"),
+        ((re.compile(r"(?<=\d)e(?=\d)"), "–"),),
+    ),
+    (
+        # ESC ERS PH 2022 and ATS OHS 2019: each place in their rows seen on the page (#321)
         (
-            (re.compile(r"(?<=[\s(]),(?=\d)"), "<"),
+            "ESC VA 2022",
+            "ESC cardio-oncology 2022",
+            "ESC NCS 2022",
+            "ESC ERS PH 2022",
+            "ATS OHS 2019",
+        ),
+        (
+            (re.compile(r"(?<=[\s(]),\s?(?=\d)"), "<"),  # also "LVEF , 50%"
             (re.compile(r"(?<=[\s(])\.(?=\d)"), ">"),
         ),
     ),
@@ -164,7 +195,7 @@ NICE_NUMBER = re.compile(r"^(\d{1,2}(?:\.\d{1,2}){2,3})(?:\s+(?!(?:to|and|or)\b)
 # a section heading: a shorter number and a capitalised title ("1.6 Treating iron deficiency")
 NICE_HEADING = re.compile(r"^(\d{1,2}(?:\.\d{1,2}){1,2})\.?\s+([A-Z].*)$")
 NICE_FOOTER = re.compile(
-    r"©\s*NICE|^Page \d+ of(?: \d+)?$|^\((?:NG|CG|QS|PH|SG)\d+\)$|notice-of-rights|^conditions#"
+    r"©\s*NICE|^Page \d+(?: of(?: \d+)?)?$|^\((?:NG|CG|QS|PH|SG)\d+\)$|notice-of-rights|^conditions#"
 )
 # what ends a recommendation that is not followed by another: the text NICE puts between them
 NICE_STOP = re.compile(
@@ -276,7 +307,10 @@ def nice_rows(pages):
             if total_next and s.isdigit():  # "Page 18 of" with its total on the next line
                 total_next = False
                 continue
-            total_next = bool(re.match(r"^Page \d+ of$", s)) or (total_next and not s)
+            if total_next and re.match(r"^of \d+$", s):  # "Page 15", then "of 61" (issue #321)
+                total_next = False
+                continue
+            total_next = bool(re.match(r"^Page \d+(?: of)?$", s)) or (total_next and not s)
             if not s or s in skip or NICE_FOOTER.search(s) or ended:
                 continue
             if NICE_END.match(s):
@@ -392,6 +426,30 @@ GRADED_GOES_ON = re.compile(
 # a word that names the statement before its text, after its number ("22. Recommendation: ...")
 GRADED_LEAD = re.compile(r"^(?:Recommendations?|Statements?)\s*:\s*")
 GRADED_WINDOW = 1500  # the most text a statement takes before its marker
+# A sign set with a bar under it (the Journal of Hepatology's at-least sign) can come out of
+# pdftotext on two lines, the bar left behind and the words around it read out of order: a line
+# that ends with the bar alone ("with a level −"), or one that starts with the bar and a figure
+# where the line before does not end with the sign (issue #321)
+GRADED_BAR_LEFT = re.compile(r"(?:^|\s)−$")
+GRADED_BAR_FIRST = re.compile(r"^−\s?\d")
+GRADED_SIGN_END = re.compile(r"[<>]$")
+
+
+def graded_scrambled(text):
+    """[(start, end)] of `text` around each place where pdftotext read a sign's bar apart from
+    its sign (GRADED_BAR_LEFT, GRADED_BAR_FIRST): the line with the bar and the lines on either
+    side, where the words around it may be out of order."""
+    spans, lines, pos = [], [], 0
+    for line in text.split("\n"):
+        lines.append((pos, pos + len(line), line.strip()))
+        pos += len(line) + 1
+    for i, (_, _, s) in enumerate(lines):
+        before = lines[i - 1][2] if i else ""
+        if GRADED_BAR_LEFT.search(s) or (
+            GRADED_BAR_FIRST.match(s) and not GRADED_SIGN_END.search(before)
+        ):
+            spans.append((lines[max(0, i - 1)][0], lines[min(len(lines) - 1, i + 1)][1]))
+    return spans
 
 
 def graded_grade(m):
@@ -507,23 +565,48 @@ def _graded_lead_in(text, lo, bullet, after):
 
 def _graded_list_after(text, at):
     """The list a statement's marker leads into ("... for the following (1A):" and its bullets),
-    as text to add to the row; "" when the marker is not followed by a colon."""
+    as text to add to the row; "" when the marker is not followed by a colon. A list whose
+    bullets stand on lines of their own, each item after a blank line, is read to the first
+    line after a blank that is not its bullet (issue #323)."""
     colon = re.match(r"[ \t]*:[ \t]*\n", text[at:])
     if not colon:
         return ""
     out = [":"]
-    for line in text[at + colon.end() :].split("\n"):
+    lines = text[at + colon.end() :].split("\n")
+    i, alone, waiting = 0, None, False  # alone: the bullet of a list set on lines of its own
+    while i < len(lines):
+        line = lines[i]
         label = GRADED_LABEL.match(line)
-        if label and label.group("bullet"):
-            out.append(line[label.end() :].strip())
+        if waiting and line.strip():  # the item after a bullet on a line of its own
+            out[-1] = line.strip()
+            waiting = False
+        elif label and label.group("bullet"):
+            item = line[label.end() :].strip()
+            if not item and alone in (None, label.group("bullet")):
+                alone, waiting = label.group("bullet"), True  # its text after a blank line
+            out.append(item)
         elif line.strip() and len(out) > 1 and not label and line.strip()[:1].islower():
             out[-1] += " " + line.strip()  # an item that runs over a line
+        elif not line.strip() and (waiting or _bullet_alone_next(lines, i, alone)):
+            pass  # a blank line inside a list whose bullets stand on lines of their own
         else:
             break
+        i += 1
+    out = [x for x in out if x]
     return " ".join(" ".join(out).split()) if len(out) > 1 else ""
 
 
-def graded_rows(pages):
+def _bullet_alone_next(lines, i, bullet):
+    """Whether the next line after the blank lines from lines[i] is `bullet` alone."""
+    if bullet is None:
+        return False
+    for line in lines[i:]:
+        if line.strip():
+            return line.strip() == bullet
+    return False
+
+
+def graded_rows(pages, bar_signs=False):
     """Statements that carry a strength marker, from a guideline's pages' text (pdftotext without
     -layout, one string per page): rows {page, number, text, strength, certainty, grade}.
 
@@ -531,8 +614,12 @@ def graded_rows(pages):
     start of a line, or else at the start of its sentence (after a blank line or the previous
     marker); a second marker straight after the first's clause ("... (2C) or in septic shock
     (2C)") extends the same row. A statement that says what a grade means is left out, and one
-    that comes again (a summary before the body) keeps its first place."""
+    that comes again (a summary before the body) keeps its first place. A statement read
+    where a sign's bar came apart from its sign (`graded_scrambled`) is left out: its words may
+    be out of order. Only with `bar_signs`, for a file whose font sets such a sign
+    (BAR_SIGN_FILES): elsewhere a line can start with a negative figure ("−2.5")."""
     text, starts = _graded_text(pages)
+    scrambled = graded_scrambled(text) if bar_signs else []
     # prev: the row the last marker closed, None when it was left out, False before the first
     rows, seen, prev_end, prev = [], set(), 0, False
     for m in GRADED_MARK.finditer(text):
@@ -563,6 +650,7 @@ def graded_rows(pages):
             len(statement) < 25
             or GRADED_DESCRIBES.search(statement)
             or GRADED_QUOTES.search(statement)
+            or any(a < m.end() and start < b for a, b in scrambled)
         ):
             continue
         key = re.sub(r"[^a-z0-9]+", "", statement.lower())
@@ -579,7 +667,8 @@ def graded_rows(pages):
 
 def graded(path):
     """`graded_rows` of a PDF."""
-    return tidy(graded_rows(pdf_pages(path)), path)
+    bar_signs = os.path.basename(path).startswith(BAR_SIGN_FILES)
+    return tidy(graded_rows(pdf_pages(path), bar_signs), path)
 
 
 # ---------------------------------------------------------------- ESC: class and level tables
@@ -1110,6 +1199,55 @@ def on_page(text, page):
     return bare != "" and bare in _bare(page)
 
 
+def _tokens(text):
+    return re.findall(r"[a-z0-9]+", text.lower())
+
+
+def _aligned(mine, theirs):
+    """How many of `mine` (a rule row's words) and `theirs` (the model's) stand word for word
+    from the start, a footnote letter of the rule's ("mmHgc", "mmHg, c") passed over."""
+    i = j = 0
+    while i < len(mine) and j < len(theirs):
+        if mine[i] == theirs[j] or (
+            len(mine[i]) > 1 and mine[i][-1] in "abcdefgh" and mine[i][:-1] == theirs[j]
+        ):
+            i, j = i + 1, j + 1
+        elif len(mine[i]) == 1 and mine[i] in "abcdefgh":
+            i += 1
+        else:
+            break
+    return i, j
+
+
+def ai_wording(rule_text, ai_text):
+    """Why the model's wording is a row's in place of the rule's, or None: "start" where the
+    rule's is the end of the model's (the rule cut the row's start off); "end" where it is the
+    start of the model's, which goes on (the rule cut the row's end, at a page or a list's first
+    item); "heading" where the model's is the end of the rule's and what the rule has before it
+    is a sub-heading of the table (no verb of a recommendation, no sentence's end) read into the
+    row (issues #321, #323)."""
+    mine, theirs = _norm(rule_text), _norm(ai_text)
+    if len(theirs) > len(mine) and theirs.endswith(mine):
+        return "start"
+    words, its = _tokens(rule_text), _tokens(ai_text)
+    i, j = _aligned(words, its)
+    if i == len(words) and len(words) >= 6 and j < len(its):
+        return "end"
+    i, j = _aligned(words[::-1], its[::-1])
+    lead = len(words) - i
+    if j == len(its) and len(its) >= 4 and 0 < lead <= 20:
+        # the rule's text up to the start of the model's first word
+        cut = [m.end() for m in re.finditer(r"[A-Za-z0-9]+", rule_text)][lead - 1]
+        heading, rest = rule_text[:cut], rule_text[cut:].lstrip()
+        if (
+            not REC_VERB.search(heading)
+            and not re.search(r"[.;:!?]\W*$", heading)
+            and re.match(r"[A-Z0-9]", rest)
+        ):
+            return "heading"
+    return None
+
+
 def merge(rule, ai, plain=None, rule_only=True):
     """(rows, report) of one guideline's rule rows and the model's rows (`ai_rows`).
 
@@ -1123,7 +1261,10 @@ def merge(rule, ai, plain=None, rule_only=True):
     stand whole on their page (`ai_whole`): their wording is then the page's.
 
     Where the rule's wording of an agreeing pair is the end of the model's (the rule cut the
-    row's start off), the model's is kept (`ai_wording` counts them). `rule_only` False leaves
+    row's start off), its start (the rule cut its end), or the model's with a table's
+    sub-heading before it (`ai_wording`), the model's is kept (the report's `ai_wording` counts
+    them); such a pair with one class and level is one recommendation however unlike their
+    words are. `rule_only` False leaves
     out the rule rows the model did not read: where a model read every table, they were found
     to be the rule's misreadings (issues #269, #321); the report counts them all the same.
 
@@ -1134,6 +1275,12 @@ def merge(rule, ai, plain=None, rule_only=True):
         for j, r in enumerate(rule):
             if abs(a["page"] - r["page"]) <= AI_PAGES:
                 score = _alike(a["text"], r["text"])
+                if (
+                    score < AI_MATCH
+                    and (a["class"], a["level"]) == (r.get("class"), r.get("level"))
+                    and ai_wording(r["text"], a["text"])
+                ):
+                    score = AI_MATCH  # one row cut short or headed, read whole by the other
                 if score >= AI_MATCH:
                     pairs.append((-score, abs(a["page"] - r["page"]), i, j))
     pairs.sort()
@@ -1150,8 +1297,7 @@ def merge(rule, ai, plain=None, rule_only=True):
             a = ai[of_rule[j]]
             if (a["class"], a["level"]) == (r.get("class"), r.get("level")):
                 row.update(source="rule+ai", confirmed=1)
-                mine, theirs = _norm(r["text"]), _norm(a["text"])
-                if len(theirs) > len(mine) and theirs.endswith(mine):
+                if ai_wording(r["text"], a["text"]):
                     row["text"] = a["text"]
                     wording += 1
             else:
@@ -1344,9 +1490,9 @@ def bts_rows(pages, same=0.6):
 
     A recommendation starts at its mark (or label) and ends at its grade, which is left out of
     the text; a mark that reaches no grade (the front matter's arrows) gives no row, and a tick
-    whose text ends in a grade is a recommendation. A good
-    practice point starts at its tick and ends at the next mark or heading, at a blank line (or
-    the page's end) after a sentence's end, or at a line back at the tick's indent (after a
+    whose text ends in a grade is a recommendation. A good practice point starts at its tick
+    and ends at the next mark or heading, at a blank line (or the page's end) after a sentence's
+    end (not a colon, which leads into its list), or at a line back at the tick's indent (after a
     sentence's end, or once its text has hung indented under the tick, as BMJ sets it); its
     strength is "good practice point". Running titles, the citation footer and page numbers are
     left out wherever they fall. A recommendation in parts (a stem ending in a colon, then dashed
@@ -1379,8 +1525,13 @@ def bts_rows(pages, same=0.6):
         cur = None
 
     def gpp_done():
+        # not at a colon: a point that leads into its list goes on with it (issue #323)
         return (
-            cur and cur["kind"] == "gpp" and cur["lines"] and BTS_TERMINAL.search(cur["lines"][-1])
+            cur
+            and cur["kind"] == "gpp"
+            and cur["lines"]
+            and BTS_TERMINAL.search(cur["lines"][-1])
+            and not cur["lines"][-1].endswith(":")
         )
 
     for n, page in enumerate(pages, 1):
@@ -1611,13 +1762,13 @@ def main_merge(argv):
     ap.add_argument("--pages", help='only the rule rows of these pages ("3,7-9"): a part read')
     args = ap.parse_args(argv)
     plain, whole, left, right = esc_views(args.pdf)
-    rule = esc_rows(plain, whole, left, right)
+    rule = tidy(esc_rows(plain, whole, left, right), args.pdf)  # as the library has them
     pages = _page_list(args.pages, len(whole))
     if pages is not None:
         rule = [r for r in rule if r["page"] in pages]
     with open(args.ai, encoding="utf-8") as f:
         ai, problems = ai_rows(f.read())
-    rows, report = merge(rule, ai, plain)
+    rows, report = merge(rule, tidy(ai, args.pdf), plain)
     report["problems"] = len(problems)
     print(merge_report(os.path.basename(args.pdf), report, problems))
     if args.json:
