@@ -1960,6 +1960,70 @@ def deck_rewritten(st, sid, cards, plan=None, files=None):
         led["rewrite_sent"] = dict(led.get("rewrite_sent") or {}, **{f: sid for f in facts})
 
 
+# The rewrites of a round prepared ahead go to the deck when it is stashed, not when it is played
+# (`finish-prepare --deck`): they name no item, so nothing about them waits for the answers, and a
+# suggestion made between rounds is answered as soon as the round after it is prepared instead of a
+# round later still. They go as a round file of their own (REWRITES_ID: the deck merges each file
+# once, and the round's own file comes with its save), the ledger notes them as `save` would
+# (fact keys, what each cites, rewrites sent, suggestions handed and their answers), and the kits
+# and the plan stashed keep neither the rewrites nor the declined suggestions, so the save does not
+# release or answer them again.
+
+REWRITES_ID = "%s-rw"  # the deck's round file of the rewrites sent at finish-prepare
+
+
+def strip_rewrites(files):
+    """The kits without their rewrite cards and declined suggestions (changed in place)."""
+    for kit in KIT_FOR.values():
+        text = files.get(kit)
+        if not text:
+            continue
+        text = CARD_RE.sub(lambda m: "" if key_id(m.group(1)) == REWRITE_ITEM else m.group(0), text)
+        files[kit] = re.sub(r"\n{3,}", "\n\n", SUGGESTION_RE.sub("", text))
+
+
+def send_rewrites_at_prepare(work, info, st, plan, files, deck, today):
+    """`finish-prepare --deck` (a page store, flashcards on, the plan asked for rewrites): release
+    the verified rewrites of the round prepared now into the deck and answer the suggestions the
+    plan handed, as `save` would; take them out of `plan` and `files` (the stash). Returns what
+    finish-prepare prints under `deck` (files to publish, `rewrites`, `replies`), or None when
+    nothing was sent (the plan asked for no rewrite)."""
+    asked = plan.get("cards_rewrite")
+    if not isinstance(asked, list) or not asked:
+        return None
+    rid = REWRITES_ID % (st.get("next_id") or "next")
+    evidence = {kit: files.get(EVIDENCE_FOR[sealed]) for sealed, kit in KIT_FOR.items()}
+    cards, _ = round_cards(files, caps=plan.get("card_caps"), rewrite=asked)
+    n = dict.fromkeys(("left_out", "dropped", "unchecked", "repeated", "twice"), 0)
+    released, facts = [], set()
+    for c in cards:
+        if c["item"] != REWRITE_ITEM:
+            continue
+        twin = not c["_flaws"] and c.get("fact") in facts
+        out = _released_rewrite(c, twin, evidence, rid, today, n)
+        if out is not None:
+            released.append(out)
+            facts.add(out["fact"])
+    replies_before = len(deck_replies(st))
+    if released:
+        note_card_facts(st, rid, released)
+        note_card_sources(st, released, plan, today)
+    deck_rewritten(st, rid, released, plan, files)
+    plan.pop("cards_rewrite", None)
+    plan["cards_rewrite_sent"] = rid
+    strip_rewrites(files)
+    sent = write_deck(work, info, st, rid, released, deck, today)
+    out = dict(sent or {"title": DECK_TITLE, "url": deck_ledger(st).get("url"), "files": []})
+    out.update(
+        {
+            "rewrites": len(released),
+            "replies": max(0, len(deck_replies(st)) - replies_before),
+            "not_sent": n["dropped"] + n["unchecked"] + n["left_out"] + n["twice"],
+        }
+    )
+    return out
+
+
 # A suggestion the author does not take up is answered: the kit says so under `## Cards`,
 #
 #   <!-- suggestion: declined -->

@@ -70,13 +70,17 @@ review is saved"); the same commands then plan from the ledger the review wrote.
    answers. With a library of the learner's own, put its confirmed rows back once
    the checkers are done (`evidence_library.md`, "Confirmed rows").
 4. **Finish**: `python3 cme.py finish-prepare --work <work>` (add `--no-evidence` when step 3
-   was skipped). It lints the round against the rulebook (`standards.md`; the lint: `standards_lint.md`), reads
+   was skipped). When `prepare` printed `cards_rewrite` and the store is a page with a deck, add
+   `--deck '<json>'` as at the close (`deck.md` §2 steps 1–2; the summary read at this round's
+   save or close will do): the rewrites and the answers to the learner's suggestions then go to
+   the deck now, not when that round is played (`deck.md` §5). It lints the round against the rulebook (`standards.md`; the lint: `standards_lint.md`), reads
    the checkers' counts (keys contradicted; claims and claims not verified, per file under
    `not_verified`), prints counts and the names of files, keys, fields and kit sections
    only, and, when the round is clean, packs it and adds `data/prepared.json` to the publish
    set, with the tag checks filed (`data/guidelines.json` and the ledger; `tag_checks` counts
    them; results that are missing hold nothing up):
-   - `"stashed": true` → publish its `files` (`publishing.md`). `warnings` that begin "accepted
+   - `"stashed": true` → publish its `files` (`publishing.md`), and its `deck.files`, when it
+     printed `deck`, to the deck as in `deck.md` §2 step 4. `warnings` that begin "accepted
      after one revision" or "accepted after one retry" need nothing done.
    - `"recheck"` lists evidence files, or `"revise": true` (nothing stashed yet; its `next`
      line says the same) → one pass back, in this order, then the command again with

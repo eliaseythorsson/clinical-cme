@@ -329,9 +329,16 @@ COMMANDS = (
         "those left for a later round). A plan `start` makes takes the ledger's, without reading the records.",
     ),
     (
-        "`finish-prepare --work W [--revised] [--no-evidence]`",
+        "`finish-prepare --work W [--revised] [--no-evidence] [--deck J]`",
         "After the checkers: finish preparing the round planned in `W/next/plan.json` and drafted in"
-        " `W/next`. First lints it against the rulebook (`standards_lint.md`). **Blocking**: "
+        " `W/next`. With `--deck` (as for `close`; a page store whose plan has `cards_rewrite`, not "
+        "with `--no-evidence`) the rewrites the checker verified go to the deck when the round is "
+        "stashed, as `save` would release them (fact keys under round `<next id>-rw`, what each "
+        "cites, `deck.rewrite_sent`, the suggestions handed and their answers), in the deck's files "
+        "(`cards/<next id>-rw.json`, `cards/suggestions.json`); the stashed plan has "
+        "`cards_rewrite_sent` instead of `cards_rewrite` and its kits keep neither the rewrites nor "
+        "the declined suggestions, so the round's save sends nothing again; prints `deck` (`files`, "
+        "`rewrites`, `replies`, `not_sent`). First lints it against the rulebook (`standards_lint.md`). **Blocking**: "
         "the key headers of the sealed files against the plan, as `keys --plan` checks them, and the"
         " kits and their sections (rule 8); a problem is an error (exit 2, nothing stashed) that "
         "lists every one by file, key, field or section, whatever the evidence says and also with "

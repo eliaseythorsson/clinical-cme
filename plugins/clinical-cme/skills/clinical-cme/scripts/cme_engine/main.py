@@ -511,6 +511,7 @@ def build_parser():
     s = command("finish-prepare", cmd_finish_prepare)
     s.add_argument("--revised", action="store_true")
     s.add_argument("--no-evidence", action="store_true")
+    s.add_argument("--deck")
     s = command("backfill", cmd_backfill)
     s.add_argument("--read", action="store_true")
     s.add_argument("--lint", action="store_true")

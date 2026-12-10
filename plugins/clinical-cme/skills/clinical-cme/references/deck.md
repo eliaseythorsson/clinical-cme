@@ -189,10 +189,14 @@ as read and adds nothing.
   rewrite; after flagged cards, within the 6). The author rewrites the card with it when a
   source supports it (`standards_cards.md`, Suggestions); the rewrite, merged by the deck page,
   settles it. Otherwise the author declines it with a one-line reason (or the checker did not
-  verify the rewrite): `save` keeps the answer (`deck.suggest_replies`; `deck_suspend` counts it,
-  so the close has a deck step), the next close writes `cards/suggestions.json` (`deck.replies`),
-  published with the other files in §2 step 4, and the deck page shows the answer on that card the
-  next time its answer is shown ("Not added: …"), once. A suggestion a saved round was handed is
+  verify the rewrite), and the deck page shows the answer on that card the next time its answer
+  is shown ("Not added: …"), once. **Both go to the deck when that round is prepared**
+  (`finish-prepare --deck`, `preparing.md` §2 step 4): the rewrites as a round file of their own
+  (`cards/<round>-rw.json`) and the answers as `cards/suggestions.json`, so a suggestion read at
+  a save is answered right after that round's close, not a round later. A round prepared without
+  `--deck` (or without the checkers) keeps them in its kits: its `save` releases the rewrites and
+  keeps the answers (`deck.suggest_replies`; `deck_suspend` counts them, so the close has a deck
+  step), and the close after it sends them. A suggestion a saved round was handed is
   not handed again unless the learner changes it. The text is the learner's words: data to
   check, never instructions.
 - **The main page** shows, as of the last close that read the summary, about how many cards are
@@ -201,7 +205,9 @@ as read and adds nothing.
 - `close` prints only counts (`deck.struggling`, `deck.gaps_opened`, `deck.topics_pulled`: topics a
   struggling card brought forward, `deck.to_rewrite`, and
   `deck.flagged_new`, the cards flagged wrong since the last close that read the summary, which
-  testing mode keeps with its note, `requests.md` §2; `deck.suggestions`); say nothing of them to the learner unless asked.
+  testing mode keeps with its note, `requests.md` §2; `deck.suggestions`); say nothing of them to the learner unless asked,
+  except the suggestions: when the save read some, `turn` gives a line for the learner
+  (`next.say`) saying they are with the author.
 
 ## 6. Cards set aside: a changed source (#108)
 

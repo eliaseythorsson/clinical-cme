@@ -572,6 +572,34 @@ def test_a_page_store_s_save_asks_for_the_deck_first_and_sends_the_cards_without
     assert "deck" not in out["next"]["result"].get("cards", {})
 
 
+def test_the_save_tells_the_learner_their_card_suggestions_are_with_the_author(t):
+    """A suggestion read at the save goes to the next preparation: the learner hears so, once,
+    before the reflection, by count only."""
+    play(t, until="asked", cards=True)
+    t.turn("--label", "answer", "--at", at("08:10"), input=ANSWERS)
+    t.write("round.json", fill(t.read_json("round.json")))
+    t.turn()
+    t.turn("--sent", "--at", at("08:14"), input=FEEDBACK)
+    fact = "ferritin/iron-deficiency/threshold"
+    summary = {
+        "format": 1,
+        "updated": "2026-11-01",
+        "merged": [],
+        "suggested": [
+            {"fact": fact, "topic": "HEME-01", "tags": ["HEME-01"], "text": "SECRET-SUGGESTION"}
+        ],
+    }
+    out = t.turn(
+        "--at",
+        at("08:15"),
+        "--deck",
+        json.dumps({"url": "https://claude.ai/public/artifacts/0b4e-deck", "summary": summary}),
+    )
+    lines = [s["line"] for s in out["next"]["say"]]
+    assert any("their card suggestion is with the author" in x for x in lines)
+    assert "SECRET-SUGGESTION" not in json.dumps(out["next"]["say"])
+
+
 def checker_models(t):
     """The checkers `turn` asks for once the author has written the questions."""
     outs = play(t, until="asked")
