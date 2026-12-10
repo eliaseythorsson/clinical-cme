@@ -120,6 +120,9 @@ def test_the_guidelines_own_list_in_two_columns():
     )
     assert er._entry("WBG", "widget b gear aClass of recommendation") == ("WBG", "widget b gear")
     assert er._entry("WCG", "widget c gear. Widgets turn") == ("WCG", "widget c gear")
+    # a full stop after "vs" or an initial is not a sentence's end
+    assert er._entry("WVG", "Widget vs. Gear Trial") == ("WVG", "Widget vs. Gear Trial")
+    assert er._entry("WIG", "widget-resistant W. Gearia") == ("WIG", "widget-resistant W. Gearia")
     # a paragraph list under "Abbreviations:"
     para = "Abbreviations: " + "; ".join("%s, %s" % e for e in ENTRIES[:7]) + ".\n"
     found, pages = er.abbreviation_list(["Widgets.", para], ["Widgets.", para])
@@ -144,6 +147,10 @@ def test_definitions_at_first_use_in_the_text():
         (1, "quartz zone")
     ]
     assert er.first_uses(["Give WAGQ) and quartz zone (WQZ)."]) == {}
+    assert er.first_uses(["Widget vs. gear zone (WGZ) and W. gearia rot (WGR)."]) == {
+        "WGZ": [(1, "Widget vs. gear zone")],
+        "WGR": [(1, "W. gearia rot")],
+    }
 
 
 def test_same_long():

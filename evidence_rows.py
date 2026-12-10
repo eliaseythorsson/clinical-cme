@@ -320,6 +320,9 @@ ABBREV_LIST_PAGES = 5  # pages after the list's heading read for it
 ABBREV_LIST_LEAST = 8  # entries a page of the list gives
 ABBREV_LEGEND_PAGES = 3  # pages on a table continued to find its legend
 ABBREV_LONG_WORDS = 12
+# a full stop that ends a sentence: not after "vs", "e.g", "i.e", "et al", "St" or an initial
+# ("S. aureus", "J. D. D.")
+ABBREV_STOP_DOT = r"(?<!\bvs)(?<!\be\.g)(?<!\bi\.e)(?<!\bal)(?<!\bSt)(?<!\b[A-Za-z])\."
 
 
 def text_sha(text):
@@ -361,7 +364,7 @@ def _entry(short, long):
     # ("AFFILIATIONS: ..."), a table's footnote ("aClass of recommendation"), a new sentence
     nxt = re.search(
         r", [\w-]*[A-Z][\w-]*[A-Z][\w-]*, |\s[A-Z]{4,}:|\s[a-h] ?(?:Class of recommendation"
-        r"|Level of evidence)|\.\s+[A-Z][a-z]",
+        r"|Level of evidence)|%s\s+[A-Z][a-z]" % ABBREV_STOP_DOT,
         long,
     )
     if nxt:
@@ -640,7 +643,7 @@ def _plain_long(long):
     sentence's end, at most ABBREV_LONG_WORDS words, and no capitalised word after a
     small-lettered first one (words of a box or a heading the reading set beside it)."""
     words = long.split()
-    if re.search(r"[,;]|\.\s", long) or len(words) > ABBREV_LONG_WORDS:  # one phrase, no sentence
+    if re.search(r"[,;]|%s\s" % ABBREV_STOP_DOT, long) or len(words) > ABBREV_LONG_WORDS:
         return False
     return words[0][:1].isupper() or not any(w[:1].isupper() for w in words[1:])
 
