@@ -8,10 +8,16 @@ import datetime as dt
 import json
 
 from .blueprint import migrate_domains, read_blueprint
-from .constants import CONTENT_NEUTRAL_CONFIG, CONTENT_NEUTRAL_PROFILE, EXTRAS
+from .constants import (
+    CARDS_PER_ROUND_LIMITS,
+    CONTENT_NEUTRAL_CONFIG,
+    CONTENT_NEUTRAL_PROFILE,
+    EXTRAS,
+)
 from .ledger import fill_defaults, to_previous
 from .page import position_lapses
 from .record import lapse_positions, position_for_round, standing_positions
+from .spacing import SPACING_PRESETS, spacing_problems, spacing_status
 from .start import status_block
 from .store import NEUTRAL, ROUND, commit, written
 from .themed_blocks import (
@@ -47,6 +53,7 @@ from .utilities import (
     id_num,
     iso,
     labels_needed,
+    library_place,
     load_json_arg,
     mix_text,
     now_ts,
@@ -297,7 +304,8 @@ def settings_in_effect(st, section):
 def check_setting_changes(changes):
     """Refuse a settings change the engine would not store as given: an on/off setting that is
     not true or false (null included), and a session length that is not a positive number of
-    minutes (null leaves the length to the default, 20, as in a stored ledger)."""
+    minutes (null leaves the length to the default, 20, as in a stored ledger), and a
+    config.spacing that names a field it has not or a value that does not fit (spacing.py)."""
     if not isinstance(changes, dict):
         die("config changes must be a JSON object")
     for k in (
@@ -314,12 +322,37 @@ def check_setting_changes(changes):
         die("config.guideline_sweeps must be one of %s" % ", ".join(GUIDELINE_SWEEPS))
     if "usage" in changes and changes["usage"] not in USAGE_MODES:
         die("config.usage must be one of %s" % ", ".join(USAGE_MODES))
+    if "spacing_preset" in changes and changes["spacing_preset"] not in SPACING_PRESETS:
+        die("config.spacing_preset must be one of %s" % ", ".join(SPACING_PRESETS))
+    v = changes.get("intervals_days")
+    if v is not None and (
+        not isinstance(v, list)
+        or not v
+        or any(isinstance(x, bool) or not isinstance(x, int) or x < 1 for x in v)
+    ):
+        die(
+            "config.intervals_days must be a list of whole days of at least 1 (null: the spacing"
+            " preset's ladder)"
+        )
     mine = changes.get("set_by_learner", [])
     if not isinstance(mine, list) or any(k not in PRESET_KEYS for k in mine):
         die("config.set_by_learner must be a list of settings among %s" % ", ".join(PRESET_KEYS))
+    v = changes.get("cards_per_round")
+    lo, hi = CARDS_PER_ROUND_LIMITS
+    if "cards_per_round" in changes and (
+        isinstance(v, bool) or not isinstance(v, int) or not lo <= v <= hi
+    ):
+        die(
+            "config.cards_per_round must be a whole number from %d to %d (no cards: flashcards false)"
+            % (lo, hi)
+        )
     v = changes.get("session_minutes")
     if v is not None and (isinstance(v, bool) or not isinstance(v, (int, float)) or v <= 0):
         die("config.session_minutes must be a positive number of minutes")
+    if changes.get("spacing") is not None:
+        problems = spacing_problems(changes["spacing"])
+        if problems:
+            die("; ".join(problems))
 
 
 def cmd_settings(args):
@@ -340,10 +373,17 @@ def cmd_settings(args):
         st["config"]["usage_set_at"] = (
             now_ts()
         )  # a later page setting of the usage is judged against it
-    if any(k in EXTRAS for k in cfg_changes or {}) and "extras_set_at" not in cfg_changes:
+    if (
+        any(k in EXTRAS or k == "cards_per_round" for k in cfg_changes or {})
+        and "extras_set_at" not in cfg_changes
+    ):
         st["config"]["extras_set_at"] = now_ts()  # and one of the extras against this
+    if "spacing_preset" in (cfg_changes or {}) and "spacing_preset_set_at" not in cfg_changes:
+        st["config"]["spacing_preset_set_at"] = now_ts()  # and the spacing preset against this
     if "utc_offset" in (prof_changes or {}):
         utc_offset(prof_changes["utc_offset"])
+    if "library" in (prof_changes or {}):
+        prof_changes["library"] = library_place(prof_changes["library"])
     deep_merge(st["profile"], prof_changes or {})
     fill_defaults(st)  # a null given reads as it does in a stored ledger
     set_paragraphs(st["profile"], was["profile"] or {}, prof_changes or {})
@@ -396,6 +436,7 @@ def cmd_settings(args):
             "figures": figures_status(st),
             "extras": extras_status(st),
             "usage": usage_status(st),
+            "spacing": spacing_status(st),
         }
         out["round"] = round_estimate(st)  # what to confirm a new mix with
         if any(k in (prof_changes or {}) for k in ("journey", "aim", "journey_label", "aim_tags")):

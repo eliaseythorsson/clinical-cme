@@ -9,6 +9,7 @@ import json
 import pytest
 
 import examples
+from conftest import on_base
 from examples import LEDGERS, cme
 
 ledgers = pytest.mark.parametrize("name", list(LEDGERS))
@@ -211,7 +212,7 @@ def test_a_round_saved_by_5_0_and_left_unreflected_is_finalized_by_the_next_roun
 
 @pytest.mark.parametrize("name", ["mid_curriculum", "drilled"])
 def test_a_score_set_on_a_round_closed_by_5_0_reschedules_its_topic_from_where_it_started(name):
-    st = examples.load_ledger(name)
+    st = on_base(examples.load_ledger(name))  # a fact-only miss would keep its rung in a preset
     last = st["sessions"][-1]
     assert "undo" not in last
     it = last["items"][0]
@@ -232,7 +233,7 @@ def test_a_score_set_on_a_round_closed_by_5_0_reschedules_its_topic_from_where_i
         it["topic"], before["topics"][it["topic"]]["step"]
     )
     assert t["step"] == (
-        min(started + 1, len(st["config"]["intervals_days"]) - 1) if score >= 4 else 0
+        min(started + 1, len(list(cme.spacing_policy(st).intervals_days)) - 1) if score >= 4 else 0
     )
     assert (
         t["history"][:-1] == before["topics"][it["topic"]]["history"][:-1]

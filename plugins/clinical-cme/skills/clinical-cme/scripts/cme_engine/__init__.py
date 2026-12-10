@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Elias Eythorsson. The skill's content (SKILL.md, references, templates)
 # is CC BY-NC 4.0: LICENSE.md.
-"""clinical-cme v8.2.0 state engine (standard library only, Python 3.8+).
+"""clinical-cme v8.10.0 state engine (standard library only, Python 3.8+).
 
 The assistant runs it as `python3 <skill>/scripts/cme.py <command>`: that file only calls main
 (main.py). The engine is this package, one module per part, as the module map below lists.
@@ -33,24 +33,29 @@ work.json; every later command of the job reads it there (a `--today` given to i
 # (tests/test_module_map.py), then under each the sections it holds, in order (each opens with
 # a `# ----…` line of its title), and after `->` the commands whose handlers (`cmd_<name>`) a
 # section holds: a command's handler sits in the section it belongs to. main.py, last, builds the
-# parser and dispatches. The maintainer's tools (the pasted tables, blueprint-md, central-checks)
-# are not here: they are the repo's maintain.py. The same test keeps this map and the modules in
-# step; why the engine is a package and how its modules were cut: ADR 0024.
+# parser and dispatches. The maintainer's tools (the pasted tables, blueprint-md, central-checks,
+# apply-mapping) are not here: they are the repo's maintain.py. The same test keeps this map and
+# the modules in step; why the engine is a package and how its modules were cut: ADR 0024.
 #
 #   constants.py
 #     the defaults and the constants
+#   spacing.py
+#     the spacing policy (issue #194)
 #   layout.py
 #     store layout, fast path
 #   utilities.py
 #     utilities
 #   usage.py
 #     usage: full or economy (issue #93, ADR 0015)
+#   podcasts.py
+#     podcast shows (issues #211, #238)
 #   blueprint.py
 #     blueprint
 #   scheduling.py
 #     scheduling
 #     sub-topics (issue #81)
 #     status
+#     nearness in the blueprint (issue #198)
 #   ledger.py
 #     engine stamp and ledger format (issues #83, #136)
 #     the ledger's shape and the load step (issue #83)
@@ -84,6 +89,13 @@ work.json; every later command of the job reads it there (a `--today` given to i
 #     changed sources (#108, ADR 0017) -> tag-checks
 #   lint.py
 #     the lint of a written round -> keys
+#   listen.py
+#     the listening picks (issue #238) -> listen-match
+#   evidence.py
+#     the evidence indexes (issue #243)
+#     the ladder (issue #273) -> evidence-match
+#     confirmed rows (issue #267) -> evidence-confirm
+#     topic cards (issue #272) -> topic-cards
 #   clock.py
 #     the round's clock (issue #47) -> sent
 #   plan.py
@@ -96,8 +108,6 @@ work.json; every later command of the job reads it there (a `--today` given to i
 #     stats -> stats
 #   settings.py
 #     review, position, snooze, settings, theme -> review, position, snooze, settings, theme
-#   mapping.py
-#     a mapping onto a two-level blueprint (issue #81) -> apply-mapping
 #   init.py
 #     init, blueprint export, validate -> init, blueprint-export, validate
 #   backfill.py

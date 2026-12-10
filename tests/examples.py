@@ -2,7 +2,10 @@
 
 The example ledgers in tests/fixtures/ledgers/ are synthetic: no learner ever answered them. They are
 frozen inputs, as a learner's ledger written by an older version would be; tests/fixtures/ledgers/build.py
-made them and is only run again to add a new one.
+made them and is only run again to add a new one. They were made before the engine stamp was
+kept in a saved ledger, so each was brought by hand to what a 7.0 engine saved (the stamp 7.0.0,
+and TOX and EMRG one area, issue #80): the engine no longer reads a ledger from before 7.0, nor
+upgrades one (issue #135).
 
 Each ledger has a fixed date. On that date the tests plan a round, record a scripted round for
 that plan and reflect on it the next day, and compare the result with the files saved in the
@@ -193,6 +196,9 @@ def round_for(st, plan):
             )
         rnd["items"].append(item)
         rnd["selection_reasons"][tid] = planned["reason_code"]
+    # a fact-only miss opens no gap where the ledger's spacing sends it to cards (grading.md, #228)
+    carded = cme.carded_fact_topics(rnd["items"], cme.spacing_policy(st))
+    rnd["gaps"] = [g for g in rnd["gaps"] if g["topic"] not in carded]
     return rnd
 
 
@@ -377,22 +383,15 @@ def rubric(kid, slot):
     return ""
 
 
-def episode_link(kid, n):
-    """A link in the form of a Spotify episode (22 letters and digits); no such episode exists."""
-    return "https://open.spotify.com/episode/%s" % ("Example%s%d" % (kid, n)).ljust(22, "x")
-
-
-def listening_section(kids, candidates=3):
-    """A kit's "## Listening" section as the author and the checker leave it (rule 8): one line
-    per topic, and three candidate episodes under each."""
+def listening_section(kids):
+    """A kit's "## Listening" section as the author leaves it (rule 8): one line per topic with
+    its points, the topic's keywords and the broader field's."""
     lines = ["## Listening", "Sources | trusted: none | avoid: none"]
     for kid in kids:
-        lines.append("%s | points: SEALED point tested; SEALED tempting wrong turn" % kid)
-        lines += [
-            "- %s | SEALED Show %d | SEALED episode on %s | %d min | covers: SEALED content | matches: SEALED point"
-            % (episode_link(kid, n), n, kid, 20 + 10 * n)
-            for n in range(1, candidates + 1)
-        ]
+        lines.append(
+            "%s | points: SEALED point tested; SEALED tempting wrong turn | names: SEALED disease; "
+            "SEALED synonym | broad: SEALED field; SEALED syndrome" % kid
+        )
     return "\n".join(lines) + "\n"
 
 

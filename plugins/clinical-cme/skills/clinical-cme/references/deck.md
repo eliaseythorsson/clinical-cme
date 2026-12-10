@@ -89,7 +89,8 @@ reason to read the deck then.
   conversation: the deck page adds them from the files `close` wrote. A card retyped can carry a
   wrong dose; the files cannot.
 - The summary is the only database document Claude reads, and only at the save or the close. It names cards by fact key
-  and tag only (§5), never by their text.
+  and tag only (§5), never by their text. The learner's screenshots (`figures/`, `figure-marks/`,
+  §4) are never read or written by Claude.
 - A failed deck publish: say so in one line; the attached `cards.anki` holds them; the round's cards
   stay in its session document. Never report cards as in the deck when the publish failed.
 - The deck's own settings (new cards a day, retention) and the learner's reviews belong to the
@@ -101,6 +102,11 @@ reason to read the deck then.
   and restarts it as new (its reviews start again; a flag or a suspension is settled by the
   rewrite, and a retired card comes back to review: the learner retired the old text). An update read twice changes nothing.
   A rewrite of a suspended card (§5) is such an update.
+- **A statement is its siblings** (#201). A card with several blanks (rule 13) is one card in the
+  round's file, one key and one Anki note; the deck page keeps one sibling per blank (id
+  `<card id>.c<n>`), each with its own schedule, shows the whole statement with only that blank
+  hidden, and shows at most one sibling of a statement a day (the others are buried until the
+  next day). Flagging a sibling, a suspension and an update act on the whole statement.
 
 ## 4. What the learner does on the deck page
 
@@ -119,12 +125,38 @@ Said here so Claude can answer a learner's question; none of it involves Claude.
   `date:rating:elapsed days:interval days`, `;` between reviews; 1 Again, 2 Hard, 3 Good,
   4 Easy; a cell starting with `=`, `+`, `-`, `@`, a tab or a CR gets a leading `'` so a
   spreadsheet opens it as text), or an Anki file like the one `close` writes (a retired card tagged
-  `clinical-cme::retired`; Anki imports no review history).
+  `clinical-cme::retired`; Anki imports no review history). A statement (§3) is one row and one
+  Anki note (c1..cN), under its id: the CSV sums its blanks' `reps` and `lapses`, gives the soonest
+  `due` and `state` (`mixed` when the blanks differ), each blank's own schedule in `blanks` (JSON),
+  and every blank's reviews by date with the blank as a fifth part (`…:c2`); it is tagged retired
+  in Anki only when every blank is. `blanks`, the column before `reviews` since #202, is empty
+  for a one-blank card.
+  #208: a card's suggested figure goes on Anki's Back Extra (its source, link and what to look
+  at) and its link into the CSV's `figure` column (before `blanks`). When cards in the export
+  have the learner's pictures (Figures to add, below), the Anki export is a ZIP instead of the
+  text file: the notes file as HTML (`#html:true`, text escaped, a picture shown with
+  `<img src="clinical-cme-<card id>.jpg">`), the pictures in a folder `collection.media`, and
+  `READ ME.txt`: copy the pictures into the Anki profile's `collection.media` folder, then
+  File > Import the notes. Anki's text import carries no media and a browser cannot write an
+  `.apkg` without a library, hence the ZIP. The Anki file `close` writes (`cards.anki`, folder
+  stores and the close's attachment) carries the figure as the deck's plain export does (the two
+  stay the same; a test compares them), and never a picture: the engine never sees one.
+
+- **Figures to add** (#207, ADR 0025): a card whose fact is seen comes with a checked figure
+  link (rule 13). The deck lists those cards; the learner opens the link and adds a screenshot of
+  the figure (pasted, or chosen with the file picker; on a phone the picker, or paste on the
+  computer) or marks it "doesn't fit" (Put back undoes it). A card not yet reviewed is listed
+  with its blanks hidden and its figure behind Show answer, so the list does not spoil it. The page shrinks the picture to at
+  most 1000 px, keeps it as a JPEG of at most about 175 KB (a larger one is refused: crop it) in
+  the deck's own database, synced between devices, and shows it on the card's answer side only,
+  for every blank of a statement; it can be replaced or removed. It stays private in the deck:
+  nothing of it reaches a round, the summary or the ledger.
 
 ## 5. What the reviews feed back (#106)
 
 The deck page keeps in its summary, besides the counts, by fact key and tag only: the cards
-failed in review with their lapses (`lapsed`), the cards set aside (`suspended`, with the reason)
+failed in review with their lapses (`lapsed`; a statement once, under its key, with the most
+lapses of its blanks and, in `blanks`, `[{blank, lapses}]` for each blank that lapsed, #201), the cards set aside (`suspended`, with the reason)
 and recall by topic (`recall_by_topic`). `close --deck` does the rest; Claude passes the summary
 as read and adds nothing.
 
@@ -133,7 +165,15 @@ as read and adds nothing.
   (source `deck`, dated that day, so it rests like any new gap), unless the topic has an open gap
   already, was stopped by the learner or has left the blueprint; one per topic, and a card again
   only after as many lapses more. A later round tests the fact in context, as a retest. The
-  topic's own schedule is untouched: retention does not steer it.
+  topic's own schedule is untouched: retention does not steer it, unless the pull-back is on.
+- **Pull-back** (#197; `config.spacing.card_pullback_days`, 0 and off by default,
+  `state_schema.md` §4.3). With it above 0 a struggling card also brings its topic's due date
+  that many days forward, never sooner than the minimum return from that day and never later
+  than it was: only a tested topic still in the blueprint and not stopped; one pull per topic a
+  close, and a card again only after as many lapses more (or once a rewrite restarted it). The
+  pulled date holds until the topic is tested again: a reflection applied after it keeps it (the
+  close puts it back, with or without the deck's summary), and the plan's nearness delay
+  (`state_schema.md` §4.3) does not push it later. The candidate gap is opened as above.
 - **This card is wrong.** On the back of a card the learner can flag it (a second tap confirms).
   The card is **suspended** (`suspended: "flagged"`), out of review, until it is rewritten. The
   close puts it on the list to rewrite; the next plan names it in `cards_rewrite` (at most 6 a
@@ -162,7 +202,8 @@ as read and adds nothing.
 - **The main page** shows, as of the last close that read the summary, about how many cards are
   due, how many are struggling and recall by topic already tested (Progress, **Your
   flashcards**), never which topic a struggling card brings back.
-- `close` prints only counts (`deck.struggling`, `deck.gaps_opened`, `deck.to_rewrite`, and
+- `close` prints only counts (`deck.struggling`, `deck.gaps_opened`, `deck.topics_pulled`: topics a
+  struggling card brought forward, `deck.to_rewrite`, and
   `deck.flagged_new`, the cards flagged wrong since the last close that read the summary, which
   testing mode keeps with its note, `requests.md` §2; `deck.suggestions`); say nothing of them to the learner unless asked,
   except the suggestions: when the save read some, `turn` gives a line for the learner

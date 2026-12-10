@@ -1,7 +1,7 @@
 """Where you are and where you're aiming (issue #55): the learner's own two paragraphs, which
-the author pitches to, with display labels derived by the assistant. Old ledgers fold `role`,
-`goals` and `notes` into them word for word; the page updates them through cme/prefs, which
-sets the prepared round aside and clears the labels; labels alone change nothing in a round.
+the author pitches to, with display labels derived by the assistant. The page updates them
+through cme/prefs, which sets the prepared round aside and clears the labels; labels alone change
+nothing in a round.
 Also the default mix of a new learner and the onboarding table of time answers."""
 
 import copy
@@ -159,114 +159,31 @@ def test_labels_come_from_the_fixed_lists_and_paragraphs_are_text(w, profile, me
     assert not os.path.exists(w.pub("data", "state.json"))
 
 
-# ---------------------------------------------------------------- migration of older ledgers
-
-OLD_NOTES = (
-    "Sérfræðingur í lyflækningum í 15 ár; pitch at senior consultant level — skip the basics,\n"
-    "test the decisions a subspecialist would make.  Prefers SI units."
-)
-OLD_GOALS = [
-    "Stay sharp outside my own subspecialty",
-    "be able to teach the residents the evidence",
-]
-
-
-def old_ledger(w, **profile):
-    st = w.read_ledger()
-    for k in ("journey", "aim", "journey_label", "aim_tags", "journey_set_at", "aim_set_at"):
-        st["profile"].pop(k, None)
-    st["profile"].update(profile)
-    w.write_ledger(st)
-    return st
-
-
-def test_an_old_ledger_folds_role_goals_and_notes_into_the_paragraphs_word_for_word(w):
-    old = old_ledger(w, role="Attending physician", goals=OLD_GOALS, notes=OLD_NOTES)
-    r = w.start(NEXT_DAY)
-    # the same words reach the author, so the round prepared before the fold is still used
-    assert r["prepared"]["used"] is True
-    w.forget_job()
-    out = w.start(NEXT_DAY, "--no-prepared")
-    profile = w.read_json("plan.json")["profile"]
-    assert profile["journey"] == "Attending physician\n\n" + OLD_NOTES.strip()
-    assert OLD_NOTES in profile["journey"]  # verbatim, inner spacing and all
-    assert profile["aim"] == "\n".join(OLD_GOALS)
-    assert "role" not in profile and "notes" not in profile  # no longer read for the pitch
-    # a role that names a stage gives the display label; the goal tags are left to the assistant
-    assert set(out["labels_needed"]) == {"aim_tags"} and out["labels_needed"]["aim_tags"][
-        "from"
-    ] == "\n".join(OLD_GOALS)
-    saved = settings(w, "--profile", json.dumps({"aim_tags": ["keep up to date", "teach"]}))
-    assert saved["prepared"]["kept"] is True and "labels_needed" not in saved
-    prof = w.read_json("publish", "data", "state.json")["profile"]
-    assert (
-        prof["journey"] == "Attending physician\n\n" + OLD_NOTES.strip()
-        and prof["journey_label"] == "attending"
-    )
-    assert prof["aim_tags"] == ["keep up to date", "teach"]
-    # the old fields stay as they were, for history
-    assert (prof["role"], prof["goals"], prof["notes"]) == (
-        old["profile"]["role"],
-        OLD_GOALS,
-        OLD_NOTES,
-    )
-    page = w.read_json("publish", "data", "page.json")["settings"]
-    assert page["level"] == {"label": "attending", "text": prof["journey"]}
-    assert page["aim"] == {"tags": ["keep up to date", "teach"], "text": "\n".join(OLD_GOALS)}
-
-
-def test_the_assistant_can_set_a_label_the_role_did_not_give(w):
-    """The owner's ledger: his own paragraph kept as it is, the label set to senior attending."""
-    old_ledger(w, role=None, goals=[], notes=OLD_NOTES)
-    w.open(today=DAY)
-    out = settings(w, "--profile", json.dumps({"journey_label": "senior attending"}))
-    assert out["prepared"]["kept"] is True
-    prof = w.read_json("publish", "data", "state.json")["profile"]
-    assert prof["journey"] == OLD_NOTES.strip() and prof["journey_label"] == "senior attending"
-    assert not prof.get("aim")
-
-
 @pytest.mark.parametrize(
-    "role,label",
+    "spacing,message",
     [
-        ("Medical student, final year", "medical student"),
-        ("intern", "intern"),
-        ("Internal medicine resident", "resident"),
-        ("Senior registrar", "resident"),
-        ("Cardiology fellow", "fellow"),
-        ("Hospitalist attending", "attending"),
-        ("consultant", "attending"),
-        ("Senior consultant", "senior attending"),
-        ("Internist", "attending"),
-        ("nurse practitioner", None),
+        ({"min_return_days": "14"}, "config.spacing.min_return_days must be a whole number"),
+        ({"block_length": 0}, "config.spacing.block_length must be a whole number of at least 1"),
+        ({"block_shares": {"theme": 50, "repeat": 50}}, "config.spacing.block_shares must name"),
+        ({"min_return": 5}, "config.spacing.min_return is not a spacing setting"),
+        ([5], "config.spacing must be a JSON object"),
     ],
 )
-def test_stage_label_read_off_an_old_role(role, label):
-    st = {"profile": {"role": role}}
-    cme.migrate_profile(st)
-    assert st["profile"]["journey"] == role and st["profile"]["journey_label"] == label
-    assert label is None or label in cme.STAGE_LABELS
+def test_a_spacing_setting_that_does_not_fit_is_refused(w, spacing, message):
+    """The policy reads such a value as the default (spacing.py), so storing it would change
+    nothing while the learner thinks it did: settings refuses it and names what is wrong."""
+    w.open(today=DAY)
+    r = w.run("settings", "--work", w.path, "--config", json.dumps({"spacing": spacing}), ok=False)
+    assert r.returncode == 2 and message in r.stdout + r.stderr
 
 
-def test_migration_leaves_paragraphs_that_exist_alone_and_does_nothing_twice():
-    st = {
-        "profile": {
-            "role": "consultant",
-            "goals": ["x"],
-            "notes": "n",
-            "journey": JOURNEY,
-            "aim": "",
-        }
-    }
-    cme.migrate_profile(st)
-    assert st["profile"]["journey"] == JOURNEY and "journey_label" not in st["profile"]
-    assert st["profile"]["aim"] == "x"
-    again = json.loads(json.dumps(st))
-    cme.migrate_profile(again)
-    assert again == st
-    empty = {"profile": {"role": None, "goals": [], "notes": ""}}
-    cme.migrate_profile(empty)
-    assert empty == {"profile": {"role": None, "goals": [], "notes": ""}}
+def test_a_spacing_setting_is_stored_and_read_by_the_policy(w):
+    out = settings(w, "--config", json.dumps({"spacing": {"min_return_days": 5}}))
+    assert out["config"]["spacing"] == {"min_return_days": 5}
+    # kept when the ledger is read again (fill_defaults, make_current)
+    st = dict(w.read_ledger(), config=out["config"])
+    st = cme.make_current(st)
+    assert cme.spacing_policy(st).min_return_days == 5
 
 
 # ---------------------------------------------------------------- from a chat: settings
@@ -652,18 +569,6 @@ def test_a_new_learner_gets_one_focused_question_and_the_case(work):
         "Today's round: 1 focused question + the case, about 35 minutes."
     )
     assert work.read_ledger()["config"]["session_minutes"] == 35
-
-
-def test_a_ledger_from_before_the_mix_was_a_setting_keeps_three_mcqs_and_the_case(work):
-    work.init(today=DAY, mix=None)
-    st = work.read_ledger()
-    for k in ("mcqs", "focused", "case"):
-        del st["config"][k]
-    work.write_ledger(st)
-    r = work.start(DAY)
-    assert (r["plan"]["mcqs"], r["plan"]["focused"], r["plan"]["case"]) == (3, 0, 1)
-    assert cme.mix_estimate(cme.make_current(st))[0] == {"mcqs": 3, "focused": 0, "case": True}
-    assert st["config"]["session_minutes"] == 35  # it has a length of its own: kept
 
 
 CELL = re.compile(

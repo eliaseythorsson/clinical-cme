@@ -27,7 +27,7 @@ from .cards import (
     suspend_for_records,
 )
 from .clock import read_times, stamp
-from .constants import PARAGRAPHS, PREPARED_MAX_AGE_DAYS
+from .constants import LADDER_STEPS, PARAGRAPHS, PREPARED_MAX_AGE_DAYS
 from .guidelines import (
     GUIDELINE_STATUSES,
     NOT_READ,
@@ -259,6 +259,31 @@ CONTRADICTED_RE = re.compile(
 )
 
 
+SETTLED_RE = re.compile(r"^[ \t>*_`-]*Settled by[ \t*_`]*:[ \t*_`]*(.*)$", re.M | re.I)
+
+
+def ladder_steps(text):
+    """How the claims of an evidence file were settled, by the step of the ladder each block's
+    `Settled by:` line names (LADDER_STEPS, issue #273; `unrecorded` for a block without one),
+    the blocks after the last end lines but one, as `checked_counts` reads them: {step: n}, the
+    steps no claim took left out."""
+    text = text or ""
+    lines = list(CHECKED_RE.finditer(text))
+    body = text[
+        lines[-2].end() if len(lines) > 1 else 0 : lines[-1].start() if lines else len(text)
+    ]
+    starts = [m.start() for m in EVIDENCE_BLOCK_RE.finditer(body)]
+    out = {}
+    for i, at in enumerate(starts):
+        block = body[at : starts[i + 1] if i + 1 < len(starts) else len(body)]
+        block = block.split("\n## ", 1)[0]  # not into the Cards section after the last claim
+        said = SETTLED_RE.search(block)
+        value = " ".join(said.group(1).strip(" \t*_`.").lower().split()) if said else ""
+        step = next((s for s in LADDER_STEPS if value.startswith(s)), "unrecorded")
+        out[step] = out.get(step, 0) + 1
+    return {s: out[s] for s in LADDER_STEPS + ("unrecorded",) if s in out}
+
+
 def contradicted_keys(text):
     """The number on an evidence file's `Keys contradicted: <n>` line (the last one, if the
     file was written twice), or None when the file has no such line."""
@@ -323,8 +348,7 @@ def cmd_finish_prepare(args):
     Judgement calls go back once: an abbreviation that looks undefined, time anchors that look
     mixed and a contradicted key to the author (`"revise": true`); a part with more than a third
     of its claims not verified, or a claim given up without another route tried, to its checker
-    (`"recheck": [files]`), as are a kit's listening candidates that are not three episodes in
-    form. With --revised whatever is still found is accepted and listed under `warnings`.
+    (`"recheck": [files]`). With --revised whatever is still found is accepted and listed under `warnings`.
     Prints counts, file names and the names of keys, fields and kit sections only; what the lint
     found is written to <work>/next/lint.md, which only the author reads."""
     work, info = job(args)
@@ -419,6 +443,11 @@ def _evidence_counts(folder, files, out):
             % (folder, "; ".join(problems))
         )
     total = sum(per_file.values())
+    steps = {name: ladder_steps(files[name]) for name in checked}
+    steps_total = {}
+    for counts in steps.values():
+        for step, n in counts.items():
+            steps_total[step] = steps_total.get(step, 0) + n
     out.update(
         {
             "evidence": per_file,
@@ -426,6 +455,8 @@ def _evidence_counts(folder, files, out):
             "not_verified": checked,
             "not_verified_total": sum(c["not_verified"] for c in checked.values()),
             "claims_total": sum(c["claims"] for c in checked.values()),
+            "steps": steps,
+            "steps_total": steps_total,
         }
     )
     return total, checked
@@ -486,14 +517,7 @@ def _sent_back(args, folder, out, lint, total, tagged, flagged, carded):
     author (`out["revise"]`), and to the checkers (the evidence files whose checker runs again,
     returned and, when checkers ran, in `out["recheck"]`)."""
     recard = [name for name, counts in carded.items() if cards_need_recheck(counts)]
-    # listening candidates are the checker's (it searched for them): a kit whose candidates are
-    # not three episodes in form sends its checker back once, not the author
-    relisten = [
-        EVIDENCE_FOR[sealed]
-        for sealed, kit in KIT_FOR.items()
-        if any(r["rule"] == 8 and r["file"] == kit for r in lint["review"])
-    ]
-    # so are the figures under the Figures sections' finding lines (ADR 0016): one retry, then
+    # the figures under the Figures sections' finding lines are the checker's (ADR 0016): one retry, then
     # whatever is still found is a warning; the finding lines themselves (the author's) only warn
     refigure = [
         EVIDENCE_FOR[sealed]
@@ -512,11 +536,7 @@ def _sent_back(args, folder, out, lint, total, tagged, flagged, carded):
     recheck = (
         []
         if args.revised
-        else [
-            n
-            for n in EVIDENCE_FOR.values()
-            if n in flagged or n in relisten or n in refigure or n in recard
-        ]
+        else [n for n in EVIDENCE_FOR.values() if n in flagged or n in refigure or n in recard]
     )
     if not args.no_evidence:
         out["recheck"] = recheck
@@ -562,9 +582,8 @@ def _send_back_steps(out, recheck, flagged):
         steps.append(
             "start the checker once more for %s (same prompt; it finds its own file and retries "
             "only what is not verified, the cards without a verdict or dropped for a source not "
-            "reached, the listening candidates that are not complete and the figures not in form, "
-            "references/evidence_check.md §3, §6, §7 and §8) and wait for it"
-            % " and ".join(recheck)
+            "reached, and the figures not in form, "
+            "references/evidence_check.md §3, §7 and §8) and wait for it" % " and ".join(recheck)
         )
     if out["revise"] or flagged:
         steps.append(

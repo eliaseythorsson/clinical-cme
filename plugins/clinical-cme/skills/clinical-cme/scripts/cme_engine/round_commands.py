@@ -9,12 +9,14 @@ import os
 import re
 import sys
 
+from .backfill import fact_gap_pass_waiting, fact_gaps_to_show
 from .blueprint import bp_topics
 from .cards import (
     DECK_TITLE,
     anki_text,
     card_files,
     deck_feedback,
+    deck_hold_pulls,
     deck_input,
     deck_ledger,
     deck_owe,
@@ -37,7 +39,7 @@ from .clock import (
     stamp_time,
     stamped,
 )
-from .constants import DISPUTE_OUTCOMES, STOP_SCORE
+from .constants import DISPUTE_OUTCOMES, LISTEN_PICKS_FILE, STOP_SCORE
 from .draft import DRAFT_FILES, DRAFT_SENT, LEFTOVER_RE
 from .forms import FORM_KEY, round_from_form, write_grading_form
 from .keys import fill_round_from_keys
@@ -460,8 +462,18 @@ def cmd_save(args):
             "and run save again. Nothing was recorded."
         )
     reading = reading_pointers(rnd, warnings)  # after the keys: the items have their topics
-    listening = listening_picks(rnd, warnings)
+    matched = in_work(work, LISTEN_PICKS_FILE)  # what listen-match found, by item (issue #238)
+    matched = (load_json(matched).get("picks") or []) if matched else []
+    listening = listening_picks(rnd, warnings, {p.get("key"): p for p in matched})
     figures = figure_links(rnd, warnings, figures_status(cur))
+    sent = read_text(feedback) if feedback else ""
+    for pick in (listening or []) if sent else []:  # a link retyped wrong opens nothing
+        for which in ("link", "apple"):
+            if pick.get(which) and pick[which] not in sent:
+                warnings.append(
+                    "listening: the %s of the pick for %s is not in the feedback as sent; give "
+                    "the learner the link as listen-match printed it" % (which, pick["topic"])
+                )
     if not feedback and not feedback_questions:
         die("save needs the feedback as sent: %s in the work folder" % FEEDBACK_FILE)
     st = cur
@@ -473,7 +485,14 @@ def cmd_save(args):
     # the cards of the items graded leave the kit (rule 13); an item never reached keeps its own
     # sealed, and so does every card with flashcards off, a page setting included (issue #113)
     cards = release_cards(
-        work, rnd, set((keys or {}).get("filled") or []), sid, today, warnings, st
+        work,
+        rnd,
+        set((keys or {}).get("filled") or []),
+        sid,
+        today,
+        warnings,
+        st,
+        len(figures or []),
     )
     md = assemble_part_a(
         sealed,
@@ -735,6 +754,12 @@ def cmd_close(args):
     hint = time_hint(st)
     if hint:
         res["time_hint"] = hint["text"]  # one line of the closing message
+    shown = fact_gaps_to_show(st, sid)  # the gaps the fact-gap pass closed: listed once (#205)
+    if shown:
+        res["fact_gaps_closed"] = shown
+    waiting = fact_gap_pass_waiting(st)  # the fact-gap pass may run after this round (#205)
+    if waiting:
+        res["fact_gap_pass"] = waiting
     asked = requested_at_close(work, doc, sid, today, res.setdefault("warnings", []), st)
     if not res["warnings"]:
         res.pop("warnings")
@@ -929,6 +954,8 @@ def _close_deck(work, info, st, sid, doc, deck, today, res):
     if sent is not None:
         res["deck"] = sent
     fed = deck_feedback(st, (deck or {}).get("summary"), today, sid)  # reviews feed back (#106)
+    if fed is None:  # no summary read: a card's pull holds all the same over the reflection (#197)
+        deck_hold_pulls(st)
     if fed is not None:
         res.setdefault(
             "deck", {"title": DECK_TITLE, "url": st["deck"].get("url"), "files": []}

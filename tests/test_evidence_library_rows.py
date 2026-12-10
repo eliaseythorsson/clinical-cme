@@ -1,0 +1,340 @@
+# SPDX-License-Identifier: MIT
+"""Issue #266 (part of #249): the recommendation rows of evidence_rows.py in the library's index
+and database, and `evidence-match` giving the tagged document's rows before its passages. Every
+text here is generated in a guideline's shape; none is a guideline's."""
+
+import os
+import sqlite3
+import subprocess
+import types
+
+import pytest
+
+from examples import cme
+from test_evidence import ei, work  # noqa: F401 - `work` is the fixture the command tests use
+from test_evidence_rows import BODY, INTRO, pages
+
+ER = ei.rows_module()
+NICE_TAG = "NICE NG999 2031"
+
+
+def fake_run(cmd, **kw):
+    """pdftotext for the passages: every PDF reads as the generated NICE guideline."""
+    return subprocess.CompletedProcess(cmd, 0, "\f".join(pages(INTRO, BODY)).encode(), b"")
+
+
+@pytest.fixture
+def nice_pdf(monkeypatch):
+    """The rows parser reads the generated guideline too (it runs pdftotext on its own)."""
+    monkeypatch.setattr(ER, "pdf_pages", lambda path, **kw: pages(INTRO, BODY))
+
+
+def library(tmp_path):
+    folder = tmp_path / "lib"
+    folder.mkdir()
+    (folder / (NICE_TAG + ".pdf")).write_bytes(b"%PDF nice")
+    (folder / "ESC AF 2024.pdf").write_bytes(b"%PDF esc")
+    (folder / "notes 2023.txt").write_text("Local notes\n\nWidget counts are done on Mondays.\n")
+    return str(folder)
+
+
+# ---------------------------------------------------------------- which parser reads a document
+
+
+def test_the_family_the_tag_names_then_its_files_then_the_fallback_order():
+    parsers = {"nice": 1, "bts": 2, "graded": 3, "esc": 4}
+    files = {"nice": "NICE *.pdf", "bts": ["BTS *.pdf", "British Thoracic *.pdf"]}
+    assert ei.row_families(parsers, "NICE NG250 2025.pdf", "NICE NG250 2025", files) == ["nice"]
+    assert ei.row_families(parsers, "british thoracic pleural 2023.pdf", None, files) == ["bts"]
+    # the tag names the family even when the file is named otherwise ("ESC/EACTS VHD 2025")
+    assert ei.row_families(parsers, "vhd.pdf", "ESC/EACTS VHD 2025", files, ("graded",)) == [
+        "esc",
+        "graded",
+    ]
+    # no family named: the fallback order, and only families that are there
+    assert ei.row_families(parsers, "SSC 2021.pdf", "SSC 2021", files, ("graded", "ai")) == [
+        "graded"
+    ]
+    assert ei.row_families(parsers, "SSC 2021.pdf", "SSC 2021", files) == []
+
+
+def test_a_family_added_to_the_parsers_flows_into_the_index_without_other_changes(tmp_path):
+    folder = tmp_path / "lib"
+    folder.mkdir()
+    for name in ("BTS pleural 2031.pdf", "KDIGO widgets 2031.pdf", "ESC AF 2024.pdf"):
+        (folder / name).write_bytes(b"%PDF " + name.encode())  # three files, not one
+
+    def bts(path):
+        return [{"page": 4, "text": "Widgets should be drained when large.", "strength": "strong"}]
+
+    def graded(path):
+        if "ESC" in path:
+            raise ValueError("a table it cannot read")
+        return [
+            {"page": 2, "text": "We recommend widgets (1B).", "strength": "strong", "level": "B"}
+        ]
+
+    module = types.SimpleNamespace(
+        PARSERS={"bts": bts, "graded": graded},
+        FAMILY_FILES={"bts": "BTS *.pdf"},
+        FALLBACK=("graded",),
+    )
+    header, lines = ei.build_library(str(folder), "2026-12-08", fake_run, rows=module)
+    by = {d["file"]: d for d in header["documents"]}
+    assert by["BTS pleural 2031.pdf"]["rows_family"] == "bts"
+    assert by["KDIGO widgets 2031.pdf"]["rows_family"] == "graded"
+    # a parser that fails costs the document its rows, never its passages
+    esc = by["ESC AF 2024.pdf"]
+    assert "rows" not in esc and esc["passages"] and esc["rows_error"].startswith("graded: a table")
+    _, recs = ei.split_lines(lines)
+    level = [r[3] for r in recs if r[3]["family"] == "graded"][0]
+    assert (level["strength"], level["level"], level["source"], level["confirmed"]) == (
+        "strong",
+        "B",
+        "rule",
+        0,
+    )
+    said = ei.summary(header, lines, "x", b"")
+    assert said["rows"] == 2 and said["rows_by_family"] == {
+        "bts": {"documents": 1, "rows": 1},
+        "graded": {"documents": 1, "rows": 1},
+    }
+    assert said["rows_failed"] == [{"document": "ESC AF 2024.pdf", "why": esc["rows_error"]}]
+
+
+# ---------------------------------------------------------------- the index and the database
+
+
+def test_rows_follow_the_passages_with_an_id_that_holds_across_rebuilds(tmp_path, nice_pdf):
+    folder = library(tmp_path)
+    header, lines = ei.build_library(folder, "2026-12-08", fake_run)
+    passages, recs = ei.split_lines(lines)
+    assert lines == passages + recs and passages and all(len(p) == 3 for p in passages)
+    nice = header["documents"][[d["file"] for d in header["documents"]].index(NICE_TAG + ".pdf")]
+    assert (nice["rows"], nice["rows_family"]) == (3, "nice")
+    assert "rows" not in header["documents"][0]  # ESC AF 2024: no family reads it yet
+    doc, locator, text, row = recs[1]
+    assert header["documents"][doc] is nice
+    assert locator == "p. 2 · 1.1 Recognising widget deficiency · 1.1.2"
+    assert text.startswith("Consider a repeat widget count")
+    assert row == {
+        "id": nice["sha"] + ":1.1.2",
+        "page": 2,
+        "number": "1.1.2",
+        "section": "1.1 Recognising widget deficiency",
+        "strength": "consider",
+        "level": None,
+        "family": "nice",
+        "source": "rule",
+        "confirmed": 0,
+    }
+    again = ei.build_library(folder, "2026-12-09", fake_run)[1]
+    assert [r[3]["id"] for r in ei.split_lines(again)[1]] == [r[3]["id"] for r in recs]
+    # a row without a number of its own is known by its text
+    by_text = ei.row_lines(0, "abc", [{"page": 1, "text": "Offer  widgets."}] * 2, "x")
+    assert by_text[0][3]["id"].startswith("abc:t") and by_text[1][3]["id"].endswith("~2")
+
+
+def test_without_evidence_rows_beside_it_the_builder_writes_passages_and_says_so(tmp_path):
+    folder = library(tmp_path)
+    header, lines = ei.build_library(folder, "2026-12-08", fake_run, rows=None)
+    assert ei.split_lines(lines)[1] == [] and "not beside" in header["rows_note"]
+    assert "not beside" in ei.summary(header, lines, "x", b"")["rows_note"]
+
+
+def test_the_database_holds_the_rows_with_their_own_full_text_index(tmp_path, nice_pdf):
+    if not ei.has_fts5():
+        pytest.skip("this Python's sqlite3 has no FTS5")
+    header, lines = ei.build_library(library(tmp_path), "2026-12-08", fake_run)
+    out = tmp_path / "out"
+    out.mkdir()
+    ei.write_db(str(out / "library.db"), header, lines)
+    db, read = cme.open_db(str(out))
+    assert read["passages"] == len(ei.split_lines(lines)[0]) and read["rows"] == 3
+    got = db.execute("select id, number, strength, source, confirmed from rows").fetchall()
+    assert [g[1:] for g in got] == [
+        ("1.1.1", "offer", "rule", 0),
+        ("1.1.2", "consider", "rule", 0),
+        ("1.1.3", "do not", "rule", 0),
+    ]
+    hits = db.execute("select rowid from rows_fts where rows_fts match ?", ('"pregnancy"',))
+    assert [h[0] for h in hits] == [3]
+    assert dict(db.execute("select key, value from meta"))["v"] == str(ei.DB_VERSION)
+
+
+# ---------------------------------------------------------------- evidence-match
+
+
+def place(work, tmp_path, form):
+    header, lines = ei.build_library(library(tmp_path), "2026-12-08", fake_run)
+    if form == "lines":
+        with open(work.p("library.jsonl.gz"), "wb") as f:
+            f.write(ei.pack(header, lines))
+    else:
+        if not ei.has_fts5():
+            pytest.skip("this Python's sqlite3 has no FTS5")
+        ei.write_db(work.p("library.db"), header, lines)
+
+
+@pytest.mark.parametrize("form", ["lines", "database"])
+def test_a_claim_citing_the_guideline_gets_its_numbered_recommendation_as_a_row(
+    work, tmp_path, nice_pdf, form
+):
+    place(work, tmp_path, form)
+    out = work.run_json(
+        "evidence-match", "--work", work.path,
+        "--find", "1=widget count; repeat; borderline", "--tag", "1=" + NICE_TAG,
+        "--find", "2=widget count; repeat; borderline",
+        "--find", "3=widget counts; Mondays", "--tag", "3=notes 2023",
+    )  # fmt: skip
+    assert out["indexes"][0]["rows"] == 3 and out["indexes"][0]["form"] == form
+    one, two, three = out["claims"]
+    assert list(one)[:4] == ["key", "need", "rows", "found"]  # the rows first, then the passages
+    row = one["rows"][0]
+    assert (row["number"], row["page"], row["strength"], row["tag"]) == (
+        "1.1.2",
+        2,
+        "consider",
+        NICE_TAG,
+    )
+    assert row["read_by"] == "rule" and row["confirmed"] is False
+    assert row["section"] == "1.1 Recognising widget deficiency" and row["level"] is None
+    assert row["text"].startswith("Consider a repeat widget count after 3 months")
+    assert row["matched"] == ["widget count", "repeat", "borderline"]
+    assert len(one["rows"]) <= 3 and one["found"]
+    # no tag, or a tagged document without rows: the passages alone, as before
+    assert "rows" not in two and two["found"]
+    assert "rows" not in three and three["found"][0]["title"] == "notes 2023"
+
+
+def test_rows_that_hold_too_few_keywords_give_an_empty_list(work, tmp_path, nice_pdf):
+    place(work, tmp_path, "lines")
+    out = work.run_json(
+        "evidence-match", "--work", work.path,
+        "--find", "1=allopurinol; gout", "--tag", "1=" + NICE_TAG,
+    )  # fmt: skip
+    assert out["claims"][0]["rows"] == []
+
+
+def test_an_index_from_before_the_rows_reads_as_before(work, tmp_path, nice_pdf):
+    header, lines = ei.build_library(library(tmp_path), "2026-12-08", fake_run)
+    passages, _ = ei.split_lines(lines)
+    with open(work.p("library.jsonl.gz"), "wb") as f:
+        f.write(ei.pack(header, passages))
+    out = work.run_json(
+        "evidence-match", "--work", work.path,
+        "--find", "1=widget count; repeat", "--tag", "1=" + NICE_TAG,
+    )  # fmt: skip
+    assert "rows" not in out["indexes"][0] and "rows" not in out["claims"][0]
+    if ei.has_fts5():  # a database without the rows table
+        os.remove(work.p("library.jsonl.gz"))
+        ei.write_db(work.p("library.db"), header, passages)
+        db = sqlite3.connect(work.p("library.db"))
+        db.executescript("drop table rows; drop table rows_fts;")
+        db.close()
+        again = work.run_json(
+            "evidence-match", "--work", work.path,
+            "--find", "1=widget count; repeat", "--tag", "1=" + NICE_TAG,
+        )  # fmt: skip
+        assert again["indexes"][0]["form"] == "database" and "rows" not in again["claims"][0]
+
+
+# ---------------------------------------------------------------- confirmed rows (issue #267)
+
+
+def ask(work, tag=NICE_TAG):
+    out = work.run_json(
+        "evidence-match", "--work", work.path,
+        "--find", "1=widget count; repeat; borderline", "--tag", "1=" + tag,
+    )  # fmt: skip
+    return out["claims"][0]["rows"][0]
+
+
+def confirmed_lines(work):
+    import json
+
+    with open(work.p("confirmed.jsonl"), encoding="utf-8") as f:
+        return [json.loads(line) for line in f]
+
+
+@pytest.mark.parametrize("form", ["lines", "database"])
+def test_a_row_confirmed_once_says_so_at_the_next_lookup(work, tmp_path, nice_pdf, form):
+    place(work, tmp_path, form)
+    row = ask(work)
+    assert (row["status"], row["confirmed"]) == ("unconfirmed", False)
+    assert "confirmed_on" not in row
+    out = work.run_json(
+        "--today", "2026-12-08", "evidence-confirm", "--work", work.path, "--row", row["row"]
+    )
+    assert out["confirmed"] == [row["row"]] and out["changed"] and out["records"] == 1
+    (line,) = confirmed_lines(work)
+    sha = row["row"].split(":")[0]
+    assert line == {"row": row["row"], "sha": sha, "tag": NICE_TAG, "date": "2026-12-08"}
+    again = ask(work)
+    assert (again["status"], again["confirmed"], again["confirmed_on"]) == (
+        "confirmed",
+        True,
+        "2026-12-08",
+    )
+    # confirming it again changes nothing but the date
+    same = work.run_json(
+        "--today", "2026-12-08", "evidence-confirm", "--work", work.path, "--row", row["row"]
+    )
+    assert not same["changed"] and same["then"] is None
+
+
+def test_replacing_the_document_makes_its_confirmed_rows_stale(work, tmp_path, nice_pdf):
+    folder = library(tmp_path)
+    header, lines = ei.build_library(folder, "2026-12-08", fake_run)
+    with open(work.p("library.jsonl.gz"), "wb") as f:
+        f.write(ei.pack(header, lines))
+    row = ask(work)
+    work.run_json("evidence-confirm", "--work", work.path, "--row", row["row"])
+    assert ask(work)["status"] == "confirmed"
+    # a corrected file under the same name: a new hash, so new row ids, the same numbers
+    with open(os.path.join(folder, NICE_TAG + ".pdf"), "wb") as f:
+        f.write(b"%PDF nice, corrected")
+    header, lines = ei.build_library(folder, "2026-12-09", fake_run)
+    with open(work.p("library.jsonl.gz"), "wb") as f:
+        f.write(ei.pack(header, lines))
+    stale = ask(work)
+    assert stale["row"] != row["row"] and stale["number"] == row["number"]
+    assert (stale["status"], stale["confirmed"]) == ("stale", False) and stale["confirmed_on"]
+    # read again against its page and confirmed: confirmed for the new file
+    work.run_json("evidence-confirm", "--work", work.path, "--row", stale["row"])
+    assert ask(work)["status"] == "confirmed"
+    assert len(confirmed_lines(work)) == 2  # the old file's line is kept, harmless
+
+
+def test_a_claim_citing_a_newer_edition_finds_the_confirmation_stale(work, tmp_path, nice_pdf):
+    header, lines = ei.build_library(library(tmp_path), "2026-12-08", fake_run)
+    nice = [d for d in header["documents"] if d.get("tag") == NICE_TAG][0]
+    nice["also"] = ["NICE NG999 2033"]  # the same file now also stands for a later edition
+    with open(work.p("library.jsonl.gz"), "wb") as f:
+        f.write(ei.pack(header, lines))
+    row = ask(work)
+    work.run_json("evidence-confirm", "--work", work.path, "--row", row["row"])
+    assert ask(work)["status"] == "confirmed"
+    assert ask(work, "NICE NG999 2033")["status"] == "stale"
+    assert cme.newer_edition("ESC AF 2028", "ESC AF 2024")
+    assert not cme.newer_edition("ESC AF 2024", "ESC AF 2024")
+    assert not cme.newer_edition("ESC HF 2028", "ESC AF 2024")
+
+
+def test_merge_takes_the_other_copy_and_an_unknown_row_is_refused(work, tmp_path, nice_pdf):
+    import json
+
+    place(work, tmp_path, "lines")
+    row = ask(work)
+    other = tmp_path / "theirs.jsonl"
+    rec = {"row": "abc:1.2.3", "sha": "abc", "tag": "NICE NG1 2030", "date": "2026-11-01"}
+    other.write_text(json.dumps(rec) + "\nnot a line\n")
+    out = work.run_json(
+        "--today", "2026-12-08", "evidence-confirm", "--work", work.path,
+        "--row", row["row"], "--merge", str(other),
+    )  # fmt: skip
+    assert out["merged"] == 1 and out["records"] == 2
+    assert [r["row"] for r in confirmed_lines(work)] == sorted([row["row"], "abc:1.2.3"])
+    bad = work.run("evidence-confirm", "--work", work.path, "--row", "nope:1", ok=False)
+    assert bad.returncode != 0 and "nope:1" in bad.stdout
+    assert work.run("evidence-confirm", "--work", work.path, ok=False).returncode != 0

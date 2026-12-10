@@ -1,6 +1,6 @@
 # clinical-cme
 
-Source repo for the `clinical-cme` skill (currently version 8.2.0): blinded clinical
+Source repo for the `clinical-cme` skill (currently version 8.10.0): blinded clinical
 self-assessment rounds for physicians — MCQs, focused questions and a full case, with
 evidence-based feedback, reflection-informed spaced repetition and periodic reasoning review.
 
@@ -24,14 +24,16 @@ evidence-based feedback, reflection-informed spaced repetition and periodic reas
     preparing ahead, other requests. Small files, each read whole by the role and turn that needs
     it (SKILL.md's table; #92, `docs/reading-load.md`): split a file rather than point into part of
     a large one, and never send a round to `state_schema.md` whole
-  - `templates/` — learner page (`page.html`), flashcard deck page (`deck.html`, ADR 0018), default blueprint, resource library, the default
+  - `templates/` — learner page (`page.html`), flashcard deck page (`deck.html`, ADR 0018), default blueprint, resource library, the default podcast shows with their feeds (`podcast_shows.json`, #211) and the snapshot of the episode index (`episode_snapshot.jsonl`, #238, ADR 0027; cut from a published index with `maintain.py episode-snapshot` at a release), the default
     blueprint's central guideline-tag check records per region (`guideline_checks.json`, #91;
     kept current by `maintain.py central-checks`, procedure in `docs/maintaining-guidelines.md`)
   - `blueprints/` — checked blueprints for specialties other than the default, contributed from
     learners' setups; setup looks here before drafting one (`blueprints/README.md`)
 - `maintain.py` — the maintainer's tools, which do not ship (issue #134): `key-table`,
-  `command-table`, `file-table` (the tables pasted into the docs), `blueprint-md` and
-  `central-checks`. It imports the engine by path; the engine keeps only what a learner's
+  `command-table`, `file-table` (the tables pasted into the docs), `blueprint-md`,
+  `central-checks`, `apply-mapping` (a ledger with history onto a two-level blueprint, issue #135), and `episode-index` (the podcast episode index, issue #238: its code is
+  `episode_index.py` beside it, run weekly by `.github/workflows/episode-index.yml`, which
+  publishes the file as the only commit of the `episode-index` branch, never on `main`; `episode_shows_extra.json` lists the shows it indexes beyond the shipped list). `evidence_index.py` (issue #243, ADR 0028; run on its own, not through `maintain.py`) builds the evidence indexes the engine's `evidence-match` reads: `open`, from `evidence_sources.json` by the `evidence-index` workflow onto the `evidence-index` branch, only for sources whose licence permits redistribution; and `library`, a learner's own documents in a private place of theirs (`docs/personal-library.md`, `docs/library-template/`), which must never be committed here. `evidence_rows.py` (issue #249; does not ship) reads a guideline's recommendations as rows by rule, one parser per family (`PARSERS`; the row format is in its docstring), which `evidence_index.py library` runs per document into the library's index and database (issue #266: every family in `PARSERS` is picked up by its tag, its `FAMILY_FILES` or `FALLBACK`; a model's reading of ESC tables is merged with them, issue #268, brief in `docs/esc-ai-pass.md`); rows hold guideline text, so like the library they are never committed here. `evidence_export.py` (issue #275; does not ship) writes the tester export: rows and topic cards with a model's paraphrase in place of the wording, from paraphrases kept in the library folder (`_rows/paraphrases.jsonl`; brief and how-to in `docs/tester-export.md`); the export too is never committed here. `maintain.py` imports the engine by path; the engine keeps only what a learner's
   assistant runs, with a module map in `cme_engine/__init__.py` (each command's handler in its
   section)
 - `tests/` — pytest suite for the engine (`conftest.py` runs `cme.py` the way the assistant does,
@@ -79,8 +81,8 @@ an agent session: releasing is the owner's.
   `pyproject.toml`, the ruff version pinned in the workflow); a `noqa` names its reason on its line.
 - Domain vocabulary: `CONTEXT.md`. Decisions: `docs/adr/`. Current work: GitHub issues.
 - A rule for writing items is written once, in the rulebook (`references/standards.md`; rules 2, 8, 8's
-  Listening section, 12, 13 and the lint in `standards_region.md`, `standards_kits.md`, `standards_listening.md`,
-  `standards_positions.md`, `standards_cards.md`, `standards_lint.md`); briefs cite its number, and send their role to the file that holds it.
+  Listening section, 12, 13, 16 and the lint in `standards_region.md`, `standards_kits.md`, `standards_listening.md`,
+  `standards_positions.md`, `standards_cards.md`, `standards_evidence.md`, `standards_lint.md`); briefs cite its number, and send their role to the file that holds it.
   After changing `KEY_*` (in `cme_engine/keys.py`), paste `python3 maintain.py key-table` into rule 9 (a test compares them).
 - After changing a command or a work-folder file (the rows `COMMANDS`, `MAINTENANCE_COMMANDS` and
   `WORK_FILES` in `cme_engine/tables.py`), paste `python3 maintain.py command-table` and `python3 maintain.py file-table`

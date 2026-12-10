@@ -38,7 +38,7 @@ The prepared results of tests the learner may order in Stage 1 of a case.
 A whole round written and source-checked in advance and stored packed in the learner's store.
 
 **Kit**:
-The sealed file beside an item file that holds its feedback's text: the prepared blocks, and notes for the reading pointers and listening candidates.
+The sealed file beside an item file that holds its feedback's text: the prepared blocks, and notes for the reading pointers and the listening keywords.
 _Avoid_: feedback notes (it now holds finished text)
 
 **Prepared block**:
@@ -110,14 +110,14 @@ A whole number in the ledger (`ledger_format`), set on every write to the writin
 _Avoid_: schema version (`schema` stays 4: an older engine would refuse to read a new one at all); release version (that is the engine stamp)
 
 **Load step**:
-The one way every command reads the ledger (`make_current`): check it, run the upgrade steps, fill what it lacks from the declared shape, stamp the engine version and the ledger format. Not a write (`gen` stays); what it filled is stored with the next write. A ledger of a newer ledger format is only filled, for reading.
+The one way every command reads the ledger (`make_current`): check it (a ledger from before 7.0 is refused in one line, never written: issue #135), run the upgrade steps, fill what it lacks from the declared shape, stamp the engine version and the ledger format. Not a write (`gen` stays); what it filled is stored with the next write. A ledger of a newer ledger format is only filled, for reading.
 _Avoid_: migration (nothing is migrated as an act of its own, ADR 0003)
 
 **Declared shape**:
 The one statement of what a current ledger holds and the defaults an older one gets: `LEDGER_SHAPE` with `DEFAULT_CONFIG` and `DEFAULT_PROFILE`, and how a null or empty setting reads. `validate` checks a ledger against it.
 
 **Usage setting**:
-How much of the learner's Claude usage rounds take (`config.usage`): **Full**, the engine as it always was, or **Economy**, a preset that decides some settings (a smaller mix with the case every other round, no listening, no evidence depth, no guideline sweeps of their own) and only the claims the keys rest on checked. Each has its checker model and the lowest model it is meant for: see **Round model**. Asked at setup; changed by asking or on the page (issue #93, ADR 0015).
+How much of the learner's Claude usage rounds take (`config.usage`): **Full**, the engine as it always was, or **Economy**, a preset that decides some settings (a smaller mix with the case every other round, no evidence depth, no guideline sweeps of their own; the podcast picks stay, since they cost no search: 8.5.1) and only the claims the keys rest on checked. Each has its checker model and the lowest model it is meant for: see **Round model**. Asked at setup; changed by asking or on the page (issue #93, ADR 0015).
 _Avoid_: plan, tier (the learner's Claude plan is theirs and unknown to the skill), budget (that is the session's time)
 
 **Round model**:
@@ -132,7 +132,7 @@ What a round adds to its items, each one on/off setting decided by the usage pre
 _Avoid_: add-ons, features, options (a plan option is a one-off for one round)
 
 **Upgrade step**:
-One small named change in the load step that brings a ledger written before one change of the engine to what it reads since (`UPGRADES`, oldest first, each a no-op afterwards). History records (sessions, topics, gaps) are not upgraded: they are read as written.
+One small named change in the load step that brings a ledger written before one change of the engine to what it reads since (`UPGRADES`, oldest first, each a no-op afterwards). The steps for ledgers from before 7.0 went with those ledgers (issue #135). History records (sessions, topics, gaps) are not upgraded: they are read as written.
 
 **Log**:
 The verbatim, append-only record of every round, one session document each.
@@ -194,7 +194,7 @@ The prepared block (`deeper`) that holds the checked studies and design features
 _Avoid_: Deeper notes (the outline it replaced)
 
 **Listening pick**:
-The one podcast episode a topic of the round gets in the final feedback: 15 to 90 minutes, chosen for the gap the learner showed, given as a Spotify link with a one-line reason.
+One of the up to two podcast episodes a topic of the round gets in the final feedback: 5 to 120 minutes, chosen for the gap the learner showed, given as a Spotify link with a one-line reason; a second only where it adds what the first does not, never a split by length.
 _Avoid_: recommendation, podcast link
 
 **Reading pointer**:
@@ -205,13 +205,13 @@ _Avoid_: reference, reading list
 The reading pointers, listening picks and figure links of past sessions as the page lists them under "Reading, listening & figures" (`library` in the page file). Whether one is done (a figure: viewed) is kept in the viewer's browser, never in the store.
 
 **Candidate episode**:
-One of up to three episodes per topic that the checker finds when the round is prepared and that stay sealed in the kit; the pick is taken from them when one covers the learner's gap.
+One of up to three episodes per topic that the checker finds when the round is prepared and that stay sealed in the kit; the picks are taken from them when they cover the learner's gap.
 
 **Podcast sources**:
 The shows the learner trusts and the shows to avoid; asked once, and always respected.
 
 **Card**:
-A cloze flashcard for one fact to memorise (a dose per kg and its maximum, a rate, how a drug is drawn up and given, a threshold, an organism), written by the author at preparation with the key, source-checked against the learner's guideline region, sealed in the kit and released only when its item is graded. One blank, scheduled on its own (FSRS); it carries a fact key, the item's tags, one line of clinical context and its source with date (ADR 0017; rule 13, `standards_cards.md`). Released cards sit in the session document; at the close the learner gets them as an Anki file.
+A cloze flashcard for one fact to memorise (a dose per kg and its maximum, a rate, how a drug is drawn up and given, a threshold, an organism), written by the author at preparation with the key, source-checked against the learner's guideline region, sealed in the kit and released only when its item is graded. A **statement card** (#201) is one to three sentences on one subject in one setting with two to six blanks, under a **statement key** `<subject>/<setting>` (`gentamicin/endocarditis`); the deck reviews each blank as a **sibling** with its own schedule (FSRS), the whole statement shown with only that blank hidden, and never two siblings of a statement on one day. A card with one blank (the form before statements) is reviewed as it always was. It carries a fact key or statement key, the item's tags, one line of clinical context and its source with date (ADR 0017; rule 13, `standards_cards.md`). Released cards sit in the session document; at the close the learner gets them as an Anki file.
 _Avoid_: flashcard note, note (that is Anki's word for what holds several cards), Under the hood (never cards)
 
 **Fact key**:
@@ -281,6 +281,10 @@ A finding seen rather than measured (an ECG, a skin or other clinical sign, a ra
 A link to a real figure, on a page whose text or caption states the visual finding, given inline in the feedback beside the rubric row or briefing it belongs to, with its source and one line on what to look at (issue #95, ADR 0016). Prepared with the round (the author names the finding in the kit's `## Figures` section, the checker verifies the link) or found by the examiner after the answers; listed in the session document as `figures`. Never an image shown inside an item, never embedded.
 _Avoid_: image, picture (nothing is shown or copied: it is a link)
 
+**Learner's screenshot**:
+A picture the learner took of a card's suggested figure and added in the deck's **Figures to add** view (issue #207, ADR 0025): shrunk on their device, kept in the deck's own database only, shown on the card's back. The only picture the skill ever stores; never made, found or embedded by the author, never in an item, a round or the ledger.
+_Avoid_: card image (the card carries a link; the picture is the learner's)
+
 **Rest**:
 The minimum of three days before a tested topic or a new gap can come back.
 
@@ -344,7 +348,7 @@ One decision a sub-topic can be tested on, from the author's list for it in the 
 The one line of an item's feedback tying it to the other sub-topic of the same topic the learner answered last time (the shared frame, and where the two decisions part).
 
 **Mapping file**:
-The learner's list of where their past items and open gaps go on a two-level blueprint (past item → the sub-topic it tested), applied once with `apply-mapping`. Learner data: never committed.
+The learner's list of where their past items and open gaps go on a two-level blueprint (past item → the sub-topic it tested), applied once with the maintainer's `maintain.py apply-mapping` (issue #135). Learner data: never committed.
 
 **Frozen round**:
 A round recorded before a mapping that moved its items or changed its topics: it can no longer be applied again (its scores stay; a gap closed or a stop on its topics applies outright).
@@ -376,6 +380,18 @@ A short question on an untested topic outside the theme, so breadth is not lost 
 
 **Drill-down**:
 Successive rounds coming back to one topic after wrong answers. Limited: no topic is in more than two rounds in a row; outside the theme a miss gets one retest, then at least a week between returns; inside the theme a topic missed on its second round of the block (or later) waits at least a week (the **pause**), and no gap retest or revisit brings it back before its date.
+
+**Spacing policy**:
+Every number that decides when a topic returns and how a block shares out its rounds (the interval ladder, the minimum return, the drill-down limits, block length and shares, the backlog), read from the learner's settings over their spacing preset, over the engine's constants (the **base**) (`spacing.py`, state_schema.md §4.3). Planning, scheduling and the themed blocks read these numbers only through it.
+_Avoid_: spacing constants, schedule config
+
+**Spacing preset**:
+The learner's choice of spacing in one word (`config.spacing_preset`, issue #200, ADR 0026): **Focused** (topics back in a week to six months), **Balanced** (two weeks to a year) or **Wide** (three weeks to a year and a half, about half of each round on new ground; the default for new and existing learners). Each is a whole spacing configuration, equal to a strategy of the spacing simulation (S7, S4, S6), and each sends a fact-only miss to the deck instead of opening a gap. A spacing setting the learner set themselves (`intervals_days`, a `config.spacing` field) wins over the preset, field by field.
+_Avoid_: spacing mode, schedule profile
+
+**Nearness**:
+How near two blueprint ids are, by the deepest level they share: the same sub-topic, the same disease (topic), the same domain; each level's weight is a spacing-policy setting (zero in the base; every spacing preset sets them). A topic tested lately itself (on any of its sub-topics: the same disease), or whose near neighbours were, is held back: its due date read later and its pull as new material lowered, in proportion to nearness and recency; within a topic, the sub-topic held back least comes first (state_schema.md §4.3).
+_Avoid_: similarity, relatedness (that is the round's separation of items)
 
 **Guideline tag**:
 One guideline a decision point cites, at its end in brackets (`[ESC ACS 2023]`; two or more separated by semicolons); the unit that is checked, once for every point that cites it. A baseline, not the only source.
@@ -484,3 +500,27 @@ _Avoid_: judge
 
 **Clinical-quality score**:
 The quality scorer's rating, 1–5, of one item or one feedback message; kept in the simulation report for comparison over time, never a pass bar.
+
+**Episode index**:
+Every episode of the listed podcast shows in one file (issue #238, ADR 0027): built weekly outside any round by the repository's `episode-index` workflow from the shows' feeds and Apple's directory, published on the `episode-index` branch, downloaded into the work folder after marking. The **snapshot** is the cut-down copy the plugin ships for a round that cannot download it. A round's **picks** are found in it by `listen-match`.
+_Avoid_: feed search, podcast search
+
+**Keyword ladder**:
+The three rungs by which a pick is matched (ADR 0027): **specific** (the gap the learner showed, written by the examiner after marking), **topic** (the kit's `names:`) and **broad** (the kit's `broad:`). A pick records the rung it matched on, and whether the topic is only a **segment** of the episode (found in its description, not its title).
+_Avoid_: search terms, names to search by
+
+**Evidence index**:
+Passages of sources with their place in the document (page, section), in one file the engine's `evidence-match` searches by a claim's keywords before the checker looks on the web (issue #243, ADR 0028). Two kinds: the **open-text index** (sources whose licence permits redistribution, built by the repository's `evidence-index` workflow) and a learner's **own library** (documents they downloaded themselves, indexed in a private place of theirs, never published).
+_Avoid_: guideline cache, text bank
+
+**Confirmed row**:
+A guideline recommendation row of a learner's own library that a checker has read against its page and found to say what the page says (issue #267): a later claim citing that row is settled by it alone. The mark is a line in `confirmed.jsonl`, kept beside the library's index (not in it, so a rebuild keeps it); it goes **stale** when the document is replaced (its hash changes) or a claim cites a newer edition, and the row is read against its page again.
+_Avoid_: verdict cache, claim cache
+
+**Topic card**:
+For one decision point of the blueprint and one guideline tag it cites, the few recommendation rows of that guideline in a learner's own library that govern it, matched ahead by the library's build (issue #271), so that a round reads the card instead of searching. A line of `cards.jsonl`, kept beside the library's index; it holds the rows' text, so like the index it never leaves the learner's private place. Matched by words, its rows are candidates: the author writes from one only when it governs the decision and cites it by id, and the checker settles the claim from it alone only when the row is confirmed and says what the claim says (issue #272, rule 16). Not a flashcard (a **card** of the deck).
+_Avoid_: evidence card, row card
+
+**Check ladder**:
+The order in which a claim is settled, each step tried only when the one before misses (issue #273, plan #245): a **confirmed row**, a row cited from a **topic card** (read against its page), a row of the tagged guideline found by the claim's words, a passage of an **evidence index**, the web. A round brings in only the library's small files (its topic cards and confirmed rows) at the start, and its database on the first claim they miss. Each claim of an evidence file records its step (`Settled by:`), and `finish-prepare` counts them.
+_Avoid_: evidence ladder (that is `config.evidence_ladder`, how deep the feedback goes), verdict cascade

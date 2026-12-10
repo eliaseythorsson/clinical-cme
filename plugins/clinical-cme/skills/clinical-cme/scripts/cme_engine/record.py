@@ -16,7 +16,6 @@ from .constants import (
     CONF_PROB,
     CONFIDENCE_LEVELS,
     DRILL_RESULTS,
-    DRILLDOWN_PAUSE_DAYS,
     ERROR_CATEGORIES,
     FOCUSED_ASPECTS,
     IDEA_MAX,
@@ -34,14 +33,17 @@ from .page import position_lapses
 from .scheduling import (
     adjusted_item_mastery,
     answered_well,
+    carded_fact_topics,
     drilldown_over,
     ensure_topic,
+    fact_miss_kind,
     gap_awaits_retest,
     item_answered_well,
     item_outcome,
     number_gaps,
     schedule_topic,
 )
+from .spacing import spacing_policy
 from .store import ROUND, commit, count_write
 from .themed_blocks import advance_block, round_timing
 from .usage import agg_overrides
@@ -287,12 +289,13 @@ def apply_round(state, rnd, today, theme=None, gap_ids=None, block=None):
         die("round JSON must contain a non-empty 'items' list")
     warnings = validate_round(rnd)
     rdate = parse_date(rnd.get("date")) or today
-    intervals = [int(x) for x in state["config"]["intervals_days"]]
+    policy = spacing_policy(state)  # every spacing number of this ledger (spacing.py)
     refl = rnd.get("reflection") or {}
     comfort_map = refl.get("topic_comfort") or {}
 
     by_topic = _items_by_topic(rnd)
     new_gaps_by_topic, self_gap_topics = _round_gaps(rnd, refl)
+    _drop_fact_gaps(rnd, policy, new_gaps_by_topic, warnings)
     resolved_by_topic = _resolved_notes(rnd)
     stops = _round_stops(rnd)
 
@@ -323,14 +326,14 @@ def apply_round(state, rnd, today, theme=None, gap_ids=None, block=None):
             comfort_map.get(tid),
             tid in self_gap_topics,
             stops,
-            intervals,
+            policy,
             rdate,
             theme,
             block,
             new_gaps_by_topic,
         )
     _schedule_untested_topics(
-        state, by_topic, new_gaps_by_topic, self_gap_topics, stops, intervals, rdate, summary
+        state, by_topic, new_gaps_by_topic, self_gap_topics, stops, policy, rdate, summary
     )
     for tid in list(by_topic) + [t for t in new_gaps_by_topic if t not in by_topic]:
         _apply_gap(
@@ -407,6 +410,28 @@ def _round_gaps(rnd, refl):
     return new_gaps_by_topic, self_gap_topics
 
 
+def _drop_fact_gaps(rnd, policy, new_gaps_by_topic, warnings):
+    """Issue #228: with config.spacing.fact_misses_to_cards, a topic whose misses this round are
+    fact misses only, the main decision right or wrong (carded_fact_topics), opens no gap: its
+    facts go to cards, queued first (a wrong decision also returns sooner, #196). The examiner's
+    gaps on it (source `graded`, or none) are dropped with a warning; a transfer gap and the
+    learner's own report are kept."""
+    for tid in carded_fact_topics(rnd.get("items"), policy):
+        gs = new_gaps_by_topic.get(tid) or []
+        kept = [g for g in gs if (g.get("source") or "graded") != "graded"]
+        if len(kept) == len(gs):
+            continue
+        warnings.append(
+            "%s: the misses are facts only, so no gap is opened "
+            "(config.spacing.fact_misses_to_cards): the examiner's gap was dropped; the facts go "
+            "to cards, queued first" % tid
+        )
+        if kept:
+            new_gaps_by_topic[tid] = kept
+        else:
+            del new_gaps_by_topic[tid]
+
+
 def _resolved_notes(rnd):
     """The round's notes of what is now clear, by topic (a topic alone: no note)."""
     resolved_by_topic = {}
@@ -473,7 +498,7 @@ def _schedule_tested_topic(
     comfort,
     self_gap,
     stops,
-    intervals,
+    policy,
     rdate,
     theme,
     block,
@@ -481,7 +506,9 @@ def _schedule_tested_topic(
 ):
     """Schedule a topic the round tested, from its items' scores and the learner's comfort, and
     add the gaps its items open by themselves (a misconception, a missed basis question) to
-    `new_gaps_by_topic`. Returns the topic's line of the summary."""
+    `new_gaps_by_topic`. `policy`: the ledger's spacing policy (spacing.py). Returns the topic's
+    line of the summary."""
+    intervals = list(policy.intervals_days)
     t = ensure_topic(
         state,
         tid,
@@ -495,16 +522,18 @@ def _schedule_tested_topic(
         comfort = None if comfort is None else max(1, min(5, int(round(float(comfort)))))
     except (TypeError, ValueError):
         comfort = None
+    fact = fact_miss_kind(items) if policy.fact_misses_to_cards else None
     step, due, calibration, interval = schedule_topic(
-        t.get("step"), mastery, comfort, misconception, self_gap, intervals, rdate
+        t.get("step"), mastery, comfort, misconception, self_gap, intervals, rdate, policy, fact
     )
+    pause = policy.drilldown_pause_days
     limited = (
         not answered_well(mastery, calibration)
-        and interval < DRILLDOWN_PAUSE_DAYS
-        and drilldown_over(state, tid, theme, block)
+        and interval < pause
+        and drilldown_over(state, tid, theme, block, policy)
     )
     if limited:  # the drill-down on this topic is used up: it comes back later, not next round
-        interval, due = DRILLDOWN_PAUSE_DAYS, rdate + dt.timedelta(days=DRILLDOWN_PAUSE_DAYS)
+        interval, due = pause, rdate + dt.timedelta(days=pause)
     if tid in stops:  # the learner's stop: the longest interval, whatever the rules above said
         limited, step, interval = False, len(intervals) - 1, intervals[-1]
         due = rdate + dt.timedelta(days=interval)
@@ -535,6 +564,8 @@ def _schedule_tested_topic(
         "comfort": comfort,
         "misconception": misconception,
     }
+    if fact and not misconception:  # issue #196: the topic kept its rung, the facts go to cards
+        line["fact_miss"] = fact
     if limited:
         line["drilldown_limit"] = True
     if tid in stops:
@@ -585,18 +616,20 @@ def _add_automatic_gaps(tid, items, adj, misconception, rdate, new_gaps_by_topic
 
 
 def _schedule_untested_topics(
-    state, by_topic, new_gaps_by_topic, self_gap_topics, stops, intervals, rdate, summary
+    state, by_topic, new_gaps_by_topic, self_gap_topics, stops, policy, rdate, summary
 ):
     """The topics the round writes on without testing them: a gap from the examiner (e.g. a
     transfer gap) only makes sure the topic is in the ledger; a gap the learner reported brings
-    the topic back within a week; a stop sends it to the longest interval."""
+    the topic back within the policy's self_gap_return_days (a week); a stop sends it to the
+    longest interval."""
+    intervals = list(policy.intervals_days)
     for tid in [t for t in new_gaps_by_topic if t not in self_gap_topics and t not in by_topic]:
         g0 = new_gaps_by_topic[tid][0]  # e.g. a transfer gap on a topic not tested this round
         ensure_topic(state, tid, g0.get("domain"), g0.get("label"))
     for tid in [t for t in new_gaps_by_topic if t in self_gap_topics and t not in by_topic]:
         g0 = new_gaps_by_topic[tid][0]
         t = ensure_topic(state, tid, g0.get("domain"), g0.get("label"))
-        target = rdate + dt.timedelta(days=7)
+        target = rdate + dt.timedelta(days=policy.self_gap_return_days)
         cur = parse_date(t.get("due"))
         if cur is None or cur > target:
             t["due"] = iso(target)
@@ -1164,7 +1197,11 @@ def undo_round(st, pos, u=None):
         for i in range(len(st["resolved"]) - 1, -1, -1):
             if n <= 0:
                 break
-            if st["resolved"][i].get("topic") == tid:
+            # a gap the fact-gap pass closed (#205) is not the round's to take back
+            if (
+                st["resolved"][i].get("topic") == tid
+                and st["resolved"][i].get("closed_by") != "cards"
+            ):
                 del st["resolved"][i]
                 n -= 1
     moved = {tid: rec["gap"] for tid, rec in recs.items() if "gap" in rec}
@@ -1359,7 +1396,10 @@ def apply_round_again(st, sess, rnd, today):
         for i in range(len(st["resolved"]) - 1, -1, -1):
             if n <= 0:
                 break
-            if st["resolved"][i].get("topic") == tid:
+            if (
+                st["resolved"][i].get("topic") == tid
+                and st["resolved"][i].get("closed_by") != "cards"
+            ):
                 del st["resolved"][i]
                 n -= 1
         t0, g0 = frozen[tid]
@@ -1377,7 +1417,7 @@ def apply_round_again(st, sess, rnd, today):
         del recs[tid]
         summary.setdefault(tid, {})["tested_since"] = True
     ratings = st["profile"].setdefault("domain_self_ratings", {})
-    for d in set(ratings) | set(ratings_now):
+    for d in sorted(set(ratings) | set(ratings_now)):  # sorted: a set's order follows the hash seed
         if partial or d in later_d:
             if d in ratings_now:
                 ratings[d] = ratings_now[d]
@@ -1902,7 +1942,7 @@ def amend_round(st, sid, scores, closes, date, today, stops=()):
             )
         topics.setdefault(ch["topic"], {})["gap_closed_by_learner"] = True
         gap_changes.append(ch)
-    intervals = [int(x) for x in st["config"]["intervals_days"]]
+    intervals = list(spacing_policy(st).intervals_days)
     for (
         stop
     ) in outright_stops:  # no round of this period is the latest on the topic: stopped as it stands

@@ -5,7 +5,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>CME Flashcards</title>
-<meta name="cme-deck-version" content="1.2.0">
+<meta name="cme-deck-version" content="1.3.1">
 <meta name="claude:viewport-fit-sides" content="cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -51,6 +51,8 @@ h1{font-size:1.25rem;font-weight:600;letter-spacing:-.02em;margin:0}
 .context{color:var(--ink)}
 .source{color:var(--muted);font-size:.82rem;overflow-wrap:anywhere}
 .source a{color:var(--accent)}
+.figure{font-size:.85rem;overflow-wrap:anywhere}
+.figure a{color:var(--accent)}
 .empty{color:var(--muted);text-align:center;margin:auto 0;padding:24px 8px}
 .empty h2{font-size:1.1rem;color:var(--ink);margin:0 0 6px}
 .bar{position:sticky;bottom:0;background:var(--bg);padding:10px 0 max(14px,env(safe-area-inset-bottom,0px));display:flex;gap:8px}
@@ -89,6 +91,13 @@ h1{font-size:1.25rem;font-weight:600;letter-spacing:-.02em;margin:0}
 .retired-list{display:flex;flex-direction:column;gap:8px}
 .retired-item{display:flex;gap:10px;align-items:center;justify-content:space-between;border-top:1px solid var(--line);padding-top:8px}
 .retired-item .cloze{font-size:.95rem}
+/* #207: Figures to add. The learner's own screenshot of a suggested figure, on the back only */
+.shot{max-width:100%;height:auto;border-radius:10px;border:1px solid var(--line);align-self:flex-start}
+.fig-list{display:flex;flex-direction:column;gap:10px}
+.fig-item{display:flex;flex-direction:column;gap:6px;border-top:1px solid var(--line);padding-top:10px}
+.fig-item.target{background:var(--soft);border-radius:10px;padding:10px}
+.fig-item .cloze{font-size:.95rem}
+.fig-item img{max-width:160px;height:auto;border-radius:8px;border:1px solid var(--line)}
 </style>
 </head>
 <body>
@@ -102,8 +111,19 @@ h1{font-size:1.25rem;font-weight:600;letter-spacing:-.02em;margin:0}
   <div class="tools" id="tools" hidden>
     <select id="tag-filter" aria-label="Review one tag"><option value="">All tags</option></select>
     <button class="mini" id="cram" type="button" disabled title="Go through every card of this tag; your schedule does not change">Cram this tag</button>
+    <button class="mini" id="figs-open" type="button" aria-expanded="false" hidden>Figures to add (<span id="n-figs">0</span>)</button>
     <button class="mini" id="more-open" type="button" aria-expanded="false">More</button>
   </div>
+  <section class="panel" id="figs" hidden>
+    <h2>Figures to add</h2>
+    <p class="note">Cards whose fact is seen (a sign, an ECG, a scan) come with a link to a checked figure. Open it, and if it shows the card's finding, take a screenshot and add it: it shows on the card's answer side only. A card you have not reviewed yet keeps its answer and figure behind Show answer. Paste it here (Ctrl+V or Cmd+V on a computer) or choose the image. Your screenshots stay in this deck, private to you; nothing goes to your rounds.</p>
+    <div class="fig-list" id="figs-todo"></div>
+    <h2>Added (<span id="n-figs-added">0</span>)</h2>
+    <div class="fig-list" id="figs-added"></div>
+    <h2>Doesn't fit (<span id="n-figs-skipped">0</span>)</h2>
+    <div class="fig-list" id="figs-skipped"></div>
+    <input type="file" id="fig-file" accept="image/*" hidden>
+  </section>
   <section class="panel" id="more" hidden>
     <h2>Settings</h2>
     <label>New cards a day <input id="set-new" type="number" min="0" max="200" step="1" inputmode="numeric"></label>
@@ -128,6 +148,8 @@ h1{font-size:1.25rem;font-weight:600;letter-spacing:-.02em;margin:0}
       <div class="cloze" id="cloze"></div>
       <div class="back" id="back" hidden>
         <div class="context" id="context"></div>
+        <div class="figure" id="figure" hidden></div>
+        <img class="shot" id="figure-img" alt="Your screenshot of the figure" hidden>
         <div class="source" id="source"></div>
         <div class="row" id="retire-box" hidden><button class="mini" id="retire" type="button">Retire this card</button><span class="note">You know it well: it leaves review, kept under More with Bring back.</span></div>
         <div class="suggested" id="suggested" hidden></div>
@@ -240,13 +262,13 @@ var DeckCore = (function(){
   "use strict";
   // the page's version, as its <meta name="cme-deck-version">; the summary carries it, so the close
   // republishes this page only when the skill's is newer (cme.py DECK_VERSION, #137)
-  const VERSION = "1.2.0";
+  const VERSION = "1.3.1";
   // the engine's fallbacks are these (cme.py DECK_NEW_PER_DAY; tests/test_deck.py compares them)
   const DEFAULTS = {new_per_day: 15, retention: 0.9};
   const SUMMARY_DAYS = 30, MERGED_KEEP = 60;
   // the card fields a round's file may give (CARD_SHAPE in cme.py, with the deck's id)
   const CONTENT = ["id", "fact", "item", "type", "topic", "subtopic", "tags", "context", "cloze", "source", "date",
-                   "guideline", "status", "from_gap", "gap", "session", "released", "update", "backfill"];
+                   "guideline", "status", "from_gap", "gap", "session", "released", "update", "backfill", "figure"];
   const ID_RE = /^(?!\.\.?$)[A-Za-z0-9_.~:@+-]{1,120}$/;    // a db path segment, never "." or ".."
   function settings(doc){
     const s = Object.assign({}, DEFAULTS);
@@ -262,7 +284,11 @@ var DeckCore = (function(){
     card.tags = Array.isArray(c.tags) ? c.tags.map(String) : [];
     card.from_gap = !!c.from_gap;
     card.backfill = !!c.backfill;                  // #110: a card from past rounds, queued behind the rounds' new cards
+    card.figure = figureOf(c.figure);              // #206: a visual card's verified figure, shown on the back only
     card.n = Number.isInteger(n) ? n : 0;          // its place in the round's file (gap cards first)
+    if (typeof c.statement === "string" && Number.isInteger(c.blank)) {   // #201: one blank of a statement
+      card.statement = c.statement; card.blank = c.blank;
+    }
     Object.assign(card, {state: "new", due: null, s: null, d: null, last: null, reps: 0, lapses: 0, added: today,
                          log: [],
                          flag: null,        // #106: "this card is wrong", set on this page
@@ -276,6 +302,46 @@ var DeckCore = (function(){
   // the rewrite comes back as an update (#105's merge), which settles the flag and the suspension
   function flag(card, today){
     return Object.assign({}, card, {flag: {on: today}, suspended: "flagged"});
+  }
+  // #201: a statement card (rule 13: one key, two to six blanks c1..cN) is kept as one sibling
+  // per blank, id `<card id>.c<n>`, each with its own schedule; `statement` is the card's id (its
+  // Anki GUID), `blank` the number of the blank it reviews. A card with one blank stays one card,
+  // under its own id, as every card before statements.
+  function blankNumbers(text){
+    const out = [], re = /\{\{c(\d+)::/g;
+    let m;
+    while ((m = re.exec(String(text || "")))) if (!out.includes(+m[1])) out.push(+m[1]);
+    return out.sort((a, b) => a - b);
+  }
+  function siblings(c){
+    if (!c || typeof c !== "object" || typeof c.cloze !== "string") return [c];
+    const nums = blankNumbers(c.cloze);
+    if (nums.length < 2) return [c];
+    return nums.map(k => Object.assign({}, c, {id: String(c.id) + ".c" + k, statement: String(c.id), blank: k}));
+  }
+  // the cards of one statement (or the card alone) in the deck
+  const sameStatement = (cards, card) => card && card.statement ? cards.filter(c => c.statement === card.statement) : [card];
+  // flagging one sibling sets the whole statement aside: its rewrite replaces every blank
+  function flagAll(cards, card, today){
+    return sameStatement(cards, card).filter(c => c && !c.gone).map(c => c.id === card.id || !c.suspended ? flag(c, today) : c);
+  }
+  // What to write for one card of a round's file: merge() for the card, or for each sibling of a
+  // statement. An update of a statement also lays to rest (`gone`, out of review for good) a
+  // card of its old text that the new one no longer has (fewer blanks, or one blank where there
+  // were several, and the other way round).
+  function mergeAll(have, incoming, today, n){
+    const sibs = siblings(incoming), out = [];
+    for (const s of sibs) {
+      const card = merge(have.get(s && s.id), s, today, n);
+      if (card) out.push(card);
+    }
+    if (incoming && incoming.update === true && out.length) {
+      const ids = new Set(sibs.map(s => s && s.id)), root = String(incoming.id);
+      for (const c of have.values())
+        if (c && (c.id === root || c.statement === root) && !ids.has(c.id) && !c.gone)
+          out.push(Object.assign({}, c, {gone: today, retired: false, suspended: false, flag: null, suggestion: null}));
+    }
+    return out;
   }
   // Suggest: what the learner thinks belongs on this card, one line of at most SUGGEST_MAX
   // characters. The card stays in review; the next preparation's author weighs it (and the
@@ -295,7 +361,7 @@ var DeckCore = (function(){
     for (const r of Array.isArray(list) ? list : []) if (r && r.id && r.text && r.reason) by.set(String(r.id), r);
     const out = [];
     for (const c of cards) {
-      const r = by.get(c.id);
+      const r = by.get(c.id) || (c.statement ? by.get(c.statement) : undefined);   // #201: a sibling, by its statement
       if (!r || !c.suggestion || c.suggestion.text !== String(r.text)) continue;
       out.push(Object.assign({}, c, {suggestion: null,
         reply: {text: String(r.text).slice(0, SUGGEST_MAX), reason: String(r.reason).slice(0, SUGGEST_MAX), on: r.on || null}}));
@@ -335,7 +401,7 @@ var DeckCore = (function(){
     for (const x of Array.isArray(list) ? list : []) if (x && x.id && x.reason === "source_changed") want.set(String(x.id), x);
     const out = [];
     for (const c of cards) {
-      const w = want.get(c.id);
+      const w = want.get(c.id) || (c.statement ? want.get(c.statement) : undefined);   // #201: every sibling
       if (w && (w.session == null || w.session === c.session)) {
         if (!c.suspended) out.push(Object.assign({}, c, {suspended: String(w.reason)}));
       } else if (c.suspended === "source_changed") {
@@ -344,7 +410,7 @@ var DeckCore = (function(){
     }
     return out;
   }
-  const active = (c) => c && !c.retired && !c.suspended && !c.flag;
+  const active = (c) => c && !c.gone && !c.retired && !c.suspended && !c.flag;
   const isNew = (c) => !c.state || c.state === "new";
   const firstReview = (c) => Array.isArray(c.log) && c.log.length ? c.log[0][0] : null;
   const newDoneOn = (cards, day) => cards.filter(c => firstReview(c) === day).length;
@@ -364,7 +430,22 @@ var DeckCore = (function(){
       (b.from_gap ? 1 : 0) - (a.from_gap ? 1 : 0) || (a.backfill ? 1 : 0) - (b.backfill ? 1 : 0)
       || String(a.released || "").localeCompare(String(b.released || ""))
       || String(a.session || "").localeCompare(String(b.session || "")) || (a.n || 0) - (b.n || 0));
-    return due.concat(fresh.slice(0, left));
+    // #201: siblings are buried as Anki buries them: once one blank of a statement is reviewed
+    // today, the others wait for another day, and the queue holds one blank of a statement a day
+    const seen = new Map();
+    for (const c of cards) if (c && c.statement && c.last === today) {
+      if (!seen.has(c.statement)) seen.set(c.statement, new Set());
+      seen.get(c.statement).add(c.id);
+    }
+    const taken = new Set();
+    const free = (c) => {
+      if (!c.statement) return true;
+      const done = seen.get(c.statement);
+      if ((done && [...done].some(id => id !== c.id)) || taken.has(c.statement)) return false;
+      taken.add(c.statement);
+      return true;
+    };
+    return due.filter(free).concat(fresh.filter(free).slice(0, left));
   }
   // The card after rating g today, with the review in its log: [date, rating, elapsed days, interval]
   function review(card, g, today, set){
@@ -382,16 +463,21 @@ var DeckCore = (function(){
   const LIST_MAX = 200, RECALL_DAYS = 90;
   function feedback(cards, today){
     const keep = (c) => ({fact: c.fact || null, topic: c.topic || null, subtopic: c.subtopic || null});
-    const lapsed = cards.filter(c => active(c) && c.lapses > 0 && c.fact)
-                        .sort((a, b) => b.lapses - a.lapses || (a.id < b.id ? -1 : 1)).slice(0, LIST_MAX)
-                        .map(c => Object.assign(keep(c), {lapses: c.lapses}));
-    const suspended = cards.filter(c => c && !c.retired && c.suspended && c.fact)
-                           .sort((a, b) => (a.id < b.id ? -1 : 1)).slice(0, LIST_MAX)
+    // one entry per key: a statement's siblings share it (#201), the most lapses kept
+    const once = (list) => { const s = new Set(); return list.filter(c => !s.has(c.fact) && s.add(c.fact)); };
+    const lapsed = once(cards.filter(c => active(c) && c.lapses > 0 && c.fact)
+                        .sort((a, b) => b.lapses - a.lapses || (a.id < b.id ? -1 : 1))).slice(0, LIST_MAX)
+                        .map(c => Object.assign(keep(c), {lapses: c.lapses}, c.statement ? {
+                          // a statement's blanks that lapsed, each with its own lapses
+                          blanks: cards.filter(s => active(s) && s.statement === c.statement && s.lapses > 0)
+                                       .sort((a, b) => a.blank - b.blank).map(s => ({blank: s.blank, lapses: s.lapses}))} : {}));
+    const suspended = once(cards.filter(c => c && !c.gone && !c.retired && c.suspended && c.fact)
+                           .sort((a, b) => (a.id < b.id ? -1 : 1))).slice(0, LIST_MAX)
                            .map(c => Object.assign(keep(c), {reason: String(c.suspended === true ? "flagged" : c.suspended),
                                                              tags: Array.isArray(c.tags) ? c.tags.map(String) : []}));
     // the learner's suggestions (their own words, never the card's text), for the next author
-    const suggested = cards.filter(c => c && !c.retired && c.fact && c.suggestion && c.suggestion.text)
-                           .sort((a, b) => (a.id < b.id ? -1 : 1)).slice(0, LIST_MAX)
+    const suggested = once(cards.filter(c => c && !c.gone && !c.retired && c.fact && c.suggestion && c.suggestion.text)
+                           .sort((a, b) => (a.id < b.id ? -1 : 1))).slice(0, LIST_MAX)
                            .map(c => Object.assign(keep(c), {text: String(c.suggestion.text).slice(0, SUGGEST_MAX),
                                                              on: c.suggestion.on || null,
                                                              tags: Array.isArray(c.tags) ? c.tags.map(String) : []}));
@@ -415,22 +501,46 @@ var DeckCore = (function(){
       cum.push(act.filter(c => !isNew(c) && c.due && c.due <= day).length);
     }
     const fresh = act.filter(isNew).length;
-    return {format: 1, version: VERSION, updated: today, total: cards.length, new: fresh,
+    return {format: 1, version: VERSION, updated: today, total: cards.filter(c => !c.gone).length, new: fresh,
             new_left: Math.max(0, set.new_per_day - newDoneOn(cards, today)), new_per_day: set.new_per_day,
             retention: set.retention, due_from: today, due_cum: cum,
             merged: (merged || []).slice(-MERGED_KEEP), ...feedback(cards, today)};
   }
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-  // the cloze as HTML: every part escaped; the blank as […] (or its hint) until revealed
-  function clozeHTML(text, reveal){
-    const re = /\{\{c\d+::([\s\S]*?)(?:::([\s\S]*?))?\}\}/g;
+  // the cloze as HTML: every part escaped; the blank as […] (or its hint) until revealed. With
+  // `blank` (a statement's sibling, #201) only that blank is hidden: the others read as text,
+  // so the whole statement is shown at every review
+  function clozeHTML(text, reveal, blank){
+    const re = /\{\{c(\d+)::([\s\S]*?)(?:::([\s\S]*?))?\}\}/g;
     let out = "", at = 0, m;
     while ((m = re.exec(String(text || "")))) {
       out += esc(text.slice(at, m.index));
-      out += reveal ? `<span class="answer">${esc(m[1])}</span>` : `<span class="blank">[${esc(m[2] || "…")}]</span>`;
+      const hidden = !Number.isInteger(blank) || +m[1] === blank;
+      out += !hidden ? esc(m[2]) : reveal ? `<span class="answer">${esc(m[2])}</span>` : `<span class="blank">[${esc(m[3] || "…")}]</span>`;
       at = m.index + m[0].length;
     }
     return out + esc(String(text || "").slice(at));
+  }
+  // #206: a visual card's figure, as the round's file gives it ({link, source, look}, `sign_in`
+  // for a page behind a sign-in), or null when it is not one
+  function figureOf(f){
+    if (!f || typeof f !== "object") return null;
+    const str = (v) => typeof v === "string" ? v.replace(/\s+/g, " ").trim() : "";
+    const fig = {link: str(f.link), source: str(f.source), look: str(f.look)};
+    if (!/^https?:\/\/\S+$/i.test(fig.link) || !fig.source || !fig.look) return null;
+    if (f.sign_in === true) fig.sign_in = true;
+    return fig;
+  }
+  // the figure on a card's back: a link (https only, the runtime's rule; any other address
+  // stays text) to the page, named by its source, with what to look at
+  function figureHTML(f){
+    const fig = figureOf(f);
+    if (!fig) return "";
+    const name = esc(fig.source);
+    const link = /^https:\/\//i.test(fig.link)
+      ? `<a href="${esc(fig.link)}" target="_blank" rel="noopener noreferrer">${name}</a>`
+      : `${name} (${esc(fig.link)})`;
+    return `Figure: ${link}. Look at ${esc(fig.look)}`;
   }
   // a source line: text escaped, https addresses alone as links (the runtime's rule for links
   // found in stored data); any other address stays text
@@ -439,8 +549,8 @@ var DeckCore = (function(){
       i % 2 ? `<a href="${esc(part)}" target="_blank" rel="noopener noreferrer">${esc(part)}</a>` : esc(part)).join("");
   }
   const ivlText = (d) => d <= 0 ? "today" : d < 30 ? d + "d" : d < 365 ? Math.round(d / 30) + "mo" : (d / 365).toFixed(1) + "y";
-  return {VERSION, DEFAULTS, CONTENT, SUGGEST_MAX, settings, fromRound, merge, flag, suggest, applyReplies, feedback, applySuspensions, queue, review, summary, active, isNew, newDoneOn,
-          esc, clozeHTML, sourceHTML, ivlText};
+  return {VERSION, DEFAULTS, CONTENT, SUGGEST_MAX, settings, fromRound, merge, mergeAll, siblings, blankNumbers, flag, flagAll, suggest, applyReplies, feedback, applySuspensions, queue, review, summary, active, isNew, newDoneOn,
+          esc, clozeHTML, sourceHTML, figureOf, figureHTML, ivlText};
 })();
 </script>
 
@@ -500,10 +610,14 @@ var DeckComforts = (function(){
   // ---- exports -----------------------------------------------------------------------------
   // CSV (RFC 4180): one row per card, every card (retired and set-aside ones too), with its
   // review history in `reviews`: date:rating:elapsed days:interval days, ";" between reviews
-  // (rating 1 Again, 2 Hard, 3 Good, 4 Easy).
+  // (rating 1 Again, 2 Hard, 3 Good, 4 Easy). #202: a statement (#201) is one row, as it is one
+  // Anki note: under its id, its content once, its blanks' schedules summed up (`reps`, `lapses`;
+  // `due` the soonest; `state` the blanks' own when they share it, else "mixed") and each blank's
+  // own in `blanks` (JSON: blank, state, due, stability, difficulty, reps, lapses, retired,
+  // retired_on, gone); its reviews, of every blank by date, carry the blank as a fifth part (:c2).
   const CSV_COLUMNS = ["id", "fact", "cloze", "context", "source", "date", "tags", "topic", "subtopic", "item", "type",
                        "from_gap", "session", "released", "added", "state", "due", "stability", "difficulty", "reps",
-                       "lapses", "retired", "retired_on", "suspended", "flag", "suggestion", "reviews"];
+                       "lapses", "retired", "retired_on", "suspended", "flag", "suggestion", "figure", "blanks", "reviews"];
   // A cell a spreadsheet would run as a formula (starting with = + - @, a tab or a CR, after any
   // spaces) gets a leading apostrophe, so it opens as text (CSV injection).
   function csvField(v){
@@ -511,18 +625,52 @@ var DeckComforts = (function(){
     if (/^\s*[=+\-@]|^[\t\r]/.test(s)) s = "'" + s;
     return /[",\r\n]|^\s|\s$/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
   }
+  // the cards of the deck as export rows: a statement's siblings (and an earlier one-blank card of
+  // its id, #201's update) together under the statement's id, every other card alone
+  function exportGroups(cards){
+    const by = new Map();
+    for (const c of cards) {
+      if (!c) continue;
+      const id = String(c.statement || c.id || "");
+      if (!by.has(id)) by.set(id, []);
+      by.get(id).push(c);
+    }
+    return [...by.values()].map(g => g.sort((a, b) => (a.blank || 0) - (b.blank || 0)));
+  }
+  const reviewText = (r, blank) => r.slice(0, 4).join(":") + (blank ? ":c" + blank : "");
+  function csvRow(group){
+    const live = group.filter(c => !c.gone), use = live.length ? live : group, c = use[0];
+    const one = use.length === 1 ? c : null;
+    const first = (k) => (use.find(x => x[k]) || {})[k];
+    const states = [...new Set(use.map(x => x.state || "new"))];
+    const dues = use.filter(x => x.due && !x.retired && !x.suspended).map(x => x.due).sort();
+    const reviews = [];
+    for (const x of group) for (const r of log(x)) if (Array.isArray(r)) reviews.push([String(r[0]), reviewText(r, x.blank)]);
+    reviews.sort((a, b) => a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0);
+    const blanks = group.filter(x => Number.isInteger(x.blank)).map(x => ({
+      blank: x.blank, state: x.state || "new", due: x.due || null, stability: x.s ?? null, difficulty: x.d ?? null,
+      reps: x.reps || 0, lapses: x.lapses || 0, retired: !!x.retired, retired_on: x.retired_on || null,
+      gone: x.gone || null}));
+    const sum = (k) => use.reduce((n, x) => n + (x[k] || 0), 0);
+    const retiredOn = use.map(x => x.retired_on).filter(Boolean).sort();
+    return {id: c.statement || c.id, fact: c.fact, cloze: c.cloze, context: c.context, source: c.source, date: c.date,
+            tags: (c.tags || []).join(" "), topic: c.topic, subtopic: c.subtopic, item: c.item, type: c.type,
+            from_gap: c.from_gap ? "yes" : "", session: c.session, released: c.released, added: c.added,
+            state: states.length === 1 ? states[0] : "mixed",
+            due: one ? c.due : (dues[0] || use.map(x => x.due).filter(Boolean).sort()[0]),
+            stability: one ? c.s : null, difficulty: one ? c.d : null, reps: sum("reps"), lapses: sum("lapses"),
+            retired: use.every(x => x.retired) ? "yes" : "", retired_on: retiredOn[retiredOn.length - 1],
+            suspended: first("suspended"), flag: first("flag"),
+            suggestion: ((use.find(x => x.suggestion && x.suggestion.text) || {}).suggestion || {}).text || "",
+            figure: (DeckCore.figureOf((use.find(x => DeckCore.figureOf(x.figure)) || {}).figure) || {}).link || "",   // #208: the suggested figure's link
+            blanks: group.length > 1 && blanks.length ? blanks : "",
+            reviews: reviews.map(r => r[1]).join(";")};
+  }
   function csv(cards){
     const rows = [CSV_COLUMNS.join(",")];
-    for (const c of cards.slice().sort(byRelease)) {
-      const v = {id: c.id, fact: c.fact, cloze: c.cloze, context: c.context, source: c.source, date: c.date,
-                 tags: (c.tags || []).join(" "), topic: c.topic, subtopic: c.subtopic, item: c.item, type: c.type,
-                 from_gap: c.from_gap ? "yes" : "", session: c.session, released: c.released, added: c.added,
-                 state: c.state || "new", due: c.due, stability: c.s, difficulty: c.d, reps: c.reps || 0,
-                 lapses: c.lapses || 0, retired: c.retired ? "yes" : "", retired_on: c.retired_on,
-                 suspended: c.suspended, flag: c.flag, suggestion: c.suggestion ? c.suggestion.text : "",
-                 reviews: log(c).filter(Array.isArray).map(r => r.slice(0, 4).join(":")).join(";")};
-      rows.push(CSV_COLUMNS.map(k => csvField(v[k])).join(","));
-    }
+    const groups = exportGroups(cards).map(g => [g, csvRow(g)]);
+    groups.sort((a, b) => byRelease(a[0].find(c => !c.gone) || a[0][0], b[0].find(c => !c.gone) || b[0][0]));
+    for (const [, v] of groups) rows.push(CSV_COLUMNS.map(k => csvField(v[k])).join(","));
     return rows.join("\r\n") + "\r\n";
   }
   // Anki: the engine's file (cme.py anki_text), the same header lines and columns: Text, Back
@@ -530,20 +678,32 @@ var DeckComforts = (function(){
   // a retired card carries the tag clinical-cme::retired. Anki's text import takes no review
   // history: the CSV carries it. The header is the engine's (cme.py ANKI_HEADER), filled in
   // when the close writes this page (#137); the template as it stands offers no Anki export.
+  // #208: a card with a suggested figure (#206) carries it on Back Extra, after the source (the
+  // engine's file has none). `media` (Map of card id → picture file name, from
+  // DeckFigures.ankiPackage) makes the file HTML (`#html:true`): every field's text escaped, and a
+  // card with a picture shows it on Back Extra (<img>), from Anki's collection.media folder.
   const ANKI_HEAD = "{{ANKI_HEADER}}";
   const ankiReady = ANKI_HEAD[0] === "#";             // filled: the header's first line
   const flat = (t) => String(t || "").replace(/\s+/g, " ").trim();
   // as Python's csv writer (tab, minimal quoting): a field with a quote is quoted, quotes doubled;
   // the Text field also when it starts with '#' (Anki would read a comment) or is empty
   const ankiField = (s, first) => (/["\t\n\r]/.test(s) || (first && (s === "" || s[0] === "#"))) ? '"' + s.replace(/"/g, '""') + '"' : s;
-  function anki(cards){
-    let out = ANKI_HEAD;
-    for (const c of cards) {
-      const back = `${flat(c.context)} — Source: ${flat(c.source)} (${flat(c.date)})`;
+  function anki(cards, media){
+    const html = !!(media && media.size);
+    const text = html ? (t) => DeckCore.esc(flat(t)) : flat;
+    let out = html ? ANKI_HEAD.replace(/^#html:[a-z]+$/m, "#html:true") : ANKI_HEAD;   // the engine says false
+    for (const group of exportGroups(cards)) {     // #201/#202: a statement is one note, its blanks c1..cN
+      const live = group.filter(c => !c.gone);
+      if (!live.length) continue;
+      const c = live[0], id = String(c.statement || c.id || "");
+      let back = `${text(c.context)} — Source: ${text(c.source)} (${text(c.date)})`;
+      const fig = DeckCore.figureOf((live.find(x => DeckCore.figureOf(x.figure)) || {}).figure);
+      if (fig) back += html ? "<br>" + DeckCore.figureHTML(fig) : ` — Figure: ${fig.source} ${fig.link} Look at ${fig.look}`;
+      if (html && media.has(id)) back += `<br><img src="${DeckCore.esc(media.get(id))}">`;
       const tags = ["clinical-cme"].concat((c.tags || []).map(String).filter(t => t.trim()).map(t => t.replace(/\s+/g, "_")));
       if (c.from_gap) tags.push("clinical-cme::gap");
-      if (c.retired) tags.push("clinical-cme::retired");
-      out += [ankiField(flat(c.cloze), true), ankiField(back), ankiField(tags.join(" ")), ankiField(String(c.id || ""))].join("\t") + "\n";
+      if (live.every(x => x.retired)) tags.push("clinical-cme::retired");   // a statement: every blank retired
+      out += [ankiField(text(c.cloze), true), ankiField(back), ankiField(tags.join(" ")), ankiField(id)].join("\t") + "\n";
     }
     return out;
   }
@@ -562,13 +722,173 @@ var DeckComforts = (function(){
 })();
 </script>
 
+<!-- #207, Figures to add, without the page or the storage: which cards wait for the learner's
+     screenshot of their suggested figure, the size a pasted picture is shrunk to, and the check a
+     picture must pass to be kept. Only the learner's own screenshots are stored, in this deck's
+     database (ADR 0025); nothing of them reaches a round, the summary or the engine. -->
+<script id="deck-figures">
+var DeckFigures = (function(){
+  "use strict";
+  // a picture is shrunk to at most 1000 px on its longer side and kept as a JPEG, tried at these
+  // qualities in turn; the data URL must stay under MAX_CHARS so its document stays well inside
+  // the database's 256 KiB a document (one document per picture: `figures/<card id>`)
+  const MAX_SIDE = 1000, QUALITIES = [0.8, 0.7, 0.6], MAX_CHARS = 240000;
+  const MAX_INPUT = 25 * 1024 * 1024;              // a file larger than this is not read at all
+  const PREFIX = "data:image/jpeg;base64,";
+  const IMAGE_RE = /^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/;
+  // a statement's blanks share one picture: it is kept under the statement's id (the card's own
+  // id for a one-blank card), so every blank shows it
+  const keyOf = (c) => String((c && (c.statement || c.id)) || "");
+  // the size to draw at: the longer side at most `max`, never enlarged
+  function fit(w, h, max){
+    w = Math.max(1, Math.round(+w || 0)); h = Math.max(1, Math.round(+h || 0));
+    const k = Math.min(1, (max || MAX_SIDE) / Math.max(w, h));
+    return {w: Math.max(1, Math.round(w * k)), h: Math.max(1, Math.round(h * k))};
+  }
+  const bytes = (url) => { const b = url.length - PREFIX.length; return Math.max(0, Math.floor(b * 3 / 4) - (url.endsWith("==") ? 2 : url.endsWith("=") ? 1 : 0)); };
+  // is this data URL a picture the deck keeps? {ok, bytes} or {ok: false, why: "not_jpeg" | "too_large"}
+  function check(url){
+    if (typeof url !== "string" || !IMAGE_RE.test(url)) return {ok: false, why: "not_jpeg"};
+    if (url.length > MAX_CHARS) return {ok: false, why: "too_large", bytes: bytes(url)};
+    return {ok: true, bytes: bytes(url)};
+  }
+  // the document a picture is stored as, or null when it is not one the deck keeps
+  function imageDoc(key, url, w, h, today){
+    const c = check(url);
+    if (!c.ok || !key) return null;
+    return {id: key, image: url, w: Math.round(+w) || null, h: Math.round(+h) || null, bytes: c.bytes, added: today || null};
+  }
+  // the picture of a stored document, only when it is still one the deck keeps (data synced from
+  // another device is checked again before it is shown)
+  const imageOf = (doc, key) => doc && typeof doc === "object" && (!key || doc.id === key) && check(doc.image).ok ? doc.image : null;
+  // the small document that says what became of a card's figure (`figure-marks/<card id>`): a
+  // picture added, or "doesn't fit" (reversible), read at every visit without the pictures
+  function mark(key, state, today){
+    return {id: key, image: state === "image", skip: state === "skip" ? (today || true) : null, on: today || null};
+  }
+  // The Figures view: every card (a statement once) with a suggested figure and neither a picture
+  // nor "doesn't fit" (todo), the cards with a picture (added) and those marked "doesn't fit"
+  // (skipped), each in the order the cards were released. `marks`: Map of card id → mark.
+  function lists(cards, marks){
+    const by = new Map();
+    for (const c of cards) {
+      if (!c || c.gone) continue;
+      const k = keyOf(c);
+      if (!k) continue;
+      if (!by.has(k)) by.set(k, []);
+      by.get(k).push(c);
+    }
+    const out = {todo: [], added: [], skipped: []};
+    const groups = [...by.values()].map(g => g.sort((a, b) => (a.blank || 0) - (b.blank || 0))[0]);
+    groups.sort(DeckComforts.byRelease);
+    for (const c of groups) {
+      const k = keyOf(c), m = marks && marks.get ? marks.get(k) : null, figure = DeckCore.figureOf(c.figure);
+      // `seen`: a blank of it has been reviewed, so its answer may show in the list; a card not yet
+      // reviewed keeps its blanks (and its figure, which names the finding) behind Show answer
+      const seen = by.get(k).some(x => !DeckCore.isNew(x));
+      const row = {id: k, cloze: c.cloze, figure, seen, tags: (c.tags || []).map(String)};
+      if (m && m.image === true) out.added.push(row);
+      else if (m && m.skip) out.skipped.push(Object.assign(row, {skip: m.skip}));
+      else if (figure) out.todo.push(row);
+    }
+    return out;
+  }
+
+  // ---- #208: the pictures go with the Anki export ------------------------------------------
+  // Anki's text import carries no media, and a browser cannot write an .apkg (a SQLite file)
+  // without a library, so a deck with pictures exports a ZIP (stored, not compressed: a JPEG does
+  // not shrink): the notes file, as HTML, whose cards show their picture with <img>, the pictures
+  // in a folder `collection.media`, and a short READ ME saying where they go.
+  const B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  // the bytes of a JPEG data URL (one the deck keeps, `check`)
+  function jpegBytes(url){
+    const s = url.slice(PREFIX.length).replace(/=+$/, ""), out = new Uint8Array(Math.floor(s.length * 3 / 4));
+    let bits = 0, n = 0, j = 0;
+    for (let i = 0; i < s.length; i++) {
+      bits = (bits << 6) | B64.indexOf(s[i]); n += 6;
+      if (n >= 8) { n -= 8; out[j++] = (bits >> n) & 255; }
+    }
+    return out.subarray(0, j);
+  }
+  const utf8 = (t) => { const b = unescape(encodeURIComponent(String(t))), out = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) out[i] = b.charCodeAt(i); return out; };
+  let CRC = null;
+  function crc32(bytes){
+    if (!CRC) { CRC = []; for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; CRC[n] = c >>> 0; } }
+    let c = 0xFFFFFFFF;
+    for (let i = 0; i < bytes.length; i++) c = CRC[(c ^ bytes[i]) & 255] ^ (c >>> 8);
+    return (c ^ 0xFFFFFFFF) >>> 0;
+  }
+  // a ZIP of [{name, data: string | Uint8Array}], every entry stored, names in UTF-8, dated `day`
+  // (YYYY-MM-DD, midday); one Uint8Array
+  function zip(files, day){
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day || "") || [0, 1980, 1, 1];
+    const date = ((Math.max(1980, +m[1]) - 1980) << 9) | (+m[2] << 5) | +m[3], time = 12 << 11;
+    const parts = [], central = [];
+    let at = 0;
+    const head = (sig, fields) => {               // [value, bytes] little-endian after a signature
+      const size = 4 + fields.reduce((n, f) => n + f[1], 0), b = new Uint8Array(size), v = new DataView(b.buffer);
+      v.setUint32(0, sig, true);
+      let o = 4;
+      for (const [val, len] of fields) { if (len === 2) v.setUint16(o, val, true); else v.setUint32(o, val, true); o += len; }
+      return b;
+    };
+    for (const f of files) {
+      const name = utf8(f.name), data = typeof f.data === "string" ? utf8(f.data) : f.data, crc = crc32(data);
+      const common = [[20, 2], [0x0800, 2], [0, 2], [time, 2], [date, 2], [crc, 4], [data.length, 4], [data.length, 4], [name.length, 2], [0, 2]];
+      const local = head(0x04034b50, common);
+      parts.push(local, name, data);
+      central.push(head(0x02014b50, [[20, 2]].concat(common, [[0, 2], [0, 2], [0, 2], [0, 4], [at, 4]])), name);
+      at += local.length + name.length + data.length;
+    }
+    const cdSize = central.reduce((n, b) => n + b.length, 0);
+    const end = head(0x06054b50, [[0, 2], [0, 2], [files.length, 2], [files.length, 2], [cdSize, 4], [at, 4], [0, 2]]);
+    const all = parts.concat(central, [end]), out = new Uint8Array(all.reduce((n, b) => n + b.length, 0));
+    let o = 0;
+    for (const b of all) { out.set(b, o); o += b.length; }
+    return out;
+  }
+  // a picture's file name in Anki's collection.media (one folder for every deck there): the
+  // skill's prefix and the card's id, letters, digits, - and _ only
+  const mediaName = (key) => "clinical-cme-" + String(key).replace(/[^A-Za-z0-9_-]/g, "_") + ".jpg";
+  const README = "Pictures for your Clinical CME cards in Anki.\n\n"
+    + "1. Copy every file in the folder collection.media into the collection.media folder of your Anki profile "
+    + "(Windows: %APPDATA%\\Anki2\\<profile>\\collection.media; Mac: ~/Library/Application Support/Anki2/<profile>/collection.media; "
+    + "Linux: ~/.local/share/Anki2/<profile>/collection.media).\n"
+    + "2. In Anki, File > Import the .txt file. Keep \"Allow HTML in fields\" ticked (the file asks for it): "
+    + "the pictures and links are HTML. Syncing then takes the pictures to your phone.\n";
+  // The Anki export with pictures: `pictures` is a Map of card id → JPEG data URL (as read from
+  // `figures/<card id>`). Only the pictures of cards the export holds (not gone), each checked
+  // again; null when none is left, and the plain text file goes instead.
+  function ankiPackage(cards, pictures, day){
+    const live = new Set(cards.filter(c => c && !c.gone).map(keyOf));
+    const media = new Map(), files = [], used = new Set();
+    for (const [key, url] of (pictures || new Map())) {
+      if (!live.has(key) || !check(url).ok || media.has(key)) continue;
+      // two ids made the same name by mediaName ("a.b", "a_b") get -2, -3…: one picture a file
+      let name = mediaName(key);
+      for (let n = 2; used.has(name); n++) name = mediaName(key).replace(/\.jpg$/, "-" + n + ".jpg");
+      used.add(name); media.set(key, name);
+      files.push({name: "collection.media/" + name, data: jpegBytes(url)});
+    }
+    if (!media.size) return null;
+    const base = `clinical-cme-deck-${day}-anki`;
+    files.unshift({name: base + ".txt", data: DeckComforts.anki(cards, media)}, {name: "READ ME.txt", data: README});
+    return {filename: base + ".zip", data: zip(files, day), pictures: media.size};
+  }
+  return {MAX_SIDE, QUALITIES, MAX_CHARS, MAX_INPUT, keyOf, fit, check, imageDoc, imageOf, mark, lists,
+          jpegBytes, crc32, zip, mediaName, ankiPackage};
+})();
+</script>
+
 <script id="deck-ui">
 (function(){
   "use strict";
   // ---- Storage: every call to the artifact runtime is in this one object --------------------
   // The cards and their reviews live in the page's own database (`db`, declared as
   // {"db": {}, "user": {}}): `cards/<id>` per card (content, schedule, review log),
-  // `deck/summary` (counts Claude reads at the close), `deck/settings` (#107). The round files
+  // `deck/summary` (counts Claude reads at the close), `deck/settings` (#107), and (#207) the
+  // learner's screenshots: `figures/<card id>` (one picture a document) and `figure-marks/<card
+  // id>` (what became of a card's figure, small, read at every visit). The round files
   // Claude publishes beside this page (`cards/index.json`, `cards/<session>.json`) are fetched
   // as files. Runtime API: claude.use("db") → db.collection(path).get() → {docs: [{id, data()}]},
   // db.doc(path).get() → {exists, data()}, db.doc(path).set(data); a query returns at most 1000
@@ -584,11 +904,12 @@ var DeckComforts = (function(){
       return this.db;
     },
     // A query returns at most 1000 documents: the cards are read in pages ordered by their id.
-    async listCards(){
+    listCards(){ return this.list("cards"); },
+    async list(name){
       const out = [], PAGE = 500;
       let after = null;
       for (;;) {
-        let q = this.db.collection("cards").orderBy("id");
+        let q = this.db.collection(name).orderBy("id");
         if (after !== null) q = q.where("id", ">", after);
         const snap = await q.limit(PAGE).get();
         const docs = snap && snap.docs ? snap.docs : [];
@@ -601,6 +922,7 @@ var DeckComforts = (function(){
     },
     async getDoc(path){ const s = await this.db.doc(path).get(); return s && s.exists ? s.data() : null; },
     async setDoc(path, data){ await this.db.doc(path).set(data); },
+    async deleteDoc(path){ await this.db.doc(path).delete(); },
     putCard(card){ return this.setDoc("cards/" + card.id, card); },
     // #107: the runtime's downloads (declared {"downloads": {}}), null when this view has none
     async downloads(){
@@ -620,13 +942,16 @@ var DeckComforts = (function(){
   let today = localDay();
   let cards = [], set = DeckCore.settings(null), merged = [], q = [], cur = null, busy = false, lastSummary = null, summaryTimer = null;
   let filterTag = "", cramList = null, cramTag = "", downloads = null;     // #107
+  let marks = new Map(), figTarget = null, figBusy = false;               // #207
+  const figOpen = new Set();                                               // rows shown with their answer
+  const shots = new Map();                                                 // pictures read this visit
 
   const status = (text, err) => { $("status").textContent = text || ""; $("status").className = "status" + (err ? " err" : ""); };
   function counts(){
     const reviewsDue = q.filter(c => !DeckCore.isNew(c)).length;
     $("n-due").textContent = String(reviewsDue);
     $("n-new").textContent = String(q.length - reviewsDue);
-    $("n-total").textContent = String(cards.length);
+    $("n-total").textContent = String(cards.filter(c => !c.gone).length);
   }
   function empty(h, p){
     $("face").hidden = true; $("bar-show").hidden = true; $("bar-rate").hidden = true;
@@ -638,26 +963,29 @@ var DeckComforts = (function(){
     counts();
     renderComforts();
     cur = q[0] || null;
-    if (!cards.length) return empty("No cards yet", "Cards from your rounds arrive here after each round's close: the facts each question rested on, one blank per card.");
+    if (!cards.length) return empty("No cards yet", "Cards from your rounds arrive here after each round's close: the facts each question rested on, one blank at a time.");
     if (!cur) {
       const tomorrow = DeckCore.queue(cards, FSRS.addDays(today, 1), set, {tag: filterTag}).length;
       return empty(filterTag ? `All done for ${filterTag} today` : "All done for today", tomorrow ? `About ${tomorrow} card${tomorrow === 1 ? "" : "s"} tomorrow.` : "Nothing due tomorrow.");
     }
-    $("empty").hidden = true; $("face").hidden = false; $("back").hidden = true;
+    $("empty").hidden = true; $("face").hidden = false; $("back").hidden = true; $("figure-img").hidden = true;
     const tags = (cur.from_gap ? [`<span class="tag gap">gap</span>`] : []).concat((cur.tags || []).map(t => `<span class="tag">${DeckCore.esc(t)}</span>`));
     $("tags").innerHTML = tags.join("");
-    $("cloze").innerHTML = DeckCore.clozeHTML(cur.cloze, false);
+    $("cloze").innerHTML = DeckCore.clozeHTML(cur.cloze, false, cur.blank);
     $("bar-show").hidden = false; $("bar-rate").hidden = true; $("retire-box").hidden = true;
     unarm();
     closeSuggest();
   }
   function reveal(){
     if (!cur || !$("back").hidden) return;
-    $("cloze").innerHTML = DeckCore.clozeHTML(cur.cloze, true);
+    $("cloze").innerHTML = DeckCore.clozeHTML(cur.cloze, true, cur.blank);
     $("context").textContent = cur.context || "";
+    $("figure").innerHTML = DeckCore.figureHTML(cur.figure);   // #206: the back only, never the front
+    $("figure").hidden = !$("figure").innerHTML;
     const when = cur.date ? ` (${DeckCore.esc(cur.date)})` : "";
     $("source").innerHTML = cur.source ? "Source: " + DeckCore.sourceHTML(cur.source) + when : "";
     $("back").hidden = false;
+    showShot(cur);              // #207: the learner's screenshot, back only; after the back is open (#192)
     const pv = FSRS.preview(cur, today, set.retention);
     for (const g of [1, 2, 3, 4]) $("ivl-" + g).textContent = cramList ? "" : DeckCore.ivlText(pv[g].ivl);
     $("retire-box").hidden = !!cramList || !DeckComforts.canRetire(cur);
@@ -691,11 +1019,12 @@ var DeckComforts = (function(){
     if (!armed) { armed = true; $("flag").textContent = "Set this card aside to be rewritten? Tap again"; $("flag").className = "flag armed"; return; }
     busy = true;
     today = localDay();
-    const next = DeckCore.flag(cur, today);
+    const all = DeckCore.flagAll(cards, cur, today);     // #201: a statement's siblings with it
     try {
-      await Store.putCard(next);
-      cards = cards.map(c => c.id === next.id ? next : c);
-      if (cramList) cramList = cramList.filter(c => c.id !== next.id);     // flagged in a cram (#107): out of it too
+      for (const next of all) await Store.putCard(next);
+      const by = new Map(all.map(c => [c.id, c]));
+      cards = cards.map(c => by.get(c.id) || c);
+      if (cramList) cramList = cramList.filter(c => !by.has(c.id));     // flagged in a cram (#107): out of it too
       status("Set aside. It is rewritten and checked again when your next round is prepared, then comes back as a new card.");
       scheduleSummary();
     } catch (e) {
@@ -771,13 +1100,14 @@ var DeckComforts = (function(){
       try { file = await Store.file("cards/" + encodeURIComponent(sid) + ".json"); } catch (e) { continue; }
       const list = file && Array.isArray(file.cards) ? file.cards : [];
       for (let n = 0; n < list.length; n++) {
-        const was = have.get(list[n] && list[n].id);
-        const card = DeckCore.merge(was, list[n], today, n);
-        if (!card) continue;
-        await Store.putCard(card);
-        if (was) cards = cards.map(c => c.id === card.id ? card : c);      // an update (#105): same id, new again
-        else cards.push(card);
-        have.set(card.id, card); added++;
+        // a statement comes as one card and is stored as its siblings (#201)
+        for (const card of DeckCore.mergeAll(have, list[n], today, n)) {
+          await Store.putCard(card);
+          if (have.has(card.id)) cards = cards.map(c => c.id === card.id ? card : c);   // an update (#105): same id, new again
+          else cards.push(card);
+          have.set(card.id, card);
+          if (!card.gone) added++;
+        }
       }
       merged.push(sid); done.add(sid);
     }
@@ -815,6 +1145,8 @@ var DeckComforts = (function(){
       cards = await Store.listCards();
       set = DeckCore.settings(await Store.getDoc("deck/settings"));
       lastSummary = await Store.getDoc("deck/summary");
+      marks = new Map();
+      for (const m of await Store.list("figure-marks")) if (m && typeof m.id === "string") marks.set(m.id, m);
       merged = lastSummary && Array.isArray(lastSummary.merged) ? lastSummary.merged.map(String) : [];
     } catch (e) {
       return empty("Your cards could not be loaded", "Try again in a moment.");
@@ -850,6 +1182,7 @@ var DeckComforts = (function(){
       `<option value="${DeckCore.esc(t)}"${t === filterTag ? " selected" : ""}>${DeckCore.esc(t)} (${n})</option>`).join("");
     $("tag-filter").value = filterTag;
     $("cram").disabled = !filterTag;
+    renderFigures();
     const retired = cards.filter(c => c.retired).sort(DeckComforts.byRelease);
     $("n-retired").textContent = String(retired.length);
     $("retired-list").innerHTML = retired.length ? retired.map(c =>
@@ -880,8 +1213,9 @@ var DeckComforts = (function(){
     cur = cramList[0] || null;
     if (!cur) return empty(`Cram of ${cramTag} done`, "Your schedule is as it was: due cards come at their time.");
     $("empty").hidden = true; $("face").hidden = false; $("back").hidden = true; $("retire-box").hidden = true;
+    $("figure-img").hidden = true;
     $("tags").innerHTML = (cur.tags || []).map(t => `<span class="tag">${DeckCore.esc(t)}</span>`).join("");
-    $("cloze").innerHTML = DeckCore.clozeHTML(cur.cloze, false);
+    $("cloze").innerHTML = DeckCore.clozeHTML(cur.cloze, false, cur.blank);
     $("bar-show").hidden = false; $("bar-rate").hidden = true;
     unarm();
     closeSuggest();
@@ -933,13 +1267,28 @@ var DeckComforts = (function(){
   async function exportFile(kind){
     if (!downloads || (kind === "anki" && !DeckComforts.ankiReady)) return;
     const all = cards.slice().sort(DeckComforts.byRelease);
-    const file = kind === "csv"
+    let file = kind === "csv"
       ? {filename: `clinical-cme-deck-${today}.csv`, data: "\ufeff" + DeckComforts.csv(all)}
       : {filename: `clinical-cme-deck-${today}-anki.txt`, data: DeckComforts.anki(all)};
-    try { await downloads.save(file); status(""); }
+    if (kind === "anki") {
+      // #208: the learner's pictures go with it, as a ZIP, when any card in it has one
+      const pictures = new Map();
+      try {
+        for (const key of new Set(all.filter(c => !c.gone).map(DeckFigures.keyOf))) {
+          const m = marks.get(key);
+          if (!m || m.image !== true) continue;
+          const url = DeckFigures.imageOf(await Store.getDoc("figures/" + key), key);
+          if (url) pictures.set(key, url);
+        }
+      } catch (e) { return status("Could not read your pictures for the export. Check the connection and try again.", true); }
+      file = DeckFigures.ankiPackage(all, pictures, today) || file;
+    }
+    try { await downloads.save({filename: file.filename, data: file.data}); status(file.pictures ? "Unzip it and follow READ ME.txt: the pictures go into Anki's collection.media folder." : ""); }
     catch (e) {
       const code = e && e.code;
       if (code === "declined") return status("");
+      if (file.pictures && (code === "rejected_extension" || code === "extension_not_enabled"))
+        return status("This app cannot save a .zip, which the cards with your pictures need: open the deck in a browser on a computer to export them.", true);
       if (code === "rate_limited") return status("A save is already waiting for your answer; try again in a moment.", true);
       if (code === "host_unavailable") return status("This app cannot save files: open the deck in a browser or on a computer to export.", true);
       if (["unavailable", "not_granted", "capability_disabled", "capability_removed"].includes(code)) {
@@ -950,7 +1299,181 @@ var DeckComforts = (function(){
     }
   }
 
+  // ---- #207: Figures to add -------------------------------------------------------------------
+  // The cards with a suggested figure and no picture yet. The learner opens the link, and either
+  // adds a screenshot (pasted, or chosen with the file picker where paste is not offered, as on
+  // most phones), shrunk here and kept in this deck's database only, or marks "doesn't fit"
+  // (reversible). The picture shows on the card's answer side only, for every blank of a statement.
+  function showShot(card){
+    const img = $("figure-img"), key = DeckFigures.keyOf(card), m = marks.get(key);
+    img.hidden = true;
+    if (!m || m.image !== true) return;
+    const put = (url) => { if (url && cur && DeckFigures.keyOf(cur) === key && !$("back").hidden) { img.src = url; img.hidden = false; } };
+    if (shots.has(key)) return put(shots.get(key));
+    Store.getDoc("figures/" + key).then(doc => {
+      const url = DeckFigures.imageOf(doc, key);
+      if (url) { shots.set(key, url); put(url); }
+    }).catch(() => { /* shown on the next visit */ });
+  }
+  // A card not yet reviewed shows its statement with the blanks hidden, and its answer and figure
+  // (whose "look at" line names the finding) only after Show answer: the list must not spoil a
+  // new card's first recall. A reviewed card, or one the learner opened, shows both.
+  function figItem(row, kind){
+    const id = DeckCore.esc(row.id), target = figTarget === row.id;
+    const open = row.seen || target || figOpen.has(row.id);
+    const btn = (act, label) => `<button class="mini" type="button" data-id="${id}" data-act="${act}">${label}</button>`;
+    const fig = open && row.figure ? `<div class="figure">${DeckCore.figureHTML(row.figure)}</div>` : "";
+    const acts = (open ? "" : btn("reveal", "Show answer")) + (kind === "skipped" ? btn("unskip", "Put back")
+      : btn("paste", kind === "added" ? "Replace: paste" : "Paste screenshot") + btn("choose", kind === "added" ? "Replace: choose image" : "Choose image")
+        + (kind === "added" ? btn("remove", "Remove picture") : btn("skip", "Doesn't fit")));
+    const wait = target ? `<span class="note">Paste the screenshot now (Ctrl+V or Cmd+V), or choose the image.</span>` : "";
+    return `<div class="fig-item${target ? " target" : ""}"><span class="cloze">${DeckCore.clozeHTML(row.cloze, open)}</span>${fig}<div class="row">${acts}</div>${wait}</div>`;
+  }
+  function renderFigures(){
+    const l = DeckFigures.lists(cards, marks);
+    $("n-figs").textContent = String(l.todo.length);
+    $("figs-open").hidden = !(l.todo.length || l.added.length || l.skipped.length);
+    if ($("figs-open").hidden) $("figs").hidden = true;
+    $("n-figs-added").textContent = String(l.added.length);
+    $("n-figs-skipped").textContent = String(l.skipped.length);
+    if ($("figs").hidden) return;
+    $("figs-todo").innerHTML = l.todo.length ? l.todo.map(r => figItem(r, "todo")).join("")
+      : `<p class="note">None waiting. A card whose fact is seen comes here with its figure link.</p>`;
+    $("figs-added").innerHTML = l.added.map(r => figItem(r, "added")).join("");
+    $("figs-skipped").innerHTML = l.skipped.map(r => figItem(r, "skipped")).join("");
+  }
+  function toggleFigures(){
+    $("figs").hidden = !$("figs").hidden;
+    $("figs-open").setAttribute("aria-expanded", String(!$("figs").hidden));
+    if ($("figs").hidden) figTarget = null;
+    renderFigures();
+  }
+  const figError = (e) => {
+    const why = e && (e.why || e.code);
+    if (why === "too_large") return "This picture is still too large after shrinking: crop the screenshot to the figure and try again.";
+    if (why === "file_too_large") return "That file is too large to read (over 25 MB): take a screenshot of the figure instead.";
+    if (why === "no_canvas") return "This browser could not shrink the picture: try again on another device or browser.";
+    if (why === "not_image" || why === "not_jpeg") return "That is not a picture this deck can keep: paste or choose a screenshot (PNG or JPEG).";
+    if (why === "quota_exceeded") return "Your deck's storage is full: remove some pictures, then try again.";
+    return "Could not keep the picture. Check the connection and try again.";
+  };
+  // a picture as the deck keeps it: drawn at most 1000 px on its longer side, on white (a
+  // transparent screenshot), as a JPEG at the first quality that fits under the cap
+  async function decode(blob){
+    if (typeof createImageBitmap === "function") { try { return await createImageBitmap(blob); } catch (e) { /* below */ } }
+    if (typeof Image !== "function" || typeof URL === "undefined" || !URL.createObjectURL) throw {why: "not_image"};
+    const src = URL.createObjectURL(blob);
+    try {
+      return await new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => rej({why: "not_image"}); im.src = src; });
+    } finally { URL.revokeObjectURL(src); }
+  }
+  async function shrink(blob){
+    if (!blob || !/^image\//.test(String(blob.type || ""))) throw {why: "not_image"};
+    if (blob.size > DeckFigures.MAX_INPUT) throw {why: "file_too_large"};
+    const pic = await decode(blob);
+    const size = DeckFigures.fit(pic.naturalWidth || pic.width, pic.naturalHeight || pic.height);
+    let cv;
+    try {                                            // a canvas refused (memory, a locked-down browser)
+      cv = document.createElement("canvas");
+      cv.width = size.w; cv.height = size.h;
+      const g = cv.getContext("2d");
+      g.fillStyle = "#ffffff"; g.fillRect(0, 0, size.w, size.h);
+      g.drawImage(pic, 0, 0, size.w, size.h);
+    } catch (e) { throw {why: "no_canvas"}; }
+    finally { if (pic.close) pic.close(); }
+    let last = {why: "not_jpeg"};
+    for (const q of DeckFigures.QUALITIES) {
+      let url;
+      try { url = cv.toDataURL("image/jpeg", q); } catch (e) { throw {why: "no_canvas"}; }
+      const c = DeckFigures.check(url);
+      if (c.ok) return {url, w: size.w, h: size.h};
+      last = c;
+      if (c.why !== "too_large") throw {why: "no_canvas"};   // this browser makes no JPEG
+    }
+    throw last;
+  }
+  async function addPicture(blob){
+    const key = figTarget;
+    if (!key || figBusy) return;
+    figBusy = true;
+    status("Shrinking the picture…");
+    try {
+      const pic = await shrink(blob);
+      today = localDay();
+      const doc = DeckFigures.imageDoc(key, pic.url, pic.w, pic.h, today);
+      if (!doc) throw {why: "not_jpeg"};
+      await Store.setDoc("figures/" + key, doc);
+      const m = DeckFigures.mark(key, "image", today);
+      await Store.setDoc("figure-marks/" + key, m);
+      marks.set(key, m); shots.set(key, pic.url);
+      figTarget = null;
+      status(`Added (${Math.round(doc.bytes / 1024)} KB): it shows on the card's answer side.`);
+    } catch (e) {
+      status(figError(e), true);
+    } finally { figBusy = false; }
+    renderFigures();
+  }
+  async function setMark(key, state, okText){
+    if (figBusy) return;
+    figBusy = true;
+    try {
+      const m = DeckFigures.mark(key, state, localDay());
+      await Store.setDoc("figure-marks/" + key, m);
+      marks.set(key, m);
+      if (state !== "image" && shots.has(key)) shots.delete(key);
+      status(okText);
+    } catch (e) { status(figError(e), true); }
+    finally { figBusy = false; }
+  }
+  async function figAction(e){
+    const b = e && e.target && e.target.closest ? e.target.closest("[data-id]") : null;
+    const key = b ? b.getAttribute("data-id") : null, act = b ? b.getAttribute("data-act") : null;
+    if (!key || !act) return;
+    if (act === "reveal") { figOpen.add(key); return renderFigures(); }
+    if (act === "paste" || act === "choose") {
+      figTarget = key;
+      renderFigures();
+      if (act === "choose") { $("fig-file").value = ""; if ($("fig-file").click) $("fig-file").click(); return; }
+      // where the browser lets the page read the clipboard on a tap (some phones), take it at once
+      try {
+        if (typeof navigator !== "undefined" && navigator.clipboard && navigator.clipboard.read) {
+          for (const item of await navigator.clipboard.read()) {
+            const type = (item.types || []).find(t => /^image\//.test(t));
+            if (type) return addPicture(await item.getType(type));
+          }
+        }
+      } catch (err) { /* the paste event below, or the file picker */ }
+      return status("Now paste the screenshot (Ctrl+V or Cmd+V). On a phone, use Choose image.");
+    }
+    if (act === "skip") await setMark(key, "skip", "Marked as not fitting this card. Put it back any time below.");
+    else if (act === "unskip") await setMark(key, "none", "Back in Figures to add.");
+    else if (act === "remove") {
+      await setMark(key, "none", "Picture removed.");
+      if (!$("status").className.includes("err")) { try { await Store.deleteDoc("figures/" + key); } catch (err) { /* the mark says none */ } }
+    }
+    renderFigures();
+  }
+  function pasted(e){
+    if ($("figs").hidden || !figTarget) return;
+    const items = (e && e.clipboardData && e.clipboardData.items) ? [...e.clipboardData.items] : [];
+    const item = items.find(i => i.kind === "file" && /^image\//.test(String(i.type || "")));
+    const files = (e && e.clipboardData && e.clipboardData.files) ? [...e.clipboardData.files] : [];
+    const blob = item ? item.getAsFile() : files.find(f => /^image\//.test(String(f.type || "")));
+    if (e && e.preventDefault) e.preventDefault();
+    if (!blob) return status("No picture on the clipboard: take or copy the screenshot first.", true);
+    addPicture(blob);
+  }
+  function chosen(){
+    const f = $("fig-file").files && $("fig-file").files[0];
+    if (f) addPicture(f);
+  }
+
   $("show-answer").addEventListener("click", reveal);
+  // #207
+  $("figs-open").addEventListener("click", toggleFigures);
+  $("figs").addEventListener("click", figAction);
+  $("fig-file").addEventListener("change", chosen);
+  document.addEventListener("paste", pasted);
   // #107
   $("tag-filter").addEventListener("change", chooseTag);
   $("cram").addEventListener("click", startCram);

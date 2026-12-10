@@ -21,6 +21,7 @@ HARNESS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "page_harness
 
 STATE = {
     "schema": 4,
+    "skill_version": "8.0.0",
     "gen": 3,
     "next_id": "S0004",
     "updated": "2020-03-05",
@@ -231,6 +232,10 @@ def test_template_reads_the_page_file_and_knows_no_ledger_field():
     extras = re.findall(r"const EXTRAS = \[.*?\]\];", visible, flags=re.S)
     assert len(extras) == 1 and all(k in extras[0] for k in cme.EXTRAS)
     visible = visible.replace(extras[0], "").replace('x.kind === "under_the_hood"', "")
+    # and the cards per round under settings.extras (issue #203), named once, in the page's CARDS
+    cards = re.findall(r"const CARDS = \[.*?\]", visible)
+    assert len(cards) == 1 and "cards_per_round" in cards[0]
+    visible = visible.replace(cards[0], "")
     assert {
         "session_minutes",
         "round_set_at",

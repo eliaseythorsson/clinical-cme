@@ -6,7 +6,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Clinical CME</title>
 <meta name="claude:viewport-fit-sides" content="cover">
-<meta name="cme-page-version" content="5.8.2">
+<meta name="cme-page-version" content="5.11.1">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&family=Newsreader:opsz,wght@6..72,400;6..72,500&display=swap">
@@ -199,6 +199,8 @@ table.plain tr.sub td:first-child{padding-left:32px}
 .stepper button:disabled{opacity:.35;cursor:default}
 .stepper output{min-width:26px;text-align:center;font-weight:600;font-variant-numeric:tabular-nums}
 .stepper.off{opacity:.4}
+.num-in{width:4.5em;padding:5px 8px;border:1px solid var(--line);border-radius:9px;background:var(--panel);color:inherit;font:inherit;font-weight:600;font-variant-numeric:tabular-nums;text-align:center}
+.num-in:disabled{opacity:.4}
 .mix-foot{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;border-top:1px solid var(--line);padding-top:14px;margin-top:2px}
 .mix-foot .est{color:var(--muted);font-size:.85rem;flex:1 1 220px}
 .mix-status{font-size:.84rem}
@@ -330,11 +332,24 @@ dl.kv dt:first-of-type,dl.kv dt:first-of-type + dd{border-top:0}
       <p class="lead" id="usage-lead">The change applies from your next round.</p>
       <div class="usage-opts" role="radiogroup" aria-labelledby="usage-h">
         <button class="usage-opt" type="button" role="radio" aria-checked="false" id="us-full"><span class="lbl">Full</span><span class="hint">More sources are checked (on Opus), and each round ends with podcast picks. Best run in a conversation on Claude Opus 5.5 or above.</span></button>
-        <button class="usage-opt" type="button" role="radio" aria-checked="false" id="us-economy"><span class="lbl">Economy</span><span class="hint">Noticeably lower usage: fewer sources are checked (on Sonnet); runs well on Claude Sonnet 5.5 or above; no podcast picks, and smaller rounds (2 MCQs and a focused question, the case every other round).</span></button>
+        <button class="usage-opt" type="button" role="radio" aria-checked="false" id="us-economy"><span class="lbl">Economy</span><span class="hint">Noticeably lower usage: fewer sources are checked (on Sonnet); runs well on Claude Sonnet 5.5 or above; smaller rounds (2 MCQs and a focused question, the case every other round).</span></button>
       </div>
       <div class="mix-foot">
         <span class="mix-status" id="usage-status" role="status" aria-live="polite"></span>
         <button class="btn primary" id="usage-save" type="button" disabled>Save</button>
+      </div>
+    </section>
+    <section class="card" id="spacing" aria-labelledby="spacing-h" hidden>
+      <h2 id="spacing-h">How soon topics come back</h2>
+      <p class="lead" id="spacing-lead">The change applies from your next round; dates already set stay as they are.</p>
+      <div class="usage-opts" role="radiogroup" aria-labelledby="spacing-h">
+        <button class="usage-opt" type="button" role="radio" aria-checked="false" id="sp-wide"><span class="lbl">Wide</span><span class="hint">Topics come back in three weeks to a year and a half, and about half of each round covers new ground: the most of your field in the time you have.</span></button>
+        <button class="usage-opt" type="button" role="radio" aria-checked="false" id="sp-balanced"><span class="lbl">Balanced</span><span class="hint">Topics come back in two weeks to a year, with about 40% of each round on new ground.</span></button>
+        <button class="usage-opt" type="button" role="radio" aria-checked="false" id="sp-focused"><span class="lbl">Focused</span><span class="hint">Topics come back sooner (from a week to six months), for a few areas you want to hold tightly.</span></button>
+      </div>
+      <div class="mix-foot">
+        <span class="mix-status" id="spacing-status" role="status" aria-live="polite"></span>
+        <button class="btn primary" id="spacing-save" type="button" disabled>Save</button>
       </div>
     </section>
     <section class="card" id="extras" aria-labelledby="extras-h" hidden>
@@ -346,8 +361,13 @@ dl.kv dt:first-of-type,dl.kv dt:first-of-type + dd{border-top:0}
         <span class="mix-ctl"><label class="switch"><input type="checkbox" role="switch" id="sw-ex-flashcards" aria-labelledby="l-ex-flashcards"><span></span></label></span>
       </div>
       <div class="mix-row">
+        <span class="lbl" id="l-ex-cards">Cards per round</span>
+        <span class="hint">The most cards a round makes, spread over its questions, the gaps it finds first (1 to 100). How many new cards reach you each day is set on your deck.</span>
+        <span class="mix-ctl"><input type="number" class="num-in" id="extras-input" min="1" max="100" step="1" inputmode="numeric" aria-labelledby="l-ex-cards"></span>
+      </div>
+      <div class="mix-row">
         <span class="lbl" id="l-ex-listening">Podcast picks</span>
-        <span class="hint">One episode per topic at the end of a round, as a Spotify link. Some usage to find them; the listening is up to you.</span>
+        <span class="hint">Up to three episodes at the end of a round, for what you missed, with links that open Apple Podcasts or any other podcast app.</span>
         <span class="mix-ctl"><label class="switch"><input type="checkbox" role="switch" id="sw-ex-listening" aria-labelledby="l-ex-listening"><span></span></label></span>
       </div>
       <div class="mix-row">
@@ -757,6 +777,8 @@ dl.kv dt:first-of-type,dl.kv dt:first-of-type + dd{border-top:0}
       }
       const isDone = !!done[libKey(x)], listen = x.kind === "listening", fig = x.kind === "figures", hood = x.kind === "under_the_hood";
       const href = hood ? "" : webLink(x.link);
+      const apple = listen ? webLink(x.apple) : "";
+      const opens = /^https:\/\/pod\.link\//.test(href) ? "Other apps" : /^https:\/\/open\.spotify\.com\//.test(href) ? "Spotify" : "Episode page";
       const row = document.createElement("div"); row.className = "lib-item" + (isDone ? " done" : "");
       const body = document.createElement("div"); body.className = "body";
       const detail = (hood ? [] : fig ? [x.source, x.look ? "look at: " + x.look : ""]
@@ -764,6 +786,7 @@ dl.kv dt:first-of-type,dl.kv dt:first-of-type + dd{border-top:0}
       body.innerHTML = `<span class="chips"><span class="chip">${hood ? "Under the hood" : fig ? "See" : listen ? "Listen" : "Read"}</span>${x.label || x.topic ? `<span class="chip note">${esc(x.label || x.topic)}</span>` : ""}</span>
         ${href ? `<a href="${esc(href)}" target="_blank" rel="noopener noreferrer">${esc(x.title || href)}</a>` : `<span class="t">${esc(x.title || "")}</span>`}
         ${detail ? `<span class="s">${esc(detail)}</span>` : ""}
+        ${listen && href ? `<span class="s lib-links">${apple ? `<a href="${esc(apple)}" target="_blank" rel="noopener noreferrer">Apple Podcasts</a> · ` : ""}<a href="${esc(href)}" target="_blank" rel="noopener noreferrer">${opens}</a></span>` : ""}
         ${hood && x.text ? `<details class="lib-note"><summary>Read the note</summary><div class="md">${md(x.text)}</div></details>` : ""}`;
       const b = document.createElement("button");
       b.type = "button"; b.className = "btn lib-done"; b.id = "lib-done-" + i;
@@ -809,6 +832,7 @@ dl.kv dt:first-of-type,dl.kv dt:first-of-type + dd{border-top:0}
       ["Feedback", (c.feedback || "") + (c.coding_line ? ", with coding line" : "")], ["Target", c.per_week ? c.per_week + " sessions/week" : ""],
       ["Review interval", c.review_every_days ? c.review_every_days + " days" : ""], ["Units", (u.labs || "") + (u.gases ? ", gases in " + u.gases : "")], ["Guidelines", c.region],
       ["Usage", usageName(effectiveUsage()) + (usagePending() ? " (from your next round)" : "")],
+      ["Spacing", spacingName(effectiveSpacing()) + (spacingPending() ? " (from your next round)" : "")],
       ["Extras", X() ? extrasText(effectiveExtras()) + (extrasPending() ? " (from your next round)" : "") : ""],
       ["Reminders", c.reminders ? "On" : "Off"],
       ["Domain emphasis", Object.entries(c.emphasis || {}).map(([k, v]) => k + " ×" + v).join(", ") || "None"],
@@ -998,32 +1022,85 @@ dl.kv dt:first-of-type,dl.kv dt:first-of-type + dd{border-top:0}
       $("usage-save").disabled = false;
     } finally { savingUsage = false; }
   });
+  // ---- spacing: Wide, Balanced or Focused (issue #200) -----------------------------------------
+  // Stored in cme/prefs as spacing: {value, updated}; the next round applies it if nothing set the
+  // spacing later (the page file's settings.spacing.set_at), so a later change made in a chat wins.
+  const SPACING = [["wide", "sp-wide"], ["balanced", "sp-balanced"], ["focused", "sp-focused"]];
+  const spacingName = (v) => v === "focused" ? "Focused" : v === "balanced" ? "Balanced" : "Wide";
+  const SP = () => (page && page.settings && page.settings.spacing) || {};
+  const fileSpacing = () => SP().value || "wide";
+  const spacingPending = () => !!(prefs && prefs.spacing && prefs.spacing.value && prefs.spacing.value !== fileSpacing()
+    && later(prefs.spacing.updated, SP().set_at));
+  const effectiveSpacing = () => spacingPending() ? prefs.spacing.value : fileSpacing();
+  let spacingChoice = null, savingSpacing = false;
+  function spacingStatus(text, cls){ const el = $("spacing-status"); el.textContent = text || ""; el.className = "mix-status" + (cls ? " " + cls : ""); }
+  function paintSpacing(){
+    SPACING.forEach(([v, id]) => { $(id).setAttribute("aria-checked", String(spacingChoice === v)); $(id).disabled = !dbRef; });
+    const changed = spacingChoice !== effectiveSpacing();
+    $("spacing-save").hidden = !dbRef;
+    $("spacing-save").disabled = !dbRef || !changed;
+    if (dbRef && changed) spacingStatus("Not saved yet", "pending");
+    else if (dbRef && spacingPending()) spacingStatus("Saved · applies from your next round", "ok");
+    else spacingStatus("");
+  }
+  function initSpacing(){
+    if (!page || !page.settings) { $("spacing").hidden = true; return; }
+    $("spacing").hidden = false;
+    spacingChoice = effectiveSpacing();
+    $("spacing-lead").textContent = dbRef ? "The change applies from your next round; dates already set stay as they are."
+      : "Your spacing: " + spacingName(spacingChoice) + ". To change this, ask your assistant (for example “spacing focused”); this view of the page cannot save settings.";
+    paintSpacing();
+  }
+  SPACING.forEach(([v, id]) => $(id).addEventListener("click", () => { if (dbRef) { spacingChoice = v; paintSpacing(); } }));
+  $("spacing-save").addEventListener("click", async () => {
+    if (!dbRef || savingSpacing || spacingChoice === effectiveSpacing()) return;
+    savingSpacing = true; $("spacing-save").disabled = true; spacingStatus("Saving…");
+    const doc = Object.assign({}, prefs || {}, {spacing: {value: spacingChoice, updated: new Date().toISOString()}});
+    try {
+      await dbRef.doc("cme/prefs").set(doc);
+      prefs = doc;
+      renderSettings(); paintSpacing();
+    } catch (e) {
+      spacingStatus("Could not save. Try again, or ask your assistant to change it.", "err");
+      $("spacing-save").disabled = false;
+    } finally { savingSpacing = false; }
+  });
   // ---- extras: flashcards, podcast picks, Under the hood, basis questions ---------------------
-  // Stored in cme/prefs as extras: {<name>: true/false, updated}, holding only the switches the
+  // Stored in cme/prefs as extras: {<name>: true/false, cards_per_round: n, updated}, holding only the switches the
   // learner changed; the next round applies them if nothing set an extra later (the page file's
   // settings.extras.set_at), so a later change made in a chat wins.
   const EXTRAS = [["flashcards", "sw-ex-flashcards", "Flashcards"], ["listening", "sw-ex-listening", "Podcast picks"],
     ["under_the_hood", "sw-ex-hood", "Under the hood"], ["basis_questions", "sw-ex-basis", "Basis questions"]];
+  // Cards per round (issue #203): a number, stored beside the switches as extras.cards_per_round.
+  const CARDS = ["cards_per_round", "extras-input"], CARDS_MIN = 1, CARDS_MAX = 100;
+  const okCards = (v) => Number.isInteger(v) && v >= CARDS_MIN && v <= CARDS_MAX;
   const X = () => (page && page.settings && page.settings.extras) || null;
-  const fileExtras = () => Object.fromEntries(EXTRAS.map(([k]) => [k, !X() || X()[k] !== false]));
+  const fileExtras = () => Object.assign(Object.fromEntries(EXTRAS.map(([k]) => [k, !X() || X()[k] !== false])),
+    {[CARDS[0]]: X() && okCards(X()[CARDS[0]]) ? X()[CARDS[0]] : 16});
   const extrasPending = () => !!(prefs && prefs.extras && later(prefs.extras.updated, (X() || {}).set_at)
-    && EXTRAS.some(([k]) => typeof prefs.extras[k] === "boolean" && prefs.extras[k] !== fileExtras()[k]));
+    && (EXTRAS.some(([k]) => typeof prefs.extras[k] === "boolean" && prefs.extras[k] !== fileExtras()[k])
+      || okCards(prefs.extras[CARDS[0]]) && prefs.extras[CARDS[0]] !== fileExtras()[CARDS[0]]));
   const effectiveExtras = () => {
     const f = fileExtras();
     if (!extrasPending()) return f;
     EXTRAS.forEach(([k]) => { if (typeof prefs.extras[k] === "boolean") f[k] = prefs.extras[k]; });
+    if (okCards(prefs.extras[CARDS[0]])) f[CARDS[0]] = prefs.extras[CARDS[0]];
     return f;
   };
-  const extrasText = (x) => EXTRAS.filter(([k]) => x[k]).map(([, , name]) => name).join(", ") || "None";
-  const readExtras = () => Object.fromEntries(EXTRAS.map(([k, id]) => [k, !!$(id).checked]));
+  const extrasText = (x) => EXTRAS.filter(([k]) => x[k]).map(([k, , name]) => k === "flashcards" ? name + " (" + x[CARDS[0]] + " per round)" : name).join(", ") || "None";
+  const readExtras = () => Object.assign(Object.fromEntries(EXTRAS.map(([k, id]) => [k, !!$(id).checked])),
+    {[CARDS[0]]: Number($(CARDS[1]).value)});
   let savingExtras = false;
   function extrasStatus(text, cls){ const el = $("extras-status"); el.textContent = text || ""; el.className = "mix-status" + (cls ? " " + cls : ""); }
   function refreshExtras(){
     const shown = effectiveExtras(), now = readExtras();
-    const changed = EXTRAS.some(([k]) => now[k] !== shown[k]);
+    const valid = okCards(now[CARDS[0]]);
+    const changed = EXTRAS.some(([k]) => now[k] !== shown[k]) || now[CARDS[0]] !== shown[CARDS[0]];
+    $(CARDS[1]).disabled = !dbRef || !now.flashcards;
     $("extras-save").hidden = !dbRef;
-    $("extras-save").disabled = !dbRef || !changed;
-    if (dbRef && changed) extrasStatus("Not saved yet", "pending");
+    $("extras-save").disabled = !dbRef || !changed || !valid;
+    if (dbRef && !valid) extrasStatus("Cards per round: a whole number from " + CARDS_MIN + " to " + CARDS_MAX, "err");
+    else if (dbRef && changed) extrasStatus("Not saved yet", "pending");
     else if (dbRef && extrasPending()) extrasStatus("Saved · applies from your next round", "ok");
     else extrasStatus("");
   }
@@ -1032,16 +1109,20 @@ dl.kv dt:first-of-type,dl.kv dt:first-of-type + dd{border-top:0}
     $("extras").hidden = false;
     const x = effectiveExtras();
     EXTRAS.forEach(([k, id]) => { $(id).checked = x[k]; $(id).disabled = !dbRef; });
+    $(CARDS[1]).value = String(x[CARDS[0]]);
     $("extras-lead").textContent = dbRef
       ? "What each round adds to its questions, each with what it costs. The change applies from your next round."
       : "On now: " + extrasText(x) + ". To change this, ask your assistant (for example “no flashcards”); this view of the page cannot save settings.";
     refreshExtras();
   }
   EXTRAS.forEach(([, id]) => $(id).addEventListener("change", refreshExtras));
+  $(CARDS[1]).addEventListener("input", refreshExtras);
   $("extras-save").addEventListener("click", async () => {
     if (!dbRef || savingExtras) return;
     const shown = fileExtras(), now = readExtras();
+    if (!okCards(now[CARDS[0]])) return;
     const changes = Object.fromEntries(EXTRAS.filter(([k]) => now[k] !== shown[k]).map(([k]) => [k, now[k]]));
+    if (now[CARDS[0]] !== shown[CARDS[0]]) changes[CARDS[0]] = now[CARDS[0]];
     savingExtras = true; $("extras-save").disabled = true; extrasStatus("Saving…");
     // only what differs from the settings as they stand: a switch left as it was stays the usage's
     const doc = Object.assign({}, prefs || {}, {extras: Object.assign(changes, {updated: new Date().toISOString()})});
@@ -1065,7 +1146,7 @@ dl.kv dt:first-of-type,dl.kv dt:first-of-type + dd{border-top:0}
         prefs = snap && snap.exists ? snap.data() : null;
       }
     } catch (e) { prefs = null; }
-    initUsage(); initExtras(); initMix(); renderSettings(); renderAbout();
+    initUsage(); initSpacing(); initExtras(); initMix(); renderSettings(); renderAbout();
     syncDone();
   }
 

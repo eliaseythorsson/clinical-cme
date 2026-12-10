@@ -1,0 +1,624 @@
+{
+ "v": 1,
+ "kind": "podcast_shows",
+ "about": "The podcast shows shipped as the default list of the listening search (issue #211): curated by the skill's owner on 2026-12-06 from his Spotify follows (issue #193), with each show's RSS feed as Apple's podcast directory gave it. Content under CC BY-NC 4.0 (LICENSE.md). `areas`: the words that put a topic in a show's area, matched case-blind at the start of a word of the topic's sub-topic or topic label (first) or of its blueprint domain's name; a topic that matches none is in `general_area`, whose leading shows also top up every topic. Within an area the shows' order is the order they are read in; `feed` null: no feed known; `apple`: the show's id in Apple's directory, where its name there differs; `feed_checked` false: the feed is still to be checked, and is not read. The engine (scripts/cme_engine/podcasts.py) picks the feeds of a round from here; areas not listed in `areas` (Journal/news, Methods/statistics, Procedures, Non-medical) are only read when the learner names the show.",
+ "general_area": "Internal medicine",
+ "areas": {
+  "Cardiology": [
+   "cardio",
+   "heart",
+   "coronary",
+   "vascular"
+  ],
+  "EM": [
+   "emergenc",
+   "toxicolog",
+   "acute care"
+  ],
+  "ICU": [
+   "critical care",
+   "intensive care",
+   "icu"
+  ],
+  "ID": [
+   "infect",
+   "microbio",
+   "sepsis",
+   "septic",
+   "fung",
+   "febrile",
+   "fever",
+   "antibiot",
+   "antimicrob",
+   "tubercul",
+   "hiv"
+  ],
+  "GI/Hepatology": [
+   "gastro",
+   "hepat",
+   "liver"
+  ],
+  "Haematology/Oncology": [
+   "haemat",
+   "hemat",
+   "oncolog",
+   "cancer",
+   "neutropen",
+   "leuk",
+   "lymphom",
+   "myelom",
+   "tumour",
+   "tumor"
+  ],
+  "Immunology": [
+   "immunol",
+   "allerg"
+  ],
+  "Neurology": [
+   "neuro",
+   "stroke"
+  ],
+  "Pulmonology": [
+   "pulmon",
+   "respirat",
+   "lung",
+   "thorac"
+  ],
+  "Rheumatology": [
+   "rheumat"
+  ],
+  "Radiology": [
+   "radiolog",
+   "imaging"
+  ],
+  "Primary care": [
+   "primary care",
+   "family medicine",
+   "general practice"
+  ],
+  "Internal medicine": [
+   "internal medicine",
+   "hospital medicine",
+   "general medicine"
+  ]
+ },
+ "shows": [
+  {
+   "name": "Cardionerds: A Cardiology Podcast",
+   "area": "Cardiology",
+   "spotify": "https://open.spotify.com/show/4yPx76aS9sOVHjiXaLL4dU",
+   "feed": "https://www.cardionerds.com/feed/podcast/"
+  },
+  {
+   "name": "Core Cardiology Podcast",
+   "area": "Cardiology",
+   "spotify": "https://open.spotify.com/show/5TM56Q4c8pGDmwryhsRiuR",
+   "feed": "https://feeds.acast.com/public/shows/684e722dee64da20d55a64aa"
+  },
+  {
+   "name": "Heart Failure Beat",
+   "area": "Cardiology",
+   "spotify": "https://open.spotify.com/show/12XDbAXKuosPqAgrjlviaH",
+   "feed": "https://feed.podbean.com/heartfailurebeat/feed.xml"
+  },
+  {
+   "name": "Hu Said: Cardiology Board Review Series",
+   "area": "Cardiology",
+   "spotify": "https://open.spotify.com/show/2bGhBsaJPgKGQVzEJRy5fX",
+   "feed": "https://anchor.fm/s/f576fae8/podcast/rss"
+  },
+  {
+   "name": "Mayo Clinic Cardiovascular CME",
+   "area": "Cardiology",
+   "spotify": "https://open.spotify.com/show/3vOuWFOeuqosY3Z8uAJzRV",
+   "feed": "https://feed.podbean.com/cardiovascularcmemayoclinic/feed.xml"
+  },
+  {
+   "name": "Core EM - Emergency Medicine Podcast",
+   "area": "EM",
+   "spotify": "https://open.spotify.com/show/1bMECRZZTsQD5t9DlXb0rS",
+   "feed": "https://coreem.net/podcast/feed/core-em-podcast/"
+  },
+  {
+   "name": "EMCrit FOAM Feed",
+   "area": "EM",
+   "spotify": "https://open.spotify.com/show/0orRR1jbjpr5ZPHItEiOdA",
+   "feed": "https://feeds.captivate.fm/emcritfoam/"
+  },
+  {
+   "name": "emDOCs.net Emergency Medicine (EM) Podcast",
+   "area": "EM",
+   "spotify": "https://open.spotify.com/show/4JTyFnUt0JWyxEP5fFPcLs",
+   "feed": "https://rss.buzzsprout.com/1101143.rss"
+  },
+  {
+   "name": "Emergency Medicine Board Bombs",
+   "area": "EM",
+   "spotify": "https://open.spotify.com/show/2YtZXJDWGj3PfzUsEWWC1f",
+   "feed": "https://anchor.fm/s/102547240/podcast/rss"
+  },
+  {
+   "name": "Emergency Medicine Cases",
+   "area": "EM",
+   "spotify": "https://open.spotify.com/show/0bzUX1FCSgz3DPmuJJwNDw",
+   "feed": "https://feeds.podcastmirror.com/emergency-medicine-cases"
+  },
+  {
+   "name": "FOAMcast -  An Emergency Medicine Podcast",
+   "area": "EM",
+   "spotify": "https://open.spotify.com/show/6hseASsruSzAovxdI8gC5m",
+   "feed": "https://rss.libsyn.com/shows/54581/destinations/200395.xml"
+  },
+  {
+   "name": "RCEMLearning",
+   "area": "EM",
+   "spotify": "https://open.spotify.com/show/2zPOcNDklBrV1plsmI8xsB",
+   "feed": "https://rss.libsyn.com/shows/94565/destinations/480506.xml"
+  },
+  {
+   "name": "REBEL Cast",
+   "area": "EM",
+   "spotify": "https://open.spotify.com/show/1iBCfwFOvkGOsaxYRCyg5G",
+   "feed": "http://rebelem.com/feed/podcast"
+  },
+  {
+   "name": "7 minute Hepatology",
+   "area": "GI/Hepatology",
+   "spotify": "https://open.spotify.com/show/6zofFKPKxiThQiUUm0rIgy",
+   "feed": "https://anchor.fm/s/a064fe74/podcast/rss"
+  },
+  {
+   "name": "EASL Podcasts",
+   "area": "GI/Hepatology",
+   "spotify": "https://open.spotify.com/show/66qmM3NfZvmys2xAMXjUmw",
+   "feed": "https://rss.buzzsprout.com/1735335.rss"
+  },
+  {
+   "name": "The Fellow on Call: The Heme/Onc Podcast",
+   "area": "Haematology/Oncology",
+   "spotify": "https://open.spotify.com/show/3LFKY3jlU2T0MpvKwkvMvl",
+   "feed": "https://www.thefellowoncall.com/tfocpodcast?format=rss"
+  },
+  {
+   "name": "Critical Care Reviews Podcast",
+   "area": "ICU",
+   "spotify": "https://open.spotify.com/show/7JXAEkHyBqlCzkeZutx1Ze",
+   "feed": "https://rss.libsyn.com/shows/73236/destinations/316836.xml"
+  },
+  {
+   "name": "Critical Care Scenarios",
+   "area": "ICU",
+   "spotify": "https://open.spotify.com/show/2SSCggZJRGq2X4TC7MR4Cs",
+   "feed": "https://icuscenarios.com/feed/podcast/"
+  },
+  {
+   "name": "Critical Care Time",
+   "area": "ICU",
+   "spotify": "https://open.spotify.com/show/1I2czz7cKIOKOHF6lesBmn",
+   "feed": "https://feeds.acast.com/public/shows/critical-care-time"
+  },
+  {
+   "name": "Critical Matters",
+   "area": "ICU",
+   "spotify": "https://open.spotify.com/show/18xqWekWG6J7lXuU4JzUzm",
+   "feed": "https://feeds.zencastr.com/f/_SGbI_Js.rss"
+  },
+  {
+   "name": "eCritCare Podcast",
+   "area": "ICU",
+   "spotify": "https://open.spotify.com/show/5azWO7BBV38AN0ubSb0NGt",
+   "feed": "https://rss.libsyn.com/shows/195038/destinations/1379453.xml"
+  },
+  {
+   "name": "ER-Rx: An ER + ICU Podcast",
+   "area": "ICU",
+   "spotify": "https://open.spotify.com/show/48iBCLux87a4TMfOLcDzeE",
+   "feed": "https://rss.buzzsprout.com/1028296.rss",
+   "feed_checked": false
+  },
+  {
+   "name": "ESICM Talk",
+   "area": "ICU",
+   "spotify": "https://open.spotify.com/show/1shJ6WQQgt8I7s1ZdRKRwv",
+   "feed": "https://feeds.captivate.fm/esicm-talks/"
+  },
+  {
+   "name": "ICU Ed and Todd-Cast",
+   "area": "ICU",
+   "spotify": "https://open.spotify.com/show/1C4UP52f3sUnHzpVjaG1nH",
+   "feed": "https://rss.buzzsprout.com/2116359.rss"
+  },
+  {
+   "name": "ICUedu",
+   "area": "ICU",
+   "spotify": "https://open.spotify.com/show/0vtqERi9A5hjt2xmicQ5HJ",
+   "feed": "https://rss.buzzsprout.com/2028116.rss"
+  },
+  {
+   "name": "Maryland CC Project",
+   "area": "ICU",
+   "spotify": "https://open.spotify.com/show/46RSX88u5TbWS5W2dBFa0A",
+   "feed": "https://maryland.ccproject.com/feed/podcast"
+  },
+  {
+   "name": "SCCM Podcast",
+   "area": "ICU",
+   "spotify": "https://open.spotify.com/show/5RWpNJUU2dsBmtdAX3YEAW",
+   "feed": "https://feed.podbean.com/sccm/feed.xml"
+  },
+  {
+   "name": "Tasty Morsels of Critical Care",
+   "area": "ICU",
+   "spotify": "https://open.spotify.com/show/3T0iiaPS2XpDJtDUnOYlRP",
+   "feed": "https://emergencymedicineireland.com/feed/podcast/"
+  },
+  {
+   "name": "The IBCC Podcast",
+   "area": "ICU",
+   "spotify": "https://open.spotify.com/show/3jJcVbNOQ9Z8noXfVialvE",
+   "feed": "https://rss.libsyn.com/shows/126812/destinations/759227.xml",
+   "apple": 1435679111
+  },
+  {
+   "name": "Breakpoints",
+   "area": "ID",
+   "spotify": "https://open.spotify.com/show/1D79kHPArirj7kVhQUBBCE",
+   "feed": "https://pinecast.com/feed/sidp"
+  },
+  {
+   "name": "Communicable",
+   "area": "ID",
+   "spotify": "https://open.spotify.com/show/4GFyrCmRyrkByGhz0Y2bEp",
+   "feed": "https://feeds.transistor.fm/communicable"
+  },
+  {
+   "name": "Febrile",
+   "area": "ID",
+   "spotify": "https://open.spotify.com/show/4NkEBt3uRsk6YCNnDpILjz",
+   "feed": "https://feeds.captivate.fm/febrilepodcast/"
+  },
+  {
+   "name": "ID:IOTS - Infectious Disease Insight Of Two Specialists",
+   "area": "ID",
+   "spotify": "https://open.spotify.com/show/76QP8uMALm13ACcDDFimsP",
+   "feed": "https://rss.buzzsprout.com/1782416.rss"
+  },
+  {
+   "name": "ImmunoTea: Your Immunology Podcast",
+   "area": "Immunology",
+   "spotify": "https://open.spotify.com/show/2DqY1QjY0ZrmelJ4W9rzin",
+   "feed": "https://feeds.acast.com/public/shows/63b73d72071f8e0010c149c1"
+  },
+  {
+   "name": "Core IM | Internal Medicine Podcast",
+   "area": "Internal medicine",
+   "spotify": "https://open.spotify.com/show/2QqO99bXtLZuLn5DiHYjqd",
+   "feed": "https://feeds.redcircle.com/2c03e755-c428-4b8e-9150-95ef1ed2492b"
+  },
+  {
+   "name": "The Curbsiders Internal Medicine Podcast",
+   "area": "Internal medicine",
+   "spotify": "https://open.spotify.com/show/3SKlzOLxyztvA1BkJfnf67",
+   "feed": "https://audioboom.com/channels/5034728.rss"
+  },
+  {
+   "name": "The Clinical Problem Solvers",
+   "area": "Internal medicine",
+   "spotify": "https://open.spotify.com/show/6KQCxbfRj2986mE1tj5TF8",
+   "feed": "https://clinicalproblemsolving.com/category/episodes/feed/"
+  },
+  {
+   "name": "Acute Medicine Podcast - SAM",
+   "area": "Internal medicine",
+   "spotify": "https://open.spotify.com/show/6G9IqbAT3YyduMTMcQPs6P",
+   "feed": "https://anchor.fm/s/8e4c6268/podcast/rss"
+  },
+  {
+   "name": "Annals On Call Podcast",
+   "area": "Internal medicine",
+   "spotify": "https://open.spotify.com/show/4rTsFOE0KEchJipaOQI3OR",
+   "feed": "https://media.acponline.org/feeds/annals-on-call.xml"
+  },
+  {
+   "name": "Bedside Rounds",
+   "area": "Internal medicine",
+   "spotify": "https://open.spotify.com/show/6GcbCZtWqmggsH70qlhaUU",
+   "feed": "https://rss.libsyn.com/shows/58274/destinations/220957.xml"
+  },
+  {
+   "name": "BMJ Best Practice Podcast",
+   "area": "Internal medicine",
+   "spotify": "https://open.spotify.com/show/6o8LVj3320KyB5FkIYzNCg",
+   "feed": "https://feed.podbean.com/bmjbestpractice/feed.xml"
+  },
+  {
+   "name": "Clinical Conversations",
+   "area": "Internal medicine",
+   "spotify": "https://open.spotify.com/show/0u7qPQsthMinh1RWNdjSJS",
+   "feed": "https://feeds.feedburner.com/Covid-19Conversations",
+   "apple": 1506169643
+  },
+  {
+   "name": "Curbside Consults",
+   "area": "Internal medicine",
+   "spotify": "https://open.spotify.com/show/0kYouKQE5nPFJD0KSD5jaX",
+   "feed": "https://resident360-curbside-consults.nejm.org/feed.xml"
+  },
+  {
+   "name": "Diagnostic Atypia",
+   "area": "Internal medicine",
+   "spotify": "https://open.spotify.com/show/0lHpmGFnwQohXXhgnLHcM8",
+   "feed": "https://rss.libsyn.com/shows/622970/destinations/5481360.xml"
+  },
+  {
+   "name": "Harrison's PodClass: Internal Medicine Cases and Board Prep",
+   "area": "Internal medicine",
+   "spotify": "https://open.spotify.com/show/4IKSwlTNHPf7BE09Oydfge",
+   "feed": "https://rss.buzzsprout.com/259885.rss"
+  },
+  {
+   "name": "Home of Medicine with Dr Amie Burbridge and Dr Ben Lovell",
+   "area": "Internal medicine",
+   "spotify": "https://open.spotify.com/show/0F4K22qMBQZPdg4u3lLqgE",
+   "feed": "https://rss.buzzsprout.com/1871205.rss"
+  },
+  {
+   "name": "JAMA Clinical Reviews",
+   "area": "Internal medicine",
+   "spotify": "https://open.spotify.com/show/229VuDiWHzVc9S5OwBfLiY",
+   "feed": "https://rss.libsyn.com/shows/67329/destinations/274040.xml"
+  },
+  {
+   "name": "JAMAevidence JAMA Guide to Statistics and Methods",
+   "area": "Internal medicine",
+   "spotify": "https://open.spotify.com/show/15tzVwYQpWhgeRsCcXqbkr",
+   "feed": "https://rss.libsyn.com/shows/247790/destinations/1862984.xml"
+  },
+  {
+   "name": "JAMAevidence The Rational Clinical Exam",
+   "area": "Internal medicine",
+   "spotify": "https://open.spotify.com/show/4AjeDtlo4Tmqff5mf2Lc8b",
+   "feed": "https://rss.libsyn.com/shows/113439/destinations/637521.xml"
+  },
+  {
+   "name": "Mayo Clinic Talks",
+   "area": "Internal medicine",
+   "spotify": "https://open.spotify.com/show/1Nwth0ZarDtyiIgephem0m",
+   "feed": "https://feed.podbean.com/mayoclinictalks/feed.xml"
+  },
+  {
+   "name": "Pre PACES Podcast",
+   "area": "Internal medicine",
+   "spotify": "https://open.spotify.com/show/5i7o1ENPUcvQwQDrH9XFlQ",
+   "feed": "https://feeds.acast.com/public/shows/62339ce85852aa001354d8ef"
+  },
+  {
+   "name": "Purple Pen Podcast",
+   "area": "Internal medicine",
+   "spotify": "https://open.spotify.com/show/0AMx1pgG5evAxkXRQwKADD",
+   "feed": "https://rss.libsyn.com/shows/88326/destinations/433310.xml"
+  },
+  {
+   "name": "RCP Medicine Podcast",
+   "area": "Internal medicine",
+   "spotify": "https://open.spotify.com/show/6VbXFysl9lAErw7VRaNDh1",
+   "feed": "https://rss.buzzsprout.com/1118672.rss"
+  },
+  {
+   "name": "Run the List",
+   "area": "Internal medicine",
+   "spotify": "https://open.spotify.com/show/4wiL25XbjDralfTI6nkZUM",
+   "feed": "https://feeds.redcircle.com/3afc5caf-efbb-4dc3-ae69-fb7f23cceb66"
+  },
+  {
+   "name": "S2D: The Symptom to Diagnosis Podcast",
+   "area": "Internal medicine",
+   "spotify": "https://open.spotify.com/show/12rGN00P1vPsyh5CdNAWXF",
+   "feed": "https://rss.buzzsprout.com/1607377.rss"
+  },
+  {
+   "name": "The Clinical Excellence Podcast",
+   "area": "Internal medicine",
+   "spotify": "https://open.spotify.com/show/6nP7uezgof5sKalV9IbMHk",
+   "feed": "https://feeds.transistor.fm/the-clinical-excellence-podcast"
+  },
+  {
+   "name": "The Curbsiders Teach",
+   "area": "Internal medicine",
+   "spotify": "https://open.spotify.com/show/0ZrGO7kgCL53QMONSOo13F",
+   "feed": "https://audioboom.com/channels/5081675.rss"
+  },
+  {
+   "name": "The Curious Clinicians",
+   "area": "Internal medicine",
+   "spotify": "https://open.spotify.com/show/0aKts5fIrLVRMFQ2diJ9sh",
+   "feed": "https://rss.libsyn.com/shows/270773/destinations/2065688.xml"
+  },
+  {
+   "name": "The Intern At Work: Internal Medicine",
+   "area": "Internal medicine",
+   "spotify": "https://open.spotify.com/show/2cmBB7Yq9qXfhtGZXiSC1i",
+   "feed": "https://rss.buzzsprout.com/149353.rss"
+  },
+  {
+   "name": "The Medical Take",
+   "area": "Internal medicine",
+   "spotify": "https://open.spotify.com/show/7JsoQ7LbS1y12YN9XZ1Lkb",
+   "feed": "https://feeds.acast.com/public/shows/689f1942436325e27887684a"
+  },
+  {
+   "name": "The Medicine Grand Rounders",
+   "area": "Internal medicine",
+   "spotify": "https://open.spotify.com/show/3In0oS56cgHgM073r6CA5p",
+   "feed": "https://rss.buzzsprout.com/2264174.rss"
+  },
+  {
+   "name": "American Association of Neuromuscular & Electrodiagnostic Medicine (AANEM)",
+   "area": "Neurology",
+   "spotify": "https://open.spotify.com/show/6gKhpjxnrteh8ZAvFU3eqG",
+   "feed": "https://anchor.fm/s/c28f5a08/podcast/rss"
+  },
+  {
+   "name": "MDS Podcast",
+   "area": "Neurology",
+   "spotify": "https://open.spotify.com/show/3CqnjVD2TlEiO2oNJjDiC9",
+   "feed": "https://www.movementdisorders.org/Podcast-RSS-Feed.htm"
+  },
+  {
+   "name": "Neuro Podcases",
+   "area": "Neurology",
+   "spotify": "https://open.spotify.com/show/5sJCerTwjv3pWPvCifZp9o",
+   "feed": "https://feeds.soundcloud.com/users/soundcloud:users:763801255/sounds.rss"
+  },
+  {
+   "name": "Neurology Exam Prep Podcast",
+   "area": "Neurology",
+   "spotify": "https://open.spotify.com/show/6unaJvoJfOm7NU6F3WRohO",
+   "feed": "https://rss.buzzsprout.com/798455.rss"
+  },
+  {
+   "name": "Neurology Podcast",
+   "area": "Neurology",
+   "spotify": "https://open.spotify.com/show/6G1L7PkrjQTdNv2BLaQAUK",
+   "feed": "https://rss.libsyn.com/shows/146927/destinations/937793.xml"
+  },
+  {
+   "name": "Practical Neurology Podcast",
+   "area": "Neurology",
+   "spotify": "https://open.spotify.com/show/7rlExgdzgbrtvoBdTcUuK3",
+   "feed": "https://feed.podbean.com/pnbmj/feed.xml"
+  },
+  {
+   "name": "Weekly Neurology Deep Dive",
+   "area": "Neurology",
+   "spotify": "https://open.spotify.com/show/6QeCzS1HVsC9QElZBThhUA",
+   "feed": "https://anchor.fm/s/ff5a3958/podcast/rss"
+  },
+  {
+   "name": "High Yield Family Medicine",
+   "area": "Primary care",
+   "spotify": "https://open.spotify.com/show/0vhZZgkGVnDg3tgGbYe22D",
+   "feed": "https://anchor.fm/s/95881464/podcast/rss"
+  },
+  {
+   "name": "Primary Care Knowledge Boost",
+   "area": "Primary care",
+   "spotify": "https://open.spotify.com/show/3KYg69CmKN7pO6eQKajhFi",
+   "feed": "https://pckb.org/feed.xml"
+  },
+  {
+   "name": "Primary Focus with Dr. Tara Kiran",
+   "area": "Primary care",
+   "spotify": "https://open.spotify.com/show/1FpGHTVyiU0nSCZK97a4It",
+   "feed": "https://api.substack.com/feed/podcast/3716448.rss"
+  },
+  {
+   "name": "RCGP eLearning Podcast",
+   "area": "Primary care",
+   "spotify": "https://open.spotify.com/show/5IzsEWgFKZS6CTiN1pQIEc",
+   "feed": "https://audioboom.com/channels/4992401.rss"
+  },
+  {
+   "name": "Irish Thoracic Society Podcast Productions",
+   "area": "Pulmonology",
+   "spotify": "https://open.spotify.com/show/4H56STzIBCpVz6cCmsFU0h",
+   "feed": "https://feeds.megaphone.fm/PODS7980218172"
+  },
+  {
+   "name": "PulmPEEPs",
+   "area": "Pulmonology",
+   "spotify": "https://open.spotify.com/show/00stJkI6R36oC72VamXW3c",
+   "feed": "https://feeds.blubrry.com/feeds/pulmpeeps.xml"
+  },
+  {
+   "name": "Radiology Lectures | Radquarters",
+   "area": "Radiology",
+   "spotify": "https://open.spotify.com/show/1fnqomovit3QxvS0uvPDBP",
+   "feed": "https://radiologisthq.com/?feed=podcast"
+  },
+  {
+   "name": "Healio Rheuminations",
+   "area": "Rheumatology",
+   "spotify": "https://open.spotify.com/show/0LTwRItmNCHYN5wJa1ukh9",
+   "feed": "https://rss.libsyn.com/shows/119636/destinations/694600.xml"
+  },
+  {
+   "name": "Rheumatology For The Royal College",
+   "area": "Rheumatology",
+   "spotify": "https://open.spotify.com/show/4x2Y3bwFxO7W7XzmCnhj7u",
+   "feed": "https://feeds.simplecast.com/Ebo3PeIR"
+  },
+  {
+   "name": "Talking Rheumatology Spotlight",
+   "area": "Rheumatology",
+   "spotify": "https://open.spotify.com/show/0kygBQZldvzL7u79HOLS74",
+   "feed": "https://rss.buzzsprout.com/1972494.rss"
+  },
+  {
+   "name": "The Evidence Based Rheumatology Podcast",
+   "area": "Rheumatology",
+   "spotify": "https://open.spotify.com/show/04xmaNPL4fC3TQyU0qhdlQ",
+   "feed": "https://feed.podbean.com/msputman/feed.xml"
+  },
+  {
+   "name": "Cardiology Trials",
+   "area": "Journal/news",
+   "spotify": "https://open.spotify.com/show/0YvuKJbktlqnQIIjOQp3YL",
+   "feed": "https://api.substack.com/feed/podcast/2204012.rss"
+  },
+  {
+   "name": "Freely Filtered, a NephJC Podcast",
+   "area": "Journal/news",
+   "spotify": "https://open.spotify.com/show/3HkUV8DaDmIyOCCFzdagwK",
+   "feed": "http://www.nephjc.com/freelyfiltered?format=rss"
+  },
+  {
+   "name": "The Lancet Gastroenterology & Hepatology in conversation with",
+   "area": "Journal/news",
+   "spotify": "https://open.spotify.com/show/5JNb31cE5rvS1MLLOaPimT",
+   "feed": "https://feed.podbean.com/lancetgastro/feed.xml"
+  },
+  {
+   "name": "The Lancet Infectious Diseases in conversation with",
+   "area": "Journal/news",
+   "spotify": "https://open.spotify.com/show/78uAfdHWOza6UD54zLkK5X",
+   "feed": "https://feed.podbean.com/lancetid/feed.xml"
+  },
+  {
+   "name": "This Week in Cardiology",
+   "area": "Journal/news",
+   "spotify": "https://open.spotify.com/show/5l6Umho5EXfIr39MIIkUC6",
+   "feed": "https://feeds.simplecast.com/Q4CMLYQF"
+  },
+  {
+   "name": "Kidney Compass: Navigating Clinical Trials",
+   "area": "Methods/statistics",
+   "spotify": "https://open.spotify.com/show/00ttYhyHhqkRBKA56cpeCG",
+   "feed": "https://audioboom.com/channels/5143641.rss"
+  },
+  {
+   "name": "Channel Your Enthusiasm",
+   "area": "Non-medical",
+   "spotify": "https://open.spotify.com/show/6RzjlAMt9IdHzkyFvJtaDM",
+   "feed": "http://www.rosebook.club/episodes/?format=rss"
+  },
+  {
+   "name": "CathMasters by CardioNerds",
+   "area": "Procedures",
+   "spotify": "https://open.spotify.com/show/033vesW9HqAJXjQp4eVNUa",
+   "feed": "https://cathmasters.com/feed/podcast/"
+  },
+  {
+   "name": "Endoscopy Unplugged by ESGE",
+   "area": "Procedures",
+   "spotify": "https://open.spotify.com/show/7fAOPlZ7PLONreQnKxnb0g",
+   "feed": "https://endoscopy-unplugged.podigee.io/feed/mp3"
+  },
+  {
+   "name": "Listen In: GI Endoscopy",
+   "area": "Procedures",
+   "spotify": "https://open.spotify.com/show/6rR3XSkTq0BnF4hyFdyrFd",
+   "feed": "https://rss.buzzsprout.com/1027459.rss"
+  }
+ ]
+}

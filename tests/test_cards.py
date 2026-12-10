@@ -13,7 +13,7 @@ import pytest
 
 from examples import cme
 from test_keys import CASE_KEY, GRADES, Q_KEYS, play
-from test_work_folder import rnd  # noqa: F401  (the fixture)
+from test_work_folder import Round, rnd  # noqa: F401  (the fixture)
 
 
 def card(item="Q1", fact="ferritin/iron-deficiency/threshold", topic="HEME-01", **fields):
@@ -72,10 +72,13 @@ def test_well_formed_cards_pass_and_carry_their_items_header():
     "change, said",
     [
         ({"fact": "Ferritin threshold"}, "fact key"),
-        ({"fact": "ferritin/threshold"}, "fact key"),
-        ({"cloze": "Ferritin below {{c1::30}} and above {{c1::15}}."}, "exactly one blank"),
-        ({"cloze": "Ferritin below {{c2::30}}."}, "exactly one blank"),
-        ({"cloze": "Ferritin below 30."}, "exactly one blank"),
+        ({"fact": "ferritin/iron-deficiency/threshold/adult"}, "fact key"),
+        ({"cloze": "Ferritin below {{c1::30}} and above {{c1::15}}."}, "each number once"),
+        ({"cloze": "Ferritin below {{c2::30}}."}, "numbered from 1"),
+        ({"cloze": "Ferritin below 30."}, "numbered from 1"),
+        ({"cloze": "Ferritin below {{c1:: }}."}, "none empty"),
+        ({"cloze": "Ferritin below {{c1::30}} and above {{c2::15}}."}, "is a statement"),
+        ({"cloze": "Ferritin. Is. Low. Below {{c1::30}}."}, "more than 3 sentences"),
         ({"context": None}, "'context' missing"),
         ({"source": None}, "'source' missing"),
         ({"date": "last year"}, "'date'"),
@@ -95,17 +98,217 @@ def test_a_malformed_card_is_a_blocking_problem_that_names_no_content(change, sa
     assert "ferritin" not in found[0].lower() and "CARD-SECRET" not in found[0]
 
 
-def test_caps_per_item_type_come_from_one_place():
-    assert (
-        cme.CARD_CAPS["full"] == {"mcq": 3, "focused": 6, "case": 10}
-        and cme.card_caps() == cme.CARD_CAPS["full"]
+# ---- statement cards (#201): one key, 2-3 sentences, up to six blanks -----------------------------
+
+STATEMENT = (
+    "In streptococcal endocarditis, gentamicin is given at {{c1::3 mg/kg IV}} {{c2::once daily}}, "
+    "with a trough below {{c3::1 mg/L}}. It is given for the first {{c4::2 weeks}}, with levels "
+    "{{c5::twice weekly}}."
+)
+
+
+@pytest.mark.parametrize(
+    "fact, cloze",
+    [
+        ("gentamicin/endocarditis", STATEMENT),
+        ("gentamicin/endocarditis", "Gentamicin in endocarditis: {{c1::3 mg/kg}}."),  # one blank
+        (
+            "ferritin/iron-deficiency/threshold",
+            "Ferritin below {{c1::30}} confirms it.",
+        ),  # old form
+        (
+            "vancomycin/meningitis",
+            "Vancomycin {{c1::15 mg/kg}} e.g. every {{c2::6 h}}, to a trough of {{c3::15-20}} mg/L. "
+            "Infuse over {{c4::60 min}}. Check levels {{c5::before the 4th dose}}.",
+        ),
+        ("a/b", "{{c2::y}} then {{c1::x}}."),  # numbered from 1, in any order
+    ],
+)
+def test_a_statement_card_passes_the_lint(fact, cloze):
+    cards, found = problems(kq=kit_q(card("Q1", fact, cloze=cloze)))
+    assert found == [] and cards[0]["fact"] == fact
+
+
+@pytest.mark.parametrize(
+    "cloze, said",
+    [
+        (
+            " ".join("{{c%d::x%d}}" % (n, n) for n in range(1, 8)) + ".",
+            "7 blanks: a statement has at most 6",
+        ),
+        ("One. Two. Three. Four {{c1::x}} {{c2::y}}.", "more than 3 sentences"),
+        ("Given at {{c1::x}} and {{c3::y}}.", "numbered from 1"),
+        ("Given at {{c1::x}} and {{c2::y.", "not closed"),
+    ],
+)
+def test_a_malformed_statement_is_a_blocking_problem(cloze, said):
+    _, found = problems(kq=kit_q(card("Q1", "gentamicin/endocarditis", cloze=cloze)))
+    assert len(found) == 1 and said in found[0], found
+    assert "Given at" not in found[0] and "One. Two" not in found[0]
+
+
+def test_sentences_are_counted_with_the_blanks_filled_and_decimals_kept():
+    assert cme.cloze_sentences(STATEMENT) == 2
+    assert cme.cloze_sentences("Give {{c1::7.5 mg}} IV.") == 1
+    assert cme.cloze_sentences("Give {{c1::x}}. Then {{c2::y}}! Then z? Done.") == 4
+
+
+def test_a_statement_verdict_and_release_go_by_its_key():
+    text = "## Cards\n- gentamicin/endocarditis | verified | ESC 2023 | 2023\n"
+    assert cme.card_verdict(text, "gentamicin/endocarditis")["verdict"] == "verified"
+    assert cme.card_verdict(text, "gentamicin/endocarditis/dose")["verdict"] is None
+    st = {}
+    cme.note_card_facts(st, "S0001", [{"fact": "gentamicin/endocarditis"}])
+    assert cme.card_facts_for_author(st) == {"gentamicin": ["endocarditis"]}
+    assert cme.plan_fact_keys({"card_facts": cme.card_facts_for_author(st)}) == {
+        "gentamicin/endocarditis"
+    }
+
+
+def test_the_anki_file_makes_a_statement_one_cloze_note():
+    rows = cme.anki_text([{"fact": "gentamicin/endocarditis", "cloze": STATEMENT}]).splitlines()
+    text, _, _, guid = rows[-1].split("\t")
+    assert text == STATEMENT and guid == cme.deck_card_id("gentamicin/endocarditis")
+
+
+# ---- known facts (#202): a statement blanks no fact the learner already has a card for -------------
+
+
+def known_plan(*keys):
+    st = {}
+    cme.note_card_facts(st, "S0001", [{"fact": k} for k in keys])
+    return {"card_facts": cme.card_facts_for_author(st)}
+
+
+def test_a_key_nesting_with_a_known_one_is_a_judgement_call_for_the_author(tmp_path):
+    """The engine cannot see what a blank is about: it points at the cards whose key nests with a
+    known one (a statement over known facts, a fact under a known statement), for the author to
+    check once; it never blocks, and the lines it prints name no key."""
+    plan = known_plan(
+        "gentamicin/endocarditis/dose", "gentamicin/endocarditis/trough", "vancomycin/meningitis"
     )
+    files = {
+        "sealed_questions.md": Q_KEYS,
+        "sealed_case.md": CASE_KEY,
+        "kit_questions.md": kit_q(
+            card("Q1", "gentamicin/endocarditis", cloze=STATEMENT),  # over two known facts
+            card("Q2", "vancomycin/meningitis/dose", topic="NEURO-04"),  # under a known statement
+        ),
+        "kit_case.md": kit_c(
+            card("case", "gentamicin/pyelonephritis", topic="GEN-11", cloze=STATEMENT),  # no known
+            card("case", "secretitis/excision/margin", topic="GEN-11"),
+        ),
+    }
+    lint = cme.lint_round(files, plan, kits_required=False)
+    found = [r for r in lint["review"] if r["rule"] == 13]
+    assert [(r["file"], r["where"]) for r in found] == [
+        ("kit_questions.md", "card 1 (Q1)"),
+        ("kit_questions.md", "card 2 (Q2)"),
+    ]
+    assert "gentamicin/endocarditis/dose, gentamicin/endocarditis/trough" in found[0]["detail"]
+    assert "vancomycin/meningitis" in found[1]["detail"]
+    assert not [p for p in lint["blocking"] if "card" in p]  # never a block
+    lines = [line for line in cme.lint_lines(lint) if "rule 13" in line]
+    assert lines == [
+        "kit_questions.md: 2 cards on a subject and setting the learner already has cards for: "
+        "blank no known fact (references/standards_cards.md, rule 13)"
+    ]
+    assert "gentamicin" not in json.dumps(cme.lint_summary(lint))
+    assert cme.lint_summary(lint)["known_facts"] == 2
+    details = Path(cme.write_lint_details(str(tmp_path), lint)).read_text()
+    assert "## Rule 13" in details and "gentamicin/endocarditis/trough" in details
+    # without the plan's fact keys (no plan, or one before #105) nothing is found
+    assert [
+        r for r in cme.lint_round(files, None, kits_required=False)["review"] if r["rule"] == 13
+    ] == []
+    assert cme.known_fact_overlaps(files, {"card_facts": None}) == []
+
+
+def test_a_key_the_learner_has_itself_stays_the_blocking_repeat():
+    plan = known_plan("gentamicin/endocarditis")
+    files = {"kit_questions.md": kit_q(card("Q1", "gentamicin/endocarditis", cloze=STATEMENT))}
+    assert cme.known_fact_overlaps(files, plan) == []
+    _, found = cme.round_cards(
+        dict(files, **{"sealed_questions.md": Q_KEYS}), known=cme.plan_fact_keys(plan)
+    )
+    assert len(found) == 1 and "already has a card with this fact key" in found[0]
+
+
+def test_a_fact_rewritten_under_a_known_statement_is_not_sent_back():
+    """A rewrite of an old one-blank card (update: yes) whose statement the learner also has is a
+    card the plan asks for, not a new card under the statement: the lint does not point at it."""
+    plan = known_plan("gentamicin/endocarditis", "gentamicin/endocarditis/dose")
+    files = {
+        "kit_questions.md": kit_q(
+            card("rewrite", "gentamicin/endocarditis/dose", update="yes"),
+            card("Q1", "gentamicin/endocarditis/trough"),
+        )
+    }
+    found = cme.known_fact_overlaps(files, plan)
+    assert [r["where"] for r in found] == ["card 2 (Q1)"]
+
+
+def test_caps_per_item_type_come_from_one_place():
+    # issue #203: the per-item caps follow from the round's budget, each type's share of it over
+    # the default mix (a focused question and the case), twice over, at most the budget
+    assert cme.cards_per_round() == 16
+    assert cme.card_caps() == {"mcq": 6, "focused": 12, "case": 16}
     four = [card("Q1", "drug/setting/fact-%d" % n) for n in range(4)]
-    _, found = problems(kq=kit_q(*four))
+    _, found = problems(kq=kit_q(*four), caps={"mcq": 3, "focused": 6, "case": 10})
     assert found == ["kit_questions.md, key Q1: 4 cards, at most 3 for an mcq (rule 13)"]
     assert problems(kq=kit_q(*four), caps={"mcq": 4})[1] == []
     eleven = [card("case", "drug/setting/fact-%d" % n, topic="GEN-11") for n in range(11)]
-    assert "at most 10 for a case" in problems(kc=kit_c(*eleven))[1][0]
+    assert "at most 10 for a case" in problems(kc=kit_c(*eleven), caps={"case": 10})[1][0]
+
+
+def test_the_lint_holds_the_round_to_its_cards_per_round():
+    # issue #203: the plan's budget counts the items' cards of every kit together
+    files = {
+        "sealed_questions.md": Q_KEYS,
+        "sealed_case.md": CASE_KEY,
+        "kit_questions.md": kit_q(*[card("Q1", "drug/setting/fact-%d" % n) for n in range(3)]),
+        "kit_case.md": kit_c(
+            *[card("case", "drug/case/fact-%d" % n, topic="GEN-11") for n in range(2)]
+        ),
+    }
+    caps = cme.card_caps()
+    assert cme.round_cards(files, caps=caps, plan={"cards_per_round": 5})[1] == []
+    assert cme.round_cards(files, caps=caps, plan={"cards_per_round": 4})[1] == [
+        "the kits hold 5 cards for the round's items, at most 4 (the plan's cards_per_round; "
+        "a statement is one card): "
+        "keep the gap items' cards first, then those a wrong answer would hurt most (rule 13)"
+    ]
+
+
+def test_a_statement_counts_as_one_card_toward_the_cards_per_round():
+    # a statement with six blanks is one card of the budget, whatever the deck makes of it
+    blanks = ", ".join("{{c%d::x%d}}" % (n, n) for n in range(1, 7))
+    six = card("Q1", "drug/setting", cloze="The drug in this setting is given as %s." % blanks)
+    files = {
+        "sealed_questions.md": Q_KEYS,
+        "sealed_case.md": CASE_KEY,
+        "kit_questions.md": kit_q(six, card("Q1", "drug/setting/other")),
+    }
+    cards, found = cme.round_cards(files, caps=cme.card_caps(), plan={"cards_per_round": 2})
+    assert found == [] and len(cards) == 2
+    assert (
+        "the kits hold 2 cards"
+        in cme.round_cards(files, caps=cme.card_caps(), plan={"cards_per_round": 1})[1][0]
+    )
+
+
+@pytest.mark.parametrize(
+    "budget, mix, caps",
+    [
+        (16, {"mcqs": 3, "focused": 0, "case": True}, {"mcq": 6, "focused": 11, "case": 16}),
+        (40, {"mcqs": 0, "focused": 1, "case": True}, {"mcq": 15, "focused": 30, "case": 40}),
+        (2, {"mcqs": 3, "focused": 2, "case": True}, {"mcq": 1, "focused": 1, "case": 2}),
+        (16, {"mcqs": 0, "focused": 0, "case": False}, {"mcq": 6, "focused": 11, "case": 16}),
+    ],
+)
+def test_the_caps_per_item_are_spread_from_the_budget_over_the_mix(budget, mix, caps):
+    st = {"config": dict(mix, cards_per_round=budget, set_by_learner=["cards_per_round"])}
+    assert cme.cards_per_round(st) == budget and cme.card_caps(st) == caps
 
 
 def test_one_fact_key_one_card():
@@ -146,7 +349,9 @@ def test_keys_blocks_a_bad_card_and_prints_no_content(rnd):
 
 def test_the_plan_tells_the_author_the_caps(rnd):
     rnd.start()
-    assert rnd.read_json("plan.json")["card_caps"] == cme.CARD_CAPS["full"]
+    plan = rnd.read_json("plan.json")
+    assert plan["cards_per_round"] == 16  # issue #203: the round's budget, then the caps per item
+    assert plan["card_caps"] == {"mcq": 6, "focused": 11, "case": 16}
 
 
 # ---- sealed until graded --------------------------------------------------------------------------
@@ -191,7 +396,7 @@ def checked(rnd, *facts):
         "ferritin/iron-deficiency/threshold",
         "lumbar-puncture/thunderclap-headache/timing",
         "secretitis/excision/margin",
-    ) + tuple("drug/setting/fact-%d" % n for n in range(4))
+    ) + tuple("drug/setting/fact-%d" % n for n in range(7))
     rnd.write("evidence_questions.md", verdicts(*facts))
     rnd.write("evidence_case.md", verdicts(*facts))
     return rnd
@@ -249,18 +454,28 @@ def test_a_card_beyond_its_cap_or_malformed_is_left_out_at_save_with_a_warning(r
     rnd.write(
         "kit_questions.md",
         kit_q(
-            *[card("Q1", "drug/setting/fact-%d" % n) for n in range(4)],
+            *[card("Q1", "drug/setting/fact-%d" % n) for n in range(7)],
             card("Q2", "bad key", topic="NEURO-04"),
         ),
     )
     out = rnd.save()
     assert out["cards"] == {
-        "released": 4,
+        "released": 7,
         "sealed": 0,
         "dropped": 0,
         "unchecked": 0,
-    }  # three for Q1, the case's one
+    }  # six for Q1 (its cap: 16 cards over three MCQs and the case), the case's one
     assert any("2 card(s) of the items graded were left out" in w for w in out["warnings"])
+
+
+def test_save_releases_no_more_than_the_cards_per_round_gap_cards_first(tmp_path):
+    # issue #203: a budget of 2 keeps the two gap cards (Q1 retests a gap, the case opened one)
+    rnd = Round(tmp_path).setup(config={"cards_per_round": 2})
+    out = with_cards(rnd).save()
+    assert out["cards"]["released"] == 2
+    assert any("1 card(s) of the items graded were left out" in w for w in out["warnings"])
+    doc = rnd.read_json("publish", "data", "sessions", "S0001.json")
+    assert [c["item"] for c in doc["cards"]] == ["Q1", "case"]
 
 
 def test_a_round_without_cards_saves_as_before(rnd):
@@ -418,6 +633,7 @@ def test_save_takes_the_caps_from_the_ledger(rnd, monkeypatch):
     monkeypatch.setattr(
         cme, "card_caps", lambda st=None: seen.append(st) or {"mcq": 1, "focused": 6, "case": 10}
     )
+    monkeypatch.setattr(cme, "cards_per_round", lambda st=None: 16)
     rnd_items = {"items": [{"key": "Q1", "topic": "HEME-01"}, {"key": "case", "topic": "GEN-11"}]}
     ledger = {"profile": {}}
     released, counts = cme.release_cards(

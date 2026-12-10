@@ -7,10 +7,19 @@ import json
 import os
 import re
 
-from .cards import CARD_OPEN_RE, CARD_RE, plan_fact_keys, round_cards, suggestion_problems
-from .constants import LISTEN_CANDIDATES, LISTEN_MINUTES, READING_LINK_RE, SPOTIFY_EPISODE_RE
+from .cards import (
+    CARD_OPEN_RE,
+    CARD_RE,
+    FACT_KEY_RE,
+    STATEMENT_KEY_RE,
+    card_figure_flaws,
+    parse_cards,
+    plan_fact_keys,
+    round_cards,
+    suggestion_problems,
+)
 from .keys import RUBRIC_MARKS, RUBRIC_TYPES, check_key_headers, parse_key_headers, parse_rubrics
-from .round_text import BANK_RE, key_id, present_blocks
+from .round_text import BANK_RE, figure_line_flaws, key_id, present_blocks
 from .usage import KIT_BASIS
 from .utilities import die, load_json, read_text
 from .work import KIT_FOR, SEALED_FILES
@@ -24,8 +33,9 @@ from .work import KIT_FOR, SEALED_FILES
 #   blocking   definite problems: a malformed key header (rule 9, check_key_headers) and a kit
 #              or kit section that is missing (rule 8). Nothing is stashed.
 #   review     judgement calls, found by heuristics: an abbreviation in the presented text that
-#              is not spelled out at first use (rule 5) and time anchors that look mixed
-#              (rule 6). The author revises once; what is still found is accepted with a warning.
+#              is not spelled out at first use (rule 5), time anchors that look mixed
+#              (rule 6) and a card whose key nests with a known one (rule 13, known facts). The
+#              author revises once; what is still found is accepted with a warning.
 #
 # The lint prints file names, key ids, section names and counts only. What it found (the
 # abbreviations, the phrases) names content, so it goes to lint.md beside the sealed files.
@@ -57,9 +67,8 @@ LINT_FILE = "lint.md"
 # Rule 8: the sections a kit must have, each under a Markdown heading that starts with the name.
 # kit_questions.md has one heading per question ("## Q1") instead, and "Reading" only in a round
 # without a case. Both kits end with "Listening" unless the learner turned listening off: one
-# line per topic of the kit ("Q1 | points: …", written by the author), and under it the
-# candidate episodes (found by the checker), one line each:
-#   - <link> | <show> | <title> | <n> min | covers: … | matches: …
+# line per topic of the kit ("Q1 | points: … | names: … | broad: …", written by the author: the
+# point and its failure points, the topic's keywords and the broader field's, issues #210, #238).
 KIT_CASE_SECTIONS = (
     "Reveal",
     "Model answer",
@@ -81,7 +90,6 @@ KIT_FIGURES = "Figures"
 FIGURE_SLOT_RE = re.compile(
     r"^[*_`]*(Q[1-9][0-9]?|case)(?:\.(\d+)|[ \t]+(decisive))[*_`]*[ \t]*(?:\||$)", re.I
 )
-FIGURE_FIELDS = 3
 # The feedback's finished text sits in the kits as prepared blocks (rule 8; ADR 0009), one per
 # part of an item's feedback and one per rubric element and mark:
 #   <!-- block: Q1 model -->           the item's own text (BLOCK_ITEM_KINDS)
@@ -112,8 +120,11 @@ HOOD_MARKUP = " \t*_#>`"
 KIT_QUESTION_HEADING_RE = re.compile(r"^[ \t]{0,3}#{1,6}[ \t]*[*_`]*(Q[1-9][0-9]?)\b", re.I | re.M)
 LISTEN_BULLET_RE = re.compile(r"^[ \t>]*(?:[-*+]|\d+[.)])?[ \t]*")
 LISTEN_TOPIC_RE = re.compile(r"^[*_`]*(Q[1-9][0-9]?|case)[*_`]*[ \t]*(?:\||$)", re.I)
-LISTEN_LENGTH_RE = re.compile(r"^(?:about[ \t]+|~[ \t]*)?(\d{1,3})[ \t]*min", re.I)
-LISTEN_FIELDS = 6
+# the topic line's names to search by (issue #210): disease, organism or drug names and their
+# synonyms, separated by ";", in plain words: no link, no markup. Parentheses, hyphens,
+# apostrophes and digits are names' own ("COVID-19", "Crohn's", "mucormycosis (Mucorales)")
+LISTEN_NAMES_RE = re.compile(r"^[*_`]*(names|broad)[*_`]*[ \t]*:[ \t]*(.*)$", re.I)
+LISTEN_NAMES_NOT_PLAIN_RE = re.compile(r"[\[\]<>*_`#{}\\]|://|\bwww\.|\.(?:com|org|net)\b", re.I)
 HEADING_RE = re.compile(r"^[ \t]{0,3}#{1,6}[ \t]*(.+?)[ \t#:]*$", re.M)
 
 # Rule 5: the abbreviations that need no spelling out are listed in the rulebook, between these
@@ -190,86 +201,69 @@ def kit_section(text, name):
 
 
 def listening_topics(text):
-    """The "Listening" section of a kit, read: {topic id: {"entries": [[field, …]], "none": bool}}
-    in the order written ("Q1", …, "case"), or None when the kit has no such section. A line
-    that starts with a key id opens a topic; under it every line with a link or with fields is
-    one candidate, and a line starting "none" says that fewer than three were kept on purpose."""
+    """The "Listening" section of a kit, read: {topic id: {"names": text or None, "broad": text
+    or None}} in the order written ("Q1", …, "case"), or None when the kit has no such section.
+    A line that starts with a key id is a topic's: its `names:` field holds the topic's keywords
+    and its `broad:` field the broader field's (None for a field it does not have). Any other
+    line is passed over (a kit of an older version has candidate episodes under each topic)."""
     body = kit_section(text, KIT_LISTENING)
     if body is None:
         return None
-    topics, current = {}, None
+    topics = {}
     for line in body.splitlines():
         line = LISTEN_BULLET_RE.sub("", line, count=1).strip()
-        if not line:
+        m = LISTEN_TOPIC_RE.match(line) if line else None
+        if not m:
             continue
-        m = LISTEN_TOPIC_RE.match(line)
-        if m:
-            kid = m.group(1)
-            kid = "case" if kid.lower() == "case" else kid.upper()
-            current = topics.setdefault(kid, {"entries": [], "none": False})
-        elif current is None or line.lower().startswith("sources"):
-            continue
-        elif line.strip("*_`").lower().startswith("none"):
-            current["none"] = True
-        elif "|" in line or "spotify.com" in line:
-            current["entries"].append([f.strip() for f in line.split("|")])
+        kid = m.group(1)
+        kid = "case" if kid.lower() == "case" else kid.upper()
+        current = topics.setdefault(kid, {"names": None, "broad": None})
+        for field in line.split("|")[1:]:
+            n = LISTEN_NAMES_RE.match(field.strip())
+            if n and current[n.group(1).lower()] is None:
+                current[n.group(1).lower()] = n.group(2).strip()
     return topics
 
 
-def listening_entry_flaws(fields, avoid=()):
-    """What is wrong with one candidate line, as words that name no content: [] when it has its
-    six fields, a link to one Spotify episode, a length of 15 to 90 minutes and a show the
-    learner does not avoid."""
-    flaws = []
-    if len(fields) != LISTEN_FIELDS or not all(fields):
-        flaws.append("fields")
-    link = fields[0].strip("<>") if fields else ""
-    if not SPOTIFY_EPISODE_RE.match(link):
-        flaws.append("link")
-    m = LISTEN_LENGTH_RE.match(fields[3]) if len(fields) > 3 else None
-    if not m or not LISTEN_MINUTES[0] <= int(m.group(1)) <= LISTEN_MINUTES[1]:
-        flaws.append("length")
-    if len(fields) > 1 and fields[1].strip("*_`").casefold() in [a.casefold() for a in avoid]:
-        flaws.append("avoided show")
-    return flaws
+def listening_names_flaw(names):
+    """What is wrong with a topic line's `names:` field (issue #210), as a word that names no
+    content: None when it holds at least one name, the names separated by ";" in plain words."""
+    if not [n for n in names.split(";") if n.strip(" \t,.")]:
+        return "empty"
+    if LISTEN_NAMES_NOT_PLAIN_RE.search(names):
+        return "not plain text"
+    return None
 
 
-def listening_findings(files, plan=None):
-    """Rule 8, the judgement call on the candidates the checker kept: per kit and topic, lines
-    that are not a candidate in form (fields, link, length, an avoided show), fewer than three
-    candidates with no "none" line, or more than three. Names files, key ids and counts only."""
+def listening_names(files, plan=None):
+    """Rule 8, the author's keywords (issues #210, #238), on each topic line of the kits'
+    Listening sections: ([blocking], [notes]). A `names:` or `broad:` field that is empty or not
+    plain text blocks (the author who writes it can correct it); a topic line without one of them
+    is a note only, so that a kit written before the field existed still goes through (the
+    examiner then gives the keywords to `listen-match` itself). Names files and key ids only."""
+    blocking, notes = [], []
     if plan is not None and plan.get("listening") is False:
-        return []
-    avoid = ((plan or {}).get("podcast_sources") or {}).get("avoid") or []
-    found = []
+        return blocking, notes
     for kit in KIT_FOR.values():
-        for kid, topic in (listening_topics(files.get(kit)) or {}).items():
-            flaws = [f for e in topic["entries"] for f in listening_entry_flaws(e, avoid)]
-            bad = sum(1 for e in topic["entries"] if listening_entry_flaws(e, avoid))
-            n = len(topic["entries"])
-            said = []
-            if bad:
-                said.append(
-                    "%d of %d candidate%s malformed (%s)"
-                    % (bad, n, "" if n == 1 else "s", ", ".join(sorted(set(flaws))))
+        topics = listening_topics(files.get(kit)) or {}
+        for field, what in (
+            ("names", "the topic's keywords: '%s: <disease, organism or drug>; <synonym>'"),
+            ("broad", "the broader field's keywords: '%s: <parent condition>; <syndrome>'"),
+        ):
+            for kid, t in topics.items():
+                flaw = t[field] is not None and listening_names_flaw(t[field])
+                if flaw:
+                    blocking.append(
+                        "%s: Listening, %s: the %s field is %s (keywords only, separated by ';'; %s)"
+                        % (kit, kid, field, flaw, what % field)
+                    )
+            missing = [kid for kid, t in topics.items() if t[field] is None]
+            if missing:
+                notes.append(
+                    "%s: Listening, %s: no '%s:' field, %s (references/standards_listening.md, "
+                    "rule 8; a warning only)" % (kit, ", ".join(missing), field, what % field)
                 )
-            if n - bad < LISTEN_CANDIDATES and not topic["none"]:
-                said.append(
-                    "%d usable candidate%s, %d wanted (or a line 'none: why')"
-                    % (n - bad, "" if n - bad == 1 else "s", LISTEN_CANDIDATES)
-                )
-            if n > LISTEN_CANDIDATES:
-                said.append("%d candidates, %d wanted" % (n, LISTEN_CANDIDATES))
-            if said:
-                found.append(
-                    {
-                        "rule": 8,
-                        "file": kit,
-                        "where": "Listening, %s" % kid,
-                        "detail": "; ".join(said),
-                    }
-                )
-    return found
+    return blocking, notes
 
 
 def figure_section(text):
@@ -308,17 +302,34 @@ def figure_section(text):
     return out
 
 
-def figure_line_flaws(fields):
-    """What is wrong with one figure line the checker wrote, as words that name no content: []
-    when it has its three fields, an http(s) link and a `look:` line."""
-    flaws = []
-    if len(fields) != FIGURE_FIELDS or not all(fields):
-        flaws.append("fields")
-    if not READING_LINK_RE.match(fields[0].strip("<>") if fields else ""):
-        flaws.append("link")
-    if len(fields) < 3 or not fields[2].lower().startswith("look:") or not fields[2][5:].strip():
-        flaws.append("look")
-    return flaws
+def visual_cards(files):
+    """The kits' cards marked `visual` (#206) as [(kit, card number)], in the order the checker
+    takes them: the questions' kit, then the case's, each in card order."""
+    return [
+        (kit, c["n"])
+        for kit in KIT_FOR.values()
+        for c in parse_cards(files.get(kit), kit)[0]
+        if c.get("visual")
+    ]
+
+
+def card_figure_findings(files, candidates=False, room=None):
+    """The figures of the kits' visual cards (#206), in figure_findings' form: a figure on a card
+    with no `visual` line (the author's), and once the checker has run (`candidates`) a visual
+    card without a figure in form or 'none found' (the checker's). With a figure cap on the round
+    (Economy, #232) only the first `room` visual cards (visual_cards' order) get a figure: the
+    checker searches for no other, so none is asked of it. Names the file, the card's number and
+    its item only."""
+    found = []
+    beyond = set(visual_cards(files)[room:]) if room is not None else set()
+    for kit in KIT_FOR.values():
+        for c in parse_cards(files.get(kit), kit)[0]:
+            for by, detail in card_figure_flaws(c):
+                if by == "checker" and (not candidates or (kit, c["n"]) in beyond):
+                    continue
+                where = "Cards, card %d (%s)" % (c["n"], c["item"])
+                found.append({"file": kit, "where": where, "by": by, "detail": detail})
+    return found
 
 
 def figure_findings(files, plan=None, candidates=False):
@@ -326,7 +337,10 @@ def figure_findings(files, plan=None, candidates=False):
     "where", "detail", "by"}], `by` "author" for the finding lines (a missing section, a line out
     of form, an item or element the round does not have, more findings than the usage mode allows)
     and "checker" for the figures under them, looked at only once the checker has run
-    (`candidates`). Names files, key ids, element numbers and counts only."""
+    (`candidates`); and the figures of the visual cards (card_figure_findings, #206), which with
+    Economy share the round's one figure with the findings (#232: findings first, then the visual
+    cards in order; more than the cap in all is the author's warning). Names files, key ids,
+    element numbers and counts only."""
     fig = (plan or {}).get("figures")
     if isinstance(fig, dict) and fig.get("on") is False or fig is False:
         return []
@@ -408,13 +422,25 @@ def figure_findings(files, plan=None, candidates=False):
                 found.append(
                     {"file": kit, "where": where, "by": "checker", "detail": "; ".join(said)}
                 )
-    if cap is not None and total > cap:
+    # Economy (a cap on the whole round, #232): the visual cards share the one figure, and a
+    # finding the feedback teaches comes before a card
+    shared = cap is not None and isinstance(fig, dict) and fig.get("round") is not None
+    room = max(0, cap - total) if shared else None
+    found.extend(card_figure_findings(files, candidates, room))
+    visual = len(visual_cards(files)) if shared else 0
+    if cap is not None and total + visual > cap:
         found.append(
             {
                 "file": "kit_questions.md" if "kit_questions.md" in files else "kit_case.md",
                 "where": "Figures",
                 "by": "author",
-                "detail": "%d findings in the round, at most %d with this usage" % (total, cap),
+                "detail": (
+                    "%d findings and %d visual cards in the round, at most %d figure%s in all "
+                    "with this usage (a finding first, then the first visual card)"
+                    % (total, visual, cap, "" if cap == 1 else "s")
+                    if visual
+                    else "%d findings in the round, at most %d with this usage" % (total, cap)
+                ),
             }
         )
     return found
@@ -750,7 +776,7 @@ def kit_problems(files, plan=None, kits_required=True):
             missing = [k for k in ids if k not in topics]
             if missing:
                 problems.append(
-                    "%s: Listening has no line for %s (one line per topic: '%s | points: …')"
+                    "%s: Listening has no line for %s (one line per topic: '%s | points: … | names: … | broad: …')"
                     % (kit, ", ".join(missing), missing[0])
                 )
     rewrite = (
@@ -840,9 +866,8 @@ def mixed_time_anchors(blocks_in_order):
 def lint_round(files, plan=None, kits_required=True, standards=None, candidates=False):
     """Lint a written round ({file name: text}) against the rulebook: {"blocking": [...],
     "review": [...], "notes": [...]}. Key headers are checked separately (check_key_headers).
-    `candidates`: the checker has run, so the listening candidates in the kits are looked at
-    too (before it, the author's "Listening" sections hold only their topic lines), and the
-    figures under the "Figures" sections' finding lines. `figures`: what the Figures sections'
+    `candidates`: the checker has run, so the figures under the "Figures" sections' finding
+    lines are looked at too. `figures`: what the Figures sections'
     check found (ADR 0016), warnings that never block and never send the author back."""
     lint = {
         "blocking": kit_problems(files, plan, kits_required),
@@ -850,6 +875,9 @@ def lint_round(files, plan=None, kits_required=True, standards=None, candidates=
         "notes": [],
         "figures": figure_findings(files, plan, candidates),
     }
+    blocking, notes = listening_names(files, plan)
+    lint["blocking"] += blocking
+    lint["notes"] += notes
     shown = presented_text(files)
     common = common_abbreviations(standards)
     if common is None:
@@ -872,17 +900,62 @@ def lint_round(files, plan=None, kits_required=True, standards=None, candidates=
                 % (", ".join('"%s"' % x for x in now), ", ".join('"%s"' % x for x in day)),
             }
         )
-    if candidates:
-        lint["review"] += listening_findings(files, plan)
+    lint["review"] += known_fact_overlaps(files, plan)
     return lint
+
+
+def known_fact_overlaps(files, plan):
+    """Rule 13, known facts (#202), as a judgement call: a statement does not blank a fact the learner
+    already has a card for. Which fact a blank is about is not for the engine to tell, so it finds
+    only the cards where that can happen, by key against the plan's `card_facts`: a statement key
+    (`<subject>/<setting>`) with known fact keys under it, or a fact key whose statement
+    (`<subject>/<setting>`) the learner already has. A key the learner has itself is the blocking
+    repeat (card_repeat), not this. [{rule: 13, file, where, detail}]; the detail names the keys,
+    so it goes to lint.md only."""
+    known = plan_fact_keys(plan)
+    if not known:
+        return []
+    found = []
+    for kit in KIT_FOR.values():
+        for c in parse_cards(files.get(kit), kit)[0]:
+            key = c.get("fact") or ""
+            if STATEMENT_KEY_RE.match(key):
+                near = sorted(k for k in known if k.startswith(key + "/"))
+                what = "the statement %s; the learner has cards on %s: state %s as plain text" % (
+                    key,
+                    ", ".join(near),
+                    "it" if len(near) == 1 else "them",
+                )
+            elif FACT_KEY_RE.match(key) and (c.get("update") or "").lower() != "yes":
+                # an update (a rewrite the plan lists, or a changed source) rewrites a card the
+                # learner keeps: it is no new card under the statement
+                near = [key.rsplit("/", 1)[0]] if key.rsplit("/", 1)[0] in known else []
+                what = (
+                    "%s: the learner has the statement %s; if it holds this fact, write no card "
+                    "(or rewrite the statement with update: yes when the source changed)"
+                    % (key, near[0] if near else "")
+                )
+            else:
+                near = []
+            if near:
+                found.append(
+                    {
+                        "rule": 13,
+                        "file": kit,
+                        "where": "card %d (%s)" % (c["n"], c["item"]),
+                        "detail": what,
+                    }
+                )
+    return found
 
 
 def lint_lines(lint):
     """The judgement calls as lines that name no content: file, rule and a count."""
     lines = []
     for name in sorted({r["file"] for r in lint.get("figures") or []}):
+        mine = [r for r in lint["figures"] if r["file"] == name]
         for by in ("author", "checker"):
-            n = sum(1 for r in lint["figures"] if r["file"] == name and r["by"] == by)
+            n = sum(1 for r in mine if r["by"] == by and not r["where"].startswith("Cards"))
             if n:
                 lines.append(
                     "%s: %d place%s in the Figures section %s (references/standards_kits.md, rule 8; "
@@ -894,6 +967,20 @@ def lint_lines(lint):
                         "out of form" if by == "author" else "without one verified figure in form",
                     )
                 )
+        for by in ("author", "checker"):
+            n = sum(1 for r in mine if r["by"] == by and r["where"].startswith("Cards"))
+            if n:
+                lines.append(
+                    "%s: %d card%s %s (references/standards_cards.md, rule 13; a warning only)"
+                    % (
+                        name,
+                        n,
+                        "" if n == 1 else "s",
+                        "with a figure line but no 'visual' line"
+                        if by == "author"
+                        else "marked visual without one verified figure in form",
+                    )
+                )
     for name in sorted({r["file"] for r in lint["review"]}):
         n5 = sum(1 for r in lint["review"] if r["file"] == name and r["rule"] == 5)
         n6 = sum(1 for r in lint["review"] if r["file"] == name and r["rule"] == 6)
@@ -902,16 +989,17 @@ def lint_lines(lint):
                 "%s: %d abbreviation%s not spelled out at first use (references/standards.md, rule 5)"
                 % (name, n5, "" if n5 == 1 else "s")
             )
-        n8 = sum(1 for r in lint["review"] if r["file"] == name and r["rule"] == 8)
         if n6:
             lines.append(
                 "%s: time anchors look mixed in %d place%s (references/standards.md, rule 6)"
                 % (name, n6, "" if n6 == 1 else "s")
             )
-        if n8:
+        n13 = sum(1 for r in lint["review"] if r["file"] == name and r["rule"] == 13)
+        if n13:
             lines.append(
-                "%s: the listening candidates of %d topic%s are not three episodes in form "
-                "(references/standards_listening.md, rule 8)" % (name, n8, "" if n8 == 1 else "s")
+                "%s: %d card%s on a subject and setting the learner already has cards for: blank no "
+                "known fact (references/standards_cards.md, rule 13)"
+                % (name, n13, "" if n13 == 1 else "s")
             )
     return lines
 
@@ -921,8 +1009,8 @@ def lint_summary(lint, details=None):
         "abbreviations": sum(1 for r in lint["review"] if r["rule"] == 5),
         "time_anchors": sum(1 for r in lint["review"] if r["rule"] == 6),
     }
-    if any(r["rule"] == 8 for r in lint["review"]):
-        out["listening"] = sum(1 for r in lint["review"] if r["rule"] == 8)
+    if any(r["rule"] == 13 for r in lint["review"]):
+        out["known_facts"] = sum(1 for r in lint["review"] if r["rule"] == 13)
     if lint.get("figures"):
         out["figures"] = len(lint["figures"])
     if lint["review"] or lint.get("figures"):
@@ -943,8 +1031,8 @@ def write_lint_details(folder, lint):
     titles = {
         5: "Rule 5: abbreviations not spelled out at first use in the presented text",
         6: "Rule 6: more than one time anchor in one case or question",
-        8: "Rule 8: listening candidates that are not three episodes in form (for the checker, "
-        "evidence_check.md §6; the author changes nothing here)",
+        13: "Rule 13: cards whose key nests with one the learner has (standards_cards.md, known "
+        "facts): blank no fact the learner already has a card for",
     }
     lines = [
         "# Lint: judgement calls (references/standards.md)",
@@ -954,18 +1042,21 @@ def write_lint_details(folder, lint):
         "where the finding is wrong.",
         "",
     ]
-    for rule in (5, 6, 8):
+    for rule in (5, 6, 8, 13):
         rows = [r for r in lint["review"] if r["rule"] == rule]
         if rows:
             lines += ["## %s" % titles[rule], ""]
             lines += ["- %s, %s: %s" % (r["file"], r["where"], r["detail"]) for r in rows]
             lines.append("")
     for by, title in (
-        ("author", "Figures: finding lines (the author's; a warning, never a block)"),
+        (
+            "author",
+            "Figures: finding lines and visual cards (the author's; a warning, never a block)",
+        ),
         (
             "checker",
-            "Figures: the figures under them (for the checker, evidence_check.md §7; the "
-            "author changes nothing here)",
+            "Figures: the figures under them and on visual cards (for the checker, "
+            "evidence_check.md §7; the author changes nothing here)",
         ),
     ):
         rows = [r for r in lint.get("figures") or [] if r["by"] == by]

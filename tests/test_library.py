@@ -15,7 +15,7 @@ import pytest
 
 from conftest import ROUND
 from examples import cme
-from test_listening import LINK, PICKS
+from test_listening import APPLE, LINK, PICKS
 from test_page import PAGE, SECRETS, STATE, page_text, render, store_with
 from test_page_file import assert_blind
 
@@ -151,6 +151,7 @@ def test_the_page_file_lists_reading_and_listening_of_the_saved_session(work):
             "link": LINK,
             "minutes": 42,
             "show": "Example Show",
+            "apple": APPLE,
         },
         {
             "session": "S0001",
@@ -159,9 +160,10 @@ def test_the_page_file_lists_reading_and_listening_of_the_saved_session(work):
             "topic": "PULM-04",
             "label": label("PULM-04"),
             "title": "Episode two",
-            "link": PICKS[1]["link"].split("?")[0],
+            "link": PICKS[1]["link"],
             "minutes": 31,
             "show": "Other Show",
+            "apple": None,
         },
     ]
     assert all(label(t) for t in ("GEN-11", "HEME-01", "PULM-04"))
@@ -359,6 +361,7 @@ LIBRARY = [
         "link": LINK,
         "minutes": 42,
         "show": "SHOW-NAME",
+        "apple": APPLE,
     },
     {
         "session": "S0001",
@@ -423,6 +426,13 @@ def test_the_page_lists_reading_and_listening_by_session_and_topic(tmp_path):
         in view
     )
     assert '<a href="%s" target="_blank" rel="noopener noreferrer">' % LINK in view
+    # a podcast pick has its two links (issue #238): Apple Podcasts and any other app
+    assert (
+        '<a href="%s" target="_blank" rel="noopener noreferrer">Apple Podcasts</a> · '
+        '<a href="%s" target="_blank" rel="noopener noreferrer">Other apps</a>'
+        % (APPLE, LINK)
+        in view
+    )
     assert "javascript:" not in view  # only web links become links
     assert view.index("OTHER-PAST-SESSION") < view.index("PAST-SESSION-TITLE")  # S0002 before S0001
     assert out["ids"]["c-library"] == "3" and out["ids"]["lib-count"] == "3 of 3 to do"

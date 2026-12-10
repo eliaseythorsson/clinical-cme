@@ -1,5 +1,6 @@
 {
  "schema": 4,
+ "skill_version": "8.10.0",
  "gen": 7,
  "created": "2026-01-05",
  "updated": "2026-01-20",
@@ -20,13 +21,14 @@
   "weaknesses": [],
   "domain_self_ratings": {
    "CARD": 3,
-   "TOX": 2
+   "TOX": 4
   },
   "domain_emphasis": {},
   "notes": "",
   "onboarded_at": "2026-01-05",
   "podcast_sources": null,
-  "utc_offset": null
+  "utc_offset": null,
+  "library": null
  },
  "config": {
   "session_minutes": 35,
@@ -36,6 +38,7 @@
   "round_set_at": "2026-01-05T08:00:00Z",
   "case_format": "unfolding",
   "feedback_depth": "detailed",
+  "evidence_ladder": true,
   "target_sessions_per_week": 3,
   "review_interval_days": 42,
   "intervals_days": [
@@ -49,7 +52,7 @@
   "new_topics_per_round": 1,
   "lab_units": "SI",
   "blood_gas_units": "mmHg",
-  "guideline_region": "Iceland/Europe",
+  "guideline_region": "International",
   "item_order": "mcqs_first",
   "helpers": true,
   "prepare_ahead": true,
@@ -70,10 +73,12 @@
    "focused",
    "case"
   ],
-  "evidence_ladder": true,
+  "spacing_preset": "wide",
+  "spacing_preset_set_at": null,
   "guideline_sweeps": "custom",
   "figures": true,
   "flashcards": true,
+  "cards_per_round": 16,
   "under_the_hood": true,
   "basis_questions": true,
   "extras_set_at": null,
@@ -277,8 +282,7 @@
  "unreflected": null,
  "block": null,
  "blocks": [],
- "skill_version": "8.2.0",
- "ledger_format": 1,
  "positions": [],
- "mappings": []
+ "mappings": [],
+ "ledger_format": 1
 }

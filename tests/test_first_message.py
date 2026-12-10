@@ -213,13 +213,16 @@ def test_start_prints_all_the_first_message_needs(stores):
     out = w.start(day)
     assert out["present"].startswith("Q1.") and out["prepared"]["present_block"] == "questions"
     last = dt.date.fromisoformat(out["last_session"]["date"])
+    block = out["block"]["line"]
+    if out["block"]["starts"]:  # a block that starts gives its reason (Wide's blocks: six rounds)
+        block += ". New block: %s" % out["block"]["reason"]
     assert (
         out["opening"]
         == "Today's round: 3 MCQs + 1 focused question + the case, about %d minutes. %s. "
         "Last saved session: %d %s."
         % (
             out["plan"]["estimated_minutes"],
-            out["block"]["line"],
+            block,
             last.day,
             cme.MONTHS[last.month - 1],
         )
@@ -233,11 +236,10 @@ def test_start_prints_all_the_first_message_needs(stores):
             it["domain"] == out["block"]["theme"]
         ):  # the theme is the one thing the opening line names
             continue
-        for word in (
-            it["topic"],
-            labels[it["topic"]]["label"],
-            cme.domain_name(w.read_ledger(), it["domain"]),
-        ):
+        words = [cme.domain_name(w.read_ledger(), it["domain"])]
+        if it["topic"]:  # a wildcard left to the author names only its domain
+            words += [it["topic"], labels[it["topic"]]["label"]]
+        for word in words:
             assert word not in out["opening"]
 
 

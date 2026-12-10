@@ -43,6 +43,10 @@ nothing else in it except as said below.
   that test is one clinicians often forget to order (`{skill}/references/standards.md`,
   rule 7: such a result is requested by the learner, or the question asks for the test)? If
   so, lower the item's score and name the item under `concerns`, starting the line "Rule 7:".
+- Is an MCQ pure recall (`{skill}/references/standards_cards.md`, rule 15): would a learner who
+  knows one fact (a dose, an organism, a threshold) pick the keyed option as surely with the
+  vignette deleted? If so, lower the item's score and name it under `concerns`, starting the line
+  "Rule 15:".
 - An entry marked `"answered": false` is a case the learner did not answer. Rate it as written
   if it was presented (it is in the messages); if it never was, leave its `score` as `null`.
 

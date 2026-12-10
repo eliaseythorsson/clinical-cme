@@ -272,8 +272,9 @@ def write_draft(work, part):
     )
     if contradicted:
         lines.append(
-            "<!-- check: the evidence check found %d key(s) contradicted: grade against the "
-            "guidance, and correct the key and its blocks -->" % contradicted
+            "<!-- check: the evidence check found %d key(s) contradicted (an MCQ flagged pure "
+            "recall, rule 15, counts here too: its key stands): read its Notes, grade against the "
+            "guidance, and correct a contradicted key and its blocks -->" % contradicted
         )
     glossary = len(lines)
     lines.append("")
@@ -468,7 +469,7 @@ def _draft_closing(work, rnd, plan, has_case, set_aside, answered, blocks, flags
             if body and body.strip():
                 lines += ["<!-- notes: Listening -->", body.strip(), "<!-- /notes -->"]
         lines.append(
-            live("Listening: one episode per topic, the candidate that matches the learner's gap")
+            live("Listening: up to three episodes for the round, from listen-match (listening.md)")
         )
     hood = hood_block_of(work, has_case, plan, answered, blocks)
     if hood:  # last before the reflection prompt (feedback_guide.md §2 E3)
@@ -547,7 +548,8 @@ def unsettled_cards(work, keys):
     return sum(
         1
         for c in round_cards(files)[0]
-        if c["item"] in keys and not card_verdict(evidence.get(c["kit"]), c.get("fact"))["verdict"]
+        if c["item"] in keys
+        and not card_verdict(evidence.get(c["kit"]), c.get("fact"), c)["verdict"]
     )
 
 

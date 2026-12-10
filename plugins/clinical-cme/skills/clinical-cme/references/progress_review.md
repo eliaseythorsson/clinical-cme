@@ -65,7 +65,8 @@ If some of the period's older sessions have no transcript (only scores, gaps and
 - Coverage: domains practised with mean latest score; blueprint domains not yet touched.
 - **What you learned**: gaps resolved in the period, one plain line each, plus key learning
   points. The most useful part; keep it concrete. `gaps_resolved` holds only gaps closed by a
-  retest; those the learner closed are in `gaps_closed_by_learner` and are not "learned".
+  retest; those the learner closed are in `gaps_closed_by_learner` and those the fact-gap pass
+  handed to flashcards in `gaps_closed_by_cards` (#205): neither is "learned".
 - Still open: persisting gaps, grouped by domain, shortest description each.
 - Calibration: how often comfort matched performance; confident-but-low and good-but-unsure topics.
 - Trend: topics that clearly improved or declined.

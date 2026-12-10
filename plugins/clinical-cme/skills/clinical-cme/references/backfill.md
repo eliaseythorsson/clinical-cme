@@ -53,3 +53,24 @@ in `<work>/backfill/`, and you say nothing of which topics the cards are on.
 
 The prepared round stays as it is. A card of it on a fact now carded is simply not released at
 its save.
+
+## Fact-only gaps (once per ledger)
+
+Read this when `close` printed `fact_gap_pass` (with `turn`: its `read`). With facts going to cards
+(`config.spacing.fact_misses_to_cards`, `state_schema.md` §4), a miss about a fact alone becomes a
+card rather than a gap's retest; a ledger kept before that may still hold such gaps. This pass,
+once per ledger and only with flashcards on, turns them into cards and closes them. Strict: only a
+gap every item behind which was coded with fact misses alone (knowledge: missing, numeric,
+outdated), its main decision right or wrong; an uncoded or mixed gap stays open.
+
+After the close has been sent and published, in a job of its own, the steps above with `--gaps`:
+
+1. `python3 cme.py backfill --work <work> --gaps` (with `ready` false: read `read`, then
+   `--gaps --read`). `backfill` false: `done`, `flashcards_off`, `fact_misses_off` or
+   `nothing_eligible`, nothing to say; with `files`, publish them (`publishing.md`), unsaid.
+2. `author` true: the author and the checker as in steps 3 and 4 (the same prompts). `author`
+   false: no card to write; go on.
+3. `finish-backfill` and publish as in steps 5 and 6.
+4. Say nothing now: the next round's `close` prints `fact_gaps_closed` once, and its `say` lists
+   the gaps closed (with `turn`, in its `say`). Then give that line and the short list, each
+   gap's label and text, so that no gap disappears unseen.

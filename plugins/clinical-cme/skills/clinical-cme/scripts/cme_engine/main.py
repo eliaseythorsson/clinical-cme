@@ -19,6 +19,7 @@ from . import (
     clock,
     constants,
     draft,
+    evidence,
     forms,
     guidelines,
     init,
@@ -26,16 +27,18 @@ from . import (
     layout,
     ledger,
     lint,
+    listen,
     logs,
-    mapping,
     page,
     plan,
+    podcasts,
     prepared,
     record,
     round_commands,
     round_text,
     scheduling,
     settings,
+    spacing,
     start,
     stats,
     store,
@@ -50,12 +53,13 @@ from .backfill import cmd_backfill, cmd_finish_backfill
 from .cards import cmd_request_card, cmd_tag_checks
 from .clock import SENT_PARTS, cmd_sent
 from .draft import DRAFT_PARTS, cmd_draft
+from .evidence import cmd_evidence_confirm, cmd_evidence_match, cmd_topic_cards
 from .guidelines import round_tag_results
 from .init import cmd_blueprint_export, cmd_init, cmd_validate
 from .layout import STATE_PATH
 from .lint import cmd_keys
+from .listen import cmd_listen_match
 from .logs import cmd_addendum, cmd_import, cmd_rebuild_page, cmd_review_doc
-from .mapping import cmd_apply_mapping
 from .plan import PLAN_OPTIONS
 from .prepared import cmd_finish_prepare, cmd_prepare, cmd_present
 from .record import cmd_override
@@ -362,9 +366,11 @@ TURN_LABELS = (
 
 MODULES = (
     constants,
+    spacing,
     layout,
     utilities,
     usage,
+    podcasts,
     blueprint,
     scheduling,
     ledger,
@@ -379,13 +385,14 @@ MODULES = (
     guidelines,
     cards,
     lint,
+    listen,
+    evidence,
     clock,
     plan,
     prepared,
     start,
     stats,
     settings,
-    mapping,
     init,
     backfill,
     forms,
@@ -508,6 +515,7 @@ def build_parser():
     s = command("backfill", cmd_backfill)
     s.add_argument("--read", action="store_true")
     s.add_argument("--lint", action="store_true")
+    s.add_argument("--gaps", action="store_true")
     s = command("finish-backfill", cmd_finish_backfill)
     s.add_argument("--revised", action="store_true")
     s.add_argument("--deck")
@@ -516,6 +524,22 @@ def build_parser():
     s.add_argument("--results", action="append")
     s.add_argument("--due", choices=("review", "rolling"), default="review")
     s.add_argument("--sweep", type=int)
+    s = command("evidence-match", cmd_evidence_match)
+    s.add_argument("--find", action="append")
+    s.add_argument("--tag", action="append")
+    s.add_argument("--top", type=int)
+    s.add_argument("--full", action="store_true")
+    s.add_argument("--row", action="append")
+    s = command("evidence-confirm", cmd_evidence_confirm)
+    s.add_argument("--row", nargs="+", action="append")
+    s.add_argument("--merge", action="append")
+    s = command("topic-cards", cmd_topic_cards)
+    s.add_argument("--plan")
+    s.add_argument("--subtopic", action="append")
+    s = command("listen-match", cmd_listen_match)
+    s.add_argument("--specific", action="append")
+    s.add_argument("--topic", action="append")
+    s.add_argument("--broad", action="append")
     s = command("keys", cmd_keys, work=False)
     s.add_argument("paths", nargs="+")
     s.add_argument("--plan")
@@ -549,9 +573,6 @@ def build_parser():
     s = command("theme", cmd_theme)
     s.add_argument("--set")
     s.add_argument("--another", action="store_true")
-    s = command("apply-mapping", cmd_apply_mapping)
-    s.add_argument("--mapping", required=True)
-    s.add_argument("--check", action="store_true")
     s = command("init", cmd_init)
     s.add_argument("--profile", default="{}")
     s.add_argument("--config", default="{}")

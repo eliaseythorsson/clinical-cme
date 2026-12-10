@@ -248,10 +248,22 @@ def test_the_anki_export_is_the_engines_anki_file(tmp_path):
             tags=["A B", " "],
         ),
         dict(round_card(4), cloze="", source=None, date=None),
+        # #208: a figure goes on Back Extra in both files; one out of form in neither
+        dict(
+            round_card(5),
+            figure={
+                "link": "https://example.org/fig",
+                "source": "Radiopaedia (sign-in)",
+                "look": "the  ring",
+                "sign_in": True,
+            },
+        ),
+        dict(round_card(6), figure={"link": "ftp://x", "source": "S", "look": "L"}),
     ]
     stored = [dict(c, **{k: v for k, v in stored_card(0).items() if k not in c}) for c in cards]
     out = core(tmp_path, "DeckComforts.anki(%s)" % json.dumps(stored))
     assert out == cme.anki_text(cards)
+    assert out.count(" — Figure: ") == 1 and "https://example.org/fig Look at the ring" in out
     # a retired card says so in its tags; nothing else changes
     gone = core(tmp_path, "DeckComforts.anki(%s)" % json.dumps([dict(stored[0], retired=True)]))
     assert gone == cme.anki_text(cards[:1]).replace("HEME-01\t", "HEME-01 clinical-cme::retired\t")

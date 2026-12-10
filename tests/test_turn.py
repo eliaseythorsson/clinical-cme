@@ -630,3 +630,23 @@ def test_the_checker_runs_on_the_usage_preset_s_model_and_the_author_on_the_exam
 def test_economy_checks_on_sonnet_and_is_meant_for_sonnet_or_above(tmp_path):
     floor, checkers, _ = checker_models(Turns(tmp_path).setup(config={"usage": "economy"}))
     assert floor == "Claude Sonnet 5.5" and checkers and set(checkers) == {"sonnet"}
+
+
+def test_a_learner_who_keeps_a_library_is_sent_to_bring_in_its_small_files(t):
+    """Issue #273: the check ladder starts with the library's small files, before the round is
+    written; a learner without one never sees the setting or the reference."""
+    out = t.begin()
+    assert "library" not in out["next"]["keep"] and "evidence_library.md" not in files(out["next"])
+    other = Path(t.path) / "other"
+    other.mkdir()
+    t2 = Turns(other).setup()
+    store = t2.store()
+    path = os.path.join(store, "data", "state.json")
+    with open(path, encoding="utf-8") as f:
+        st = json.load(f)
+    st["profile"]["library"] = "someone/their-library"
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(st, f)
+    out = t2.begin()
+    assert out["next"]["keep"]["library"] == "someone/their-library"
+    assert files(out["next"]) == ["unprepared.md", "evidence_library.md"]

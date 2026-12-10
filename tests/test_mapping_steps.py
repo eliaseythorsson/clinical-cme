@@ -6,7 +6,7 @@ import copy
 import pytest
 
 import examples
-from examples import cme
+from examples import cme, maintain
 from test_two_level import DAY, two_level
 
 
@@ -50,8 +50,8 @@ def test_every_problem_is_named_before_anything_changes():
         ],
         topics=[{"topic": "NOPE-09", "to": "GI-02"}, {"to": "GI-02"}],
     )
-    with pytest.raises(cme.CmeError) as e:
-        cme.apply_mapping(st, m, DAY)
+    with pytest.raises(maintain.cme.CmeError) as e:
+        maintain.apply_mapping(st, m, DAY)
     msg = str(e.value)
     for part in (
         "items[1] (S0001 mcq GEN-01): no such item",
@@ -74,9 +74,9 @@ def test_several_items_on_one_topic_are_told_apart_by_stem_words_or_by_number():
     s["items"].append(dict(s["items"][2], stem="Second stem on the same topic"))
     s["items"][2]["stem"] = "First stem"
     item = {"session": "S0001", "type": "mcq", "topic": "GEN-01"}
-    with pytest.raises(cme.CmeError, match='2 items match: add "stem"'):
-        cme.apply_mapping(copy.deepcopy(st), mapping(items=[dict(item, to="GI-02a")]), DAY)
-    out = cme.apply_mapping(
+    with pytest.raises(maintain.cme.CmeError, match='2 items match: add "stem"'):
+        maintain.apply_mapping(copy.deepcopy(st), mapping(items=[dict(item, to="GI-02a")]), DAY)
+    out = maintain.apply_mapping(
         st,
         mapping(items=[dict(item, stem="SECOND stem", to="GI-02a"), dict(item, n=1, to="GI-02b")]),
         DAY,
@@ -94,7 +94,7 @@ def test_a_retired_topic_takes_its_positions_and_its_record_to_the_topic_it_fold
     st["positions"] = [{"id": "P0001", "topic": "NEURO-03", "point": "p", "text": "t"}]
     rec = dict(st["topics"]["NEURO-03"])
     assert "NEURO-01" not in st["topics"]
-    out = cme.apply_mapping(st, mapping(topics=[{"topic": "NEURO-03", "to": "NEURO-01"}]), DAY)
+    out = maintain.apply_mapping(st, mapping(topics=[{"topic": "NEURO-03", "to": "NEURO-01"}]), DAY)
     assert out["retired"] == [{"topic": "NEURO-03", "into": "NEURO-01"}]
     assert st["positions"][0]["topic"] == "NEURO-01"
     assert "NEURO-03" not in st["topics"]
@@ -112,7 +112,7 @@ def test_a_gap_mapped_to_a_topic_alone_drops_its_sub_topic_only_when_it_moves():
     st["gaps"].append(
         {"id": "G0099", "topic": "GI-02", "gap": "g", "subtopic": "GI-02a", "date": "2026-10-20"}
     )
-    out = cme.apply_mapping(
+    out = maintain.apply_mapping(
         st,
         mapping(gaps=[{"topic": "ENDO-06", "to": "ENDO-06"}, {"gap": "G0099", "to": "CARD-05"}]),
         DAY,
@@ -132,7 +132,7 @@ def test_items_without_a_score_make_no_record_and_a_session_without_reasons_is_k
     s = session(st, "S0001")
     s["why"] = None
     s["items"][2]["mastery"] = None
-    out = cme.apply_mapping(
+    out = maintain.apply_mapping(
         st,
         mapping(items=[{"session": "S0001", "type": "mcq", "topic": "GEN-01", "to": "GI-03"}]),
         DAY,
@@ -144,5 +144,5 @@ def test_items_without_a_score_make_no_record_and_a_session_without_reasons_is_k
 def test_an_open_gap_on_a_topic_without_a_record_gets_one():
     st = ledger()
     st["gaps"].append({"topic": "GI-05", "gap": "g", "date": "2026-10-20"})
-    cme.apply_mapping(st, mapping(gaps=[{"topic": "ENDO-06", "to": "ENDO-06a"}]), DAY)
+    maintain.apply_mapping(st, mapping(gaps=[{"topic": "ENDO-06", "to": "ENDO-06a"}]), DAY)
     assert "GI-05" in st["topics"] and st["topics"]["GI-05"]["domain"] == "GI"

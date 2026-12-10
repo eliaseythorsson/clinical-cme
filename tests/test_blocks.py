@@ -12,7 +12,7 @@ import re
 import pytest
 
 import examples
-from conftest import SKILL
+from conftest import SKILL, on_base
 from examples import LEDGERS, cme
 
 # the example ledgers written before blocks (`drilled`, issue #18, is in the middle of one)
@@ -50,7 +50,7 @@ def play_rounds(st, start, n, every=3, **options):
 
 
 def fresh():
-    return examples.load_ledger("fresh"), examples.today_of("fresh")
+    return on_base(examples.load_ledger("fresh")), examples.today_of("fresh")
 
 
 # ---- the mix
@@ -132,17 +132,18 @@ def test_the_plan_takes_the_backlog_shares_from_six_overdue_topics(n_due, backlo
         assert sum(it["share"] == "repeat" for it in plan["items"]) == 2
 
 
-def test_a_backlog_is_worked_off_faster(monkeypatch):
-    def retested(rounds):
+def test_a_backlog_is_worked_off_faster():
+    def retested(rounds, backlog_overdue=None):
         st, today = overdue_ledger(11)
         st["config"]["mcqs"] = 3
+        if backlog_overdue:
+            st["config"]["spacing"]["backlog_overdue"] = backlog_overdue
         backlog = set(st["topics"])
         plans = play_rounds(st, today, rounds)
         return len({it.get("topic") for p in plans for it in p["items"]} & backlog)
 
     faster = retested(8)
-    monkeypatch.setattr(cme, "BACKLOG_OVERDUE", 10**6)  # the shares as before issue #79
-    assert faster >= retested(8) + 3
+    assert faster >= retested(8, 10**6) + 3  # the shares as before issue #79
 
 
 def test_a_block_of_rounds_follows_the_mix_and_keeps_the_case_on_the_theme():
@@ -382,13 +383,22 @@ def test_the_default_blueprint_has_each_area_once_and_md_and_json_agree():
     ]
 
 
-def test_a_ledger_with_tox_and_emrg_is_migrated_on_load():
+def test_a_blueprint_with_tox_and_emrg_is_merged_into_one_area():
+    """Issue #80: what `init` and `settings --blueprint` do with a blueprint that lists one area
+    under two codes (the load step no longer does it: no ledger from 7.0 on has two, issue #135)."""
     raw = examples.load_ledger("overdue", raw=True)
-    assert "EMRG" in raw["blueprint"] and raw["topics"]["EMRG-02"]["domain"] == "EMRG"
+    tox = raw["blueprint"]["TOX"]  # as the default had it before #80: the same area twice
+    raw["blueprint"]["EMRG"] = {
+        "name": tox["name"],
+        "weight": 0.6,
+        "topics": {t: tox["topics"].pop(t) for t in ("EMRG-01", "EMRG-02")},
+    }
+    raw["topics"]["EMRG-02"]["domain"] = "EMRG"
+    raw["profile"]["domain_self_ratings"].update(TOX=4.0, EMRG=2)
     raw["block"] = {"theme": "EMRG", "round": 0, "length": 12, "declined": ["TOX", "EMRG", "CARD"]}
     raw["blocks"] = [{"theme": "EMRG", "round": 12, "length": 12}]
     raw["profile"]["domain_emphasis"] = {"EMRG": 1.5}
-    st = cme.make_current(copy.deepcopy(raw))
+    st = cme.make_current(cme.migrate_domains(copy.deepcopy(raw)))
     assert "EMRG" not in st["blueprint"] and len(st["blueprint"]["TOX"]["topics"]) == 5
     assert st["topics"]["EMRG-02"]["domain"] == "TOX"
     assert (
@@ -399,7 +409,7 @@ def test_a_ledger_with_tox_and_emrg_is_migrated_on_load():
     assert st["block"]["theme"] == "TOX" and st["block"]["declined"] == ["TOX", "CARD"]
     assert st["blocks"][0]["theme"] == "TOX"
     again = copy.deepcopy(st)
-    assert cme.make_current(again) == st  # a no-op afterwards
+    assert cme.migrate_domains(again) == st  # a no-op afterwards
     assert cme.canon_domain(st, "EMRG") == "TOX" and cme.find_domain(st, "EMRG") == "TOX"
     assert cme.topic_domain(st, "EMRG-01") == "TOX"
     # a one-off round on the old code is a round on the merged area
@@ -444,8 +454,9 @@ def test_opening_line_names_the_theme_and_position_and_nothing_else(name, work):
     out = work.start(LEDGERS[name])
     plan = work.read_json("plan.json")
     names = {info["name"] for info in st["blueprint"].values()}
-    m = re.match(r"^Block: (.+), round (\d+) of 12$", out["block"]["line"])
+    m = re.match(r"^Block: (.+), round (\d+) of (\d+)$", out["block"]["line"])
     assert m and m.group(1) in names and m.group(2) == "1"
+    assert int(m.group(3)) == cme.spacing_policy(st).block_length == 6  # the default, Wide
     # a block that starts also gives its reason (issue #17): domain level, like the theme itself
     assert out["block"]["starts"] is True and out["block"]["reason"].startswith(m.group(1) + ": ")
     assert {k: v for k, v in out["block"].items() if k != "reason"} == {

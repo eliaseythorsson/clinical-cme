@@ -1,7 +1,9 @@
 """The load step (issue #83): one ledger per era an older engine wrote goes in, a current ledger
 comes out. The era ledgers in tests/fixtures/ledgers/eras/ are synthetic and frozen (tests/fixtures/ledgers/build.py
 --era made them from the `new_state` of the engine of each era); the current ledger each becomes
-is saved in eras/expected/. To accept a deliberate change to the load step:
+is saved in eras/expected/. Only the eras the engine still reads have one: a ledger from before
+7.0 is refused (issue #135), as the tests at the end show. To accept a deliberate change to the
+load step:
 
     CME_UPDATE_EXPECTED=1 python3 -m pytest -q tests/test_eras.py
 
@@ -17,7 +19,7 @@ from conftest import Work
 from examples import cme
 
 ERAS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures", "ledgers", "eras")
-ERAS = ("4_1_mix_not_a_setting", "4_2", "4_3", "5_0", "6_0", "newer")
+ERAS = ("7_0", "newer")
 UPDATE = os.environ.get("CME_UPDATE_EXPECTED") == "1"
 TODAY = "2026-01-27"
 
@@ -73,7 +75,10 @@ def test_every_era_is_read_by_the_commands(era, tmp_path):
         return
     out = json.loads(r.stdout)
     assert out["plan"]["case"] in (0, 1) and out["plan"]["estimated_minutes"] > 0
-    assert out["speed_settings_new"] is (era in ("4_1_mix_not_a_setting", "4_2"))
+    assert out["speed_settings_new"] is False
+    # every era is from before the spacing presets (#200): told once what its spacing now is
+    assert out["spacing_new"].startswith("Spacing is now Wide: ")
+    assert out["spacing"]["preset"] == "wide" and out["spacing"]["own"] == []
     # the first write stores the current ledger, stamped
     w.run("--today", TODAY, "settings", "--work", w.path, "--config", '{"reminders": false}')
     written = w.read_json("publish", "data", "state.json")
@@ -82,55 +87,9 @@ def test_every_era_is_read_by_the_commands(era, tmp_path):
     assert cme.shape_problems(written) == []
 
 
-def test_a_ledger_from_before_the_mix_was_a_setting_keeps_the_mix_and_length_of_its_time():
-    st = cme.make_current(raw("4_1_mix_not_a_setting"))
-    assert {k: st["config"][k] for k in cme.LEGACY_CONFIG} == {
-        "mcqs": 3,
-        "focused": 0,
-        "case": True,
-        "session_minutes": 20,
-    }
-    assert cme.upgrades_needed(raw("4_1_mix_not_a_setting"))[0] == "settings_of_4_2"
-    # a ledger that has a mix keeps its own: the legacy values fill only what is missing
-    assert (
-        cme.make_current(raw("4_2"))["config"]["session_minutes"] == 20
-    )  # its own (the 4.2 default)
-    assert cme.make_current(raw("5_0"))["config"]["session_minutes"] == 35
-
-
-def test_a_4_2_ledger_gets_its_paragraphs_one_area_code_and_the_settings_of_later_versions():
-    old = raw("4_2")
-    st = cme.make_current(copy.deepcopy(old))
-    assert cme.upgrades_needed(old) == ["paragraphs", "one_code_per_area", "set_by_learner"]
-    prof = st["profile"]
-    assert (
-        prof["journey"] == "Consultant physician\n\nExample: night shifts"
-        and prof["journey_label"] == "attending"
-    )
-    assert (
-        prof["aim"] == "Example: pass the exam" and prof["role"] == "Consultant physician"
-    )  # kept as it was
-    assert prof["specialty"] == cme.DEFAULT_PROFILE["specialty"]  # null: the default
-    assert "EMRG" not in st["blueprint"] and "EMRG-01" in st["blueprint"]["TOX"]["topics"]
-    assert prof["domain_self_ratings"] == {"CARD": 3, "TOX": 2}  # the lower of the two
-    assert (
-        st["topics"]["EMRG-01"]["domain"] == "TOX"
-        and st["sessions"][0]["items"][0]["domain"] == "TOX"
-    )
-    assert st["config"]["guideline_region"] == "Europe"  # its own value, not today's default
-    assert all(
-        st["config"][k] is True
-        for k in ("helpers", "prepare_ahead", "listening", "evidence_ladder")
-    )
-    assert st["config"]["mirror"] is None  # a setting no longer known stays as it was
-    assert st["block"] is None and st["blocks"] == [] and st["positions"] == []
-    assert st["gaps"] == old["gaps"]  # history is read as it was written
-    assert st["review"]["period_start"] == old["review"]["period_start"]
-
-
-def test_a_6_0_ledger_is_left_as_it_is_but_for_what_came_after_it():
-    old = raw("6_0")
-    old["profile"]["utc_offset"] = None  # the learner's UTC offset (issue #84): unset, UTC
+def test_a_7_0_ledger_is_left_as_it_is_but_for_what_came_after_it():
+    old = raw("7_0")
+    old["profile"]["library"] = None  # where a library of their own is kept (issue #245): none
     old["config"]["guideline_sweeps"] = (
         "custom"  # which guideline tags are swept per learner (issue #91)
     )
@@ -143,10 +102,13 @@ def test_a_6_0_ledger_is_left_as_it_is_but_for_what_came_after_it():
     old["config"].update(
         flashcards=True, under_the_hood=True, basis_questions=True, extras_set_at=None
     )
-    assert cme.make_current(raw("6_0")) == dict(
+    old["config"]["cards_per_round"] = 16  # the round's card budget (issue #203): the default
+    # the spacing presets (issue #200): the default preset, Wide; the old default ladder it holds
+    # stays as stored and reads as the preset's (no upgrade step, ADR 0026)
+    old["config"].update(spacing_preset="wide", spacing_preset_set_at=None)
+    assert cme.upgrades_needed(raw("7_0")) == ["set_by_learner"]
+    assert cme.make_current(raw("7_0")) == dict(
         old,
-        positions=[],
-        mappings=[],
         skill_version=cme.SKILL_VERSION,
         ledger_format=cme.LEDGER_FORMAT,
     )
@@ -160,6 +122,7 @@ def test_a_newer_ledger_is_filled_for_reading_and_nothing_else():
     )
     assert st["config"]["a_setting_from_the_future"] is True
     assert st["profile"].pop("utc_offset") is None  # filled for reading (issue #84)
+    assert st["profile"].pop("library") is None  # filled for reading (issue #245)
     assert st["config"].pop("guideline_sweeps") == "custom"  # filled for reading (issue #91)
     assert [st["config"].pop(k) for k in ("usage", "usage_set_at", "set_by_learner")] == [
         "full",
@@ -171,11 +134,16 @@ def test_a_newer_ledger_is_filled_for_reading_and_nothing_else():
         st["config"].pop(k)
         for k in ("flashcards", "under_the_hood", "basis_questions", "extras_set_at")
     ] == [True, True, True, None]  # filled for reading (issue #113)
+    assert st["config"].pop("cards_per_round") == 16  # filled for reading (issue #203)
+    assert [st["config"].pop(k) for k in ("spacing_preset", "spacing_preset_set_at")] == [
+        "wide",
+        None,
+    ]  # filled for reading (issue #200); the ladder it holds stays, no upgrade step runs
     assert {k: v for k, v in st.items() if k not in ("positions", "mappings")} == old
 
 
 def test_a_null_setting_reads_as_the_engine_has_always_read_it():
-    st = raw("6_0")  # stamped 6.0.0; a load would stamp it with this engine's version
+    st = raw("7_0")  # stamped 7.0.0; a load would stamp it with this engine's version
     for k in cme.DEFAULT_CONFIG:
         st["config"][k] = None
     st["profile"]["specialty"] = "  "
@@ -200,13 +168,12 @@ def test_a_null_setting_reads_as_the_engine_has_always_read_it():
         and cfg["review_interval_days"] == 42
         and cfg["round_set_at"] is None
     )
-    # a ledger of the era of the old default (stamped 6.0.0) without a region keeps it (issue #56)
-    assert cfg["guideline_region"] == cme.REGION_OLD_DEFAULT
+    assert cfg["guideline_region"] == cme.DEFAULT_CONFIG["guideline_region"]
     assert st["profile"]["specialty"] == cme.DEFAULT_PROFILE["specialty"]
 
 
 def test_validate_reports_what_does_not_fit_the_declared_shape(tmp_path, capsys):
-    st = raw("6_0")
+    st = raw("7_0")
     st["config"]["mcqs"] = "three"
     st["config"]["helpers"] = 1
     st["profile"]["aim_tags"] = "exam"
@@ -281,3 +248,57 @@ def test_settings_refuse_a_null_on_off_setting(work, key):
         ok=False,
     )
     assert r.returncode != 0 and "must be true or false" in json.loads(r.stdout)["error"]
+
+
+# ---------------------------------------------------------------- a ledger from before 7.0 (issue #135)
+
+
+def before_7_0(stamp):
+    """The 7.0 era ledger as an engine from before 7.0 left it: stamped `stamp` (None: no stamp,
+    as before 6.0), with no ledger format."""
+    st = raw("7_0")
+    if stamp is None:
+        st.pop("skill_version")
+    else:
+        st["skill_version"] = stamp
+    return st
+
+
+@pytest.mark.parametrize("stamp", [None, "4.3.0", "6.0.0", "6.9.9", "not a version", " "])
+def test_a_ledger_from_before_7_0_is_refused_in_one_line(stamp):
+    with pytest.raises(cme.CmeError) as e:
+        cme.make_current(before_7_0(stamp))
+    line = str(e.value)
+    assert "\n" not in line and "from before 7.0" in line and "no longer reads" in line
+    assert "Nothing was written" in line
+    if stamp in ("4.3.0", "6.0.0", "6.9.9"):
+        assert "version %s of the skill" % stamp in line
+
+
+@pytest.mark.parametrize("stamp", ["7.0.0", "7.0", "7.2.0", "8.0.0", cme.SKILL_VERSION])
+def test_a_ledger_from_7_0_on_is_read(stamp):
+    assert cme.make_current(before_7_0(stamp))["skill_version"] == cme.SKILL_VERSION
+
+
+def test_a_ledger_with_a_format_is_never_too_old():
+    """The ledger format came with 8.0 (issue #136): a ledger that has one is read, whatever its stamp."""
+    st = before_7_0(None)
+    st["ledger_format"] = cme.LEDGER_FORMAT
+    assert cme.make_current(st)["ledger_format"] == cme.LEDGER_FORMAT
+
+
+@pytest.mark.parametrize("stamp", [None, "6.0.0"])
+def test_every_command_refuses_a_ledger_from_before_7_0_and_writes_nothing(stamp, tmp_path):
+    w = Work(tmp_path)
+    w.write_ledger(before_7_0(stamp))
+    stored = w.read_ledger()
+    for args in (
+        ("--today", TODAY, "open", "--work", w.path, "--store", w.store()),
+        ("--today", TODAY, "start", "--work", w.path, "--store", w.store()),
+        ("validate", w.ledger),
+    ):
+        r = w.run(*args, ok=False)
+        assert r.returncode != 0, args
+        assert "from before 7.0" in json.loads(r.stdout)["error"], args
+    assert w.read_ledger() == stored
+    assert not os.path.exists(w.pub("data", "state.json"))

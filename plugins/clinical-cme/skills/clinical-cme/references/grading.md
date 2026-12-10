@@ -66,7 +66,8 @@ its answers are committed:
   does not cover (a stated uncertainty, an unexpected but defensible answer). A claim the file
   marks "not verified" is stated qualitatively or left out; search it yourself only if the
   learner's answer turns on it. If the file says a key is contradicted by current guidance,
-  correct the key before grading and grade against the guidance. A claim the file does not
+  correct the key before grading and grade against the guidance (a **Note** on pure recall,
+  rule 15, is no such finding: that key stands). A claim the file does not
   confirm that a prepared block states is flagged in the draft (§2.2): correct it there.
 
 ## 2. Prepared text and live text
@@ -91,6 +92,14 @@ the checked evidence:
   coded like any focused question. A miss is a gap on that item's own topic, written on the
   decision and what it rests on (`save` opens one there if you write none). The feedback names
   no kind of question.
+- **A fact-only miss opens no gap** when the ledger's `config.spacing.fact_misses_to_cards` is
+  on (issue #228): on a topic where every error this round is coded `knowledge` with
+  `knowledge_type` `missing`, `numeric` or `outdated` (`coding.md` §3), whether the main
+  decision was right or the fact made it wrong, the facts are carried by that item's cards,
+  released queued first, not by a retest (a wrong decision brings the topic back sooner all the
+  same). Write the gap summary and the `gaps` as you would; `save` drops a gap of yours on such
+  a topic and says so in a warning (a basis question's miss, a confident error, a transfer gap
+  and the learner's own report keep theirs). Switch off: gaps as before.
 
 Mastery and the coding may wait until after the draft, but not the marks.
 
@@ -108,7 +117,7 @@ final feedback), and prints counts only. The draft holds, in the order of `feedb
   (`missed` also for a right answer given unsure or as a guess); for a focused question and the
   case, the model block, the decisive point or the differential, one block per element chosen
   by its mark, and the pearls; the `deeper` block only for an item answered well (`evidence_depth.md`);
-- the kit's reading pointers and listening candidates as notes, for the final message, and,
+- the kit's reading pointers and listening keywords as notes, for the final message, and,
   beside each item that has them, its figures (`<!-- notes: Figures, Q2 -->`; `feedback_guide.md`
   §2, Figures);
 - its Under the hood note as a block (`<!-- block: Q2 hood -->`), last in the final message before the

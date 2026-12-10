@@ -12,8 +12,10 @@ from .constants import EXTRAS, PARAGRAPHS
 from .layout import PREPARED_PATH
 from .ledger import note_utc_offset
 from .plan import plan_round, plan_summary
+from .podcasts import thin_coverage
 from .prepared import take_prepared
 from .scheduling import review_status
+from .spacing import spacing_notice, spacing_status
 from .store import NEUTRAL, ROUND, open_work, set_aside_round, write_ledger
 from .themed_blocks import based_on, block_status, next_block, plan_counts
 from .usage import (
@@ -23,6 +25,7 @@ from .usage import (
     guideline_context,
     listening_status,
     mix_in_force,
+    spacing_preset_new,
     speed_settings,
     speed_settings_new,
     usage_mode,
@@ -115,9 +118,13 @@ def status_dict(st, path, today):
         **guideline_context(st),  # what the examiner grades against
         # the learner's own paragraphs: the examiner pitches the feedback to them (standards.md rule 4)
         "pitch": {k: (st["profile"][k] or None) for k, _, _ in PARAGRAPHS},
-        # one podcast episode per topic in the final feedback: on or off, the shows to prefer and
-        # to avoid, and `ask_sources` while the learner has not been asked for them yet
-        "listening": listening_status(st),
+        # up to three podcast episodes in the final feedback: on or off, the shows to prefer and
+        # to avoid, `ask_sources` while the learner has not been asked for them yet, and
+        # `thin_coverage` when a block starts in a field the show list hardly covers (issue #238)
+        "listening": start_listening(st),
+        # where the learner keeps the index of their own library, or None (evidence_library.md:
+        # the examiner brings it into the work folder before the evidence is checked)
+        "library": st["profile"].get("library"),
         # links to figures of the visual findings the feedback teaches: on or off, and the caps
         # of the usage mode (feedback_guide.md section 2, Figures)
         "figures": figures_status(st),
@@ -126,7 +133,22 @@ def status_dict(st, path, today):
         "bytes": os.path.getsize(path),
         # true until the first save with version 4.3: tell the learner once about the speed settings
         "speed_settings_new": speed_settings_new(path),
+        # the spacing preset in force (issue #200), and `spacing_new`, the line that tells a learner
+        # from before the presets once what their spacing now is (null for everyone else)
+        "spacing": spacing_status(st),
+        "spacing_new": spacing_notice(cfg) if spacing_preset_new(path) else None,
     }
+
+
+def start_listening(st):
+    """listening_status and, in the first round of a block whose field fewer than two of the
+    listed shows cover, `thin_coverage`: {"area", "shows", "field"}, for one line to the learner."""
+    out = listening_status(st)
+    block = block_status(st)
+    thin = thin_coverage(st, block["name"]) if block and block["starts"] else None
+    if thin:
+        out["thin_coverage"] = dict(thin, field=block["name"])
+    return out
 
 
 def status_block(st):
@@ -169,6 +191,7 @@ def cmd_start(args):
     st, path = current_ledger(work, info)
     today = today or learner_today(st["profile"], at, offset) or job_date(work) or dt.date.today()
     refuse_newer(st)  # a round this engine could not save is not begun
+    spacing_new = spacing_preset_new(path)  # read before a write below stores the preset
     if not args.store and note_utc_offset(st, offset):
         path, _ = write_ledger(work, info, st, today, NEUTRAL, extra)
         extra["utc_offset_recorded"] = offset
@@ -183,6 +206,7 @@ def cmd_start(args):
         # it is set aside
         path, _ = write_ledger(work, info, st, today, ROUND, kept)
     status = status_dict(st, path, today)
+    status["spacing_new"] = spacing_notice(st["config"]) if spacing_new else None
     status.update(extra)
     status.update(kept)
     status["work"] = os.path.abspath(work)
@@ -267,6 +291,11 @@ def cmd_start(args):
         status["opening"] += (
             " This round is written now, for the usage you set on your page: %s."
             % usage_mode(st["config"]).capitalize()
+        )
+    if "spacing" in rewritten:
+        status["opening"] += (
+            " This round is written now, for the spacing you set on your page: %s."
+            % status["spacing"]["name"]
         )
     if any(r in EXTRAS.values() for r in rewritten):
         status["opening"] += " This round is written now, for the extras you switched on your page."

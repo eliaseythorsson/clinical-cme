@@ -88,10 +88,34 @@ def utc_offset(value, where="profile.utc_offset"):
         or not lo <= value <= hi
     ):
         die(
-            "%s must be the learner's offset from UTC in hours, a number from %d to %d (Reykjavik 0, "
+            "%s must be the learner's offset from UTC in hours, a number from %d to %d (London 0, "
             "Los Angeles -8, New York -5, Berlin 1, Delhi 5.5), or null" % (where, lo, hi)
         )
     return int(value) if value == int(value) else value
+
+
+LIBRARY_REPO_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}$")
+
+
+def library_place(value, where="profile.library"):
+    """Where a learner keeps the index of their own library: a repository of theirs as
+    "owner/name" (a GitHub address is cut to that), or a folder as an absolute path; None for
+    none. Dies on anything else."""
+    if value is None:
+        return None
+    if isinstance(value, str):
+        v = re.sub(r"^https?://github\.com/", "", value.strip()).rstrip("/")
+        v = re.sub(r"\.git$", "", v)
+        if LIBRARY_REPO_RE.match(v) or (
+            len(v) <= 300
+            and "\n" not in v
+            and (v.startswith(("/", "~/")) or re.match(r"^[A-Za-z]:\\", v))
+        ):
+            return v
+    die(
+        '%s must be a repository of the learner\'s as "owner/name", a folder as an absolute path, '
+        "or null" % where
+    )
 
 
 def given_offset(args):
@@ -302,12 +326,13 @@ def paragraphs_changed(changes):
 def page_rewrites(changes):
     """What a page setting changed that a round prepared before it was not written for: the
     paragraphs (what the author pitches to), the usage (who writes the items and how far they
-    are checked, issue #93) and an extra that changes what the kits hold (issue #113; not the
-    flashcards, CONTENT_NEUTRAL_CONFIG), by its name on the page. Kept in the ledger at once; the
-    prepared round is set aside."""
+    are checked, issue #93), the spacing preset (which topics the plan takes, issue #200) and an
+    extra that changes what the kits hold (issue #113; not the flashcards, CONTENT_NEUTRAL_CONFIG),
+    by its name on the page. Kept in the ledger at once; the prepared round is set aside."""
     return (
         paragraphs_changed(changes)
         + (["usage"] if "usage" in (changes or {}) else [])
+        + (["spacing"] if "spacing_preset" in (changes or {}) else [])
         + [EXTRAS[k] for k in EXTRAS if k in (changes or {}) and k not in CONTENT_NEUTRAL_CONFIG]
     )
 
@@ -320,48 +345,6 @@ def start_page_changes(changes):
     if len(out) < len(changes or {}):
         out["extras"] = "updated"
     return out
-
-
-STAGE_FROM_ROLE = (  # an old `role`, read for a display label only; first match wins
-    ("medical student", r"student"),
-    ("intern", r"\bintern\b|foundation"),
-    ("resident", r"resident|registrar|trainee|house officer"),
-    ("fellow", r"fellow"),
-    ("senior attending", r"senior (attending|consultant|physician|specialist)|chief|professor"),
-    ("attending", r"attending|consultant|hospitalist|specialist|internist|physician"),
-)
-
-
-def migrate_profile(st):
-    """A ledger from before the paragraphs: fold `role` and `notes` into `journey`, and `goals`
-    into `aim`, where the paragraph is still empty, in the learner's own words (nothing is
-    rephrased or dropped). The old fields stay as they are and are no longer read for the
-    pitch. A stage label is read off `role` when that names a stage; otherwise the labels are
-    left for the assistant (`labels_needed`). Changes `st` in place; a no-op afterwards."""
-    prof = st.get("profile")
-    if not isinstance(prof, dict):
-        return st
-
-    def words(v):
-        if isinstance(v, (list, tuple)):
-            return [x.strip() for x in v if isinstance(x, str) and x.strip()]
-        return [v.strip()] if isinstance(v, str) and v.strip() else []
-
-    if not words(prof.get("journey")):
-        parts = words(prof.get("role")) + words(prof.get("notes"))
-        if parts:
-            prof["journey"] = "\n\n".join(parts)
-            if not prof.get("journey_label"):
-                role = " ".join(words(prof.get("role"))).lower()
-                prof["journey_label"] = next(
-                    (lab for lab, rx in STAGE_FROM_ROLE if role and re.search(rx, role)), None
-                )
-    if not words(prof.get("aim")):
-        parts = words(prof.get("goals"))
-        if parts:
-            prof["aim"] = "\n".join(parts)
-            prof.setdefault("aim_tags", None)
-    return st
 
 
 def canon_domain(st, d):

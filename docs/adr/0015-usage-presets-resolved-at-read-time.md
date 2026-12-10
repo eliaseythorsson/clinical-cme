@@ -62,3 +62,7 @@ The page gets a Full/Economy control (`cme/prefs` `usage`, applied once by its `
 
 Update (8.1.0): the author runs on the model the learner started the conversation in; the
 preset sets the checker's model (Opus/Sonnet) and the lowest model it is meant for (ADR 0023).
+
+## Amended 2026-12-08 (8.5.1)
+
+Economy no longer turns the podcast picks off: since ADR 0027 they come from the episode index and cost no search. `listening` is decided by no preset; a learner's own value stands in both modes.

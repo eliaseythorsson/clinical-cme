@@ -35,7 +35,11 @@ NEUTRAL_CONFIG = {
     "set_by_learner": ["listening"],
     # flashcards only add to a round (#113): turned off, the prepared round's cards stay sealed
     "flashcards": False,
+    # and so does the cards per round (#203): `save` releases no more than the budget in effect
+    "cards_per_round": 40,
     "extras_set_at": "2026-11-01T08:00:00Z",
+    # when the spacing preset was set (#200): the preset itself changes the plan
+    "spacing_preset_set_at": "2026-11-01T08:00:00Z",
 }
 CONTENT_CONFIG = {
     "session_minutes": 30,
@@ -57,6 +61,7 @@ CONTENT_CONFIG = {
     "under_the_hood": False,  # no Under the hood note in the last kit (#113)
     "basis_questions": False,  # no basis question drawn (#113)
     "usage": "economy",  # the author's model and the evidence check (#93)
+    "spacing_preset": "focused",  # which topics come back when (#200)
 }
 NEUTRAL_PROFILE = {
     "display_name": "Dr Example",
@@ -66,8 +71,10 @@ NEUTRAL_PROFILE = {
     "aim_tags": ["exam"],
     "journey_set_at": "2026-10-01T08:00:00Z",
     "aim_set_at": "2026-10-01T08:00:00Z",
-    "utc_offset": -8,
-}  # only dates the rounds (issue #84)
+    "utc_offset": -8,  # only dates the rounds (issue #84)
+    # where the learner's own library is: the checker reads it, no item is written from it
+    "library": "learner/cme-library",
+}
 CONTENT_PROFILE = {
     "journey": "Senior registrar in geriatrics, on call alone at night.",
     "aim": "Pass the specialty exam.",
@@ -176,7 +183,7 @@ def test_a_setting_that_can_change_the_round_sets_the_prepared_round_aside_and_s
     out = settings(w, flag, json.dumps({key: value}))
     name = key if flag == "--config" else "profile." + key
     # Economy (#93) also turns off what its preset decides and the learner did not set themselves
-    changed = {"usage": ["evidence_ladder", "listening", "usage"]}.get(key, [name])
+    changed = {"usage": ["evidence_ladder", "usage"]}.get(key, [name])
     assert out["prepared"]["kept"] is False and out["prepared"]["changed"] == changed
     assert out["prepared"]["why"].startswith("set aside: %s can change" % ", ".join(changed))
     assert names(out) == ["data/page.json", "data/prepared.json", "data/state.json"]

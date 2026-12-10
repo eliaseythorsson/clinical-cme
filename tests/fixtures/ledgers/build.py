@@ -33,7 +33,7 @@ import tempfile
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 import examples  # noqa: E402
-from conftest import BLUEPRINT  # noqa: E402
+from conftest import BLUEPRINT, on_base  # noqa: E402
 from examples import cme  # noqa: E402
 
 
@@ -42,9 +42,11 @@ def day(s):
 
 
 def new_ledger(created, config=None):
-    """What `init` writes, with a fixed time stamp."""
+    """What `init` writes, with a fixed time stamp. The rounds are played on the base spacing,
+    which was every ledger's until the presets (issue #200); `old_settings` takes it out again."""
     st = cme.new_state(day(created))
     cme.deep_merge(st["config"], config or {})
+    on_base(st)
     st["profile"]["onboarded_at"] = created
     st["profile"]["display_name"] = "Example learner"
     st["config"]["round_set_at"] = created + "T08:00:00Z"
@@ -57,6 +59,15 @@ def new_ledger(created, config=None):
         "period_start": created,
     }
     st["gen"] = 1
+    return st
+
+
+def old_settings(st):
+    """The settings as an engine from before the presets wrote them: the base's ladder, no
+    config.spacing and no preset (the load step moves such a ledger to the default preset)."""
+    for k in ("spacing", "spacing_preset", "spacing_preset_set_at"):
+        st["config"].pop(k, None)
+    st["config"]["intervals_days"] = list(cme.INTERVALS_DAYS)
     return st
 
 
@@ -73,8 +84,8 @@ def play_rounds(st, dates, reflect_last=True):
 def play_without_drilldown_limit(st, dates):
     """Rounds as an engine from before the drill-down limit (issue #18) planned and scheduled
     them, played by a learner who misses every repeat (examples.miss_repeats)."""
-    limits = cme.DRILLDOWN_MAX_ROUNDS, cme.DRILLDOWN_PAUSE_DAYS
-    cme.DRILLDOWN_MAX_ROUNDS, cme.DRILLDOWN_PAUSE_DAYS = 10**6, 0
+    held = dict(st["config"]["spacing"])  # the base's limit, given back afterwards
+    st["config"]["spacing"].update(drilldown_max_rounds=10**6, drilldown_pause_days=0)
     try:
         for d in dates:
             plan = cme.plan_round(st, examples.plan_options(), day(d))
@@ -93,7 +104,7 @@ def play_without_drilldown_limit(st, dates):
                 if g.get("last_retested") == g.get("date"):
                     del g["last_retested"]
     finally:
-        cme.DRILLDOWN_MAX_ROUNDS, cme.DRILLDOWN_PAUSE_DAYS = limits
+        st["config"]["spacing"] = held
     return st
 
 
@@ -169,6 +180,7 @@ def build(name, out=None):
         )
     else:
         raise SystemExit("unknown example ledger: %s" % name)
+    old_settings(st)
     folder = os.path.join(out or examples.LEDGERS_DIR, name)
     os.makedirs(folder, exist_ok=True)
     cme.save_json(st, os.path.join(folder, "ledger.json"))
@@ -183,27 +195,26 @@ def build(name, out=None):
 # ---- era ledgers (tests/test_eras.py)
 
 ERAS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "eras")
-# era -> the commit whose engine wrote it (None: built from the 4.2 one, without its mix settings)
+# era -> the commit whose engine wrote it. Only the eras the engine still reads (issue #135: a
+# ledger from before 7.0 is refused, tests/test_eras.py builds those from these by hand).
 ERAS = {
-    "4_1_mix_not_a_setting": "b0c37ab",  # before the round mix was a setting of its own (synthetic)
-    "4_2": "b0c37ab",  # role, goals and notes; no speed settings; one area under two codes
-    "4_3": "8019a72",  # speed settings and testing mode
-    "5_0": "31b1e02",  # paragraphs, listening, blocks; no engine stamp
-    "6_0": "89805ff",  # the engine stamp: a current ledger
+    "7_0": "bdab9c6",  # 7.0.0: before the usage presets (#93), no ledger format (#136)
     "newer": "89805ff",  # stamped by an engine of a newer ledger format than this one
 }
-SCRIPT = "skills/clinical-cme/scripts/cme.py"  # its path in those commits (issue #56 moved it under plugins/)
+SCRIPT = "skills/clinical-cme/scripts/cme.py"  # its path before issue #56 moved it under plugins/
+SCRIPT_SINCE_56 = "plugins/clinical-cme/" + SCRIPT  # from 7.0 until the engine became a package
 
 
 def engine_of(commit):
     root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-    code = subprocess.run(
-        ["git", "show", "%s:%s" % (commit, SCRIPT)],
-        cwd=root,
-        check=True,
-        capture_output=True,
-        text=True,
-    ).stdout
+    for script in (SCRIPT_SINCE_56, SCRIPT):
+        shown = subprocess.run(
+            ["git", "show", "%s:%s" % (commit, script)], cwd=root, capture_output=True, text=True
+        )
+        if shown.returncode == 0:
+            break
+    shown.check_returncode()
+    code = shown.stdout
     with tempfile.NamedTemporaryFile("w", suffix=".py", delete=False) as fh:
         fh.write(code)
     spec = importlib.util.spec_from_file_location("cme_" + commit, fh.name)
@@ -221,12 +232,6 @@ def build_era(era):
     st["next_id"] = "S0002"
     st["profile"].update(display_name="Example learner", onboarded_at="2026-01-05")
     st["config"]["round_set_at"] = "2026-01-05T08:00:00Z"
-    if "journey" not in st["profile"]:  # the fields the paragraphs replaced
-        st["profile"].update(
-            role="Consultant physician",
-            goals=["Example: pass the exam"],
-            notes="Example: night shifts",
-        )
     # one area under two codes, as the default blueprint had it before issue #80
     st["blueprint"] = {
         "CARD": {
@@ -245,7 +250,7 @@ def build_era(era):
             "topics": {"EMRG-01": "Example emergency"},
         },
     }
-    if era == "6_0" or era == "newer":  # by then they are one area
+    if era in ("7_0", "newer"):  # by then they are one area
         st["blueprint"]["TOX"]["topics"]["EMRG-01"] = st["blueprint"].pop("EMRG")["topics"][
             "EMRG-01"
         ]
@@ -297,9 +302,6 @@ def build_era(era):
             "minutes": 20,
         }
     ]
-    if era == "4_1_mix_not_a_setting":
-        for k in ("mcqs", "focused", "case", "session_minutes", "round_set_at"):
-            del st["config"][k]
     if era == "newer":
         st["skill_version"] = "99.0.0"
         st["ledger_format"] = 2  # the ledger format (issue #136): newer than this engine's

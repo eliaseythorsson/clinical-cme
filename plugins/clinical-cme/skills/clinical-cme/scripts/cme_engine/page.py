@@ -9,7 +9,6 @@ import os
 
 from .blueprint import bp_subtopics, subtopics_of
 from .constants import (
-    BLOCK_LENGTH,
     EXTRAS,
     MINUTES_PER,
     PAGE_VERSION,
@@ -18,6 +17,7 @@ from .constants import (
 )
 from .layout import PAGE_SCHEMA
 from .scheduling import subtopic_status
+from .spacing import spacing_policy, spacing_preset
 from .themed_blocks import (
     domain_name,
     mix_estimate,
@@ -27,7 +27,13 @@ from .themed_blocks import (
     round_minutes,
     time_hint,
 )
-from .usage import extras_status, guideline_context, mix_in_force, usage_mode
+from .usage import (
+    cards_per_round_setting,
+    extras_status,
+    guideline_context,
+    mix_in_force,
+    usage_mode,
+)
 from .utilities import id_num, parse_date
 
 # ---------------------------------------------------------------- the page file
@@ -79,7 +85,7 @@ def page_session(doc):
 PAGE_LIBRARY_MAX = 100
 PAGE_LIBRARY_KINDS = {
     "reading": ("section",),
-    "listening": ("show",),
+    "listening": ("show", "apple"),
     "figures": ("source", "look"),
     "under_the_hood": ("text",),
 }  # kind: its own fields
@@ -390,7 +396,7 @@ def _page_block(st):
     block = st.get("block")
     if not (isinstance(block, dict) and block.get("theme")):
         return None
-    length = int(block.get("length") or BLOCK_LENGTH)
+    length = int(block.get("length") or spacing_policy(st).block_length)
     return {
         "theme": block["theme"],
         "name": domain_name(st, block["theme"]),
@@ -435,9 +441,13 @@ def _page_settings(st, context):
         "reminders": bool(cfg["reminders"]),
         # full or economy (issue #93), and when it was last set: the page's `usage` setting goes by it
         "usage": {"value": usage_mode(cfg), "set_at": cfg["usage_set_at"]},
+        # the spacing preset (issue #200), and when it was last set: the page's `spacing` goes by it
+        "spacing": {"value": spacing_preset(cfg), "set_at": cfg["spacing_preset_set_at"]},
         # the extras as they take effect, and when one was last set: the page's `extras` goes by it
         "extras": dict(
             {k: v for k, v in extras_status(st).items() if k in EXTRAS},
+            # the cards per round set (issue #203), shown whatever the flashcards switch
+            cards_per_round=cards_per_round_setting(st),
             set_at=cfg["extras_set_at"],
         ),
         "emphasis": dict(prof["domain_emphasis"]),

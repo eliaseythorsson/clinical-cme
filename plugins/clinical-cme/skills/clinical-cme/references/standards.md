@@ -8,9 +8,9 @@ SKILL.md) cite it by number ("rule 5") and do not restate it.
 
 Who reads what: the **author** all of it, with the parts a checker needs kept in their own
 files so that it reads them alone: rule 2 (`standards_region.md`), rule 8 (`standards_kits.md`,
-its Listening section in `standards_listening.md`), rule 12 (`standards_positions.md`) and rule 13
-(`standards_cards.md`); the
-**checker** those four files only; the **examiner** none of it
+its Listening section in `standards_listening.md`), rule 12 (`standards_positions.md`), rules 13
+and 15 (`standards_cards.md`) and rule 16 (`standards_evidence.md`); the
+**checker** those files only; the **examiner** none of it
 before grading, and all of it when it writes items itself. What binds the feedback is in
 `feedback_guide.md`: rules 5.3, 10 and 11 are written there, and the author reads them there for
 the kits' prepared blocks (rule 8). This file holds no content of any round, so anyone may read
@@ -25,13 +25,15 @@ it at any time.
 | 5 | Abbreviations | lint, judgement call; the simulation's standards check |
 | 6 | One time anchor per case | lint, judgement call; the simulation's standards check |
 | 7 | Crux tests are requested, not given | – (pre-flight line 16; the simulation's quality scorer) |
-| 8 | What a kit contains | lint, blocking (sections, prepared blocks, the Under the hood note's place and form); the listening candidates' form, judgement call |
+| 8 | What a kit contains | lint, blocking (sections, prepared blocks, the Under the hood note's place and form, the listening keywords' form) |
 | 9 | Key headers | lint, blocking |
 | 10 | Results the learner did not see (in `feedback_guide.md` §6.2) | – (the simulation's quality scorer) |
 | 11 | Text for the learner speaks plainly (in `feedback_guide.md` §6.3) | `save` warns; the simulation's standards check fails the run |
 | 12 | The learner's position notes | – (nothing a lint can check) |
 | 13 | Cards | lint, blocking (form, caps, fact key, tags, no author-written `status`); every card source-checked (`evidence_check.md` §8, one retry); `present` never prints a card, `save` releases only the graded items' cards the checker verified |
 | 14 | Basis questions | lint, blocking (one per planned round or the skip line, never unplanned, unannounced in the text to present); `save` records it, a miss opens a gap on its topic |
+| 15 | No pure-recall MCQs | – (no reliable heuristic); the checker flags a breach (`evidence_check.md` §1.2) and the author rewrites the item once; the simulation's quality scorer |
+| 16 | Topic cards: the author writes from the card, the checker confirms its rows | – (`topic-cards` hands the cards over, each row with its status; the checker reads a cited row by its id, `evidence-match --row`) |
 
 Numbers are never reused or renumbered: a new rule gets the next number, a withdrawn one
 keeps its number with the word "withdrawn". How the lint works: last section (`standards_lint.md`).
@@ -342,6 +344,19 @@ now?"; ADR 0017). It **replaces** that item, never adds one, so the round's mix 
 Graded like any focused question (`grading.md` §2.1); a miss is a **gap on the item's own
 topic**, the clinical tag, not on a topic of lab methods or pharmacology: `save` opens it when the
 examiner wrote none there.
+
+## Rule 15. No pure-recall MCQs
+
+Written in `standards_cards.md`, beside rule 13, so that a checker reads it without the rest of
+the rulebook: an MCQ whose only point is recalling a fact (a dose, a named organism, a threshold)
+is not written; the fact becomes a card and the MCQ tests a decision or an interpretation.
+
+## Rule 16. Topic cards: the author writes from the card, the checker confirms its rows
+
+Written in `standards_evidence.md`, so that a checker reads it without the rest of the rulebook:
+with the learner's own library, the author writes from a row of a topic card that governs the
+decision and cites it by id; the checker reads each cited row by its id and settles the claim from
+it alone only when it is confirmed and says what the claim says.
 
 ## The lint
 

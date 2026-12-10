@@ -8,8 +8,8 @@ import re
 # ---------------------------------------------------------------- the defaults and the constants
 
 SCHEMA = 4
-SKILL_VERSION = "8.2.0"
-PAGE_VERSION = "5.8.2"  # templates/page.html carries <meta name="cme-page-version" content="5.8.2">
+SKILL_VERSION = "8.10.0"
+PAGE_VERSION = "5.11.1"  # page.html carries <meta name="cme-page-version" content="5.11.1">
 
 DEFAULT_CONFIG = {
     # The mix a new learner starts with: one focused question and the case, about 35 minutes
@@ -25,7 +25,11 @@ DEFAULT_CONFIG = {
     # topic is answered well (EVIDENCE_DEPTHS)
     "target_sessions_per_week": 3,
     "review_interval_days": 42,
+    # the ladder; this one (INTERVALS_DAYS, the default before the presets) reads as the spacing
+    # preset's, any other as the learner's own (issue #200, ADR 0026)
     "intervals_days": [1, 3, 7, 16, 35, 90],
+    "spacing_preset": "wide",  # focused | balanced | wide (SPACING_PRESETS, issue #200, ADR 0026)
+    "spacing_preset_set_at": None,  # when the preset was last set (setup, a chat, the page)
     "new_topics_per_round": 1,
     "lab_units": "SI",
     "blood_gas_units": "mmHg",
@@ -42,11 +46,13 @@ DEFAULT_CONFIG = {
     "testing": False,  # testing mode: feedback check + store check at the end of each round
     "show_coding": True,
     "reminders": False,
-    "listening": True,  # one podcast episode per topic at the end of a round (issue #50)
+    "listening": True,  # up to two podcast episodes per topic at the end of a round (#50, #209)
     "figures": True,  # links to real figures of the visual findings the feedback teaches
     # (issue #95, ADR 0016): links only, never an image in an item
     # the extras (issue #113, EXTRAS): each on unless the learner (or their usage preset) turns it off
     "flashcards": True,  # the author writes cards for the facts each item touches (rule 13)
+    "cards_per_round": 16,  # the most cards a round's items may get in all (rule 13, issue #203):
+    # the author spreads them over the items, gap items first (card_caps); Economy's preset is lower
     "under_the_hood": True,  # one Under the hood note per round (rule 8)
     "basis_questions": True,  # about one round in five, a basis question (rule 14)
     "extras_set_at": None,  # when an extra was last set (setup, a chat, the page): see apply_prefs
@@ -81,6 +87,10 @@ DEFAULT_PROFILE = {
     "podcast_sources": None,  # {"trusted": [shows], "avoid": [shows]}; None until the learner was asked
     "utc_offset": None,  # hours from UTC (-8, 5.5): the fallback for the learner's date when the
     # assistant does not pass it (issue #84); None: UTC
+    # where the learner keeps the index of a library of their own (issue #245): a repository of
+    # theirs ("owner/name", its `index` branch) or a folder on their computer (an absolute
+    # path); None: none. The examiner fetches it into the work folder (evidence_library.md)
+    "library": None,
 }
 # The two open questions, word for word the same at setup (onboarding.md §2) and on the page.
 JOURNEY_QUESTION = (
@@ -111,6 +121,7 @@ PARAGRAPH_MAX = 4000  # characters kept of a paragraph
 # mix: the mix itself (mcqs, focused, case) is not. See state_schema.md §8. `flashcards` is here
 # because a round's cards only add to it: a round prepared with them keeps them sealed when the
 # learner turns them off (`save` releases none), and one prepared without them has none (issue #113).
+# `cards_per_round` likewise: `save` releases no more than the budget in effect (issue #203).
 CONTENT_NEUTRAL_CONFIG = (
     "testing",
     "reminders",
@@ -125,7 +136,9 @@ CONTENT_NEUTRAL_CONFIG = (
     "usage_set_at",
     "set_by_learner",
     "flashcards",
+    "cards_per_round",
     "extras_set_at",
+    "spacing_preset_set_at",
 )
 # The labels are display only (never used to write an item), and the `_set_at` stamps only date
 # the paragraphs: the paragraphs themselves are not here.
@@ -137,13 +150,60 @@ CONTENT_NEUTRAL_PROFILE = (
     "journey_set_at",
     "aim_set_at",
     "utc_offset",
+    "library",
 )
-# Listening (issue #50; references/standards_listening.md, rule 8): a pick is one Spotify episode of
-# 15 to 90 minutes; a kit keeps three candidates per topic.
-SPOTIFY_EPISODE_RE = re.compile(r"^https://open\.spotify\.com/episode/[A-Za-z0-9]{22}$")
-LISTEN_MINUTES = (15, 90)
-LISTEN_CANDIDATES = 3
-LISTEN_SOURCES = ("kit", "search")
+# Listening (issues #50, #209, #238; references/listening.md): up to LISTEN_PICKS episodes a round,
+# one per item, the learner's biggest problems first; an episode is 5 to 120 minutes long (or of
+# a length its feed does not give). The episodes come from the episode index: the file the
+# examiner downloads from LISTEN_URL into the work folder as LISTEN_INDEX_FILE, or the snapshot
+# shipped in templates/ (LISTEN_SNAPSHOT); `listen-match` writes its picks to LISTEN_PICKS_FILE,
+# which `save` reads. A keyword found in the first LISTEN_LEAD characters of a description counts
+# for more than one further down. LISTEN_LINK_RE: a pick's links (the any-app link, the episode's
+# own page, Apple Podcasts; a Spotify episode page in a session of an older version).
+LISTEN_MINUTES = (5, 120)
+LISTEN_PICKS = 3
+LISTEN_LEAD = 500
+LISTEN_RUNGS = ("specific", "topic", "broad")
+LISTEN_INDEX_FILE = "episodes.jsonl.gz"
+LISTEN_PICKS_FILE = "listening_picks.json"
+LISTEN_SNAPSHOT = "episode_snapshot.jsonl"
+LISTEN_URL = (
+    "https://raw.githubusercontent.com/eliaseythorsson/clinical-cme/episode-index/episodes.jsonl.gz"
+)
+# Evidence beforehand (issue #243; references/evidence_library.md): the evidence indexes the
+# examiner may put into the work folder, by source: the learner's own library (never shared) and
+# the open-text index (EVIDENCE_URL). `evidence-match` gives up to EVIDENCE_TOP passages a claim,
+# each cut to EVIDENCE_PASSAGE characters.
+EVIDENCE_FILES = {"personal": "library.jsonl.gz", "open": "evidence_open.jsonl.gz"}
+EVIDENCE_TOP = 3
+EVIDENCE_PASSAGE = 1800
+# the learner's library as a SQLite database with a full-text index (issue #247), in the work
+# folder as it is or gzip-compressed; EVIDENCE_DB_FOLD is the folding rule its builder used
+# (evidence_index.py's FOLD_VERSION). A passage is given as the EVIDENCE_WINDOW characters
+# round the claim's keywords unless the whole of it is asked for (`--full`)
+EVIDENCE_DB = "library.db"
+EVIDENCE_DB_FOLD = 1
+EVIDENCE_WINDOW = 700
+# the rows a checker has read against their page (issue #267): one JSON line each, {"row", "sha",
+# "tag", "date"}, in a small file kept beside the library's index (never in it: a rebuild keeps
+# it), brought into the work folder with the index and put back after the check
+EVIDENCE_CONFIRMED = "confirmed.jsonl"
+# the library's topic cards (issue #271), brought in with the index (as it is or gzip-compressed),
+# and the cards of a plan's sub-topics that `topic-cards` writes for the author (issue #272)
+EVIDENCE_CARDS = "cards.jsonl"
+TOPIC_CARDS_FILE = "topic_cards.json"
+# the ladder (issue #273): the steps by which an evidence file's claim was settled, in the order
+# they are tried (its `**Settled by:**` line, evidence_check.md §4); `not settled` for a claim not
+# verified. `finish-prepare` counts them per file
+LADDER_STEPS = ("confirmed row", "card", "row", "passage", "web", "not settled")
+EVIDENCE_URL = (
+    "https://raw.githubusercontent.com/eliaseythorsson/clinical-cme/evidence-index/"
+    "evidence_open.jsonl.gz"
+)
+LISTEN_LINK_RE = re.compile(r"^https?://[^\s<>\"']+$")
+# A feed's URL: http(s), and none of the characters that end or open a quoted shell word (' " ` $
+# \), so the checker can put it in single quotes for curl (evidence_check.md §6).
+FEED_URL_RE = r"^https?://[A-Za-z0-9\-._~:/?#\[\]@!&()*+,;=%]+$"
 # Further reading (issue #51; references/feedback_guide.md §2 E): at most two pointers a round,
 # each an http(s) link to the document with the section to read.
 READING_MAX = 2
@@ -157,7 +217,16 @@ FIGURE_CAPS = {"full": {"prepared": 3, "round": None}, "economy": {"prepared": 1
 FIGURE_FOUND = ("kit", "search")  # prepared with the round; found by the examiner after the answers
 FIGURE_SIGN_IN = "(sign-in)"  # marks a source that is only a fallback: the page needs a sign-in
 SELF_RATING_FACTOR = {1: 1.6, 2: 1.3, 3: 1.0, 4: 0.8, 5: 0.6}
+# The spacing numbers below are the base of the spacing policy (spacing.py, issue #194): the engine
+# reads them through spacing_policy, where the learner's preset (SPACING_PRESETS, issue #200) and
+# their own config.spacing are laid over them.
+# The ladder under every preset, and the stored default of config.intervals_days (the default ladder
+# until issue #200): a ledger holding it has no ladder of its own, so the preset's applies. Kept as
+# the stored default so that no upgrade step, and no ledger-format bump, is needed (ADR 0026).
+INTERVALS_DAYS = (1, 3, 7, 16, 35, 90)
 MIN_RETURN_DAYS = 3  # no tested topic and no open gap comes back sooner than this (ADR 0003)
+OVERCONFIDENT_RETURN_DAYS = 3  # an overconfident answer returns at most this soon
+SELF_GAP_RETURN_DAYS = 7  # a gap the learner reported caps the interval at this
 # Drill-down limit (ADR 0003): no topic is in more than this many rounds in a row, and a topic
 # missed again once its drill-down is used up waits at least the pause before it comes back. A
 # theme topic seen in this many rounds of the block waits the pause after each further round on
@@ -177,6 +246,12 @@ BACKLOG_SHARES = (("theme", 45), ("repeat", 40), ("wildcard", 15))
 # a short block of SHORT_BLOCK_ROUNDS rounds per topic (three topics, six rounds).
 SHORT_BLOCK_TOPICS = 4
 SHORT_BLOCK_ROUNDS = 2
+# Fact misses go to cards (issue #196): a topic whose only misses are facts (knowledge: missing,
+# numeric, outdated) keeps its rung instead of resetting. Off in the base; every preset turns it on.
+FACT_MISSES_TO_CARDS = False
+# Struggling cards pull their topic back (issue #197): days a struggling card brings its topic's
+# due date forward at a close. 0 (off) in the base; every preset sets 14.
+CARD_PULLBACK_DAYS = 0
 # The measured weakness of an area in the theme proposal (issue #80): (mean current mastery of its
 # tested topics, factor), linear between the points and clamped outside them. Nothing tested: 1.0.
 THEME_MASTERY_FACTOR = ((2.5, 1.5), (3.5, 1.0), (4.5, 0.7))
@@ -204,6 +279,9 @@ ART_LABELS = {
 IDEA_MAX = {"I": 4, "D": 2, "E": 2, "A": 2}
 ERROR_CATEGORIES = ("knowledge", "data_gathering", "synthesis", "slip", "unclassified")
 KNOWLEDGE_TYPES = ("missing", "outdated", "misapplied", "numeric")
+# The knowledge types that make a miss a fact miss (issue #196); `misapplied` is a transfer failure,
+# a reasoning miss like every other category.
+FACT_KNOWLEDGE_TYPES = ("missing", "numeric", "outdated")
 SEVERITIES = ("minor", "important", "critical")
 BIASES = (
     "anchoring",
@@ -244,6 +322,7 @@ FOCUSED_ASPECTS = (
 # Drills that can be built into a mini-case (used only when the round has no full case).
 FOCUSED_DRILLS_EXCLUDED = ("bias:anchoring", "bias:search_satisficing", "art:PR", "art:DDX")
 ROUND_LIMITS = {"mcqs": (0, 10), "focused": (0, 6)}
+CARDS_PER_ROUND_LIMITS = (1, 100)  # config.cards_per_round: flashcards off is the way to have none
 # Rough minutes per item, answering plus reading its feedback: the plan's estimate and the one
 # the page shows (round_minutes). A one-step case ("discriminate") is shorter than an unfolding one.
 MINUTES_PER = {"mcq": 5, "focused": 10, "unfolding": 25, "discriminate": 15}

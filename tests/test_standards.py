@@ -41,6 +41,8 @@ RULES = [
     "The learner's position notes",
     "Cards",
     "Basis questions",
+    "No pure-recall MCQs",
+    "Topic cards: the author writes from the card, the checker confirms its rows",
 ]
 
 
@@ -93,7 +95,7 @@ def test_every_brief_cites_the_rulebook():
         ("international non-proprietary name", "standards.md"),  # rule 3
         ("organ system or blueprint ID", "standards.md"),  # rule 1
         ("what a part-answer usually lacks", "standards_kits.md"),  # rule 8
-        ("Three candidates per topic", "standards_listening.md"),  # rule 8, Listening
+        ("No episode is named in a kit", "standards_listening.md"),  # rule 8, Listening
         ("one `field: value` per line", "standards.md"),  # rule 9
     ],
 )
@@ -669,6 +671,24 @@ def test_rules_10_and_11_in_rulebook():
     )
 
 
+def test_rule_15_no_pure_recall_mcqs_is_written_once_and_the_checker_flags_it():
+    """Issue #204: an MCQ that only recalls a fact is not written; the rule lives beside rule 13
+    (the fact becomes a card), where the checker reads it, and the checker's flag rides on the
+    `Keys contradicted` count that already sends the author back."""
+    text = rule(15).split("## The lint")[0]
+    assert "`standards_cards.md`" in text and len(text.split()) < 80
+    cards = read(os.path.join(REFERENCES, "standards_cards.md"))
+    home = flat(cards.split("## Rule 15. No pure-recall MCQs")[1])
+    assert "How to decide" in home and "vignette deleted" in home and "The example" in home
+    check = flat(read(os.path.join(REFERENCES, "evidence_check.md")))
+    assert "### 1.2 Pure-recall MCQs" in read(os.path.join(REFERENCES, "evidence_check.md"))
+    assert "**Note:** Pure recall (rule 15), Q2:" in check
+    assert "MCQs flagged pure recall (§1.2)" in check
+    revise = flat(read(os.path.join(REFERENCES, "author_revise.md")))
+    assert '"Pure recall (rule 15)"' in revise
+    assert "rule 15" in flat(read(os.path.join(REFERENCES, "case_design.md")))
+
+
 def test_ecg_terms_and_societies_need_no_spelling_out():
     cme = load_engine()
     common = cme.common_abbreviations()
@@ -704,6 +724,8 @@ RULE_HOMES = {
     11: "feedback_guide.md",
     12: "standards_positions.md",
     13: "standards_cards.md",
+    15: "standards_cards.md",
+    16: "standards_evidence.md",
 }
 # What each role reads, as its brief tells it (asserted below), besides the brief itself.
 ROLE_READS = {
@@ -714,6 +736,7 @@ ROLE_READS = {
         "standards_listening.md",
         "standards_positions.md",
         "standards_cards.md",
+        "standards_evidence.md",
         "case_design.md",
         "feedback_guide.md",
     ],
@@ -723,6 +746,7 @@ ROLE_READS = {
         "standards_listening.md",
         "standards_positions.md",
         "standards_cards.md",
+        "standards_evidence.md",
     ],
     "tag_check.md": ["evidence_check.md", "standards_region.md"],
     "author_backfill.md": ["standards.md", "standards_region.md", "standards_cards.md"],

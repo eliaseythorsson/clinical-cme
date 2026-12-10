@@ -1,18 +1,12 @@
 {
  "after_record": {
-  "CARD-06": {
-   "attempts": 2,
+  "CARD-04": {
+   "attempts": 1,
    "calibration": "not_rated",
    "comfort": null,
    "domain": "CARD",
-   "due": "2026-10-29",
+   "due": "2026-12-06",
    "history": [
-    [
-     "2026-10-10",
-     5.0,
-     null,
-     "not_rated"
-    ],
     [
      "2026-10-22",
      5.0,
@@ -20,42 +14,17 @@
      "not_rated"
     ]
    ],
-   "label": "Hypertensive emergency/urgency",
+   "label": "Bradyarrhythmias & tachyarrhythmias, syncope",
    "last": "2026-10-22",
    "mastery": 5.0,
-   "step": 2
-  },
-  "CARD-07": {
-   "attempts": 2,
-   "calibration": "not_rated",
-   "comfort": null,
-   "domain": "CARD",
-   "due": "2026-10-29",
-   "history": [
-    [
-     "2026-10-04",
-     5.0,
-     null,
-     "not_rated"
-    ],
-    [
-     "2026-10-22",
-     5.0,
-     null,
-     "not_rated"
-    ]
-   ],
-   "label": "Pericardial disease, myocarditis",
-   "last": "2026-10-22",
-   "mastery": 5.0,
-   "step": 2
+   "step": 1
   },
   "CARD-08": {
    "attempts": 2,
    "calibration": "not_rated",
    "comfort": null,
    "domain": "CARD",
-   "due": "2026-10-29",
+   "due": "2027-01-20",
    "history": [
     [
      "2026-10-01",
@@ -75,25 +44,32 @@
    "mastery": 4.0,
    "step": 2
   },
-  "GI-05": {
-   "attempts": 3,
+  "ENDO-01": {
+   "attempts": 1,
    "calibration": "not_rated",
    "comfort": null,
-   "domain": "GI",
-   "due": "2026-10-25",
+   "domain": "ENDO",
+   "due": "2026-11-12",
    "history": [
     [
-     "2026-10-13",
-     1.0,
-     null,
-     "confident_error"
-    ],
-    [
-     "2026-10-16",
+     "2026-10-22",
      2.0,
      null,
      "not_rated"
-    ],
+    ]
+   ],
+   "label": "DKA & hyperosmolar hyperglycemic state",
+   "last": "2026-10-22",
+   "mastery": 2.0,
+   "step": 0
+  },
+  "ID-03": {
+   "attempts": 1,
+   "calibration": "not_rated",
+   "comfort": null,
+   "domain": "ID",
+   "due": "2026-12-06",
+   "history": [
     [
      "2026-10-22",
      5.0,
@@ -101,70 +77,102 @@
      "not_rated"
     ]
    ],
-   "label": "Inflammatory bowel disease flare",
+   "label": "UTI / pyelonephritis / catheter-associated",
    "last": "2026-10-22",
    "mastery": 5.0,
    "step": 1
   },
-  "NEURO-04": {
+  "RENAL-04": {
    "attempts": 1,
    "calibration": "not_rated",
    "comfort": null,
-   "domain": "NEURO",
-   "due": "2026-10-25",
+   "domain": "RENAL",
+   "due": "2026-12-06",
+   "history": [
+    [
+     "2026-10-22",
+     5.0,
+     null,
+     "not_rated"
+    ]
+   ],
+   "label": "Acid-base disorders (mixed disturbances)",
+   "last": "2026-10-22",
+   "mastery": 5.0,
+   "step": 1
+  }
+ },
+ "after_reflect": {
+  "CARD-04": {
+   "attempts": 1,
+   "calibration": "aligned",
+   "comfort": 4,
+   "domain": "CARD",
+   "due": "2026-12-06",
+   "history": [
+    [
+     "2026-10-22",
+     5.0,
+     4,
+     "aligned"
+    ]
+   ],
+   "label": "Bradyarrhythmias & tachyarrhythmias, syncope",
+   "last": "2026-10-22",
+   "mastery": 5.0,
+   "step": 1
+  },
+  "CARD-08": {
+   "attempts": 2,
+   "calibration": "aligned",
+   "comfort": 4,
+   "domain": "CARD",
+   "due": "2027-01-20",
+   "history": [
+    [
+     "2026-10-01",
+     5.0,
+     null,
+     "not_rated"
+    ],
+    [
+     "2026-10-22",
+     4.0,
+     4,
+     "aligned"
+    ]
+   ],
+   "label": "Venous thromboembolism — PE (see also PULM/HEME)",
+   "last": "2026-10-22",
+   "mastery": 4.0,
+   "step": 2
+  },
+  "ENDO-01": {
+   "attempts": 1,
+   "calibration": "aligned",
+   "comfort": 2,
+   "domain": "ENDO",
+   "due": "2026-11-12",
    "history": [
     [
      "2026-10-22",
      2.0,
-     null,
-     "not_rated"
-    ]
-   ],
-   "label": "Altered mental status / delirium",
-   "last": "2026-10-22",
-   "mastery": 2.0,
-   "step": 0
-  }
- },
- "after_reflect": {
-  "CARD-06": {
-   "attempts": 2,
-   "calibration": "aligned",
-   "comfort": 5,
-   "domain": "CARD",
-   "due": "2026-10-29",
-   "history": [
-    [
-     "2026-10-10",
-     5.0,
-     null,
-     "not_rated"
-    ],
-    [
-     "2026-10-22",
-     5.0,
-     5,
+     2,
      "aligned"
     ]
    ],
-   "label": "Hypertensive emergency/urgency",
+   "label": "DKA & hyperosmolar hyperglycemic state",
    "last": "2026-10-22",
-   "mastery": 5.0,
-   "step": 2
+   "mastery": 2.0,
+   "step": 0
   },
-  "CARD-07": {
-   "attempts": 2,
+  "ID-03": {
+   "attempts": 1,
    "calibration": "underconfident",
    "comfort": 2,
-   "domain": "CARD",
-   "due": "2026-10-26",
+   "domain": "ID",
+   "due": "2026-11-13",
    "history": [
-    [
-     "2026-10-04",
-     5.0,
-     null,
-     "not_rated"
-    ],
     [
      "2026-10-22",
      5.0,
@@ -172,85 +180,29 @@
      "underconfident"
     ]
    ],
-   "label": "Pericardial disease, myocarditis",
-   "last": "2026-10-22",
-   "mastery": 5.0,
-   "step": 2
-  },
-  "CARD-08": {
-   "attempts": 2,
-   "calibration": "aligned",
-   "comfort": 4,
-   "domain": "CARD",
-   "due": "2026-10-29",
-   "history": [
-    [
-     "2026-10-01",
-     5.0,
-     null,
-     "not_rated"
-    ],
-    [
-     "2026-10-22",
-     4.0,
-     4,
-     "aligned"
-    ]
-   ],
-   "label": "Venous thromboembolism — PE (see also PULM/HEME)",
-   "last": "2026-10-22",
-   "mastery": 4.0,
-   "step": 2
-  },
-  "GI-05": {
-   "attempts": 3,
-   "calibration": "aligned",
-   "comfort": 4,
-   "domain": "GI",
-   "due": "2026-10-25",
-   "history": [
-    [
-     "2026-10-13",
-     1.0,
-     null,
-     "confident_error"
-    ],
-    [
-     "2026-10-16",
-     2.0,
-     null,
-     "not_rated"
-    ],
-    [
-     "2026-10-22",
-     5.0,
-     4,
-     "aligned"
-    ]
-   ],
-   "label": "Inflammatory bowel disease flare",
+   "label": "UTI / pyelonephritis / catheter-associated",
    "last": "2026-10-22",
    "mastery": 5.0,
    "step": 1
   },
-  "NEURO-04": {
+  "RENAL-04": {
    "attempts": 1,
    "calibration": "aligned",
-   "comfort": 2,
-   "domain": "NEURO",
-   "due": "2026-10-25",
+   "comfort": 5,
+   "domain": "RENAL",
+   "due": "2026-12-06",
    "history": [
     [
      "2026-10-22",
-     2.0,
-     2,
+     5.0,
+     5,
      "aligned"
     ]
    ],
-   "label": "Altered mental status / delirium",
+   "label": "Acid-base disorders (mixed disturbances)",
    "last": "2026-10-22",
-   "mastery": 2.0,
-   "step": 0
+   "mastery": 5.0,
+   "step": 1
   }
  },
  "date": "2026-10-22",

@@ -10,6 +10,7 @@ import datetime as dt
 import pytest
 
 import examples
+from conftest import on_base
 from examples import cme
 from test_blocks import topic_for
 
@@ -47,12 +48,13 @@ def play_missing(st, start, n, every=3):
 
 
 def drilled():
-    return examples.load_ledger("drilled"), examples.today_of("drilled")
+    return on_base(examples.load_ledger("drilled")), examples.today_of("drilled")
 
 
-def without_limit(monkeypatch):
-    monkeypatch.setattr(cme, "DRILLDOWN_MAX_ROUNDS", 10**6)
-    monkeypatch.setattr(cme, "DRILLDOWN_PAUSE_DAYS", 0)
+def without_limit(st):
+    """The ledger on the base, without the drill-down limit."""
+    st["config"]["spacing"].update(drilldown_max_rounds=10**6, drilldown_pause_days=0)
+    return st
 
 
 # ---- the old pattern, and the cap on it
@@ -69,9 +71,9 @@ def test_the_drilled_ledger_holds_the_old_pattern():
     ).days == 3  # everything missed is due again
 
 
-def test_without_the_limit_the_pattern_goes_on(monkeypatch):
+def test_without_the_limit_the_pattern_goes_on():
     st, today = drilled()
-    without_limit(monkeypatch)
+    without_limit(st)
     before = runs(st)
     play_missing(st, today, 3)
     after = runs(st)
@@ -107,12 +109,11 @@ def test_no_topic_is_in_more_than_two_rounds_in_a_row_from_then_on(every):
 
 
 @pytest.mark.parametrize("every", [3, 7])
-def test_a_new_ledger_is_capped_and_was_not_before(every, monkeypatch):
-    st, today = examples.load_ledger("fresh"), examples.today_of("fresh")
+def test_a_new_ledger_is_capped_and_was_not_before(every):
+    st, today = on_base(examples.load_ledger("fresh")), examples.today_of("fresh")
     play_missing(st, today, 12, every)
     assert max(runs(st).values()) <= 2
-    without_limit(monkeypatch)
-    st = examples.load_ledger("fresh")
+    st = without_limit(on_base(examples.load_ledger("fresh")))
     play_missing(st, today, 12, every)
     assert max(runs(st).values()) >= 3
 
@@ -157,7 +158,7 @@ def planned(st, day, **options):
 
 
 def new_ledger(theme="CARD"):
-    st = examples.load_ledger("fresh")
+    st = on_base(examples.load_ledger("fresh"))
     st["config"]["mcqs"] = 4  # every round of a block then has a slot for a repeat
     cme.start_block(st, theme, "learner")
     return st

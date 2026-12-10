@@ -1,0 +1,47 @@
+name: index
+# Builds the index (library.db.gz, library.jsonl.gz, and cards.jsonl, the topic cards) from
+# the documents in this (private) repository and keeps it as the only commit of the `index`
+# branch, which a clinical-cme round reads. The documents and the index stay in this
+# repository: nothing is sent anywhere else.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  index:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Tools
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq poppler-utils
+          curl -fsSL -o /tmp/evidence_index.py \
+            https://raw.githubusercontent.com/eliaseythorsson/clinical-cme/main/evidence_index.py
+          # beside it, the parsers that read a guideline's recommendations as rows (issue #266)
+          curl -fsSL -o /tmp/evidence_rows.py \
+            https://raw.githubusercontent.com/eliaseythorsson/clinical-cme/main/evidence_rows.py
+          # and the blueprint whose decision points get topic cards (issue #271): the default,
+          # or put your own blueprint.json here instead
+          curl -fsSL -o /tmp/blueprint.json \
+            https://raw.githubusercontent.com/eliaseythorsson/clinical-cme/main/plugins/clinical-cme/skills/clinical-cme/templates/blueprint.json
+      - name: Build the index
+        run: |
+          mkdir /tmp/out
+          python /tmp/evidence_index.py library . --out /tmp/out/library.jsonl.gz | tee /tmp/out/summary.json
+          gzip -9 /tmp/out/library.db  # the database a round asks first; the lines are its fallback
+      - name: Replace the index branch
+        working-directory: /tmp/out
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git init -q -b index
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Library index $(date -u +%F)"
+          git push -q --force "https://x-access-token:${TOKEN}@github.com/${{ github.repository }}" index

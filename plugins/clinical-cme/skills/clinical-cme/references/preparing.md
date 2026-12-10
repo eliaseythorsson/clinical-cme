@@ -62,12 +62,13 @@ review is saved"); the same commands then plan from the ledger the review wrote.
    (description "Prepare the next round").
 3. **Check**: start one checker per sealed file (with the `Scope` of SKILL.md's prompt), together (`<work>/next/sealed_questions.md` →
    `<work>/next/evidence_questions.md`; `sealed_case.md` → `evidence_case.md`), and wait for
-   both. Each also finds the listening candidates for its kit (`evidence_check.md` §6). At the
+   both. At the
    same time start one tag checker per entry of `tag_checks.checkers` and of
    `tag_checks.review_checkers` (its `list` → its `results`, `tag_check.md`). Wait for
    the evidence checkers and the `checkers` only: the review sweep is filed in step 5.
    Without helpers, skip this step: the evidence is then checked at the session, after the
-   answers, and episodes are searched for after grading (`listening.md`).
+   answers. With a library of the learner's own, put its confirmed rows back once
+   the checkers are done (`evidence_library.md`, "Confirmed rows").
 4. **Finish**: `python3 cme.py finish-prepare --work <work>` (add `--no-evidence` when step 3
    was skipped). When `prepare` printed `cards_rewrite` and the store is a page with a deck, add
    `--deck '<json>'` as at the close (`deck.md` §2 steps 1–2; the summary read at this round's
@@ -85,9 +86,8 @@ review is saved"); the same commands then plan from the ledger the review wrote.
      line says the same) → one pass back, in this order, then the command again with
      `--revised`, which stashes whatever is still found, and publish:
      1. for each file in `recheck` (more than a third of its claims not verified, a claim
-        given up with no other route tried, or listening candidates that are not three
-        episodes in form), start its checker once more with the same prompt, together, and
-        wait: it retries only those claims, by other routes, and completes the candidates;
+        given up with no other route tried), start its checker once more with the same prompt,
+        together, and wait: it retries only those claims, by other routes;
      2. unless `next` names the checker alone: start the author once more with Parts
         `revise` and wait: it corrects a contradicted key and what the lint named, carries
         what the retry confirmed into the kits, and cites the newer guideline where a tag the
@@ -128,6 +128,9 @@ your next round is now written and source-checked in advance, by a separate auth
 so it starts at once and feedback follows your answers directly. Say 'helpers off' or 'don't
 prepare ahead' to change that. I can also set up a nightly task that makes sure a round is
 always ready, even if you close the app early — say 'prepare my rounds overnight'."
+
+Likewise, if `spacing_new` in the `start` output holds a line (a learner from before the spacing
+presets, ADR 0026), add that line to the close message, word for word, once.
 
 ## 6. A round that was not prepared
 

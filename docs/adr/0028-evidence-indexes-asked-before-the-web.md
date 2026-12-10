@@ -1,0 +1,112 @@
+# Evidence indexes are asked before the web; text is shared only under an open licence
+
+After ADR 0027 the evidence check is the costly live part of a round: every round's checker
+searches for each guideline and trial, retries dead routes and reads whole pages (18 web
+lookups in a Full round, 11 to 14 in Economy, `docs/usage-measurement.md`). The default
+blueprint has about 1,017 decision points citing 383 guidelines, the same for every learner.
+The owner's aim (2026-12-08, #243): prepare beforehand what can be prepared, mostly on the
+owner's account, without infringing copyright.
+
+What the licences allow, as read on 2026-12-08 (not legal advice): the ESC publishes its
+guidelines for personal and educational use and requires explicit permission for AI-related
+use; NICE allows AI use only under licence through its API. Those are the two most cited
+bodies in the blueprint (NICE 40 tags, ESC 26). Full text in the PMC Open Access subset and at
+Europe PMC under CC0, CC BY or CC BY-SA may be redistributed with attribution, and Europe
+PMC's API gives each article's licence. PubMed abstracts may be under publishers' copyright.
+
+Decided:
+
+- **One index format, one engine command.** An evidence index is passages with a locator
+  (`[document, locator, text]` under a header of documents). `evidence-match` finds a claim's
+  passages by keywords in whatever indexes are in the work folder, with the keyword matching of
+  ADR 0027. The checker asks it first (`evidence_check.md` §0) and takes to the web only what
+  no passage settles. An older edition than the one a claim cites settles nothing.
+- **Text is distributed only under a licence that permits it.** The open-text index
+  (`evidence_index.py open`, the `evidence-index` workflow and branch) asks Europe PMC for each
+  source's licence and keeps its text only under CC0, CC BY or CC BY-SA; any other source is
+  listed with its identifiers and no text. A source's `expect` words must be in the title
+  Europe PMC returns, so that a wrong identifier indexes nothing. No model is involved.
+- **A learner's own library is theirs.** Documents a learner downloaded themselves are indexed
+  by the same script in a private place of theirs and copied into the work folder by the
+  assistant. The index is never published, attached or committed to this repository; feedback,
+  cards and logs paraphrase and cite. Whether a publisher's terms allow reading one's own copy
+  with an assistant is the learner's to judge; the guide says so.
+- **Not built yet** (tickets D to H of #243): the table that resolves guideline tags to
+  identifiers; the claims bank (verified claims in our own words, built by scheduled sessions
+  on the owner's account), which needs the owner's decision on how records written by a
+  web-reading session are validated before rounds rely on them; authors drawing on banked
+  claims; a setting for where a learner's library is; a real-app measurement.
+
+## Consequences
+
+- With an index in the folder, a claim it settles costs one engine call and a passage of at
+  most 1,800 characters instead of a search and a page.
+- The open index is empty until sources are resolved; until then only a learner with a library
+  of their own sees a saving.
+- The engine still never goes to the network, and still reads only the work folder.
+
+## Amended by issue #247 (8.7.0)
+
+- The learner's library is also written as a SQLite database with a full-text index
+  (`library.db`), which `evidence-match` asks first; sqlite3 is in the standard library, and a
+  Python whose sqlite3 has no FTS5 reads the JSON lines, with the same answer.
+- A passage is given as about 700 characters round the claim's keywords (`--full` for the
+  whole), keywords weigh by rarity, and a tagged document that answers is the only one given.
+- The database holds the documents' text, as the index does: it stays the learner's.
+
+## Amended by issue #266
+
+- A library's index also holds its guidelines' recommendations as rows, read by the parsers of
+  `evidence_rows.py` (one per guideline family; which parser reads a file goes by its tag, then
+  by the family's file names, then a fallback order). In the JSON lines a row is
+  `[document, locator, text, row]` after the passages, which a reader that knows no rows takes
+  for one more passage; in the database, a `rows` table with its own full-text index. A row's id
+  (the document's hash and the guideline's number for it, or a hash of its text) holds across
+  rebuilds; `source` says whether a rule or a model read it, and `confirmed` whether a checker
+  has read it against its page.
+- `evidence-match` gives a claim that cites a tag the matching rows of that document first
+  (`rows`), then the passages as before. Rows are guideline text: like the passages, they stay
+  the learner's.
+
+## Amended by issue #267
+
+- A row a checker has read against its page is marked confirmed in a small text file,
+  `confirmed.jsonl` (row id, document hash, guideline tag, date), kept beside the library's index
+  and not in the database, so a rebuild keeps it. The verdict is reused per row, not per claim:
+  the author words a claim afresh each round, so a cache keyed on its wording would not hit
+  (design note on #248).
+- `evidence-match` gives each row a `status`: `confirmed`, `unconfirmed`, or `stale` (the
+  document's hash is no longer the one confirmed, or the claim cites a newer edition). A
+  confirmed row settles its claim; any other is read against its page first, then confirmed with
+  `evidence-confirm`.
+- The file is the learner's like the index: the assistant brings it into the work folder with
+  the index and puts it back after the check (a repository: its default branch, since the
+  `index` branch is replaced at each rebuild; a folder: beside the index). A session that cannot
+  write there goes on without it: the rows are read against their page again next time.
+
+## Amended by issue #272
+
+- The author writes from the topic cards (`cards.jsonl`, issue #271), which the assistant brings
+  into the work folder with the index; `topic-cards` hands the author the cards of the plan's
+  sub-topics in a file of the work folder (never in the plan, which reaches the store), each row
+  with its status. The author cites the rows it wrote from by id on the verification list.
+- A card is matched by words, so a row may share the point's words without governing it (half
+  of them in #271's sample). Neither role takes a row on trust: the checker asks for the cited
+  rows by id (`evidence-match --row`), judges whether each says what the claim says, and reads
+  an unconfirmed row against the passage of its page (given with it) before it confirms it. The
+  rule is written once, as rule 16 (`standards_evidence.md`).
+- A pruning pass by a model (#310) changes only what the builder writes into `cards.jsonl`; the
+  round's side stays as it is.
+
+## Amended by issue #273
+
+- The check ladder: a round brings in the library's small files only (`cards.jsonl`,
+  `confirmed.jsonl`) at its start, and the database on the first claim they miss. Until then
+  `evidence-match` reads the cards' rows in place of the library's (an index of source `cards`:
+  rows, no passages), lists the claims no confirmed row answers under `misses`, and prints the
+  command that brings the database in from where the ledger's `library` says. The engine still
+  never goes to the network: the command is run by the checker or the assistant.
+- Each claim of an evidence file records the step that settled it (`Settled by:` confirmed row,
+  card, row, passage, web, or not settled), also when the assistant checks for itself;
+  `finish-prepare` and the simulation report count them, so that what the ladder saves can be
+  measured against `docs/usage-measurement.md`.

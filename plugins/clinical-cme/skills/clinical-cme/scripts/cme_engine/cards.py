@@ -5,6 +5,7 @@
 reviews and changed sources."""
 
 import csv
+import datetime as dt
 import hashlib
 import io
 import json
@@ -12,7 +13,7 @@ import os
 import re
 
 from .blueprint import bp_live_topics, bp_topics
-from .constants import CLIP_GAP
+from .constants import CLIP_GAP, FIGURE_SIGN_IN
 from .guidelines import (
     NOT_READ,
     SWEEP_DIVISORS,
@@ -37,10 +38,11 @@ from .guidelines import (
 from .keys import RUBRIC_MARKS, parse_key_headers
 from .layout import session_path
 from .record import gap_id_for
-from .round_text import key_id, version_tuple
-from .scheduling import number_gaps
+from .round_text import figure_line_flaws, key_id, version_tuple
+from .scheduling import carded_fact_topics, number_gaps
+from .spacing import spacing_policy
 from .store import NEUTRAL, commit, store_kind
-from .usage import caps_off, card_caps, flashcards_on
+from .usage import caps_off, card_caps, card_figure_room, cards_per_round, flashcards_on
 from .utilities import (
     CmeError,
     clip,
@@ -109,13 +111,34 @@ CARD_OPEN_RE = re.compile(r"<!--\s*card\b")
 CARD_REQUIRED = ("fact", "cloze", "context", "tags", "source", "date")
 CARD_OPTIONAL = (
     "guideline",
-    "update",
-)  # update: yes, a card that rewrites one the learner has (#105)
+    "update",  # update: yes, a card that rewrites one the learner has (#105)
+    "visual",  # the author's: what an image of the fact must show (#206)
+    "figure",  # the checker's: the figure it verified for a visual card, or "none found" (#206)
+)
+# A visual card (#206; rule 13, evidence_check.md §7): the author marks a card whose fact is seen
+# (an imaging sign, an ECG pattern, a rash) with `visual: <what the image must show>`; the
+# checker, which searches, adds `figure: <link> | <source>[ (sign-in)] | look: <what to look at>`
+# by the rule for feedback figures, or `figure: none found`. A released card carries the figure
+# as CARD_FIGURE, {"link", "source", "look"} (and `sign_in`), outside CARD_SHAPE like `backfill`;
+# the deck shows it on the card's back only. A figure line out of form is a warning, never a block.
+CARD_FIGURE = "figure"
+FIGURE_NONE = "none found"
 # the source check's verdict on a card, written by the checker in its evidence file (never in the
 # kit): `save` releases a card only when it is `verified` there, and never a `dropped` one
 CARD_VERDICTS = ("verified", "dropped")
 FACT_KEY_RE = re.compile(r"^[a-z0-9]+(?:[-_.+][a-z0-9]+)*(?:/[a-z0-9]+(?:[-_.+][a-z0-9]+)*){2}$")
+# a statement card (#201): one key `<subject>/<setting>` (gentamicin/endocarditis) for a 2-3
+# sentence statement with up to STATEMENT_BLANKS_MAX blanks c1..cN, each blank its own review in
+# the deck (siblings, buried the same day). A card's key is a fact key or a statement key; a card
+# with more than one blank has a statement key.
+STATEMENT_KEY_RE = re.compile(r"^[a-z0-9]+(?:[-_.+][a-z0-9]+)*/[a-z0-9]+(?:[-_.+][a-z0-9]+)*$")
+CARD_KEY_RE = re.compile(r"^[a-z0-9]+(?:[-_.+][a-z0-9]+)*(?:/[a-z0-9]+(?:[-_.+][a-z0-9]+)*){1,2}$")
+STATEMENT_BLANKS_MAX = 6
+STATEMENT_SENTENCES_MAX = 3
 CLOZE_RE = re.compile(r"\{\{c(\d+)::(.*?)\}\}", re.S)
+# the end of a sentence: . ! or ? (a closing quote or bracket after it) before a space and a
+# capital or an opening bracket, or at the end; a decimal point (7.5 mg) or "e.g. a" is not one
+SENTENCE_END_RE = re.compile(r"[.!?][\"')\]]*(?=\s+[A-Z(\[]|\s*$)")
 CARD_DATE_RE = re.compile(r"^\d{4}(?:-\d{2}(?:-\d{2})?)?$")
 # a card as `save` releases it into the session document (`cards`)
 CARD_SHAPE = (
@@ -186,21 +209,154 @@ def card_flaws(card):
     missing = [f for f in CARD_REQUIRED if not card.get(f)]
     if missing:
         flaws.append("%s missing" % ", ".join("'%s'" % f for f in missing))
-    if card.get("fact") and not FACT_KEY_RE.match(card["fact"]):
+    if card.get("fact") and not CARD_KEY_RE.match(card["fact"]):
         flaws.append(
-            "'fact' is not a fact key '<subject>/<context>/<what>' in lower case "
-            "(levetiracetam/status-epilepticus/dose)"
+            "'fact' is not a fact key '<subject>/<context>/<what>' "
+            "(levetiracetam/status-epilepticus/dose) or a statement key '<subject>/<setting>' "
+            "(gentamicin/endocarditis), in lower case"
         )
     if card.get("cloze"):
-        blanks = CLOZE_RE.findall(card["cloze"])
-        if len(blanks) != 1 or blanks[0][0] != "1" or not blanks[0][1].split("::")[0].strip():
-            flaws.append("'cloze' needs exactly one blank, written {{c1::…}}")
-        elif "{{" in CLOZE_RE.sub("", card["cloze"]) or "}}" in CLOZE_RE.sub("", card["cloze"]):
-            flaws.append("'cloze' has a blank that is not closed")
+        flaws.extend(cloze_flaws(card["cloze"], card.get("fact")))
     if card.get("date") and not CARD_DATE_RE.match(card["date"]):
         flaws.append("'date' (the source's date) is not YYYY, YYYY-MM or YYYY-MM-DD")
     if card.get("update") is not None and card["update"].lower() != "yes":
         flaws.append("'update' is 'yes' or left out")
+    if card.get("visual") is not None and not card["visual"]:
+        flaws.append("'visual' says what an image of the fact must show, or is left out")
+    flaw = not_in_flaw(card.get("source"), card_guideline(card))
+    if flaw:
+        flaws.append(flaw)
+    return flaws
+
+
+# A card's source (rule 13, issue #132): its tagged guideline (`guideline:`) where that guideline
+# states the fact; when it does not, another reputable source, and the card says so openly, with
+# the mark `(not in <tag>)` in its source (`source: ESH 2023, pregnancy section (not in ESC hypertension
+# 2024)`). The mark names the card's own tag; a card that rests on no guideline (`guideline: none`)
+# carries none. It holds for the author's `source` (card_flaws: blocking) and for the source the
+# checker verified the fact against (card_verdict: out of form, the checker goes back once), which
+# is the one the deck's back shows, mark included. Whether the tagged guideline states the fact is
+# the checker's to find (evidence_check.md §8); the engine checks the mark's form only.
+NOT_IN_RE = re.compile(r"\(\s*not\s+in\s+([^()]*?)\s*\)", re.I)
+
+
+def same_tag(a, b):
+    """Two spellings of one guideline tag (`ESC ACS 2023`, `ESC-ACS-2023`)."""
+
+    def flat(t):
+        return " ".join(re.findall(r"[a-z0-9]+", str(t or "").lower()))
+
+    return bool(flat(a)) and flat(a) == flat(b)
+
+
+def not_in_flaw(source, guideline, field="'source'"):
+    """What is wrong with the `(not in <tag>)` mark of a source, against the card's guideline tag
+    (`guideline`, card_guideline: None for none): None when the source has no mark or its mark
+    names that tag. Names no tag: the problems reach the conversation."""
+    marks = NOT_IN_RE.findall(source or "")
+    if not marks:
+        return None
+    if len(marks) > 1:
+        return (
+            "%s has more than one '(not in …)' mark: one, naming the card's guideline tag" % field
+        )
+    if guideline is None:
+        return (
+            "%s says '(not in …)', but the card names no guideline tag: the mark is only for a card "
+            "whose tagged guideline does not state the fact" % field
+        )
+    if not same_tag(marks[0], guideline):
+        return "the '(not in …)' mark in %s does not name the card's 'guideline' tag" % field
+    return None
+
+
+def card_figure_fields(card):
+    """The fields of a card's `figure:` line, split at '|'; None without one, [] for 'none found'."""
+    raw = card.get("figure") if isinstance(card, dict) else None
+    if raw is None:
+        return None
+    if raw.strip("*_` .").lower() == FIGURE_NONE:
+        return []
+    return [f.strip() for f in raw.split("|")]
+
+
+def card_figure_flaws(card):
+    """What is wrong with a card's figure (#206), as words that name no content, each with who
+    mends it: [(by, detail)], `by` "author" or "checker". A figure on a card with no `visual`
+    line; and, once the checker has run, a visual card without a figure line or 'none found',
+    or with a line out of form (figure_line_flaws). Warnings only: a figure never stops a card."""
+    fields = card_figure_fields(card)
+    if not card.get("visual"):
+        return [("author", "a figure line on a card with no 'visual' line")] if fields else []
+    if fields is None:
+        return [("checker", "no figure line and no 'figure: none found'")]
+    bad = figure_line_flaws(fields) if fields else []
+    return [("checker", "figure line malformed (%s)" % ", ".join(bad))] if bad else []
+
+
+def card_figure(card):
+    """The figure a released card carries (CARD_FIGURE): {"link", "source", "look"}, with
+    `sign_in` true for a source marked "(sign-in)"; None for a card that is not visual, has no
+    figure, 'none found', or a figure line out of form."""
+    fields = card_figure_fields(card)
+    if not card.get("visual") or not fields or figure_line_flaws(fields):
+        return None
+    out = {"link": fields[0].strip("<>"), "source": fields[1], "look": fields[2][5:].strip()}
+    if out["source"].lower().endswith(FIGURE_SIGN_IN):
+        out["sign_in"] = True
+    return out
+
+
+def with_figure(out, c):
+    """A released card `out` (CARD_SHAPE) with the figure of its kit card `c`, when it has one."""
+    fig = card_figure(c)
+    if fig:
+        out[CARD_FIGURE] = fig
+    return out
+
+
+def cloze_blanks(text):
+    """The blanks of a cloze, in order: [(number, answer)]."""
+    return [(int(n), body.split("::")[0]) for n, body in CLOZE_RE.findall(text or "")]
+
+
+def cloze_sentences(text):
+    """How many sentences a cloze has, read with its blanks filled in."""
+    plain = CLOZE_RE.sub(lambda m: m.group(2).split("::")[0], text or "").strip()
+    return len(SENTENCE_END_RE.findall(plain)) or (1 if plain else 0)
+
+
+def cloze_flaws(text, key=None):
+    """What is wrong with a card's cloze (rule 13, #201), in words that name no content: one to
+    STATEMENT_BLANKS_MAX blanks numbered c1..cN, each once and not empty, every blank closed, at
+    most STATEMENT_SENTENCES_MAX sentences; more than one blank only under a statement key."""
+    blanks = cloze_blanks(text)
+    nums = [n for n, _ in blanks]
+    rest = CLOZE_RE.sub("", text)
+    flaws = []
+    if (
+        not blanks
+        or sorted(nums) != list(range(1, len(nums) + 1))
+        or any(not a.strip() for _, a in blanks)
+    ):
+        flaws.append(
+            "'cloze' needs its blanks numbered from 1, {{c1::…}}, {{c2::…}} …, each number "
+            "once and none empty"
+        )
+    elif len(blanks) > STATEMENT_BLANKS_MAX:
+        flaws.append(
+            "'cloze' has %d blanks: a statement has at most %d"
+            % (len(blanks), STATEMENT_BLANKS_MAX)
+        )
+    elif "{{" in rest or "}}" in rest:
+        flaws.append("'cloze' has a blank that is not closed")
+    elif len(blanks) > 1 and key and CARD_KEY_RE.match(key) and not STATEMENT_KEY_RE.match(key):
+        flaws.append(
+            "'cloze' has %d blanks: a card with more than one blank is a statement, keyed "
+            "'<subject>/<setting>' (gentamicin/endocarditis)" % len(blanks)
+        )
+    if cloze_sentences(text) > STATEMENT_SENTENCES_MAX:
+        flaws.append("'cloze' has more than %d sentences" % STATEMENT_SENTENCES_MAX)
     return flaws
 
 
@@ -296,6 +452,14 @@ def round_cards(files, headers=None, caps=None, known=None, rewrite=None, graded
                 "one fact key on %d cards (%s): one fact key, one card (rule 13)"
                 % (len(where), ", ".join(where))
             )
+    budget, mine = (plan or {}).get("cards_per_round"), item_cards(cards)
+    if isinstance(budget, int) and budget and len(mine) > budget:  # issue #203: the round's budget
+        problems.append(
+            "the kits hold %d cards for the round's items, at most %d (the plan's cards_per_round; "
+            "a statement is one card): "
+            "keep the gap items' cards first, then those a wrong answer would hurt most (rule 13)"
+            % (len(mine), budget)
+        )
     if files.get(
         REQUEST_FILE
     ):  # the learner's own requests (#109): checked here, so every rule on cards holds
@@ -303,6 +467,12 @@ def round_cards(files, headers=None, caps=None, known=None, rewrite=None, graded
         cards.extend(more)
         problems.extend(bad)
     return cards, problems
+
+
+def item_cards(cards):
+    """The cards written for the round's items: not a rewrite (no item) nor the learner's request,
+    which the budget (`cards_per_round`, issue #203) does not count."""
+    return [c for c in cards if c["item"] != REWRITE_ITEM and not c.get("requested")]
 
 
 def card_repeat(c, known, kit):
@@ -601,12 +771,13 @@ def cmd_request_card(args):
     return 0 if not problems else 1
 
 
-def card_verdict(text, fact):
+def card_verdict(text, fact, card=None):
     """The checker's verdict on the card with fact key `fact`, from its evidence file `text`
     (evidence_check.md §8; the last line for that key, if the file was written twice):
     {"verdict": "verified", "source", "date"}, {"verdict": "dropped", "reason", "contradicted"},
     or {"verdict": None, "problem": "missing" | "out of form" | "untried"} (a drop without its
-    `tried:` part: no other route was attempted)."""
+    `tried:` part: no other route was attempted). With the `card`, a verified source whose
+    `(not in <tag>)` mark does not name the card's guideline tag is out of form (#132)."""
     found = re.findall(
         r"^[ \t]*[-*][ \t]*`?%s`?[ \t]*\|(.*)$" % re.escape(fact or ""), text or "", re.M
     )
@@ -617,6 +788,8 @@ def card_verdict(text, fact):
     if verdict not in CARD_VERDICTS:
         return {"verdict": None, "problem": "out of form"}
     if verdict == "verified" and len(parts) >= 3 and parts[1] and CARD_DATE_RE.match(parts[2]):
+        if card is not None and not_in_flaw(parts[1], card_guideline(card)):
+            return {"verdict": None, "problem": "out of form"}
         return {"verdict": "verified", "source": parts[1], "date": parts[2]}
     if verdict == "dropped" and len(parts) >= 2 and parts[1]:
         tried = [p for p in parts[2:] if re.match(r"tried[ \t]*:[ \t]*\S", p, re.I)]
@@ -636,7 +809,7 @@ def card_checks(cards, text):
     )
     out["cards"] = len(cards)
     for c in cards:
-        v = card_verdict(text, c.get("fact"))
+        v = card_verdict(text, c.get("fact"), c)
         if v["verdict"]:
             out[v["verdict"]] += 1
             if v["verdict"] == "dropped" and not v["contradicted"]:
@@ -678,7 +851,7 @@ def cards_line(name, counts):
     )
 
 
-def release_cards(work, rnd, graded, sid, today, warnings, st=None):
+def release_cards(work, rnd, graded, sid, today, warnings, st=None, figures_given=0):
     """The cards `save` releases into the session document: those of the items graded
     (`graded`: their key ids) that the checker verified (issue #103: its evidence file's verdict,
     evidence_check.md §8, is the only route to `verified`), each in CARD_SHAPE with the source and
@@ -695,7 +868,10 @@ def release_cards(work, rnd, graded, sid, today, warnings, st=None):
     the cards of a round prepared before stay sealed in the kit, none is released (a warning says
     how many), and the deck is untouched; a card the learner asked for (#109) is not released
     either (its own warning). A requested card is released by the same rules (verdict, fact key),
-    and not when its fact is already one of the round's released cards."""
+    and not when its fact is already one of the round's released cards. With a figure cap on the
+    round (Economy, #232) a card keeps its figure only as far as the cap leaves room after the
+    `figures_given` the feedback gave (card_figure_room): gap cards first, the rest are released
+    without theirs (a warning)."""
     files = card_files(work)
     caps = card_caps(st)
     if caps_off(caps):
@@ -720,6 +896,8 @@ def release_cards(work, rnd, graded, sid, today, warnings, st=None):
         it.get("key"): it for it in rnd.get("items") or [] if isinstance(it, dict) and it.get("key")
     }
     gap_topics = {g.get("topic") for g in rnd.get("gaps") or [] if isinstance(g, dict)}
+    # a fact-only miss opens no gap, its cards take the gap's place (issue #228): queued first
+    gap_topics |= carded_fact_topics(rnd.get("items"), spacing_policy(st))
     taken, released, facts_out = {}, [], set()
     n = dict.fromkeys(
         ("sealed", "left_out", "dropped", "unchecked", "repeated", "asked", "asked_out", "twice"), 0
@@ -737,7 +915,7 @@ def release_cards(work, rnd, graded, sid, today, warnings, st=None):
             continue
         if not _card_may_go(c, twin, graded, caps, taken, n):
             continue
-        verdict = card_verdict(evidence.get(c["kit"]), c["fact"])
+        verdict = card_verdict(evidence.get(c["kit"]), c["fact"], c)
         if verdict["verdict"] == "dropped":
             n["dropped"] += 1
             continue
@@ -748,8 +926,14 @@ def release_cards(work, rnd, graded, sid, today, warnings, st=None):
         released.append(
             _released_card(c, items.get(c["item"]) or {}, gap_topics, verdict, sid, today)
         )
-    _release_warnings(n, warnings)
     released.sort(key=lambda c: not c["from_gap"])
+    # the round's budget (issue #203): beyond it, the last of the items' cards are left out, so
+    # the gap cards (first) are kept; a budget lowered after the round was prepared applies here
+    over = item_cards(released)[cards_per_round(st) :]
+    released = [c for c in released if not any(c is o for o in over)]
+    n["left_out"] += len(over)
+    _cap_card_figures(released, card_figure_room(st, figures_given), warnings)
+    _release_warnings(n, warnings)
     counts = {
         "released": len(released),
         "sealed": n["sealed"],
@@ -764,6 +948,22 @@ def release_cards(work, rnd, graded, sid, today, warnings, st=None):
 
 
 # ---- release_cards' steps; `n` holds its counts
+
+
+def _cap_card_figures(released, room, warnings):
+    """Economy (#232): the released cards (gap cards first) keep their figures up to `room` (None:
+    no cap); the others are released without theirs, with a warning (a count only)."""
+    if room is None:
+        return
+    with_fig = [c for c in released if CARD_FIGURE in c]
+    for c in with_fig[room:]:
+        del c[CARD_FIGURE]
+    if len(with_fig) > room:
+        warnings.append(
+            "%d card figure(s) left out: with this usage the round's figure cap counts the "
+            "feedback's and the cards' together, the feedback's first, then a gap card's "
+            "(references/standards_cards.md, rule 13)" % (len(with_fig) - room)
+        )
 
 
 def _cards_held_off(files, warnings):
@@ -790,7 +990,7 @@ def _released_rewrite(c, twin, evidence, sid, today, n):
         n["repeated"], n["twice"] = n["repeated"] + 1, n["twice"] + 1
         return None
     v = (
-        card_verdict(evidence.get(c["kit"]), c.get("fact"))
+        card_verdict(evidence.get(c["kit"]), c.get("fact"), c)
         if not c["_flaws"]
         else {"verdict": None}
     )
@@ -815,7 +1015,7 @@ def _released_rewrite(c, twin, evidence, sid, today, n):
             "update": True,
             "requested": False,
         }
-        return {k: out[k] for k in CARD_SHAPE}
+        return with_figure({k: out[k] for k in CARD_SHAPE}, c)
     if v["verdict"] == "dropped":
         n["dropped"] += 1
     elif c["_flaws"]:
@@ -888,14 +1088,15 @@ def _released_card(c, it, gap_topics, verdict, sid, today):
         "update": (c.get("update") or "").lower() == "yes" and not c.get("_no_original"),
         "requested": bool(c.get("requested")),
     }  # asked for by the learner in the round (#109)
-    return {k: out[k] for k in CARD_SHAPE}
+    return with_figure({k: out[k] for k in CARD_SHAPE}, c)
 
 
 def _release_warnings(n, warnings):
     """The warnings for the cards of the items graded that were not released."""
     if n["left_out"]:
         warnings.append(
-            "%d card(s) of the items graded were left out: malformed or beyond the item's cap "
+            "%d card(s) of the items graded were left out: malformed, beyond the item's cap or "
+            "beyond the cards per round "
             "(`cme.py keys` names them; references/standards_cards.md, rule 13)" % n["left_out"]
         )
     if n["unchecked"]:
@@ -928,7 +1129,8 @@ def requested_at_close(work, doc, sid, today, warnings, st):
     """`close` (#109): the cards the learner asked for after `save` (in the reflection turn), or
     whose verdict came in after it, join the session document's `cards` when the checker verified
     them, by the same rules as at `save` (`release_cards`, the fact-key rule included), each fact
-    once; their fact keys join the ledger's `card_facts`. Needs this job's round
+    once; their fact keys join the ledger's `card_facts`. With Economy a requested card keeps its
+    figure only when the round has given none yet (#232). Needs this job's round
     record (`record.json`); returns how many were added, or None without requested cards."""
     rec_path = in_work(work, RECORD_FILE)
     if not in_work(work, REQUEST_FILE) or not rec_path:
@@ -937,7 +1139,11 @@ def requested_at_close(work, doc, sid, today, warnings, st):
     if not isinstance(rec, dict) or (rec.get("log_id") and rec["log_id"] != sid):
         return None
     graded = marked_items(work)
-    got = release_cards(work, rec, graded, sid, today, [], st)
+    # the round's figures so far, the feedback's and the released cards' (Economy's cap, #232)
+    given = len(doc.get("figures") or []) + sum(
+        1 for c in doc.get("cards") or [] if isinstance(c, dict) and CARD_FIGURE in c
+    )
+    got = release_cards(work, rec, graded, sid, today, [], st, given)
     if not got:
         return None
     have = {c.get("fact") for c in doc.get("cards") or []}
@@ -963,7 +1169,9 @@ ANKI_HEADER = "#separator:tab\n#html:false\n#notetype:Cloze\n#deck:Clinical CME\
 def anki_text(cards):
     """The cards as a file Anki imports (File > Import): tab-separated, plain text, the Cloze note
     type; columns Text, Back Extra (the context line and the source with its date), tags, and a
-    GUID made from the fact key, so that a card imported again updates its note."""
+    GUID made from the fact key, so that a card imported again updates its note. A card with a
+    figure (CARD_FIGURE, #206) carries it on Back Extra after the source, as the deck's own plain
+    Anki export does (#208): the two files stay the same."""
     buf = io.StringIO()
     buf.write(ANKI_HEADER)
     writer = csv.writer(buf, delimiter="\t", lineterminator="\n")
@@ -990,6 +1198,10 @@ def anki_text(cards):
             flat(c.get("source")),
             flat(c.get("date")),
         )
+        fig = c.get(CARD_FIGURE) if isinstance(c.get(CARD_FIGURE), dict) else {}
+        link, source, look = (flat(fig.get(k)) for k in ("link", "source", "look"))
+        if re.match(r"https?://\S+\Z", link, re.I) and source and look:  # the deck's figureOf
+            back += " — Figure: %s %s Look at %s" % (source, link, look)
         tags = ["clinical-cme"] + [
             re.sub(r"\s+", "_", str(t)) for t in c.get("tags") or [] if str(t).strip()
         ]
@@ -1017,7 +1229,7 @@ DECK_TEMPLATE = os.path.join(
     os.path.dirname(os.path.abspath(__file__)), os.pardir, os.pardir, "templates", "deck.html"
 )
 DECK_SCHEMA = 1
-DECK_VERSION = "1.2.0"  # templates/deck.html carries <meta name="cme-deck-version" content="1.2.0">
+DECK_VERSION = "1.3.1"  # templates/deck.html carries <meta name="cme-deck-version" content="1.3.1">
 DECK_VERSION_RE = re.compile(r'<meta\s+name="cme-deck-version"\s+content="([0-9.]+)"')
 DECK_ANKI_SLOT = '"{{ANKI_HEADER}}"'  # in deck.html: where deck_page fills in ANKI_HEADER
 DECK_NEW_PER_DAY = 15  # the deck page's default (DeckCore.DEFAULTS; tests/test_deck.py compares)
@@ -1052,10 +1264,13 @@ def deck_page_current(summary):
 
 def deck_card(c):
     """A released card (CARD_SHAPE) as the deck's round file carries it: its id first. A card from
-    past rounds (#110) also carries `backfill`, which queues it behind the rounds' new cards."""
+    past rounds (#110) also carries `backfill`, which queues it behind the rounds' new cards, and a
+    visual card its verified figure (CARD_FIGURE, #206)."""
     out = dict({"id": deck_card_id(c.get("fact"))}, **{k: c.get(k) for k in CARD_SHAPE})
     if c.get("backfill"):
         out["backfill"] = True
+    if isinstance(c.get(CARD_FIGURE), dict):  # #206: shown on the card's back only
+        out[CARD_FIGURE] = dict(c[CARD_FIGURE])
     return out
 
 
@@ -1292,6 +1507,10 @@ def write_deck(work, info, st, sid, cards, deck, today):
 #     tested in context by a later round, unless that topic has an open gap already, was stopped
 #     by the learner or has left the blueprint. The gap is dated today, so it rests like any new
 #     gap; the topic's own schedule is untouched (retention does not steer it).
+#   - with config.spacing.card_pullback_days above 0 (#197), a struggling card also PULLS ITS TOPIC
+#     BACK: the topic's due date comes that many days sooner, never sooner than min_return_days
+#     from the close and never later than it was; once per card per struggle (again only after
+#     STRUGGLING_LAPSES lapses more, or once a rewrite restarted it), one pull per topic a close.
 #   - a suspended card is to be REWRITTEN at the next preparation: the plan lists its fact key
 #     (`cards_rewrite`), the author writes it again under `## Cards` as `<!-- card: rewrite -->`,
 #     the checker verifies it like any card, and `save` releases it as an update (`update: true`)
@@ -1307,6 +1526,7 @@ DECK_FEEDBACK_KEYS = (
     "rewrite",
     "rewrite_sent",
     "struggled",
+    "pulled",  # #197
     "flagged",  # the ledger's `deck`, beside #104's
     "suggested",
     "suggest_done",
@@ -1327,7 +1547,7 @@ def deck_fact_list(raw, need=()):
         if (
             isinstance(e, dict)
             and isinstance(e.get("fact"), str)
-            and FACT_KEY_RE.match(e["fact"])
+            and CARD_KEY_RE.match(e["fact"])
             and all(e.get(k) is not None for k in need)
         ):
             out.append(e)
@@ -1424,6 +1644,93 @@ def deck_struggling_gaps(st, cards, today):
     return opened
 
 
+def _pull_topic(st, tid):
+    """(topic, due) of a topic a struggling card may pull back: tested (with a due date), still in
+    the blueprint and not stopped by the learner; else (None, None)."""
+    t = st["topics"].get(tid) if isinstance(tid, str) else None
+    due = parse_date(t.get("due")) if t else None
+    bpt = bp_topics(st)
+    if due is None or (tid in bpt and tid not in bp_live_topics(st)) or t.get("stopped"):
+        return None, None
+    return t, due
+
+
+def deck_pulls_held(st):
+    """{topic: the date a struggling card pulled it to} for every pull still holding (#197): the
+    pull-back on, and the topic not tested since (its `attempts` as they were at the pull)."""
+    if spacing_policy(st).card_pullback_days <= 0 or not isinstance(st.get("deck"), dict):
+        return {}
+    held = {}
+    for e in (st["deck"].get("pulled") or {}).values():
+        date = parse_date(e.get("due")) if isinstance(e, dict) else None
+        t, _ = _pull_topic(st, e.get("topic")) if date else (None, None)
+        if t is not None and t.get("attempts") == e.get("attempts"):
+            held[e["topic"]] = min(date, held.get(e["topic"], date))
+    return held
+
+
+def deck_hold_pulls(st):
+    """Put back the date of every pull still holding (#197) where the topic's due date is later:
+    the reflection sets the dates of the round's topics afresh, and a `save --deck` (or a close
+    run again) pulled before it. Never a further pull: the recorded date, nothing sooner.
+    Returns the topics moved: {topic: {topic, was, due}}."""
+    moved = {}
+    for tid, date in deck_pulls_held(st).items():
+        t, due = _pull_topic(st, tid)
+        if date < due:
+            t["due"] = iso(date)
+            moved[tid] = {"topic": tid, "was": iso(due), "due": iso(date)}
+    return moved
+
+
+def deck_struggling_pullback(st, cards, today):
+    """Struggling cards pull their topic back (issue #197; config.spacing.card_pullback_days, 0:
+    off): the due date of a struggling card's topic comes card_pullback_days sooner, never sooner
+    than min_return_days from today and never later than it was. Only a topic tested (with a due
+    date), still in the blueprint and not stopped by the learner. A card's struggle is answered
+    once (the ledger's `deck.pulled`, by fact key: {lapses, topic, date}, and the card that moved
+    its topic also `due`, the date set, and `attempts`, the topic's attempts then): again only after
+    STRUGGLING_LAPSES lapses more, or when its lapses fell (a rewrite restarted it); a struggle
+    seen while the topic is due within the floor anyway is answered by that return. One pull per
+    topic a close. A pull holds until the topic is tested again (deck_hold_pulls: `close` puts it
+    back after the reflection, with or without the deck's summary), and the plan's nearness delay
+    (#198) leaves a topic whose pull holds alone. Returns the topics moved: [{topic, was, due}]."""
+    policy = spacing_policy(st)
+    if policy.card_pullback_days <= 0:
+        return []
+    led = st["deck"]
+    seen = dict(led.get("pulled") or {})
+    moved = deck_hold_pulls(st)  # a pull holds while its topic was not tested since
+
+    def move(tid, t, due, new):
+        if new < due:
+            t["due"] = iso(new)
+            moved.setdefault(tid, {"topic": tid, "was": iso(due)})["due"] = iso(new)
+            return True
+        return False
+
+    floor = today + dt.timedelta(days=policy.min_return_days)
+    done = set()
+    for c in cards:
+        was = seen.get(c["fact"]) if isinstance(seen.get(c["fact"]), dict) else None
+        before = int(was.get("lapses") or 0) if was else None
+        if before is not None and before <= c["lapses"] < before + STRUGGLING_LAPSES:
+            continue  # this struggle was answered already
+        tid = c.get("topic")
+        t, due = _pull_topic(st, tid)
+        if t is None:
+            continue
+        entry = seen[c["fact"]] = {"lapses": c["lapses"], "topic": tid, "date": iso(today)}
+        if tid in done:
+            continue  # one pull per topic a close
+        done.add(tid)
+        new = max(floor, due - dt.timedelta(days=policy.card_pullback_days))
+        if move(tid, t, due, new):
+            entry.update(due=iso(new), attempts=t.get("attempts"))
+    led["pulled"] = seen
+    return list(moved.values())
+
+
 EARLIER = "earlier"  # deck.flagged: seen flagged before this ledger kept the round
 
 
@@ -1459,8 +1766,9 @@ def deck_flagged_since(led, suspended, rewritten, sid):
 
 def deck_feedback(st, summary, today, sid=None):
     """`close --deck` with the deck's summary (page store, a deck in the ledger): struggling cards
-    become candidate gaps, suspended cards go on the list to rewrite (less those whose rewrite
-    was sent and not yet merged by the deck page), and the snapshot for the main page is kept
+    become candidate gaps (and, with card_pullback_days, pull their topic back, #197), suspended
+    cards go on the list to rewrite (less those whose rewrite was sent and not yet merged by the
+    deck page), and the snapshot for the main page is kept
     (`deck.review`). Prints counts only. None without a summary."""
     if not isinstance(summary, dict) or not isinstance(st.get("deck"), dict):
         return None
@@ -1492,6 +1800,7 @@ def deck_feedback(st, summary, today, sid=None):
     suggested = deck_suggestions(led, summary, rewritten)
     struggling = deck_struggling(summary)
     opened = deck_struggling_gaps(st, struggling, today)
+    pulled = deck_struggling_pullback(st, struggling, today)
     led["review"] = {
         "struggling": len(struggling),
         "suspended": len(suspended),
@@ -1503,6 +1812,7 @@ def deck_feedback(st, summary, today, sid=None):
     return {
         "struggling": len(struggling),
         "gaps_opened": len(opened),
+        "topics_pulled": len(pulled),
         "to_rewrite": len(led["rewrite"]),
         "flagged_new": flagged_new,
         "suggestions": suggested,
@@ -1573,7 +1883,7 @@ def suggestion_entries(led, out):
             e["suggestion_on"] = sug[e["fact"]].get("on")
     have = {e.get("fact") for e in out}
     for f, v in sorted(sug.items()):
-        if f in have or f in done or not isinstance(v, dict) or not FACT_KEY_RE.match(f):
+        if f in have or f in done or not isinstance(v, dict) or not CARD_KEY_RE.match(f):
             continue
         e = {
             "fact": f,
@@ -1764,7 +2074,7 @@ def suggestion_declines(files):
                         % (kit, n)
                     )
             reason = plain_line(got.get("reason"), DECK_SUGGESTION_MAX)
-            if not FACT_KEY_RE.match(got.get("fact") or ""):
+            if not CARD_KEY_RE.match(got.get("fact") or ""):
                 problems.append(
                     "%s: declined suggestion %d: 'fact' missing or not a fact key" % (kit, n)
                 )

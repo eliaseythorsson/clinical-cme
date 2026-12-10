@@ -4,17 +4,17 @@
   "backlog": {
    "overdue": 9,
    "shares": {
-    "repeat": 40,
-    "theme": 45,
-    "wildcard": 15
+    "repeat": 35,
+    "theme": 15,
+    "wildcard": 50
    }
   },
-  "length": 12,
-  "line": "Block: General & Perioperative Hospital Medicine, round 1 of 12",
+  "length": 6,
+  "line": "Block: General & Perioperative Hospital Medicine, round 1 of 6",
   "mix": {
    "repeat": 2,
-   "theme": 1,
-   "wildcard": 0
+   "theme": 0,
+   "wildcard": 1
   },
   "name": "General & Perioperative Hospital Medicine",
   "round": 1,
@@ -23,11 +23,12 @@
  },
  "blood_gas_units": "mmHg",
  "card_caps": {
-  "case": 10,
-  "focused": 6,
-  "mcq": 3
+  "case": 16,
+  "focused": 11,
+  "mcq": 6
  },
  "card_facts": {},
+ "cards_per_round": 16,
  "case_format": "unfolding",
  "counts": {
   "case": 1,
@@ -48,111 +49,43 @@
  "item_order": "mcqs_first",
  "items": [
   {
-   "already_used": [
-    {
-     "date": "2026-10-07",
-     "diagnosis": "Example diagnosis: Perioperative risk assessment & medical consultation",
-     "id": "S0002",
-     "patient": "Example patient 2",
-     "presentation": "Example presentation 2",
-     "setting": "ward",
-     "topic": "GEN-01"
-    },
-    {
-     "date": "2026-10-05",
-     "id": "S0001",
-     "kind": "mcq",
-     "stem": "Example MCQ stem 1.2",
-     "topic": "GEN-01"
-    },
-    {
-     "date": "2026-10-09",
-     "id": "S0003",
-     "kind": "mcq",
-     "stem": "Example MCQ stem 3.2",
-     "topic": "GEN-01"
-    }
-   ],
-   "depth": {
-    "how": "If this item is answered well its feedback goes to this depth: write the notes for it under 'Deeper' in the item's kit section and put its studies on the verification list (references/standards.md, rule 8).",
-    "in_a_row": 1,
-    "level": 2,
-    "name": "studies"
-   },
-   "domain": "GEN",
-   "label": "Perioperative risk assessment & medical consultation",
-   "reason": "spaced review due 2026-10-12; last 5.0/5 on 2026-10-09",
-   "reason_code": "due",
-   "share": "theme",
-   "slot": "case",
-   "topic": "GEN-01"
-  },
-  {
-   "already_used": [
-    {
-     "date": "2026-10-07",
-     "id": "S0002",
-     "kind": "mcq",
-     "stem": "Example MCQ stem 2.1",
-     "topic": "HEME-02"
-    },
-    {
-     "date": "2026-10-09",
-     "id": "S0003",
-     "kind": "mcq",
-     "stem": "Example MCQ stem 3.1",
-     "topic": "HEME-02"
-    }
-   ],
-   "depth": {
-    "how": "If this item is answered well its feedback goes to this depth: write the notes for it under 'Deeper' in the item's kit section and put its studies on the verification list (references/standards.md, rule 8).",
-    "in_a_row": 1,
-    "level": 2,
-    "name": "studies"
-   },
-   "domain": "HEME",
-   "label": "Thrombocytopenia, HIT, TTP/HUS",
-   "reason": "spaced review due 2026-10-11; last 5.0/5 on 2026-10-09",
-   "reason_code": "due",
-   "separation": "other domain",
-   "share": "repeat",
-   "slot": "mcq",
-   "topic": "HEME-02"
-  },
-  {
-   "already_used": [
-    {
-     "date": "2026-10-12",
-     "id": "S0004",
-     "kind": "mcq",
-     "stem": "Example MCQ stem 4.3",
-     "topic": "ID-02"
-    }
-   ],
-   "depth": {
-    "how": "If this item is answered well its feedback goes to this depth: write the notes for it under 'Deeper' in the item's kit section and put its studies on the verification list (references/standards.md, rule 8).",
-    "in_a_row": 1,
-    "level": 2,
-    "name": "studies"
-   },
-   "domain": "ID",
-   "label": "Skin & soft tissue infections, necrotizing fasciitis",
-   "reason": "spaced review due 2026-10-15; last 5.0/5 on 2026-10-12",
-   "reason_code": "due",
-   "separation": "other domain",
-   "share": "repeat",
-   "slot": "mcq",
-   "topic": "ID-02"
-  },
-  {
    "domain": "GEN",
    "label": "Fluid & electrolyte therapy, maintenance fluids",
+   "reason": "not yet tested; in the block's theme",
+   "reason_code": "new",
+   "share": "theme",
+   "slot": "case",
+   "topic": "GEN-12"
+  },
+  {
+   "domain": "GEN",
+   "label": "Transitions of care, discharge safety, readmission",
    "reason": "not yet tested; in the block's theme",
    "reason_code": "new",
    "separation": "same domain as the case (the block's theme), unrelated topic",
    "share": "theme",
    "slot": "mcq",
-   "topic": "GEN-12"
+   "topic": "GEN-09"
+  },
+  {
+   "domain": "GEN",
+   "label": "Palliative & end-of-life care, goals of care",
+   "reason": "not yet tested; in the block's theme",
+   "reason_code": "new",
+   "separation": "same domain as the case (the block's theme), unrelated topic",
+   "share": "theme",
+   "slot": "mcq",
+   "topic": "GEN-08"
+  },
+  {
+   "domain": "TOX",
+   "label": "Common poisonings & antidotes (acetaminophen, salicylate, TCA, etc.)",
+   "reason": "not yet tested; chosen by domain weight (blueprint, your self-ratings, emphasis)",
+   "reason_code": "new",
+   "separation": "other domain",
+   "share": "wildcard",
+   "slot": "mcq",
+   "topic": "TOX-01"
   }
  ],
  "lab_units": "SI",
@@ -166,10 +99,10 @@
  },
  "prepare_ahead": true,
  "presentation_order": [
-  "mcq HEME-02",
-  "mcq ID-02",
-  "mcq GEN-12",
-  "case GEN-01"
+  "mcq GEN-09",
+  "mcq GEN-08",
+  "mcq TOX-01",
+  "case GEN-12"
  ],
  "profile": {
   "aim": "",

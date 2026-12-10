@@ -13,6 +13,310 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
   waiting until the prepared round is played. Claude also tells you at the save that your
   suggestions are with the author. No change to the ledger's format or the deck page.
 
+## What is new in version 8.10.0
+
+The evidence ladder in a round (#245, steps 3–7): topic cards, rows read once, and a log of
+what settled each claim.
+
+- **The check ladder** (#273). With a library, a round brings in only its topic cards and
+  confirmed rows at the start, and the full database only when a claim misses them.
+  `evidence-match` lists the `misses` and prints the command that brings the database in. Each
+  claim in an evidence file says which step settled it (confirmed row, card, row, passage,
+  web); `finish-prepare` counts them. A measured round settled 11 claims with 12 web lookups,
+  against 35 without a library (#260).
+- **The author writes from the topic card; the checker confirms its rows** (#272). With your
+  library's topic cards, the author is given the rows matched to each item's decision points
+  (`topic-cards`, kept in the work folder as `topic_cards.json`, never in the store) and writes
+  from a row only when it governs the decision, citing it. The checker looks each cited row up
+  (`evidence-match --row`) and reads it against its page until it is confirmed; a citation alone
+  settles nothing (rule 16).
+- **A row confirmed once is not read again** (#267). `evidence-confirm` records a row read
+  against its page in `confirmed.jsonl` beside the library; `evidence-match` gives every row a
+  `status` (confirmed, unconfirmed, or stale when its document was replaced or the claim cites a
+  newer edition).
+- **`turn` shows the `library` setting** (#273): a round run through `turn` now knows the
+  learner has a library.
+- For maintainers: topic cards for each blueprint decision point and the guideline it cites,
+  built with the library (`cards.jsonl`, #271); a model's reading of ESC recommendation tables
+  merged with the rule's (`docs/esc-ai-pass.md`, #268), run for the 16 ESC guidelines among the
+  40 most cited (#269: 4,048 rows across the 38 of the 40 in the owner's library); `read` lists
+  a table's continuation pages (#307); the tester export of rows and cards as paraphrases,
+  without the guidelines' wording (`evidence_export.py`, `docs/tester-export.md`, #275).
+
+## What is new in version 8.9.0
+
+Recommendations as rows (#245, steps 1–2 of the evidence ladder), and some old code gone.
+
+- **A claim gets the recommendation itself first** (#266). When your library's index holds a
+  guideline's recommendations as rows, `evidence-match` gives the matching row (number, page,
+  wording, strength, class and level where the guideline has them) before any passage, for a
+  claim that cites that guideline. The library's builder reads the rows by rule, one parser per
+  guideline family: NICE numbered recommendations (#262), BTS graded statements (#263),
+  statements with a strength marker such as KDIGO's (1B), GRADE in words, EASL/Baveno and ESMO
+  grades (#264), and ESC class and level tables (#265). On the owner's 288-document library:
+  about 10,000 rows from 138 documents. Rows hold guideline text, so like the library they stay
+  in the learner's private place and are never published.
+- **Ledgers saved before 7.0 are no longer read** (#135). Every command refuses them in one
+  line and writes nothing; saving once with 7.0–8.8 brings an old ledger up to date. Moving a
+  ledger with history onto a new blueprint is a maintainer's step now (`maintain.py
+  apply-mapping`), not part of a round.
+- **Pulmonary embolism** decision points cite the 2026 AHA/ACC multisociety guideline beside
+  ESC PE 2019 (#279).
+- Docs: the glossary and the evidence check no longer say Economy has no podcast picks; they
+  stay since 8.5.1 (#286).
+- For maintainers: the open evidence index pins 91 more sources to their DOI and fixes 14 wrong
+  matches (#284); the baseline rounds that measure the evidence check with and without a
+  library are in `docs/usage-measurement.md` (#260, #261); the simulation's cards check accepts
+  statement card keys (#294); a test checks the four podcast episodes of #193 are found.
+
+## Flashcard deck 1.3.1
+
+- A screenshot you have just added under **Figures to add** now shows on the card's back at
+  once, in the same visit; before, it showed only from your next visit (#192). Existing decks
+  pick this up at the next close.
+
+## What is new in version 8.8.0
+
+- **Where your library is, is remembered** (#245). Say once "my library is in `owner/repo`"
+  (or a folder): it is kept as `profile.library`, `start` gives it to the assistant, and every
+  round and every preparation brings the library's index in by itself. "Forget my library"
+  clears it. The prepared round stands either way.
+
+## What is new in version 8.7.0
+
+The library as a database, and a lookup that reads less (#247; the first step of #245). Tested
+on ten of a learner's own guideline PDFs: the passage that answers came first for ten of ten
+claims, and the lookup's output was about half the size.
+
+- **`library.db`.** The library's builder (`evidence_index.py library`) now also writes the
+  passages as a SQLite database with a full-text index. `evidence-match` asks it when it is in
+  the work folder (as it is, or gzip-compressed) and this Python's sqlite3 can; otherwise it
+  reads `library.jsonl.gz` as before, with the same answer in the same form.
+- **A rarer keyword counts for more.** Passages are ranked by the keywords they hold, each
+  weighing more the fewer passages hold it, so an abbreviation list no longer outranks the
+  passage that discusses the drug.
+- **When the guideline the claim cites answers, only it does.** No third passage from another
+  document.
+- **A passage is given as the part round the keywords** (about 700 characters, preferring the
+  place that words a recommendation); `--full` gives the whole passage.
+- **The builder**: reference lists are not indexed; a numbered sentence ("53. For adults with
+  septic shock we recommend …") is no longer taken for a heading; a file kept twice under two
+  tags is indexed once and found by either; a file that reads as an erratum or a summary, or a
+  guideline tag on a few pages, is listed for the learner to check.
+
+## What is new in version 8.6.0
+
+Evidence beforehand (#243): the checker asks an index before the web. As with the podcast
+picks of 8.5.0, source text that can be prepared outside the round is no longer looked up
+during it.
+
+- **New command `evidence-match`.** It finds, in the evidence indexes of the work folder, the
+  passages that hold a claim's keywords: up to three a claim, the most keywords first, then the
+  document carrying the guideline tag the claim cites, then the learner's own library, then the
+  newer document. A claim whose recommendation or figure is in a passage is settled from it;
+  only the rest is searched for on the web (`evidence_check.md` §0).
+- **A library of your own.** A learner may keep the guidelines and papers they downloaded
+  themselves in a private repository or folder; a script in the source repository
+  (`evidence_index.py library`, `docs/personal-library.md`) cuts them into passages by page and
+  section. The assistant copies that index into the round's work folder
+  (`evidence_library.md`). It stays there: it is never published, and feedback and cards
+  paraphrase and cite as for any source.
+- **The open-text index.** The repository's weekly job builds an index of sources whose licence
+  permits redistribution (CC0, CC BY, CC BY-SA), asked of Europe PMC per source, and publishes
+  it on the `evidence-index` branch; the checker downloads it. The list of sources
+  (`evidence_sources.json`) starts empty: it is filled as guideline tags are resolved to
+  identifiers. A source under any other licence is listed without its text.
+- No guideline text ships with the plugin, and none is distributed unless its licence permits.
+
+## What is new in version 8.5.1
+
+- **Economy keeps the podcast picks.** They come from the episode index since 8.5.0 and cost
+  no search, so the Economy preset no longer turns them off. A learner on Economy gets the
+  Listening section from the next round; one who turned the picks off themselves keeps them
+  off.
+
+## Page update 5.11.1
+
+- The Economy option no longer says "no podcast picks".
+
+## What is new in version 8.5.0
+
+Podcast picks from an episode index (#238). The Listening section no longer searches the web
+for episodes after a round, and no longer depends on reaching an episode's Spotify page. Every
+episode of the listed shows (about a hundred, some 14,000 episodes) is kept in one file that is
+rebuilt weekly outside the round; after grading, the assistant downloads it and the engine finds
+the round's episodes in it by keywords, in under a second.
+
+Listening:
+- **Up to three episodes a round, one per item**, for the learner's biggest problems first: a
+  confident error, then the lowest score, then the case before a question (the engine's rule).
+  Before: up to two per topic, chosen from candidates a checker had searched for.
+- **A ladder of keywords.** For each item the examiner names the gap the learner showed in a few
+  keywords; the kit already holds the topic's keywords (`names:`) and, new, the broader field's
+  (`broad:`). The best match wins: the gap's words together with the topic's, then the topic's,
+  then the field's; a title before a description; then the learner's trusted shows; then the
+  newest. The section says when a pick is broader than the gap, or covers the topic as one
+  segment of an episode. British and American spellings match each other.
+- **Links that open a podcast app.** Each pick has a link for Apple Podcasts (when the episode
+  is among the show's newest 200 there) and one that opens the episode in whichever podcast
+  app the listener has (pod.link). Both come from the index and are copied by `save`, never
+  retyped. Spotify links are no longer given; sessions of earlier versions keep theirs.
+- **New command `listen-match`**; `feed-match` and the work folder's `feeds.json` are gone,
+  as are the checkers' episode search and the lint's check of candidate episodes. A prepared
+  round of an earlier version still runs: the candidate lines in its kits are passed over.
+- **Without the index** (a shell that cannot download it), the engine reads a snapshot shipped
+  with the skill, the newest episodes of each show by title (16 per show), and the section says so.
+- **Thin coverage.** In the first round of a block whose field fewer than two listed shows
+  cover, the section ends with one line asking the learner for shows they trust.
+- **Maintainers**: `maintain.py episode-index` builds the index (run weekly by the
+  `episode-index` workflow, published on the `episode-index` branch) and `episode-snapshot`
+  cuts the shipped snapshot from it; `episode_shows_extra.json` lists shows that are indexed
+  without being on the shipped list.
+
+## Page update 5.11.0
+
+- A podcast pick in "Reading, listening & figures" now shows its two links, "Apple Podcasts"
+  and "Other apps"; a pick of an earlier session keeps its Spotify link.
+- The Podcast picks switch describes the new section.
+
+## What is new in version 8.4.0
+
+Spacing presets (#200, ADR 0026). The default spacing is now **Wide** (strategy S6 of the
+spacing report, #199): topics come back in three weeks to a year and a half, and about half of
+each round covers new ground. New learners choose Wide, Balanced or Focused at setup (no answer:
+Wide); an existing learner keeps every due date and, at the close of the first round after the
+update, is told once in one line what their spacing now is and how to change it ("spacing
+focused" or "spacing balanced" in a chat, or the new Spacing control on the page).
+
+Spacing:
+- **Three presets** (#200): Focused (S7, ladder 7 to 180 days), Balanced (S4, 14 to 365) and
+  Wide (S6, 21 to 545, the default for new and existing learners). Each preset also turns on the
+  8.3.0 switches: fact misses go to cards and open no gap (#196, #228), nearness (#198) and card
+  pull-back of 14 days (#197). A ledger from before keeps its own ladder only if its learner
+  changed it (the old default 1-3-7-16-35-90 reads as the preset's); a change of preset leaves
+  dates already set as they are.
+- **Exhausted themes** (#200): a case on a theme whose every topic is tested and still resting
+  revisits the topic tested longest ago instead of asking for an untested one the theme no
+  longer has.
+- **Plans independent of the hash seed** (#182): the domain weights, and the ratings an amended
+  round restores, follow the ledger's order instead of a set's, so the same ledger always gives
+  the same plan. Plans of an existing ledger may shift once.
+
+Cards and figures:
+- **Card sources** (#132): a card's source is its tagged guideline where that guideline states
+  the fact; otherwise another reputable source, marked openly `(not in <tag>)` on the source and
+  on the deck's back. The checker checks the tagged guideline first, and `cme.py` checks the
+  mark's form.
+- **One figure per round with Economy, cards included** (#232): card figures share the Economy
+  cap with feedback figures (a finding first; at `save` the feedback's figure before a gap
+  card's). Full is unchanged.
+
+Developer tools (not shipped):
+- The simulation's blinding check lists two known false positives as to review instead of as
+  leaks: a topic label that stands only as a component of a standard score named near it, and
+  the case's own label inside the case's own presented text (#132).
+
+No change to the ledger's format: the preset is a new setting (`config.spacing_preset`) that the
+first save writes, so other devices need not update first.
+
+## Page update 5.10.0
+
+- A **Spacing** section ("How soon topics come back") to choose Wide, Balanced or Focused; the
+  change applies from the next round, and the settings list shows the spacing (#200).
+
+## What is new in version 8.3.0
+
+Spacing, cards, figures and podcasts (#191, #192, #193). The new spacing switches are off (or
+zero) by default: rounds are scheduled as in 8.2.0 until a default and presets are chosen from
+the spacing strategies report (#199, #200).
+
+Spacing:
+- **One spacing policy** (#194): every spacing number (interval ladder, minimum return,
+  drill-down limits, block length and shares, backlog) is read from the learner's settings
+  through one policy, with today's values as defaults; no schedule changes.
+- **Fact misses keep the topic's rung** (#196, `config.spacing.fact_misses_to_cards`, off by
+  default): a topic whose misses are all facts (knowledge: missing, numeric, outdated) neither
+  resets nor advances (with the decision wrong because of the fact, it returns after the step
+  below's interval); the facts go to cards.
+- **A fact-only miss opens no gap** (#228, same switch): on a topic whose misses are all facts,
+  `save` drops the examiner's gap with a warning and releases the items' cards as gap cards,
+  queued first; a transfer gap, the learner's own report and an open gap stay.
+- **Fact-gap pass** (#205, same switch, flashcards on): once per ledger, `backfill --gaps` turns
+  open gaps that are fact-only by their coding into statement cards and closes them
+  (`closed_by: cards`); the next close lists them once, and the progress review counts them
+  apart (`gaps_closed_by_cards`).
+- **Nearness in spacing** (#198, `config.spacing.nearness_*`, all weights 0 by default): holds
+  back a due or new topic tested lately itself (same disease) or whose near neighbours in the
+  blueprint (same domain) were, and ranks a topic's sub-topics by how lately they and their
+  siblings were tested.
+- **Struggling cards pull their topic back** (#197, `config.spacing.card_pullback_days`, 0 by
+  default): a struggling card brings its topic's due date that many days forward at the close
+  (no sooner than the minimum return, once per struggle), counted as `deck.topics_pulled`.
+
+Cards:
+- **Statement cards** (#201, #202): a card may be a 2-3 sentence statement with 2-6 blanks under
+  one key (`gentamicin/endocarditis`); the deck reviews each blank as a sibling with its own
+  schedule, showing the statement with only that blank hidden and burying the others for the
+  day. One-blank cards are unchanged. A statement is one Anki note and one CSV row (the blanks'
+  schedules in a new `blanks` column, before `reviews`: a spreadsheet that reads an older export
+  by column position needs the change); a changed source suspends and restarts all its blanks
+  together; the lint points at a card whose key nests with a known fact.
+- **Cards per round** (#203): a learner setting (16 by default, 8 with Economy, 1 to 100), set
+  in setup, in a chat or under Extras on the page, replaces the fixed per-item card caps with a
+  round budget spread over the items, gap cards first; the lint and `save` enforce it.
+- **No pure-recall MCQs** (#204, rule 15): the fact becomes a card, the MCQ tests a decision or
+  an interpretation, and the checker flags a breach.
+
+Figures:
+- **Figure link on visual cards** (#206): the author marks a card whose fact is seen with
+  `visual:`; the checker adds a verified `figure:` link (or `none found`), shown on the card's
+  back only. Card figures are not counted against the round's figure caps.
+- **Figures to add** (#207, ADR 0025): the deck lists the cards with a suggested figure and no
+  picture; paste or choose a screenshot (shrunk on the device to 1000 px JPEG, about 175 KB at
+  most), kept in the deck's own database and shown on the card's back only, or mark it "doesn't
+  fit" (reversible). Items still never carry images (ADR 0016).
+- **Pictures go to Anki** (#208): the deck's Anki export carries a card's suggested figure on
+  Back Extra; a deck with screenshots exports a ZIP (notes as HTML, pictures in
+  `collection.media/`, a READ ME); the CSV gains a `figure` column. The close's Anki file carries
+  the same figure line (never a picture).
+
+Podcasts:
+- **Podcast picks** (#209): episodes of 5 to 120 minutes (was 15 to 90), up to two picks per
+  topic.
+- **Search by name** (#210): each topic line of a kit's Listening section carries `names:` (the
+  disease, organism or drug and its synonyms); the checker searches by those names, then within
+  the trusted shows, then the failure points' wording, then the web.
+- **Shows with feeds** (#211): a default list of 95 shows ships with the skill
+  (`templates/podcast_shows.json`: name, area, Spotify show, RSS feed); a trusted show can carry
+  its feed ("my shows"), and `start`/`prepare` write `feeds.json` (the learner's feeds first,
+  then the shipped shows of each topic's areas, at most 16 a kit), matched by the new
+  `cme.py feed-match`, which refuses a feed declaring XML entities.
+
+Developer tools (not shipped):
+- `sim/schedule_sim.py` plays spacing strategies over weekly rounds with a scripted learner, no
+  LLM (#195); strategies S1-S8 of #191 are in `sim/strategies/`, with results, assumptions and a
+  proposed default (S4, S6 as the alternative) and presets in
+  `sim/reports/spacing-strategies-2026-12/` (#199).
+
+No change to the ledger's format: the fact-gap pass's record (`fact_gap_pass`) is a new kind of
+top-level record (`LEDGER_CARRIED`, ADR 0021) that an older engine carries through as it is.
+
+## Page update 5.9.0
+
+- Under Extras, a **Cards per round** field (1 to 100) beside the Flashcards switch (#203).
+- The Podcast picks hint says up to two episodes per topic (#209).
+
+## Flashcard deck 1.3.0: statements and figures
+
+- **Statement cards**: each blank is reviewed on its own schedule, with the rest of the
+  statement shown (#201, #202).
+- **Figures**: a suggested figure link on the back of visual cards (#206), and a **Figures to
+  add** list where you paste a screenshot for a card or mark it "doesn't fit" (#207).
+- **Exports**: the CSV has one row per statement (new `blanks` and `figure` columns); the Anki
+  export carries the figure, as a ZIP with your pictures when you have added any (#202, #208).
+- Existing decks pick this up at the next close (the deck page is republished when its version
+  is older).
+
 ## What is new in version 8.2.0
 
 Ready to share with colleagues (spec #155).

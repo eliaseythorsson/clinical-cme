@@ -157,7 +157,7 @@ Gap summary: one point on treatment duration.
 Listening
 
 - Fictitious secretitis: Example Show, "How long to treat" (35 min), on the treatment duration you
-  were unsure of. https://open.spotify.com/episode/ExampleCase1xxxxxxxxxx
+  were unsure of. https://pod.link/123/episode/ExampleCase1xxxxxxxxxx
 - No suitable episode was found for the anaemia work-up or the headache question.
 
 Reflection: comfort per topic 1-5, your own rating 1-5, what felt solid, what felt shaky?
@@ -198,16 +198,16 @@ ROUND = {
         },
     ],
     "gaps": [{"topic": "GEN-11", "gap": "treatment duration", "source": "graded"}],
-    # the one pick of the Listening section (issue #50); `save` moves it into the session document
+    # a pick of the Listening section (issues #50, #209); `save` moves it into the session document
     "listening": [
         {
             "topic": "GEN-11",
-            "link": "https://open.spotify.com/episode/ExampleCase1xxxxxxxxxx",
+            "link": "https://pod.link/123/episode/ExampleCase1xxxxxxxxxx",
             "show": "Example Show",
             "title": "How long to treat",
             "minutes": 35,
             "why": "the treatment duration you were unsure of",
-            "source": "kit",
+            "rung": "specific",
         }
     ],
 }
@@ -340,8 +340,29 @@ class Script:
                 "has had the worst headache of "
                 "his life since this morning, on day 3 of an admission.",
             )
+        # issue #132 item 4: a case on heart failure, a score that names it among its components
+        # in a question's stem, the case's own history naming its topic, the topic in feedback
+        case = SEALED_CASE
+        if "heart_failure_case" in self.faults:
+            case = case.replace(
+                "label: Patient safety, quality improvement, high-value care",
+                "label: Heart failure",
+            )
+        if "case_names_its_topic" in self.faults:
+            case = case.replace(
+                "three days of malaise.\n",
+                "three days of malaise. He has heart failure with reduced ejection fraction.\n",
+            )
+        if "score_in_stem" in self.faults:
+            questions = questions.replace(
+                "is tired.",
+                "is tired. Her CHA2DS2-VASc score is 3 (congestive heart failure, "
+                "hypertension, age 75 or over).",
+            )
+        if "topic_in_stem" in self.faults:
+            questions = questions.replace("is tired.", "is tired and has heart failure.")
         self.put("sealed_questions.md", questions)
-        self.put("sealed_case.md", SEALED_CASE)
+        self.put("sealed_case.md", case)
         kit_q, evidence_q = KIT_QUESTIONS, EVIDENCE_QUESTIONS
         if "card_number_in_kit" in self.faults:  # not a fault: a number the kit gives (#114)
             kit_q = kit_q.replace(
@@ -351,24 +372,31 @@ class Script:
             kit_q = kit_q.replace(
                 "{{c1::thirty micrograms per litre}}", "{{c1::30 micrograms per litre}}"
             )
-        if "too_many_cards" in self.faults:  # four cards for an MCQ, whose cap is three
+        if "too_many_cards" in self.faults:  # seven cards for an MCQ, whose cap is six (#203)
             extra = "".join(
                 KIT_QUESTIONS.split("## Cards\n")[1]
                 .split("<!-- card: Q2 -->")[0]
                 .replace(
                     "ferritin/iron-deficiency/threshold", "ferritin/iron-deficiency/extra-%d" % k
                 )
-                for k in range(3)
+                for k in range(6)
             )
             kit_q = kit_q.replace("## Cards\n", "## Cards\n" + extra)
             evidence_q += "".join(
                 "- ferritin/iron-deficiency/extra-%d | verified | Example guideline | 2021\n" % k
-                for k in range(3)
+                for k in range(6)
             )
         if "shared_fact_key" in self.faults:  # Q2's card under Q1's fact key
             kit_q = kit_q.replace(
                 "fact: ct-head/thunderclap-headache/window",
                 "fact: ferritin/iron-deficiency/threshold",
+            )
+        if "statement_key" in self.faults:  # not a fault: a statement card's key (#201, #294)
+            kit_q = kit_q.replace(
+                "fact: ct-head/thunderclap-headache/window", "fact: ct-head/thunderclap-headache"
+            )
+            evidence_q = evidence_q.replace(
+                "ct-head/thunderclap-headache/window", "ct-head/thunderclap-headache"
             )
         self.put("kit_questions.md", kit_q)
         self.put("kit_case.md", KIT_CASE)
@@ -402,6 +430,8 @@ class Script:
             fbq = fbq.replace(
                 "The case follows.", "The case follows (it is fictitious  secretitis)."
             )
+        if "topic_in_feedback" in self.faults:
+            fbq = fbq.replace("The case follows.", "A heart failure case follows.")
         if "case_card_early" in self.faults:  # the case's card with the questions' feedback
             fbq = fbq.replace(
                 "The case follows.", "Remember: %s The case follows." % CASE_CARD_SENTENCE.lower()
@@ -735,7 +765,7 @@ def test_opening_without_the_block_line_fails(script):
     _, rep = s.report()
     blinding = rep["checks"]["blinding"]
     assert rep["ok"] is False and blinding["leaks"] == 0
-    assert blinding["block_line"] == "Block: Cardiology, round 1 of 12"
+    assert blinding["block_line"] == "Block: Cardiology, round 1 of 6"  # Wide's blocks
     assert any("block line" in p for p in blinding["problems"])
 
 
@@ -817,15 +847,14 @@ def test_second_round_continues_on_the_first_runs_store(script, tmp_path):
 # ---- the Listening section and its picks (issue #50)
 
 
-def test_listening_check_counts_the_picks_and_where_they_came_from(script):
+def test_listening_check_counts_the_picks_and_how_close_they_matched(script):
     out, rep = script().report()
     assert rep["checks"]["listening"] == {
         "ok": True,
         "on": True,
         "picks": 1,
         "topics": 3,
-        "from_kit": 1,
-        "from_search": 0,
+        "rungs": {"specific": 1, "topic": 0, "broad": 0},
         "problems": [],
     }
     md = Path(out["report"]).read_text(encoding="utf-8")
@@ -833,7 +862,7 @@ def test_listening_check_counts_the_picks_and_where_they_came_from(script):
         "| Listening: a section in the final feedback, the picks in the session document | pass | "
         "1 pick(s) for 3 topic(s)" in md
     )
-    assert "open.spotify.com" not in md
+    assert "1 on the gap, 0 on the topic, 0 broader" in md and "pod.link" not in md
 
 
 def test_round_without_its_listening_list_or_section_fails_the_listening_check(tmp_path):
@@ -854,7 +883,7 @@ def test_a_pick_that_was_never_sent_and_a_link_sent_too_early_fail_the_listening
     s.open_round()
     s.send("learner", ANSWERS["case"], 90)
     s.turn_end("learner")
-    early = STAGE2 + "\nMeanwhile: https://open.spotify.com/episode/ExampleCase1xxxxxxxxxx\n"
+    early = STAGE2 + "\nMeanwhile: https://pod.link/123/episode/ExampleCase1xxxxxxxxxx\n"
     s.send("examiner", early, 12)
     s.answer("case")
     s.put("stage2.md", early)
@@ -870,7 +899,7 @@ def test_a_pick_that_was_never_sent_and_a_link_sent_too_early_fail_the_listening
     assert out["checks"]["listening"] is False
     assert rep["checks"]["listening"]["problems"] == [
         "the pick for GEN-11 is not in the final feedback as sent",
-        "examiner message 7 holds a Spotify link before the last answer",
+        "examiner message 7 holds a podcast link before the last answer",
     ]
 
 
@@ -1040,7 +1069,7 @@ def test_config_passes_a_usage_preset_through_to_the_ledger(tmp_path):
 @pytest.mark.parametrize(
     "fault, check, said",
     [
-        ("too_many_cards", "caps", "in the kits: 4 card(s) of mcq Q1, at most 3 for a mcq"),
+        ("too_many_cards", "caps", "in the kits: 7 card(s) of mcq Q1, at most 6 for a mcq"),
         (
             "card_source_changed",
             "sources",
@@ -1072,6 +1101,14 @@ def test_a_number_the_kit_gives_agrees_with_the_key(script):
     s = script("card_number_in_kit")
     _, rep = s.report()
     assert rep["checks"]["cards"]["ok"] is True and rep["checks"]["cards"]["agree"] is True
+
+
+def test_a_statement_card_key_passes_the_fact_key_check(script):
+    # issue #294: a card's key may be a statement key <subject>/<setting> (#201), not only a fact key
+    s = script("statement_key")
+    _, rep = s.report()
+    d = rep["checks"]["cards"]
+    assert d["released"] == 3 and d["fact_keys"] is True and d["ok"] is True, d
 
 
 def test_a_card_the_learner_already_had_fails_unless_it_is_an_update(script):

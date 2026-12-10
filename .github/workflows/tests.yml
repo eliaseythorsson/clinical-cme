@@ -35,7 +35,7 @@ jobs:
         with:
           node-version: "22"
       - run: node --version
-      - run: python -m py_compile plugins/clinical-cme/skills/clinical-cme/scripts/cme.py plugins/clinical-cme/skills/clinical-cme/scripts/turn.py plugins/clinical-cme/skills/clinical-cme/scripts/cme_engine/*.py maintain.py
+      - run: python -m py_compile plugins/clinical-cme/skills/clinical-cme/scripts/cme.py plugins/clinical-cme/skills/clinical-cme/scripts/turn.py plugins/clinical-cme/skills/clinical-cme/scripts/cme_engine/*.py maintain.py episode_index.py evidence_index.py evidence_rows.py evidence_export.py
       # pytest-xdist runs the tests on every core (issue #72); pip picks a release that supports
       # the job's Python (3.6.x on 3.8)
       - run: python --version

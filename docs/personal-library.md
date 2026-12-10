@@ -1,0 +1,143 @@
+# A library of your own
+
+Your rounds check their answers against sources. Looking each source up on the web is the slow
+and costly part of a round. If you keep your own copies of the guidelines and papers you rely
+on, a round can read those first.
+
+This is for **your own use**. The documents are ones you downloaded yourself, as any reader
+may; they stay in a place only you can reach; and the assistant reads them, it does not pass
+them on. Nothing of your library enters the clinical-cme repository, the plugin, or anyone
+else's round. Whether a publisher's terms allow you to read your copy with an AI assistant is
+yours to check: some (the ESC, NICE) have terms about AI use of their content.
+
+## What you need
+
+- A **private** GitHub repository (or a folder on your computer).
+- The documents: PDF, HTML, plain text, Markdown or JATS XML. A scanned PDF has no text and is
+  skipped (run text recognition on it first).
+
+## Set up, with a private repository
+
+1. Create a private repository, for example `my-cme-library`.
+2. Copy the two files of `docs/library-template/` into it: `.github/workflows/index.yml` and
+   `library.json`.
+3. Add your documents, in folders as you like, and push.
+4. Name each file after the guideline tag your blueprint cites, with a space or underscore
+   where the tag has a slash: `ESC AF 2024.pdf`, `ESC EACTS VHD 2025.pdf`. A tagged document
+   comes first when a claim cites that guideline. Nothing else is needed; `library.json` is
+   only for a file you would rather name differently (it can give the tag, title, year and
+   the page you got it from).
+5. Each push builds the index and keeps it on the repository's `index` branch
+   (`library.db.gz`, the database a round asks first; `library.jsonl.gz`, the same passages
+   for a Python that cannot ask a database; and `summary.json`, saying what was read, what was
+   not, and under `check` any file that reads as an erratum or a summary).
+6. Tell the assistant once, in a round: "my library is in `<you>/my-cme-library`". The session
+   must be able to read that repository.
+
+## Set up, with a folder
+
+Keeping the documents on your computer and only the index online also works: build as below,
+then put `library.db.gz` (`gzip -9 library.db`) and `library.jsonl.gz` into a private
+repository's `index` branch. The documents themselves then exist in one place only.
+
+Run `python3 evidence_index.py library <folder> --out <folder>/library.jsonl.gz` (it needs
+`pdftotext`, from poppler-utils, for PDFs) and connect the folder to the session. Keep
+`evidence_rows.py` beside `evidence_index.py` (both from the repository's root): with it, the
+index also holds each guideline's recommendations as rows (below); without it, passages only,
+and the summary says so.
+
+## Keeping it current
+
+Add or replace documents in the folder whenever you like; the index is rebuilt from the whole
+folder (a few hundred guidelines take about a minute). `python3 evidence_index.py library
+<folder> --out <folder>/_index/library.jsonl.gz --if-changed` does nothing when the folder is as
+it was at the last build, so it can run on a schedule (weekly is plenty) at no cost on the weeks
+nothing changed. The summary's `check` lists files that read as an erratum or a summary, to
+replace with the full document.
+
+## What a round does with it
+
+At the start, the assistant copies only the two small files, `cards.jsonl` and `confirmed.jsonl`, into the
+round's work folder (the check ladder, issue #273); `library.db.gz` (or `library.jsonl.gz`) follows only when a
+claim misses them, by the command `evidence-match` prints. The evidence
+check then asks the engine (`cme.py evidence-match`) for the passages that hold a claim's
+keywords, and settles the claim from a passage that gives the recommendation or figure, citing
+your document, its year and the page or section. Only what your library does not settle is
+looked up on the web. Feedback and cards paraphrase and cite; they do not copy passages.
+
+## Recommendation rows
+
+A guideline whose family has a parser in `evidence_rows.py` (`PARSERS`: NICE's numbered
+recommendations first, more families as they are added) is also read as rows: one
+recommendation each, with its number, page, section, strength and level as the guideline gives
+them, and an id that stays the same at every rebuild of the same file. Which parser reads a file
+goes by its guideline tag's first word (`NICE NG250 2025.pdf`: `nice`), then by the family's
+file names (`FAMILY_FILES`), then by the fallback order (`FALLBACK`, when there is one). A claim
+that cites the guideline gets its matching rows before any passage. The summary counts the rows
+by family (`rows_by_family`) and names a file whose parser failed (`rows_failed`); that file
+keeps its passages. A model's reading of an ESC guideline's tables (`esc-ai-pass.md`), kept in
+the folder as `_rows/<file's name>.ai.jsonl`, is merged with the rule's rows at each build: a
+row both read alike is marked `rule+ai`, one only the model read `ai` (unconfirmed), and the
+summary lists where the two disagree (`rows_ai`, `rows_by_source`). Rows are your documents' text, like the passages: they stay where the index
+is.
+
+## Topic cards
+
+With the database, the build also writes `cards.jsonl` beside the index: for each decision
+point of your blueprint that cites a guideline with rows, the few rows of that guideline that
+govern it, found ahead so that a round need not search. The point's words, without the frame
+of the question ("whether", "when", "which"), are ranked against the guideline's rows: a word
+counts for more the rarer it is among that guideline's rows (the guideline's own subject, in
+half its rows or more, counts for nothing), a word only in the row's section heading counts for
+half, and a row must hold two of the words. A card keeps the best row and those ranked close
+to it, three at most (`--card-rows`). The summary's `cards` counts the decision points and
+says why a point got no card: its guideline is not in the library (`no_document`, with the
+tags cited most under `missing_tags`), has no rows (`no_rows`), or no row holds the point's
+words (`no_match`).
+
+The blueprint is `blueprint.json` beside `evidence_index.py` (copy it from
+`plugins/clinical-cme/skills/clinical-cme/templates/` for the default, or give your own with
+`--blueprint`); without one, no cards are written and the summary says so. A changed blueprint
+rebuilds with `--if-changed`. Cards are your documents' text: they stay where the index is
+(publish `cards.jsonl` to the `index` branch with the rest).
+
+In a round (issue #272) the assistant brings `cards.jsonl` in at the start, and the author
+gets the cards of its items' sub-topics, each row with its status (`cme.py topic-cards`). The
+author writes from a row only when its text answers the decision asked, and cites it by id; the
+checker reads each cited row by its id, against its page until it is confirmed, and judges for
+itself whether it says what the claim says (rule 16, `standards_evidence.md`). A card is a list of
+candidates found by words, not a verdict: on a first sample of the owner's library half its rows
+did not govern their point (#271), which is why neither role takes a row on trust. An AI pass that
+keeps only the rows that govern each point (#310) would make the cards shorter and right more
+often; it changes the builder only, and the round reads its cards the same way.
+
+## Confirmed rows
+
+When a round's checker has read a row against its page and found it right, it marks the row
+confirmed, and later rounds settle a claim citing that row without reading the page again. The
+marks are one small text file, `confirmed.jsonl` (a line per row: its id, the hash of the file it
+was read in, the guideline tag and the date), kept beside the index and never inside it, so a
+rebuild keeps them:
+
+- with a private repository, at the root of its default branch (`main`), not on `index`, which
+  each rebuild replaces;
+- with a folder, beside `library.db.gz` (in `_index/` when you build there).
+
+The assistant brings it in at the start, with the topic cards, and writes it back after the check; a session that
+may only read the repository leaves it as it was, and the rows are read again next time. A mark
+goes stale by itself when you replace the document (its hash changes) or a claim cites a newer
+edition of the guideline; the row is then read against its page again. To start afresh, delete
+the file. It holds no guideline text, only ids, tags and dates.
+
+## The tester export
+
+Rows and cards without the guidelines' wording, each recommendation in a model's paraphrase,
+for others who should not get your copies: `evidence_export.py`, described with the paraphrase
+brief in `tester-export.md`.
+
+## Limits
+
+- An older edition than the one a claim cites settles nothing: keep the library current.
+- Tables in a PDF come out as lines of text; a recommendation table usually stays readable,
+  a wide dosing table may not.
+- The index holds your documents' text. Treat the `index` branch as you treat the documents.

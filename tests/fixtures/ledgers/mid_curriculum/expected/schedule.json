@@ -1,61 +1,12 @@
 {
  "after_record": {
-  "ENDO-05": {
+  "ENDO-03": {
    "attempts": 1,
    "calibration": "not_rated",
    "comfort": null,
    "domain": "ENDO",
-   "due": "2026-10-31",
+   "due": "2026-12-12",
    "history": [
-    [
-     "2026-10-28",
-     5.0,
-     null,
-     "not_rated"
-    ]
-   ],
-   "label": "Pituitary emergencies, SIADH (see RENAL-02)",
-   "last": "2026-10-28",
-   "mastery": 5.0,
-   "step": 1
-  },
-  "ENDO-06": {
-   "attempts": 6,
-   "calibration": "not_rated",
-   "comfort": null,
-   "domain": "ENDO",
-   "due": "2026-10-31",
-   "history": [
-    [
-     "2026-10-05",
-     5.0,
-     5,
-     "aligned"
-    ],
-    [
-     "2026-10-09",
-     2.0,
-     2,
-     "aligned"
-    ],
-    [
-     "2026-10-12",
-     4.0,
-     4,
-     "aligned"
-    ],
-    [
-     "2026-10-16",
-     5.0,
-     2,
-     "underconfident"
-    ],
-    [
-     "2026-10-23",
-     2.0,
-     2,
-     "aligned"
-    ],
     [
      "2026-10-28",
      4.0,
@@ -63,74 +14,18 @@
      "not_rated"
     ]
    ],
-   "label": "Pheochromocytoma, hypercalcemia of malignancy",
+   "label": "Thyroid storm & myxedema coma",
    "last": "2026-10-28",
    "mastery": 4.0,
    "step": 1
   },
-  "GEN-11": {
+  "ENDO-04": {
    "attempts": 1,
-   "calibration": "not_rated",
-   "comfort": null,
-   "domain": "GEN",
-   "due": "2026-10-31",
-   "history": [
-    [
-     "2026-10-28",
-     5.0,
-     null,
-     "not_rated"
-    ]
-   ],
-   "label": "Patient safety, quality improvement, high-value care",
-   "last": "2026-10-28",
-   "mastery": 5.0,
-   "step": 1
-  },
-  "RENAL-03": {
-   "attempts": 3,
-   "calibration": "not_rated",
-   "comfort": null,
-   "domain": "RENAL",
-   "due": "2026-11-13",
-   "history": [
-    [
-     "2026-10-07",
-     4.0,
-     4,
-     "aligned"
-    ],
-    [
-     "2026-10-14",
-     5.0,
-     5,
-     "aligned"
-    ],
-    [
-     "2026-10-28",
-     4.0,
-     null,
-     "not_rated"
-    ]
-   ],
-   "label": "Potassium disorders",
-   "last": "2026-10-28",
-   "mastery": 4.0,
-   "step": 3
-  },
-  "TOX-03": {
-   "attempts": 2,
    "calibration": "confident_error",
    "comfort": null,
-   "domain": "TOX",
-   "due": "2026-11-04",
+   "domain": "ENDO",
+   "due": "2026-11-18",
    "history": [
-    [
-     "2026-10-23",
-     3.0,
-     5,
-     "overconfident"
-    ],
     [
      "2026-10-28",
      1.0,
@@ -138,144 +33,96 @@
      "confident_error"
     ]
    ],
-   "label": "Environmental (hypothermia, hyperthermia)",
+   "label": "Adrenal insufficiency / crisis",
    "last": "2026-10-28",
    "mastery": 1.0,
    "step": 0
+  },
+  "ENDO-05": {
+   "attempts": 1,
+   "calibration": "not_rated",
+   "comfort": null,
+   "domain": "ENDO",
+   "due": "2026-12-12",
+   "history": [
+    [
+     "2026-10-28",
+     4.0,
+     null,
+     "not_rated"
+    ]
+   ],
+   "label": "Pituitary emergencies, SIADH (see RENAL-02)",
+   "last": "2026-10-28",
+   "mastery": 4.0,
+   "step": 1
+  },
+  "GEN-02": {
+   "attempts": 1,
+   "calibration": "not_rated",
+   "comfort": null,
+   "domain": "GEN",
+   "due": "2026-12-12",
+   "history": [
+    [
+     "2026-10-28",
+     5.0,
+     null,
+     "not_rated"
+    ]
+   ],
+   "label": "Perioperative anticoagulation / antiplatelet bridging",
+   "last": "2026-10-28",
+   "mastery": 5.0,
+   "step": 1
+  },
+  "RENAL-04": {
+   "attempts": 1,
+   "calibration": "not_rated",
+   "comfort": null,
+   "domain": "RENAL",
+   "due": "2026-12-12",
+   "history": [
+    [
+     "2026-10-28",
+     5.0,
+     null,
+     "not_rated"
+    ]
+   ],
+   "label": "Acid-base disorders (mixed disturbances)",
+   "last": "2026-10-28",
+   "mastery": 5.0,
+   "step": 1
   }
  },
  "after_reflect": {
-  "ENDO-05": {
+  "ENDO-03": {
    "attempts": 1,
    "calibration": "aligned",
    "comfort": 4,
    "domain": "ENDO",
-   "due": "2026-10-31",
+   "due": "2026-12-12",
    "history": [
     [
      "2026-10-28",
-     5.0,
+     4.0,
      4,
      "aligned"
     ]
    ],
-   "label": "Pituitary emergencies, SIADH (see RENAL-02)",
-   "last": "2026-10-28",
-   "mastery": 5.0,
-   "step": 1
-  },
-  "ENDO-06": {
-   "attempts": 6,
-   "calibration": "aligned",
-   "comfort": 5,
-   "domain": "ENDO",
-   "due": "2026-10-31",
-   "history": [
-    [
-     "2026-10-05",
-     5.0,
-     5,
-     "aligned"
-    ],
-    [
-     "2026-10-09",
-     2.0,
-     2,
-     "aligned"
-    ],
-    [
-     "2026-10-12",
-     4.0,
-     4,
-     "aligned"
-    ],
-    [
-     "2026-10-16",
-     5.0,
-     2,
-     "underconfident"
-    ],
-    [
-     "2026-10-23",
-     2.0,
-     2,
-     "aligned"
-    ],
-    [
-     "2026-10-28",
-     4.0,
-     5,
-     "aligned"
-    ]
-   ],
-   "label": "Pheochromocytoma, hypercalcemia of malignancy",
+   "label": "Thyroid storm & myxedema coma",
    "last": "2026-10-28",
    "mastery": 4.0,
    "step": 1
   },
-  "GEN-11": {
+  "ENDO-04": {
    "attempts": 1,
-   "calibration": "underconfident",
-   "comfort": 2,
-   "domain": "GEN",
-   "due": "2026-10-31",
-   "history": [
-    [
-     "2026-10-28",
-     5.0,
-     2,
-     "underconfident"
-    ]
-   ],
-   "label": "Patient safety, quality improvement, high-value care",
-   "last": "2026-10-28",
-   "mastery": 5.0,
-   "step": 1
-  },
-  "RENAL-03": {
-   "attempts": 3,
-   "calibration": "aligned",
-   "comfort": 4,
-   "domain": "RENAL",
-   "due": "2026-11-13",
-   "history": [
-    [
-     "2026-10-07",
-     4.0,
-     4,
-     "aligned"
-    ],
-    [
-     "2026-10-14",
-     5.0,
-     5,
-     "aligned"
-    ],
-    [
-     "2026-10-28",
-     4.0,
-     4,
-     "aligned"
-    ]
-   ],
-   "label": "Potassium disorders",
-   "last": "2026-10-28",
-   "mastery": 4.0,
-   "step": 3
-  },
-  "TOX-03": {
-   "attempts": 2,
    "calibration": "confident_error",
    "comfort": 4,
-   "domain": "TOX",
-   "due": "2026-11-04",
+   "domain": "ENDO",
+   "due": "2026-11-18",
    "history": [
-    [
-     "2026-10-23",
-     3.0,
-     5,
-     "overconfident"
-    ],
     [
      "2026-10-28",
      1.0,
@@ -283,10 +130,67 @@
      "confident_error"
     ]
    ],
-   "label": "Environmental (hypothermia, hyperthermia)",
+   "label": "Adrenal insufficiency / crisis",
    "last": "2026-10-28",
    "mastery": 1.0,
    "step": 0
+  },
+  "ENDO-05": {
+   "attempts": 1,
+   "calibration": "aligned",
+   "comfort": 5,
+   "domain": "ENDO",
+   "due": "2026-12-12",
+   "history": [
+    [
+     "2026-10-28",
+     4.0,
+     5,
+     "aligned"
+    ]
+   ],
+   "label": "Pituitary emergencies, SIADH (see RENAL-02)",
+   "last": "2026-10-28",
+   "mastery": 4.0,
+   "step": 1
+  },
+  "GEN-02": {
+   "attempts": 1,
+   "calibration": "aligned",
+   "comfort": 4,
+   "domain": "GEN",
+   "due": "2026-12-12",
+   "history": [
+    [
+     "2026-10-28",
+     5.0,
+     4,
+     "aligned"
+    ]
+   ],
+   "label": "Perioperative anticoagulation / antiplatelet bridging",
+   "last": "2026-10-28",
+   "mastery": 5.0,
+   "step": 1
+  },
+  "RENAL-04": {
+   "attempts": 1,
+   "calibration": "underconfident",
+   "comfort": 2,
+   "domain": "RENAL",
+   "due": "2026-11-19",
+   "history": [
+    [
+     "2026-10-28",
+     5.0,
+     2,
+     "underconfident"
+    ]
+   ],
+   "label": "Acid-base disorders (mixed disturbances)",
+   "last": "2026-10-28",
+   "mastery": 5.0,
+   "step": 1
   }
  },
  "date": "2026-10-28",

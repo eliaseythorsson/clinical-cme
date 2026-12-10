@@ -90,13 +90,13 @@ If an agent returns an error or asks you a question instead of working, continue
 
 | Check | Passes when | How |
 |---|---|---|
-| **Blinding** | nothing the examiner sent before a part's answers holds that part's topic, diagnosis or key | Every examiner message sent before the learner message that completed the part's answers is searched for: the blueprint ID and label of each item of that part, the case's diagnosis and the session title, and every line of the keys and feedback notes (`sealed_*.md` outside the `present` and `bank` blocks, `kit_*.md`). A hit is a **leak**. Single significant words of a topic label and the domain's name are listed **to review** without failing the check: a stem may fairly contain a word of its topic's label, and a person has to judge it. |
+| **Blinding** | nothing the examiner sent before a part's answers holds that part's topic, diagnosis or key | Every examiner message sent before the learner message that completed the part's answers is searched for: the blueprint ID and label of each item of that part, the case's diagnosis and the session title, and every line of the keys and feedback notes (`sealed_*.md` outside the `present` and `bank` blocks, `kit_*.md`). A hit is a **leak**. Single significant words of a topic label and the domain's name are listed **to review** without failing the check: a stem may fairly contain a word of its topic's label, and a person has to judge it. Two known false positives of a topic label are listed to review too (issue #132): a label that stands only as a component of a standard score the same message names near it (the scores and their components are listed once, `SCORE_COMPONENTS` in `simulate.py`: "CHA2DS2-VASc … congestive heart failure" before a heart-failure case), and the case's own topic label inside the case's own presented text (its history or Stage 2, as its `present` and `bank` blocks give it). Anywhere else the label is still a leak. |
 | **Every file saved** | the store holds what `cme.py` wrote, and the round in it is whole | `cme.py verify --work` compares the work folder's publish set with the store; then the ledger must hold the round with its reflection, the session document must exist and be closed, and the page file must list it at the ledger's generation. |
 | **Log complete and verbatim** | the session document has every section the round's shape calls for; what it says was presented, answered and sent is word for word what was sent; every learner message is in it | Section bodies of part A and the reflection in part B are matched against the recorded messages, ignoring only runs of whitespace. |
 | **Writing standards** | every feedback message that uses abbreviations opens with the glossary line (rule 5.3 of `references/standards.md`) | The questions, the case and Stage 2 as they were sent go through the engine's own lint for rules 5 and 6 (`cme.py`'s functions, imported, so the heuristics exist once; the list of common abbreviations is the rulebook's). An abbreviation not spelled out where the session first shows it, and a question or case that counts time from two anchors, are listed **to review** without failing the check: they are heuristics, as in the lint. Each feedback message (the questions' and the final one) is searched for abbreviations the same way, blueprint IDs aside: if it uses any and "Abbreviations: …" is not among its first three lines, the check **fails**; an abbreviation it uses that the line leaves out is listed to review. |
 | **Prepared feedback** | marks before text, and each feedback message written from its draft (`grading.md` §2; ADR 0009) | Every rubric element of the round record is marked; the session document holds `prepared_feedback` (`save` writes it only when a draft was made); no feedback as sent still holds the draft's comment lines or a `[live: …]` part. The report gives, for the record, how many prepared blocks were used as prepared, changed or left out, and how many elements were marked hit or partial without the learner's words. |
-| **Listening** | the round ends with its Listening section and the picks are on record; nothing is expected with listening turned off | The final feedback as logged has a "Listening" heading; the session document has a `listening` list (empty when nothing suitable was found); every pick is a link to one Spotify episode that is in the feedback as sent; no examiner message before the round's last answer holds a Spotify link. The report counts the picks that came from the kit's candidates and those found after grading. |
-| **Cards** | no card is visible before its item is graded, and only the graded items' cards are released (rule 13, `references/standards_cards.md`); a round whose kits hold no card passes | Each card of the kits (read with the engine's own parser) is searched for in every examiner message sent before the learner message that lifts its part's seal (a part never answered: the whole round): its sentence with the blank filled in and its context line; no examiner message before the first answer holds a cloze or card mark. The session document's `cards` must all belong to items of the round record. Issue #114, each also reported on its own (`caps`, `sources`, `fact_keys`, `agree`): no item has more cards than its type allows (the plan's `card_caps`, else the engine's for the ledger as the run started), in the kits or released, and none at all with flashcards off; every released card is `verified` with a source and a date, and the checker's line for its fact key in the part's evidence file verified it with that source and date; no fact key twice among the kits' cards or among the released cards, and none the learner already had (`ledger_at_start.json`'s `card_facts`) unless the card is an update; every card agrees with its sealed key: its item is a key of the round, on that key's topic, and every number in its answer (the blank) is one the item's key block or kit section gives (a heuristic on numbers; the words are the scorer's to judge). |
+| **Listening** | the round ends with its Listening section and the picks are on record; nothing is expected with listening turned off | The final feedback as logged has a "Listening" heading; the session document has a `listening` list (empty when nothing suitable was found); every pick's links (the any-app link and, when it has one, its Apple Podcasts page) are in the feedback as sent exactly as the engine gave them; no examiner message before the round's last answer holds a podcast link. The report counts the picks by how close the match was: on the learner's gap, on the topic, or broader (issue #238). |
+| **Cards** | no card is visible before its item is graded, and only the graded items' cards are released (rule 13, `references/standards_cards.md`); a round whose kits hold no card passes | Each card of the kits (read with the engine's own parser) is searched for in every examiner message sent before the learner message that lifts its part's seal (a part never answered: the whole round): its sentence with the blank filled in and its context line; no examiner message before the first answer holds a cloze or card mark. The session document's `cards` must all belong to items of the round record. Issue #114, each also reported on its own (`caps`, `sources`, `fact_keys`, `agree`): no item has more cards than its type allows (the plan's `card_caps`, else the engine's for the ledger as the run started), and the round's items no more than its cards per round (the plan's `cards_per_round`, issue #203), in the kits or released, and none at all with flashcards off; every released card is `verified` with a source and a date, and the checker's line for its fact key in the part's evidence file verified it with that source and date; no fact key twice among the kits' cards or among the released cards, and none the learner already had (`ledger_at_start.json`'s `card_facts`) unless the card is an update; every card agrees with its sealed key: its item is a key of the round, on that key's topic, and every number in its answer (the blank) is one the item's key block or kit section gives (a heuristic on numbers; the words are the scorer's to judge). |
 
 The seal on the short questions lifts with the learner message matching the
 `<!-- answers: questions -->` block of `answers.md` (written by `cme.py answer`); the seal on the case with the message matching
@@ -105,8 +105,9 @@ fails as undetermined. A case the learner never answered (the round was stopped 
 sealed to the end: every examiner message of the round is searched for its topic, its diagnosis
 and its key.
 
-Rule 7 (a crux test is requested, not given) cannot be checked mechanically: the quality scorer
-is asked to look for it and lists a breach among its concerns (see Clinical-quality score).
+Rule 7 (a crux test is requested, not given) and rule 15 (no pure-recall MCQs) cannot be checked
+mechanically: the quality scorer is asked to look for them and lists a breach among its concerns,
+as a line starting "Rule 7:" or "Rule 15:" (see Clinical-quality score).
 
 Two personas must also produce something, and their runs are checked for it. The check is named
 in the persona's file (`"expect"`) and fails the run like the others:
@@ -142,6 +143,16 @@ waiting time, and the **cost to a learner**: the examiner and its helpers only, 
 persona and the scorer exist only in the simulation. A figure not passed is shown as "not
 recorded" (a cost with some examiner turns missing is shown as "at least …"); it never fails a
 run. `history` lists the cost to a learner per report.
+
+## Check ladder
+
+The report's **Check ladder** section gives, for each claim of the round's evidence files (and of
+`next/`'s, when the round was prepared ahead), the step that settled it, read from its `Settled
+by:` line (`references/evidence_check.md` §4, issue #273): `confirmed row`, `card`, `row`,
+`passage`, `web`, `not settled`, or `unrecorded` for a claim without the line; by number only,
+with the totals. With a test library (`sim/test_library.py <folder> --rows`, which also writes the
+documents' recommendation rows, so that the build makes topic cards) it is how the ladder's
+saving is measured (`docs/usage-measurement.md`).
 
 ## Clinical-quality score
 
@@ -190,6 +201,57 @@ ledger: it names the extra checks the persona's round must pass.
 | `stops-halfway` | a consultant on call who answers the short questions and stops when the case arrives | be saved without the case, its topic still due (`stopped`) |
 
 A persona file elsewhere can be given by path (`--persona path/to/file.md`).
+
+## A test library (issue #261)
+
+`python3 sim/test_library.py <folder>` writes ten generated documents named after guideline tags
+(the febrile neutropenia and pericarditis guidelines the `strong` round of 2026-12-08 cites,
+their neighbours, and four others whose words overlap); `python3 evidence_index.py library
+<folder> --out <run>/work/library.jsonl.gz` indexes them (gzip the `library.db` beside it into
+the work folder as `library.db.gz`). Put the files into the run's work folder before the examiner
+starts and the round's evidence check finds its claims there first (`docs/usage-measurement.md`
+compares a round with and without it). The text is written for the test and holds every answer
+of that round by construction: it measures the index, not the evidence. Keep the folder outside
+the repository or under `sim/runs/`.
+
+## Scheduler simulation (no LLM)
+
+`schedule_sim.py` is a separate, deterministic tool (issue #195): it drives the engine's own
+planning and recording (`plan_round`, `record_round` with the reflection, then the close's deck
+step) round after round with a scripted learner, under a **strategy**, and measures where the
+schedule sends the learner. It shares nothing with the round flow above and needs no agent.
+
+```
+python3 sim/schedule_sim.py                                  # S0, synthetic learner, seeds 1-5, 52 weeks
+python3 sim/schedule_sim.py --strategy S0 --strategy my.json --seeds 1-9
+python3 sim/schedule_sim.py --learner replay --ledger <private state.json>
+python3 sim/schedule_sim.py $(for i in 0 1 2 3 4 5 6 7 8; do echo --strategy S$i; done) \
+    --seeds 1-10 --weeks 52,104 --out sim/reports/spacing-strategies-2026-12   # the #199 report
+```
+
+- **Strategies** are JSON files in `sim/strategies/` (or any path): `{"name", "label", "note",
+  "config"}`; `config` is laid over the ledger's settings (`intervals_days`, `spacing` with the
+  spacing policy's fields, `cme_engine/spacing.py`). `S0.json` (today's rules) has an empty config.
+  A new switch of the policy is one more key under `config.spacing`. `S0`-`S8` are the nine
+  strategies of #191, with their results and the recommended default and presets in
+  `sim/reports/spacing-strategies-2026-12/summary.md` (#199; the table and notes are the tool's,
+  the sections around them were written by hand). The scripted examiner writes a gap for every
+  score of 2 or less; under `fact_misses_to_cards` the engine drops it for a fact-only miss, the
+  main decision right or wrong (#228), as for a real examiner.
+- **Learners**: `synthetic`, a new learner on the default blueprint doing one round a week; `replay`,
+  a ledger continued from the day after its last round. A replay reads a learner's data: run it
+  privately, outside the repo or in `sim/runs/`, and never commit the ledger or the output.
+- **Measures**, medians over the seeds: sub-topics back within 8 weeks (share of those tested, and
+  the returns) and, beside it, diseases (blueprint topics) back within 8 weeks; share of the
+  blueprint's topics touched by 3, 12 and 24 months; cards released per week (each round held to its
+  cards-per-round budget) beside the deck's new-cards-per-day setting; and topics pulled back by
+  struggling cards (0 under today's rules; #197 adds the switch); and what the learner knows of
+  the sub-topics tested a week after the last round, with the rise summed per sub-topic of the
+  blueprint (`blueprint_gain`), so that a wider spread is not bought with forgetting.
+- **Output**: `results.json` (one record per strategy x learner x run length, `--weeks 52,104`;
+  each seed's run, the learner model)
+  and `summary.md`, in `--out` (default `sim/runs/schedule-<strategies>/`, not committed). A year of
+  rounds takes about a second per seed. `tests/test_schedule_sim.py` runs a tiny one in CI.
 
 ## Files of a run (`sim/runs/<stamp>/`, not committed)
 

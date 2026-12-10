@@ -23,6 +23,7 @@ from .ledger import (
 )
 from .round_text import PAGE_TEMPLATE
 from .settings import check_setting_changes, round_estimate
+from .spacing import spacing_status
 from .store import ROUND, commit, written
 from .usage import extras_status, note_set_by_learner, podcast_sources, usage_status
 from .utilities import (
@@ -92,15 +93,15 @@ def cmd_init(args):
     )  # what setup was told counts as the learner's own
     if "usage" in cfg_changes:
         st["config"]["usage_set_at"] = st["config"]["usage_set_at"] or now_ts()
-    if any(k in EXTRAS for k in cfg_changes):
+    if any(k in EXTRAS or k == "cards_per_round" for k in cfg_changes):
         st["config"]["extras_set_at"] = st["config"]["extras_set_at"] or now_ts()
+    if "spacing_preset" in cfg_changes:
+        st["config"]["spacing_preset_set_at"] = st["config"]["spacing_preset_set_at"] or now_ts()
     if blank(
         st["config"].get("guideline_region")
     ):  # a skipped answer: today's default, never an older one
         st["config"]["guideline_region"] = DEFAULT_CONFIG["guideline_region"]
-    make_current(
-        st
-    )  # a profile given in the old fields (role, goals, notes) is folded too; a null reads as always
+    make_current(st)  # a null reads as always
     check_paragraphs(st["profile"])
     for key, _, _ in PARAGRAPHS:
         if st["profile"][key].strip() and not st["profile"][key + "_set_at"]:
@@ -143,6 +144,7 @@ def cmd_init(args):
         out["round"] = round_estimate(st)
         out["usage"] = usage_status(st)
         out["extras"] = extras_status(st)
+        out["spacing"] = spacing_status(st)
         if labels_needed(st):
             out["labels_needed"] = labels_needed(st)
         return out

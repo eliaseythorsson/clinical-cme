@@ -306,7 +306,6 @@ STEP_COMMANDS = (
     "position",
     "snooze",
     "override",
-    "apply-mapping",
     "save",
     "close",
     "addendum",
@@ -456,7 +455,6 @@ def read_summary(st, path):
 
 STEP_FILE_ARGS = (
     "--md",
-    "--mapping",
     "--feedback",
     "--review",
     "--reflection",
@@ -619,6 +617,7 @@ PROFILE_IGNORED = (
     "aim_tags",
     "onboarded_at",
     "podcast_sources",
+    "library",
 )
 
 

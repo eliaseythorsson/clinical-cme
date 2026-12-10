@@ -10,6 +10,7 @@ tests its names as one namespace, as they were when the engine was one file, and
 its text."""
 
 import builtins
+import copy
 import glob
 import importlib.abc
 import importlib.machinery
@@ -361,6 +362,28 @@ treat
 # The mix these tests set up with (three MCQs and the case, 20-minute sessions): the suite was
 # written around it. What a new learner gets by default is tested in tests/test_learner_settings.py.
 MIX = {"mcqs": 3, "focused": 0, "case": True, "session_minutes": 20}
+
+
+def base_spacing():
+    """The engine's base spacing (the constants under every preset, and the default until issue
+    #200: the 1-3-7-16-35-90 ladder, three days' rest, 12-round blocks at 60/25/15) named in full
+    as a learner's own settings, which every preset leaves alone. For tests of mechanics written
+    against those numbers; the presets themselves are tested in test_spacing_presets.py."""
+    cme = load_engine()
+    policy = cme.spacing_defaults()
+    spacing = {}
+    for name in cme.SPACING_SETTINGS:
+        v = getattr(policy, name)
+        spacing[name] = (
+            list(v) if name == "intervals_days" else dict(v) if isinstance(v, tuple) else v
+        )
+    return {"spacing": spacing}
+
+
+def on_base(st):
+    """Ledger `st` with the base spacing (base_spacing) as its learner's own; returns it."""
+    st["config"].update(copy.deepcopy(base_spacing()))
+    return st
 
 
 class Work:

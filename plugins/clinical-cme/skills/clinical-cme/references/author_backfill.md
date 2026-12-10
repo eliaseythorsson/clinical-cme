@@ -16,6 +16,10 @@ ledger kept one, `why` (`gap`, with the gap's description in `gap`; or `recurrin
 learner was tested on in several rounds) and `source`: the round's transcript, beside the plan
 (`sources/<id>.md`).
 
+A plan of `kind` `fact_gaps` (the fact-gap pass) gives only `gap` items, each with the `gap_id` it
+takes over: the gap closes only when every item of it gets a card, so write for each item the
+statement card that carries the facts its gap names (at least one card per item).
+
 ## 2. Writing
 
 1. For each item, read its round's transcript and find the item: the question as presented and

@@ -4,7 +4,7 @@ description: "Blinded clinical self-assessment rounds for physicians: MCQs, focu
 license: "CC BY-NC 4.0 for the content; MIT for the engine in scripts/. See LICENSE.md"
 ---
 
-# Clinical CME — continuous clinical self-evaluation (version 8.2.0)
+# Clinical CME — continuous clinical self-evaluation (version 8.10.0)
 
 Each session is one short round, in the mix the learner chose (`config.mcqs`, `config.focused`,
 `config.case`): the **short questions** on unrelated topics (MCQs, and **focused questions**:
@@ -65,8 +65,9 @@ as a round's start has them, and later commands take only `--work <work>` (`stat
 | `references/prepare_only.md`, `references/onboarding.md`, `references/missing_tools.md`, `references/backfill.md` | "Prepare only" sessions and overnight preparation; first run, settings at setup, FAQ (`onboarding.md` §5); a tool missing (the message to send); cards from past rounds |
 | `references/state_schema.md` | Only the one section needed, by its line range (`grep -n '^##'`): commands §6, spacing and blocks §4, a form that is unclear §2–3 |
 | `references/progress_review.md`, `references/analysis_framework.md` | When a review is due or requested; the deep review (§2) |
-| `references/standards.md` (with `references/standards_region.md`, `references/standards_kits.md`, `references/standards_listening.md`, `references/standards_positions.md`, `references/standards_cards.md`, `references/standards_lint.md`), `references/author.md` (with `references/author_revise.md`, `references/author_backfill.md`), `references/case_design.md` | Only when you write items yourself (the rulebook, the author's brief, how items are designed); `references/drills.md` also for the reveal of a drilled item |
-| `references/evidence_check.md`, `references/tag_check.md` | The checker's brief, with its retry routes (§3); how you check evidence yourself (§5); podcast episodes (§6); the tag checker's brief |
+| `references/standards.md` (with `references/standards_region.md`, `references/standards_kits.md`, `references/standards_listening.md`, `references/standards_positions.md`, `references/standards_cards.md`, `references/standards_evidence.md`, `references/standards_lint.md`), `references/author.md` (with `references/author_revise.md`, `references/author_backfill.md`), `references/case_design.md` | Only when you write items yourself (the rulebook, the author's brief, how items are designed); `references/drills.md` also for the reveal of a drilled item |
+| `references/evidence_check.md`, `references/tag_check.md` | The checker's brief: the evidence indexes first (§0), then its retry routes (§3); how you check evidence yourself (§5); the tag checker's brief |
+| `references/evidence_library.md` | When `start` prints a `library` (the learner keeps their own documents), or they ask about one: bringing its small files (topic cards, confirmed rows) into the work folder at the start, its index only on a miss |
 
 ## Roles: who writes, who grades, who checks
 
@@ -76,7 +77,7 @@ With `helpers` true (`next.keep`) and a session that can start helper agents:
 |---|---|---|---|
 | **Author** | a helper agent | your own model | writes the round: sealed questions, sealed case with its results bank, the kits with the feedback's prepared text (`author.md`) |
 | **Examiner** | you, in this conversation | the model the learner runs the round with | presents, marks against the evidence, writes and adapts all feedback, codes, records |
-| **Checker** | a helper agent | `usage.checker`: Opus with Full, Sonnet with Economy | verifies the evidence on the verification lists and finds the podcast candidates (`evidence_check.md`) |
+| **Checker** | a helper agent | `usage.checker`: Opus with Full, Sonnet with Economy | verifies the evidence on the verification lists, from the evidence indexes first (`evidence_check.md`) |
 
 - **You never mark your own items.** While an author exists you never read `case_design.md` or
   `author.md`, and you are the second opinion on the author's keys: grade what the learner
@@ -216,7 +217,7 @@ for the reflection), then the same message as `reflection`.
   nothing that touches the case; it ends "The case follows." and the case follows in the same
   message. The final feedback: glossary line → case reveal → case → gap summary for the whole
   round with mastery 0–5 per topic and the coding line → up to two reading pointers → with
-  `listening.on`, an episode per topic (`listening.md`) → the Under the hood note, if the
+  `listening.on`, up to three episodes for the round (`listening.md`) → the Under the hood note, if the
   draft has one → the reflection prompt. Then complete the form with the grading,
   `reading`, `listening` and `figures` only (`save` fills in the rest, times included).
 - **The learner ends the round**: the final feedback goes out without the case, with the line
@@ -228,7 +229,8 @@ for the reflection), then the same message as `reflection`.
   of items due over the next few days, not their names; in one line how the reflection changed
   the plan, without dates per topic; when the next session fits), with `say`'s lines and the
   file in `attach`; "1 correction to an earlier session was added to your log" if errata were
-  written; with `keep.speed_settings_new`, `preparing.md` §5's line once. No reminders, no other
+  written; with `keep.speed_settings_new`, `preparing.md` §5's line once; with `keep.spacing_new`,
+  that line word for word, once. No reminders, no other
   round unless asked. Then prepare the next round, saying nothing about it. A discussion after
   the close is appended (`session_log.md` §4).
 

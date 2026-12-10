@@ -1,4 +1,4 @@
-# clinical-cme (version 8.2.0)
+# clinical-cme (version 8.10.0)
 
 Blinded clinical self-assessment rounds for physicians, run by Claude. Each round mixes
 single-best-answer MCQs, focused questions (a short case ending in one free-text decision) and a
@@ -15,7 +15,8 @@ What changed in each version: [CHANGELOG.md](CHANGELOG.md).
 2. **Feedback.** Each answer is graded with evidence-based feedback: the key decision, the
    guideline behind it, and reading or listening to follow up.
 3. **Reflection.** One minute on confidence and what to revisit, which sets when each topic
-   comes back.
+   comes back, within the learner's spacing: **Wide** (the default: three weeks to a year and a
+   half, about half of each round on new ground), **Balanced** or **Focused** (sooner).
 4. **Record.** The round is saved to the learner's ledger and their page: scores, the full
    transcript, mastery by topic, reading list and settings.
 
@@ -30,6 +31,7 @@ weeks by default a **progress review** reports calibration, recurring error type
 | Round mix and settings | "add a focused question", "sessions of 30 minutes", "use kPa", "use UK guidelines" |
 | Level and goals | "I'm a fellow now", "aim at the exam in May", "make it harder" |
 | Usage | "use less of my usage" (Economy), "full quality again" (Full) |
+| Spacing | "spacing focused", "spacing balanced", "spacing wide" |
 | Preparation | "prepare my next round", "prepare my rounds overnight" |
 | Review and search | "how am I doing?", "find my cases on sepsis", "turn S0042 into a teaching case" |
 | Corrections | dispute a grade, "record that as 4", "I know this, stop bringing it back" |
@@ -67,7 +69,7 @@ references/state_schema.md    ledger layout, round and reflection JSON, spacing 
 references/standards.md       the rulebook: numbered rules for items, keys and kits; what the lint checks
 references/standards_region.md     rule 2, guideline region (read by the checkers too)
 references/standards_kits.md  rule 8, what a kit contains (read by the checkers too)
-references/standards_listening.md  rule 8's Listening section (read by the checkers too)
+references/standards_listening.md  rule 8's Listening section (read by the examiner too)
 references/standards_positions.md  rule 12, the learner's position notes (read by the checkers too)
 references/standards_lint.md  what the lint checks, and its heuristics
 references/case_design.md     how cases and MCQs are designed (realism, formats, pre-flight)
@@ -77,12 +79,13 @@ references/grading.md         the examiner's brief: verifying, marks before text
 references/feedback_guide.md  what the feedback says (examiner and author): guidance, structure,
                               evidence briefing, scaling, length, the rules it keeps
 references/evidence_depth.md  how far behind the recommendation feedback goes on a topic known well
-references/listening.md       the final feedback's Listening section: one episode per topic
+references/listening.md       the final feedback's Listening section: up to three episodes a round
 references/coding.md          coding a round at grading time (ART, Revised-IDEA, errors)
 references/disputes.md        disputes, scores and gaps the learner sets, the learner's stop
 references/author.md          the author's brief: how a round's items and prepared feedback are written
 references/author_revise.md   the author's pass back on a written round (headers, revise)
 references/evidence_check.md  the checker's brief: how the evidence is verified
+references/evidence_library.md  a learner's own library of documents: bringing its index into a round
 references/tag_check.md       the tag checker's brief: is a cited guideline still the one to cite
 references/analysis_framework.md  the deep review, and calibration as `stats` reports it
 references/session_log.md     the per-session document, errata, search, teaching export
@@ -98,6 +101,8 @@ templates/deck.html           the flashcard deck (CME Flashcards), published at 
 templates/blueprint.json      default internal/hospital-medicine curriculum, two levels (also blueprint.md)
 templates/guideline_checks.json  central check records of the default blueprint's guideline citations
 templates/resource_library.md dependable sources by domain
+templates/podcast_shows.json  the default podcast shows with their feeds, whose episodes the episode index holds
+templates/episode_snapshot.jsonl  the newest episodes of each show by title, read when a round cannot fetch the index
 blueprints/                   checked blueprints for other specialties, and how one is contributed
 LICENSE.md                    content CC BY-NC 4.0, scripts/ (the engine) MIT
 ```

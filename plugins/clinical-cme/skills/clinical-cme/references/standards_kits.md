@@ -105,9 +105,9 @@ The note is sealed with the kit; the final feedback gives it last, before the re
 (`feedback_guide.md` §2 E3), and the learner's page lists it under "Reading, listening & figures".
 
 **Listening** (`## Listening`, the last section of both kits; left out only when the plan
-has `listening` false): the candidate podcast episodes, three per topic, from which each topic
-gets one pick in the final feedback. What the section holds, who writes which part and the form
-of a candidate line: `standards_listening.md`.
+has `listening` false): the keywords by which the round's podcast episodes, up to three, are
+found once it is graded. What the section holds and the form of a topic line:
+`standards_listening.md`.
 
 **Figures** (`## Figures`, in both kits; left out only when the plan has `figures.on` false):
 links to real figures of the visual findings the feedback teaches, so the learner sees what
@@ -119,7 +119,7 @@ radiograph is still described in words, rule 1.1 holds), never one copied into t
    case, or the **decisive datum** of a short question. A finding the text conveys well enough
    (a laboratory value, a creatinine kinase, a blood pressure) never qualifies.
 2. **The cap** is the plan's `figures.prepared`: up to 3 findings in a round with Full usage, 1
-   in all with Economy. More than qualify → the findings the teaching turns on most.
+   in all with Economy, shared with the cards' `visual:` lines (rule 13, a finding first). More than qualify → the findings the teaching turns on most.
 3. **Two hands.** The **author** writes one line per finding, headed with the rubric element's
    id (`Q4.2`, `case.3`, numbered as the blocks are) or the short question's key id and
    `decisive` (`Q1 decisive`), then `must show:` and what the image must show for the finding to

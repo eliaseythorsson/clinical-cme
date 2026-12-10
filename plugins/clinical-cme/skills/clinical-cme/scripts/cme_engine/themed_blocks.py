@@ -5,9 +5,6 @@
 
 from .blueprint import domain_weights, is_retired, topic_domain
 from .constants import (
-    BACKLOG_SHARES,
-    BLOCK_LENGTH,
-    BLOCK_SHARES,
     CAP_BLOCKS,
     HINT_MIN_ROUNDS,
     IDLE_GAP_MINUTES,
@@ -16,12 +13,11 @@ from .constants import (
     PACE_FULL_ROUNDS,
     PACE_LIMITS,
     READING_WPM,
-    SHORT_BLOCK_ROUNDS,
-    SHORT_BLOCK_TOPICS,
     THEME_MASTERY_FACTOR,
     THEME_REST_BLOCKS,
     TIMED_MIN_MINUTES,
 )
+from .spacing import spacing_defaults, spacing_policy
 from .usage import case_in_turn, mix_in_force
 from .utilities import canon_domain, die, iso, parse_stamp
 
@@ -46,18 +42,22 @@ def block_open(st):
     b = st.get("block")
     if not isinstance(b, dict) or b.get("theme") not in st["blueprint"]:
         return None
-    return b if int(b.get("round") or 0) < int(b.get("length") or BLOCK_LENGTH) else None
+    length = int(b.get("length") or spacing_policy(st).block_length)
+    return b if int(b.get("round") or 0) < length else None
 
 
 def block_length(st, theme):
-    """The rounds in a block on `theme`: BLOCK_LENGTH, or for an area with fewer than
-    SHORT_BLOCK_TOPICS blueprint topics a short block of SHORT_BLOCK_ROUNDS per topic."""
+    """The rounds in a block on `theme`: the policy's block_length, or for an area with fewer than
+    short_block_topics blueprint topics a short block of short_block_rounds per topic (spacing.py)."""
+    policy = spacing_policy(st)
     n = sum(
         1
         for label in (((st["blueprint"].get(theme) or {}).get("topics")) or {}).values()
         if not is_retired(label)
     )
-    return SHORT_BLOCK_ROUNDS * n if 0 < n < SHORT_BLOCK_TOPICS else BLOCK_LENGTH
+    if 0 < n < policy.short_block_topics:
+        return policy.short_block_rounds * n
+    return policy.block_length
 
 
 def mastery_factor(mean):
@@ -152,7 +152,9 @@ def next_block(st):
     b = block_open(st)
     if b:
         return dict(
-            b, round=int(b.get("round") or 0), length=int(b.get("length") or BLOCK_LENGTH)
+            b,
+            round=int(b.get("round") or 0),
+            length=int(b.get("length") or spacing_policy(st).block_length),
         ), False
     p = propose_theme(st)
     if not p:
@@ -205,7 +207,7 @@ def advance_block(st, rdate):
         else st["block"]
     )
     b["round"] = int(b.get("round") or 0) + 1
-    b["length"] = int(b.get("length") or BLOCK_LENGTH)
+    b["length"] = int(b.get("length") or spacing_policy(st).block_length)
     b["started"] = b.get("started") or iso(rdate)
     b["last"] = iso(rdate)
     return {"theme": b["theme"], "round": b["round"], "length": b["length"]}
@@ -317,18 +319,21 @@ def change_theme(st, theme=None, another=False):
     return {"changed": theme != cur["theme"] or not is_open, "was": was, "reason": reason}
 
 
-def block_mix(shorts, n, backlog=False):
+def block_mix(shorts, n, backlog=False, policy=None):
     """How many of a round's `shorts` short questions go to the theme, to due repeats and to the
     wildcard in round `n` of a block. The shares (60/25/15) are met over the block, not in each
     round: with three short questions a round would otherwise never have a wildcard. Round n gets
     what the first n rounds are owed (largest remainder) less what the first n-1 were given.
-    With a large `backlog` (BACKLOG_SHARES, issue #79) the theme hands the repeats what the
+    With a large `backlog` (backlog_shares, issue #79) the theme hands the repeats what the
     difference of the two shares owes the first n rounds (rounded up, so the first round of a
     backlog gains at once) less what the first n-1 were owed; the wildcard is untouched, so its
-    share over the block holds however often the backlog comes and goes."""
+    share over the block holds however often the backlog comes and goes. The shares are the
+    ledger's spacing `policy` (spacing.py; None: the base, spacing_defaults)."""
+    policy = policy or spacing_defaults()
+    block_shares, backlog_shares = policy.block_shares, policy.backlog_shares
 
     def owed(k):
-        quota = [shorts * k * pct for _, pct in BLOCK_SHARES]
+        quota = [shorts * k * pct for _, pct in block_shares]
         got = [q // 100 for q in quota]
         for i in sorted(range(len(got)), key=lambda i: (-(quota[i] % 100), i))[
             : shorts * k - sum(got)
@@ -340,14 +345,19 @@ def block_mix(shorts, n, backlog=False):
     while sum(mix) > shorts:
         mix[mix.index(max(mix))] -= 1
     mix[0] += shorts - sum(mix)
-    mix = {name: mix[i] for i, (name, _) in enumerate(BLOCK_SHARES)}
+    mix = {name: mix[i] for i, (name, _) in enumerate(block_shares)}
     if backlog:
-        extra = dict(BACKLOG_SHARES)["repeat"] - dict(BLOCK_SHARES)["repeat"]
+        extra = dict(backlog_shares)["repeat"] - dict(block_shares)["repeat"]
 
         def ceil_owed(k):
             return -(-shorts * k * extra // 100)
 
-        shift = min(mix["theme"], ceil_owed(max(1, n)) - ceil_owed(max(1, n) - 1))
+        # (a backlog share smaller than the block's, possible only in a ledger's own policy, moves
+        # slots back from the repeats, never below none)
+        shift = max(
+            -mix["repeat"],
+            min(mix["theme"], ceil_owed(max(1, n)) - ceil_owed(max(1, n) - 1)),
+        )
         mix["theme"] -= shift
         mix["repeat"] += shift
     return mix

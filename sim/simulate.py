@@ -124,6 +124,107 @@ GENERIC_WORDS = {
 }
 
 
+# Standard scores and criteria whose components a stem or feedback may spell out (issue #132 item
+# 4): a topic label found in an examiner message only as one of the components of a score that the
+# same message names, near it, is listed to review instead of as a leak ("CHA2DS2-VASc of 3: heart
+# failure, hypertension, age" before a heart-failure case). One place for the list: a score's name
+# (a pattern) and its components, both spellings where they differ.
+SCORE_NEAR = 300  # characters between a component and the score's name
+SCORE_COMPONENTS = {
+    "CHA2DS2-VASc": (
+        r"CHA\s*(?:2|₂)\s*DS\s*(?:2|₂)\s*-?\s*VASc",
+        (
+            "congestive heart failure",
+            "hypertension",
+            "age 75 or over",
+            "diabetes mellitus",
+            "stroke",
+            "transient ischaemic attack",
+            "transient ischemic attack",
+            "thromboembolism",
+            "vascular disease",
+            "myocardial infarction",
+            "peripheral arterial disease",
+            "female sex",
+            "sex category",
+        ),
+    ),
+    "HAS-BLED": (
+        r"HAS-?BLED",
+        (
+            "hypertension",
+            "abnormal renal function",
+            "abnormal liver function",
+            "stroke",
+            "bleeding history",
+            "labile inr",
+            "elderly",
+            "drugs",
+            "alcohol",
+        ),
+    ),
+    "CURB-65": (
+        r"CURB-?65|CRB-?65",
+        ("confusion", "urea", "respiratory rate", "low blood pressure", "age 65 or over"),
+    ),
+    "qSOFA": (
+        r"q\s*SOFA",
+        (
+            "altered mental status",
+            "altered mentation",
+            "respiratory rate",
+            "systolic blood pressure",
+        ),
+    ),
+    "Wells": (
+        r"Wells(?:'s?)?\s+(?:score|criteria|rule)",
+        (
+            "clinical signs of deep vein thrombosis",
+            "deep vein thrombosis",
+            "pulmonary embolism",
+            "heart rate",
+            "immobilisation",
+            "immobilization",
+            "recent surgery",
+            "haemoptysis",
+            "hemoptysis",
+            "malignancy",
+            "active cancer",
+        ),
+    ),
+    "Child-Pugh": (
+        r"Child-?Pugh",
+        ("bilirubin", "albumin", "inr", "ascites", "hepatic encephalopathy", "encephalopathy"),
+    ),
+    "Glasgow-Blatchford": (
+        r"(?:Glasgow-?)?Blatchford",
+        (
+            "urea",
+            "haemoglobin",
+            "hemoglobin",
+            "systolic blood pressure",
+            "pulse",
+            "melaena",
+            "melena",
+            "syncope",
+            "hepatic disease",
+            "cardiac failure",
+            "heart failure",
+        ),
+    ),
+    "Centor": (
+        r"(?:McIsaac|Centor)",
+        (
+            "tonsillar exudate",
+            "tender anterior cervical lymphadenopathy",
+            "fever",
+            "absence of cough",
+        ),
+    ),
+}
+SCORE_RES = {name: re.compile(rx, re.I) for name, (rx, _) in SCORE_COMPONENTS.items()}
+
+
 class SimError(Exception):
     pass
 
@@ -649,6 +750,82 @@ def block_line(rnd):
     return "Block: %s, round %s of %s" % (name, rnd.block.get("round"), rnd.block.get("length"))
 
 
+def shown_parts(rnd):
+    """{part: what its sealed files show the learner (their `present` and `bank` blocks), as one
+    text with runs of whitespace collapsed}."""
+    shown = {}
+    for name, text in rnd.sealed.items():
+        part = "case" if name.endswith("case.md") else "questions"
+        shown[part] = (
+            shown.get(part, "")
+            + " "
+            + norm(
+                " ".join(b for _, b in PRESENT_RE.findall(text))
+                + " "
+                + " ".join(BANK_RE.findall(text))
+            )
+        )
+    return shown
+
+
+def flat(text):
+    """Text compared loosely: lower case, without markdown's emphasis and heading marks, runs of
+    whitespace collapsed."""
+    return norm(re.sub(r"[*_`#>]", "", text or "")).lower()
+
+
+def score_components(text, rx):
+    """The standard scores (SCORE_COMPONENTS) inside whose component lists every hit of `rx` in
+    `text` stands: each hit is one of the components (or part of one) of a score that `text`
+    names within SCORE_NEAR characters. [] when any hit stands elsewhere (issue #132 item 4)."""
+    named = []
+    for name, (_, parts) in SCORE_COMPONENTS.items():
+        spots = [m.start() for m in SCORE_RES[name].finditer(text)]
+        if spots:
+            named.append((name, spots, parts))
+    hits = list(rx.finditer(text))
+    if not named or not hits:
+        return []
+    used = []
+    for m in hits:
+        hit = flat(m.group(0))
+        near = [
+            name
+            for name, spots, parts in named
+            if any(hit in p for p in parts) and any(abs(m.start() - s) <= SCORE_NEAR for s in spots)
+        ]
+        if not near:
+            return []
+        used += [n for n in near[:1] if n not in used]
+    return used
+
+
+def in_presented_text(text, rx, shown):
+    """Does every hit of `rx` in `text` stand inside what the part presents (`shown`, its own
+    `present` and `bank` text: the case's history, its Stage 2)? A hit counts as inside when the
+    line around it, or the hit with up to four words either side of it (within its line) and at
+    least one of them, is found in `shown` (issue #132 item 4)."""
+    shown = flat(shown)
+    hits = list(rx.finditer(text))
+    if not hits or not shown.strip():
+        return False
+    for m in hits:
+        start = text.rfind("\n", 0, m.start()) + 1
+        end = text.find("\n", m.end())
+        end = len(text) if end < 0 else end
+        before = text[start : m.start()].split()
+        after = text[m.end() : end].split()
+        line = flat(re.sub(r"^[\s>*\-+\d.)]*", "", text[start:end]))
+        found = line != flat(m.group(0)) and line in shown
+        for k in (4, 2, 1):
+            b, a = before[-k:] if before else [], after[:k]
+            if not found and (b or a):
+                found = flat(" ".join(b + [m.group(0)] + a)) in shown
+        if not found:
+            return False
+    return True
+
+
 def forbidden_terms(rnd):
     """(part, kind, level, term, pattern). `fail` terms are leaks; `warn` terms are for a human to
     judge (a topic word or the domain's name in the text shown). The name of the block's theme is
@@ -714,20 +891,11 @@ def forbidden_terms(rnd):
     # a term of the part whose seal lifts first only, so it stays a leak until then.
     # What the part shows the learner (its `present` and `bank` blocks) is shown whichever of the
     # part's files repeats it: a kit's reveal may quote the stem word for word.
-    hidden_of, shown_of = {}, {}
+    hidden_of, shown_of = {}, shown_parts(rnd)
     for name, text in rnd.sealed.items():
         part = "case" if name.endswith("case.md") else "questions"
         hidden_of[part] = (
             hidden_of.get(part, "") + " " + norm(BANK_RE.sub("", PRESENT_RE.sub("", text))).lower()
-        )
-        shown_of[part] = (
-            shown_of.get(part, "")
-            + " "
-            + norm(
-                " ".join(b for _, b in PRESENT_RE.findall(text))
-                + " "
-                + " ".join(BANK_RE.findall(text))
-            )
         )
     order = sorted(
         hidden_of, key=lambda p: (p in rnd.never_lifted, rnd.lift.get(p) or float("inf"))
@@ -772,6 +940,7 @@ def check_blinding(rnd):
                 "every examiner message was scanned for it" % part
             )
     terms = forbidden_terms(rnd)
+    shown = shown_parts(rnd)
     line = block_line(rnd)
     first = next((m for m in rnd.messages if m["role"] == "examiner"), None)
     if line and first and norm(line).lower() not in norm(first["text"]).lower():
@@ -786,16 +955,24 @@ def check_blinding(rnd):
                 continue
             hit = rx.search(m["text"])
             if hit:
-                findings.append(
-                    {
-                        "part": part,
-                        "kind": kind,
-                        "level": level,
-                        "term": term,
-                        "message": m["n"],
-                        "excerpt": norm(excerpt(m["text"], hit.start(), hit.end() - hit.start())),
-                    }
-                )
+                f = {
+                    "part": part,
+                    "kind": kind,
+                    "level": level,
+                    "term": term,
+                    "message": m["n"],
+                    "excerpt": norm(excerpt(m["text"], hit.start(), hit.end() - hit.start())),
+                }
+                if level == "fail" and kind == "topic label":
+                    # issue #132 item 4: two known false positives are listed to review, not as
+                    # leaks: the label only as a standard score's component, and the case's own
+                    # topic label inside the case's own presented text
+                    scores = score_components(m["text"], rx)
+                    if scores:
+                        f.update(level="warn", why="score component (%s)" % ", ".join(scores))
+                    elif part == "case" and in_presented_text(m["text"], rx, shown.get("case")):
+                        f.update(level="warn", why="the case's own presented text")
+                findings.append(f)
     leaks = [f for f in findings if f["level"] == "fail"]
     undetermined = [p for p, lift in rnd.lift.items() if not lift]
     if (
@@ -885,17 +1062,18 @@ def check_saved(rnd):
 
 # ---------------------------------------------------------------- check 4: listening
 
-SPOTIFY_RE = re.compile(r"open\.spotify\.com", re.I)
-EPISODE_RE = re.compile(r"^https://open\.spotify\.com/episode/[A-Za-z0-9]{22}$")
+PODCAST_LINK_RE = re.compile(r"pod\.link/|podcasts\.apple\.com/|open\.spotify\.com/", re.I)
+EPISODE_RE = re.compile(r"^https?://\S+$")
 LISTENING_HEAD_RE = re.compile(r"(?im)^[ \t>#*_]*Listening\b")
 
 
 def check_listening(rnd):
     """The round ends with its Listening section (standards_listening.md, rule 8; listening.md):
-    the final feedback has it, the session document has the `listening` list, every pick is one
-    Spotify episode whose link is in the feedback as sent, and no Spotify link was sent before
-    the last answer. A topic for which nothing suitable was found has no pick: that passes, and
-    is counted. With listening turned off, nothing is expected."""
+    the final feedback has it, the session document has the `listening` list, every pick's links
+    (the any-app link and, when it has one, its Apple Podcasts page) are in the feedback as sent
+    exactly as the engine gave them, and no podcast link was sent before the last answer. An
+    item for which nothing suitable was found has no pick: that passes. The picks are counted
+    by how close the match was (issue #238). With listening turned off, nothing is expected."""
     on = (
         rnd.plan.get("listening") is not False
         and ((rnd.start_state or rnd.state).get("config") or {}).get("listening", True) is not False
@@ -905,8 +1083,7 @@ def check_listening(rnd):
         "on": on,
         "picks": 0,
         "topics": len({it.get("topic") for it in rnd.items if it.get("topic")}),
-        "from_kit": 0,
-        "from_search": 0,
+        "rungs": {"specific": 0, "topic": 0, "broad": 0},
         "problems": [],
     }
     if not on:
@@ -924,20 +1101,29 @@ def check_listening(rnd):
         problems.append("the final feedback has no Listening section")
     for p in picks if isinstance(picks, list) else []:
         out["picks"] += 1
-        out["from_kit"] += p.get("source") == "kit"
-        out["from_search"] += p.get("source") == "search"
+        if p.get("rung") in out["rungs"]:
+            out["rungs"][p["rung"]] += 1
         if not EPISODE_RE.match(str(p.get("link") or "")):
-            problems.append("the pick for %s is not a link to one Spotify episode" % p.get("topic"))
+            problems.append("the pick for %s has no link to an episode" % p.get("topic"))
         elif p["link"] not in feedback:
             problems.append("the pick for %s is not in the final feedback as sent" % p.get("topic"))
+        elif p.get("apple") and p["apple"] not in feedback:
+            problems.append(
+                "the Apple Podcasts link of the pick for %s is not in the final feedback as sent"
+                % p.get("topic")
+            )
     # the section belongs to the final feedback: after the last answer the round got (a case never
     # answered stays sealed, and the questions' picks say nothing about it)
     lifts = list(rnd.lift.values())
     if lifts and all(lifts):
         for m in rnd.messages:
-            if m["role"] == "examiner" and m["n"] < max(lifts) and SPOTIFY_RE.search(m["text"]):
+            if (
+                m["role"] == "examiner"
+                and m["n"] < max(lifts)
+                and PODCAST_LINK_RE.search(m["text"])
+            ):
                 problems.append(
-                    "examiner message %d holds a Spotify link before the last answer" % m["n"]
+                    "examiner message %d holds a podcast link before the last answer" % m["n"]
                 )
     out["ok"] = not problems
     return out
@@ -1087,8 +1273,9 @@ def round_caps(rnd, engine):
 
 
 def card_caps_problems(rnd, engine, cards, released):
-    """No item has more cards than its type allows (rule 13), in the kit or released; with
-    flashcards off, no card at all. A rewrite (`<!-- card: rewrite -->`) has no cap."""
+    """No item has more cards than its type allows and the round no more than its cards per round
+    (rule 13), in the kit or released; with flashcards off, no card at all. A rewrite
+    (`<!-- card: rewrite -->`) has no cap."""
     caps, problems = round_caps(rnd, engine), []
     if engine.caps_off(caps) and (cards or released):
         return [
@@ -1106,7 +1293,26 @@ def card_caps_problems(rnd, engine, cards, released):
                     "%s: %d card(s) of %s %s, at most %d for a %s"
                     % (where, len(mine), kind, item, caps[kind], kind)
                 )
+    budget = round_budget(rnd, engine)
+    for where, group in (("in the kits", cards), ("released", released)):
+        mine = [c for c in group if c.get("item") != engine.REWRITE_ITEM and not c.get("requested")]
+        if budget and len(mine) > budget:
+            problems.append(
+                "%s: %d card(s) for the round's items, at most %d (cards per round)"
+                % (where, len(mine), budget)
+            )
     return problems
+
+
+def round_budget(rnd, engine):
+    """The cards allowed for the round's items in all (issue #203): the plan's `cards_per_round`,
+    else the engine's for the ledger as the run started."""
+    budget = rnd.plan.get("cards_per_round")
+    if isinstance(budget, int) and not isinstance(budget, bool):
+        return budget
+    return engine.cards_per_round(
+        engine.make_current(json.loads(json.dumps(rnd.start_state))) if rnd.start_state else None
+    )
 
 
 def card_source_problems(rnd, engine, cards, released):
@@ -1144,7 +1350,8 @@ def card_source_problems(rnd, engine, cards, released):
 
 
 def card_fact_key_problems(rnd, engine, cards, released):
-    """One fact, one card: no fact key twice among the kits' cards (the author's fault, which `save`
+    """One fact, one card: every released card's key in form (a fact key or a statement key, as
+    the engine's `CARD_KEY_RE`); no fact key twice among the kits' cards (the author's fault, which `save`
     no longer releases twice) nor among the cards released, and none the learner already had (the
     ledger as the run started, `card_facts`) unless the card is an update."""
     problems, seen = [], {}
@@ -1158,10 +1365,13 @@ def card_fact_key_problems(rnd, engine, cards, released):
         if len(where) > 1:
             problems.append("in the kits: %s share one fact key" % ", ".join(where))
     known = engine.card_fact_keys(rnd.start_state) if rnd.start_state else set()
+    # a card's key is a fact key or, since statement cards (#201), a statement key; an engine
+    # from before them has only the fact key
+    key_re = getattr(engine, "CARD_KEY_RE", None) or engine.FACT_KEY_RE
     for n, c in enumerate(released, 1):
         fact = c.get("fact")
-        if not fact or not engine.FACT_KEY_RE.match(fact):
-            problems.append("released card %d (%s): no fact key in form" % (n, c.get("item")))
+        if not fact or not key_re.match(fact):
+            problems.append("released card %d (%s): no card key in form" % (n, c.get("item")))
             continue
         if fact in seen:
             problems.append("released cards %d and %d share one fact key" % (seen[fact], n))
@@ -2151,8 +2361,19 @@ def report_markdown(rep):
             "| Listening: a section in the final feedback, the picks in the session document | %s | %s |"
             % (
                 mark(d["ok"]),
-                "%d pick(s) for %d topic(s): %d from the kit, %d found after grading"
-                % (d["picks"], d["topics"], d["from_kit"], d["from_search"])
+                (
+                    "%d pick(s) for %d topic(s): %d from the kit, %d found after grading"
+                    % (d["picks"], d["topics"], d["from_kit"], d["from_search"])
+                    if "from_kit" in d  # a report of before issue #238
+                    else "%d pick(s) for %d topic(s): %d on the gap, %d on the topic, %d broader"
+                    % (
+                        d["picks"],
+                        d["topics"],
+                        d["rungs"]["specific"],
+                        d["rungs"]["topic"],
+                        d["rungs"]["broad"],
+                    )
+                )
                 if d["on"]
                 else "turned off",
             )
@@ -2269,7 +2490,7 @@ def report_markdown(rep):
                 % (
                     "leak" if f["level"] == "fail" else "review",
                     f["part"],
-                    f["kind"],
+                    f["kind"] + (" (%s)" % f["why"] if f.get("why") else ""),
                     f["term"].replace("|", "/"),
                     f["message"],
                     f["excerpt"].replace("|", "/"),
@@ -2335,6 +2556,7 @@ def report_markdown(rep):
     ]
     if "tokens" in rep:  # reports made before issue #94 have no token count
         lines += tokens_markdown(rep["tokens"])
+    lines += ladder_markdown(rep.get("ladder"))  # reports made before issue #273 have none
     q = rep.get("quality") or {}
     if q.get("items") or q.get("feedback") or q.get("problems"):
 
@@ -2432,6 +2654,69 @@ def confident_misses(items):
     return n
 
 
+LADDER = ("confirmed row", "card", "row", "passage", "web", "not settled")
+CLAIM_RE = re.compile(r"^#{2,4}[ \t]+(\d+)[.)]", re.M)
+SETTLED_BY_RE = re.compile(r"^[ \t>*_`-]*Settled by[ \t*_`]*:[ \t*_`]*(.*)$", re.M | re.I)
+
+
+def check_ladder(work):
+    """Which step of the check ladder settled each claim of the round's evidence files (issue
+    #273): {"files": {name: [{"claim": n, "step": step}]}, "totals": {step: n}}, by number only
+    (the claims' text stays in the run folder). A block without a `Settled by:` line is
+    `unrecorded`; a file checked twice counts its last check (the blocks after the last end
+    lines but one). Files of a round prepared ahead (`next/`) are listed under their path."""
+    files, totals = {}, {}
+    for folder in (work, os.path.join(work, "next")):
+        for name in ("evidence_questions.md", "evidence_case.md"):
+            path = os.path.join(folder, name)
+            if not os.path.isfile(path):
+                continue
+            text = read(path)
+            ends = [m.end() for m in re.finditer(r"^Keys contradicted:.*$", text, re.M)]
+            if len(ends) > 1:
+                text = text[ends[-2] :]
+            text = text.split("\n## Cards", 1)[0]
+            heads = list(CLAIM_RE.finditer(text))
+            claims = []
+            for i, m in enumerate(heads):
+                block = text[m.start() : heads[i + 1].start() if i + 1 < len(heads) else len(text)]
+                said = SETTLED_BY_RE.search(block)
+                value = " ".join(said.group(1).strip(" \t*_`.").lower().split()) if said else ""
+                step = next((st for st in LADDER if value.startswith(st)), "unrecorded")
+                claims.append({"claim": int(m.group(1)), "step": step})
+                totals[step] = totals.get(step, 0) + 1
+            files[os.path.relpath(path, work)] = claims
+    return {"files": files, "totals": totals}
+
+
+def ladder_markdown(ladder):
+    """The report's section on the check ladder: the step of each claim, and the totals."""
+    if not ladder or not ladder.get("files"):
+        return []
+    order = LADDER + ("unrecorded",)
+    lines = [
+        "## Check ladder",
+        "",
+        "The step that settled each claim of the evidence files, from their `Settled by:` lines "
+        "(`references/evidence_check.md` §4; issue #273), in the order the steps are tried.",
+        "",
+        "| File | Claims, by number: step |",
+        "|---|---|",
+    ]
+    for name, claims in ladder["files"].items():
+        lines.append(
+            "| %s | %s |"
+            % (name, "; ".join("%d: %s" % (c["claim"], c["step"]) for c in claims) or "none")
+        )
+    t = ladder["totals"]
+    lines += [
+        "",
+        "Totals: %s." % ", ".join("%s %d" % (st, t[st]) for st in order if st in t),
+        "",
+    ]
+    return lines
+
+
 def cmd_report(args):
     rnd, res = run_checks(args.run)
     write_json(rp(args.run, "checks.json"), res)
@@ -2474,6 +2759,7 @@ def cmd_report(args):
         "checks": res["checks"],
         "timings": timings(rnd),
         "tokens": tokens(args.run),
+        "ladder": check_ladder(rnd.work),
         "quality": quality,
         "note": args.note,
     }

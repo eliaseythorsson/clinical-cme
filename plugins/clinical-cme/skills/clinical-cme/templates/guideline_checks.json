@@ -2,7 +2,7 @@
  "v": 2,
  "kind": "guideline_checks_central",
  "about": "The central guideline-tag check records of the default blueprint (templates/blueprint.json), one set per supported guideline region (issue #91). A learner's install reads, per tag, the newer of the record here and their own (data/guidelines.json), and does not sweep the tags covered here. Maintained in the repo by `maintain.py central-checks` (docs/maintaining-guidelines.md) and shipped with plugin updates. Started from the checks made before issue #90 (the #82 pass and the tags the #89 pass searched, both 2026-11-27; source: docs/archive/blueprint-citations-2026-11-27.md, removed in issue #161 and kept in git history at https://github.com/eliaseythorsson/clinical-cme/blob/608b5f4e384258273a41cdb5c8aea2dc6291c22b/docs/archive/blueprint-citations-2026-11-27.md): tags the #89 pass did not search have no record yet, so the first central run checks them.",
- "updated": "2026-11-27",
+ "updated": "2026-12-08",
  "sets": {
   "International": {
    "regions": [
@@ -14,7 +14,7 @@
     "Canada"
    ],
    "about": "Seeded from the same Europe-based records as the Europe set (the #82 and #89 passes checked the European societies' editions the default blueprint cites); from the first central run on, its checker weighs the major European and US societies (standards.md rule 2.1). Also read for US, Canadian and North American learners: it says only whether a cited edition is current; their own national guidance is still used by each round's evidence check.",
-   "updated": "2026-11-27",
+   "updated": "2026-12-08",
    "records": [
     {
      "tag": "AABB 2023",
@@ -71,6 +71,14 @@
      "superseded_by": null,
      "source": "search-checked pass on the default blueprint (#82, commit 6885326)",
      "note": "Confirmed current when the blueprint's citations were checked (#82)."
+    },
+    {
+     "tag": "AHA/ACC PE 2026",
+     "last_checked": "2026-12-08",
+     "status": "current",
+     "superseded_by": null,
+     "source": "https://pubmed.ncbi.nlm.nih.gov/41712677/",
+     "note": "First AHA/ACC multisociety acute PE guideline, Circulation 2026;153:e977-e1051 (doi 10.1161/CIR.0000000000001415) and JACC 2026;87:1626-1710 (doi 10.1016/j.jacc.2025.11.005); cited beside ESC PE 2019 (#279)."
     },
     {
      "tag": "ASH ITP 2026",
@@ -2466,7 +2474,7 @@
     "United Kingdom"
    ],
    "about": "Keyed to the European societies' guidelines. Also read for a region written <country>/Europe and for the UK: it says only whether a cited edition is current; the country's own national guidance is still used by each round's evidence check, and is tracked per tag only with guideline_sweeps \"all\".",
-   "updated": "2026-11-27",
+   "updated": "2026-12-08",
    "records": [
     {
      "tag": "AABB 2023",
@@ -2523,6 +2531,14 @@
      "superseded_by": null,
      "source": "search-checked pass on the default blueprint (#82, commit 6885326)",
      "note": "Confirmed current when the blueprint's citations were checked (#82)."
+    },
+    {
+     "tag": "AHA/ACC PE 2026",
+     "last_checked": "2026-12-08",
+     "status": "current",
+     "superseded_by": null,
+     "source": "https://pubmed.ncbi.nlm.nih.gov/41712677/",
+     "note": "First AHA/ACC multisociety acute PE guideline, Circulation 2026;153:e977-e1051 (doi 10.1161/CIR.0000000000001415) and JACC 2026;87:1626-1710 (doi 10.1016/j.jacc.2025.11.005); cited beside ESC PE 2019 (#279); the European tag stays first for Europe."
     },
     {
      "tag": "ASH ITP 2026",

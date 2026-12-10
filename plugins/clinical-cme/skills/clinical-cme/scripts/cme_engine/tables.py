@@ -53,7 +53,8 @@ COMMANDS = (
         "`W/plan.json`. Prints the neutral "
         "status with the plan's counts (MCQs, focused, case, `estimated_minutes`, and "
         "`estimate_rounds` when the estimate is at the learner's own pace, §6.2) under `plan`, plus "
-        "`helpers`, `prepare_ahead` and `speed_settings_new`. No topic names. With a plan it also "
+        "`helpers`, `prepare_ahead`, `speed_settings_new`, `spacing` and `spacing_new` (§4.3). "
+        "No topic names. With a plan it also "
         "prints what the first message needs, so that nothing else is run or read before it: "
         '`opening` (the opening line, word for word: the mix, the minutes, "(based on your last N '
         "rounds)\" once rounds are timed, the block's line, with its reason when a block starts, and "
@@ -246,7 +247,11 @@ COMMANDS = (
         "correction to `B.md` or to the reflection (§3.1), until `override` changes the round. "
         "Completes the round's measured time (the reading of the final feedback, up to the "
         "reflection) and prints `time_hint` once five rounds are timed (§6.2): one line of the "
-        "closing message. When the session document holds released cards, writes them as an "
+        "closing message. The first close after the fact-gap pass (#205, `backfill --gaps`) prints "
+        "`fact_gaps_closed` (`gaps`: `id`, `topic`, `label`, `gap` of each gap it closed; `say`), and "
+        "never again (the same close run again prints it again); while that pass may run and has gaps "
+        "to take it prints `fact_gap_pass` (how many). When the session document holds released "
+        "cards, writes them as an "
         "Anki-importable file, `W/anki/clinical-cme-cards-<id>.txt`, and prints `cards` (`count`, `from_gap`, `anki`: "
         "its path; `deliver`: the delivery step, `attach` (the file), `to` (the close message), `deck` (a "
         "page store's deck comes first, the file attached as well) and `step` in words: the work folder is "
@@ -262,10 +267,11 @@ COMMANDS = (
         "`deck.rounds` lists every round sent); one not read stays owed and is named in `deck.owed`. "
         "Without cards to send, `--deck` updates the snapshot only. With the summary it also feeds the "
         "reviews back (`deck.md` §5): a struggling card (STRUGGLING_LAPSES lapses) opens a candidate gap "
-        "on its topic, suspended cards go on the list the next plan gives as `cards_rewrite`, and the page "
+        "on its topic (and, with `config.spacing.card_pullback_days`, brings its due date forward, "
+        "§4.3), suspended cards go on the list the next plan gives as `cards_rewrite`, and the page "
         "file gets the struggling count and recall by topic; prints counts only (`deck.struggling`, "
-        "`deck.gaps_opened`, `deck.to_rewrite`, `deck.flagged_new`: cards flagged wrong since the last "
-        "close that read the summary). A folder store gets the Anki file alone. "
+        "`deck.gaps_opened`, `deck.topics_pulled`, `deck.to_rewrite`, `deck.flagged_new`: cards "
+        "flagged wrong since the last close that read the summary). A folder store gets the Anki file alone. "
         "A requested card (`request-card`) asked for, or verified, after `save` joins the round's cards here "
         "(`cards.requested`, `cards.requested_now`: added by this close), and its fact key the ledger's "
         "`card_facts`. "
@@ -337,15 +343,19 @@ COMMANDS = (
         " kits and their sections (rule 8); a problem is an error (exit 2, nothing stashed) that "
         "lists every one by file, key, field or section, whatever the evidence says and also with "
         "`--no-evidence` or `--revised`. **Judgement calls** (an abbreviation that looks undefined, "
-        "rule 5; time anchors that look mixed, rule 6): counted in `lint` (`abbreviations`, "
-        "`time_anchors`, `where` by file, `details`: the path of `W/next/lint.md`, where the "
+        "rule 5; time anchors that look mixed, rule 6; a card whose key nests with one of the "
+        "plan's `card_facts`, rule 13): counted in `lint` (`abbreviations`, `time_anchors`, "
+        "`known_facts` when any, `where` by file, `details`: the path of `W/next/lint.md`, where the "
         "findings are written for the author and never printed). Then reads the last two lines of "
         "each evidence file (`Checked: <date>, <n> claims, <n> not verified` and `Keys contradicted:"
         " <n>`, `evidence_check.md` §4) for every sealed part the round has, and prints counts and "
         "file names only: `evidence` (keys contradicted per file), `contradicted` (the total), "
         '`not_verified` (per file: `claims`, `not_verified`, and `untried`, the "not verified" '
         "blocks without a `Tried:` line; `not_verified` is the larger of the line's number and the "
-        "blocks so marked), `not_verified_total`, `claims_total`, `recheck` (the evidence files that"
+        "blocks so marked), `not_verified_total`, `claims_total`, `steps` (per file, its claims "
+        "by the step of the ladder that settled each, from their `Settled by:` lines: `confirmed "
+        "row`, `card`, `row`, `passage`, `web`, `not settled`, and `unrecorded` for a block "
+        "without one; issue #273) and `steps_total`, `recheck` (the evidence files that"
         " go back to their checker: more than a third of the file's claims not verified, or any "
         "`untried`; also a part whose cards are not settled, see `cards`), `revise` and `stashed`. With "
         "cards in a part's kit (rule 13), `cards` per evidence file: `cards`, `verified`, `dropped`, "
@@ -378,7 +388,7 @@ COMMANDS = (
         "`cards_suspended` (`suspended`, `new`, `lifted`) when any is.",
     ),
     (
-        "`backfill --work W [--read] [--lint]`",
+        "`backfill --work W [--gaps] [--read] [--lint]`",
         "Cards from past rounds, once per learner (#110, `backfill.md`). Selects the past items to write "
         "cards for from the ledger alone (never the prepared round or a plan): the items on an open gap "
         "(its topic, and its sub-topic where both name one, in rounds from the day it opened) and those of a "
@@ -394,7 +404,16 @@ COMMANDS = (
         "with `why`: `flashcards_off`, `done` (made already: it adds nothing) or `nothing_eligible`. "
         "Writes nothing to the store. `--lint`: the author's check of `kit_backfill.md` (rule 13, as a "
         "round's cards: form, the item's topic among the tags, the caps, a fact key new to the learner "
-        "and once in the kit, no `update`); names card numbers and item ids only; exit code 1 on a problem.",
+        "and once in the kit, no `update`); names card numbers and item ids only; exit code 1 on a problem. "
+        "`--gaps`: the **fact-gap pass** instead (#205, once per ledger, with flashcards on and "
+        "`config.spacing.fact_misses_to_cards` true; `why` also `fact_misses_off`): the open gaps that are "
+        "fact-only by their coding (source `graded` alone; every item behind the gap, on its topic from "
+        "the day it opened to the day it was last written, coded, no basis question, every error knowledge "
+        "`missing`, `numeric` or `outdated`, the main decision right or wrong (#228); an uncoded or mixed gap stays "
+        "open), the items with a miss as plan items (`gap_id`; one whose round released a card from the "
+        "gap is carried already), the gaps as `gaps`; prints `gaps`, `items` and `author` (false: no card to "
+        "write, run `finish-backfill` at once). When none can be carried (no session document or key) it "
+        "keeps `fact_gap_pass` all the same, a ledger write to publish.",
     ),
     (
         "`finish-backfill --work W [--revised] [--deck J]`",
@@ -409,7 +428,12 @@ COMMANDS = (
         "`cards/backfill.json` (`--deck` as for `close`; `deck.files` to publish), each marked `backfill` so "
         "the deck queues them behind the rounds' new cards; no gap mark. The prepared round is kept. Run "
         "again in the same job, it gives the same result. Prints counts only (`cards`: `released`, "
-        "`dropped`, `unchecked`, `repeated`, `left_out`).",
+        "`dropped`, `unchecked`, `repeated`, `left_out`). On a plan of `backfill --gaps`: the cards are "
+        "listed under the round `backfill-gaps` (its Anki file and deck file), each carries the gap it "
+        "takes over (`from_gap`, `gap`: queued first); a gap still open as the plan saw it, and every one of "
+        "whose plan items has a card released, is closed (`resolved`, `closed_by` `cards`, `reason` "
+        "`carried by cards`); the ledger keeps `fact_gap_pass` (the gaps closed, for the next `close`); "
+        "prints `gaps_closed`, a count.",
     ),
     (
         "`tag-checks --work W [--list DIR [--due review\\|rolling]] [--results F …] [--sweep N]`",
@@ -441,6 +465,88 @@ COMMANDS = (
         "type matches the plan's counts. `review` lists the lint's judgement calls as counts per "
         "file; the findings go to `lint.md` in the folder (`details`). Exit code 1 when there is a "
         "problem; `review` alone does not fail it.",
+    ),
+    (
+        "`evidence-match --work W --find KEY=WORDS… [--tag KEY=TAG]… [--row KEY=ID…]… [--top N] [--full]`",
+        "Passages for claims' keywords from the evidence indexes in the work folder "
+        "(`evidence_library.md`; issue #243): the checker's first route, before any source is "
+        "looked for on the web. One `--find` per claim (its number, then two to five keywords "
+        "separated by `;`), `--tag` the guideline tag it cites. Prints `indexes` (each one's "
+        "`source`, `personal` or `open`, the date it was built, its documents and passages, "
+        "`rows` when it holds recommendation rows, and "
+        "its `form`: `database` for the library's `library.db`, read when this Python's sqlite3 "
+        "can ask it, else `lines`; issue #247) and "
+        "`claims`: per claim, when the tagged document has recommendation rows (issue #266), "
+        "first `rows`: up to three of its rows that hold at least two of the keywords, best "
+        "first (the keywords held, a rarer one weighing more), each whole with `source`, `tag`, "
+        "`year`, `url`, `row` (its id, the same at every rebuild), `page`, `number`, `section`, "
+        "`strength`, `level`, `read_by` (`rule`, `ai` or `rule+ai`), `status` (`confirmed`, `unconfirmed` "
+        "or `stale`, by `confirmed.jsonl`; issue #267), `confirmed` (true when the status is), "
+        "`confirmed_on` (the date of the confirmation, confirmed or stale), `matched` and `text` "
+        "(an empty list when none holds them); then up to three passages (`--top`, at most five) that hold at least "
+        "two of the keywords, best first (the keywords held, a rarer one weighing more; then the "
+        "tagged document; then the learner's own library; then the newer document; when the "
+        "tagged document answers, only its passages), each with `source`, `tag`, "
+        "`title`, `year`, `url`, `locator`, `matched` and `text` (the part of the passage round "
+        "the keywords, about 700 characters; `--full` gives the passage); and `document`, when an index "
+        "lists the tagged guideline, with or without its text: its `title`, `year`, `url` "
+        "(where it is read), `licence` and whether it is `indexed`. `--row KEY=ID` (ids separated "
+        "by `;`): the rows the author cites for that claim from a topic card (`standards_evidence.md` "
+        "rule 16; issue #272), first, as `cited`: each by its id whether or not it holds the "
+        "keywords, with the fields of `rows` (no `matched`), `found`, `tag_cited` (whether its "
+        "document is the guideline the claim's `--tag` names) and, unless it is confirmed, "
+        "`passage`: the passage of its page that shares most of its words, to read it against "
+        "(`locator`, `text`); a row no index holds is `{row, found: false}`. The ladder (issue "
+        "#273): until the library's index is in the folder, the rows of its topic cards "
+        "(`W/cards.jsonl`) stand in for its rows, as an index of `source` `cards` (rows, no "
+        "passages); then `misses` lists the claims for which no `confirmed` row (cited or "
+        "matched) came back, with `library` `not brought in` and a `then` line: how to bring in "
+        "the library's database (the command for the repository or folder the ledger's "
+        "`profile.library` names) before the claims are asked again. With no index in the "
+        "folder: `indexes` empty and a `note` to check by the web routes (and, when the ledger "
+        "names a library, `library` and `then`).",
+    ),
+    (
+        "`evidence-confirm --work W [--row ID…] [--merge FILE]…`",
+        "Marks recommendation rows confirmed once the checker has read each against its page "
+        "(`evidence_check.md` §0; issue #267): per `--row` id (as `evidence-match` gives it; a row "
+        "no index of the work folder holds is refused) a line `{row, sha, tag, date}` (its "
+        "document's hash and guideline tag, the job's date) in `W/confirmed.jsonl`, one per row. "
+        "A confirmation holds while the document's hash is the one recorded and the claim cites "
+        "no newer edition; `evidence-match` then gives the row `confirmed`, otherwise `stale`. "
+        "`--merge FILE`: another copy of the file (the one beside the library's index, read again "
+        "before it is put back) into the work folder's, the later date winning per row. Prints "
+        "`confirmed` (the ids), `merged`, `records`, `changed` and `file`; with `changed`, the "
+        "file goes back beside the library's index (`evidence_library.md`). Writes nothing to the "
+        "publish set.",
+    ),
+    (
+        "`topic-cards --work W [--plan PLAN] [--subtopic ID]…`",
+        "The topic cards for the author (`standards_evidence.md` rule 16; issue #272): from "
+        "`W/cards.jsonl` (or `.gz`, the library's cards, issue #271), the cards of each plan item's "
+        "sub-topic (`PLAN`, by default `W/plan.json`) whose decision point the plan still has with "
+        "the guideline the card was built for, and of each sub-topic asked with `--subtopic` (an "
+        "item placed by the author), each row with its `status` by `W/confirmed.jsonl` "
+        "(`confirmed`, `unconfirmed` or `stale`, as `evidence-match` has it). Writes "
+        "`W/topic_cards.json` and prints counts only: `items` (with a card), `cards`, `rows`, "
+        "`status` (rows per status), `left_out` (`point_changed`, `tag_changed`) and `subtopics` "
+        "(`asked`, `with_cards`). Without `cards.jsonl`: `cards` 0 and a `note`, and an old "
+        "`topic_cards.json` is removed. Writes nothing to the publish set.",
+    ),
+    (
+        "`listen-match --work W [--specific KEY=WORDS]… [--topic KEY=WORDS]… [--broad KEY=WORDS]…`",
+        "The Listening section's episodes for a graded round (`listening.md`; issue #238). Without "
+        "`--specific`: `items`, the up to three items that get an episode, the learner's biggest "
+        "problem first (a confident error, then the lowest score, then the case before a question), "
+        "each with the keywords of its kit line (`words`), and `index`, the address the "
+        "episode index is downloaded from into the work folder as `episodes.jsonl.gz`. With "
+        "`--specific` (the gap the learner showed, in keywords separated by `;`, once per item): "
+        "`picks`, one episode per item from the index (the snapshot shipped with the skill when "
+        "the folder has no index: `index.source` says which, with the date it was built), matched "
+        "rung by rung (the specific words with a topic word, then the topic's, then the broad "
+        "field's), each with `show`, `title`, `minutes`, `date`, `rung`, `segment`, `apple` and "
+        "`link`; `none`, the items without an episode and the rungs tried. Writes the picks to "
+        "`listening_picks.json`.",
     ),
     (
         "`publish --work W [--to DIR]`",
@@ -502,7 +608,8 @@ COMMANDS = (
         'gives one; `\'{"journey_label": "…", "aim_tags": […]}\'` sets the display labels (from their '
         "fixed lists, §1) and keeps the prepared round. With a paragraph or a label in the change it"
         " prints `profile` (the two paragraphs and their labels), and `labels_needed` while a label "
-        "is still to derive.",
+        "is still to derive. Prints `spacing` (the preset in force and the learner's own spacing "
+        "settings, §4.3).",
     ),
     (
         "`theme --work W [--set DOMAIN \\| --another]`",
@@ -510,19 +617,6 @@ COMMANDS = (
         "`--another` the next proposal. Prints `block`, `was`, `say` and, like `settings`, the "
         "`files` to publish. Alone: the block, the proposal and the domains to choose from; writes "
         "nothing.",
-    ),
-    (
-        "`apply-mapping --work W --mapping FILE [--check]`",
-        "Move a ledger with history onto a two-level blueprint, once (§9): the mapping file (JSON, or "
-        "a markdown table) says which sub-topic each past item tested, where each open gap goes and "
-        "which retired topics fold into another. Items keep their scores and the topic they were "
-        "recorded under (`recorded_under`); a topic keeps its due date; gaps landing on one topic "
-        "are merged. Set the two-level blueprint with `settings --blueprint` first. Refused while a "
-        "round awaits its reflection, and for a mapping already applied. Prints what moved (`items`, "
-        "`gaps`, `merged`, `retired`, `new_records`), the rounds that can no longer be applied again "
-        "(`frozen`), topic records left outside the blueprint or on a retired topic "
-        "(`not_in_blueprint`) and, like `settings`, "
-        "the `files` to publish. `--check`: the same, written nowhere.",
     ),
     (
         "`blueprint-export --work W --out DIR`",
@@ -535,7 +629,7 @@ COMMANDS = (
         "`init --work W --profile J --config J --blueprint FILE [--start-over]`",
         "Setup: the first ledger, its page file and the page, into the publish set. Prints `round` "
         "(the mix in words and its `estimated_minutes`) to confirm the mix with, and `labels_needed`"
-        " when a paragraph came without its label. A profile given in the old fields (`role`, "
+        " when a paragraph came without its label, and `spacing` (§4.3). A profile given in the old fields (`role`, "
         "`goals`, `notes`) is folded into the paragraphs (§1). `W` needs no store yet. In a work "
         "folder opened on a store that already holds a ledger it stops unless `--start-over` is "
         "given.",
@@ -577,6 +671,60 @@ WORK_FILES = (
         "the commands that follow, while the publish set holds no ledger",
     ),
     ("`plan.json`", "`start`", "whoever writes the items"),
+    (
+        "`library.jsonl.gz`",
+        "the examiner, when the learner keeps a library of their own and a claim misses the "
+        "small files: its index, copied from where they keep it (`evidence_library.md`; issues "
+        "#243, #273). Never published",
+        "`evidence-match`",
+    ),
+    (
+        "`library.db` (or `library.db.gz`)",
+        "the examiner (or the checker), on the first claim the small files miss, when the "
+        "learner's library comes as a database: the same passages with a "
+        "full-text index, and its guidelines' recommendation rows with theirs (issue #266), "
+        "copied from where they keep it; a compressed one is unpacked by the "
+        "engine (`evidence_library.md`; issue #247). Never published",
+        "`evidence-match` (before `library.jsonl.gz`)",
+    ),
+    (
+        "`confirmed.jsonl`",
+        "the examiner, with the topic cards at the start: the rows confirmed so far, copied from "
+        "beside the library's index (none yet: no file); then `evidence-confirm`, one line per row a checker confirmed "
+        "(`evidence_library.md`; issue #267). Never published: it goes back beside the index",
+        "`evidence-match` (each row's `status`), `evidence-confirm`",
+    ),
+    (
+        "`cards.jsonl` (or `cards.jsonl.gz`)",
+        "the examiner, at the start of the round or preparation (before the index, which is "
+        "brought in only on a miss): the library's topic cards, copied from beside its index "
+        "(`evidence_library.md`; issues #271, #273). Never published",
+        "`topic-cards`, `evidence-match` (its rows, until the index is in the folder)",
+    ),
+    (
+        "`topic_cards.json`",
+        "`topic-cards`: the cards of the plan's sub-topics, each row with its status, for the "
+        "author (`standards_evidence.md` rule 16; issue #272). Holds library text: never published",
+        "the author",
+    ),
+    (
+        "`evidence_open.jsonl.gz`",
+        "the examiner, at the start of a check: the open-text evidence index, downloaded as it "
+        "is (`evidence_library.md`; issue #243)",
+        "`evidence-match`",
+    ),
+    (
+        "`episodes.jsonl.gz`",
+        "the examiner, after grading with listening on: the episode index, downloaded as it is "
+        "(`listening.md`; issue #238)",
+        "`listen-match`",
+    ),
+    (
+        "`listening_picks.json`",
+        '`listen-match`: the round\'s picks by item, `{"picks": [{"key", "topic", "show", '
+        '"title", "minutes", "date", "rung", "segment", "apple", "link"}]}`',
+        "`save` (it completes the round's `listening` entries from it)",
+    ),
     (
         "`sealed_questions.md`, `sealed_case.md`, `kit_*.md`, `evidence_*.md`",
         "the author and the checker, or `start` from a prepared round",

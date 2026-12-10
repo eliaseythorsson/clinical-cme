@@ -39,8 +39,9 @@ are in, or attach your `state.json`."
 >   have. Anything more specialised, you ask for, and you say what result you expect.
 > - **Self-contained feedback.** Grading against current guidelines, with the key evidence
 >   summarised in the feedback itself and precise pointers to the source.
-> - **Something to listen to.** Each round ends with one podcast episode per topic, chosen for
->   what you missed, as a Spotify link; you can name shows you trust, or turn it off.
+> - **Something to listen to.** Each round ends with up to three podcast episodes, chosen for
+>   what you missed, with links that open your podcast app; you can name shows you trust, or
+>   turn it off.
 > - **One-minute reflection.** You rate your comfort and name what feels shaky; with your score,
 >   this decides when each topic comes back and which areas get more weight.
 > - **A full, searchable log.** Every session is saved word for word in your own private
@@ -114,10 +115,10 @@ init` fills them in when they are left out.
 round looks like), asked word for word, with its two answers:
 
 > How much of your Claude usage should rounds use?
-> - **Full**: more sources are checked, and each round ends with podcast picks. Best on a plan
->   with high usage limits.
-> - **Economy**: noticeably lower usage, and lower quality: fewer sources are checked, no podcast
->   picks, and smaller rounds: 2 MCQs and a focused question, with the full case every other round.
+> - **Full**: more sources are checked, and rounds are larger. Best on a plan with high usage
+>   limits.
+> - **Economy**: noticeably lower usage, and lower quality: fewer sources are checked, and
+>   smaller rounds: 2 MCQs and a focused question, with the full case every other round.
 
 → `config.usage` `full` / `economy`. There is no default to accept silently: a learner who does
 not know their plan, or answers "not sure", gets **Economy**, said in one line ("Economy for now;
@@ -138,26 +139,29 @@ evidence (Economy has none) unless they ask; one they ask for is passed and stay
 podcast picks come unticked in the checklist below.
 
 Then, once, **the extras** as one checklist, each with its cost, ticked as the usage answer has
-them (Full: all four; Economy: all but the podcast picks); the learner unticks what they do not
+them (all four, with Full and with Economy); the learner unticks what they do not
 want, or accepts it as it stands (use multiple choice allowing several answers where the app
 offers it):
 
 > What should each round add? Untick anything you'd rather not have:
 > - **Flashcards**: cards for the facts each question touched, released when it is graded, to
 >   review daily. A few minutes more preparation per round, and about 10–15 minutes of review a day.
-> - **Podcast picks**: one episode per topic at the end of a round, as a Spotify link. Some usage
->   to find them.
+> - **Podcast picks**: up to three episodes at the end of a round, for what you missed, with a
+>   link for Apple Podcasts and one that opens any podcast app.
 > - **Under the hood**: a short note at the end of the feedback on how something behind a decision
 >   works, and what it changes. About a minute to read.
 > - **Basis questions**: about one round in five, a question asks what a decision rests on. It
 >   takes the place of a question, so a round is no longer.
 
 → pass **only what differs** from the usage's ticks: `config.flashcards`, `listening`,
-`under_the_hood`, `basis_questions` false (or `listening` true with Economy). What is passed becomes
+`under_the_hood`, `basis_questions` false. What is passed becomes
 the learner's own (kept whatever the usage); what is not follows the usage. `init` prints `extras`
 as they take effect: confirm from it in one line. Say that each can be changed later by asking
 ("no flashcards") or under Settings → Extras on the page; turning flashcards off stops new cards
-and leaves the cards already in the deck, and their reviews, as they are.
+and leaves the cards already in the deck, and their reviews, as they are. With flashcards kept,
+say in the same line how many cards a round makes at most (`extras.cards_per_round`: 16, Economy
+8) and that they can change it; a number the learner gives (1 to 100) is passed as
+`config.cards_per_round` and stays theirs. The deck's new cards per day is set on the deck itself.
 
 Then what a round should contain. Recommend **one focused
 question and the full case** (the default, about 35 minutes): free-text answers show the
@@ -175,6 +179,21 @@ feedback depth (detailed · standard); review with deep analysis every 1 · 2 ·
 Where the app offers structured questions, ask the mix as one multiple-choice question
 allowing several answers; if nothing is chosen, use the default.
 
+Spacing, one question with the three choices and their lines (`spacing.line` in `init`'s output
+says the same; ADR 0026):
+
+> How soon should topics come back?
+> - **Wide** (recommended): topics come back in three weeks to a year and a half, and about half
+>   of each round covers new ground: the most of your field in the time you have.
+> - **Balanced**: topics come back in two weeks to a year, with about 40% of each round on new
+>   ground.
+> - **Focused**: topics come back sooner (from a week to six months), for a few areas you want to
+>   hold tightly.
+
+→ `config.spacing_preset` `wide` / `balanced` / `focused`; no answer: Wide, the default (pass
+nothing). Every choice sends a missed fact to the flashcards rather than bringing the whole topic
+back. It can be changed at any time ("spacing focused") or on the page.
+
 Helpers, one question (only where this session can start helper agents; otherwise keep the
 default and do not ask): **With helpers (default)** — a separate author writes each round, a
 helper checks the sources while you answer, and this conversation only grades, so the grader never marks its own questions and feedback follows
@@ -191,8 +210,10 @@ check with you first."
 domain, or the two or three strongest and weakest areas; resource preferences (free only?);
 anything else to know. And (with podcast picks on) one line on listening: "Any podcast shows you
 trust, or want me to avoid?" → `profile.podcast_sources`, always written at setup, with two empty
-lists when none are named, so that it is not asked again. The link opens the episode in Spotify, where one tap saves it; no link can save it to
-the library by itself.
+lists when none are named, so that it is not asked again. Episodes come from the shows on the
+episode index's list (`templates/podcast_shows.json` and the shows added since): a trusted show
+on it comes first among equal matches; one that is not on it is not searched, so say so and
+offer to pass the name on to be added.
 
 The mix sets `mcqs`, `focused` and `case`; the time sets `session_minutes` (15, 25, 35 or 45).
 `cme.py` estimates a round at about 5 minutes per MCQ, 10 per focused question, 15 for a
@@ -228,11 +249,13 @@ pick other numbers, here or on the page.
 | Specialty | `profile.specialty` (default "Internal/hospital medicine") |
 | Time per session | `session_minutes` 15 / 25 / 35 / 45, and the mix from the table above |
 | Feedback depth | `feedback_depth` detailed (default) / standard |
+| Spacing: Wide / Balanced / Focused (or no answer) | `spacing_preset` "wide" (default) / "balanced" / "focused" |
 | No deeper evidence on topics answered well | `evidence_ladder` false (default true: `evidence_depth.md`) |
 | Frequency | `target_sessions_per_week` 5 / 3 / 2 / 1 |
 | Self-ratings | `profile.domain_self_ratings` {CODE: n} |
 | Podcasts trusted / avoided | `profile.podcast_sources` {"trusted": […], "avoid": […]} |
 | Extras unticked (or ticked against the usage) | `flashcards`, `listening`, `under_the_hood`, `basis_questions` false (or true); only those that differ from the usage's |
+| Cards per round named (1 to 100) | `cards_per_round` n (default 16, Economy 8) |
 | Weakest areas named without ratings | 2 for those domains; strongest → 4 |
 | Review every 1 / 2 / 3 months | `review_interval_days` 30 / 60 / 90 |
 | (not asked) The app's message timestamp shows the learner's UTC offset | `profile.utc_offset` in hours (-8, 5.5): the date when no timestamp is given (`state_schema.md` §1); later `start`/`open --utc-offset` keep it current |
@@ -285,7 +308,7 @@ Tell the learner (show this):
 take. Full: every claim the feedback rests on is
 checked against its source, each round ends with podcast picks, and repeat topics you answer
 well get the studies behind the recommendation. Economy uses noticeably less: only the
-facts the answer keys turn on are checked, there are no podcast picks or deeper evidence, and
+facts the answer keys turn on are checked, there is no deeper evidence, and
 rounds are smaller (2 MCQs and a focused question, the case every other round). The quality is
 lower, as fewer sources are checked. The sources are checked on Opus with Full and on Sonnet with
 Economy; the rest runs on the model you start the conversation in (see "Which model runs my
@@ -297,7 +320,9 @@ yourself (the round mix, listening) stays as you chose it either way.
 own: ask ("no flashcards", "podcasts back on") or use Settings → Extras on your page. Flashcards
 cost a few minutes more preparation per round and about 10–15 minutes of review a day; turned
 off, no new cards are made, and the cards already in your deck, with their reviews, stay as they
-are. Each choice is yours whatever the usage (Full or Economy).
+are. Each choice is yours whatever the usage (Full or Economy). How many cards a round makes at
+most is yours to set too (16 by default, 8 with Economy): ask ("40 cards per round") or set it
+under Extras.
 
 **How long does a session take?** As long as you set; ask for a shorter or longer round any time
 ("just three MCQs today", "only focused questions today").
@@ -366,11 +391,12 @@ whether to go on or start again in a stronger model.
 changed since it was written (the round mix, a setting that changes the questions, a review) and you did not ask for
 a special round; otherwise it is written at the start.
 
-**What is the Listening section?** One podcast episode per topic of the round, 15 to 90 minutes,
-picked for what you missed, as a Spotify link. Candidates are found when the round is prepared,
-so nothing is searched while you answer. The link opens the episode in Spotify and one tap
-there saves it (no link can save it for you). Name shows you trust or want avoided at any
-time, or say "listening off".
+**What is the Listening section?** Up to three podcast episodes for the round, 5 to 120
+minutes, picked for what you missed: the closest match to your gap that exists, then to the
+topic, then to its wider field, and the section says which. Each comes with a link for Apple
+Podcasts and one that opens the episode in whichever podcast app you use. The episodes come
+from a list of about a hundred medical shows that is refreshed weekly; nothing is searched while
+you answer. Name shows you trust or want avoided at any time, or say "listening off".
 
 **Whose guidelines does it use, and for which specialty?** The ones you chose at setup
 (International, meaning the major European and US societies, and internal/hospital medicine
