@@ -521,6 +521,14 @@ _Avoid_: verdict cache, claim cache
 For one decision point of the blueprint and one guideline tag it cites, the few recommendation rows of that guideline in a learner's own library that govern it, matched ahead by the library's build (issue #271), so that a round reads the card instead of searching. A line of `cards.jsonl`, kept beside the library's index; it holds the rows' text, so like the index it never leaves the learner's private place. Matched by words, its rows are candidates: the author writes from one only when it governs the decision and cites it by id, and the checker settles the claim from it alone only when the row is confirmed and says what the claim says (issue #272, rule 16). Not a flashcard (a **card** of the deck).
 _Avoid_: evidence card, row card
 
+**Expanded wording**:
+A recommendation row's wording with each abbreviation written out at its first use, "long form (SHORT)", beside the row's `text` (which stays the page's wording, as does its id; issue #324). Each long form comes from the first source that explains it: the row itself, the legend under its table, the guideline's own list, any other legend or definition at first use in the same document when they agree, then a model's answer kept in the library folder; an abbreviation none explains is named in the row's `unexplained`. The build's reading, a help to read the row and never evidence.
+_Avoid_: translation, gloss
+
+**Row context**:
+The sub-heading of the recommendation table a row stands under (a patient group, a setting), which the row's own wording leaves out (issue #324; ESC tables): the row applies only within it. Read by the model that reads the tables, or by the context pass for a guideline read before; the rule's own reading of a heading only checks it. Never part of `text`, `section` or the id.
+_Avoid_: sub-section, population heading
+
 **Check ladder**:
 The order in which a claim is settled, each step tried only when the one before misses (issue #273, plan #245): a **confirmed row**, a row cited from a **topic card** (read against its page), a row of the tagged guideline found by the claim's words, a passage of an **evidence index**, the web. A round brings in only the library's small files (its topic cards and confirmed rows) at the start, and its database on the first claim they miss. Each claim of an evidence file records its step (`Settled by:`), and `finish-prepare` counts them.
 _Avoid_: evidence ladder (that is `config.evidence_ladder`, how deep the feedback goes), verdict cascade

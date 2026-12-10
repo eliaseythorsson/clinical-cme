@@ -41,7 +41,8 @@ For each ESC file, in the library folder (`evidence_rows.py` from the repository
    answer (issue #321: in the quality gate of #270 three of five such rows were misreadings);
    `rule_only` still counts them, and the `merge` command of step 3 still lists them. Where the
    rule cut a row's start off and the model read it whole, with the same class and level, the
-   model's wording is the row's.
+   model's wording is the row's. `rows_context` counts the rows with a context and lists, by
+   page, where the rule read a heading the model's context does not have (issue #324).
 
 A disagreement is settled by reading the page: correct the answer's line (or delete it) and
 rebuild. Pilot (ESC AF 2024, 2026-12-08): 131 recommendations in about 115,000 tokens and 3
@@ -92,12 +93,18 @@ line of their own; they belong to the row whose lines they stand beside. A dotte
 **What to return.** One line of JSON per recommendation, nothing else (no prose, no list around
 them):
 
-    {"page": 12, "section": "Recommendation Table 5 — Recommendations for ...", "text": "...", "class": "IIa", "level": "B", "unsure": false, "note": ""}
+    {"page": 12, "section": "Recommendation Table 5 — Recommendations for ...", "context": "", "text": "...", "class": "IIa", "level": "B", "unsure": false, "note": ""}
 
 - `"page"`: the number of the `=== page N` line the recommendation starts on.
 - `"section"`: the table's caption as printed ("Recommendation Table 5 — Recommendations for
   rate control", or "Recommendations for ..." above the header row), without "(see Evidence
   Table ...)".
+- `"context"`: the sub-heading or sub-headings of the table that the row stands under, exactly
+  as printed, the outermost first, joined by " · " (a shaded or bold line across the table
+  without a class and level, such as a patient group or a setting, that heads the rows below it
+  until the next such line or the table's end); `""` when the row stands under none. A table
+  continued from the page before keeps the sub-heading in force there: when that page is not
+  among those given, say so in `"note"` and set `"unsure"`.
 - `"text"`: the recommendation's wording exactly as on the page, every word in the page's order:
   lines joined with one space, a word hyphenated at a line end joined again, the reference
   numbers and footnote letters left out, after its last word and inside the sentence alike
@@ -120,8 +127,7 @@ them):
   their own class and level): one row per cell, its text the lead-in and that cell's part ("In
   patients with ..., X is recommended" and "In patients with ..., Y should be considered").
 - A sub-heading over a group of rows ("Patients with ...", "5) Patients requiring pacing ..."):
-  it is not part of the next row's text. Put it before the row's text only when the row does not
-  read as a sentence without it, and then say so in `"note"`.
+  it is not part of the next row's text: it goes into `"context"` of every row under it.
 - Recommendations without a full stop (ESC/ERS PH 2022): a row ends where its class and level
   cell is, not at the next capital letter.
 

@@ -52,7 +52,8 @@ the conversation, and the keys must be good enough for another clinician to grad
    the output folder, run `python3 <this file's folder>/../scripts/cme.py topic-cards --work
    <output folder> --plan <plan>` (description "Prepare the round"; it prints counts only) and
    read `topic_cards.json` there: per item, the cards of its sub-topic, each a decision point
-   with a few rows of the guideline it cites. An item you place yourself (`new_in_domain`): once
+   with a few rows of the guideline it cites (a row's `expanded` is its wording with
+   abbreviations written out, its `context` the population or setting of its table: rule 16). An item you place yourself (`new_in_domain`): once
    you have chosen its sub-topic, run the command again with `--subtopic <its id>` and read that
    sub-topic's cards under `subtopics`. The rows were matched by words and many do not govern
    their point: write from a row only as rule 16 says, cite it on the list line by its id, and

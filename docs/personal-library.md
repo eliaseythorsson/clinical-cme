@@ -81,6 +81,26 @@ row both read alike is marked `rule+ai`, one only the model read `ai` (unconfirm
 summary lists where the two disagree (`rows_ai`, `rows_by_source`). Rows are your documents' text, like the passages: they stay where the index
 is.
 
+## Abbreviations written out, and a table's sub-headings
+
+A row's abbreviations mean nothing sure without the guideline around it, so the build writes each
+one out beside the row's wording (`expanded`; `text` and the row's id are not touched), from the
+first of: the row itself ("widget drive gear (WDG)"), the legend under the row's table, the
+guideline's own list of abbreviations, and any other legend or definition at first use in the
+same document when all of them agree. What these leave (an abbreviation the document defines
+nowhere, or defines in two ways) is asked of a model (`abbreviation-pass.md`): `python3
+evidence_rows.py abbrev-todo <folder>/_index/library.db` lists those rows, and the answers are
+kept as `_rows/_abbrev.ai.jsonl`. An abbreviation nobody could write out is named in the row's
+`unexplained`. For an ESC guideline the row also gets `context`: the sub-heading of its table
+(a patient group, a setting) that the row applies under, from the model's reading of the tables
+or, for a guideline read before, from the context pass (`python3 evidence_rows.py context-todo
+<folder>/_index/library.db "<file>.pdf"`, answers in `_rows/_context.ai.jsonl`). A new or changed
+answer rebuilds with `--if-changed`. The summary counts them: `rows_abbrev` (rows that hold an
+abbreviation, explained whole, left with one; uses by source; rows waiting for the model, `todo`;
+the answers read, used, stale and faulty) and `rows_context` (rows with a context by who read
+it, the pages where the rule read a sub-heading the context does not have, the guidelines not
+yet read for it). Like the rows, they are your documents' text.
+
 ## Topic cards
 
 With the database, the build also writes `cards.jsonl` beside the index: for each decision

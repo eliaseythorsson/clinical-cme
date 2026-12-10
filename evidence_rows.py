@@ -16,6 +16,16 @@ guideline text, so they stay where the learner's library is (`docs/personal-libr
         `docs/esc-ai-pass.md`): each page with a recommendation table, whole and by half, as
         -layout gives it. Its size (and about how many tokens) goes to stderr.
 
+    python3 evidence_rows.py abbrev-todo LIBRARY.db [--answers FILE] [--tag TAG ...] [--limit N]
+        The rows whose abbreviations no rule source explained, or explained in unlike ways, and
+        that have no current answer in `_rows/_abbrev.ai.jsonl` (issue #324; the brief is
+        `docs/abbreviation-pass.md`), as JSON lines, a guideline's rows together.
+
+    python3 evidence_rows.py context-todo LIBRARY.db FILE.pdf [--pages 3,7-9] [--all] [--halves]
+        The pages of an ESC guideline on which the rule saw a table's sub-heading, and the page
+        after each, then the library's rows of those pages, for the context pass (issue #324;
+        answers in `_rows/_context.ai.jsonl`).
+
     python3 evidence_rows.py merge FILE.pdf AI.jsonl [--json OUT.json]
         The rule's rows of an ESC guideline merged with the model's (`merge`): counts, each
         disagreement on class or level, and each line of the model's file that is not a row.
@@ -36,6 +46,15 @@ and, where the family has them,
                    "B1", "B2")
     certainty str or None, the grade's certainty part ("B", "moderate", "LoE 2", "II-2")
     grade     str, the marker as printed ("1B", "LoE 2; weak recommendation; 100% agreement")
+
+Written by the library's build (issue #324), where they apply:
+
+    expanded     str, `text` with each abbreviation written out at its first use, "long form
+                 (SHORT)" (`expand`); `text` and the row's id are not touched
+    abbr         [[short, long or None, source or None]], every abbreviation of the row in
+                 order; source: row, legend, list, document, model, knowledge, name
+    unexplained  [short], those no source explained
+    context      str, ESC: the sub-heading(s) of the table the row stands under (`apply_context`)
 
 Families (each a pure function over the pages' text, `<family>_rows(pages)`, and the same over a
 file, `<family>(path)`; `PARSERS` names them, for the library builder, issue #266; every
@@ -76,9 +95,11 @@ import bisect
 import collections
 import difflib
 import glob
+import hashlib
 import json
 import os
 import re
+import sqlite3
 import subprocess
 import sys
 
@@ -185,6 +206,822 @@ def tidy(rows, path):
     for r in rows:
         r["text"] = clean_signs(r["text"], name)
     return rows
+
+
+# ---------------------------------------------------------------- abbreviations (issue #324)
+#
+# A row's abbreviations are written out beside its wording (`expanded`; `text` and the row's id
+# are not touched), each from the first source that explains it: the row itself ("widget drive
+# gear (WDG)"), the legend of the row's table, the guideline's own list of abbreviations, any
+# other legend or definition at first use in the same document when all of them agree, then a
+# model's answer kept in the library folder (`docs/abbreviation-pass.md`). What none explains is
+# named in `unexplained`. Like the rows, the sources and the answers are guideline text: they
+# stay in the library folder.
+
+ABBREV_FILE = "_abbrev.ai.jsonl"  # in AI_FOLDER; no library file can be named so ("_" first)
+CONTEXT_FILE = "_context.ai.jsonl"
+ABBREV_SOURCES = ("row", "legend", "list", "document", "model", "knowledge", "name")
+ABBREV_ROMAN = re.compile(r"^(?:[IVX]+|I{1,3}[ab]?|IV[ab]?)$")
+# words set in capitals, the grade markers of a graded row, the guidelines' own names, and the
+# Latin shorthands that are not abbreviations to write out
+ABBREV_STOP = frozenset(
+    [
+        "LoE",
+        "GRADE",
+        "IU",
+        "NOT",
+        "AND",
+        "OR",
+        "NO",
+        "ALL",
+        "IN",
+        "IF",
+        "OF",
+        "THE",
+        "WITH",
+        "FOR",
+        "TO",
+        "BE",
+        "IS",
+        "AS",
+        "AT",
+        "BY",
+        "ON",
+        "DO",
+        "ANY",
+        "ONLY",
+        "NICE",
+        "ESC",
+        "EASL",
+        "KDIGO",
+        "BTS",
+        "OK",
+        "UK",
+        "EU",
+        "USA",
+        "US",
+        "e.g.",
+        "i.e.",
+        "et.al.",
+        "vs.",
+        "cf.",
+    ]
+)
+ABBREV_LONGEST = 14
+ABBREV_TOKEN = re.compile(
+    r"(?<![\w.-])(?:(?:[a-z]\.){2,}|[A-Za-z0-9α-ωµ]+(?:[-/][A-Za-z0-9α-ω]+)*(?!\w))"
+)
+ABBREV_DOTTED = re.compile(r"^(?:[a-z]\.){2,}$")
+ABBREV_WORD = re.compile(r"^[A-Z][a-z]{2,}$")  # a capitalised ordinary word
+# a short form in a legend: "WDG", "HDb-WX", "i.v.", "NYHA I" (with a capital or a digit)
+ABBREV_SHORT = r"[A-Za-zα-ωµ0-9][\w.+/\-]{0,15}(?: [A-Z0-9][\w+/\-]{0,6})?"
+ABBREV_ENTRY = re.compile(
+    r"^\s*(%s)(?:, | = |: |=)\s*([A-Za-zα-ω0-9(][^;=]{1,110})$" % ABBREV_SHORT
+)
+ABBREV_FIRST = re.compile(
+    r"(?:^|[.:)\]\d]\s+|\n)(%s)(?:, | = |: |=)\s*([A-Za-zα-ω0-9(][^;=.]{1,110})$" % ABBREV_SHORT
+)
+ABBREV_LAST = re.compile(
+    r"^\s*(%s)(?:, | = |: |=)\s*([A-Za-zα-ω0-9(][^;=]{1,110}?)(?:\.(?:\s|$)|$)" % ABBREV_SHORT
+)
+ABBREV_LINE = re.compile(r"^(%s)(?:: |\t| = )\s*([A-Za-z(][^;=\t]{1,110})$" % ABBREV_SHORT)
+ABBREV_NOT_LONG = re.compile(r"doi|\b(?:19|20)\d\d\b|et al|Figure|Table|Chapter")
+ABBREV_HEADING = re.compile(
+    r"^\s*(?:\d+(?:\.\d+)*\.?\s+)?(?:list of )?(?:abbreviations?(?: and acronyms)?|"
+    r"acronyms and abbreviations)\s*:?\s*$",
+    re.I,
+)
+ABBREV_LEAD = re.compile(r"^\s*(?:Abbreviations?|ABBREVIATIONS?):", re.M)
+ABBREV_CELL = re.compile(r"^[A-Za-zα-ωµ0-9][\w.+/\-]{0,17}(?: [A-Z0-9][\w+/\-]{0,8})?$")
+ABBREV_PAREN = re.compile(r"\(([A-Za-zα-ωµ0-9][\w+/\-]{1,13})(?:[;,][^)]{0,40})?\)")
+ABBREV_LIST_PAGES = 5  # pages after the list's heading read for it
+ABBREV_LIST_LEAST = 8  # entries a page of the list gives
+ABBREV_LEGEND_PAGES = 3  # pages on a table continued to find its legend
+ABBREV_LONG_WORDS = 12
+
+
+def text_sha(text):
+    """12 hex of the sha256 of a row's wording (whitespace collapsed, case kept): an answer
+    holds for the wording it was given."""
+    return hashlib.sha256(" ".join(str(text).split()).encode("utf-8")).hexdigest()[:12]
+
+
+def bare(text):
+    """The lower-case letters and digits of a text, joined: a place in a page that pdftotext's
+    line breaks and spacing do not move."""
+    return "".join(re.findall(r"[a-z0-9]+", text.lower()))
+
+
+def flat(text):
+    """A page's text with the ligatures put right and a word hyphenated at a line's end joined."""
+    for a, b in LIGATURES.items():
+        text = text.replace(a, b)
+    return re.sub(r"([a-z])-\n(?!(?:or|and|to)\b)([a-z])", r"\1\2", text)
+
+
+def _short_ok(short):
+    """A legend's short form: with a capital or a digit, or dotted; not only digits, not a
+    reference's number ("A12."), not a capitalised ordinary word."""
+    return (
+        bool(re.search(r"[A-Za-zα-ω]", short))
+        and (bool(re.search(r"[A-Z0-9]", short)) or bool(ABBREV_DOTTED.match(short)))
+        and not re.match(r"^[A-Z]?\d+\.?$", short)
+        and not ABBREV_WORD.match(short.split(" ")[0])
+    )
+
+
+def _entry(short, long):
+    """(short, long) of a legend's entry fit to keep, or None."""
+    long = " ".join(long.split()).rstrip(" .,")
+    if not long or len(long.split()) > ABBREV_LONG_WORDS or ABBREV_NOT_LONG.search(long):
+        return None
+    if not _short_ok(short) or long == short:
+        return None
+    return short, long
+
+
+def candidate(token, known=()):
+    """Whether a token of a row is an abbreviation: two capitals or more (not a Roman numeral,
+    not a word set in capitals), a dotted form ("i.v."), or a short form the document's own
+    legends or list hold."""
+    if token in ABBREV_STOP or len(token) > ABBREV_LONGEST:
+        return False
+    if ABBREV_DOTTED.match(token):
+        return True
+    if ABBREV_ROMAN.match(token):
+        return False
+    if sum(1 for c in token if c.isupper()) >= 2:
+        return True
+    return (
+        token in known
+        and len(token) >= 2
+        and bool(re.search(r"[A-Z0-9]", token))
+        and not ABBREV_WORD.match(token)
+    )
+
+
+def lookup(token, table):
+    """(key, long) of a token in a map of short forms: as printed, then without a plural "s",
+    then without a footnote letter after it ("WDGc"); None."""
+    if token in table:
+        return token, table[token]
+    if token.endswith("s") and token[:-1] in table:
+        return token[:-1], table[token[:-1]]
+    if re.search(r"[a-h]$", token) and token[:-1] in table and candidate(token[:-1]):
+        return token[:-1], table[token[:-1]]
+    return None
+
+
+def abbreviations_in(text, known=()):
+    """[(start, end, printed, key)] of the abbreviations of a row in order: a token looked up
+    whole first (a compound the guideline lists whole, "HDb-WX"), else by its parts between "-"
+    and "/" ("GTW-related"), the longest listed run of parts first; a short form of `known`
+    that tokens do not reach ("Lp(a)") as printed."""
+    known = dict.fromkeys(known)
+    out, taken = [], []
+    odd = [k for k in known if len(k) >= 2 and not ABBREV_TOKEN.fullmatch(k)]
+    for k in sorted(odd, key=len, reverse=True):
+        for m in re.finditer(r"(?<![\w.])%s(?!\w)" % re.escape(k), text):
+            if not any(a < m.end() and m.start() < b for a, b in taken):
+                taken.append((m.start(), m.end()))
+                out.append((m.start(), m.end(), k, k))
+    for m in ABBREV_TOKEN.finditer(text):
+        if any(a < m.end() and m.start() < b for a, b in taken):
+            continue
+        token, at = m.group(0), m.start()
+        whole = candidate(token, known)
+        segs = [(at + x.start(), at + x.end()) for x in re.finditer(r"[^-/]+", token)]
+        if len(segs) == 1 or lookup(token, known):
+            if whole:
+                out.append((m.start(), m.end(), token, token))
+            continue
+        pieces, listed, i = [], False, 0
+        while i < len(segs):
+            for j in range(len(segs) - 1, i, -1):
+                run = text[segs[i][0] : segs[j][1]]
+                if lookup(run, known):
+                    pieces.append((segs[i][0], segs[j][1], run, run))
+                    listed, i = True, j + 1
+                    break
+            else:
+                part = text[segs[i][0] : segs[i][1]]
+                if candidate(part, known):
+                    pieces.append((segs[i][0], segs[i][1], part, part))
+                    listed = listed or bool(lookup(part, known))
+                i += 1
+        if pieces and (len(pieces) == 1 or listed or not whole):
+            out += pieces
+        elif whole:
+            out.append((m.start(), m.end(), token, token))
+    return sorted(out)
+
+
+def legends(page_text):
+    """[(offset, {short: long})] of the legends of a page: a run of two or more pieces between
+    semicolons that each read "SHORT, long", "SHORT = long" or "SHORT: long" (the first entry the
+    end of the piece before the run's second, the last cut at its full stop), and a run of three
+    or more lines "SHORT: long" or "SHORT<tab>long". `offset` is where the legend starts in
+    `flat(page_text)`."""
+    text = flat(page_text)
+    pieces, pos = [], 0
+    for piece in text.split(";"):
+        pieces.append((pos, piece))
+        pos += len(piece) + 1
+    out, run = [], None
+
+    def close():
+        if run is not None and len(run[1]) >= 2:
+            out.append(run)
+
+    for i, (at, piece) in enumerate(pieces):
+        one = " ".join(piece.split())
+        m = ABBREV_ENTRY.match(one)
+        if (
+            m
+            and run is not None
+            and "\n\n" not in piece.strip()
+            and not re.search(r"\.\s+[A-Z(]", one)
+        ):
+            got = _entry(m.group(1), m.group(2))
+            if got:
+                run[1].setdefault(*got)
+                continue
+        if run is not None:
+            head = piece.split("\n\n")[0] if "\n\n" in piece else piece
+            m = ABBREV_LAST.match(" ".join(head.split()))
+            got = m and _entry(m.group(1), m.group(2))
+            if got:
+                run[1].setdefault(*got)
+            close()
+            run = None
+        if i + 1 < len(pieces):
+            tail = piece.split("\n\n")[-1]
+            one, got, at_ = re.sub(r"[ \t]+", " ", tail.strip(" \t")), None, 0
+            while not got:  # the leftmost that is an entry ("Abbreviations: WDG, ...")
+                m = ABBREV_FIRST.search(one, at_)
+                if not m:
+                    break
+                got, at_ = _entry(m.group(1), m.group(2)), m.start(1) + 1
+            if got:
+                start = at + max(0, len(piece) - len(tail)) + tail.find(m.group(1)[:3])
+                run = (start, dict([got]))
+    close()
+    # runs of lines
+    lines, pos, block = text.split("\n"), 0, []
+    for line in lines + [""]:
+        m = ABBREV_LINE.match(line.strip())
+        got = m and len(m.group(1)) <= 12 and _entry(m.group(1), m.group(2))
+        if got:
+            block.append((pos, got))
+        else:
+            if len(block) >= 3:
+                out.append((block[0][0], dict(g for _, g in block)))
+            block = []
+        pos += len(line) + 1
+    return sorted(out, key=lambda x: x[0])
+
+
+def _cells(line):
+    """[(column, text)] of a -layout line's cells: text between runs of two spaces or a tab."""
+    return [(m.start(), m.group(0)) for m in re.finditer(r"[^\s](?:[^\t ]| (?! ))*", line)]
+
+
+def _list_page(text):
+    """{short: long} of one -layout page of a guideline's list, read cell by cell: a short form
+    followed by a cell of words is an entry (two on a line where the list has two columns), and
+    a line without one continues the long forms above it in their columns."""
+    got, open_cols = {}, {}
+    for line in text.splitlines():
+        cells = _cells(line)
+        used, here, k = set(), {}, 0
+        while k + 1 < len(cells):
+            (_, a), (col, b) = cells[k], cells[k + 1]
+            if (
+                ABBREV_CELL.match(a)
+                and _short_ok(a)
+                and re.match(r"[A-Za-z(0-9]", b)
+                and (len(b) > len(a) or " " in b)
+                and not (ABBREV_CELL.match(b) and b.isupper())
+            ):
+                got.setdefault(a, b)
+                here[col] = a
+                used.update((k, k + 1))
+                k += 2
+            else:
+                k += 1
+        for n, (col, cell) in enumerate(cells):
+            if n in used:
+                continue
+            near = [c for c in open_cols if abs(c - col) <= 2]
+            if near and open_cols[near[0]] in got:
+                short = open_cols[near[0]]
+                got[short] = got[short] + " " + cell
+                here[near[0]] = short
+        open_cols = here
+    return {k: v for k, v in (_entry(a, b) or (None, None) for a, b in got.items()) if k}
+
+
+def abbreviation_list(plain, layout):
+    """({short: long}, [pages]) of the guideline's own list of abbreviations: read from -layout
+    on the page whose line is its heading ("Abbreviations and acronyms", in the plain reading or
+    -layout) and the pages after it while each gives ABBREV_LIST_LEAST entries; also a legend of
+    six entries or more on a page with the heading or a line "Abbreviations:", and a run of six
+    lines or more."""
+    found, pages = {}, []
+    starts = sorted(
+        {
+            n
+            for view in (plain, layout)
+            for n, page in enumerate(view)
+            if any(ABBREV_HEADING.match(x) for x in page.splitlines())
+        }
+    )
+    for s in starts:
+        for n in range(s, min(s + ABBREV_LIST_PAGES + 1, len(layout))):
+            got = _list_page(layout[n])
+            if len(got) >= ABBREV_LIST_LEAST:
+                for k, v in got.items():
+                    found.setdefault(k, v)
+                if n + 1 not in pages:
+                    pages.append(n + 1)
+            elif n > s:
+                break
+    for n, page in enumerate(plain):
+        headed = n in starts or ABBREV_LEAD.search(page)
+        for _, entries in legends(page):
+            if len(entries) >= 6 and (headed or _line_run(page, entries)):
+                for k, v in entries.items():
+                    found.setdefault(k, v)
+                if n + 1 not in pages:
+                    pages.append(n + 1)
+    return found, sorted(pages)
+
+
+def _line_run(page, entries):
+    """Whether a legend of a page was a run of lines (each entry a line of its own)."""
+    lines = {x.strip().split(":")[0].split("\t")[0].split(" =")[0] for x in page.splitlines()}
+    return all(k in lines for k in entries)
+
+
+def sh_long(short, before):
+    """The long form a short form stands for at the end of `before` (Schwartz and Hearst): its
+    letters and digits, right to left, each found in order in the words before, the first at a
+    word's start; None when they are not, or when it is not longer than the short form or has
+    more than 2·len+3 words."""
+    words = before.split()[-min(len(short) + 5, 2 * len(short)) :]
+    long = " ".join(words)
+    s, n = len(short) - 1, len(long) - 1
+    while s >= 0:
+        c = short[s].lower()
+        if not c.isalnum():
+            s -= 1
+            continue
+        while n >= 0 and (long[n].lower() != c or (s == 0 and n > 0 and long[n - 1].isalnum())):
+            n -= 1
+        if n < 0:
+            return None
+        n, s = n - 1, s - 1
+    out = long[long.rfind(" ", 0, n + 2) + 1 :]
+    out = out.lstrip("(\"'“")
+    if len(out) <= len(short) or len(out.split()) > 2 * len(short) + 3:
+        return None
+    return out
+
+
+def first_uses(plain):
+    """{short: [(page, long)]} of the definitions at first use in a document's text, "long form
+    (SHORT)", up to three each (`sh_long`)."""
+    starts, parts, at = [], [], 0
+    for page in plain:
+        text = " ".join(flat(page).split())
+        starts.append(at)
+        parts.append(text)
+        at += len(text) + 1
+    text = " ".join(parts)
+    out = {}
+    for m in ABBREV_PAREN.finditer(text):
+        short = m.group(1)
+        if short.endswith("s") and candidate(short[:-1]):
+            short = short[:-1]
+        if not candidate(short):
+            continue
+        long = sh_long(short, text[max(0, m.start() - 200) : m.start()])
+        if not long or long == short:
+            continue
+        got = out.setdefault(short, [])
+        if len(got) < 3 and long not in [x for _, x in got]:
+            got.append((bisect.bisect_right(starts, m.start()), long))
+    return out
+
+
+def abbreviation_sources(path, plain=None, layout=None):
+    """What a document says its abbreviations stand for, for `expand`: {"legends": per page
+    [(place, {short: long})] (the place in `bare` of the page), "list": the guideline's own
+    list, "list_pages", "text": `first_uses`, "bare": per page the bare text}. Reads the PDF
+    twice (plain and -layout) unless given the pages."""
+    plain = pdf_pages(path) if plain is None else plain
+    layout = pdf_pages(path, layout=True) if layout is None else layout
+    legs, bares = [], []
+    for page in plain:
+        text = flat(page)
+        legs.append([(len(bare(text[:at])), m) for at, m in legends(page)])
+        bares.append(bare(text))
+    found, pages = abbreviation_list(plain, layout)
+    return {
+        "legends": legs,
+        "list": found,
+        "list_pages": pages,
+        "text": first_uses(plain),
+        "bare": bares,
+    }
+
+
+def source_entries(sources):
+    """[(page, source, short, long)] of what the build read, in reading order: each legend
+    (`legend`, its page), the guideline's list (`list`, its first page) and each definition at
+    first use (`text`, its page): the database's `abbreviations` table."""
+    out = []
+    for n, legs in enumerate(sources.get("legends") or []):
+        for _, entries in legs:
+            out += [(n + 1, "legend", k, v) for k, v in entries.items()]
+    first = (sources.get("list_pages") or [None])[0]
+    out += [(first, "list", k, v) for k, v in (sources.get("list") or {}).items()]
+    for k, got in sorted((sources.get("text") or {}).items()):
+        out += [(page, "text", k, v) for page, v in got]
+    return out
+
+
+def _fold(text):
+    return {
+        w[:-1] if w.endswith("s") else w for w in re.sub(r"[^\w]+|_", " ", text.casefold()).split()
+    }
+
+
+def same_long(a, b):
+    """Whether two long forms are one meaning: folded (case, everything but letters and digits,
+    a final "s"), one's words hold the other's, or Dice's coefficient is 0.6 or more."""
+    x, y = _fold(a), _fold(b)
+    if not x or not y:
+        return x == y
+    return x <= y or y <= x or 2 * len(x & y) / (len(x) + len(y)) >= 0.6
+
+
+def cased(long, first):
+    """A long form as it is set in the row: its first letter made small unless another of its
+    words is capitalised (a proper name) or its second letter is a capital; capitalised at the
+    row's start (`first`)."""
+    words = long.split()
+    keep = len(long) > 1 and long[1].isupper()
+    keep = keep or any(w[:1].isupper() for w in words[1:])
+    if first:
+        return long[:1].upper() + long[1:]
+    return long if keep else long[:1].lower() + long[1:]
+
+
+def _own_legend(sources, page, text):
+    """The legend of a row's table: the first on its page after the row, else the first of the
+    next pages (a table continued), else the last before it on its page."""
+    legs, bares = sources.get("legends") or [], sources.get("bare") or []
+    p = (page or 1) - 1
+    if p >= len(legs):
+        return {}
+    at = bares[p].find(bare(text)[:50]) if p < len(bares) else -1
+    after = [m for o, m in legs[p] if o > at]
+    if after:
+        return after[0]
+    for q in range(p + 1, min(p + 1 + ABBREV_LEGEND_PAGES, len(legs))):
+        if legs[q]:
+            return legs[q][0][1]
+    return legs[p][-1][1] if legs[p] else {}
+
+
+def _document_longs(sources, key):
+    """Every long form the document gives a short form outside the row's legend and the list."""
+    out = []
+    for legs in sources.get("legends") or []:
+        for _, entries in legs:
+            got = lookup(key, entries)
+            if got:
+                out.append(got[1])
+    for k in (key, key[:-1]):
+        for _, long in (sources.get("text") or {}).get(k, []):
+            out.append(long)
+        if out:
+            break
+    return list(dict.fromkeys(out))
+
+
+def _known(sources):
+    known = set(sources.get("list") or {}) | set(sources.get("text") or {})
+    for legs in sources.get("legends") or []:
+        for _, entries in legs:
+            known.update(entries)
+    return known
+
+
+def _in_row(text, start, printed):
+    """The long form the row itself gives an abbreviation: "long form (SHORT)" or "SHORT (long
+    form)"; None."""
+    for m in re.finditer(r"\(\s*%s\s*[;,)]" % re.escape(printed), text):
+        long = sh_long(printed, text[: m.start()])
+        if long:
+            return long
+    m = re.compile(r"%s\s*\(([^()]{3,90})\)" % re.escape(printed)).match(text, start)
+    if m:
+        long = sh_long(printed, m.group(1))
+        if long:
+            return long
+    return None
+
+
+def expand(rows, sources, answers=None):
+    """(rows, report): each row (a dict with `text`, `page` and `id`) with `expanded`, `abbr` and
+    `unexplained` set where it has abbreviations (a row without any is returned as it was). `answers`
+    ({row id: record}, `read_answers`) are a model's for what the rules left; a rule source is
+    never overridden by one unless its line says `"override": true`. An entry of `abbr` is
+    [short, long or None, source or None], with a fourth element, the document's unlike long
+    forms, where it is in conflict.
+
+    report: {rows_with, rows_whole, rows_unexplained, uses, by_source, todo, answers: {used,
+    stale}}."""
+    answers = answers or {}
+    known = _known(sources)
+    out = []
+    report = {
+        "rows_with": 0,
+        "rows_whole": 0,
+        "rows_unexplained": 0,
+        "uses": 0,
+        "by_source": collections.Counter(),
+        "todo": 0,
+        "answers": {"used": 0, "stale": 0},
+    }
+    for row in rows:
+        text = row.get("text") or ""
+        found = abbreviations_in(text, known)
+        if not found:
+            out.append(row)
+            continue
+        answer = answers.get(row.get("id"))
+        if answer and answer.get("text_sha") != text_sha(text):
+            report["answers"]["stale"] += 1
+            answer = None
+        given = (answer or {}).get("abbr") or {}
+        said = (answer or {}).get("from") or {}
+        override = bool((answer or {}).get("override"))
+        own = _own_legend(sources, row.get("page"), text)
+        abbr, firsts, done, used = [], [], {}, False
+        for start, end, printed, key in found:
+            plural = printed.endswith("s") and candidate(printed[:-1], known)
+            name = printed[:-1] if plural else printed
+            if name in done:
+                continue
+            long, origin, longs = None, None, []
+            if override and printed in given:
+                pass
+            elif _in_row(text, start, printed):
+                long, origin = _in_row(text, start, printed), "row"
+            elif lookup(key, own):
+                long, origin = lookup(key, own)[1], "legend"
+            elif lookup(key, sources.get("list") or {}):
+                long, origin = lookup(key, sources["list"])[1], "list"
+            else:
+                longs = _document_longs(sources, key)
+                if longs and all(same_long(longs[0], x) for x in longs[1:]):
+                    long, origin = longs[0], "document"
+            if origin is None and (printed in given or name in given):
+                value = given.get(printed, given.get(name))
+                used = True
+                if value == "=":
+                    origin = "name"
+                elif isinstance(value, str) and value.strip():
+                    long = value.strip()
+                    origin = said.get(printed) or ("model" if len(longs) > 1 else "knowledge")
+                    if origin not in ("model", "knowledge"):
+                        origin = "model"
+                else:
+                    origin = "answered"
+            done[name] = origin
+            abbr.append([printed, long, origin if origin != "answered" else None])
+            if origin is None and len(longs) > 1:
+                abbr[-1].append(longs[:4])  # in conflict: the long forms the model chooses from
+            if long and origin not in ("row", "name"):
+                firsts.append((start, end, printed, long))
+        new = dict(row)
+        new["abbr"] = abbr
+        report["rows_with"] += 1
+        report["uses"] += len(abbr)
+        if used:
+            report["answers"]["used"] += 1
+        left = [a[0] for a in abbr if a[2] is None]
+        for a in abbr:
+            report["by_source"][a[2] or "unexplained"] += 1
+        if left:
+            new["unexplained"] = left
+            report["rows_unexplained"] += 1
+            if any(done[n] is None for n in done):
+                report["todo"] += 1
+        else:
+            report["rows_whole"] += 1
+        if firsts:
+            parts, at = [], 0
+            for start, end, printed, long in firsts:
+                parts.append(text[at:start])
+                parts.append("%s (%s)" % (cased(long, start == 0), printed))
+                at = end
+            parts.append(text[at:])
+            new["expanded"] = " ".join("".join(parts).split())
+        out.append(new)
+    report["by_source"] = dict(sorted(report["by_source"].items()))
+    return out, report
+
+
+def read_answers(path, key="abbr"):
+    """({row id: record}, problems) of a model's answers kept in `path` (a missing file: none):
+    JSON lines {"row", "text_sha", key: ...}, a later line for a row winning. A line that is not
+    a JSON object, has no row or text_sha, or whose `key` is not what it should be is a problem;
+    for the abbreviations, so is a long form of more than 12 words or equal to its short form."""
+    if not os.path.isfile(path):
+        return {}, []
+    got, problems = {}, []
+    with open(path, encoding="utf-8") as f:
+        for n, line in enumerate(f, 1):
+            line = line.strip()
+            if not line or line.startswith("```"):
+                continue
+            try:
+                x = json.loads(line)
+            except ValueError:
+                problems.append("line %d: not JSON" % n)
+                continue
+            if not isinstance(x, dict) or not x.get("row") or not x.get("text_sha"):
+                problems.append("line %d: no row or text_sha" % n)
+                continue
+            value = x.get(key)
+            if key == "abbr":
+                if not isinstance(value, dict):
+                    problems.append("line %d: abbr is not an object" % n)
+                    continue
+                bad = [
+                    k
+                    for k, v in value.items()
+                    if isinstance(v, str)
+                    and v != "="
+                    and (len(v.split()) > ABBREV_LONG_WORDS or v.strip() == k)
+                ]
+                if bad:
+                    problems.append("line %d: long form of %s" % (n, ", ".join(bad)))
+                    continue
+            elif key == "context" and value is not None and not isinstance(value, str):
+                problems.append("line %d: context is not text" % n)
+                continue
+            got[str(x["row"])] = x
+    return got, problems
+
+
+def abbrev_todo(db_path, answers=None, tags=None, limit=None):
+    """The rows a model is asked about (`docs/abbreviation-pass.md`): those with an abbreviation
+    no rule source explained or that the document explains in unlike ways, and no current
+    answer, from the database's `rows` table; the rows of a document together, in the
+    database's order: [{row, text_sha, tag, page, section, context, text, ask, seen}]."""
+    answers = answers or {}
+    db = sqlite3.connect(db_path)
+    try:
+        columns = {r[1] for r in db.execute("pragma table_info(rows)")}
+        if "abbr" not in columns:
+            return []
+        docs = {n: json.loads(j) for n, j in db.execute("select id, json from documents")}
+        found = db.execute(
+            "select id, doc, page, section, context, text, abbr from rows "
+            "where abbr is not null order by doc, rowid"
+        ).fetchall()
+    finally:
+        db.close()
+    out = []
+    want = {" ".join(t.split()).lower() for t in tags or ()}
+    for rid, doc, page, section, context, text, abbr in found:
+        tag = docs.get(doc, {}).get("tag")
+        if want and " ".join(str(tag or "").split()).lower() not in want:
+            continue
+        try:
+            entries = json.loads(abbr)
+        except ValueError:
+            continue
+        ask = [e[0] for e in entries if e[2] is None]
+        seen = {e[0]: e[3] for e in entries if len(e) > 3 and e[3]}
+        if not ask:
+            continue
+        sha = text_sha(text)
+        answer = answers.get(rid)
+        if (
+            answer
+            and answer.get("text_sha") == sha
+            and all(a in answer.get("abbr", {}) for a in ask)
+        ):
+            continue
+        item = {"row": rid, "text_sha": sha, "tag": tag, "page": page, "section": section}
+        if context:
+            item["context"] = context
+        item.update(text=text, ask=ask)
+        if seen:
+            item["seen"] = seen
+        out.append(item)
+        if limit and len(out) >= limit:
+            break
+    return out
+
+
+def apply_context(rows, answers=None):
+    """(rows, report): each row (a dict with `id`, `text`, `page`, and where the reading gave
+    them `heading`, the sub-heading the rule took off, and `context`, the model's) with
+    `context` set from the context pass's answer (`read_answers` of CONTEXT_FILE; "" read, no
+    sub-heading), else the model's row, else nothing; `heading` taken off. A rule heading the
+    context does not have (empty or unlike) puts the row's page in `differ`, to be read on the
+    page. Where nothing of the document was read for its context (no model row with one, no
+    answer), the rule's heading is the row's context (`rule`: the first row of a group only,
+    nothing carried) and `without_pass` is set.
+
+    report: {rows, by: {pass, ai, rule}, differ: [pages], without_pass}."""
+    answers = answers or {}
+    current = {}
+    for row in rows:
+        got = answers.get(row.get("id"))
+        if (
+            got
+            and got.get("text_sha") == text_sha(row.get("text") or "")
+            and isinstance(got.get("context"), str)
+        ):
+            current[row.get("id")] = " ".join(got["context"].split())
+    read = bool(current) or any("context" in r for r in rows)
+    out, by, differ = [], collections.Counter(), []
+    for row in rows:
+        new = {k: v for k, v in row.items() if k not in ("heading", "context")}
+        heading = row.get("heading") or ""
+        if row.get("id") in current:
+            context, origin = current[row["id"]], "pass"
+        elif "context" in row:
+            context, origin = row["context"] or "", "ai"
+        elif not read and heading:
+            context, origin = heading, "rule"
+        else:
+            context, origin = "", None
+        unlike = heading and read and (not context or not same_long(heading, context))
+        if unlike and row.get("page") not in differ:
+            differ.append(row.get("page"))
+        if context:
+            new["context"] = context
+            by[origin] += 1
+        out.append(new)
+    return out, {
+        "rows": sum(by.values()),
+        "by": dict(sorted(by.items())),
+        "differ": differ,
+        "without_pass": not read,
+    }
+
+
+def context_todo(db_path, pdf, pages=None, every=False, halves=False, answers=None):
+    """(text, rows) for the context pass (`docs/abbreviation-pass.md`): the pages of an ESC
+    guideline (as `read` gives them) on which the rule saw a sub-heading, and the page after
+    each (`pages` given: those; `every`: every table page), then its rows of those pages in the
+    library's database: [{row, text_sha, page, start}] (`start`: its first eight words). A row
+    with a current answer is left out."""
+    plain, whole, left, right = esc_views(pdf)
+    if not halves:
+        left = right = ()
+    if pages is None:
+        if every:
+            pages = esc_pass_pages(whole)
+        else:
+            seen = {r["page"] for r in esc_rows(plain, whole, left, right) if r.get("heading")}
+            pages = sorted(p for p in seen | {p + 1 for p in seen} if p <= len(whole))
+    answers = answers or {}
+    db = sqlite3.connect(db_path)
+    try:
+        name = os.path.basename(pdf)
+        docs = [
+            n
+            for n, j in db.execute("select id, json from documents")
+            if os.path.basename(json.loads(j).get("file") or "") == name
+        ]
+        found = db.execute(
+            "select id, page, text from rows where doc in (%s) order by rowid"
+            % ", ".join(str(int(d)) for d in docs or [-1])
+        ).fetchall()
+    finally:
+        db.close()
+    rows = []
+    for rid, page, text in found:
+        if page not in pages:
+            continue
+        sha = text_sha(text)
+        got = answers.get(rid)
+        if got and got.get("text_sha") == sha and isinstance(got.get("context"), str):
+            continue
+        rows.append(
+            {"row": rid, "text_sha": sha, "page": page, "start": " ".join(text.split()[:8])}
+        )
+    return esc_pass_text(whole, left, right, pages), rows
 
 
 # ---------------------------------------------------------------- NICE: numbered recommendations
@@ -754,20 +1591,23 @@ class _EscReader:
         self.whole = whole  # the whole page, whose lines may hold both columns
         self.split = split  # rows end where a new sentence starts, full stop or not
         self.section, self.summary, self.caption = None, False, None
+        self.heading = None  # a heading over the rows that follow (read by sentence)
 
     def _may_end(self, buf):
         """Read by sentence, a row may end without a full stop, but not on a word that leads on."""
         return self.split and bool(buf) and not ESC_LEADS_ON.search(buf[-1][1])
 
     def page(self, text):
-        """[(section, text, lines, class, level)] of one page of the stream."""
+        """[(section, text, lines, class, level, heading)] of one page of the stream: `heading`
+        the sub-heading the rule read before the row and took off ("" when none)."""
         out, buf, cells = [], [], []  # buf: [(indent, line)]
         ended = False
 
         def close(emit=True):
             nonlocal ended
             if emit and buf and len(set(cells)) == 1 and not self.summary:
-                lines = _esc_drop_heading([s for _, s in buf])
+                lines, dropped = _esc_drop_heading([s for _, s in buf])
+                heading = _esc_join(dropped) if dropped else (self.heading or "")
                 indents = [i for i, s in buf[len(buf) - len(lines) :]]
                 rec = ESC_TRAILING_CITATIONS.sub("", _esc_join(lines))
                 if not TERMINAL.search(rec):  # "... treatment decisions25,26"
@@ -778,7 +1618,8 @@ class _EscReader:
                     # one cell, not lines of the two columns in turn
                     and (not self.whole or max(indents) - min(indents) <= 3)
                 ):
-                    out.append((self.section, rec, lines, cells[0][0], cells[0][1]))
+                    out.append((self.section, rec, lines, cells[0][0], cells[0][1], heading))
+                    self.heading = None
             buf[:], cells[:] = [], []
             ended = False
 
@@ -821,6 +1662,7 @@ class _EscReader:
                 if cells:
                     close()
                 else:  # a heading over the rows that follow
+                    self.heading = _esc_join([t for _, t in buf])
                     buf[:] = []
             if ESC_HEADER.search(s) or (ESC_HEADER_ALONE.match(s) and not end):
                 if self.caption:
@@ -845,7 +1687,7 @@ class _EscReader:
                     ):
                         self.section = _esc_join(title)
                         self.summary = bool(ESC_SUMMARY.match(self.section))
-                self.caption = None
+                self.caption, self.heading = None, None
                 buf[:], cells[:] = [], []
                 continue
             if ESC_SUMMARY.match(s) and not end:
@@ -894,10 +1736,11 @@ REC_VERB = re.compile(r"\b(?:recommended|indicated|considered|should|must|may)\b
 
 
 def _esc_drop_heading(lines):
-    """A line before the text that heads a group of recommendations ("Suspected PE without
-    haemodynamic instability"): shorter than a wrapped line, or followed by a capitalised word
-    and holding no verb of a recommendation."""
-    lines = list(lines)
+    """(lines, dropped): the lines before the text that head a group of recommendations
+    ("Suspected PE without haemodynamic instability"), each shorter than a wrapped line, or
+    followed by a capitalised word and holding no verb of a recommendation, taken off (issue
+    #324 keeps them as the row's `heading`)."""
+    lines, dropped = list(lines), []
     while len(lines) > 1:
         width = max(len(x) for x in lines)
         first, nxt = lines[0], lines[1]
@@ -906,10 +1749,10 @@ def _esc_drop_heading(lines):
         if len(first) < 0.6 * width or (
             re.match(r"[A-Z][a-z]", nxt) and not REC_VERB.search(first)
         ):
-            lines.pop(0)
+            dropped.append(lines.pop(0))
         else:
             break
-    return lines
+    return lines, dropped
 
 
 def _esc_read(plain, whole, left, right, split):
@@ -921,7 +1764,7 @@ def _esc_read(plain, whole, left, right, split):
         views = [(column_reader, v[n]) for v in (left, right) if n < len(v)]
         views += [(whole_reader, whole[n])]
         for reader, text in views:
-            for section, rec, lines, cls, level in reader.page(text):
+            for section, rec, lines, cls, level, heading in reader.page(text):
                 key = _norm(rec)
                 if (n, key) in seen or n >= len(clean) or not _stands_whole(lines, clean[n]):
                     continue
@@ -936,6 +1779,8 @@ def _esc_read(plain, whole, left, right, split):
                         "strength": cls,
                     }
                 )
+                if heading:  # internal: compared with the model's context, never written
+                    found[-1]["heading"] = heading
     return _drop_cut(found)
 
 
@@ -1051,7 +1896,7 @@ def esc(path):
 # kept in the library folder (AI_FOLDER), never in this repository.
 ESC_CLASSES = ("I", "IIa", "IIb", "III")
 ESC_LEVELS = ("A", "B", "C", "B1", "B2")
-AI_FIELDS = ("page", "section", "text", "class", "level", "unsure", "note")
+AI_FIELDS = ("page", "section", "context", "text", "class", "level", "unsure", "note")
 # where the model's rows for a library file are kept: `_rows/<file's name without .pdf>.ai.jsonl`
 # in the library folder (a folder whose name starts with "_" is not read as documents)
 AI_FOLDER = "_rows"
@@ -1120,7 +1965,8 @@ def esc_pass_text(whole, left=(), right=(), pages=None):
 
 def ai_rows(text):
     """(rows, problems) of the model's answer: JSON lines (or one JSON list) of AI_FIELDS. A row
-    is {page, section, text, class, level, strength, unsure} (strength is the class); one that
+    is {page, section, text, class, level, strength, unsure} (strength is the class), and
+    `context` where the line has it (issue #324: the table's sub-heading, "" for none); one that
     lacks a page or a text, or whose class or level is not ESC's, is not a row but a problem
     ("line 4: class 'IIc'")."""
     text = text.strip()
@@ -1167,6 +2013,8 @@ def ai_rows(text):
                     "unsure": bool(x.get("unsure")),
                 }
             )
+            if "context" in x:  # a pass from before issue #324 has none ("": read, none)
+                rows[-1]["context"] = " ".join(str(x.get("context") or "").split())
     return rows, problems
 
 
@@ -1219,6 +2067,12 @@ def _aligned(mine, theirs):
     return i, j
 
 
+def ai_heading(rule_text, ai_text):
+    """The table's sub-heading the rule read before the model's wording of a row and that
+    `ai_wording` cuts off ("heading"), or None."""
+    return _ai_why(rule_text, ai_text)[1]
+
+
 def ai_wording(rule_text, ai_text):
     """Why the model's wording is a row's in place of the rule's, or None: "start" where the
     rule's is the end of the model's (the rule cut the row's start off); "end" where it is the
@@ -1226,13 +2080,18 @@ def ai_wording(rule_text, ai_text):
     item); "heading" where the model's is the end of the rule's and what the rule has before it
     is a sub-heading of the table (no verb of a recommendation, no sentence's end) read into the
     row (issues #321, #323)."""
+    return _ai_why(rule_text, ai_text)[0]
+
+
+def _ai_why(rule_text, ai_text):
+    """(why, heading) for `ai_wording` and `ai_heading`."""
     mine, theirs = _norm(rule_text), _norm(ai_text)
     if len(theirs) > len(mine) and theirs.endswith(mine):
-        return "start"
+        return "start", None
     words, its = _tokens(rule_text), _tokens(ai_text)
     i, j = _aligned(words, its)
     if i == len(words) and len(words) >= 6 and j < len(its):
-        return "end"
+        return "end", None
     i, j = _aligned(words[::-1], its[::-1])
     lead = len(words) - i
     if j == len(its) and len(its) >= 4 and 0 < lead <= 20:
@@ -1244,8 +2103,8 @@ def ai_wording(rule_text, ai_text):
             and not re.search(r"[.;:!?]\W*$", heading)
             and re.match(r"[A-Z0-9]", rest)
         ):
-            return "heading"
-    return None
+            return "heading", " ".join(heading.split())
+    return None, None
 
 
 def merge(rule, ai, plain=None, rule_only=True):
@@ -1295,11 +2154,16 @@ def merge(rule, ai, plain=None, rule_only=True):
             continue
         if j in of_rule:
             a = ai[of_rule[j]]
+            if "context" in a:  # the table's sub-heading as the model read it (issue #324)
+                row["context"] = a["context"]
             if (a["class"], a["level"]) == (r.get("class"), r.get("level")):
                 row.update(source="rule+ai", confirmed=1)
-                if ai_wording(r["text"], a["text"]):
+                why, heading = _ai_why(r["text"], a["text"])
+                if why:
                     row["text"] = a["text"]
                     wording += 1
+                if heading:
+                    row["heading"] = heading
             else:
                 disagree.append(
                     {
@@ -1315,6 +2179,8 @@ def merge(rule, ai, plain=None, rule_only=True):
             continue
         row = {k: a[k] for k in ("page", "section", "text", "class", "level", "strength")}
         row.update(source="ai", confirmed=0)
+        if "context" in a:
+            row["context"] = a["context"]
         out.append((a["page"], 1, i, row))
         if (
             plain is not None
@@ -1777,8 +2643,59 @@ def main_merge(argv):
     return 0
 
 
+def main_abbrev_todo(argv):
+    ap = argparse.ArgumentParser(
+        prog="evidence_rows.py abbrev-todo",
+        description="The rows whose abbreviations a model is asked about "
+        "(docs/abbreviation-pass.md), as JSON lines.",
+    )
+    ap.add_argument("db", help="the library's database (_index/library.db)")
+    ap.add_argument("--answers", help="the answers so far (default: _rows/%s)" % ABBREV_FILE)
+    ap.add_argument("--tag", action="append", help="only this guideline (repeatable)")
+    ap.add_argument("--limit", type=int)
+    args = ap.parse_args(argv)
+    path = args.answers or _beside_index(args.db, ABBREV_FILE)
+    answers, _ = read_answers(path)
+    for item in abbrev_todo(args.db, answers, args.tag, args.limit):
+        sys.stdout.write(json.dumps(item, ensure_ascii=False) + "\n")
+    return 0
+
+
+def _beside_index(db, name):
+    """`_rows/<name>` of the library folder whose `_index/` holds the database."""
+    folder = os.path.dirname(os.path.dirname(os.path.abspath(db)))
+    return os.path.join(folder, AI_FOLDER, name)
+
+
+def main_context_todo(argv):
+    ap = argparse.ArgumentParser(
+        prog="evidence_rows.py context-todo",
+        description="The pages and rows of an ESC guideline for the context pass "
+        "(docs/abbreviation-pass.md).",
+    )
+    ap.add_argument("db", help="the library's database (_index/library.db)")
+    ap.add_argument("pdf")
+    ap.add_argument("--pages", help='only these pages ("3,7-9")')
+    ap.add_argument("--all", action="store_true", help="every table page")
+    ap.add_argument("--halves", action="store_true", help="each half of a page too")
+    ap.add_argument("--answers", help="the answers so far (default: _rows/%s)" % CONTEXT_FILE)
+    args = ap.parse_args(argv)
+    answers, _ = read_answers(args.answers or _beside_index(args.db, CONTEXT_FILE), "context")
+    pages = _page_list(args.pages, 10**6) if args.pages else None
+    text, rows = context_todo(args.db, args.pdf, pages, args.all, args.halves, answers)
+    sys.stdout.write(text + "\n=== rows ===\n")
+    for item in rows:
+        sys.stdout.write(json.dumps(item, ensure_ascii=False) + "\n")
+    sys.stderr.write("%d rows, %d characters\n" % (len(rows), len(text)))
+    return 0
+
+
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else list(argv)
+    if argv[:1] == ["abbrev-todo"]:
+        return main_abbrev_todo(argv[1:])
+    if argv[:1] == ["context-todo"]:
+        return main_context_todo(argv[1:])
     if argv[:1] == ["read"]:
         return main_read(argv[1:])
     if argv[:1] == ["merge"]:

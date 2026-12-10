@@ -40,6 +40,13 @@ builder), a guideline's recommendations are also in it as rows: one recommendati
 its number, page, strength and level as the guideline gives them. A claim that cites that
 guideline's tag gets its matching rows first (`rows`), then the passages.
 
+A row may also carry what the build read around it (issue #324): `context`, the sub-heading of
+its table (the population or setting it is for); `expanded`, its wording with each abbreviation
+written out from the guideline's own legend or list (else by a model); and `unexplained`, the
+abbreviations nobody could write out. They are the build's reading of the learner's own
+document, a help to read the row and never evidence: `text` stays the page's wording. Like the
+rows, they are never published.
+
 A tester's export (the derived layer of someone else's library) has rows and no passages: each
 row's text is a paraphrase of the recommendation, marked `"wording": "paraphrase"`. Cite such a
 row as the guideline (its page, number, strength and level), never quote it as the guideline's

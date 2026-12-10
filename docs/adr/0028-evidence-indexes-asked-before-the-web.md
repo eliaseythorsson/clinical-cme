@@ -110,3 +110,16 @@ Decided:
   card, row, passage, web, or not settled), also when the assistant checks for itself;
   `finish-prepare` and the simulation report count them, so that what the ladder saves can be
   measured against `docs/usage-measurement.md`.
+
+## Amended by issue #324 (2026-12-10)
+
+- A library's row may carry four more fields, written only where set: `expanded` (its wording
+  with the abbreviations written out), `abbr` (each abbreviation, its long form and the source
+  it came from), `unexplained` (those no source explained) and `context` (the sub-heading of
+  the ESC table it stands under). `text` and the row's id are untouched, so confirmations hold;
+  the database gains the matching columns and an `abbreviations` table (`DB_VERSION` 3), and the
+  full-text index still holds `text` alone. An index or database from before reads as before.
+- What the rules leave is asked of a model, row by row, and its answers are kept in the library
+  folder (`_rows/_abbrev.ai.jsonl`, `_rows/_context.ai.jsonl`), never here. `evidence-match`
+  and the topic cards hand `context`, `expanded` and `unexplained` to author and checker, who
+  read the row by them and still check `text` against its page.

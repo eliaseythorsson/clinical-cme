@@ -166,6 +166,13 @@ class Index:
         self.low = [r[TEXT].lower() for r in rows] if rows is not None else None
         self.count = len(rows) if rows is not None else header.get("passages", 0)
         self.row_count = len(self.recs) if self.recs is not None else header.get("rows", 0)
+        self.row_extra = ()
+        if db is not None and self.row_count:  # issue #324: a database from before has none
+            try:
+                columns = {r[1] for r in db.execute("pragma table_info(rows)")}
+            except sqlite3.Error:
+                columns = set()
+            self.row_extra = tuple(c for c in ROW_EXTRA if c in columns)
 
     def rows_of(self, documents, rungs):
         """[(row, document, text)] of the given documents (their places in the header) that hold
@@ -182,15 +189,14 @@ class Index:
         query = " OR ".join(ph for ph in (_phrase(w) for w, _ in rungs) if ph)
         if not query:
             return []
+        names = ("id", "doc", "page", "number", "section", "text", "strength", "level")
+        names += ("family", "source", "confirmed") + self.row_extra
         found = self.db.execute(
-            "select r.id, r.doc, r.page, r.number, r.section, r.text, r.strength, r.level, "
-            "r.family, r.source, r.confirmed from rows_fts f join rows r on r.rowid = f.rowid "
+            "select %s from rows_fts f join rows r on r.rowid = f.rowid "
             "where rows_fts match ? and r.doc in (%s) order by r.rowid"
-            % ", ".join("?" * len(documents)),
+            % (", ".join("r." + n for n in names), ", ".join("?" * len(documents))),
             [query] + sorted(documents),
         ).fetchall()
-        names = ("id", "doc", "page", "number", "section", "text", "strength", "level")
-        names += ("family", "source", "confirmed")
         out = []
         for values in found:
             row = dict(zip(names, values))
@@ -207,7 +213,7 @@ class Index:
                     return dict(row), document, text
             return None
         names = ("id", "doc", "page", "number", "section", "text", "strength", "level")
-        names += ("family", "source", "confirmed")
+        names += ("family", "source", "confirmed") + self.row_extra
         try:
             found = self.db.execute(
                 "select %s from rows where id = ?" % ", ".join(names), (rid,)
@@ -335,6 +341,9 @@ def cards_index(work):
                 source=row.get("read_by") or "rule",
                 confirmed=bool(row.get("confirmed")) or row.get("read_by") == "rule+ai",
             )
+            one.update({k: row[k] for k in ROW_EXTRA if row.get(k)})
+            if row.get("wording") == "paraphrase":
+                one["wording"] = "paraphrase"
             locator = "p. %s" % row["page"] if isinstance(row.get("page"), int) else ""
             lines.append([doc, locator, str(row["text"]), one])
     if not lines:
@@ -541,7 +550,32 @@ def match_rows(indexes, words, tag, top=EVIDENCE_TOP, confirmed=None):
     for _, _, index, row, document, text, held in found[:top]:
         out.append(row_out(index, row, document, text, confirmed, tag))
         out[-1]["matched"] = held
-        out[-1]["text"] = out[-1].pop("text")
+        for k in ("context", "text", "expanded", "unexplained"):  # the wording last
+            if k in out[-1]:
+                out[-1][k] = out[-1].pop(k)
+    return out
+
+
+# what the library's build may write beside a row (issue #324): the sub-heading of its table,
+# its wording with the abbreviations written out, and those nobody could write out
+ROW_EXTRA = ("context", "expanded", "unexplained")
+
+
+def _row_extras(row, doc):
+    """{context, expanded, unexplained} of a row, each only where set; none for a tester's
+    export, whose rows are paraphrases (issue #275)."""
+    if (doc or {}).get("wording") == "paraphrase" or row.get("wording") == "paraphrase":
+        return {}
+    out = {}
+    if row.get("context"):
+        out["context"] = str(row["context"])
+    if row.get("expanded"):
+        out["expanded"] = str(row["expanded"])[:EVIDENCE_PASSAGE]
+    left = row.get("unexplained")
+    if isinstance(left, str):
+        left = [x for x in left.split("; ") if x]
+    if left:
+        out["unexplained"] = [str(x) for x in left]
     return out
 
 
@@ -563,12 +597,16 @@ def row_out(index, row, document, text, confirmed, tag):
         "read_by": row.get("source") or "rule",
         "status": status,
         "confirmed": status == "confirmed",
-        "text": text[:EVIDENCE_PASSAGE],
     }
     if date:
         out["confirmed_on"] = date
     if doc.get("wording") == "paraphrase":  # a tester's export (issue #275): not the wording
         out["wording"] = "paraphrase"
+    extra = _row_extras(row, doc)
+    if "context" in extra:  # the table's sub-heading before the row's wording
+        out["context"] = extra.pop("context")
+    out["text"] = text[:EVIDENCE_PASSAGE]
+    out.update(extra)  # then the wording written out, and what was left
     return out
 
 
@@ -993,7 +1031,11 @@ def card_rows_out(card, confirmed, counts):
             one["confirmed_on"] = date
         if row.get("wording") == "paraphrase":  # a tester's export (issue #275)
             one["wording"] = "paraphrase"
+        extra = _row_extras(row, None)
+        if "context" in extra:
+            one["context"] = extra.pop("context")
         one["text"] = str(row.get("text") or "")[:EVIDENCE_PASSAGE]
+        one.update(extra)
         out.append(one)
     return out
 
@@ -1081,7 +1123,12 @@ def cmd_topic_cards(args):
         "how": "Rows matched to each decision point by words, ahead of the round: candidates, "
         "not answers. Write from a row only when its own text answers the point you ask about, "
         "and cite it on the verification list; a row's status says whether a checker has read "
-        "it against its page (rule 16, standards_evidence.md). Library text: paraphrase it.",
+        "it against its page (rule 16, standards_evidence.md). Library text: paraphrase it. "
+        "`expanded` is the row with its abbreviations written out (by the guideline's own legend "
+        "or list, else by a model): read it for the meaning, and take `text` as the page's "
+        "wording. `context` is the sub-heading of the table the row stands under: the row applies "
+        "only within it. `unexplained` names abbreviations nobody could write out: do not guess "
+        "them.",
         "items": items,
     }
     if asked:

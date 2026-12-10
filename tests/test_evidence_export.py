@@ -310,3 +310,37 @@ def test_a_work_folder_holding_only_the_export_settles_a_claim_from_a_row(
         "B",
     )
     assert got["indexes"][0]["form"] == ("database" if form.startswith("library.db") else "lines")
+
+
+def test_the_export_holds_no_abbreviation_or_context_of_a_row(tmp_path_factory, tmp_path):
+    """Issue #324: `expanded`, `context`, `abbr` and `unexplained` are the guideline's wording;
+    the database and the cards carry them, the export none of them."""
+    header, lines = index()
+    for line in lines:
+        if len(line) > 3:
+            line[3].update(
+                context="Ctxmarker widgets in children",
+                expanded="Expmarker " + line[2],
+                abbr=[["QXZ", "abbrmarker gear", "legend"]],
+                unexplained=["UNXMARK"],
+            )
+    folder = tmp_path_factory.mktemp("lib324")
+    (folder / "_index").mkdir()
+    (folder / "_rows").mkdir()
+    db = str(folder / "_index" / "library.db")
+    ei.write_db(db, header, lines)
+    cards, _ = ei.build_cards(db, BLUEPRINT, "2031-01-02")
+    rows = [r for c in cards[1:] for r in c["rows"]]
+    assert rows and all(r["context"].startswith("Ctxmarker") for r in rows)
+    assert all(
+        r["expanded"].startswith("Expmarker") and r["unexplained"] == ["UNXMARK"] for r in rows
+    )
+    ei.write_cards(str(folder / "_index" / "cards.jsonl"), cards)
+    write_paraphrases(folder, lines)
+    out = tmp_path / "export"
+    run_export(folder, out)
+    text = everything(str(out))
+    for word in ("Ctxmarker", "Expmarker", "abbrmarker", "UNXMARK", "QXZ"):
+        assert word not in text, word
+    for key in ('"context"', '"expanded"', '"abbr"', '"unexplained"'):
+        assert key not in text, key
