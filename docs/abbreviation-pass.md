@@ -52,7 +52,7 @@ it in different places).
 For each abbreviation in `ask`, decide what it stands for **in this row of this guideline**:
 
 - It is in `seen`: choose the long form that fits this row, its section and its guideline's
-  subject, and return it as written in `seen`. If neither fits, treat it as not in `seen`.
+  subject, and return it as written in `seen`. If none fits, treat it as not in `seen`.
 - It is not in `seen`: the guideline does not define it. Write it out only when the row, its
   section and the guideline's subject leave one meaning and you are certain of it (the same
   letters stand for different things in different specialties: read the guideline's tag first).
@@ -93,7 +93,8 @@ before that, this pass adds it.
    answer to `_rows/_context.ai.jsonl`.
 3. Rebuild. `rows_context` counts the rows with a context by who read it and lists the pages
    where the rule read a heading the model did not (`differ`): read those pages and correct the
-   line by hand.
+   line by hand. A row answered `null` (its table begins on a page not given) is listed again:
+   run `context-todo` once more with `--pages` from the page its table begins on.
 
 ### The brief (context)
 
