@@ -62,10 +62,10 @@ def test_semicolon_legends_in_three_forms_and_their_guards():
 
 
 def test_a_run_of_lines_is_a_legend():
-    page = "Box 2\nWDG: widget drive gear\nGTW: gear train widget\nQZ\tquartz zone\nWidgets.\n"
+    page = "Box 2\nWDG: widget drive gear\nGTW: gear train\nwidget\nQZ\tquartz zone\nWidgets.\n"
     assert [m for _, m in er.legends(page)] == [
         {"WDG": "widget drive gear", "GTW": "gear train widget", "QZ": "quartz zone"}
-    ]
+    ]  # a long form wrapped onto the next line goes on there
 
 
 def two_columns(entries):
@@ -107,6 +107,9 @@ def test_definitions_at_first_use_in_the_text():
     got = er.first_uses(plain)
     assert got["WDG"] == [(1, "widget drive gear")]
     assert "QRX" not in got  # its letters are not in the words before it
+    # a long form with words of a box beside it, or a comma, is not taken
+    boxed = ["Use widget drive Guided gear (WDG) now.", "A gear, drive widget (GDW) is used."]
+    assert er.first_uses(boxed) == {}
 
 
 def test_same_long():
@@ -185,6 +188,17 @@ def test_the_row_itself_and_the_rest_of_the_document():
     assert got[0]["expanded"] == (
         "A widget drive gear (WDG) and an rotor axle (RX) are used; the WDG turns."
     )
+
+
+def test_of_one_meaning_the_form_given_most_often_else_the_shortest():
+    row = "RX widgets."
+    src = sources(text={"RX": [(5, "rotor axle widget"), (9, "rotor axle")]})
+    got, _ = er.expand([{"page": 2, "text": row, "id": "s:1"}], src)
+    assert got[0]["abbr"] == [["RX", "rotor axle", "document"]]
+    legend = (3, "", "", {"RX": "rotor axle widget"})
+    src = sources(legends=[legend, legend], text={"RX": [(5, "rotor axle")]})
+    got, _ = er.expand([{"page": 4, "text": row, "id": "s:1"}], src)  # its table has none
+    assert got[0]["abbr"] == [["RX", "rotor axle widget", "document"]]
 
 
 def test_a_conflict_or_nothing_is_left_open_and_asked_of_the_model():

@@ -492,8 +492,13 @@ def legends(page_text):
     for line in lines + [""]:
         m = ABBREV_LINE.match(line.strip())
         got = m and len(m.group(1)) <= 12 and _entry(m.group(1), m.group(2))
+        bare_line = line.strip()
         if got:
             block.append((pos, got))
+        elif block and re.match(r"[a-z(]", bare_line) and len(bare_line.split()) <= 4:
+            # the long form of the entry above, wrapped onto this line
+            short, long = block[-1][1]
+            block[-1] = (block[-1][0], (short, long + " " + bare_line.rstrip(" .")))
         else:
             if len(block) >= 3:
                 out.append((block[0][0], dict(g for _, g in block)))
@@ -609,6 +614,16 @@ def sh_long(short, before):
     return out
 
 
+def _plain_long(long):
+    """Whether a long form read from the running text is one phrase: no comma or semicolon, and
+    no capitalised word after a small-lettered first one (words of a box or a heading the
+    reading set beside it)."""
+    words = long.split()
+    if re.search(r"[,;]", long):
+        return False
+    return words[0][:1].isupper() or not any(w[:1].isupper() for w in words[1:])
+
+
 def first_uses(plain):
     """{short: [(page, long)]} of the definitions at first use in a document's text, "long form
     (SHORT)", up to three each (`sh_long`)."""
@@ -627,7 +642,7 @@ def first_uses(plain):
         if not candidate(short):
             continue
         long = sh_long(short, text[max(0, m.start() - 200) : m.start()])
-        if not long or long == short:
+        if not long or long == short or not _plain_long(long):
             continue
         got = out.setdefault(short, [])
         if len(got) < 3 and long not in [x for _, x in got]:
@@ -735,7 +750,7 @@ def _document_longs(sources, key):
             out.append(long)
         if out:
             break
-    return list(dict.fromkeys(out))
+    return list(dict.fromkeys(out)), collections.Counter(out)
 
 
 def _known(sources):
@@ -813,9 +828,11 @@ def expand(rows, sources, answers=None):
             elif lookup(key, sources.get("list") or {}):
                 long, origin = lookup(key, sources["list"])[1], "list"
             else:
-                longs = _document_longs(sources, key)
+                longs, seen = _document_longs(sources, key)
                 if longs and all(same_long(longs[0], x) for x in longs[1:]):
-                    long, origin = longs[0], "document"
+                    # one meaning: the form the document gives most often, else the shortest
+                    long = min(longs, key=lambda x: (-seen[x], len(x)))
+                    origin = "document"
             if origin is None and (printed in given or name in given):
                 value = given.get(printed, given.get(name))
                 used = True
