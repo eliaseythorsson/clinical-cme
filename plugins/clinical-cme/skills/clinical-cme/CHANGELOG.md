@@ -7,6 +7,13 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 
 ## Unreleased
 
+- **Library rows keep the signs a font hid** (#330). Where a guideline's font sets a sign as a
+  letter or a character with no name (a micro sign read as "m", so "µg" became "mg"; at least,
+  at most, plus-minus, times, a dash or a tilde), your library's build now reads the sign, each
+  font and file compared with its pages. ESGE guidelines are read column by column, so their
+  statements no longer take in title-page text or a neighbouring statement, and a statement of
+  an earlier edition printed beside the current one is no longer a row. Rows whose wording
+  changed get new ids.
 - **A library's rows say what their abbreviations stand for** (#324). Where your own library's
   build wrote them, a recommendation row now comes with `expanded` (its wording with each
   abbreviation written out, from the guideline's own legend or list first), `context` (the
