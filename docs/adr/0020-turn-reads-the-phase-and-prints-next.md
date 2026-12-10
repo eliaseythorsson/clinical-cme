@@ -195,3 +195,45 @@ finalises the old round as "reflection skipped"). Rejected: closing a skip as a 
 skipped (it would write a part B and a publish that today's skip does not), and starting the round
 before the close (the close's clock stamp would land in the new round's times). No ledger change.
 Tests: `test_late_reflection.py`.
+
+## Note, 2026-12-10: preparing the next round (#143)
+
+Preparing ahead (prepare → the author writes → the checkers → `finish-prepare`, possibly sent back
+once and run again with `--revised` → publish → the review sweep's tag checks) runs on the same
+design, as `cme.py turn --prepare`:
+
+- **One flag, not a second command.** `turn --prepare` in the round's work folder once the close is
+  filed as sent (that `turn --sent` now prints `then: turn --prepare` while `prepare_ahead` is on),
+  or `turn --prepare --store DIR` in a job of its own (prepare only: it runs `open`, then `prepare
+  --if-needed --allow-unreflected`, and ends with its one-line reply in `say`). It is refused in a
+  round under way, before the close is sent and after a round the learner ended.
+- **The phase is read from `next/` and the publish set**: `prepare` (no plan made from the ledger
+  as it stands), `prepare_writing` (the first part's sealed file missing), `prepare_checking` (an
+  evidence file missing, helpers on), `prepare_finishing`, `prepare_revising`, `prepare_sweep`
+  (this plan's round is in the publish set as `data/prepared.json` and the review sweep is not
+  filed) and `prepared`. The steps are the existing commands, run as themselves (noted alike, so a
+  rebase finds them); `prepare`, `finish-prepare` and `tag-checks` are unchanged, and the old
+  recipe writes the same files (a characterisation test compares them).
+- **One mark of its own, `next/turn_prepare.json`**, as a round has its `end_round` stamp:
+  `finish-prepare` writes nothing when it sends a round back, so the files alone cannot tell the
+  revised round from the first draft. The mark notes the send-back (the next call runs
+  `--revised`) and the review sweep filed or found missing, and carries the plan file's
+  checksum (the engine's `file_sha`; not its size and time, which a copied or restored work folder
+  does not keep): a mark for another plan counts for nothing. `turn` clears the drafts of an older plan before it plans,
+  so the author always writes for the plan in `next/`.
+- **`next` as in a round**: `helpers` (the author, Parts `all`, `revise` or `headers` with the
+  lint's problems in its brief; a checker per sealed file; a tag checker per list, the review
+  sweep's in the background), `read`, `fix`, `publish`, `result` (counts and file names only),
+  `say`/`send` only for prepare only's one line, `then` (`turn --prepare`, with `--deck '<json>'`
+  on every call that may stash a round that rewrites cards for a page's deck, or `done`). A call
+  repeated once all is done prints the publish set as it stands, so a stashed round whose `next`
+  was lost is still published. Without
+  helpers `next.read` names `author.md` and the round is stashed unchecked; a session that runs no
+  checker passes `--no-evidence`.
+- **What stays the assistant's**: starting and waiting for helpers, the store read (with
+  `data/guidelines.json` on a page), publishing pinned to the version read, the deck summary for
+  `--deck`, and putting a library's confirmed rows back.
+
+`preparing.md` §2 and `prepare_only.md` §1 now describe judgement plus `next` only. Rejected:
+recording the send-back by a change to `finish-prepare` (the old path would then write a file it
+does not write today, and a scheduled task still calling it would leave it behind).

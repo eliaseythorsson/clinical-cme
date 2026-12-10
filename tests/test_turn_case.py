@@ -161,7 +161,7 @@ def drive(t, prepared_round=False):
             fill_reflection(t)
             out = go("close")
         elif p == "closed":
-            if out["next"]["then"] == "done":
+            if out["next"]["then"] in ("done", "turn --prepare"):
                 return outs
             out = go("sent_close", "--sent", input="Saved: S0001.")
         else:

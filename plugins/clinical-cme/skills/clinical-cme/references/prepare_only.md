@@ -1,8 +1,8 @@
 # Prepare only, and always-ready rounds
 
 Sessions with no round in them: the whole job is to make sure the next round is ready. The
-steps of the preparation itself are those of `preparing.md` §2; what is made ready, and when, is
-`preparing.md` §1.
+preparation itself runs on `turn --prepare`, as `preparing.md` §2 says; what is made ready, and
+when, is `preparing.md` §1.
 
 ## 1. Prepare only (a scheduled task, or "prepare my next round")
 
@@ -10,18 +10,17 @@ A session whose whole job is to make sure a round is ready. The learner is not t
 nothing, and never write anything about the round's content.
 
 1. Read the store as at the start of a round (SKILL.md, "Starting a round", step 1: `state.json`,
-   `page.json`, `prepared.json`, and `cme/prefs` when it exists) and `data/guidelines.json`,
-   then `python3 cme.py open --work <work> --store <work>/store --version <version read>`
+   `page.json`, `prepared.json`, and `cme/prefs` when it exists) and `data/guidelines.json`.
+2. `python3 cme.py turn --work <work> --prepare --store <work>/store --version <version read>`
    (plus `--prefs '<the cme/prefs JSON>'`, so the round is written for the mix and the
    paragraphs set on the page). A scheduled task has no message from the learner: pass no
-   `--today` and no `--utc-offset`; the job is dated by the offset the learner's rounds recorded (`state_schema.md` §1).
-2. `python3 cme.py prepare --work <work> --if-needed --allow-unreflected`. `"prepare": false`
-   → reply "A round is already prepared." (or the reason it gives) and stop.
-3. Write, check and finish as in `preparing.md` §2, steps 2–5, and publish the `files` (`data/prepared.json`;
-   with it the ledger and the page file when `prepare` took over a paragraph the learner wrote
-   on the page or tag checks were filed, and then `data/guidelines.json`), pinned to the
-   version you read. If the store changed in between, stop: a round is being played.
-4. Reply in one line: "Next round prepared." Nothing else.
+   `--today` and no `--utc-offset`; the job is dated by the offset the learner's rounds recorded
+   (`state_schema.md` §1).
+3. Act on each `next` as `preparing.md` §2 says, `turn --prepare` again until `then` is `done`.
+   Publish its `files` pinned to the version you read; if the store changed in between, stop: a
+   round is being played.
+4. Reply with the line in `next.say` ("Next round prepared.", or that a round is already
+   prepared, or why none was), word for word. Nothing else.
 
 ## 2. Always-ready rounds ("prepare my rounds overnight", and off again)
 

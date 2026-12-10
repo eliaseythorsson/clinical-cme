@@ -13,6 +13,13 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
   `ATS/IDSA CAP 2019`, `ATS CAP 2025`, `ASH VTE treatment 2020`, `ACG UGIB 2021`,
   `AASLD ascites 2021`, `ACG HE 2026` and `ACG cirrhosis preventive care 2026`, each after the
   European tag, with its central check record and its place in the evidence sources.
+- **Preparing the next round runs on `turn`** (#143). After the close, and in a prepare-only
+  session or the nightly task, Claude now prepares the next round with `cme.py turn --prepare`,
+  one step per call, as a round runs: the engine says which helper to start (author, checkers,
+  tag checkers), when the round goes back once for a revision, and what to publish, so the
+  recipe left `preparing.md` and `prepare_only.md`. Nothing changes for you, the ledger or the
+  page; the nightly task's prompt stays as it is, and the older commands (`prepare`,
+  `finish-prepare`, `tag-checks`) work as before.
 - **A recommendation table read as text** (#313). When a guideline page gives a row's wording
   but not its class and level (the table's columns are lost in the text), the checker confirms
   the wording from the page and looks up only the class and level on the web; it never confirms

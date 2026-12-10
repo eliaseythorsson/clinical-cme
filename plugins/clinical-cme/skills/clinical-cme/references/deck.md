@@ -191,7 +191,7 @@ as read and adds nothing.
   settles it. Otherwise the author declines it with a one-line reason (or the checker did not
   verify the rewrite), and the deck page shows the answer on that card the next time its answer
   is shown ("Not added: …"), once. **Both go to the deck when that round is prepared**
-  (`finish-prepare --deck`, `preparing.md` §2 step 4): the rewrites as a round file of their own
+  (`turn --prepare --deck`, which runs `finish-prepare --deck`, `preparing.md` §2): the rewrites as a round file of their own
   (`cards/<round>-rw.json`) and the answers as `cards/suggestions.json`, so a suggestion read at
   a save is answered right after that round's close, not a round later. A round prepared without
   `--deck` (or without the checkers) keeps them in its kits: its `save` releases the rewrites and
