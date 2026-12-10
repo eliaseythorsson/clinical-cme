@@ -32,6 +32,12 @@ commands began carry on: nothing here depends on a mark of `turn`'s own but the 
 and, before a round, work.json's `late_reflection`: the last saved round's reflection offered in a
 new conversation (#176).
 
+`turn --prepare` (#143) gives preparing the next round ahead the same shape: after a close, or in a
+job of its own (`--store`: prepare only), each call reads where the preparation stands from the
+job's `next/` folder and takes the step it waits for (`prepare`, `finish-prepare`, `--revised`,
+`tag-checks --results`), printing the helpers to start, what to publish and the call after; its
+section at the end of this file.
+
 Standard library, Python 3.8+. cme.py loads this file (`cmd_turn`) and hands `run` the engine's
 namespace, so the same code runs as its own process and inside the tests' process.
 
@@ -424,6 +430,10 @@ def run(E, args):
     """`cme.py turn`: file what was given, take the round's next step, print `next`."""
     work = args.work
     message = None
+    if getattr(args, "prepare", False):  # the next round, prepared ahead (#143)
+        return run_prepare(E, args)
+    if getattr(args, "no_evidence", False):
+        E.die("--no-evidence goes with --prepare: a preparation in a session that runs no checker")
     if args.label and args.sent:
         E.die("give --label or --sent, not both")
     if args.label or args.sent:
@@ -1549,10 +1559,13 @@ def turn_sent(E, args, ph, message):
         return "sent:feedback", nxt
     if p == CLOSED and not any(e.get("what") == "sent:close" for e in E.read_times(work)["stamps"]):
         step(E, ["sent", "--work", work, "--part", "close"], at=args.at)
-        return "sent:close", {
+        nxt = {
             "read": [ref("preparing.md", "after the close: prepare the next round", "§2")],
             "then": "done",
         }
+        if prepares_ahead(E, work):  # the next round, behind the scenes, by `turn --prepare` (#143)
+            nxt["then"] = "turn --prepare"
+        return "sent:close", nxt
     E.die(
         "nothing is waiting to be sent in this phase (%s): `turn --sent` follows a message `next` asked for"
         % p
@@ -1929,4 +1942,522 @@ def card_request(E, args, ph, message):
     ]
     # written: `turn` checks it (request-card) and starts its checker; in the reflection, the close does
     nxt["then"] = "turn" if AFTER[p] in ("wait", "turn") and p != REFLECTION else AFTER[p]
+    return nxt
+
+
+# ---------------------------------------------------------------- preparing the next round (#143)
+#
+# `turn --prepare` gives preparing ahead (preparing.md, prepare_only.md) the shape of a round: each call
+# reads where the preparation stands from the job's `next/` folder, takes the step it waits for
+# (`prepare`, `finish-prepare`, `finish-prepare --revised`, `tag-checks --results`, each as its own
+# command would, steps noted alike) and prints one `next`. The phases, in order:
+#
+#   prepare            nothing planned in this job for the ledger as it stands: `prepare` runs
+#   prepare_writing    planned; the first part's sealed file not written yet (the author, Parts all)
+#   prepare_checking   written; an evidence file still missing (a checker per sealed file, the tag checkers)
+#   prepare_finishing  written and checked (or no checker runs): `finish-prepare` runs, or its error is fixed
+#   prepare_revising   sent back once (the one pass back): `finish-prepare --revised` runs
+#   prepare_sweep      stashed; the review sweep's results to file (`tag-checks --results`)
+#   prepared           stashed, the sweep filed or none: nothing left
+#
+# The one mark of `turn`'s own is `next/turn_prepare.json` ({"plan": the plan file's size and time, "sent_back",
+# "sweep"}): `finish-prepare` writes nothing when it sends a round back, so that the next call runs it
+# with `--revised` is noted there; a mark for another plan (a `prepare` run since) counts for nothing.
+# Nothing in a `next` names a topic, a key or the plan's content: paths, counts and file names only.
+
+PREP = "prepare"
+PREP_WRITING = "prepare_writing"
+PREP_CHECKING = "prepare_checking"
+PREP_FINISHING = "prepare_finishing"
+PREP_REVISING = "prepare_revising"
+PREP_SWEEP = "prepare_sweep"
+PREPARED = "prepared"
+PREP_PHASES = (
+    PREP,
+    PREP_WRITING,
+    PREP_CHECKING,
+    PREP_FINISHING,
+    PREP_REVISING,
+    PREP_SWEEP,
+    PREPARED,
+)
+PREP_MARK = "turn_prepare.json"
+PREP_THEN = "turn --prepare"
+PREP_LINT = "lint.md"
+ALREADY = "a round is already prepared"
+
+
+def prepares_ahead(E, work):
+    """Does the ledger of this job prepare the next round ahead (`prepare_ahead`)?"""
+    try:
+        st, _ = E.current_ledger(work, E.work_info(work))
+    except E.CmeError:
+        return False
+    return E.speed_settings(st)["prepare_ahead"]
+
+
+def next_folder(E, work):
+    return os.path.join(os.path.abspath(work), E.NEXT_DIR)
+
+
+def digest(path):
+    """What tells this plan file from one `prepare` writes later: its size and modification time."""
+    st = os.stat(path)
+    return "%d:%d" % (st.st_size, st.st_mtime_ns)
+
+
+def prep_plan(E, work):
+    """The plan in next/ when `prepare` made it from the job's ledger as it stands, else None."""
+    path = os.path.join(work, E.NEXT_DIR, E.PLAN_FILE)
+    if not os.path.isfile(path):
+        return None
+    try:
+        plan = E.load_json(path) or {}
+        st, _ = E.current_ledger(work, E.work_info(work))
+    except E.CmeError:
+        return None
+    meta = plan.get("prepared") or {} if isinstance(plan, dict) else {}
+    if meta.get("gen") != E.content_gen(st) or meta.get("session_id") != st.get("next_id"):
+        return None
+    return plan
+
+
+def prep_mark(E, work):
+    """`turn`'s mark for the plan in next/ as it stands ({} when none, or one for another plan)."""
+    folder = os.path.join(work, E.NEXT_DIR)
+    path = os.path.join(folder, PREP_MARK)
+    try:
+        mark = E.load_json(path) if os.path.isfile(path) else {}
+    except E.CmeError:
+        mark = {}
+    plan = os.path.join(folder, E.PLAN_FILE)
+    if not isinstance(mark, dict) or not os.path.isfile(plan) or mark.get("plan") != digest(plan):
+        return {}
+    return mark
+
+
+def set_mark(E, work, **values):
+    folder = os.path.join(work, E.NEXT_DIR)
+    mark = dict(prep_mark(E, work), plan=digest(os.path.join(folder, E.PLAN_FILE)), **values)
+    E.save_json(mark, os.path.join(folder, PREP_MARK))
+
+
+def prep_sealed(E, plan):
+    """The sealed files the plan asks for, and the one without which nothing is stashed (the first
+    part's, as `finish-prepare` reads it)."""
+    counts = plan.get("counts") or {}
+    shorts = bool((counts.get("mcqs") or 0) + (counts.get("focused") or 0))
+    wanted = ([E.SEALED_FILES[0]] if shorts else []) + (
+        [E.SEALED_FILES[1]] if counts.get("case") else []
+    )
+    return wanted, E.SEALED_FILES[0] if shorts else E.SEALED_FILES[1]
+
+
+def filled(path):
+    return os.path.isfile(path) and os.path.getsize(path) > 0
+
+
+def unchecked(E, work, plan):
+    """The sealed files written whose evidence file is missing or empty."""
+    folder = os.path.join(work, E.NEXT_DIR)
+    return [
+        s
+        for s in prep_sealed(E, plan)[0]
+        if filled(os.path.join(folder, s)) and not filled(os.path.join(folder, E.EVIDENCE_FOR[s]))
+    ]
+
+
+def prep_stashed(E, work, plan):
+    """Is this plan's round in the publish set as data/prepared.json?"""
+    path = os.path.join(work, E.PUBLISH_DIR, *E.PREPARED_PATH.split("/"))
+    try:
+        doc = E.load_json(path) if os.path.isfile(path) else {}
+    except E.CmeError:
+        return False
+    meta = plan.get("prepared") or {}
+    return bool(
+        isinstance(doc, dict)
+        and doc.get("payload")
+        and doc.get("gen") == meta.get("gen")
+        and doc.get("session_id") == meta.get("session_id")
+        and doc.get("made") == meta.get("made")
+    )
+
+
+def review_results(E, work, plan):
+    """The review sweep's results files that are there (`review_results_<n>.md`)."""
+    folder = os.path.join(work, E.NEXT_DIR)
+    names = (plan.get("tag_checks") or {}).get("review_lists") or []
+    paths = [os.path.join(folder, n.replace("_checks_", "_results_")) for n in names]
+    return [p for p in paths if os.path.isfile(p)]
+
+
+def read_prep_phase(E, work, helpers=None):
+    """Where the preparation in this job stands, from next/ and the publish set alone."""
+    plan = prep_plan(E, work)
+    if plan is None:
+        return PREP
+    mark = prep_mark(E, work)
+    if prep_stashed(E, work, plan):
+        asked = plan.get("tag_checks") or {}
+        return PREP_SWEEP if asked.get("review_lists") and not mark.get("sweep") else PREPARED
+    first = prep_sealed(E, plan)[1]
+    if not filled(os.path.join(work, E.NEXT_DIR, first)):
+        return PREP_WRITING
+    if mark.get("sent_back"):
+        return PREP_REVISING
+    if helpers is None:
+        helpers = ledger_flags(E, work)["helpers"]
+    if helpers and unchecked(E, work, plan):
+        return PREP_CHECKING
+    return PREP_FINISHING
+
+
+def prep_only(E, work):
+    """A job with no round in it (`turn --prepare --store`, or `open` alone): prepare-only mode,
+    prepare_only.md: `prepare --if-needed --allow-unreflected`, and the one-line reply at the end."""
+    return read_phase(E, work)["phase"] == START
+
+
+def run_prepare(E, args):
+    """`cme.py turn --prepare`: the next round's preparation, one step per call."""
+    work = args.work
+    if args.label or args.sent:
+        E.die("--prepare takes no message: the learner is not part of a preparation")
+    if getattr(args, "resume", False):
+        E.die("--resume starts a round again: it does not go with --prepare")
+    info = E.work_info(work) if os.path.isdir(work) else {}
+    if args.store:
+        if info and read_prep_phase(E, work) not in (PREP, PREPARED):
+            E.die(
+                "a preparation is under way in this work folder (phase %s): carry it on with "
+                "`turn --prepare`, or use another work folder" % read_prep_phase(E, work)
+            )
+        if info and read_phase(E, work)["phase"] not in (START, CLOSED, ENDED):
+            E.die(
+                "a round is under way in this work folder (phase %s): carry it on with `turn`, or "
+                "use another work folder" % read_phase(E, work)["phase"]
+            )
+        argv = ["open", "--work", work, "--store", args.store] + store_options(args)
+        if getattr(args, "utc_offset", None) is not None:
+            argv += ["--utc-offset", str(args.utc_offset)]
+        step(E, argv, today=args.today)
+    elif not info:
+        E.die(
+            "no job is open in the work folder %s: after a close, `turn --prepare` in the round's work "
+            "folder; a session whose whole job is to prepare: `turn --work %s --prepare --store DIR`"
+            % (work, work)
+        )
+    else:
+        rph = read_phase(E, work)["phase"]
+        if rph == CLOSED and not any(
+            e.get("what") == "sent:close" for e in E.read_times(work)["stamps"]
+        ):
+            E.die(
+                "the close is not sent yet: send it and give it to `turn --sent` first; the next round "
+                "is prepared after it"
+            )
+        if rph not in (START, CLOSED):
+            E.die(
+                "a round is %s in this work folder (phase %s): the next round is prepared after its close"
+                % ("ended" if rph == ENDED else "under way", rph)
+            )
+    flags = ledger_flags(E, work)
+    ph = read_prep_phase(E, work, flags["helpers"])
+    nxt = prep_step(E, args, ph, flags)
+    now = read_prep_phase(E, work, flags["helpers"])
+    if now == PREPARED and nxt.get("then") != "done":
+        for k, v in prep_done(E, work, flags).items():
+            nxt[k] = nxt.get(k, []) + v if isinstance(v, list) else v
+    nxt.setdefault("then", "done" if now == PREPARED else PREP_THEN)
+    print(json.dumps({"ok": True, "phase": now, "next": nxt}, ensure_ascii=False, indent=1))
+    return 0
+
+
+def prep_step(E, args, ph, flags):
+    if ph == PREP:
+        return planning(E, args, flags)
+    if ph == PREP_WRITING:
+        return prep_writing(E, args.work, flags)
+    if ph == PREP_CHECKING and not args.no_evidence:
+        return prep_checking(E, args.work, flags)
+    if ph in (PREP_CHECKING, PREP_FINISHING, PREP_REVISING):
+        return finishing(E, args, flags, revised=ph == PREP_REVISING)
+    if ph == PREP_SWEEP:
+        return sweeping(E, args)
+    return {}
+
+
+def planning(E, args, flags):
+    """`prepare`: the next round planned into next/, from the job's ledger as it stands. Drafts of a
+    plan no longer current are cleared first, so the author writes for this plan."""
+    work = args.work
+    folder = os.path.join(work, E.NEXT_DIR)
+    for name in E.PREPARED_FILES + (PREP_LINT, PREP_MARK):
+        path = os.path.join(folder, name)
+        if os.path.isfile(path):
+            os.remove(path)
+    alone = prep_only(E, work)
+    argv = ["prepare", "--work", work] + (["--if-needed", "--allow-unreflected"] if alone else [])
+    out = step(E, argv, today=args.today)
+    if not out.get("prepare"):
+        nxt = {"result": {"prepare": False, "why": out.get("why")}, "then": "done"}
+        if alone:
+            nxt["say"] = [
+                {
+                    "line": "A round is already prepared."
+                    if out.get("why") == ALREADY
+                    else "No round was prepared: %s." % out.get("why"),
+                    "as": "word for word",
+                }
+            ]
+            nxt["send"] = "only the line in `say`"
+        return nxt
+    nxt = {
+        "result": {
+            k: out.get(k) for k in ("items", "mcqs", "focused", "case", "session_id") if k in out
+        }
+    }
+    tags = out.get("tag_checks") or {}
+    if tags:
+        nxt["result"]["tag_checks"] = {
+            k: tags.get(k) for k in ("count", "review_count", "kind") if k in tags
+        }
+    if out.get("cards_rewrite"):
+        nxt["result"]["cards_rewrite"] = out["cards_rewrite"]
+    if E.learner_library(
+        work
+    ):  # the ladder (issue #273): its small files before the round is written
+        nxt["read"] = [
+            ref(
+                "evidence_library.md",
+                "the learner keeps a library: bring in its small files before the round is written, "
+                "its index only on a miss",
+            )
+        ]
+    nxt.update(prep_writing(E, work, flags, first=True))
+    return nxt
+
+
+def prep_writing(E, work, flags, first=False):
+    """The next round is not written yet: the author writes it (Parts all), or you, without helpers."""
+    folder = next_folder(E, work)
+    nxt = {}
+    if flags["helpers"]:
+        nxt["helpers"] = [author(folder, "all", flags["author"], wait=True)]
+    else:
+        nxt["read"] = [
+            ref(
+                "author.md",
+                "no helpers: you write the next round, as its author (sealed: never shown)",
+            )
+        ]
+    if not first:
+        nxt["fix"] = [
+            "the next round is not written yet in %s: have it written (Parts: all), then run `turn "
+            "--prepare`" % folder
+        ]
+    return nxt
+
+
+def tag_checker(E, entry, model):
+    return {
+        "role": "tag checker",
+        "description": "Check guideline tags",
+        "model": model or "opus",
+        "background": True,
+        "wait": False,
+        "brief": 'Follow %s. List: %s. Write: %s. Reply only "done".'
+        % (os.path.join(SKILL, "references", "tag_check.md"), entry["list"], entry["results"]),
+    }
+
+
+def tag_lists(E, work, plan, kind):
+    """The tag lists `prepare` wrote for checkers (`tag` with the round, `review` the review sweep),
+    as {"list", "results"}, those without results yet."""
+    folder = next_folder(E, work)
+    asked = plan.get("tag_checks") or {}
+    names = asked.get("lists" if kind == "tag" else "review_lists") or []
+    out = []
+    for n in names:
+        entry = {
+            "list": os.path.join(folder, n),
+            "results": os.path.join(folder, n.replace("_checks_", "_results_")),
+        }
+        if not os.path.isfile(entry["results"]):
+            out.append(entry)
+    return out
+
+
+def prep_checking(E, work, flags):
+    """The round is written: a checker per sealed file without its evidence file, and a tag checker
+    per list, all together. The checkers and the round's tag checkers are waited for; the review
+    sweep's run on in the background, filed once the round is stashed."""
+    plan = prep_plan(E, work)
+    folder = next_folder(E, work)
+    helpers = []
+    for sealed in unchecked(E, work, plan):
+        helpers.append(
+            dict(checker(E, folder, sealed, flags["evidence"], flags["checker"]), wait=True)
+        )
+    for entry in tag_lists(E, work, plan, "tag"):
+        helpers.append(dict(tag_checker(E, entry, flags["checker"]), wait=True))
+    for entry in tag_lists(E, work, plan, "review"):
+        helpers.append(tag_checker(E, entry, flags["checker"]))
+    nxt = {"helpers": helpers}
+    if E.learner_library(work):
+        nxt["read"] = [
+            ref(
+                "evidence_library.md",
+                "the learner keeps a library: put its confirmed rows back once the checkers are done, "
+                "before `turn --prepare`",
+                "Confirmed rows",
+            )
+        ]
+    if plan.get("cards_rewrite") and deck_url(E, work):
+        nxt.setdefault("read", []).append(
+            ref(
+                "deck.md",
+                "the next round rewrites cards: give the deck's summary (§2 steps 1–2) as `--deck` to the "
+                "`turn --prepare` that finishes, so the rewrites go to the deck now (§5)",
+                "§2",
+            )
+        )
+        nxt["then"] = "turn --prepare --deck '<json>'"
+    nxt["fix"] = [
+        "wait for the helpers marked `wait` (the review sweep's run on), then run `turn --prepare`; a session "
+        "that runs no checker: `turn --prepare --no-evidence` (the sources are then checked at the session)"
+    ]
+    return nxt
+
+
+def deck_url(E, work):
+    """A page store with a deck (the rewrites can go to it when the round is stashed)."""
+    info = E.work_info(work)
+    if E.store_kind(info) != "page":
+        return False
+    try:
+        st, _ = E.current_ledger(work, info)
+    except E.CmeError:
+        return False
+    return bool(E.deck_ledger(st).get("url"))
+
+
+def finishing(E, args, flags, revised=False):
+    """`finish-prepare`: lint, the checkers' counts, and the round stashed when clean; sent back once
+    (the checkers' retry, then the author's revision) and stashed by `--revised`."""
+    work = args.work
+    plan = prep_plan(E, work)
+    folder = next_folder(E, work)
+    no_evidence = bool(unchecked(E, work, plan))
+    argv = ["finish-prepare", "--work", work]
+    if revised:
+        argv.append("--revised")
+    if no_evidence:
+        argv.append("--no-evidence")
+    if args.deck and not no_evidence:
+        argv += ["--deck", args.deck]
+    code, out = call(E, argv, today=args.today)
+    if code:
+        return finish_error(E, work, flags, error_of(out))
+    if out.get("stashed"):
+        nxt = {"result": trimmed(out), "publish": publish(E, work, out)}
+        if out.get("deck"):
+            nxt["publish"]["deck"] = out["deck"].get("files") or []
+            nxt["read"] = [ref("deck.md", "the rewrites go to the deck now", "§2 step 4")]
+        nxt.setdefault("read", []).extend(publishing_reads(out))
+        if not nxt["read"]:
+            del nxt["read"]
+        if out.get("warnings"):
+            nxt["result"]["warnings"] = out["warnings"]  # accepted: nothing to do (counts only)
+        if read_prep_phase(E, work, flags["helpers"]) == PREP_SWEEP:
+            nxt["fix"] = [
+                "publish first; then, once the review sweep's tag checkers are done, run `turn --prepare` "
+                "(results that are missing hold nothing up)"
+            ]
+        return nxt
+    # sent back, once: the checkers retry, then the author revises; never a second pass
+    set_mark(E, work, sent_back=True)
+    helpers = [
+        dict(checker(E, folder, s, flags["evidence"], flags["checker"]), wait=True)
+        for s in E.SEALED_FILES
+        if E.EVIDENCE_FOR[s] in (out.get("recheck") or [])
+    ]
+    retried = any(E.needs_recheck(c) for c in (out.get("not_verified") or {}).values())
+    if out.get("revise") or retried:
+        reviser = author(folder, "revise", flags["author"], wait=True)
+        if helpers:
+            reviser["after"] = "the checkers above are done"
+        if flags["helpers"]:
+            helpers.append(reviser)
+    nxt = {"result": trimmed(out)}
+    nxt["result"].pop("next", None)
+    if helpers:
+        nxt["helpers"] = helpers
+    if not flags["helpers"] and (out.get("revise") or retried):
+        nxt["read"] = [ref("author.md", "no helpers: you revise the next round, as its author")]
+    nxt["fix"] = [
+        "the round goes back once: the helpers in order (the checkers' retry, then the author's revision), "
+        "then `turn --prepare`, which stashes what is still found. Never open %s: it names content"
+        % os.path.join(folder, PREP_LINT)
+    ]
+    return nxt
+
+
+def finish_error(E, work, flags, error):
+    """`finish-prepare` stopped, nothing stashed: an evidence file not complete goes back to its
+    checker; key headers or kits to the author (Parts headers, the problems in its brief)."""
+    folder = next_folder(E, work)
+    named = [s for s in E.SEALED_FILES if E.EVIDENCE_FOR[s] in error]
+    if "evidence check is not complete" in error and named:
+        return {
+            "helpers": [
+                dict(checker(E, folder, s, flags["evidence"], flags["checker"]), wait=True)
+                for s in named
+            ],
+            "fix": [
+                error + " — start its checker once more (never --no-evidence to get past it), then "
+                "`turn --prepare`"
+            ],
+        }
+    if "are not complete in" in error:  # the key headers or the kits: the lint names no content
+        if flags["helpers"]:
+            fixer = author(folder, "headers", flags["author"], wait=True)
+            fixer["brief"] = fixer["brief"].replace(
+                ' Reply only "done".', ' Problems: %s Reply only "done".' % error
+            )
+            return {"helpers": [fixer], "fix": ["the author corrects them, then `turn --prepare`"]}
+        return {
+            "read": [ref("standards_kits.md", "the kits are not complete (rule 8)")],
+            "fix": [error + " — correct them yourself (rules 8 and 9), then `turn --prepare`"],
+        }
+    return {"fix": [error], "then": "done"}
+
+
+def sweeping(E, args):
+    """The review sweep's results filed (`tag-checks --results`), once the round is stashed."""
+    work = args.work
+    plan = prep_plan(E, work)
+    found = review_results(E, work, plan)
+    if not found:  # missing results hold nothing up: those tags come due again
+        set_mark(E, work, sweep="none")
+        return {"result": {"filed": 0}}
+    argv = ["tag-checks", "--work", work]
+    for f in found:
+        argv += ["--results", f]
+    code, out = call(E, argv, today=args.today)
+    set_mark(E, work, sweep="filed" if not code else "failed")
+    if code:
+        return {"fix": [error_of(out)], "result": {"filed": 0}}
+    return {"result": trimmed(out), "publish": publish(E, work, out)}
+
+
+def prep_done(E, work, flags):
+    """The round is ready: in prepare-only mode the one-line reply; with testing on, the store check."""
+    nxt = {}
+    if prep_only(E, work):
+        nxt["say"] = [{"line": "Next round prepared.", "as": "word for word"}]
+        nxt["send"] = "only the line in `say`, once the files are published"
+    if flags["testing"]:
+        nxt["read"] = [ref("requests.md", "testing mode: the store check, last of all", "§2")]
     return nxt

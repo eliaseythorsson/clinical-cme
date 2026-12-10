@@ -20,7 +20,7 @@ round that was not prepared (in `unprepared.md`)
   the examiner may run them only after a part's answers are in. Checkers run them out of the
   conversation instead: when the round is prepared, or, for a round that was not, from the
   first minute of the session. A claim the checker's first pass did not reach is retried by
-  other routes as part of preparation (`evidence_check.md` §3; step 4 below), so that the
+  other routes as part of preparation (`evidence_check.md` §3; the send-back of §2), so that the
   session is left with no list to run: at grading the examiner searches only for what the
   answers raise (`grading.md` §1).
 - **The next round is sealed from the start.** With an author you never see it: do not read
@@ -45,70 +45,42 @@ round that was not prepared (in `unprepared.md`)
 
 ## 2. After the close
 
-Run this behind the scenes after the close message is out and the files `close` printed are
-published, in the same work folder: the next round is planned from the ledger as `close` left
-it. Skip it for a store of files the learner carries (`publishing.md` §3). If a progress review
-follows the round now, run it after the review instead (`progress_review.md`, "After the
-review is saved"); the same commands then plan from the ledger the review wrote.
+Behind the scenes, once the close message is out (`turn --sent` with it prints `then: turn
+--prepare`) and the files `close` printed are published, in the same work folder: the next round
+is planned from the ledger as `close` left it. Skip it for a store of files the learner carries
+(`publishing.md` §3). If a progress review follows the round now, run the review first
+(`progress_review.md`, "After the review is saved"); `turn --prepare` then plans from the ledger
+the review wrote.
 
-1. **Plan**: on a page store, first read `data/guidelines.json` into `<work>/store/` (the
-   guideline tags' check records, not read at the start of a round; a store without it → none
-   yet). Then `python3 cme.py prepare --work <work>`. It writes `<work>/next/plan.json` and, when
-   guideline tags are due for a check, their lists (`tag_checks` in its output). If it prints
-   `"prepare": false`, stop here.
-2. **Write**: start the author (Plan `<work>/next/plan.json`, Write into `<work>/next`, Parts
-   `all`; prompt as in SKILL.md, "Roles") and wait for "done". Do not read the plan or what it
-   writes. Without an author, write the four files yourself as `author.md` describes
-   (description "Prepare the next round").
-3. **Check**: start one checker per sealed file (with the `Scope` of SKILL.md's prompt), together (`<work>/next/sealed_questions.md` →
-   `<work>/next/evidence_questions.md`; `sealed_case.md` → `evidence_case.md`), and wait for
-   both. At the
-   same time start one tag checker per entry of `tag_checks.checkers` and of
-   `tag_checks.review_checkers` (its `list` → its `results`, `tag_check.md`). Wait for
-   the evidence checkers and the `checkers` only: the review sweep is filed in step 5.
-   Without helpers, skip this step: the evidence is then checked at the session, after the
-   answers. With a library of the learner's own, put its confirmed rows back once
-   the checkers are done (`evidence_library.md`, "Confirmed rows").
-4. **Finish**: `python3 cme.py finish-prepare --work <work>` (add `--no-evidence` when step 3
-   was skipped). When `prepare` printed `cards_rewrite` and the store is a page with a deck, add
-   `--deck '<json>'` as at the close (`deck.md` §2 steps 1–2; the summary read at this round's
-   save or close will do): the rewrites and the answers to the learner's suggestions then go to
-   the deck now, not when that round is played (`deck.md` §5). It lints the round against the rulebook (`standards.md`; the lint: `standards_lint.md`), reads
-   the checkers' counts (keys contradicted; claims and claims not verified, per file under
-   `not_verified`), prints counts and the names of files, keys, fields and kit sections
-   only, and, when the round is clean, packs it and adds `data/prepared.json` to the publish
-   set, with the tag checks filed (`data/guidelines.json` and the ledger; `tag_checks` counts
-   them; results that are missing hold nothing up):
-   - `"stashed": true` → publish its `files` (`publishing.md`), and its `deck.files`, when it
-     printed `deck`, to the deck as in `deck.md` §2 step 4. `warnings` that begin "accepted
-     after one revision" or "accepted after one retry" need nothing done.
-   - `"recheck"` lists evidence files, or `"revise": true` (nothing stashed yet; its `next`
-     line says the same) → one pass back, in this order, then the command again with
-     `--revised`, which stashes whatever is still found, and publish:
-     1. for each file in `recheck` (more than a third of its claims not verified, a claim
-        given up with no other route tried), start its checker once more with the same prompt,
-        together, and wait: it retries only those claims, by other routes;
-     2. unless `next` names the checker alone: start the author once more with Parts
-        `revise` and wait: it corrects a contradicted key and what the lint named, carries
-        what the retry confirmed into the kits, and cites the newer guideline where a tag the
-        items rest on was found superseded (`tag_checks.items_changed`).
+On a page store, first read `data/guidelines.json` into `<work>/store/` (the guideline tags'
+check records, not read at the start of a round; a store without it → none yet). Then run
+`python3 cme.py turn --work <work> --prepare` and act on its `next` as in a round, until `then`
+is `done`:
 
-     One pass only, never a second retry. Never open `<work>/next/lint.md`: it names content.
-   - an error naming key headers or kits (the lint's blocking problems; nothing stashed) →
-     start the author once more with Parts `headers` and the error's list of problems in its
-     prompt (it names no content), wait, then run the command again. Without an author,
-     correct them yourself (rules 8 and 9).
-   - an error naming an evidence file (missing, empty, or without its `Checked:` or `Keys
-     contradicted:` line) → start the checker for that file once more and run the command
-     again; never pass `--no-evidence` to get past it.
-5. **The review sweep** (only when `tag_checks.review_checkers` was not empty): once the round's
-   files are published, wait for those checkers, then `python3 cme.py tag-checks --work <work>`
-   with `--results <file>` for each of their `results`, and publish its `files`. Results that
-   are missing hold nothing up: those tags come due again.
+- **`helpers`**: start each as given (role, model, brief with paths only); wait for those marked
+  `wait`, and one with `after` once those are done; the review sweep's tag checkers (`wait`
+  false) run on in the background. Without helpers you are the author (`next.read` names
+  `author.md`; description "Prepare the next round"), and a session that can run no checker
+  passes `--no-evidence` (the evidence is then checked at the session, after the answers).
+- **`read`**, **`fix`**: as in a round. A `fix` after a send-back is one pass only, never a
+  second retry; never open `<work>/next/lint.md`: it names content. Never pass `--no-evidence`
+  to get past an evidence file `fix` names.
+- **`publish`**: every file, as in a round (`deck` to the deck, `deck.md` §2 step 4). When
+  `then` asks for `--deck`, give the deck's summary as at the close (`deck.md` §2 steps 1–2;
+  the summary read at this round's save or close will do).
+- **`then`**: `turn --prepare` again once what `next` asked is done; `done` ends it.
+
+The phases, read from `<work>/next` and the publish set: `prepare` (nothing planned: it plans),
+`prepare_writing`, `prepare_checking`, `prepare_finishing`, `prepare_revising` (sent back once),
+`prepare_sweep` (stashed; the review sweep to file) and `prepared`. Finishing lints the round
+against the rulebook (`standards.md`; the lint: `standards_lint.md`): key headers or kits not
+complete (rules 9 and 8) go back to the author, or to you without one. `result` gives counts only;
+warnings that begin "accepted after one revision" or "accepted after one retry" need nothing
+done.
 
 Say nothing about any of it. If anything here still fails, leave it: the next session writes or
-checks what is missing (`unprepared.md`). With `testing` true, run the store check last of all
-(`requests.md` §2).
+checks what is missing (`unprepared.md`). With `testing` true, `next.read` names the store check
+last of all (`requests.md` §2).
 
 If the session cannot send a message and keep working, prepare the next round before the close
 message only if the learner agrees to the wait; otherwise skip it.

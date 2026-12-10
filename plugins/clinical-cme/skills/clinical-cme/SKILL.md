@@ -95,19 +95,12 @@ With `helpers` true (`next.keep`) and a session that can start helper agents:
 
 Starting a helper: `next.helpers` gives each one's role, model, description and brief (paths
 only); start it as given, in the background or waited for as it says, and one with `after` once
-that helper is done. Outside a round (preparing, `preparing.md` §2) the prompts are these, the
-author on your model and every checker, the tag checker too, on `usage.checker`:
+that helper is done; preparing the next round runs the same way (`turn --prepare`,
+`preparing.md` §2).
 
-> Author ("Prepare the round"): Follow `<skill>/references/author.md`. Plan: `<plan file>`.
-> Write into: `<folder>`. Parts: `all`. Reply only "done".
->
-> Checker ("Check sources"): Follow `<skill>/references/evidence_check.md`. List:
-> `<folder>/sealed_questions.md`. Write: `<folder>/evidence_questions.md`. Scope: `<usage.evidence>`. Reply only "done".
-> (For the case: `sealed_case.md` → `evidence_case.md`.)
-
-Do not wait for checkers; wait for an author. When a helper reports, repeat nothing of what it
-did. If one fails or is not done when its work is needed, do that work yourself and never
-mention it.
+Wait only for a helper marked `wait` (in a round, an author; preparing, the checkers too). When
+a helper reports, repeat nothing of what it did. If one fails or is not done when its work is
+needed, do that work yourself and never mention it.
 
 **Without helpers** (`helpers` false, or no helper agents here) you are author, examiner and checker: write the items
 as `author.md` describes, in the sealed files and not in your reasoning; check the evidence yourself, only after each
@@ -231,7 +224,7 @@ for the reflection), then the same message as `reflection`.
   file in `attach`; "1 correction to an earlier session was added to your log" if errata were
   written; with `keep.speed_settings_new`, `preparing.md` §5's line once; with `keep.spacing_new`,
   that line word for word, once. No reminders, no other
-  round unless asked. Then prepare the next round, saying nothing about it. A discussion after
+  round unless asked. Then prepare the next round (`then`: `turn --prepare`), saying nothing about it. A discussion after
   the close is appended (`session_log.md` §4).
 
 ### Publishing

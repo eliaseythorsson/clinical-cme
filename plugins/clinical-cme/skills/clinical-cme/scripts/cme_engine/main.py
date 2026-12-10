@@ -489,6 +489,8 @@ def build_parser():
     s.add_argument("--utc-offset")
     s.add_argument("--deck")
     s.add_argument("--resume", action="store_true")
+    s.add_argument("--prepare", action="store_true")  # the next round, prepared ahead (#143)
+    s.add_argument("--no-evidence", action="store_true")  # with --prepare: no checker runs here
     round_options(s)  # `turn --store`: the same one-off options as `start` (#141)
     s = command("request-card", cmd_request_card)
     s = command("save", cmd_save)

@@ -128,7 +128,7 @@ COMMANDS = (
     (
         "`turn --work W [--label "
         "answer\\|notes\\|reflection\\|end-round\\|dispute\\|set-score\\|topic-stop\\|card-request "
-        "\\| --sent] "
+        "\\| --sent \\| --prepare [--no-evidence]] "
         "[--store DIR [--version V] [--prefs J] "
         "[--utc-offset H] [plan options] [--no-prepared] [--resume]] [--deck J]`",
         "One step of a round (ADR 0020; `scripts/turn.py`), for every round shape: short questions, a "
@@ -178,7 +178,22 @@ COMMANDS = (
         "`keep`, `end` (the turn's last line), `then` (`turn`, `turn --sent`, `wait` with `expect`: the "
         "labels the next message may carry, `done`). Before a part's answers are filed, nothing in `next` "
         "carries that part's content beyond the text presented; before the case's last answer nothing names "
-        "its sealed file, kit or evidence file but a helper's brief.",
+        "its sealed file, kit or evidence file but a helper's brief. **`--prepare`** (issue #143): the next "
+        "round prepared ahead, one step per call, as `preparing.md` §2 says; after a close (once `turn --sent` "
+        "filed it: its `then` is `turn --prepare` while `prepare_ahead` is on) in the round's work folder, or "
+        "with `--store` (and `--version`, `--prefs`) in a job of its own, which runs `open` first and plans with "
+        "`prepare --if-needed --allow-unreflected` (prepare only, `prepare_only.md`; `say` then holds its one-line "
+        "reply). Reads the preparation's phase from `W/next/` and the publish set: `prepare` (nothing planned "
+        "from the ledger as it stands: runs `prepare`, clearing drafts of an older plan first), "
+        "`prepare_writing` (the author, Parts `all`), `prepare_checking` (a checker per sealed file without its "
+        "evidence file and a tag checker per list, waited for; the review sweep's in the background), "
+        "`prepare_finishing` (runs `finish-prepare`, with `--no-evidence` when an evidence file is missing and no "
+        "checker runs, `--no-evidence` given or helpers off; its error back to the author, Parts `headers` with "
+        "the problems in the brief, or to the checker of the evidence file it names), `prepare_revising` (sent "
+        "back once: the checkers in `recheck`, then the author, Parts `revise`; then `finish-prepare --revised`), "
+        "`prepare_sweep` (stashed: the review sweep's results filed with `tag-checks --results`) and "
+        "`prepared`. Prints `phase` and `next` (`helpers`, `read`, `fix`, `publish`, `say`, `send`, `result`: "
+        "counts and file names only, `then`: `turn --prepare` or `done`). Its one mark: `W/next/turn_prepare.json`.",
     ),
     (
         "`request-card --work W`",
@@ -775,7 +790,8 @@ WORK_FILES = (
         "`prepare` (`plan.json`; `tag_checks_<n>.md` and `review_checks_<n>.md`, the guideline tags to "
         "check), the author and the checkers (the next round's files; `tag_results_<n>.md`, "
         "`review_results_<n>.md`, the tags' results), `finish-prepare` (`lint.md`: what the lint found, "
-        "for the author)",
+        "for the author), `turn --prepare` (`turn_prepare.json`: the round sent back once, the review sweep "
+        "filed, for the plan as it stands)",
         "`finish-prepare` (`tag_results_<n>.md`), `tag-checks --results` (`review_results_<n>.md`); the "
         "author for `lint.md` and the tag results; a tag checker for its list",
     ),

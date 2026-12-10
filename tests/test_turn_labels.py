@@ -343,7 +343,7 @@ def test_a_stop_during_the_questions_before_any_answer_records_nothing(tmp_path)
     assert (
         out["phase"] == "ended"
         and out["filed"] == "end-round:notes"
-        and out["next"]["then"] == "done"
+        and out["next"]["then"] in ("done", "turn --prepare")
     )
     assert "nothing is recorded" in out["next"]["say"][0]["line"]
     assert "sealed" not in out["next"]["say"][0]["line"]
@@ -353,7 +353,7 @@ def test_a_stop_during_the_questions_before_any_answer_records_nothing(tmp_path)
         t.p("publish", "data", "state.json")
     )
     assert ledger(t) == at_start
-    assert t.turn()["next"]["then"] == "done"
+    assert t.turn()["next"]["then"] in ("done", "turn --prepare")
     # the next round starts in the same folder
     again = t.turn("--store", t.store(), "--version", "3", "--at", at("09:00"))
     assert again["phase"] == "writing"
@@ -363,14 +363,14 @@ def test_a_stop_before_the_first_part_is_out_records_nothing(tmp_path):
     t = questions_only(tmp_path)
     t.begin()
     out = t.turn("--label", "end-round", input=STOP)
-    assert out["phase"] == "ended" and out["next"]["then"] == "done"
+    assert out["phase"] == "ended" and out["next"]["then"] in ("done", "turn --prepare")
 
 
 def finish(t, out, files_=None):
     """Play the round to its close from `out`; [(phase, output)]."""
     seen = [(out["phase"], out)]
     for _ in range(20):
-        if out["phase"] == "closed" and out["next"]["then"] == "done":
+        if out["phase"] == "closed" and out["next"]["then"] in ("done", "turn --prepare"):
             return seen
         out = advance(t, out, files_ or {})
         seen.append((out["phase"], out))
@@ -662,7 +662,7 @@ def test_a_card_asked_for_after_grading_is_written_checked_and_sent_to_its_check
     assert out["next"] == {"then": "wait", "expect": STATES["case"][4]}
     # released with the round's cards at the save
     out = t.turn("--label", "answer", input=STAGE1)
-    while not (out["phase"] == "closed" and out["next"]["then"] == "done"):
+    while not (out["phase"] == "closed" and out["next"]["then"] in ("done", "turn --prepare")):
         out = advance(t, out, {})
     assert ASKED in [
         c.get("fact") for c in t.read_json("publish", "data", "sessions", "S0001.json")["cards"]
@@ -772,7 +772,7 @@ def test_a_round_begun_with_the_older_commands_and_finished_with_turn_records_th
         out = b.turn()
     if upto in ("present", "answer"):
         out = b.turn("--sent", "--at", at("08:14"), input=FEEDBACK)
-    while not (out["phase"] == "closed" and out["next"]["then"] == "done"):
+    while not (out["phase"] == "closed" and out["next"]["then"] in ("done", "turn --prepare")):
         out = advance(b, out, {})
     assert normal_ledger(a) == normal_ledger(b)
     assert normal_doc(a) == normal_doc(b)
@@ -823,7 +823,7 @@ def test_a_case_round_begun_with_the_older_commands_continues_under_turn(tmp_pat
     out = b.turn()
     assert out["phase"] == "case" and out["next"]["then"] == "wait"
     out = b.turn("--label", "answer", input=STAGE1)
-    while not (out["phase"] == "closed" and out["next"]["then"] == "done"):
+    while not (out["phase"] == "closed" and out["next"]["then"] in ("done", "turn --prepare")):
         out = advance(b, out, {})
     assert normal_ledger(a) == normal_ledger(b)
     assert normal_doc(a) == normal_doc(b)

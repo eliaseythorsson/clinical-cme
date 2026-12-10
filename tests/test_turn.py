@@ -164,7 +164,7 @@ def test_a_questions_only_round_runs_start_to_close_through_turn_alone(t):
         "wait",
         "turn",
         "turn --sent",
-        "done",
+        "turn --prepare",
     ]
     assert o["sent_first"]["next"]["expect"] == [
         "answer",
