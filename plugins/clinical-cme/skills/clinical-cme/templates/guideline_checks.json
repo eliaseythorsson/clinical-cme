@@ -2,7 +2,7 @@
  "v": 2,
  "kind": "guideline_checks_central",
  "about": "The central guideline-tag check records of the default blueprint (templates/blueprint.json), one set per supported guideline region (issue #91). A learner's install reads, per tag, the newer of the record here and their own (data/guidelines.json), and does not sweep the tags covered here. Maintained in the repo by `maintain.py central-checks` (docs/maintaining-guidelines.md) and shipped with plugin updates. Started from the checks made before issue #90 (the #82 pass and the tags the #89 pass searched, both 2026-11-27; source: docs/archive/blueprint-citations-2026-11-27.md, removed in issue #161 and kept in git history at https://github.com/eliaseythorsson/clinical-cme/blob/608b5f4e384258273a41cdb5c8aea2dc6291c22b/docs/archive/blueprint-citations-2026-11-27.md): tags the #89 pass did not search have no record yet, so the first central run checks them.",
- "updated": "2026-12-08",
+ "updated": "2026-12-10",
  "sets": {
   "International": {
    "regions": [
@@ -14,7 +14,7 @@
     "Canada"
    ],
    "about": "Seeded from the same Europe-based records as the Europe set (the #82 and #89 passes checked the European societies' editions the default blueprint cites); from the first central run on, its checker weighs the major European and US societies (standards.md rule 2.1). Also read for US, Canadian and North American learners: it says only whether a cited edition is current; their own national guidance is still used by each round's evidence check.",
-   "updated": "2026-12-08",
+   "updated": "2026-12-10",
    "records": [
     {
      "tag": "AABB 2023",
@@ -39,6 +39,54 @@
      "superseded_by": null,
      "source": "https://www.entnet.org/resource/aao-hnsf-updated-cpg-bppv-press-release-fact-sheet/",
      "note": "2017 update still the latest; 2026 news items are a study, not a new guideline"
+    },
+    {
+     "tag": "AASLD ascites 2021",
+     "last_checked": "2026-12-10",
+     "status": "current",
+     "superseded_by": null,
+     "source": "https://www.aasld.org/practice-guidelines/diagnosis-evaluation-and-management-ascites-spontaneous-bacterial-peritonitis",
+     "note": "AASLD practice guidance on ascites, SBP and hepatorenal syndrome, Hepatology 2021;74(2) (doi 10.1002/hep.31884), updated Aug 2021 and still listed by AASLD; cited beside EASL decompensated cirrhosis 2018 (#281)."
+    },
+    {
+     "tag": "ACC/AHA ACS 2025",
+     "last_checked": "2026-12-10",
+     "status": "current",
+     "superseded_by": null,
+     "source": "https://scholars.duke.edu/publication/1672520",
+     "note": "2025 ACC/AHA/ACEP/NAEMSP/SCAI ACS guideline, Circulation 2025;151(13):e771-e862 (doi 10.1161/CIR.0000000000001309, PMID 40014670); also JACC 2025 (doi 10.1016/j.jacc.2024.11.009); no newer ACC/AHA ACS guideline found; cited beside ESC ACS 2023 (#281)."
+    },
+    {
+     "tag": "ACC/AHA/ACCP/HRS AF 2023",
+     "last_checked": "2026-12-10",
+     "status": "current",
+     "superseded_by": null,
+     "source": "https://scholars.duke.edu/publication/1610953",
+     "note": "2023 ACC/AHA/ACCP/HRS AF guideline, Circulation 2024;149(1):e1-e156, online 30 Nov 2023 (doi 10.1161/CIR.0000000000001193, PMID 38033089); no newer ACC/AHA AF guideline found; cited beside ESC AF 2024 (#281)."
+    },
+    {
+     "tag": "ACG HE 2026",
+     "last_checked": "2026-12-10",
+     "status": "current",
+     "superseded_by": null,
+     "source": "https://pubmed.ncbi.nlm.nih.gov/41773757/",
+     "note": "First ACG hepatic encephalopathy guideline (Bajaj), Am J Gastroenterol 2026;121(3):588-618 (doi 10.14309/ajg.0000000000003899); cited beside EASL hepatic encephalopathy 2022 (#281)."
+    },
+    {
+     "tag": "ACG UGIB 2021",
+     "last_checked": "2026-12-10",
+     "status": "current",
+     "superseded_by": null,
+     "source": "https://gi.org/guidelines/",
+     "note": "ACG upper GI and ulcer bleeding guideline (Laine), Am J Gastroenterol 2021;116:899-917 (doi 10.14309/ajg.0000000000001245); still the newest dedicated ACG upper GI bleeding guideline on the ACG list; cited beside ESGE NVUGIH 2026 (#281)."
+    },
+    {
+     "tag": "ACG cirrhosis preventive care 2026",
+     "last_checked": "2026-12-10",
+     "status": "current",
+     "superseded_by": null,
+     "source": "https://gi.org/guidelines/",
+     "note": "ACG guideline on preventive care for patients with cirrhosis (Tapper), Am J Gastroenterol, online 5 Oct 2026 (doi 10.14309/ajg.0000000000004186); cited beside Baveno VIII 2026 and EASL HCC 2024 (#281)."
     },
     {
      "tag": "ADA/EASD consensus 2026",
@@ -81,6 +129,22 @@
      "note": "First AHA/ACC multisociety acute PE guideline, Circulation 2026;153:e977-e1051 (doi 10.1161/CIR.0000000000001415) and JACC 2026;87:1626-1710 (doi 10.1016/j.jacc.2025.11.005); cited beside ESC PE 2019 (#279)."
     },
     {
+     "tag": "AHA/ACC hypertension 2025",
+     "last_checked": "2026-12-10",
+     "status": "current",
+     "superseded_by": null,
+     "source": "https://pubmed.ncbi.nlm.nih.gov/40811516/",
+     "note": "2025 AHA/ACC multisociety high blood pressure guideline, Hypertension 2025;82(10):e212-e316 (doi 10.1161/HYP.0000000000000249); cited beside ESC hypertension 2024 (#281)."
+    },
+    {
+     "tag": "AHA/ASA AIS 2026",
+     "last_checked": "2026-12-10",
+     "status": "current",
+     "superseded_by": null,
+     "source": "https://pubmed.ncbi.nlm.nih.gov/41582814/",
+     "note": "2026 AHA/ASA guideline for the early management of acute ischemic stroke, Stroke, online 26 Jan 2026 (doi 10.1161/STR.0000000000000513); cited beside the ESO hyperacute tags (#281)."
+    },
+    {
      "tag": "ASH ITP 2026",
      "last_checked": "2026-11-27",
      "status": "current",
@@ -89,12 +153,28 @@
      "note": "Confirmed current when the blueprint's citations were checked (#82)."
     },
     {
+     "tag": "ASH VTE treatment 2020",
+     "last_checked": "2026-12-10",
+     "status": "current",
+     "superseded_by": null,
+     "source": "https://pmc.ncbi.nlm.nih.gov/articles/PMC7556153",
+     "note": "ASH guideline on treatment of DVT and PE, Blood Adv 2020;4(19):4693-4738 (doi 10.1182/bloodadvances.2020001830); no newer adult ASH VTE treatment guideline found; cited beside ESC PE 2019 and ESC AF 2024 (#281)."
+    },
+    {
      "tag": "ATA hypothyroidism 2014",
      "last_checked": "2026-11-27",
      "status": "current",
      "superseded_by": null,
      "source": "search-checked pass on the default blueprint (#82, commit 6885326)",
      "note": "Confirmed current when the blueprint's citations were checked (#82)."
+    },
+    {
+     "tag": "ATS CAP 2025",
+     "last_checked": "2026-12-10",
+     "status": "current",
+     "superseded_by": null,
+     "source": "https://academic.oup.com/ajrccm/article/212/1/24/8435770",
+     "note": "Official ATS CAP guideline update on four questions, Am J Respir Crit Care Med 212(1):24-44, online 18 Jul 2025 (doi 10.1164/rccm.202507-1692ST); approved by the ATS, not by the IDSA; updates but does not replace ATS/IDSA CAP 2019 (#281)."
     },
     {
      "tag": "ATS OHS 2019",
@@ -111,6 +191,14 @@
      "superseded_by": null,
      "source": "search-checked pass on the default blueprint (#82, commit 6885326)",
      "note": "Confirmed current when the blueprint's citations were checked (#82)."
+    },
+    {
+     "tag": "ATS/IDSA CAP 2019",
+     "last_checked": "2026-12-10",
+     "status": "current",
+     "superseded_by": null,
+     "source": "https://pmc.ncbi.nlm.nih.gov/articles/PMC6812437/",
+     "note": "ATS/IDSA CAP guideline, Am J Respir Crit Care Med 2019;200(7):e45-e67 (doi 10.1164/rccm.201908-1581ST); still in force for the questions ATS CAP 2025 did not update (corticosteroids and duration are in ATS CAP 2025) (#281)."
     },
     {
      "tag": "BSG IDA 2021",
@@ -2474,7 +2562,7 @@
     "United Kingdom"
    ],
    "about": "Keyed to the European societies' guidelines. Also read for a region written <country>/Europe and for the UK: it says only whether a cited edition is current; the country's own national guidance is still used by each round's evidence check, and is tracked per tag only with guideline_sweeps \"all\".",
-   "updated": "2026-12-08",
+   "updated": "2026-12-10",
    "records": [
     {
      "tag": "AABB 2023",
@@ -2499,6 +2587,54 @@
      "superseded_by": null,
      "source": "https://www.entnet.org/resource/aao-hnsf-updated-cpg-bppv-press-release-fact-sheet/",
      "note": "2017 update still the latest; 2026 news items are a study, not a new guideline"
+    },
+    {
+     "tag": "AASLD ascites 2021",
+     "last_checked": "2026-12-10",
+     "status": "current",
+     "superseded_by": null,
+     "source": "https://www.aasld.org/practice-guidelines/diagnosis-evaluation-and-management-ascites-spontaneous-bacterial-peritonitis",
+     "note": "AASLD practice guidance on ascites, SBP and hepatorenal syndrome, Hepatology 2021;74(2) (doi 10.1002/hep.31884), updated Aug 2021 and still listed by AASLD; cited beside EASL decompensated cirrhosis 2018 (#281); the European tag stays first for Europe."
+    },
+    {
+     "tag": "ACC/AHA ACS 2025",
+     "last_checked": "2026-12-10",
+     "status": "current",
+     "superseded_by": null,
+     "source": "https://scholars.duke.edu/publication/1672520",
+     "note": "2025 ACC/AHA/ACEP/NAEMSP/SCAI ACS guideline, Circulation 2025;151(13):e771-e862 (doi 10.1161/CIR.0000000000001309, PMID 40014670); also JACC 2025 (doi 10.1016/j.jacc.2024.11.009); no newer ACC/AHA ACS guideline found; cited beside ESC ACS 2023 (#281); the European tag stays first for Europe."
+    },
+    {
+     "tag": "ACC/AHA/ACCP/HRS AF 2023",
+     "last_checked": "2026-12-10",
+     "status": "current",
+     "superseded_by": null,
+     "source": "https://scholars.duke.edu/publication/1610953",
+     "note": "2023 ACC/AHA/ACCP/HRS AF guideline, Circulation 2024;149(1):e1-e156, online 30 Nov 2023 (doi 10.1161/CIR.0000000000001193, PMID 38033089); no newer ACC/AHA AF guideline found; cited beside ESC AF 2024 (#281); the European tag stays first for Europe."
+    },
+    {
+     "tag": "ACG HE 2026",
+     "last_checked": "2026-12-10",
+     "status": "current",
+     "superseded_by": null,
+     "source": "https://pubmed.ncbi.nlm.nih.gov/41773757/",
+     "note": "First ACG hepatic encephalopathy guideline (Bajaj), Am J Gastroenterol 2026;121(3):588-618 (doi 10.14309/ajg.0000000000003899); cited beside EASL hepatic encephalopathy 2022 (#281); the European tag stays first for Europe."
+    },
+    {
+     "tag": "ACG UGIB 2021",
+     "last_checked": "2026-12-10",
+     "status": "current",
+     "superseded_by": null,
+     "source": "https://gi.org/guidelines/",
+     "note": "ACG upper GI and ulcer bleeding guideline (Laine), Am J Gastroenterol 2021;116:899-917 (doi 10.14309/ajg.0000000000001245); still the newest dedicated ACG upper GI bleeding guideline on the ACG list; cited beside ESGE NVUGIH 2026 (#281); the European tag stays first for Europe."
+    },
+    {
+     "tag": "ACG cirrhosis preventive care 2026",
+     "last_checked": "2026-12-10",
+     "status": "current",
+     "superseded_by": null,
+     "source": "https://gi.org/guidelines/",
+     "note": "ACG guideline on preventive care for patients with cirrhosis (Tapper), Am J Gastroenterol, online 5 Oct 2026 (doi 10.14309/ajg.0000000000004186); cited beside Baveno VIII 2026 and EASL HCC 2024 (#281); the European tag stays first for Europe."
     },
     {
      "tag": "ADA/EASD consensus 2026",
@@ -2541,6 +2677,22 @@
      "note": "First AHA/ACC multisociety acute PE guideline, Circulation 2026;153:e977-e1051 (doi 10.1161/CIR.0000000000001415) and JACC 2026;87:1626-1710 (doi 10.1016/j.jacc.2025.11.005); cited beside ESC PE 2019 (#279); the European tag stays first for Europe."
     },
     {
+     "tag": "AHA/ACC hypertension 2025",
+     "last_checked": "2026-12-10",
+     "status": "current",
+     "superseded_by": null,
+     "source": "https://pubmed.ncbi.nlm.nih.gov/40811516/",
+     "note": "2025 AHA/ACC multisociety high blood pressure guideline, Hypertension 2025;82(10):e212-e316 (doi 10.1161/HYP.0000000000000249); cited beside ESC hypertension 2024 (#281); the European tag stays first for Europe."
+    },
+    {
+     "tag": "AHA/ASA AIS 2026",
+     "last_checked": "2026-12-10",
+     "status": "current",
+     "superseded_by": null,
+     "source": "https://pubmed.ncbi.nlm.nih.gov/41582814/",
+     "note": "2026 AHA/ASA guideline for the early management of acute ischemic stroke, Stroke, online 26 Jan 2026 (doi 10.1161/STR.0000000000000513); cited beside the ESO hyperacute tags (#281); the European tag stays first for Europe."
+    },
+    {
      "tag": "ASH ITP 2026",
      "last_checked": "2026-11-27",
      "status": "current",
@@ -2549,12 +2701,28 @@
      "note": "Confirmed current when the blueprint's citations were checked (#82)."
     },
     {
+     "tag": "ASH VTE treatment 2020",
+     "last_checked": "2026-12-10",
+     "status": "current",
+     "superseded_by": null,
+     "source": "https://pmc.ncbi.nlm.nih.gov/articles/PMC7556153",
+     "note": "ASH guideline on treatment of DVT and PE, Blood Adv 2020;4(19):4693-4738 (doi 10.1182/bloodadvances.2020001830); no newer adult ASH VTE treatment guideline found; cited beside ESC PE 2019 and ESC AF 2024 (#281); the European tag stays first for Europe."
+    },
+    {
      "tag": "ATA hypothyroidism 2014",
      "last_checked": "2026-11-27",
      "status": "current",
      "superseded_by": null,
      "source": "search-checked pass on the default blueprint (#82, commit 6885326)",
      "note": "Confirmed current when the blueprint's citations were checked (#82)."
+    },
+    {
+     "tag": "ATS CAP 2025",
+     "last_checked": "2026-12-10",
+     "status": "current",
+     "superseded_by": null,
+     "source": "https://academic.oup.com/ajrccm/article/212/1/24/8435770",
+     "note": "Official ATS CAP guideline update on four questions, Am J Respir Crit Care Med 212(1):24-44, online 18 Jul 2025 (doi 10.1164/rccm.202507-1692ST); approved by the ATS, not by the IDSA; updates but does not replace ATS/IDSA CAP 2019 (#281); the European tag stays first for Europe."
     },
     {
      "tag": "ATS OHS 2019",
@@ -2571,6 +2739,14 @@
      "superseded_by": null,
      "source": "search-checked pass on the default blueprint (#82, commit 6885326)",
      "note": "Confirmed current when the blueprint's citations were checked (#82)."
+    },
+    {
+     "tag": "ATS/IDSA CAP 2019",
+     "last_checked": "2026-12-10",
+     "status": "current",
+     "superseded_by": null,
+     "source": "https://pmc.ncbi.nlm.nih.gov/articles/PMC6812437/",
+     "note": "ATS/IDSA CAP guideline, Am J Respir Crit Care Med 2019;200(7):e45-e67 (doi 10.1164/rccm.201908-1581ST); still in force for the questions ATS CAP 2025 did not update (corticosteroids and duration are in ATS CAP 2025) (#281); the European tag stays first for Europe."
     },
     {
      "tag": "BSG IDA 2021",

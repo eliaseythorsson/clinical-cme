@@ -13,6 +13,15 @@
    "doi": "10.1093/eurheartj/ehae176"
   },
   {
+   "tag": "ACC/AHA/ACCP/HRS AF 2023",
+   "year": 2023,
+   "expect": [
+    "ACC/AHA/ACCP/HRS",
+    "atrial fibrillation"
+   ],
+   "doi": "10.1161/cir.0000000000001193"
+  },
+  {
    "tag": "ESC HF 2026",
    "year": 2026,
    "expect": [
@@ -29,6 +38,15 @@
     "acute coronary syndromes"
    ],
    "doi": "10.1093/eurheartj/ehad191"
+  },
+  {
+   "tag": "ACC/AHA ACS 2025",
+   "year": 2025,
+   "expect": [
+    "ACC/AHA",
+    "acute coronary syndromes"
+   ],
+   "doi": "10.1161/cir.0000000000001309"
   },
   {
    "tag": "SSC 2026",
@@ -55,6 +73,15 @@
     "elevated blood pressure and hypertension"
    ],
    "doi": "10.1093/eurheartj/ehae178"
+  },
+  {
+   "tag": "AHA/ACC hypertension 2025",
+   "year": 2025,
+   "expect": [
+    "AHA/ACC",
+    "high blood pressure"
+   ],
+   "doi": "10.1161/hyp.0000000000000249"
   },
   {
    "tag": "BTS pleural 2023",
@@ -93,6 +120,15 @@
    "doi": "10.1183/13993003.01647-2019"
   },
   {
+   "tag": "ASH VTE treatment 2020",
+   "year": 2020,
+   "expect": [
+    "American Society of Hematology",
+    "treatment of deep vein thrombosis"
+   ],
+   "doi": "10.1182/bloodadvances.2020001830"
+  },
+  {
    "tag": "AHA/ACC PE 2026",
    "year": 2026,
    "expect": [
@@ -118,6 +154,16 @@
     "portal hypertension"
    ],
    "doi": "10.1016/j.jhep.2026.07.030"
+  },
+  {
+   "tag": "ACG cirrhosis preventive care 2026",
+   "year": 2026,
+   "expect": [
+    "ACG",
+    "preventive care",
+    "cirrhosis"
+   ],
+   "doi": "10.14309/ajg.0000000000004186"
   },
   {
    "tag": "ESC CVD and pregnancy 2025",
@@ -230,6 +276,15 @@
    "doi": "10.1016/j.jhep.2018.03.024"
   },
   {
+   "tag": "AASLD ascites 2021",
+   "year": 2021,
+   "expect": [
+    "ascites",
+    "hepatorenal syndrome"
+   ],
+   "doi": "10.1002/hep.31884"
+  },
+  {
    "tag": "ESC CCS 2024",
    "year": 2024,
    "expect": [
@@ -282,6 +337,15 @@
     "hepatic encephalopathy"
    ],
    "doi": "10.1016/j.jhep.2022.06.001"
+  },
+  {
+   "tag": "ACG HE 2026",
+   "year": 2026,
+   "expect": [
+    "ACG",
+    "hepatic encephalopathy"
+   ],
+   "doi": "10.14309/ajg.0000000000003899"
   },
   {
    "tag": "ECCO UC 2026",
@@ -372,6 +436,15 @@
     "nonvariceal upper gastrointestinal hemorrhage",
     "ESGE"
    ]
+  },
+  {
+   "tag": "ACG UGIB 2021",
+   "year": 2021,
+   "expect": [
+    "ACG",
+    "upper gastrointestinal"
+   ],
+   "doi": "10.14309/ajg.0000000000001245"
   },
   {
    "tag": "ESMO FN 2016",
@@ -1318,6 +1391,24 @@
     "ERS/ESICM/ESCMID/ALAT"
    ],
    "doi": "10.1007/s00134-023-07033-8"
+  },
+  {
+   "tag": "ATS/IDSA CAP 2019",
+   "year": 2019,
+   "expect": [
+    "Infectious Diseases Society of America",
+    "community-acquired pneumonia"
+   ],
+   "doi": "10.1164/rccm.201908-1581st"
+  },
+  {
+   "tag": "ATS CAP 2025",
+   "year": 2025,
+   "expect": [
+    "American Thoracic Society",
+    "community-acquired pneumonia"
+   ],
+   "doi": "10.1164/rccm.202507-1692st"
   },
   {
    "tag": "ESCEO/IOF 2019",
@@ -2280,6 +2371,15 @@
     "European Stroke Organisation"
    ],
    "doi": "10.1177/23969873221150022"
+  },
+  {
+   "tag": "AHA/ASA AIS 2026",
+   "year": 2026,
+   "expect": [
+    "American Stroke Association",
+    "acute ischemic stroke"
+   ],
+   "doi": "10.1161/str.0000000000000513"
   },
   {
    "tag": "ESO-ESMINT thrombectomy 2019, expedited update 2023",

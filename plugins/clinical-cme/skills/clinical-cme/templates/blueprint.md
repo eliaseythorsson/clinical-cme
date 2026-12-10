@@ -46,18 +46,18 @@ drafts an equivalent blueprint in the same format for you to check.
     - How to act on a 0/1-hour high-sensitivity troponin result that falls in the observe zone [ESC ACS 2023]
     - Which patients ruled out for infarction can be discharged, and what testing follows [ESC ACS 2023]
   - CARD-01b  Reperfusion and timing of the invasive strategy  (aspects: management very high, disposition high)
-    - Primary PCI or fibrinolysis, by the expected delay to PCI [ESC ACS 2023]
-    - Immediate, early (within 24 hours) or selective invasive strategy in NSTE-ACS, by risk criteria [ESC ACS 2023]
-    - Whether and when to revascularise non-culprit lesions [ESC ACS 2023]
+    - Primary PCI or fibrinolysis, by the expected delay to PCI [ESC ACS 2023; ACC/AHA ACS 2025]
+    - Immediate, early (within 24 hours) or selective invasive strategy in NSTE-ACS, by risk criteria [ESC ACS 2023; ACC/AHA ACS 2025]
+    - Whether and when to revascularise non-culprit lesions [ESC ACS 2023; ACC/AHA ACS 2025]
     - How far frailty and comorbidity change the invasive strategy in the older patient [ESC ACS 2023]
   - CARD-01c  Antithrombotic therapy  (aspects: management very high)
-    - Whether to pre-treat with a P2Y12 inhibitor before angiography [ESC ACS 2023]
-    - Choice of P2Y12 inhibitor and length of dual antiplatelet therapy by bleeding risk, including de-escalation [ESC ACS 2023]
-    - Choice and dosing of the parenteral anticoagulant in renal impairment [ESC ACS 2023]
+    - Whether to pre-treat with a P2Y12 inhibitor before angiography [ESC ACS 2023; ACC/AHA ACS 2025]
+    - Choice of P2Y12 inhibitor and length of dual antiplatelet therapy by bleeding risk, including de-escalation [ESC ACS 2023; ACC/AHA ACS 2025]
+    - Choice and dosing of the parenteral anticoagulant in renal impairment [ESC ACS 2023; ACC/AHA ACS 2025]
   - CARD-01d  Complications and care after infarction  (aspects: diagnosis medium, management high, prognosis medium)
-    - Which mechanical complication explains a new murmur or shock days after infarction, and how urgent repair is [ESC ACS 2023]
+    - Which mechanical complication explains a new murmur or shock days after infarction, and how urgent repair is [ESC ACS 2023; ACC/AHA ACS 2025]
     - Whether a left ventricular thrombus calls for anticoagulation, and for how long [ESC ACS 2023]
-    - Whether a beta-blocker is indicated after infarction with preserved ejection fraction [ESC ACS 2023]
+    - Whether a beta-blocker is indicated after infarction with preserved ejection fraction [ESC ACS 2023; ACC/AHA ACS 2025]
     - When to reassess ejection fraction before considering an ICD after infarction [ESC VA 2022]
 - CARD-09  Chronic coronary disease and chest pain
   - CARD-09a  Work-up of stable chest pain  (aspects: diagnosis high, testing very high)
@@ -101,7 +101,7 @@ drafts an equivalent blueprint in the same format for you to check.
     - Which relatives to screen, and how [ESC cardiomyopathies 2023]
   - CARD-10b  Dilated, including tachycardia- and alcohol-related  (aspects: diagnosis high, management medium)
     - Work-up of new dilated cardiomyopathy, including excluding coronary disease and genetic testing [ESC cardiomyopathies 2023]
-    - Whether reduced ejection fraction with persistent tachyarrhythmia is tachycardia-induced and reversible [ESC AF 2024]
+    - Whether reduced ejection fraction with persistent tachyarrhythmia is tachycardia-induced and reversible [ESC AF 2024; ACC/AHA/ACCP/HRS AF 2023]
     - Timing of ICD consideration when recovery is expected (alcohol, tachycardia) [ESC cardiomyopathies 2023]
   - CARD-10c  Restrictive and infiltrative; cor pulmonale  (aspects: diagnosis high, testing high)
     - Which red flags point to cardiac amyloidosis, and the non-invasive diagnostic pathway [ESC cardiomyopathies 2023]
@@ -109,23 +109,23 @@ drafts an equivalent blueprint in the same format for you to check.
     - When an echocardiographic probability of pulmonary hypertension with lung disease warrants referral [ESC/ERS PH 2022]
 - CARD-03  Atrial fibrillation
   - CARD-03a  Stroke prevention decision  (aspects: management very high, testing low)
-    - Whether a CHA2DS2-VA score of 1 calls for anticoagulation [ESC AF 2024]
-    - Whether and when to restart anticoagulation after an intracranial bleed [ESC AF 2024]
-    - Whether a reduced DOAC dose is justified (label criteria versus underdosing) [ESC AF 2024]
-    - Whether device-detected subclinical AF calls for anticoagulation [ESC AF 2024]
+    - Whether a CHA2DS2-VA score of 1 calls for anticoagulation [ESC AF 2024; ACC/AHA/ACCP/HRS AF 2023]
+    - Whether and when to restart anticoagulation after an intracranial bleed [ESC AF 2024; ACC/AHA/ACCP/HRS AF 2023]
+    - Whether a reduced DOAC dose is justified (label criteria versus underdosing) [ESC AF 2024; ACC/AHA/ACCP/HRS AF 2023]
+    - Whether device-detected subclinical AF calls for anticoagulation [ESC AF 2024; ACC/AHA/ACCP/HRS AF 2023]
   - CARD-03b  Rate versus rhythm control and cardioversion  (aspects: management high, disposition medium)
-    - Up to what duration of AF cardioversion may proceed without prior anticoagulation or imaging to exclude thrombus [ESC AF 2024]
-    - Choice of rate-control drug by ejection fraction and blood pressure [ESC AF 2024]
+    - Up to what duration of AF cardioversion may proceed without prior anticoagulation or imaging to exclude thrombus [ESC AF 2024; ACC/AHA/ACCP/HRS AF 2023]
+    - Choice of rate-control drug by ejection fraction and blood pressure [ESC AF 2024; ACC/AHA/ACCP/HRS AF 2023]
     - Wait-and-see or early cardioversion for recent-onset AF [ESC AF 2024]
-    - Whether early rhythm control is indicated in recently diagnosed AF [ESC AF 2024]
+    - Whether early rhythm control is indicated in recently diagnosed AF [ESC AF 2024; ACC/AHA/ACCP/HRS AF 2023]
   - CARD-03c  Antithrombotic combinations after PCI or ACS  (aspects: management high)
-    - Length of triple therapy [ESC AF 2024]
-    - Which antiplatelet stays with the anticoagulant [ESC AF 2024]
-    - When to stop the antiplatelet and continue the anticoagulant alone [ESC AF 2024]
+    - Length of triple therapy [ESC AF 2024; ACC/AHA/ACCP/HRS AF 2023]
+    - Which antiplatelet stays with the anticoagulant [ESC AF 2024; ACC/AHA/ACCP/HRS AF 2023]
+    - When to stop the antiplatelet and continue the anticoagulant alone [ESC AF 2024; ACC/AHA/ACCP/HRS AF 2023]
   - CARD-03d  New AF in acute illness or after surgery  (aspects: management high, prognosis medium)
-    - Whether AF triggered by sepsis or another acute illness calls for long-term anticoagulation [ESC AF 2024]
-    - Rate or rhythm control in AF with haemodynamic compromise during acute illness [ESC AF 2024]
-    - Follow-up and monitoring for recurrence once AF has resolved with the acute illness [ESC AF 2024]
+    - Whether AF triggered by sepsis or another acute illness calls for long-term anticoagulation [ESC AF 2024; ACC/AHA/ACCP/HRS AF 2023]
+    - Rate or rhythm control in AF with haemodynamic compromise during acute illness [ESC AF 2024; ACC/AHA/ACCP/HRS AF 2023]
+    - Follow-up and monitoring for recurrence once AF has resolved with the acute illness [ESC AF 2024; ACC/AHA/ACCP/HRS AF 2023]
 - CARD-04  Arrhythmias and conduction disease
   - CARD-04a  Bradycardia, AV block and pacing  (aspects: diagnosis high, management high)
     - Whether AV block has a reversible cause (drugs, hyperkalaemia, inferior infarction) or needs a pacemaker [ESC pacing 2021]
@@ -168,7 +168,7 @@ drafts an equivalent blueprint in the same format for you to check.
     - When severe primary mitral regurgitation calls for surgery [ESC/EACTS VHD 2025]
     - Whether secondary mitral regurgitation warrants transcatheter repair after optimised therapy [ESC/EACTS VHD 2025]
     - When severe aortic regurgitation calls for surgery [ESC/EACTS VHD 2025]
-    - Choice of anticoagulant for AF with moderate-to-severe rheumatic mitral stenosis [ESC AF 2024]
+    - Choice of anticoagulant for AF with moderate-to-severe rheumatic mitral stenosis [ESC AF 2024; ACC/AHA/ACCP/HRS AF 2023]
   - CARD-05c  Prosthetic valves  (aspects: diagnosis medium, management high)
     - Anticoagulant and INR target after mechanical valve replacement [ESC/EACTS VHD 2025]
     - Antithrombotic therapy after bioprosthetic or transcatheter valve replacement [ESC/EACTS VHD 2025]
@@ -190,21 +190,21 @@ drafts an equivalent blueprint in the same format for you to check.
     - Who needs antibiotic prophylaxis before dental procedures [ESC endocarditis 2023]
 - CARD-06  Hypertension
   - CARD-06a  Hypertensive emergency  (aspects: diagnosis high, management very high)
-    - Whether severe hypertension is an emergency, by acute organ damage [ESC hypertension 2024]
-    - Rate and target of blood-pressure lowering by type of emergency [ESC hypertension 2024]
-    - Choice of intravenous agent by type of emergency [ESC hypertension 2024]
+    - Whether severe hypertension is an emergency, by acute organ damage [ESC hypertension 2024; AHA/ACC hypertension 2025]
+    - Rate and target of blood-pressure lowering by type of emergency [ESC hypertension 2024; AHA/ACC hypertension 2025]
+    - Choice of intravenous agent by type of emergency [ESC hypertension 2024; AHA/ACC hypertension 2025]
   - CARD-06b  Raised blood pressure in the inpatient without organ damage  (aspects: management high)
-    - Whether asymptomatic severe inpatient hypertension calls for urgent or intravenous lowering [ESC hypertension 2024]
+    - Whether asymptomatic severe inpatient hypertension calls for urgent or intravenous lowering [ESC hypertension 2024; AHA/ACC hypertension 2025]
     - Whether to change long-term therapy on the basis of inpatient readings [ESC hypertension 2024]
   - CARD-06c  Chronic hypertension: diagnosis and targets  (aspects: diagnosis high, management high)
-    - Whether out-of-office measurement is needed to confirm the diagnosis [ESC hypertension 2024]
-    - When elevated (not yet hypertensive) blood pressure calls for drug treatment [ESC hypertension 2024]
-    - Systolic target, and when to relax it (frailty, older age, orthostatic hypotension) [ESC hypertension 2024]
-    - Whether to start with a single-pill combination [ESC hypertension 2024]
+    - Whether out-of-office measurement is needed to confirm the diagnosis [ESC hypertension 2024; AHA/ACC hypertension 2025]
+    - When elevated (not yet hypertensive) blood pressure calls for drug treatment [ESC hypertension 2024; AHA/ACC hypertension 2025]
+    - Systolic target, and when to relax it (frailty, older age, orthostatic hypotension) [ESC hypertension 2024; AHA/ACC hypertension 2025]
+    - Whether to start with a single-pill combination [ESC hypertension 2024; AHA/ACC hypertension 2025]
   - CARD-06d  Secondary and resistant hypertension  (aspects: diagnosis high, testing high)
-    - Which patients to screen for primary aldosteronism [ESC hypertension 2024]
+    - Which patients to screen for primary aldosteronism [ESC hypertension 2024; AHA/ACC hypertension 2025]
     - How interfering drugs and potassium affect the aldosterone-renin ratio [ESC hypertension 2024]
-    - Excluding pseudo-resistance and choosing the fourth drug [ESC hypertension 2024]
+    - Excluding pseudo-resistance and choosing the fourth drug [ESC hypertension 2024; AHA/ACC hypertension 2025]
 - CARD-07  Pericardial disease and myocarditis
   - CARD-07a  Acute and recurrent pericarditis  (aspects: diagnosis high, management high, disposition medium)
     - Which features call for admission and further work-up [ESC myocarditis and pericarditis 2025]
@@ -225,10 +225,10 @@ drafts an equivalent blueprint in the same format for you to check.
     - Bedside echocardiography in suspected high-risk PE too unstable for CT [ESC PE 2019; AHA/ACC PE 2026]
   - CARD-08b  Risk stratification and reperfusion  (aspects: prognosis high, management high, disposition high)
     - Classifying intermediate-high versus intermediate-low risk (PESI, RV dysfunction, troponin) [ESC PE 2019; AHA/ACC PE 2026]
-    - Whether systemic thrombolysis is indicated, including rescue in intermediate-high risk [ESC PE 2019; AHA/ACC PE 2026]
-    - Which low-risk patients qualify for early discharge [ESC PE 2019; AHA/ACC PE 2026]
+    - Whether systemic thrombolysis is indicated, including rescue in intermediate-high risk [ESC PE 2019; AHA/ACC PE 2026; ASH VTE treatment 2020]
+    - Which low-risk patients qualify for early discharge [ESC PE 2019; AHA/ACC PE 2026; ASH VTE treatment 2020]
   - CARD-08c  Anticoagulant choice and duration  (aspects: management very high)
-    - Three months or extended anticoagulation, by provoking factor [ESC PE 2019; AHA/ACC PE 2026]
+    - Three months or extended anticoagulation, by provoking factor [ESC PE 2019; AHA/ACC PE 2026; ASH VTE treatment 2020]
     - Choice of anticoagulant in cancer-associated PE [ESC cardio-oncology 2022]
     - Whether a DOAC is appropriate with antiphospholipid syndrome [ESC PE 2019; AHA/ACC PE 2026]
 - CARD-13  Aortic and peripheral vascular disease
@@ -303,7 +303,7 @@ drafts an equivalent blueprint in the same format for you to check.
     - Whether prophylactic or therapeutic heparin is appropriate in non-bleeding DIC [ISTH DIC 2013]
 - HEME-03  Anticoagulation and reversal
   - HEME-03a  Choosing and monitoring an anticoagulant  (aspects: management very high, testing medium)
-    - Whether a DOAC or a vitamin K antagonist suits the indication [ESC AF 2024]
+    - Whether a DOAC or a vitamin K antagonist suits the indication [ESC AF 2024; ACC/AHA/ACCP/HRS AF 2023; ASH VTE treatment 2020]
     - When DOAC levels or anti-Xa activity are worth measuring [EHRA NOAC 2021]
     - How long to interrupt a DOAC before a procedure, and whether to bridge [EHRA NOAC 2021]
   - HEME-03b  Major bleeding and reversal  (aspects: management very high, disposition medium)
@@ -318,7 +318,7 @@ drafts an equivalent blueprint in the same format for you to check.
   - HEME-04a  Deep vein thrombosis: diagnosis and treatment  (aspects: diagnosis high, testing high, management high)
     - How pre-test probability decides between D-dimer and compression ultrasound, and age-adjusted D-dimer [ESVS 2021]
     - Whether an isolated distal DVT is anticoagulated or followed with repeat ultrasound [ESVS 2021]
-    - Whether a first DVT is provoked by a transient or a persistent factor, and so the length of anticoagulation [ESC PE 2019; AHA/ACC PE 2026]
+    - Whether a first DVT is provoked by a transient or a persistent factor, and so the length of anticoagulation [ESC PE 2019; AHA/ACC PE 2026; ASH VTE treatment 2020]
   - HEME-04b  Cancer-associated and unusual-site thrombosis  (aspects: management high, diagnosis medium)
     - Low-molecular-weight heparin versus a DOAC in cancer-associated thrombosis, by bleeding risk and tumour site [ESMO VTE 2023]
     - Whether incidental splanchnic vein thrombosis is anticoagulated, and with which agent in cirrhosis [EASL vascular liver 2025]
@@ -574,18 +574,18 @@ drafts an equivalent blueprint in the same format for you to check.
 ## D. Pulmonary & Critical Care  (weight: 0.64)
 - PULM-01  Pneumonia
   - PULM-01a  Community-acquired: severity and empirical therapy  (aspects: management very high, disposition high, testing medium)
-    - Whether a CURB-65 score calls for ward, high-dependency or intensive care admission [NICE NG250 2025]
-    - Whether a hospitalised patient needs atypical cover or Legionella and pneumococcal urinary antigens [NICE NG250 2025; ERS/ESICM/ESCMID/ALAT sCAP 2023]
-    - Whether to give hydrocortisone in severe community-acquired pneumonia [ERS/ESICM/ESCMID/ALAT sCAP 2023]
-    - How long to treat once the patient is stable [NICE NG250 2025]
+    - Whether a CURB-65 score calls for ward, high-dependency or intensive care admission [NICE NG250 2025; ATS/IDSA CAP 2019]
+    - Whether a hospitalised patient needs atypical cover or Legionella and pneumococcal urinary antigens [NICE NG250 2025; ERS/ESICM/ESCMID/ALAT sCAP 2023; ATS/IDSA CAP 2019]
+    - Whether to give hydrocortisone in severe community-acquired pneumonia [ERS/ESICM/ESCMID/ALAT sCAP 2023; ATS CAP 2025]
+    - How long to treat once the patient is stable [NICE NG250 2025; ATS CAP 2025]
   - PULM-01b  Hospital-acquired and ventilator-associated  (aspects: management very high, diagnosis medium)
     - Whether risk factors for resistant organisms call for anti-pseudomonal or MRSA cover [ERS/ESICM/ESCMID/ALAT HAP/VAP 2017]
     - Narrow empirical therapy versus broad empirical therapy in the low-risk ward patient [ERS/ESICM/ESCMID/ALAT HAP/VAP 2017; NICE NG250 2025]
     - Length of therapy once the patient responds [ERS/ESICM/ESCMID/ALAT HAP/VAP 2017]
   - PULM-01c  Non-resolving pneumonia, aspiration, complications  (aspects: diagnosis high, management high, testing medium)
-    - Whether aspiration pneumonia needs dedicated anaerobic cover [NICE NG250 2025]
+    - Whether aspiration pneumonia needs dedicated anaerobic cover [NICE NG250 2025; ATS/IDSA CAP 2019]
     - When a slow response calls for repeat imaging, a pleural tap or a search for another diagnosis [NICE NG250 2025; BTS pleural 2023]
-    - Timing and need of follow-up chest imaging after recovery [NICE NG250 2025]
+    - Timing and need of follow-up chest imaging after recovery [NICE NG250 2025; ATS/IDSA CAP 2019]
 - PULM-02  COPD
   - PULM-02a  Exacerbation  (aspects: management very high, diagnosis medium, disposition medium)
     - Dose and length of systemic corticosteroid [GOLD 2027; ERS/ATS COPD exacerbations 2017]
@@ -720,14 +720,14 @@ drafts an equivalent blueprint in the same format for you to check.
 ## E. Gastroenterology & Hepatology  (weight: 0.64)
 - GI-01  Gastrointestinal bleeding
   - GI-01a  Upper, non-variceal  (aspects: management very high, disposition high, diagnosis medium)
-    - Whether a Glasgow-Blatchford score allows discharge without inpatient endoscopy [ESGE NVUGIH 2026]
-    - The haemoglobin threshold for red cell transfusion, with and without cardiovascular disease [ESGE NVUGIH 2026]
-    - How soon endoscopy is done after resuscitation [ESGE NVUGIH 2026]
-    - Dose and length of proton pump inhibitor after endoscopic haemostasis [ESGE NVUGIH 2026]
+    - Whether a Glasgow-Blatchford score allows discharge without inpatient endoscopy [ESGE NVUGIH 2026; ACG UGIB 2021]
+    - The haemoglobin threshold for red cell transfusion, with and without cardiovascular disease [ESGE NVUGIH 2026; ACG UGIB 2021]
+    - How soon endoscopy is done after resuscitation [ESGE NVUGIH 2026; ACG UGIB 2021]
+    - Dose and length of proton pump inhibitor after endoscopic haemostasis [ESGE NVUGIH 2026; ACG UGIB 2021]
     - When to restart antiplatelet or anticoagulant therapy [ESGE NVUGIH 2026; ESGE/BSG antithrombotics 2021]
   - GI-01b  Variceal  (aspects: management very high, disposition high)
     - Which drugs to start before endoscopy in suspected variceal bleeding [Baveno VIII 2026]
-    - Whether to give antibiotic prophylaxis [Baveno VIII 2026]
+    - Whether to give antibiotic prophylaxis [Baveno VIII 2026; ACG cirrhosis preventive care 2026]
     - Who qualifies for pre-emptive TIPS [Baveno VIII 2026; EASL TIPS 2025]
     - Secondary prophylaxis after the bleed [Baveno VIII 2026]
   - GI-01c  Lower and obscure  (aspects: management high, testing high, disposition high)
@@ -752,32 +752,32 @@ drafts an equivalent blueprint in the same format for you to check.
     - Management of pain [UEG HaPanEU 2017]
 - GI-03  Cirrhosis
   - GI-03a  Ascites and spontaneous bacterial peritonitis  (aspects: management very high, testing high, interpretation high)
-    - Whether diagnostic paracentesis is needed on admission [EASL decompensated cirrhosis 2018]
-    - Whether the ascitic neutrophil count means SBP, and the albumin dose with treatment [EASL decompensated cirrhosis 2018]
-    - How much albumin after large-volume paracentesis [EASL decompensated cirrhosis 2018; Baveno VIII 2026]
-    - Who gets primary SBP prophylaxis [EASL decompensated cirrhosis 2018]
+    - Whether diagnostic paracentesis is needed on admission [EASL decompensated cirrhosis 2018; AASLD ascites 2021]
+    - Whether the ascitic neutrophil count means SBP, and the albumin dose with treatment [EASL decompensated cirrhosis 2018; AASLD ascites 2021]
+    - How much albumin after large-volume paracentesis [EASL decompensated cirrhosis 2018; Baveno VIII 2026; AASLD ascites 2021]
+    - Who gets primary SBP prophylaxis [EASL decompensated cirrhosis 2018; AASLD ascites 2021]
   - GI-03b  Kidney injury and hepatorenal syndrome  (aspects: management very high, diagnosis high)
-    - How AKI in cirrhosis is staged, and what is stopped first [EASL decompensated cirrhosis 2018]
-    - Whether the criteria for hepatorenal syndrome-AKI are met [EASL decompensated cirrhosis 2018]
-    - Vasoconstrictor choice, and when terlipressin is unsafe [EASL decompensated cirrhosis 2018]
+    - How AKI in cirrhosis is staged, and what is stopped first [EASL decompensated cirrhosis 2018; AASLD ascites 2021]
+    - Whether the criteria for hepatorenal syndrome-AKI are met [EASL decompensated cirrhosis 2018; AASLD ascites 2021]
+    - Vasoconstrictor choice, and when terlipressin is unsafe [EASL decompensated cirrhosis 2018; AASLD ascites 2021]
   - GI-03c  Varices and portal hypertension  (aspects: management high, prevention high)
     - Whether clinically significant portal hypertension can be diagnosed without endoscopy [Baveno VIII 2026]
-    - Carvedilol, propranolol or band ligation to prevent first bleeding or decompensation [Baveno VIII 2026]
+    - Carvedilol, propranolol or band ligation to prevent first bleeding or decompensation [Baveno VIII 2026; ACG cirrhosis preventive care 2026]
     - When to reduce or stop a beta-blocker in decompensated cirrhosis [Baveno VIII 2026]
   - GI-03d  Decompensation, transplant referral, liver cancer surveillance  (aspects: disposition high, prognosis high, prevention medium)
     - When to refer for transplant assessment [EASL liver transplantation 2024]
     - Whether the patient has acute-on-chronic liver failure, and its grade [EASL ACLF 2023]
-    - Who needs surveillance for liver cancer, and how often [EASL HCC 2024]
+    - Who needs surveillance for liver cancer, and how often [EASL HCC 2024; ACG cirrhosis preventive care 2026]
     - Whether the patient meets the criteria for recompensation [Baveno VIII 2026]
 - GI-07  Hepatic encephalopathy
   - GI-07a  Diagnosis and precipitants  (aspects: diagnosis very high, testing high)
-    - What a blood ammonia does and does not tell you [EASL hepatic encephalopathy 2022]
-    - Which precipitants to look for [EASL hepatic encephalopathy 2022]
-    - What else could cause confusion in a patient with cirrhosis [EASL hepatic encephalopathy 2022]
+    - What a blood ammonia does and does not tell you [EASL hepatic encephalopathy 2022; ACG HE 2026]
+    - Which precipitants to look for [EASL hepatic encephalopathy 2022; ACG HE 2026]
+    - What else could cause confusion in a patient with cirrhosis [EASL hepatic encephalopathy 2022; ACG HE 2026]
   - GI-07b  Treatment and prevention  (aspects: management very high, prevention high)
-    - How to dose and titrate lactulose [EASL hepatic encephalopathy 2022]
-    - When rifaximin is added [EASL hepatic encephalopathy 2022]
-    - Whether to restrict dietary protein [EASL hepatic encephalopathy 2022]
+    - How to dose and titrate lactulose [EASL hepatic encephalopathy 2022; ACG HE 2026]
+    - When rifaximin is added [EASL hepatic encephalopathy 2022; ACG HE 2026]
+    - Whether to restrict dietary protein [EASL hepatic encephalopathy 2022; ACG HE 2026]
 - GI-04  Acute liver failure and acute liver injury
   - GI-04a  Recognition and referral  (aspects: diagnosis high, disposition very high)
     - Whether the definition of acute liver failure is met [EASL acute liver failure 2017]
@@ -1191,10 +1191,10 @@ drafts an equivalent blueprint in the same format for you to check.
 ## I. Neurology  (weight: 0.43)
 - NEURO-01  Ischaemic stroke and TIA
   - NEURO-01a  Hyperacute care and reperfusion  (aspects: management very high, diagnosis high, testing medium)
-    - Whether a patient taking a DOAC, or one who wakes with symptoms, can receive thrombolysis [ESO IVT 2021]
-    - Tenecteplase or alteplase, and at which dose [ESO tenecteplase expedited recommendation 2023]
-    - Whether a large-vessel occlusion late in the window or with a large core goes to thrombectomy [ESO-ESMINT thrombectomy 2019, expedited update 2023]
-    - The blood pressure threshold before and after reperfusion [ESO BP in AIS and ICH 2025]
+    - Whether a patient taking a DOAC, or one who wakes with symptoms, can receive thrombolysis [ESO IVT 2021; AHA/ASA AIS 2026]
+    - Tenecteplase or alteplase, and at which dose [ESO tenecteplase expedited recommendation 2023; AHA/ASA AIS 2026]
+    - Whether a large-vessel occlusion late in the window or with a large core goes to thrombectomy [ESO-ESMINT thrombectomy 2019, expedited update 2023; AHA/ASA AIS 2026]
+    - The blood pressure threshold before and after reperfusion [ESO BP in AIS and ICH 2025; AHA/ASA AIS 2026]
   - NEURO-01b  TIA and secondary prevention  (aspects: management high, testing high, disposition medium)
     - How urgently a TIA is assessed and imaged, and whether that happens as an inpatient [ESO TIA 2021]
     - Whether a TIA or minor stroke calls for dual antiplatelet therapy, and for how long [ESO TIA 2021]
@@ -1614,7 +1614,7 @@ drafts an equivalent blueprint in the same format for you to check.
     - How long before surgery to stop each P2Y12 inhibitor, and when to restart [ESC NCS 2022]
 - PERIOP-03  Medical complications after surgery
   - PERIOP-03a  Post-operative AF, myocardial injury and delirium  (aspects: diagnosis high, management high)
-    - Whether AF after non-cardiac surgery calls for long-term anticoagulation [ESC AF 2024]
+    - Whether AF after non-cardiac surgery calls for long-term anticoagulation [ESC AF 2024; ACC/AHA/ACCP/HRS AF 2023]
     - How to work up and treat an asymptomatic postoperative troponin rise [ESC NCS 2022]
     - Prevention and drug treatment of postoperative delirium [ESAIC postoperative delirium 2024]
   - PERIOP-03b  Co-managing the surgical patient  (aspects: management high, disposition medium)
