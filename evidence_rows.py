@@ -242,7 +242,8 @@ def tidy(rows, path):
 ABBREV_FILE = "_abbrev.ai.jsonl"  # in AI_FOLDER; no library file can be named so ("_" first)
 CONTEXT_FILE = "_context.ai.jsonl"
 ABBREV_SOURCES = ("row", "legend", "list", "document", "model", "knowledge", "name")
-ABBREV_ROMAN = re.compile(r"^(?:[IVX]+|I{1,3}[ab]?|IV[ab]?)$")
+# a Roman numeral, ESC's classes ("IIa"), and a level of evidence with its grade ("II-2")
+ABBREV_ROMAN = re.compile(r"^(?:[IVX]+|I{1,3}[ab]?|IV[ab]?|[IV]{1,3}-\d)$")
 # words set in capitals, the grade markers of a graded row, the guidelines' own names, and the
 # Latin shorthands that are not abbreviations to write out
 ABBREV_STOP = frozenset(
@@ -337,6 +338,7 @@ def flat(text):
     """A page's text with the ligatures put right and a word hyphenated at a line's end joined."""
     for a, b in LIGATURES.items():
         text = text.replace(a, b)
+    text = re.sub(r"\xad\s*", "", text.replace("\x02", "-"))  # a soft hyphen; a hyphen's glyph
     return re.sub(r"([a-z])-\n(?!(?:or|and|to)\b)([a-z])", r"\1\2", text)
 
 
@@ -354,6 +356,10 @@ def _short_ok(short):
 def _entry(short, long):
     """(short, long) of a legend's entry fit to keep, or None."""
     long = " ".join(long.split()).rstrip(" .,")
+    # the next entry of a legend that sets some apart by commas: "WDG, widget gear, GTWx, ..."
+    nxt = re.search(r", [\w-]*[A-Z][\w-]*[A-Z][\w-]*, ", long)
+    if nxt:
+        long = long[: nxt.start()]
     if not long or len(long.split()) > ABBREV_LONG_WORDS or ABBREV_NOT_LONG.search(long):
         return None
     if not _short_ok(short) or long == short:
@@ -461,7 +467,7 @@ def legends(page_text):
             m
             and run is not None
             and "\n\n" not in piece.strip()
-            and not re.search(r"\.\s+[A-Z(]", one)
+            and not re.search(r"(?<!e\.g)(?<!i\.e)\.\s+[A-Za-z(]", one)
         ):
             got = _entry(m.group(1), m.group(2))
             if got:
@@ -539,7 +545,8 @@ def _list_page(text):
             if n in used:
                 continue
             near = [c for c in open_cols if abs(c - col) <= 2]
-            if near and open_cols[near[0]] in got:
+            heading = re.match(r"[A-Z]{3,}\b", cell)  # "AFFILIATIONS:", the next block's heading
+            if near and open_cols[near[0]] in got and not heading:
                 short = open_cols[near[0]]
                 got[short] = got[short] + " " + cell
                 here[near[0]] = short

@@ -29,6 +29,7 @@ def test_abbreviations_in_a_row():
     # not: Roman numerals, words set in capitals, e.g., a capitalised ordinary word
     assert spans("Class III, IIb and IV; e.g. ALL widgets OR none", known={"Class"}) == []
     assert spans("Give 5 IU/litre of widget") == []  # a unit, not an abbreviation
+    assert spans("Widgets are counted (II-2;1).") == []  # a level of evidence and its grade
     # a footnote letter after a listed short form is looked up without it
     assert er.lookup("WDGc", {"WDG": "widget drive gear"}) == ("WDG", "widget drive gear")
     assert er.lookup("WDGs", {"WDG": "widget drive gear"}) == ("WDG", "widget drive gear")
@@ -45,6 +46,7 @@ def test_semicolon_legends_in_three_forms_and_their_guards():
         "Next table.\nQZ = quartz zone; RX = rotor axle.\n"
         "XY: x yard; ZQ: zinc quill\n\n"
         "A sentence, with a comma; and a semicolon is not a legend.\n"
+        "AB, axle bolt; HDx, high duty. a HDx is set; CD, cog drive, EFx, extra fixings.\n\n"
         "FOO, see Table 3 of the widget guideline of 2019; BAR, bar room\n"
     )
     got = er.legends(page)
@@ -56,7 +58,13 @@ def test_semicolon_legends_in_three_forms_and_their_guards():
     }
     assert maps[1] == {"QZ": "quartz zone", "RX": "rotor axle"}
     assert maps[2] == {"XY": "x yard", "ZQ": "zinc quill"}
-    assert len(maps) == 3  # the sentence, and the reference with a year and "Table", are not
+    # a full stop ends an entry; an entry set apart by a comma does not run on into the next
+    assert maps[3] == {"AB": "axle bolt", "HDx": "high duty"}
+    assert len(maps) == 4  # the sentence, and the reference with a year and "Table", are not
+    assert er.legends("QQ, cog\xad wheel; RR, rim\x02rod.")[0][1] == {
+        "QQ": "cogwheel",
+        "RR": "rim-rod",
+    }
     offsets = [o for o, _ in got]
     assert offsets == sorted(offsets)
 
@@ -96,6 +104,11 @@ def test_the_guidelines_own_list_in_two_columns():
     assert found["WAG"] == "widget a gear" and found["WPG"] == "widget p gear"
     assert found["WLG"] == "widget l gear wrapped name"
     assert found["WKG"] == "widget k gear"
+    # the heading of the next block in the long forms' column does not go on a long form
+    page = "   WAG     widget a gear\n           AFFILIATIONS: From the widget works"
+    assert er._list_page(page) == {"WAG": "widget a gear"}
+    assert er._entry("CD", "cog drive, EFx, extra fixings") == ("CD", "cog drive")
+    assert er._entry("CHx", "Cog, Hub, Axle") == ("CHx", "Cog, Hub, Axle")
     # a paragraph list under "Abbreviations:"
     para = "Abbreviations: " + "; ".join("%s, %s" % e for e in ENTRIES[:7]) + ".\n"
     found, pages = er.abbreviation_list(["Widgets.", para], ["Widgets.", para])
