@@ -255,3 +255,30 @@ def test_revisited_is_a_status_label():
     ]
     rows = er.graded_rows(["\n".join(lines) + "\n"])
     assert rows[0]["text"].startswith("For adults with widgets and gadgets")
+
+
+def test_font_runs_asks_pdftohtml_only_for_a_file_with_one_of_the_fonts(tmp_path):
+    pdf = tmp_path / "widgets.pdf"
+    pdf.write_bytes(b"%PDF-1.4 widgets")
+    calls = []
+
+    class Done:
+        def __init__(self, out):
+            self.stdout, self.returncode = out.encode(), 0
+
+    def run(cmd, **kw):
+        calls.append(cmd[0])
+        if cmd[0] == "pdffonts":
+            return Done("name type\nABCDEF+%s Type 1C\n" % listed)
+        return Done(xml([(TEXT_FONT, "5"), ("AdvPi1", "m"), (TEXT_FONT, "g")]))
+
+    listed = TEXT_FONT
+    assert er.font_runs(str(pdf), run) == []
+    assert calls == ["pdffonts"]
+    er._FONTS.clear()
+    calls[:] = []
+    listed = "AdvPi1"
+    assert er.font_runs(str(pdf), run) == [[(TEXT_FONT, "5"), ("AdvPi1", "m"), (TEXT_FONT, "g")]]
+    assert calls == ["pdffonts", "pdftohtml"]
+    assert er.font_runs(str(pdf), run) and calls == ["pdffonts", "pdftohtml"]  # kept
+    er._FONTS.clear()

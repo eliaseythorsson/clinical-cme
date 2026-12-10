@@ -211,25 +211,35 @@ def font_runs_of(xml):
 
 
 def font_runs(path, run=subprocess.run):
-    """`font_runs_of` a PDF ([] when pdftohtml is not there or fails), kept for the last file."""
+    """`font_runs_of` a PDF, kept for the last file: [] when it has none of FONT_SIGNS's fonts
+    (`pdffonts`), or when pdftohtml is not there or fails."""
     try:
         st = os.stat(path)
         key = (path, st.st_size, st.st_mtime_ns)
     except OSError:
         return []
     if key not in _FONTS:
+        got = []
         try:
-            done = run(
-                ["pdftohtml", "-xml", "-i", "-q", "-stdout", "-enc", "UTF-8", path],
+            # pdffonts first: pdftohtml (slower) only for a file that has one of the fonts
+            listed = run(
+                ["pdffonts", "-l", "9999", path],
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
                 check=False,
-            )
-            got = (
-                font_runs_of(done.stdout.decode("utf-8", "replace")) if not done.returncode else []
-            )
+            ).stdout.decode("utf-8", "replace")
+            names = {_font_family(w) for w in listed.split()}
+            if names & {f for fonts, _, _ in FONT_SIGNS for f in fonts}:
+                done = run(
+                    ["pdftohtml", "-xml", "-i", "-q", "-stdout", "-enc", "UTF-8", path],
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    check=False,
+                )
+                if not done.returncode:
+                    got = font_runs_of(done.stdout.decode("utf-8", "replace"))
         except OSError:
-            got = []
+            pass
         _FONTS.clear()
         _FONTS[key] = got
     return _FONTS[key]
