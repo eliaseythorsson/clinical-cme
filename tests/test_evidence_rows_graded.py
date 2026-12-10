@@ -388,26 +388,25 @@ def test_a_statement_whose_sign_came_apart_from_its_bar_is_left_out():
     under it; pdftotext can read the bar on a line of its own and the words around it out of
     order. Such a statement is left out (its first, whole reading is kept), never kept
     scrambled; one where the bar follows the sign on the next line is whole."""
-    rows = er.graded_rows(
-        pages(
-            [
-                "• In adults with a widget count >",
-                "−200 per ml, widget therapy is recommended (LoE 1, strong recommendation).",
-                "• In children with a widget level >",
-                "−20, widget therapy should be given (LoE 2, strong recommendation).",
-            ],
-            [
-                "In adults with a widget count >",
-                "−200 per ml, widget therapy is recommended (LoE 1, strong recommendation).",
-                ">20, widget therapy should be given",
-                "In children with a widget level −",
-                "(LoE 2, strong recommendation).",
-                "Widget counts are measured yearly (LoE 5, weak recommendation).",
-                "−30% of widgets, and a fall by >",
-                "Widget scores fall in responders (LoE 3).",
-            ],
-        )
+    widgets = pages(
+        [
+            "• In adults with a widget count >",
+            "−200 per ml, widget therapy is recommended (LoE 1, strong recommendation).",
+            "• In children with a widget level >",
+            "−20, widget therapy should be given (LoE 2, strong recommendation).",
+        ],
+        [
+            "In adults with a widget count >",
+            "−200 per ml, widget therapy is recommended (LoE 1, strong recommendation).",
+            ">20, widget therapy should be given",
+            "In children with a widget level −",
+            "(LoE 2, strong recommendation).",
+            "Widget counts are measured yearly (LoE 5, weak recommendation).",
+            "−30% of widgets, and a fall by >",
+            "Widget scores fall in responders (LoE 3).",
+        ],
     )
+    rows = er.graded_rows(widgets, bar_signs=True)
     texts = [(r["page"], r["text"]) for r in rows]
     assert texts == [
         (
@@ -425,4 +424,8 @@ def test_a_statement_whose_sign_came_apart_from_its_bar_is_left_out():
         "In adults with a widget count ≥200 per ml"
     )
     assert er.graded_scrambled("a\nwith a level −\nb") == [(0, 18)]
+    # elsewhere a line may start with a negative figure: nothing is left out for it
+    loose = [r["text"] for r in er.graded_rows(widgets)]
+    assert len(loose) > len(rows)
+    assert any(t.startswith("Widget counts are measured yearly") for t in loose)
     assert er.graded_scrambled("a count >\n−20 per ml") == []

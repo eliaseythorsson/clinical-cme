@@ -325,5 +325,10 @@ def test_signs_a_font_garbled_are_put_right_and_only_where_the_page_was_seen():
         "after 3–6 months, 72–96 hours"
     )
     assert er.clean_signs("after 3e6 months", "IAP widgets 2031.pdf") == "after 3e6 months"
+    assert er.clean_signs("for 2e5 years", "ESMO bone health in cancer 2020.pdf") == "for 2–5 years"
+    for name in ("ESC ERS PH 2022.pdf", "ATS OHS 2019.pdf"):
+        assert er.clean_signs("a widget count ,8 or .5 (, 20%)", name) == (
+            "a widget count <8 or >5 (<20%)"
+        )
     rows = er.tidy([{"text": "value >_20"}], "/lib/ESC widgets 2031.pdf")
     assert rows == [{"text": "value ≥20"}]

@@ -53,8 +53,8 @@ issue #321):
            (A to E), None for an EASL/Baveno statement graded by LoE alone. number: its label's
            ("3.6.1", "24", "4-1.2c"), None for a bullet. A sentence that reports another
            guideline's graded recommendation is not a row, nor a statement whose words a
-           sign's bar read apart from the sign put out of order (`graded_scrambled`, issue
-           #321).
+           sign's bar read apart from the sign put out of order (`graded_scrambled`, in the
+           files of BAR_SIGN_FILES only; issue #321).
     esc    ESC class-and-level recommendation tables (`esc_rows(plain, whole, left, right)`: the
            pages read without -layout, with it, and by each half), the summary tables (new,
            revised, what to do) left out. strength: the class. Text is kept only as it stands
@@ -122,31 +122,43 @@ SIGNS = (
 # was seen to mean the sign: elsewhere the same characters can be what they look like ("> −2.5").
 # The Journal of Hepatology's font sets the at-least sign as ">" with a bar under it, which
 # pdftotext reads as "> −" (each EASL file named was compared with its page images, issue #321).
+BAR_SIGN_FILES = (
+    "Baveno VIII 2026",
+    "EASL-EASD-EASO MASLD 2024",
+    "EASL ACLF 2023",
+    "EASL AIH 2025",
+    "EASL HBV 2025",
+    "EASL HCC 2024",
+    "EASL TIPS 2025",
+    "EASL haemochromatosis 2022",
+    "EASL hepatic encephalopathy 2022",
+    "EASL liver transplantation 2024",
+    "EASL-ERN Wilson 2025",
+)
 SIGNS_OF = (
     (
-        (
-            "Baveno VIII 2026",
-            "EASL-EASD-EASO MASLD 2024",
-            "EASL ACLF 2023",
-            "EASL AIH 2025",
-            "EASL HBV 2025",
-            "EASL HCC 2024",
-            "EASL TIPS 2025",
-            "EASL haemochromatosis 2022",
-            "EASL hepatic encephalopathy 2022",
-            "EASL liver transplantation 2024",
-            "EASL-ERN Wilson 2025",
-        ),
+        BAR_SIGN_FILES,
         (
             # before a figure, a fibrosis stage ("F3") or a grade in Roman figures ("II")
             (re.compile(r">\s?−\s?(?=\d|F\d|[IV]+\b)"), "≥"),
             (re.compile(r"<\s?−\s?(?=\d|F\d|[IV]+\b)"), "≤"),
         ),
     ),
-    # that journal's font gives an en dash between figures as "e" ("3e6 months")
-    (("IAP 2025",), ((re.compile(r"(?<=\d)e(?=\d)"), "–"),)),
+    # these journals' fonts give an en dash between figures as "e" ("3e6 months"); the ESMO
+    # files' three places were seen on the page (issue #321)
     (
-        ("ESC VA 2022", "ESC cardio-oncology 2022", "ESC NCS 2022"),
+        ("IAP 2025", "ESMO CIPN 2020", "ESMO bone health in cancer 2020"),
+        ((re.compile(r"(?<=\d)e(?=\d)"), "–"),),
+    ),
+    (
+        # ESC ERS PH 2022 and ATS OHS 2019: each place in their rows seen on the page (#321)
+        (
+            "ESC VA 2022",
+            "ESC cardio-oncology 2022",
+            "ESC NCS 2022",
+            "ESC ERS PH 2022",
+            "ATS OHS 2019",
+        ),
         (
             (re.compile(r"(?<=[\s(]),\s?(?=\d)"), "<"),  # also "LVEF , 50%"
             (re.compile(r"(?<=[\s(])\.(?=\d)"), ">"),
@@ -594,7 +606,7 @@ def _bullet_alone_next(lines, i, bullet):
     return False
 
 
-def graded_rows(pages):
+def graded_rows(pages, bar_signs=False):
     """Statements that carry a strength marker, from a guideline's pages' text (pdftotext without
     -layout, one string per page): rows {page, number, text, strength, certainty, grade}.
 
@@ -604,9 +616,10 @@ def graded_rows(pages):
     (2C)") extends the same row. A statement that says what a grade means is left out, and one
     that comes again (a summary before the body) keeps its first place. A statement read
     where a sign's bar came apart from its sign (`graded_scrambled`) is left out: its words may
-    be out of order."""
+    be out of order. Only with `bar_signs`, for a file whose font sets such a sign
+    (BAR_SIGN_FILES): elsewhere a line can start with a negative figure ("−2.5")."""
     text, starts = _graded_text(pages)
-    scrambled = graded_scrambled(text)
+    scrambled = graded_scrambled(text) if bar_signs else []
     # prev: the row the last marker closed, None when it was left out, False before the first
     rows, seen, prev_end, prev = [], set(), 0, False
     for m in GRADED_MARK.finditer(text):
@@ -654,7 +667,8 @@ def graded_rows(pages):
 
 def graded(path):
     """`graded_rows` of a PDF."""
-    return tidy(graded_rows(pdf_pages(path)), path)
+    bar_signs = os.path.basename(path).startswith(BAR_SIGN_FILES)
+    return tidy(graded_rows(pdf_pages(path), bar_signs), path)
 
 
 # ---------------------------------------------------------------- ESC: class and level tables
