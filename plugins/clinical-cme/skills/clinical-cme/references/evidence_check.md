@@ -72,7 +72,8 @@ your list file; `<skill>` the folder that holds `references/`.
    in its own words, with its `number`, `page`, `strength` and `level` where the guideline gives
    them) gives the recommendation in question: under **Source** give the document, the row's
    number or page and its strength, "read in the learner's own library". Each row has a
-   `status`. A `confirmed` row was read against its page before, in this very file: it settles
+   `status`. A row may come with `context`, `expanded` and `unexplained` (rule 16): judge what
+   the row says by `expanded` within its `context`, and compare `text` with the passage. A `confirmed` row was read against its page before, in this very file: it settles
    the claim by itself. An `unconfirmed` or `stale` row (never read against its page, or read in
    a file since replaced or for an older edition) settles nothing yet: read its page's passage
    (the same keywords, `--full`) first. When the passage says what the row says (the same

@@ -215,3 +215,38 @@ def test_the_cards_handed_over_never_change_the_plan(work):
     library(work)
     handed(work)
     assert work.read_json("plan.json") == before
+
+
+def test_the_cards_carry_a_rows_context_and_expanded_wording(work, monkeypatch):
+    """Issue #324: a card's row holds the build's `context`, `expanded` and `unexplained`;
+    `topic-cards` hands them to the author, and the cards' index gives them to the checker."""
+    real = index
+
+    def with_extras():
+        header, lines = real()
+        for line in lines:
+            if len(line) > 3 and line[2] == PREGNANCY:
+                line[3].update(
+                    context="Widget carriers",
+                    expanded="Do not offer sprocket therapy (ST) to widget carriers in pregnancy.",
+                    abbr=[["ST", "sprocket therapy", "legend"]],
+                    unexplained=["QQ"],
+                )
+        return header, lines
+
+    monkeypatch.setitem(globals(), "index", with_extras)
+    work.write("plan.json", plan())
+    cards = library(work)
+    _, _, got = handed(work)
+    row = pregnancy_row(got)
+    assert list(row)[-4:] == ["context", "text", "expanded", "unexplained"]
+    assert row["context"] == "Widget carriers" and row["unexplained"] == ["QQ"]
+    assert "abbr" not in row and "unexplained" in got["how"]
+    rid = row["row"]
+    # the cards' index, before the library's database is brought in
+    os.remove(work.p("library.db"))
+    claim = cite(work, rid)
+    (cited,) = claim["cited"]
+    assert cited["source"] == "cards" and cited["expanded"].startswith("Do not offer sprocket")
+    assert cited["context"] == "Widget carriers" and cited["unexplained"] == ["QQ"]
+    assert any(r.get("expanded") for c in cards[1:] for r in c["rows"])

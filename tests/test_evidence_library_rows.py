@@ -367,3 +367,171 @@ def test_merge_takes_the_other_copy_and_an_unknown_row_is_refused(work, tmp_path
     bad = work.run("evidence-confirm", "--work", work.path, "--row", "nope:1", ok=False)
     assert bad.returncode != 0 and "nope:1" in bad.stdout
     assert work.run("evidence-confirm", "--work", work.path, ok=False).returncode != 0
+
+
+# ---------------------------------------------------------------- abbreviations (issue #324)
+
+ABBREV_BODY = [
+    "1 Recommendations",
+    "WDG, widget drive gear; RX, rotor axle.",
+    "1.1 Recognising widget deficiency",
+    "1.1.1 Offer a WDG count to adults with RX and pallor. [2019]",
+    "1.1.2 Consider a ZZ check after 3 months if the first WDG count is borderline. [2031]",
+]
+
+
+@pytest.fixture
+def abbrev_pdf(monkeypatch):
+    monkeypatch.setattr(ER, "pdf_pages", lambda path, **kw: pages(INTRO, ABBREV_BODY))
+
+
+def test_the_build_writes_abbreviations_out_beside_the_wording(tmp_path, abbrev_pdf):
+    import json
+
+    folder = library(tmp_path)
+    kept = []
+    header, lines = ei.build_library(folder, "2026-12-08", fake_run, abbreviations_out=kept)
+    _, recs = ei.split_lines(lines)
+    one, two = [r[3] for r in recs]
+    assert recs[0][2] == "Offer a WDG count to adults with RX and pallor. [2019]"
+    assert one["expanded"] == (
+        "Offer a widget drive gear (WDG) count to adults with rotor axle (RX) and pallor. [2019]"
+    )
+    assert one["abbr"] == [["WDG", "widget drive gear", "legend"], ["RX", "rotor axle", "legend"]]
+    assert "unexplained" not in one and "context" not in one
+    # the generated page's footer, which the NICE reader takes into its last row, names "NG999"
+    assert two["unexplained"] == ["ZZ", "NG999"]
+    # the ids and the wording are those of a build without abbreviations, which says so
+    plain = types.SimpleNamespace(
+        **{k: getattr(ER, k) for k in ("PARSERS", "FAMILY_FILES", "with_ai", "ai_file")}
+    )
+    before_header, before = ei.build_library(folder, "2026-12-08", fake_run, rows=plain)
+    _, old = ei.split_lines(before)
+    assert [(r[2], r[3]["id"]) for r in old] == [(r[2], r[3]["id"]) for r in recs]
+    assert all(set(r[3]) == set(ei.ROW_FIELDS) for r in old)
+    assert "nothing expanded" in ei.summary(before_header, before, "x", b"")["rows_abbrev_note"]
+    # the same input gives the same bytes
+    again = ei.build_library(folder, "2026-12-08", fake_run)
+    assert ei.pack(*again) == ei.pack(header, lines)
+    said = ei.summary(header, lines, "x", b"")
+    assert said["rows_abbrev"]["rows_with"] == 2 and said["rows_abbrev"]["rows_whole"] == 1
+    assert said["rows_abbrev"]["todo"] == 1
+    assert said["rows_abbrev"]["by_family"] == {
+        "nice": {"rows_with": 2, "rows_whole": 1, "todo": 1}
+    }
+    assert said["rows_abbrev"]["by_source"] == {"legend": 3, "unexplained": 2}
+    assert "widget drive" not in json.dumps(said)  # counts, never wording
+    nice = [d for d in header["documents"] if d.get("rows")][0]
+    assert nice["abbrev"] == {"legends": 2, "list": 0, "text": 0}
+    if not ei.has_fts5():
+        return
+    db = tmp_path / "library.db"
+    ei.write_db(str(db), header, lines, kept)
+    with sqlite3.connect(str(db)) as con:
+        got = con.execute("select context, expanded, unexplained, abbr from rows").fetchall()
+        table = con.execute("select page, source, short, long from abbreviations").fetchall()
+    assert got[0][:3] == (None, one["expanded"], None) and json.loads(got[0][3]) == one["abbr"]
+    assert got[1][2] == "ZZ; NG999"
+    assert table == [(2, "legend", "WDG", "widget drive gear"), (2, "legend", "RX", "rotor axle")]
+    # the model's work: the row with ZZ
+    assert [x["ask"] for x in ER.abbrev_todo(str(db))] == [["ZZ", "NG999"]]
+
+
+def test_an_answer_kept_in_the_library_folder_is_applied(tmp_path, abbrev_pdf):
+    import json
+
+    folder = library(tmp_path)
+    _, lines = ei.build_library(folder, "2026-12-08", fake_run)
+    row = ei.split_lines(lines)[1][1]
+    os.makedirs(os.path.join(folder, "_rows"))
+    before = ei.library_fingerprint(folder)
+    with open(os.path.join(folder, "_rows", ER.ABBREV_FILE), "w", encoding="utf-8") as f:
+        f.write(
+            json.dumps(
+                {
+                    "row": row[3]["id"],
+                    "text_sha": ER.text_sha(row[2]),
+                    "abbr": {"ZZ": "zinc zone", "NG999": "="},
+                }
+            )
+            + "\nnot json\n"
+        )
+    assert ei.library_fingerprint(folder) != before  # a new answer rebuilds
+    header, lines = ei.build_library(folder, "2026-12-08", fake_run)
+    two = ei.split_lines(lines)[1][1][3]
+    assert two["abbr"] == [
+        ["ZZ", "zinc zone", "knowledge"],
+        ["WDG", "widget drive gear", "legend"],
+        ["NG999", None, "name"],
+    ]
+    assert "unexplained" not in two and two["expanded"].startswith("Consider a zinc zone (ZZ)")
+    said = ei.summary(header, lines, "x", b"")["rows_abbrev"]
+    assert said["answers"] == {"read": 1, "used": 1, "stale": 0, "problems": 1}
+    assert said["todo"] == 0
+
+
+@pytest.mark.parametrize("form", ["lines", "database"])
+def test_evidence_match_gives_the_rows_context_and_expanded_wording(
+    work, tmp_path, abbrev_pdf, form
+):
+    header, lines = ei.build_library(library(tmp_path), "2026-12-08", fake_run)
+    _, recs = ei.split_lines(lines)
+    recs[1][3]["context"] = "Widgets in adults"
+    if form == "lines":
+        with open(work.p("library.jsonl.gz"), "wb") as f:
+            f.write(ei.pack(header, lines))
+    else:
+        if not ei.has_fts5():
+            pytest.skip("this Python's sqlite3 has no FTS5")
+        ei.write_db(work.p("library.db"), header, lines)
+    out = work.run_json(
+        "evidence-match", "--work", work.path,
+        "--find", "1=ZZ check; borderline; months", "--tag", "1=" + NICE_TAG,
+        "--row", "1=" + recs[0][3]["id"],
+    )  # fmt: skip
+    claim = out["claims"][0]
+    row = claim["rows"][0]
+    assert list(row)[-4:] == ["context", "text", "expanded", "unexplained"]
+    assert row["context"] == "Widgets in adults" and row["unexplained"] == ["ZZ", "NG999"]
+    assert (
+        row["expanded"].startswith("Consider a ZZ check")
+        and "widget drive gear (WDG)" in row["expanded"]
+    )
+    assert "abbr" not in row
+    cited = claim["cited"][0]
+    assert cited["expanded"] == recs[0][3]["expanded"] and "context" not in cited
+    assert "unexplained" not in cited
+
+
+def test_a_database_from_before_the_new_columns_reads_as_before(work, tmp_path, abbrev_pdf):
+    if not ei.has_fts5():
+        pytest.skip("this Python's sqlite3 has no FTS5")
+    header, lines = ei.build_library(library(tmp_path), "2026-12-08", fake_run)
+    ei.write_db(work.p("library.db"), header, lines)
+    db = sqlite3.connect(work.p("library.db"))
+    old = ", ".join(c.split()[0] for c in ei.ROW_COLUMNS[:11])  # the columns at c2d89c1
+    db.executescript(
+        "create table old as select rowid as n, %s from rows order by rowid; drop table rows;"
+        "create table rows(%s); insert into rows(rowid, %s) select n, %s from old; drop table old;"
+        % (old, ", ".join(ei.ROW_COLUMNS[:11]), old, old)
+    )
+    db.commit()
+    assert "expanded" not in {r[1] for r in db.execute("pragma table_info(rows)")}
+    db.close()
+    out = work.run_json(
+        "evidence-match", "--work", work.path,
+        "--find", "1=ZZ check; borderline; months", "--tag", "1=" + NICE_TAG,
+    )  # fmt: skip
+    row = out["claims"][0]["rows"][0]
+    assert not {"context", "expanded", "unexplained"} & set(row) and row["text"]
+
+
+def test_a_paraphrased_row_never_carries_the_wording_written_out():
+    row = {"context": "Widgets", "expanded": "Widget drive gear (WDG).", "unexplained": "A1; B2"}
+    assert cme._row_extras(row, {"wording": "paraphrase"}) == {}
+    assert cme._row_extras(dict(row, wording="paraphrase"), None) == {}
+    assert cme._row_extras(row, {}) == {
+        "context": "Widgets",
+        "expanded": "Widget drive gear (WDG).",
+        "unexplained": ["A1", "B2"],
+    }

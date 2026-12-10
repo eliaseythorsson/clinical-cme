@@ -392,6 +392,10 @@ def document_blocks(path, run=subprocess.run):
 # evidence_rows.py; `ai`: by a model, issue #268; `rule+ai`: by both, with the same class and
 # level, in the rule's wording) and `confirmed` whether it has been read against its page by a
 # second, independent reader (a model agreeing with the rule, or a checker; 0 until then).
+# ROW_EXTRA (issue #324), written only where set: `context` (the sub-heading of the table the
+# row stands under), `expanded` (`text` with its abbreviations written out), `abbr` (each
+# abbreviation, its long form and where that came from) and `unexplained` (those no source
+# explained); neither `text` nor `id` depends on them.
 ROW_FIELDS = (
     "id",
     "page",
@@ -403,6 +407,7 @@ ROW_FIELDS = (
     "source",
     "confirmed",
 )
+ROW_EXTRA = ("context", "expanded", "abbr", "unexplained")
 ROW_COLUMNS = (
     "id text primary key",
     "doc integer",
@@ -415,6 +420,10 @@ ROW_COLUMNS = (
     "family text",
     "source text",
     "confirmed integer",
+    "context text",
+    "expanded text",
+    "unexplained text",
+    "abbr text",
 )
 ROWS_FILE = "evidence_rows.py"
 AI_FOLDER = "_rows"  # where a model's rows are kept in a library folder (evidence_rows.AI_FOLDER)
@@ -444,6 +453,10 @@ def row_record(line):
         row.get("family"),
         row.get("source") or "rule",
         int(row.get("confirmed") or 0),
+        row.get("context") or None,
+        row.get("expanded") or None,
+        "; ".join(row["unexplained"]) if row.get("unexplained") else None,
+        json.dumps(row["abbr"], ensure_ascii=False) if row.get("abbr") else None,
     )
 
 
@@ -569,6 +582,47 @@ def with_ai(module, folder, rel, rows):
         return rows, None
 
 
+def read_kept(module, folder, name, key):
+    """({row id: record}, problems) of a model's answers kept as `_rows/<name>` in the library
+    folder (issue #324), none when `module` cannot read them."""
+    if module is None or not hasattr(module, "read_answers"):
+        return {}, []
+    try:
+        return module.read_answers(os.path.join(folder, AI_FOLDER, name), key)
+    except (OSError, ValueError):
+        return {}, ["the file could not be read"]
+
+
+def abbreviations(module, path, parsed, lines, answers):
+    """Issue #324, for one document's rows: its table's sub-heading as `context` and its
+    abbreviations written out (`expanded`, `abbr`, `unexplained`), set in the row's dict of
+    each of `lines` (the lines `row_lines` made of `parsed`, in order). Returns (sources'
+    entries [(page, source, short, long)], counts {legends, list, text}, abbreviation report,
+    context report); a failure raises, and costs these fields only."""
+    kept = [r for r in parsed if " ".join(str(r.get("text") or "").split())]
+    rows = []
+    for r, line in zip(kept, lines):
+        one = {"id": line[3]["id"], "page": line[3]["page"], "text": line[2]}
+        for k in ("heading", "context"):
+            if k in r:
+                one[k] = r[k]
+        rows.append(one)
+    rows, context = module.apply_context(rows, answers["context"])
+    sources = module.abbreviation_sources(path)
+    rows, report = module.expand(rows, sources, answers["abbr"])
+    for line, row in zip(lines, rows):
+        for k in ROW_EXTRA:
+            if row.get(k):
+                line[3][k] = row[k]
+    entries = module.source_entries(sources)
+    counts = {
+        "legends": sum(1 for _, s, _, _ in entries if s == "legend"),
+        "list": sum(1 for _, s, _, _ in entries if s == "list"),
+        "text": sum(1 for _, s, _, _ in entries if s == "text"),
+    }
+    return entries, counts, report, context
+
+
 # ---------------------------------------------------------------- writing
 
 
@@ -582,7 +636,7 @@ def pack(header, rows):
     return buf.getvalue()
 
 
-DB_VERSION = 2  # 2: the `rows` table beside the passages (issue #266)
+DB_VERSION = 3  # 2: the `rows` table beside the passages (issue #266); 3: ROW_EXTRA (#324)
 FOLD_VERSION = 1  # the engine folds a claim's keywords the same way (cme_engine/evidence.py)
 
 
@@ -608,13 +662,15 @@ def has_fts5():
         return False
 
 
-def write_db(path, header, rows):
+def write_db(path, header, rows, abbreviations=()):
     """The index as a SQLite database with a full-text index (FTS5) over the folded text: what
     the engine asks first, a lookup in a millisecond with the rarer keyword counting for more.
     Tables: `meta` (key, value), `documents` (id, json), `passages` (id, doc, locator, text) and
     `passages_fts` (the folded text, by the passage's id); `rows` (ROW_COLUMNS: a guideline's
-    recommendations, issue #266) and `rows_fts` (the folded text, by the row's rowid). `rows`
-    are the index's lines of passages and of rows as `pack` writes them."""
+    recommendations, issue #266) and `rows_fts` (the folded text, by the row's rowid; `text`
+    alone); `abbreviations` (doc, page, source, short, long: each legend, list and definition
+    at first use the build read, issue #324). `rows` are the index's lines of passages and of
+    rows as `pack` writes them."""
     lines, recs = split_lines(rows)
     # built in a temporary folder and copied into place: a synced or mounted folder may not
     # let SQLite delete its journal there
@@ -630,7 +686,9 @@ def write_db(path, header, rows):
             "tokenize='porter unicode61');"
             "create table rows(%s);"
             "create virtual table rows_fts using fts5(folded, content='', "
-            "tokenize='porter unicode61');" % ", ".join(ROW_COLUMNS)
+            "tokenize='porter unicode61');"
+            "create table abbreviations(doc integer, page integer, source text, short text, "
+            "long text);" % ", ".join(ROW_COLUMNS)
         )
         meta = {
             "kind": "evidence_db",
@@ -664,6 +722,7 @@ def write_db(path, header, rows):
             "insert into rows_fts(rowid, folded) values(?, ?)",
             [(n + 1, fold_text(r[2])) for n, r in enumerate(recs)],
         )
+        db.executemany("insert into abbreviations values(?, ?, ?, ?, ?)", list(abbreviations))
         db.commit()
         db.execute("vacuum")
     finally:
@@ -856,7 +915,8 @@ def build_cards(db_path, blueprint, today, top=CARD_ROWS):
     line, then one card per decision point and tag whose guideline has rows that hold the
     point's words: {"subtopic", "point" (its place in the sub-topic, from 1), "decision" (the
     point's text), "tag", "rows": [{"row", "page", "number", "section", "strength", "level",
-    "read_by", "confirmed", "rank", "matched", "text"}]}. `report` counts the points, the pairs of point and
+    "read_by", "confirmed", "rank", "matched", "text", and where set "context", "expanded",
+    "unexplained" (issue #324)}]}. `report` counts the points, the pairs of point and
     tag, and why a pair got no card: its guideline is not in the library (`no_document`, with
     the tags most cited), has no rows (`no_rows`), or no row holds the point's words
     (`no_match`)."""
@@ -869,6 +929,8 @@ def build_cards(db_path, blueprint, today, top=CARD_ROWS):
                 if t:
                     by_tag.setdefault(tag_key(t), []).append(n)
         with_rows = {d for (d,) in db.execute("select distinct doc from rows")}
+        columns = {r[1] for r in db.execute("pragma table_info(rows)")}
+        extra = [c for c in ("context", "expanded", "unexplained") if c in columns]
         cards, points, missing = [], set(), {}
         report = {"pairs": 0, "cards": 0, "no_document": 0, "no_rows": 0, "no_match": 0}
         listed = blueprint_points(blueprint)
@@ -891,11 +953,13 @@ def build_cards(db_path, blueprint, today, top=CARD_ROWS):
                     continue
                 rows = []
                 for rowid, rank, matched in found:
-                    rid, page, number, section, text, strength, level, source, done = db.execute(
+                    got = db.execute(
                         "select id, page, number, section, text, strength, level, source, "
-                        "confirmed from rows where rowid = ?",
+                        "confirmed%s from rows where rowid = ?" % "".join(", " + c for c in extra),
                         (rowid,),
                     ).fetchone()
+                    rid, page, number, section, text, strength, level, source, done = got[:9]
+                    more = dict(zip(extra, got[9:]))
                     rows.append(
                         {
                             "row": rid,
@@ -911,6 +975,14 @@ def build_cards(db_path, blueprint, today, top=CARD_ROWS):
                             "text": text,
                         }
                     )
+                    # issue #324: the table's sub-heading, the wording with its abbreviations
+                    # written out, those left unexplained (a list), where the build wrote them
+                    if more.get("context"):
+                        rows[-1]["context"] = more["context"]
+                    if more.get("expanded"):
+                        rows[-1]["expanded"] = more["expanded"]
+                    if more.get("unexplained"):
+                        rows[-1]["unexplained"] = more["unexplained"].split("; ")
                 report["cards"] += 1
                 points.add((sid, n))
                 cards.append(
@@ -996,12 +1068,23 @@ def library_fingerprint(folder):
     return told.hexdigest()[:24]
 
 
-def build_library(folder, today, run=subprocess.run, rows=False):
+def build_library(folder, today, run=subprocess.run, rows=False, abbreviations_out=None):
     """(header, lines) of the index of a library folder: its passages, then the rows of its
     guidelines (`document_rows`, by `rows`: the evidence_rows module, by default the one beside
     this file; None: no rows). A document that cannot be read is listed with its `error` and no
-    passages; one that gave rows with `rows` (how many) and `rows_family`."""
+    passages; one that gave rows with `rows` (how many) and `rows_family`, and (issue #324)
+    `abbrev` (how many legend, list and text entries were read), `rows_abbrev` and
+    `rows_context` (counts, pages; no wording). `abbreviations_out`, a list, gets the database's
+    `abbreviations` table: (doc, page, source, short, long)."""
     module = rows_module() if rows is False else rows
+    abbrev = module is not None and all(
+        hasattr(module, f) for f in ("abbreviation_sources", "expand", "apply_context")
+    )
+    answers = {
+        "abbr": read_kept(module, folder, getattr(module, "ABBREV_FILE", ""), "abbr"),
+        "context": read_kept(module, folder, getattr(module, "CONTEXT_FILE", ""), "context"),
+    }
+    held = {k: v[0] for k, v in answers.items()} if abbrev else None
     recs = []
     listed, ignore = {}, []
     manifest = os.path.join(folder, MANIFEST)
@@ -1079,10 +1162,38 @@ def build_library(folder, today, run=subprocess.run, rows=False):
         if parsed:
             lines = row_lines(len(documents) - 1, doc["sha"], parsed, family)
             doc["rows"], doc["rows_family"] = len(lines), family
+            if abbrev:
+                try:
+                    entries, doc["abbrev"], done, context = abbreviations(
+                        module, os.path.join(folder, rel), parsed, lines, held
+                    )
+                except Exception as e:  # noqa: BLE001 - a fault costs the new fields, not the rows
+                    doc["abbrev_error"] = (str(e) or type(e).__name__)[:160]
+                    for line in lines:
+                        for k in ROW_EXTRA:
+                            line[3].pop(k, None)
+                else:
+                    doc["rows_abbrev"] = {
+                        k: done[k]
+                        for k in ("rows_with", "rows_whole", "rows_unexplained", "uses", "todo")
+                    }
+                    doc["rows_abbrev"]["by_source"] = done["by_source"]
+                    doc["rows_abbrev"]["answers"] = done["answers"]
+                    if context["rows"] or context["differ"] or family in ("esc", "ai"):
+                        doc["rows_context"] = context
+                    if abbreviations_out is not None:
+                        n = len(documents) - 1
+                        abbreviations_out += [(n,) + tuple(e) for e in entries]
             recs += lines
     header = header_of("personal", today, documents)
     if module is None:
         header["rows_note"] = "%s is not beside evidence_index.py: no rows" % ROWS_FILE
+    elif not abbrev:
+        header["rows_abbrev_note"] = "%s has no abbreviation_sources: nothing expanded" % ROWS_FILE
+    else:
+        header["rows_abbrev_answers"] = {
+            k: {"read": len(v[0]), "problems": len(v[1])} for k, v in answers.items()
+        }
     return header, rows + recs
 
 
@@ -1373,7 +1484,61 @@ def summary(header, lines, out, data):
         ][:40]
         if header.get("rows_note"):
             said["rows_note"] = header["rows_note"]
+        said.update(abbrev_summary(header))
     return said
+
+
+def abbrev_summary(header):
+    """Issue #324: `rows_abbrev` (rows that hold an abbreviation, explained whole, left with one
+    unexplained; uses by source; rows waiting for the model, `todo`; by family; the answers
+    read, used, stale and faulty) and `rows_context` (rows with a context by who read it, the
+    pages where the rule read a heading the context does not have, the documents no one has
+    read for it yet); or `rows_abbrev_note`. Counts, pages and names only, never wording."""
+    if header.get("rows_abbrev_note"):
+        return {"rows_abbrev_note": header["rows_abbrev_note"]}
+    docs = [d for d in header["documents"] if d.get("rows_abbrev")]
+    if not docs and not header.get("rows_abbrev_answers"):
+        return {}
+    keys = ("rows_with", "rows_whole", "rows_unexplained", "uses", "todo")
+    out = {k: sum(d["rows_abbrev"][k] for d in docs) for k in keys}
+    by_source = {}
+    for d in docs:
+        for k, v in d["rows_abbrev"]["by_source"].items():
+            by_source[k] = by_source.get(k, 0) + v
+    out["by_source"] = dict(sorted(by_source.items()))
+    by_family = {}
+    for d in docs:
+        f = by_family.setdefault(d.get("rows_family"), {"rows_with": 0, "rows_whole": 0, "todo": 0})
+        for k in f:
+            f[k] += d["rows_abbrev"][k]
+    out["by_family"] = dict(sorted(by_family.items(), key=lambda x: str(x[0])))
+    told = (header.get("rows_abbrev_answers") or {}).get("abbr") or {}
+    out["answers"] = {
+        "read": told.get("read", 0),
+        "used": sum(d["rows_abbrev"]["answers"]["used"] for d in docs),
+        "stale": sum(d["rows_abbrev"]["answers"]["stale"] for d in docs),
+        "problems": told.get("problems", 0),
+    }
+    ctx = [d for d in header["documents"] if d.get("rows_context")]
+    by = {}
+    for d in ctx:
+        for k, v in d["rows_context"]["by"].items():
+            by[k] = by.get(k, 0) + v
+    told = (header.get("rows_abbrev_answers") or {}).get("context") or {}
+    context = {
+        "rows": sum(d["rows_context"]["rows"] for d in ctx),
+        "by": dict(sorted(by.items())),
+        "differ": [
+            {"document": d.get("file"), "page": p} for d in ctx for p in d["rows_context"]["differ"]
+        ],
+        "documents_without_pass": [
+            d.get("file")
+            for d in ctx
+            if d["rows_context"]["without_pass"] and d.get("rows_family") in ("esc", "ai")
+        ],
+        "answers": {"read": told.get("read", 0), "problems": told.get("problems", 0)},
+    }
+    return {"rows_abbrev": out, "rows_context": context}
 
 
 def _count(values):
@@ -1452,7 +1617,8 @@ def main(argv=None):
                 if f.read().strip() == now:
                     print(json.dumps({"ok": True, "unchanged": True, "out": args.out}))
                     return 0
-        header, rows = build_library(args.folder, today)
+        kept = []
+        header, rows = build_library(args.folder, today, abbreviations_out=kept)
     else:
         with open(args.sources, encoding="utf-8") as f:
             sources = json.load(f)["sources"]
@@ -1491,7 +1657,7 @@ def main(argv=None):
     if args.command == "library" and not args.no_db:
         db = args.db or re.sub(r"(\.jsonl)?(\.gz)?$", "", args.out) + ".db"
         if has_fts5():
-            said["db"], said["db_bytes"] = db, write_db(db, header, rows)
+            said["db"], said["db_bytes"] = db, write_db(db, header, rows, kept)
             if bp:
                 with open(bp, encoding="utf-8") as f:
                     blueprint = json.load(f)

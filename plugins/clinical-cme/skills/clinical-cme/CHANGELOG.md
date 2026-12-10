@@ -7,6 +7,13 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 
 ## Unreleased
 
+- **A library's rows say what their abbreviations stand for** (#324). Where your own library's
+  build wrote them, a recommendation row now comes with `expanded` (its wording with each
+  abbreviation written out, from the guideline's own legend or list first), `context` (the
+  sub-heading of an ESC table the row stands under: the patients it is for) and `unexplained`
+  (abbreviations nobody could write out). `evidence-match` and `topic-cards` pass them on; the
+  author and the checker read a row by them and still check `text` against its page. Rows,
+  ids and confirmations are unchanged, and an index built before reads as before.
 - **US guidelines beside the European ones** (#281). 69 decision points of the default
   blueprint also cite one of the 11 US guidelines the owner kept: `ACC/AHA ACS 2025`,
   `AHA/ACC hypertension 2025`, `ACC/AHA/ACCP/HRS AF 2023`, `AHA/ASA AIS 2026`,

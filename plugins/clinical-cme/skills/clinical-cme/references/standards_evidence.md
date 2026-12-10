@@ -5,14 +5,18 @@ Kept in its own file so that the checker reads it without the rest of the rulebo
 (`evidence_library.md`) and the work folder holds its topic cards: then `topic_cards.json`,
 beside the plan, holds for each item's sub-topic its **topic cards**. A card is, for one decision
 point and one guideline tag it cites, a few recommendation rows of that guideline, each with its
-id (`row`), page, number, strength and level, and a `status`: `confirmed` (a checker has read it
+id (`row`), page, number, strength and level, and, where the library's build wrote them, `context`
+(the sub-heading of the table it stands under: the population or setting the row is for),
+`expanded` (its wording with the abbreviations written out) and `unexplained` (abbreviations left
+as they are), and a `status`: `confirmed` (a checker has read it
 against its page, in this file of the guideline), `unconfirmed` or `stale` (not read against this
 file, or confirmed for an older edition). The rows were matched to the point **by its words** when
 the library was built, so that a round need not search.
 
 1. **A card is a starting point, never an answer.** A row matched by words may share the point's
    words without governing it: the other population ("tolerated" against "not tolerated"), the
-   other setting (primary against secondary prophylaxis), a neighbouring condition, a footnote or
+   other setting (primary against secondary prophylaxis), a neighbouring condition, the
+   population its `context` names when the item's patient is another, a footnote or
    an abbreviation list read as a row. In the first sample of the owner's library half the rows
    did not govern their point, and a third of the cards held no row that did. A row **governs**
    a decision only when its own text answers that decision for the patient the item describes.
@@ -21,7 +25,9 @@ the library was built, so that a round need not search.
    as it gives them, paraphrased (at most a short phrase quoted: the library is the learner's
    own). A card with no row that governs the decision asked is passed over, and the
    item is written from what the author knows, as without a card. The card never chooses the
-   item: topic, sub-topic and decision point still come from the plan.
+   item: topic, sub-topic and decision point still come from the plan. Read a row by its
+   `expanded` wording where it has one; an abbreviation under `unexplained` is not guessed: the
+   row is passed over unless the rest of it answers the decision without it.
 3. **The author cites the row.** The verification list line of the claim a row supports ends,
    after its block ids, with the ids of the rows written from: `[Q1 missed, Q4.2 missed] rows:
    <row id>; <row id>`. Only rows read as governing that claim, never a card's other rows. Every
@@ -42,7 +48,11 @@ the library was built, so that a round need not search.
    claim, is not found, or belongs to another guideline than the claim cites settles nothing:
    the claim's **Note** says so in one line (`row <id> does not govern the claim`), and the claim
    is checked as if it cited no row. A key the checked source contradicts is a key contradicted,
-   as always.
+   as always. The row is read against its page by `text` (the page's wording); `expanded` and
+   `context` are the build's reading, a help and not evidence: when the passage shows an
+   abbreviation means something else, or the row stands under another sub-heading, the passage
+   is right, the row is not confirmed, and the claim's Note says `row <id>: abbreviation <X>
+   written out wrongly` or `row <id>: context wrong`.
 5. **The card's text stays in the work folder.** `topic_cards.json` is never published, attached
    or copied into a sealed file, a kit, a card or the log: they hold a paraphrase, the source and
    the row's id only.

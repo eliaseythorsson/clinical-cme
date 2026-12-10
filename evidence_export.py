@@ -155,6 +155,10 @@ def read_confirmed(path):
     return out
 
 
+# what a card's row holds of the guideline's wording, which the export leaves out: its text and
+# section, and (issue #324) its sub-heading, the wording with its abbreviations written out, the
+# abbreviations themselves and those left unexplained
+CARD_WORDING = ("text", "section", "context", "expanded", "abbr", "unexplained")
 ROW_SELECT = "select id, doc, page, number, text, strength, level, family, source, confirmed"
 
 
@@ -329,7 +333,7 @@ def export(db_path, paraphrases, cards_header, cards, confirmed, today):
             if not got:
                 card_report["rows_dropped"] += 1
                 continue
-            r = {k: v for k, v in r.items() if k not in ("text", "section")}
+            r = {k: v for k, v in r.items() if k not in CARD_WORDING}
             r.update({"text": got[0], "wording": WORDING, "confirmed": bool(got[1])})
             kept_rows.append(r)
         if not kept_rows:
