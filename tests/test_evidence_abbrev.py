@@ -28,6 +28,7 @@ def test_abbreviations_in_a_row():
     assert spans("Give Wd i.v. twice", known={"Wd"}) == ["Wd", "i.v."]
     # not: Roman numerals, words set in capitals, e.g., a capitalised ordinary word
     assert spans("Class III, IIb and IV; e.g. ALL widgets OR none", known={"Class"}) == []
+    assert spans("Give 5 IU/litre of widget") == []  # a unit, not an abbreviation
     # a footnote letter after a listed short form is looked up without it
     assert er.lookup("WDGc", {"WDG": "widget drive gear"}) == ("WDG", "widget drive gear")
     assert er.lookup("WDGs", {"WDG": "widget drive gear"}) == ("WDG", "widget drive gear")
@@ -112,6 +113,7 @@ def test_same_long():
     assert er.same_long("widget drive gears", "Widget-drive gear")
     assert er.same_long("widget drive gear", "drive gear")  # one holds the other
     assert not er.same_long("widget drive gear", "quartz zone")
+    assert er.same_long("post-widget drive disorder", "Postwidget drive disorder")
 
 
 # ---------------------------------------------------------------- writing out a row

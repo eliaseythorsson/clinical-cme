@@ -432,7 +432,7 @@ def abbreviations_in(text, known=()):
                 i += 1
         if pieces and (len(pieces) == 1 or listed or not whole):
             out += pieces
-        elif whole:
+        elif whole and pieces:  # not a unit with one abbreviation-like part ("IU/litre")
             out.append((m.start(), m.end(), token, token))
     return sorted(out)
 
@@ -682,11 +682,14 @@ def _fold(text):
 
 
 def same_long(a, b):
-    """Whether two long forms are one meaning: folded (case, everything but letters and digits,
-    a final "s"), one's words hold the other's, or Dice's coefficient is 0.6 or more."""
+    """Whether two long forms are one meaning: the same letters and digits ("post-traumatic",
+    "posttraumatic"), or folded (case, everything but letters and digits, a final "s"), one's
+    words hold the other's, or Dice's coefficient is 0.6 or more."""
     x, y = _fold(a), _fold(b)
     if not x or not y:
         return x == y
+    if bare(a).rstrip("s") == bare(b).rstrip("s"):  # "post-traumatic", "posttraumatic"
+        return True
     return x <= y or y <= x or 2 * len(x & y) / (len(x) + len(y)) >= 0.6
 
 
