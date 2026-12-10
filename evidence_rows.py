@@ -127,7 +127,7 @@ def pdf_pages(path, layout=False, crop=None, run=subprocess.run):
         return list(_READ[key])
     pages = _pdftotext(path, layout, crop, run)
     if run is subprocess.run:  # a symbol font's glyphs put right (issue #330)
-        pages = font_signs(pages, font_runs(path, run))
+        pages = font_signs(pages, *font_runs(path, run))
     pages = control_signs(pages, os.path.basename(path))
     if run is subprocess.run and key is not None:
         if any(k[:3] != key[:3] for k in _READ):
@@ -210,26 +210,38 @@ def font_runs_of(xml):
     return pages
 
 
+def _has_font(path, run):
+    """Whether a PDF has one of FONT_SIGNS's fonts: its name in the file's bytes, or, where the
+    fonts are in compressed objects, in what `pdffonts` lists."""
+    wanted = {f for fonts, _, _ in FONT_SIGNS for f in fonts}
+    with open(path, "rb") as f:
+        data = f.read()
+    if any(name.encode() in data for name in wanted):
+        return True
+    if b"/ObjStm" not in data:
+        return False
+    listed = run(
+        ["pdffonts", "-l", "9999", path],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        check=False,
+    ).stdout.decode("utf-8", "replace")
+    return bool({_font_family(w) for w in listed.split()} & wanted)
+
+
 def font_runs(path, run=subprocess.run):
-    """`font_runs_of` a PDF, kept for the last file: [] when it has none of FONT_SIGNS's fonts
-    (`pdffonts`), or when pdftohtml is not there or fails."""
+    """(runs, keys) of a PDF, kept for the last file: its `font_runs_of` and their `font_keys`;
+    none when it has none of FONT_SIGNS's fonts (`_has_font`: pdftohtml is slower), or when
+    pdftohtml is not there or fails."""
     try:
         st = os.stat(path)
         key = (path, st.st_size, st.st_mtime_ns)
     except OSError:
-        return []
+        return [], []
     if key not in _FONTS:
         got = []
         try:
-            # pdffonts first: pdftohtml (slower) only for a file that has one of the fonts
-            listed = run(
-                ["pdffonts", "-l", "9999", path],
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                check=False,
-            ).stdout.decode("utf-8", "replace")
-            names = {_font_family(w) for w in listed.split()}
-            if names & {f for fonts, _, _ in FONT_SIGNS for f in fonts}:
+            if _has_font(path, run):
                 done = run(
                     ["pdftohtml", "-xml", "-i", "-q", "-stdout", "-enc", "UTF-8", path],
                     stdout=subprocess.PIPE,
@@ -241,7 +253,7 @@ def font_runs(path, run=subprocess.run):
         except OSError:
             pass
         _FONTS.clear()
-        _FONTS[key] = got
+        _FONTS[key] = (got, font_keys(got))
     return _FONTS[key]
 
 
@@ -259,15 +271,13 @@ def _find_all(text, part):
     return out
 
 
-def font_signs(pages, runs):
-    """`pages` (pdftotext's reading) with each glyph of FONT_SIGNS put right: a run of the font
-    that is the glyph alone, followed by what the font's entry asks. Its place in the page is the
-    one whose text around it (FONT_CONTEXT, without whitespace) is the same, where every place
-    with that text in `pdftohtml`'s reading is such a glyph; a glyph whose place cannot be told
-    so is left as it is read."""
+def font_keys(runs):
+    """Per page of `font_runs_of`, [(sign, [(text, before)])] for each glyph of FONT_SIGNS: a run
+    of the font that is the glyph alone, followed by what the font's entry asks; the texts
+    around it, without whitespace (FONT_CONTEXT, `before` characters of them before the glyph),
+    that stand nowhere in pdftohtml's reading but at such a glyph."""
     out = []
-    for n, page in enumerate(pages):
-        page_runs = runs[n] if n < len(runs) else []
+    for page_runs in runs:
         xml, marks = "", {}  # marks: position in xml -> sign
         for font, text in page_runs:
             bare = "".join(text.split())
@@ -275,25 +285,40 @@ def font_signs(pages, runs):
                 if font in fonts and bare in glyphs:
                     marks[len(xml)] = (glyphs[bare], then)
             xml += bare
-        if not marks:
+        keys = []
+        for at, (sign, then) in marks.items():
+            if then is not None and not then.match(xml, at + 1):
+                continue
+            texts = []
+            for kb, ka in FONT_CONTEXT:
+                before, after = xml[max(0, at - kb) : at], xml[at + 1 : at + 1 + ka]
+                text = before + xml[at] + after
+                if len(text) > 5 and all(p + len(before) in marks for p in _find_all(xml, text)):
+                    texts.append((text, len(before)))
+            if texts:
+                keys.append((sign, texts))
+        out.append(keys)
+    return out
+
+
+def font_signs(pages, runs, keys=None):
+    """`pages` (pdftotext's reading) with each glyph of FONT_SIGNS put right where the text
+    around it (`font_keys`, the longest first) stands in the page; a glyph whose place cannot be
+    told so is left as it is read. `keys`: `font_keys(runs)`, when they were made before."""
+    keys = font_keys(runs) if keys is None else keys
+    out = []
+    for n, page in enumerate(pages):
+        if n >= len(keys) or not keys[n]:
             out.append(page)
             continue
         flat, where = _flat(page)
         chars = list(page)
-        for at, (sign, then) in marks.items():
-            if then is not None and not then.match(xml, at + 1):
-                continue
-            for kb, ka in FONT_CONTEXT:
-                before, after = xml[max(0, at - kb) : at], xml[at + 1 : at + 1 + ka]
-                if len(before) + len(after) < 5:
-                    continue
-                key = before + xml[at] + after
-                if any(p + len(before) not in marks for p in _find_all(xml, key)):
-                    continue  # the same text stands where the glyph is a letter
-                found = _find_all(flat, key)
+        for sign, texts in keys[n]:
+            for text, before in texts:
+                found = _find_all(flat, text)
                 if found:
                     for p in found:
-                        chars[where[p + len(before)]] = sign
+                        chars[where[p + before]] = sign
                     break
         out.append("".join(chars))
     return out
@@ -1948,7 +1973,7 @@ def column_pages(path, run=subprocess.run):
         split = column_split(page)
         out.append(whole[n] if split is None else newer_column(*column_text(page, split)))
     if run is subprocess.run:
-        out = font_signs(out, font_runs(path, run))
+        out = font_signs(out, *font_runs(path, run))
     return control_signs(out, os.path.basename(path))
 
 

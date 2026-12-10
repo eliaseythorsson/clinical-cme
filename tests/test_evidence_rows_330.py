@@ -259,7 +259,6 @@ def test_revisited_is_a_status_label():
 
 def test_font_runs_asks_pdftohtml_only_for_a_file_with_one_of_the_fonts(tmp_path):
     pdf = tmp_path / "widgets.pdf"
-    pdf.write_bytes(b"%PDF-1.4 widgets")
     calls = []
 
     class Done:
@@ -269,16 +268,22 @@ def test_font_runs_asks_pdftohtml_only_for_a_file_with_one_of_the_fonts(tmp_path
     def run(cmd, **kw):
         calls.append(cmd[0])
         if cmd[0] == "pdffonts":
-            return Done("name type\nABCDEF+%s Type 1C\n" % listed)
+            return Done("name type\nABCDEF+%s Type 1C\n" % state["listed"])
         return Done(xml([(TEXT_FONT, "5"), ("AdvPi1", "m"), (TEXT_FONT, "g")]))
 
-    listed = TEXT_FONT
-    assert er.font_runs(str(pdf), run) == []
-    assert calls == ["pdffonts"]
-    er._FONTS.clear()
-    calls[:] = []
-    listed = "AdvPi1"
-    assert er.font_runs(str(pdf), run) == [[(TEXT_FONT, "5"), ("AdvPi1", "m"), (TEXT_FONT, "g")]]
-    assert calls == ["pdffonts", "pdftohtml"]
-    assert er.font_runs(str(pdf), run) and calls == ["pdffonts", "pdftohtml"]  # kept
+    want = [[(TEXT_FONT, "5"), ("AdvPi1", "m"), (TEXT_FONT, "g")]]
+    state = {}
+    for data, state["listed"], asked, runs in (
+        (b"%PDF-1.4 widgets", "AdvPi1", [], []),  # no font named, no compressed objects
+        (b"%PDF-1.5 /ObjStm widgets", TEXT_FONT, ["pdffonts"], []),
+        (b"%PDF-1.5 /ObjStm widgets", "AdvPi1", ["pdffonts", "pdftohtml"], want),
+        (b"%PDF-1.4 /FontName /ABCDEF+AdvPi1", TEXT_FONT, ["pdftohtml"], want),
+    ):
+        er._FONTS.clear()
+        calls[:] = []
+        pdf.write_bytes(data)
+        got, keys = er.font_runs(str(pdf), run)
+        assert (got, calls) == (runs, asked)
+    er.font_runs(str(pdf), run)
+    assert calls == ["pdftohtml"]  # kept for the last file
     er._FONTS.clear()
