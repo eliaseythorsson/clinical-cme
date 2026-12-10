@@ -74,6 +74,9 @@ def test_a_run_of_lines_is_a_legend():
     assert [m for _, m in er.legends(page)] == [
         {"WDG": "widget drive gear", "GTW": "gear train widget", "QZ": "quartz zone"}
     ]  # a long form wrapped onto the next line goes on there
+    # an entry whose capital the reading gave small is not a wrapped long form
+    page = "WDG: widget drive gear\nGTW: gear train widget\nQZ: quartz zone\nlg: Inner gear\n"
+    assert er.legends(page)[0][1]["QZ"] == "quartz zone"
 
 
 def two_columns(entries):
@@ -109,6 +112,14 @@ def test_the_guidelines_own_list_in_two_columns():
     assert er._list_page(page) == {"WAG": "widget a gear"}
     assert er._entry("CD", "cog drive, EFx, extra fixings") == ("CD", "cog drive")
     assert er._entry("CHx", "Cog, Hub, Axle") == ("CHx", "Cog, Hub, Axle")
+    # nor does what follows a legend's last entry without a full stop: the next block's heading,
+    # a table's footnote, a new sentence
+    assert er._entry("WAG", "widget a gear AFFILIATIONS: From the widget works (J") == (
+        "WAG",
+        "widget a gear",
+    )
+    assert er._entry("WBG", "widget b gear aClass of recommendation") == ("WBG", "widget b gear")
+    assert er._entry("WCG", "widget c gear. Widgets turn") == ("WCG", "widget c gear")
     # a paragraph list under "Abbreviations:"
     para = "Abbreviations: " + "; ".join("%s, %s" % e for e in ENTRIES[:7]) + ".\n"
     found, pages = er.abbreviation_list(["Widgets.", para], ["Widgets.", para])
@@ -123,6 +134,16 @@ def test_definitions_at_first_use_in_the_text():
     # a long form with words of a box beside it, or a comma, is not taken
     boxed = ["Use widget drive Guided gear (WDG) now.", "A gear, drive widget (GDW) is used."]
     assert er.first_uses(boxed) == {}
+    # nor one that holds a sentence's end, or the end of another bracket
+    run_on = [
+        "Widget-turning and gear-associated zone. Several QX that included widget-turning/"
+        "gear-associated zone (WTZ/GAZ) work."
+    ]
+    assert er.first_uses(run_on) == {}
+    assert er.first_uses(["Use widget a gear (WAGQ) and quartz zone (QZ)."])["QZ"] == [
+        (1, "quartz zone")
+    ]
+    assert er.first_uses(["Give WAGQ) and quartz zone (WQZ)."]) == {}
 
 
 def test_same_long():

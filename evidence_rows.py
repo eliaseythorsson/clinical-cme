@@ -355,11 +355,18 @@ def _short_ok(short):
 
 def _entry(short, long):
     """(short, long) of a legend's entry fit to keep, or None."""
-    long = " ".join(long.split()).rstrip(" .,")
-    # the next entry of a legend that sets some apart by commas: "WDG, widget gear, GTWx, ..."
-    nxt = re.search(r", [\w-]*[A-Z][\w-]*[A-Z][\w-]*, ", long)
+    long = " ".join(long.split())
+    # the next entry of a legend that sets some apart by commas: "WDG, widget gear, GTWx, ...";
+    # what follows a legend's last entry without a full stop: the heading of the next block
+    # ("AFFILIATIONS: ..."), a table's footnote ("aClass of recommendation"), a new sentence
+    nxt = re.search(
+        r", [\w-]*[A-Z][\w-]*[A-Z][\w-]*, |\s[A-Z]{4,}:|\s[a-h] ?(?:Class of recommendation"
+        r"|Level of evidence)|\.\s+[A-Z][a-z]",
+        long,
+    )
     if nxt:
         long = long[: nxt.start()]
+    long = long.rstrip(" .,")
     if not long or len(long.split()) > ABBREV_LONG_WORDS or ABBREV_NOT_LONG.search(long):
         return None
     if not _short_ok(short) or long == short:
@@ -501,7 +508,12 @@ def legends(page_text):
         bare_line = line.strip()
         if got:
             block.append((pos, got))
-        elif block and re.match(r"[a-z(]", bare_line) and len(bare_line.split()) <= 4:
+        elif (
+            block
+            and re.match(r"[a-z(]", bare_line)
+            and len(bare_line.split()) <= 4
+            and not re.match(r"\S+:\s", bare_line)  # an entry whose capital was read small
+        ):
             # the long form of the entry above, wrapped onto this line
             short, long = block[-1][1]
             block[-1] = (block[-1][0], (short, long + " " + bare_line.rstrip(" .")))
@@ -618,15 +630,17 @@ def sh_long(short, before):
     out = out.lstrip("(\"'“")
     if len(out) <= len(short) or len(out.split()) > 2 * len(short) + 3:
         return None
+    if out.count(")") > out.count("("):  # the end of another bracket: "QRX) and widget gear"
+        return None
     return out
 
 
 def _plain_long(long):
-    """Whether a long form read from the running text is one phrase: no comma or semicolon, and
-    no capitalised word after a small-lettered first one (words of a box or a heading the
-    reading set beside it)."""
+    """Whether a long form read from the running text is one phrase: no comma, semicolon or
+    sentence's end, at most ABBREV_LONG_WORDS words, and no capitalised word after a
+    small-lettered first one (words of a box or a heading the reading set beside it)."""
     words = long.split()
-    if re.search(r"[,;]", long):
+    if re.search(r"[,;]|\.\s", long) or len(words) > ABBREV_LONG_WORDS:  # one phrase, no sentence
         return False
     return words[0][:1].isupper() or not any(w[:1].isupper() for w in words[1:])
 
