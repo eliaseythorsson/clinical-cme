@@ -344,5 +344,5 @@ def test_the_status_labels_beside_a_tables_statements_are_left_out():
     assert by["120"].startswith("For adults in Widgetshire")  # the cost: a first line's last word
     assert "a town that is New we suggest" in by["120"]  # a later line keeps its last word
     # without such labels on lines of their own, a line's last word is the sentence's
-    plain = er.graded_rows(pages(body[-3:]))
+    plain = er.graded_rows(pages(body[-4:]))
     assert plain[0]["text"].startswith("For adults in New Widgetshire")
