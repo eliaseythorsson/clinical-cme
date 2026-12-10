@@ -5,13 +5,16 @@ describe the skill; **page update** entries describe the learner's page, which u
 at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 [eliaseythorsson/clinical-cme](https://github.com/eliaseythorsson/clinical-cme/issues).
 
-## Unreleased
+## What is new in version 8.11.0
 
 - **Card suggestions are answered a round sooner.** A suggestion made on a card in the deck is
   read at your next save; the rewritten card (or the reason it was not changed) now reaches the
   deck as soon as the next round is prepared, right after that round's reflection, instead of
   waiting until the prepared round is played. Claude also tells you at the save that your
   suggestions are with the author. No change to the ledger's format or the deck page.
+- **More podcast shows in the episode index** (#287). 111 of the 121 listed shows are read
+  (102 before), the Substack shows among them; six whose feeds cannot be read are kept apart
+  with the reason (`episode_shows_extra.json`).
 
 ## What is new in version 8.10.0
 
