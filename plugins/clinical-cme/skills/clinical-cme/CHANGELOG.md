@@ -17,6 +17,9 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
   a sentence quoting another guideline's recommendation is no row; a statement goes on across
   a column break; comparison signs a PDF's font garbled are put right; a table's abbreviations
   and status labels no longer run into a row.
+- For maintainers: a recommendation that ends "using the following doses:" is read with its
+  dose table (#323; found in the owner's review of 20 rows); the library's summary lists the
+  documents with rows that stop at a colon (`rows_open_ended`).
 
 ## What is new in version 8.11.0
 

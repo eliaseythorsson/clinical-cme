@@ -1360,6 +1360,14 @@ def summary(header, lines, out, data):
         said["rows_ai"] = [
             dict({"document": d.get("file")}, **d["rows_ai"]) for d in docs if d.get("rows_ai")
         ]
+        # rows that stop at a colon: a recommendation whose list or dose table was not read
+        # with it (issue #323); the documents and how many, never the wording
+        open_ended = _count(
+            docs[r[0]].get("file") for r in recs if str(r[2]).rstrip().endswith(":")
+        )
+        said["rows_open_ended"] = [
+            {"document": name, "rows": n} for name, n in sorted(open_ended.items())
+        ]
         said["rows_failed"] = [
             {"document": d.get("file"), "why": d["rows_error"]} for d in docs if d.get("rows_error")
         ][:40]
