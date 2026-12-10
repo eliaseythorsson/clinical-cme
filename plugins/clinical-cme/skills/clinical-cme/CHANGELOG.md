@@ -7,6 +7,12 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 
 ## Unreleased
 
+- **US guidelines beside the European ones** (#281). 69 decision points of the default
+  blueprint also cite one of the 11 US guidelines the owner kept: `ACC/AHA ACS 2025`,
+  `AHA/ACC hypertension 2025`, `ACC/AHA/ACCP/HRS AF 2023`, `AHA/ASA AIS 2026`,
+  `ATS/IDSA CAP 2019`, `ATS CAP 2025`, `ASH VTE treatment 2020`, `ACG UGIB 2021`,
+  `AASLD ascites 2021`, `ACG HE 2026` and `ACG cirrhosis preventive care 2026`, each after the
+  European tag, with its central check record and its place in the evidence sources.
 - **A recommendation table read as text** (#313). When a guideline page gives a row's wording
   but not its class and level (the table's columns are lost in the text), the checker confirms
   the wording from the page and looks up only the class and level on the web; it never confirms
