@@ -106,9 +106,30 @@ import sys
 # ---------------------------------------------------------------- reading a PDF
 
 
+_READ = {}  # the readings of the last PDF read: a family's parser and the abbreviations share them
+
+
 def pdf_pages(path, layout=False, crop=None, run=subprocess.run):
     """The pages of a PDF as text by `pdftotext` (`layout`: its -layout reading; `crop`: (x, w)
-    in points, one column); raises OSError when pdftotext is not there or fails."""
+    in points, one column); raises OSError when pdftotext is not there or fails. The readings
+    of the last file read are kept (by its size and time of change), so that reading it again
+    for its abbreviations (issue #324) costs nothing."""
+    try:
+        st = os.stat(path)
+        key = (path, st.st_size, st.st_mtime_ns, layout, crop)
+    except OSError:
+        key = None
+    if run is subprocess.run and key in _READ:
+        return list(_READ[key])
+    pages = _pdftotext(path, layout, crop, run)
+    if run is subprocess.run and key is not None:
+        if any(k[:3] != key[:3] for k in _READ):
+            _READ.clear()
+        _READ[key] = list(pages)
+    return pages
+
+
+def _pdftotext(path, layout, crop, run):
     args = ["pdftotext", "-enc", "UTF-8", "-q"] + (["-layout"] if layout else [])
     if crop:
         args += ["-x", str(crop[0]), "-y", "0", "-W", str(crop[1]), "-H", "3000"]
@@ -618,9 +639,12 @@ def abbreviation_sources(path, plain=None, layout=None):
     """What a document says its abbreviations stand for, for `expand`: {"legends": per page
     [(place, {short: long})] (the place in `bare` of the page), "list": the guideline's own
     list, "list_pages", "text": `first_uses`, "bare": per page the bare text}. Reads the PDF
-    twice (plain and -layout) unless given the pages."""
+    as plain text (as the family's parser read it: `pdf_pages` keeps that), and with -layout
+    when the plain text has a list's heading, unless given the pages."""
     plain = pdf_pages(path) if plain is None else plain
-    layout = pdf_pages(path, layout=True) if layout is None else layout
+    if layout is None:  # read with -layout only for a guideline's own list
+        headed = any(ABBREV_HEADING.match(x) for page in plain for x in page.splitlines())
+        layout = pdf_pages(path, layout=True) if headed else [""] * len(plain)
     legs, bares = [], []
     for page in plain:
         text = flat(page)

@@ -5,6 +5,7 @@ and the table's sub-heading kept as the row's `context`. Every text here is gene
 ("WDG, widget drive gear"); none is a guideline's."""
 
 import json
+import os
 
 from test_evidence import ei
 
@@ -437,3 +438,27 @@ def test_the_two_todo_commands(tmp_path, capsys, monkeypatch):
     assert [x["row"] for x in out] == ["b:1"]
     er.main(["abbrev-todo", str(db), "--tag", "esc wg 2031"])
     assert capsys.readouterr().out == ""
+
+
+def test_the_readings_of_the_last_pdf_are_kept(tmp_path, monkeypatch):
+    calls = []
+
+    def fake(path, layout, crop, run):
+        calls.append((os.path.basename(path), layout))
+        return ["page of %s" % os.path.basename(path)]
+
+    monkeypatch.setattr(er, "_pdftotext", fake)
+    monkeypatch.setattr(er, "_READ", {})
+    one, two = tmp_path / "one.pdf", tmp_path / "two.pdf"
+    one.write_bytes(b"%PDF one")
+    two.write_bytes(b"%PDF two")
+    assert er.pdf_pages(str(one)) == er.pdf_pages(str(one)) == ["page of one.pdf"]
+    er.pdf_pages(str(one), layout=True)
+    er.pdf_pages(str(two))
+    er.pdf_pages(str(one))  # only the last file's are kept
+    assert calls == [("one.pdf", False), ("one.pdf", True), ("two.pdf", False), ("one.pdf", False)]
+    # a list's heading in the plain reading: the -layout reading too, for the list
+    calls[:] = []
+    monkeypatch.setattr(er, "_READ", {})
+    er.abbreviation_sources(str(one))
+    assert calls == [("one.pdf", False)]
