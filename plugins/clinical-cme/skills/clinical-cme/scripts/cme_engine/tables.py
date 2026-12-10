@@ -193,7 +193,9 @@ COMMANDS = (
         "back once: the checkers in `recheck`, then the author, Parts `revise`; then `finish-prepare --revised`), "
         "`prepare_sweep` (stashed: the review sweep's results filed with `tag-checks --results`) and "
         "`prepared`. Prints `phase` and `next` (`helpers`, `read`, `fix`, `publish`, `say`, `send`, `result`: "
-        "counts and file names only, `then`: `turn --prepare` or `done`). Its one mark: `W/next/turn_prepare.json`.",
+        "counts and file names only, `then`: `turn --prepare`, with `--deck '<json>'` while a round that rewrites "
+        "cards for a page's deck is not stashed, or `done`). Run again once all is done, it prints the publish "
+        "set as it stands. Its one mark: `W/next/turn_prepare.json`, tied to the plan by its checksum.",
     ),
     (
         "`request-card --work W`",

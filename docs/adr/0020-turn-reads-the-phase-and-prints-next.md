@@ -217,14 +217,17 @@ design, as `cme.py turn --prepare`:
 - **One mark of its own, `next/turn_prepare.json`**, as a round has its `end_round` stamp:
   `finish-prepare` writes nothing when it sends a round back, so the files alone cannot tell the
   revised round from the first draft. The mark notes the send-back (the next call runs
-  `--revised`) and the review sweep filed or found missing, and carries the plan file's size and
-  modification time (`turn.py` imports nothing beyond its six modules): a mark for another plan
-  counts for nothing. `turn` clears the drafts of an older plan before it plans,
+  `--revised`) and the review sweep filed or found missing, and carries the plan file's
+  checksum (the engine's `file_sha`; not its size and time, which a copied or restored work folder
+  does not keep): a mark for another plan counts for nothing. `turn` clears the drafts of an older plan before it plans,
   so the author always writes for the plan in `next/`.
 - **`next` as in a round**: `helpers` (the author, Parts `all`, `revise` or `headers` with the
   lint's problems in its brief; a checker per sealed file; a tag checker per list, the review
   sweep's in the background), `read`, `fix`, `publish`, `result` (counts and file names only),
-  `say`/`send` only for prepare only's one line, `then` (`turn --prepare` or `done`). Without
+  `say`/`send` only for prepare only's one line, `then` (`turn --prepare`, with `--deck '<json>'`
+  on every call that may stash a round that rewrites cards for a page's deck, or `done`). A call
+  repeated once all is done prints the publish set as it stands, so a stashed round whose `next`
+  was lost is still published. Without
   helpers `next.read` names `author.md` and the round is stashed unchecked; a session that runs no
   checker passes `--no-evidence`.
 - **What stays the assistant's**: starting and waiting for helpers, the store read (with

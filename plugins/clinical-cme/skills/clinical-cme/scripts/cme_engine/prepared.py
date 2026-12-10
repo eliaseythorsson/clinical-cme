@@ -396,6 +396,13 @@ def cmd_finish_prepare(args):
 
 # ---- cmd_finish_prepare's steps
 
+# How its stops begin, each followed by " in <folder>: <what>": `turn --prepare` tells them apart by
+# these (the key headers and kits go back to the author, an evidence file to its checker), so a
+# change of wording here is a change there too
+STOP_HEADERS = "the key headers are not complete"
+STOP_KITS = "the kits are not complete"
+STOP_EVIDENCE = "the evidence check is not complete"
+
 
 def _stop_on_incomplete(folder, key_problems, lint):
     """Stop, with nothing stashed, on key headers or kits that are not complete."""
@@ -403,11 +410,9 @@ def _stop_on_incomplete(folder, key_problems, lint):
         return
     stops = []
     if key_problems:
-        stops.append(
-            "the key headers are not complete in %s: %s" % (folder, "; ".join(key_problems))
-        )
+        stops.append("%s in %s: %s" % (STOP_HEADERS, folder, "; ".join(key_problems)))
     if lint["blocking"]:
-        stops.append("the kits are not complete in %s: %s" % (folder, "; ".join(lint["blocking"])))
+        stops.append("%s in %s: %s" % (STOP_KITS, folder, "; ".join(lint["blocking"])))
     die(
         "%s. Nothing was stashed. Have them corrected in the files (references/standards.md, rule 9 for "
         "key headers, rule 8 for kits; `keys` runs this check alone), then run this command again"
@@ -438,9 +443,9 @@ def _evidence_counts(folder, files, out):
             per_file[evidence], checked[evidence] = n, counts
     if problems:
         die(
-            "the evidence check is not complete in %s: %s. Nothing was stashed. Run the checker for it "
+            "%s in %s: %s. Nothing was stashed. Run the checker for it "
             "again (references/evidence_check.md), or pass --no-evidence if no checker is run in this session"
-            % (folder, "; ".join(problems))
+            % (STOP_EVIDENCE, folder, "; ".join(problems))
         )
     total = sum(per_file.values())
     steps = {name: ladder_steps(files[name]) for name in checked}

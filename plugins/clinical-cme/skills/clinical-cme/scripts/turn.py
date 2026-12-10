@@ -1960,9 +1960,10 @@ def card_request(E, args, ph, message):
 #   prepare_sweep      stashed; the review sweep's results to file (`tag-checks --results`)
 #   prepared           stashed, the sweep filed or none: nothing left
 #
-# The one mark of `turn`'s own is `next/turn_prepare.json` ({"plan": the plan file's size and time, "sent_back",
+# The one mark of `turn`'s own is `next/turn_prepare.json` ({"plan": the plan file's checksum, "sent_back",
 # "sweep"}): `finish-prepare` writes nothing when it sends a round back, so that the next call runs it
-# with `--revised` is noted there; a mark for another plan (a `prepare` run since) counts for nothing.
+# with `--revised` is noted there; a mark for another plan (a `prepare` run since, on another ledger
+# or day) counts for nothing.
 # Nothing in a `next` names a topic, a key or the plan's content: paths, counts and file names only.
 
 PREP = "prepare"
@@ -1983,6 +1984,9 @@ PREP_PHASES = (
 )
 PREP_MARK = "turn_prepare.json"
 PREP_THEN = "turn --prepare"
+DECK_THEN = (
+    "turn --prepare --deck '<json>'"  # the rewrites go to the deck when the round is stashed
+)
 PREP_LINT = "lint.md"
 ALREADY = "a round is already prepared"
 
@@ -2000,10 +2004,10 @@ def next_folder(E, work):
     return os.path.join(os.path.abspath(work), E.NEXT_DIR)
 
 
-def digest(path):
-    """What tells this plan file from one `prepare` writes later: its size and modification time."""
-    st = os.stat(path)
-    return "%d:%d" % (st.st_size, st.st_mtime_ns)
+def digest(E, path):
+    """What tells this plan file from another plan: its content's checksum (the engine's), so a
+    work folder copied or restored, whatever that does to the files' times, keeps its mark."""
+    return E.file_sha(path)
 
 
 def prep_plan(E, work):
@@ -2031,14 +2035,18 @@ def prep_mark(E, work):
     except E.CmeError:
         mark = {}
     plan = os.path.join(folder, E.PLAN_FILE)
-    if not isinstance(mark, dict) or not os.path.isfile(plan) or mark.get("plan") != digest(plan):
+    if (
+        not isinstance(mark, dict)
+        or not os.path.isfile(plan)
+        or mark.get("plan") != digest(E, plan)
+    ):
         return {}
     return mark
 
 
 def set_mark(E, work, **values):
     folder = os.path.join(work, E.NEXT_DIR)
-    mark = dict(prep_mark(E, work), plan=digest(os.path.join(folder, E.PLAN_FILE)), **values)
+    mark = dict(prep_mark(E, work), plan=digest(E, os.path.join(folder, E.PLAN_FILE)), **values)
     E.save_json(mark, os.path.join(folder, PREP_MARK))
 
 
@@ -2166,6 +2174,8 @@ def run_prepare(E, args):
     ph = read_prep_phase(E, work, flags["helpers"])
     nxt = prep_step(E, args, ph, flags)
     now = read_prep_phase(E, work, flags["helpers"])
+    if now in (PREP_CHECKING, PREP_FINISHING, PREP_REVISING) and nxt.get("then") != "done":
+        ask_deck(E, work, nxt)  # every call that may stash, the one after a send-back too
     if now == PREPARED and nxt.get("then") != "done":
         for k, v in prep_done(E, work, flags).items():
             nxt[k] = nxt.get(k, []) + v if isinstance(v, list) else v
@@ -2185,7 +2195,19 @@ def prep_step(E, args, ph, flags):
         return finishing(E, args, flags, revised=ph == PREP_REVISING)
     if ph == PREP_SWEEP:
         return sweeping(E, args)
-    return {}
+    return prepared_again(E, args.work)
+
+
+def prepared_again(E, work):
+    """Called again once all is done (a call repeated, or the one before it cut short before its
+    `next` was acted on): the publish set as it stands, so a stashed round is never left unpublished."""
+    files = E.publish_set(work, E.work_info(work))
+    if not any(f.get("as") == E.PREPARED_PATH for f in files):
+        return {}
+    return {
+        "publish": publish(E, work, {"files": files}),
+        "fix": ["the round is prepared: publish these files if they are not in the store yet"],
+    }
 
 
 def planning(E, args, flags):
@@ -2314,21 +2336,28 @@ def prep_checking(E, work, flags):
                 "Confirmed rows",
             )
         ]
-    if plan.get("cards_rewrite") and deck_url(E, work):
-        nxt.setdefault("read", []).append(
-            ref(
-                "deck.md",
-                "the next round rewrites cards: give the deck's summary (§2 steps 1–2) as `--deck` to the "
-                "`turn --prepare` that finishes, so the rewrites go to the deck now (§5)",
-                "§2",
-            )
-        )
-        nxt["then"] = "turn --prepare --deck '<json>'"
     nxt["fix"] = [
         "wait for the helpers marked `wait` (the review sweep's run on), then run `turn --prepare`; a session "
         "that runs no checker: `turn --prepare --no-evidence` (the sources are then checked at the session)"
     ]
     return nxt
+
+
+def ask_deck(E, work, nxt):
+    """The next call may stash a round that rewrites cards, in a page store with a deck: it is asked
+    to bring the deck's summary (`then` with `--deck`), so the rewrites go to the deck now."""
+    plan = prep_plan(E, work) or {}
+    if not (plan.get("cards_rewrite") and deck_url(E, work)):
+        return
+    nxt.setdefault("read", []).append(
+        ref(
+            "deck.md",
+            "the next round rewrites cards: give the deck's summary (§2 steps 1–2) as `--deck` to the "
+            "`turn --prepare` that finishes, so the rewrites go to the deck now (§5)",
+            "§2",
+        )
+    )
+    nxt["then"] = DECK_THEN
 
 
 def deck_url(E, work):
@@ -2406,10 +2435,11 @@ def finishing(E, args, flags, revised=False):
 
 def finish_error(E, work, flags, error):
     """`finish-prepare` stopped, nothing stashed: an evidence file not complete goes back to its
-    checker; key headers or kits to the author (Parts headers, the problems in its brief)."""
+    checker; key headers or kits to the author (Parts headers, the problems in its brief). Told
+    apart by how the engine's stops begin (its STOP_* names); any other stop ends the preparation."""
     folder = next_folder(E, work)
     named = [s for s in E.SEALED_FILES if E.EVIDENCE_FOR[s] in error]
-    if "evidence check is not complete" in error and named:
+    if E.STOP_EVIDENCE in error and named:
         return {
             "helpers": [
                 dict(checker(E, folder, s, flags["evidence"], flags["checker"]), wait=True)
@@ -2420,7 +2450,9 @@ def finish_error(E, work, flags, error):
                 "`turn --prepare`"
             ],
         }
-    if "are not complete in" in error:  # the key headers or the kits: the lint names no content
+    if (
+        E.STOP_HEADERS in error or E.STOP_KITS in error
+    ):  # the lint's blocking problems: they name no content
         if flags["helpers"]:
             fixer = author(folder, "headers", flags["author"], wait=True)
             fixer["brief"] = fixer["brief"].replace(
