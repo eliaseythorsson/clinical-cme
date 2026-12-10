@@ -159,6 +159,7 @@ def test_agreeing_rows_keep_the_rules_wording_and_are_confirmed():
         "rule_only": 0,
         "ai_only": 0,
         "ai_unsure": 0,
+        "ai_wording": 0,
     }
 
 
@@ -320,7 +321,7 @@ def test_the_library_build_merges_them_and_the_summary_counts_them(tmp_path):
     by = {d["file"]: d for d in header["documents"]}
     assert "_rows" not in " ".join(by)  # the model's rows are not read as documents
     af, ph = by["ESC AF 2031.pdf"], by["ESC PH 2031.pdf"]
-    assert (af["rows"], af["rows_family"], ph["rows"], ph["rows_family"]) == (4, "esc", 1, "ai")
+    assert (af["rows"], af["rows_family"], ph["rows"], ph["rows_family"]) == (3, "esc", 1, "ai")
     assert af["rows_ai"] == {
         "ai": 3,
         "agree": 1,
@@ -333,13 +334,12 @@ def test_the_library_build_merges_them_and_the_summary_counts_them(tmp_path):
     marks = [(r[3]["source"], r[3]["confirmed"], r[3]["strength"]) for r in recs]
     assert marks == [
         ("rule+ai", 1, "I"),
-        ("rule", 0, "I"),
-        ("rule", 0, "IIa"),
-        ("ai", 0, "III"),
+        ("rule", 0, "I"),  # the two disagree: kept for the owner to settle
+        ("ai", 0, "III"),  # the rule row the model did not read is left out (issue #321)
         ("ai", 0, "I"),
     ]
     said = ei.summary(header, lines, "x", b"")
-    assert said["rows_by_source"] == {"rule": 2, "ai": 2, "rule+ai": 1}
+    assert said["rows_by_source"] == {"rule": 1, "ai": 2, "rule+ai": 1}
     assert [d["document"] for d in said["rows_ai"]] == ["ESC AF 2031.pdf", "ESC PH 2031.pdf"]
     assert "text" not in json.dumps(said["rows_ai"])  # no wording in the summary
     db = tmp_path / "library.db"
@@ -356,3 +356,37 @@ def test_the_brief_names_what_the_merge_reads():
         assert '"%s"' % field in brief, field
     for word in ("evidence_rows.py read", "evidence_rows.py merge", er.AI_FOLDER, er.AI_SUFFIX):
         assert word in brief, word
+
+
+def test_a_library_leaves_out_the_rule_rows_the_model_did_not_read(tmp_path):
+    """Issue #321: where a model read a guideline's tables, a row only the rule read was found
+    to be a misreading; the merge command still shows them."""
+    ai = [dict(page=1, section="", text=RULE[0]["text"], level="A", strength="I")]
+    ai[0]["class"] = "I"
+    kept, report = er.merge(RULE, ai)
+    assert [r["source"] for r in kept] == ["rule+ai", "rule", "rule"]
+    left, report = er.merge(RULE, ai, rule_only=False)
+    assert [r["source"] for r in left] == ["rule+ai"]
+    assert report["rule_only"] == 2  # counted all the same
+    path = tmp_path / "x.ai.jsonl"
+    path.write_text(ai_line(1, RULE[0]["text"], "I", "A"), encoding="utf-8")
+    rows, _ = er.with_ai(RULE, str(path))
+    assert [r["source"] for r in rows] == ["rule+ai"]
+    # a row only the model read has its garbled signs put right too
+    path.write_text(ai_line(2, "A widget is recommended at >_20 mmHg.", "I", "C"), encoding="utf-8")
+    rows, _ = er.with_ai([], str(path))
+    assert [r["text"] for r in rows] == ["A widget is recommended at ≥20 mmHg."]
+
+
+def test_a_rule_row_cut_at_its_start_takes_the_models_wording():
+    """Issue #321: the rule read the end of a row, the model all of it, with one class and
+    level: the model's wording is the row's."""
+    whole = "In adults with a managed widget, regular contact between the teams is recommended."
+    cut = dict(page=4, section="", strength="I", level="B")
+    cut["text"] = "Managed widget, regular contact between the teams is recommended."
+    cut["class"] = "I"
+    ai = [dict(page=4, section="", text=whole, level="B", strength="I")]
+    ai[0]["class"] = "I"
+    rows, report = er.merge([cut], ai)
+    assert rows[0]["text"] == whole and rows[0]["source"] == "rule+ai"
+    assert report["ai_wording"] == 1

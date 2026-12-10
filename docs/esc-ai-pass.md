@@ -36,7 +36,11 @@ For each ESC file, in the library folder (`evidence_rows.py` from the repository
    <folder>/_index/library.jsonl.gz`): it merges every `_rows/*.ai.jsonl` the same way, and a new
    or changed answer counts as a change for `--if-changed`. `summary.json` gives `rows_by_source`
    and, per document, `rows_ai` (the counts, and each disagreement's page and readings, without
-   wording).
+   wording). In the library, a row only the rule read is left out once the guideline has an
+   answer (issue #321: in the quality gate of #270 three of five such rows were misreadings);
+   `rule_only` still counts them, and the `merge` command of step 3 still lists them. Where the
+   rule cut a row's start off and the model read it whole, with the same class and level, the
+   model's wording is the row's.
 
 A disagreement is settled by reading the page: correct the answer's line (or delete it) and
 rebuild. Pilot (ESC AF 2024, 2026-12-08): 131 recommendations in about 115,000 tokens and 3

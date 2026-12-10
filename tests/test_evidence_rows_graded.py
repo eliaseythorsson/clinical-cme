@@ -264,3 +264,85 @@ def test_a_bullet_cut_by_a_column_break_reads_whole():
         "All patients with painful widget lesions should be offered Widget therapy and the dose "
         "should be 8 units [I, A]"
     ]
+
+
+def test_a_column_break_after_a_word_that_goes_on_is_inside_the_statement():
+    """Issue #321: "in patients with", a blank, then a capitalised name in the next column."""
+    rows = er.graded_rows(
+        pages(
+            [
+                "Evidence-based Recommendations",
+                "for Diagnosis of Widgets",
+                "",
+                "We suggest that WBLC be regarded as an",
+                "acceptable alternative to SLB in patients with",
+                "",
+                "WLD of undetermined type in medical",
+                "centers with experience (conditional",
+                "recommendation, very low quality",
+                "evidence).",
+            ]
+        )
+    )
+    assert [r["text"] for r in rows] == [
+        "We suggest that WBLC be regarded as an acceptable alternative to SLB in patients with "
+        "WLD of undetermined type in medical centers with experience (conditional "
+        "recommendation, very low quality evidence)"
+    ]
+
+
+def test_a_sentence_reporting_another_guidelines_recommendation_is_not_a_row():
+    """Issue #321: its grade is the other guideline's."""
+    rows = er.graded_rows(
+        pages(
+            [
+                "Telewidgets can be an alternative. Clinical practice guidelines recommend that",
+                "adults with widget disease should be offered the choice of either (strong",
+                "recommendation, moderate quality evidence).(796) A recent viewpoint agrees.",
+                "",
+                "A clinical practice guideline reported that telewidgets do as well, and",
+                "recommended that adults be offered them (strong recommendation, moderate",
+                "quality evidence).(797)",
+                "",
+                "We recommend that this guideline be read whole (strong recommendation, low",
+                "quality evidence).",
+            ]
+        )
+    )
+    assert [r["text"][:30] for r in rows] == ["We recommend that this guideli"]
+
+
+def test_the_status_labels_beside_a_tables_statements_are_left_out():
+    """Issue #321: "Carryover", "Revised" and "New" beside each statement, on their own lines
+    or at a line's end, in a document that has them."""
+    body = [
+        "114. For adult survivors of widgets, clinicians should give information.",
+        "(good practice statement)",
+        "",
+        "Carryover",
+        "",
+        "115. For adults with widgets or widget shock",
+        "Carryover",
+        "who developed new impairments, we suggest follow-up. (conditional recommendation,",
+        "low certainty evidence)",
+        "118. We suggest that widgets be counted.",
+        "Carryover.",
+        "(conditional recommendation, low certainty evidence)",
+        "119. For adults with widgets and widget shock Carryover",
+        "and their families, we suggest offering written education before discharge.",
+        "(conditional recommendation, very low certainty evidence)",
+        "120. For adults in New",
+        "Widgetshire, in a town that is New",
+        "we suggest a new widget. (conditional recommendation, low certainty",
+        "evidence)",
+    ]
+    rows = er.graded_rows(pages(body))
+    by = {r["number"]: r["text"] for r in rows}
+    assert by["119"].startswith("For adults with widgets and widget shock and their families,")
+    assert by["115"].startswith("For adults with widgets or widget shock who developed")
+    assert "Carryover" not in " ".join(by.values())
+    assert by["120"].startswith("For adults in Widgetshire")  # the cost: a first line's last word
+    assert "a town that is New we suggest" in by["120"]  # a later line keeps its last word
+    # without such labels on lines of their own, a line's last word is the sentence's
+    plain = er.graded_rows(pages(body[-4:]))
+    assert plain[0]["text"].startswith("For adults in New Widgetshire")

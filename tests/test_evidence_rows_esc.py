@@ -271,3 +271,47 @@ def test_a_pdf_read_by_pdftotext(tmp_path):
         ("IIb", "C", "Recommendations for treatment"),
     ]
     assert rows[0]["text"] == "A widget inhibitor is recommended in all adults with widget failure."
+
+
+def test_the_abbreviations_after_a_tables_last_row_are_cut_and_a_row_from_mid_sentence_left_out():
+    """Issue #321."""
+    rows = [
+        {
+            "page": 3,
+            "text": "In women with a widget, active management should be considered.158 "
+            "aPTT, activated partial widget time; CVD, cardiovascular disease; i.v., "
+            "intravenous; VKA, vitamin K antagonist.",
+        },
+        {
+            "page": 3,
+            "text": "Baseline measurement of WPc is recommended to detect harm.e,53,55 "
+            "cTn, cardiac troponin; WP, widget peptides.",
+        },
+        {"page": 4, "text": "(75–100 mg/day) should be considered after a widget."},
+        {"page": 4, "text": "centre, early contact between the teams is recommended."},
+        {"page": 5, "text": "i.v. widgets are recommended in adults, e.g. A, B; or C, D."},
+        {"page": 5, "text": "β-blockers should be considered. mTOR is not."},
+    ]
+    kept = er.esc_whole(rows)
+    assert [r["text"] for r in kept] == [
+        "In women with a widget, active management should be considered.",
+        "Baseline measurement of WPc is recommended to detect harm.",
+        "i.v. widgets are recommended in adults, e.g. A, B; or C, D.",
+        "β-blockers should be considered. mTOR is not.",
+    ]
+
+
+def test_signs_a_font_garbled_are_put_right_and_only_where_the_page_was_seen():
+    """Issue #321."""
+    assert er.clean_signs("a fall >_20 mmHg or <_ 90 mmHg") == "a fall ≥20 mmHg or ≤90 mmHg"
+    assert er.clean_signs("given for ‡6 months from ≏1 week") == "given for ≥6 months from ~1 week"
+    plain = "a T-score > −2.5 and those ,50 years for .4 weeks"
+    assert er.clean_signs(plain, "KDIGO widgets 2031.pdf") == plain
+    assert er.clean_signs("an LSM > −10 kPa", "Baveno VIII 2026.pdf") == "an LSM ≥10 kPa"
+    garbled = "those ,50 years for .4 weeks (,6 months), 12 in all. See 4.5"
+    assert (
+        er.clean_signs(garbled, "ESC VA 2022.pdf")
+        == "those <50 years for >4 weeks (<6 months), 12 in all. See 4.5"
+    )
+    rows = er.tidy([{"text": "value >_20"}], "/lib/ESC widgets 2031.pdf")
+    assert rows == [{"text": "value ≥20"}]
