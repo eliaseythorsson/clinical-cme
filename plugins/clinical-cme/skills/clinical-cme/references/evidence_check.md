@@ -80,7 +80,14 @@ your list file; `<skill>` the folder that holds `references/`.
    <skill>/scripts/cme.py evidence-confirm --work <work> --row <row id> …` (every such row of the
    list in one call, after the batch). When it does not, confirm nothing and settle from the
    passage. A row `read_by` `rule+ai` was read the same by the rule and by a model
-   (issue #268) and counts as confirmed. Rows that do not answer the claim leave it to the passages.
+   (issue #268) and counts as confirmed. **A table read as text** (issue #313): the passage of
+   a recommendation table often holds the wording without the table's class and level columns.
+   When it has the row's wording but no strength or level, the wording is confirmed from the
+   passage, and the strength and level are looked up by the web routes for them alone (§2, §3).
+   Seen there to be the row's, settle the claim and confirm the row; not found, settle from the
+   passage what the passage says, report the class and level as not verified, and confirm
+   nothing. Never confirm a strength or level you did not see. Rows that do not answer the
+   claim leave it to the passages.
    **Rows the author cites** (`--row`) come first, as `cited`, each by its id whatever its
    words, with the same fields and `status`, and, unless confirmed, `passage`: the passage of
    its page that shares most of its words. Settle such a claim by key, as rule 16 says: judge

@@ -5,6 +5,13 @@ describe the skill; **page update** entries describe the learner's page, which u
 at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 [eliaseythorsson/clinical-cme](https://github.com/eliaseythorsson/clinical-cme/issues).
 
+## Unreleased
+
+- **A recommendation table read as text** (#313). When a guideline page gives a row's wording
+  but not its class and level (the table's columns are lost in the text), the checker confirms
+  the wording from the page and looks up only the class and level on the web; it never confirms
+  a class or level it did not see.
+
 ## What is new in version 8.11.0
 
 - **Card suggestions are answered a round sooner.** A suggestion made on a card in the deck is
