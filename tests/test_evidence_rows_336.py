@@ -188,6 +188,15 @@ def test_a_summary_tables_statement_starts_after_a_footnote_a_short_line_and_a_l
         "(LoE 2, strong recommendation).",
     )
     assert rows[1]["text"].startswith("Treatment should be started before")
+    # an item of the list read with the statement after it
+    rows = rows_of(
+        "Gears should be vaccinated against widgets (LoE 1, strong recommendation):",
+        "• gears with an increased risk of widget exposure.",
+        "• gears with increased occupational widget exposure, including staff and rods.",
+        "In addition, widget vaccination is suggested for (LoE 4, weak recommendation):",
+        "• all other gears who seek protection.",
+    )
+    assert rows[1]["text"].startswith("In addition, widget vaccination")
 
 
 # ---------------------------------------------------------------- labels and markers
