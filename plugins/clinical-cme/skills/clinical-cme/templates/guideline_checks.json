@@ -449,6 +449,14 @@
      "note": "Confirmed current when the blueprint's citations were checked (#82)."
     },
     {
+     "tag": "EASL PBC 2017",
+     "last_checked": "2026-12-11",
+     "status": "current",
+     "superseded_by": null,
+     "source": "https://doi.org/10.1016/j.jhep.2017.03.022",
+     "note": "EASL's latest guideline on primary biliary cholangitis (J Hepatol 2017;67(1):145-172); no 2025 edition exists, so the tag names 2017 since #362. A newer US guideline, AASLD/AGA on PBC (Oct 2026, doi 10.1097/HEP.0000000000001875), is medication-focused."
+    },
+    {
      "tag": "EASL TIPS 2025",
      "last_checked": "2026-11-27",
      "status": "current",
@@ -1098,11 +1106,11 @@
     },
     {
      "tag": "ESCMID/EUCIC decolonisation 2024",
-     "last_checked": "2026-11-27",
+     "last_checked": "2026-12-11",
      "status": "current",
      "superseded_by": null,
-     "source": "search-checked pass on the default blueprint (#82, commit 6885326)",
-     "note": "Confirmed current when the blueprint's citations were checked (#82)."
+     "source": "https://doi.org/10.1016/j.cmi.2024.07.012",
+     "note": "ESCMID/EUCIC guidelines on pre-operative decolonisation and targeted prophylaxis for carriers of multidrug-resistant Gram-positive bacteria before surgery (Clin Microbiol Infect 2024;30(12):1537-1550); its existence and edition confirmed in #362."
     },
     {
      "tag": "ESCP diverticular disease 2020",
@@ -1409,12 +1417,12 @@
      "note": "Confirmed current when the blueprint's citations were checked (#82)."
     },
     {
-     "tag": "ESUR contrast media 2025",
-     "last_checked": "2026-11-27",
+     "tag": "ESUR CMSC PC-AKI 2018",
+     "last_checked": "2026-12-11",
      "status": "current",
      "superseded_by": null,
-     "source": "search-checked pass on the default blueprint (#82, commit 6885326)",
-     "note": "Confirmed current when the blueprint's citations were checked (#82)."
+     "source": "https://doi.org/10.1007/s00330-017-5247-4",
+     "note": "ESUR Contrast Media Safety Committee recommendations on post-contrast acute kidney injury, Part 2 (Eur Radiol 2018;28(7):2856-2869), the committee's journal recommendations on hydration and metformin (ESUR's web booklet of contrast agent guidelines is not one journal article); cited since #362 in place of the committee's 2025 hypersensitivity papers, which do not cover the kidney."
     },
     {
      "tag": "ESVS 2021",
@@ -1794,14 +1802,6 @@
     },
     {
      "tag": "IDSA SSTI 2014",
-     "last_checked": "2026-11-27",
-     "status": "current",
-     "superseded_by": null,
-     "source": "search-checked pass on the default blueprint (#82, commit 6885326)",
-     "note": "Confirmed current when the blueprint's citations were checked (#82)."
-    },
-    {
-     "tag": "IDSA cIAI 2024",
      "last_checked": "2026-11-27",
      "status": "current",
      "superseded_by": null,
@@ -2295,6 +2295,14 @@
      "superseded_by": null,
      "source": "search-checked pass on the default blueprint (#82, commit 6885326)",
      "note": "Confirmed current when the blueprint's citations were checked (#82)."
+    },
+    {
+     "tag": "SIS cIAI 2024",
+     "last_checked": "2026-12-11",
+     "status": "current",
+     "superseded_by": null,
+     "source": "https://doi.org/10.1089/sur.2024.137",
+     "note": "Surgical Infection Society guidelines on intra-abdominal infection, 2024 update (Surg Infect 2024;25(6):419-435); cited for the treatment points since #362 in place of the IDSA 2024 update, which covers evaluation only."
     },
     {
      "tag": "SSC 2026",
@@ -2909,6 +2917,14 @@
      "note": "Confirmed current when the blueprint's citations were checked (#82)."
     },
     {
+     "tag": "EASL PBC 2017",
+     "last_checked": "2026-12-11",
+     "status": "current",
+     "superseded_by": null,
+     "source": "https://doi.org/10.1016/j.jhep.2017.03.022",
+     "note": "EASL's latest guideline on primary biliary cholangitis (J Hepatol 2017;67(1):145-172); no 2025 edition exists, so the tag names 2017 since #362. A newer US guideline, AASLD/AGA on PBC (Oct 2026, doi 10.1097/HEP.0000000000001875), is medication-focused."
+    },
+    {
      "tag": "EASL TIPS 2025",
      "last_checked": "2026-11-27",
      "status": "current",
@@ -3558,11 +3574,11 @@
     },
     {
      "tag": "ESCMID/EUCIC decolonisation 2024",
-     "last_checked": "2026-11-27",
+     "last_checked": "2026-12-11",
      "status": "current",
      "superseded_by": null,
-     "source": "search-checked pass on the default blueprint (#82, commit 6885326)",
-     "note": "Confirmed current when the blueprint's citations were checked (#82)."
+     "source": "https://doi.org/10.1016/j.cmi.2024.07.012",
+     "note": "ESCMID/EUCIC guidelines on pre-operative decolonisation and targeted prophylaxis for carriers of multidrug-resistant Gram-positive bacteria before surgery (Clin Microbiol Infect 2024;30(12):1537-1550); its existence and edition confirmed in #362."
     },
     {
      "tag": "ESCP diverticular disease 2020",
@@ -3869,12 +3885,12 @@
      "note": "Confirmed current when the blueprint's citations were checked (#82)."
     },
     {
-     "tag": "ESUR contrast media 2025",
-     "last_checked": "2026-11-27",
+     "tag": "ESUR CMSC PC-AKI 2018",
+     "last_checked": "2026-12-11",
      "status": "current",
      "superseded_by": null,
-     "source": "search-checked pass on the default blueprint (#82, commit 6885326)",
-     "note": "Confirmed current when the blueprint's citations were checked (#82)."
+     "source": "https://doi.org/10.1007/s00330-017-5247-4",
+     "note": "ESUR Contrast Media Safety Committee recommendations on post-contrast acute kidney injury, Part 2 (Eur Radiol 2018;28(7):2856-2869), the committee's journal recommendations on hydration and metformin (ESUR's web booklet of contrast agent guidelines is not one journal article); cited since #362 in place of the committee's 2025 hypersensitivity papers, which do not cover the kidney."
     },
     {
      "tag": "ESVS 2021",
@@ -4254,14 +4270,6 @@
     },
     {
      "tag": "IDSA SSTI 2014",
-     "last_checked": "2026-11-27",
-     "status": "current",
-     "superseded_by": null,
-     "source": "search-checked pass on the default blueprint (#82, commit 6885326)",
-     "note": "Confirmed current when the blueprint's citations were checked (#82)."
-    },
-    {
-     "tag": "IDSA cIAI 2024",
      "last_checked": "2026-11-27",
      "status": "current",
      "superseded_by": null,
@@ -4755,6 +4763,14 @@
      "superseded_by": null,
      "source": "search-checked pass on the default blueprint (#82, commit 6885326)",
      "note": "Confirmed current when the blueprint's citations were checked (#82)."
+    },
+    {
+     "tag": "SIS cIAI 2024",
+     "last_checked": "2026-12-11",
+     "status": "current",
+     "superseded_by": null,
+     "source": "https://doi.org/10.1089/sur.2024.137",
+     "note": "Surgical Infection Society guidelines on intra-abdominal infection, 2024 update (Surg Infect 2024;25(6):419-435); cited for the treatment points since #362 in place of the IDSA 2024 update, which covers evaluation only."
     },
     {
      "tag": "SSC 2026",
