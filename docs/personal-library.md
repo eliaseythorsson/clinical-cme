@@ -93,7 +93,10 @@ summary lists where the two disagree (`rows_ai`, `rows_by_source`). A guideline 
 has its rows from a model's answer alone, kept the same way and read under its own brief
 (`guideline-ai-pass.md`): `ai`, unconfirmed, with the strength and certainty in the publisher's
 own words. Rows are your documents' text, like the passages: they stay where the index
-is.
+is. A row two readings disagree on is `disputed`; a disagreement read on its page is written
+to `_rows/_settled.jsonl` (`graded-ai-pass.md`, step 5), and the build applies it while the
+row and its kinds are as they were: the row confirmed as it stands, with the other reading's or
+the page's wording and grade (source `page`), or left out (`rows_settled` in the summary).
 
 ## Abbreviations written out, and a table's sub-headings
 

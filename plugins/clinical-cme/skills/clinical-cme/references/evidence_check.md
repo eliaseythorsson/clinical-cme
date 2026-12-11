@@ -81,7 +81,8 @@ your list file; `<skill>` the folder that holds `references/`.
    <skill>/scripts/cme.py evidence-confirm --work <work> --row <row id> …` (every such row of the
    list in one call, after the batch). When it does not, confirm nothing and settle from the
    passage. A row `read_by` `rule+ai` was read the same by the rule and by a model
-   (issue #268) and counts as confirmed. A row may also come `disputed` (issue #344): two
+   (issue #268) and counts as confirmed; one `read_by` `page` was disputed, then read against
+   its page image and settled with the page's wording and grade (issue #358): confirmed. A row may also come `disputed` (issue #344): two
    readings of it (the rule's and a model's, or two copies of the statement) disagreed, by kind
    (`strength`, `certainty`, `figures`: a dose or threshold may be wrong, `words`, `rule only`:
    the model did not find it on a page it read; `twin`: the guideline prints the
