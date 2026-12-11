@@ -1802,6 +1802,7 @@ def nice_rows(pages):
     rows, cur, lines, section, prev = {}, None, [], None, ""
     waiting = []  # numbers set one under the other before their texts (issue #334)
     titles, title_open = {}, None  # every heading read, {number: title}; one that may go on
+    title_lines = 0  # the printed lines of the title that may go on
 
     def close(keep=False):
         """End the text read: it is the first waiting number's, else the current one's; with
@@ -1849,10 +1850,12 @@ def nice_rows(pages):
                     )
                 )
             ):
-                titles[title_open] += " " + s  # a title printed on two lines (issue #336)
+                titles[title_open] += " " + s  # a title printed on two or three lines (#336)
                 if section and section.split(" ", 1)[0] == title_open:
                     section = titles[title_open]
-                title_open = None
+                title_lines += 1
+                if title_lines >= 3:
+                    title_open = None
                 prev = s
                 continue
             title_open = None
@@ -1877,12 +1880,13 @@ def nice_rows(pages):
                 if h and _depth(h.group(1)) < depth and not _leads_on(prev):
                     close()
                     title = "%s %s" % (h.group(1), h.group(2).rstrip(" .0123456789"))
-                    titles[h.group(1)], title_open = title, h.group(1)
+                    titles[h.group(1)], title_open, title_lines = title, h.group(1), 1
                     if _depth(h.group(1)) == depth - 1:
                         section = title
                 elif chapter and not _leads_on(prev):  # "3 Widget services" (issue #336)
                     section = "%s %s" % (chapter.group(1), chapter.group(2).rstrip(" .0123456789"))
                     titles[chapter.group(1)], title_open = section, chapter.group(1)
+                    title_lines = 1
                 elif NICE_STOP.match(s):
                     close()
                 elif cur is not None:

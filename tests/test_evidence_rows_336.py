@@ -300,7 +300,10 @@ def test_nice_sections_fit_their_recommendations():
         "2.1.1\n\nProvide widget information to people with gears. [2022]\n",
         "Why the committee made the recommendations\nSome text.\n\n"
         "4 Information for people with WDG,\nGTW overlap and their carers\n"
-        "4.1.1\n\nGive information about widgets to people with gears. [2021]\n",
+        "4.1.1\n\nGive information about widgets to people with gears. [2021]\n"
+        "4.2 Interventions for people having widget surgery or gear surgery or people with\n"
+        "rod injury or a rod widget for\nwhom cogs are used\n"
+        "4.2.1\n\nOffer rods to people having widget surgery. [2021]\n",
     ]
     pages.insert(1, "1 List of all recommendations\nKey widget principles\n")
     rows = er.nice_rows(pages)
@@ -309,6 +312,11 @@ def test_nice_sections_fit_their_recommendations():
         ("1.1.2", "1.1 Rapid recognition of widgets in gear settings"),
         ("2.1.1", "2 Information and support"),
         ("4.1.1", "4 Information for people with WDG, GTW overlap and their carers"),
+        (
+            "4.2.1",
+            "4.2 Interventions for people having widget surgery or gear surgery or people with"
+            " rod injury or a rod widget for whom cogs are used",
+        ),
     ]
 
 
