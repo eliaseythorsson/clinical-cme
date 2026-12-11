@@ -169,7 +169,14 @@ def test_each_claims_step_is_read_from_its_settled_by_line():
         "unrecorded": 1,
     }
     assert cme.ladder_steps("") == {}
-    assert cme.LADDER_STEPS[:5] == ("confirmed row", "card", "row", "passage", "web")
+    assert cme.LADDER_STEPS[:6] == (
+        "confirmed row",
+        "agreed reading",  # counted apart from a confirmed row (issue #370)
+        "card",
+        "row",
+        "passage",
+        "web",
+    )
 
 
 def test_finish_prepare_counts_the_steps_per_file_and_in_all(tmp_path):

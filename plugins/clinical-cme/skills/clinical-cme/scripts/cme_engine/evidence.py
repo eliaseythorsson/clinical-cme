@@ -34,6 +34,7 @@ from .constants import (
 from .guidelines import TAG_BRACKET_RE, point_tags
 from .layout import STATE_PATH
 from .library_format import (
+    AGREED_SOURCE,
     CARDS_VERSION,
     DB_VERSION,
     ROW_EXTRA,
@@ -358,11 +359,7 @@ def cards_index(work):
             doc = places[key]
             documents[doc]["rows"] += 1
             one = {k: row.get(k) for k in ("page", "number", "section", "strength", "level")}
-            one.update(
-                id=rid,
-                source=row.get("source") or "rule",
-                confirmed=bool(row.get("confirmed")) or row.get("source") == "rule+ai",
-            )
+            one.update(id=rid, source=row.get("source") or "rule", confirmed=row.get("confirmed"))
             one.update({k: row[k] for k in ROW_EXTRA if row.get(k)})
             if row.get("wording") == "paraphrase":
                 one["wording"] = "paraphrase"
@@ -420,7 +417,8 @@ def library_fetch(work, place):
 
 def ladder_misses(work, indexes, claims, confirmed):
     """The keys of the claims the small files leave open ([] when the library is in the work
-    folder, or the learner has none): no confirmed row, cited or matched, came back for them."""
+    folder, or the learner has none): no row that settles a claim (`confirmed` or `agreed`,
+    ROW_SETTLES), cited or matched, came back for them."""
     if any(index.source == "personal" for index in indexes):
         return []
     has_small = any(index.source == "cards" for index in indexes) or bool(confirmed.by_row)
@@ -431,7 +429,7 @@ def ladder_misses(work, indexes, claims, confirmed):
         rows = [r for r in claim.get("cited") or [] if r.get("found")] + list(
             claim.get("rows") or []
         )
-        if not any(r.get("status") == "confirmed" for r in rows):
+        if not any(r.get("status") in ROW_SETTLES for r in rows):
             out.append(claim["key"])
     return out
 
@@ -642,7 +640,7 @@ def _word_set(text):
 def cited_row(indexes, rid, words, tag, confirmed):
     """The row a claim cites by its id (rule 16: the author wrote from it), whether or not it
     holds the claim's keywords: as `row_out` gives it, with `tag_cited` (whether its document is
-    the guideline the claim cites) and, unless it is confirmed, `passage`: the passage of its
+    the guideline the claim cites) and, unless it settles the claim (ROW_SETTLES), `passage`: the passage of its
     page that shares most of its words, to read it against (the part round the claim's keywords
     when it is long). {"row": id, "found": false} when no index holds it (a rebuilt library may
     have given the row another id)."""
@@ -657,7 +655,7 @@ def cited_row(indexes, rid, words, tag, confirmed):
         out["found"] = True
         if tag:
             out["tag_cited"] = _tag_key(tag) in _tags(doc)
-        if out["status"] != "confirmed":
+        if out["status"] not in ROW_SETTLES:
             mine = _word_set(text)
             on_page = index.page_passages(document, row.get("page"))
             best = max(
@@ -847,8 +845,48 @@ def write_confirmed(path, records):
     os.replace(tmp, path)
 
 
+# Is this row trusted, and why (issue #370, ADR 0030): decided here alone. A row's status is
+# `confirmed` (a checker read it against its page: a line of confirmed.jsonl; or the build read it
+# so, its `confirmed` field: a resolved dispute, a tester's export of a confirmed row), `agreed`
+# (an agreed reading: its rule and model readings agreed at build, source AGREED_SOURCE, whatever
+# an older build wrote in `confirmed`), `stale` (either of those for a claim citing a newer edition,
+# or a confirmation of a file since replaced) or `unconfirmed`. The first two settle a claim at the
+# first step of the ladder (ROW_SETTLES); which of them did is the claim's `Settled by:`.
+ROW_STATUSES = ("confirmed", "agreed", "unconfirmed", "stale")
+ROW_SETTLES = ("confirmed", "agreed")
+
+
+def row_trust(row, doc, cited, confirmations):
+    """(status, the date of the confirmation or None) of a row of the document `doc`, for a
+    claim citing the tag `cited`, by the work folder's `confirmations` and the row's own fields."""
+    rid = row.get("id")
+    sha = doc.get("sha") or split_row_id(rid)[0]
+    rec = confirmations.by_row.get(rid)
+    if rec and rec["sha"] == sha:
+        if newer_edition(cited, rec.get("tag")):
+            return "stale", rec.get("date")
+        return "confirmed", rec.get("date")
+    if row.get("source") == AGREED_SOURCE:
+        mark = "agreed"
+    elif row.get("confirmed"):
+        mark = "confirmed"
+    else:
+        mark = None
+    if mark:
+        return ("stale" if newer_edition(cited, doc.get("tag")) else mark), None
+    tags = _tags(doc)
+    older = [
+        r
+        for r in confirmations.by_key.get(split_row_id(rid)[1], [])
+        if r["sha"] != sha and _tag_key(r.get("tag")) in tags
+    ]
+    if older:
+        return "stale", max(str(r.get("date") or "") for r in older) or None
+    return "unconfirmed", None
+
+
 class Confirmations:
-    """The confirmations of the work folder, asked for a row's status."""
+    """The confirmations of the work folder (confirmed.jsonl), asked for a row's status."""
 
     def __init__(self, records):
         self.by_row = {r["row"]: r for r in records}
@@ -857,24 +895,8 @@ class Confirmations:
             self.by_key.setdefault(split_row_id(r["row"])[1], []).append(r)
 
     def status(self, row, doc, cited):
-        """(`confirmed`, `unconfirmed` or `stale`, the date of the confirmation or None) of a
-        row of the document `doc`, for a claim citing the tag `cited`."""
-        rid = row.get("id")
-        sha = doc.get("sha") or split_row_id(rid)[0]
-        rec = self.by_row.get(rid)
-        if rec and rec["sha"] == sha:
-            if newer_edition(cited, rec.get("tag")):
-                return "stale", rec.get("date")
-            return "confirmed", rec.get("date")
-        tags = _tags(doc)
-        older = [
-            r
-            for r in self.by_key.get(split_row_id(rid)[1], [])
-            if r["sha"] != sha and _tag_key(r.get("tag")) in tags
-        ]
-        if older:
-            return "stale", max(str(r.get("date") or "") for r in older) or None
-        return ("confirmed" if row.get("confirmed") else "unconfirmed"), None
+        """A row's (status, date): `row_trust`."""
+        return row_trust(row, doc, cited, self)
 
 
 def round_confirmed(work):
@@ -1024,16 +1046,15 @@ def card_point(card, points):
 
 
 def card_rows_out(card, confirmed, counts):
-    """A card's rows as the author reads them, each with its `status` by the confirmations (a
-    row both a rule and a model read alike counts as confirmed, as `evidence-match` has it)."""
+    """A card's rows as the author reads them, each with its `status` (`row_trust`, as
+    `evidence-match` has it)."""
     out = []
     for row in card["rows"]:
         rid = str(row.get("id") or "")
         if not rid:
             continue
         sha = split_row_id(rid)[0]
-        seen = {"id": rid, "confirmed": row.get("confirmed") or row.get("source") == "rule+ai"}
-        status, date = confirmed.status(seen, {"sha": sha, "tag": card.get("tag")}, card["tag"])
+        status, date = confirmed.status(row, {"sha": sha, "tag": card.get("tag")}, card["tag"])
         counts[status] = counts.get(status, 0) + 1
         one = {"row": rid}
         one.update({k: row.get(k) for k in ("page", "number", "section", "strength", "level")})

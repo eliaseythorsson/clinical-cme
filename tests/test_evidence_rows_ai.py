@@ -128,7 +128,7 @@ def test_the_answer_is_read_as_rows_and_what_is_not_a_row_is_named():
 # ---------------------------------------------------------------- the merge
 
 
-def test_agreeing_rows_keep_the_rules_wording_and_are_confirmed():
+def test_agreeing_rows_keep_the_rules_wording_and_are_agreed_readings():
     first, second, third = RULE
     ai, _ = er.ai_rows(
         "\n".join(
@@ -149,7 +149,7 @@ def test_agreeing_rows_keep_the_rules_wording_and_are_confirmed():
     )
     rows, report = er.merge(RULE, ai)
     assert [r["source"] for r in rows] == ["rule+ai"] * 3
-    assert [r["confirmed"] for r in rows] == [1, 1, 1]
+    assert [r["confirmed"] for r in rows] == [0, 0, 0]  # agreed, not confirmed (issue #370)
     assert rows[0]["text"] == first["text"]  # the rule's wording, not the model's
     assert report == {
         "rule": 3,
@@ -172,7 +172,7 @@ def test_a_disagreement_is_listed_and_the_rule_row_kept_unconfirmed():
     assert [(r["source"], r["confirmed"]) for r in rows] == [
         ("rule", 0),
         ("rule", 0),
-        ("rule+ai", 1),  # a page apart is still the same recommendation
+        ("rule+ai", 0),  # a page apart is still the same recommendation
     ]
     assert rows[1]["class"] == "I"  # not guessed
     assert report["disagree"] == [
@@ -332,7 +332,7 @@ def test_the_library_build_merges_them_and_the_summary_counts_them(tmp_path):
     _, recs = ei.split_lines(lines)
     marks = [(r[3]["source"], r[3]["confirmed"], r[3]["strength"]) for r in recs]
     assert marks == [
-        ("rule+ai", 1, "I"),
+        ("rule+ai", 0, "I"),  # an agreed reading, not confirmed (issue #370)
         ("rule", 0, "I"),  # the two disagree: kept for the owner to settle
         ("ai", 0, "III"),  # the rule row the model did not read is left out (issue #321)
         ("ai", 0, "I"),

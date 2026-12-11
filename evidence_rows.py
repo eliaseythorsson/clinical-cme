@@ -3930,7 +3930,7 @@ def esc(path):
 # (`esc_pass_pages`, printed by the `read` command) under the brief `docs/esc-ai-pass.md`, and
 # returns one JSON object per recommendation, as AI_FIELDS. `merge` then sets its rows beside the
 # rule's: where both read a recommendation with the same class and level, the rule's wording is
-# kept (it stands whole on the page) with source "rule+ai" and confirmed 1; a recommendation only
+# kept (it stands whole on the page) with source "rule+ai", an agreed reading; a recommendation only
 # the model read is kept with source "ai", unconfirmed; where the two read a different class or
 # level, the rule's row is kept as it was (source "rule", unconfirmed) and the disagreement is
 # listed for the owner to settle, never guessed. The model's rows are guideline text: they are
@@ -4191,11 +4191,12 @@ def merge(rule, ai, plain=None, rule_only=True):
     A model row and a rule row are one recommendation when their pages are at most AI_PAGES
     apart and their words alike by AI_MATCH or more, each paired once, the most alike first.
     Rows, in page order: a pair that agrees on class and level is the rule's row with source
-    "rule+ai" and confirmed 1; a pair that does not is the rule's row as it was (source "rule",
-    confirmed 0) and is listed under `disagree`; a rule row the model did not read is "rule",
-    and a model row the rule did not read is "ai", both unconfirmed. `plain` (the pages read
-    without -layout, as `esc` reads them) lets the report say how many of the model-only rows
-    stand whole on their page (`ai_whole`): their wording is then the page's.
+    "rule+ai" (an agreed reading, unconfirmed: ADR 0030); a pair that does not is the rule's
+    row as it was (source "rule", confirmed 0) and is listed under `disagree`; a rule row the
+    model did not read is "rule", and a model row the rule did not read is "ai", both
+    unconfirmed. `plain` (the pages read without -layout, as `esc` reads them) lets the report
+    say how many of the model-only rows stand whole on their page (`ai_whole`): their wording
+    is then the page's.
 
     Where the rule's wording of an agreeing pair is the end of the model's (the rule cut the
     row's start off), its start (the rule cut its end), or the model's with a table's
@@ -4236,7 +4237,7 @@ def merge(rule, ai, plain=None, rule_only=True):
                 row["context"] = a["context"]
             row["section"] = better_section(r.get("section"), a.get("section"))
             if (a["class"], a["level"]) == (r.get("class"), r.get("level")):
-                row.update(source="rule+ai", confirmed=1)
+                row.update(source="rule+ai")  # an agreed reading, not confirmed (#370)
                 why, heading = _ai_why(r["text"], a["text"])
                 if why:
                     row["text"] = a["text"]
@@ -4602,7 +4603,7 @@ def with_generic(rows, text, path, family=None):
 # rows are one recommendation by their wording, wherever each reading found it (a summary or
 # the body). They agree when strength and certainty agree as printed, normalised
 # (`second_grade`), and their wording is one (`wording_differs`): the row is then "rule+ai",
-# confirmed. Where the rule cut the row and the model read it whole (`ai_wording`), the model's
+# an agreed reading. Where the rule cut the row and the model read it whole (`ai_wording`), the model's
 # wording is the row's. Anything else is listed by page and kind and the rule's row stays as it
 # was, unconfirmed: never guessed.
 SECOND_FAMILIES = ("graded", "bts")
@@ -4841,10 +4842,10 @@ def second_merge(rule, ai, family, rule_only=True):
     or more (the rule's marker aside), or the one is the other cut short with the same grade
     (`ai_wording`); each paired once, the most alike first, then the nearer page: the two
     readings may have found it in different places (a summary, the body). A pair with one
-    grade (`second_grade`) and one wording (`wording_differs`) is the rule's row, "rule+ai",
-    confirmed, and so is a statement of several grades whose markers both readings give alike,
+    grade (`second_grade`) and one wording (`wording_differs`) is the rule's row, "rule+ai"
+    (an agreed reading), and so is a statement of several grades whose markers both readings give alike,
     in order (`second_marks`); with one grade and the rule's wording cut, the model's wording
-    with the rule's marker ("rule+ai", confirmed; `ai_wording` counts them). Any other pair is
+    with the rule's marker ("rule+ai"; `ai_wording` counts them). Any other pair is
     the rule's row as it was ("rule", unconfirmed) and **disputed**: `disputed` holds its kinds
     (SECOND_KINDS) and `second_text` the model's wording (its grade as SECOND_GRADE, for
     `apply_settled`), so that a checker reads the page
@@ -4925,7 +4926,7 @@ def second_merge(rule, ai, family, rule_only=True):
         if kinds:
             dispute(row, j, kinds, a["text"], theirs[of_rule[j]], reading_grade(a, family))
         else:
-            row.update(source="rule+ai", confirmed=1)
+            row.update(source="rule+ai")  # an agreed reading, not confirmed (#370)
         out.append((r["page"], 0, j, row))
     seen, repeats = {bare(ai[i]["text"]) for i in of_ai}, 0
     for i, a in enumerate(ai):

@@ -148,9 +148,9 @@ run. `history` lists the cost to a learner per report.
 
 The report's **Check ladder** section gives, for each claim of the round's evidence files (and of
 `next/`'s, when the round was prepared ahead), the step that settled it, read from its `Settled
-by:` line (`references/evidence_check.md` §4, issue #273): `confirmed row`, `card`, `row`,
-`passage`, `web`, `not settled`, or `unrecorded` for a claim without the line; by number only,
-with the totals. With a test library (`sim/test_library.py <folder> --rows`, which also writes the
+by:` line (`references/evidence_check.md` §4, issue #273): `confirmed row`, `agreed reading`
+(counted apart, issue #370), `card`, `row`, `passage`, `web`, `not settled`, or `unrecorded` for
+a claim without the line; by number only, with the totals. With a test library (`sim/test_library.py <folder> --rows`, which also writes the
 documents' recommendation rows, so that the build makes topic cards) it is how the ladder's
 saving is measured (`docs/usage-measurement.md`).
 

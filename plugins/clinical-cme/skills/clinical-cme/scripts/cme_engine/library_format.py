@@ -61,14 +61,18 @@ def fold_text(text):
 # set. `id` is the same at every rebuild of the same file: the document's hash and the
 # guideline's own number for the row, or a hash of its text where it has none ("<sha>:1.6.4",
 # "<sha>:t<hash>", "~2" after a second row of the same key). `source` says how it was read
-# (`rule`: by a parser of evidence_rows.py; `ai`: by a model, issue #268; `rule+ai`: by both
-# alike, in the rule's wording); `confirmed` (1 or 0) whether a second, independent reader read it
-# alike at build time. `level` is the evidence's own grade (ESC's level, the certainty part of a
+# (`rule`: by a parser of evidence_rows.py; `ai`: by a model, issue #268; AGREED_SOURCE, `rule+ai`:
+# by both alike, an agreed reading; `page`: a disputed row settled on its page, issue #358);
+# `confirmed` (1 or 0) whether it was read against its page at build time (a resolved dispute,
+# issue #358; a tester's export of a row the owner confirmed, issue #275). An agreed reading is
+# not confirmed (ADR 0030): builds before issue #370 wrote `confirmed` 1 on it, which a reader
+# passes over (the engine's `row_trust`). `level` is the evidence's own grade (ESC's level, the certainty part of a
 # graded marker), `grade` the marker as printed ("1B", "LoE 2; weak recommendation"). ROW_ABBREV
 # (issue #324): the sub-heading of the table it stands under, its wording with the abbreviations
 # written out, each abbreviation with its long form and source, and those no source explained.
 # ROW_DISPUTE (issue #344): the kinds two readings disagree on, and the other reading's wording.
 
+AGREED_SOURCE = "rule+ai"
 ROW_FIELDS = (
     "id",
     "page",

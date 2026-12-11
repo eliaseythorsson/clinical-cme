@@ -196,8 +196,17 @@ EVIDENCE_CARDS = CARDS_FILE
 TOPIC_CARDS_FILE = "topic_cards.json"
 # the ladder (issue #273): the steps by which an evidence file's claim was settled, in the order
 # they are tried (its `**Settled by:**` line, evidence_check.md §4); `not settled` for a claim not
-# verified. `finish-prepare` counts them per file
-LADDER_STEPS = ("confirmed row", "card", "row", "passage", "web", "not settled")
+# verified. The first step is taken by a confirmed row or an agreed reading, counted apart (issue
+# #370, ADR 0030). `finish-prepare` counts them per file
+LADDER_STEPS = (
+    "confirmed row",
+    "agreed reading",
+    "card",
+    "row",
+    "passage",
+    "web",
+    "not settled",
+)
 # Papers worth adding (issue #277; references/evidence_library.md): a claim settled on the web from
 # a paper names it on a `**Paper:**` line (evidence_check.md §4); the close keeps them in a running
 # list kept beside the library's index (EVIDENCE_PAPERS, one JSON line a paper) and names at most
