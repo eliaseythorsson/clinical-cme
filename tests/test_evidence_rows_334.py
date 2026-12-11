@@ -284,3 +284,23 @@ def test_a_long_form_that_holds_its_short_form_is_none():
     assert er._in_row("Patients with severe WDF (WDF-2 or -3) are many.", 21, "WDF") is None
     assert er._in_row("Absence of non-GB-related gadgets (GB) is rare.", 0, "GB") is None
     assert er._in_row("Widget drive failure (WDF) is rare.", 0, "WDF") == "Widget drive failure"
+
+
+@pytest.mark.parametrize(
+    "text, strength",
+    [
+        (
+            "Specifically, discuss the widget risks: • widget A • gadget B. These should not be "
+            "used unless needed.",
+            "offer",
+        ),
+        (
+            "For people who do not want widgets, or people who improve: • discuss gadgets "
+            "• arrange a review.",
+            "offer",
+        ),
+        ("For people who do not want widgets, consider gadgets.", "consider"),
+    ],
+)
+def test_nice_strength_is_not_taken_from_a_relative_clause_or_a_later_sentence(text, strength):
+    assert er.nice_strength(text) == strength

@@ -1551,8 +1551,12 @@ NICE_LEADS = re.compile(
 )
 # where a main clause can start after a leading clause without a comma ("For X consider Y")
 NICE_BARE_MAIN = re.compile(
-    r"\s(?=%s(?:consider|think about|do not|don't|never)\b)" % NICE_ADVERB, re.I
+    r"(?<!\bwho)(?<!\bthat)(?<!\bwhich)(?<!\bthey)(?<!\bwe)(?<!\byou)\s"
+    r"(?=%s(?:consider|think about)\b)" % NICE_ADVERB,
+    re.I,
 )
+# an adverb that opens the sentence before its verb ("Specifically, discuss ...")
+NICE_OPENING_ADVERB = re.compile(r"^[A-Z][a-z]+ly,\s+")
 NICE_ENDS_IN_MODAL = re.compile(r"\b(?:should|must|may|can|could)(?:\s+\w+ly)?$", re.I)
 NICE_FIRST_SENTENCE = re.compile(r"(?<=[.;])\s+(?=[A-Z])")
 
@@ -1580,6 +1584,15 @@ def _nice_main_start(sentence):
     return None
 
 
+def _nice_bullet_strength(bullet):
+    """ "do not", "consider" or "offer" of a bullet that opens with an instruction; None."""
+    if NICE_AGAINST.match(bullet):
+        return "do not"
+    if NICE_CONSIDER.match(bullet):
+        return "consider"
+    return "offer" if NICE_IMPERATIVE.match(bullet) else None
+
+
 def _nice_clause_strength(main):
     """ "do not", "consider" or "offer" of a main clause; None when it holds no instruction."""
     if NICE_AGAINST.match(main):
@@ -1600,6 +1613,7 @@ def nice_strength(text):
     The main clause is the first sentence's, after a leading clause ("If ..., consider ...")
     and up to a colon or bullet. A stem that only leads into bullets ("If ...: • consider ...")
     takes the bullets' wording when they share it, else "offer"."""
+    text = NICE_OPENING_ADVERB.sub("", text)
     first = NICE_FIRST_SENTENCE.split(text, maxsplit=1)[0]
     main, led = first, bool(NICE_LEADS.match(first))
     if led:
@@ -1608,15 +1622,12 @@ def nice_strength(text):
             main, led = first[start:], False
     lead = re.search(r"[:•]", main)
     stem = (main[: lead.start()] if lead else main).strip()
-    found = None
-    if not led and not NICE_ENDS_IN_MODAL.search(stem):
-        found = _nice_clause_strength(stem)
-    if found is None and lead:
+    stem_only = led or bool(NICE_ENDS_IN_MODAL.search(stem))
+    if stem_only and lead:  # the stem leads into bullets: theirs, when they share it
         rest = text[len(first) - len(main) + lead.start() :]
-        each = {_nice_clause_strength(b.strip()) for b in rest.split("•")[1:]} - {None}
-        if len(each) == 1:
-            return each.pop()
-    return found or "offer"
+        each = {_nice_bullet_strength(b.strip()) for b in rest.split("•")[1:]} - {None}
+        return each.pop() if len(each) == 1 else "offer"
+    return (None if stem_only else _nice_clause_strength(stem)) or "offer"
 
 
 def _leads_on(prev):
