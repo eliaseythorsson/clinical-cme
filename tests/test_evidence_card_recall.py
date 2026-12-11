@@ -59,7 +59,7 @@ def lines_of():
         {"page": n + 1, "text": t, "section": s, "strength": "strong", "level": "B"}
         for n, (t, s, _, _) in enumerate(ROWS)
     ]
-    recs = ei.row_lines(0, doc["sha"], parsed, "graded")
+    recs = ei.rows_module().row_lines(0, doc["sha"], parsed, "graded")
     for line, (_, _, context, expanded) in zip(recs, ROWS):
         if context:
             line[3]["context"] = context

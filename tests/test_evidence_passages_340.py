@@ -139,7 +139,7 @@ def test_passage_pages_put_signs_and_powers_right_reading_only_pages_with_a_powe
         "widget count\n9\n≤150× 10 /L\f"
     )
     asked = []
-    pages = er.passage_pages(str(path), run=_runner(text, {2: NINE, 4: NINE}, asked))
+    pages = er.passage_pages(str(path), er.Reading(_runner(text, {2: NINE, 4: NINE}, asked)))
     assert pages == [
         "widgets ≥3 a day",
         "gadgets below 30×10⁹ per litre",
@@ -154,7 +154,7 @@ def test_passage_pages_leave_a_power_the_page_did_not_print_raised(tmp_path):
     path = tmp_path / "Widget guideline 2031.pdf"
     path.write_bytes(b"%PDF")
     text = "gadgets below 30×109 per litre\f(107 copies/L)\f"
-    pages = er.passage_pages(str(path), run=_runner(text, {2: SEVEN}, []))
+    pages = er.passage_pages(str(path), er.Reading(_runner(text, {2: SEVEN}, [])))
     assert pages == ["gadgets below 30×109 per litre", "(10⁷ copies/L)", ""]
 
 
@@ -177,8 +177,10 @@ def test_a_fault_in_the_fixes_costs_them_not_the_passages(tmp_path):
     path.write_bytes(b"%PDF")
 
     class Broken:
+        Reading = er.Reading
+
         @staticmethod
-        def passage_pages(path, run=None):
+        def passage_pages(path, reading):
             raise KeyError("widget")
 
     run = _runner("widgets >_3\f", {}, [])

@@ -88,7 +88,7 @@ def test_status_pages_leaves_the_pages_when_pdftotext_gives_no_places():
     def run(args, **kw):
         return subprocess.CompletedProcess(args, 1, b"", b"no")
 
-    assert er.status_pages("/x/SSC widgets 2031.pdf", ["a\n"], run=run) == ["a\n"]
+    assert er.status_pages("/x/SSC widgets 2031.pdf", ["a\n"], er.Reading(run)) == ["a\n"]
 
 
 # ------------------------------------------------- ESC: rows read by sentence (ERS PH)

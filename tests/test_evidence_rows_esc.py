@@ -209,20 +209,20 @@ def test_pdf_halves_split_at_the_middle_of_the_crop_box():
         out = b"MediaBox:  0.00  0.00  664.21  862.64\nCropBox:  32.58  34.00  634.58  828.64\n"
         return subprocess.CompletedProcess(args, 0, out, b"")
 
-    assert er.pdf_halves("x.pdf", run=run) == ((0, 339), (327, 343))
+    assert er.pdf_halves("x.pdf", er.Reading(run)) == ((0, 339), (327, 343))
 
     def fail(args, **kw):
         raise OSError("no pdfinfo")
 
-    assert er.pdf_halves("x.pdf", run=fail) == ((0, 303), (291, 310))
+    assert er.pdf_halves("x.pdf", er.Reading(fail)) == ((0, 303), (291, 310))
 
 
 def test_the_esc_family_reads_esc_files_only(tmp_path, capsys, monkeypatch):
     for name in ("ESC AF 2031.pdf", "ESCMID CDI 2031.pdf", "NICE NG1 2031.pdf"):
         (tmp_path / name).write_text("x")
     views = page_views(PROSE, TABLE)
-    monkeypatch.setitem(er.PARSERS, "esc", lambda p: rows_of(views))
-    assert er.main(["esc", str(tmp_path)]) == 0
+    monkeypatch.setitem(er.PARSERS, "esc", lambda p, reading: rows_of(views))
+    assert er.main(["esc", str(tmp_path), "--raw"]) == 0
     out = capsys.readouterr().out
     assert "| ESC AF 2031.pdf | 3 | 1 | I 2, IIa 1 |" in out
     assert "ESCMID" not in out and "NICE" not in out

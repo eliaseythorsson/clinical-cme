@@ -415,9 +415,9 @@ def test_the_merge_command_reads_a_second_reading(tmp_path, monkeypatch, capsys)
     )
     seen = []
     rows = [rule(4, COUNT + " (1B)", "strong", "B"), rule(4, OIL + " (2C)", "weak", "C")]
-    monkeypatch.setitem(er.PARSERS, "graded", lambda p: seen.append("graded") or rows)
-    monkeypatch.setitem(er.PARSERS, "bts", lambda p: seen.append("bts") or [])
-    monkeypatch.setattr(er, "tidy", lambda found, p, **kw: found)
+    monkeypatch.setitem(er.PARSERS, "graded", lambda p, reading: seen.append("graded") or rows)
+    monkeypatch.setitem(er.PARSERS, "bts", lambda p, reading: seen.append("bts") or [])
+    monkeypatch.setattr(er, "tidy", lambda found, p, reading=None: found)
     out = tmp_path / "out.json"
     assert er.main(["merge", "WGS widgets 2031.pdf", str(path), "--json", str(out)]) == 0
     said = capsys.readouterr().out
@@ -453,8 +453,10 @@ def test_the_build_merges_the_answer_and_says_what_it_found(tmp_path):
     real, pdf_pages = dict(module.PARSERS), module.pdf_pages
     try:
         module.pdf_pages = lambda path, **kw: ["Widgets."]
-        module.PARSERS["nice"] = module.PARSERS["esc"] = module.PARSERS["bts"] = lambda path: []
-        module.PARSERS["graded"] = lambda path: [
+        module.PARSERS["nice"] = module.PARSERS["esc"] = module.PARSERS["bts"] = (
+            lambda path, reading: []
+        )
+        module.PARSERS["graded"] = lambda path, reading: [
             rule(1, COUNT + " (1B)", "strong", "B"),
             rule(1, OIL + " (2C)", "weak", "C"),
             rule(1, "Gears 2031 before it is counted. (1A)", "strong", "A"),

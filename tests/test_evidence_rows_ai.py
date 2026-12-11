@@ -74,7 +74,9 @@ def test_the_pass_reads_a_table_continued_on_a_page_without_its_header_or_an_end
 def test_the_read_command_prints_the_pages_and_their_size(tmp_path, capsys, monkeypatch):
     plain, whole, left, right = page_views(PROSE, TABLE)
     monkeypatch.setattr(
-        er, "esc_views", lambda p: ([plain] * 2, ["x", whole], ["", left], ["", right])
+        er,
+        "esc_views",
+        lambda p, reading=None: ([plain] * 2, ["x", whole], ["", left], ["", right]),
     )
     assert er.main(["read", str(tmp_path / "ESC AF 2031.pdf"), "--no-halves"]) == 0
     got = capsys.readouterr()
@@ -258,7 +260,7 @@ def test_each_row_is_paired_once_the_most_alike_first():
 
 def test_the_merge_command(tmp_path, capsys, monkeypatch):
     views = page_views(PROSE, TABLE)
-    monkeypatch.setattr(er, "esc_views", lambda p: tuple([v] for v in views))
+    monkeypatch.setattr(er, "esc_views", lambda p, reading=None: tuple([v] for v in views))
     answer = tmp_path / "a.ai.jsonl"
     answer.write_text(ai_line(1, RULE[2]["text"], "IIa", "C") + "\nnope\n", encoding="utf-8")
     out = tmp_path / "merged.json"
@@ -297,7 +299,9 @@ def test_the_library_build_merges_them_and_the_summary_counts_them(tmp_path):
     module = ei.rows_module()
     real = module.PARSERS["esc"]
     try:
-        module.PARSERS["esc"] = lambda path: [dict(r) for r in RULE] if "AF" in path else []
+        module.PARSERS["esc"] = lambda path, reading: (
+            [dict(r) for r in RULE] if "AF" in path else []
+        )
         before = ei.library_fingerprint(str(folder))
         (folder / "_rows" / "ESC AF 2031.ai.jsonl").write_text(
             "\n".join(

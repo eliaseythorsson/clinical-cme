@@ -104,7 +104,7 @@ recommendations first, more families as they are added) is also read as rows: on
 recommendation each, with its number, page, section, strength and level as the guideline gives
 them, and an id that stays the same at every rebuild of the same file. Which parser reads a file
 goes by its guideline tag's first word (`NICE NG250 2025.pdf`: `nice`), then by the family's
-file names (`FAMILY_FILES`), then by the fallback order (`FALLBACK`, when there is one). A claim
+file names (`FAMILY_FILES`), with the graded family (`FALLBACK`) tried for every PDF. A claim
 that cites the guideline gets its matching rows before any passage. The summary counts the rows
 by family (`rows_by_family`) and names a file whose parser failed (`rows_failed`); that file
 keeps its passages. A model's reading of an ESC guideline's tables (`esc-ai-pass.md`), kept in

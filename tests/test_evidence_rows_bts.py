@@ -245,9 +245,11 @@ def test_the_bts_family_on_the_command_line(tmp_path, capsys, monkeypatch):
     for name in ("BTS widgets 2031.pdf", "BTS empty 2030.pdf", "NICE NG999 2031.pdf"):
         (tmp_path / name).write_text("x")
     fake = {"BTS widgets 2031.pdf": [SUMMARY, SUMMARY_2, BODY], "BTS empty 2030.pdf": ["None."]}
-    monkeypatch.setitem(er.PARSERS, "bts", lambda p: er.bts_rows(fake[os.path.basename(p)]))
+    monkeypatch.setitem(
+        er.PARSERS, "bts", lambda p, reading: er.bts_rows(fake[os.path.basename(p)])
+    )
     out_json = tmp_path / "rows.json"
-    assert er.main(["bts", str(tmp_path), "--json", str(out_json)]) == 0
+    assert er.main(["bts", str(tmp_path), "--raw", "--json", str(out_json)]) == 0
     table = capsys.readouterr().out
     assert (
         "| BTS widgets 2031.pdf | 7 | 2 | conditional 1, conditional, by consensus 1, "

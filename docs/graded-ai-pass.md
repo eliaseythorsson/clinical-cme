@@ -75,7 +75,9 @@ root):
    the counts, each disagreement with its page, kinds and the two grades, and each line of the
    answer that is not a row (`--pages 12-13`: only the rule's rows of those pages, for a part
    read; a row whose partner the rule has on another page then shows as model only).
-4. Rebuild the library. `summary.json` lists the document under `rows_ai`: `ai`, `agree`,
+4. Rebuild the library (`python3 evidence_rows.py graded "WGS widgets 2031.pdf"` first shows
+   what the library will hold for the file, with the answers kept in its `_rows/`; `--raw`, the
+   rule's rows alone). `summary.json` lists the document under `rows_ai`: `ai`, `agree`,
    `rule_only`, `rule_only_out`, `ai_only`, `ai_wording`, `ai_repeats`, `problems`, and each
    disputed row's page, `kinds` and grades, without wording.
 5. A disagreement is settled by reading the page: correct the answer's line where the model

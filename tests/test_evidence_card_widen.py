@@ -171,7 +171,7 @@ def beside_db(tmp_path):
         {"page": p, "text": t, "section": s, "strength": "strong", "level": "B"}
         for t, s, p in BESIDE
     ]
-    recs = ei.row_lines(0, doc["sha"], parsed, "graded")
+    recs = ei.rows_module().row_lines(0, doc["sha"], parsed, "graded")
     doc["rows"], doc["rows_family"] = len(recs), "graded"
     path = str(tmp_path / "beside.db")
     header = ei.header_of("personal", "2032-01-01", [doc])

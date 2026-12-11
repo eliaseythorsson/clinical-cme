@@ -6,7 +6,6 @@ text here is generated in a guideline's shape; none is a guideline's."""
 import os
 import sqlite3
 import subprocess
-import types
 
 import pytest
 
@@ -44,42 +43,55 @@ def library(tmp_path):
 def test_the_family_the_tag_names_then_its_files_then_the_fallback_order():
     parsers = {"nice": 1, "bts": 2, "graded": 3, "esc": 4}
     files = {"nice": "NICE *.pdf", "bts": ["BTS *.pdf", "British Thoracic *.pdf"]}
-    assert ei.row_families(parsers, "NICE NG250 2025.pdf", "NICE NG250 2025", files) == ["nice"]
-    assert ei.row_families(parsers, "british thoracic pleural 2023.pdf", None, files) == ["bts"]
+
+    def families(name, tag, fallback=()):
+        return ER.row_families(name, tag, parsers, files, fallback)
+
+    assert families("NICE NG250 2025.pdf", "NICE NG250 2025") == ["nice"]
+    assert families("british thoracic pleural 2023.pdf", None) == ["bts"]
     # the tag names the family even when the file is named otherwise ("ESC/EACTS VHD 2025")
-    assert ei.row_families(parsers, "vhd.pdf", "ESC/EACTS VHD 2025", files, ("graded",)) == [
-        "esc",
-        "graded",
-    ]
+    assert families("vhd.pdf", "ESC/EACTS VHD 2025", ("graded",)) == ["esc", "graded"]
     # no family named: the fallback order, and only families that are there
-    assert ei.row_families(parsers, "SSC 2021.pdf", "SSC 2021", files, ("graded", "ai")) == [
-        "graded"
-    ]
-    assert ei.row_families(parsers, "SSC 2021.pdf", "SSC 2021", files) == []
+    assert families("SSC 2021.pdf", "SSC 2021", ("graded", "ai")) == ["graded"]
+    assert families("SSC 2021.pdf", "SSC 2021") == []
+    # a fallback family takes its place among those the file's name points to
+    assert families("BTS x 2023.pdf", "KDIGO x 2023", ("graded",)) == ["bts", "graded"]
+    assert families("BTS x 2023.pdf", "KDIGO x 2023", ("nice",)) == ["nice", "bts"]
 
 
-def test_a_family_added_to_the_parsers_flows_into_the_index_without_other_changes(tmp_path):
+def test_the_families_are_tried_in_the_order_they_were_before_issue_372():
+    """Graded matched every PDF by its files ("*.pdf") until FALLBACK said so: the order is
+    the same, graded before ESC and BTS where the tag names neither."""
+    assert ER.row_families("ESC AF 2024.pdf", "ESC AF 2024") == ["esc", "graded"]
+    assert ER.row_families("ESC AF 2024.pdf", "KDIGO AF 2024") == ["graded", "esc"]
+    assert ER.row_families("BTS pleural 2023.pdf", None) == ["graded", "bts"]
+    assert ER.row_families("NICE NG1 2020.pdf", "NICE NG1 2020") == ["nice", "graded"]
+    assert ER.row_families("KDIGO AKI 2012.pdf", "KDIGO AKI 2012") == ["graded"]
+    assert ER.row_families("x.pdf", "BTS x 2020") == ["bts", "graded"]
+
+
+def test_a_family_added_to_the_parsers_flows_into_the_index_without_other_changes(
+    tmp_path, monkeypatch
+):
     folder = tmp_path / "lib"
     folder.mkdir()
     for name in ("BTS pleural 2031.pdf", "KDIGO widgets 2031.pdf", "ESC AF 2024.pdf"):
         (folder / name).write_bytes(b"%PDF " + name.encode())  # three files, not one
 
-    def bts(path):
+    def bts(path, reading):
         return [{"page": 4, "text": "Widgets should be drained when large.", "strength": "strong"}]
 
-    def graded(path):
+    def graded(path, reading):
         if "ESC" in path:
             raise ValueError("a table it cannot read")
         return [
             {"page": 2, "text": "We recommend widgets (1B).", "strength": "strong", "level": "B"}
         ]
 
-    module = types.SimpleNamespace(
-        PARSERS={"bts": bts, "graded": graded},
-        FAMILY_FILES={"bts": "BTS *.pdf"},
-        FALLBACK=("graded",),
-    )
-    header, lines = ei.build_library(str(folder), "2026-12-08", fake_run, rows=module)
+    monkeypatch.setattr(ER, "PARSERS", {"bts": bts, "graded": graded})
+    monkeypatch.setattr(ER, "FAMILY_FILES", {"bts": "BTS *.pdf"})
+    monkeypatch.setattr(ER, "FALLBACK", ("graded",))
+    header, lines = ei.build_library(str(folder), "2026-12-08", fake_run, rows=ER)
     by = {d["file"]: d for d in header["documents"]}
     assert by["BTS pleural 2031.pdf"]["rows_family"] == "bts"
     assert by["KDIGO widgets 2031.pdf"]["rows_family"] == "graded"
@@ -103,29 +115,27 @@ def test_a_family_added_to_the_parsers_flows_into_the_index_without_other_change
     assert said["rows_open_ended"] == []
 
 
-def test_the_summary_names_the_documents_with_rows_that_stop_at_a_colon(tmp_path):
+def test_the_summary_names_the_documents_with_rows_that_stop_at_a_colon(tmp_path, monkeypatch):
     """Issue #323: a recommendation read without the doses or the list it leads into."""
     folder = tmp_path / "lib"
     folder.mkdir()
     for name in ("BTS pleural 2031.pdf", "KDIGO widgets 2031.pdf"):
         (folder / name).write_bytes(b"%PDF " + name.encode())
 
-    def bts(path):
+    def bts(path, reading):
         return [
             {"page": 4, "text": "Widgetillin is recommended using the following doses:"},
             {"page": 5, "text": "Widgets may be given as follows: "},
             {"page": 6, "text": "Widgets should be drained: when large, at once."},
         ]
 
-    def graded(path):
+    def graded(path, reading):
         return [{"page": 2, "text": "We recommend widgets (1B).", "strength": "strong"}]
 
-    module = types.SimpleNamespace(
-        PARSERS={"bts": bts, "graded": graded},
-        FAMILY_FILES={"bts": "BTS *.pdf"},
-        FALLBACK=("graded",),
-    )
-    header, lines = ei.build_library(str(folder), "2026-12-08", fake_run, rows=module)
+    monkeypatch.setattr(ER, "PARSERS", {"bts": bts, "graded": graded})
+    monkeypatch.setattr(ER, "FAMILY_FILES", {"bts": "BTS *.pdf"})
+    monkeypatch.setattr(ER, "FALLBACK", ("graded",))
+    header, lines = ei.build_library(str(folder), "2026-12-08", fake_run, rows=ER)
     said = ei.summary(header, lines, "x", b"")
     assert said["rows_open_ended"] == [{"document": "BTS pleural 2031.pdf", "rows": 2}]
     assert "Widgetillin" not in str(said["rows_open_ended"])  # no wording in the summary
@@ -160,7 +170,7 @@ def test_rows_follow_the_passages_with_an_id_that_holds_across_rebuilds(tmp_path
     again = ei.build_library(folder, "2026-12-09", fake_run)[1]
     assert [r[3]["id"] for r in ei.split_lines(again)[1]] == [r[3]["id"] for r in recs]
     # a row without a number of its own is known by its text
-    by_text = ei.row_lines(0, "abc", [{"page": 1, "text": "Offer  widgets."}] * 2, "x")
+    by_text = ER.row_lines(0, "abc", [{"page": 1, "text": "Offer  widgets."}] * 2, "x")
     assert by_text[0][3]["id"].startswith("abc:t") and by_text[1][3]["id"].endswith("~2")
 
 
@@ -170,10 +180,10 @@ def test_a_graded_rows_certainty_is_its_level_in_the_index():
     pages = ["2.1 We recommend offering widget therapy to adults with widget disease (1B).\n"]
     parsed = ER.graded_rows(pages)
     assert parsed[0]["certainty"] == "B"
-    row = ei.row_lines(0, "abc", parsed, "graded")[0][3]
+    row = ER.row_lines(0, "abc", parsed, "graded")[0][3]
     assert (row["strength"], row["level"]) == ("strong", "B")
     # ESC's own level is kept as it was
-    esc = ei.row_lines(0, "abc", [{"page": 1, "text": "Widgets.", "level": "C"}], "esc")[0][3]
+    esc = ER.row_lines(0, "abc", [{"page": 1, "text": "Widgets.", "level": "C"}], "esc")[0][3]
     assert esc["level"] == "C"
 
 
@@ -398,7 +408,7 @@ def abbrev_pdf(monkeypatch):
     monkeypatch.setattr(ER, "pdf_pages", lambda path, **kw: pages(INTRO, ABBREV_BODY))
 
 
-def test_the_build_writes_abbreviations_out_beside_the_wording(tmp_path, abbrev_pdf):
+def test_the_build_writes_abbreviations_out_beside_the_wording(tmp_path, abbrev_pdf, monkeypatch):
     import json
 
     folder = library(tmp_path)
@@ -414,15 +424,16 @@ def test_the_build_writes_abbreviations_out_beside_the_wording(tmp_path, abbrev_
     assert "unexplained" not in one and "context" not in one
     # the generated page's footer, which the NICE reader takes into its last row, names "NG999"
     assert two["unexplained"] == ["ZZ", "NG999"]
-    # the ids and the wording are those of a build without abbreviations, which says so
-    plain = types.SimpleNamespace(
-        **{k: getattr(ER, k) for k in ("PARSERS", "FAMILY_FILES", "with_ai", "ai_file")}
-    )
-    before_header, before = ei.build_library(folder, "2026-12-08", fake_run, rows=plain)
+    # the ids and the wording are those of a build without abbreviations (the pass failed),
+    # which says so
+    with monkeypatch.context() as m:
+        m.setattr(ER, "abbreviation_sources", lambda *a, **k: 1 / 0)
+        before_header, before = ei.build_library(folder, "2026-12-08", fake_run)
     _, old = ei.split_lines(before)
     assert [(r[2], r[3]["id"]) for r in old] == [(r[2], r[3]["id"]) for r in recs]
     assert all(set(r[3]) == set(ei.lf.ROW_FIELDS) for r in old)
-    assert "nothing expanded" in ei.summary(before_header, before, "x", b"")["rows_abbrev_note"]
+    nice = [d for d in before_header["documents"] if d.get("rows")][0]
+    assert nice["abbrev_error"] == "division by zero" and "rows_abbrev" not in nice
     # the same input gives the same bytes
     again = ei.build_library(folder, "2026-12-08", fake_run)
     assert ei.pack(*again) == ei.pack(header, lines)

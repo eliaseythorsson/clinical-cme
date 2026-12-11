@@ -23,9 +23,10 @@ looks for anything on the web. Nothing here ships with the plugin. Two builders:
         `checked_mark`): the person's word that it is the full document, kept while the file
         is unchanged.
         A guideline's recommendations are also read as rows (issue #266), by the parsers of
-        `evidence_rows.py` when it is beside this file (`row_families` says which parser reads
-        which document); the summary counts them by family. A model's reading of a guideline's
-        recommendations (issue #268, `docs/esc-ai-pass.md`), kept in the folder as
+        `evidence_rows.py` when it is beside this file (its `read_guideline` makes each
+        document's rows as the library holds them, issue #372: `row_families` says which
+        parser reads which document); the summary counts them by family. A model's reading of
+        a guideline's recommendations (issue #268, `docs/esc-ai-pass.md`), kept in the folder as
         `_rows/<file's name without .pdf>.ai.jsonl`, is merged with the rule's rows
         (`evidence_rows.merge`); the summary counts the rows by how they were read and lists
         where rule and model disagree. In a document a model read, the rows only the rule
@@ -248,13 +249,14 @@ def _pieces(para, size):
 # ---------------------------------------------------------------- reading a document
 
 
-def pdf_pages(path, run=subprocess.run, module=None):
+def pdf_pages(path, run=subprocess.run, module=None, reading=None):
     """The pages of a PDF as plain text, by `pdftotext`; raises OSError when it is not there
     or fails. With `module` (evidence_rows), its `passage_pages`: the same reading with the
-    signs, units and powers of ten put right as the rows' are (issue #340)."""
-    if module is not None and hasattr(module, "passage_pages"):
+    signs, units and powers of ten put right as the rows' are (issue #340), by `reading` (the
+    document's `module.Reading`, which its rows share; by default one of its own by `run`)."""
+    if module is not None:
         try:
-            return module.passage_pages(path, run=run)
+            return module.passage_pages(path, reading or module.Reading(run))
         except OSError:
             raise
         except Exception:  # noqa: BLE001 - a fault in the fixes costs them, not the passages
@@ -393,13 +395,13 @@ def jats_blocks(data):
     return out
 
 
-def document_blocks(path, run=subprocess.run, module=None):
+def document_blocks(path, run=subprocess.run, module=None, reading=None):
     """[(page or None, heading or None, paragraph)] of one document, by its file type (a PDF's
     pages read by `pdf_pages`, with `module`'s sign fixes where it is given)."""
     kind = os.path.splitext(path)[1].lower()
     if kind == ".pdf":
         out = []
-        for n, page in enumerate(strip_running_lines(pdf_pages(path, run, module)), 1):
+        for n, page in enumerate(strip_running_lines(pdf_pages(path, run, module, reading)), 1):
             heading = out[-1][1] if out else None
             for h, para in paragraphs(page, numbered_only=True):
                 heading = h or heading
@@ -475,7 +477,8 @@ _ROWS = {}
 
 def rows_module():
     """evidence_rows.py from beside this file, or None when it is not there (a library job that
-    fetched only this file builds passages alone, and its summary says so)."""
+    fetched only this file builds passages alone, and its summary says so). It makes a
+    guideline's rows as the library holds them (`read_guideline`, issue #372)."""
     path = os.path.join(os.path.dirname(os.path.abspath(__file__)), ROWS_FILE)
     if path not in _ROWS:
         module = None
@@ -485,181 +488,6 @@ def rows_module():
             spec.loader.exec_module(module)
         _ROWS[path] = module
     return _ROWS[path]
-
-
-def _patterns(value):
-    if not value:
-        return []
-    return [value] if isinstance(value, str) else list(value)
-
-
-def row_families(parsers, name, tag, family_files=None, fallback=()):
-    """The families whose parsers read a document, in the order they are tried (the first that
-    gives rows is kept): a family the guideline tag's first word names ("NICE NG250 2025":
-    `nice`), then one whose files (`family_files`, evidence_rows.FAMILY_FILES: a pattern or a
-    list of them) match the file's name, in the order of `parsers`; then the families of
-    `fallback` (evidence_rows.FALLBACK, when it has one), for a document no family names or
-    whose own parser found nothing. A family is in `parsers` or it is not tried."""
-    words = re.findall(r"[a-z0-9]+", str(tag or "").lower())
-    first = words[0] if words else None
-    low = name.lower()
-    named = [f for f in parsers if f == first]
-    named += [
-        f
-        for f in parsers
-        if f not in named
-        and any(fnmatch.fnmatch(low, p.lower()) for p in _patterns((family_files or {}).get(f)))
-    ]
-    return named + [f for f in fallback or () if f in parsers and f not in named]
-
-
-def row_lines(doc_index, sha, rows, family):
-    """The index's lines for a document's rows as a parser gave them ({page, text, strength}
-    and what else the family has: number, section, dated, class, level or (graded) certainty and
-    grade; source and confirmed when the rows were merged with a model's, issue #268), each
-    row's fields as `library_format.row_fields` makes them."""
-    out, seen = [], {}
-    for row in rows:
-        text = " ".join(str(row.get("text") or "").split())
-        if not text:
-            continue
-        number = row.get("number")
-        key = lf.row_key(number, text)
-        seen[key] = seen.get(key, 0) + 1
-        fields = lf.row_fields(row, lf.make_row_id(sha, key, seen[key]), family)
-        page = fields["page"]
-        locator = " · ".join(
-            x
-            for x in (
-                "p. %s" % page if page else "",
-                fields["section"] or "",
-                key if number else "",
-            )
-            if x
-        )
-        out.append(lf.make_line(doc_index, locator, text, fields))
-    return out
-
-
-def document_rows(path, name, tag, module):
-    """(family, rows, failure) of one PDF by the parsers of `module` (evidence_rows): the first
-    family of `row_families` that gives rows, or None and no rows. A parser that fails is
-    passed over (`failure` says which and why), so that a document's passages never depend on
-    it."""
-    if module is None or not name.lower().endswith(".pdf"):
-        return None, [], None
-    families = row_families(
-        module.PARSERS,
-        name,
-        tag,
-        getattr(module, "FAMILY_FILES", {}),
-        getattr(module, "FALLBACK", ()),
-    )
-    failed = None
-    for family in families:
-        try:
-            found = module.PARSERS[family](path)
-        except Exception as e:  # noqa: BLE001 - a parser's fault costs its rows, not the build
-            failed = "%s: %s" % (family, (str(e) or type(e).__name__)[:120])
-            continue
-        if found:
-            return family, found, None
-    return None, [], failed
-
-
-def with_ai(module, folder, rel, rows, family=None):
-    """(rows, report) of a document's rule rows merged with the model's rows kept for it in the
-    library folder (evidence_rows.ai_file, issue #268); report None when there are none, or
-    when `module` has no merge (an evidence_rows.py from before #268)."""
-    if module is None or not hasattr(module, "with_ai"):
-        return rows, None
-    try:
-        if family in getattr(module, "SECOND_FAMILIES", ()):  # issue #344: merged, not held
-            return module.with_ai(rows, module.ai_file(folder, rel), family)
-        return module.with_ai(rows, module.ai_file(folder, rel))
-    except (OSError, ValueError, KeyError, TypeError):
-        return rows, None
-
-
-def read_kept(module, folder, name, key):
-    """({row id: record}, problems) of a model's answers kept as `_rows/<name>` in the library
-    folder (issue #324), none when `module` cannot read them."""
-    if module is None or not hasattr(module, "read_answers"):
-        return {}, []
-    try:
-        return module.read_answers(os.path.join(folder, lf.AI_FOLDER, name), key)
-    except (OSError, ValueError):
-        return {}, ["the file could not be read"]
-
-
-def read_settled(module, folder):
-    """({row id: answer}, problems) of the disputed rows settled on their page, kept as
-    `_rows/_settled.jsonl` in the library folder (issue #358), none when `module` cannot read
-    them."""
-    if module is None or not hasattr(module, "read_settled"):
-        return {}, []
-    try:
-        return module.read_settled(os.path.join(folder, lf.AI_FOLDER, lf.SETTLED_FILE))
-    except (OSError, ValueError):
-        return {}, ["the file could not be read"]
-
-
-def settle(module, parsed, lines, family, answers, sha):
-    """(parsed, lines, report) of a document's rows (`parsed` as the parsers and merges gave
-    them, `lines` as `row_lines` made them, in order) with the answers settled on the page for
-    the document whose hash is `sha` applied (`evidence_rows.apply_settled`): a row left out
-    leaves both lists, a settled row's line takes its wording, grade and status; the other
-    reading's grade comes from `parsed`. report None where no answer is the document's."""
-    mine = {k: v for k, v in answers.items() if k.split(":", 1)[0] == sha}
-    if not mine or not hasattr(module, "apply_settled"):
-        return parsed, lines, None
-    kept = [r for r in parsed if " ".join(str(r.get("text") or "").split())]
-    rows, by_id = [], {}
-    for r, line in zip(kept, lines):
-        one = dict(line[3], text=line[2])
-        for k in ("second_strength", "second_level"):
-            if k in r:
-                one[k] = r[k]
-        rows.append(one)
-        by_id[line[3]["id"]] = (r, line)
-    out, report = module.apply_settled(rows, mine, family)
-    parsed, lines = [], []
-    for row in out:
-        r, line = by_id[row["id"]]
-        text = row.pop("text")
-        parsed.append(r)
-        lines.append([line[0], line[1], text, row])
-    return parsed, lines, {k: v for k, v in report.items() if v}
-
-
-def abbreviations(module, path, parsed, lines, answers):
-    """Issue #324, for one document's rows: its table's sub-heading as `context` and its
-    abbreviations written out (`expanded`, `abbr`, `unexplained`), set in the row's dict of
-    each of `lines` (the lines `row_lines` made of `parsed`, in order). Returns (sources'
-    entries [(page, source, short, long)], counts {legends, list, text}, abbreviation report,
-    context report); a failure raises, and costs these fields only."""
-    kept = [r for r in parsed if " ".join(str(r.get("text") or "").split())]
-    rows = []
-    for r, line in zip(kept, lines):
-        one = {"id": line[3]["id"], "page": line[3]["page"], "text": line[2]}
-        for k in ("heading", "context"):
-            if k in r:
-                one[k] = r[k]
-        rows.append(one)
-    rows, context = module.apply_context(rows, answers["context"])
-    sources = module.abbreviation_sources(path)
-    rows, report = module.expand(rows, sources, answers["abbr"])
-    for line, row in zip(lines, rows):
-        for k in lf.ROW_ABBREV:
-            if row.get(k):
-                line[3][k] = row[k]
-    entries = module.source_entries(sources)
-    counts = {
-        "legends": sum(1 for _, s, _, _ in entries if s == "legend"),
-        "list": sum(1 for _, s, _, _ in entries if s == "list"),
-        "text": sum(1 for _, s, _, _ in entries if s == "text"),
-    }
-    return entries, counts, report, context
 
 
 # ---------------------------------------------------------------- writing
@@ -1664,17 +1492,18 @@ def library_fingerprint(folder):
     return told.hexdigest()[:24]
 
 
-def index_document(folder, rel, doc, n, module, held, run=subprocess.run, settled=None):
+def index_document(folder, rel, doc, n, module, kept, run=subprocess.run):
     """(doc, passages, rows, abbreviations) of one document of a library folder, the `n`th of
     the header: `doc` (its header entry, with its `sha`) with what its reading found, its
-    passages as the index's lines, its rows' lines (`document_rows`, merged with a model's,
-    `with_ai`, twins marked, the disputed rows `settled` on their page applied, issue #358,
-    and with #324's fields when `held` holds the kept answers) and the database's
-    `abbreviations` entries. What takes the build's time, one document at a time; `build_library`
-    runs it for each document, in turn or several at once."""
+    passages as the index's lines, its rows' lines as the library holds them (`module`'s
+    `read_guideline`, with the folder's `kept` answers, issue #372; none without `module`) and
+    the database's `abbreviations` entries. The passages and the rows share one reading of the
+    file (`module.Reading`, by `run`). What takes the build's time, one document at a time;
+    `build_library` runs it for each document, in turn or several at once."""
     path = os.path.join(folder, rel)
+    reading = module.Reading(run) if module is not None else None
     try:
-        blocks = document_blocks(path, run, module)
+        blocks = document_blocks(path, run, module, reading)
         found = passages(blocks)
     except (OSError, ValueError) as e:
         doc["error"] = (str(e) or type(e).__name__)[:160]
@@ -1689,55 +1518,12 @@ def index_document(folder, rel, doc, n, module, held, run=subprocess.run, settle
     if flag:
         doc["flag"] = flag
     texts = [[n, locator, text] for locator, text in found]
-    family, parsed, failed = document_rows(path, os.path.basename(rel), doc["tag"], module)
-    if failed:
-        doc["rows_error"] = failed
-    parsed, merged = with_ai(module, folder, rel, parsed, family)
-    if merged:
-        family = family or "ai"
-        doc["rows_ai"] = {k: merged[k] for k in ("ai", "agree", "rule_only", "ai_only", "problems")}
-        # issue #282: a generic answer held, arrows to check; issue #344: the second reading
-        for k in ("held", "arrows", "ai_wording", "rule_only_out", "ai_repeats"):
-            if merged.get(k):
-                doc["rows_ai"][k] = merged[k]
-        # where rule and model read a different class or level (the second reading: a
-        # different grade or wording, by `kinds`): no wording, only the page
-        doc["rows_ai"]["disagree"] = [
-            {k: d[k] for k in ("page", "kinds", "rule", "ai") if k in d} for d in merged["disagree"]
-        ]
-    if parsed and hasattr(module, "mark_twins"):
-        # issue #348: one recommendation printed twice, its copies different: both disputed
-        parsed, twins = module.mark_twins(parsed, family)
-        if twins:
-            doc["rows_twins"] = twins
-    if not parsed:
+    if module is None:
         return doc, texts, [], []
-    lines = row_lines(n, doc["sha"], parsed, family)
-    if settled:
-        # issue #358: before the abbreviations, which are written for the settled wording
-        parsed, lines, done = settle(module, parsed, lines, family, settled, doc["sha"])
-        if done:
-            doc["rows_settled"] = done
-    doc["rows"], doc["rows_family"] = len(lines), family
-    out = []
-    if held is not None:
-        try:
-            entries, doc["abbrev"], done, context = abbreviations(module, path, parsed, lines, held)
-        except Exception as e:  # noqa: BLE001 - a fault costs the new fields, not the rows
-            doc["abbrev_error"] = (str(e) or type(e).__name__)[:160]
-            for line in lines:
-                for k in lf.ROW_ABBREV:
-                    line[3].pop(k, None)
-        else:
-            doc["rows_abbrev"] = {
-                k: done[k] for k in ("rows_with", "rows_whole", "rows_unexplained", "uses", "todo")
-            }
-            doc["rows_abbrev"]["by_source"] = done["by_source"]
-            doc["rows_abbrev"]["answers"] = done["answers"]
-            if context["rows"] or context["differ"] or family in ("esc", "ai"):
-                doc["rows_context"] = context
-            out = [(n,) + tuple(e) for e in entries]
-    return doc, texts, lines, out
+    lines, report = module.read_guideline(path, doc["tag"], kept, reading, doc["sha"], n)
+    entries = report.pop("abbreviations")
+    doc.update(report)
+    return doc, texts, lines, entries
 
 
 _JOB = {}  # what every document of a build shares, for `_index_job` in a worker process
@@ -1746,9 +1532,7 @@ _JOB = {}  # what every document of a build shares, for `_index_job` in a worker
 def _index_job(task):
     """`index_document` of one (rel, doc, n) in a worker process (`build_library`'s jobs)."""
     rel, doc, n = task
-    return index_document(
-        _JOB["folder"], rel, doc, n, _JOB["module"], _JOB["held"], settled=_JOB["settled"]
-    )
+    return index_document(_JOB["folder"], rel, doc, n, _JOB["module"], _JOB["kept"])
 
 
 def _forked_pool(jobs):
@@ -1770,23 +1554,17 @@ def _forked_pool(jobs):
 
 def build_library(folder, today, run=subprocess.run, rows=False, abbreviations_out=None, jobs=1):
     """(header, lines) of the index of a library folder: its passages, then the rows of its
-    guidelines (`document_rows`, by `rows`: the evidence_rows module, by default the one beside
-    this file; None: no rows). A document that cannot be read is listed with its `error` and no
-    passages; one that gave rows with `rows` (how many) and `rows_family`, and (issue #324)
+    guidelines (`read_guideline` of `rows`: the evidence_rows module, by default the one beside
+    this file; None: no rows), with the answers kept in the folder (`kept_answers`). A
+    document that cannot be read is listed with its `error` and no passages; one that gave rows
+    with `rows` (how many) and `rows_family`, and (issue #324)
     `abbrev` (how many legend, list and text entries were read), `rows_abbrev` and
     `rows_context` (counts, pages; no wording). `abbreviations_out`, a list, gets the database's
     `abbreviations` table: (doc, page, source, short, long). `jobs`: documents read at once,
     each in a process of its own (`index_document`); the index is the same as read in turn."""
     module = rows_module() if rows is False else rows
-    abbrev = module is not None and all(
-        hasattr(module, f) for f in ("abbreviation_sources", "expand", "apply_context")
-    )
-    answers = {
-        "abbr": read_kept(module, folder, getattr(module, "ABBREV_FILE", ""), "abbr"),
-        "context": read_kept(module, folder, getattr(module, "CONTEXT_FILE", ""), "context"),
-    }
-    held = {k: v[0] for k, v in answers.items()} if abbrev else None
-    settled, settled_problems = read_settled(module, folder)
+    kept, problems = module.kept_answers(folder) if module is not None else ({}, {})
+    settled, settled_problems = kept.get("settled") or {}, problems.get("settled") or []
     listed, ignore = {}, []
     manifest = os.path.join(folder, MANIFEST)
     if os.path.exists(manifest):
@@ -1832,10 +1610,10 @@ def build_library(folder, today, run=subprocess.run, rows=False, abbreviations_o
         documents.append(doc)
     pool = None
     if jobs > 1 and len(tasks) > 1 and run is subprocess.run and rows is False:
-        _JOB.update(folder=folder, module=module, held=held, settled=settled)
+        _JOB.update(folder=folder, module=module, kept=kept)
         pool = _forked_pool(min(jobs, len(tasks)))
     if pool is None:
-        done = (index_document(folder, r, d, n, module, held, run, settled) for r, d, n in tasks)
+        done = (index_document(folder, r, d, n, module, kept, run) for r, d, n in tasks)
     else:
         done = pool.map(_index_job, tasks)
     texts, recs = [], []
@@ -1868,11 +1646,9 @@ def build_library(folder, today, run=subprocess.run, rows=False, abbreviations_o
         }
     if module is None:
         header["rows_note"] = "%s is not beside evidence_index.py: no rows" % ROWS_FILE
-    elif not abbrev:
-        header["rows_abbrev_note"] = "%s has no abbreviation_sources: nothing expanded" % ROWS_FILE
     else:
         header["rows_abbrev_answers"] = {
-            k: {"read": len(v[0]), "problems": len(v[1])} for k, v in answers.items()
+            k: {"read": len(kept[k]), "problems": len(problems[k])} for k in ("abbr", "context")
         }
     return header, texts + recs
 
@@ -2228,9 +2004,7 @@ def abbrev_summary(header):
     unexplained; uses by source; rows waiting for the model, `todo`; by family; the answers
     read, used, stale and faulty) and `rows_context` (rows with a context by who read it, the
     pages where the rule read a heading the context does not have, the documents no one has
-    read for it yet); or `rows_abbrev_note`. Counts, pages and names only, never wording."""
-    if header.get("rows_abbrev_note"):
-        return {"rows_abbrev_note": header["rows_abbrev_note"]}
+    read for it yet). Counts, pages and names only, never wording."""
     docs = [d for d in header["documents"] if d.get("rows_abbrev")]
     if not docs and not header.get("rows_abbrev_answers"):
         return {}

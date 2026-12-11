@@ -195,14 +195,30 @@ def test_counts_per_file_and_the_files_with_none(tmp_path, capsys, monkeypatch):
         "NICE NG999 2031.pdf": pages(INTRO, BODY),
         "NICE CG1 2009.pdf": pages(INTRO, ["No numbers here."]),
     }
-    monkeypatch.setitem(er.PARSERS, "nice", lambda p: er.nice_rows(fake[os.path.basename(p)]))
+    monkeypatch.setitem(
+        er.PARSERS, "nice", lambda p, reading: er.nice_rows(fake[os.path.basename(p)])
+    )
     out_json = tmp_path / "rows.json"
-    assert er.main(["nice", str(tmp_path), "--json", str(out_json)]) == 0
+    # --raw: the rule's reading alone
+    assert er.main(["nice", str(tmp_path), "--raw", "--json", str(out_json)]) == 0
     table = capsys.readouterr().out
     assert "| NICE NG999 2031.pdf | 3 | 1 | consider 1, do not 1, offer 1 | 3 |" in table
     assert "| NICE CG1 2009.pdf | 0 |" in table and "ESC" not in table
     assert "3 rows from 2 files; none from 1: NICE CG1 2009.pdf" in table
     assert len(json.loads(out_json.read_text())["NICE NG999 2031.pdf"]) == 3
+    # by default: what the library would hold, the rows with their ids
+    monkeypatch.setitem(er.PARSERS, "graded", lambda p, reading: [])
+    assert er.main(["nice", str(tmp_path), "--json", str(out_json)]) == 0
+    table = capsys.readouterr().out
+    assert (
+        "| NICE NG999 2031.pdf | nice | 3 | 1 | consider 1, do not 1, offer 1 | rule 3 | 0 |"
+        in (table)
+    )
+    assert "| NICE CG1 2009.pdf |  | 0 |" in table and "ESC" not in table
+    assert "3 rows from 2 files; none from 1: NICE CG1 2009.pdf" in table
+    held = json.loads(out_json.read_text())["NICE NG999 2031.pdf"]
+    assert [r["number"] for r in held] == ["1.1.1", "1.1.2", "1.1.3"]
+    assert held[0]["id"] == er.file_sha(str(tmp_path / "NICE NG999 2031.pdf")) + ":1.1.1"
 
 
 def test_a_file_pdftotext_cannot_read_is_reported(tmp_path, capsys):
@@ -214,10 +230,12 @@ def test_a_file_pdftotext_cannot_read_is_reported(tmp_path, capsys):
             return subprocess.CompletedProcess(a, 1, b"", b"no pdftotext")
 
         with pytest.raises(OSError):
-            er.pdf_pages(str(bad), run=run)
+            er.pdf_pages(str(bad), reading=er.Reading(run))
         return
-    er.main(["nice", str(bad)])
+    er.main(["nice", str(bad), "--raw"])
     assert "| NICE NG1 2020.pdf | error: pdftotext failed" in capsys.readouterr().out
+    er.main(["nice", str(bad)])  # every family that would read it failed
+    assert "| NICE NG1 2020.pdf | error: graded: pdftotext failed" in capsys.readouterr().out
 
 
 def tiny_pdf(path, page_lines):

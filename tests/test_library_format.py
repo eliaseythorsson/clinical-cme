@@ -75,7 +75,7 @@ ABBREV = {
 def lines_of_every_family():
     lines = []
     for n, (family, parsed) in enumerate(sorted(PARSED.items())):
-        (line,) = ei.row_lines(n, "%016x" % n, [parsed], family)
+        (line,) = ei.rows_module().row_lines(n, "%016x" % n, [parsed], family)
         if family == "nice":
             line[3].update(ABBREV)
         lines.append(line)

@@ -267,7 +267,7 @@ def test_the_library_build_takes_the_answer_as_the_documents_rows(tmp_path):
     try:
         module.pdf_pages = lambda path, **kw: [PROSE, STATEMENTS]  # read for the abbreviations
         for family in real:  # no rule reads either document
-            module.PARSERS[family] = lambda path: []
+            module.PARSERS[family] = lambda path, reading: []
         before = ei.library_fingerprint(str(folder))
         (folder / "_rows" / "WGS widgets 2031.ai.jsonl").write_text(
             "\n".join(
@@ -347,7 +347,7 @@ def test_the_build_says_a_generic_answer_was_held(tmp_path):
     try:
         module.pdf_pages = lambda path, **kw: [PROSE]
         for family in real:  # a rule reads the document
-            module.PARSERS[family] = lambda path: [
+            module.PARSERS[family] = lambda path, reading: [
                 {"page": 1, "text": "Offer a widget count.", "strength": "offer"}
             ]
         header, lines = ei.build_library(str(folder), "2026-12-10", fake_run, rows=module)
