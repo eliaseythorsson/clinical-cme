@@ -7,6 +7,19 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 
 ## Unreleased
 
+- **Library rows: more of the faults the model passes saw** (follows #348). A word printed
+  with a hyphen that a line's end broke at that hyphen gets it back in every row, the rule's and
+  the model's ("widget-based", not "widgetbased"), but only where the guideline prints the word
+  with its hyphen inside a line and never without: a hyphen the guideline does not print is
+  never put in. SSC 2026's statement boxes no longer have their status column ("New",
+  "Carryover", "Revisit" and its longer notes) read into the statement, even into a broken word.
+  ESC/ERS PH 2022 rows that end without a full stop now end before a recommendation that opens
+  with an abbreviation, so two recommendations and a sub-heading are no longer one row. An ESGE
+  statement's number before a sentence that does not open with "ESGE" is its number, not its
+  first word. A recommendation printed twice whose copies differ by a drug or another run of
+  words only one copy adds is now found as a twin (disputed) too, unless the two are numbered
+  statements of their own; "d", "wk", "mo" and their long forms count as the same. Rows whose
+  wording changed get new ids.
 - **Papers worth adding: the monthly job** (#278). For a library's owner, a monthly scheduled
   task (Part C of `docs/maintaining-guidelines.md`; the maintainer's `maintain.py
   monthly-papers`) looks, for the sub-topics studied in the last month, for trials and
