@@ -545,7 +545,7 @@ def row_families(parsers, name, tag, family_files=None, fallback=()):
 
 def row_lines(doc_index, sha, rows, family):
     """The index's lines for a document's rows as a parser gave them ({page, text, strength}
-    and what else the family has: number, section, dated, class, level; source and confirmed
+    and what else the family has: number, section, dated, class, level or (graded) certainty; source and confirmed
     when the rows were merged with a model's, issue #268)."""
     out, seen = [], {}
     for row in rows:
@@ -566,7 +566,9 @@ def row_lines(doc_index, sha, rows, family):
             "number": str(number) if number else None,
             "section": row.get("section"),
             "strength": strength,
-            "level": row.get("level"),
+            # the evidence's own grade: ESC's level, the certainty part of a graded marker
+            # ("B" of KDIGO's "1B", "LoE 2" of EASL's), which the graded family calls `certainty`
+            "level": row.get("level") or row.get("certainty"),
             "family": family,
             "source": row.get("source") or "rule",
             "confirmed": 1 if row.get("confirmed") else 0,
