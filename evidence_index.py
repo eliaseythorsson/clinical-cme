@@ -544,7 +544,7 @@ def row_families(parsers, name, tag, family_files=None, fallback=()):
 
 def row_lines(doc_index, sha, rows, family):
     """The index's lines for a document's rows as a parser gave them ({page, text, strength}
-    and what else the family has: number, section, dated, class, level; source and confirmed
+    and what else the family has: number, section, dated, class, level or (graded) certainty; source and confirmed
     when the rows were merged with a model's, issue #268)."""
     out, seen = [], {}
     for row in rows:
