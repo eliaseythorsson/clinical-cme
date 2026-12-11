@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Elias Eythorsson. The skill's content (SKILL.md, references, templates)
 # is CC BY-NC 4.0: LICENSE.md.
-"""clinical-cme v8.11.0 state engine (standard library only, Python 3.8+).
+"""clinical-cme v8.12.0 state engine (standard library only, Python 3.8+).
 
 The assistant runs it as `python3 <skill>/scripts/cme.py <command>`: that file only calls main
 (main.py). The engine is this package, one module per part, as the module map below lists.

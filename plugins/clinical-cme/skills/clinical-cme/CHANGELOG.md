@@ -5,7 +5,7 @@ describe the skill; **page update** entries describe the learner's page, which u
 at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 [eliaseythorsson/clinical-cme](https://github.com/eliaseythorsson/clinical-cme/issues).
 
-## Unreleased
+## What is new in version 8.12.0
 
 - **Library passages read with the rows' sign fixes** (#340). The passages a check reads on a
   miss now have the same signs, micro signs and powers of ten put right as the rows: a symbol
