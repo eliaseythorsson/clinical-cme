@@ -2382,8 +2382,10 @@ def graded_rows(pages, bar_signs=False, headings=False):
     scrambled = graded_scrambled(text) if bar_signs else []
     newest = max(map(int, GRADED_YEAR_HEAD.findall(text)), default=0) if headings else 0
     # prev: the row the last marker closed, None when it was left out, False before the first
-    rows, seen, prev_end, prev = [], set(), 0, False
-    head, bulleted = None, False  # the statement the parts after it belong to; set as a bullet
+    rows, seen, prev_end, prev = [], {}, 0, False
+    # the statement the last marker closed, kept or not ({number, head}: the statement its
+    # parts belong to); whether statements are set as bullets
+    last, bulleted = None, False
     for m in GRADED_MARK.finditer(text):
         lo = max(prev_end, m.start() - GRADED_WINDOW)
         # a list the statement before leads into, when statements are not set as bullets
@@ -2410,34 +2412,43 @@ def graded_rows(pages, bar_signs=False, headings=False):
             if heads:
                 number = None  # a section's number before its heading, not the statement's
             if any(y < newest for h in heads for y in map(int, GRADED_YEAR_HEAD.findall(h))):
-                prev_end, prev = m.end(), None  # a statement of an earlier edition
+                prev_end, prev, last = m.end(), None, None  # a statement of an earlier edition
                 continue
         word = ""
         if lead is None and number is None:
             start = _graded_cut(text, start, m.start(), listed)
         if lead is None:
             start, word = _graded_mend(text, start, m.start(), m.end())
+            if word:  # the full stop the marker before left goes before the word
+                start += re.match(r"\s*(?:\.\s+)?", text[start:]).end()
         back = bool(GRADED_BACK.match(text[start : m.start()]))
         part = (
-            prev
+            last is not None
             and lead is None
             and number is None
             and not word
             and "\n\n" not in text[prev_end:start]
             and GRADED_MARK_TAIL.match(text[prev_end:start].strip())
-            and (back or prev.get("number") is not None)
+            # a number or a list's numeral the labels do not read ("3.4. a)", "ii.")
+            and not re.match(r"\s*(?:\d|[ivx]{1,4}\.\s)", text[start:])
+            and (back or last["number"] is not None)
         )
         context = None
         if part:  # a part of the statement before (issue #336)
-            number, context = prev.get("number"), head
+            number, context = last["number"], last["head"]
         elif lead is None and number is None and back:  # the sentence it refers back to
             before = text[lo:start].rsplit("\n\n", 1)[-1]
             ends = [x.end() for x in GRADED_SENTENCE.finditer(before) if x.end() < len(before)]
             said = " ".join(before[ends[-1] if ends else 0 :].split())
-            if re.search(r"[.!?][\d,\u2013-]*$", said) and not GRADED_MARK.search(said):
+            if (
+                len(said.split()) >= 3
+                and re.search(r"[.!?][\d,\u2013-]*$", said)
+                and not GRADED_MARK.search(said)
+            ):
                 context = said
         prev_end = m.end()
-        prev = None
+        prev, was = None, last
+        last = None
         statement = GRADED_LEAD.sub(
             "", " ".join(((lead or "") + " " + word + " " + text[start : m.start()]).split())
         )
@@ -2451,14 +2462,16 @@ def graded_rows(pages, bar_signs=False, headings=False):
             or any(a < m.end() and start < b for a, b in scrambled)
         ):
             continue
-        # the same words under another grade, or as a part of another statement, are a row of
-        # their own (issue #336)
-        said = "%s %s %s " % (grade["strength"], grade["certainty"], context if part else "")
-        key = re.sub(r"[^a-z0-9]+", "", (said + statement).lower())
-        if key in seen:
-            continue
-        seen.add(key)
+        last = {"number": number, "head": was["head"] if part else statement}
         page = bisect.bisect_right(starts, start)
+        # a statement that came again is left out, unless with another grade on the same page or
+        # the next (a table's rows; issue #336); a part that refers back is told apart by the
+        # statement it belongs to
+        key = re.sub(r"[^a-z0-9]+", "", ((context if part and back else "") + statement).lower())
+        marked = (grade["strength"], grade["certainty"])
+        if any(g == marked or abs(p - page) > 1 for p, g in seen.get(key, ())):
+            continue
+        seen.setdefault(key, []).append((page, marked))
         whole = " ".join(((lead or "") + " " + word + " " + text[start : m.end()]).split())
         whole = GRADED_STRAY.sub("", GRADED_LEAD.sub("", whole))
         if headings:
@@ -2469,7 +2482,6 @@ def graded_rows(pages, bar_signs=False, headings=False):
         bulleted = bool(first) and bool(GRADED_LABEL.match(first)) and lead is None
         if context:
             prev["heading"] = context
-        head = head if part else statement
         rows.append(prev)
     return rows
 
