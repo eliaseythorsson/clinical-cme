@@ -219,9 +219,11 @@ def test_headings_and_box_labels_before_a_statement_and_an_older_editions_statem
         (None, "ESGE suggests widget inter"),
         (None, "ESGE recommends a written "),
     ]
-    # without the headings rule (a file read whole), as before
+    # without the headings rule (a file read whole): a short heading line before an unnumbered
+    # statement ends its paragraph (issue #336); a box's labels stay
     plain = er.graded_rows(pages)
-    assert plain[0]["text"].startswith("Direct widget agents For low-risk")
+    assert plain[0]["text"].startswith("For low-risk")
+    assert plain[2]["text"].startswith("RECO MMENDATION")
     assert len(plain) == 4
 
 

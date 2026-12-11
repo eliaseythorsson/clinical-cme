@@ -7,6 +7,15 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 
 ## Unreleased
 
+- **Library rows read whole where a statement is graded in parts** (#336). A separately graded
+  sentence of a numbered statement keeps the statement's number and has the statement as its
+  `context`; a row that refers back ("This applies also to ...") has the sentence before it. A
+  row read from inside a sentence (a first word set apart, a drop capital, a heading in small
+  letters, a list without a colon) is mended; a summary table's row no longer starts with the
+  footnote or heading above it; a NICE row's `section` is the heading of its own chapter, with
+  its whole title. A drug regimen's code is written out from the letters the guideline gives
+  for each drug, or asked of the abbreviation pass as a regimen. Rows whose wording changed get
+  new ids.
 - **Library rows carry the strength and figures as printed** (#334). A NICE row's strength now
   comes from the main verb of its recommendation, not the first verb-like word ("If ...,
   consider" is `consider`; "should not be given ... unless" is `do not`); an EASL statement
