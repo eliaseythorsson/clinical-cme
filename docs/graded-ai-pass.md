@@ -133,6 +133,15 @@ In the trial build 241 rows of these families are `rule+ai`, confirmed (none bef
 `ai`, and the library has one row fewer. EASL HBV's table repeats the body: 23 of its 24
 statements were paired with the rule's rows of other pages.
 
+With the review's rules (#346: every figure and sign, rule-only rows never dropped unseen) the
+same six give the same 241 confirmed rows; 7 rule-only rows are left out as the model's rows cut
+up (ESGE Barrett 1, KDIGO transplant 2, EASL HBV 4), 3 rule-only rows on pages the model read
+are kept as `rule only` (ESMO irAE p. 13 and 15, Baveno VIII p. 13: the rule's misreadings
+above, now beside the model's row until the rule is fixed), and 8 second copies worded
+otherwise are disputed against the confirmed copy (ESGE Barrett p. 2: 3; EASL HBV, body pages:
+5, one with another certainty than the closing table's): 14 disputed rows in all, the library
+with one row fewer than before.
+
 What the merge showed, by kind (guideline and page; the wording is in the library folder):
 
 - A known gate fault caught: a list's stem without its items (ESMO irAE p. 17, gate B6): the
