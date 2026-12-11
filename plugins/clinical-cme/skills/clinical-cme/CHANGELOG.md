@@ -5,6 +5,17 @@ describe the skill; **page update** entries describe the learner's page, which u
 at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 [eliaseythorsson/clinical-cme](https://github.com/eliaseythorsson/clinical-cme/issues).
 
+## Unreleased
+
+- **Topic cards: a row the card pass kept stays a candidate** (#339). When the candidates of a
+  point change, the rows an earlier answer kept for it (those the guideline still has) stay
+  among them, after the eight where the match no longer ranks them there, so asking the point
+  again can keep them; the point is asked once more, and until then its card is the one the
+  earlier answer made. The answers now name their point and guideline beside their key, so a
+  later change of candidates finds them, and each kept row's wording by a short hash, so a row
+  read again since is left off that card rather than shown with a paraphrase of its old wording;
+  answers written before are read as before.
+
 ## What is new in version 8.12.0
 
 - **Library passages read with the rows' sign fixes** (#340). The passages a check reads on a
