@@ -52,8 +52,19 @@ Add or replace documents in the folder whenever you like; the index is rebuilt f
 folder (a few hundred guidelines take about a minute). `python3 evidence_index.py library
 <folder> --out <folder>/_index/library.jsonl.gz --if-changed` does nothing when the folder is as
 it was at the last build, so it can run on a schedule (weekly is plenty) at no cost on the weeks
-nothing changed. The summary's `check` lists files that read as an erratum or a summary, to
-replace with the full document.
+nothing changed. The summary's `check` lists files that read as an erratum or a summary, or
+are short for a guideline, to replace with the full document. A file you have looked at and
+found to be the full document (some guidelines are short) is kept off the list by a mark in
+`library.json`, its entry with the file's hash (`shasum -a 256 "<file>"`; the whole hash or its
+first 16 characters):
+
+```json
+{"documents": [{"file": "ISTH DIC 2013.pdf", "checked": "<the file's sha256>"}]}
+```
+
+The summary then lists it under `checked`. The mark holds for that file only: replace the file
+and it is looked at again (flagged, if it still reads short, with a note that the mark was for
+another file).
 
 ## What a round does with it
 

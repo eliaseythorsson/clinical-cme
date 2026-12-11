@@ -4,6 +4,7 @@ indexes of the work folder (the learner's own library, the open-text index) befo
 looked for on the web; evidence_index.py, which does not ship, builds those indexes."""
 
 import gzip
+import hashlib
 import importlib.util
 import json
 import os
@@ -893,3 +894,36 @@ def test_the_place_of_a_library_is_a_setting_that_start_gives_the_examiner(tmp_p
     for bad in ("my library", "", 7, "http://example.com/x/y/z", ["a/b"]):
         with pytest.raises(cme.CmeError):
             cme.library_place(bad)
+
+
+def test_a_checked_mark_keeps_a_flagged_file_off_the_check_list_while_its_hash_holds(
+    tmp_path,
+):
+    """Issue #285: the person's word that a short file is the full document, by its hash."""
+    short = tmp_path / "WID widgets 2020.pdf"
+    short.write_bytes(b"%PDF widgets one")
+    run = fake_pdftotext(["Widget guideline, part %d: widgets in adults." % n for n in range(3)])
+
+    def flagged(mark):
+        if mark is not None:
+            told = {"documents": [{"file": short.name, "checked": mark}]}
+            (tmp_path / "library.json").write_text(json.dumps(told))
+        header, _ = ei.build_library(str(tmp_path), "2026-12-11", run)
+        return header["documents"][0]
+
+    doc = flagged(None)
+    assert doc["flag"].startswith("3 pages under a guideline tag") and "checked" not in doc
+    whole = hashlib.sha256(short.read_bytes()).hexdigest()
+    for mark in (whole, whole[:16].upper()):
+        doc = flagged(mark)
+        assert "flag" not in doc and doc["checked"] is True
+    short.write_bytes(b"%PDF widgets two")  # replaced: the mark was for the old file
+    doc = flagged(whole)
+    assert "checked" not in doc and doc["flag"].endswith("is for another file: look again)")
+    doc = flagged(True)  # not a hash: marks nothing, and says so
+    assert doc["flag"] and "not a file hash" in doc["checked_error"]
+    short.write_bytes(b"%PDF widgets one")
+    flagged(whole)
+    header, lines = ei.build_library(str(tmp_path), "2026-12-11", run)
+    said = ei.summary(header, lines, "library.jsonl.gz", b"")
+    assert said["check"] == [] and said["checked"] == [short.name]

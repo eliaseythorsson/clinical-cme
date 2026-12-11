@@ -18,7 +18,10 @@ looks for anything on the web. Nothing here ships with the plugin. Two builders:
         (poppler-utils). Beside the index it writes the same passages as a SQLite database
         with a full-text index (`library.db`; `--no-db` leaves it out), which the engine asks
         first; a file that is on disk twice under two tags is indexed once and found by
-        either, and a file that reads as an erratum or a summary is listed under `check`.
+        either, and a file that reads as an erratum or a summary is listed under `check`,
+        unless its entry in library.json says `"checked": "<the file's sha256>"` (issue #285,
+        `checked_mark`): the person's word that it is the full document, kept while the file
+        is unchanged.
         A guideline's recommendations are also read as rows (issue #266), by the parsers of
         `evidence_rows.py` when it is beside this file (`row_families` says which parser reads
         which document); the summary counts them by family. A model's reading of a guideline's
@@ -1721,6 +1724,8 @@ def build_library(folder, today, run=subprocess.run, rows=False, abbreviations_o
         if tag and tag != first["tag"]:
             first.setdefault("also", []).append(tag)
         first.setdefault("same_file", []).append(rel)
+    for doc in documents:
+        checked_mark(doc, listed.get(doc["file"], {}).get("checked"))
     header = header_of("personal", today, documents)
     if module is None:
         header["rows_note"] = "%s is not beside evidence_index.py: no rows" % ROWS_FILE
@@ -1751,6 +1756,25 @@ def looks_wrong(doc, found):
     if doc.get("tag") and doc.get("pages") and doc["pages"] < SHORT_GUIDELINE:
         return "%d pages under a guideline tag: is it the full document?" % doc["pages"]
     return None
+
+
+def checked_mark(doc, mark):
+    """The person's word that a flagged file is the full document (issue #285): `library.json`'s
+    entry for the file says `"checked": "<its sha256>"` (the whole hash, as `shasum -a 256`
+    gives it, or its first 16 characters, the header's `sha`). While the file's hash is that, its
+    flag is left out of the summary's `check` and the document is marked `checked`; a file
+    replaced since (another hash) keeps its flag, with a note that the mark was for another
+    file. A mark that is not a hash (`true`) marks nothing."""
+    if not mark or not doc.get("sha"):
+        return
+    if not isinstance(mark, str) or not re.fullmatch(r"[0-9a-fA-F]{16,64}", mark):
+        doc["checked_error"] = 'the "checked" mark is not a file hash: run shasum -a 256 on it'
+        return
+    if mark.lower()[:16] == doc["sha"]:
+        doc.pop("flag", None)
+        doc["checked"] = True
+    elif doc.get("flag"):
+        doc["flag"] += " (the checked mark is for another file: look again)"
 
 
 # ---------------------------------------------------------------- the open-text index
@@ -1991,9 +2015,13 @@ def summary(header, lines, out, data):
         "unanswered": sum(
             1 for d in docs if re.search(r"timed out|not asked", d.get("error") or "")
         ),
-        "check": [{"document": d.get("file"), "why": d["flag"]} for d in docs if d.get("flag")][
-            :60
-        ],
+        "check": [
+            {"document": d.get("file"), "why": d.get("flag") or d["checked_error"]}
+            for d in docs
+            if d.get("flag") or d.get("checked_error")
+        ][:60],
+        # files the person said are the full document (issue #285), while their hash holds
+        "checked": [d.get("file") for d in docs if d.get("checked")][:60],
         "licences": _count(
             d.get("licence") or "none on record" for d in docs if d.get("doi") or d.get("pmcid")
         ),
