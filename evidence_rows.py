@@ -2470,7 +2470,10 @@ def _graded_start(text, lo, hi, reach=None):
         seg = text[lo:end]
         label = None
         for m in GRADED_LABEL.finditer(seg):
-            label = m
+            # not at the start of the segment when that is inside a line: the rest of the line
+            # after a marker the parser cut short ("low", then "- or ...") is not a bullet
+            if m.start() or lo == 0 or text[lo - 1] == "\n":
+                label = m
         blank = seg.rfind("\n\n")
         if label is not None and label.start() > blank:
             letter = (label.group("one") or "").isalpha()
