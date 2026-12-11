@@ -7,6 +7,11 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 
 ## Unreleased
 
+- **Library: a "checked" mark for a flagged file** (#285). A file the build lists under `check`
+  (it reads as an erratum or a summary, or is short for a guideline) that you have found to be
+  the full document is kept off the list by its entry in `library.json` with
+  `"checked": "<the file's sha256>"`; the summary lists it under `checked`. The mark holds for
+  that file only: a replaced file is looked at again.
 - **Library rows: faults the model passes saw** (#348). A recommendation a guideline prints
   twice whose copies differ in a figure, a grade or a word is **disputed** on both copies
   (`twin`), the other copy beside it, so that the checker reads both pages; copies that are the
