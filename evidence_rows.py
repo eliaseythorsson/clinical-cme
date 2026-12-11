@@ -4122,17 +4122,36 @@ def second_body(text, family):
     return text, ""
 
 
-def _squeeze(text):
-    return _SQUEEZE.sub("", _nfkc(text).lower().replace("µ", "μ"))
+def _squeeze(text, family=None):
+    """A wording's letters, figures and signs alone; a range's dash between two figures kept
+    ("500-1000" is not "5001000"), and a graded statement's markers left out."""
+    if family == "graded":
+        text = GRADED_MARK.sub(" ", text)
+    text = re.sub(r"(?<=\d)\s*[\u2010-\u2015\u2212-]\s*(?=\d)", "=", _nfkc(text))
+    return _SQUEEZE.sub("", text.lower().replace("µ", "μ"))
 
 
-def wording_differs(rule_text, ai_text):
+def second_marks(row, family):
+    """Every grade a graded row holds, in order, normalised: the markers in its text and, for
+    a model's row with none there, those in its `grade`."""
+    if family != "graded":
+        return ()
+    found = list(GRADED_MARK.finditer(row["text"]))
+    if not found and row.get("source") == "ai":
+        found = list(GRADED_MARK.finditer(str(row.get("grade") or "")))
+    return tuple(
+        (grade_strength(g["strength"]), grade_certainty(g["certainty"]))
+        for g in map(graded_grade, found)
+    )
+
+
+def wording_differs(rule_text, ai_text, family=None):
     """How two readings of one recommendation differ in wording: None (the same letters,
     figures and signs in the same order, spaces, hyphens and punctuation aside; reference
     numbers and footnote letters only the rule's has are passed over), "figures" (a digit, a
     comparison sign, a per cent or a micro sign stands in one and not in the other: a dose or
     a threshold may be wrong) or "words"."""
-    mine, theirs = _squeeze(rule_text), _squeeze(ai_text)
+    mine, theirs = _squeeze(rule_text, family), _squeeze(ai_text, family)
     if mine == theirs:
         return None
     kind = None
@@ -4142,7 +4161,7 @@ def wording_differs(rule_text, ai_text):
         was, now = mine[a:b], theirs[c:d]
         if not now and (was.isdigit() or (len(was) == 1 and was in "abcdefgh")):
             continue  # a reference number or a footnote letter the model left out
-        if re.search(r"[0-9<>≤≥=±×%μ]", was + now):
+        if re.search(r"[0-9<>≤≥=±×%μ]", was + now):  # "=": also a range's dash
             return "figures"
         kind = "words"
     return kind
@@ -4157,8 +4176,9 @@ def second_merge(rule, ai, family, rule_only=True):
     (`ai_wording`); each paired once, the most alike first, then the nearer page: the two
     readings may have found it in different places (a summary, the body). A pair with one
     grade (`second_grade`) and one wording (`wording_differs`) is the rule's row, "rule+ai",
-    confirmed; with one grade and the rule's wording cut, the model's wording with the rule's
-    marker ("rule+ai", confirmed; `ai_wording` counts them). Any other pair is the rule's row
+    confirmed, and so is a statement of several grades whose markers both readings give alike,
+    in order (`second_marks`); with one grade and the rule's wording cut, the model's wording
+    with the rule's marker ("rule+ai", confirmed; `ai_wording` counts them). Any other pair is the rule's row
     as it was ("rule", unconfirmed), listed under `disagree` with its kinds (SECOND_KINDS). A
     paired row has the model's `context` where it read one. A row only the model read is "ai",
     unconfirmed, its strength in the family's words where its marker is one of the family's;
@@ -4202,9 +4222,12 @@ def second_merge(rule, ai, family, rule_only=True):
         kinds = [
             k for k, mine, its in zip(SECOND_KINDS, grades[j], theirs[of_rule[j]]) if mine != its
         ]
+        marks = second_marks(r, family)
+        if kinds and len(marks) > 1 and marks == second_marks(a, family):
+            kinds = []  # several grades in one statement, each read alike
         if not kinds:
             why = ai_wording(body, a["text"])
-            differs = wording_differs(body, a["text"])
+            differs = wording_differs(body, a["text"], family)
             if differs and why:
                 row["text"] = (a["text"] + " " + marker).strip()
                 wording += 1
