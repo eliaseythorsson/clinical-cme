@@ -18,6 +18,16 @@ of the point's text, the tag and the candidate rows (their ids and wording): whe
 changes (a reworded point, a better parser, a new edition), the pair is asked again, and until it
 is answered its card holds the rows the rank alone keeps, as before the pass.
 
+**The candidates** (issue #339). The first pass (2026-12-11) emptied 134 of 402 pairs, and for
+61 of them the guideline held a governing row that was never a candidate (as it did for 23 of
+a sample of 30 kept cards that answer only part of their point): its point's words were in the row's
+abbreviations written out (`expanded`) or its table's sub-heading (`context`), which the rank
+did not read; it ranked ninth or lower; or it held only one of the point's words that weigh.
+So the candidates (`card_candidates`) are matched over the row's text with its `expanded`
+wording (in full) and over its `context` and section heading (for half), and when fewer than 8
+rows hold two of the point's words, rows holding one fill the list after them. A pair without
+a current answer still keeps the rows the rank alone keeps (`card_rows`), as before the pass.
+
 Everything the model reads and returns is the owner's guideline text. It runs on the owner's
 account, on his own copies, and its answers are kept in his library folder; none of it (rows,
 cards, paraphrases) enters this repository, the plugin or a data branch.

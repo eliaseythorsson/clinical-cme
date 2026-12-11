@@ -783,6 +783,7 @@ CARDS_FILE = "cards.jsonl"
 CARD_ROWS = 3  # rows a card keeps at most
 CARD_SHARE = 0.6  # a row is kept when its rank is at least this share of the card's best
 CARD_SECTION = 0.5  # what a word counts for when only the row's section heading holds it
+CARD_CANDIDATES = 8  # rows a pair is matched to for the card pass (docs/card-pass.md)
 BLUEPRINT_FILE = "blueprint.json"
 # the default blueprint in a copy of the repository, when no blueprint.json is beside this file
 REPO_BLUEPRINT = os.path.join(
@@ -932,6 +933,79 @@ def card_rows(db, documents, words, top=CARD_ROWS, share=CARD_SHARE):
     ]
 
 
+def _card_fields(db, within):
+    """[(rowid, body, head)] of the rows `within` selects, folded as the index folds its text:
+    `body` the row's text with its `expanded` wording (issue #324), `head` its `context` (a
+    table's sub-heading) with its section's heading; a database built before #324 has text and
+    section only."""
+    have = {r[1] for r in db.execute("pragma table_info(rows)")}
+    cols = ["text"] + [c for c in ("expanded",) if c in have]
+    heads = [c for c in ("context",) if c in have] + ["section"]
+    out = []
+    for got in db.execute(
+        "select rowid, %s from rows where %s" % (", ".join(cols + heads), within)
+    ):
+        body = " ".join(x or "" for x in got[1 : 1 + len(cols)])
+        head = " ".join(x or "" for x in got[1 + len(cols) :])
+        out.append((got[0], fold_text(body), fold_text(head)))
+    return out
+
+
+def card_candidates(db, documents, words, top=CARD_CANDIDATES):
+    """The candidate rows of the card pass for a point with these words (issue #339),
+    [(rowid, rank, words held)] best first, up to `top`. As in `card_rows` a word weighs by how
+    rare it is among the guideline's rows (its subject weighs nothing), but more of each row is
+    read: a word counts in full when the row's text or its `expanded` wording (its
+    abbreviations written out) holds it, CARD_SECTION when only its `context` (the table's
+    sub-heading) or its section's heading does. The rows holding two of the point's words
+    that weigh come first, by rank (the weight of the words held), then bm25; the rows holding
+    one fill the pool after them, when fewer than `top` hold two (in #310's pass a governing
+    row often held one word of its point: the other was a synonym, or the point's frame)."""
+    if not words or not documents:
+        return []
+    rows = _card_fields(db, "doc in (%s)" % ", ".join(str(int(d)) for d in documents))
+    if not rows:
+        return []
+    mem = sqlite3.connect(":memory:")
+    try:
+        mem.execute("create virtual table s using fts5(body, head, tokenize='porter unicode61')")
+        mem.executemany("insert into s(rowid, body, head) values(?, ?, ?)", rows)
+
+        def holding(w, column):
+            query = '%s : "%s"' % (column, w)
+            return {r for (r,) in mem.execute("select rowid from s where s match ?", (query,))}
+
+        held, weight = {}, {}
+        for w in words:
+            body, head = holding(w, "body"), holding(w, "head")
+            either = body | head
+            weight[w] = max(0.0, math.log((len(rows) - len(either) + 0.5) / (len(either) + 0.5)))
+            if weight[w] > 0:
+                for r in either:
+                    held.setdefault(r, []).append((w, 1.0 if r in body else CARD_SECTION))
+        weighing = [w for w in words if weight[w] > 0]
+        if not weighing:
+            return []
+        tie = dict(
+            mem.execute(
+                "select rowid, bm25(s) from s where s match ?",
+                (" OR ".join('"%s"' % w for w in weighing),),
+            ).fetchall()
+        )
+    finally:
+        mem.close()
+    need = min(2, len(weighing))
+    found = sorted(
+        (
+            (min(len(got), need), round(sum(weight[w] * share for w, share in got), 3))
+            + (-tie.get(r, 0.0), r, got)
+            for r, got in held.items()
+        ),
+        key=lambda x: (-x[0], -x[1], -x[2], x[3]),
+    )
+    return [(r, rank, [w for w, _ in got]) for _, rank, _, r, got in found[:top]]
+
+
 def build_cards(db_path, blueprint, today, top=CARD_ROWS, candidates=0, answers=None):
     """(lines, report) of the topic cards for a blueprint from a library's database: a header
     line, then one card per decision point and tag whose guideline has rows that hold the
@@ -944,7 +1018,7 @@ def build_cards(db_path, blueprint, today, top=CARD_ROWS, candidates=0, answers=
     (`no_match`).
 
     With `candidates` (issue #310) each pair is matched to that many rows, the candidates of the
-    card pass (`docs/card-pass.md`), and its card is what the model's answer kept of them
+    card pass (`docs/card-pass.md`; `card_candidates`, issue #339), and its card is what the model's answer kept of them
     (`answers`, `read_card_answers`; `choose_card`); a pair without a current answer keeps the
     rows the rank alone keeps, as without the pass. `report["pass"]` counts them. With
     `answers` None the cards are the candidates themselves, each with its `key` (`card-todo`)."""
@@ -962,6 +1036,43 @@ def build_cards(db_path, blueprint, today, top=CARD_ROWS, candidates=0, answers=
         cards, points, missing = [], set(), {}
         report = {"pairs": 0, "cards": 0, "no_document": 0, "no_rows": 0, "no_match": 0}
         told = dict.fromkeys(CARD_PASS_COUNTS, 0) if candidates and answers is not None else None
+
+        def card_lines(found, words):
+            """The rows of a card as cards.jsonl writes them (`words` as `point_words`)."""
+            rows = []
+            for rowid, rank, matched in found:
+                got = db.execute(
+                    "select id, page, number, section, text, strength, level, source, "
+                    "confirmed%s from rows where rowid = ?" % "".join(", " + c for c in extra),
+                    (rowid,),
+                ).fetchone()
+                rid, page, number, section, text, strength, level, source, done = got[:9]
+                more = dict(zip(extra, got[9:]))
+                rows.append(
+                    {
+                        "row": rid,
+                        "page": page,
+                        "number": number,
+                        "section": section,
+                        "strength": strength,
+                        "level": level,
+                        "read_by": source,
+                        "confirmed": bool(done),
+                        "rank": rank,
+                        "matched": [words[w] for w in matched],
+                        "text": text,
+                    }
+                )
+                # issue #324: the table's sub-heading, the wording with its abbreviations
+                # written out, those left unexplained (a list), where the build wrote them
+                if more.get("context"):
+                    rows[-1]["context"] = more["context"]
+                if more.get("expanded"):
+                    rows[-1]["expanded"] = more["expanded"]
+                if more.get("unexplained"):
+                    rows[-1]["unexplained"] = more["unexplained"].split("; ")
+            return rows
+
         listed = blueprint_points(blueprint)
         for sid, n, point, tags in listed:
             for tag in tags:
@@ -976,50 +1087,27 @@ def build_cards(db_path, blueprint, today, top=CARD_ROWS, candidates=0, answers=
                     report["no_rows"] += 1
                     continue
                 words = point_words(point)
-                if candidates:  # every row that counts, best first: the pass chooses
-                    found = card_rows(db, documents, list(words), max(top, candidates), 0)
+                if candidates:  # the wider match of the pass's candidates (#339): it chooses
+                    found = card_candidates(db, documents, words, candidates)
                 else:
                     found = card_rows(db, documents, list(words), top)
                 if not found:
                     report["no_match"] += 1
                     continue
-                rows = []
-                for rowid, rank, matched in found:
-                    got = db.execute(
-                        "select id, page, number, section, text, strength, level, source, "
-                        "confirmed%s from rows where rowid = ?" % "".join(", " + c for c in extra),
-                        (rowid,),
-                    ).fetchone()
-                    rid, page, number, section, text, strength, level, source, done = got[:9]
-                    more = dict(zip(extra, got[9:]))
-                    rows.append(
-                        {
-                            "row": rid,
-                            "page": page,
-                            "number": number,
-                            "section": section,
-                            "strength": strength,
-                            "level": level,
-                            "read_by": source,
-                            "confirmed": bool(done),
-                            "rank": rank,
-                            "matched": [words[w] for w in matched],
-                            "text": text,
-                        }
-                    )
-                    # issue #324: the table's sub-heading, the wording with its abbreviations
-                    # written out, those left unexplained (a list), where the build wrote them
-                    if more.get("context"):
-                        rows[-1]["context"] = more["context"]
-                    if more.get("expanded"):
-                        rows[-1]["expanded"] = more["expanded"]
-                    if more.get("unexplained"):
-                        rows[-1]["unexplained"] = more["unexplained"].split("; ")
+                rows = card_lines(found, words)
                 card = {"subtopic": sid, "point": n, "decision": point, "tag": tag, "rows": rows}
                 if candidates:
                     card["key"] = card_key(point, tag, rows)
                     if answers is not None:
-                        card = choose_card(card, answers, top, told)
+                        card = choose_card(  # unanswered: the rank's rows (#339)
+                            card,
+                            answers,
+                            top,
+                            told,
+                            lambda d=documents, w=words: card_lines(
+                                card_rows(db, d, list(w), top), w
+                            ),
+                        )
                         if card is None:
                             continue
                 report["cards"] += 1
@@ -1044,7 +1132,6 @@ def build_cards(db_path, blueprint, today, top=CARD_ROWS, candidates=0, answers=
 # never in this repository), one line a pair, keyed by `card_key`: a pair whose point, tag or
 # candidates changed is asked again.
 
-CARD_CANDIDATES = 8  # rows a pair is matched to for the card pass
 CARD_ANSWERS = "_cards.ai.jsonl"  # in AI_FOLDER; no library file can be named so ("_" first)
 CARD_PARAPHRASE_WORDS = 40  # a paraphrase of more words is not one line
 CARD_PASS_COUNTS = ("kept", "rows_kept", "pruned", "emptied", "waiting", "faulty")
@@ -1124,11 +1211,13 @@ def card_answer_fits(answer, rows):
     return all(k["row"] in ids for k in answer["keep"])
 
 
-def choose_card(card, answers, top, told):
+def choose_card(card, answers, top, told, ranked=None):
     """The card a pair of the card pass gets (`build_cards`), or None: with a current answer, its
     kept rows in its order, each with its `paraphrase`, and `chosen_by` "model"; None when the
     answer kept none (`emptied`). Without one, or with one that keeps a row not among the
-    candidates (`faulty`), the rows the rank alone keeps (`waiting`). `told` counts."""
+    candidates (`faulty`), the rows the rank alone keeps (`waiting`): `ranked()`, the card as
+    without the pass (None when it has none), or else the best of the candidates. `told`
+    counts."""
     rows, key = card["rows"], card.pop("key")
     answer = answers.get(key)
     by_id = {r["row"]: r for r in rows}
@@ -1145,6 +1234,9 @@ def choose_card(card, answers, top, told):
         told["pruned"] += len(rows) - len(kept)
         return dict(card, rows=kept, chosen_by="model")
     told["faulty" if answer is not None else "waiting"] += 1
+    if ranked is not None:
+        rows = ranked()
+        return dict(card, rows=rows) if rows else None
     best = rows[0]["rank"]
     return dict(card, rows=[r for r in rows if r["rank"] >= CARD_SHARE * best][:top])
 
