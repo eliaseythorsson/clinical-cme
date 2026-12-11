@@ -920,8 +920,12 @@ def test_a_checked_mark_keeps_a_flagged_file_off_the_check_list_while_its_hash_h
     short.write_bytes(b"%PDF widgets two")  # replaced: the mark was for the old file
     doc = flagged(whole)
     assert "checked" not in doc and doc["flag"].endswith("is for another file: look again)")
-    doc = flagged(True)  # not a hash: marks nothing, and says so
-    assert doc["flag"] and "not a file hash" in doc["checked_error"]
+    for bad in (True, whole[:20]):  # not a hash (or a part of one): marks nothing, says so
+        doc = flagged(bad)
+        assert doc["flag"] and "not a file hash" in doc["checked_error"]
+    header, lines = ei.build_library(str(tmp_path), "2026-12-11", run)
+    said = ei.summary(header, lines, "library.jsonl.gz", b"")
+    assert "not a file hash" in said["check"][0]["why"] and said["checked"] == []
     short.write_bytes(b"%PDF widgets one")
     flagged(whole)
     header, lines = ei.build_library(str(tmp_path), "2026-12-11", run)

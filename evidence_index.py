@@ -1767,7 +1767,7 @@ def checked_mark(doc, mark):
     file. A mark that is not a hash (`true`) marks nothing."""
     if not mark or not doc.get("sha"):
         return
-    if not isinstance(mark, str) or not re.fullmatch(r"[0-9a-fA-F]{16,64}", mark):
+    if not isinstance(mark, str) or not re.fullmatch(r"[0-9a-fA-F]{16}([0-9a-fA-F]{48})?", mark):
         doc["checked_error"] = 'the "checked" mark is not a file hash: run shasum -a 256 on it'
         return
     if mark.lower()[:16] == doc["sha"]:
@@ -2016,7 +2016,10 @@ def summary(header, lines, out, data):
             1 for d in docs if re.search(r"timed out|not asked", d.get("error") or "")
         ),
         "check": [
-            {"document": d.get("file"), "why": d.get("flag") or d["checked_error"]}
+            {
+                "document": d.get("file"),
+                "why": "; ".join(d[k] for k in ("flag", "checked_error") if d.get(k)),
+            }
             for d in docs
             if d.get("flag") or d.get("checked_error")
         ][:60],
