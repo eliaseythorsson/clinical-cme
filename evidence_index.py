@@ -1205,14 +1205,16 @@ def build_cards(db_path, blueprint, today, top=CARD_ROWS, candidates=0, answers=
             order = sorted(near, key=lambda r: (-groups[near[r][0]], near[r][1], r))
             return [ranked.get(r, (r, 0.0, [])) for r in order]
 
-        def widened(rows, answer, sid, n, point, tag, documents, found, every, words):
+        def widened(rows, answer, sid, n, point, tag, documents, found, every, words, seed=None):
             """(rows, key) of a pair's candidates `rows` widened (issue #364) after `answer`
             found none or part, or None when nothing is left to add: up to CARD_WIDEN rows not
             already among them, taken in turn from the candidates offered to the other points
             of its sub-topic that cite the same guideline (each one's best first, the nearest
             point first), from the rows beside the ones the answer kept (`beside`), and from
             the rest of the point's own match over the whole guideline (`every` after the
-            first `found`)."""
+            first `found`). With `seed`, a later answer for the pair (one to wider candidates
+            that have changed since), the rows it kept that are still in the guideline and not
+            among them join after them, so that asking again can keep them (as #339's)."""
             own = list(every[len(found) :])
             ranked = {x[0]: x for x in every}
             near = []
@@ -1239,6 +1241,18 @@ def build_cards(db_path, blueprint, today, top=CARD_ROWS, candidates=0, answers=
             if not more:
                 return None
             rows = list(rows) + more[:CARD_WIDEN]
+            want = [k["row"] for k in (seed or {}).get("keep", ())]
+            want = [i for i in want if i not in {r["row"] for r in rows}]
+            if want:
+                got = dict(
+                    db.execute(
+                        "select id, rowid from rows where doc in (%s) and id in (%s)"
+                        % (", ".join(str(int(d)) for d in documents), ", ".join("?" * len(want))),
+                        want,
+                    ).fetchall()
+                )
+                extra = [ranked.get(got[i], (got[i], 0.0, [])) for i in want if i in got]
+                rows += card_lines(extra, words)
             return rows, card_key(point, tag, rows)
 
         for sid, n, point, tags in listed:
@@ -1280,8 +1294,8 @@ def build_cards(db_path, blueprint, today, top=CARD_ROWS, candidates=0, answers=
                                 p,
                                 t,
                             ),
-                            lambda rows, a, s=sid, m=n, p=point, t=tag, d=documents, f=found, e=every, w=words: (
-                                widened(rows, a, s, m, p, t, d, f, e, w)
+                            lambda rows, a, seed=None, at=(sid, n, point, tag, documents, found, every, words): (
+                                widened(rows, a, *at, seed=seed)
                             ),
                         )
                         if settled[4]:
@@ -1527,11 +1541,15 @@ def settle_pair(base, answers, earlier, joined, previous=None, widen=None):
     latest earlier answer that still has a kept row in the guideline (or kept none), and (rows,
     key) the candidates to ask: the pair's own with the rows `seed` kept joined.
 
-    With `widen(rows, answer)` (issue #364), an answer that stands but found no governing row
-    or only part (`card_answer_wants`) has its candidates widened (`widen` gives the (rows, key), or
-    None when there is nothing to add): the answer to the wider candidates stands when there is
-    one; else the pair is asked again with them, its answer the `seed` meanwhile. The fifth
-    item says so: "widened", "reopened", or None."""
+    With `widen(rows, answer, seed=None)` (issue #364), an answer that stands but found no
+    governing row or only part (`card_answer_wants`) has its candidates widened (`widen` gives
+    the (rows, key), or None when there is nothing to add): the answer to the wider candidates
+    stands when there is one (or to them with the rows a later answer for the pair kept joined,
+    `widen(..., seed)`, as `standing` does); else the pair is asked again with them, the latest
+    later answer whose kept rows are still in the guideline the `seed` meanwhile (an answer to
+    wider candidates that have changed since, as when a point beside it changed: its card
+    stands and its rows join), or else the answer that wanted more. The fifth item says so:
+    "widened", "reopened", or None."""
     order = {k: n for n, k in enumerate(answers)}
 
     def standing(seeds):
@@ -1554,9 +1572,23 @@ def settle_pair(base, answers, earlier, joined, previous=None, widen=None):
     if found is not None:
         wider = widen(found[1], found[0]) if widen and card_answer_wants(found[0]) else None
         if wider is not None:
-            answer = answers.get(wider[1])
-            if card_answer_fits(answer, wider[0]):
-                return answer, None, wider[0], wider[1], "widened"
+            later = [a for a in seeds if order[a["key"]] > order[found[2]]]
+            best, usable = None, []
+            for seed in [None] + later:
+                rows, key = wider if seed is None else widen(found[1], found[0], seed)
+                answer = answers.get(key)
+                if card_answer_fits(answer, rows) and (best is None or order[key] > order[best[2]]):
+                    best = (answer, rows, key)
+                ids = {r["row"] for r in rows}
+                if seed is not None and (
+                    not seed["keep"] or any(k["row"] in ids for k in seed["keep"])
+                ):
+                    usable.append((seed, rows, key))
+            if best is not None:
+                return best[0], None, best[1], best[2], "widened"
+            if usable:
+                seed, rows, key = max(usable, key=lambda x: order[x[0]["key"]])
+                return None, seed, rows, key, "reopened"
             return None, found[0], wider[0], wider[1], "reopened"
         return found[0], None, found[1], found[2], None
     usable = []

@@ -195,3 +195,30 @@ def test_the_rows_beside_a_kept_row_under_its_heading_join_and_others_do_not(tmp
     assert ids(wider)[0] == kept["row"]
     added = {row_id(path, t) for t, _, _ in BESIDE[1:3]}
     assert set(ids(wider[1:])) == added  # the table's other rows; not the discharge row
+
+
+def test_a_wider_answer_stands_when_its_wider_candidates_change_until_asked_again(db):
+    # the wider candidates hold the neighbours' rows: a point added beside it changes them
+    repair = own(db)[2]
+    answers = {repair["key"]: said(repair["key"], 2)}
+    wider = todo(db, answers)[2]
+    gz = row_id(db, GZ)
+    answers[wider["key"]] = said(wider["key"], 2, (gz, "Zap them."))
+    answers[wider["key"]]["keep"][0]["row_sha"] = sha_of(db, gz)
+    more = copy.deepcopy(BLUEPRINT)
+    more["GIZ"]["subtopics"]["GIZ-01"]["GIZ-01a"]["points"].append(
+        "Whether widget clinics keep a register [%s]" % TAG
+    )
+    again = todo(db, answers, blueprint=more)[2]
+    assert again["key"] != wider["key"] and gz in ids(again["candidates"])
+    # meanwhile the wider answer's card stands, awaiting; not the earlier "none"
+    lines, report = ei.build_cards(db, more, "2032-01-02", 3, 8, answers)
+    card = next(c for c in lines[1:] if c["point"] == 2)
+    assert card["awaiting"] is True and ids(card["rows"]) == [gz]
+    assert report["pass"]["reopened"] == 1 and report["pass"]["carried"] == 1
+    # answered again, keeping fewer: it stands, and the pair is not asked again
+    answers[again["key"]] = said(again["key"], 2)
+    lines, report = ei.build_cards(db, more, "2032-01-02", 3, 8, answers)
+    assert report["pass"]["widened"] == 1 and report["pass"]["emptied"] == 1
+    assert 2 not in todo(db, answers, blueprint=more)
+    assert all(c["point"] != 2 for c in lines[1:])

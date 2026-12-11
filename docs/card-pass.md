@@ -63,7 +63,10 @@ guideline's order; a row without a heading, its page and the pages on either sid
 recommendation table's other rows are often the part an answer missed; and the rest of the
 point's own match over the whole guideline. That changes its key, so `card-todo` lists it
 again with them; until it is answered, its earlier answer's card stands (`"awaiting": true`, or none for a "none").
-The answer to the wider candidates then stands, a "none" too: a pair is widened once. A pair
+The answer to the wider candidates then stands, a "none" too: a pair is widened once. Its wider
+candidates hold its neighbours' rows, so they change when a point beside it does; the pair is
+then asked again with the rows its answer to them kept joined, and until then that answer's
+card stands (`awaiting`), not the earlier "none". A pair
 with nothing to add keeps its answer. Only those pairs grow; the others keep their 8. The summary's `cards.pass` counts the
 pairs `reopened` (asked again with wider candidates) and `widened` (the answer to them stands).
 
@@ -74,9 +77,7 @@ pairs with 7,120 candidates, about 3.5 million characters (about 885,000 tokens)
 the cards takes about 11 seconds instead of 5. The governing rows of the pairs that prompted it
 (an atrial fibrillation guideline's antiplatelet after PCI, in two guidelines; a TB guideline's
 four-month regimen; a gonorrhoea guideline's first-line regimen) are among the wider
-candidates. The
-summary's `cards.pass` counts the pairs `reopened` (asked again with wider candidates) and
-`widened` (the answer to them stands).
+candidates.
 
 Everything the model reads and returns is the owner's guideline text. It runs on the owner's
 account, on his own copies, and its answers are kept in his library folder; none of it (rows,
