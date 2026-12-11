@@ -55,8 +55,13 @@ folder (`evidence_rows.py` from the repository's root):
    2026-12-10).
 
 A document a rule does read keeps the rule's rows: an answer under this brief for it is held,
-not merged (`rows_ai` then shows `rule_only` equal to the rule's rows and `ai_only` 0). Two
-readings in unlike grades are not compared.
+not merged (`rows_ai` then shows `held`, `rule_only` equal to the rule's rows and `ai_only` 0).
+Two readings in unlike grades are not compared. An answer the build cannot read as rows at all
+(empty, or no line it takes) leaves a rule's rows as they were.
+
+The library has no column for the whole marker (`"grade"`): a row's `strength` and `level` are
+what the answer parted it into, and where it parted nothing (a compound mark whose key is not
+among the pages), the marker as printed is the row's `strength`.
 
 A row marked `unsure` is settled by reading the page: correct the answer's line (or delete it)
 and rebuild.

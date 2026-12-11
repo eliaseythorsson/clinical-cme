@@ -3731,7 +3731,9 @@ def with_ai(rows, path):
     if is_generic(text):  # issue #282: an answer in the publisher's own grades, not ESC's
         return with_generic(rows, text, path)
     ai, problems = ai_rows(text)
-    merged, report = merge(rows, ai, rule_only=False)
+    # an answer that gives no row (empty, or not ESC's lines) has read nothing: the rule's rows
+    # stand rather than being left out as unread
+    merged, report = merge(rows, ai, rule_only=not ai)
     report["problems"] = len(problems)
     # the model's rows too; the file is named after the PDF. A rule row with the next one read
     # on is cut where that row starts, now that the model may have read it (issue #334)
@@ -3870,7 +3872,14 @@ def _page_spans(pages):
 
 def _answer_items(text):
     """[(line number, object or None)] of a model's answer: JSON lines, a code fence's marks
-    passed over."""
+    passed over, or one JSON list (as `ai_rows` takes it)."""
+    if text.strip().startswith("["):
+        try:
+            found = json.loads(text)
+        except ValueError:
+            found = None
+        if isinstance(found, list):
+            return [(n + 1, x) for n, x in enumerate(found)]
     items = []
     for n, line in enumerate(text.splitlines(), 1):
         line = line.strip()
@@ -3884,12 +3893,14 @@ def _answer_items(text):
 
 
 def is_generic(text):
-    """Whether a model's answer is one under the generic brief: its first line that is a JSON
-    object names a `strength` and no `class`, or is the line that says the document sets out no
-    recommendations ({"none": why})."""
+    """Whether a model's answer is one under the generic brief: its first JSON object that names
+    a grade at all (`class`, `strength`, `certainty` or `grade`), or says that the document
+    sets out no recommendations ({"none": why}), names no `class` (ESC's)."""
     for _, x in _answer_items(text):
-        if isinstance(x, dict):
-            return "none" in x or ("strength" in x and "class" not in x)
+        if isinstance(x, dict) and any(
+            k in x for k in ("none", "class", "strength", "certainty", "grade")
+        ):
+            return "class" not in x
     return False
 
 
@@ -3898,9 +3909,11 @@ def generic_rows(text):
     GENERIC_FIELDS. A row is {page, section, text, strength, level, source "ai", confirmed 0,
     unsure} and, where the line has them, `number`, `certainty` and `grade` as printed and
     `context` ("" read, none); `level` is the certainty (the library's column for it), and a
-    strength or certainty not printed is None. A line that lacks a page or a text, or that has
-    a `class` (an ESC answer's line), is not a row but a problem ("line 4: no text"); the line
-    {"none": why} of a document that sets out no recommendations is neither."""
+    strength or certainty not printed is None. A compound mark the model could not part (a
+    `grade` and neither a strength nor a certainty) is the row's `strength` as printed, so that
+    the library keeps it. A line that lacks a page or a text, or that has a `class` (an ESC
+    answer's line), is not a row but a problem ("line 4: no text"); the line {"none": why} of a
+    document that sets out no recommendations is neither."""
 
     def said(x, key):
         return " ".join(str(x.get(key) or "").split())
@@ -3933,6 +3946,8 @@ def generic_rows(text):
             for key in ("number", "certainty", "grade"):
                 if said(x, key):
                     row[key] = said(x, key)
+            if not row["strength"] and not row["level"] and row.get("grade"):
+                row["strength"] = row["grade"]  # the library has no column for the grade
             if "context" in x:
                 row["context"] = said(x, "context")
             rows.append(row)

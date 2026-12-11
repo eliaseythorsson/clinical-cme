@@ -188,6 +188,43 @@ def test_a_rules_rows_stand_and_the_answer_is_held(tmp_path):
     assert (report["ai"], report["rule_only"], report["ai_only"]) == (1, 1, 0)
 
 
+def test_a_compound_mark_not_parted_is_kept_as_the_strength():
+    answer = line(2, "Turn the widget twice.", "", grade="3c/X; LoA 9.1")
+    rows, problems = er.generic_rows(answer)
+    assert problems == [] and (rows[0]["strength"], rows[0]["level"]) == ("3c/X; LoA 9.1", None)
+    parted = line(2, "Turn the widget twice.", "3", certainty="c", grade="3c/X")
+    assert [(r["strength"], r["level"]) for r in er.generic_rows(parted)[0]] == [("3", "c")]
+
+
+def test_an_answer_is_told_generic_by_any_line_and_as_a_list():
+    first_bare = "\n".join(
+        [json.dumps({"page": 1, "text": "Oil the axle."}), line(2, "We recommend a count.")]
+    )
+    assert er.is_generic(first_bare)
+    assert er.is_generic(json.dumps([{"page": 2, "text": "Count.", "strength": "weak"}]))
+    rows, _ = er.generic_rows(json.dumps([{"page": 2, "text": "Count.", "strength": "weak"}]))
+    assert [r["strength"] for r in rows] == ["weak"]
+    esc_first = "\n".join(
+        [json.dumps({"page": 1, "text": "x", "class": "I", "level": "A"}), line(1, "Count.")]
+    )
+    assert not er.is_generic(esc_first)
+
+
+def test_an_answer_that_gives_no_row_leaves_a_rules_rows(tmp_path):
+    """Neither an empty or broken answer nor a generic answer the build does not take as one
+    costs a rule its rows (an ESC answer that reads rows still leaves out the unread ones)."""
+    rule = [{"page": 1, "text": "Offer a widget count.", "strength": "offer"}]
+    path = tmp_path / "x.ai.jsonl"
+    for text in ("", "not json\n", json.dumps({"page": 1, "text": "Count the widgets."})):
+        path.write_text(text, encoding="utf-8")
+        rows, report = er.with_ai(rule, str(path))
+        assert [r["text"] for r in rows] == ["Offer a widget count."], text
+        assert report["rule_only"] == 1 and report["ai_only"] == 0
+    path.write_text(json.dumps({"none": "a review"}), encoding="utf-8")
+    rows, report = er.with_ai(rule, str(path))
+    assert rows == rule and report["held"] is True
+
+
 # ---------------------------------------------------------------- in the library
 
 
@@ -267,6 +304,36 @@ def test_the_library_build_takes_the_answer_as_the_documents_rows(tmp_path):
         (2, "1.1", "strong", "moderate", "ai", "ai", 0, "Adults with a loose gear"),
         (2, None, None, None, "ai", "ai", 0, None),
     ]
+    # the abbreviation pass reaches these rows: the one no source explained is asked about
+    todo = er.abbrev_todo(str(db))
+    assert [(t["row"], t["ask"]) for t in todo] == [(one["id"], ["WDG"])]
+
+
+def test_the_build_says_a_generic_answer_was_held(tmp_path):
+    folder = tmp_path / "lib"
+    (folder / "_rows").mkdir(parents=True)
+    (folder / "WGS widgets 2031.pdf").write_bytes(b"%PDF w")
+    (folder / "_rows" / "WGS widgets 2031.ai.jsonl").write_text(
+        line(1, "We recommend a widget count."), encoding="utf-8"
+    )
+    module = ei.rows_module()
+    real, pdf_pages = dict(module.PARSERS), module.pdf_pages
+    try:
+        module.pdf_pages = lambda path, **kw: [PROSE]
+        for family in real:  # a rule reads the document
+            module.PARSERS[family] = lambda path: [
+                {"page": 1, "text": "Offer a widget count.", "strength": "offer"}
+            ]
+        header, lines = ei.build_library(str(folder), "2026-12-10", fake_run, rows=module)
+    finally:
+        module.PARSERS.clear()
+        module.PARSERS.update(real)
+        module.pdf_pages = pdf_pages
+    doc = header["documents"][0]
+    assert doc["rows"] == 1 and doc["rows_family"] != "ai"
+    assert doc["rows_ai"]["held"] is True and doc["rows_ai"]["rule_only"] == 1
+    _, recs = ei.split_lines(lines)
+    assert [(r[2], r[3]["source"]) for r in recs] == [("Offer a widget count.", "rule")]
 
 
 def test_the_brief_names_what_the_build_reads():
