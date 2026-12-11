@@ -32,7 +32,7 @@ def test_ten_generated_documents_indexed_under_their_tags_and_found_by_tag(tmp_p
     tags = {d["tag"] for d in header["documents"]}
     assert tags == set(lib.DOCUMENTS) and len(rows) > 40
     found, _ = cme.match_passages(
-        [cme.Index(header["source"], header, rows=rows)],
+        [cme.LinesIndex(header["source"], header, rows)],
         ["colchicine", "twice daily", "3 months", "pericarditis"],
         tag="ESC myocarditis and pericarditis 2025",
     )

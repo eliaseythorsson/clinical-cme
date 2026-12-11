@@ -177,40 +177,165 @@ def open_db(work):
 
 
 class Index:
-    """One evidence index of the round: its source, its header, and its passages either in
-    memory (`rows`, from JSON lines) or in a database (`db`)."""
+    """One evidence index of the round, as the matching asks it (issue #371): its `source`, its
+    `header` (the documents), the counts of its passages (`count`) and rows (`row_count`), the
+    `form` `evidence-match` lists, the line said of a newer format (`newer`, or None), and four
+    questions: `rows_of`, `row_by_id`, `page_passages` and `candidates`. Three readers answer
+    them, the same way (ADR 0028): the library's database (`DbIndex`), the JSON lines
+    (`LinesIndex`, the fallback for a sqlite3 without FTS5) and the rows of the topic cards
+    (`CardsIndex`: rows, no passages)."""
 
-    def __init__(self, source, header, rows=None, db=None):
-        self.source, self.header, self.db = source, header, db
-        self.recs = None
-        if rows is not None:  # the lines: passages, then the rows of a library's guidelines
-            self.recs = [r for r in rows if is_row(r)]
-            rows = [r for r in rows if not is_row(r)]
-        self.rows = rows
-        self.low = [r[TEXT].lower() for r in rows] if rows is not None else None
-        self.count = len(rows) if rows is not None else header.get("passages", 0)
-        self.row_count = len(self.recs) if self.recs is not None else header.get("rows", 0)
-        # the columns of a database's rows, by the version it was built in (library_format.py)
-        version = header.get("db_version", DB_VERSION)
-        self.columns = db_columns(version) if db is not None else ()
+    form = "lines"
+
+    def __init__(self, source, header):
+        self.source, self.header = source, header
+        self.count = self.row_count = 0
         self.newer = None
-        if db is not None and version > DB_VERSION:
-            self.newer = newer_line("database", version, DB_VERSION)
-        elif header.get("cards_version", 0) > CARDS_VERSION:
-            self.newer = newer_line("topic cards", header["cards_version"], CARDS_VERSION)
 
     def rows_of(self, documents, rungs):
         """[(row, document, text)] of the given documents (their places in the header) that hold
-        one of a claim's keywords, in the order written: from the lines, or by the database's
-        full-text index of the rows."""
+        one of a claim's keywords, in the order written."""
+        raise NotImplementedError
+
+    def row_by_id(self, rid):
+        """(row, document, text) of the row with id `rid`, or None when this index has none."""
+        raise NotImplementedError
+
+    def page_passages(self, document, page):
+        """[(locator, text)] of a document's passages on one page (their locator "p. N" or
+        "p. N · heading"), in the order written."""
+        raise NotImplementedError
+
+    def candidates(self, rungs):
+        """([(order, document, locator, text)], {keyword: passages that hold it}) for a
+        claim's keywords."""
+        raise NotImplementedError
+
+
+class _RowsInMemory(Index):
+    """The rows held in memory as [(document, text, row)], in the order written: asked by
+    reading each (the lines and the topic cards)."""
+
+    def __init__(self, source, header, recs):
+        super().__init__(source, header)
+        self.recs = recs
+        self.row_count = len(recs)
+
+    def rows_of(self, documents, rungs):
         if not documents or not self.row_count:
             return []
-        if self.db is None:
-            out = []
-            for document, _, text, row in (r[:4] for r in self.recs):
-                if document in documents and any(r.where(text.lower(), "") == 0 for _, r in rungs):
-                    out.append((row, document, text))
-            return out
+        return [
+            (row, document, text)
+            for document, text, row in self.recs
+            if document in documents and any(r.where(text.lower(), "") == 0 for _, r in rungs)
+        ]
+
+    def row_by_id(self, rid):
+        for document, text, row in self.recs:
+            if row.get("id") == rid:
+                return dict(row), document, text
+        return None
+
+
+class LinesIndex(_RowsInMemory):
+    """An index from JSON lines (`read_evidence`): its passages, then the rows of a library's
+    guidelines, in memory."""
+
+    def __init__(self, source, header, lines):
+        recs = [(r[DOCUMENT], r[TEXT], r[3]) for r in lines if is_row(r)]
+        super().__init__(source, header, recs)
+        self.passages = [r for r in lines if not is_row(r)]
+        self.low = [r[TEXT].lower() for r in self.passages]
+        self.count = len(self.passages)
+
+    def page_passages(self, document, page):
+        if not isinstance(page, int):
+            return []
+        head = "p. %d" % page
+        return [
+            (r[LOCATOR], r[TEXT])
+            for r in self.passages
+            if r[DOCUMENT] == document
+            and (r[LOCATOR] == head or str(r[LOCATOR]).startswith(head + " · "))
+        ]
+
+    def candidates(self, rungs):
+        """Every passage that holds one of the keywords."""
+        out, held = [], {w: 0 for w, _ in rungs}
+        for n, passage in enumerate(self.passages):
+            hit = False
+            for w, r in rungs:
+                if r.where(self.low[n], "") == 0:
+                    held[w] += 1
+                    hit = True
+            if hit:
+                out.append((n, passage[DOCUMENT], passage[LOCATOR], passage[TEXT]))
+        return out, held
+
+
+class CardsIndex(_RowsInMemory):
+    """The rows of the library's topic cards (`read_cards`, in the plain row shape whichever
+    version wrote them) as an index of source `cards`: one document per guideline tag and file,
+    each row once, and no passages (the ladder, issue #273)."""
+
+    def __init__(self, cards_header, cards):
+        documents, places, recs, seen = [], {}, [], set()
+        for card in cards:
+            for row in card["rows"]:
+                rid = str(row.get("id") or "")
+                if not rid or rid in seen or not row.get("text"):
+                    continue
+                seen.add(rid)
+                sha = split_row_id(rid)[0]
+                key = (card.get("tag"), sha)
+                if key not in places:
+                    places[key] = len(documents)
+                    documents.append({"tag": card.get("tag"), "sha": sha, "rows": 0})
+                doc = places[key]
+                documents[doc]["rows"] += 1
+                one = {k: row.get(k) for k in ("page", "number", "section", "strength", "level")}
+                one.update(
+                    id=rid, source=row.get("source") or "rule", confirmed=row.get("confirmed")
+                )
+                one.update({k: row[k] for k in ROW_EXTRA if row.get(k)})
+                if row.get("wording") == "paraphrase":
+                    one["wording"] = "paraphrase"
+                recs.append((doc, str(row["text"]), one))
+        version = cards_version(cards_header)
+        head = {"kind": "evidence_index", "built": cards_header.get("built"), "source": "cards"}
+        head["documents"] = documents
+        head["cards_version"] = version
+        super().__init__("cards", head, recs)
+        if version > CARDS_VERSION:
+            self.newer = newer_line("topic cards", version, CARDS_VERSION)
+
+    def page_passages(self, document, page):
+        return []
+
+    def candidates(self, rungs):
+        return [], {w: 0 for w, _ in rungs}
+
+
+class DbIndex(Index):
+    """The library's database (`open_db`): its rows by the columns of the version it was built
+    in (library_format.py), its passages and rows asked by their full-text indexes."""
+
+    form = "database"
+
+    def __init__(self, source, header, db):
+        super().__init__(source, header)
+        self.db = db
+        self.count = header.get("passages", 0)
+        self.row_count = header.get("rows", 0)
+        version = header.get("db_version", DB_VERSION)
+        self.columns = db_columns(version)
+        if version > DB_VERSION:
+            self.newer = newer_line("database", version, DB_VERSION)
+
+    def rows_of(self, documents, rungs):
+        """By the full-text index of the rows."""
+        if not documents or not self.row_count:
+            return []
         query = " OR ".join(ph for ph in (_phrase(w) for w, _ in rungs) if ph)
         if not query:
             return []
@@ -228,13 +353,7 @@ class Index:
         return out
 
     def row_by_id(self, rid):
-        """(row, document, text) of the row with id `rid`, or None when this index has none."""
         if not self.row_count:
-            return None
-        if self.db is None:
-            for document, _, text, row in (r[:4] for r in self.recs):
-                if row.get("id") == rid:
-                    return dict(row), document, text
             return None
         names = self.columns
         try:
@@ -249,18 +368,9 @@ class Index:
         return row, document, text
 
     def page_passages(self, document, page):
-        """[(locator, text)] of a document's passages on one page (their locator "p. N" or
-        "p. N · heading"), in the order written."""
         if not isinstance(page, int):
             return []
         head = "p. %d" % page
-        if self.db is None:
-            return [
-                (r[LOCATOR], r[TEXT])
-                for r in self.rows
-                if r[DOCUMENT] == document
-                and (r[LOCATOR] == head or str(r[LOCATOR]).startswith(head + " · "))
-            ]
         return self.db.execute(
             "select locator, text from passages where doc = ? and (locator = ? or locator like ?) "
             "order by id",
@@ -268,20 +378,7 @@ class Index:
         ).fetchall()
 
     def candidates(self, rungs):
-        """([(order, document, locator, text)], {keyword: passages that hold it}) for a
-        claim's keywords: every passage that holds one (JSON lines), or the database's best
-        CANDIDATES by its full-text rank."""
-        if self.db is None:
-            out, held = [], {w: 0 for w, _ in rungs}
-            for n, row in enumerate(self.rows):
-                hit = False
-                for w, r in rungs:
-                    if r.where(self.low[n], "") == 0:
-                        held[w] += 1
-                        hit = True
-                if hit:
-                    out.append((n, row[DOCUMENT], row[LOCATOR], row[TEXT]))
-            return out, held
+        """The database's best CANDIDATES by its full-text rank."""
         phrases = [(w, _phrase(w)) for w, _ in rungs]
         held = {}
         for w, ph in phrases:
@@ -312,12 +409,12 @@ def round_evidence(work):
     for source, name in EVIDENCE_FILES.items():
         opened = open_db(work) if source == "personal" else None
         if opened:
-            out.append(Index(source, opened[1], db=opened[0]))
+            out.append(DbIndex(source, opened[1], opened[0]))
             continue
         path = in_work(work, name)
         if path:
-            header, rows = read_evidence(path)
-            out.append(Index(source, header, rows=rows))
+            header, lines = read_evidence(path)
+            out.append(LinesIndex(source, header, lines))
         elif source == "personal":
             cards = cards_index(work)
             if cards:
@@ -337,40 +434,13 @@ def round_evidence(work):
 
 
 def cards_index(work):
-    """The rows of the library's topic cards in the work folder as an index of source `cards`
-    (one document per guideline tag and file, no passages), or None when there are no cards or
-    they hold no row."""
+    """The rows of the library's topic cards in the work folder as a `CardsIndex`, or None when
+    there are no cards or they hold no row."""
     path = in_work(work, EVIDENCE_CARDS) or in_work(work, EVIDENCE_CARDS + ".gz")
     if not path:
         return None
-    header, cards = read_cards(path)
-    documents, places, lines, seen = [], {}, [], set()
-    for card in cards:
-        for row in card["rows"]:  # each in the plain row shape (library_format.read_card_row)
-            rid = str(row.get("id") or "")
-            if not rid or rid in seen or not row.get("text"):
-                continue
-            seen.add(rid)
-            sha = split_row_id(rid)[0]
-            key = (card.get("tag"), sha)
-            if key not in places:
-                places[key] = len(documents)
-                documents.append({"tag": card.get("tag"), "sha": sha, "rows": 0})
-            doc = places[key]
-            documents[doc]["rows"] += 1
-            one = {k: row.get(k) for k in ("page", "number", "section", "strength", "level")}
-            one.update(id=rid, source=row.get("source") or "rule", confirmed=row.get("confirmed"))
-            one.update({k: row[k] for k in ROW_EXTRA if row.get(k)})
-            if row.get("wording") == "paraphrase":
-                one["wording"] = "paraphrase"
-            locator = "p. %s" % row["page"] if isinstance(row.get("page"), int) else ""
-            lines.append([doc, locator, str(row["text"]), one])
-    if not lines:
-        return None
-    head = {"kind": "evidence_index", "built": header.get("built"), "source": "cards"}
-    head["documents"] = documents
-    head["cards_version"] = cards_version(header)
-    return Index("cards", head, rows=lines)
+    index = CardsIndex(*read_cards(path))
+    return index if index.row_count else None
 
 
 def learner_library(work):
@@ -731,7 +801,7 @@ def cmd_evidence_match(args):
             "built": index.header.get("built"),
             "documents": len(index.header["documents"]),
             "passages": index.count,
-            "form": "database" if index.db is not None else "lines",
+            "form": index.form,
         }
         for index in indexes
     ]
@@ -908,19 +978,9 @@ def round_confirmed(work):
 def find_row(indexes, rid):
     """(index, document) of the row with id `rid`, or None when no index holds it."""
     for index in indexes:
-        if not index.row_count:
-            continue
-        if index.db is None:
-            for line in index.recs:
-                if line[3].get("id") == rid:
-                    return index, index.header["documents"][line[0]]
-            continue
-        try:
-            found = index.db.execute("select doc from rows where id = ?", (rid,)).fetchone()
-        except sqlite3.Error:
-            found = None
-        if found:
-            return index, index.header["documents"][found[0]]
+        got = index.row_by_id(rid)
+        if got:
+            return index, index.header["documents"][got[1]]
     return None
 
 
