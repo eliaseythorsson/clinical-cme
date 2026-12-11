@@ -69,8 +69,9 @@ the signs they stand for, `font_signs` and `control_signs`, issue #330):
            ("(strong recommendation, moderate certainty evidence)", either order: ERS, ESGE,
            ECCO, SSC, ACCP, IAP, EASL 2016), EASL and Baveno "(LoE 2; weak recommendation; ...)"
            and EASL 2018 "(II-2;1)", ESMO "[I, A]". strength: "strong", "weak",
-           "conditional" or "not graded" (KDIGO and EASL 1 = strong, 2 = weak), ESMO's letter
-           (A to E), None for an EASL/Baveno statement graded by LoE alone. number: its label's
+           "conditional", "open" (EASL's "open recommendation") or "not graded" (KDIGO and
+           EASL 1 = strong, 2 = weak), ESMO's letter (A to E), None for an EASL/Baveno
+           statement graded by LoE alone (its "strong consensus" is the panel's agreement). number: its label's
            ("3.6.1", "24", "4-1.2c"), None for a bullet. A sentence that reports another
            guideline's graded recommendation is not a row, nor a statement whose words a
            sign's bar read apart from the sign put out of order (`graded_scrambled`, in the
@@ -484,11 +485,110 @@ def clean_signs(text, name=""):
     return text
 
 
-def tidy(rows, path):
-    """The rows of the file at `path` with their signs put right (`clean_signs`)."""
+# A power of ten printed with its exponent raised ("10" and a small "9" above the line) reads
+# "109" in pdftotext's text: a figure as wrong as a wrong dose (issue #334). A "10" and one or
+# two digits after it, after a multiplication sign or before a count's unit, is written with the
+# exponent raised ("10⁹") when `pdftotext -bbox` shows on the row's page (or the next) that
+# digit in a smaller box, raised, right after a word that ends in "10"; otherwise it is left as
+# it is read.
+_POWER_EXP = r"10\s?(?P<exp>[3-9]|1[0-8])(?![\d,.]\d|\d|\s?%)"
+POWER_FLAT = re.compile(
+    r"(?<![A-Za-z])[×xX]\s?"
+    + _POWER_EXP
+    + r"|(?<![\d.,])"
+    + _POWER_EXP.replace("exp", "exp2")
+    + r"(?=\s?(?:/\s?[lL]\b|cells?/[lL]\b|cells? per|copies|CFU|cfu|per litre))"
+)
+SUPERSCRIPT = str.maketrans("0123456789", "⁰¹²³⁴⁵⁶⁷⁸⁹")
+_BBOX_WORDS = re.compile(
+    r'<word xMin="([\d.]+)" yMin="([\d.]+)" xMax="([\d.]+)" yMax="([\d.]+)">([^<]*)</word>'
+)
+
+
+def raised_powers(xml):
+    """[{exponent}] per page of `pdftotext -bbox` output: the digits printed raised and smaller
+    right after a word that ends in "10" (a power of ten's exponent)."""
+    pages = []
+    for chunk in xml.split("<page ")[1:]:
+        words = [
+            (float(a), float(b), float(c), float(d), _unescape(t))
+            for a, b, c, d, t in _BBOX_WORDS.findall(chunk)
+        ]
+        tens = [w for w in words if re.search(r"(?:^|\D)10$", w[4])]
+        found = set()
+        for x0, y0, _x1, y1, text in words:
+            if not re.fullmatch(r"\d{1,2}", text):
+                continue
+            for t in tens:
+                h, mine = t[3] - t[1], y1 - y0
+                if (  # right after it, smaller, its foot above the word's (raised), touching it
+                    -1.0 <= x0 - t[2] <= 2.5
+                    and mine < 0.85 * h
+                    and y1 < t[3] - 0.15 * h
+                    and y1 > t[1]
+                ):
+                    found.add(text)
+                    break
+        pages.append(found)
+    return pages
+
+
+def raise_powers(rows, raised):
+    """`rows` with each power of ten whose exponent the page printed raised (`raised`, as
+    `raised_powers` gives it, pages from 1) written so ("×10⁹/L"), and the count of changes."""
+
+    def put(m, near):
+        exp = m.group("exp") or m.group("exp2")
+        if exp not in near:
+            return m.group(0)
+        at = m.start("exp" if m.group("exp") else "exp2") - m.start()
+        return m.group(0)[:at].rstrip() + exp.translate(SUPERSCRIPT)
+
+    changed = 0
+    for r in rows:
+        page = r.get("page") or 0
+        near = set().union(*(raised[p - 1] for p in (page, page + 1) if 0 < p <= len(raised)))
+        text = POWER_FLAT.sub(lambda m, near=near: put(m, near), r["text"])
+        if text != r["text"]:
+            r["text"], changed = text, changed + 1
+    return rows, changed
+
+
+def powers_of(path, pages, run=subprocess.run):
+    """`raised_powers` of the given pages of a PDF (pages from 1; the others empty)."""
+    raised = {}
+    for p in sorted(pages):
+        done = run(
+            ["pdftotext", "-bbox", "-q", "-f", str(p), "-l", str(p), path, "-"],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            check=False,
+        )
+        if done.returncode == 0:
+            got = raised_powers(done.stdout.decode("utf-8", "replace"))
+            raised[p] = got[0] if got else set()
+    last = max(raised) if raised else 0
+    return [raised.get(p, set()) for p in range(1, last + 1)]
+
+
+def tidy(rows, path, run=subprocess.run):
+    """The rows of the file at `path` with their signs put right (`clean_signs`) and their
+    powers of ten's exponents raised as printed (`raise_powers`)."""
     name = os.path.basename(path)
     for r in rows:
         r["text"] = clean_signs(r["text"], name)
+    pages = {
+        p
+        for r in rows
+        if POWER_FLAT.search(r["text"])
+        for p in (r.get("page") or 0, (r.get("page") or 0) + 1)
+        if p > 0
+    }
+    if pages:
+        try:
+            raise_powers(rows, powers_of(path, pages, run))
+        except OSError:  # no pdftotext: the rows as read
+            return rows
     return rows
 
 
@@ -1048,17 +1148,23 @@ def _known(sources):
     return known
 
 
+def _holds_short(long, short):
+    """Whether a long form holds its short form as a word of its own ("WDG-2 or -3",
+    "non-WDG-related"): it is then no long form of it (issue #334)."""
+    return bool(re.search(r"(?<![A-Za-z0-9])%s(?![a-z])" % re.escape(short), long))
+
+
 def _in_row(text, start, printed):
     """The long form the row itself gives an abbreviation: "long form (SHORT)" or "SHORT (long
-    form)"; None."""
+    form)"; None. A long form that holds the short form is none."""
     for m in re.finditer(r"\(\s*%s\s*[;,)]" % re.escape(printed), text):
         long = sh_long(printed, text[: m.start()])
-        if long:
+        if long and not _holds_short(long, printed):
             return long
     m = re.compile(r"%s\s*\(([^()]{3,90})\)" % re.escape(printed)).match(text, start)
     if m:
         long = sh_long(printed, m.group(1))
-        if long:
+        if long and not _holds_short(long, printed):
             return long
     return None
 
@@ -1314,19 +1420,11 @@ def apply_context(rows, answers=None):
 def context_todo(db_path, pdf, pages=None, every=False, halves=False, answers=None):
     """(text, rows) for the context pass (`docs/abbreviation-pass.md`): the pages of an ESC
     guideline (as `read` gives them) on which the rule saw a sub-heading, and the page after
-    each (`pages` given: those; `every`: every table page), then its rows of those pages in the
-    library's database: [{row, text_sha, page, start}] (`start`: its first eight words). A row
-    with a current answer is left out."""
+    each, and the pages with a row the model alone read (the rule saw no heading there; issue
+    #334) (`pages` given: those; `every`: every table page), then its rows of those pages in
+    the library's database: [{row, text_sha, page, start}] (`start`: its first eight words). A
+    row with a current answer is left out."""
     plain, whole, left, right = esc_views(pdf)
-    if pages is None:
-        if every:
-            pages = esc_pass_pages(whole)
-        else:  # the rule reads every view for its rows, whether the halves are printed or not
-            seen = {r["page"] for r in esc_rows(plain, whole, left, right) if r.get("heading")}
-            pages = sorted(p for p in seen | {p + 1 for p in seen} if p <= len(whole))
-    if not halves:
-        left = right = ()
-    answers = answers or {}
     db = sqlite3.connect(db_path)
     try:
         name = os.path.basename(pdf)
@@ -1335,14 +1433,28 @@ def context_todo(db_path, pdf, pages=None, every=False, halves=False, answers=No
             for n, j in db.execute("select id, json from documents")
             if os.path.basename(json.loads(j).get("file") or "") == name
         ]
+        columns = {c[1] for c in db.execute("pragma table_info(rows)")}
         found = db.execute(
-            "select id, page, text from rows where doc in (%s) order by rowid"
-            % ", ".join(str(int(d)) for d in docs or [-1])
+            "select id, page, text, %s from rows where doc in (%s) order by rowid"
+            % (
+                "source" if "source" in columns else "null",
+                ", ".join(str(int(d)) for d in docs or [-1]),
+            )
         ).fetchall()
     finally:
         db.close()
+    if pages is None:
+        if every:
+            pages = esc_pass_pages(whole)
+        else:  # the rule reads every view for its rows, whether the halves are printed or not
+            seen = {r["page"] for r in esc_rows(plain, whole, left, right) if r.get("heading")}
+            seen |= {p + 1 for p in seen} | {p for _, p, _, src in found if src == "ai"}
+            pages = sorted(p for p in seen if p <= len(whole))
+    if not halves:
+        left = right = ()
+    answers = answers or {}
     rows = []
-    for rid, page, text in found:
+    for rid, page, text, _src in found:
         if page not in pages:
             continue
         sha = text_sha(text)
@@ -1388,23 +1500,145 @@ NICE_DATED = re.compile(
     r"\[((?:19|20)\d{2}(?:,\s*(?:amended|updated|partially updated)\s+(?:19|20)\d{2}"
     r"(?:\s+and\s+(?:19|20)\d{2})?)?)\]"
 )
-NICE_LEADING_CLAUSE = re.compile(
-    r"^(?:if|for|when|in|at|before|after|during|unless|once|while|where|as|on|from)\b[^,]{0,200},\s*",
-    re.I,
-)
 NICE_DATED_END = re.compile(NICE_DATED.pattern + r"$")
 TERMINAL = re.compile(r"[.:;!?)\]]$")
 
 
-def nice_strength(text):
-    """NICE's wording of the recommendation's main clause: "do not", "consider" or "offer"."""
-    first = re.split(r"(?<=[.;])\s", text, maxsplit=1)[0]
-    main = NICE_LEADING_CLAUSE.sub("", first).lower()
-    if re.match(r"(?:do not|don't|never|avoid|stop|must not|should not)\b", main):
+# The strength of a NICE recommendation is the wording of its main clause (issue #334): the
+# imperative after a leading clause ("If ..., consider ..."), a subject's modal ("Healthcare
+# professionals should consider ...", "X should not be given ... unless ..."), or, for a stem
+# that only leads into bullets, the bullets' own.
+NICE_VERBS = (
+    "offer|give|use|refer|measure|ensure|discuss|advise|assess|explain|take|provide|review|"
+    "monitor|carry|continue|inform|seek|encourage|reassess|identify|recogni[sz]e|make|manage|"
+    "start|follow|address|develop|record|treat|diagnose|stop|involve|explore|observe|perform|"
+    "include|support|establish|tailor|exclude|evaluate|suspect|tell|arrange|put|promote|"
+    "undertake|reassure|admit|help|repeat|deliver|focus|intubate|have|balance|add|share|"
+    "schedule|operate|adjust|write|warn|prescribe|check|audit|communicate|aim|set|collaborate|"
+    "report|pay|administer|return|maintain|screen|agree|begin|conduct|match|determine|work|"
+    "train|base|describe|transport|revert|discharge|document|send|avoid|decide|find|apply|"
+    "lower|reduce|notify|remove|obtain|ask|investigate|confirm|test|be|do|don't|never|consider|"
+    "think|increase|switch|withhold|re-?(?:start|assess|evaluate|check)|act|allow|calculate|"
+    "plan|prioriti[sz]e|keep|let|look|note|request|respond|teach|titrate|transfer|insert|"
+    "image|watch|wean|weigh|withdraw|try|cover|extend|limit|stratify|invite|interpret|"
+    "consult|repeat|escalate|liaise|signpost|ventilate|resuscitate|reverse|correct|optimi[sz]e"
+)
+NICE_ADVERB = (
+    r"(?:(?:only|also|then|always|routinely|first|initially|urgently|immediately|still)\s+)?"
+)
+NICE_IMPERATIVE = re.compile(r"^%s(?:%s)\b" % (NICE_ADVERB, NICE_VERBS), re.I)
+NICE_AGAINST = re.compile(
+    r"^(?:%s(?:do not|don't|never|must not|should not)|avoid|stop)\b" % NICE_ADVERB, re.I
+)
+NICE_CONSIDER = re.compile(
+    r"^(?:%s(?:consider|think about)|consideration should(?:\s+\w+)? be given)\b" % NICE_ADVERB,
+    re.I,
+)
+# a subject's modal, first in its clause: against ("should not"), weaker ("should consider",
+# "may be considered"; not "should be considered to be"), or neither ("should offer")
+NICE_MODAL = re.compile(
+    r"\b(?:should|must|may|can|could|need to|needs to)\b\s*"
+    r"(?:(?:also|still|only|always|routinely|usually|normally|then|first)\s+)?"
+    r"(?:(not\b)|(be\s+considered\b(?!\s+(?:to\s+be|as|an?|the)\b)|consider\b))?",
+    re.I,
+)
+# what opens a leading clause
+NICE_LEADS = re.compile(
+    r"^(?:if|for|when|whenever|in|at|before|after|during|unless|once|while|where|as|on|from|"
+    r"although|though|regardless|following|because|until|throughout|within|with|without|by|"
+    r"prior|to|whether|given|having|since|depending|instead|except|taking|bearing|using)\b",
+    re.I,
+)
+# where a main clause can start after a leading clause without a comma ("For X consider Y")
+NICE_BARE_MAIN = re.compile(
+    r"(?<!\bwho)(?<!\bthat)(?<!\bwhich)(?<!\bthey)(?<!\bwe)(?<!\byou)\s"
+    r"(?=%s(?:consider|think about)\b)" % NICE_ADVERB,
+    re.I,
+)
+# an adverb that opens the sentence before its verb ("Specifically, discuss ...")
+NICE_OPENING_ADVERB = re.compile(r"^[A-Z][a-z]+ly,\s+")
+# a recommendation against in the passive ("Widgets are not recommended for ..."), as a
+# technology appraisal's is worded: "do not" (issue #334 review)
+NICE_NOT_RECOMMENDED = re.compile(
+    r"\b(?:is|are)\s+not\s+(?:routinely\s+|usually\s+)?recommended\b", re.I
+)
+NICE_ENDS_IN_MODAL = re.compile(r"\b(?:should|must|may|can|could)(?:\s+\w+ly)?$", re.I)
+NICE_FIRST_SENTENCE = re.compile(r"(?<=[.;])\s+(?=[A-Z])")
+
+
+def _nice_main_start(sentence):
+    """Where the main clause of a sentence that opens with a leading clause starts: after the
+    first comma outside brackets followed by an instruction or a subject's modal, or before a
+    "consider" or "do not" that follows the clause without one, before any colon or bullet;
+    None if neither is there."""
+    depth, at = 0, []
+    for i, ch in enumerate(sentence):
+        if ch in "([":
+            depth += 1
+        elif ch in ")]":
+            depth = max(depth - 1, 0)
+        elif ch == "," and depth == 0:
+            at.append(i + 1)
+    at += [m.end() for m in NICE_BARE_MAIN.finditer(sentence)]
+    head = len(re.split(r"[:•]", sentence, maxsplit=1)[0])
+    for start in sorted(a for a in at if a < head):
+        rest = sentence[start:].lstrip()
+        clause = re.split(r"[,:•]", rest, maxsplit=1)[0]
+        if (
+            NICE_IMPERATIVE.match(rest)
+            or NICE_MODAL.search(clause)
+            or NICE_NOT_RECOMMENDED.search(clause)
+        ):
+            return len(sentence) - len(rest)
+    return None
+
+
+def _nice_bullet_strength(bullet):
+    """ "do not", "consider" or "offer" of a bullet that opens with an instruction; None."""
+    if NICE_AGAINST.match(bullet):
         return "do not"
-    if re.match(r"(?:consider|think about)\b", main):
+    if NICE_CONSIDER.match(bullet):
         return "consider"
-    return "offer"
+    return "offer" if NICE_IMPERATIVE.match(bullet) else None
+
+
+def _nice_clause_strength(main):
+    """ "do not", "consider" or "offer" of a main clause; None when it holds no instruction."""
+    if NICE_AGAINST.match(main):
+        return "do not"
+    if NICE_CONSIDER.match(main):
+        return "consider"
+    if NICE_IMPERATIVE.match(main):
+        return "offer"
+    if NICE_NOT_RECOMMENDED.search(main):
+        return "do not"
+    m = NICE_MODAL.search(main)
+    if m:
+        return "do not" if m.group(1) else "consider" if m.group(2) else "offer"
+    return None
+
+
+def nice_strength(text):
+    """NICE's wording of the recommendation's main clause: "do not", "consider" or "offer".
+
+    The main clause is the first sentence's, after a leading clause ("If ..., consider ...")
+    and up to a colon or bullet. A stem that only leads into bullets ("If ...: • consider ...")
+    takes the bullets' wording when they share it, else "offer"."""
+    text = NICE_OPENING_ADVERB.sub("", text)
+    first = NICE_FIRST_SENTENCE.split(text, maxsplit=1)[0]
+    main, led = first, bool(NICE_LEADS.match(first))
+    if led:
+        start = _nice_main_start(first)
+        if start is not None:
+            main, led = first[start:], False
+    lead = re.search(r"[:•]", main)
+    stem = (main[: lead.start()] if lead else main).strip()
+    stem_only = led or bool(NICE_ENDS_IN_MODAL.search(stem))
+    if stem_only and lead:  # the stem leads into bullets: theirs, when they share it
+        rest = text[len(first) - len(main) + lead.start() :]
+        each = {_nice_bullet_strength(b.strip()) for b in rest.split("•")[1:]} - {None}
+        return each.pop() if len(each) == 1 else "offer"
+    return (None if stem_only else _nice_clause_strength(stem)) or "offer"
 
 
 def _leads_on(prev):
@@ -1452,20 +1686,28 @@ def nice_rows(pages):
     skip = furniture(pages)
     depth = _rec_depth(pages, skip)
     rows, cur, lines, section, prev = {}, None, [], None, ""
+    waiting = []  # numbers set one under the other before their texts (issue #334)
 
-    def close():
+    def close(keep=False):
+        """End the text read: it is the first waiting number's, else the current one's; with
+        `keep` (a date ended it), the current number stays open for the text that follows."""
         nonlocal cur, lines
         if cur is not None:
+            row = waiting.pop(0) if waiting and lines else cur
             text = " ".join(" ".join(_drop_trailing_heading(lines)).split())
             if len(text) > 25:
                 dated = NICE_DATED.search(text)
-                cur.update(
+                row.update(
                     text=text,
                     strength=nice_strength(text),
                     dated=" ".join(dated.group(1).split()) if dated else None,
                 )
-                rows.pop(cur["number"], None)
-                rows[cur["number"]] = cur
+                rows.pop(row["number"], None)
+                rows[row["number"]] = row
+            if keep and row is not cur:  # the later number's text is still to come
+                lines = []
+                return
+        waiting.clear()
         cur, lines = None, []
 
     ended, total_next = False, False
@@ -1487,7 +1729,10 @@ def nice_rows(pages):
                 continue
             m = NICE_NUMBER.match(s)
             if m and _depth(m.group(1)) == depth and not _leads_on(prev):
-                close()
+                if cur is not None and not lines and not waiting:
+                    waiting.append(cur)  # a number with no text yet: the next text is its own
+                else:
+                    close()
                 cur, lines = {"page": n, "number": m.group(1), "section": section}, []
                 if m.group(2):
                     lines.append(m.group(2))
@@ -1500,9 +1745,11 @@ def nice_rows(pages):
                 elif NICE_STOP.match(s):
                     close()
                 elif cur is not None:
+                    if waiting and lines and lines[-1].endswith(".") and s[:1].isupper():
+                        close(keep=True)  # undated: the first number's sentence has ended
                     lines.append(s)
                     if s.endswith("]") and NICE_DATED_END.search(" ".join(lines[-3:])):
-                        close()  # the date is a recommendation's last word
+                        close(keep=True)  # the date is a recommendation's last word
             prev = s
     close()
     return sorted(rows.values(), key=lambda r: tuple(int(x) for x in r["number"].split(".")))
@@ -1647,7 +1894,13 @@ def graded_grade(m):
     elif g["not_graded"]:
         strength, certainty = "not graded", None
     elif g["l_certainty"]:
-        found = re.search(r"\b(strong|weak|conditional)\b", g["l_rest"] or "", re.I)
+        # "strong consensus" is the panel's agreement, which a statement graded by LoE alone
+        # prints too (issue #334): the strength is a strength word not before it
+        found = re.search(
+            r"\b(strong|weak|conditional|open)\b(?!\s+(?:consensus|agreement))",
+            g["l_rest"] or "",
+            re.I,
+        )
         strength, certainty = (found.group(1).lower() if found else None), "LoE " + g["l_certainty"]
     elif g["e_strength"]:
         strength, certainty = ("strong", "weak")[int(g["e_strength"]) - 1], g["e_certainty"]
@@ -2026,13 +2279,63 @@ def column_pages(path, run=subprocess.run):
     return control_signs(out, os.path.basename(path))
 
 
+# a journal supplement's running footer ("Widget Journal 2031; 9 (Suppl 3): S93–S96"), which
+# pdftotext can set inside the line it crosses, even inside a word (issue #334)
+_SUPPLEMENT = (
+    r"[A-Z][A-Za-z ]{0,40}Journal[A-Za-z ]{0,40} (?:19|20)\d\d; \d+ \(Suppl \d+\): S\d+[–-]S\d+"
+)
+SUPPLEMENT_FOOTER = re.compile(
+    r"(?<=[a-z])%s\s*\n\s*(?=[a-z])|^%s[ \t]*$\n?" % (_SUPPLEMENT, _SUPPLEMENT), re.M
+)
+
+
+def supplement_footer(page):
+    """A page's text without a journal supplement's running footer; a word it split joined."""
+    return SUPPLEMENT_FOOTER.sub("", page)
+
+
+GRADED_COPIES_LEAST = 4  # a summary at the end gives at least so many partial copies
+
+
+def _bare_words(text):
+    return " ".join(re.findall(r"[a-z0-9]+", text.lower()))
+
+
+def graded_summary_copies(rows):
+    """`rows` without the partial copies a summary of the statements at the end of a guideline
+    gives (issue #334): rows whose whole wording stands inside a longer row of an earlier
+    page, when there are at least GRADED_COPIES_LEAST of them, all after every page of the
+    rows that hold them, and those rows stand on at least three pages (the body). A summary
+    at the start, or statements of one page, are left as they are."""
+    bare = [_bare_words(r["text"]) for r in rows]
+    copies = {}
+    for i, r in enumerate(rows):
+        for j, o in enumerate(rows):
+            if (  # word for word: whole words only
+                o["page"] < r["page"]
+                and len(bare[j]) > len(bare[i]) + 10
+                and " %s " % bare[i] in " %s " % bare[j]
+            ):
+                copies[i] = j
+                break
+    if len(copies) < GRADED_COPIES_LEAST:
+        return rows
+    holders = {rows[j]["page"] for j in copies.values()}
+    if len(holders) < 3 or min(rows[i]["page"] for i in copies) <= max(holders):
+        return rows
+    return [r for i, r in enumerate(rows) if i not in copies]
+
+
 def graded(path):
-    """`graded_rows` of a PDF (by column for COLUMN_FILES)."""
+    """`graded_rows` of a PDF (by column for COLUMN_FILES), without a closing summary's
+    partial copies (`graded_summary_copies`)."""
     name = os.path.basename(path)
     bar_signs = name.startswith(BAR_SIGN_FILES)
     columns = name.startswith(COLUMN_FILES)
     pages = column_pages(path) if columns else pdf_pages(path)
-    return tidy(graded_rows(pages, bar_signs, headings=columns), path)
+    pages = [supplement_footer(page) for page in pages]
+    rows = graded_summary_copies(graded_rows(pages, bar_signs, headings=columns))
+    return tidy(rows, path)
 
 
 # ---------------------------------------------------------------- ESC: class and level tables
@@ -2393,16 +2696,47 @@ def starts_mid_sentence(text):
     return text[:1] == "(" or bool(re.match(r"^[a-z]{2,}[,;:]?$", first))
 
 
+# where a table row ends and the next one's text was read on into it: a sentence's end, its
+# reference numbers, then a capital (issue #334)
+ESC_RUN_ON = re.compile(r"(?<=[a-z)\]%][.)\]])\d{1,4}(?:[,–-]\d{1,4})*\s+(?=[A-Z])")
+
+
+# reference numbers set right after a unit's square or a closing bracket, no space between
+# ("22 mm/m2,226,228 or", "m2)],235–241 or"): not part of the figure (issue #334)
+ESC_UNIT_REFS = re.compile(r"(?:(?<=m2)|(?<=\]))(?:,\d{2,4}(?:[,–-]\d{1,4})*)(?=[\s.;]|$)")
+
+
+def _opening(text, n=6):
+    return re.findall(r"[a-z]{3,}", text.lower())[:n]
+
+
+def esc_run_on(rows):
+    """Rows with the next table row read on into them cut where it starts (ESC_RUN_ON): only
+    where that next row is a row of its own on the same page or the next, so nothing is lost."""
+    for r in rows:
+        for m in ESC_RUN_ON.finditer(r["text"]):
+            tail = _opening(r["text"][m.end() :])
+            if len(tail) == 6 and any(
+                o is not r and abs(o["page"] - r["page"]) <= 1 and _opening(o["text"]) == tail
+                for o in rows
+            ):
+                r["text"] = r["text"][: m.start()].rstrip()
+                break
+    return rows
+
+
 def esc_whole(rows):
     """ESC rows fit to keep: the abbreviations read on after a table's last row cut off
-    (ESC_LEGEND), and a row that starts inside a sentence left out (issue #321)."""
+    (ESC_LEGEND), a row that starts inside a sentence left out (issue #321), the next row read
+    on into one cut off (`esc_run_on`) and reference numbers set on a unit taken out
+    (ESC_UNIT_REFS; issue #334)."""
     out = []
     for r in rows:
-        text = ESC_LEGEND.sub("", r["text"])
+        text = ESC_UNIT_REFS.sub("", ESC_LEGEND.sub("", r["text"]))
         if starts_mid_sentence(text):
             continue
         out.append(dict(r, text=text))
-    return out
+    return esc_run_on(out)
 
 
 def esc(path):
@@ -2750,7 +3084,9 @@ def with_ai(rows, path):
         ai, problems = ai_rows(f.read())
     merged, report = merge(rows, ai, rule_only=False)
     report["problems"] = len(problems)
-    return tidy(merged, path), report  # the model's rows too; the file is named after the PDF
+    # the model's rows too; the file is named after the PDF. A rule row with the next one read
+    # on is cut where that row starts, now that the model may have read it (issue #334)
+    return tidy(esc_run_on(merged), path), report
 
 
 def merge_report(name, report, problems=()):
@@ -3054,10 +3390,28 @@ def layout_columns(page, side=False):
     return "\n\n".join("\n".join(column) for column in columns)
 
 
+# a figure's caption, with the legend of its abbreviations, read into a statement where it
+# crosses a column or page ("... when there has Figure 4 Widget algorithm. WA, widget arm. been
+# no ..."), with the journal's page number before it ("ii3"); issue #334
+BTS_CAPTION = re.compile(
+    r"\s(?:[ivx]{1,3}\d{1,3}\s)?Figure \d{1,2} [A-Z][^.]{0,150}\."
+    r"(?:\s[A-Za-z][\w-]{0,12}, [^;.]{1,80}(?:; [A-Za-z][\w-]{0,12}, [^;.]{1,80})*\.)?"
+    r"(?=\s[a-z])"
+)
+
+
+def bts_captions(rows):
+    """`rows` with a figure's caption read into their wording taken out (BTS_CAPTION)."""
+    for r in rows:
+        r["text"] = BTS_CAPTION.sub("", r["text"])
+    return rows
+
+
 def bts(path):
-    """`bts_rows` of a BTS PDF, read by column (`layout_columns`)."""
+    """`bts_rows` of a BTS PDF, read by column (`layout_columns`), figure captions taken out."""
     pages = pdf_pages(path, layout=True)
-    return tidy(bts_rows([layout_columns(page, side=n == 0) for n, page in enumerate(pages)]), path)
+    rows = bts_rows([layout_columns(page, side=n == 0) for n, page in enumerate(pages)])
+    return tidy(bts_captions(rows), path)
 
 
 # ---------------------------------------------------------------- the families

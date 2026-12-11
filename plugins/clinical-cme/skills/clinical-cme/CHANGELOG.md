@@ -7,6 +7,15 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 
 ## Unreleased
 
+- **Library rows carry the strength and figures as printed** (#334). A NICE row's strength now
+  comes from the main verb of its recommendation, not the first verb-like word ("If ...,
+  consider" is `consider`; "should not be given ... unless" is `do not`); an EASL statement
+  that prints only its level and the panel's agreement has no strength (the agreement is not
+  one), and EASL's "open recommendation" reads `open`. A power of ten printed with its exponent
+  raised reads "10⁹" instead of "109". A NICE number set above another before their texts gets
+  its own text; a closing summary's cut-short copies, a journal footer or figure caption inside
+  a statement, an ESC table row run into the one before it and reference numbers on a unit are
+  left out. Rows whose wording changed get new ids.
 - **Library rows keep the signs a font hid** (#330). Where a guideline's font sets a sign as a
   letter or a character with no name (a micro sign read as "m", so "µg" became "mg"; at least,
   at most, plus-minus, times, a dash or a tilde), your library's build now reads the sign, each
