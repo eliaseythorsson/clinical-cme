@@ -1141,8 +1141,9 @@ def choose_card(card, answers, top, told):
 def card_todo(db_path, blueprint, answers, candidates=CARD_CANDIDATES, tags=(), limit=None):
     """The pairs of the card pass that have no current answer (`docs/card-pass.md`), the pairs
     of a guideline together: [{"key", "subtopic", "point", "decision", "tag", "candidates":
-    [{"row", "page", "section", "context", "strength", "level", "text", "expanded"}]}] (a
-    field only where the row has it)."""
+    [{"row", "page", "section", "context", "strength", "level", "text"}]}] (a field only where
+    the row has it; `text` is the row's `expanded` wording where the build wrote one, which
+    holds the whole wording with the abbreviations written out beside it)."""
     lines, _ = build_cards(db_path, blueprint, "", candidates=candidates)
     want = {tag_key(t) for t in tags or ()}
     out = []
@@ -1152,9 +1153,11 @@ def card_todo(db_path, blueprint, answers, candidates=CARD_CANDIDATES, tags=(), 
         rows = []
         for r in card["rows"]:
             one = {"row": r["row"], "page": r["page"]}
-            for k in ("section", "context", "strength", "level", "text", "expanded"):
+            for k in ("section", "context", "strength", "level"):
                 if r.get(k) not in (None, ""):
                     one[k] = r[k]
+            # the wording with its abbreviations written out holds all of it: sent once
+            one["text"] = r.get("expanded") or r["text"]
             rows.append(one)
         out.append(
             {

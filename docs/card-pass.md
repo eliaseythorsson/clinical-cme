@@ -31,7 +31,8 @@ side and the library built (`personal-library.md`):
    40 --out-dir /tmp/card-todo` (`--blueprint` as for the build; `--tag "ESC VA 2022"` for one
    guideline; `--limit N` for the first N; without `--chunk`, to stdout). One line a pair:
    `{"key", "subtopic", "point", "decision", "tag", "candidates": [{"row", "page", "section",
-   "context", "strength", "level", "text", "expanded"}]}`, the pairs of a guideline together. How
+   "context", "strength", "level", "text"}]}`, the pairs of a guideline together (`text` is the
+   row's wording with its abbreviations written out beside them, where the build wrote that). How
    many pairs and candidate rows, and about how many tokens, go to stderr. A pair with a current
    answer is not listed.
 2. **The model's pass**: give one agent (a sub-agent of a session, or a fresh conversation, on the
@@ -71,9 +72,9 @@ stands), `decision` (the decision point: a question a clinician answers, or the 
 `tag` (the guideline) and `candidates`: rows of that guideline found by the point's words, best
 match first. A candidate has `row` (its id), `page`, `section` (the heading or table caption it
 stands under), sometimes `context` (the sub-heading of its table: the patient group or setting the
-row applies to), `strength` and `level` (as the guideline grades it), `text` (the recommendation
-as printed) and sometimes `expanded` (the same with its abbreviations written out: read it for
-the meaning).
+row applies to), `strength` and `level` (as the guideline grades it) and `text` (the
+recommendation as printed, where the library could with each abbreviation's long form written
+beside it).
 
 For each point, read each candidate and decide: **does this row, by its own text read with its
 `context` and `section`, directly answer the point's decision for the population and setting the
@@ -111,7 +112,7 @@ For each kept row, write `paraphrase`: the recommendation in one line of your ow
 - Keep its population, its conditions and its exceptions, and every number (threshold, dose,
   interval, duration) exactly as the row gives it.
 - Your own words: no run of eight words copied from the row, no quotation marks. Write
-  abbreviations out as `expanded` does, unless the abbreviation is the common name (ECG, CT).
+  abbreviations out as `text` does, unless the abbreviation is the common name (ECG, CT).
 - Do not add what the row does not say, and do not merge two rows into one line.
 
 Return one line of JSON per line given, nothing else:
