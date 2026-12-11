@@ -7,6 +7,14 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 
 ## Unreleased
 
+- **Papers worth adding: the monthly job** (#278). For a library's owner, a monthly scheduled
+  task (Part C of `docs/maintaining-guidelines.md`; the maintainer's `maintain.py
+  monthly-papers`) looks, for the sub-topics studied in the last month, for trials and
+  meta-analyses newer than the guideline the sub-topic cites, and adds those meeting a criterion
+  (a trial or meta-analysis in a leading journal, it contradicts a library row, a later
+  guideline bases a strong recommendation on it) to the same `suggested.jsonl` a round's close
+  keeps, each with its criterion, under the same cap of five a calendar month, the closes' and
+  the job's counted together. Nothing changes in a round.
 - **Default blueprint: each guideline cited under one tag** (#350). Eleven decision points cited
   a guideline under another spelling than the other points (`ESC/ERS pulmonary hypertension
   2022`, `ERS/ATS non-invasive ventilation 2017`, `NICE nutrition support CG32`, `EULAR PMR/LVV

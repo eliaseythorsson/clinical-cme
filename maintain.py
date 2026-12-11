@@ -13,6 +13,8 @@ maintainer live here, at the repo root, and import the engine by path:
   blueprint-md    convert a Markdown blueprint into the JSON the engine reads
   central-checks  the monthly job on templates/guideline_checks.json (docs/maintaining-guidelines.md)
   apply-mapping   move a ledger with history onto a two-level blueprint, once (state_schema.md §9)
+  monthly-papers  the monthly job's papers newer than the cited guideline (issue #278; Part C of
+                  docs/maintaining-guidelines.md)
   episode-index   the podcast episode index the weekly job publishes (episode_index.py, issue #238)
   episode-snapshot  the snapshot of that index the plugin ships (templates/episode_snapshot.jsonl)
 
@@ -969,6 +971,306 @@ def cmd_apply_mapping(args):
     cme.commit(work, info, lambda: dict(out, gen=st["gen"]), st, today, cme.ROUND)
 
 
+# ---------------------------------------------------------------- monthly-papers (issue #278)
+#
+# The monthly job's second half (docs/maintaining-guidelines.md, Part C): papers newer than the
+# guideline a sub-topic cites, for the sub-topics the owner studied in the last month, added to the
+# same running list the close keeps (`suggested.jsonl` beside the library's index, issue #277) under
+# the same cap (PAPERS_PER_MONTH a calendar month, counted together with the closes'). Two steps:
+#
+#   --ledger FILE --targets OUT   the search targets: per sub-topic studied (from the ledger's
+#                                 history, read only), its decision points with the guidelines cited
+#                                 now and their years, the leading journals of its area, and how many
+#                                 the cap still allows this month (with --papers)
+#   --found FILE --targets FILE   the papers a session found: each checked (an id, a kind, newer than
+#                                 a guideline its target cites, the criterion it names holds), the
+#                                 first the cap allows marked named this month, all merged into
+#                                 --papers (`--dry-run`: printed, nothing written)
+#
+# A record the job adds has no `sessions` (no round settled a claim from it): that, and `shown_in`
+# MONTHLY_SHOWN_IN of the month for those it named, is how the list tells them from a round's. It
+# holds ids, names and dates only, each made one line of plain text: never a paper's text.
+
+MONTHLY_DAYS = 31  # the last month of the ledger's history
+MONTHLY_SHOWN_IN = "monthly-%s"  # `shown_in` of a paper the monthly job named, by month (YYYY-MM)
+MONTHLY_CRITERIA = (1, 2, 3)  # #245's criteria a search can meet (4 counts rounds)
+MONTHLY_TEXT_MAX = 120  # characters of a name field
+TAG_YEAR_RE = re.compile(r"\b((?:19|20)\d\d)\b(?!.*\b(?:19|20)\d\d\b)")
+DOI_FORM_RE = re.compile(r"^10\.\d{4,9}/[^\s<>\"'`|;]+$")
+
+
+def tag_year(tag):
+    """The edition year a guideline tag ends with (`ESC ACS 2023` → 2023), else None."""
+    m = TAG_YEAR_RE.search(tag or "")
+    return int(m.group(1)) if m else None
+
+
+def studied_items(st, since, today):
+    """(date, item) of every recorded item between `since` and `today`, both periods."""
+    for s in (st.get("previous") or []) + (st.get("sessions") or []):
+        d = cme.parse_date(s.get("date"))
+        if d is None or not (since <= d <= today):
+            continue
+        for it in s.get("items") or []:
+            if isinstance(it, dict) and it.get("topic"):
+                yield d, it
+
+
+def monthly_blueprint(st, path):
+    """The blueprint the targets are read from: `path` when given, else the ledger's own when it
+    has sub-topics, else the default blueprint (a one-level ledger's topic ids are the default's)."""
+    if path or not any((v or {}).get("subtopics") for v in (st.get("blueprint") or {}).values()):
+        with open(path or cme.DEFAULT_BLUEPRINT_PATH, encoding="utf-8") as fh:
+            return dict(st, blueprint=cme.blueprint_shape(json.load(fh)))
+    return st
+
+
+def papers_left(records, month):
+    """How many more papers the cap allows this calendar month (the closes' and the job's)."""
+    return max(0, cme.PAPERS_PER_MONTH - sum(1 for r in records if r.get("shown") == month))
+
+
+def monthly_targets(st, today, days=MONTHLY_DAYS, blueprint=None):
+    """The sub-topics studied in the `days` up to `today`, the weakest first: per sub-topic its
+    topic, area, label, decision points (each with the guidelines cited now and their years), the
+    rounds and the mean score; an item recorded without a sub-topic stands for each of its topic's."""
+    since = today - dt.timedelta(days=days)
+    bp = monthly_blueprint(st, blueprint)
+    subs = cme.bp_subtopics(bp)
+    idx = cme.central_guidelines(bp)["records"]  # the tags cited now, by the shipped records
+    seen = {}
+    for d, it in studied_items(st, since, today):
+        sids = [it["subtopic"]] if it.get("subtopic") in subs else cme.subtopics_of(bp, it["topic"])
+        for sid in sids:
+            e = seen.setdefault(sid, {"dates": set(), "scores": [], "whole_topic": True})
+            e["dates"].add(d.isoformat())
+            e["whole_topic"] = e["whole_topic"] and it.get("subtopic") != sid
+            if isinstance(it.get("mastery"), (int, float)):
+                e["scores"].append(it["mastery"])
+    out = []
+    for sid, e in seen.items():
+        info = subs[sid]
+        points = []
+        for p in info.get("points") or []:
+            tags = list(dict.fromkeys(cme.current_tag(t, idx) for t in cme.point_tags(p)))
+            if tags:
+                points.append(
+                    {
+                        "point": cme.TAG_BRACKET_RE.sub("", p).strip(),
+                        "guidelines": [{"tag": t, "year": tag_year(t)} for t in tags],
+                    }
+                )
+        if not points:
+            continue
+        out.append(
+            {
+                "subtopic": sid,
+                "topic": info["topic"],
+                "domain": info["domain"],
+                "label": info.get("label"),
+                "points": points,
+                "rounds": sorted(e["dates"]),
+                "score": round(sum(e["scores"]) / len(e["scores"]), 1) if e["scores"] else None,
+                "whole_topic": e["whole_topic"],
+                "journals": [
+                    names[0]
+                    for names in cme.PAPER_JOURNALS["*"]
+                    + cme.PAPER_JOURNALS.get(info["domain"], ())
+                ],
+            }
+        )
+    out.sort(
+        key=lambda t: (t["whole_topic"], t["score"] if t["score"] is not None else 9, t["subtopic"])
+    )
+    return {"since": since.isoformat(), "today": today.isoformat(), "targets": out}
+
+
+def _plain(value):
+    return cme.plain_line(value, MONTHLY_TEXT_MAX) if value not in (None, "") else None
+
+
+def check_found(found, targets):
+    """A found paper as a list record, or (None, why). `found`: {doi|pmid, kind, journal, year,
+    author, acronym, subtopic, guideline (the tag it is newer than), criterion (1, 2 or 3),
+    contradicts (a library row id: criterion 2), cited_by (the later guideline: criterion 3)}."""
+    if not isinstance(found, dict):
+        return None, "not a JSON object"
+    doi = str(found.get("doi") or "").strip().lower()
+    doi = re.sub(r"^(?:https?://(?:dx\.)?doi\.org/|doi:\s*)", "", doi)
+    pmid = str(found.get("pmid") or "").strip()
+    if doi and not DOI_FORM_RE.match(doi):
+        return None, "doi is not a DOI"
+    if pmid and not pmid.isdigit():
+        return None, "pmid is not a PubMed id"
+    if not doi and not pmid:
+        return None, "neither a DOI nor a PubMed id"
+    kind = found.get("kind")
+    if kind not in cme.PAPER_KINDS:
+        return None, "kind is not one of %s" % ", ".join(cme.PAPER_KINDS)
+    target = next((t for t in targets if t["subtopic"] == found.get("subtopic")), None)
+    if target is None:
+        return None, "subtopic is not one of the targets"
+    cited = {g["tag"]: g["year"] for p in target["points"] for g in p["guidelines"]}
+    if found.get("guideline") not in cited:
+        return None, "guideline is not one its sub-topic cites"
+    year = str(found.get("year") or "")
+    if not year.isdigit() or (cited[found["guideline"]] and int(year) < cited[found["guideline"]]):
+        return None, "year is not that of a paper newer than the guideline"
+    try:
+        criterion = int(found.get("criterion"))
+    except (TypeError, ValueError):
+        criterion = None
+    if criterion not in MONTHLY_CRITERIA:
+        return None, "criterion is not 1, 2 or 3"
+    contradicts = _plain(found.get("contradicts"))
+    cited_by = _plain(found.get("cited_by"))
+    if criterion == 1 and not (
+        kind in cme.PAPER_KINDS_LEADING
+        and cme.leading_journal(found.get("journal"), target["domain"])
+    ):
+        return None, "criterion 1 needs a trial or meta-analysis in a leading journal of its area"
+    if criterion == 2 and not contradicts:
+        return None, "criterion 2 needs the library row it contradicts"
+    if criterion == 3 and not cited_by:
+        return None, "criterion 3 needs the later guideline that cites it"
+    return {
+        "doi": doi or None,
+        "pmid": pmid or None,
+        "kind": kind,
+        "journal": _plain(found.get("journal")),
+        "year": year,
+        "author": _plain(found.get("author")),
+        "acronym": _plain(found.get("acronym")),
+        "sessions": [],
+        "topics": [target["subtopic"]],
+        "contradicts": [contradicts] if criterion == 2 else [],
+        "criteria": [criterion],
+        "cited_by": [cited_by] if criterion == 3 else [],
+    }, None
+
+
+def same_paper(a, b):
+    """Whether two records name one paper: the same DOI or the same PubMed id (as merge_papers)."""
+    return bool(
+        (a.get("doi") and a.get("doi") == b.get("doi"))
+        or (a.get("pmid") and str(a.get("pmid")) == str(b.get("pmid")))
+    )
+
+
+def add_monthly(records, found, targets, today):
+    """The found papers into the list `records` (a new list back): each checked, the first the
+    cap allows (in PAPER_CRITERIA_ORDER, then as found) named this month. Returns (records,
+    named, refused, over_cap): named and over_cap as list records, refused as {line, why}."""
+    date, month = today.isoformat(), today.isoformat()[:7]
+    have = {r["paper"]: r for r in records}
+    new, refused = [], []
+    for n, f in enumerate(found, 1):
+        rec, why = check_found(f, targets)
+        if rec is None:
+            refused.append({"line": n, "why": why})
+            continue
+        old = have.get(cme.paper_key(rec)) or next((r for r in records if same_paper(r, rec)), None)
+        if old and (old.get("shown") or old.get("dismissed")):
+            refused.append({"line": n, "why": "already named or dismissed (%s)" % old["paper"]})
+            continue
+        if any(same_paper(r, rec) for r in new):  # by its DOI or its PubMed id, as merge_papers
+            refused.append({"line": n, "why": "found twice"})
+            continue
+        new.append(dict(rec, first_seen=date, last_seen=date))
+    order = {c: i for i, c in enumerate(cme.PAPER_CRITERIA_ORDER)}
+    ranked = sorted(new, key=lambda r: order[r["criteria"][0]])
+    left = papers_left(records, month)
+    for r in ranked[:left]:
+        r["shown"], r["shown_in"] = month, MONTHLY_SHOWN_IN % month
+    return cme.merge_papers(records, new), ranked[:left], refused, ranked[left:]
+
+
+def paper_out(rec):
+    return {
+        "ref": cme.paper_ref(rec),
+        "criterion": cme.paper_criterion(cme._paper_record(rec))[1],
+        "link": cme.paper_link(rec),
+        "save_as": cme.paper_file_name(rec),
+    }
+
+
+def read_found(path):
+    """The found papers: one JSON object a line; a line that is not JSON is kept as a refusal."""
+    out = []
+    with open(path, encoding="utf-8") as fh:
+        for line in fh:
+            if line.strip():
+                try:
+                    out.append(json.loads(line))
+                except ValueError:
+                    out.append(None)
+    return out
+
+
+def cmd_monthly_papers(args):
+    """The monthly job's papers (issue #278; docs/maintaining-guidelines.md, Part C)."""
+    today = cme.today_from(args)
+    month = today.isoformat()[:7]
+    records = cme.read_papers(args.papers) if args.papers else []
+    if args.ledger:
+        if not args.targets:
+            cme.die("--ledger needs --targets OUT")
+        with open(args.ledger, encoding="utf-8") as fh:
+            st = json.load(fh)
+        doc = dict(monthly_targets(st, today, args.days, args.blueprint), month=month)
+        doc["left"] = papers_left(records, month)
+        doc["named_this_month"] = cme.PAPERS_PER_MONTH - doc["left"]
+        doc["library"] = (st.get("profile") or {}).get("library")
+        os.makedirs(os.path.dirname(os.path.abspath(args.targets)), exist_ok=True)
+        with open(args.targets, "w", encoding="utf-8") as fh:
+            json.dump(doc, fh, ensure_ascii=False, indent=1)
+            fh.write("\n")
+        print(
+            json.dumps(
+                {
+                    "ok": True,
+                    "targets": len(doc["targets"]),
+                    "file": args.targets,
+                    "since": doc["since"],
+                    "left": doc["left"],
+                    "library": doc["library"],
+                    "then": "nothing to search: the cap is reached this month"
+                    if not doc["left"]
+                    else ("nothing studied in the period" if not doc["targets"] else "search"),
+                }
+            )
+        )
+        return
+    if not (args.found and args.targets and args.papers):
+        cme.die("give --ledger and --targets, or --found, --targets and --papers")
+    for p in (args.found, args.targets):
+        if not os.path.isfile(p):
+            cme.die("file not found: %s" % p)
+    with open(args.targets, encoding="utf-8") as fh:
+        targets = json.load(fh).get("targets") or []
+    after, named, refused, over = add_monthly(records, read_found(args.found), targets, today)
+    changed = after != records
+    if changed and not args.dry_run:
+        cme.write_papers(args.papers, after)
+    print(
+        json.dumps(
+            {
+                "ok": True,
+                "dry_run": bool(args.dry_run),
+                "month": month,
+                "named": [paper_out(r) for r in named],
+                "over_cap": [paper_out(r) for r in over],
+                "refused": refused,
+                "records": len(after),
+                "changed": changed,
+                "file": args.papers,
+                "line": cme.papers_line([cme._paper_record(r) for r in named]),
+            },
+            ensure_ascii=False,
+        )
+    )
+
+
 # ---------------------------------------------------------------- episode-index (issue #238)
 
 
@@ -1029,6 +1331,14 @@ def build_parser():
     s.add_argument("--work", required=True)
     s.add_argument("--mapping", required=True)
     s.add_argument("--check", action="store_true")
+    s = command("monthly-papers", cmd_monthly_papers)
+    s.add_argument("--ledger")
+    s.add_argument("--blueprint")
+    s.add_argument("--days", type=int, default=MONTHLY_DAYS)
+    s.add_argument("--targets")
+    s.add_argument("--found")
+    s.add_argument("--papers")
+    s.add_argument("--dry-run", action="store_true")
     s = command("episode-index", cmd_episode_index)
     s.add_argument("--out", required=True)
     s.add_argument("--extra", action="append")
