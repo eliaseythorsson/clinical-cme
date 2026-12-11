@@ -791,8 +791,8 @@
      "label": "Choosing and monitoring an anticoagulant",
      "points": [
       "Whether a DOAC or a vitamin K antagonist suits the indication [ESC AF 2024; ACC/AHA/ACCP/HRS AF 2023; ASH VTE treatment 2020]",
-      "When DOAC levels or anti-Xa activity are worth measuring [EHRA NOAC 2021]",
-      "How long to interrupt a DOAC before a procedure, and whether to bridge [EHRA NOAC 2021]"
+      "When DOAC levels or anti-Xa activity are worth measuring [EHRA DOAC practical guide 2021]",
+      "How long to interrupt a DOAC before a procedure, and whether to bridge [EHRA DOAC practical guide 2021]"
      ],
      "aspects": {
       "management": 1.3,
@@ -814,9 +814,9 @@
     "HEME-03c": {
      "label": "Anticoagulation in renal failure, extremes of weight, interactions",
      "points": [
-      "Which creatinine clearance formula and thresholds set DOAC dose reduction or avoidance [EHRA NOAC 2021]",
-      "Whether a DOAC is appropriate at a body weight above 120 kg or BMI above 40, or after bariatric surgery [EHRA NOAC 2021]",
-      "Which interacting drugs rule out a DOAC [EHRA NOAC 2021]"
+      "Which creatinine clearance formula and thresholds set DOAC dose reduction or avoidance [EHRA DOAC practical guide 2021]",
+      "Whether a DOAC is appropriate at a body weight above 120 kg or BMI above 40, or after bariatric surgery [EHRA DOAC practical guide 2021]",
+      "Which interacting drugs rule out a DOAC [EHRA DOAC practical guide 2021]"
      ],
      "aspects": {
       "management": 1.0,
@@ -1284,10 +1284,10 @@
     "ID-04a": {
      "label": "Bacterial meningitis",
      "points": [
-      "Which features require CT before lumbar puncture, and whether antibiotics are given first [ESCMID meningitis 2016]",
-      "Empirical regimen by age and risk, including when to add amoxicillin for listeria [ESCMID meningitis 2016]",
-      "Whether dexamethasone is given, when, and when it is stopped [ESCMID meningitis 2016]",
-      "Who needs chemoprophylaxis after meningococcal disease [ESCMID meningitis 2016]"
+      "Which features require CT before lumbar puncture, and whether antibiotics are given first [ESCMID bacterial meningitis 2016]",
+      "Empirical regimen by age and risk, including when to add amoxicillin for listeria [ESCMID bacterial meningitis 2016]",
+      "Whether dexamethasone is given, when, and when it is stopped [ESCMID bacterial meningitis 2016]",
+      "Who needs chemoprophylaxis after meningococcal disease [ESCMID bacterial meningitis 2016]"
      ],
      "aspects": {
       "diagnosis": 1.3,
@@ -2274,10 +2274,10 @@
     "GI-04c": {
      "label": "Alcohol-related hepatitis",
      "points": [
-      "Whether disease severity justifies corticosteroids [EASL alcohol-related liver disease 2018]",
-      "Whether to stop steroids at day 7 [EASL alcohol-related liver disease 2018]",
-      "What to exclude before starting steroids [EASL alcohol-related liver disease 2018]",
-      "Who is considered for early transplantation [EASL alcohol-related liver disease 2018]"
+      "Whether disease severity justifies corticosteroids [EASL ALD 2018]",
+      "Whether to stop steroids at day 7 [EASL ALD 2018]",
+      "What to exclude before starting steroids [EASL ALD 2018]",
+      "Who is considered for early transplantation [EASL ALD 2018]"
      ],
      "aspects": {
       "management": 1.0,
@@ -3530,9 +3530,9 @@
      "label": "Intracerebral haemorrhage",
      "points": [
       "How far and how fast to lower systolic pressure [ESO BP in AIS and ICH 2025]",
-      "Which anticoagulant reversal for an ICH on a DOAC or warfarin [ESO-EANS ICH 2025]",
-      "Which patients need angiography or MRI to look for an underlying cause [ESO-EANS ICH 2025]",
-      "Whether antiplatelet therapy is restarted after the bleed [ESO-EANS ICH 2025]"
+      "Which anticoagulant reversal for an ICH on a DOAC or warfarin [ESO ICH 2025]",
+      "Which patients need angiography or MRI to look for an underlying cause [ESO ICH 2025]",
+      "Whether antiplatelet therapy is restarted after the bleed [ESO ICH 2025]"
      ],
      "aspects": {
       "management": 1.3,
@@ -3902,7 +3902,7 @@
      "label": "Special populations",
      "points": [
       "Prophylaxis dose in obesity and renal failure [NICE NG89 2018, updated 2025]",
-      "Prophylaxis in the inpatient and ambulatory patient with cancer [ESMO cancer-associated thrombosis 2023]"
+      "Prophylaxis in the inpatient and ambulatory patient with cancer [ESMO VTE 2023]"
      ],
      "aspects": {
       "prevention": 1.0,

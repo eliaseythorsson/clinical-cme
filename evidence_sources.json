@@ -393,15 +393,6 @@
    "doi": "10.1093/ecco-jcc/jjae091"
   },
   {
-   "tag": "EHRA NOAC 2021",
-   "year": 2021,
-   "expect": [
-    "European Heart Rhythm Association",
-    "non-vitamin K antagonist oral anticoagulants"
-   ],
-   "doi": "10.1093/europace/euab065"
-  },
-  {
    "tag": "ERC special circumstances 2025",
    "year": 2025,
    "expect": [
@@ -545,15 +536,6 @@
    "doi": "10.1016/j.jhep.2016.12.003"
   },
   {
-   "tag": "EASL alcohol-related liver disease 2018",
-   "year": 2018,
-   "expect": [
-    "EASL",
-    "alcohol-related liver disease"
-   ],
-   "doi": "10.1016/j.jhep.2018.03.018"
-  },
-  {
    "tag": "ERS bronchiectasis 2025",
    "year": 2025,
    "expect": [
@@ -570,15 +552,6 @@
     "supraventricular tachycardia"
    ],
    "doi": "10.1093/eurheartj/ehz467"
-  },
-  {
-   "tag": "ESCMID meningitis 2016",
-   "year": 2016,
-   "expect": [
-    "ESCMID",
-    "bacterial meningitis"
-   ],
-   "doi": "10.1016/j.cmi.2016.01.007"
   },
   {
    "tag": "ESICM ARDS 2023",
@@ -906,15 +879,6 @@
     "cerebral venous thrombosis",
     "European Stroke Organi"
    ]
-  },
-  {
-   "tag": "ESO-EANS ICH 2025",
-   "year": 2025,
-   "expect": [
-    "intracerebral haemorrhage",
-    "European Stroke Organisation"
-   ],
-   "doi": "10.1177/23969873251340815"
   },
   {
    "tag": "ESRS European Insomnia Guideline 2023",
@@ -2263,15 +2227,6 @@
     "ESMO"
    ],
    "doi": "10.1016/j.annonc.2020.07.019"
-  },
-  {
-   "tag": "ESMO cancer-associated thrombosis 2023",
-   "year": 2023,
-   "expect": [
-    "venous thromboembolism in cancer patients",
-    "ESMO"
-   ],
-   "doi": "10.1016/j.annonc.2022.12.014"
   },
   {
    "tag": "ESMO dyspnoea 2020",

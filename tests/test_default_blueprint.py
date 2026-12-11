@@ -97,6 +97,32 @@ def test_every_guideline_is_cited_under_one_tag_form_only():
     assert tag_form("ESC ERS PH 2022") == tag_form("esc/ers  PH 2022")
 
 
+def doi_twins(sources):
+    """{DOI: its tags} for each DOI that more than one tag of the sources names (issue #350)."""
+    tags = {}
+    for s in sources:
+        if s.get("doi"):
+            tags.setdefault(s["doi"].strip().lower(), set()).add(s["tag"])
+    return {d: sorted(t) for d, t in tags.items() if len(t) > 1}
+
+
+def test_every_guideline_is_one_tag_by_its_doi():
+    # issue #350: "EHRA NOAC 2021" and "EHRA DOAC practical guide 2021", one paper, were cited
+    # under two tags that no folding of their spelling joins; the open index's DOI does
+    with open(os.path.join(ROOT, "evidence_sources.json"), encoding="utf-8") as f:
+        sources = json.load(f)["sources"]
+    assert doi_twins(sources) == {}
+    cited = set()
+    for info in cme.bp_subtopics({"blueprint": default()}).values():
+        for p in info.get("points") or []:
+            cited.update(cme.point_tags(p))
+    by_tag = {s["tag"]: s for s in sources}
+    assert doi_twins([by_tag[t] for t in cited if t in by_tag]) == {}
+    twins = [{"tag": "Widget A 2021", "doi": "10.1/x"}, {"tag": "Widget B 2021", "doi": "10.1/X "}]
+    assert doi_twins(twins) == {"10.1/x": ["Widget A 2021", "Widget B 2021"]}
+    assert doi_twins(twins[:1] + [{"tag": "Widget A 2021", "doi": "10.1/x"}]) == {}
+
+
 def test_every_aspect_named_in_the_markdown_is_read():
     lines = [line for line in read(MD).splitlines() if re.match(r"^  - [A-Z]+-\d\d[a-z]  ", line)]
     assert len(lines) == 347

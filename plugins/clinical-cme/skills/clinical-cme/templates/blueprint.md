@@ -304,16 +304,16 @@ drafts an equivalent blueprint in the same format for you to check.
 - HEME-03  Anticoagulation and reversal
   - HEME-03a  Choosing and monitoring an anticoagulant  (aspects: management very high, testing medium)
     - Whether a DOAC or a vitamin K antagonist suits the indication [ESC AF 2024; ACC/AHA/ACCP/HRS AF 2023; ASH VTE treatment 2020]
-    - When DOAC levels or anti-Xa activity are worth measuring [EHRA NOAC 2021]
-    - How long to interrupt a DOAC before a procedure, and whether to bridge [EHRA NOAC 2021]
+    - When DOAC levels or anti-Xa activity are worth measuring [EHRA DOAC practical guide 2021]
+    - How long to interrupt a DOAC before a procedure, and whether to bridge [EHRA DOAC practical guide 2021]
   - HEME-03b  Major bleeding and reversal  (aspects: management very high, disposition medium)
     - Which reversal agent and dose for a vitamin K antagonist in life-threatening bleeding [European trauma bleeding 2023]
     - Whether andexanet, prothrombin complex concentrate or idarucizumab is used for DOAC-associated intracerebral haemorrhage [ESO ICH 2025]
     - When and how to restart anticoagulation after a major bleed [ESO ICH 2025]
   - HEME-03c  Anticoagulation in renal failure, extremes of weight, interactions  (aspects: management high, testing medium)
-    - Which creatinine clearance formula and thresholds set DOAC dose reduction or avoidance [EHRA NOAC 2021]
-    - Whether a DOAC is appropriate at a body weight above 120 kg or BMI above 40, or after bariatric surgery [EHRA NOAC 2021]
-    - Which interacting drugs rule out a DOAC [EHRA NOAC 2021]
+    - Which creatinine clearance formula and thresholds set DOAC dose reduction or avoidance [EHRA DOAC practical guide 2021]
+    - Whether a DOAC is appropriate at a body weight above 120 kg or BMI above 40, or after bariatric surgery [EHRA DOAC practical guide 2021]
+    - Which interacting drugs rule out a DOAC [EHRA DOAC practical guide 2021]
 - HEME-04  Venous thrombosis
   - HEME-04a  Deep vein thrombosis: diagnosis and treatment  (aspects: diagnosis high, testing high, management high)
     - How pre-test probability decides between D-dimer and compression ultrasound, and age-adjusted D-dimer [ESVS 2021]
@@ -459,10 +459,10 @@ drafts an equivalent blueprint in the same format for you to check.
     - Choice and length of treatment in acute bacterial prostatitis [EAU urological infections 2026]
 - ID-04  Central nervous system infection
   - ID-04a  Bacterial meningitis  (aspects: diagnosis very high, management very high)
-    - Which features require CT before lumbar puncture, and whether antibiotics are given first [ESCMID meningitis 2016]
-    - Empirical regimen by age and risk, including when to add amoxicillin for listeria [ESCMID meningitis 2016]
-    - Whether dexamethasone is given, when, and when it is stopped [ESCMID meningitis 2016]
-    - Who needs chemoprophylaxis after meningococcal disease [ESCMID meningitis 2016]
+    - Which features require CT before lumbar puncture, and whether antibiotics are given first [ESCMID bacterial meningitis 2016]
+    - Empirical regimen by age and risk, including when to add amoxicillin for listeria [ESCMID bacterial meningitis 2016]
+    - Whether dexamethasone is given, when, and when it is stopped [ESCMID bacterial meningitis 2016]
+    - Who needs chemoprophylaxis after meningococcal disease [ESCMID bacterial meningitis 2016]
   - ID-04b  Encephalitis  (aspects: diagnosis high, testing high, management high)
     - Whether aciclovir is started before CSF results in suspected encephalitis [EAN-ESCMID encephalitis 2026]
     - Whether a negative HSV PCR early in the illness is repeated before stopping aciclovir [EAN-ESCMID encephalitis 2026]
@@ -789,10 +789,10 @@ drafts an equivalent blueprint in the same format for you to check.
     - When rising liver tests require stopping the drug [EASL DILI 2019]
     - Whether to rechallenge [EASL DILI 2019]
   - GI-04c  Alcohol-related hepatitis  (aspects: management high, prognosis high, diagnosis medium)
-    - Whether disease severity justifies corticosteroids [EASL alcohol-related liver disease 2018]
-    - Whether to stop steroids at day 7 [EASL alcohol-related liver disease 2018]
-    - What to exclude before starting steroids [EASL alcohol-related liver disease 2018]
-    - Who is considered for early transplantation [EASL alcohol-related liver disease 2018]
+    - Whether disease severity justifies corticosteroids [EASL ALD 2018]
+    - Whether to stop steroids at day 7 [EASL ALD 2018]
+    - What to exclude before starting steroids [EASL ALD 2018]
+    - Who is considered for early transplantation [EASL ALD 2018]
 - GI-08  Chronic liver disease
   - GI-08a  Abnormal liver tests and steatotic liver disease  (aspects: testing high, diagnosis high, management medium)
     - Which tests make up a liver screen for abnormal liver tests [BSG abnormal liver tests 2018]
@@ -1207,9 +1207,9 @@ drafts an equivalent blueprint in the same format for you to check.
 - NEURO-02  Intracranial haemorrhage
   - NEURO-02a  Intracerebral haemorrhage  (aspects: management very high, diagnosis medium, prognosis medium)
     - How far and how fast to lower systolic pressure [ESO BP in AIS and ICH 2025]
-    - Which anticoagulant reversal for an ICH on a DOAC or warfarin [ESO-EANS ICH 2025]
-    - Which patients need angiography or MRI to look for an underlying cause [ESO-EANS ICH 2025]
-    - Whether antiplatelet therapy is restarted after the bleed [ESO-EANS ICH 2025]
+    - Which anticoagulant reversal for an ICH on a DOAC or warfarin [ESO ICH 2025]
+    - Which patients need angiography or MRI to look for an underlying cause [ESO ICH 2025]
+    - Whether antiplatelet therapy is restarted after the bleed [ESO ICH 2025]
   - NEURO-02b  Subarachnoid haemorrhage  (aspects: management high, prognosis medium, diagnosis medium)
     - Nimodipine: route, dose and what to do when it drops the blood pressure [ESO-EANS-ESMINT aSAH 2026]
     - How soon the aneurysm is secured, and whether antifibrinolytics bridge the wait [ESO-EANS-ESMINT aSAH 2026]
@@ -1328,7 +1328,7 @@ drafts an equivalent blueprint in the same format for you to check.
     - Mechanical prophylaxis when pharmacological is contraindicated [NICE NG89 2018, updated 2025]
   - GEN-07b  Special populations  (aspects: prevention high, management high)
     - Prophylaxis dose in obesity and renal failure [NICE NG89 2018, updated 2025]
-    - Prophylaxis in the inpatient and ambulatory patient with cancer [ESMO cancer-associated thrombosis 2023]
+    - Prophylaxis in the inpatient and ambulatory patient with cancer [ESMO VTE 2023]
 - GEN-08  Palliative and end-of-life care
   - GEN-08a  Goals of care and capacity  (aspects: management high, prognosis high)
     - Whether CPR would be futile, and how the DNACPR decision is discussed [ERC ethics 2025]

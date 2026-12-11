@@ -465,14 +465,6 @@
      "note": "Confirmed current when the blueprint's citations were checked (#82)."
     },
     {
-     "tag": "EASL alcohol-related liver disease 2018",
-     "last_checked": "2026-11-27",
-     "status": "current",
-     "superseded_by": null,
-     "source": "search-checked pass on the default blueprint (#82, commit 6885326)",
-     "note": "Confirmed current when the blueprint's citations were checked (#82)."
-    },
-    {
      "tag": "EASL decompensated cirrhosis 2018",
      "last_checked": "2026-11-27",
      "status": "current",
@@ -658,14 +650,6 @@
     },
     {
      "tag": "EHRA DOAC practical guide 2021",
-     "last_checked": "2026-11-27",
-     "status": "current",
-     "superseded_by": null,
-     "source": "search-checked pass on the default blueprint (#82, commit 6885326)",
-     "note": "Confirmed current when the blueprint's citations were checked (#82)."
-    },
-    {
-     "tag": "EHRA NOAC 2021",
      "last_checked": "2026-11-27",
      "status": "current",
      "superseded_by": null,
@@ -1105,14 +1089,6 @@
      "note": "Confirmed current when the blueprint's citations were checked (#82)."
     },
     {
-     "tag": "ESCMID meningitis 2016",
-     "last_checked": "2026-11-27",
-     "status": "current",
-     "superseded_by": null,
-     "source": "search-checked pass on the default blueprint (#82, commit 6885326)",
-     "note": "Confirmed current when the blueprint's citations were checked (#82)."
-    },
-    {
      "tag": "ESCMID-ECMM-ERS aspergillosis 2017",
      "last_checked": "2026-11-27",
      "status": "current",
@@ -1313,14 +1289,6 @@
      "note": "Confirmed current when the blueprint's citations were checked (#82)."
     },
     {
-     "tag": "ESMO cancer-associated thrombosis 2023",
-     "last_checked": "2026-11-27",
-     "status": "current",
-     "superseded_by": null,
-     "source": "search-checked pass on the default blueprint (#82, commit 6885326)",
-     "note": "Confirmed current when the blueprint's citations were checked (#82)."
-    },
-    {
      "tag": "ESMO dyspnoea 2020",
      "last_checked": "2026-11-27",
      "status": "current",
@@ -1386,14 +1354,6 @@
     },
     {
      "tag": "ESO space-occupying infarction 2021",
-     "last_checked": "2026-11-27",
-     "status": "current",
-     "superseded_by": null,
-     "source": "search-checked pass on the default blueprint (#82, commit 6885326)",
-     "note": "Confirmed current when the blueprint's citations were checked (#82)."
-    },
-    {
-     "tag": "ESO-EANS ICH 2025",
      "last_checked": "2026-11-27",
      "status": "current",
      "superseded_by": null,
@@ -2965,14 +2925,6 @@
      "note": "Confirmed current when the blueprint's citations were checked (#82)."
     },
     {
-     "tag": "EASL alcohol-related liver disease 2018",
-     "last_checked": "2026-11-27",
-     "status": "current",
-     "superseded_by": null,
-     "source": "search-checked pass on the default blueprint (#82, commit 6885326)",
-     "note": "Confirmed current when the blueprint's citations were checked (#82)."
-    },
-    {
      "tag": "EASL decompensated cirrhosis 2018",
      "last_checked": "2026-11-27",
      "status": "current",
@@ -3158,14 +3110,6 @@
     },
     {
      "tag": "EHRA DOAC practical guide 2021",
-     "last_checked": "2026-11-27",
-     "status": "current",
-     "superseded_by": null,
-     "source": "search-checked pass on the default blueprint (#82, commit 6885326)",
-     "note": "Confirmed current when the blueprint's citations were checked (#82)."
-    },
-    {
-     "tag": "EHRA NOAC 2021",
      "last_checked": "2026-11-27",
      "status": "current",
      "superseded_by": null,
@@ -3605,14 +3549,6 @@
      "note": "Confirmed current when the blueprint's citations were checked (#82)."
     },
     {
-     "tag": "ESCMID meningitis 2016",
-     "last_checked": "2026-11-27",
-     "status": "current",
-     "superseded_by": null,
-     "source": "search-checked pass on the default blueprint (#82, commit 6885326)",
-     "note": "Confirmed current when the blueprint's citations were checked (#82)."
-    },
-    {
      "tag": "ESCMID-ECMM-ERS aspergillosis 2017",
      "last_checked": "2026-11-27",
      "status": "current",
@@ -3813,14 +3749,6 @@
      "note": "Confirmed current when the blueprint's citations were checked (#82)."
     },
     {
-     "tag": "ESMO cancer-associated thrombosis 2023",
-     "last_checked": "2026-11-27",
-     "status": "current",
-     "superseded_by": null,
-     "source": "search-checked pass on the default blueprint (#82, commit 6885326)",
-     "note": "Confirmed current when the blueprint's citations were checked (#82)."
-    },
-    {
      "tag": "ESMO dyspnoea 2020",
      "last_checked": "2026-11-27",
      "status": "current",
@@ -3886,14 +3814,6 @@
     },
     {
      "tag": "ESO space-occupying infarction 2021",
-     "last_checked": "2026-11-27",
-     "status": "current",
-     "superseded_by": null,
-     "source": "search-checked pass on the default blueprint (#82, commit 6885326)",
-     "note": "Confirmed current when the blueprint's citations were checked (#82)."
-    },
-    {
-     "tag": "ESO-EANS ICH 2025",
      "last_checked": "2026-11-27",
      "status": "current",
      "superseded_by": null,
