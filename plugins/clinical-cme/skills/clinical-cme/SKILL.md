@@ -67,7 +67,7 @@ as a round's start has them, and later commands take only `--work <work>` (`stat
 | `references/progress_review.md`, `references/analysis_framework.md` | When a review is due or requested; the deep review (§2) |
 | `references/standards.md` (with `references/standards_region.md`, `references/standards_kits.md`, `references/standards_listening.md`, `references/standards_positions.md`, `references/standards_cards.md`, `references/standards_evidence.md`, `references/standards_lint.md`), `references/author.md` (with `references/author_revise.md`, `references/author_backfill.md`), `references/case_design.md` | Only when you write items yourself (the rulebook, the author's brief, how items are designed); `references/drills.md` also for the reveal of a drilled item |
 | `references/evidence_check.md`, `references/tag_check.md` | The checker's brief: the evidence indexes first (§0), then its retry routes (§3); how you check evidence yourself (§5); the tag checker's brief |
-| `references/evidence_library.md` | When `start` prints a `library` (the learner keeps their own documents), or they ask about one: bringing its small files (topic cards, confirmed rows) into the work folder at the start, its index only on a miss |
+| `references/evidence_library.md` | When `start` prints a `library` (the learner keeps their own documents), or they ask about one: bringing its small files (topic cards, confirmed rows) into the work folder at the start, its index only on a miss; the papers list at the close |
 
 ## Roles: who writes, who grades, who checks
 

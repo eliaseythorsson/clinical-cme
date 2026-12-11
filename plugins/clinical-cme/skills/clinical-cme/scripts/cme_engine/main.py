@@ -535,6 +535,7 @@ def build_parser():
     s = command("evidence-confirm", cmd_evidence_confirm)
     s.add_argument("--row", nargs="+", action="append")
     s.add_argument("--merge", action="append")
+    s.add_argument("--merge-papers", action="append")
     s = command("topic-cards", cmd_topic_cards)
     s.add_argument("--plan")
     s.add_argument("--subtopic", action="append")

@@ -108,3 +108,27 @@ The library is the learner's, for their own use:
 A learner who asks what this is: "You can keep your own copies of guidelines in a private
 place, and I will check a round's answers against them first, which is faster than looking
 each one up. The copies stay yours: I read them, I do not pass them on."
+
+## Papers worth adding
+
+A claim the check settled on the web from a paper names it on a `Paper:` line of its evidence
+file (`evidence_check.md` §4; issue #277). When the learner keeps a library, the close keeps
+those papers in a running list, `suggested.jsonl`, beside the library's index like the confirmed
+rows (one line a paper: its DOI or PubMed id, kind, journal, year, the rounds and topics it
+settled claims for, the criteria it meets, the month it was named; no text of it), and names in
+one line those worth adding: a trial or meta-analysis in a leading journal on a blueprint topic,
+one that contradicts a row of the library, or one that settled claims in two rounds. Each is
+named once (the same close run again names it again), with its link and the file name to save it under, and at most five a calendar month.
+Like the confirmed rows, the list is the learner's: never published, attached or sent anywhere.
+
+- **Bring it in** before the close, when `turn` asks (the round's evidence names papers): as
+  `confirmed.jsonl` above, from the library's **default branch** into `<work>/suggested.jsonl`
+  (`gh api repos/<owner>/<repo>/contents/suggested.jsonl -H 'Accept: application/vnd.github.raw'
+  > <work>/suggested.jsonl`), or from beside the index of a connected folder. Not there yet: none.
+- **The close** adds this round's papers and prints `papers`; its `line` goes into the close
+  message as it stands (`turn` puts it in `say`). The learner saves the file themselves.
+- **Put it back** after the close when `papers.changed`: read the library's copy again into
+  `<work>/suggested.theirs.jsonl`, run `evidence-confirm --work <work> --merge-papers
+  <work>/suggested.theirs.jsonl` (none there: skip both), and write `<work>/suggested.jsonl` back
+  as `confirmed.jsonl` is written (`-f message='Papers worth adding'`, `-f sha=` when the file was
+  there). A session that cannot write there goes on and says nothing.

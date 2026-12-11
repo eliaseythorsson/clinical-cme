@@ -244,6 +244,8 @@ link (DOI, PubMed or the society's page).
 only); publisher page (paywall)`.
 **Blocks:** the block ids at the end of the list line, copied as they are (`Q1 missed, Q4.2 missed`).
 **Settled by:** the step of the ladder that settled it (below).
+**Paper:** the paper that settled it, only when `Settled by:` is `web` and the source is a trial,
+meta-analysis or review (below).
 **Note:** anything that changes the key or the grading (optional).
 ```
 
@@ -254,6 +256,20 @@ author cited from a topic card, read against its page now), `row` (a row of the 
 guideline found by the claim's words, read against its page now), `passage` (a passage of the
 learner's library or the open index), `web` (§2, §3), or `not settled` (not verified). A claim
 the indexes did not settle and the web did is `web`, whatever was tried first.
+
+**Paper:** (issue #277), for a claim settled on the `web` from a paper (a trial, a
+meta-analysis, a systematic review or a review; not a guideline, a drug label or a textbook),
+names it from what you read, so that the learner can add it to their own library. One line, its
+id first, then the parts you saw, each left out rather than guessed:
+
+```
+**Paper:** doi:10.1000/example.123 | pmid:12345678; kind: RCT; journal: N Engl J Med; year: 2024; author: Smith; acronym: WIDGET; contradicts row: none
+```
+
+`kind` is `RCT`, `meta-analysis`, `systematic review` or `review`; `author` the first author's
+surname; `acronym` the trial's, if it has one; `contradicts row` the id of a library row (§0) that
+the paper contradicts on this claim, else `none`. Never search for it: it costs nothing beyond
+the source already read, with either scope. The ids follow §2: never one you did not see.
 
 After the last claim block, and before the two end lines, comes the `## Cards` section with one
 verdict line per card of the kit (§8), when the kit has cards. The cards are not claims: they are

@@ -298,7 +298,17 @@ COMMANDS = (
         "`W/deck/cards/suspended.json` (`{schema, cards: [{id, fact, session, reason}]}`), which the deck "
         "page applies, and prints `deck.suspended` (how many). In testing mode with flashcards on it prints "
         "`testing_cards` (`released`, `flagged_since_last`, `ask`: the close message asks the cards question; "
-        "`requests.md` §2).",
+        "`requests.md` §2). When the learner keeps a library (`profile.library`), the papers this "
+        "round's evidence files name on a `Paper:` line (a claim settled on the web from a trial, "
+        "meta-analysis or review; `evidence_check.md` §4; issue #277) go into `W/suggested.jsonl` "
+        "(the library's list, brought in before the close, or begun here), and it prints `papers` "
+        "(`noted`, `records`, `changed`, `file`, `shown`: each paper named, with `ref`, `criterion`, "
+        "`link` and `save_as`; `line`: the close's one line, or null): a paper is named once (the same close "
+        "run again names it again), when it meets a criterion (a trial or meta-analysis in a leading "
+        "journal on a blueprint topic, it "
+        "contradicts a library row, it settled claims in PAPER_ROUNDS_MIN rounds), at most "
+        "PAPERS_PER_MONTH a calendar month; with `changed`, the file goes back beside the library's "
+        "index (`evidence_library.md`, Papers worth adding).",
     ),
     (
         "`override --work W [--scores J] [--close-gaps J] [--stops J] [--session ID]`",
@@ -527,7 +537,7 @@ COMMANDS = (
         "names a library, `library` and `then`).",
     ),
     (
-        "`evidence-confirm --work W [--row ID…] [--merge FILE]…`",
+        "`evidence-confirm --work W [--row ID…] [--merge FILE]… [--merge-papers FILE]…`",
         "Marks recommendation rows confirmed once the checker has read each against its page "
         "(`evidence_check.md` §0; issue #267): per `--row` id (as `evidence-match` gives it; a row "
         "no index of the work folder holds is refused) a line `{row, sha, tag, date}` (its "
@@ -537,8 +547,11 @@ COMMANDS = (
         "`--merge FILE`: another copy of the file (the one beside the library's index, read again "
         "before it is put back) into the work folder's, the later date winning per row. Prints "
         "`confirmed` (the ids), `merged`, `records`, `changed` and `file`; with `changed`, the "
-        "file goes back beside the library's index (`evidence_library.md`). Writes nothing to the "
-        "publish set.",
+        "file goes back beside the library's index (`evidence_library.md`). `--merge-papers FILE`: "
+        "another copy of the papers list (`suggested.jsonl`, issue #277) into the work folder's, a "
+        "paper once (by its DOI or PubMed id: its rounds, topics and criteria joined, the earlier "
+        "month shown kept); prints `papers` (`records`, `changed`, `file`), alone when no `--row` or "
+        "`--merge` is given. Writes nothing to the publish set.",
     ),
     (
         "`topic-cards --work W [--plan PLAN] [--subtopic ID]…`",
@@ -715,6 +728,15 @@ WORK_FILES = (
         "beside the library's index (none yet: no file); then `evidence-confirm`, one line per row a checker confirmed "
         "(`evidence_library.md`; issue #267). Never published: it goes back beside the index",
         "`evidence-match` (each row's `status`), `evidence-confirm`",
+    ),
+    (
+        "`suggested.jsonl`",
+        "the examiner, before the close of a round whose evidence names papers: the library's "
+        "papers list, copied from beside its index (none yet: no file); then `close`, the papers of "
+        "this round's `Paper:` lines and the month each was named (`evidence_library.md`; issue "
+        "#277). Never published: it goes back beside the index, merged first with a fresh copy "
+        "(`evidence-confirm --merge-papers`)",
+        "`close` (`papers`), `evidence-confirm`",
     ),
     (
         "`cards.jsonl` (or `cards.jsonl.gz`)",

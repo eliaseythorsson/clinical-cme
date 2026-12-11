@@ -175,6 +175,23 @@ goes stale by itself when you replace the document (its hash changes) or a claim
 edition of the guideline; the row is then read against its page again. To start afresh, delete
 the file. It holds no guideline text, only ids, tags and dates.
 
+## Papers worth adding
+
+A round that settles a claim from a paper found on the web (a trial, a meta-analysis or a review)
+notes it, and the close names, in one line, the papers worth adding to your library: a trial or
+meta-analysis in a leading journal on a blueprint topic, one that contradicts a row of your
+library, or one that settled claims in two rounds; at most five a month, each once. The list is
+one small file, `suggested.jsonl`, kept where `confirmed.jsonl` is (a line per paper: its DOI or
+PubMed id, kind, journal, year, the rounds and topics, the criterion met, the month it was
+named), never inside the index. The leading journals are a short list in the engine
+(`PAPER_JOURNALS` in `cme_engine/constants.py`): the four general ones and one per section of
+the default blueprint.
+
+Save a paper under **`<first author> <journal> <year> <acronym>.pdf`**, the parts it has, the
+journal by its short name: `Smith NEJM 2024 WIDGET.pdf`, `Jones Eur Heart J 2023.pdf`. The close
+gives the name to use. A paper is not a guideline, so it has no tag; its name only has to be
+unique and say what it is.
+
 ## The tester export
 
 Rows and cards without the guidelines' wording, each recommendation in a model's paraphrase,

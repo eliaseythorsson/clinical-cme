@@ -1100,6 +1100,9 @@ def closed(E, work, args):
                 "short list (each gap's label and text)",
             }
         )
+    papers = out.get("papers") or {}
+    if papers.get("line"):  # papers worth adding (#277): one line, as it stands
+        say.append({"line": papers["line"], "as": "word for word, one line"})
     deliver = (out.get("cards") or {}).get("deliver")  # the Anki file, attached to the close (#132)
     if out.get("deck"):
         say.append(
@@ -1140,6 +1143,14 @@ def closed(E, work, args):
     if out.get("fact_gap_pass"):  # #205: once, in a job of its own after this close
         nxt.setdefault("read", []).append(
             ref("backfill.md", "after the close: `fact_gap_pass`", "Fact-only gaps")
+        )
+    if papers.get("changed"):  # the papers list goes back beside the library's index (#277)
+        nxt.setdefault("read", []).append(
+            ref(
+                "evidence_library.md",
+                "after the close: put the papers list back",
+                "Papers worth adding",
+            )
         )
     if any(e.get("what") == "sent:close" for e in E.read_times(work)["stamps"]):
         for k in (
@@ -1462,6 +1473,15 @@ def reflecting(E, work, out):
             ref(
                 "disputes.md",
                 "a dispute, a score or gap set or a topic stopped earlier in the round",
+            )
+        )
+    if E.learner_library(work) and E.round_paper_notes(work):  # papers worth adding (#277)
+        nxt["read"].append(
+            ref(
+                "evidence_library.md",
+                "this round settled claims from papers: bring in the library's papers list "
+                "before the close",
+                "Papers worth adding",
             )
         )
     if flags["deck"]:

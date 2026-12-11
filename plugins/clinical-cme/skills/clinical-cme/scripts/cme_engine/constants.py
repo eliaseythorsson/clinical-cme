@@ -196,6 +196,55 @@ TOPIC_CARDS_FILE = "topic_cards.json"
 # they are tried (its `**Settled by:**` line, evidence_check.md §4); `not settled` for a claim not
 # verified. `finish-prepare` counts them per file
 LADDER_STEPS = ("confirmed row", "card", "row", "passage", "web", "not settled")
+# Papers worth adding (issue #277; references/evidence_library.md): a claim settled on the web from
+# a paper names it on a `**Paper:**` line (evidence_check.md §4); the close keeps them in a running
+# list kept beside the library's index (EVIDENCE_PAPERS, one JSON line a paper) and names at most
+# PAPERS_PER_MONTH a calendar month, each with the criterion it met (#245): 1, a trial or
+# meta-analysis (PAPER_KINDS_LEADING) in a leading journal, on a blueprint topic; 2, it contradicts
+# a row of the library; 3, a later guideline cites it (#278: the field only); 4, it settled claims
+# in PAPER_ROUNDS_MIN rounds. Named in the order PAPER_CRITERIA_ORDER, the first met.
+EVIDENCE_PAPERS = "suggested.jsonl"
+PAPERS_PER_MONTH = 5
+PAPER_ROUNDS_MIN = 2
+PAPER_KINDS = ("RCT", "meta-analysis", "systematic review", "review")
+PAPER_KINDS_LEADING = ("RCT", "meta-analysis")
+PAPER_CRITERIA = {
+    1: "a trial or meta-analysis in a leading journal",
+    2: "it contradicts a row of your library",
+    3: "a later guideline cites it",
+    4: "it settled claims in %d rounds",
+}
+PAPER_CRITERIA_ORDER = (2, 1, 4, 3)
+# The leading journals of criterion 1 (a rule for the owner to adjust): the four general ones for
+# every section ("*"), and one per section of the default blueprint, each as its full name, then
+# its NLM abbreviation; the first is the short name a file is saved under. A section not listed
+# has the four only. Matched without case, punctuation or a leading "The".
+PAPER_JOURNALS = {
+    "*": (
+        ("NEJM", "New England Journal of Medicine", "N Engl J Med"),
+        ("Lancet", "The Lancet"),
+        ("JAMA", "Journal of the American Medical Association"),
+        ("BMJ", "British Medical Journal", "Br Med J"),
+    ),
+    "CARD": (("Eur Heart J", "European Heart Journal"),),
+    "HEME": (("Blood",),),
+    "ID": (("Lancet Infect Dis", "Lancet Infectious Diseases"),),
+    "PULM": (
+        ("Am J Respir Crit Care Med", "American Journal of Respiratory and Critical Care Medicine"),
+    ),
+    "GI": (("Gastroenterology",),),
+    "ENDO": (("Lancet Diabetes Endocrinol", "Lancet Diabetes and Endocrinology"),),
+    "RHEUM": (("Ann Rheum Dis", "Annals of the Rheumatic Diseases"),),
+    "RENAL": (("J Am Soc Nephrol", "Journal of the American Society of Nephrology"),),
+    "NEURO": (("Lancet Neurol", "Lancet Neurology"),),
+    "GEN": (("Ann Intern Med", "Annals of Internal Medicine"),),
+    "TOX": (("Clin Toxicol", "Clinical Toxicology"),),
+    "PSYCH": (("Lancet Psychiatry",),),
+    "GERI": (("J Am Geriatr Soc", "Journal of the American Geriatrics Society"),),
+    "DERM": (("JAMA Dermatol", "JAMA Dermatology"),),
+    "WH": (("Obstet Gynecol", "Obstetrics and Gynecology"),),
+    "PERIOP": (("Anesthesiology",),),
+}
 EVIDENCE_URL = (
     "https://raw.githubusercontent.com/eliaseythorsson/clinical-cme/evidence-index/"
     "evidence_open.jsonl.gz"
