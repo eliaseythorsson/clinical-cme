@@ -55,7 +55,6 @@ import sqlite3
 import sys
 
 EXPORT_VERSION = 1
-PARAPHRASES = "paraphrases.jsonl"  # in the library folder's _rows/ (evidence_index.AI_FOLDER)
 COPY_RUN = 8  # words of a row's wording, in its order, that make a paraphrase a copy
 WORDING = "paraphrase"  # what a row's text is in the export (a document's `wording`)
 HOWTO = "https://github.com/eliaseythorsson/clinical-cme/blob/main/docs/tester-export.md"
@@ -77,10 +76,16 @@ def ei():
     return _EI["m"]
 
 
+def lf():
+    """The library's format (the engine's library_format.py, ADR 0029), as evidence_index.py
+    beside this file loaded it."""
+    return ei().lf
+
+
 def words(text):
     """A text's words as compared for copying: folded as the index folds text, letters and
     digits only."""
-    return re.findall(r"[^\W_]+", ei().fold_text(text))
+    return re.findall(r"[^\W_]+", lf().fold_text(text))
 
 
 def text_sha(text):
@@ -131,57 +136,29 @@ def read_paraphrases(path):
     return out
 
 
-def read_cards(path):
-    """(header, cards) of a cards.jsonl, or (None, []) when there is none."""
-    if not path or not os.path.isfile(path):
-        return None, []
-    with open(path, encoding="utf-8") as f:
-        lines = [json.loads(x) for x in f if x.strip()]
-    return (lines[0], lines[1:]) if lines else (None, [])
-
-
 def read_confirmed(path):
-    """{row id: the hash of the file it was confirmed in} of a confirmed.jsonl."""
-    out = {}
-    if not path or not os.path.isfile(path):
-        return out
-    with open(path, encoding="utf-8") as f:
-        for line in f:
-            try:
-                rec = json.loads(line)
-            except ValueError:
-                continue
-            if isinstance(rec, dict) and rec.get("row") and rec.get("sha"):
-                out[str(rec["row"])] = str(rec["sha"])
-    return out
+    """{row id: the hash of the file it was confirmed in} of a confirmed.jsonl (none without
+    one), read as the engine reads it (`library_format.read_confirmed_file`)."""
+    return {r["row"]: r["sha"] for r in lf().read_confirmed_file(path)} if path else {}
 
 
 # what a card's row holds of the guideline's wording, which the export leaves out: its text and
 # section, and (issue #324) its sub-heading, the wording with its abbreviations written out, the
 # abbreviations themselves and those left unexplained; and (issue #344) the other reading's
-# wording of a disputed row
-CARD_WORDING = (
-    "text",
-    "section",
-    "context",
-    "expanded",
-    "abbr",
-    "unexplained",
-    "paraphrase",
-    "second_text",
-)
-ROW_SELECT = "select id, doc, page, number, text, strength, level, family, source, confirmed"
+# wording of a disputed row; and the card pass's paraphrase, which the export tests on its own
+def card_wording():
+    return ("text", "section") + lf().ROW_ABBREV + ("paraphrase", "second_text")
 
 
 def library_rows(db):
-    """[(rowid, {id, doc, page, number, text, strength, level, family, source, confirmed})] of a
-    library's database, in its order."""
-    names = ("id", "doc", "page", "number", "text", "strength", "level", "family", "source")
-    names += ("confirmed",)
-    return [
-        (r[0], dict(zip(names, r[1:])))
-        for r in db.execute(ROW_SELECT.replace("select ", "select rowid, ") + " from rows")
-    ]
+    """[(rowid, the row's fields with its `doc` and `text`)] of a library's database, in its
+    order, read as the engine reads them (`library_format.row_from_columns`)."""
+    names = ei().row_columns(db)
+    out = []
+    for r in db.execute("select rowid, %s from rows" % ", ".join(names)):
+        document, text, fields = lf().row_from_columns(names, r[1:])
+        out.append((r[0], dict(fields, doc=document, text=text)))
+    return out
 
 
 def library_documents(db):
@@ -242,8 +219,8 @@ def card_paraphrase(row, held):
 
 def card_row_confirmed(row, confirmed):
     """Whether a card's row stands confirmed: in the library, or in the owner's confirmed.jsonl."""
-    rid = str(row.get("row") or "")
-    return bool(row.get("confirmed")) or confirmed.get(rid) == rid.partition(":")[0]
+    rid = str(row.get("id") or "")
+    return bool(row.get("confirmed")) or confirmed.get(rid) == lf().split_row_id(rid)[0]
 
 
 # ---------------------------------------------------------------- todo
@@ -264,10 +241,10 @@ def todo(db_path, paraphrases, cards=(), cards_only=False, tags=(), limit=None):
             db,
             rows,
             {
-                doc_of[r["row"]]
+                doc_of[r["id"]]
                 for card in cards or ()
                 for r in card.get("rows") or ()
-                if r.get("paraphrase") and r.get("row") in doc_of
+                if r.get("paraphrase") and r.get("id") in doc_of
             },
         )
     finally:
@@ -277,8 +254,8 @@ def todo(db_path, paraphrases, cards=(), cards_only=False, tags=(), limit=None):
     for n, card in enumerate(cards or ()):
         for r in card.get("rows") or ():
             # the card pass wrote one for the card (issue #310) that the export can use
-            if not card_paraphrase(r, texts.get(doc_of.get(r.get("row")), ())):
-                in_cards.setdefault(r.get("row"), n)
+            if not card_paraphrase(r, texts.get(doc_of.get(r.get("id")), ())):
+                in_cards.setdefault(r.get("id"), n)
     out = []
     for rowid, row in rows:
         doc = docs[row["doc"]]
@@ -323,10 +300,10 @@ def export(db_path, paraphrases, cards_header, cards, confirmed, today):
         doc_of = {row["id"]: row["doc"] for _, row in rows}
         wanted = {row["doc"] for _, row in rows if state(row, paraphrases)[0] == "ok"}
         wanted |= {  # the documents of card rows with the card pass's paraphrase (issue #310)
-            doc_of[r["row"]]
+            doc_of[r["id"]]
             for card in cards or ()
             for r in card.get("rows") or ()
-            if r.get("paraphrase") and r.get("row") in doc_of
+            if r.get("paraphrase") and r.get("id") in doc_of
         }
         texts = document_runs(db, rows, wanted)
     finally:
@@ -353,7 +330,7 @@ def export(db_path, paraphrases, cards_header, cards, confirmed, today):
         at = where[row["doc"]]
         kept_docs[at]["rows"] += 1
         sure = bool(row["confirmed"]) or confirmed.get(row["id"]) == (
-            doc.get("sha") or row["id"].partition(":")[0]
+            doc.get("sha") or lf().split_row_id(row["id"])[0]
         )
         fields = {
             "id": row["id"],
@@ -366,6 +343,8 @@ def export(db_path, paraphrases, cards_header, cards, confirmed, today):
             "source": row["source"] or "rule",
             "confirmed": 1 if sure else 0,
         }
+        if row.get("grade"):  # the marker as printed (issue #369): not the wording
+            fields["grade"] = row["grade"]
         locator = " · ".join(
             x for x in ("p. %s" % row["page"] if row["page"] else "", row["number"] or "") if x
         )
@@ -379,23 +358,23 @@ def export(db_path, paraphrases, cards_header, cards, confirmed, today):
     for card in cards:
         kept_rows = []
         for r in card.get("rows") or ():
-            got = paraphrased.get(r.get("row"))
-            own = card_paraphrase(r, texts.get(doc_of.get(r.get("row")), ()))
+            got = paraphrased.get(r.get("id"))
+            own = card_paraphrase(r, texts.get(doc_of.get(r.get("id")), ()))
             if own:  # the card pass's paraphrase of the row for this point (issue #310)
                 card_report["card_paraphrases"] += 1
                 got = (own, got[1] if got else card_row_confirmed(r, confirmed))
             if not got:
                 card_report["rows_dropped"] += 1
                 continue
-            r = {k: v for k, v in r.items() if k not in CARD_WORDING}
-            r.update({"text": got[0], "wording": WORDING, "confirmed": bool(got[1])})
+            r = {k: v for k, v in r.items() if k not in card_wording()}
+            r.update({"text": got[0], "wording": WORDING, "confirmed": 1 if got[1] else 0})
             kept_rows.append(r)
         if not kept_rows:
             card_report["dropped"] += 1
             continue
         card_report["kept"] += 1
         out_cards.append(dict(card, rows=kept_rows))
-    head = {"v": (cards_header or {}).get("v", 1), "kind": "topic_cards", "built": today}
+    head = lf().cards_header(today)  # the cards as read, in this version's shape
     head.update({"wording": WORDING, "library_built": meta.get("built")})
     if (cards_header or {}).get("blueprint"):
         head["blueprint"] = cards_header["blueprint"]
@@ -439,20 +418,21 @@ def write_export(out, header, lines, cards, report, listed=()):
     os.makedirs(out, exist_ok=True)
     m = ei()
     files = {}
+    lines_file, db_file, cards_file = lf().LINES_FILE, lf().DB_FILE, lf().CARDS_FILE
     data = m.pack(header, lines)
-    with open(os.path.join(out, "library.jsonl.gz"), "wb") as f:
+    with open(os.path.join(out, lines_file), "wb") as f:
         f.write(data)
-    files["library.jsonl.gz"] = len(data)
+    files[lines_file] = len(data)
     if m.has_fts5():
-        db = os.path.join(out, "library.db")
+        db = os.path.join(out, db_file)
         m.write_db(db, header, lines)
         with open(db, "rb") as src, gzip.GzipFile(
-            os.path.join(out, "library.db.gz"), "wb", mtime=0
+            os.path.join(out, db_file + ".gz"), "wb", mtime=0
         ) as z:
             shutil.copyfileobj(src, z)
         os.remove(db)
-        files["library.db.gz"] = os.path.getsize(os.path.join(out, "library.db.gz"))
-    files["cards.jsonl"] = m.write_cards(os.path.join(out, "cards.jsonl"), cards)
+        files[db_file + ".gz"] = os.path.getsize(os.path.join(out, db_file + ".gz"))
+    files[cards_file] = m.write_cards(os.path.join(out, cards_file), cards)
     with open(os.path.join(out, "checklist.tsv"), "w", encoding="utf-8") as f:
         f.write(checklist_tsv(listed))
     files["checklist.tsv"] = os.path.getsize(os.path.join(out, "checklist.tsv"))
@@ -492,7 +472,9 @@ def main(argv=None):
     s.add_argument("--today")
     for p in sub.choices.values():
         p.add_argument("db", help="the library's database (library.db, or library.db.gz)")
-        p.add_argument("--paraphrases", help="default: _rows/%s beside the index" % PARAPHRASES)
+        p.add_argument(
+            "--paraphrases", help="default: _rows/%s beside the index" % lf().PARAPHRASES
+        )
         p.add_argument("--cards", help="the topic cards (default: cards.jsonl beside the db)")
     args = ap.parse_args(argv)
     db = args.db
@@ -504,16 +486,18 @@ def main(argv=None):
         import tempfile
 
         scratch = tempfile.mkdtemp(prefix="evidence-export-")
-        with gzip.open(db, "rb") as src, open(os.path.join(scratch, "library.db"), "wb") as f:
+        with gzip.open(db, "rb") as src, open(os.path.join(scratch, lf().DB_FILE), "wb") as f:
             shutil.copyfileobj(src, f)
-        db = os.path.join(scratch, "library.db")
+        db = os.path.join(scratch, lf().DB_FILE)
     try:
         here = os.path.dirname(os.path.abspath(args.db))
         para_path = args.paraphrases or os.path.join(
-            os.path.dirname(here), ei().AI_FOLDER, PARAPHRASES
+            os.path.dirname(here), lf().AI_FOLDER, lf().PARAPHRASES
         )
         paraphrases = read_paraphrases(para_path)
-        cards_header, cards = read_cards(args.cards or os.path.join(here, ei().CARDS_FILE))
+        cards_header, cards = lf().read_cards_file(
+            args.cards or os.path.join(here, lf().CARDS_FILE)
+        )
         if args.command == "todo":
             found = todo(db, paraphrases, cards, args.cards_only, args.tag, args.limit)
             for rec in found:

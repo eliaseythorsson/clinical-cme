@@ -75,8 +75,12 @@ The file: gzip-compressed JSON lines. Line 1, the header:
 
 then one line per passage, [document, locator, text]: the document's place in the header, where
 the passage is ("p. 23 · 4.2 Anticoagulation"), and its text; then, in a library's index, one
-line per recommendation row, [document, locator, text, row] (`ROW_FIELDS`), which a reader that
-knows no rows takes for one more passage. The same documents give the same file. Python 3.8+, standard library only.
+line per recommendation row, [document, locator, text, row], which a reader that knows no rows
+takes for one more passage. The row's fields, the database's columns, the topic card's row, the
+library's file names and the versions are the engine's `cme_engine/library_format.py` (ADR 0029),
+which this file loads from beside itself (a library job downloads it there) or else from the
+plugin in the copy of the repository it is in (`load_format`). The same documents give the
+same file. Python 3.8+, standard library only.
 """
 
 import argparse
@@ -417,54 +421,37 @@ def document_blocks(path, run=subprocess.run, module=None):
 
 # ---------------------------------------------------------------- recommendation rows (issue #266)
 
-# A row's line in the index: [document, locator, text, row], where row holds ROW_FIELDS; the
-# database's `rows` table holds the same, as ROW_COLUMNS. `id` is the same at every rebuild of
-# the same file: the document's hash and the guideline's own number for the row, or a hash of
-# its text where it has none. `source` says how it was read (`rule`: by a parser of
-# evidence_rows.py; `ai`: by a model, issue #268; `rule+ai`: by both, with the same class and
-# level, in the rule's wording) and `confirmed` whether it has been read against its page by a
-# second, independent reader (a model agreeing with the rule, or a checker; 0 until then).
-# ROW_EXTRA (issue #324), written only where set: `context` (the sub-heading of the table the
-# row stands under), `expanded` (`text` with its abbreviations written out), `abbr` (each
-# abbreviation, its long form and where that came from) and `unexplained` (those no source
-# explained); neither `text` nor `id` depends on them. ROW_DISPUTE (issue #344), written only
-# where set: `disputed` (a row two readings disagree on, by kind: a checker reads its page
-# before using it) and `second_text` (the other reading's wording, beside the row's own).
-ROW_FIELDS = (
-    "id",
-    "page",
-    "number",
-    "section",
-    "strength",
-    "level",
-    "family",
-    "source",
-    "confirmed",
-)
-ROW_EXTRA = ("context", "expanded", "abbr", "unexplained")
-ROW_DISPUTE = ("disputed", "second_text")
-ROW_COLUMNS = (
-    "id text primary key",
-    "doc integer",
-    "page integer",
-    "number text",
-    "section text",
-    "text text",
-    "strength text",
-    "level text",
-    "family text",
-    "source text",
-    "confirmed integer",
-    "context text",
-    "expanded text",
-    "unexplained text",
-    "abbr text",
-    "disputed text",
-    "second_text text",
+# The library's format is the engine's (ADR 0029): a row's fields and id, the line, the
+# database's columns, the topic card's row, the file names and the versions. A library job
+# downloads library_format.py beside this file; in a copy of the repository it is the plugin's.
+FORMAT_FILE = "library_format.py"
+REPO_FORMAT = os.path.join(
+    "plugins", "clinical-cme", "skills", "clinical-cme", "scripts", "cme_engine", FORMAT_FILE
 )
 ROWS_FILE = "evidence_rows.py"
-AI_FOLDER = "_rows"  # where a model's rows are kept in a library folder (evidence_rows.AI_FOLDER)
-SETTLED_FILE = "_settled.jsonl"  # disputed rows read on their page (evidence_rows.SETTLED_FILE)
+
+
+def load_format(here=None):
+    """library_format.py from beside this file, else from the plugin of the repository this
+    file is in; no bytecode is written beside it."""
+    here = here or os.path.dirname(os.path.abspath(__file__))
+    for path in (os.path.join(here, FORMAT_FILE), os.path.join(here, REPO_FORMAT)):
+        if os.path.isfile(path):
+            spec = importlib.util.spec_from_file_location("library_format", path)
+            module = importlib.util.module_from_spec(spec)
+            keep, sys.dont_write_bytecode = sys.dont_write_bytecode, True
+            try:
+                spec.loader.exec_module(module)
+            finally:
+                sys.dont_write_bytecode = keep
+            return module
+    raise ImportError(
+        "%s is neither beside %s nor in the plugin: download it beside it "
+        "(docs/personal-library.md)" % (FORMAT_FILE, os.path.join(here, "evidence_index.py"))
+    )
+
+
+lf = load_format()
 
 
 def split_lines(lines):
@@ -472,32 +459,8 @@ def split_lines(lines):
     its fields as a fourth element."""
     passages, rows = [], []
     for line in lines:
-        (rows if len(line) > 3 and isinstance(line[3], dict) else passages).append(line)
+        (rows if lf.is_row(line) else passages).append(line)
     return passages, rows
-
-
-def row_record(line):
-    """A row's line as the values of the database's `rows` table, in ROW_COLUMNS' order."""
-    doc, _, text, row = line[:4]
-    return (
-        row["id"],
-        doc,
-        row.get("page"),
-        row.get("number"),
-        row.get("section"),
-        text,
-        row.get("strength"),
-        row.get("level"),
-        row.get("family"),
-        row.get("source") or "rule",
-        int(row.get("confirmed") or 0),
-        row.get("context") or None,
-        row.get("expanded") or None,
-        "; ".join(row["unexplained"]) if row.get("unexplained") else None,
-        json.dumps(row["abbr"], ensure_ascii=False) if row.get("abbr") else None,
-        "; ".join(row["disputed"]) if row.get("disputed") else None,
-        row.get("second_text") or None,
-    )
 
 
 _ROWS = {}
@@ -545,37 +508,19 @@ def row_families(parsers, name, tag, family_files=None, fallback=()):
 
 def row_lines(doc_index, sha, rows, family):
     """The index's lines for a document's rows as a parser gave them ({page, text, strength}
-    and what else the family has: number, section, dated, class, level or (graded) certainty; source and confirmed
-    when the rows were merged with a model's, issue #268)."""
+    and what else the family has: number, section, dated, class, level or (graded) certainty and
+    grade; source and confirmed when the rows were merged with a model's, issue #268), each
+    row's fields as `library_format.row_fields` makes them."""
     out, seen = [], {}
     for row in rows:
         text = " ".join(str(row.get("text") or "").split())
         if not text:
             continue
         number = row.get("number")
-        key = str(number) if number else "t" + hashlib.sha256(text.encode()).hexdigest()[:10]
+        key = lf.row_key(number, text)
         seen[key] = seen.get(key, 0) + 1
-        rid = "%s:%s" % (sha, key) + ("~%d" % seen[key] if seen[key] > 1 else "")
-        strength = row.get("strength")
-        if not strength and row.get("class"):
-            strength = "class %s" % row["class"]
-        page = row.get("page") if isinstance(row.get("page"), int) else None
-        fields = {
-            "id": rid,
-            "page": page,
-            "number": str(number) if number else None,
-            "section": row.get("section"),
-            "strength": strength,
-            # the evidence's own grade: ESC's level, the certainty part of a graded marker
-            # ("B" of KDIGO's "1B", "LoE 2" of EASL's), which the graded family calls `certainty`
-            "level": row.get("level") or row.get("certainty"),
-            "family": family,
-            "source": row.get("source") or "rule",
-            "confirmed": 1 if row.get("confirmed") else 0,
-        }
-        for k in ROW_DISPUTE:  # issue #344: two readings that disagree, and the other's wording
-            if row.get(k):
-                fields[k] = list(row[k]) if k == "disputed" else str(row[k])
+        fields = lf.row_fields(row, lf.make_row_id(sha, key, seen[key]), family)
+        page = fields["page"]
         locator = " · ".join(
             x
             for x in (
@@ -585,7 +530,7 @@ def row_lines(doc_index, sha, rows, family):
             )
             if x
         )
-        out.append([doc_index, locator, text, fields])
+        out.append(lf.make_line(doc_index, locator, text, fields))
     return out
 
 
@@ -635,7 +580,7 @@ def read_kept(module, folder, name, key):
     if module is None or not hasattr(module, "read_answers"):
         return {}, []
     try:
-        return module.read_answers(os.path.join(folder, AI_FOLDER, name), key)
+        return module.read_answers(os.path.join(folder, lf.AI_FOLDER, name), key)
     except (OSError, ValueError):
         return {}, ["the file could not be read"]
 
@@ -647,7 +592,7 @@ def read_settled(module, folder):
     if module is None or not hasattr(module, "read_settled"):
         return {}, []
     try:
-        return module.read_settled(os.path.join(folder, AI_FOLDER, SETTLED_FILE))
+        return module.read_settled(os.path.join(folder, lf.AI_FOLDER, lf.SETTLED_FILE))
     except (OSError, ValueError):
         return {}, ["the file could not be read"]
 
@@ -698,7 +643,7 @@ def abbreviations(module, path, parsed, lines, answers):
     sources = module.abbreviation_sources(path)
     rows, report = module.expand(rows, sources, answers["abbr"])
     for line, row in zip(lines, rows):
-        for k in ROW_EXTRA:
+        for k in lf.ROW_ABBREV:
             if row.get(k):
                 line[3][k] = row[k]
     entries = module.source_entries(sources)
@@ -723,23 +668,6 @@ def pack(header, rows):
     return buf.getvalue()
 
 
-DB_VERSION = 4  # 2: the `rows` table beside the passages (issue #266); 3: ROW_EXTRA (#324);
-# 4: ROW_DISPUTE (#344)
-FOLD_VERSION = 1  # the engine folds a claim's keywords the same way (cme_engine/evidence.py)
-
-
-def fold_text(text):
-    """Text as the database's full-text index holds it: lower case, hyphens and slashes as
-    spaces, British and American spelling alike. The engine folds keywords by the same rule
-    (`FOLD_VERSION` says which), so that either spelling finds the other."""
-    t = re.sub(r"[-‐‑–—/]", " ", str(text or "").casefold())
-    t = t.replace("sulph", "sulf")
-    t = re.sub(r"ae|oe", "e", t)
-    t = re.sub(r"is(?=[aei])", "iz", t)
-    t = re.sub(r"our\b", "or", t)
-    return re.sub(r"re\b", "er", t)
-
-
 def has_fts5():
     try:
         db = sqlite3.connect(":memory:")
@@ -754,7 +682,7 @@ def write_db(path, header, rows, abbreviations=()):
     """The index as a SQLite database with a full-text index (FTS5) over the folded text: what
     the engine asks first, a lookup in a millisecond with the rarer keyword counting for more.
     Tables: `meta` (key, value), `documents` (id, json), `passages` (id, doc, locator, text) and
-    `passages_fts` (the folded text, by the passage's id); `rows` (ROW_COLUMNS: a guideline's
+    `passages_fts` (the folded text, by the passage's id); `rows` (`library_format.ROW_COLUMNS`: a guideline's
     recommendations, issue #266) and `rows_fts` (the folded text, by the row's rowid; `text`
     alone); `abbreviations` (doc, page, source, short, long: each legend, list and definition
     at first use the build read, issue #324). `rows` are the index's lines of passages and of
@@ -776,12 +704,12 @@ def write_db(path, header, rows, abbreviations=()):
             "create virtual table rows_fts using fts5(folded, content='', "
             "tokenize='porter unicode61');"
             "create table abbreviations(doc integer, page integer, source text, short text, "
-            "long text);" % ", ".join(ROW_COLUMNS)
+            "long text);" % lf.column_defs()
         )
         meta = {
             "kind": "evidence_db",
-            "v": DB_VERSION,
-            "fold": FOLD_VERSION,
+            "v": lf.DB_VERSION,
+            "fold": lf.FOLD_VERSION,
             "built": header["built"],
             "source": header["source"],
             "passages": len(lines),
@@ -798,17 +726,17 @@ def write_db(path, header, rows, abbreviations=()):
         )
         db.executemany(
             "insert into passages_fts(rowid, folded) values(?, ?)",
-            [(n + 1, fold_text(r[2])) for n, r in enumerate(lines)],
+            [(n + 1, lf.fold_text(r[2])) for n, r in enumerate(lines)],
         )
         db.execute("insert into passages_fts(passages_fts) values('optimize')")
         db.executemany(
             "insert into rows(rowid, %s) values(?, %s)"
-            % (", ".join(c.split()[0] for c in ROW_COLUMNS), ", ".join("?" * len(ROW_COLUMNS))),
-            [(n + 1,) + row_record(r) for n, r in enumerate(recs)],
+            % (", ".join(lf.db_columns()), ", ".join("?" * len(lf.db_columns()))),
+            [(n + 1,) + lf.row_to_columns(r) for n, r in enumerate(recs)],
         )
         db.executemany(
             "insert into rows_fts(rowid, folded) values(?, ?)",
-            [(n + 1, fold_text(r[2])) for n, r in enumerate(recs)],
+            [(n + 1, lf.fold_text(r[2])) for n, r in enumerate(recs)],
         )
         db.executemany("insert into abbreviations values(?, ?, ?, ?, ?)", list(abbreviations))
         db.commit()
@@ -844,8 +772,6 @@ def header_of(source, today, documents):
 # words, so that a round does not search. Cards hold the rows' text: like the index, they stay
 # where the index is (`cards.jsonl` beside it) and never enter the repository.
 
-CARDS_VERSION = 1
-CARDS_FILE = "cards.jsonl"
 CARD_ROWS = 3  # rows a card keeps at most
 CARD_SHARE = 0.6  # a row is kept when its rank is at least this share of the card's best
 CARD_SECTION = 0.5  # what a word counts for when only the row's section heading holds it
@@ -910,7 +836,7 @@ def point_words(point):
         low = raw.casefold()
         if low in CARD_STOP or low.isdigit() or (len(low) < 3 and not raw.isupper()):
             continue
-        out.setdefault(fold_text(low), low)
+        out.setdefault(lf.fold_text(low), low)
     return out
 
 
@@ -935,7 +861,7 @@ def _sections_holding(db, within, words):
         heads = list(sections)
         mem.executemany(
             "insert into s(rowid, folded) values(?, ?)",
-            [(n + 1, fold_text(h)) for n, h in enumerate(heads)],
+            [(n + 1, lf.fold_text(h)) for n, h in enumerate(heads)],
         )
         for w in words:
             for (n,) in mem.execute("select rowid from s where s match ?", ('"%s"' % w,)):
@@ -1000,12 +926,18 @@ def card_rows(db, documents, words, top=CARD_ROWS, share=CARD_SHARE):
     ]
 
 
+def row_columns(db):
+    """The columns of a library database's `rows` table, by the version its `meta` says it was
+    built in (`library_format.db_columns`)."""
+    return lf.db_columns(lf.db_version(dict(db.execute("select key, value from meta"))))
+
+
 def _card_fields(db, within):
     """[(rowid, body, head)] of the rows `within` selects, folded as the index folds its text:
     `body` the row's text with its `expanded` wording (issue #324), `head` its `context` (a
     table's sub-heading) with its section's heading; a database built before #324 has text and
     section only."""
-    have = {r[1] for r in db.execute("pragma table_info(rows)")}
+    have = row_columns(db)
     cols = ["text"] + [c for c in ("expanded",) if c in have]
     heads = [c for c in ("context",) if c in have] + ["section"]
     out = []
@@ -1014,7 +946,7 @@ def _card_fields(db, within):
     ):
         body = " ".join(x or "" for x in got[1 : 1 + len(cols)])
         head = " ".join(x or "" for x in got[1 + len(cols) :])
-        out.append((got[0], fold_text(body), fold_text(head)))
+        out.append((got[0], lf.fold_text(body), lf.fold_text(head)))
     return out
 
 
@@ -1077,9 +1009,8 @@ def build_cards(db_path, blueprint, today, top=CARD_ROWS, candidates=0, answers=
     """(lines, report) of the topic cards for a blueprint from a library's database: a header
     line, then one card per decision point and tag whose guideline has rows that hold the
     point's words: {"subtopic", "point" (its place in the sub-topic, from 1), "decision" (the
-    point's text), "tag", "rows": [{"row", "page", "number", "section", "strength", "level",
-    "read_by", "confirmed", "rank", "matched", "text", and where set "context", "expanded",
-    "unexplained" (issue #324)}]}. `report` counts the points, the pairs of point and
+    point's text), "tag", "rows": [the row's fields with "rank", "matched" and "text", as
+    `library_format.card_row` makes them]}. `report` counts the points, the pairs of point and
     tag, and why a pair got no card: its guideline is not in the library (`no_document`, with
     the tags most cited), has no rows (`no_rows`), or no row holds the point's words
     (`no_match`).
@@ -1103,12 +1034,7 @@ def build_cards(db_path, blueprint, today, top=CARD_ROWS, candidates=0, answers=
                 if t:
                     by_tag.setdefault(tag_key(t), []).append(n)
         with_rows = {d for (d,) in db.execute("select distinct doc from rows")}
-        columns = {r[1] for r in db.execute("pragma table_info(rows)")}
-        extra = [
-            c
-            for c in ("context", "expanded", "unexplained", "disputed", "second_text")
-            if c in columns
-        ]
+        columns = row_columns(db)
         cards, points, missing = [], set(), {}
         report = {"pairs": 0, "cards": 0, "no_document": 0, "no_rows": 0, "no_match": 0}
         told = dict.fromkeys(CARD_PASS_COUNTS, 0) if candidates and answers is not None else None
@@ -1119,40 +1045,11 @@ def build_cards(db_path, blueprint, today, top=CARD_ROWS, candidates=0, answers=
             rows = []
             for rowid, rank, matched in found:
                 got = db.execute(
-                    "select id, page, number, section, text, strength, level, source, "
-                    "confirmed%s from rows where rowid = ?" % "".join(", " + c for c in extra),
-                    (rowid,),
+                    "select %s from rows where rowid = ?" % ", ".join(columns), (rowid,)
                 ).fetchone()
-                rid, page, number, section, text, strength, level, source, done = got[:9]
-                more = dict(zip(extra, got[9:]))
-                rows.append(
-                    {
-                        "row": rid,
-                        "page": page,
-                        "number": number,
-                        "section": section,
-                        "strength": strength,
-                        "level": level,
-                        "read_by": source,
-                        "confirmed": bool(done),
-                        "rank": rank,
-                        "matched": [words[w] for w in matched],
-                        "text": text,
-                    }
-                )
-                # issue #324: the table's sub-heading, the wording with its abbreviations
-                # written out, those left unexplained (a list), where the build wrote them
-                if more.get("context"):
-                    rows[-1]["context"] = more["context"]
-                if more.get("expanded"):
-                    rows[-1]["expanded"] = more["expanded"]
-                if more.get("unexplained"):
-                    rows[-1]["unexplained"] = more["unexplained"].split("; ")
-                # issue #344: two readings disagree on it, and the other's wording
-                if more.get("disputed"):
-                    rows[-1]["disputed"] = more["disputed"].split("; ")
-                if more.get("second_text"):
-                    rows[-1]["second_text"] = more["second_text"]
+                _, text, fields = lf.row_from_columns(columns, got)
+                matched = [words[w] for w in matched]
+                rows.append(lf.card_row(fields, text, rank=rank, matched=matched))
             return rows
 
         listed = blueprint_points(blueprint)
@@ -1176,9 +1073,9 @@ def build_cards(db_path, blueprint, today, top=CARD_ROWS, candidates=0, answers=
             rows are often the part the answer missed), or for a row without one on its page or
             the next or the one before. The rows of the heading that holds most of them come
             first, and within it those nearest to one of them in the guideline's order."""
-            ids = [k["row"] for k in answer["keep"]] or [r["row"] for r in rows]
+            ids = [k["row"] for k in answer["keep"]] or [r["id"] for r in rows]
             within = ", ".join(str(int(d)) for d in documents)
-            have = {r["row"] for r in rows}
+            have = {r["id"] for r in rows}
             groups, near = {}, {}
             for rid in ids:
                 got = db.execute(
@@ -1229,14 +1126,14 @@ def build_cards(db_path, blueprint, today, top=CARD_ROWS, candidates=0, answers=
             # each neighbour's best candidates first, then its next ones; the nearest point first
             near = [x[-1] for x in sorted(near, key=lambda x: x[:3])]
             mates = beside(rows, answer, documents, ranked)
-            have, seen, more = {r["row"] for r in rows}, set(), []
+            have, seen, more = {r["id"] for r in rows}, set(), []
             for turn in itertools.zip_longest(near, mates, own):
                 for x in turn:
                     if x is None or x[0] in seen:
                         continue
                     seen.add(x[0])
                     line = card_lines([x], words)[0]
-                    if line["row"] not in have:
+                    if line["id"] not in have:
                         more.append(line)
                 if len(more) >= CARD_WIDEN:
                     break
@@ -1244,7 +1141,7 @@ def build_cards(db_path, blueprint, today, top=CARD_ROWS, candidates=0, answers=
                 return None
             rows = list(rows) + more[:CARD_WIDEN]
             want = [k["row"] for k in (seed or {}).get("keep", ())]
-            want = [i for i in want if i not in {r["row"] for r in rows}]
+            want = [i for i in want if i not in {r["id"] for r in rows}]
             if want:
                 got = dict(
                     db.execute(
@@ -1330,7 +1227,7 @@ def build_cards(db_path, blueprint, today, top=CARD_ROWS, candidates=0, answers=
     report["points_with_card"] = len(points)
     report["rows"] = sum(len(c["rows"]) for c in cards)
     report["missing_tags"] = dict(sorted(missing.items(), key=lambda x: (-x[1], x[0]))[:40])
-    header = {"v": CARDS_VERSION, "kind": "topic_cards", "built": today}
+    header = lf.cards_header(today)
     return [header] + cards, report
 
 
@@ -1341,7 +1238,6 @@ def build_cards(db_path, blueprint, today, top=CARD_ROWS, candidates=0, answers=
 # never in this repository), one line a pair, keyed by `card_key`: a pair whose point, tag or
 # candidates changed is asked again.
 
-CARD_ANSWERS = "_cards.ai.jsonl"  # in AI_FOLDER; no library file can be named so ("_" first)
 CARD_PARAPHRASE_WORDS = 40  # a paraphrase of more words is not one line
 CARD_PASS_COUNTS = (
     "kept",
@@ -1375,7 +1271,7 @@ def card_key(point, tag, rows):
     case and spaces folded), the tag (as `tag_key`) and the candidate rows (their ids and the
     hash of their wording, in any order). A change to any of them asks the pair again."""
     body = " ".join(POINT_TAGS_RE.sub("", point or "").casefold().split())
-    rows = sorted("%s %s" % (r["row"], _wording_hash(r["text"])) for r in rows)
+    rows = sorted("%s %s" % (r["id"], _wording_hash(r["text"])) for r in rows)
     told = "\n".join([body, tag_key(tag)] + rows)
     return hashlib.sha256(told.encode("utf-8")).hexdigest()[:16]
 
@@ -1463,7 +1359,7 @@ def card_answer_fits(answer, rows):
     only rows among them (an answer that names another row is `faulty`, and asked again)."""
     if answer is None:
         return False
-    ids = {r["row"] for r in rows}
+    ids = {r["id"] for r in rows}
     return all(k["row"] in ids for k in answer["keep"])
 
 
@@ -1472,7 +1368,7 @@ def _answered_card(card, rows, answer):
     `paraphrase`, and `chosen_by` "model"; None when it kept none."""
     if not answer["keep"]:
         return None
-    by_id = {r["row"]: r for r in rows}
+    by_id = {r["id"]: r for r in rows}
     kept = [
         dict(by_id[k["row"]], paraphrase=" ".join(k["paraphrase"].split())) for k in answer["keep"]
     ]
@@ -1489,7 +1385,7 @@ def joined_candidates(db, base, found, every, documents, words, point, tag, seed
     with the rows an earlier answer (`seed`) kept joined (issue #339): those still among the
     guideline's rows and not already candidates, after them, as `every` ranks them, then in the
     answer's order those that hold none of the point's words. `base` when none is joined."""
-    have = {r["row"] for r in base[0]}
+    have = {r["id"] for r in base[0]}
     want = [k["row"] for k in seed["keep"] if k["row"] not in have]
     if not want:
         return base
@@ -1581,7 +1477,7 @@ def settle_pair(base, answers, earlier, joined, previous=None, widen=None):
                 answer = answers.get(key)
                 if card_answer_fits(answer, rows) and (best is None or order[key] > order[best[2]]):
                     best = (answer, rows, key)
-                ids = {r["row"] for r in rows}
+                ids = {r["id"] for r in rows}
                 if seed is not None and (
                     not seed["keep"] or any(k["row"] in ids for k in seed["keep"])
                 ):
@@ -1596,7 +1492,7 @@ def settle_pair(base, answers, earlier, joined, previous=None, widen=None):
     usable = []
     for seed in seeds:
         rows, _ = joined(seed)
-        ids = {r["row"] for r in rows}
+        ids = {r["id"] for r in rows}
         if not seed["keep"] or any(k["row"] in ids for k in seed["keep"]):
             usable.append(seed)
     if not usable:
@@ -1627,7 +1523,7 @@ def choose_card(card, settled, top, told, faulty=False, ranked=None):
         told["pruned"] += len(rows) - len(made["rows"])
         return made
     if seed is not None:
-        held = {r["row"]: r for r in rows}
+        held = {r["id"]: r for r in rows}
         # an answer that names its pair was found by the pair, not by the wording it was given:
         # a kept row read again since (its `row_sha` no longer the one copied) is left out, so
         # no paraphrase stands beside wording it was not written from
@@ -1667,7 +1563,7 @@ def card_todo(db_path, blueprint, answers, candidates=CARD_CANDIDATES, tags=(), 
             continue
         rows = []
         for r in card["rows"]:
-            one = {"row": r["row"], "row_sha": row_sha(r["text"]), "page": r["page"]}
+            one = {"row": r["id"], "row_sha": row_sha(r["text"]), "page": r["page"]}
             for k in ("section", "context", "strength", "level"):
                 if r.get(k) not in (None, ""):
                     one[k] = r[k]
@@ -1726,21 +1622,23 @@ def library_fingerprint(folder):
     """What a library folder holds, as one short string: it changes when a document is added,
     taken away or replaced (by path, size and time of change), when `library.json` changes, and
     when this script writes its index or database in another form, or `evidence_rows.py`
-    beside it changes."""
+    beside it or the library's format (`library_format.py`) changes."""
     told = hashlib.sha256()
-    told.update(("%d %d %d\n" % (INDEX_VERSION, DB_VERSION, FOLD_VERSION)).encode())
+    told.update(("%d %d %d\n" % (INDEX_VERSION, lf.DB_VERSION, lf.FOLD_VERSION)).encode())
     # the row parsers as they are now: a new family, or a parser that reads better, rebuilds
     rows_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), ROWS_FILE)
-    if os.path.isfile(rows_path):
-        with open(rows_path, "rb") as f:
-            told.update(hashlib.sha256(f.read()).hexdigest().encode() + b"\n")
+    # and the library's format as it is now (ADR 0029): a row that holds more rebuilds
+    for path in (rows_path, lf.__file__):
+        if os.path.isfile(path):
+            with open(path, "rb") as f:
+                told.update(hashlib.sha256(f.read()).hexdigest().encode() + b"\n")
     # a model's rows kept in the folder (issue #268): a new or changed one rebuilds
-    kept = os.path.join(folder, AI_FOLDER)
+    kept = os.path.join(folder, lf.AI_FOLDER)
     for base, dirs, files in os.walk(kept):
         dirs.sort()
         for name in sorted(files):
             # the paraphrases (evidence_export.py) build nothing; the settled rows do (#358)
-            if not name.endswith(".ai.jsonl") and name != SETTLED_FILE:
+            if not name.endswith(lf.AI_SUFFIX) and name != lf.SETTLED_FILE:
                 continue
             st = os.stat(os.path.join(base, name))
             rel = os.path.relpath(os.path.join(base, name), folder).replace(os.sep, "/")
@@ -1821,7 +1719,7 @@ def index_document(folder, rel, doc, n, module, held, run=subprocess.run, settle
         except Exception as e:  # noqa: BLE001 - a fault costs the new fields, not the rows
             doc["abbrev_error"] = (str(e) or type(e).__name__)[:160]
             for line in lines:
-                for k in ROW_EXTRA:
+                for k in lf.ROW_ABBREV:
                     line[3].pop(k, None)
         else:
             doc["rows_abbrev"] = {
@@ -2418,7 +2316,7 @@ def main_card_pass(args):
     with open(bp, encoding="utf-8") as f:
         blueprint = json.load(f)
     folder = os.path.dirname(os.path.dirname(os.path.abspath(args.db)))
-    path = args.answers or os.path.join(folder, AI_FOLDER, CARD_ANSWERS)
+    path = args.answers or os.path.join(folder, lf.AI_FOLDER, lf.CARD_ANSWERS)
     answers, problems = read_card_answers(path)
     if args.command == "cards":
         today = args.today or dt.date.today().isoformat()
@@ -2426,7 +2324,7 @@ def main_card_pass(args):
             args.db, blueprint, today, args.card_rows, args.card_candidates, answers
         )
         lines[0]["blueprint"] = file_sha(bp)
-        out = args.out or os.path.join(os.path.dirname(args.db) or ".", CARDS_FILE)
+        out = args.out or os.path.join(os.path.dirname(args.db) or ".", lf.CARDS_FILE)
         said["out"], said["bytes"] = out, write_cards(out, lines)
         if args.card_candidates:
             said["pass"].update(answers=len(answers), problems=problems[:20])
@@ -2511,7 +2409,9 @@ def main(argv=None):
         s = sub.add_parser(name)
         s.add_argument("db", help="the library's database (_index/library.db)")
         s.add_argument("--blueprint")
-        s.add_argument("--answers", help="default: _rows/%s of the library folder" % CARD_ANSWERS)
+        s.add_argument(
+            "--answers", help="default: _rows/%s of the library folder" % lf.CARD_ANSWERS
+        )
         s.add_argument("--card-rows", type=int, default=CARD_ROWS)
         s.add_argument("--card-candidates", type=int, default=CARD_CANDIDATES)
     s.add_argument("--tag", action="append", default=[], help="only this guideline (repeatable)")
@@ -2584,7 +2484,7 @@ def main(argv=None):
                 with open(bp, encoding="utf-8") as f:
                     blueprint = json.load(f)
                 answers, problems = read_card_answers(
-                    os.path.join(args.folder, AI_FOLDER, CARD_ANSWERS)
+                    os.path.join(args.folder, lf.AI_FOLDER, lf.CARD_ANSWERS)
                 )
                 lines, said["cards"] = build_cards(
                     db, blueprint, today, args.card_rows, args.card_candidates, answers
@@ -2592,7 +2492,7 @@ def main(argv=None):
                 if args.card_candidates:
                     said["cards"]["pass"].update(answers=len(answers), problems=problems[:20])
                 lines[0]["blueprint"] = file_sha(bp)
-                out = args.cards or os.path.join(os.path.dirname(args.out) or ".", CARDS_FILE)
+                out = args.cards or os.path.join(os.path.dirname(args.out) or ".", lf.CARDS_FILE)
                 said["cards"]["out"], said["cards"]["bytes"] = out, write_cards(out, lines)
             elif not args.no_cards:
                 said["cards_note"] = "no blueprint.json beside evidence_index.py: no topic cards"

@@ -151,7 +151,7 @@ def test_the_builder_says_whether_a_cards_row_was_read_by_two(tmp_path):
     ei.write_db(db, header, lines)
     cards, _ = ei.build_cards(db, BLUEPRINT, "2031-01-02")
     rows = [r for c in cards[1:] for r in c["rows"]]
-    assert all(isinstance(r["confirmed"], bool) for r in rows)
+    assert all(r["confirmed"] in (0, 1) for r in rows)  # the plain row's (issue #369)
     assert [r["text"] for r in rows if r["confirmed"]] == [PREGNANCY]
 
 
@@ -169,7 +169,9 @@ def cite(work, *rids, tag="WS widgets 2031", words="sprocket therapy; pregnancy"
 @pytest.mark.parametrize("form", ["database", "lines"])
 def test_a_cited_row_comes_first_with_its_page_until_it_is_confirmed(work, form):
     cards = library(work, form)
-    rid = next(c for c in cards[1:] if c["point"] == 1)["rows"][0]["row"]
+    rid = next(c for c in cards[1:] if c["point"] == 1)["rows"][0][
+        "id"
+    ]  # the plain row (issue #369)
     claim = cite(work, rid)
     assert list(claim)[:3] == ["key", "need", "cited"]
     (row,) = claim["cited"]
@@ -190,7 +192,9 @@ def test_a_cited_row_comes_first_with_its_page_until_it_is_confirmed(work, form)
 
 def test_a_cited_row_is_given_by_its_id_even_without_the_claims_words(work):
     cards = library(work)
-    rid = next(c for c in cards[1:] if c["point"] == 1)["rows"][0]["row"]
+    rid = next(c for c in cards[1:] if c["point"] == 1)["rows"][0][
+        "id"
+    ]  # the plain row (issue #369)
     claim = cite(work, rid, "nosuch:1", words="zebra; paddock")
     assert claim["rows"] == []  # by its words the row is not found
     found, missing = claim["cited"]

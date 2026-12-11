@@ -242,11 +242,7 @@ def test_either_spelling_finds_the_other_and_a_keyword_is_the_start_of_a_word(hf
     assert [p["locator"] for p in found] == ["p. 32 · 6.1.2.2. MRA"]
     assert cme.match_passages(hf, ["finereno", "hospitalis"])[0][0]["locator"].startswith("p. 32")
     assert cme.match_passages(hf, ["LVE", "finerenone"])[0] == []  # a short keyword: whole word
-    assert cme.fold_text("Hyponatraemia; oedema/tumour litre") == ei.fold_text(
-        "Hyponatraemia; oedema/tumour litre"
-    )
-    assert cme.EVIDENCE_DB_FOLD == ei.FOLD_VERSION
-    assert ei.fold_text("Anaemia, sulphonylurea, randomised") == "anemia, sulfonylurea, randomized"
+    assert cme.fold_text("Anaemia, sulphonylurea, randomised") == "anemia, sulfonylurea, randomized"
 
 
 def test_the_engine_reads_the_database_first_and_the_lines_when_it_cannot(work):

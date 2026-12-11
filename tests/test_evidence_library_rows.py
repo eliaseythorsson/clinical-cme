@@ -201,7 +201,7 @@ def test_the_database_holds_the_rows_with_their_own_full_text_index(tmp_path, ni
     ]
     hits = db.execute("select rowid from rows_fts where rows_fts match ?", ('"pregnancy"',))
     assert [h[0] for h in hits] == [3]
-    assert dict(db.execute("select key, value from meta"))["v"] == str(ei.DB_VERSION)
+    assert dict(db.execute("select key, value from meta"))["v"] == str(ei.lf.DB_VERSION)
 
 
 # ---------------------------------------------------------------- evidence-match
@@ -421,7 +421,7 @@ def test_the_build_writes_abbreviations_out_beside_the_wording(tmp_path, abbrev_
     before_header, before = ei.build_library(folder, "2026-12-08", fake_run, rows=plain)
     _, old = ei.split_lines(before)
     assert [(r[2], r[3]["id"]) for r in old] == [(r[2], r[3]["id"]) for r in recs]
-    assert all(set(r[3]) == set(ei.ROW_FIELDS) for r in old)
+    assert all(set(r[3]) == set(ei.lf.ROW_FIELDS) for r in old)
     assert "nothing expanded" in ei.summary(before_header, before, "x", b"")["rows_abbrev_note"]
     # the same input gives the same bytes
     again = ei.build_library(folder, "2026-12-08", fake_run)
@@ -555,11 +555,12 @@ def test_a_database_from_before_the_new_columns_reads_as_before(work, tmp_path, 
     header, lines = ei.build_library(library(tmp_path), "2026-12-08", fake_run)
     ei.write_db(work.p("library.db"), header, lines)
     db = sqlite3.connect(work.p("library.db"))
-    old = ", ".join(c.split()[0] for c in ei.ROW_COLUMNS[:11])  # the columns at c2d89c1
+    old = ", ".join(ei.lf.db_columns(2))  # the columns of DB_VERSION 2 (c2d89c1)
+    kinds = ", ".join("%s %s" % (n, k) for n, k, v in ei.lf.ROW_COLUMNS if v <= 2)
     db.executescript(
         "create table old as select rowid as n, %s from rows order by rowid; drop table rows;"
         "create table rows(%s); insert into rows(rowid, %s) select n, %s from old; drop table old;"
-        % (old, ", ".join(ei.ROW_COLUMNS[:11]), old, old)
+        "update meta set value = '2' where key = 'v';" % (old, kinds, old, old)
     )
     db.commit()
     assert "expanded" not in {r[1] for r in db.execute("pragma table_info(rows)")}

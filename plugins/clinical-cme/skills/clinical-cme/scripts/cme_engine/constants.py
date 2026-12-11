@@ -5,6 +5,8 @@
 
 import re
 
+from .library_format import CARDS_FILE, CONFIRMED_FILE, DB_FILE, FOLD_VERSION, LINES_FILE
+
 # ---------------------------------------------------------------- the defaults and the constants
 
 SCHEMA = 4
@@ -174,23 +176,23 @@ LISTEN_URL = (
 # examiner may put into the work folder, by source: the learner's own library (never shared) and
 # the open-text index (EVIDENCE_URL). `evidence-match` gives up to EVIDENCE_TOP passages a claim,
 # each cut to EVIDENCE_PASSAGE characters.
-EVIDENCE_FILES = {"personal": "library.jsonl.gz", "open": "evidence_open.jsonl.gz"}
+EVIDENCE_FILES = {"personal": LINES_FILE, "open": "evidence_open.jsonl.gz"}
 EVIDENCE_TOP = 3
 EVIDENCE_PASSAGE = 1800
 # the learner's library as a SQLite database with a full-text index (issue #247), in the work
 # folder as it is or gzip-compressed; EVIDENCE_DB_FOLD is the folding rule its builder used
-# (evidence_index.py's FOLD_VERSION). A passage is given as the EVIDENCE_WINDOW characters
+# (library_format.py's FOLD_VERSION). A passage is given as the EVIDENCE_WINDOW characters
 # round the claim's keywords unless the whole of it is asked for (`--full`)
-EVIDENCE_DB = "library.db"
-EVIDENCE_DB_FOLD = 1
+EVIDENCE_DB = DB_FILE
+EVIDENCE_DB_FOLD = FOLD_VERSION
 EVIDENCE_WINDOW = 700
 # the rows a checker has read against their page (issue #267): one JSON line each, {"row", "sha",
 # "tag", "date"}, in a small file kept beside the library's index (never in it: a rebuild keeps
 # it), brought into the work folder with the index and put back after the check
-EVIDENCE_CONFIRMED = "confirmed.jsonl"
+EVIDENCE_CONFIRMED = CONFIRMED_FILE
 # the library's topic cards (issue #271), brought in with the index (as it is or gzip-compressed),
 # and the cards of a plan's sub-topics that `topic-cards` writes for the author (issue #272)
-EVIDENCE_CARDS = "cards.jsonl"
+EVIDENCE_CARDS = CARDS_FILE
 TOPIC_CARDS_FILE = "topic_cards.json"
 # the ladder (issue #273): the steps by which an evidence file's claim was settled, in the order
 # they are tried (its `**Settled by:**` line, evidence_check.md §4); `not settled` for a claim not

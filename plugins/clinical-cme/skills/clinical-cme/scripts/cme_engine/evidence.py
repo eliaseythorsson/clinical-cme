@@ -33,6 +33,20 @@ from .constants import (
 )
 from .guidelines import TAG_BRACKET_RE, point_tags
 from .layout import STATE_PATH
+from .library_format import (
+    CARDS_VERSION,
+    DB_VERSION,
+    ROW_EXTRA,
+    cards_version,
+    db_columns,
+    db_version,
+    fold_text,
+    is_row,
+    read_cards_file,
+    read_confirmed_file,
+    row_from_columns,
+    split_row_id,
+)
 from .listen import SHORT_WORD, Rung, _plain, split_words
 from .podcasts import show_key
 from .utilities import LIBRARY_REPO_RE, die, load_json, today_from
@@ -56,12 +70,14 @@ from .work import NEXT_DIR, PLAN_FILE, PUBLISH_DIR, in_work, work_info
 # lines are, with the same answer in the same form.
 #
 # A library's index may also hold its guidelines' recommendations as rows (issue #266): in the
-# JSON lines, [document, locator, text, row] after the passages (row: {"id", "page", "number",
-# "section", "strength", "level", "family", "source", "confirmed"}); in the database, the table
-# `rows` with its full-text index `rows_fts`. A claim that cites a guideline tag gets the rows of
-# that document that hold its keywords before any passage (`match_rows`). In a tester's export
-# (evidence_export.py, issue #275) a document marked `"wording": "paraphrase"` has rows whose text
-# is a paraphrase of the recommendation, and no passages: such a row comes with `wording`.
+# JSON lines, [document, locator, text, row] after the passages; in the database, the table
+# `rows` with its full-text index `rows_fts`. The row's fields, the database's columns and the
+# versions that say which a file has are library_format.py's (ADR 0029): a database of a newer
+# DB_VERSION is read for the columns this engine knows, and `evidence-match` says so (`say`).
+# A claim that cites a guideline tag gets the rows of that document that hold its keywords before
+# any passage (`match_rows`). In a tester's export (evidence_export.py, issue #275) a document
+# marked `"wording": "paraphrase"` has rows whose text is a paraphrase of the recommendation, and
+# no passages: such a row comes with `wording`.
 
 DOCUMENT, LOCATOR, TEXT = range(3)
 RECOMMENDS_RE = re.compile(r"\b(?:recommend|suggest|should|offer|consider|advise|indicated)")
@@ -89,16 +105,14 @@ def read_evidence(path):
     return header, rows
 
 
-def fold_text(text):
-    """Text as an evidence database's full-text index holds it (evidence_index.py's
-    `fold_text`, EVIDENCE_DB_FOLD): lower case, hyphens and slashes as spaces, British and
-    American spelling alike."""
-    t = re.sub(r"[-‐‑–—/]", " ", str(text or "").casefold())
-    t = t.replace("sulph", "sulf")
-    t = re.sub(r"ae|oe", "e", t)
-    t = re.sub(r"is(?=[aei])", "iz", t)
-    t = re.sub(r"our\b", "or", t)
-    return re.sub(r"re\b", "er", t)
+def newer_line(what, version, ours):
+    """The one line said of a library file of a newer format than this engine reads: it is read
+    for the fields this engine knows (the ADR 0021 pattern, ADR 0029)."""
+    return (
+        "The library's %s was built in a newer format (%d; this plugin reads up to %d): it is "
+        "read for what this plugin knows; update the plugin to read all of it."
+        % (what, version, ours)
+    )
 
 
 def _phrase(word):
@@ -149,12 +163,14 @@ def open_db(work):
         "documents": documents,
         "passages": int(meta.get("passages") or 0),
         "rows": 0,
+        "db_version": db_version(meta),  # which columns its rows have (library_format.py)
     }
-    try:  # a database from before the rows (issue #266) has none
-        db.execute("select rowid from rows_fts where rows_fts match ? limit 1", ('"a"',))
-        header["rows"] = db.execute("select count(*) from rows").fetchone()[0]
-    except sqlite3.Error:
-        pass
+    if db_columns(header["db_version"]):  # a database from before the rows (#266) has none
+        try:
+            db.execute("select rowid from rows_fts where rows_fts match ? limit 1", ('"a"',))
+            header["rows"] = db.execute("select count(*) from rows").fetchone()[0]
+        except sqlite3.Error:
+            pass
     return db, header
 
 
@@ -166,19 +182,20 @@ class Index:
         self.source, self.header, self.db = source, header, db
         self.recs = None
         if rows is not None:  # the lines: passages, then the rows of a library's guidelines
-            self.recs = [r for r in rows if len(r) > 3 and isinstance(r[3], dict)]
-            rows = [r for r in rows if not (len(r) > 3 and isinstance(r[3], dict))]
+            self.recs = [r for r in rows if is_row(r)]
+            rows = [r for r in rows if not is_row(r)]
         self.rows = rows
         self.low = [r[TEXT].lower() for r in rows] if rows is not None else None
         self.count = len(rows) if rows is not None else header.get("passages", 0)
         self.row_count = len(self.recs) if self.recs is not None else header.get("rows", 0)
-        self.row_extra = ()
-        if db is not None and self.row_count:  # issue #324: a database from before has none
-            try:
-                columns = {r[1] for r in db.execute("pragma table_info(rows)")}
-            except sqlite3.Error:
-                columns = set()
-            self.row_extra = tuple(c for c in ROW_EXTRA if c in columns)
+        # the columns of a database's rows, by the version it was built in (library_format.py)
+        version = header.get("db_version", DB_VERSION)
+        self.columns = db_columns(version) if db is not None else ()
+        self.newer = None
+        if db is not None and version > DB_VERSION:
+            self.newer = newer_line("database", version, DB_VERSION)
+        elif header.get("cards_version", 0) > CARDS_VERSION:
+            self.newer = newer_line("topic cards", header["cards_version"], CARDS_VERSION)
 
     def rows_of(self, documents, rungs):
         """[(row, document, text)] of the given documents (their places in the header) that hold
@@ -195,8 +212,7 @@ class Index:
         query = " OR ".join(ph for ph in (_phrase(w) for w, _ in rungs) if ph)
         if not query:
             return []
-        names = ("id", "doc", "page", "number", "section", "text", "strength", "level")
-        names += ("family", "source", "confirmed") + self.row_extra
+        names = self.columns
         found = self.db.execute(
             "select %s from rows_fts f join rows r on r.rowid = f.rowid "
             "where rows_fts match ? and r.doc in (%s) order by r.rowid"
@@ -205,8 +221,8 @@ class Index:
         ).fetchall()
         out = []
         for values in found:
-            row = dict(zip(names, values))
-            out.append((row, row.pop("doc"), row.pop("text")))
+            document, text, row = row_from_columns(names, values)
+            out.append((row, document, text))
         return out
 
     def row_by_id(self, rid):
@@ -218,8 +234,7 @@ class Index:
                 if row.get("id") == rid:
                     return dict(row), document, text
             return None
-        names = ("id", "doc", "page", "number", "section", "text", "strength", "level")
-        names += ("family", "source", "confirmed") + self.row_extra
+        names = self.columns
         try:
             found = self.db.execute(
                 "select %s from rows where id = ?" % ", ".join(names), (rid,)
@@ -228,8 +243,8 @@ class Index:
             return None
         if not found:
             return None
-        row = dict(zip(names, found))
-        return row, row.pop("doc"), row.pop("text")
+        document, text, row = row_from_columns(names, found)
+        return row, document, text
 
     def page_passages(self, document, page):
         """[(locator, text)] of a document's passages on one page (their locator "p. N" or
@@ -329,12 +344,12 @@ def cards_index(work):
     header, cards = read_cards(path)
     documents, places, lines, seen = [], {}, [], set()
     for card in cards:
-        for row in card["rows"]:
-            rid = str(row.get("row") or "")
+        for row in card["rows"]:  # each in the plain row shape (library_format.read_card_row)
+            rid = str(row.get("id") or "")
             if not rid or rid in seen or not row.get("text"):
                 continue
             seen.add(rid)
-            sha = _row_parts(rid)[0]
+            sha = split_row_id(rid)[0]
             key = (card.get("tag"), sha)
             if key not in places:
                 places[key] = len(documents)
@@ -344,8 +359,8 @@ def cards_index(work):
             one = {k: row.get(k) for k in ("page", "number", "section", "strength", "level")}
             one.update(
                 id=rid,
-                source=row.get("read_by") or "rule",
-                confirmed=bool(row.get("confirmed")) or row.get("read_by") == "rule+ai",
+                source=row.get("source") or "rule",
+                confirmed=bool(row.get("confirmed")) or row.get("source") == "rule+ai",
             )
             one.update({k: row[k] for k in ROW_EXTRA if row.get(k)})
             if row.get("wording") == "paraphrase":
@@ -356,6 +371,7 @@ def cards_index(work):
         return None
     head = {"kind": "evidence_index", "built": header.get("built"), "source": "cards"}
     head["documents"] = documents
+    head["cards_version"] = cards_version(header)
     return Index("cards", head, rows=lines)
 
 
@@ -562,12 +578,6 @@ def match_rows(indexes, words, tag, top=EVIDENCE_TOP, confirmed=None):
     return out
 
 
-# what the library's build may write beside a row (issue #324): the sub-heading of its table,
-# its wording with the abbreviations written out, and those nobody could write out; and (issue
-# #344) where two readings of it disagree, the kinds (`disputed`) and the other's wording
-ROW_EXTRA = ("context", "expanded", "unexplained", "disputed", "second_text")
-
-
 def _row_extras(row, doc):
     """{context, expanded, unexplained} of a row, each only where set; none for a tester's
     export, whose rows are paraphrases (issue #275)."""
@@ -608,10 +618,10 @@ def row_out(index, row, document, text, confirmed, tag):
         "section": row.get("section"),
         "strength": row.get("strength"),
         "level": row.get("level"),
-        "read_by": row.get("source") or "rule",
-        "status": status,
-        "confirmed": status == "confirmed",
     }
+    if row.get("grade"):  # the marker as printed (issue #369)
+        out["grade"] = str(row["grade"])
+    out.update(read_by=row.get("source") or "rule", status=status, confirmed=status == "confirmed")
     if date:
         out["confirmed_on"] = date
     if doc.get("wording") == "paraphrase":  # a tester's export (issue #275): not the wording
@@ -772,6 +782,9 @@ def cmd_evidence_match(args):
             claim["document"] = document
         claims.append(claim)
     out = {"ok": True, "indexes": listing, "claims": claims}
+    newer = [index.newer for index in indexes if index.newer]
+    if newer:  # a library built by a newer builder: read for what this plugin knows
+        out["say"] = newer[0]
     misses = ladder_misses(args.work, indexes, claims, confirmed)
     if misses:
         out["library"] = "not brought in"
@@ -814,36 +827,13 @@ def newer_edition(cited, tag):
     return bool(name) and name == was and year > then > 0
 
 
-def _row_parts(rid):
-    """(the document's hash, the row's key within it) of a row's id ("<sha>:<number>")."""
-    sha, _, key = str(rid or "").partition(":")
-    return sha, key
-
-
 def read_confirmed(path):
-    """The confirmations of a file, one per row id (the latest by date); lines that are not one
-    are passed over. A file that is not there holds none."""
-    out = {}
+    """The confirmations of a file, one per row id (the latest by date; library_format.py's
+    `read_confirmed_file`); stops on a file that cannot be read."""
     try:
-        with open(path, encoding="utf-8") as f:
-            lines = f.read().splitlines()
-    except FileNotFoundError:
-        return []
+        return read_confirmed_file(path)
     except (OSError, UnicodeDecodeError) as e:
         die("%s could not be read: %s" % (path, e))
-    for line in lines:
-        try:
-            rec = json.loads(line)
-        except ValueError:
-            continue
-        if not isinstance(rec, dict) or not rec.get("row") or not rec.get("sha"):
-            continue
-        rec = {k: rec.get(k) for k in ("row", "sha", "tag", "date")}
-        rec["row"], rec["sha"] = str(rec["row"]), str(rec["sha"])
-        was = out.get(rec["row"])
-        if was is None or str(rec.get("date") or "") >= str(was.get("date") or ""):
-            out[rec["row"]] = rec
-    return [out[k] for k in sorted(out)]
 
 
 def write_confirmed(path, records):
@@ -863,13 +853,13 @@ class Confirmations:
         self.by_row = {r["row"]: r for r in records}
         self.by_key = {}
         for r in records:
-            self.by_key.setdefault(_row_parts(r["row"])[1], []).append(r)
+            self.by_key.setdefault(split_row_id(r["row"])[1], []).append(r)
 
     def status(self, row, doc, cited):
         """(`confirmed`, `unconfirmed` or `stale`, the date of the confirmation or None) of a
         row of the document `doc`, for a claim citing the tag `cited`."""
         rid = row.get("id")
-        sha = doc.get("sha") or _row_parts(rid)[0]
+        sha = doc.get("sha") or split_row_id(rid)[0]
         rec = self.by_row.get(rid)
         if rec and rec["sha"] == sha:
             if newer_edition(cited, rec.get("tag")):
@@ -878,7 +868,7 @@ class Confirmations:
         tags = _tags(doc)
         older = [
             r
-            for r in self.by_key.get(_row_parts(rid)[1], [])
+            for r in self.by_key.get(split_row_id(rid)[1], [])
             if r["sha"] != sha and _tag_key(r.get("tag")) in tags
         ]
         if older:
@@ -950,7 +940,7 @@ def cmd_evidence_confirm(args):
             doc = found[1]
             records[rid] = {
                 "row": rid,
-                "sha": doc.get("sha") or _row_parts(rid)[0],
+                "sha": doc.get("sha") or split_row_id(rid)[0],
                 "tag": doc.get("tag"),
                 "date": today,
             }
@@ -979,9 +969,9 @@ def cmd_evidence_confirm(args):
 # ---------------------------------------------------------------- topic cards (issue #272)
 #
 # A topic card (issue #271: built by evidence_index.py library beside the library's index, a
-# header line {"kind": "topic_cards", "built"} and one line per card, {"subtopic", "point" (its
-# place in the sub-topic, from 1), "decision" (the point's text), "tag", "rows": [{"row", "page",
-# "number", "section", "strength", "level", "read_by", "confirmed", "rank", "matched", "text"}]})
+# header line {"v", "kind": "topic_cards", "built"} and one line per card, {"subtopic", "point" (its
+# place in the sub-topic, from 1), "decision" (the point's text), "tag", "rows": [the row's fields
+# with "rank", "matched", "text"]}; the card's row is library_format.py's, read in either shape)
 # holds, for one decision point and one guideline tag it cites, the rows its words ranked first.
 # After the card pass (issue #310) a card marked `"chosen_by": "model"` holds only the rows a
 # model read as governing the point, in its order, each with its one-line `paraphrase`; a card
@@ -995,20 +985,18 @@ def cmd_evidence_confirm(args):
 
 
 def read_cards(path):
-    """(header, cards) of a topic cards file, gzip-compressed or plain; stops on one that is not."""
+    """(header, cards) of a topic cards file, gzip-compressed or plain, its rows in the plain
+    row shape whichever version wrote them (library_format.py's `read_cards_file`); stops on
+    one that is not."""
     try:
-        with open(path, "rb") as f:
-            data = f.read()
-        if data[:2] == b"\x1f\x8b":
-            data = gzip.decompress(data)
-        lines = [line for line in data.decode("utf-8").splitlines() if line.strip()]
-        header = json.loads(lines[0])
-        cards = [json.loads(line) for line in lines[1:]]
-    except (OSError, ValueError, EOFError, IndexError) as e:
+        header, cards = read_cards_file(path)
+    except (OSError, ValueError, EOFError, UnicodeDecodeError) as e:
+        if "not a topic cards file" in str(e):
+            die("%s is not a topic cards file" % path)
         die("%s is not a readable topic cards file: %s" % (path, e))
-    if not isinstance(header, dict) or header.get("kind") != "topic_cards":
-        die("%s is not a topic cards file" % path)
-    return header, [c for c in cards if isinstance(c, dict) and isinstance(c.get("rows"), list)]
+    if header is None:
+        die("%s is not a readable topic cards file: not found" % path)
+    return header, cards
 
 
 def _point_body(point):
@@ -1039,15 +1027,18 @@ def card_rows_out(card, confirmed, counts):
     row both a rule and a model read alike counts as confirmed, as `evidence-match` has it)."""
     out = []
     for row in card["rows"]:
-        rid = str(row.get("row") or "")
+        rid = str(row.get("id") or "")
         if not rid:
             continue
-        sha = _row_parts(rid)[0]
-        seen = {"id": rid, "confirmed": row.get("confirmed") or row.get("read_by") == "rule+ai"}
+        sha = split_row_id(rid)[0]
+        seen = {"id": rid, "confirmed": row.get("confirmed") or row.get("source") == "rule+ai"}
         status, date = confirmed.status(seen, {"sha": sha, "tag": card.get("tag")}, card["tag"])
         counts[status] = counts.get(status, 0) + 1
-        one = {k: row.get(k) for k in ("row", "page", "number", "section", "strength", "level")}
-        one.update(read_by=row.get("read_by") or "rule", status=status)
+        one = {"row": rid}
+        one.update({k: row.get(k) for k in ("page", "number", "section", "strength", "level")})
+        if row.get("grade"):  # the marker as printed (issue #369)
+            one["grade"] = str(row["grade"])
+        one.update(read_by=row.get("source") or "rule", status=status)
         if date:
             one["confirmed_on"] = date
         if row.get("wording") == "paraphrase":  # a tester's export (issue #275)
@@ -1165,24 +1156,23 @@ def cmd_topic_cards(args):
         json.dump(doc, f, ensure_ascii=False, indent=1)
         f.write("\n")
     n_cards = sum(len(i["cards"]) for i in items) + sum(len(c) for c in asked.values())
-    print(
-        json.dumps(
-            {
-                "ok": True,
-                "file": out_path,
-                "built": header.get("built"),
-                "items": len(items),
-                "cards": n_cards,
-                "rows": sum(counts.values()),
-                "status": counts,
-                "left_out": left_out,
-                "subtopics": {
-                    "asked": len(asked),
-                    "with_cards": sum(1 for c in asked.values() if c),
-                },
-            }
-        )
-    )
+    said = {
+        "ok": True,
+        "file": out_path,
+        "built": header.get("built"),
+        "items": len(items),
+        "cards": n_cards,
+        "rows": sum(counts.values()),
+        "status": counts,
+        "left_out": left_out,
+        "subtopics": {
+            "asked": len(asked),
+            "with_cards": sum(1 for c in asked.values() if c),
+        },
+    }
+    if cards_version(header) > CARDS_VERSION:  # built by a newer builder: read for what it knows
+        said["say"] = newer_line("topic cards", cards_version(header), CARDS_VERSION)
+    print(json.dumps(said))
 
 
 # ---------------------------------------------------------------- papers worth adding (issue #277)

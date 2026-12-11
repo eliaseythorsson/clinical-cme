@@ -64,7 +64,7 @@ def write_paraphrases(folder, lines, para=PARA, extra=()):
         {"row": ids[text], "text_sha": ex.text_sha(text), "paraphrase": p}
         for text, p in para.items()
     ] + list(extra)
-    path = folder / "_rows" / ex.PARAPHRASES
+    path = folder / "_rows" / ex.lf().PARAPHRASES
     path.write_text("".join(json.dumps(r) + "\n" for r in recs), encoding="utf-8")
     return str(path)
 
@@ -144,8 +144,8 @@ def test_todo_lists_the_rows_without_a_current_paraphrase_the_cards_rows_first(l
     assert GADGETS[3][0] not in texts
     assert len(found) == len(WIDGETS) + len(GADGETS) - 2
     in_cards = {
-        r["row"]
-        for c in ex.read_cards(str(folder / "_index" / "cards.jsonl"))[1]
+        r["id"]
+        for c in ex.lf().read_cards_file(str(folder / "_index" / "cards.jsonl"))[1]
         for r in c["rows"]
     }
     first = [r["row"] in in_cards for r in found]
@@ -277,9 +277,9 @@ def test_a_row_the_owner_confirmed_stays_confirmed(library, tmp_path):
 
 def test_the_paraphrases_kept_in_the_library_folder_rebuild_nothing(library):
     folder, _, _ = library
-    (folder / "_rows" / ex.PARAPHRASES).unlink(missing_ok=True)
+    (folder / "_rows" / ex.lf().PARAPHRASES).unlink(missing_ok=True)
     before = ei.library_fingerprint(str(folder))
-    (folder / "_rows" / ex.PARAPHRASES).write_text('{"row": "x"}\n')
+    (folder / "_rows" / ex.lf().PARAPHRASES).write_text('{"row": "x"}\n')
     assert ei.library_fingerprint(str(folder)) == before
 
 

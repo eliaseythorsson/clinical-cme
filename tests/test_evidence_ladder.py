@@ -33,7 +33,7 @@ def small_files_only(work, confirm=()):
 
 
 def pregnancy_rid(cards):
-    return next(r["row"] for c in cards[1:] for r in c["rows"] if r["text"] == PREGNANCY)
+    return next(r["id"] for c in cards[1:] for r in c["rows"] if r["text"] == PREGNANCY)
 
 
 def match(work, *finds):

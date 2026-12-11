@@ -37,6 +37,14 @@ work.json; every later command of the job reads it there (a `--today` given to i
 # apply-mapping) are not here: they are the repo's maintain.py. The same test keeps this map and
 # the modules in step; why the engine is a package and how its modules were cut: ADR 0024.
 #
+#   library_format.py
+#     the library's files
+#     folding text
+#     a row
+#     the line
+#     the database's columns
+#     topic cards
+#     confirmations
 #   constants.py
 #     the defaults and the constants
 #   spacing.py

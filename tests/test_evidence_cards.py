@@ -92,19 +92,19 @@ def db(tmp_path):
 
 def test_a_point_gets_the_rows_its_words_rank_first_and_the_subject_weighs_nothing(db):
     lines, report = ei.build_cards(db, BLUEPRINT, "2031-01-02")
-    assert lines[0] == {"v": ei.CARDS_VERSION, "kind": "topic_cards", "built": "2031-01-02"}
+    assert lines[0] == {"v": ei.lf.CARDS_VERSION, "kind": "topic_cards", "built": "2031-01-02"}
     cards = {(c["point"], c["tag"]): c for c in lines[1:]}
     pregnancy = cards[(1, "WS widgets 2031")]
     assert pregnancy["subtopic"] == "WID-01a" and pregnancy["decision"].startswith("Whether")
     first = pregnancy["rows"][0]
     assert first["text"].startswith("Do not offer sprocket therapy")
-    assert (first["page"], first["strength"], first["level"], first["read_by"]) == (
+    assert (first["page"], first["strength"], first["level"], first["source"]) == (
         4,
         "strong",
         "B",
         "rule",
     )
-    assert first["row"].startswith("a" * 16 + ":")
+    assert first["id"].startswith("a" * 16 + ":")  # the plain row (issue #369)
     # "widget" is in every row of the guideline: it is held by none, as it tells none apart
     assert sorted(first["matched"]) == ["carrier", "pregnancy", "sprocket", "therapy"]
     assert all("widget" not in r["matched"] for c in lines[1:] for r in c["rows"])
