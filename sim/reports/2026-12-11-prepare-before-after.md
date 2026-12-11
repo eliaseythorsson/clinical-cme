@@ -39,7 +39,7 @@ Both reports give the harness commit (`309a18c`) as "commit". The skill version 
 | Publishes | 1 | 1 |
 | Helpers started | 3: author (Parts `all`), checker (`sealed_questions.md`), tag checker (`tag_checks_1.md`) | 3: the same three |
 | Where the briefs came from | The examiner put them together from SKILL.md's prompt block (author, checker). The tag checker's list came from `tag_checks.checkers` in `prepare`'s JSON. | `next.helpers` gave each brief in full, with role, model, `wait` and paths |
-| References the examiner read | `preparing.md` §2 (69 lines, 811 words), plus SKILL.md's preparation prompts (SKILL.md 250 lines) | `preparing.md` §2 (41 lines, 442 words); SKILL.md 243 lines, with no prompt block |
+| References the examiner read | `preparing.md` §2 (69 lines, 811 words; this session read the whole file, 138 lines), plus SKILL.md's preparation prompts (SKILL.md 250 lines) | `preparing.md` §2 (41 lines, 442 words); SKILL.md 243 lines, with no prompt block |
 | Slip: a checker missed | none | none |
 | Slip: `--revised` missing | not exercised (clean round, no send-back) | not exercised |
 | Slip: `next/lint.md` read by the examiner | no | no |
@@ -82,3 +82,5 @@ both stashed the same prepared round.
   owner's sign-off on one real overnight preparation stays open (#143).
 - Blinding with a separate examiner agent, token cost and clinical quality: no helper agent
   or scorer could be started.
+- Variation between runs: there was one run per side, so a slip that happens only some of the
+  time would not show here.
