@@ -37,6 +37,7 @@ from .library_format import (
     CARDS_VERSION,
     DB_VERSION,
     ROW_EXTRA,
+    NotCardsFile,
     cards_version,
     db_columns,
     db_version,
@@ -990,9 +991,9 @@ def read_cards(path):
     one that is not."""
     try:
         header, cards = read_cards_file(path)
+    except NotCardsFile:
+        die("%s is not a topic cards file" % path)
     except (OSError, ValueError, EOFError, UnicodeDecodeError) as e:
-        if "not a topic cards file" in str(e):
-            die("%s is not a topic cards file" % path)
         die("%s is not a readable topic cards file: %s" % (path, e))
     if header is None:
         die("%s is not a readable topic cards file: not found" % path)

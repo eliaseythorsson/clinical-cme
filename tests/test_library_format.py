@@ -143,6 +143,12 @@ def graded_library(work, version=None, more=None):
         return
     db = sqlite3.connect(path)
     keep = lf.db_columns(version)
+    if not keep:  # DB_VERSION 1: passages alone (issue #247)
+        db.executescript("drop table rows; drop table rows_fts;")
+        db.execute("update meta set value = ? where key = 'v'", (str(version),))
+        db.commit()
+        db.close()
+        return
     kinds = ", ".join("%s %s" % (n, k) for n, k, _ in lf.ROW_COLUMNS if n in keep)
     kinds += "".join(", %s text" % c for c in more or ())
     db.executescript(
@@ -172,12 +178,22 @@ def test_the_engine_gives_a_rows_grade_as_printed(work):
 
 
 @fts5
-def test_an_older_database_is_read_by_its_version(work):
-    graded_library(work, version=4)
+@pytest.mark.parametrize("version", [1, 2, 3, 4])
+def test_an_older_database_is_read_by_its_version(work, version):
+    graded_library(work, version=version)
     out = match(work)
-    row = out["claims"][0]["rows"][0]
-    assert "grade" not in row and row["level"] == "B" and "say" not in out
+    (said,) = out["indexes"]
+    assert said["form"] == "database" and "say" not in out
+    claim = out["claims"][0]
+    if version == 1:  # no rows: the claim gets passages alone
+        assert "rows" not in said and "rows" not in claim
+        return
+    assert said["rows"] == 10
+    row = claim["rows"][0]
+    assert "grade" not in row and row["level"] == "B" and row["read_by"] == "rule"
     assert row["text"].startswith("Do not offer sprocket therapy")
+    # the fields of a later version are not there; those of its own are read
+    assert not {"context", "expanded", "unexplained", "disputed", "second_text"} & set(row)
 
 
 @fts5
@@ -273,8 +289,9 @@ def test_the_builder_finds_the_format_beside_itself_before_the_plugins(tmp_path)
     assert os.path.dirname(beside.__file__) == str(tmp_path)
     assert not (tmp_path / "__pycache__").exists()  # no bytecode written beside it
     assert os.path.dirname(ei.lf.__file__) == ENGINE  # in the repository: the plugin's
-    with pytest.raises(ImportError, match="library_format.py"):
+    with pytest.raises(ImportError) as told:  # an old library workflow: what to add, exactly
         ei.load_format(str(tmp_path / "nowhere"))
+    assert "curl -fsSL -o /tmp/library_format.py " + ei.FORMAT_URL in str(told.value)
 
 
 def test_the_library_workflow_downloads_the_format_beside_the_scripts():
@@ -284,3 +301,4 @@ def test_the_library_workflow_downloads_the_format_beside_the_scripts():
         workflow = f.read()
     rel = os.path.relpath(os.path.join(ENGINE, "library_format.py"), root).replace(os.sep, "/")
     assert "-o /tmp/library_format.py" in workflow and "/main/" + rel in workflow
+    assert ei.FORMAT_URL in workflow

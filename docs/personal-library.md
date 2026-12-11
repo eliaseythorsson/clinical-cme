@@ -71,6 +71,22 @@ The summary then lists it under `checked`. The mark holds for that file only: re
 and it is looked at again (flagged, if it still reads short, with a note that the mark was for
 another file).
 
+### Updating an existing library (8.13.0)
+
+From version 8.13.0 the build reads the library's format from a third file,
+`library_format.py`, beside `evidence_index.py` and `evidence_rows.py` (issue #369). A library
+repository set up from an earlier template has a workflow that downloads only the two scripts,
+and its next build stops with a message saying what to add. Add this to the `Tools` step of
+`.github/workflows/index.yml`, after the curl for `evidence_rows.py`:
+
+```
+curl -fsSL -o /tmp/library_format.py \
+  https://raw.githubusercontent.com/eliaseythorsson/clinical-cme/main/plugins/clinical-cme/skills/clinical-cme/scripts/cme_engine/library_format.py
+```
+
+A library built on your computer from a copy of this repository needs nothing: the scripts
+find the file in the plugin's folder. Copied elsewhere, put the file beside them.
+
 ## What a round does with it
 
 At the start, the assistant copies only the two small files, `cards.jsonl` and `confirmed.jsonl`, into the

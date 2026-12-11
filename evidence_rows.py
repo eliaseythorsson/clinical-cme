@@ -142,6 +142,9 @@ FORMAT_FILE = "library_format.py"
 REPO_FORMAT = os.path.join(
     "plugins", "clinical-cme", "skills", "clinical-cme", "scripts", "cme_engine", FORMAT_FILE
 )
+FORMAT_URL = "https://raw.githubusercontent.com/eliaseythorsson/clinical-cme/main/" + "/".join(
+    ("plugins", "clinical-cme", "skills", "clinical-cme", "scripts", "cme_engine", FORMAT_FILE)
+)
 
 
 def load_format(here=None):
@@ -161,8 +164,12 @@ def load_format(here=None):
                 sys.dont_write_bytecode = keep
             return module
     raise ImportError(
-        "%s is neither beside %s nor in the plugin: download it beside it "
-        "(docs/personal-library.md)" % (FORMAT_FILE, os.path.join(here, "evidence_rows.py"))
+        "%s is neither beside %s nor in the plugin. Since 8.13.0 a library build needs it as a "
+        "third file beside the two scripts: add to your library's workflow (.github/workflows/"
+        "index.yml, step Tools), after the curl for evidence_rows.py:\n"
+        "  curl -fsSL -o /tmp/%s %s\n"
+        "(docs/personal-library.md, Updating an existing library)"
+        % (FORMAT_FILE, os.path.join(here, "evidence_rows.py"), FORMAT_FILE, FORMAT_URL)
     )
 
 

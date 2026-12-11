@@ -269,6 +269,10 @@ CARDS_KIND = "topic_cards"
 CARD_LEAVES = ("abbr",)  # a card's row has `expanded`, which writes them out
 
 
+class NotCardsFile(ValueError):
+    """A file read as topic cards that is not one (its first line is not a cards header)."""
+
+
 def cards_header(built):
     """The first line of a cards file."""
     return {"v": CARDS_VERSION, "kind": CARDS_KIND, "built": built}
@@ -303,8 +307,8 @@ def cards_version(header):
 
 def read_cards_file(path):
     """(header, cards) of a cards file, gzip-compressed or plain, each card's rows in the plain
-    row shape; (None, []) when there is no file. Raises ValueError (or OSError, EOFError) on
-    one that is not a cards file."""
+    row shape; (None, []) when there is no file. Raises NotCardsFile on a file whose header is
+    not a cards header, ValueError (or OSError, EOFError) on one that cannot be read."""
     try:
         with open(path, "rb") as f:
             data = f.read()
@@ -317,7 +321,7 @@ def read_cards_file(path):
         raise ValueError("empty")
     header = json.loads(lines[0])
     if not isinstance(header, dict) or header.get("kind") != CARDS_KIND:
-        raise ValueError("not a topic cards file")
+        raise NotCardsFile("not a topic cards file")
     cards = []
     for line in lines[1:]:
         card = json.loads(line)

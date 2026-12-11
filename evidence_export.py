@@ -142,11 +142,12 @@ def read_confirmed(path):
     return {r["row"]: r["sha"] for r in lf().read_confirmed_file(path)} if path else {}
 
 
-# what a card's row holds of the guideline's wording, which the export leaves out: its text and
-# section, and (issue #324) its sub-heading, the wording with its abbreviations written out, the
-# abbreviations themselves and those left unexplained; and (issue #344) the other reading's
-# wording of a disputed row; and the card pass's paraphrase, which the export tests on its own
 def card_wording():
+    """What a card's row holds of the guideline's wording, which the export leaves out: its
+    text and section heading, the fields of the abbreviation pass (`library_format.ROW_ABBREV`,
+    issue #324: the table's sub-heading, the wording written out, the abbreviations and those
+    left unexplained), the card pass's paraphrase (tested on its own, `card_paraphrase`) and the
+    other reading's wording of a disputed row (issue #344)."""
     return ("text", "section") + lf().ROW_ABBREV + ("paraphrase", "second_text")
 
 
