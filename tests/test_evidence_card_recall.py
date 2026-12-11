@@ -155,3 +155,51 @@ def test_a_database_built_before_the_written_out_wording_is_matched_by_text_and_
     assert "gizmo" not in dict((r, w) for r, _, w in found)[1]  # no written-out wording here
     assert ei.card_candidates(db, [], words) == [] and ei.card_candidates(db, [0], {}) == []
     db.close()
+
+
+def first_pass_key(path, point):
+    """The key a pair had in #310's pass: its candidates were the rows `card_rows` ranks."""
+    db = sqlite3.connect(path)
+    try:
+        text = BLUEPRINT["GIZ"]["subtopics"]["GIZ-01"]["GIZ-01a"]["points"][point - 1]
+        found = ei.card_rows(db, [0], list(ei.point_words(text)), 8, 0)
+        rows = [
+            dict(
+                zip(
+                    ("row", "text"),
+                    db.execute("select id, text from rows where rowid = ?", (r,)).fetchone(),
+                )
+            )
+            for r, _, _ in found
+        ]
+    finally:
+        db.close()
+    return text, ei.card_key(text, TAG, rows), rows
+
+
+def test_until_asked_again_a_pair_keeps_the_card_its_first_answer_made(db):
+    text, old, before = first_pass_key(db, 1)
+    assert before and old != candidates(db, 1)["key"]  # the wider match changed its candidates
+    answers = {old: {"key": old, "keep": [{"row": before[0]["row"], "paraphrase": "Zap  them."}]}}
+    lines, report = ei.build_cards(db, BLUEPRINT, "2032-01-02", 3, 8, answers)
+    card = next(c for c in lines[1:] if c["point"] == 1)
+    assert card["chosen_by"] == "model" and card["awaiting"] is True
+    assert [(r["row"], r["paraphrase"]) for r in card["rows"]] == [(before[0]["row"], "Zap them.")]
+    assert report["pass"]["carried"] == 1 and report["pass"]["waiting"] == 2
+    # it is asked again with its new candidates; that answer then stands alone
+    todo = {t["point"]: t for t in ei.card_todo(db, BLUEPRINT, answers)}
+    new, last = todo[1]["key"], todo[1]["candidates"][-1]["row"]
+    answers[new] = {"key": new, "keep": [{"row": last, "paraphrase": "X."}]}
+    lines, report = ei.build_cards(db, BLUEPRINT, "2032-01-02", 3, 8, answers)
+    card = next(c for c in lines[1:] if c["point"] == 1)
+    assert "awaiting" not in card and [r["paraphrase"] for r in card["rows"]] == ["X."]
+    assert report["pass"]["carried"] == 0 and report["pass"]["kept"] == 1
+
+
+def test_until_asked_again_a_pair_its_first_answer_emptied_has_no_card(db):
+    _, old, _ = first_pass_key(db, 1)
+    answers = {old: {"key": old, "keep": [], "note": "none"}}
+    lines, report = ei.build_cards(db, BLUEPRINT, "2032-01-02", 3, 8, answers)
+    assert all(c["point"] != 1 for c in lines[1:])  # not the rank's rows the model turned down
+    assert report["pass"]["carried"] == 1
+    assert any(t["point"] == 1 for t in ei.card_todo(db, BLUEPRINT, answers))

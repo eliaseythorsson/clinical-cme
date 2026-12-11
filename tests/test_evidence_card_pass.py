@@ -116,6 +116,7 @@ def test_a_card_keeps_only_the_rows_the_model_kept_in_its_order_with_its_paraphr
         "rows_kept": 1,
         "pruned": 2,
         "emptied": 1,
+        "carried": 0,
         "waiting": 1,
         "faulty": 0,
     }

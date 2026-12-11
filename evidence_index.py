@@ -1020,7 +1020,8 @@ def build_cards(db_path, blueprint, today, top=CARD_ROWS, candidates=0, answers=
     With `candidates` (issue #310) each pair is matched to that many rows, the candidates of the
     card pass (`docs/card-pass.md`; `card_candidates`, issue #339), and its card is what the model's answer kept of them
     (`answers`, `read_card_answers`; `choose_card`); a pair without a current answer keeps the
-    rows the rank alone keeps, as without the pass. `report["pass"]` counts them. With
+    card its answer to #310's candidates made (`awaiting`), or else the rows the rank alone
+    keeps, as without the pass. `report["pass"]` counts them. With
     `answers` None the cards are the candidates themselves, each with its `key` (`card-todo`)."""
     db = sqlite3.connect(db_path)
     try:
@@ -1099,13 +1100,16 @@ def build_cards(db_path, blueprint, today, top=CARD_ROWS, candidates=0, answers=
                 if candidates:
                     card["key"] = card_key(point, tag, rows)
                     if answers is not None:
-                        card = choose_card(  # unanswered: the rank's rows (#339)
+                        card = choose_card(  # unanswered: the earlier answer's, or the rank's
                             card,
                             answers,
                             top,
                             told,
                             lambda d=documents, w=words: card_lines(
                                 card_rows(db, d, list(w), top), w
+                            ),
+                            lambda d=documents, w=words: card_lines(
+                                card_rows(db, d, list(w), max(top, candidates), 0), w
                             ),
                         )
                         if card is None:
@@ -1134,7 +1138,7 @@ def build_cards(db_path, blueprint, today, top=CARD_ROWS, candidates=0, answers=
 
 CARD_ANSWERS = "_cards.ai.jsonl"  # in AI_FOLDER; no library file can be named so ("_" first)
 CARD_PARAPHRASE_WORDS = 40  # a paraphrase of more words is not one line
-CARD_PASS_COUNTS = ("kept", "rows_kept", "pruned", "emptied", "waiting", "faulty")
+CARD_PASS_COUNTS = ("kept", "rows_kept", "pruned", "emptied", "carried", "waiting", "faulty")
 
 
 def card_key(point, tag, rows):
@@ -1211,28 +1215,46 @@ def card_answer_fits(answer, rows):
     return all(k["row"] in ids for k in answer["keep"])
 
 
-def choose_card(card, answers, top, told, ranked=None):
+def _answered_card(card, rows, answer):
+    """The card an answer that fits `rows` makes: its kept rows in its order, each with its
+    `paraphrase`, and `chosen_by` "model"; None when it kept none."""
+    if not answer["keep"]:
+        return None
+    by_id = {r["row"]: r for r in rows}
+    kept = [
+        dict(by_id[k["row"]], paraphrase=" ".join(k["paraphrase"].split())) for k in answer["keep"]
+    ]
+    return dict(card, rows=kept, chosen_by="model")
+
+
+def choose_card(card, answers, top, told, ranked=None, previous=None):
     """The card a pair of the card pass gets (`build_cards`), or None: with a current answer, its
     kept rows in its order, each with its `paraphrase`, and `chosen_by` "model"; None when the
-    answer kept none (`emptied`). Without one, or with one that keeps a row not among the
-    candidates (`faulty`), the rows the rank alone keeps (`waiting`): `ranked()`, the card as
-    without the pass (None when it has none), or else the best of the candidates. `told`
-    counts."""
+    answer kept none (`emptied`). Without one, the card the pair's answer to its candidates of
+    #310 made (`carried`, until it is asked again; issue #339): `previous()` gives those
+    candidates (the rows `card_rows` ranks, every one that counts), and an answer kept under
+    their key stands for them, its card marked `awaiting`; one that kept none, none. Without
+    either, or with an answer that keeps a row not among the candidates (`faulty`), the rows
+    the rank alone keeps (`waiting`): `ranked()`, the card as without the pass (None when it
+    has none), or else the best of the candidates. `told` counts."""
     rows, key = card["rows"], card.pop("key")
     answer = answers.get(key)
-    by_id = {r["row"]: r for r in rows}
     if card_answer_fits(answer, rows):
-        if not answer["keep"]:
+        made = _answered_card(card, rows, answer)
+        if made is None:
             told["emptied"] += 1
             return None
-        kept = [
-            dict(by_id[k["row"]], paraphrase=" ".join(k["paraphrase"].split()))
-            for k in answer["keep"]
-        ]
         told["kept"] += 1
-        told["rows_kept"] += len(kept)
-        told["pruned"] += len(rows) - len(kept)
-        return dict(card, rows=kept, chosen_by="model")
+        told["rows_kept"] += len(made["rows"])
+        told["pruned"] += len(rows) - len(made["rows"])
+        return made
+    if answer is None and previous is not None:
+        before = previous()
+        earlier = answers.get(card_key(card["decision"], card["tag"], before)) if before else None
+        if card_answer_fits(earlier, before):
+            told["carried"] += 1
+            made = _answered_card(card, before, earlier)
+            return dict(made, awaiting=True) if made else None
     told["faulty" if answer is not None else "waiting"] += 1
     if ranked is not None:
         rows = ranked()

@@ -25,8 +25,12 @@ abbreviations written out (`expanded`) or its table's sub-heading (`context`), w
 did not read; it ranked ninth or lower; or it held only one of the point's words that weigh.
 So the candidates (`card_candidates`) are matched over the row's text with its `expanded`
 wording (in full) and over its `context` and section heading (for half), and when fewer than 8
-rows hold two of the point's words, rows holding one fill the list after them. A pair without
-a current answer still keeps the rows the rank alone keeps (`card_rows`), as before the pass.
+rows hold two of the point's words, rows holding one fill the list after them. That changes
+the candidates of most pairs, so each is asked again; until it is, a pair the first pass
+answered keeps the card that answer made (`"awaiting": true` beside `"chosen_by": "model"`, or
+no card where it kept none), found by the key of its candidates then (every row `card_rows`
+ranks). Only a pair with neither answer keeps the rows the rank alone keeps, as before the
+pass, so a row holding one word is never on a card the model did not choose.
 
 Everything the model reads and returns is the owner's guideline text. It runs on the owner's
 account, on his own copies, and its answers are kept in his library folder; none of it (rows,
@@ -54,7 +58,8 @@ side and the library built (`personal-library.md`):
    (`--out` for elsewhere). The weekly build does the same, and a new or changed answer file
    counts as a change for `--if-changed`. The summary's `cards.pass` counts the cards `kept` (a
    model's answer with rows), `rows_kept`, the candidate rows `pruned`, the pairs `emptied` (no
-   row governs: no card), those `waiting` (no current answer), `faulty` (an answer that keeps a
+   row governs: no card), those `carried` (no current answer: the first pass's answer stands
+   until the pair is asked again, issue #339), those `waiting` (no answer at all), `faulty` (an answer that keeps a
    row not among the candidates: asked again), the `answers` read and the lines that are not an
    answer (`problems`, by line number, never wording).
 4. Re-rate a sample of cards against their pages (the 15 of #271's comment first), and correct a
