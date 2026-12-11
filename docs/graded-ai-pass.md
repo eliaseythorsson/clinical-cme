@@ -24,14 +24,15 @@ strength and certainty as printed), and `second_merge` sets the two readings sid
 - A row only the model read is kept as `ai`, unconfirmed; one it gave twice is kept once.
 - A row only the rule read is **left out where the model read its page** (a row of the
   model's starts on that page) and kept elsewhere (`rule_only` counts all, `rule_only_out`
-  those left out). Why, with numbers: in the pilot below 11 rule rows had no partner on a page
-  the model read; 8 were the rule's misreadings (a start cut off at a page or column break,
-  a figure's caption or a running head inside, a list's stem with one item, one statement in
-  two overlapping rows), whose statement the model read whole, and 3 were second rows of a
-  statement another row of the rule already holds; none was a recommendation the model had
-  missed. Kept, they would stand beside the model's row of the same statement. This is #321's
-  finding for ESC again; unlike ESC a page the model was not given keeps its rule rows, since
-  here the pages are chosen by marks, not by a table's header.
+  those left out). Why, with numbers: in the pilot below 7 rule rows had no partner on a
+  page the model read, and all 7 were the rule's misreadings (a start cut off at a page or
+  column break with a running head in its place, a figure's caption inside, a list's stem cut
+  inside an item, one statement in two overlapping rows, a list's items as rows of their
+  own); the model read the statement of each whole. None was a recommendation the model had
+  missed. Kept, they would stand beside the model's row of the same statement. This is
+  #321's finding for ESC again. Unlike ESC, a page the model was not given keeps its rule
+  rows, since here the pages are chosen by marks, not by a table's header: the 5 rule-only
+  rows on such pages were second copies (a summary's wording of a statement of the body).
 
 An answer under the generic brief for a document of another family (NICE, ESC) is still held,
 not merged (#331).
@@ -105,6 +106,45 @@ Six documents with the most gate faults, read by one model in one session under 
 wording here). Three were read whole and three in part (the pages of their known faults); the
 part reads are counted against the rule's rows of those pages.
 
-PILOT_TABLE
+| Document | Read | Rule rows there | Model rows | Agree (model's wording) | Disagree | Rule only: left out, kept | Model only |
+|---|---|---|---|---|---|---|---|
+| ESMO irAE 2022 | whole, lines near a marker (11 pages) | 59 | 60 | 56 (2) | 1 figures | 2, 0 | 3 |
+| ESGE Barrett 2023 | the body's boxes, lines near a marker (12 pages) | 34 | 31 | 30 (1) | 0 | 0, 4 | 1 |
+| BTS nodules 2015 | the summary, whole pages 1-6 | 71 | 70 | 69 (0) | 1 figures | 0, 1 | 0 |
+| Baveno VIII 2026 | pages 12-13, whole | 41 | 41 | 40 (0) | 0 | 1, 0 | 1 |
+| KDIGO transplant recipient 2009 | pages 46-51, lines near a marker | 26 | 24 | 23 (0) | 1 words | 2, 0 | 0 |
+| EASL HBV 2025 | page 56 of the closing table, whole | 8 | 24 | 23 (0) | 0 | 2, 0 | 1 |
+| All six | | 239 | 250 | 241 (3) | 3 | 7, 5 | 6 |
 
-Tokens: PILOT_TOKENS
+In the trial build 241 rows of these families are `rule+ai`, confirmed (none before), 6 are
+`ai`, and the library has one row fewer. EASL HBV's table repeats the body: 23 of its 24
+statements were paired with the rule's rows of other pages.
+
+What the merge showed, by kind (guideline and page; the wording is in the library folder):
+
+- A known gate fault caught: a list's stem without its items (ESMO irAE p. 17, gate B6): the
+  model's wording, confirmed. A stem cut inside its second item (KDIGO transplant p. 48, a
+  sibling of gate B3's row): left out, the model's rows of each item agree with the rule's.
+- New, in no gate: a start cut at a column break with another paragraph's sentence in front
+  (ESMO irAE p. 13) and at a page break with the running head in front (Baveno VIII p. 13):
+  left out, the model's row kept as `ai`; a figure's caption and legend inside a statement
+  (ESMO irAE p. 15-16): the same; a statement begun on the page before (ESMO irAE p. 18-19):
+  the model's wording; a dose range without its dash (ESMO irAE p. 16) and a page number
+  inside a sentence (BTS nodules p. 2): listed as `figures`; a recommendation with a list
+  that the rule read in neither place (ESGE Barrett p. 2 and 8): `ai`; one statement in two
+  overlapping rows (KDIGO transplant p. 51) and a list's items as rows of their own (EASL
+  HBV p. 56): left out.
+- Of the 3 disagreements, 2 were the rule's faults and 1 the model's (a joining word set
+  with the wrong item of a list): a disagreement cannot say which reading is right.
+- Of the 6 model-only rows, 4 are statements the rule misread or missed and 2 are statements
+  without a grade in a list of graded ones.
+- Lines near a marker (`--window`) cost the model four box starts in one guideline (ESGE
+  Barrett), a list under its stem and a statement's first lines on the page before (ESMO
+  irAE): whole pages, and the page before, are the rule above.
+
+Tokens: 250 rows for about 55,000 tokens (30,000 of pages read, 25,000 of answer written as
+JSON lines; the brief not counted): 220 a row, with half the pages cut to the lines near a
+marker. With whole pages, about 350 a row. The rest of the two families (about 4,100 rows in
+81 documents) is then about 1.4 million tokens, and about 1.8 million with the brief given to
+each of some 110 readers; a long guideline with few graded statements (a 200-page guideline
+with 30 rows) costs by its pages, not its rows.

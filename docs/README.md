@@ -9,6 +9,7 @@
 | [esc-ai-pass.md](esc-ai-pass.md) | The AI pass for ESC guidelines' recommendations: the model's brief, and how its rows are merged with the rule's (issue #268) |
 | [card-pass.md](card-pass.md) | The card pass: a model keeps only the rows that govern each topic card's decision point, with a one-line paraphrase; how to run it and the brief (issue #310) |
 | [guideline-ai-pass.md](guideline-ai-pass.md) | The AI pass for a guideline no rule reads: which pages the model is given, its brief, and its answer as the document's rows in the publisher's own grades (issue #282) |
+| [graded-ai-pass.md](graded-ai-pass.md) | The second (model) reading of a graded or BTS guideline: what is added to the generic brief, how the merge with the rule's rows agrees, disagrees and leaves out, and the pilot on six (issue #344) |
 | [abbreviation-pass.md](abbreviation-pass.md) | Abbreviations written out beside a row's wording and a table's sub-headings kept as its context: the sources in order, and the model's two passes with their briefs (issue #324) |
 | [tester-export.md](tester-export.md) | The tester export: rows and topic cards as paraphrases without the guidelines' wording, the paraphrase brief, and how a tester builds the full version from their own downloads (issue #275) |
 | [usage-measurement.md](usage-measurement.md) | Measured usage of Full and Economy rounds |

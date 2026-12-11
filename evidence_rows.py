@@ -33,6 +33,8 @@ guideline text, so they stay where the learner's library is (`docs/personal-libr
         The rule's rows of an ESC guideline merged with the model's (`merge`): counts, each
         disagreement on class or level, and each line of the model's file that is not a row.
         `--pages` takes only the rule's rows of those pages, for a model that read only them.
+        With an answer under the generic brief: a graded or BTS guideline's second reading
+        (issue #344, `docs/graded-ai-pass.md`), each disagreement with its kinds.
 
 The row. Every family's parser returns a list of dicts in page order with at least
 
@@ -101,6 +103,10 @@ A guideline no family reads (issue #282) has its rows from a model's answer alon
 (`generic_rows`, `with_ai`; the brief is `docs/guideline-ai-pass.md`): page, text, strength and
 level (the certainty) in the publisher's own words as printed, number, section, context, grade;
 `source` "ai", unconfirmed.
+
+A graded or BTS guideline is read a second time by a model under the same brief, and
+`second_merge` sets the two readings side by side as `merge` does for ESC (issue #344;
+`docs/graded-ai-pass.md`): "rule+ai" where grade and wording agree, each disagreement listed.
 
 Python 3.8+, standard library only; PDFs need `pdftotext` and `pdfinfo` (poppler-utils).
 """
