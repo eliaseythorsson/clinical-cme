@@ -2194,6 +2194,11 @@ def _graded_bullets_before(text, lo, bullet, after):
     return after, None, " ".join((text[start:end] + " " + " ".join(items)).split())
 
 
+# a list item's next line that goes on with it: a small letter, or a sign's bar or a sign the
+# line before was cut at ("... levels >", then "−200 units", the Journal of Hepatology's "≥")
+GRADED_ITEM_GOES_ON = re.compile(r"\s*(?:[a-z]|[\u2212\u2264\u2265<>=\u00b1])")
+
+
 def _graded_list_after(text, at):
     """The list a statement's marker leads into ("... for the following (1A):" and its bullets),
     as text to add to the row; "" when the marker is not followed by a colon. A list whose
@@ -2216,7 +2221,7 @@ def _graded_list_after(text, at):
             if not item and alone in (None, label.group("bullet")):
                 alone, waiting = label.group("bullet"), True  # its text after a blank line
             out.append(item)
-        elif line.strip() and len(out) > 1 and not label and line.strip()[:1].islower():
+        elif line.strip() and len(out) > 1 and not label and GRADED_ITEM_GOES_ON.match(line):
             out[-1] += " " + line.strip()  # an item that runs over a line
         elif not line.strip() and (waiting or _bullet_alone_next(lines, i, alone)):
             pass  # a blank line inside a list whose bullets stand on lines of their own

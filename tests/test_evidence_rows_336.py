@@ -212,6 +212,23 @@ def test_a_footnotes_end_as_wide_as_the_column_is_cut_too():
     assert rows[1]["text"].startswith("During and after widget therapy")
 
 
+def test_a_list_item_goes_on_after_a_line_cut_at_a_sign():
+    rows = rows_of(
+        "Untreated gears should receive widgets in these cases (LoE 1, strong recommendation):",
+        "\u2022 Chronic widgets.",
+        "\u2022 Rod levels >",
+        "\u2212200 units, to prevent spread.",
+        "\u2022 Positive rods, in areas where cogs are not tested, to prevent",
+        "spread.",
+        "Treatment should be started before the last stage of all gears",
+        "(LoE 2, strong recommendation).",
+    )
+    assert rows[0]["text"].endswith(
+        "Rod levels > \u2212200 units, to prevent spread. Positive rods, in areas where cogs are"
+        " not tested, to prevent spread."
+    )
+
+
 # ---------------------------------------------------------------- labels and markers
 
 
