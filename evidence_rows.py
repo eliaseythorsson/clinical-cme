@@ -679,7 +679,9 @@ ABBREV_HEADING = re.compile(
     re.I,
 )
 ABBREV_LEAD = re.compile(r"^\s*(?:Abbreviations?|ABBREVIATIONS?):", re.M)
-ABBREV_CELL = re.compile(r"^[A-Za-zα-ωµ0-9][\w.+/\-]{0,17}(?: [A-Z0-9][\w+/\-]{0,8})?$")
+ABBREV_CELL = re.compile(
+    r"^[A-Za-zα-ωµ0-9](?:[\w.+/\-]|\([a-z0-9]{1,3}\)){0,17}(?: [A-Z0-9][\w+/\-]{0,8})?$"
+)
 ABBREV_PAREN = re.compile(r"\(([A-Za-zα-ωµ0-9][\w+/\-]{1,13})(?:[;,][^)]{0,40})?\)")
 ABBREV_LIST_PAGES = 5  # pages after the list's heading read for it
 ABBREV_LIST_LEAST = 8  # entries a page of the list gives
@@ -693,8 +695,9 @@ ABBREV_SPELLED = re.compile(r"(?<![\w-])([A-Z]{3,8})\s?\(([^()]{5,250})\)")
 # a drug's letters in a regimen's code, as a guideline gives them: "lenalidomide (abbreviated as
 # 'R' in combinations)" (issue #336)
 ABBREV_REGIMEN_CODE = re.compile(
-    r"([A-Za-z][\w-]{3,40})\s*\(abbreviated as [‘'\"]([A-Za-z]{1,6})[’'\"] in combinations?\)"
-)
+    r"((?:[A-Za-z][\w-]{1,30}mab\s+)?[A-Za-z][\w-]{3,40})\s*"
+    r"\(abbreviated as [‘'\"]([A-Za-z]{1,6})[’'\"] in combinations?\)"
+)  # an antibody's conjugate by both its words ("widgetumab vedotin")
 ABBREV_STOP_DOT = r"(?<!\bvs)(?<!\be\.g)(?<!\bi\.e)(?<!\bal)(?<!\bSt)(?<!\b[A-Za-z])\."
 
 
@@ -1083,6 +1086,8 @@ def regimen_drugs(token, codes):
     parts = re.findall(r"[A-Z][a-z]{0,3}|d", token)
     if len(parts) < 2 or token.isupper():
         return None
+    if "MP" in token:  # melphalan and prednisone, whatever "P" stands for elsewhere
+        return []
     # the longest code at each place: "Dara" before "D"
     got, i, known = [], 0, sorted(codes, key=len, reverse=True)
     while i < len(token):
@@ -1290,14 +1295,14 @@ def expand(rows, sources, answers=None):
                 long, origin = lookup(key, own)[1], "legend"
             elif lookup(key, sources.get("list") or {}):
                 long, origin = lookup(key, sources["list"])[1], "list"
-            elif regimen_drugs(printed, regimens):  # a regimen's code (issue #336)
-                long, origin = _drugs(regimen_drugs(printed, regimens)), "document"
             else:
                 longs, seen = _document_longs(sources, key)
                 if longs and all(same_long(longs[0], x) for x in longs[1:]):
                     # one meaning: the form the document gives most often, else the shortest
                     long = min(longs, key=lambda x: (-seen[x], len(x)))
                     origin = "document"
+                elif not longs and regimen_drugs(printed, regimens):  # issue #336
+                    long, origin = _drugs(regimen_drugs(printed, regimens)), "document"
             regimen = origin is None and regimen_drugs(printed, regimens) == []
             if origin is None and (printed in given or name in given):
                 value = given.get(printed, given.get(name))
@@ -2438,6 +2443,10 @@ def graded_rows(pages, bar_signs=False, headings=False):
             and GRADED_MARK_TAIL.match(text[prev_end:start].strip())
             # a number or a list's numeral the labels do not read ("3.4. a)", "ii.")
             and not re.match(r"\s*(?:\d|[ivx]{1,4}\.\s)", text[start:])
+            and not re.fullmatch(
+                r"\d{1,3}(?:\.\d{1,3})*\.?|[ivx]{1,4}\.",
+                text[_line_at(text, start)[0] : start].strip(),
+            )
             and (back or last["number"] is not None)
         )
         context = None

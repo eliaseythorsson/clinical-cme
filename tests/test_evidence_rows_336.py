@@ -41,6 +41,18 @@ def test_a_graded_part_keeps_the_number_and_has_the_statement_as_heading():
     assert "heading" not in rows[1]
 
 
+def test_a_list_numeral_the_labels_do_not_read_is_no_part():
+    rows = rows_of(
+        "b. Widgets are used",
+        "i. In gears with widgets, we recommend rods if the gap is > 50 (strong recommendation,",
+        "very low-quality evidence)",
+        "ii. In gears with widgets, we suggest rods if the gap is 20 to 50 (weak recommendation,",
+        "very low-quality evidence)",
+    )
+    assert [r["number"] for r in rows] == ["b", None]
+    assert "heading" not in rows[1]
+
+
 def test_the_same_part_after_two_statements_is_two_rows():
     rows = rows_of(
         "Recommendation 6.3",
