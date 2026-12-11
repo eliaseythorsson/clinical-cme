@@ -7,6 +7,16 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 
 ## Unreleased
 
+- **Library rows: faults left after #336** (#338). A sentence whose items each carry a grade
+  keeps its verb after the last one (a row cut there could say the opposite); a statement of
+  two sentences in a boxed recommendation, or in a summary table, is read whole; an evidence
+  level printed as a range ("low to very low", "LoE 1-2") is read whole, and a list's items
+  graded on their own have their stem as `context`. A micro sign printed as "l" and one
+  guideline's comparison signs printed as other characters read as the signs; a journal's
+  running title on every other page, a table set inside a BTS recommendation and the text
+  after a BTS good practice point are left out. "AS" and other short forms that are also
+  English words are written out where the guideline's legend defines them; a regimen's code
+  of one capital ("Rd") is written out. Rows whose wording changed get new ids.
 - **Library rows read whole where a statement is graded in parts** (#336). A separately graded
   sentence of a numbered statement keeps the statement's number and has the statement as its
   `context`; a row that refers back ("This applies also to ...") has the sentence before it. A
