@@ -7,6 +7,12 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 
 ## Unreleased
 
+- **Library rows: a graded guideline that failed now reads** (#360). Fleischner 2017 gave no
+  rule rows: a grade marker read only in part left the search for the next statement starting
+  inside a line, and the hyphen there was taken for a bullet, which stopped the document. A
+  label is now only one at a line's start, and a certainty printed as a range with a hyphen
+  ("low- or very-low") is read whole; the guideline gets its 15 rows, and no other document's
+  rows change.
 - **Library rows: disputed rows settled on their page** (#358). A row two readings disagree on
   (the rule's and a model's, or two copies of a recommendation printed twice) can now be read
   against its page image and the answer kept in the library folder as `_rows/_settled.jsonl`.
