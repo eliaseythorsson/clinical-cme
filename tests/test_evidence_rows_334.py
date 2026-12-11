@@ -45,6 +45,11 @@ spec.loader.exec_module(er)
         ("Do not offer widgets unless gadgets have failed.", "do not"),
         ("Only stop widgets in specialist services.", "offer"),
         ("Stop widgets after 6 months. Consider restarting later.", "do not"),
+        # against in the passive, as a technology appraisal words it
+        ("Gadgets are not recommended for widget pain.", "do not"),
+        ("In people with widgets, gadgets are not routinely recommended.", "do not"),
+        ("Widget therapy is recommended as an option for gadget pain.", "offer"),
+        ("Give widgets only if gadgets fail. Sprockets are not recommended.", "offer"),
         # strong verbs, a "consider" later in the sentence or inside a clause
         ("Evaluate people with widgets, and consider the need for gadgets.", "offer"),
         ("When considering widgets, take into account the gadget count.", "offer"),
@@ -259,6 +264,7 @@ def test_a_closing_summarys_partial_copies_are_left_out():
     front = [{"page": 1, "text": " ".join(r["text"] for r in body)}]
     assert er.graded_summary_copies(front + copies) == front + copies
     assert er.graded_summary_copies(body + copies[:3]) == body + copies[:3]
+
 
 
 def test_a_supplement_footer_inside_a_word_is_taken_out_and_the_word_joined():

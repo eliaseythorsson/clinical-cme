@@ -1557,6 +1557,11 @@ NICE_BARE_MAIN = re.compile(
 )
 # an adverb that opens the sentence before its verb ("Specifically, discuss ...")
 NICE_OPENING_ADVERB = re.compile(r"^[A-Z][a-z]+ly,\s+")
+# a recommendation against in the passive ("Widgets are not recommended for ..."), as a
+# technology appraisal's is worded: "do not" (issue #334 review)
+NICE_NOT_RECOMMENDED = re.compile(
+    r"\b(?:is|are)\s+not\s+(?:routinely\s+|usually\s+)?recommended\b", re.I
+)
 NICE_ENDS_IN_MODAL = re.compile(r"\b(?:should|must|may|can|could)(?:\s+\w+ly)?$", re.I)
 NICE_FIRST_SENTENCE = re.compile(r"(?<=[.;])\s+(?=[A-Z])")
 
@@ -1579,7 +1584,11 @@ def _nice_main_start(sentence):
     for start in sorted(a for a in at if a < head):
         rest = sentence[start:].lstrip()
         clause = re.split(r"[,:•]", rest, maxsplit=1)[0]
-        if NICE_IMPERATIVE.match(rest) or NICE_MODAL.search(clause):
+        if (
+            NICE_IMPERATIVE.match(rest)
+            or NICE_MODAL.search(clause)
+            or NICE_NOT_RECOMMENDED.search(clause)
+        ):
             return len(sentence) - len(rest)
     return None
 
@@ -1601,6 +1610,8 @@ def _nice_clause_strength(main):
         return "consider"
     if NICE_IMPERATIVE.match(main):
         return "offer"
+    if NICE_NOT_RECOMMENDED.search(main):
+        return "do not"
     m = NICE_MODAL.search(main)
     if m:
         return "do not" if m.group(1) else "consider" if m.group(2) else "offer"
