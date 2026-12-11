@@ -230,3 +230,11 @@ def test_twin_copies_one_adding_a_drug_to_a_regimen_are_disputed():
         20,
     )
     assert er.twin_kinds(c, d, "graded") == []
+
+
+def test_an_added_word_where_the_other_has_a_small_one_in_two_numbered_statements():
+    a = _row("Transfer to a young widget unit or a gear centre may be considered.", 9, "6")
+    b = _row("Transfer to an widget unit or a gear centre may be considered.", 9, "7")
+    assert er.twin_kinds(a, b, "ai") is None
+    a.pop("number"), b.pop("number")
+    assert er.twin_kinds(a, b, "ai") == ["words"]

@@ -4969,15 +4969,15 @@ def twin_kinds(mine, theirs, family=None):
 
     only = set()  # which copy has words of substance the other has not
     runs = 0  # runs of words of substance that differ
+    relaxed = alike < TWIN_MATCH  # read as twins only by the rules for an added run
     for op, i1, i2, j1, j2 in ops:
         mine_, theirs_ = ta[i1:i2], tb[j1:j2]
         if op == "equal" or soft(mine_ + theirs_):
             continue
         runs += 1
-        if op == "replace" and soft(mine_):  # a small word where the other adds words
-            op = "insert"
-        elif op == "replace" and soft(theirs_):
-            op = "delete"
+        if op == "replace" and (soft(mine_) or soft(theirs_)):
+            # a small word where the other adds words
+            op, relaxed = ("insert" if soft(mine_) else "delete"), True
         if op == "replace":
             if not _spelled(mine_, theirs_):
                 return None
@@ -4987,7 +4987,7 @@ def twin_kinds(mine, theirs, family=None):
             only.add("theirs")
     if len(only) > 1:  # each has words the other has not: about other things
         return None
-    if alike < TWIN_MATCH and (
+    if relaxed and (
         runs != 1
         or not only
         # two numbered statements: the words one adds make it another (a population)
