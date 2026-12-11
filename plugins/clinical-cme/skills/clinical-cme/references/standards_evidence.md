@@ -11,7 +11,10 @@ id (`row`), page, number, strength and level, and, where the library's build wro
 as they are), and a `status`: `confirmed` (a checker has read it
 against its page, in this file of the guideline), `unconfirmed` or `stale` (not read against this
 file, or confirmed for an older edition). The rows were matched to the point **by its words** when
-the library was built, so that a round need not search.
+the library was built, so that a round need not search; a card marked `chosen_by: model` holds
+only the rows a model then read as governing the point, each with the model's one-line
+`paraphrase` (a reading to orient by, not the guideline's words and not evidence: rule 1 still
+holds, and the row is cited and checked by its `text`).
 
 1. **A card is a starting point, never an answer.** A row matched by words may share the point's
    words without governing it: the other population ("tolerated" against "not tolerated"), the

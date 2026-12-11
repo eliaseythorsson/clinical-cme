@@ -44,7 +44,9 @@ repository's root side by side, and the library built (`personal-library.md`):
    alone; `--tag "ESC AF 2024"` one guideline; `--limit N` the first N). How many, and about how
    many tokens, go to stderr. A row already paraphrased is not listed again, unless its wording
    has changed since (a better parser, a replaced file): then its paraphrase is stale and the row
-   is listed again.
+   is listed again. A card's row that the card pass (`card-pass.md`, issue #310) kept already
+   carries a one-line paraphrase for its card: the export uses that one for the card (under the
+   same `too_close` tests, counted as `card_paraphrases`), so it is not asked for the card.
 2. **The model's pass**: give one agent (a sub-agent, or a fresh conversation, on the owner's
    account) the section **The brief** below and a batch of those lines (a few hundred at a time).
    Its answer is appended to `_rows/paraphrases.jsonl` in the library folder. The file does not

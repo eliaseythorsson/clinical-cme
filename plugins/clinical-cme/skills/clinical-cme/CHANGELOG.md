@@ -49,6 +49,12 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
   statements no longer take in title-page text or a neighbouring statement, and a statement of
   an earlier edition printed beside the current one is no longer a row. Rows whose wording
   changed get new ids.
+- **Topic cards can hold only the rows that govern their point** (#310). Where your own library
+  ran the card pass, a card is marked `chosen_by: model`: a model kept, of up to eight rows found
+  by words, only those that answer the decision point (each with its one-line `paraphrase`), and
+  a point none answered has no card. `topic-cards` passes both on (`chosen_by: words` for the
+  other cards); the author and the checker still read and cite each row by its `text` (rule 16).
+  Cards built before read as before.
 - **A library's rows say what their abbreviations stand for** (#324). Where your own library's
   build wrote them, a recommendation row now comes with `expanded` (its wording with each
   abbreviation written out, from the guideline's own legend or list first), `context` (the

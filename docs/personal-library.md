@@ -127,9 +127,19 @@ author writes from a row only when its text answers the decision asked, and cite
 checker reads each cited row by its id, against its page until it is confirmed, and judges for
 itself whether it says what the claim says (rule 16, `standards_evidence.md`). A card is a list of
 candidates found by words, not a verdict: on a first sample of the owner's library half its rows
-did not govern their point (#271), which is why neither role takes a row on trust. An AI pass that
-keeps only the rows that govern each point (#310) would make the cards shorter and right more
-often; it changes the builder only, and the round reads its cards the same way.
+did not govern their point (#271), which is why neither role takes a row on trust.
+
+The card pass (`card-pass.md`, issue #310) makes the cards shorter and right more often: each
+point is matched to up to eight candidate rows (`--card-candidates`), and a model reads the point
+with them and keeps only those that govern it, in its order, each with a one-line paraphrase, or
+none (then the point gets no card). `python3 evidence_index.py card-todo
+<folder>/_index/library.db` lists the pairs still to ask; the answers are kept as
+`_rows/_cards.ai.jsonl` and merged at each build (a new answer rebuilds with `--if-changed`, and
+`python3 evidence_index.py cards <folder>/_index/library.db` writes the cards again from the
+built database alone). A pair whose point, tag or candidates changed is asked again; until it is
+answered it keeps the rank's rows. The summary's `cards.pass` counts the cards kept, the rows
+pruned, the pairs emptied and those waiting. A card the model chose is marked `"chosen_by":
+"model"`; the round reads it the same way, and rule 16 still holds for each row.
 
 ## Confirmed rows
 

@@ -36,7 +36,8 @@ the library holds it now (the row was read again, differently) is stale and aske
         run of COPY_RUN words of the row or of any passage or row of its document, or all of a
         shorter row, in the same order); a card with no row left. A row confirmed in the library
         (or in `--confirmed`, the owner's confirmed.jsonl) stays confirmed: its wording was read
-        against its page.
+        against its page. A card's row that the card pass (issue #310, docs/card-pass.md) gave a
+        paraphrase of its own takes that one, under the same tests, before the file's.
 
 Python 3.8+, standard library only.
 """
@@ -158,7 +159,7 @@ def read_confirmed(path):
 # what a card's row holds of the guideline's wording, which the export leaves out: its text and
 # section, and (issue #324) its sub-heading, the wording with its abbreviations written out, the
 # abbreviations themselves and those left unexplained
-CARD_WORDING = ("text", "section", "context", "expanded", "abbr", "unexplained")
+CARD_WORDING = ("text", "section", "context", "expanded", "abbr", "unexplained", "paraphrase")
 ROW_SELECT = "select id, doc, page, number, text, strength, level, family, source, confirmed"
 
 
@@ -219,13 +220,30 @@ def state(row, paraphrases):
     return "ok", got["paraphrase"]
 
 
+def card_paraphrase(row, held):
+    """The paraphrase the card pass (issue #310) wrote for a card's row, when it has one that
+    is not too close to the row's wording or to its document's (`held`, `document_runs`): the
+    export's text for that row in that card, before the row's own in the paraphrase file."""
+    para = " ".join(str(row.get("paraphrase") or "").split())
+    if not para or too_close(para, row.get("text") or "") or copies_text(para, held):
+        return None
+    return para
+
+
+def card_row_confirmed(row, confirmed):
+    """Whether a card's row stands confirmed: in the library, or in the owner's confirmed.jsonl."""
+    rid = str(row.get("row") or "")
+    return bool(row.get("confirmed")) or confirmed.get(rid) == rid.partition(":")[0]
+
+
 # ---------------------------------------------------------------- todo
 
 
 def todo(db_path, paraphrases, cards=(), cards_only=False, tags=(), limit=None):
     """The rows without a current paraphrase, for the model's pass: [{"row", "text_sha", "tag",
-    "page", "strength", "level", "text"}], the rows of the cards first, then in the database's
-    order; with `tags`, only rows of documents carrying one of them."""
+    "page", "strength", "level", "text"}], the rows of the cards first (a card's row that the card
+    pass gave a paraphrase is not asked for the card), then in the database's order; with
+    `tags`, only rows of documents carrying one of them."""
     db = sqlite3.connect(db_path)
     try:
         docs = library_documents(db)
@@ -236,7 +254,8 @@ def todo(db_path, paraphrases, cards=(), cards_only=False, tags=(), limit=None):
     in_cards = {}
     for n, card in enumerate(cards or ()):
         for r in card.get("rows") or ():
-            in_cards.setdefault(r.get("row"), n)
+            if not r.get("paraphrase"):  # the card pass wrote one for the card (issue #310)
+                in_cards.setdefault(r.get("row"), n)
     out = []
     for rowid, row in rows:
         doc = docs[row["doc"]]
@@ -278,7 +297,14 @@ def export(db_path, paraphrases, cards_header, cards, confirmed, today):
         docs = library_documents(db)
         rows = library_rows(db)
         meta = dict(db.execute("select key, value from meta"))
+        doc_of = {row["id"]: row["doc"] for _, row in rows}
         wanted = {row["doc"] for _, row in rows if state(row, paraphrases)[0] == "ok"}
+        wanted |= {  # the documents of card rows with the card pass's paraphrase (issue #310)
+            doc_of[r["row"]]
+            for card in cards or ()
+            for r in card.get("rows") or ()
+            if r.get("paraphrase") and r.get("row") in doc_of
+        }
         texts = document_runs(db, rows, wanted)
     finally:
         db.close()
@@ -326,10 +352,15 @@ def export(db_path, paraphrases, cards_header, cards, confirmed, today):
     header = ei().header_of("derived", today, kept_docs)
     header.update({"wording": WORDING, "library_built": meta.get("built"), "howto": HOWTO})
     out_cards, card_report = [], {"cards": len(cards), "kept": 0, "dropped": 0, "rows_dropped": 0}
+    card_report["card_paraphrases"] = 0
     for card in cards:
         kept_rows = []
         for r in card.get("rows") or ():
             got = paraphrased.get(r.get("row"))
+            own = card_paraphrase(r, texts.get(doc_of.get(r.get("row")), ()))
+            if own:  # the card pass's paraphrase of the row for this point (issue #310)
+                card_report["card_paraphrases"] += 1
+                got = (own, got[1] if got else card_row_confirmed(r, confirmed))
             if not got:
                 card_report["rows_dropped"] += 1
                 continue
