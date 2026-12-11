@@ -102,7 +102,7 @@ def write(path, index, plain=False):
 
 
 def loaded(*indexes):
-    return [cme.Index(h["source"], h, rows=rows) for h, rows in indexes]
+    return [cme.LinesIndex(h["source"], h, rows) for h, rows in indexes]
 
 
 # ---------------------------------------------------------------- matching
@@ -209,13 +209,13 @@ def hf(request, tmp_path):
     """The same index as JSON lines and as the database evidence_index.py writes."""
     header, rows = HF
     if request.param == "lines":
-        return [cme.Index("personal", header, rows=rows)]
+        return [cme.LinesIndex("personal", header, rows)]
     if not ei.has_fts5():
         pytest.skip("this Python's sqlite3 has no FTS5")
     ei.write_db(str(tmp_path / "library.db"), header, rows)
     db, read = cme.open_db(str(tmp_path))
     assert read["documents"] == header["documents"] and read["passages"] == len(rows)
-    return [cme.Index("personal", read, db=db)]
+    return [cme.DbIndex("personal", read, db)]
 
 
 def test_the_rarer_keyword_counts_for_more_than_a_word_of_every_abbreviation_list(hf):
@@ -531,7 +531,7 @@ def test_a_file_kept_twice_is_indexed_once_and_a_file_that_is_not_the_document_i
         assert said["db"] == str(tmp_path / "out" / "library.db") and said["db_bytes"] > 0
         db, read = cme.open_db(str(tmp_path / "out"))
         found, _ = cme.match_passages(
-            [cme.Index("personal", read, db=db)], ["fluids", "sodium"], tag="ESC PH 2022"
+            [cme.DbIndex("personal", read, db)], ["fluids", "sodium"], tag="ESC PH 2022"
         )
         assert found and found[0]["tag"] == "ESC PH 2022"
     assert ei.main(["library", str(tmp_path), "--out", str(out), "--no-db"]) == 0

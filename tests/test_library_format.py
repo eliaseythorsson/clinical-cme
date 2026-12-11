@@ -101,12 +101,12 @@ def test_a_row_reads_the_same_as_a_line_as_columns_and_as_the_engines_row(tmp_pa
     ei.write_db(str(work / lf.DB_FILE), ei.header_of("personal", "2031-01-01", docs), lines)
     db, header = cme.open_db(str(work))
     try:
-        index = cme.Index("personal", header, db=db)
+        index = cme.DbIndex("personal", header, db)
         for line in lines:
             assert index.row_by_id(line[3]["id"]) == (line[3], line[0], line[2])
     finally:
         db.close()
-    lines_index = cme.Index("personal", header, rows=lines)
+    lines_index = cme.LinesIndex("personal", header, lines)
     assert lines_index.row_by_id(lines[0][3]["id"]) == (lines[0][3], lines[0][0], lines[0][2])
 
 
