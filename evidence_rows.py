@@ -4039,15 +4039,37 @@ def with_generic(rows, text, path, family=None):
 # was, unconfirmed: never guessed.
 SECOND_FAMILIES = ("graded", "bts")
 SECOND_KINDS = ("strength", "certainty", "figures", "words")
-# a rule row the model did not read, on a page the model read, is left out: in the pilot every
-# such row was the rule's misreading or a second copy (docs/graded-ai-pass.md)
+# a row only the rule read, on a page the model read, with nothing like it among the model's
+SECOND_ALONE = "rule only"
+# the least run of a rule row's letters and figures that a model's row must hold whole for the
+# rule row to be that row cut up (`_covered`)
+SECOND_PIECE = 20
+# a rule row the model did not read is left out where its wording is the model's of kept rows,
+# cut up (`_covered`): in the pilot such rows were the rule's misreadings (docs/graded-ai-pass.md)
 SECOND_RULE_ONLY = False
 _GRADE_WORD = re.compile(r"\b(strong|weak|conditional|open)\b(?!\s+(?:consensus|agreement))")
 _AGREEMENT = re.compile(r"(?:\b\w+|\d+\s?%)\s+(?:consensus|agreement)\b")
 _CERTAINTY_NOISE = re.compile(
     r"\b(?:loe|qoe|level|quality|certainty|grade|of|the|evidence)\b|[⊕⊝○◯●]", re.I
 )
-_SQUEEZE = re.compile(r"[^a-z0-9<>≤≥=±×%μ]")
+_SQUEEZE_KEEP = re.compile(r"[a-z0-9<>≤≥=±×%μ+]")
+_DASHES = "\u2010-\u2015\u2212-"
+# a wording's figures and signs as `_squeezed` keeps them: a range's dash between two figures
+# ("="), a decimal point ("2.5" is not "25"; "2·5" and "2,5" are "2.5"), a minus before a
+# figure ("-2.5" is not "2.5"); any other character alone, kept or not by _SQUEEZE_KEEP
+_SQUEEZE_TOKEN = re.compile(
+    r"(?P<range>(?<=\d)\s*[%s]\s*(?=\d))|(?P<point>(?<=\d)[.,·](?=\d))"
+    r"|(?P<minus>(?<![\w.,·])[%s]\s?(?=\d))|(?P<one>.)" % (_DASHES, _DASHES),
+    re.S,
+)
+# where a reference or a footnote may stand in a rule's wording, so that the model may leave it
+# out: reference numbers set close after a word or a sign ("gear,12", "axle.3,5-7") or in
+# brackets ("[12]"), and a footnote letter set close after a word ("ita") or after a comma
+_SQUEEZE_REF = re.compile(
+    r"(?<=[^\W\d_]|[).,;:\]])\d{1,3}(?:\s?[,%s]\s?\d{1,3})*(?=[\s.,;:)\]]|$)"
+    r"|[\[(]\d{1,3}(?:\s?[,%s]\s?\d{1,3})*[\])]"
+    r"|(?<=[^\W_])[a-h](?=[\s.,;:)]|$)|(?<=,\s)[a-h](?=[\s.,;:]|$)" % (_DASHES, _DASHES)
+)
 
 
 def _nfkc(text):
@@ -4130,13 +4152,32 @@ def second_body(text, family):
     return text, ""
 
 
-def _squeeze(text, family=None):
-    """A wording's letters, figures and signs alone; a range's dash between two figures kept
-    ("500-1000" is not "5001000"), and a graded statement's markers left out."""
+def _squeezed(text, family=None):
+    """(squeezed, refs) of a wording: its letters, figures and signs alone (`_SQUEEZE_TOKEN`:
+    "500-1000" is not "5001000", "2.5" is not "25", "-2" is not "2"), a graded statement's
+    markers left out; and the places in the squeezed text where a reference number or a
+    footnote letter may stand (`_SQUEEZE_REF`), which alone the model may leave out."""
+    text = _nfkc(text)
     if family == "graded":
         text = GRADED_MARK.sub(" ", text)
-    text = re.sub(r"(?<=\d)\s*[\u2010-\u2015\u2212-]\s*(?=\d)", "=", _nfkc(text))
-    return _SQUEEZE.sub("", text.lower().replace("µ", "μ"))
+    refs = set()
+    for m in _SQUEEZE_REF.finditer(text):
+        refs.update(range(m.start(), m.end()))
+    out, at = [], []
+    for m in _SQUEEZE_TOKEN.finditer(text):
+        kind = m.lastgroup
+        said = {"range": "=", "point": ".", "minus": "-"}.get(kind)
+        if said is None:
+            said = "".join(c for c in m.group().lower() if _SQUEEZE_KEEP.match(c))
+        for c in said:
+            out.append(c)
+            at.append(m.start() in refs)
+    return "".join(out), {i for i, ref in enumerate(at) if ref}
+
+
+def _squeeze(text, family=None):
+    """A wording's letters, figures and signs alone (`_squeezed`)."""
+    return _squeezed(text, family)[0]
 
 
 def second_marks(row, family):
@@ -4155,11 +4196,12 @@ def second_marks(row, family):
 
 def wording_differs(rule_text, ai_text, family=None):
     """How two readings of one recommendation differ in wording: None (the same letters,
-    figures and signs in the same order, spaces, hyphens and punctuation aside; reference
-    numbers and footnote letters only the rule's has are passed over), "figures" (a digit, a
-    comparison sign, a per cent or a micro sign stands in one and not in the other: a dose or
-    a threshold may be wrong) or "words"."""
-    mine, theirs = _squeeze(rule_text, family), _squeeze(ai_text, family)
+    figures and signs in the same order, spaces, hyphens and punctuation aside; a reference
+    number or a footnote letter that only the rule's has, set where one stands (`_squeezed`),
+    passed over), "figures" (a digit, a decimal point, a minus or plus, a comparison sign, a
+    per cent or a micro sign stands in one and not in the other: a dose or a threshold may be
+    wrong) or "words"."""
+    (mine, refs), theirs = _squeezed(rule_text, family), _squeeze(ai_text, family)
     if mine == theirs:
         return None
     kind = None
@@ -4167,15 +4209,45 @@ def wording_differs(rule_text, ai_text, family=None):
         if op == "equal":
             continue
         was, now = mine[a:b], theirs[c:d]
-        alone = not re.search(r"[\d=]", mine[max(a - 1, 0) : a] + mine[b : b + 1])
-        if not now and (
-            (re.fullmatch(r"[\d=]+", was) and alone) or (len(was) == 1 and was in "abcdefgh")
+        ref = not now and all(i in refs for i in range(a, b))
+        if ref and (
+            re.fullmatch(r"[a-h]", was)
+            or (
+                re.fullmatch(r"[\d=.]+", was)
+                and not re.search(r"[\d=.]", mine[max(a - 1, 0) : a] + mine[b : b + 1])
+            )
         ):
             continue  # reference numbers or a footnote letter the model left out
-        if re.search(r"[0-9<>≤≥=±×%μ]", was + now):  # "=": also a range's dash
+        if re.search(r"[0-9<>≤≥=±×%μ+.-]", was + now):  # "=": also a range's dash
             return "figures"
         kind = "words"
     return kind
+
+
+def _covered(text, others, family, least=SECOND_PIECE):
+    """Whether a rule row's wording is the model's wording of one or more of `others` cut up:
+    its letters and figures (`bare`, a graded statement's markers left out) runs of `least`
+    characters or more, each standing whole in one of them (a list's stem cut inside an item,
+    one statement in two overlapping rows, a list's items as rows of their own). A word that
+    no reading of the model has ("not", a dose, a population) or a run shorter than `least`
+    leaves it uncovered."""
+    if family == "graded":
+        text = GRADED_MARK.sub(" ", text)
+        others = [GRADED_MARK.sub(" ", x) for x in others]
+    mine, theirs = bare(text), [bare(x) for x in others]
+    at = 0
+    while at < len(mine):
+        lo, hi = 0, len(mine) - at  # the longest run from `at` that one of them holds
+        while lo < hi:
+            mid = (lo + hi + 1) // 2
+            if any(mine[at : at + mid] in t for t in theirs):
+                lo = mid
+            else:
+                hi = mid - 1
+        if lo < least:
+            return False
+        at += lo
+    return bool(mine)
 
 
 def second_merge(rule, ai, family, rule_only=True):
@@ -4189,13 +4261,21 @@ def second_merge(rule, ai, family, rule_only=True):
     grade (`second_grade`) and one wording (`wording_differs`) is the rule's row, "rule+ai",
     confirmed, and so is a statement of several grades whose markers both readings give alike,
     in order (`second_marks`); with one grade and the rule's wording cut, the model's wording
-    with the rule's marker ("rule+ai", confirmed; `ai_wording` counts them). Any other pair is the rule's row
-    as it was ("rule", unconfirmed), listed under `disagree` with its kinds (SECOND_KINDS). A
-    paired row has the model's `context` where it read one. A row only the model read is "ai",
-    unconfirmed, its strength in the family's words where its marker is one of the family's;
-    one it gave twice is kept once (`ai_repeats`). `rule_only` False leaves out a rule row the
-    model did not read when the model read its page (a row of its own starts there):
-    elsewhere it stays.
+    with the rule's marker ("rule+ai", confirmed; `ai_wording` counts them). Any other pair is
+    the rule's row as it was ("rule", unconfirmed) and **disputed**: `disputed` holds its kinds
+    (SECOND_KINDS) and `second_text` the model's wording, so that a checker reads the page
+    before using either; it is listed under `disagree`. A paired row has the model's `context`
+    where it read one. A row only the model read is "ai", unconfirmed, its strength in the
+    family's words where its marker is one of the family's; one it gave twice is kept once
+    (`ai_repeats`).
+
+    A row only the rule read is never dropped unseen. With `rule_only` False it is left out
+    (`rule_only_out`) only where its wording is the model's of rows kept here, cut up
+    (`_covered`): nothing of it is lost. Else it stays "rule", unconfirmed, and is disputed and
+    listed where a reading of the model is like it by AI_MATCH (a second copy of a statement,
+    worded otherwise: its kinds against that reading, which is its `second_text`) or where the
+    model read its page (a row of the model's starts there) and has nothing like it (SECOND_ALONE:
+    the model may have missed it, or the rule misread it).
 
     report: {family, rule, ai, agree, disagree: [{page, kinds, text, rule: [strength,
     certainty], ai: [...]}], rule_only, rule_only_out, ai_only, ai_repeats, ai_unsure,
@@ -4217,14 +4297,27 @@ def second_merge(rule, ai, family, rule_only=True):
         if i not in of_ai and j not in of_rule:
             of_ai[i], of_rule[j] = j, i
     read = {a["page"] for a in ai}
-    out, disagree, wording, left_out = [], [], 0, 0
+    out, disagree, wording = [], [], 0
+
+    def dispute(row, j, kinds, other, grade):
+        row["disputed"] = kinds
+        if other:
+            row["second_text"] = other
+        disagree.append(
+            {
+                "page": row["page"],
+                "kinds": kinds,
+                "text": rule[j]["text"],
+                "rule": list(grades[j]),
+                "ai": list(grade),
+            }
+        )
+
+    alone = []
     for j, r in enumerate(rule):
         row = dict(r, source="rule", confirmed=0)
         if j not in of_rule:
-            if not rule_only and r["page"] in read:
-                left_out += 1
-                continue
-            out.append((r["page"], 0, j, row))
+            alone.append((j, row))
             continue
         a = ai[of_rule[j]]
         if a.get("context"):
@@ -4245,15 +4338,7 @@ def second_merge(rule, ai, family, rule_only=True):
             elif differs:
                 kinds.append(differs)
         if kinds:
-            disagree.append(
-                {
-                    "page": r["page"],
-                    "kinds": kinds,
-                    "text": r["text"],
-                    "rule": list(grades[j]),
-                    "ai": list(theirs[of_rule[j]]),
-                }
-            )
+            dispute(row, j, kinds, a["text"], theirs[of_rule[j]])
         else:
             row.update(source="rule+ai", confirmed=1)
         out.append((r["page"], 0, j, row))
@@ -4270,7 +4355,34 @@ def second_merge(rule, ai, family, rule_only=True):
         if got:
             row["strength"] = got[0]
         out.append((a["page"], 1, i, row))
+    # the model's readings kept here, with their grades: what a row only the rule read is
+    # held against
+    readings = [(x[3]["text"], theirs[x[2]] if x[1] else grades[x[2]]) for x in out]
+    readings = [(t, g) for t, g in readings if t]
+    kept_by_model = [x[3]["text"] for x in out if x[3].get("source") in ("rule+ai", "ai")]
+    left_out = 0
+    for j, row in alone:
+        body = bodies[j][0]
+        if not rule_only and _covered(body, kept_by_model, family):
+            left_out += 1
+            continue
+        near = [
+            (_alike(t, body), t, g)
+            for t, g in readings
+            if t in kept_by_model and _alike(t, body) >= AI_MATCH
+        ]
+        if near:
+            _, other, grade = max(near, key=lambda x: x[0])
+            kinds = [k for k, mine, its in zip(SECOND_KINDS, grades[j], grade) if mine != its]
+            differs = wording_differs(body, other, family)
+            if differs and not kinds:
+                kinds.append(differs)
+            dispute(row, j, kinds or [SECOND_ALONE], other, grade)
+        elif row["page"] in read:
+            dispute(row, j, [SECOND_ALONE], None, ("", ""))
+        out.append((row["page"], 0, j, row))
     out.sort(key=lambda x: x[:3])
+    disagree.sort(key=lambda d: d["page"])
     rows = [x[3] for x in out]
     count = collections.Counter(r["source"] for r in rows)
     return rows, {
@@ -4745,9 +4857,12 @@ def main_merge(argv):
 
 
 def second_family(name):
-    """The family whose rule reads a file for its second reading: `bts` by its name, else
-    `graded`."""
-    return "bts" if fnmatch.fnmatch(name.lower(), FAMILY_FILES["bts"].lower()) else "graded"
+    """The family whose rule reads a file for its second reading: `bts` by its name, None for a
+    NICE or ESC file (a generic answer for it is held, #331), else `graded`."""
+    low = name.lower()
+    if any(fnmatch.fnmatch(low, FAMILY_FILES[f].lower()) for f in ("nice", "esc")):
+        return None
+    return "bts" if fnmatch.fnmatch(low, FAMILY_FILES["bts"].lower()) else "graded"
 
 
 def second_report(name, report, problems=()):
@@ -4774,7 +4889,7 @@ def second_report(name, report, problems=()):
     ]
     for d in report["disagree"]:
         out.append(
-            "  disagree p. %d (%s): rule %s, model %s: %s"
+            "  disputed p. %d (%s): rule %s, model %s: %s"
             % (
                 d["page"],
                 ", ".join(d["kinds"]),
@@ -4791,12 +4906,15 @@ def second_report(name, report, problems=()):
 def _merge_second(args, answer):
     name = os.path.basename(args.pdf)
     family = second_family(name)
+    if family is None:
+        print("%s: a NICE or ESC guideline: an answer under the generic brief is held" % name)
+        return 1
     rule = PARSERS[family](args.pdf)
     pages = _page_list(args.pages, 10**4)
     if pages is not None:
         rule = [r for r in rule if r["page"] in pages]
     ai, problems = generic_rows(answer)
-    rows, report = second_merge(rule, tidy(ai, args.pdf), family)
+    rows, report = second_merge(rule, tidy(ai, args.pdf), family, SECOND_RULE_ONLY)  # as built
     report["problems"] = len(problems)
     print(second_report(name, report, problems))
     if args.json:

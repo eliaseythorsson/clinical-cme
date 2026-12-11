@@ -244,10 +244,116 @@ def test_a_row_only_one_reading_has():
     assert only["confirmed"] == 0 and only["number"] == "2.3" and "unsure" not in only
     assert (report["rule_only"], report["rule_only_out"]) == (2, 0)
     assert (report["ai_only"], report["ai_repeats"], report["ai_unsure"]) == (1, 1, 1)
-    # left out where the model read the page, kept elsewhere
+    # never dropped unseen: on a page the model read, with nothing like it, kept and disputed
     rows, report = er.second_merge(rules, answer(*lines), "graded", rule_only=False)
-    assert [(r["page"], r["source"]) for r in rows] == [(4, "rule+ai"), (4, "ai"), (8, "rule")]
-    assert (report["rule_only"], report["rule_only_out"]) == (2, 1)
+    assert [(r["page"], r["source"]) for r in rows] == [
+        (4, "rule+ai"),
+        (4, "rule"),
+        (4, "ai"),
+        (8, "rule"),
+    ]
+    assert rows[1]["disputed"] == [er.SECOND_ALONE] and "second_text" not in rows[1]
+    assert "disputed" not in rows[3] and report["rule_only_out"] == 0
+    assert [(d["page"], d["kinds"]) for d in report["disagree"]] == [(4, [er.SECOND_ALONE])]
+
+
+def test_a_statement_the_model_missed_on_a_page_it_read_is_kept():
+    # the model read page 4 but gave only the first statement; the second differs from it
+    # by a "not", a dose, a population or a threshold: each is kept, disputed
+    for missed in (
+        COUNT.replace("We recommend", "We recommend not"),
+        COUNT.replace("every adult", "every child"),
+        COUNT + " Count 5 mg of them.",
+        COUNT.replace("each morning", "when more than 30 turn"),
+    ):
+        rules = [rule(4, COUNT + " (1B)", "strong", "B"), rule(4, missed + " (1B)", "strong", "B")]
+        rows, report = er.second_merge(
+            rules, answer(model(4, COUNT, "1", "B", "(1B)")), "graded", rule_only=False
+        )
+        assert [r["source"] for r in rows] == ["rule+ai", "rule"], missed
+        assert rows[1]["text"] == missed + " (1B)" and rows[1]["disputed"]
+        assert report["rule_only_out"] == 0
+
+
+def test_a_rule_row_that_is_the_models_rows_cut_up_is_left_out():
+    stem = "In a workshop with a loose gear and a worn spindle the following should be done:"
+    one = "the widgets should be counted each morning before the gear makers arrive"
+    two = "the axle should be oiled weekly with a light oil from the store"
+    rules = [
+        rule(4, "%s %s (1B)" % (stem, one), "strong", "B"),
+        rule(4, "%s %s (1B)" % (stem, two), "strong", "B"),
+        rule(4, "be done: the widgets should be counted (1B)", "strong", "B"),  # overlapping
+        rule(4, two + " (1B)", "strong", "B"),  # an item as a row of its own
+    ]
+    ai = answer(
+        model(4, "%s %s" % (stem, one), "1", "B", "(1B)"),
+        model(4, "%s %s" % (stem, two), "1", "B", "(1B)"),
+    )
+    rows, report = er.second_merge(rules, ai, "graded", rule_only=False)
+    assert report["rule_only_out"] == 2 and report["disagree"] == []
+    assert [r["source"] for r in rows] == ["rule+ai", "rule+ai"]
+    # kept with rule_only (nothing left out)
+    rows, report = er.second_merge(rules, ai, "graded")
+    assert report["rule_only_out"] == 0 and len(rows) == 4
+
+
+def test_a_second_copy_worded_otherwise_is_kept_disputed_with_the_confirmed_wording():
+    body = COUNT.replace("each morning", "every morning")
+    rules = [rule(3, COUNT + " (1B)", "strong", "B"), rule(20, body + " (1B)", "strong", "B")]
+    ai = answer(model(3, COUNT, "1", "B", "(1B)"))
+    rows, report = er.second_merge(rules, ai, "graded", rule_only=False)
+    assert [(r["page"], r["source"]) for r in rows] == [(3, "rule+ai"), (20, "rule")]
+    assert rows[1]["disputed"] == ["words"] and rows[1]["second_text"] == COUNT + " (1B)"
+    # the same wording twice: the copy is left out, the confirmed one stands
+    rules[1] = rule(20, COUNT + " (1B)", "strong", "B")
+    rows, report = er.second_merge(rules, ai, "graded", rule_only=False)
+    assert [(r["page"], r["source"]) for r in rows] == [(3, "rule+ai")]
+    assert report["rule_only_out"] == 1
+
+
+def test_two_statements_that_differ_in_one_figure_or_word_never_confirm_each_other():
+    for first, second in (
+        (
+            "Give 2.5 mg of oil to each widget before the count.",
+            "Give 25 mg of oil to each widget before the count.",
+        ),
+        (
+            "Count when the widget's T-gear is -2.5 or less, each morning.",
+            "Count when the widget's T-gear is 2.5 or less, each morning.",
+        ),
+        (
+            "Count the HER2+ widgets of every adult each morning.",
+            "Count the HER2 widgets of every adult each morning.",
+        ),
+        (
+            "Give 2 doses of oil to the widget each morning.",
+            "Give doses of oil to the widget each morning.",
+        ),
+        (
+            "Count the widgets of each adult 12 with a loose gear.",
+            "Count the widgets of each adult with a loose gear.",
+        ),
+        (
+            "Oil the widgets of adults with a loose gear each morning.",
+            "Oil the widgets of children with a loose gear each morning.",
+        ),
+    ):
+        # the rule read the first, the model the second (or the other way round): never one
+        for mine, its in ((first, second), (second, first)):
+            rows, report = er.second_merge(
+                [rule(4, mine + " (1B)", "strong", "B")],
+                answer(model(9, its, "1", "B", "(1B)")),
+                "graded",
+                rule_only=False,
+            )
+            assert rows[0]["source"] == "rule" and rows[0]["disputed"], (mine, its)
+            assert rows[0]["second_text"] == its and report["agree"] == 0
+    # reference numbers and footnote letters set where they stand still pass
+    same = er.wording_differs
+    assert same("Oil the gear [12] then the axle.", "Oil the gear then the axle.") is None
+    assert same("Give 2·5 mg, or 2,5 mg.", "Give 2.5 mg, or 2.5 mg.") is None
+    assert same("Count at −2.5.", "Count at -2.5.") is None
+    assert same("Count 1,000 widgets.", "Count 1000 widgets.") == "figures"
 
 
 def test_bts_rows_agree_by_their_grade_alone():
@@ -316,11 +422,13 @@ def test_the_merge_command_reads_a_second_reading(tmp_path, monkeypatch, capsys)
     assert er.main(["merge", "WGS widgets 2031.pdf", str(path), "--json", str(out)]) == 0
     said = capsys.readouterr().out
     assert "WGS widgets 2031.pdf (graded): 2 rule rows, 2 read by the model; 1 agree" in said
-    assert "disagree p. 4 (certainty): rule weak / c, model weak / d" in said
+    assert "disputed p. 4 (certainty): rule weak / c, model weak / d" in said
     assert "problem: line 3" in said and seen == ["graded"]
     assert json.loads(out.read_text(encoding="utf-8"))["report"]["agree"] == 1
     assert er.main(["merge", "BTS widgets 2031.pdf", str(path)]) == 0 and seen[-1] == "bts"
     assert er.second_family("BTS widgets 2031.pdf") == "bts"
+    assert er.second_family("NICE NG1 2031.pdf") is None is er.second_family("ESC W 2031.pdf")
+    assert er.main(["merge", "NICE NG1 2031.pdf", str(path)]) == 1 and seen[-1] == "bts"
 
 
 def fake_run(cmd, **kw):
@@ -357,19 +465,27 @@ def test_the_build_merges_the_answer_and_says_what_it_found(tmp_path):
         module.PARSERS.update(real)
         module.pdf_pages = pdf_pages
     doc = header["documents"][0]
-    assert doc["rows_family"] == "graded" and doc["rows"] == 3
+    assert doc["rows_family"] == "graded" and doc["rows"] == 4
     said = doc["rows_ai"]
     assert (said["ai"], said["agree"], said["rule_only"], said["ai_only"]) == (3, 1, 1, 1)
-    assert said["rule_only_out"] == 1 and "held" not in said
+    assert "rule_only_out" not in said and "held" not in said
     assert said["disagree"] == [
-        {"page": 1, "kinds": ["certainty"], "rule": ["weak", "c"], "ai": ["weak", "d"]}
+        {"page": 1, "kinds": ["certainty"], "rule": ["weak", "c"], "ai": ["weak", "d"]},
+        {"page": 1, "kinds": [er.SECOND_ALONE], "rule": ["strong", "a"], "ai": ["", ""]},
     ]
     _, recs = ei.split_lines(lines)
     assert [(r[3]["source"], r[3]["confirmed"], r[3]["family"]) for r in recs] == [
         ("rule+ai", 1, "graded"),
         ("rule", 0, "graded"),
+        ("rule", 0, "graded"),
         ("ai", 0, "graded"),
     ]
+    # the disputed rows carry their kinds and the model's wording into the index and database
+    assert recs[1][3]["disputed"] == ["certainty"] and recs[1][3]["second_text"] == OIL
+    assert recs[2][3]["disputed"] == [er.SECOND_ALONE] and "second_text" not in recs[2][3]
+    assert "disputed" not in recs[0][3] and "second_text" not in recs[0][3]
+    record = dict(zip((c.split()[0] for c in ei.ROW_COLUMNS), ei.row_record(recs[1])))
+    assert record["disputed"] == "certainty" and record["second_text"] == OIL
     assert recs[0][3].get("context") in ("Adults", None)  # written with the abbreviation pass
 
 

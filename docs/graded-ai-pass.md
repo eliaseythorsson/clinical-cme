@@ -12,27 +12,35 @@ strength and certainty as printed), and `second_merge` sets the two readings sid
   summary, the body).
 - They **agree** when strength and certainty agree as printed, normalised ("1" is "strong",
   "LoE 2" is "2", "Grade D" is "d"; a statement of several grades: each alike, in order), and
-  their wording is one: the same letters, figures and signs in order. The row is the rule's,
-  `rule+ai`, confirmed, with the model's `context` where it read one.
+  their wording is one: the same letters, figures and signs in order, a decimal point, a minus
+  and a plus among them ("2.5" is not "25"). Only a reference number or a footnote letter set
+  where one stands (close after a word or a sign, or in brackets) may be in the rule's alone.
+  The row is the rule's, `rule+ai`, confirmed, with the model's `context` where it read one.
 - Where the rule cut the row (its start, its end, a list's items after the stem, a heading read
   into it) and the model read it whole with the same grade, the model's wording is the row's,
   with the rule's marker (`ai_wording` counts them), as for ESC (#328).
-- Any other pair is a **disagreement**: the rule's row stays as it was (`rule`, unconfirmed)
-  and is listed with its page and kinds, never guessed: `strength`, `certainty`, `figures` (a
-  digit, a comparison sign, a per cent or micro sign, a range's dash differs: a dose or a
-  threshold may be wrong) or `words` (words lost, added or foreign to the statement).
+- Any other pair is a **disagreement**: the rule's row stays (`rule`, unconfirmed) and is
+  **disputed**, never guessed: `disputed` holds its kinds, `strength`, `certainty`, `figures`
+  (a digit, a decimal point, a sign, a per cent or micro sign, a range's dash differs: a dose
+  or a threshold may be wrong) or `words` (words lost, added or foreign to the statement), and
+  `second_text` the model's wording beside it. Both go into the library's database and to the
+  round's checker, which reads the page before using the row (`evidence_check.md` §3); the
+  summary lists the page and kinds, without wording.
 - A row only the model read is kept as `ai`, unconfirmed; one it gave twice is kept once.
-- A row only the rule read is **left out where the model read its page** (a row of the
-  model's starts on that page) and kept elsewhere (`rule_only` counts all, `rule_only_out`
-  those left out). Why, with numbers: in the pilot below 7 rule rows had no partner on a
-  page the model read, and all 7 were the rule's misreadings (a start cut off at a page or
-  column break with a running head in its place, a figure's caption inside, a list's stem cut
-  inside an item, one statement in two overlapping rows, a list's items as rows of their
-  own); the model read the statement of each whole. None was a recommendation the model had
-  missed. Kept, they would stand beside the model's row of the same statement. This is
-  #321's finding for ESC again. Unlike ESC, a page the model was not given keeps its rule
-  rows, since here the pages are chosen by marks, not by a table's header: the 5 rule-only
-  rows on such pages were second copies (a summary's wording of a statement of the body).
+- A row only the rule read is **never dropped unseen**. It is left out (`rule_only_out`) only
+  where its wording is the model's wording of rows kept, cut up: each run of 20 letters and
+  figures or more of it stands whole in one of them (a list's stem cut inside an item, one
+  statement in two overlapping rows, a list's items as rows): nothing of it is lost. Any other
+  stays `rule`, unconfirmed, and is disputed where a reading the model kept is like it (a
+  second copy of a statement worded otherwise, as a summary's and the body's: its kinds
+  against that reading, which is its `second_text`), or where the model read its page and has
+  nothing like it (`rule only`: the model missed it, or the rule misread it; the page
+  decides). A word no reading of the model has ("not", a dose, a population) keeps a row.
+  The pilot's 7 rule-only rows on pages the model read were all the rule's misreadings, but
+  a model can miss a statement too, and a rule's fragment kept and disputed costs a page
+  check, where one dropped costs a recommendation (the owner's rule). ESC leaves out every
+  rule-only row once the model answered (#321), as its pass reads every table; here the
+  pages are chosen by marks.
 
 An answer under the generic brief for a document of another family (NICE, ESC) is still held,
 not merged (#331).
@@ -69,7 +77,7 @@ root):
    read; a row whose partner the rule has on another page then shows as model only).
 4. Rebuild the library. `summary.json` lists the document under `rows_ai`: `ai`, `agree`,
    `rule_only`, `rule_only_out`, `ai_only`, `ai_wording`, `ai_repeats`, `problems`, and each
-   disagreement's page, `kinds` and grades, without wording.
+   disputed row's page, `kinds` and grades, without wording.
 5. A disagreement is settled by reading the page: correct the answer's line where the model
    was wrong and rebuild; where the rule was wrong, the row stays unconfirmed until the rule is
    fixed (file the kind of fault, by guideline and page).
@@ -88,10 +96,15 @@ Add this to the generic brief for a graded or BTS guideline:
   the merge reads the grade from it. "Strong consensus" and "97% agreement" are the panel's
   agreement, not a strength: they stay in `"grade"` and out of `"strength"`.
 - **A statement in parts.** A lead-in whose parts each carry a grade: one row per part, its
-  text the lead-in, a colon and that part; a grade the lead-in itself carries is named in
-  `"note"`. A lead-in with one grade (before its colon or after its last part) and ungraded
+  text the lead-in, a colon and that part; its `"strength"`, `"certainty"` and `"grade"` are
+  that part's own marker, never the lead-in's: a grade the lead-in itself carries ("(1D):"
+  before parts graded "(2D)") is named in `"note"` only. A lead-in with one grade (before its colon or after its last part) and ungraded
   parts: one row, the lead-in and every part. One sentence with two or more grades inside it:
   one row, the markers left in its text where they stand, all of them in `"grade"`.
+- **A row's wording comes from the page it names.** Where the statement is printed twice (a
+  summary and the body's box), `"page"`, `"number"` and `"text"` are all of one place: never
+  the body's page and number with the summary's wording, or the summary's first line before
+  the box's text.
 - **A statement that crosses a column or a page is one row, whole.** What the page sets
   between its halves is not part of it: a figure's caption and legend, a table, the page
   number, the journal's running head or foot. A statement whose start is not among the lines
