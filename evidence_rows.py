@@ -194,6 +194,10 @@ FONT_SIGNS = (
     (("AdvOT8817665d",), {"$": "≥", "#": "≤", ".": ">", ",": "<"}, None),
     # and in their bold symbol font as "‡" and "£" (ACCP, ESVS, KDIGO)
     (("AdvPS_SSYB",), {"‡": "≥", "£": "≤"}, None),
+    # KDIGO AKI 2012's Pi font sets "greater than" as "4" before a figure, so "≥0.3" style
+    # thresholds read "40.3" (each of the file's 110 places is a "4" of this font alone before a
+    # figure; pages compared with their images, issue #340)
+    (("AdvPi1",), {"4": ">"}, re.compile(r"\d"), ("KDIGO AKI 2012",)),
 )
 # characters compared before and after the glyph, in turn: both sides, then one side alone (a
 # -layout reading sets a table's next column beside the glyph)
@@ -558,25 +562,68 @@ def raised_powers(xml):
     return pages
 
 
+def _raise(m, near):
+    """A POWER_FLAT match with its exponent raised, when the page printed it raised (`near`)."""
+    exp = m.group("exp") or m.group("exp2")
+    if exp not in near:
+        return m.group(0)
+    at = m.start("exp" if m.group("exp") else "exp2") - m.start()
+    return m.group(0)[:at].rstrip() + exp.translate(SUPERSCRIPT)
+
+
 def raise_powers(rows, raised):
     """`rows` with each power of ten whose exponent the page printed raised (`raised`, as
     `raised_powers` gives it, pages from 1) written so ("×10⁹/L"), and the count of changes."""
-
-    def put(m, near):
-        exp = m.group("exp") or m.group("exp2")
-        if exp not in near:
-            return m.group(0)
-        at = m.start("exp" if m.group("exp") else "exp2") - m.start()
-        return m.group(0)[:at].rstrip() + exp.translate(SUPERSCRIPT)
 
     changed = 0
     for r in rows:
         page = r.get("page") or 0
         near = set().union(*(raised[p - 1] for p in (page, page + 1) if 0 < p <= len(raised)))
-        text = POWER_FLAT.sub(lambda m, near=near: put(m, near), r["text"])
+        text = POWER_FLAT.sub(lambda m, near=near: _raise(m, near), r["text"])
+        text = lost_powers(text, near)
         if text != r["text"]:
             r["text"], changed = text, changed + 1
     return rows, changed
+
+
+# A power of ten whose exponent pdftotext set apart from it: the exponent printed above the line
+# is read as a line of its own before ("9" ... "150x 10 /ll"), so the text has a bare "×10"
+# before a unit (issue #340). Written with the exponent raised only where the page (or the
+# row's pages) printed exactly one exponent raised after a "10" (`raised_powers`): with two,
+# which one was lost cannot be told.
+LOST_POWER = re.compile(r"(?<![A-Za-z])[×xX]\s?10(?=\s?/)")
+LOST_LINES = 4  # lines before the power the exponent's own line may stand on (a page's text)
+
+
+def lost_powers(text, near, lone=False):
+    """`text` with each bare "×10" before a unit (LOST_POWER) given the one exponent of `near`
+    (`raised_powers` of its page) raised, when `near` holds one only. With `lone` (a page's
+    text), only where that exponent stands on a line of its own among the LOST_LINES lines
+    before, and that line is taken out."""
+    if len(near) != 1:
+        return text
+    exp = next(iter(near))
+    starts = [0] + [m.end() for m in re.finditer("\n", text)]
+    edits, used = [], set()
+    for m in LOST_POWER.finditer(text):
+        if lone:
+            line = bisect.bisect_right(starts, m.start()) - 1
+            own = [
+                k
+                for k in range(line - 1, max(-1, line - 1 - LOST_LINES), -1)
+                if k not in used
+                and text[starts[k] : (starts[k + 1] if k + 1 < len(starts) else len(text))].strip()
+                == exp
+            ]
+            if not own:
+                continue
+            used.add(own[0])
+            end = starts[own[0] + 1] if own[0] + 1 < len(starts) else len(text)
+            edits.append((starts[own[0]], end, ""))
+        edits.append((m.end(), m.end(), exp.translate(SUPERSCRIPT)))
+    for start, end, put in sorted(edits, reverse=True):
+        text = text[:start] + put + text[end:]
+    return text
 
 
 def powers_of(path, pages, run=subprocess.run):
@@ -605,7 +652,7 @@ def tidy(rows, path, run=subprocess.run):
     pages = {
         p
         for r in rows
-        if POWER_FLAT.search(r["text"])
+        if POWER_FLAT.search(r["text"]) or LOST_POWER.search(r["text"])
         for p in (r.get("page") or 0, (r.get("page") or 0) + 1)
         if p > 0
     }
@@ -615,6 +662,35 @@ def tidy(rows, path, run=subprocess.run):
         except OSError:  # no pdftotext: the rows as read
             return rows
     return rows
+
+
+def passage_pages(path, run=subprocess.run):
+    """The pages of a PDF as the library's passages read them (issue #340): pdftotext's reading
+    put right as the rows' is, page by page: a symbol font's glyphs and the file's control
+    characters (`pdf_pages`), the signs a font garbled (`clean_signs`), and the powers of ten
+    whose exponent the page printed raised (`raise_powers`, `lost_powers`; by the page's own
+    `pdftotext -bbox`, read only for a page that has one). Ends with an empty page, as
+    pdftotext's output split at its form feeds does."""
+    pages = pdf_pages(path, run=run) + [""]
+    name = os.path.basename(path)
+    pages = [clean_signs(page, name) for page in pages]
+    want = {
+        n for n, page in enumerate(pages, 1) if POWER_FLAT.search(page) or LOST_POWER.search(page)
+    }
+    if not want:
+        return pages
+    try:
+        raised = powers_of(path, want, run)
+    except OSError:  # no pdftotext -bbox: the powers as read
+        return pages
+    out = []
+    for n, page in enumerate(pages, 1):
+        if n in want and n <= len(raised) and raised[n - 1]:
+            near = raised[n - 1]
+            page = POWER_FLAT.sub(lambda m, near=near: _raise(m, near), page)
+            page = lost_powers(page, near, lone=True)
+        out.append(page)
+    return out
 
 
 # ---------------------------------------------------------------- abbreviations (issue #324)
