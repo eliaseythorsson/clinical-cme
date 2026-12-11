@@ -1169,13 +1169,15 @@ def build_cards(db_path, blueprint, today, top=CARD_ROWS, candidates=0, answers=
             return offered[(sid, n, tag)]
 
         def beside(rows, answer, documents, ranked):
-            """The rows that stand beside the ones an answer kept (or, where it kept none,
-            beside its first candidate): under the same section heading, or for a row without
-            one on its page or the next or the one before, nearest in the guideline's order
-            first. A recommendation table's other rows are often the part the answer missed."""
-            ids = [k["row"] for k in answer["keep"]] or [r["row"] for r in rows[:1]]
+            """The rows that stand beside the ones an answer kept (where it kept none, beside
+            any of its candidates): under the same section heading (a recommendation table's
+            other rows are often the part the answer missed), or for a row without one on its
+            page or the next or the one before; nearest to one of them in the guideline's
+            order first."""
+            ids = [k["row"] for k in answer["keep"]] or [r["row"] for r in rows]
             within = ", ".join(str(int(d)) for d in documents)
-            out = []
+            have = {r["row"] for r in rows}
+            near = {}
             for rid in ids:
                 got = db.execute(
                     "select rowid, doc, section, page from rows where id = ? and doc in (%s)"
@@ -1186,19 +1188,19 @@ def build_cards(db_path, blueprint, today, top=CARD_ROWS, candidates=0, answers=
                     continue
                 at, doc, section, page = got
                 if section:
-                    near = db.execute(
-                        "select rowid from rows where doc = ? and section = ? and rowid != ? "
-                        "order by abs(rowid - ?), rowid",
-                        (doc, section, at, at),
+                    found = db.execute(
+                        "select rowid, id from rows where doc = ? and section = ?", (doc, section)
                     )
                 else:
-                    near = db.execute(
-                        "select rowid from rows where doc = ? and page between ? and ? "
-                        "and rowid != ? order by abs(rowid - ?), rowid",
-                        (doc, (page or 0) - 1, (page or 0) + 1, at, at),
+                    found = db.execute(
+                        "select rowid, id from rows where doc = ? and page between ? and ?",
+                        (doc, (page or 0) - 1, (page or 0) + 1),
                     )
-                out += [ranked.get(r, (r, 0.0, [])) for (r,) in near.fetchmany(CARD_WIDEN)]
-            return out
+                for r, other in found:
+                    if other not in have:
+                        near[r] = min(near.get(r, abs(r - at)), abs(r - at))
+            order = sorted(near, key=lambda r: (near[r], r))
+            return [ranked.get(r, (r, 0.0, [])) for r in order]
 
         def widened(rows, answer, sid, n, point, tag, documents, found, every, words):
             """(rows, key) of a pair's candidates `rows` widened (issue #364) after `answer`
@@ -1206,7 +1208,8 @@ def build_cards(db_path, blueprint, today, top=CARD_ROWS, candidates=0, answers=
             already among them, taken in turn from the rest of the point's own match over the
             whole guideline (`every` after the first `found`), from the rows beside the ones
             the answer kept (`beside`), and from the candidates offered to the other points of
-            its sub-topic that cite the same guideline, the nearest point first."""
+            its sub-topic that cite the same guideline (those the point's own match holds
+            first)."""
             own = list(every[len(found) :])
             ranked = {x[0]: x for x in every}
             near = []
@@ -1217,6 +1220,9 @@ def build_cards(db_path, blueprint, today, top=CARD_ROWS, candidates=0, answers=
                         ranked.get(x[0], (x[0], 0.0, []))
                         for x in offered_to(sid, m, other, tag_key(tag), documents)
                     ]
+            # those the point's own match holds first, by its rank; then the others as offered
+            place = {x[0]: i for i, x in enumerate(every)}
+            near.sort(key=lambda x: place.get(x[0], len(place)))
             mates = beside(rows, answer, documents, ranked)
             have, seen, more = {r["row"] for r in rows}, set(), []
             for turn in itertools.zip_longest(own, mates, near):
