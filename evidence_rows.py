@@ -659,7 +659,7 @@ ABBREV_TOKEN = re.compile(
 ABBREV_DOTTED = re.compile(r"^(?:[a-z]\.){2,}$")
 ABBREV_WORD = re.compile(r"^[A-Z][a-z]{2,}$")  # a capitalised ordinary word
 # a short form in a legend: "WDG", "HDb-WX", "i.v.", "NYHA I" (with a capital or a digit)
-ABBREV_SHORT = r"[A-Za-zα-ωµ0-9][\w.+/\-]{0,15}(?: [A-Z0-9][\w+/\-]{0,6})?"
+ABBREV_SHORT = r"[A-Za-zα-ωµ0-9](?:[\w.+/\-]|\([a-z0-9]{1,3}\)){0,15}(?: [A-Z0-9][\w+/\-]{0,6})?"
 ABBREV_ENTRY = re.compile(
     r"^\s*(%s)(?:, | = |: |=)\s*([A-Za-zα-ω0-9(][^;=]{1,110})$" % ABBREV_SHORT
 )
@@ -685,6 +685,14 @@ ABBREV_LEGEND_PAGES = 3  # pages on a table continued to find its legend
 ABBREV_LONG_WORDS = 12
 # a full stop that ends a sentence: not after "vs", "e.g", "i.e", "et al", "St" or an initial
 # ("S. aureus", "J. D. D.")
+# a short form set before its long form, which lists one word or phrase per letter: "SNAPP
+# (symptoms, nutrition, antibiotics, pain, pancreas)" (issue #336)
+ABBREV_SPELLED = re.compile(r"(?<![\w-])([A-Z]{3,8})\s?\(([^()]{5,250})\)")
+# a drug's letters in a regimen's code, as a guideline gives them: "lenalidomide (abbreviated as
+# 'R' in combinations)" (issue #336)
+ABBREV_REGIMEN_CODE = re.compile(
+    r"([A-Za-z][\w-]{3,40})\s*\(abbreviated as [‘'\"]([A-Za-z]{1,6})[’'\"] in combinations?\)"
+)
 ABBREV_STOP_DOT = r"(?<!\bvs)(?<!\be\.g)(?<!\bi\.e)(?<!\bal)(?<!\bSt)(?<!\b[A-Za-z])\."
 
 
@@ -1034,7 +1042,62 @@ def first_uses(plain):
         got = out.setdefault(short, [])
         if len(got) < 3 and long not in [x for _, x in got]:
             got.append((bisect.bisect_right(starts, m.start()), long))
+    for m in ABBREV_SPELLED.finditer(text):
+        for short, long in spelled_out(m.group(0)).items():
+            got = out.setdefault(short, [])
+            if len(got) < 3 and long not in [x for _, x in got]:
+                got.append((bisect.bisect_right(starts, m.start()), long))
     return out
+
+
+def spelled_out(text):
+    """{short: long} of the short forms a text spells out after them, one word or phrase per
+    letter between commas, "SNAPP (symptoms, nutrition, ...)" (ABBREV_SPELLED; issue #336)."""
+    out = {}
+    for m in ABBREV_SPELLED.finditer(text):
+        short, parts = m.group(1), [x.strip() for x in m.group(2).split(",")]
+        parts[-1:] = [x.strip() for x in re.split(r"\band\b", parts[-1]) if x.strip()]
+        if len(parts) == len(short) and all(
+            x[:1].lower() == c.lower() for x, c in zip(parts, short)
+        ):
+            out.setdefault(short, " ".join(m.group(2).split()))
+    return out
+
+
+def regimen_codes(plain):
+    """{letters: drug} of the codes a guideline says it sets for drugs in regimens' names
+    (ABBREV_REGIMEN_CODE; issue #336)."""
+    text = " ".join(" ".join(flat(page).split()) for page in plain)
+    return {m.group(2): m.group(1) for m in ABBREV_REGIMEN_CODE.finditer(text)}
+
+
+def regimen_drugs(token, codes):
+    """The drugs of a regimen's code ("WidRd": widgetumab, rodamide and dexwidget) when every
+    part of it is a code of `codes`, else None; [] when it is a regimen's code with parts the
+    guideline does not give (capitalised parts, at least one of them a code of `codes`, and
+    small letters in it), else None. Issue #336."""
+    if not codes or not re.fullmatch(r"(?:[A-Z][a-z]{0,3}|d)+", token or ""):
+        return None
+    parts = re.findall(r"[A-Z][a-z]{0,3}|d", token)
+    if len(parts) < 2 or token.isupper():
+        return None
+    # the longest code at each place: "Dara" before "D"
+    got, i, known = [], 0, sorted(codes, key=len, reverse=True)
+    while i < len(token):
+        for code in known:
+            if token.startswith(code, i):
+                got.append(codes[code])
+                i += len(code)
+                break
+        else:
+            break
+    if i == len(token):
+        return got
+    return [] if any(p in codes for p in parts) else None
+
+
+def _drugs(names):
+    return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
 
 
 def abbreviation_sources(path, plain=None, layout=None):
@@ -1059,6 +1122,7 @@ def abbreviation_sources(path, plain=None, layout=None):
         "list_pages": pages,
         "text": first_uses(plain),
         "bare": bares,
+        "regimens": regimen_codes(plain),
     }
 
 
@@ -1181,6 +1245,7 @@ def expand(rows, sources, answers=None):
     stale}}."""
     answers = answers or {}
     known = _known(sources)
+    regimens = sources.get("regimens") or {}
     out = []
     report = {
         "rows_with": 0,
@@ -1220,17 +1285,20 @@ def expand(rows, sources, answers=None):
                 long, origin = lookup(key, own)[1], "legend"
             elif lookup(key, sources.get("list") or {}):
                 long, origin = lookup(key, sources["list"])[1], "list"
+            elif regimen_drugs(printed, regimens):  # a regimen's code (issue #336)
+                long, origin = _drugs(regimen_drugs(printed, regimens)), "document"
             else:
                 longs, seen = _document_longs(sources, key)
                 if longs and all(same_long(longs[0], x) for x in longs[1:]):
                     # one meaning: the form the document gives most often, else the shortest
                     long = min(longs, key=lambda x: (-seen[x], len(x)))
                     origin = "document"
+            regimen = origin is None and regimen_drugs(printed, regimens) == []
             if origin is None and (printed in given or name in given):
                 value = given.get(printed, given.get(name))
                 used = True
                 if value == "=":
-                    origin = "name"
+                    origin = None if regimen else "name"  # a regimen is written out
                 elif isinstance(value, str) and value.strip():
                     long = value.strip()
                     origin = said.get(printed) or ("model" if len(longs) > 1 else "knowledge")
@@ -1242,6 +1310,8 @@ def expand(rows, sources, answers=None):
             abbr.append([printed, long, origin if origin != "answered" else None])
             if origin is None and len(longs) > 1:
                 abbr[-1].append(longs[:4])  # in conflict: the long forms the model chooses from
+            if origin is None and regimen:  # marked for the model: a regimen's drugs
+                abbr[-1] += [[]] * (4 - len(abbr[-1])) + ["regimen"]
             if long and origin not in ("row", "name"):
                 firsts.append((start, end, printed, long))
         new = dict(row)
@@ -1320,7 +1390,9 @@ def abbrev_todo(db_path, answers=None, tags=None, limit=None):
     """The rows a model is asked about (`docs/abbreviation-pass.md`): those with an abbreviation
     no rule source explained or that the document explains in unlike ways, and no current
     answer, from the database's `rows` table; the rows of a document together, in the
-    database's order: [{row, text_sha, tag, page, section, context, text, ask, seen}]."""
+    database's order: [{row, text_sha, tag, page, section, context, text, ask, seen,
+    regimen}]; `regimen`, the abbreviations that are a drug regimen's code, which a model
+    writes out drug by drug (an earlier "=" for one is no answer; issue #336)."""
     answers = answers or {}
     db = sqlite3.connect(db_path)
     try:
@@ -1346,14 +1418,16 @@ def abbrev_todo(db_path, answers=None, tags=None, limit=None):
             continue
         ask = [e[0] for e in entries if e[2] is None]
         seen = {e[0]: e[3] for e in entries if len(e) > 3 and e[3]}
+        regimen = [e[0] for e in entries if e[2] is None and e[4:5] == ["regimen"]]
         if not ask:
             continue
         sha = text_sha(text)
         answer = answers.get(rid)
+        given = (answer or {}).get("abbr") or {}
         if (
             answer
             and answer.get("text_sha") == sha
-            and all(a in answer.get("abbr", {}) for a in ask)
+            and all(a in given and (a not in regimen or given[a] != "=") for a in ask)
         ):
             continue
         item = {"row": rid, "text_sha": sha, "tag": tag, "page": page, "section": section}
@@ -1362,6 +1436,8 @@ def abbrev_todo(db_path, answers=None, tags=None, limit=None):
         item.update(text=text, ask=ask)
         if seen:
             item["seen"] = seen
+        if regimen:
+            item["regimen"] = regimen
         out.append(item)
         if limit and len(out) >= limit:
             break
@@ -1496,6 +1572,12 @@ NICE_LEADS_ON = re.compile(
 )
 # a heading line ("1 Recommendations", "1.2 Treatment"), which leads into nothing
 NICE_ANY_HEADING = re.compile(r"^\d{1,2}(?:\.\d{1,2})?\.?\s+[A-Z][^.]{0,80}$")
+# the heading of the recommendations themselves, which leads into nothing either
+NICE_RECS_HEADING = re.compile(r"^(?:\d\s+)?Recommendations?$")
+# a chapter's heading ("3 Widget services"), for a guideline numbered by chapter (issue #336)
+NICE_CHAPTER = re.compile(r"^(\d{1,2})\s+([A-Z][^.:;]{2,80})$")
+# a section title's second printed line ("1.4 Using widgets in", then "settings")
+NICE_TITLE_GOES_ON = re.compile(r"^[a-z][^.:;]{0,60}$")
 NICE_DATED = re.compile(
     r"\[((?:19|20)\d{2}(?:,\s*(?:amended|updated|partially updated)\s+(?:19|20)\d{2}"
     r"(?:\s+and\s+(?:19|20)\d{2})?)?)\]"
@@ -1642,7 +1724,25 @@ def nice_strength(text):
 
 
 def _leads_on(prev):
-    return bool(NICE_LEADS_ON.search(prev)) and not NICE_ANY_HEADING.match(prev)
+    return (
+        bool(NICE_LEADS_ON.search(prev))
+        and not NICE_ANY_HEADING.match(prev)
+        and not NICE_RECS_HEADING.match(prev)
+    )
+
+
+def _section_of(number, section, titles):
+    """The section a recommendation stands in: `section` when its number starts the
+    recommendation's, else the longest such of the headings read (`titles`, {number: title}),
+    else None (issue #336)."""
+    if section and number.startswith(section.split(" ", 1)[0] + "."):
+        return section
+    parts = number.split(".")
+    for k in range(len(parts) - 1, 0, -1):
+        got = titles.get(".".join(parts[:k]))
+        if got:
+            return got
+    return None
 
 
 def _depth(number):
@@ -1687,6 +1787,7 @@ def nice_rows(pages):
     depth = _rec_depth(pages, skip)
     rows, cur, lines, section, prev = {}, None, [], None, ""
     waiting = []  # numbers set one under the other before their texts (issue #334)
+    titles, title_open = {}, None  # every heading read, {number: title}; one that may go on
 
     def close(keep=False):
         """End the text read: it is the first waiting number's, else the current one's; with
@@ -1723,6 +1824,14 @@ def nice_rows(pages):
             total_next = bool(re.match(r"^Page \d+(?: of)?$", s)) or (total_next and not s)
             if not s or s in skip or NICE_FOOTER.search(s) or ended:
                 continue
+            if title_open and cur is None and NICE_TITLE_GOES_ON.match(s):
+                titles[title_open] += " " + s  # a title printed on two lines (issue #336)
+                if section and section.split(" ", 1)[0] == title_open:
+                    section = titles[title_open]
+                title_open = None
+                prev = s
+                continue
+            title_open = None
             if NICE_END.match(s):
                 close()
                 ended = True
@@ -1738,10 +1847,18 @@ def nice_rows(pages):
                     lines.append(m.group(2))
             else:
                 h = NICE_HEADING.match(s)
+                chapter = None
+                if cur is None and depth >= 3 and not NICE_RECS_HEADING.match(s):
+                    chapter = NICE_CHAPTER.match(s)
                 if h and _depth(h.group(1)) < depth and not _leads_on(prev):
                     close()
+                    title = "%s %s" % (h.group(1), h.group(2).rstrip(" .0123456789"))
+                    titles[h.group(1)], title_open = title, h.group(1)
                     if _depth(h.group(1)) == depth - 1:
-                        section = "%s %s" % (h.group(1), h.group(2).rstrip(" .0123456789"))
+                        section = title
+                elif chapter and not _leads_on(prev):  # "3 Widget services" (issue #336)
+                    section = "%s %s" % (chapter.group(1), chapter.group(2).rstrip(" .0123456789"))
+                    titles[chapter.group(1)], title_open = section, chapter.group(1)
                 elif NICE_STOP.match(s):
                     close()
                 elif cur is not None:
@@ -1752,6 +1869,8 @@ def nice_rows(pages):
                         close(keep=True)  # the date is a recommendation's last word
             prev = s
     close()
+    for row in rows.values():
+        row["section"] = _section_of(row["number"], row.get("section"), titles)
     return sorted(rows.values(), key=lambda r: tuple(int(x) for x in r["number"].split(".")))
 
 
@@ -1786,8 +1905,10 @@ GRADED_WORDS_REV = (
     r"[(\[]?(?P<r_certainty>" + _CERTAINTY + r")" + _EVIDENCE + r"\s*[,;]\s*"
     r"(?P<r_strength>strong|conditional|weak)\s+recommendation(?:[^()\[\]\n]{0,60}[)\]])?"
 )
-# ESMO: level and grade, "[I, A]", "[II, B]"
-GRADED_ESMO = r"\[(?P<s_certainty>I|II|III|IV|V)\s*,\s*(?P<s_strength>[A-E])\]"
+# ESMO: level and grade, "[I, A]", "[II, B]"; EHA-EMN also "[panel consensus; IV, C]" (issue #336)
+GRADED_ESMO = (
+    r"\[(?:panel\s+consensus\s*;\s*)?(?P<s_certainty>I|II|III|IV|V)\s*,\s*(?P<s_strength>[A-E])\]"
+)
 GRADED_MARK = re.compile(
     "|".join(
         [
@@ -1809,7 +1930,9 @@ GRADED_LABEL = re.compile(
     r"|R(?P<rnum>\d+(?:\.\d+)*)\s*[:.]?(?=\s|$)"
     # ESGE: "1 ESGE recommends", "MR10 a ESGE suggests", "b ESGE recommends" (issue #330)
     r"|(?:MR)?(?P<enum>\d{1,3})(?:\s?(?P<esub>[a-h]))?(?=\s+ESGE\b)|[a-h](?=\s+ESGE\b)"
-    r"|(?:(?P<num>\d{1,3}(?:\.\d{1,3})+[a-z]?)\s*[:.]?|(?P<one>\d{1,3}|[a-h])[.)])"
+    # "3.8.", "24.", "c.", and "29b." or "32:" (ACCP; issue #336)
+    r"|(?:(?P<num>\d{1,3}(?:\.\d{1,3})+[a-z]?)\s*[:.]?|(?P<one>\d{1,3}[a-h]?|[a-h])[.)]"
+    r"|(?P<colon>\d{1,3}):)"
     r"(?=\s+[A-Z\u201c\"(]|\s*$)"
     r"|(?P<bullet>[\u2022\u25cf\u25aa\u25a0\u25e6\u25cb\u25ba\uf000-\uf0ff\x02-])(?=\s|$))",
     re.M,
@@ -1836,6 +1959,10 @@ GRADED_STATUS = r"(?:Carryover|Revised|Revisited|New)\.?"
 GRADED_STATUS_LINE = re.compile(r"^%s$" % GRADED_STATUS)
 GRADED_STATUS_END = re.compile(r"(?<=\S)\s+%s$" % GRADED_STATUS)
 GRADED_NUMBERED = re.compile(r"^\d{1,3}\.\s")  # the first line of a numbered statement
+# a statement's number with its first letter set large (a drop capital, "38. F"), and the rest of
+# its first word on the next line behind a bullet the reading put there ("• or adults ...")
+GRADED_DROP_CAP = re.compile(r"^\d{1,3}\.\s+[A-Z]$")
+GRADED_DROP_REST = re.compile(r"^[•-]\s+([a-z].*)$")
 # a line that ends on a word the sentence goes on from: a blank after it is a column break
 GRADED_GOES_ON = re.compile(
     r"\b(?:with|in|of|for|to|and|or|the|a|an|by|from|that|than|as|on|at)$", re.I
@@ -1940,6 +2067,11 @@ def _graded_text(lines):
             # a bullet some PDFs give as a control character; elsewhere such a character is a space
             s = re.sub(r"[\x00-\x08\x0e-\x1f]", " ", re.sub(r"^[\x00-\x08\x0e-\x1f]", "\u2022", s))
             kept.append(s)
+        for i in range(len(kept) - 1):  # "38. F", then "• or adults ...": a drop capital (#336)
+            if GRADED_DROP_CAP.match(kept[i]) and GRADED_DROP_REST.match(kept[i + 1]):
+                kept[i] += GRADED_DROP_REST.match(kept[i + 1]).group(1)
+                kept[i + 1] = None
+        kept = [s for s in kept if s is not None]
         chunk = "\n".join(kept) + "\n\n"
         out.append(chunk)
         pos += len(chunk)
@@ -1972,7 +2104,7 @@ def _graded_start(text, lo, hi, reach=None):
             num = label.group("lnum") or label.group("rnum") or label.group("num")
             if label.group("enum"):
                 num = label.group("enum") + (label.group("esub") or "")
-            return lo + label.end(), num or label.group("one"), None
+            return lo + label.end(), num or label.group("one") or label.group("colon"), None
         before = text[lo : lo + blank].rstrip("\n").rsplit("\n", 1)[-1] if blank >= 0 else ""
         if blank >= 0 and (
             text[lo + blank : hi].lstrip()[:1].islower()
@@ -1999,9 +2131,40 @@ def _graded_lead_in(text, lo, bullet, after):
     between = text[colon + 1 : bullet] if colon >= 0 else ""
     kind = "bullet" if GRADED_LABEL.match(text, bullet).group("bullet") else "one"
     if colon < 0 or any(not m.group(kind) for m in GRADED_LABEL.finditer(between)):
+        if kind == "bullet":
+            return _graded_bullets_before(text, lo, bullet, after)
         return after, None, None
     start, number, _ = _graded_start(text, lo, colon + 1)
     return after, number, " ".join(text[start : colon + 1].split())
+
+
+def _graded_bullets_before(text, lo, bullet, after):
+    """A list whose bullets go on one sentence without a colon, the marker after the last
+    ("... namely those who", "• are widgets,", "• do not have gears and", "• do not have rods
+    [I, A]"; issue #336): the start of the last item, no number, and as the lead the sentence
+    before the list with the items before the last; (after, None, None) when it is not one."""
+    lines = text[lo:bullet].split("\n")[:-1]
+    items = []
+    while lines:
+        s = lines[-1].strip()
+        label = GRADED_LABEL.match(s)
+        if not s:
+            lines.pop()
+        elif label and label.group("bullet") and s[label.end() :].strip()[:1].islower():
+            items.insert(0, s[label.end() :].strip())
+            lines.pop()
+        else:
+            break
+    if not items or not lines:
+        return after, None, None
+    last = lines[-1].strip()
+    if TERMINAL.search(last) or GRADED_LABEL.match(last) or len(last.split()) < 3:
+        return after, None, None
+    end = lo + len("\n".join(lines))
+    if GRADED_MARK.search(text[end:bullet]):  # items graded each on their own
+        return after, None, None
+    start, _, _ = _graded_start(text, lo, end)
+    return after, None, " ".join((text[start:end] + " " + " ".join(items)).split())
 
 
 def _graded_list_after(text, at):
@@ -2077,6 +2240,104 @@ def _past_headings(text, start, end):
         return start, heads
 
 
+# a sentence that refers back to the one before it ("This applies also to ...", "It may be ...")
+GRADED_BACK = re.compile(r"^(?:This|These|It|They|Such)\b")
+# a row that starts inside a sentence: a small-lettered word (not "i.v.", "e-widgets", "mTOR")
+GRADED_MID = re.compile(r"^[a-z]{2,}(?![\w.-])")
+# a statement's first word that the reading set apart, on a line of its own behind a bullet
+GRADED_STRAY_WORD = re.compile(r"^[\u2022\uf000-\uf0ff]\s+([A-Z][a-z]+)$")
+GRADED_STRAY_LINES = 8  # lines after a marker looked at for it
+GRADED_SHORT_LINE = 0.6  # a line shorter than this share of the widest near it ends its paragraph
+GRADED_CAPITAL_WORD = re.compile(r"[A-Z][a-z]")
+
+
+def _goes_on_across(between):
+    """Whether each blank line in `between` (from a marker to the clause that goes on from it)
+    is a column or page break inside the sentence: the line before goes on ("... in"), or
+    the text after starts with a small letter (issue #336)."""
+    for b in re.finditer(r"\n[ \t]*\n\s*", between):
+        before = between[: b.start()].rstrip().rsplit("\n", 1)[-1]
+        if not (GRADED_GOES_ON.search(before) or between[b.end() :][:1].islower()):
+            return False
+    return True
+
+
+def _graded_mend(text, start, hi, after):
+    """(start, word) for a statement read from text[start:hi] that starts inside a sentence
+    (GRADED_MID; issue #336): past a heading line set in small letters ("widget gears", then
+    "If ..."), else past the end of the sentence it starts in ("with widgets. If ..."), else
+    `start` with the statement's first word, when the reading set it apart behind a bullet on
+    a line of its own in the lines after the marker (`after`) ("• Observation"); else as it was."""
+    body = text[start:hi]
+    first = body.lstrip()
+    if not GRADED_MID.match(first):
+        return start, ""
+    at = start + len(body) - len(first)
+    nl = text.find("\n", at, hi)
+    if nl > 0:
+        line, rest = text[at:nl].strip(), text[nl + 1 : hi].lstrip()
+        if (
+            len(line.split()) <= 6
+            and not re.search(r"[.:;,?!)\]]$", line)
+            and not GRADED_GOES_ON.search(line)
+            and rest[:1].isupper()
+        ):
+            return nl + 1, ""
+    end = GRADED_SENTENCE.search(text, at, hi)
+    if end and end.end() < hi - 1:
+        return end.end(), ""
+    for line in text[after:].split("\n", GRADED_STRAY_LINES + 1)[:GRADED_STRAY_LINES]:
+        stray = GRADED_STRAY_WORD.match(line.strip())
+        if stray:
+            return start, stray.group(1)
+    return start, ""
+
+
+def _line_at(text, pos):
+    """(start, end) of the line of text that holds `pos`."""
+    return text.rfind("\n", 0, pos) + 1, (text.find("\n", pos) + 1 or len(text) + 1) - 1
+
+
+def _graded_cut(text, start, hi, listed):
+    """Where an unnumbered statement starts when what was read before it is not its own (a
+    summary table's; issue #336), else `start`: past a line that ends its paragraph short of the
+    column's width (most lines' width)
+    and without a sentence's end ("• Prevention of widgets", then "Patients with ..."); past
+    the end of a footnote ("*Although ..."), the first line after it that starts a sentence
+    when the line before does not go on; and, when the statement starts at an item of the
+    list the statement before leads into (`listed`), past the list's last item."""
+    a, _ = _line_at(text, start)
+    lines, pos = [], a
+    for line in text[a:hi].split("\n"):
+        lines.append((pos, line))
+        pos += len(line) + 1
+    if len(lines) < 2:
+        return start
+    lo, _ = _line_at(text, max(0, a - 600))
+    near = sorted(len(x.strip()) for x in text[lo : hi + 200].split("\n") if x.strip())
+    width = near[len(near) * 3 // 4] if near else 0  # most lines are as wide as the column
+    back, footnote = text[max(0, a - 1500) : a].split("\n"), False
+    for line in reversed(back + [lines[0][1]]):
+        if line.startswith("*"):
+            footnote = True
+            break
+        if TERMINAL.search(line.strip()) or not line.strip():
+            break
+    cut = start
+    for (_, prev), (at, line) in zip(lines, lines[1:]):
+        p, s = prev.strip(), line.strip()
+        if not p or not GRADED_CAPITAL_WORD.match(s) or GRADED_LABEL.match(s):
+            continue
+        open_end = not re.search(r"[,;:(\u2013-]$", p) and not GRADED_GOES_ON.search(p)
+        if open_end and not TERMINAL.search(p) and len(p) < GRADED_SHORT_LINE * width:
+            cut = at
+        elif open_end and not TERMINAL.search(p) and footnote:
+            cut, footnote = at, False
+        elif listed and TERMINAL.search(p):
+            cut, listed = at, False
+    return cut
+
+
 def graded_rows(pages, bar_signs=False, headings=False):
     """Statements that carry a strength marker, from a guideline's pages' text (pdftotext without
     -layout, one string per page): rows {page, number, text, strength, certainty, grade}.
@@ -2084,25 +2345,34 @@ def graded_rows(pages, bar_signs=False, headings=False):
     A statement ends at its marker (GRADED_MARK) and starts at its label, number or bullet at the
     start of a line, or else at the start of its sentence (after a blank line or the previous
     marker); a second marker straight after the first's clause ("... (2C) or in septic shock
-    (2C)") extends the same row. A statement that says what a grade means is left out, and one
-    that comes again (a summary before the body) keeps its first place. A statement read
-    where a sign's bar came apart from its sign (`graded_scrambled`) is left out: its words may
-    be out of order. Only with `bar_signs`, for a file whose font sets such a sign
-    (BAR_SIGN_FILES): elsewhere a line can start with a negative figure ("−2.5")."""
+    (2C)"; across a column break too) extends the same row. A statement that says what a grade
+    means is left out, and one that comes again (a summary before the body) keeps its first
+    place. A statement read where a sign's bar came apart from its sign (`graded_scrambled`) is
+    left out: its words may be out of order. Only with `bar_signs`, for a file whose font sets
+    such a sign (BAR_SIGN_FILES): elsewhere a line can start with a negative figure ("−2.5").
+
+    Issue #336: a separately graded sentence straight after a statement's marker is a part of
+    that statement: it keeps the statement's number, and has the statement before its marker as
+    `heading` (the row's context; its text is its own); so has a statement that refers back
+    ("This ...", GRADED_BACK) the sentence before it. A statement read from inside a sentence
+    is mended (`_graded_mend`), and one of a summary table read with what stands before it is
+    cut where it starts (`_graded_cut`)."""
     text, starts = _graded_text(pages)
     scrambled = graded_scrambled(text) if bar_signs else []
     newest = max(map(int, GRADED_YEAR_HEAD.findall(text)), default=0) if headings else 0
     # prev: the row the last marker closed, None when it was left out, False before the first
     rows, seen, prev_end, prev = [], set(), 0, False
+    head = None  # the statement the parts after it belong to
     for m in GRADED_MARK.finditer(text):
         lo = max(prev_end, m.start() - GRADED_WINDOW)
+        listed = prev_end > 0 and bool(re.match(r"[ \t]*:", text[prev_end:]))
         between = text[prev_end : m.start()]
         grade = graded_grade(m)
         if (
             prev is not False
             and lo == prev_end
             and len(between) < 400
-            and "\n\n" not in between
+            and _goes_on_across(between)
             and not GRADED_LABEL.search(between)
             and re.match(r"\s*(?:[a-z,;]|or\b|and\b)", between)
             and not GRADED_SENTENCE.search(between)
@@ -2120,10 +2390,34 @@ def graded_rows(pages, bar_signs=False, headings=False):
             if any(y < newest for h in heads for y in map(int, GRADED_YEAR_HEAD.findall(h))):
                 prev_end, prev = m.end(), None  # a statement of an earlier edition
                 continue
+        word = ""
+        if lead is None and number is None:
+            start = _graded_cut(text, start, m.start(), listed)
+        if lead is None:
+            start, word = _graded_mend(text, start, m.start(), m.end())
+        back = bool(GRADED_BACK.match(text[start : m.start()]))
+        part = (
+            prev
+            and lead is None
+            and number is None
+            and not word
+            and "\n\n" not in text[prev_end:start]
+            and text[prev_end:start].strip() in ("", ".")
+            and (back or prev.get("number") is not None)
+        )
+        context = None
+        if part:  # a part of the statement before (issue #336)
+            number, context = prev.get("number"), head
+        elif lead is None and number is None and back:  # the sentence it refers back to
+            before = text[lo:start].rsplit("\n\n", 1)[-1]
+            ends = [x.end() for x in GRADED_SENTENCE.finditer(before) if x.end() < len(before)]
+            said = " ".join(before[ends[-1] if ends else 0 :].split())
+            if re.search(r"[.!?][\d,\u2013-]*$", said) and not GRADED_MARK.search(said):
+                context = said
         prev_end = m.end()
         prev = None
         statement = GRADED_LEAD.sub(
-            "", " ".join(((lead or "") + " " + text[start : m.start()]).split())
+            "", " ".join(((lead or "") + " " + word + " " + text[start : m.start()]).split())
         )
         statement = GRADED_STRAY.sub("", statement)
         if headings:  # a heading and a box's label before a list's lead-in
@@ -2135,17 +2429,20 @@ def graded_rows(pages, bar_signs=False, headings=False):
             or any(a < m.end() and start < b for a, b in scrambled)
         ):
             continue
-        key = re.sub(r"[^a-z0-9]+", "", statement.lower())
+        key = re.sub(r"[^a-z0-9]+", "", ((context if part else "") + statement).lower())
         if key in seen:
             continue
         seen.add(key)
         page = bisect.bisect_right(starts, start)
-        whole = GRADED_LEAD.sub("", " ".join(((lead or "") + " " + text[start : m.end()]).split()))
-        whole = GRADED_STRAY.sub("", whole)
+        whole = " ".join(((lead or "") + " " + word + " " + text[start : m.end()]).split())
+        whole = GRADED_STRAY.sub("", GRADED_LEAD.sub("", whole))
         if headings:
             whole = GRADED_BOX_PREFIX.sub("", whole)
         whole += _graded_list_after(text, m.end())
         prev = dict(page=page, number=number, text=whole, **grade)
+        if context:
+            prev["heading"] = context
+        head = head if part else statement
         rows.append(prev)
     return rows
 
@@ -2712,15 +3009,24 @@ def _opening(text, n=6):
 
 def esc_run_on(rows):
     """Rows with the next table row read on into them cut where it starts (ESC_RUN_ON): only
-    where that next row is a row of its own on the same page or the next, so nothing is lost."""
+    where that next row is a row of its own on the same page or the next, so nothing is lost.
+    Where instead the row before is a row of its own (the model's, after `merge`) and the rest
+    reads as a whole sentence, the rest is this row's text (issue #336)."""
+
+    def own(r, words):
+        return len(words) == 6 and any(
+            o is not r and abs(o["page"] - r["page"]) <= 1 and _opening(o["text"]) == words
+            for o in rows
+        )
+
     for r in rows:
         for m in ESC_RUN_ON.finditer(r["text"]):
-            tail = _opening(r["text"][m.end() :])
-            if len(tail) == 6 and any(
-                o is not r and abs(o["page"] - r["page"]) <= 1 and _opening(o["text"]) == tail
-                for o in rows
-            ):
+            if own(r, _opening(r["text"][m.end() :])):
                 r["text"] = r["text"][: m.start()].rstrip()
+                break
+            rest = r["text"][m.end() :]
+            if own(r, _opening(r["text"][: m.start()])) and ESC_ENDS.search(rest):
+                r["text"] = rest
                 break
     return rows
 
@@ -3542,8 +3848,19 @@ def main_abbrev_todo(argv):
     return 0
 
 
-def _beside_index(db, name):
-    """`_rows/<name>` of the library folder whose `_index/` holds the database."""
+def _beside_index(db, name, pdf=None):
+    """`_rows/<name>` of the library folder: the nearest folder above the guideline's PDF that
+    holds `_rows/` (a database built elsewhere with `--out`; issue #336), else the folder whose
+    `_index/` holds the database."""
+    if pdf:
+        here = os.path.dirname(os.path.abspath(pdf))
+        while True:
+            if os.path.isdir(os.path.join(here, AI_FOLDER)):
+                return os.path.join(here, AI_FOLDER, name)
+            up = os.path.dirname(here)
+            if up == here:
+                break
+            here = up
     folder = os.path.dirname(os.path.dirname(os.path.abspath(db)))
     return os.path.join(folder, AI_FOLDER, name)
 
@@ -3559,9 +3876,14 @@ def main_context_todo(argv):
     ap.add_argument("--pages", help='only these pages ("3,7-9")')
     ap.add_argument("--all", action="store_true", help="every table page")
     ap.add_argument("--halves", action="store_true", help="each half of a page too")
-    ap.add_argument("--answers", help="the answers so far (default: _rows/%s)" % CONTEXT_FILE)
+    ap.add_argument(
+        "--answers",
+        help="the answers so far (default: _rows/%s of the library folder that holds the PDF)"
+        % CONTEXT_FILE,
+    )
     args = ap.parse_args(argv)
-    answers, _ = read_answers(args.answers or _beside_index(args.db, CONTEXT_FILE), "context")
+    path = args.answers or _beside_index(args.db, CONTEXT_FILE, args.pdf)
+    answers, _ = read_answers(path, "context")
     pages = _page_list(args.pages, 10**6) if args.pages else None
     text, rows = context_todo(args.db, args.pdf, pages, args.all, args.halves, answers)
     sys.stdout.write(text + "\n=== rows ===\n")
