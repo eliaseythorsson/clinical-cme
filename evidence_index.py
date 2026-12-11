@@ -1163,23 +1163,36 @@ CARD_PARAPHRASE_WORDS = 40  # a paraphrase of more words is not one line
 CARD_PASS_COUNTS = ("kept", "rows_kept", "pruned", "emptied", "carried", "waiting", "faulty")
 
 
+def _wording_hash(text):
+    """The hash of a row's wording (spaces folded) as `card_key` and `row_sha` read it."""
+    return hashlib.sha256(" ".join(str(text).split()).encode()).hexdigest()
+
+
+def row_sha(text):
+    """12 hex that name a candidate row's wording in the card pass (`card-todo`), which an
+    answer copies beside each row it keeps (issue #339): a carried card (`choose_card`) holds a
+    kept row of an answer that names its pair only while its wording is still the one the
+    paraphrase was written from. Unlike the tester export's `text_sha` it reads every sign
+    (a "<" read again as ">" changes it)."""
+    return _wording_hash(text)[:12]
+
+
 def card_key(point, tag, rows):
     """16 hex that name a pair of the card pass: the point's text (without the tags it cites,
     case and spaces folded), the tag (as `tag_key`) and the candidate rows (their ids and the
     hash of their wording, in any order). A change to any of them asks the pair again."""
     body = " ".join(POINT_TAGS_RE.sub("", point or "").casefold().split())
-    rows = sorted(
-        "%s %s" % (r["row"], hashlib.sha256(" ".join(str(r["text"]).split()).encode()).hexdigest())
-        for r in rows
-    )
+    rows = sorted("%s %s" % (r["row"], _wording_hash(r["text"])) for r in rows)
     told = "\n".join([body, tag_key(tag)] + rows)
     return hashlib.sha256(told.encode("utf-8")).hexdigest()[:16]
 
 
 def read_card_answers(path):
     """({key: answer}, problems) of the card pass's answers kept in `path` (a missing file:
-    none): JSON lines {"key", "keep": [{"row", "paraphrase"}], "note"}, `keep` in the model's
-    order and empty when no candidate governs the point; a later line for a key wins. A line
+    none): JSON lines {"key", "subtopic", "point", "tag", "keep": [{"row", "row_sha",
+    "paraphrase"}], "note"} (the first pass's lines without the pair and `row_sha`), `keep` in
+    the model's order and empty when no candidate governs the point; a later line for a key
+    wins. A line
     that is not a JSON object, has no key, or whose `keep` is not a list of distinct rows each
     with a paraphrase of one line (at most CARD_PARAPHRASE_WORDS words) is a problem, and its
     pair is asked again."""
@@ -1355,7 +1368,9 @@ def choose_card(card, settled, top, told, faulty=False, ranked=None):
     `paraphrase`, and `chosen_by` "model"; None when the answer kept none (`emptied`). Without
     one, the card the latest earlier answer made of the rows it kept that are still in the
     guideline (`carried`, marked `awaiting` until the pair is asked again; none where it kept
-    none). Without either, or with an answer that keeps a row not among the candidates
+    none), from an answer that names its pair only the rows whose wording is still the one its
+    `row_sha` names (the first pass's answers were found by their candidates' wording); where
+    no kept row is left, as without it. Without either, or with an answer that keeps a row not among the candidates
     (`faulty`), the rows the rank alone keeps (`waiting`): `ranked()`, the card as without the
     pass (None when it has none), or else the best of the candidates. `told` counts."""
     current, seed, rows, _ = settled
@@ -1369,12 +1384,21 @@ def choose_card(card, settled, top, told, faulty=False, ranked=None):
         told["pruned"] += len(rows) - len(made["rows"])
         return made
     if seed is not None:
-        told["carried"] += 1
-        ids = {r["row"] for r in rows}
-        made = _answered_card(
-            card, rows, dict(seed, keep=[k for k in seed["keep"] if k["row"] in ids])
-        )
-        return dict(made, awaiting=True) if made else None
+        held = {r["row"]: r for r in rows}
+        # an answer that names its pair was found by the pair, not by the wording it was given:
+        # a kept row read again since (its `row_sha` no longer the one copied) is left out, so
+        # no paraphrase stands beside wording it was not written from
+        named = answer_pair(seed) is not None
+        keep = [
+            k
+            for k in seed["keep"]
+            if k["row"] in held
+            and (not named or k.get("row_sha") == row_sha(held[k["row"]]["text"]))
+        ]
+        if keep or not seed["keep"]:
+            told["carried"] += 1
+            made = _answered_card(card, rows, dict(seed, keep=keep))
+            return dict(made, awaiting=True) if made else None
     told["faulty" if faulty else "waiting"] += 1
     if ranked is not None:
         got = ranked()
@@ -1387,7 +1411,7 @@ def choose_card(card, settled, top, told, faulty=False, ranked=None):
 def card_todo(db_path, blueprint, answers, candidates=CARD_CANDIDATES, tags=(), limit=None):
     """The pairs of the card pass that have no current answer (`docs/card-pass.md`), the pairs
     of a guideline together: [{"key", "subtopic", "point", "decision", "tag", "candidates":
-    [{"row", "page", "section", "context", "strength", "level", "text"}]}] (a field only where
+    [{"row", "row_sha", "page", "section", "context", "strength", "level", "text"}]}] (a field only where
     the row has it; `text` is the row's `expanded` wording where the build wrote one, which
     holds the whole wording with the abbreviations written out beside it)."""
     lines, _ = build_cards(
@@ -1400,7 +1424,7 @@ def card_todo(db_path, blueprint, answers, candidates=CARD_CANDIDATES, tags=(), 
             continue
         rows = []
         for r in card["rows"]:
-            one = {"row": r["row"], "page": r["page"]}
+            one = {"row": r["row"], "row_sha": row_sha(r["text"]), "page": r["page"]}
             for k in ("section", "context", "strength", "level"):
                 if r.get(k) not in (None, ""):
                     one[k] = r[k]

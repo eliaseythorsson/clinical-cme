@@ -230,14 +230,24 @@ def row_id(path, text):
         db.close()
 
 
+def sha_of(path, row):
+    """The `row_sha` card-todo gives a row, from its wording in the database now."""
+    db = sqlite3.connect(path)
+    try:
+        return ei.row_sha(db.execute("select text from rows where id = ?", (row,)).fetchone()[0])
+    finally:
+        db.close()
+
+
 def named(key, point, *keep):
-    """An answer line as the brief now asks for it: it names its pair."""
+    """An answer line as the brief now asks for it: it names its pair, and each kept row its
+    `row_sha` (where the tuple gives one)."""
     return {
         "key": key,
         "subtopic": "GIZ-01a",
         "point": point,
         "tag": TAG,
-        "keep": [{"row": r, "paraphrase": p} for r, p in keep],
+        "keep": [dict(zip(("row", "paraphrase", "row_sha"), k)) for k in keep],
         "note": "",
     }
 
@@ -250,7 +260,10 @@ def test_a_row_an_earlier_answer_kept_joins_the_pairs_candidates_and_its_key_cha
     clinics, base = row_id(db, CLINICS), candidates(db, 1)
     assert clinics not in {r["row"] for r in base["rows"]}  # the match does not find it
     # an answer that names its pair, under a key its candidates no longer have
-    answers = {"feedfeedfeedfeed": named("feedfeedfeedfeed", 1, (clinics, "Monthly  clinics."))}
+    sha = sha_of(db, clinics)
+    answers = {
+        "feedfeedfeedfeed": named("feedfeedfeedfeed", 1, (clinics, "Monthly  clinics.", sha))
+    }
     lines, report = ei.build_cards(db, BLUEPRINT, "2032-01-02", 3, 8, answers)
     card = next(c for c in lines[1:] if c["point"] == 1)
     assert card["awaiting"] is True and card["chosen_by"] == "model"
@@ -295,7 +308,7 @@ def test_a_kept_row_the_guideline_no_longer_has_is_not_joined(db):
     assert report["pass"]["carried"] == 0 and report["pass"]["waiting"] == 3
     # one of two kept rows still there: that one is carried, and joined
     clinics = row_id(db, CLINICS)
-    gone["keep"].append({"row": clinics, "paraphrase": "Monthly."})
+    gone["keep"].append({"row": clinics, "paraphrase": "Monthly.", "row_sha": sha_of(db, clinics)})
     lines, report = ei.build_cards(db, BLUEPRINT, "2032-01-02", 3, 8, answers)
     card = next(c for c in lines[1:] if c["point"] == 1)
     assert [r["row"] for r in card["rows"]] == [clinics] and card["awaiting"] is True
@@ -349,3 +362,36 @@ def test_answer_lines_old_and_new_are_read_and_the_latest_line_comes_last(tmp_pa
     assert answers["a" * 16]["note"] == "again"
     assert ei.answer_pair(answers["a" * 16]) is None and ei.answer_pair(answers["c" * 16]) is None
     assert ei.answers_by_pair(answers) == {("GIZ-01a", 2, ei.tag_key(TAG)): [answers["b" * 16]]}
+
+
+def test_a_carried_card_leaves_out_a_kept_row_whose_wording_changed_since_its_answer(db):
+    # an answer that names its pair is found by the pair, not by its candidates' wording: a kept
+    # row read again since (its row_sha no longer the copied one) keeps no stale paraphrase
+    clinics, base = row_id(db, CLINICS), candidates(db, 1)
+    first = base["rows"][0]["row"]
+    stale = named(
+        "feedfeedfeedfeed",
+        1,
+        (clinics, "Monthly clinics.", "000000000000"),
+        (first, "Zap them.", sha_of(db, first)),
+    )
+    answers = {stale["key"]: stale}
+    lines, report = ei.build_cards(db, BLUEPRINT, "2032-01-02", 3, 8, answers)
+    card = next(c for c in lines[1:] if c["point"] == 1)
+    assert card["awaiting"] is True and [r["row"] for r in card["rows"]] == [first]
+    assert report["pass"]["carried"] == 1
+    # the row still joins the candidates, so asking the pair again can keep it
+    assert todo_of(db, answers)[1]["candidates"][-1]["row"] == clinics
+    # none left (or no row_sha copied at all): the rank's rows, as without the answer
+    stale["keep"] = [{"row": clinics, "paraphrase": "Monthly clinics."}]
+    lines, report = ei.build_cards(db, BLUEPRINT, "2032-01-02", 3, 8, answers)
+    card = next(c for c in lines[1:] if c["point"] == 1)
+    assert "awaiting" not in card and "chosen_by" not in card
+    assert all("paraphrase" not in r for r in card["rows"])
+    assert report["pass"]["carried"] == 0 and report["pass"]["waiting"] == 3
+
+
+def test_card_todo_names_each_candidates_wording_by_its_row_sha(db):
+    asked = todo_of(db, {})[1]
+    assert all(c["row_sha"] == sha_of(db, c["row"]) for c in asked["candidates"])
+    assert all(len(c["row_sha"]) == 12 for c in asked["candidates"])

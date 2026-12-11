@@ -183,7 +183,15 @@ def test_card_todo_lists_the_pairs_without_a_current_answer_in_chunks(folder, ca
     assert set(one) == {"key", "subtopic", "point", "decision", "tag", "candidates"}
     assert "[" not in one["decision"]  # the point without the tags it cites
     assert [c["text"] for c in one["candidates"]] == [PREGNANCY, ADULTS, REFER]
-    assert set(one["candidates"][0]) >= {"row", "page", "section", "strength", "level", "text"}
+    assert set(one["candidates"][0]) >= {
+        "row",
+        "row_sha",
+        "page",
+        "section",
+        "strength",
+        "level",
+        "text",
+    }
     assert all("expanded" not in c for t in todo for c in t["candidates"])
     told = json.loads(err)
     assert told["pairs"] == 3 and told["candidates"] == 6
