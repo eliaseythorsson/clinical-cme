@@ -806,9 +806,13 @@ ABBREV_STOP_WORDS = frozenset(
 )
 ABBREV_LONGEST = 14
 ABBREV_TOKEN = re.compile(
-    r"(?<![\w.-])(?:(?:[a-z]\.){2,}|[A-Za-z0-9α-ωµ]+(?:[-/][A-Za-z0-9α-ω]+)*(?!\w))"
+    r"(?<![\w.-])(?:(?:[a-z]\.){2,}(?![a-z])|(?:[a-z]\.){2,}[a-z]\b\.?"
+    r"|[A-Za-z0-9α-ωµ]+(?:(?:[-/]|[:&](?=[A-Z]))[A-Za-z0-9α-ω]+)*(?!\w))"
 )
-ABBREV_DOTTED = re.compile(r"^(?:[a-z]\.){2,}$")
+# a dotted form, its last letter with or without its dot ("i.v.", "b.i.d"; issue #348)
+ABBREV_DOTTED = re.compile(r"^(?:[a-z]\.){2,}(?:[a-z]\.?)?$")
+# a capital with a subscript set on the line ("Vmax", "Cmin")
+ABBREV_SUBSCRIPTED = re.compile(r"^[A-Z](?:max|min|ss)$")
 ABBREV_WORD = re.compile(r"^[A-Z][a-z]{2,}$")  # a capitalised ordinary word
 # a short form in a legend: "WDG", "HDb-WX", "i.v.", "NYHA I" (with a capital or a digit)
 ABBREV_SHORT = r"[A-Za-zα-ωµ0-9](?:[\w.+/\-]|\([a-z0-9]{1,3}\)){0,15}(?: [A-Z0-9][\w+/\-]{0,6})?"
@@ -833,6 +837,7 @@ ABBREV_CELL = re.compile(
     r"^[A-Za-zα-ωµ0-9](?:[\w.+/\-]|\([a-z0-9]{1,3}\)){0,17}(?: [A-Z0-9][\w+/\-]{0,8})?$"
 )
 ABBREV_PAREN = re.compile(r"\(([A-Za-zα-ωµ0-9][\w+/\-]{1,13})(?:[;,][^)]{0,40})?\)")
+ABBREV_REFERENCES = re.compile(r"^\s*(?:\d+\.?\s+)?References\s*$")
 ABBREV_LIST_PAGES = 5  # pages after the list's heading read for it
 ABBREV_LIST_LEAST = 8  # entries a page of the list gives
 ABBREV_LEGEND_PAGES = 3  # pages on a table continued to find its legend
@@ -878,7 +883,7 @@ def _short_ok(short):
         bool(re.search(r"[A-Za-zα-ω]", short))
         and (bool(re.search(r"[A-Z0-9]", short)) or bool(ABBREV_DOTTED.match(short)))
         and not re.match(r"^[A-Z]?\d+\.?$", short)
-        and not ABBREV_WORD.match(short.split(" ")[0])
+        and (not ABBREV_WORD.match(short.split(" ")[0]) or bool(ABBREV_SUBSCRIPTED.match(short)))
     )
 
 
@@ -909,7 +914,7 @@ def candidate(token, known=(), defined=()):
     #338), a dotted form ("i.v."), or a short form the document's own legends or list hold."""
     if (token in ABBREV_STOP and token not in defined) or len(token) > ABBREV_LONGEST:
         return False
-    if ABBREV_DOTTED.match(token):
+    if ABBREV_DOTTED.match(token) or ABBREV_SUBSCRIPTED.match(token):
         return True
     if ABBREV_ROMAN.match(token):
         return False
@@ -1063,35 +1068,42 @@ def _list_page(text):
     """{short: long} of one -layout page of a guideline's list, read cell by cell: a short form
     followed by a cell of words is an entry (two on a line where the list has two columns), and
     a line without one continues the long forms above it in their columns."""
-    got, open_cols = {}, {}
+    got, open_cols, short_cols = {}, {}, {}  # short_cols: an open long form's short's column
     for line in text.splitlines():
         cells = _cells(line)
         used, here, k = set(), {}, 0
+        shorts = {}
         while k + 1 < len(cells):
-            (_, a), (col, b) = cells[k], cells[k + 1]
+            (at, a), (col, b) = cells[k], cells[k + 1]
             if (
-                ABBREV_CELL.match(a)
+                not any(abs(c - at) <= 2 for c in open_cols)  # a long form going on (#348)
+                and ABBREV_CELL.match(a)
                 and _short_ok(a)
                 and re.match(r"[A-Za-z(0-9]", b)
                 and (len(b) > len(a) or " " in b)
                 and not (ABBREV_CELL.match(b) and b.isupper())
             ):
                 got.setdefault(a, b)
-                here[col] = a
+                here[col], shorts[col] = a, at
                 used.update((k, k + 1))
                 k += 2
             else:
                 k += 1
+        starts = [c for n, (c, _) in enumerate(cells) if n not in used]
         for n, (col, cell) in enumerate(cells):
             if n in used:
                 continue
             near = [c for c in open_cols if abs(c - col) <= 2]
             heading = re.match(r"[A-Z]{3,}\b", cell)  # "AFFILIATIONS:", the next block's heading
-            if near and open_cols[near[0]] in got and not heading:
+            # a cell in the short forms' column on the line: an entry not read as one (a short
+            # form in small letters, "e-widgets"), which ends the long form beside it (#348)
+            new_entry = near and any(abs(c - short_cols.get(near[0], -9)) <= 2 for c in starts)
+            if near and open_cols[near[0]] in got and not heading and not new_entry:
                 short = open_cols[near[0]]
                 got[short] = got[short] + " " + cell
                 here[near[0]] = short
-        open_cols = here
+                shorts[near[0]] = short_cols.get(near[0], -9)
+        open_cols, short_cols = here, shorts
     return {k: v for k, v in (_entry(a, b) or (None, None) for a, b in got.items()) if k}
 
 
@@ -1161,6 +1173,8 @@ def sh_long(short, before):
         return None
     if out.count(")") > out.count("("):  # the end of another bracket: "QRX) and widget gear"
         return None
+    if re.match(r"(?:and|or|and/or|of|in|the|with|for|to|by|at|on|as)\b", out, re.I):
+        return None  # a small word does not open a long form: "and/or widget gears" (#348)
     return out
 
 
@@ -1176,13 +1190,19 @@ def _plain_long(long):
 
 def first_uses(plain):
     """{short: [(page, long)]} of the definitions at first use in a document's text, "long form
-    (SHORT)", up to three each (`sh_long`)."""
+    (SHORT)", up to three each (`sh_long`); the reference list, from its heading in the second
+    half of the document on, is not read (issue #348)."""
     starts, parts, at = [], [], 0
-    for page in plain:
+    for n, page in enumerate(plain):
+        refs = n >= len(plain) // 2 and any(ABBREV_REFERENCES.match(x) for x in page.splitlines())
+        if refs:  # the reference list: the long forms of other documents' titles (issue #348)
+            page = re.split(r"(?m)^\s*(?:\d+\.?\s+)?References\s*$", page, maxsplit=1)[0]
         text = " ".join(flat(page).split())
         starts.append(at)
         parts.append(text)
         at += len(text) + 1
+        if refs:
+            break
     text = " ".join(parts)
     out = {}
     for m in ABBREV_PAREN.finditer(text):
@@ -1360,7 +1380,9 @@ def _document_longs(sources, key):
             got = lookup(key, entries)
             if got:
                 out.append(got[1])
-    for k in (key, key[:-1]):
+    # the key without a plural "s" or a footnote letter, not without its last capital: "HDM"
+    # is no "HD" (issue #348)
+    for k in (key, key[:-1]) if re.search(r"[a-hs]$", key) else (key,):
         for _, long in (sources.get("text") or {}).get(k, []):
             out.append(long)
         if out:
@@ -1395,6 +1417,13 @@ def _in_row(text, start, printed):
         if long and not _holds_short(long, printed):
             return long
     return None
+
+
+def _written_before(text, start, long):
+    """Whether the row already gives `long` right before the abbreviation at `start`, in
+    brackets after it or not ("widget gear (WG-2)"): it is not written out again (issue #348)."""
+    before = re.sub(r"[^a-z0-9]", "", text[:start].lower())
+    return bool(before) and before.endswith(re.sub(r"[^a-z0-9]", "", long.lower()))
 
 
 def expand(rows, sources, answers=None):
@@ -1489,7 +1518,7 @@ def expand(rows, sources, answers=None):
                 abbr[-1].append(longs[:4])  # in conflict: the long forms the model chooses from
             if origin is None and regimen:  # marked for the model: a regimen's drugs
                 abbr[-1] += [[]] * (4 - len(abbr[-1])) + ["regimen"]
-            if long and origin not in ("row", "name"):
+            if long and origin not in ("row", "name") and not _written_before(text, start, long):
                 firsts.append((start, end, printed, long))
         new = dict(row)
         new["abbr"] = abbr
@@ -1735,6 +1764,15 @@ NICE_STOP = re.compile(
     r"^(?:For a short explanation|For more information|Terms used in|"
     r"Rationale and impact|Why the committee made|Context$|Putting this guideline into practice)"
 )
+# a table's, a box's or a diagram's caption ("Table 1 Widgets for adults", "Box 2 Signs of
+# gear wear", "Diagram of rod losses"): what follows is the table's, not the recommendation's
+# (issue #348; the passages keep it)
+NICE_CAPTION = re.compile(
+    r"^(?:Table|Box|Figure|Diagram|Algorithm|Flowchart)\s+(?:\d{1,2}[A-Za-z]?\.?\s+[A-Z(]|of\s)"
+    r"(?!.*[.;:]$)"
+)
+# a list item's opening mark
+NICE_ITEM = re.compile(r"^[•\uff0d\u2013\u2212-]\s")
 # what ends the recommendations themselves: numbers after it are references, old numbers or
 # research recommendations
 NICE_END = re.compile(
@@ -1757,6 +1795,8 @@ NICE_CHAPTER = re.compile(r"^(\d{1,2})\s+([A-Z][^.:;]{2,80})$")
 NICE_TITLE_GOES_ON = re.compile(r"^[a-z][^.:;]{0,60}$")
 # a title's first line that cannot end it ("4 Information for people with WDG,")
 NICE_TITLE_OPEN = re.compile(r"(?:[,\u2013-]|\b(?:and|or|to|in|of|for|with|by|from|the|a|an))$")
+NICE_TRAILING = 120  # characters of the sub-headings after a recommendation's last sentence
+NICE_WAITING = 4  # numbers set one under the other before their texts, at most, read so
 NICE_DATED = re.compile(
     r"\[((?:19|20)\d{2}(?:,\s*(?:amended|updated|partially updated)\s+(?:19|20)\d{2}"
     r"(?:\s+and\s+(?:19|20)\d{2})?)?)\]"
@@ -1823,6 +1863,18 @@ NICE_OPENING_ADVERB = re.compile(r"^[A-Z][a-z]+ly,\s+")
 NICE_NOT_RECOMMENDED = re.compile(
     r"\b(?:is|are)\s+not\s+(?:routinely\s+|usually\s+)?recommended\b", re.I
 )
+# a recommendation that only points to other guidance ("For widgets, see NICE's guideline on
+# gears."): its main clause, after any leading clause, opens so; its strength is "see" (#348)
+NICE_POINTER = re.compile(
+    r"^(?:see\b(?=[^.;]*\b(?:guidelines?|recommendations?|sections?|guidance|BNF|standards?"
+    r"|appraisals?|advice|information)\b)"
+    r"|follow (?:the )?(?:recommendations?|guidance|advice|section)"
+    r"|refer to (?:the )?(?:NICE|recommendations?|guidance|section))\b",
+    re.I,
+)
+# what a pointer asks besides ("..., but involve widgets", "..., and check gears"): it is a
+# recommendation of its own (review of #348)
+NICE_POINTER_MORE = re.compile(r",\s+(?:but|and(?:\s+also)?)\s+(?!the\b|in\b|on\b|for\b)[a-z]")
 NICE_ENDS_IN_MODAL = re.compile(r"\b(?:should|must|may|can|could)(?:\s+\w+ly)?$", re.I)
 NICE_FIRST_SENTENCE = re.compile(r"(?<=[.;])\s+(?=[A-Z])")
 
@@ -1879,14 +1931,34 @@ def _nice_clause_strength(main):
     return None
 
 
+def _nice_pointer(text, first):
+    """Whether a recommendation only points to other guidance: one sentence (its date aside),
+    no list, whose main clause (the whole, or what follows a top-level comma) opens with
+    NICE_POINTER, and that asks nothing more after it ("..., but involve widgets", "..., and
+    check gears": NICE_POINTER_MORE; review of #348)."""
+    if "•" in text or NICE_DATED.sub("", text).strip() != NICE_DATED.sub("", first).strip():
+        return False
+    if NICE_POINTER.match(first):
+        return not NICE_POINTER_MORE.search(first)
+    depth = 0
+    for i, ch in enumerate(first):
+        depth += ch in "([" and 1 or (-1 if ch in ")]" and depth else 0)
+        if ch == "," and depth == 0 and NICE_POINTER.match(first[i + 1 :].lstrip()):
+            return not NICE_POINTER_MORE.search(first[i + 1 :])
+    return False
+
+
 def nice_strength(text):
-    """NICE's wording of the recommendation's main clause: "do not", "consider" or "offer".
+    """NICE's wording of the recommendation's main clause: "do not", "consider" or "offer";
+    "see" for one that only points to other guidance (`_nice_pointer`, issue #348).
 
     The main clause is the first sentence's, after a leading clause ("If ..., consider ...")
     and up to a colon or bullet. A stem that only leads into bullets ("If ...: • consider ...")
     takes the bullets' wording when they share it, else "offer"."""
     text = NICE_OPENING_ADVERB.sub("", text)
     first = NICE_FIRST_SENTENCE.split(text, maxsplit=1)[0]
+    if _nice_pointer(text, first):
+        return "see"
     main, led = first, bool(NICE_LEADS.match(first))
     if led:
         start = _nice_main_start(first)
@@ -1940,7 +2012,21 @@ def _rec_depth(pages, skip):
 
 
 def _drop_trailing_heading(lines):
-    """A short unpunctuated line after the last sentence is the next section's sub-heading."""
+    """A short unpunctuated line after the last sentence is the next section's sub-heading;
+    so are two or three such lines ("Widgets", then "Gear training"; or a heading printed on
+    two lines, the second going on in lower case), at most NICE_TRAILING characters in all
+    (issue #348)."""
+    for k in range(min(3, len(lines) - 1), 1, -1):
+        tail = lines[-k:]
+        if (
+            TERMINAL.search(lines[-k - 1])
+            and not any(TERMINAL.search(x) or NICE_ITEM.match(x) for x in tail)
+            and tail[0][:1].isupper()
+            and len(" ".join(tail)) <= NICE_TRAILING
+            and all(len(x) <= 80 for x in tail)
+        ):
+            del lines[-k:]
+            break
     while (
         len(lines) > 1
         and TERMINAL.search(lines[-2])
@@ -1965,6 +2051,7 @@ def nice_rows(pages):
     skip = furniture(pages)
     depth = _rec_depth(pages, skip)
     rows, cur, lines, section, prev = {}, None, [], None, ""
+    last = None  # a recommendation a date closed, with its lines: a list item may still follow
     waiting = []  # numbers set one under the other before their texts (issue #334)
     titles, title_open = {}, None  # every heading read, {number: title}; one that may go on
     title_lines = 0  # the printed lines of the title that may go on
@@ -1972,7 +2059,8 @@ def nice_rows(pages):
     def close(keep=False):
         """End the text read: it is the first waiting number's, else the current one's; with
         `keep` (a date ended it), the current number stays open for the text that follows."""
-        nonlocal cur, lines
+        nonlocal cur, lines, last
+        last = None
         if cur is not None:
             row = waiting.pop(0) if waiting and lines else cur
             text = " ".join(" ".join(_drop_trailing_heading(lines)).split())
@@ -1988,6 +2076,8 @@ def nice_rows(pages):
             if keep and row is not cur:  # the later number's text is still to come
                 lines = []
                 return
+            if keep and lines and NICE_ITEM.match(lines[-1]):
+                last = (cur, list(lines))  # dated after a list item: the list may go on
         waiting.clear()
         cur, lines = None, []
 
@@ -2001,8 +2091,21 @@ def nice_rows(pages):
             if total_next and re.match(r"^of \d+$", s):  # "Page 15", then "of 61" (issue #321)
                 total_next = False
                 continue
-            total_next = bool(re.match(r"^Page \d+(?: of)?$", s)) or (total_next and not s)
+            # the footer's "Page 12 of" may end the copyright line, its total ("76") a line
+            # or two below, after the footer's last line (issue #348)
+            total_next = bool(re.search(r"(?:^|\s)Page \d+(?: of)?$", s)) or (
+                total_next and (not s or bool(NICE_FOOTER.search(s)))
+            )
             if not s or s in skip or NICE_FOOTER.search(s) or ended:
+                continue
+            if last is not None:
+                if cur is None and NICE_ITEM.match(s):  # the list goes on after a date (#348)
+                    cur, lines = last[0], last[1]
+                last = None
+            if NICE_CAPTION.match(s):
+                close()  # a caption: what follows is a table's or a box's (issue #348)
+                title_open = None
+                prev = s
                 continue
             if (
                 title_open
@@ -2030,8 +2133,10 @@ def nice_rows(pages):
                 continue
             m = NICE_NUMBER.match(s)
             if m and _depth(m.group(1)) == depth and not _leads_on(prev):
-                if cur is not None and not lines and not waiting:
-                    waiting.append(cur)  # a number with no text yet: the next text is its own
+                if cur is not None and not lines and len(waiting) < NICE_WAITING:
+                    # a number with no text yet: the next text is its own; three or more set
+                    # one under the other each take theirs in turn (issue #348)
+                    waiting.append(cur)
                 else:
                     close()
                 cur, lines = {"page": n, "number": m.group(1), "section": section}, []
@@ -2997,7 +3102,31 @@ def graded(path):
     repeats = []
     rows = graded_rows(pages, bar_signs, headings=columns, repeats=repeats)
     rows = graded_summary_copies(rows, repeats)
-    return tidy(rows, path)
+    return tidy(without_legends(rows), path)
+
+
+# A figure's or a table's abbreviation list ("WDG, widget gear; GT, gear tension; ...") and the
+# caption before it, read into a statement (issue #348): four entries or more, each "short,
+# long" (or "short = long") up to a semicolon, the last up to a full stop or the next entry's end
+LEGEND_ENTRY = r"[A-Za-z0-9(\[][\w()\[\]./+\u2013-]{0,16}(?:,| =) [^;.]{2,90}"
+LEGEND = re.compile(
+    r"(?:(?:Figure|Table|Box)\s+\d+[A-Za-z]?\.\s.{0,400}?)?(?<![\w-])"
+    r"(?:%s; ){3,}%s(?:\.|;|(?=\s))" % (LEGEND_ENTRY, LEGEND_ENTRY)
+)
+
+
+def without_legends(rows):
+    """Rows with an abbreviation list read into them taken out of their text (LEGEND, with the
+    figure's caption before it); a row that is nothing else is left as it was, for the second
+    reading to settle. A row with none is left as it was."""
+    for r in rows:
+        m = LEGEND.search(r["text"])
+        if not m:
+            continue
+        text = " ".join((r["text"][: m.start()] + " " + r["text"][m.end() :]).split())
+        if len(re.findall(r"[A-Za-z]{3,}", GRADED_MARK.sub(" ", text))) >= 6:
+            r["text"] = text
+    return rows
 
 
 # ---------------------------------------------------------------- ESC: class and level tables
@@ -3410,9 +3539,167 @@ def esc_whole(rows):
     return esc_run_on(out)
 
 
+# ---------------------------------------------------------------- ESC: raised marks (issue #348)
+#
+# A footnote's letter ("mmHg" with a raised "c") or reference numbers ("considered" with a raised
+# "504,505") are printed smaller and raised after a word; pdftotext sets them on the word
+# ("mmHgc"). `pdftohtml -xml` gives each such run apart, with its place and height: a run of
+# RAISED_MARK smaller than the run before it on its line (by RAISED_HEIGHT) and with its foot
+# above that run's is a mark, and is taken out of a row where the text around it (RAISED_CONTEXT
+# characters before, without whitespace) stands in the row and nowhere on the page but at marks.
+# An exponent is left: a single digit after "10" or after a unit's "m" ("m2").
+RAISED_MARK = re.compile(
+    r"^(?:[a-z]{1,2}|[a-z](?:,[a-z])+|[\d,\u2013-]{1,24}|[*\u2020\u2021\u00a7]+)$"
+)
+RAISED_HEIGHT = 0.8
+RAISED_CONTEXT = (14, 10, 7)
+RAISED_EXPONENT = re.compile(r"(?:10|[^A-Za-z]m|^m|cm|mm|km|dL|mL)$")
+_XML_RUN = re.compile(
+    r'<text top="(-?\d+)" left="(-?\d+)" width="(\d+)" height="(\d+)" font="\d+">(.*?)</text>',
+    re.S,
+)
+_RAISED = {}  # the raised marks of the last PDF read
+
+
+def raised_marks_of(xml):
+    """Per page of `pdftohtml -xml` output, (flat, marks): the page's text without whitespace,
+    and the (start, end) of each raised mark in it (RAISED_MARK)."""
+    out = []
+    for chunk in re.split(r"<page ", xml)[1:]:
+        flat, marks, ref, open_at = "", [], None, None
+        for top, left, width, height, body in _XML_RUN.findall(chunk):
+            text = "".join(_unescape(re.sub(r"<[^>]+>", "", body)).split())
+            if not text:  # a glyph without text ("375", a dash not mapped, "377"): one mark goes on
+                continue
+            top, left, width, height = int(top), int(left), int(width), int(height)
+            raised = (
+                ref is not None
+                and text
+                and RAISED_MARK.match(text)
+                and height <= RAISED_HEIGHT * ref[3]
+                and top + height <= ref[0] + RAISED_HEIGHT * ref[3]
+                and top >= ref[0] - ref[3]
+                and -2 <= left - (ref[1] + ref[2]) <= 40
+            )
+            if raised and not (
+                open_at is None and re.fullmatch(r"\d", text) and RAISED_EXPONENT.search(flat[-3:])
+            ):
+                if open_at is None:
+                    open_at = len(flat)
+                flat += text
+                ref = (ref[0], ref[1], left + width - ref[1], ref[3])  # the mark goes on
+                continue
+            if open_at is not None:
+                marks.append((open_at, len(flat)))
+                open_at = None
+            flat += text
+            if text:
+                ref = (top, left, width, height)
+        if open_at is not None:
+            marks.append((open_at, len(flat)))
+        out.append((flat, [(a, b) for a, b in marks if flat[a:b].strip(",\u2013-")]))
+    return out
+
+
+def raised_keys(page):
+    """[(text, before, length)] of a page's raised marks (`raised_marks_of`): the mark with the
+    text before it (RAISED_CONTEXT, the longest that stands on the page only at marks), and where
+    the mark starts in it and how long it is."""
+    flat, marks = page
+    at_marks = {a for a, _ in marks}
+    keys = []
+    for a, b in marks:
+        for k in RAISED_CONTEXT:
+            if a < k:
+                continue
+            text = flat[a - k : b]
+            if all(p + k in at_marks for p in _find_all(flat, text)):
+                keys.append((text, k, b - a))
+                break
+    return keys
+
+
+def raised_marks(path, run=subprocess.run):
+    """`raised_marks_of` a PDF (pdftohtml), kept for the last file; [] when pdftohtml is not
+    there or fails."""
+    key = _font_key(path)
+    if key not in _RAISED:
+        got = []
+        try:
+            done = run(
+                ["pdftohtml", "-xml", "-i", "-q", "-stdout", "-enc", "UTF-8", path],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                check=False,
+            )
+            if not done.returncode:
+                got = raised_marks_of(done.stdout.decode("utf-8", "replace"))
+        except OSError:
+            pass
+        _RAISED.clear()
+        _RAISED[key] = got
+    return _RAISED[key]
+
+
+def _mark_alone(text, where, span):
+    """Whether a mark found in a row's text (`span`, in its text without whitespace, `where`
+    the places) stands as a mark there: set on the word before it, not on a word of its own,
+    and not followed by more of its kind (a letter, a figure) that would make it part of a word
+    or a number ("treatment according": an "a" is no mark there)."""
+    first, last = where[span[0]], where[span[-1]]
+    if first == 0 or text[first - 1].isspace() and text[first].isalpha():
+        return False
+    after = text[last + 1 : last + 2]
+    return not (after.isalpha() if text[last].isalpha() else after.isdigit())
+
+
+def drop_marks(rows, pages):
+    """(rows, changed) with the raised marks of their page and the next (`pages`, as
+    `raised_marks_of` gives them, from page 1) taken out of their text where `raised_keys` finds
+    them; the spaces around a mark taken out made one. A row with none is left as it was.
+    Reference numbers between a sentence's end and the next row read on (ESC_RUN_ON) are left:
+    `esc_run_on` cuts the row there after the model's rows are merged (review of #348)."""
+    keys = [raised_keys(p) for p in pages]
+    changed = 0
+    for r in rows:
+        page = r.get("page") or 0
+        mine = [k for p in (page, page + 1) if 0 < p <= len(keys) for k in keys[p - 1]]
+        if not mine:
+            continue
+        text = r["text"]
+        flat, where = _flat(text)
+        cut = set()
+        run_on = {i for m in ESC_RUN_ON.finditer(text) for i in range(m.start(), m.end())}
+        for key, before, length in sorted(mine, key=lambda k: -len(k[0])):
+            for p in _find_all(flat, key):
+                span = range(p + before, p + before + length)
+                if any(where[i] in run_on for i in span):
+                    continue
+                if not cut.intersection(span) and _mark_alone(text, where, span):
+                    cut.update(span)
+        if not cut:
+            continue
+        drop = {where[i] for i in cut}
+        new, gap = "", False  # gap: a mark was taken out just before
+        for i, ch in enumerate(text):
+            if i in drop:
+                gap = True
+                continue
+            if gap and ch == " " and (not new or new[-1] == " " or text[i + 1 : i + 2] in ",.;:)"):
+                continue  # the space left beside the mark
+            new, gap = new + ch, False
+        if new != text:
+            r["text"], changed = new, changed + 1
+    return rows, changed
+
+
 def esc(path):
-    """`esc_rows` of an ESC PDF, read whole and by column, kept as `esc_whole` keeps them."""
-    return tidy(esc_whole(esc_rows(*esc_views(path))), path)
+    """`esc_rows` of an ESC PDF, read whole and by column, kept as `esc_whole` keeps them, their
+    raised footnote letters and reference numbers taken out (`drop_marks`, issue #348)."""
+    rows = tidy(esc_whole(esc_rows(*esc_views(path))), path)
+    if rows:
+        drop_marks(rows, raised_marks(path))
+    return rows
 
 
 # ---------------------------------------------------------------- ESC: the AI pass (issue #268)
@@ -3639,6 +3926,43 @@ def _ai_why(rule_text, ai_text):
     return None, None
 
 
+ESC_TABLE_NUMBER = re.compile(r"\bTable\s+(\d+[A-Z]?)\b")
+ESC_BARE_CAPTION = re.compile(r"^(?:Recommendation\s+)?Table\s+\w+\.?$")
+
+
+def better_section(rule, model):
+    """The section of a row both read (issue #348): the model's where the rule's is another
+    table's (another table number; or, without numbers, words unlike by more than half), as
+    when the rule missed a table's caption and kept the one before; else the rule's. A model's
+    bare "Table 22A" or one word is not taken."""
+    rule, model = rule or "", " ".join(str(model or "").split())
+    if len(model.split()) < 2 or ESC_BARE_CAPTION.match(model):
+        return rule or None
+    if not rule:
+        return model
+    mine, theirs = ESC_TABLE_NUMBER.search(rule), ESC_TABLE_NUMBER.search(model)
+    if mine and theirs:
+        return model if mine.group(1) != theirs.group(1) else rule
+    return model if _alike(rule, model) < 0.5 else rule
+
+
+def context_cut(text, context):
+    """`text` without the table's sub-heading (`context`) read into its start ("Widget care
+    Widgets are recommended ..."): where its words open the row, two or more of them, and what
+    follows them starts as a sentence does and holds four words or more; else `text`."""
+    if not context:
+        return text
+    head, words = _tokens(context), list(re.finditer(r"[A-Za-z0-9]+", text))
+    if len(head) < 2 or len(words) < len(head) + 4:
+        return text
+    if [w.group().lower() for w in words[: len(head)]] != head:
+        return text
+    rest = text[words[len(head) - 1].end() :].lstrip(" :\u2013-")
+    if not rest or re.match(r"[a-z(]", rest):
+        return text
+    return rest
+
+
 def merge(rule, ai, plain=None, rule_only=True):
     """(rows, report) of one guideline's rule rows and the model's rows (`ai_rows`).
 
@@ -3688,6 +4012,7 @@ def merge(rule, ai, plain=None, rule_only=True):
             a = ai[of_rule[j]]
             if "context" in a:  # the table's sub-heading as the model read it (issue #324)
                 row["context"] = a["context"]
+            row["section"] = better_section(r.get("section"), a.get("section"))
             if (a["class"], a["level"]) == (r.get("class"), r.get("level")):
                 row.update(source="rule+ai", confirmed=1)
                 why, heading = _ai_why(r["text"], a["text"])
@@ -3705,6 +4030,9 @@ def merge(rule, ai, plain=None, rule_only=True):
                         "ai": [a["class"], a["level"]],
                     }
                 )
+        cut = context_cut(row["text"], row.get("context"))
+        if cut != row["text"]:  # the sub-heading read into the row's start (issue #348)
+            row["heading"], row["text"] = row.get("heading") or row["context"], cut
         out.append((r["page"], 0, j, row))
     for i, a in enumerate(ai):
         if i in of_ai:
@@ -3713,6 +4041,7 @@ def merge(rule, ai, plain=None, rule_only=True):
         row.update(source="ai", confirmed=0)
         if "context" in a:
             row["context"] = a["context"]
+            row["text"] = context_cut(row["text"], a["context"])
         out.append((a["page"], 1, i, row))
         if (
             plain is not None
@@ -4415,6 +4744,151 @@ def second_merge(rule, ai, family, rule_only=True):
         "ai_repeats": repeats,
         "ai_unsure": sum(1 for a in ai if a.get("unsure")),
     }
+
+
+# ---------------------------------------------------------------- twins (issue #348)
+
+# One recommendation printed twice in a guideline (a summary table and the body, two tables)
+# gives two rows; where the copies differ in a figure, a grade or a word that matters, one of
+# them is wrong, or the page says something the row does not: both are disputed as TWIN_KIND.
+TWIN_KIND = "twin"
+TWIN_MATCH = 0.85  # words alike (`_alike`) at least
+TWIN_LENGTHS = 0.7  # and the one's words at least this share of the other's
+# words that may stand in one copy where the other has others, with the two still one
+# recommendation: figures and signs, units of time, a grade's and a modal's words, small words
+TWIN_SOFT = re.compile(
+    r"^(?:[\d.,%<>≤≥=±–/-]+|weeks?|days?|months?|hours?|years?|should|must|may|might|can|could"
+    r"|be|is|are|recommended|suggested|considered|preferred|strong|weak|conditional|high"
+    r"|moderate|low|very|quality|certainty|evidence|recommendation|level|grade|consensus"
+    r"|[a-e]|i{1,3}|iv|v|iia|iib|and|or|the|a|an|of|in|to|with|for)$",
+    re.I,
+)
+# a grade's words that elsewhere name a risk or a severity ("high risk"), a type or a class
+# ("type I" and "type III" widgets, "type B"): soft only in a graded or BTS statement, whose
+# grade stands in its wording (review of #348)
+TWIN_GRADED_ONLY = re.compile(r"^(?:high|moderate|low|very|[b-e]|i{1,3}|iv|v|iia|iib)$", re.I)
+_TWIN_WORD = re.compile(r"\w[\w.%-]*|[<>≤≥=]")
+_TWIN_SIGN = re.compile(r"[<>≤≥]")
+
+
+def _twin_grade(row, family):
+    strength = grade_strength(row.get("strength"))
+    level = grade_certainty(row.get("level") or row.get("certainty"))
+    return strength, level, second_marks(row, family)
+
+
+def twin_kinds(mine, theirs, family=None):
+    """How two rows of one guideline that may be one recommendation printed twice differ: None
+    where they are not that (their words alike by less than TWIN_MATCH; a word of the one
+    stands where the other has another that is not TWIN_SOFT, so the two are about other
+    things: another drug, another population; or a comparison sign of the one is not the
+    other's, as in a threshold and its converse), [] where they are the same in what matters
+    (wording aside: an abbreviation spelled out, a small word), else the one kind of
+    SECOND_KINDS by which they differ ("words": a word of substance only one of them has); None
+    too where they differ in two kinds, or are two NICE recommendations by their numbers."""
+    a, b = mine["text"], theirs["text"]
+    if family == "nice" and mine.get("number") and mine.get("number") != theirs.get("number"):
+        return None  # NICE numbers each recommendation once: two numbers are two of them
+    wa, wb = _word_set(a), _word_set(b)
+    if not wa or not wb or min(len(wa), len(wb)) < TWIN_LENGTHS * max(len(wa), len(wb)):
+        return None
+    if _alike(a, b) < TWIN_MATCH:
+        return None
+    if sorted(_TWIN_SIGN.findall(_nfkc(a))) != sorted(_TWIN_SIGN.findall(_nfkc(b))):
+        return None
+    ta, tb = _TWIN_WORD.findall(_nfkc(a)), _TWIN_WORD.findall(_nfkc(b))
+    ops = difflib.SequenceMatcher(
+        None, [w.lower() for w in ta], [w.lower() for w in tb], autojunk=False
+    ).get_opcodes()
+    graded = family in SECOND_FAMILIES
+
+    def soft(words):
+        return all(TWIN_SOFT.match(w) and (graded or not TWIN_GRADED_ONLY.match(w)) for w in words)
+
+    only = set()  # which copy has words of substance the other has not
+    for op, i1, i2, j1, j2 in ops:
+        mine_, theirs_ = ta[i1:i2], tb[j1:j2]
+        if op == "equal" or soft(mine_ + theirs_):
+            continue
+        if op == "replace":
+            if not _spelled(mine_, theirs_):
+                return None
+        elif op == "delete" and not _long_form(mine_, ta, i1, i2):
+            only.add("mine")
+        elif op == "insert" and not _long_form(theirs_, tb, j1, j2):
+            only.add("theirs")
+    if len(only) > 1:  # each has words the other has not: about other things
+        return None
+    added = bool(only)
+    kinds = []
+    (sa, la, ma), (sb, lb, mb) = _twin_grade(mine, family), _twin_grade(theirs, family)
+    if sa != sb or (ma and mb and [m[0] for m in ma] != [m[0] for m in mb]):
+        kinds.append("strength")
+    if la != lb or (ma and mb and [m[1] for m in ma] != [m[1] for m in mb]):
+        kinds.append("certainty")
+    if wording_differs(a, b, family) == "figures":
+        kinds.append("figures")
+    if added:
+        kinds.append("words")
+    # two copies of one recommendation that differ in two things (a figure and a word, a grade
+    # and a population) were in the library's guidelines two recommendations, as for two risks
+    return kinds if len(kinds) < 2 else None
+
+
+def _spelled(one, other):
+    """Whether two runs of words, one in each copy, differ only by an abbreviation that the
+    shorter gives and the longer spells out (its own long form's words first, the abbreviation
+    in brackets after them or not), or by a word and its initial with a full stop."""
+    longer, shorter = (one, other) if len(one) > len(other) else (other, one)
+    if len(one) == len(other) == 1 and min(one[0], other[0], key=len).endswith("."):
+        cut = min(one[0], other[0], key=len)[:-1]  # a genus by its initial ("W." for "Widgetia")
+        return len(cut) >= 1 and max(one[0], other[0], key=len).startswith(cut)
+    shorts = [w for w in shorter if sum(c.isupper() for c in w) >= 2]
+    if not shorter or not shorts or not all(w in longer or TWIN_SOFT.match(w) for w in shorter):
+        return False
+    extra = [w for w in longer if w not in shorter and not TWIN_SOFT.match(w)]
+    return not extra or any(extra[0][:1].lower() == w[:1].lower() for w in shorts)
+
+
+def _long_form(run, words, lo, hi):
+    """Whether `run`, words[lo:hi] of a copy, is the long form of the abbreviation beside it
+    (before or after, in brackets or not), which the other copy gives alone."""
+    initials = "".join(w[0] for w in run if w[:1].isalpha()).lower()
+    for w in words[hi : hi + 1] + words[max(lo - 1, 0) : lo]:
+        letters = re.sub(r"[^A-Za-z]", "", w)
+        if (
+            len(letters) >= 2
+            and sum(c.isupper() for c in letters) >= 2
+            and initials[:1] == letters[0].lower()
+        ):
+            return True
+    return False
+
+
+def mark_twins(rows, family=None):
+    """(rows, twins) of a guideline's rows, each pair that is one recommendation printed twice
+    with copies that differ (`twin_kinds`) marked: TWIN_KIND added to `disputed` of both, the
+    other copy's wording as `second_text` where the row has none, so that a checker reads both
+    pages before using either. Nothing else of a row changes, and no row is left out. twins:
+    [{"pages": [a, b], "kinds": [...]}] for every pair found, those whose copies are the same in
+    what matters (kinds []) too, in page order; no wording."""
+    rows, found = list(rows), []
+    for i in range(len(rows)):
+        for j in range(i + 1, len(rows)):
+            kinds = twin_kinds(rows[i], rows[j], family)
+            if kinds is None:
+                continue
+            found.append({"pages": [rows[i].get("page"), rows[j].get("page")], "kinds": kinds})
+            if not kinds:
+                continue
+            for mine, other in ((i, j), (j, i)):
+                row = rows[mine] = dict(rows[mine])
+                row["disputed"] = list(row.get("disputed") or []) + (
+                    [] if TWIN_KIND in (row.get("disputed") or []) else [TWIN_KIND]
+                )
+                row.setdefault("second_text", rows[other]["text"])
+    found.sort(key=lambda t: (t["pages"][0] or 0, t["pages"][1] or 0))
+    return rows, found
 
 
 # ---------------------------------------------------------------- BTS: marked statements

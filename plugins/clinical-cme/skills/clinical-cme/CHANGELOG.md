@@ -7,6 +7,20 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 
 ## Unreleased
 
+- **Library rows: faults the model passes saw** (#348). A recommendation a guideline prints
+  twice whose copies differ in a figure, a grade or a word is **disputed** on both copies
+  (`twin`), the other copy beside it, so that the checker reads both pages; copies that are the
+  same are listed only. NICE rows no longer take in the table, box or diagram after them, a
+  page total below the footer, or the sub-headings after their last sentence; a list goes on
+  after an item's date; numbers set one under another before their texts each get theirs (a
+  deleted recommendation gives no row); a recommendation that only points to other guidance is
+  `see`, not `offer`. ESC rows lose the footnote letters and reference numbers printed raised
+  after a word (read by their place and size on the page), a table's sub-heading read into a
+  row's start, and a section taken from the table before. An abbreviation list read into a
+  graded statement is taken out. Abbreviations: a guideline's list no longer runs one entry's
+  long form into the next, a reference list's titles give no long forms, a long form the row
+  already gives is not written again, a short form is not looked up without its last capital,
+  and "b.i.d", "Qp:Qs", "Vmax" and "A&E" are found. Rows whose wording changed get new ids.
 - **Topic cards: a row the card pass kept stays a candidate** (#339). When the candidates of a
   point change, the rows an earlier answer kept for it (those the guideline still has) stay
   among them, after the eight where the match no longer ranks them there, so asking the point

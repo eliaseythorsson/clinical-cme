@@ -84,7 +84,9 @@ your list file; `<skill>` the folder that holds `references/`.
    (issue #268) and counts as confirmed. A row may also come `disputed` (issue #344): two
    readings of it (the rule's and a model's, or two copies of the statement) disagreed, by kind
    (`strength`, `certainty`, `figures`: a dose or threshold may be wrong, `words`, `rule only`:
-   the model did not find it on a page it read), with the other reading in `second_text`. It
+   the model did not find it on a page it read; `twin`: the guideline prints the
+   recommendation twice and the copies differ, issue #348: read both pages), with the other
+   reading or copy in `second_text`. It
    settles nothing by itself: read the passage, and where `text` and `second_text` differ, take
    only what the passage gives; a figure the passage leaves in doubt (a range without its
    dash, a sign) is not settled from the library. Confirm it only when the passage says what
