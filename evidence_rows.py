@@ -4033,9 +4033,11 @@ def with_generic(rows, text, path, family=None):
 # was, unconfirmed: never guessed.
 SECOND_FAMILIES = ("graded", "bts")
 SECOND_KINDS = ("strength", "certainty", "figures", "words")
-SECOND_RULE_ONLY = True
+# a rule row the model did not read, on a page the model read, is left out: in the pilot every
+# such row was the rule's misreading or a second copy (docs/graded-ai-pass.md)
+SECOND_RULE_ONLY = False
 _GRADE_WORD = re.compile(r"\b(strong|weak|conditional|open)\b(?!\s+(?:consensus|agreement))")
-_AGREEMENT = re.compile(r"\b\w+\s+(?:consensus|agreement)\b")
+_AGREEMENT = re.compile(r"(?:\b\w+|\d+\s?%)\s+(?:consensus|agreement)\b")
 _CERTAINTY_NOISE = re.compile(
     r"\b(?:loe|qoe|level|quality|certainty|grade|of|the|evidence)\b|[⊕⊝○◯●]", re.I
 )
@@ -4159,8 +4161,11 @@ def wording_differs(rule_text, ai_text, family=None):
         if op == "equal":
             continue
         was, now = mine[a:b], theirs[c:d]
-        if not now and (was.isdigit() or (len(was) == 1 and was in "abcdefgh")):
-            continue  # a reference number or a footnote letter the model left out
+        alone = not re.search(r"[\d=]", mine[max(a - 1, 0) : a] + mine[b : b + 1])
+        if not now and (
+            (re.fullmatch(r"[\d=]+", was) and alone) or (len(was) == 1 and was in "abcdefgh")
+        ):
+            continue  # reference numbers or a footnote letter the model left out
         if re.search(r"[0-9<>≤≥=±×%μ]", was + now):  # "=": also a range's dash
             return "figures"
         kind = "words"
