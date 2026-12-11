@@ -242,19 +242,32 @@ def card_row_confirmed(row, confirmed):
 def todo(db_path, paraphrases, cards=(), cards_only=False, tags=(), limit=None):
     """The rows without a current paraphrase, for the model's pass: [{"row", "text_sha", "tag",
     "page", "strength", "level", "text"}], the rows of the cards first (a card's row that the card
-    pass gave a paraphrase is not asked for the card), then in the database's order; with
+    pass gave a paraphrase the export can use is not asked for the card), then in the database's order; with
     `tags`, only rows of documents carrying one of them."""
     db = sqlite3.connect(db_path)
     try:
         docs = library_documents(db)
         rows = library_rows(db)
+        doc_of = {row["id"]: row["doc"] for _, row in rows}
+        # the documents of card rows with the card pass's paraphrase (issue #310), to test it
+        texts = document_runs(
+            db,
+            rows,
+            {
+                doc_of[r["row"]]
+                for card in cards or ()
+                for r in card.get("rows") or ()
+                if r.get("paraphrase") and r.get("row") in doc_of
+            },
+        )
     finally:
         db.close()
     keys = {ei().tag_key(t) for t in tags or ()}
     in_cards = {}
     for n, card in enumerate(cards or ()):
         for r in card.get("rows") or ():
-            if not r.get("paraphrase"):  # the card pass wrote one for the card (issue #310)
+            # the card pass wrote one for the card (issue #310) that the export can use
+            if not card_paraphrase(r, texts.get(doc_of.get(r.get("row")), ())):
                 in_cards.setdefault(r.get("row"), n)
     out = []
     for rowid, row in rows:

@@ -283,10 +283,11 @@ def test_the_tester_export_uses_the_card_pass_paraphrase_for_the_card(tmp_path, 
     cards, _ = ei.build_cards(db, BLUEPRINT, "2031-01-02", 3, 8, answers)
     ei.write_cards(str(lib / "_index" / "cards.jsonl"), cards)
     (lib / "_rows" / ex.PARAPHRASES).write_text("")  # no paraphrase of any row yet
-    # the card's rows with a paraphrase of their own are not asked for the cards
+    # a card's row with a usable paraphrase of its own is not asked for the cards; one whose
+    # paraphrase copies its wording is
     assert ex.main(["todo", db, "--cards-only"]) == 0
     asked = {json.loads(x)["row"] for x in capsys.readouterr()[0].splitlines()}
-    assert rows[PREGNANCY]["row"] not in asked and rows[ADULTS]["row"] not in asked
+    assert rows[PREGNANCY]["row"] not in asked and rows[ADULTS]["row"] in asked
     said = run_export(lib, tmp_path / "out")
     assert said["cards"]["card_paraphrases"] == 1  # the copy of its row is not used
     _, out_cards = ex.read_cards(str(tmp_path / "out" / "cards.jsonl"))
