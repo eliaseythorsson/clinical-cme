@@ -177,6 +177,16 @@ MICRO_FONTS = (
 # (fonts, {glyph: sign}, what must follow the glyph, or None)
 FONT_SIGNS = (
     (MICRO_FONTS, {"m": "µ"}, re.compile(r"(?:g|mol|l|L|m|U|M)")),  # µg, µmol, µl, µm, µU, µM
+    # the Journal of Hepatology's Greek font sets the micro sign as "l" (EASL, ERC, ESC; issue #338)
+    (("AdvPSMP13",), {"l": "µ"}, re.compile(r"(?:g|mol|Mol|l|L|m)")),
+    # an entry with a fourth part, file tags, holds only for those files: the font's subset sets
+    # other glyphs elsewhere (issue #338)
+    (
+        ("AdvPS4731B1",),
+        {"!": "<", "%": "≤", "O": ">", "R": "≥", "[": "≫"},
+        None,
+        ("ESE ESICM ERA hyponatraemia 2014",),
+    ),
     (("AdvPS44A44B",), {"e": "–", "d": "—"}, None),
     (("AdvPS3FDD77",), {"w": "~"}, None),
     (("AdvPS7DA6",), {".": ">", ",": "<"}, None),
@@ -227,7 +237,7 @@ _OBJSTM = re.compile(rb"/ObjStm.{0,400}?stream\r?\n", re.S)
 def _has_font(path):
     """Whether a PDF has one of FONT_SIGNS's fonts: its name in the file's bytes, or in its
     compressed object streams (where a newer PDF keeps its fonts' descriptions)."""
-    wanted = [f.encode() for fonts, _, _ in FONT_SIGNS for f in fonts]
+    wanted = [f.encode() for entry in FONT_SIGNS for f in entry[0]]
     with open(path, "rb") as f:
         data = f.read()
     if any(name in data for name in wanted):
@@ -302,7 +312,7 @@ def font_runs(path, run=subprocess.run):
         if not code:
             got = font_runs_of(out.decode("utf-8", "replace"))
         _FONTS.clear()
-        _FONTS[key] = (got, font_keys(got))
+        _FONTS[key] = (got, font_keys(got, os.path.basename(path)))
     return _FONTS[key]
 
 
@@ -323,17 +333,20 @@ def _find_all(text, part):
     return out
 
 
-def font_keys(runs):
+def font_keys(runs, name=""):
     """Per page of `font_runs_of`, [(sign, [(text, before)])] for each glyph of FONT_SIGNS: a run
     of the font that is the glyph alone, followed by what the font's entry asks; the texts
     around it, without whitespace (FONT_CONTEXT, `before` characters of them before the glyph),
-    that stand nowhere in pdftohtml's reading but at such a glyph."""
+    that stand nowhere in pdftohtml's reading but at such a glyph. `name`: the file's name, for
+    the entries that hold only for some files."""
     out = []
     for page_runs in runs:
         xml, marks = "", {}  # marks: position in xml -> sign
         for font, text in page_runs:
             bare = "".join(text.split())
-            for fonts, glyphs, then in FONT_SIGNS:
+            for fonts, glyphs, then, *files in FONT_SIGNS:
+                if files and not name.startswith(files[0]):
+                    continue
                 if font in fonts and bare in glyphs:
                     marks[len(xml)] = (glyphs[bare], then)
             xml += bare
@@ -404,14 +417,24 @@ def control_signs(pages, name):
     return pages
 
 
-def furniture(pages, share=0.5, least=3):
+def furniture(pages, share=0.5, least=3, alternate=False):
     """Lines that stand on more than `share` of the pages (and on `least` pages at least): the
-    running title, the copyright notice, a page total on its own line."""
+    running title, the copyright notice, a page total on its own line. With `alternate`, also
+    those of three words or more, with no grade, on more than `share` of the odd or of the even
+    pages: a running title printed on every other page (issue #338)."""
     seen = collections.Counter()
     for page in pages:
         seen.update({line.strip() for line in page.splitlines() if line.strip()})
     floor = max(least, int(len(pages) * share) + 1)
-    return {line for line, n in seen.items() if n >= floor}
+    out = {line for line, n in seen.items() if n >= floor}
+    if alternate:
+        for half in (pages[0::2], pages[1::2]):
+            out |= {
+                x
+                for x in furniture(half, share, least)
+                if len(x.split()) >= 3 and not GRADED_MARK.search(x)
+            }
+    return out
 
 
 # ---------------------------------------------------------------- tidying a row's text (issue #321)
@@ -654,6 +677,34 @@ ABBREV_STOP = frozenset(
         "cf.",
     ]
 )
+# English words of ABBREV_STOP: a short form where a legend of the document defines it, set in
+# capitals ("AS", aortic stenosis; issue #338); the names and markers stay stop words
+ABBREV_STOP_WORDS = frozenset(
+    [
+        "NOT",
+        "AND",
+        "OR",
+        "NO",
+        "ALL",
+        "IN",
+        "IF",
+        "OF",
+        "THE",
+        "WITH",
+        "FOR",
+        "TO",
+        "BE",
+        "IS",
+        "AS",
+        "AT",
+        "BY",
+        "ON",
+        "DO",
+        "ANY",
+        "ONLY",
+        "US",
+    ]
+)
 ABBREV_LONGEST = 14
 ABBREV_TOKEN = re.compile(
     r"(?<![\w.-])(?:(?:[a-z]\.){2,}|[A-Za-z0-9α-ωµ]+(?:[-/][A-Za-z0-9α-ω]+)*(?!\w))"
@@ -753,11 +804,11 @@ def _entry(short, long):
     return short, long
 
 
-def candidate(token, known=()):
+def candidate(token, known=(), defined=()):
     """Whether a token of a row is an abbreviation: two capitals or more (not a Roman numeral,
-    not a word set in capitals), a dotted form ("i.v."), or a short form the document's own
-    legends or list hold."""
-    if token in ABBREV_STOP or len(token) > ABBREV_LONGEST:
+    not a word set in capitals, unless the document's legends define it, `defined`: "AS"; issue
+    #338), a dotted form ("i.v."), or a short form the document's own legends or list hold."""
+    if (token in ABBREV_STOP and token not in defined) or len(token) > ABBREV_LONGEST:
         return False
     if ABBREV_DOTTED.match(token):
         return True
@@ -785,7 +836,7 @@ def lookup(token, table):
     return None
 
 
-def abbreviations_in(text, known=()):
+def abbreviations_in(text, known=(), defined=()):
     """[(start, end, printed, key)] of the abbreviations of a row in order: a token looked up
     whole first (a compound the guideline lists whole, "HDb-WX"), else by its parts between "-"
     and "/" ("GTW-related"), the longest listed run of parts first; a short form of `known`
@@ -802,7 +853,7 @@ def abbreviations_in(text, known=()):
         if any(a < m.end() and m.start() < b for a, b in taken):
             continue
         token, at = m.group(0), m.start()
-        whole = candidate(token, known)
+        whole = candidate(token, known, defined)
         segs = [(at + x.start(), at + x.end()) for x in re.finditer(r"[^-/]+", token)]
         if len(segs) == 1 or lookup(token, known):
             if whole:
@@ -818,7 +869,7 @@ def abbreviations_in(text, known=()):
                     break
             else:
                 part = text[segs[i][0] : segs[i][1]]
-                if candidate(part, known):
+                if candidate(part, known, defined):
                     pieces.append((segs[i][0], segs[i][1], part, part))
                     listed = listed or bool(lookup(part, known))
                 i += 1
@@ -1086,7 +1137,7 @@ def regimen_drugs(token, codes):
     if re.fullmatch(r"[A-Z]{2,}s", token):  # a short form's plural ("WDGs")
         return None
     parts = re.findall(r"[A-Z][a-z]{0,3}|d", token)
-    if len(parts) < 2 or token.isupper():
+    if token.isupper():
         return None
     if "MP" in token:  # melphalan and prednisone, whatever "P" stands for elsewhere
         return []
@@ -1100,8 +1151,10 @@ def regimen_drugs(token, codes):
                 break
         else:
             break
-    if i == len(token):
-        return got
+    if i == len(token):  # two codes at least: "Rd" too (issue #338)
+        return got if len(got) >= 2 else None
+    if len(parts) < 2:
+        return None
     coded = any(
         re.search(r"%s(?=[A-Z]|d?$)" % re.escape(c), token) for c in codes if c[:1].isupper()
     )
@@ -1257,6 +1310,13 @@ def expand(rows, sources, answers=None):
     stale}}."""
     answers = answers or {}
     known = _known(sources)
+    defined = {
+        k
+        for legs in sources.get("legends") or []
+        for _, entries in legs
+        for k in entries
+        if k in ABBREV_STOP_WORDS
+    }
     regimens = sources.get("regimens") or {}
     out = []
     report = {
@@ -1270,7 +1330,13 @@ def expand(rows, sources, answers=None):
     }
     for row in rows:
         text = row.get("text") or ""
-        found = abbreviations_in(text, known)
+        # a regimen's code of one capital ("Rd") is a short form too (issue #338)
+        coded = {
+            t
+            for t in ABBREV_TOKEN.findall(text)
+            if t not in known and regimen_drugs(t, regimens) is not None
+        }
+        found = abbreviations_in(text, known | coded if coded else known, defined)
         if not found:
             out.append(row)
             continue
@@ -1918,12 +1984,14 @@ GRADED_KDIGO = (
 GRADED_NOT = r"\((?P<not_graded>Not\s+Graded)\)"
 # EASL and Baveno: "(LoE 2; weak recommendation; modified; 100% agreement)", a statement without a
 # strength "(LoE 3; new; 100% agreement)"; EASL 2018: "(II-2;1)"
-GRADED_LOE = r"\(LoE\s*(?P<l_certainty>[1-5])(?P<l_rest>(?:\s*[;,]\s*[^();]{1,40}){0,4})\)"
+GRADED_LOE = r"\(LoE\s*(?P<l_certainty>[1-5](?:\s?[-\u2013]\s?[1-5])?)(?P<l_rest>(?:\s*[;,]\s*[^();]{1,40}){0,4})\)"
 GRADED_EASL18 = r"\((?P<e_certainty>I|II-[123]|III)\s*;\s*(?P<e_strength>[12])\)"
 # GRADE in words: "(strong recommendation, moderate certainty evidence)", "[weak
 # recommendation, low certainty of evidence]", "Strong recommendation, high quality evidence."
 # and the other way round, "(moderate quality evidence; weak recommendation)"
 _CERTAINTY = r"(?:very\s+low|low|moderate|high)"
+# a level printed as a range, "low to very low" (issue #338)
+_CERTAINTY = r"%s(?:\s+to\s+%s)?" % (_CERTAINTY, _CERTAINTY)
 _EVIDENCE = r"(?:[\s-]+(?:certainty|quality|level))?(?:\s+(?:of\s+)?evidence)?"
 GRADED_WORDS = (
     r"[(\[]?(?P<g_strength>strong|conditional|weak)\s+recommendation\s*[,;]\s*"
@@ -1997,13 +2065,15 @@ GRADED_GOES_ON = re.compile(
 # a word that names the statement before its text, after its number ("22. Recommendation: ...")
 GRADED_LEAD = re.compile(r"^(?:Recommendations?|Statements?)\s*:\s*")
 # the full stop the marker before left, at the start of the next statement (issue #330)
-GRADED_STRAY = re.compile(r"^\.\s+")
+GRADED_STRAY = re.compile(r"^[.:]\s+")  # and the colon a list's stem left (issue #338)
 # a heading that names the edition a statement is of ("2013 statement", beside "2020 statement")
 GRADED_YEAR_HEAD = re.compile(r"^((?:19|20)\d\d) (?:statements?|recommendations?)$", re.M | re.I)
 # the label of a box that holds a statement, letter-spaced or not ("RECO MMENDATION", "2020
 # statement"), on a line of its own
 GRADED_BOX_HEAD = re.compile(
-    r"^(?:R ?E ?C ?O ?M ?M ?E ?N ?D ?A ?T ?I ?O ?N ?S?|(?:19|20)\d\d statements?)[ \t]*$", re.M
+    r"^(?:R ?E ?C ?O ?M ?M ?E ?N ?D ?A ?T ?I ?O ?N ?S?(?:[ \t]+\d{1,3}[a-z]?)?"
+    r"|(?:19|20)\d\d statements?)[ \t]*$",
+    re.M,
 )
 GRADED_BOX_PREFIX = re.compile(
     r"^(?:[^.:;]{0,60}? )?R ?E ?C ?O ?M ?M ?E ?N ?D ?A ?T ?I ?O ?N ?S? (?=[A-Z])"
@@ -2067,8 +2137,15 @@ def graded_grade(m):
 
 
 def _graded_text(lines):
-    """The document as one string with its page furniture left out, and where each page starts."""
-    skip = furniture(lines)
+    """The document as one string with its page furniture left out, and where each page starts.
+    A line that closes a bracket it does not open is no furniture, however often it stands: the
+    end of a marker printed on most pages ("agreement)."), whose loss runs the marker into the
+    next statement (issue #338)."""
+    skip = {
+        line
+        for line in furniture(lines, alternate=True)
+        if line.count(")") + line.count("]") <= line.count("(") + line.count("[")
+    }
     labelled = (
         sum(
             1
@@ -2204,14 +2281,14 @@ def _graded_bullets_before(text, lo, bullet, after):
 GRADED_ITEM_GOES_ON = re.compile(r"\s*(?:[a-z]|[\u2212\u2264\u2265<>=\u00b1])")
 
 
-def _graded_list_after(text, at):
+def _graded_list_span(text, at):
     """The list a statement's marker leads into ("... for the following (1A):" and its bullets),
-    as text to add to the row; "" when the marker is not followed by a colon. A list whose
-    bullets stand on lines of their own, each item after a blank line, is read to the first
-    line after a blank that is not its bullet (issue #323)."""
+    as text to add to the row, and where it ends in `text`; ("", at) when the marker is not
+    followed by a colon. A list whose bullets stand on lines of their own, each item after a
+    blank line, is read to the first line after a blank that is not its bullet (issue #323)."""
     colon = re.match(r"[ \t]*:[ \t]*\n", text[at:])
     if not colon:
-        return ""
+        return "", at
     out = [":"]
     lines = text[at + colon.end() :].split("\n")
     i, alone, waiting = 0, None, False  # alone: the bullet of a list set on lines of its own
@@ -2234,7 +2311,9 @@ def _graded_list_after(text, at):
             break
         i += 1
     out = [x for x in out if x]
-    return " ".join(" ".join(out).split()) if len(out) > 1 else ""
+    if len(out) < 2:
+        return "", at
+    return " ".join(" ".join(out).split()), at + colon.end() + len("\n".join(lines[:i]))
 
 
 def _bullet_alone_next(lines, i, bullet):
@@ -2277,6 +2356,46 @@ def _past_headings(text, start, end):
         return start, heads
 
 
+def _graded_box(text, lo, start, hi):
+    """Where a statement set in a box starts (ESGE, `headings`): the line of the box's label
+    ("RECOMMENDATION 17", "RECO MMENDATION", "2020 statement") that stands right before the
+    statement's paragraph, when the statement was read from a later sentence of it (issue #338):
+    a box holds one statement, whose sentences share its grade; else `start`."""
+    box = None
+    for found in GRADED_BOX_HEAD.finditer(text, lo, start):
+        box = found
+    if box is None or "\n\n" in text[box.end() : hi].strip("\n"):
+        return start
+    first = box.end() + len(text[box.end() : hi]) - len(text[box.end() : hi].lstrip())
+    label = GRADED_LABEL.search(text, first, hi)  # "a ESGE ...": read from its label
+    if first >= start or (label and label.start() < start):
+        return start
+    return _line_at(text, box.start())[0]
+
+
+def _graded_from_line(text, prev_end, start, hi):
+    """Where a statement of statements set one after another starts (a summary table: each on
+    the line after the marker before, which ends its line): the line after that marker, when the
+    statement was read from a later sentence and each sentence before ends inside a line, not
+    at its end, which may end a statement of its own without a grade (issue #338); else
+    `start`."""
+    after = re.match(r"[ \t]*\.?\*?[ \t]*\n", text[prev_end:hi])
+    if not after:
+        return start
+    first = prev_end + after.end()
+    if first >= start or "\n\n" in text[first:hi] or not text[first : first + 1].isupper():
+        return start
+    label = GRADED_LABEL.search(text, first, hi)
+    if (label and label.start() < start) or any(
+        len(line) < GRADED_WIDE_LINE for line in text[first:hi].split("\n")[:-1]
+    ):
+        return start
+    for end in GRADED_SENTENCE.finditer(text, first, start + 1):
+        if "\n" in end.group(0):
+            return start
+    return first
+
+
 # a sentence that refers back to the one before it ("This applies also to ...", "It may be ...")
 GRADED_BACK = re.compile(r"^(?:This|These|They|Such|It(?!(?:\s+\w+){1,3}?\s+(?:that|to)\b))\b")
 # what a marker can leave after it before the next statement: the end of its own words ("...
@@ -2285,6 +2404,9 @@ GRADED_ITEM_END = re.compile(r"[.;](?:\d{1,3}(?:[,\u2013-]\d{1,3})*)?[ \t]*\n(?=
 GRADED_MARK_TAIL = re.compile(r"^(?:[a-z][^.\n]{0,60}|\[[\d,\s\u2013-]+\])?\.?$")
 # a row that starts inside a sentence: a small-lettered word (not "i.v.", "e-widgets", "mTOR")
 GRADED_MID = re.compile(r"^[a-z]{2,}(?![\w.-])")
+GRADED_WIDE_LINE = 90  # characters: a line of a table across the page, not of a column
+# the words after a statement's last marker that end its sentence, on the marker's line
+GRADED_TAIL = re.compile(r"[ \t]*([a-z][^.\n()\[\]]{0,100}\.)(?=[ \t]*\n)")
 # a statement's first word that the reading set apart, on a line of its own behind a bullet
 GRADED_STRAY_WORD = re.compile(r"^[\u2022\uf000-\uf0ff]\s+([A-Z][a-z]+)$")
 GRADED_STRAY_LINES = 8  # lines after a marker looked at for it
@@ -2388,7 +2510,7 @@ def _graded_cut(text, start, hi, listed):
     return cut + (ends[-1] if ends else 0)
 
 
-def graded_rows(pages, bar_signs=False, headings=False):
+def graded_rows(pages, bar_signs=False, headings=False, repeats=None):
     """Statements that carry a strength marker, from a guideline's pages' text (pdftotext without
     -layout, one string per page): rows {page, number, text, strength, certainty, grade}.
 
@@ -2415,7 +2537,11 @@ def graded_rows(pages, bar_signs=False, headings=False):
     # the statement the last marker closed, kept or not ({number, head}: the statement its
     # parts belong to); whether statements are set as bullets
     last, bulleted = None, False
+    # the list the last kept statement's marker leads into: (its end, the statement, strength)
+    stem = None
     for m in GRADED_MARK.finditer(text):
+        if stem is not None and stem[0] is not None and m.start() >= stem[0]:
+            stem = None
         lo = max(prev_end, m.start() - GRADED_WINDOW)
         # a list the statement before leads into, when statements are not set as bullets
         listed = prev_end > 0 and bool(re.match(r"[ \t]*:", text[prev_end:])) and not bulleted
@@ -2430,10 +2556,13 @@ def graded_rows(pages, bar_signs=False, headings=False):
             and re.match(r"\s*(?:[a-z,;]|or\b|and\b)", between)
             and not GRADED_SENTENCE.search(between)
         ):
+            tail = m.group(0).endswith((")", "]")) and GRADED_TAIL.match(text, m.end())
             if prev:  # not when that row was left out (a statement that came again)
                 prev["text"] = " ".join((prev["text"] + " " + text[prev_end : m.end()]).split())
                 prev["grade"] += "; " + grade["grade"]
-            prev_end = m.end()
+                if tail:  # the sentence's verb after its items' markers (issue #338)
+                    prev["text"] += " " + tail.group(1)
+            prev_end = tail.end() if tail else m.end()
             continue
         start, number, lead = _graded_start(text, lo, m.start(), m.start() - GRADED_WINDOW)
         # an item of a list that ends, then a statement of its own on the next line ("• widgets.",
@@ -2441,6 +2570,13 @@ def graded_rows(pages, bar_signs=False, headings=False):
         ended = GRADED_ITEM_END.search(text, start, m.start())
         if lead is not None and ended:
             start, number, lead = ended.end(), None, None
+        boxed = False
+        if lead is None and number is None:  # read from its last sentence
+            if headings:
+                boxed = _graded_box(text, lo, start, m.start())
+                start, boxed = boxed, boxed != start
+            elif prev is not False:
+                start = _graded_from_line(text, prev_end, start, m.start())
         if headings and lead is None and (number is None or "." in number):
             start, heads = _past_headings(text, start, m.start())
             if heads:
@@ -2449,7 +2585,7 @@ def graded_rows(pages, bar_signs=False, headings=False):
                 prev_end, prev, last = m.end(), None, None  # a statement of an earlier edition
                 continue
         word = ""
-        if lead is None and number is None:
+        if lead is None and number is None and not boxed:
             start = _graded_cut(text, start, m.start(), listed)
         if lead is None:
             start, word = _graded_mend(text, start, m.start(), m.end())
@@ -2494,6 +2630,14 @@ def graded_rows(pages, bar_signs=False, headings=False):
         statement = GRADED_STRAY.sub("", statement)
         if headings:  # a heading and a box's label before a list's lead-in
             statement = GRADED_BOX_PREFIX.sub("", statement)
+        # an item with its own marker of the list a statement's marker leads into: of the list
+        # read (`_graded_list_span`), or, where it was not, each item that goes on the statement
+        # in small letters (issue #338)
+        item = stem is not None and context is None and lead is None
+        if item and stem[0] is None and not statement[:1].islower():
+            item, stem = False, None
+        if item:
+            context = stem[1]
         if (
             len(statement) < 25
             or GRADED_DESCRIBES.search(statement)
@@ -2508,11 +2652,13 @@ def graded_rows(pages, bar_signs=False, headings=False):
         # or the same words of another statement whose first sentence was not read, which with
         # two grades would mislead; a part that refers back is told apart by the statement it
         # belongs to
-        listed_after = _graded_list_after(text, m.end())  # a copy with its list is no repeat
+        listed_after, list_end = _graded_list_span(text, m.end())  # a copy with it is no repeat
         said = (context if part and back else "") + statement + listed_after
         key = re.sub(r"[^a-z0-9]+", "", said.lower())
         marked = (grade["strength"], grade["certainty"])
         if any(g == marked or p != page for p, g in seen.get(key, ())):
+            if repeats is not None and seen[key][0][0] < page:  # for graded_summary_copies
+                repeats.append((page, seen[key][0][0]))
             continue
         seen.setdefault(key, []).append((page, marked))
         whole = " ".join(((lead or "") + " " + word + " " + text[start : m.end()]).split())
@@ -2525,6 +2671,12 @@ def graded_rows(pages, bar_signs=False, headings=False):
         bulleted = bool(first) and bool(GRADED_LABEL.match(first)) and lead is None
         if context:
             prev["heading"] = context
+        if item and prev["strength"] is None:
+            prev["strength"] = stem[2]
+        if listed_after or re.match(r"[ \t]*:", text[m.end() :]):
+            stem = (list_end if listed_after else None, statement, grade["strength"])
+        elif not item:
+            stem = None
         rows.append(prev)
     return rows
 
@@ -2680,12 +2832,15 @@ def _bare_words(text):
     return " ".join(re.findall(r"[a-z0-9]+", text.lower()))
 
 
-def graded_summary_copies(rows):
+def graded_summary_copies(rows, repeats=()):
     """`rows` without the partial copies a summary of the statements at the end of a guideline
     gives (issue #334): rows whose whole wording stands inside a longer row of an earlier
     page, when there are at least GRADED_COPIES_LEAST of them, all after every page of the
     rows that hold them, and those rows stand on at least three pages (the body). A summary
-    at the start, or statements of one page, are left as they are."""
+    at the start, or statements of one page, are left as they are. The summary's statements
+    that came again whole (`repeats`, (page, page of the first) of those `graded_rows` left
+    out) count towards the least and their first pages towards the body's, those on its pages
+    from before them (issue #338)."""
     bare = [_bare_words(r["text"]) for r in rows]
     copies = {}
     for i, r in enumerate(rows):
@@ -2697,10 +2852,20 @@ def graded_summary_copies(rows):
             ):
                 copies[i] = j
                 break
-    if len(copies) < GRADED_COPIES_LEAST:
+    if not copies:
         return rows
-    holders = {rows[j]["page"] for j in copies.values()}
-    if len(holders) < 3 or min(rows[i]["page"] for i in copies) <= max(holders):
+    first = min(rows[i]["page"] for i in copies)
+    marked = {rows[i]["page"] for i in copies} | {p for p, was in repeats if was < first}
+    last = first
+    while last + 1 in marked:  # the summary's pages: a run from its first copy on
+        last += 1
+    again = []
+    if all(rows[i]["page"] <= last for i in copies):
+        again = [was for page, was in repeats if first <= page <= last and was < first]
+    if len(copies) + len(again) < GRADED_COPIES_LEAST:
+        return rows
+    holders = {rows[j]["page"] for j in copies.values()} | set(again)
+    if len(holders) < 3 or first <= max(holders):
         return rows
     return [r for i, r in enumerate(rows) if i not in copies]
 
@@ -2713,7 +2878,9 @@ def graded(path):
     columns = name.startswith(COLUMN_FILES)
     pages = column_pages(path) if columns else pdf_pages(path)
     pages = [supplement_footer(page) for page in pages]
-    rows = graded_summary_copies(graded_rows(pages, bar_signs, headings=columns))
+    repeats = []
+    rows = graded_rows(pages, bar_signs, headings=columns, repeats=repeats)
+    rows = graded_summary_copies(rows, repeats)
     return tidy(rows, path)
 
 
@@ -3534,6 +3701,7 @@ BTS_STEM = re.compile(r"^(.{10,400}?:)\s*(?:–|•)\s")
 BTS_PART = re.compile(r"^(?:–+|•)\s*(\S.*)$")
 # the legend of the tick in the methods, not a point
 BTS_LEGEND = re.compile(r"^(?:Advised|Recommended) best practice based on the clinical experience")
+BTS_TABLE = re.compile(r"^Table \d+\s+[A-Z]")  # a table's caption
 BTS_LONGEST = 1500  # characters: a marked line with no grade by then was not a recommendation
 LIGATURES = {"ﬁ": "fi", "ﬂ": "fl", "ﬀ": "ff", "ﬃ": "ffi", "ﬄ": "ffl", "\u200b": ""}
 
@@ -3651,15 +3819,23 @@ def bts_rows(pages, same=0.6):
             and not cur["lines"][-1].endswith(":")
         )
 
+    table, blanks = False, 0  # inside a table set within a recommendation's text, blank lines
     for n, page in enumerate(pages, 1):
         for raw in page.splitlines():
             s = raw.strip()
             indent = len(raw) - len(raw.lstrip())
             for k, v in LIGATURES.items():
                 s = s.replace(k, v)
+            blanks = 0 if s else blanks + 1
+            if table:  # to the first two blank lines in a row: its caption, rows and legend
+                table = blanks < 2
+                continue
             if not s:
                 if gpp_done():
                     close()
+                continue
+            if cur is not None and cur["kind"] == "rec" and cur["lines"] and BTS_TABLE.match(s):
+                table = True  # a table set inside the recommendation's sentence (issue #338)
                 continue
             if s in skip or BTS_FOOTER.search(s):
                 continue
@@ -3676,7 +3852,7 @@ def bts_rows(pages, same=0.6):
                 close()
                 gpp = bool(m) and m.group(1).startswith("✓")
                 cur = {"page": n, "lines": [], "kind": "gpp" if gpp else "rec", "region": region}
-                cur.update(indent=indent, hangs=False)
+                cur.update(indent=indent, hangs=False, hang=0)
                 if lab:
                     cur["number"] = lab.group(1)
                 body = m.group(2) if m else lab.group(2)
@@ -3688,7 +3864,16 @@ def bts_rows(pages, same=0.6):
                 (text, was), part = stem, BTS_PART.match(s).group(1)
                 cur = dict(was, page=n, lines=[text, "– " + part])
             elif cur is not None:
+                if (
+                    cur["kind"] == "gpp"
+                    and cur["hangs"]
+                    and cur["indent"] < indent < cur["hang"]
+                    and gpp_done()
+                ):
+                    close()  # less indented than its hanging lines: the text after (#338)
+                    continue
                 if indent > cur["indent"]:
+                    cur["hang"] = cur["hang"] if cur["hangs"] else indent
                     cur["hangs"] = True
                 elif cur["kind"] == "gpp" and (cur["hangs"] or gpp_done()):
                     close()  # back at the tick's indent: the text after the point
