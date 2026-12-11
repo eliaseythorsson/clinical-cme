@@ -50,6 +50,13 @@ side and the library built (`personal-library.md`):
 4. Re-rate a sample of cards against their pages (the 15 of #271's comment first), and correct a
    wrong answer by a line written by hand for the same key (a later line wins), then step 3.
 
+Survey (2026-12-11, a trial build at dac7c83: 11,028 rows, the default blueprint): 1,172 pairs,
+402 of them with rows that hold the point's words; those 402 (123 guidelines) are asked, with
+2,036 candidate rows (5.1 a pair; 159 pairs have the full 8, 64 only one). `card-todo` gives
+about 1.07 million characters, about 270,000 tokens, in 11 chunks of 40 pairs, plus about 1,100
+tokens of brief per agent; the answers are short (about 30,000 tokens for all). `card-todo` and
+`cards` each take about 7 seconds.
+
 The tester export (`tester-export.md`) uses a card row's paraphrase for the card, under its own
 tests of closeness to the wording, so those rows need no paraphrase of their own for the cards.
 
