@@ -54,13 +54,27 @@ was in the guideline but not among the pair's candidates: it ranked below the 8,
 offered to a neighbouring point of the same sub-topic. So a pair whose standing answer kept no
 row, or whose `note` says part of the answer is not among the candidates (`CARD_WANTING_RE`:
 "not among", "no candidate", "probably elsewhere", "only the first", "the next point", …;
-`card_answer_wants`), has its candidates widened by up to 8 rows (`CARD_WIDEN`), not already
-among them, taken in turn from the rest of the point's own match over the whole guideline and
-from the candidates offered to the other points of its sub-topic that cite the same guideline
-(the nearest point first). That changes its key, so `card-todo` lists it again with them; until
-it is answered, its earlier answer's card stands (`"awaiting": true`, or none for a "none").
+`card_answer_wants`), has its candidates widened by up to 10 rows (`CARD_WIDEN`), not already
+among them, taken in turn from three places: the candidates offered to the other points of its
+sub-topic that cite the same guideline (each one's best first, the nearest point first); the
+rows beside the ones the answer kept, or where it kept none beside its candidates (`beside`:
+under the same section heading, the heading that holds most of them first, nearest in the
+guideline's order; a row without a heading, its page and the pages on either side), since a
+recommendation table's other rows are often the part an answer missed; and the rest of the
+point's own match over the whole guideline. That changes its key, so `card-todo` lists it
+again with them; until it is answered, its earlier answer's card stands (`"awaiting": true`, or none for a "none").
 The answer to the wider candidates then stands, a "none" too: a pair is widened once. A pair
-with nothing to add keeps its answer. Only those pairs grow; the others keep their 8. The
+with nothing to add keeps its answer. Only those pairs grow; the others keep their 8. The summary's `cards.pass` counts the
+pairs `reopened` (asked again with wider candidates) and `widened` (the answer to them stands).
+
+Trial (2026-12-11, the library built that evening, its 1,611 answers, 978 pairs): 438 pairs
+are asked again (217 answered "none", 221 in part); their candidates grow from 6.8 to 16.1 a
+pair (at most 20), and the 540 others keep theirs (all pairs: 7.0 to 11.2). `card-todo` lists 446
+pairs with 7,120 candidates, about 3.5 million characters (about 885,000 tokens); the build of
+the cards takes about 11 seconds instead of 5. The governing rows of the pairs that prompted it
+(an atrial fibrillation guideline's antiplatelet after PCI, in two guidelines; a TB guideline's
+four-month regimen; a gonorrhoea guideline's first-line regimen) are among the wider
+candidates. The
 summary's `cards.pass` counts the pairs `reopened` (asked again with wider candidates) and
 `widened` (the answer to them stands).
 

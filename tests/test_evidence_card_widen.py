@@ -151,3 +151,47 @@ def test_the_wider_match_reaches_past_the_first_candidates_and_nothing_to_add_le
     lines, report = ei.build_cards(db, alone, "2032-01-02", 3, 8, answers)
     assert report["pass"]["emptied"] == 1 and report["pass"]["reopened"] == 0
     assert todo(db, answers, blueprint=alone) == {}
+
+
+# rows of one recommendation table and one outside it: the table's last row answers the point
+# but holds none of its words ("sprocket", "dose")
+TABLE = "Recommendation Table 4 - Sprockets"
+BESIDE = [
+    ("Sprocket dose is set by weight.", TABLE, 9),
+    ("Widget loss is checked at each visit.", TABLE, 9),
+    ("Twice daily for those under fifty kilos.", TABLE, 9),
+    ("Gadget leaflets are given at discharge.", "Discharge", 12),
+]
+
+
+def beside_db(tmp_path):
+    doc = {"tag": TAG, "file": TAG + ".pdf", "passages": 1, "sha": "e" * 16}
+    parsed = [
+        {"page": p, "text": t, "section": s, "strength": "strong", "level": "B"}
+        for t, s, p in BESIDE
+    ]
+    recs = ei.row_lines(0, doc["sha"], parsed, "graded")
+    doc["rows"], doc["rows_family"] = len(recs), "graded"
+    path = str(tmp_path / "beside.db")
+    header = ei.header_of("personal", "2032-01-01", [doc])
+    ei.write_db(path, header, [[0, "p. 9", "Text."]] + recs)
+    return path
+
+
+def test_the_rows_beside_a_kept_row_under_its_heading_join_and_others_do_not(tmp_path):
+    path = beside_db(tmp_path)
+    alone = copy.deepcopy(BLUEPRINT)
+    alone["GIZ"]["subtopics"]["GIZ-01"]["GIZ-01a"]["points"] = [
+        "Which sprocket dose to give [%s]" % TAG
+    ]
+    base = own(path, blueprint=alone)[1]
+    assert texts(base["rows"]) == [BESIDE[0][0]]
+    kept = base["rows"][0]
+    answers = {
+        base["key"]: said(base["key"], 1, (kept["row"], "Dose by weight."), note="only part")
+    }
+    answers[base["key"]]["keep"][0]["row_sha"] = ei.row_sha(kept["text"])
+    wider = todo(path, answers, blueprint=alone)[1]["candidates"]
+    assert ids(wider)[0] == kept["row"]
+    added = {row_id(path, t) for t, _, _ in BESIDE[1:3]}
+    assert set(ids(wider[1:])) == added  # the table's other rows; not the discharge row
