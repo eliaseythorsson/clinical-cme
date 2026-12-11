@@ -15,6 +15,23 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
   later change of candidates finds them, and each kept row's wording by a short hash, so a row
   read again since is left off that card rather than shown with a paraphrase of its old wording;
   answers written before are read as before.
+- **Library rows of graded and BTS guidelines read twice** (#344). A guideline whose statements
+  end in a grade marker, or a BTS guideline, can now be read a second time by a model, as ESC
+  guidelines are: where the rule and the model read a recommendation with the same strength,
+  certainty and wording, its row is `rule+ai`, confirmed; where the rule cut a row and the
+  model read it whole, the model's wording is kept; a different grade, figure or wording is
+  listed by page and kind for a check of the page, and the row stays unconfirmed and
+  **disputed**; a row only the model read is `ai`. A row only the rule read is left out only
+  where its wording is the model's rows' cut up; otherwise it is kept, disputed where the model
+  read its page and has nothing like it, or where another copy of the statement is worded
+  otherwise. Agreement now also needs the same decimal points, minus and plus signs, and a
+  number only one reading has counts as a difference unless it stands where a reference
+  number does. The maintainer's brief is `docs/graded-ai-pass.md`.
+- **A disputed row says so** (#344). `evidence-match` gives a library row that two readings
+  disagreed on with `disputed` (the kinds: strength, certainty, figures, words, rule only) and
+  the other reading's wording (`second_text`); the checker reads its page before settling
+  anything from it (`evidence_check.md` §3), and a figure the page leaves in doubt is not
+  settled from the library. A tester's export carries neither wording.
 
 ## What is new in version 8.12.0
 

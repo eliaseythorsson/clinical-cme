@@ -8,7 +8,8 @@ point and one guideline tag it cites, a few recommendation rows of that guidelin
 id (`row`), page, number, strength and level, and, where the library's build wrote them, `context`
 (the sub-heading of the table it stands under: the population or setting the row is for),
 `expanded` (its wording with the abbreviations written out) and `unexplained` (abbreviations left
-as they are), and a `status`: `confirmed` (a checker has read it
+as they are), `disputed` (two readings of the row disagreed, by kind, with the other's wording in
+`second_text`: written from only after its page is read, `evidence_check.md` §3), and a `status`: `confirmed` (a checker has read it
 against its page, in this file of the guideline), `unconfirmed` or `stale` (not read against this
 file, or confirmed for an older edition). The rows were matched to the point **by its words** when
 the library was built, so that a round need not search; a card marked `chosen_by: model` holds

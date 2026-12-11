@@ -550,15 +550,16 @@ def match_rows(indexes, words, tag, top=EVIDENCE_TOP, confirmed=None):
     for _, _, index, row, document, text, held in found[:top]:
         out.append(row_out(index, row, document, text, confirmed, tag))
         out[-1]["matched"] = held
-        for k in ("context", "text", "expanded", "unexplained"):  # the wording last
+        for k in ("context", "text", "expanded", "unexplained", "second_text"):  # wording last
             if k in out[-1]:
                 out[-1][k] = out[-1].pop(k)
     return out
 
 
 # what the library's build may write beside a row (issue #324): the sub-heading of its table,
-# its wording with the abbreviations written out, and those nobody could write out
-ROW_EXTRA = ("context", "expanded", "unexplained")
+# its wording with the abbreviations written out, and those nobody could write out; and (issue
+# #344) where two readings of it disagree, the kinds (`disputed`) and the other's wording
+ROW_EXTRA = ("context", "expanded", "unexplained", "disputed", "second_text")
 
 
 def _row_extras(row, doc):
@@ -576,6 +577,13 @@ def _row_extras(row, doc):
         left = [x for x in left.split("; ") if x]
     if left:
         out["unexplained"] = [str(x) for x in left]
+    kinds = row.get("disputed")
+    if isinstance(kinds, str):
+        kinds = [x for x in kinds.split("; ") if x]
+    if kinds:  # issue #344: read the page before using the row
+        out["disputed"] = [str(x) for x in kinds]
+    if row.get("second_text"):
+        out["second_text"] = str(row["second_text"])[:EVIDENCE_PASSAGE]
     return out
 
 

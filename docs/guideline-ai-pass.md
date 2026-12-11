@@ -54,9 +54,10 @@ folder (`evidence_rows.py` from the repository's root):
    by a reader that has not seen the extraction (issue #282, the owner's decision of
    2026-12-10).
 
-A document a rule does read keeps the rule's rows: an answer under this brief for it is held,
-not merged (`rows_ai` then shows `held`, `rule_only` equal to the rule's rows and `ai_only` 0).
-Two readings in unlike grades are not compared. An answer the build cannot read as rows at all
+A NICE or ESC document keeps the rule's rows: an answer under this brief for it is held, not
+merged (`rows_ai` then shows `held`, `rule_only` equal to the rule's rows and `ai_only` 0).
+For a graded or BTS document the answer is the second reading, merged with the rule's rows
+(issue #344, `graded-ai-pass.md`). An answer the build cannot read as rows at all
 (empty, or no line it takes) leaves a rule's rows as they were.
 
 The library has no column for the whole marker (`"grade"`): a row's `strength` and `level` are

@@ -503,6 +503,39 @@ def test_evidence_match_gives_the_rows_context_and_expanded_wording(
     assert "unexplained" not in cited
 
 
+@pytest.mark.parametrize("form", ["lines", "database"])
+def test_evidence_match_says_a_row_is_disputed_with_the_other_reading(
+    work, tmp_path, abbrev_pdf, form
+):
+    """Issue #344: a row two readings disagree on comes with its kinds and the other's wording,
+    from the lines and from the database alike."""
+    header, lines = ei.build_library(library(tmp_path), "2026-12-08", fake_run)
+    _, recs = ei.split_lines(lines)
+    recs[0][3]["disputed"] = ["figures", "words"]
+    recs[0][3]["second_text"] = "Consider a widget count at 5-10 turns."
+    if form == "lines":
+        with open(work.p("library.jsonl.gz"), "wb") as f:
+            f.write(ei.pack(header, lines))
+    else:
+        if not ei.has_fts5():
+            pytest.skip("this Python's sqlite3 has no FTS5")
+        ei.write_db(work.p("library.db"), header, lines)
+    out = work.run_json(
+        "evidence-match", "--work", work.path,
+        "--find", "1=ZZ check; borderline; months", "--tag", "1=" + NICE_TAG,
+        "--row", "1=" + recs[0][3]["id"],
+    )  # fmt: skip
+    claim = out["claims"][0]
+    for row in (claim["cited"][0],) + tuple(
+        r for r in claim["rows"] if r["row"] == recs[0][3]["id"]
+    ):
+        assert row["disputed"] == ["figures", "words"]
+        assert row["second_text"] == "Consider a widget count at 5-10 turns."
+        assert row["status"] != "confirmed"
+    others = [r for r in claim["rows"] if r["row"] != recs[0][3]["id"]]
+    assert all("disputed" not in r and "second_text" not in r for r in others)
+
+
 def test_a_database_from_before_the_new_columns_reads_as_before(work, tmp_path, abbrev_pdf):
     if not ei.has_fts5():
         pytest.skip("this Python's sqlite3 has no FTS5")
@@ -529,6 +562,9 @@ def test_a_database_from_before_the_new_columns_reads_as_before(work, tmp_path, 
 def test_a_paraphrased_row_never_carries_the_wording_written_out():
     row = {"context": "Widgets", "expanded": "Widget drive gear (WDG).", "unexplained": "A1; B2"}
     assert cme._row_extras(row, {"wording": "paraphrase"}) == {}
+    told = dict(row, disputed="figures", second_text="A widget reading.")
+    assert cme._row_extras(dict(told, wording="paraphrase"), None) == {}
+    assert cme._row_extras(told, {})["disputed"] == ["figures"]
     assert cme._row_extras(dict(row, wording="paraphrase"), None) == {}
     assert cme._row_extras(row, {}) == {
         "context": "Widgets",

@@ -335,10 +335,11 @@ def test_the_library_build_takes_the_answer_as_the_documents_rows(tmp_path):
 
 
 def test_the_build_says_a_generic_answer_was_held(tmp_path):
+    # a NICE file: a graded or BTS one has the answer merged (issue #344)
     folder = tmp_path / "lib"
     (folder / "_rows").mkdir(parents=True)
-    (folder / "WGS widgets 2031.pdf").write_bytes(b"%PDF w")
-    (folder / "_rows" / "WGS widgets 2031.ai.jsonl").write_text(
+    (folder / "NICE widgets 2031.pdf").write_bytes(b"%PDF w")
+    (folder / "_rows" / "NICE widgets 2031.ai.jsonl").write_text(
         line(1, "We recommend a widget count."), encoding="utf-8"
     )
     module = ei.rows_module()

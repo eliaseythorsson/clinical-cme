@@ -417,7 +417,9 @@ def document_blocks(path, run=subprocess.run, module=None):
 # ROW_EXTRA (issue #324), written only where set: `context` (the sub-heading of the table the
 # row stands under), `expanded` (`text` with its abbreviations written out), `abbr` (each
 # abbreviation, its long form and where that came from) and `unexplained` (those no source
-# explained); neither `text` nor `id` depends on them.
+# explained); neither `text` nor `id` depends on them. ROW_DISPUTE (issue #344), written only
+# where set: `disputed` (a row two readings disagree on, by kind: a checker reads its page
+# before using it) and `second_text` (the other reading's wording, beside the row's own).
 ROW_FIELDS = (
     "id",
     "page",
@@ -430,6 +432,7 @@ ROW_FIELDS = (
     "confirmed",
 )
 ROW_EXTRA = ("context", "expanded", "abbr", "unexplained")
+ROW_DISPUTE = ("disputed", "second_text")
 ROW_COLUMNS = (
     "id text primary key",
     "doc integer",
@@ -446,6 +449,8 @@ ROW_COLUMNS = (
     "expanded text",
     "unexplained text",
     "abbr text",
+    "disputed text",
+    "second_text text",
 )
 ROWS_FILE = "evidence_rows.py"
 AI_FOLDER = "_rows"  # where a model's rows are kept in a library folder (evidence_rows.AI_FOLDER)
@@ -479,6 +484,8 @@ def row_record(line):
         row.get("expanded") or None,
         "; ".join(row["unexplained"]) if row.get("unexplained") else None,
         json.dumps(row["abbr"], ensure_ascii=False) if row.get("abbr") else None,
+        "; ".join(row["disputed"]) if row.get("disputed") else None,
+        row.get("second_text") or None,
     )
 
 
@@ -553,6 +560,9 @@ def row_lines(doc_index, sha, rows, family):
             "source": row.get("source") or "rule",
             "confirmed": 1 if row.get("confirmed") else 0,
         }
+        for k in ROW_DISPUTE:  # issue #344: two readings that disagree, and the other's wording
+            if row.get(k):
+                fields[k] = list(row[k]) if k == "disputed" else str(row[k])
         locator = " · ".join(
             x
             for x in (
@@ -592,13 +602,15 @@ def document_rows(path, name, tag, module):
     return None, [], failed
 
 
-def with_ai(module, folder, rel, rows):
+def with_ai(module, folder, rel, rows, family=None):
     """(rows, report) of a document's rule rows merged with the model's rows kept for it in the
     library folder (evidence_rows.ai_file, issue #268); report None when there are none, or
     when `module` has no merge (an evidence_rows.py from before #268)."""
     if module is None or not hasattr(module, "with_ai"):
         return rows, None
     try:
+        if family in getattr(module, "SECOND_FAMILIES", ()):  # issue #344: merged, not held
+            return module.with_ai(rows, module.ai_file(folder, rel), family)
         return module.with_ai(rows, module.ai_file(folder, rel))
     except (OSError, ValueError, KeyError, TypeError):
         return rows, None
@@ -658,7 +670,8 @@ def pack(header, rows):
     return buf.getvalue()
 
 
-DB_VERSION = 3  # 2: the `rows` table beside the passages (issue #266); 3: ROW_EXTRA (#324)
+DB_VERSION = 4  # 2: the `rows` table beside the passages (issue #266); 3: ROW_EXTRA (#324);
+# 4: ROW_DISPUTE (#344)
 FOLD_VERSION = 1  # the engine folds a claim's keywords the same way (cme_engine/evidence.py)
 
 
@@ -1036,7 +1049,11 @@ def build_cards(db_path, blueprint, today, top=CARD_ROWS, candidates=0, answers=
                     by_tag.setdefault(tag_key(t), []).append(n)
         with_rows = {d for (d,) in db.execute("select distinct doc from rows")}
         columns = {r[1] for r in db.execute("pragma table_info(rows)")}
-        extra = [c for c in ("context", "expanded", "unexplained") if c in columns]
+        extra = [
+            c
+            for c in ("context", "expanded", "unexplained", "disputed", "second_text")
+            if c in columns
+        ]
         cards, points, missing = [], set(), {}
         report = {"pairs": 0, "cards": 0, "no_document": 0, "no_rows": 0, "no_match": 0}
         told = dict.fromkeys(CARD_PASS_COUNTS, 0) if candidates and answers is not None else None
@@ -1076,6 +1093,11 @@ def build_cards(db_path, blueprint, today, top=CARD_ROWS, candidates=0, answers=
                     rows[-1]["expanded"] = more["expanded"]
                 if more.get("unexplained"):
                     rows[-1]["unexplained"] = more["unexplained"].split("; ")
+                # issue #344: two readings disagree on it, and the other's wording
+                if more.get("disputed"):
+                    rows[-1]["disputed"] = more["disputed"].split("; ")
+                if more.get("second_text"):
+                    rows[-1]["second_text"] = more["second_text"]
             return rows
 
         listed = blueprint_points(blueprint)
@@ -1542,16 +1564,18 @@ def index_document(folder, rel, doc, n, module, held, run=subprocess.run):
     family, parsed, failed = document_rows(path, os.path.basename(rel), doc["tag"], module)
     if failed:
         doc["rows_error"] = failed
-    parsed, merged = with_ai(module, folder, rel, parsed)
+    parsed, merged = with_ai(module, folder, rel, parsed, family)
     if merged:
         family = family or "ai"
         doc["rows_ai"] = {k: merged[k] for k in ("ai", "agree", "rule_only", "ai_only", "problems")}
-        for k in ("held", "arrows"):  # issue #282: a generic answer held, arrows to check
+        # issue #282: a generic answer held, arrows to check; issue #344: the second reading
+        for k in ("held", "arrows", "ai_wording", "rule_only_out", "ai_repeats"):
             if merged.get(k):
                 doc["rows_ai"][k] = merged[k]
-        # where rule and model read a different class or level: no wording, only the page
+        # where rule and model read a different class or level (the second reading: a
+        # different grade or wording, by `kinds`): no wording, only the page
         doc["rows_ai"]["disagree"] = [
-            {"page": d["page"], "rule": d["rule"], "ai": d["ai"]} for d in merged["disagree"]
+            {k: d[k] for k in ("page", "kinds", "rule", "ai") if k in d} for d in merged["disagree"]
         ]
     if not parsed:
         return doc, texts, [], []

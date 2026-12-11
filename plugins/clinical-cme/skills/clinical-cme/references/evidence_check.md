@@ -81,7 +81,14 @@ your list file; `<skill>` the folder that holds `references/`.
    <skill>/scripts/cme.py evidence-confirm --work <work> --row <row id> …` (every such row of the
    list in one call, after the batch). When it does not, confirm nothing and settle from the
    passage. A row `read_by` `rule+ai` was read the same by the rule and by a model
-   (issue #268) and counts as confirmed. **A table read as text** (issue #313): the passage of
+   (issue #268) and counts as confirmed. A row may also come `disputed` (issue #344): two
+   readings of it (the rule's and a model's, or two copies of the statement) disagreed, by kind
+   (`strength`, `certainty`, `figures`: a dose or threshold may be wrong, `words`, `rule only`:
+   the model did not find it on a page it read), with the other reading in `second_text`. It
+   settles nothing by itself: read the passage, and where `text` and `second_text` differ, take
+   only what the passage gives; a figure the passage leaves in doubt (a range without its
+   dash, a sign) is not settled from the library. Confirm it only when the passage says what
+   `text` says, where it and `second_text` differ too. **A table read as text** (issue #313): the passage of
    a recommendation table often holds the wording without the table's class and level columns.
    When it has the row's wording but no strength or level, the wording is confirmed from the
    passage, and the strength and level are looked up by the web routes for them alone (§2, §3).
