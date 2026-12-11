@@ -26,7 +26,9 @@ looks for anything on the web. Nothing here ships with the plugin. Two builders:
         `_rows/<file's name without .pdf>.ai.jsonl`, is merged with the rule's rows
         (`evidence_rows.merge`); the summary counts the rows by how they were read and lists
         where rule and model disagree. In a document a model read, the rows only the rule
-        read are left out (issue #321); `rows_ai` still counts them (`rule_only`).
+        read are left out (issue #321); `rows_ai` still counts them (`rule_only`). Two rows of
+        one guideline that are one recommendation printed twice are listed under `rows_twins`
+        by page (issue #348), and where the copies differ both are disputed (`twin`).
         With `--if-changed` nothing is built when the folder is as it was at the last build
         (which a scheduled rebuild asks first). `--jobs` documents are read at once, each in a
         process of its own (by default as many as the computer has CPUs); the index is the same.
@@ -1577,6 +1579,11 @@ def index_document(folder, rel, doc, n, module, held, run=subprocess.run):
         doc["rows_ai"]["disagree"] = [
             {k: d[k] for k in ("page", "kinds", "rule", "ai") if k in d} for d in merged["disagree"]
         ]
+    if parsed and hasattr(module, "mark_twins"):
+        # issue #348: one recommendation printed twice, its copies different: both disputed
+        parsed, twins = module.mark_twins(parsed, family)
+        if twins:
+            doc["rows_twins"] = twins
     if not parsed:
         return doc, texts, [], []
     lines = row_lines(n, doc["sha"], parsed, family)
@@ -1999,6 +2006,13 @@ def summary(header, lines, out, data):
         # the merge with a model's rows (issue #268), per document that has them
         said["rows_ai"] = [
             dict({"document": d.get("file")}, **d["rows_ai"]) for d in docs if d.get("rows_ai")
+        ]
+        # one recommendation printed twice (issue #348): pages and kinds, never the wording;
+        # copies with a kind are both disputed ("twin")
+        said["rows_twins"] = [
+            {"document": d.get("file"), "pairs": d["rows_twins"]}
+            for d in docs
+            if d.get("rows_twins")
         ]
         # rows that stop at a colon: a recommendation whose list or dose table was not read
         # with it (issue #323); the documents and how many, never the wording
