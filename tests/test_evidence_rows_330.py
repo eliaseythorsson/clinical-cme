@@ -139,6 +139,21 @@ def test_elseviers_comparison_signs_set_as_dollar_hash_and_stops():
         "stop widgets for ≤ 7 days when gadgets reach\n≥ 20% (index > 35, count < 25 000/µL)."
         " Widgets end.\n"
     ]
+    runs = er.font_runs_of(
+        xml(
+            [
+                (TEXT_FONT, "resume widgets"),
+                ("AdvPS_SSYB", "£"),
+                (TEXT_FONT, "24 hours, or after a"),
+                ("AdvPS_SSYB", "‡"),
+                (TEXT_FONT, "40% fall in gadgets"),
+            ]
+        )
+    )
+    page = "resume widgets £ 24 hours, or after a ‡ 40% fall in gadgets\n"
+    assert er.font_signs([page], runs) == [
+        "resume widgets ≤ 24 hours, or after a ≥ 40% fall in gadgets\n"
+    ]
 
 
 def test_a_files_control_characters_are_the_signs_seen_on_its_pages():
