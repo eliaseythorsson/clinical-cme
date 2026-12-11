@@ -1094,7 +1094,9 @@ def read_card_answers(path):
                 seen = set()
                 for k in keep:
                     para = k.get("paraphrase") if isinstance(k, dict) else None
-                    if not isinstance(k, dict) or not k.get("row") or k["row"] in seen:
+                    if not isinstance(k, dict) or not isinstance(k.get("row"), str):
+                        why = "a kept row with no id"
+                    elif not k["row"] or k["row"] in seen:
                         why = "a kept row with no id, or twice"
                     elif not isinstance(para, str) or not para.strip() or "\n" in para.strip():
                         why = "row %s: no paraphrase of one line" % k["row"]
@@ -1113,6 +1115,15 @@ def read_card_answers(path):
     return got, problems
 
 
+def card_answer_fits(answer, rows):
+    """Whether a card pass's answer can stand for a pair with these candidate rows: it keeps
+    only rows among them (an answer that names another row is `faulty`, and asked again)."""
+    if answer is None:
+        return False
+    ids = {r["row"] for r in rows}
+    return all(k["row"] in ids for k in answer["keep"])
+
+
 def choose_card(card, answers, top, told):
     """The card a pair of the card pass gets (`build_cards`), or None: with a current answer, its
     kept rows in its order, each with its `paraphrase`, and `chosen_by` "model"; None when the
@@ -1121,7 +1132,7 @@ def choose_card(card, answers, top, told):
     rows, key = card["rows"], card.pop("key")
     answer = answers.get(key)
     by_id = {r["row"]: r for r in rows}
-    if answer is not None and all(k["row"] in by_id for k in answer["keep"]):
+    if card_answer_fits(answer, rows):
         if not answer["keep"]:
             told["emptied"] += 1
             return None
@@ -1148,7 +1159,9 @@ def card_todo(db_path, blueprint, answers, candidates=CARD_CANDIDATES, tags=(), 
     want = {tag_key(t) for t in tags or ()}
     out = []
     for card in lines[1:]:
-        if card["key"] in answers or (want and tag_key(card["tag"]) not in want):
+        if want and tag_key(card["tag"]) not in want:
+            continue
+        if card_answer_fits(answers.get(card["key"]), card["rows"]):  # a faulty one: again
             continue
         rows = []
         for r in card["rows"]:

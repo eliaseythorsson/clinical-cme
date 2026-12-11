@@ -150,14 +150,19 @@ def test_a_faulty_answer_is_a_problem_and_its_pair_waits(folder):
         answer("c", (rid, "Line one.\nLine two.")),
         answer("d", (rid, " ".join(["widget"] * (ei.CARD_PARAPHRASE_WORDS + 1)))),
         answer("e", (rid, SAID), (rid, SAID)),
+        answer("g", (["not", "an", "id"], SAID)),
+        answer("h", (7, SAID)),
         answer(card["key"], ("f" * 16 + ":t000000", SAID)),  # a row not among the candidates
     )
     answers, problems = ei.read_card_answers(path)
-    assert len(problems) == 7 and list(answers) == [card["key"]]
+    assert len(problems) == 9 and list(answers) == [card["key"]]
     assert all("line" in p for p in problems)
     lines, report = ei.build_cards(db_of(folder), BLUEPRINT, "2031-01-02", 3, 8, answers)
     assert report["pass"]["faulty"] == 1 and report["pass"]["waiting"] == 2
     assert all("chosen_by" not in c for c in lines[1:])
+    # a faulty answer is asked again by card-todo
+    todo = ei.card_todo(db_of(folder), BLUEPRINT, answers)
+    assert card["key"] in {t["key"] for t in todo} and len(todo) == 3
     assert ei.read_card_answers(str(folder / "none.jsonl")) == ({}, [])
 
 
