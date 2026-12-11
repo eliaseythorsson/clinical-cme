@@ -194,10 +194,14 @@ FONT_SIGNS = (
     (("AdvOT8817665d",), {"$": "≥", "#": "≤", ".": ">", ",": "<"}, None),
     # and in their bold symbol font as "‡" and "£" (ACCP, ESVS, KDIGO)
     (("AdvPS_SSYB",), {"‡": "≥", "£": "≤"}, None),
-    # KDIGO AKI 2012's Pi font sets "greater than" as "4" before a figure, so "≥0.3" style
-    # thresholds read "40.3" (each of the file's 110 places is a "4" of this font alone before a
-    # figure; pages compared with their images, issue #340)
+    # KDIGO AKI 2012 sets its comparison signs before a figure in other glyphs: "greater than"
+    # as a "4" of its Pi font (">0.3" read "40.3"), "at least" as an "X", "less than" as an "o",
+    # "at most" as a "p" and "about" as a "B" of its Elsevier entity fonts (in no other file of
+    # the library); pages compared with their images, issue #340
     (("AdvPi1",), {"4": ">"}, re.compile(r"\d"), ("KDIGO AKI 2012",)),
+    (("AdvEls-ent5",), {"X": "≥"}, re.compile(r"\d"), ("KDIGO AKI 2012",)),
+    (("AdvEls-ent4",), {"o": "<", "p": "≤"}, re.compile(r"\d"), ("KDIGO AKI 2012",)),
+    (("AdvEls-ent7",), {"B": "~"}, re.compile(r"\d"), ("KDIGO AKI 2012",)),
 )
 # characters compared before and after the glyph, in turn: both sides, then one side alone (a
 # -layout reading sets a table's next column beside the glyph)
