@@ -79,8 +79,23 @@ root):
    `rule_only`, `rule_only_out`, `ai_only`, `ai_wording`, `ai_repeats`, `problems`, and each
    disputed row's page, `kinds` and grades, without wording.
 5. A disagreement is settled by reading the page: correct the answer's line where the model
-   was wrong and rebuild; where the rule was wrong, the row stays unconfirmed until the rule is
-   fixed (file the kind of fault, by guideline and page).
+   was wrong and rebuild; where the rule was wrong, file the kind of fault, by guideline and
+   page. Until the rule is fixed, a disagreement read on its page (issue #358) is written to
+   `_rows/_settled.jsonl`, one line per row: the page reader's line as it is, with the row's
+   `id` and the disputed `kinds` it settles, its `verdict` (`text`, the row as it stands;
+   `second`, the other reading, the model's or a twin's other copy, with that reading's
+   grade; `both`; `neither`, with what the page prints in `correct`; `not_a_row`; or
+   `undecided`, which settles nothing) and, for `second` or `neither`, `fields` (`wording`,
+   `strength`, `level`: each `text`, `second`, `both` or `neither`). The build applies it
+   while the row and its kinds are as they were: the row is confirmed (source `page` where it
+   took the other reading's or the page's wording or grade) or left out; an answer whose row
+   or kinds changed is stale and the row stays disputed. An answer may also give `second_sha`,
+   the hash of the other reading it was read against (`evidence_rows.second_sha` of the row's
+   `second_text`): where a model's answer file is done again and the other reading changes
+   while the kinds stay the same, that answer is stale too; give it whenever a line takes the
+   other reading. `summary.json`'s `rows_settled`
+   counts what the answers did. Each copy of a twin needs its own line. The form is in
+   `evidence_rows.py` (`read_settled`); the file holds guideline text and stays in the folder.
 
 ## What is particular to these families
 

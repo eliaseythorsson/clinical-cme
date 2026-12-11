@@ -108,6 +108,12 @@ A graded or BTS guideline is read a second time by a model under the same brief,
 `second_merge` sets the two readings side by side as `merge` does for ESC (issue #344;
 `docs/graded-ai-pass.md`): "rule+ai" where grade and wording agree, each disagreement listed.
 
+A disputed row read against its page image (issue #358) is settled by an answer kept in the
+library folder as `_rows/_settled.jsonl` (SETTLED_FILE; the line's form is at `read_settled`),
+which the library's build applies (`apply_settled`) while the row and its disputed kinds are as
+they were: the row as it stands, the other reading (source "page"), what the page prints, or no
+row; confirmed.
+
 Python 3.8+, standard library only; PDFs need `pdftotext` and `pdfinfo` (poppler-utils).
 """
 
@@ -4656,6 +4662,21 @@ def second_grade(row, family):
     return grade_strength(got[0]), "" if family == "bts" else grade_certainty(got[1])
 
 
+def reading_grade(row, family):
+    """(strength, level) of a reading of a row as the library's row has them (issue #358): a
+    model's row by its whole marker where that is one of the family's markers (as `second_grade`
+    reads it), else its strength and certainty as printed; a rule's row its strength (ESC: "class
+    I") and level or certainty. What a settled `second` takes (`apply_settled`)."""
+    if row.get("source") == "ai":
+        got = _marker_grade(row.get("grade"), family)
+        if got:
+            return got[0], got[1]
+    strength = row.get("strength")
+    if not strength and row.get("class"):
+        strength = "class %s" % row["class"]
+    return strength or None, row.get("level") or row.get("certainty") or None
+
+
 def second_body(text, family):
     """(wording, marker) of a rule's row: a graded row ends in its marker as printed, which a
     model's row leaves out; a BTS row has none."""
@@ -4777,7 +4798,8 @@ def second_merge(rule, ai, family, rule_only=True):
     in order (`second_marks`); with one grade and the rule's wording cut, the model's wording
     with the rule's marker ("rule+ai", confirmed; `ai_wording` counts them). Any other pair is
     the rule's row as it was ("rule", unconfirmed) and **disputed**: `disputed` holds its kinds
-    (SECOND_KINDS) and `second_text` the model's wording, so that a checker reads the page
+    (SECOND_KINDS) and `second_text` the model's wording (its grade as SECOND_GRADE, for
+    `apply_settled`), so that a checker reads the page
     before using either; it is listed under `disagree`. A paired row has the model's `context`
     where it read one. A row only the model read is "ai", unconfirmed, its strength in the
     family's words where its marker is one of the family's; one it gave twice is kept once
@@ -4813,10 +4835,11 @@ def second_merge(rule, ai, family, rule_only=True):
     read = {a["page"] for a in ai}
     out, disagree, wording = [], [], 0
 
-    def dispute(row, j, kinds, other, grade):
+    def dispute(row, j, kinds, other, grade, said=None):
         row["disputed"] = kinds
         if other:
             row["second_text"] = other
+            row["second_strength"], row["second_level"] = said or (None, None)
         disagree.append(
             {
                 "page": row["page"],
@@ -4852,7 +4875,7 @@ def second_merge(rule, ai, family, rule_only=True):
             elif differs:
                 kinds.append(differs)
         if kinds:
-            dispute(row, j, kinds, a["text"], theirs[of_rule[j]])
+            dispute(row, j, kinds, a["text"], theirs[of_rule[j]], reading_grade(a, family))
         else:
             row.update(source="rule+ai", confirmed=1)
         out.append((r["page"], 0, j, row))
@@ -4871,8 +4894,11 @@ def second_merge(rule, ai, family, rule_only=True):
         out.append((a["page"], 1, i, row))
     # the model's readings kept here, with their grades: what a row only the rule read is
     # held against
-    readings = [(x[3]["text"], theirs[x[2]] if x[1] else grades[x[2]]) for x in out]
-    readings = [(t, g) for t, g in readings if t]
+    readings = [
+        (x[3]["text"], theirs[x[2]] if x[1] else grades[x[2]], reading_grade(x[3], family))
+        for x in out
+    ]
+    readings = [(t, g, s) for t, g, s in readings if t]
     kept_by_model = [x[3]["text"] for x in out if x[3].get("source") in ("rule+ai", "ai")]
     left_out = 0
     for j, row in alone:
@@ -4881,17 +4907,17 @@ def second_merge(rule, ai, family, rule_only=True):
             left_out += 1
             continue
         near = [
-            (_alike(t, body), t, g)
-            for t, g in readings
+            (_alike(t, body), t, g, said)
+            for t, g, said in readings
             if t in kept_by_model and _alike(t, body) >= AI_MATCH
         ]
         if near:
-            _, other, grade = max(near, key=lambda x: x[0])
+            _, other, grade, said = max(near, key=lambda x: x[0])
             kinds = [k for k, mine, its in zip(SECOND_KINDS, grades[j], grade) if mine != its]
             differs = wording_differs(body, other, family)
             if differs and not kinds:
                 kinds.append(differs)
-            dispute(row, j, kinds or [SECOND_ALONE], other, grade)
+            dispute(row, j, kinds or [SECOND_ALONE], other, grade, said)
         elif row["page"] in read:
             dispute(row, j, [SECOND_ALONE], None, ("", ""))
         out.append((row["page"], 0, j, row))
@@ -5055,10 +5081,11 @@ def _long_form(run, words, lo, hi):
 def mark_twins(rows, family=None):
     """(rows, twins) of a guideline's rows, each pair that is one recommendation printed twice
     with copies that differ (`twin_kinds`) marked: TWIN_KIND added to `disputed` of both, the
-    other copy's wording as `second_text` where the row has none, so that a checker reads both
-    pages before using either. Nothing else of a row changes, and no row is left out. twins:
-    [{"pages": [a, b], "kinds": [...]}] for every pair found, those whose copies are the same in
-    what matters (kinds []) too, in page order; no wording."""
+    other copy's wording as `second_text` (and its grade as SECOND_GRADE, issue #358) where the
+    row has none, so that a checker reads both pages before using either. Nothing else of a
+    row changes, and no row is left out. twins: [{"pages": [a, b], "kinds": [...]}] for every
+    pair found, those whose copies are the same in what matters (kinds []) too, in page order;
+    no wording."""
     rows, found = list(rows), []
     for i in range(len(rows)):
         for j in range(i + 1, len(rows)):
@@ -5073,9 +5100,204 @@ def mark_twins(rows, family=None):
                 row["disputed"] = list(row.get("disputed") or []) + (
                     [] if TWIN_KIND in (row.get("disputed") or []) else [TWIN_KIND]
                 )
-                row.setdefault("second_text", rows[other]["text"])
+                if "second_text" not in row:  # the other copy, with its grade (issue #358)
+                    row["second_text"] = rows[other]["text"]
+                    said = reading_grade(rows[other], family)
+                    row["second_strength"], row["second_level"] = said
     found.sort(key=lambda t: (t["pages"][0] or 0, t["pages"][1] or 0))
     return rows, found
+
+
+# ---------------------------------------------------------------- settled from the page (issue #358)
+#
+# A disputed row (two readings that disagree, `second_merge`; two copies that differ,
+# `mark_twins`) read against its page image by a person or a model: the answer is kept in the
+# library folder as `_rows/_settled.jsonl` (guideline text: never in this repository), one JSON
+# line per row, a later line for a row winning. The line is the page reader's line as it is,
+# with the kinds it settles (`docs/graded-ai-pass.md`, step 5):
+#
+#     {"id": "<row id>", "kinds": ["<the row's disputed kinds>"],
+#      "verdict": "text|second|both|neither|not_a_row|undecided",
+#      "fields": {"wording": "text|second|both|neither", "strength": "...", "level": "..."},
+#      "correct": {"text": "...", "strength": "...", "level": "..."},
+#      "reader": "...", "page_seen": [4, 30], "this_on_page": "yes|no|not_found",
+#      "other_on_page": "...", "twin_printed": "same|differ|unknown", "note": "...",
+#      "date": "YYYY-MM-DD", "second_sha": "<second_sha of the row's second_text>"}
+#
+# `verdict` says which reading is what the page prints: `text`, the row as it stands; `second`,
+# the other reading (its `second_text`: the model's, or the other copy's of a twin, with that
+# reading's grade); `both`, the two as read (a twin the guideline prints twice, each copy as
+# read); `neither`, what `correct` gives; `not_a_row`, no recommendation as printed;
+# `undecided`, not settled (the line may be kept, and settles nothing). With `second` or
+# `neither`, `fields` says it field by field (a field it leaves out: `second` under `second`, the
+# row's own under `neither`), and a field `correct` gives is taken from it whatever `fields` says.
+# Only `id`, `kinds`, `verdict`, `fields`, `correct` and `second_sha` are read; the rest is the
+# reader's record. An answer holds while the row has that id and is disputed by those kinds,
+# and, where it gives `second_sha` (optional), while the row's other reading is the one it was
+# read against (`second_sha` of its `second_text`: a model's answer file done again with the
+# same kinds changes it); else it is stale and the row stays disputed, to be read again. The id
+# is made before the answer is applied (from the file's hash and the guideline's number or the
+# rule's wording): a new edition, or a rule that now reads the row otherwise, makes the answer
+# stale by itself.
+SETTLED_FILE = "_settled.jsonl"  # in AI_FOLDER
+SETTLED_VERDICTS = ("text", "second", "both", "neither", "not_a_row", "undecided")
+SETTLED_CHOICES = ("text", "second", "both", "neither")
+SETTLED_FIELDS = (("wording", "text"), ("strength", "strength"), ("level", "level"))
+SETTLED_SOURCE = "page"  # a row's `source` where the page gave it another reading's text or grade
+SECOND_GRADE = ("second_strength", "second_level")  # the other reading's grade, beside second_text
+
+
+def second_sha(text):
+    """The short hash of a row's other reading (its `second_text`, "" where it has none) that a
+    settled answer may give as `second_sha` (issue #358): the first 12 hex digits of the SHA-256
+    of its wording with every run of white space one space, the ends trimmed."""
+    return hashlib.sha256(" ".join(str(text or "").split()).encode("utf-8")).hexdigest()[:12]
+
+
+def read_settled(path):
+    """({row id: answer}, problems) of the settled answers kept in `path` (a missing file: none;
+    the line's form above), a later line for a row winning. A line that is not a JSON object,
+    has no id, a verdict not of SETTLED_VERDICTS, no kinds (a list of words), a `fields` value
+    not of SETTLED_CHOICES, a `correct` that is not an object of text or a `second_sha` that is
+    not text is a problem, by its number; never its wording. A faulty line for a row also takes
+    back an earlier line for it, which it was written to replace."""
+    if not os.path.isfile(path):
+        return {}, []
+    got, problems = {}, []
+    with open(path, encoding="utf-8") as f:
+        for n, line in enumerate(f, 1):
+            line = line.strip()
+            if not line or line.startswith("```"):
+                continue
+            try:
+                x = json.loads(line)
+            except ValueError:
+                problems.append("line %d: not JSON" % n)
+                continue
+            if not isinstance(x, dict) or not x.get("id") or not isinstance(x["id"], str):
+                problems.append("line %d: no id" % n)
+                continue
+            kinds, fields, correct = x.get("kinds"), x.get("fields"), x.get("correct")
+            if x.get("verdict") not in SETTLED_VERDICTS:
+                why = "verdict %r" % (x.get("verdict"),)
+            elif (
+                not isinstance(kinds, list)
+                or not kinds
+                or not all(isinstance(k, str) for k in kinds)
+            ):
+                why = "no kinds"
+            elif fields is not None and (
+                not isinstance(fields, dict)
+                or any(
+                    fields.get(f) not in SETTLED_CHOICES for f, _ in SETTLED_FIELDS if f in fields
+                )
+            ):
+                why = "fields"
+            elif correct is not None and (
+                not isinstance(correct, dict)
+                or any(not isinstance(v, (str, type(None))) for v in correct.values())
+            ):
+                why = "correct"
+            elif "second_sha" in x and not isinstance(x["second_sha"], str):
+                why = "second_sha"
+            else:
+                got[x["id"]] = x
+                continue
+            got.pop(x["id"], None)
+            problems.append("line %d: %s" % (n, why))
+    return got, problems
+
+
+def _settled_row(row, answer, family):
+    """(row, fault) of a disputed row and an answer that holds for it, its verdict `second` or
+    `neither`: the row with each field as `answer` says, or None and why not."""
+    fields, correct = answer.get("fields") or {}, answer.get("correct") or {}
+    default = "second" if answer["verdict"] == "second" else "text"
+    new, changed = dict(row), []
+    for field, key in SETTLED_FIELDS:
+        given = " ".join(str(correct.get(key) or "").split())
+        choice = fields.get(field, default)
+        if given:
+            value = given
+        elif choice in ("text", "both"):
+            continue
+        elif choice == "neither":
+            return None, "%s: neither, and no correct %s" % (field, key)
+        elif not row.get("second_text"):
+            return None, "%s: second, and no second reading" % field
+        elif field == "wording":
+            value = " ".join(row["second_text"].split())
+        else:
+            value = row.get(SECOND_GRADE[0] if field == "strength" else SECOND_GRADE[1])
+        if value != row.get(key):
+            new[key] = value
+            changed.append(field)
+    if not new.get("text"):
+        return None, "no wording"
+    if changed and "wording" not in changed and family == "graded":
+        new["text"] = second_body(new["text"], family)[0]  # the marker it ends in was the other
+    if changed:
+        new["source"] = SETTLED_SOURCE
+    return new, None
+
+
+def apply_settled(rows, answers, family=None):
+    """(rows, report) of a document's rows (dicts as the index has them: id, page, text,
+    strength, level, source, confirmed, and disputed, second_text and SECOND_GRADE where a row
+    has them) and the settled answers for that document (`read_settled`; those of other
+    documents are not looked at). Where an answer holds (the row's id, and its disputed kinds
+    the answer's, in any order): `text` or `both`, the row as it is; `second` or `neither`, the
+    row with each field as the answer says (`_settled_row`; its source then SETTLED_SOURCE
+    where a field changed); either way confirmed, its `disputed` and `second_text` gone. A
+    `not_a_row` leaves the row out. An `undecided` changes nothing; nor does a stale answer (the
+    row's kinds now other, its other reading not the one of the answer's `second_sha`, or the
+    row no longer there) or a faulty one (a field it asks for that
+    neither it nor the row gives). SECOND_GRADE is taken off every row. Nothing else of a row
+    changes, and the rows given are left as they were.
+
+    report: {applied: [pages], dropped: [pages], undecided: [pages], stale: [{id, page, why}],
+    faulty: [{id, page, why}]}, each in the rows' order (a row no longer there: no page, after
+    the others); no wording."""
+    report = {"applied": [], "dropped": [], "undecided": [], "stale": [], "faulty": []}
+    out, seen = [], set()
+    for given in rows:
+        row = {k: v for k, v in given.items() if k not in SECOND_GRADE}
+        answer = answers.get(row.get("id"))
+        if answer is None:
+            out.append(row)
+            continue
+        seen.add(row["id"])
+        page, verdict = row.get("page"), answer.get("verdict")
+        now = row.get("disputed") or []
+        if verdict == "undecided":
+            report["undecided"].append(page)
+        elif not now or sorted(set(now)) != sorted(set(answer.get("kinds") or [])):
+            report["stale"].append({"id": row["id"], "page": page, "why": "kinds"})
+        elif "second_sha" in answer and answer["second_sha"] != second_sha(row.get("second_text")):
+            report["stale"].append({"id": row["id"], "page": page, "why": "second"})
+        elif verdict == "not_a_row":
+            report["dropped"].append(page)
+            continue
+        else:
+            new, fault = row, None
+            if verdict in ("second", "neither"):
+                new, fault = _settled_row(given, answer, family)
+            if fault:
+                report["faulty"].append({"id": row["id"], "page": page, "why": fault})
+            else:
+                drop = ("disputed", "second_text") + SECOND_GRADE
+                row = {k: v for k, v in new.items() if k not in drop}
+                row["confirmed"] = 1
+                report["applied"].append(page)
+        out.append(row)
+    for rid, answer in answers.items():
+        if rid in seen:
+            continue
+        if answer.get("verdict") == "undecided":
+            report["undecided"].append(None)
+        else:
+            report["stale"].append({"id": rid, "page": None, "why": "gone"})
+    return out, report
 
 
 # ---------------------------------------------------------------- BTS: marked statements

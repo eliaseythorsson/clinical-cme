@@ -31,7 +31,11 @@ looks for anything on the web. Nothing here ships with the plugin. Two builders:
         where rule and model disagree. In a document a model read, the rows only the rule
         read are left out (issue #321); `rows_ai` still counts them (`rule_only`). Two rows of
         one guideline that are one recommendation printed twice are listed under `rows_twins`
-        by page (issue #348), and where the copies differ both are disputed (`twin`).
+        by page (issue #348), and where the copies differ both are disputed (`twin`). A
+        disputed row read against its page and settled (issue #358, `_rows/_settled.jsonl`,
+        `evidence_rows.read_settled`) is confirmed, with the wording and grade the page gives
+        (source `page` where they are the other reading's), or left out; the summary's
+        `rows_settled` counts what the answers did, and which were stale.
         With `--if-changed` nothing is built when the folder is as it was at the last build
         (which a scheduled rebuild asks first). `--jobs` documents are read at once, each in a
         process of its own (by default as many as the computer has CPUs); the index is the same.
@@ -459,6 +463,7 @@ ROW_COLUMNS = (
 )
 ROWS_FILE = "evidence_rows.py"
 AI_FOLDER = "_rows"  # where a model's rows are kept in a library folder (evidence_rows.AI_FOLDER)
+SETTLED_FILE = "_settled.jsonl"  # disputed rows read on their page (evidence_rows.SETTLED_FILE)
 
 
 def split_lines(lines):
@@ -630,6 +635,46 @@ def read_kept(module, folder, name, key):
         return module.read_answers(os.path.join(folder, AI_FOLDER, name), key)
     except (OSError, ValueError):
         return {}, ["the file could not be read"]
+
+
+def read_settled(module, folder):
+    """({row id: answer}, problems) of the disputed rows settled on their page, kept as
+    `_rows/_settled.jsonl` in the library folder (issue #358), none when `module` cannot read
+    them."""
+    if module is None or not hasattr(module, "read_settled"):
+        return {}, []
+    try:
+        return module.read_settled(os.path.join(folder, AI_FOLDER, SETTLED_FILE))
+    except (OSError, ValueError):
+        return {}, ["the file could not be read"]
+
+
+def settle(module, parsed, lines, family, answers, sha):
+    """(parsed, lines, report) of a document's rows (`parsed` as the parsers and merges gave
+    them, `lines` as `row_lines` made them, in order) with the answers settled on the page for
+    the document whose hash is `sha` applied (`evidence_rows.apply_settled`): a row left out
+    leaves both lists, a settled row's line takes its wording, grade and status; the other
+    reading's grade comes from `parsed`. report None where no answer is the document's."""
+    mine = {k: v for k, v in answers.items() if k.split(":", 1)[0] == sha}
+    if not mine or not hasattr(module, "apply_settled"):
+        return parsed, lines, None
+    kept = [r for r in parsed if " ".join(str(r.get("text") or "").split())]
+    rows, by_id = [], {}
+    for r, line in zip(kept, lines):
+        one = dict(line[3], text=line[2])
+        for k in ("second_strength", "second_level"):
+            if k in r:
+                one[k] = r[k]
+        rows.append(one)
+        by_id[line[3]["id"]] = (r, line)
+    out, report = module.apply_settled(rows, mine, family)
+    parsed, lines = [], []
+    for row in out:
+        r, line = by_id[row["id"]]
+        text = row.pop("text")
+        parsed.append(r)
+        lines.append([line[0], line[1], text, row])
+    return parsed, lines, {k: v for k, v in report.items() if v}
 
 
 def abbreviations(module, path, parsed, lines, answers):
@@ -1523,7 +1568,8 @@ def library_fingerprint(folder):
     for base, dirs, files in os.walk(kept):
         dirs.sort()
         for name in sorted(files):
-            if not name.endswith(".ai.jsonl"):  # the paraphrases (evidence_export.py) build nothing
+            # the paraphrases (evidence_export.py) build nothing; the settled rows do (#358)
+            if not name.endswith(".ai.jsonl") and name != SETTLED_FILE:
                 continue
             st = os.stat(os.path.join(base, name))
             rel = os.path.relpath(os.path.join(base, name), folder).replace(os.sep, "/")
@@ -1542,11 +1588,12 @@ def library_fingerprint(folder):
     return told.hexdigest()[:24]
 
 
-def index_document(folder, rel, doc, n, module, held, run=subprocess.run):
+def index_document(folder, rel, doc, n, module, held, run=subprocess.run, settled=None):
     """(doc, passages, rows, abbreviations) of one document of a library folder, the `n`th of
     the header: `doc` (its header entry, with its `sha`) with what its reading found, its
     passages as the index's lines, its rows' lines (`document_rows`, merged with a model's,
-    `with_ai`, and with #324's fields when `held` holds the kept answers) and the database's
+    `with_ai`, twins marked, the disputed rows `settled` on their page applied, issue #358,
+    and with #324's fields when `held` holds the kept answers) and the database's
     `abbreviations` entries. What takes the build's time, one document at a time; `build_library`
     runs it for each document, in turn or several at once."""
     path = os.path.join(folder, rel)
@@ -1590,6 +1637,11 @@ def index_document(folder, rel, doc, n, module, held, run=subprocess.run):
     if not parsed:
         return doc, texts, [], []
     lines = row_lines(n, doc["sha"], parsed, family)
+    if settled:
+        # issue #358: before the abbreviations, which are written for the settled wording
+        parsed, lines, done = settle(module, parsed, lines, family, settled, doc["sha"])
+        if done:
+            doc["rows_settled"] = done
     doc["rows"], doc["rows_family"] = len(lines), family
     out = []
     if held is not None:
@@ -1618,7 +1670,9 @@ _JOB = {}  # what every document of a build shares, for `_index_job` in a worker
 def _index_job(task):
     """`index_document` of one (rel, doc, n) in a worker process (`build_library`'s jobs)."""
     rel, doc, n = task
-    return index_document(_JOB["folder"], rel, doc, n, _JOB["module"], _JOB["held"])
+    return index_document(
+        _JOB["folder"], rel, doc, n, _JOB["module"], _JOB["held"], settled=_JOB["settled"]
+    )
 
 
 def _forked_pool(jobs):
@@ -1656,6 +1710,7 @@ def build_library(folder, today, run=subprocess.run, rows=False, abbreviations_o
         "context": read_kept(module, folder, getattr(module, "CONTEXT_FILE", ""), "context"),
     }
     held = {k: v[0] for k, v in answers.items()} if abbrev else None
+    settled, settled_problems = read_settled(module, folder)
     listed, ignore = {}, []
     manifest = os.path.join(folder, MANIFEST)
     if os.path.exists(manifest):
@@ -1701,10 +1756,10 @@ def build_library(folder, today, run=subprocess.run, rows=False, abbreviations_o
         documents.append(doc)
     pool = None
     if jobs > 1 and len(tasks) > 1 and run is subprocess.run and rows is False:
-        _JOB.update(folder=folder, module=module, held=held)
+        _JOB.update(folder=folder, module=module, held=held, settled=settled)
         pool = _forked_pool(min(jobs, len(tasks)))
     if pool is None:
-        done = (index_document(folder, r, d, n, module, held, run) for r, d, n in tasks)
+        done = (index_document(folder, r, d, n, module, held, run, settled) for r, d, n in tasks)
     else:
         done = pool.map(_index_job, tasks)
     texts, recs = [], []
@@ -1727,6 +1782,14 @@ def build_library(folder, today, run=subprocess.run, rows=False, abbreviations_o
     for doc in documents:
         checked_mark(doc, listed.get(doc["file"], {}).get("checked"))
     header = header_of("personal", today, documents)
+    if settled or settled_problems:
+        shas = {d.get("sha") for d in documents}
+        header["rows_settled"] = {
+            "read": len(settled),
+            "problems": settled_problems[:20],
+            # answers for a file no longer in the folder (a new edition): stale
+            "no_document": sorted(k for k in settled if k.split(":", 1)[0] not in shas),
+        }
     if module is None:
         header["rows_note"] = "%s is not beside evidence_index.py: no rows" % ROWS_FILE
     elif not abbrev:
@@ -2058,8 +2121,30 @@ def summary(header, lines, out, data):
         ][:40]
         if header.get("rows_note"):
             said["rows_note"] = header["rows_note"]
+        said.update(settled_summary(header))
         said.update(abbrev_summary(header))
     return said
+
+
+def settled_summary(header):
+    """Issue #358: `rows_settled`, what the answers of `_rows/_settled.jsonl` did: how many were
+    read, the file's problems, how many rows each answer kind settled (applied), left out
+    (dropped), left undecided, found stale (the row's kinds now other, its other reading not the
+    one the answer's `second_sha` names, the row or the whole file gone) or faulty, and per
+    document the pages (and for a stale or faulty answer the row's id and why). Counts, pages
+    and ids only, never wording; {} when there are no answers."""
+    told = header.get("rows_settled")
+    if not told:
+        return {}
+    docs = [d for d in header["documents"] if d.get("rows_settled")]
+    out = {"read": told["read"], "problems": told["problems"]}
+    for k in ("applied", "dropped", "undecided", "stale", "faulty"):
+        out[k] = sum(len(d["rows_settled"].get(k) or ()) for d in docs)
+    out["stale"] += len(told["no_document"])
+    out["documents"] = [dict({"document": d.get("file")}, **d["rows_settled"]) for d in docs]
+    if told["no_document"]:
+        out["no_document"] = told["no_document"]
+    return {"rows_settled": out}
 
 
 def abbrev_summary(header):

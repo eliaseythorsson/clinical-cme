@@ -7,6 +7,14 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 
 ## Unreleased
 
+- **Library rows: disputed rows settled on their page** (#358). A row two readings disagree on
+  (the rule's and a model's, or two copies of a recommendation printed twice) can now be read
+  against its page image and the answer kept in the library folder as `_rows/_settled.jsonl`.
+  The build applies it while the row and its disputed kinds are as they were: the row is
+  confirmed as it stands, or with the other reading's or the page's wording and grade (its
+  `read_by` then `page`), or left out where the page shows it is no recommendation. An answer
+  whose row or kinds changed (a new edition, a rule that now reads it otherwise) is stale and the
+  row stays disputed. The build's summary counts what the answers did (`rows_settled`).
 - **Library rows: more of the faults the model passes saw** (follows #348). A word printed
   with a hyphen that a line's end broke at that hyphen gets it back in every row, the rule's and
   the model's ("widget-based", not "widgetbased"), but only where the guideline prints the word
