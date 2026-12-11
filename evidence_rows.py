@@ -806,9 +806,13 @@ ABBREV_STOP_WORDS = frozenset(
 )
 ABBREV_LONGEST = 14
 ABBREV_TOKEN = re.compile(
-    r"(?<![\w.-])(?:(?:[a-z]\.){2,}|[A-Za-z0-9α-ωµ]+(?:[-/][A-Za-z0-9α-ω]+)*(?!\w))"
+    r"(?<![\w.-])(?:(?:[a-z]\.){2,}(?![a-z])|(?:[a-z]\.){2,}[a-z]\b\.?"
+    r"|[A-Za-z0-9α-ωµ]+(?:(?:[-/]|[:&](?=[A-Z]))[A-Za-z0-9α-ω]+)*(?!\w))"
 )
-ABBREV_DOTTED = re.compile(r"^(?:[a-z]\.){2,}$")
+# a dotted form, its last letter with or without its dot ("i.v.", "b.i.d"; issue #348)
+ABBREV_DOTTED = re.compile(r"^(?:[a-z]\.){2,}(?:[a-z]\.?)?$")
+# a capital with a subscript set on the line ("Vmax", "Cmin")
+ABBREV_SUBSCRIPTED = re.compile(r"^[A-Z](?:max|min|ss)$")
 ABBREV_WORD = re.compile(r"^[A-Z][a-z]{2,}$")  # a capitalised ordinary word
 # a short form in a legend: "WDG", "HDb-WX", "i.v.", "NYHA I" (with a capital or a digit)
 ABBREV_SHORT = r"[A-Za-zα-ωµ0-9](?:[\w.+/\-]|\([a-z0-9]{1,3}\)){0,15}(?: [A-Z0-9][\w+/\-]{0,6})?"
@@ -833,6 +837,7 @@ ABBREV_CELL = re.compile(
     r"^[A-Za-zα-ωµ0-9](?:[\w.+/\-]|\([a-z0-9]{1,3}\)){0,17}(?: [A-Z0-9][\w+/\-]{0,8})?$"
 )
 ABBREV_PAREN = re.compile(r"\(([A-Za-zα-ωµ0-9][\w+/\-]{1,13})(?:[;,][^)]{0,40})?\)")
+ABBREV_REFERENCES = re.compile(r"^\s*(?:\d+\.?\s+)?References\s*$")
 ABBREV_LIST_PAGES = 5  # pages after the list's heading read for it
 ABBREV_LIST_LEAST = 8  # entries a page of the list gives
 ABBREV_LEGEND_PAGES = 3  # pages on a table continued to find its legend
@@ -909,7 +914,7 @@ def candidate(token, known=(), defined=()):
     #338), a dotted form ("i.v."), or a short form the document's own legends or list hold."""
     if (token in ABBREV_STOP and token not in defined) or len(token) > ABBREV_LONGEST:
         return False
-    if ABBREV_DOTTED.match(token):
+    if ABBREV_DOTTED.match(token) or ABBREV_SUBSCRIPTED.match(token):
         return True
     if ABBREV_ROMAN.match(token):
         return False
@@ -1063,35 +1068,42 @@ def _list_page(text):
     """{short: long} of one -layout page of a guideline's list, read cell by cell: a short form
     followed by a cell of words is an entry (two on a line where the list has two columns), and
     a line without one continues the long forms above it in their columns."""
-    got, open_cols = {}, {}
+    got, open_cols, short_cols = {}, {}, {}  # short_cols: an open long form's short's column
     for line in text.splitlines():
         cells = _cells(line)
         used, here, k = set(), {}, 0
+        shorts = {}
         while k + 1 < len(cells):
-            (_, a), (col, b) = cells[k], cells[k + 1]
+            (at, a), (col, b) = cells[k], cells[k + 1]
             if (
-                ABBREV_CELL.match(a)
+                not any(abs(c - at) <= 2 for c in open_cols)  # a long form going on (#348)
+                and ABBREV_CELL.match(a)
                 and _short_ok(a)
                 and re.match(r"[A-Za-z(0-9]", b)
                 and (len(b) > len(a) or " " in b)
                 and not (ABBREV_CELL.match(b) and b.isupper())
             ):
                 got.setdefault(a, b)
-                here[col] = a
+                here[col], shorts[col] = a, at
                 used.update((k, k + 1))
                 k += 2
             else:
                 k += 1
+        starts = [c for n, (c, _) in enumerate(cells) if n not in used]
         for n, (col, cell) in enumerate(cells):
             if n in used:
                 continue
             near = [c for c in open_cols if abs(c - col) <= 2]
             heading = re.match(r"[A-Z]{3,}\b", cell)  # "AFFILIATIONS:", the next block's heading
-            if near and open_cols[near[0]] in got and not heading:
+            # a cell in the short forms' column on the line: an entry not read as one (a short
+            # form in small letters, "e-widgets"), which ends the long form beside it (#348)
+            new_entry = near and any(abs(c - short_cols.get(near[0], -9)) <= 2 for c in starts)
+            if near and open_cols[near[0]] in got and not heading and not new_entry:
                 short = open_cols[near[0]]
                 got[short] = got[short] + " " + cell
                 here[near[0]] = short
-        open_cols = here
+                shorts[near[0]] = short_cols.get(near[0], -9)
+        open_cols, short_cols = here, shorts
     return {k: v for k, v in (_entry(a, b) or (None, None) for a, b in got.items()) if k}
 
 
@@ -1161,6 +1173,8 @@ def sh_long(short, before):
         return None
     if out.count(")") > out.count("("):  # the end of another bracket: "QRX) and widget gear"
         return None
+    if re.match(r"(?:and|or|and/or|of|in|the|with|for|to|by|at|on|as)\b", out, re.I):
+        return None  # a small word does not open a long form: "and/or widget gears" (#348)
     return out
 
 
@@ -1176,13 +1190,19 @@ def _plain_long(long):
 
 def first_uses(plain):
     """{short: [(page, long)]} of the definitions at first use in a document's text, "long form
-    (SHORT)", up to three each (`sh_long`)."""
+    (SHORT)", up to three each (`sh_long`); the reference list, from its heading in the second
+    half of the document on, is not read (issue #348)."""
     starts, parts, at = [], [], 0
-    for page in plain:
+    for n, page in enumerate(plain):
+        refs = n >= len(plain) // 2 and any(ABBREV_REFERENCES.match(x) for x in page.splitlines())
+        if refs:  # the reference list: the long forms of other documents' titles (issue #348)
+            page = re.split(r"(?m)^\s*(?:\d+\.?\s+)?References\s*$", page, maxsplit=1)[0]
         text = " ".join(flat(page).split())
         starts.append(at)
         parts.append(text)
         at += len(text) + 1
+        if refs:
+            break
     text = " ".join(parts)
     out = {}
     for m in ABBREV_PAREN.finditer(text):
@@ -1360,7 +1380,9 @@ def _document_longs(sources, key):
             got = lookup(key, entries)
             if got:
                 out.append(got[1])
-    for k in (key, key[:-1]):
+    # the key without a plural "s" or a footnote letter, not without its last capital: "HDM"
+    # is no "HD" (issue #348)
+    for k in (key, key[:-1]) if re.search(r"[a-hs]$", key) else (key,):
         for _, long in (sources.get("text") or {}).get(k, []):
             out.append(long)
         if out:
@@ -1395,6 +1417,13 @@ def _in_row(text, start, printed):
         if long and not _holds_short(long, printed):
             return long
     return None
+
+
+def _written_before(text, start, long):
+    """Whether the row already gives `long` right before the abbreviation at `start`, in
+    brackets after it or not ("widget gear (WG-2)"): it is not written out again (issue #348)."""
+    before = re.sub(r"[^a-z0-9]", "", text[:start].lower())
+    return bool(before) and before.endswith(re.sub(r"[^a-z0-9]", "", long.lower()))
 
 
 def expand(rows, sources, answers=None):
@@ -1489,7 +1518,7 @@ def expand(rows, sources, answers=None):
                 abbr[-1].append(longs[:4])  # in conflict: the long forms the model chooses from
             if origin is None and regimen:  # marked for the model: a regimen's drugs
                 abbr[-1] += [[]] * (4 - len(abbr[-1])) + ["regimen"]
-            if long and origin not in ("row", "name"):
+            if long and origin not in ("row", "name") and not _written_before(text, start, long):
                 firsts.append((start, end, printed, long))
         new = dict(row)
         new["abbr"] = abbr
@@ -3069,7 +3098,31 @@ def graded(path):
     repeats = []
     rows = graded_rows(pages, bar_signs, headings=columns, repeats=repeats)
     rows = graded_summary_copies(rows, repeats)
-    return tidy(rows, path)
+    return tidy(without_legends(rows), path)
+
+
+# A figure's or a table's abbreviation list ("WDG, widget gear; GT, gear tension; ...") and the
+# caption before it, read into a statement (issue #348): four entries or more, each "short,
+# long" (or "short = long") up to a semicolon, the last up to a full stop or the next entry's end
+LEGEND_ENTRY = r"[A-Za-z0-9(\[][\w()\[\]./+\u2013-]{0,16}(?:,| =) [^;.]{2,90}"
+LEGEND = re.compile(
+    r"(?:(?:Figure|Table|Box)\s+\d+[A-Za-z]?\.\s.{0,400}?)?(?<![\w-])"
+    r"(?:%s; ){3,}%s(?:\.|;|(?=\s))" % (LEGEND_ENTRY, LEGEND_ENTRY)
+)
+
+
+def without_legends(rows):
+    """Rows with an abbreviation list read into them taken out of their text (LEGEND, with the
+    figure's caption before it); a row that is nothing else is left as it was, for the second
+    reading to settle. A row with none is left as it was."""
+    for r in rows:
+        m = LEGEND.search(r["text"])
+        if not m:
+            continue
+        text = " ".join((r["text"][: m.start()] + " " + r["text"][m.end() :]).split())
+        if len(re.findall(r"[A-Za-z]{3,}", GRADED_MARK.sub(" ", text))) >= 6:
+            r["text"] = text
+    return rows
 
 
 # ---------------------------------------------------------------- ESC: class and level tables
@@ -3582,6 +3635,18 @@ def raised_marks(path, run=subprocess.run):
     return _RAISED[key]
 
 
+def _mark_alone(text, where, span):
+    """Whether a mark found in a row's text (`span`, in its text without whitespace, `where`
+    the places) stands as a mark there: set on the word before it, not on a word of its own,
+    and not followed by more of its kind (a letter, a figure) that would make it part of a word
+    or a number ("treatment according": an "a" is no mark there)."""
+    first, last = where[span[0]], where[span[-1]]
+    if first == 0 or text[first - 1].isspace() and text[first].isalpha():
+        return False
+    after = text[last + 1 : last + 2]
+    return not (after.isalpha() if text[last].isalpha() else after.isdigit())
+
+
 def drop_marks(rows, pages):
     """(rows, changed) with the raised marks of their page and the next (`pages`, as
     `raised_marks_of` gives them, from page 1) taken out of their text where `raised_keys` finds
@@ -3599,7 +3664,7 @@ def drop_marks(rows, pages):
         for key, before, length in sorted(mine, key=lambda k: -len(k[0])):
             for p in _find_all(flat, key):
                 span = range(p + before, p + before + length)
-                if not cut.intersection(span):
+                if not cut.intersection(span) and _mark_alone(text, where, span):
                     cut.update(span)
         if not cut:
             continue
@@ -3850,6 +3915,43 @@ def _ai_why(rule_text, ai_text):
     return None, None
 
 
+ESC_TABLE_NUMBER = re.compile(r"\bTable\s+(\d+[A-Z]?)\b")
+ESC_BARE_CAPTION = re.compile(r"^(?:Recommendation\s+)?Table\s+\w+\.?$")
+
+
+def better_section(rule, model):
+    """The section of a row both read (issue #348): the model's where the rule's is another
+    table's (another table number; or, without numbers, words unlike by more than half), as
+    when the rule missed a table's caption and kept the one before; else the rule's. A model's
+    bare "Table 22A" or one word is not taken."""
+    rule, model = rule or "", " ".join(str(model or "").split())
+    if len(model.split()) < 2 or ESC_BARE_CAPTION.match(model):
+        return rule or None
+    if not rule:
+        return model
+    mine, theirs = ESC_TABLE_NUMBER.search(rule), ESC_TABLE_NUMBER.search(model)
+    if mine and theirs:
+        return model if mine.group(1) != theirs.group(1) else rule
+    return model if _alike(rule, model) < 0.5 else rule
+
+
+def context_cut(text, context):
+    """`text` without the table's sub-heading (`context`) read into its start ("Widget care
+    Widgets are recommended ..."): where its words open the row, two or more of them, and what
+    follows them starts as a sentence does and holds four words or more; else `text`."""
+    if not context:
+        return text
+    head, words = _tokens(context), list(re.finditer(r"[A-Za-z0-9]+", text))
+    if len(head) < 2 or len(words) < len(head) + 4:
+        return text
+    if [w.group().lower() for w in words[: len(head)]] != head:
+        return text
+    rest = text[words[len(head) - 1].end() :].lstrip(" :\u2013-")
+    if not rest or re.match(r"[a-z(]", rest):
+        return text
+    return rest
+
+
 def merge(rule, ai, plain=None, rule_only=True):
     """(rows, report) of one guideline's rule rows and the model's rows (`ai_rows`).
 
@@ -3899,6 +4001,7 @@ def merge(rule, ai, plain=None, rule_only=True):
             a = ai[of_rule[j]]
             if "context" in a:  # the table's sub-heading as the model read it (issue #324)
                 row["context"] = a["context"]
+            row["section"] = better_section(r.get("section"), a.get("section"))
             if (a["class"], a["level"]) == (r.get("class"), r.get("level")):
                 row.update(source="rule+ai", confirmed=1)
                 why, heading = _ai_why(r["text"], a["text"])
@@ -3916,6 +4019,9 @@ def merge(rule, ai, plain=None, rule_only=True):
                         "ai": [a["class"], a["level"]],
                     }
                 )
+        cut = context_cut(row["text"], row.get("context"))
+        if cut != row["text"]:  # the sub-heading read into the row's start (issue #348)
+            row["heading"], row["text"] = row.get("heading") or row["context"], cut
         out.append((r["page"], 0, j, row))
     for i, a in enumerate(ai):
         if i in of_ai:
@@ -3924,6 +4030,7 @@ def merge(rule, ai, plain=None, rule_only=True):
         row.update(source="ai", confirmed=0)
         if "context" in a:
             row["context"] = a["context"]
+            row["text"] = context_cut(row["text"], a["context"])
         out.append((a["page"], 1, i, row))
         if (
             plain is not None
