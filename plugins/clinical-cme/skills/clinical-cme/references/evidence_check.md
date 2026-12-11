@@ -73,16 +73,18 @@ your list file; `<skill>` the folder that holds `references/`.
    them) gives the recommendation in question: under **Source** give the document, the row's
    number or page and its strength, "read in the learner's own library". Each row has a
    `status`. A row may come with `context`, `expanded` and `unexplained` (rule 16): judge what
-   the row says by `expanded` within its `context`, and compare `text` with the passage. A `confirmed` row was read against its page before, in this very file: it settles
-   the claim by itself. An `unconfirmed` or `stale` row (never read against its page, or read in
-   a file since replaced or for an older edition) settles nothing yet: read its page's passage
+   the row says by `expanded` within its `context`, and compare `text` with the passage. A `confirmed` row was read against its page before, in this very file (by a
+   checker, or at the build: a disputed row settled on its page image, `read_by` `page` where it
+   took that reading, issue #358): it settles the claim by itself. So does an `agreed` row, an
+   agreed reading (the rule and a model read it alike at the build, `read_by` `rule+ai`; no one
+   has read it against its page; issue #370). An `unconfirmed` or `stale` row (never read against
+   its page, or read in a file since replaced, or confirmed or agreed for an older edition than
+   the claim cites) settles nothing yet: read its page's passage
    (the same keywords, `--full`) first. When the passage says what the row says (the same
    recommendation, strength and level), settle the claim, and confirm the row: `python3
    <skill>/scripts/cme.py evidence-confirm --work <work> --row <row id> …` (every such row of the
    list in one call, after the batch). When it does not, confirm nothing and settle from the
-   passage. A row `read_by` `rule+ai` was read the same by the rule and by a model
-   (issue #268) and counts as confirmed; one `read_by` `page` was disputed, then read against
-   its page image and settled with the page's wording and grade (issue #358): confirmed. A row may also come `disputed` (issue #344): two
+   passage. A row may also come `disputed` (issue #344): two
    readings of it (the rule's and a model's, or two copies of the statement) disagreed, by kind
    (`strength`, `certainty`, `figures`: a dose or threshold may be wrong, `words`, `rule only`:
    the model did not find it on a page it read; `twin`: the guideline prints the
@@ -100,10 +102,10 @@ your list file; `<skill>` the folder that holds `references/`.
    nothing. Never confirm a strength or level you did not see. Rows that do not answer the
    claim leave it to the passages.
    **Rows the author cites** (`--row`) come first, as `cited`, each by its id whatever its
-   words, with the same fields and `status`, and, unless confirmed, `passage`: the passage of
+   words, with the same fields and `status`, and, unless confirmed or agreed, `passage`: the passage of
    its page that shares most of its words. Settle such a claim by key, as rule 16 says: judge
    yourself whether the row says what the claim says (the citation proves nothing); a
-   `confirmed` row that does settles it alone; an `unconfirmed` or `stale` one is read against
+   `confirmed` or `agreed` row that does settles it alone; an `unconfirmed` or `stale` one is read against
    its `passage` first (`--full` with the claim's keywords when the passage is cut off or is not
    the one), then confirmed as above. A cited row that does not govern the claim, is not found
    (`found` false) or is of another guideline (`tag_cited` false) settles nothing: say so in the
@@ -116,10 +118,10 @@ your list file; `<skill>` the folder that holds `references/`.
    on the topic without the figure settles nothing; neither does an older edition than the one
    cited.
 5. **The ladder: the library on a miss.** When `evidence-match` prints `misses` (the claims
-   for which the small files gave no `confirmed` row), run its `then` line once: it brings the
+   for which the small files gave no `confirmed` or `agreed` row), run its `then` line once: it brings the
    library's database into `<work>` (a repository: the `gh api` command it gives; a folder:
    copy the file it names). Then ask `evidence-match` again for those claims only, and settle
-   them by 3 and 4. A confirmed row you judge does not say what its claim says makes that
+   them by 3 and 4. A confirmed or agreed row you judge does not say what its claim says makes that
    claim a miss too. A shell that cannot bring the library in: go on to the open index's
    passages and the web for them, and say `library not reached` in the claim's **Note**.
 6. Only the claims not settled go on to §2 and §3. For such a claim that came back with a
@@ -252,7 +254,8 @@ meta-analysis or review (below).
 
 **Settled by:** is one of these words, the first step that settled the claim, in the order
 they are tried (issue #273; `finish-prepare` counts them, so that what a round costs can be
-measured): `confirmed row` (a row already `confirmed`, read by itself), `card` (a row the
+measured): `confirmed row` (a row already `confirmed`, read by itself), `agreed reading` (a
+row `agreed`, read by itself), `card` (a row the
 author cited from a topic card, read against its page now), `row` (a row of the tagged
 guideline found by the claim's words, read against its page now), `passage` (a passage of the
 learner's library or the open index), `web` (§2, §3), or `not settled` (not verified). A claim

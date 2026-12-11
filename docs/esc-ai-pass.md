@@ -4,7 +4,7 @@ Issue #268 (part of #249; plan #245). An ESC guideline's recommendations are rea
 independently: by rule (`evidence_rows.py esc`, issue #265) and by a model under this brief.
 `evidence_rows.py merge` then sets the two side by side. Where both read a recommendation with
 the same class and level, the row keeps the rule's wording (it stands whole on the page) and is
-marked `rule+ai`, confirmed. A recommendation only the model read is kept as `ai`, unconfirmed (a
+marked `rule+ai`, an agreed reading (ADR 0030). A recommendation only the model read is kept as `ai`, unconfirmed (a
 round's checker reads its page before settling anything from it). Where the two read a different
 class or level, the rule's row stays as it was and the disagreement is listed for the owner; it
 is never guessed.

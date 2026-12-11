@@ -519,7 +519,7 @@ A learner's own guideline documents (the PDFs they downloaded), and what the lib
 _Avoid_: library (that is the page's list of reading, listening and figures), own library (older docs), guideline cache
 
 **Confirmed row**:
-A guideline recommendation row of a learner's evidence library that a checker has read against its page and found to say what the page says (issue #267): a later claim citing that row is settled by it alone. The mark is a line in `confirmed.jsonl`, kept beside the library's index (not in it, so a rebuild keeps it); it goes **stale** when the document is replaced (its hash changes) or a claim cites a newer edition, and the row is read against its page again. Only a checker's reading confirms a row; two machine readings that agree make an **agreed reading** (ADR 0030).
+A guideline recommendation row of a learner's evidence library that a checker has read against its page and found to say what the page says (issue #267): a later claim citing that row is settled by it alone. The mark is a line in `confirmed.jsonl`, kept beside the library's index (not in it, so a rebuild keeps it), or, for a resolved dispute and a tester's export of a confirmed row, the row's own `confirmed` field (ADR 0030); it goes **stale** when the document is replaced (its hash changes) or a claim cites a newer edition, and the row is read against its page again. Only a checker's reading confirms a row; two machine readings that agree make an **agreed reading** (ADR 0030).
 _Avoid_: verdict cache, claim cache; confirmed for an agreed reading
 
 **Agreed reading**:

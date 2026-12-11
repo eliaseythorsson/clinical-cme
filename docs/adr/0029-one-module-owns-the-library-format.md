@@ -29,7 +29,7 @@ These had drifted apart:
 - **Topic cards hold the plain row**: no more `id`→`row` and `source`→`read_by` renames. `CARDS_VERSION` goes up, and the engine reads both shapes for one release.
 - **The copies go**: the parity tests (`fold_text`, `AI_FOLDER`, `SETTLED_FILE`) and the export's own readers of the cards and the confirmations.
 - **The builder and the export load the module by path**, as `maintain.py` loads the engine (ADR 0019). A library build downloads three files: the two scripts, and this module from the plugin's path. `docs/library-template/` and `docs/personal-library.md` say so.
-- **Versions are read the way the ledger's format is (ADR 0021).** The engine reads a database or card file of any version up to its own. For a newer one it reads the fields it knows and says "update the plugin", in one line. It no longer guesses a database's version from its columns. The builder and the engine are different releases more often than not: a library is rebuilt when its documents change, while the plugin updates with every commit.
+- **Versions are read the way the ledger's format is (ADR 0021).** The engine reads a database or card file of any version up to its own. For a newer one it reads the fields it knows and says "update the plugin", in one line. It no longer guesses a database's version from its columns. The builder and the engine are different releases more often than not: a library is rebuilt when its documents change, while the plugin updates with every commit. An engine from before #369 reads a version-2 `cards.jsonl` as having no rows (it looks for `row`), which lasts only until the plugin updates, as it does with every commit.
 
 ## Considered
 

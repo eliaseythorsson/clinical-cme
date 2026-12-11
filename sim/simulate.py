@@ -2654,7 +2654,8 @@ def confident_misses(items):
     return n
 
 
-LADDER = ("confirmed row", "card", "row", "passage", "web", "not settled")
+# the engine's LADDER_STEPS: a confirmed row and an agreed reading counted apart (issue #370)
+LADDER = ("confirmed row", "agreed reading", "card", "row", "passage", "web", "not settled")
 CLAIM_RE = re.compile(r"^#{2,4}[ \t]+(\d+)[.)]", re.M)
 SETTLED_BY_RE = re.compile(r"^[ \t>*_`-]*Settled by[ \t*_`]*:[ \t*_`]*(.*)$", re.M | re.I)
 

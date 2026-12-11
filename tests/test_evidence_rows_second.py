@@ -125,7 +125,7 @@ OIL = "We suggest oiling the axle of a widget before the count rather than after
 TURN = "We recommend turning each widget twice before it is counted in the workshop."
 
 
-def test_two_readings_that_agree_are_one_confirmed_row():
+def test_two_readings_that_agree_are_one_agreed_reading():
     rules = [
         rule(4, COUNT + " (1B)", "strong", "B", number="2.1", grade="1B"),
         rule(4, OIL + " (2C)", "weak", "C", number="2.2", grade="2C"),
@@ -136,8 +136,8 @@ def test_two_readings_that_agree_are_one_confirmed_row():
     )
     rows, report = er.second_merge(rules, ai, "graded")
     assert [(r["source"], r["confirmed"], r["text"]) for r in rows] == [
-        ("rule+ai", 1, COUNT + " (1B)"),
-        ("rule+ai", 1, OIL + " (2C)"),
+        ("rule+ai", 0, COUNT + " (1B)"),  # agreed, not confirmed (issue #370)
+        ("rule+ai", 0, OIL + " (2C)"),
     ]
     assert rows[0]["context"] == "Adults" and "context" not in rows[1]
     assert rows[0]["number"] == "2.1" and rows[0]["page"] == 4
@@ -193,7 +193,7 @@ def test_a_row_the_rule_cut_takes_the_models_wording_with_the_rules_marker():
         model(5, "The widgets should be turned " + tail, "A", "II", "[II, A]"),
     )
     rows, report = er.second_merge(rules, ai, "graded")
-    assert [(r["source"], r["confirmed"]) for r in rows] == [("rule+ai", 1)] * 2
+    assert [(r["source"], r["confirmed"]) for r in rows] == [("rule+ai", 0)] * 2
     assert rows[0]["text"] == whole + " [IV, B]"
     assert rows[1]["text"] == "The widgets should be turned " + tail + " [II, A]"
     assert report["ai_wording"] == 2 and report["disagree"] == []
@@ -475,7 +475,7 @@ def test_the_build_merges_the_answer_and_says_what_it_found(tmp_path):
     ]
     _, recs = ei.split_lines(lines)
     assert [(r[3]["source"], r[3]["confirmed"], r[3]["family"]) for r in recs] == [
-        ("rule+ai", 1, "graded"),
+        ("rule+ai", 0, "graded"),
         ("rule", 0, "graded"),
         ("rule", 0, "graded"),
         ("ai", 0, "graded"),

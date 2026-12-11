@@ -15,7 +15,7 @@ strength and certainty as printed), and `second_merge` sets the two readings sid
   their wording is one: the same letters, figures and signs in order, a decimal point, a minus
   and a plus among them ("2.5" is not "25"). Only a reference number or a footnote letter set
   where one stands (close after a word or a sign, or in brackets) may be in the rule's alone.
-  The row is the rule's, `rule+ai`, confirmed, with the model's `context` where it read one.
+  The row is the rule's, `rule+ai` (an agreed reading, ADR 0030), with the model's `context` where it read one.
 - Where the rule cut the row (its start, its end, a list's items after the stem, a heading read
   into it) and the model read it whole with the same grade, the model's wording is the row's,
   with the rule's marker (`ai_wording` counts them), as for ESC (#328).

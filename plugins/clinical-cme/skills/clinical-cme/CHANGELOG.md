@@ -7,6 +7,15 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 
 ## Unreleased
 
+- **Evidence library: an agreed reading is no longer called confirmed** (#370, ADR 0030). A row
+  the rule and a model read alike when the library was built (`read_by` `rule+ai`) now has the
+  status `agreed` in `evidence-match` and `topic-cards`; a row a checker read against its page
+  stays `confirmed`. Both settle a claim at the first step, and both go stale when the claim
+  cites a newer edition. The checker's `Settled by:` says `agreed reading` for one, and
+  `finish-prepare` and the simulation report count it apart from `confirmed row`. The build no
+  longer writes `confirmed` on an agreed reading; a library built before reads the same. A
+  tester's export of a `rule+ai` row the owner confirmed reads as agreed too (it still settles at
+  the first step).
 - **Evidence library: one module holds its format; a library's workflow needs a third file**
   (#369). The row's fields, the database's columns, the topic card's row, the library's file
   names and their versions are held once, in the engine's `library_format.py`. A row now keeps

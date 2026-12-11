@@ -9,9 +9,10 @@ id (`row`), page, number, strength and level, and, where the library's build wro
 (the sub-heading of the table it stands under: the population or setting the row is for),
 `expanded` (its wording with the abbreviations written out) and `unexplained` (abbreviations left
 as they are), `disputed` (two readings of the row, or two copies of it in the guideline, `twin`, disagreed,
-by kind, with the other's wording in `second_text`: written from only after its page is read, `evidence_check.md` §3), and a `status`: `confirmed` (a checker has read it
-against its page, in this file of the guideline), `unconfirmed` or `stale` (not read against this
-file, or confirmed for an older edition). The rows were matched to the point **by its words** when
+by kind, with the other's wording in `second_text`: written from only after its page is read, `evidence_check.md` §3), and a `status`: `confirmed` (read against its page, in
+this file of the guideline), `agreed` (an agreed reading: the rule and a model read it alike when
+the library was built, and no one has read it against its page), `unconfirmed` or `stale` (not
+read against this file, or confirmed or agreed for an older edition). The rows were matched to the point **by its words** when
 the library was built, so that a round need not search; a card marked `chosen_by: model` holds
 only the rows a model then read as governing the point, each with the model's one-line
 `paraphrase` (a reading to orient by, not the guideline's words and not evidence: rule 1 still
@@ -39,8 +40,8 @@ holds, and the row is cited and checked by its `text`).
    where to look first, it does not replace the check.
 4. **The checker settles a cited claim by key, and judges the row itself.** It asks for the cited
    rows by their ids (`evidence_check.md` §0) and decides on its own whether each says what the
-   claim says: the author's citation is no evidence that a row governs. A `confirmed` row that
-   says what the claim says settles it alone. An `unconfirmed` or `stale` row is first read
+   claim says: the author's citation is no evidence that a row governs. A `confirmed` or
+   `agreed` row that says what the claim says settles it alone (`Settled by:` names which). An `unconfirmed` or `stale` row is first read
    against the passage of its page: when the passage says the same (recommendation, strength,
    level), the claim is settled from the row and the row is confirmed; when it does not, nothing
    is confirmed and the claim goes on by the other routes. Where the passage has the wording

@@ -109,7 +109,7 @@ that cites the guideline gets its matching rows before any passage. The summary 
 by family (`rows_by_family`) and names a file whose parser failed (`rows_failed`); that file
 keeps its passages. A model's reading of an ESC guideline's tables (`esc-ai-pass.md`), kept in
 the folder as `_rows/<file's name>.ai.jsonl`, is merged with the rule's rows at each build: a
-row both read alike is marked `rule+ai`, one only the model read `ai` (unconfirmed), and the
+row both read alike is marked `rule+ai` (an agreed reading), one only the model read `ai` (unconfirmed), and the
 summary lists where the two disagree (`rows_ai`, `rows_by_source`). A guideline no family reads
 has its rows from a model's answer alone, kept the same way and read under its own brief
 (`guideline-ai-pass.md`): `ai`, unconfirmed, with the strength and certainty in the publisher's
