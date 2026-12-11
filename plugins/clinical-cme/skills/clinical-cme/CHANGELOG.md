@@ -7,6 +7,16 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 
 ## Unreleased
 
+- **Topic cards: a pair answered "none" or in part is asked again with wider candidates**
+  (#364). Where the card pass found no row that governs a point, or its note says part of the
+  answer is not among the candidates ("probably elsewhere", "only the first part"), the pair's
+  candidates grow by up to 10 rows: those offered to the other points of its sub-topic that cite
+  the same guideline, the rows beside the ones the answer kept (under the same heading, as a
+  recommendation table's other rows) and the rest of the point's own match over the whole
+  guideline. The
+  pair is asked again (`card-todo`) with them; its earlier answer stands until then. Other pairs
+  keep their candidates. The summary's `cards.pass` counts the pairs `reopened` and those whose
+  answer to the wider candidates stands (`widened`).
 - **Default blueprint: four citations name the right document** (#362). The three
   intra-abdominal infection points are treatment, which the IDSA 2024 update (evaluation only)
   does not cover: they cite the Surgical Infection Society's 2024 update (`SIS cIAI 2024`). The
