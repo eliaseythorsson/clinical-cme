@@ -69,6 +69,7 @@ def test_an_answer_wants_more_when_it_kept_none_or_its_note_says_part_is_not_the
         "no candidate gives an interval for repeat counts",
         "the sprocket row is among the next point's candidates",
         "no sprocket score among the candidates",
+        "the first kept row is cut; its other regimen is not fully present",
     ):
         assert wants(dict(kept, note=note)), note
 

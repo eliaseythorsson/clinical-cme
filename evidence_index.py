@@ -1460,7 +1460,8 @@ CARD_WANTING_RE = re.compile(
     r"\bnothing\b|\bneither\b|\bnone (?:names|gives|says)\b|\bnot in these rows\b|"
     r"\bfirst part\b|\bpart only\b|\bonly (?:the )?(?:first|one|part)\b|"
     r"\bonly\b[^;.]*\b(?:covered|part|here)\b|\bcovers?\b[^;.]*\bonly\b|"
-    r"\b(?:next|other|another|neighbouring) point|\bmissing\b|\bnot (?:here|offered)\b",
+    r"\b(?:next|other|another|neighbouring) point|\bmissing\b|\bnot (?:here|offered)\b|"
+    r"\bnot (?:fully |all )?present\b",
     re.I,
 )
 
