@@ -965,6 +965,9 @@ def cmd_evidence_confirm(args):
 # place in the sub-topic, from 1), "decision" (the point's text), "tag", "rows": [{"row", "page",
 # "number", "section", "strength", "level", "read_by", "confirmed", "rank", "matched", "text"}]})
 # holds, for one decision point and one guideline tag it cites, the rows its words ranked first.
+# After the card pass (issue #310) a card marked `"chosen_by": "model"` holds only the rows a
+# model read as governing the point, in its order, each with its one-line `paraphrase`; a card
+# without the mark (and every card built before) is the rank's alone.
 # A rank by words finds candidates, not answers: in the first sample half the rows did not govern
 # their point. So a card settles nothing by itself (rule 16, standards_evidence.md): the author
 # writes from a row only when its text answers the point, and cites it by id on the verification
@@ -1036,6 +1039,8 @@ def card_rows_out(card, confirmed, counts):
             one["context"] = extra.pop("context")
         one["text"] = str(row.get("text") or "")[:EVIDENCE_PASSAGE]
         one.update(extra)
+        if row.get("paraphrase") and row.get("wording") != "paraphrase":  # the card pass, #310
+            one["paraphrase"] = str(row["paraphrase"])[:EVIDENCE_PASSAGE]
         out.append(one)
     return out
 
@@ -1043,7 +1048,10 @@ def card_rows_out(card, confirmed, counts):
 def _card_out(card, place, confirmed, counts):
     rows = card_rows_out(card, confirmed, counts)
     n, point = place
-    return {"point": n, "decision": point, "tag": card.get("tag"), "rows": rows}
+    out = {"point": n, "decision": point, "tag": card.get("tag")}
+    out["chosen_by"] = "model" if card.get("chosen_by") == "model" else "words"
+    out["rows"] = rows
+    return out
 
 
 def cmd_topic_cards(args):
@@ -1120,7 +1128,9 @@ def cmd_topic_cards(args):
         "v": 1,
         "kind": "topic_cards_for_plan",
         "built": header.get("built"),
-        "how": "Rows matched to each decision point by words, ahead of the round: candidates, "
+        "how": "Rows matched to each decision point ahead of the round, by words "
+        "(`chosen_by` words) or kept by a model from those as governing the point "
+        "(`chosen_by` model, each row with the model's one-line `paraphrase`): candidates, "
         "not answers. Write from a row only when its own text answers the point you ask about, "
         "and cite it on the verification list; a row's status says whether a checker has read "
         "it against its page (rule 16, standards_evidence.md). Library text: paraphrase it. "

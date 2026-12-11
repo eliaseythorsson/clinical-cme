@@ -36,6 +36,18 @@ looks for anything on the web. Nothing here ships with the plugin. Two builders:
         repository's default blueprint) and each guideline tag it cites, the few rows of that
         guideline its words rank first (`build_cards`). Cards hold the rows' text: they stay
         where the index is. A changed blueprint counts as a change for `--if-changed`.
+        The card pass (issue #310, `docs/card-pass.md`): each pair is matched to up to
+        `--card-candidates` rows (8), and a model's answer kept in the folder as
+        `_rows/_cards.ai.jsonl` says which of them govern the point, each with a one-line
+        paraphrase, or that none does (no card); a pair it has not answered keeps the rows the
+        rank keeps (`--card-rows`). The summary's `cards.pass` counts them.
+
+    python3 evidence_index.py card-todo LIBRARY.db [--blueprint B] [--chunk N --out-dir DIR]
+        The pairs of point and tag the card pass has no current answer for, with their
+        candidate rows, as JSON lines; how many and about how many tokens to stderr.
+    python3 evidence_index.py cards LIBRARY.db [--blueprint B] [--out cards.jsonl]
+        The topic cards written again from a built database and the pass's answers, without
+        building the library.
 
     python3 evidence_index.py open --sources evidence_sources.json --out evidence_open.jsonl.gz
         The open-text index: for each source of the list ({"sources": [{"tag", "doi" or
@@ -865,7 +877,7 @@ def _sections_holding(db, within, words):
     return out
 
 
-def card_rows(db, documents, words, top=CARD_ROWS):
+def card_rows(db, documents, words, top=CARD_ROWS, share=CARD_SHARE):
     """The rows of `documents` (their ids in the database) that govern a point with these
     words, [(rowid, rank, words held)] best first. A row holds a word when its text does, or
     (counting CARD_SECTION as much) its section's heading ("Recommendations for antithrombotic
@@ -873,8 +885,8 @@ def card_rows(db, documents, words, top=CARD_ROWS):
     over them): the guideline's subject ("endocarditis" in the endocarditis guideline), in
     half its rows or more, weighs nothing. A row counts when it holds at least two words that
     weigh (the one, when only one does); its rank is the weight of the words it holds, the
-    full-text index's bm25 breaking a tie; a row is kept when its rank is at least CARD_SHARE
-    of the best, up to `top`."""
+    full-text index's bm25 breaking a tie; a row is kept when its rank is at least `share` of
+    the best (0: every row that counts, the candidates of the card pass), up to `top`."""
     if not words or not documents:
         return []
     within = "rowid in (select rowid from rows where doc in (%s))" % ", ".join(
@@ -915,12 +927,12 @@ def card_rows(db, documents, words, top=CARD_ROWS):
     if not found:
         return []
     best = found[0][0]
-    return [
-        (r, rank, [w for w, _ in got]) for rank, _, r, got in found if rank >= CARD_SHARE * best
-    ][:top]
+    return [(r, rank, [w for w, _ in got]) for rank, _, r, got in found if rank >= share * best][
+        :top
+    ]
 
 
-def build_cards(db_path, blueprint, today, top=CARD_ROWS):
+def build_cards(db_path, blueprint, today, top=CARD_ROWS, candidates=0, answers=None):
     """(lines, report) of the topic cards for a blueprint from a library's database: a header
     line, then one card per decision point and tag whose guideline has rows that hold the
     point's words: {"subtopic", "point" (its place in the sub-topic, from 1), "decision" (the
@@ -929,7 +941,13 @@ def build_cards(db_path, blueprint, today, top=CARD_ROWS):
     "unexplained" (issue #324)}]}. `report` counts the points, the pairs of point and
     tag, and why a pair got no card: its guideline is not in the library (`no_document`, with
     the tags most cited), has no rows (`no_rows`), or no row holds the point's words
-    (`no_match`)."""
+    (`no_match`).
+
+    With `candidates` (issue #310) each pair is matched to that many rows, the candidates of the
+    card pass (`docs/card-pass.md`), and its card is what the model's answer kept of them
+    (`answers`, `read_card_answers`; `choose_card`); a pair without a current answer keeps the
+    rows the rank alone keeps, as without the pass. `report["pass"]` counts them. With
+    `answers` None the cards are the candidates themselves, each with its `key` (`card-todo`)."""
     db = sqlite3.connect(db_path)
     try:
         by_tag = {}
@@ -943,6 +961,7 @@ def build_cards(db_path, blueprint, today, top=CARD_ROWS):
         extra = [c for c in ("context", "expanded", "unexplained") if c in columns]
         cards, points, missing = [], set(), {}
         report = {"pairs": 0, "cards": 0, "no_document": 0, "no_rows": 0, "no_match": 0}
+        told = dict.fromkeys(CARD_PASS_COUNTS, 0) if candidates and answers is not None else None
         listed = blueprint_points(blueprint)
         for sid, n, point, tags in listed:
             for tag in tags:
@@ -957,7 +976,10 @@ def build_cards(db_path, blueprint, today, top=CARD_ROWS):
                     report["no_rows"] += 1
                     continue
                 words = point_words(point)
-                found = card_rows(db, documents, list(words), top)
+                if candidates:  # every row that counts, best first: the pass chooses
+                    found = card_rows(db, documents, list(words), max(top, candidates), 0)
+                else:
+                    found = card_rows(db, documents, list(words), top)
                 if not found:
                     report["no_match"] += 1
                     continue
@@ -993,19 +1015,175 @@ def build_cards(db_path, blueprint, today, top=CARD_ROWS):
                         rows[-1]["expanded"] = more["expanded"]
                     if more.get("unexplained"):
                         rows[-1]["unexplained"] = more["unexplained"].split("; ")
+                card = {"subtopic": sid, "point": n, "decision": point, "tag": tag, "rows": rows}
+                if candidates:
+                    card["key"] = card_key(point, tag, rows)
+                    if answers is not None:
+                        card = choose_card(card, answers, top, told)
+                        if card is None:
+                            continue
                 report["cards"] += 1
                 points.add((sid, n))
-                cards.append(
-                    {"subtopic": sid, "point": n, "decision": point, "tag": tag, "rows": rows}
-                )
+                cards.append(card)
     finally:
         db.close()
+    if told is not None:
+        report["pass"] = told
     report["points"] = len({(sid, n) for sid, n, _, _ in listed})
     report["points_with_card"] = len(points)
     report["rows"] = sum(len(c["rows"]) for c in cards)
     report["missing_tags"] = dict(sorted(missing.items(), key=lambda x: (-x[1], x[0]))[:40])
     header = {"v": CARDS_VERSION, "kind": "topic_cards", "built": today}
     return [header] + cards, report
+
+
+# The card pass (issue #310, `docs/card-pass.md`): a rank by words finds candidates, not
+# answers (in #271's sample half the rows did not govern their point), so a model reads each
+# point with its candidates and keeps only the rows that govern it, each with a one-line
+# paraphrase, or none. Its answers are kept in the library folder (`_rows/_cards.ai.jsonl`,
+# never in this repository), one line a pair, keyed by `card_key`: a pair whose point, tag or
+# candidates changed is asked again.
+
+CARD_CANDIDATES = 8  # rows a pair is matched to for the card pass
+CARD_ANSWERS = "_cards.ai.jsonl"  # in AI_FOLDER; no library file can be named so ("_" first)
+CARD_PARAPHRASE_WORDS = 40  # a paraphrase of more words is not one line
+CARD_PASS_COUNTS = ("kept", "rows_kept", "pruned", "emptied", "waiting", "faulty")
+
+
+def card_key(point, tag, rows):
+    """16 hex that name a pair of the card pass: the point's text (without the tags it cites,
+    case and spaces folded), the tag (as `tag_key`) and the candidate rows (their ids and the
+    hash of their wording, in any order). A change to any of them asks the pair again."""
+    body = " ".join(POINT_TAGS_RE.sub("", point or "").casefold().split())
+    rows = sorted(
+        "%s %s" % (r["row"], hashlib.sha256(" ".join(str(r["text"]).split()).encode()).hexdigest())
+        for r in rows
+    )
+    told = "\n".join([body, tag_key(tag)] + rows)
+    return hashlib.sha256(told.encode("utf-8")).hexdigest()[:16]
+
+
+def read_card_answers(path):
+    """({key: answer}, problems) of the card pass's answers kept in `path` (a missing file:
+    none): JSON lines {"key", "keep": [{"row", "paraphrase"}], "note"}, `keep` in the model's
+    order and empty when no candidate governs the point; a later line for a key wins. A line
+    that is not a JSON object, has no key, or whose `keep` is not a list of distinct rows each
+    with a paraphrase of one line (at most CARD_PARAPHRASE_WORDS words) is a problem, and its
+    pair is asked again."""
+    if not path or not os.path.isfile(path):
+        return {}, []
+    got, problems = {}, []
+    with open(path, encoding="utf-8") as f:
+        for n, line in enumerate(f, 1):
+            line = line.strip()
+            if not line or line.startswith("```"):
+                continue
+            try:
+                x = json.loads(line)
+            except ValueError:
+                problems.append("line %d: not JSON" % n)
+                continue
+            if not isinstance(x, dict) or not x.get("key"):
+                problems.append("line %d: no key" % n)
+                continue
+            keep = x.get("keep")
+            why = None
+            if not isinstance(keep, list):
+                why = "keep is not a list"
+            else:
+                seen = set()
+                for k in keep:
+                    para = k.get("paraphrase") if isinstance(k, dict) else None
+                    if not isinstance(k, dict) or not isinstance(k.get("row"), str):
+                        why = "a kept row with no id"
+                    elif not k["row"] or k["row"] in seen:
+                        why = "a kept row with no id, or twice"
+                    elif not isinstance(para, str) or not para.strip() or "\n" in para.strip():
+                        why = "row %s: no paraphrase of one line" % k["row"]
+                    elif len(para.split()) > CARD_PARAPHRASE_WORDS:
+                        why = "row %s: paraphrase of more than %d words" % (
+                            k["row"],
+                            CARD_PARAPHRASE_WORDS,
+                        )
+                    if why:
+                        break
+                    seen.add(k["row"])
+            if why:
+                problems.append("line %d: %s" % (n, why))
+                continue
+            got[str(x["key"])] = x
+    return got, problems
+
+
+def card_answer_fits(answer, rows):
+    """Whether a card pass's answer can stand for a pair with these candidate rows: it keeps
+    only rows among them (an answer that names another row is `faulty`, and asked again)."""
+    if answer is None:
+        return False
+    ids = {r["row"] for r in rows}
+    return all(k["row"] in ids for k in answer["keep"])
+
+
+def choose_card(card, answers, top, told):
+    """The card a pair of the card pass gets (`build_cards`), or None: with a current answer, its
+    kept rows in its order, each with its `paraphrase`, and `chosen_by` "model"; None when the
+    answer kept none (`emptied`). Without one, or with one that keeps a row not among the
+    candidates (`faulty`), the rows the rank alone keeps (`waiting`). `told` counts."""
+    rows, key = card["rows"], card.pop("key")
+    answer = answers.get(key)
+    by_id = {r["row"]: r for r in rows}
+    if card_answer_fits(answer, rows):
+        if not answer["keep"]:
+            told["emptied"] += 1
+            return None
+        kept = [
+            dict(by_id[k["row"]], paraphrase=" ".join(k["paraphrase"].split()))
+            for k in answer["keep"]
+        ]
+        told["kept"] += 1
+        told["rows_kept"] += len(kept)
+        told["pruned"] += len(rows) - len(kept)
+        return dict(card, rows=kept, chosen_by="model")
+    told["faulty" if answer is not None else "waiting"] += 1
+    best = rows[0]["rank"]
+    return dict(card, rows=[r for r in rows if r["rank"] >= CARD_SHARE * best][:top])
+
+
+def card_todo(db_path, blueprint, answers, candidates=CARD_CANDIDATES, tags=(), limit=None):
+    """The pairs of the card pass that have no current answer (`docs/card-pass.md`), the pairs
+    of a guideline together: [{"key", "subtopic", "point", "decision", "tag", "candidates":
+    [{"row", "page", "section", "context", "strength", "level", "text"}]}] (a field only where
+    the row has it; `text` is the row's `expanded` wording where the build wrote one, which
+    holds the whole wording with the abbreviations written out beside it)."""
+    lines, _ = build_cards(db_path, blueprint, "", candidates=candidates)
+    want = {tag_key(t) for t in tags or ()}
+    out = []
+    for card in lines[1:]:
+        if want and tag_key(card["tag"]) not in want:
+            continue
+        if card_answer_fits(answers.get(card["key"]), card["rows"]):  # a faulty one: again
+            continue
+        rows = []
+        for r in card["rows"]:
+            one = {"row": r["row"], "page": r["page"]}
+            for k in ("section", "context", "strength", "level"):
+                if r.get(k) not in (None, ""):
+                    one[k] = r[k]
+            # the wording with its abbreviations written out holds all of it: sent once
+            one["text"] = r.get("expanded") or r["text"]
+            rows.append(one)
+        out.append(
+            {
+                "key": card["key"],
+                "subtopic": card["subtopic"],
+                "point": card["point"],
+                "decision": " ".join(POINT_TAGS_RE.sub("", card["decision"]).split()),
+                "tag": card["tag"],
+                "candidates": rows,
+            }
+        )
+    out.sort(key=lambda x: tag_key(x["tag"]))  # stable: the blueprint's order within a guideline
+    return out[:limit] if limit else out
 
 
 def write_cards(path, lines):
@@ -1635,6 +1813,65 @@ def report(header):
     return "\n".join(lines) + "\n"
 
 
+def main_card_pass(args):
+    """`cards`: the topic cards written again from a built database with the card pass's
+    answers, without building the library (its summary as the build's `cards`). `card-todo`: the
+    pairs to ask, as JSON lines to stdout or, with --chunk, files of that many pairs in
+    --out-dir; how many pairs and candidate rows, and about how many tokens, to stderr."""
+    if not os.path.isfile(args.db):
+        print(json.dumps({"ok": False, "error": "%s is not a file" % args.db}))
+        return 1
+    bp = blueprint_path(args.blueprint)
+    if not bp:
+        print(json.dumps({"ok": False, "error": "no blueprint: give --blueprint"}))
+        return 1
+    with open(bp, encoding="utf-8") as f:
+        blueprint = json.load(f)
+    folder = os.path.dirname(os.path.dirname(os.path.abspath(args.db)))
+    path = args.answers or os.path.join(folder, AI_FOLDER, CARD_ANSWERS)
+    answers, problems = read_card_answers(path)
+    if args.command == "cards":
+        today = args.today or dt.date.today().isoformat()
+        lines, said = build_cards(
+            args.db, blueprint, today, args.card_rows, args.card_candidates, answers
+        )
+        lines[0]["blueprint"] = file_sha(bp)
+        out = args.out or os.path.join(os.path.dirname(args.db) or ".", CARDS_FILE)
+        said["out"], said["bytes"] = out, write_cards(out, lines)
+        if args.card_candidates:
+            said["pass"].update(answers=len(answers), problems=problems[:20])
+        print(json.dumps(dict({"ok": True}, **said), ensure_ascii=False))
+        return 0
+    found = card_todo(args.db, blueprint, answers, args.card_candidates, args.tag, args.limit)
+    texts = [json.dumps(x, ensure_ascii=False) + "\n" for x in found]
+    files = []
+    if args.chunk:
+        if not args.out_dir:
+            print(json.dumps({"ok": False, "error": "--chunk needs --out-dir"}))
+            return 1
+        os.makedirs(args.out_dir, exist_ok=True)
+        for n in range(0, len(texts), args.chunk):
+            name = os.path.join(args.out_dir, "card-todo-%02d.jsonl" % (n // args.chunk + 1))
+            with open(name, "w", encoding="utf-8") as f:
+                f.writelines(texts[n : n + args.chunk])
+            files.append(name)
+    else:
+        sys.stdout.writelines(texts)
+    chars = sum(len(t) for t in texts)
+    said = {
+        "pairs": len(found),
+        "candidates": sum(len(x["candidates"]) for x in found),
+        "answers": len(answers),
+        "problems": problems[:20],
+        "characters": chars,
+        "tokens_about": chars // 4,
+    }
+    if files:
+        said["files"] = files
+    print(json.dumps(said), file=sys.stderr)
+    return 0
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     sub = ap.add_subparsers(dest="command", required=True)
@@ -1664,6 +1901,12 @@ def main(argv=None):
         help="documents read at once, each in a process of its own (default: the CPUs); the "
         "index is the same as with 1",
     )
+    s.add_argument(
+        "--card-candidates",
+        type=int,
+        default=CARD_CANDIDATES,
+        help="rows a pair is matched to for the card pass (0: no pass; docs/card-pass.md)",
+    )
     s = sub.add_parser("open")
     s.add_argument("--sources", required=True)
     s.add_argument("--pause", type=float, default=0.5)
@@ -1674,7 +1917,22 @@ def main(argv=None):
     for p in sub.choices.values():
         p.add_argument("--out", required=True)
         p.add_argument("--today")
+    for name in ("cards", "card-todo"):  # the card pass (issue #310), from a built database
+        s = sub.add_parser(name)
+        s.add_argument("db", help="the library's database (_index/library.db)")
+        s.add_argument("--blueprint")
+        s.add_argument("--answers", help="default: _rows/%s of the library folder" % CARD_ANSWERS)
+        s.add_argument("--card-rows", type=int, default=CARD_ROWS)
+        s.add_argument("--card-candidates", type=int, default=CARD_CANDIDATES)
+    s.add_argument("--tag", action="append", default=[], help="only this guideline (repeatable)")
+    s.add_argument("--limit", type=int)
+    s.add_argument("--chunk", type=int, help="pairs a file, into --out-dir")
+    s.add_argument("--out-dir", help="with --chunk: card-todo-01.jsonl, … here")
+    sub.choices["cards"].add_argument("--out", help="default: cards.jsonl beside the database")
+    sub.choices["cards"].add_argument("--today")
     args = ap.parse_args(argv)
+    if args.command in ("cards", "card-todo"):
+        return main_card_pass(args)
     today = args.today or dt.date.today().isoformat()
     if args.command == "library":
         if not os.path.isdir(args.folder):
@@ -1735,7 +1993,14 @@ def main(argv=None):
             if bp:
                 with open(bp, encoding="utf-8") as f:
                     blueprint = json.load(f)
-                lines, said["cards"] = build_cards(db, blueprint, today, args.card_rows)
+                answers, problems = read_card_answers(
+                    os.path.join(args.folder, AI_FOLDER, CARD_ANSWERS)
+                )
+                lines, said["cards"] = build_cards(
+                    db, blueprint, today, args.card_rows, args.card_candidates, answers
+                )
+                if args.card_candidates:
+                    said["cards"]["pass"].update(answers=len(answers), problems=problems[:20])
                 lines[0]["blueprint"] = file_sha(bp)
                 out = args.cards or os.path.join(os.path.dirname(args.out) or ".", CARDS_FILE)
                 said["cards"]["out"], said["cards"]["bytes"] = out, write_cards(out, lines)
