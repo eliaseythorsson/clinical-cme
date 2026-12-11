@@ -21,6 +21,17 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
   long form into the next, a reference list's titles give no long forms, a long form the row
   already gives is not written again, a short form is not looked up without its last capital,
   and "b.i.d", "Qp:Qs", "Vmax" and "A&E" are found. Rows whose wording changed get new ids.
+- **Papers worth adding** (#277). A claim the evidence check settles on the web from a trial,
+  meta-analysis or review names the paper on a `Paper:` line of its block (`evidence_check.md`
+  §4: DOI or PubMed id, kind, journal, year, first author, acronym, the library row it
+  contradicts). When the learner keeps a library, `close` keeps those papers in a running list,
+  `suggested.jsonl`, beside the library's index (brought in before the close, merged with a
+  fresh copy by `evidence-confirm --merge-papers` before it goes back), and the close message
+  gets one line naming the papers worth adding, each with the criterion it met (a trial or
+  meta-analysis in a leading journal on a blueprint topic; it contradicts a library row; it
+  settled claims in two rounds), its link and the file name to save it under
+  (`<first author> <journal> <year> <acronym>.pdf`): each once, at most five a calendar month.
+  No library, or no paper: nothing changes.
 - **Topic cards: a row the card pass kept stays a candidate** (#339). When the candidates of a
   point change, the rows an earlier answer kept for it (those the guideline still has) stay
   among them, after the eight where the match no longer ranks them there, so asking the point

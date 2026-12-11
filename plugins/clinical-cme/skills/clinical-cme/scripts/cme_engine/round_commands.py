@@ -10,7 +10,7 @@ import re
 import sys
 
 from .backfill import fact_gap_pass_waiting, fact_gaps_to_show
-from .blueprint import bp_topics
+from .blueprint import bp_topics, topic_domain
 from .cards import (
     DECK_TITLE,
     anki_text,
@@ -39,12 +39,32 @@ from .clock import (
     stamp_time,
     stamped,
 )
-from .constants import DISPUTE_OUTCOMES, LISTEN_PICKS_FILE, STOP_SCORE
+from .constants import (
+    DISPUTE_OUTCOMES,
+    EVIDENCE_PAPERS,
+    LISTEN_PICKS_FILE,
+    PAPER_KINDS_LEADING,
+    STOP_SCORE,
+)
 from .draft import DRAFT_FILES, DRAFT_SENT, LEFTOVER_RE
+from .evidence import (
+    PAPER_FIELDS,
+    leading_journal,
+    merge_papers,
+    paper_criterion,
+    paper_file_name,
+    paper_link,
+    paper_ref,
+    papers_line,
+    papers_to_show,
+    read_papers,
+    write_papers,
+)
 from .forms import FORM_KEY, round_from_form, write_grading_form
-from .keys import fill_round_from_keys
+from .keys import fill_round_from_keys, key_headers
 from .layout import session_path
 from .lint import KIT_HOOD, VERIFY_MARK_RE, hood_parts, internal_terms, is_hood_block, parse_blocks
+from .prepared import round_paper_notes
 from .record import learner_changes_md, record_round, reflect_round, report, round_from_entry
 from .round_text import (
     assemble_part_a,
@@ -760,6 +780,9 @@ def cmd_close(args):
     waiting = fact_gap_pass_waiting(st)  # the fact-gap pass may run after this round (#205)
     if waiting:
         res["fact_gap_pass"] = waiting
+    papers = _papers_at_close(work, info, st, sid, today)  # papers worth adding (#277)
+    if papers:
+        res["papers"] = papers
     asked = requested_at_close(work, doc, sid, today, res.setdefault("warnings", []), st)
     if not res["warnings"]:
         res.pop("warnings")
@@ -821,6 +844,70 @@ def cmd_close(args):
 
 
 # ---- cmd_close's steps
+
+
+def _papers_at_close(work, info, st, sid, today):
+    """Papers worth adding (issue #277; evidence_library.md): when the learner keeps a library,
+    the papers this round's evidence files name on a `Paper:` line (claims settled on the web) go
+    into the work folder's list (EVIDENCE_PAPERS, brought in beside the library's index before the
+    close, or begun here), each with the criteria it meets; then the close names those not named
+    before, at most PAPERS_PER_MONTH a calendar month. Returns what `close` prints as `papers`, or
+    None (no library; nothing noted and no list)."""
+    if not (st.get("profile") or {}).get("library"):
+        return None
+    # only this job's round has its evidence files here (not a late reflection's)
+    notes = round_paper_notes(work) if (info.get("saved") or {}).get("session") == sid else []
+    path = os.path.join(work, EVIDENCE_PAPERS)
+    if not notes and not os.path.isfile(path):
+        return None
+    headers = key_headers([p for p in (in_work(work, n) for n in SEALED_FILES) if p])[0]
+    topics, date = bp_topics(st), today.isoformat()
+    new = []
+    for note in notes:
+        heads = [headers.get(b) or {} for b in note["blocks"]]
+        on = [h.get("topic") for h in heads if h.get("topic") in topics]
+        criteria = []
+        if note["kind"] in PAPER_KINDS_LEADING and any(
+            leading_journal(note["journal"], topic_domain(st, t, topics)) for t in on
+        ):
+            criteria.append(1)
+        if note["contradicts"]:
+            criteria.append(2)
+        new.append(
+            dict(
+                {f: note[f] for f in PAPER_FIELDS},
+                first_seen=date,
+                last_seen=date,
+                sessions=[sid],
+                topics=[h.get("subtopic") or h.get("topic") for h in heads if h.get("topic")],
+                contradicts=[note["contradicts"]] if note["contradicts"] else [],
+                criteria=criteria,
+                cited_by=[],
+            )
+        )
+    before = read_papers(path)
+    records = merge_papers(before, new)
+    noted = {r["paper"] for r in records if sid in r["sessions"]} if new else set()
+    chosen = papers_to_show(records, date[:7], noted)
+    changed = records != before
+    if changed:
+        write_papers(path, records)
+    return {
+        "noted": len(new),
+        "records": len(records),
+        "changed": changed,
+        "file": path,
+        "shown": [
+            {
+                "ref": paper_ref(r),
+                "criterion": paper_criterion(r)[1],
+                "link": paper_link(r),
+                "save_as": paper_file_name(r),
+            }
+            for r in chosen
+        ],
+        "line": papers_line(chosen),
+    }
 
 
 def _close_target(args, work, info, st):

@@ -19,10 +19,16 @@ from .constants import (
     EVIDENCE_DB,
     EVIDENCE_DB_FOLD,
     EVIDENCE_FILES,
+    EVIDENCE_PAPERS,
     EVIDENCE_PASSAGE,
     EVIDENCE_TOP,
     EVIDENCE_URL,
     EVIDENCE_WINDOW,
+    PAPER_CRITERIA,
+    PAPER_CRITERIA_ORDER,
+    PAPER_JOURNALS,
+    PAPER_ROUNDS_MIN,
+    PAPERS_PER_MONTH,
     TOPIC_CARDS_FILE,
 )
 from .guidelines import TAG_BRACKET_RE, point_tags
@@ -912,8 +918,14 @@ def cmd_evidence_confirm(args):
     work = args.work
     ids = list(dict.fromkeys(r.strip() for group in args.row or [] for r in group if r.strip()))
     merge = args.merge or []
-    if not ids and not merge:
-        die("evidence-confirm takes --row ID… (the rows read against their page) or --merge FILE")
+    if not ids and not merge and not args.merge_papers:
+        die(
+            "evidence-confirm takes --row ID… (the rows read against their page), --merge FILE "
+            "or --merge-papers FILE"
+        )
+    if not ids and not merge:  # the papers list alone (issue #277)
+        print(json.dumps(dict({"ok": True}, **merge_papers_file(work, args.merge_papers))))
+        return
     path = os.path.join(work, EVIDENCE_CONFIRMED)
     before = read_confirmed(path)
     records = {r["row"]: r for r in before}
@@ -948,22 +960,20 @@ def cmd_evidence_confirm(args):
     changed = after != before
     if changed:
         write_confirmed(path, after)
-    print(
-        json.dumps(
-            {
-                "ok": True,
-                "confirmed": ids,
-                "merged": merged,
-                "records": len(after),
-                "changed": changed,
-                "file": path,
-                "then": "put the file back beside the library's index after the check "
-                "(evidence_library.md)"
-                if changed
-                else None,
-            }
-        )
-    )
+    out = {
+        "ok": True,
+        "confirmed": ids,
+        "merged": merged,
+        "records": len(after),
+        "changed": changed,
+        "file": path,
+        "then": "put the file back beside the library's index after the check (evidence_library.md)"
+        if changed
+        else None,
+    }
+    if args.merge_papers:
+        out["papers"] = merge_papers_file(work, args.merge_papers)
+    print(json.dumps(out))
 
 
 # ---------------------------------------------------------------- topic cards (issue #272)
@@ -1172,4 +1182,256 @@ def cmd_topic_cards(args):
                 },
             }
         )
+    )
+
+
+# ---------------------------------------------------------------- papers worth adding (issue #277)
+#
+# A claim the evidence check settled on the web from a paper (a trial, a meta-analysis, a review)
+# names it on a `**Paper:**` line of its block (evidence_check.md §4; read by prepared.py's
+# `paper_notes`). The close keeps them in a running list, EVIDENCE_PAPERS, kept beside the
+# library's index like the confirmed rows: brought into the work folder before the close, merged
+# with a fresh copy before it is put back (`evidence-confirm --merge-papers`). One JSON line a
+# paper: {"paper": its key ("doi:<doi>", else "pmid:<pmid>"), "doi", "pmid", "kind", "journal",
+# "year", "author", "acronym", "first_seen", "last_seen", "sessions" (the rounds that settled a
+# claim from it), "count" (how many), "topics" (the blueprint sub-topics, else topics, of those
+# claims), "contradicts" (the library rows it contradicts), "criteria" (the numbers of
+# PAPER_CRITERIA it met), "cited_by" (criterion 3, the guidelines citing it: #278), "shown" (the
+# month it was named at a close, YYYY-MM) and "dismissed"}. It holds ids, names and dates only:
+# never a paper's or a guideline's text.
+
+PAPER_FIELDS = ("doi", "pmid", "kind", "journal", "year", "author", "acronym")
+PAPER_LISTS = ("sessions", "topics", "contradicts", "criteria", "cited_by")
+
+
+def paper_key(rec):
+    """A paper's key in the list: its DOI (lower case), else its PubMed id; None without either."""
+    if rec.get("doi"):
+        return "doi:" + str(rec["doi"]).lower()
+    if rec.get("pmid"):
+        return "pmid:" + str(rec["pmid"])
+    return None
+
+
+def _paper_record(rec):
+    """A list record in its one form, or None when it names no paper."""
+    if not isinstance(rec, dict):
+        return None
+    out = {f: (str(rec[f]) if rec.get(f) not in (None, "") else None) for f in PAPER_FIELDS}
+    if out["doi"]:
+        out["doi"] = out["doi"].lower()
+    key = paper_key(out)
+    if not key:
+        return None
+    for f in PAPER_LISTS:
+        vals = rec.get(f) if isinstance(rec.get(f), list) else []
+        out[f] = sorted(set(v for v in vals if isinstance(v, (str, int)) and v != ""), key=str)
+    out["criteria"] = sorted(int(c) for c in out["criteria"] if str(c).isdigit())
+    out["first_seen"] = rec.get("first_seen") or None
+    out["last_seen"] = rec.get("last_seen") or None
+    out["shown"] = rec.get("shown") or None
+    out["dismissed"] = bool(rec.get("dismissed"))
+    out["count"] = len(out["sessions"]) or int(rec.get("count") or 0)
+    out["paper"] = key
+    return out
+
+
+def _combine_papers(a, b):
+    """Two records of one paper as one: the lists joined, the first and last seen widened, the
+    earlier month shown, dismissed when either is, the details of the one seen later filling in."""
+    newer, older = (
+        (b, a) if str(b.get("last_seen") or "") >= str(a.get("last_seen") or "") else (a, b)
+    )
+    out = {f: newer.get(f) or older.get(f) for f in PAPER_FIELDS}
+    for f in PAPER_LISTS:
+        out[f] = sorted(set(a.get(f) or []) | set(b.get(f) or []), key=str)
+    seen = [r.get("first_seen") for r in (a, b) if r.get("first_seen")]
+    out["first_seen"] = min(seen) if seen else None
+    seen = [r.get("last_seen") for r in (a, b) if r.get("last_seen")]
+    out["last_seen"] = max(seen) if seen else None
+    shown = [r.get("shown") for r in (a, b) if r.get("shown")]
+    out["shown"] = min(shown) if shown else None
+    out["dismissed"] = bool(a.get("dismissed") or b.get("dismissed"))
+    out["count"] = len(out["sessions"]) or max(a.get("count") or 0, b.get("count") or 0)
+    out["paper"] = paper_key(out)
+    return out
+
+
+def merge_papers(*lists):
+    """The records of several copies of the list as one list, a paper once (found by its DOI or
+    its PubMed id, so a paper first noted by one and then by both is one), by key."""
+    out = []
+    for records in lists:
+        for rec in records:
+            rec = _paper_record(rec)
+            if rec is None:
+                continue
+            same = [
+                i
+                for i, r in enumerate(out)
+                if (rec["doi"] and r["doi"] == rec["doi"])
+                or (rec["pmid"] and r["pmid"] == rec["pmid"])
+            ]
+            for i in reversed(same):
+                rec = _combine_papers(out.pop(i), rec)
+            out.append(rec)
+    return sorted(out, key=lambda r: r["paper"])
+
+
+def read_papers(path):
+    """The records of a papers list ([] when the file is not there); lines that are not one are
+    passed over."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            lines = f.read().splitlines()
+    except FileNotFoundError:
+        return []
+    except (OSError, UnicodeDecodeError) as e:
+        die("%s could not be read: %s" % (path, e))
+    recs = []
+    for line in lines:
+        try:
+            recs.append(json.loads(line))
+        except ValueError:
+            continue
+    return merge_papers(recs)
+
+
+def write_papers(path, records):
+    """The list as the file holds it, one line a paper by key; written beside it, then moved."""
+    write_confirmed(path, records)
+
+
+def merge_papers_file(work, others):
+    """`evidence-confirm --merge-papers`: other copies of the list into the work folder's."""
+    path = os.path.join(work, EVIDENCE_PAPERS)
+    before = read_papers(path)
+    copies = []
+    for other in others:
+        if not os.path.isfile(other):
+            die("--merge-papers: file not found: %s" % other)
+        copies.append(read_papers(other))
+    after = merge_papers(before, *copies)
+    changed = after != before
+    if changed:
+        write_papers(path, after)
+    return {
+        "records": len(after),
+        "changed": changed,
+        "file": path,
+        "then": "put the file back beside the library's index (evidence_library.md, Papers "
+        "worth adding)",
+    }
+
+
+def _journal_key(name):
+    t = re.sub(r"[^a-z0-9 ]+", " ", str(name or "").lower().replace("&", " and "))
+    t = " ".join(t.split())
+    return t[4:] if t.startswith("the ") else t
+
+
+def leading_journal(journal, section):
+    """The short name of `journal` when it is a leading journal for `section` (criterion 1:
+    PAPER_JOURNALS, the four general ones or the section's own), else None."""
+    key = _journal_key(journal)
+    if not key:
+        return None
+    for names in PAPER_JOURNALS["*"] + PAPER_JOURNALS.get(section or "", ()):
+        if key in {_journal_key(n) for n in names}:
+            return names[0]
+    return None
+
+
+def paper_criteria(rec):
+    """The criteria a record meets by what it holds: its noted 1 and 2 (kept as they were met),
+    4 by its count; 3 is #278's."""
+    met = set(c for c in rec.get("criteria") or [] if c in (1, 2, 3))
+    if rec.get("contradicts"):
+        met.add(2)
+    if rec.get("cited_by"):
+        met.add(3)
+    if (rec.get("count") or 0) >= PAPER_ROUNDS_MIN:
+        met.add(4)
+    return sorted(met)
+
+
+def paper_criterion(rec):
+    """The one criterion a suggestion names: the first of PAPER_CRITERIA_ORDER it met."""
+    met = paper_criteria(rec)
+    for c in PAPER_CRITERIA_ORDER:
+        if c in met:
+            text = PAPER_CRITERIA[c]
+            return c, text % PAPER_ROUNDS_MIN if "%d" in text else text
+    return None, None
+
+
+def _journal_short(journal):
+    for names in [n for group in PAPER_JOURNALS.values() for n in group]:
+        if _journal_key(journal) in {_journal_key(n) for n in names}:
+            return names[0]
+    return str(journal or "").replace(".", "").strip() or None
+
+
+def paper_file_name(rec):
+    """The file name to save a paper under (docs/personal-library.md): `<first author> <journal>
+    <year> <acronym>.pdf`, the parts it has; without author and journal, its id."""
+    parts = [
+        rec.get("author"),
+        _journal_short(rec.get("journal")),
+        rec.get("year"),
+        rec.get("acronym"),
+    ]
+    parts = [str(p) for p in parts if p]
+    if not rec.get("author") and not rec.get("journal"):
+        parts = [paper_key(rec).replace(":", " ").replace("/", "_")] + parts
+    name = " ".join(re.sub(r'[\\/:*?"<>|]+', " ", " ".join(parts)).split())
+    return name + ".pdf"
+
+
+def paper_ref(rec):
+    """A short reference: `<author> et al., <journal> <year> (<acronym>)`, the parts it has."""
+    head = "%s et al." % rec["author"] if rec.get("author") else None
+    where = " ".join(str(p) for p in (_journal_short(rec.get("journal")), rec.get("year")) if p)
+    ref = ", ".join(p for p in (head, where) if p) or paper_key(rec)
+    return ref + (" (%s)" % rec["acronym"] if rec.get("acronym") else "")
+
+
+def paper_link(rec):
+    if rec.get("doi"):
+        return "https://doi.org/" + rec["doi"]
+    return "https://pubmed.ncbi.nlm.nih.gov/%s/" % rec["pmid"]
+
+
+def papers_to_show(records, month, noted=()):
+    """The papers a close names (each with a criterion, not shown before, not dismissed), the ones
+    this round noted first, then the most rounds, the latest; at most PAPERS_PER_MONTH less those
+    already named this calendar month. Marks them shown in `records`; returns them."""
+    left = PAPERS_PER_MONTH - sum(1 for r in records if r.get("shown") == month)
+    pool = [
+        r for r in records if paper_criteria(r) and not r.get("shown") and not r.get("dismissed")
+    ]
+    pool.sort(key=lambda r: r["paper"])
+    pool.sort(key=lambda r: str(r.get("last_seen") or ""), reverse=True)
+    pool.sort(key=lambda r: (r["paper"] not in noted, -(r.get("count") or 0)))
+    chosen = pool[: max(0, left)]
+    for r in chosen:
+        r["shown"] = month
+    return chosen
+
+
+def papers_line(chosen):
+    """The close's one line: "N papers worth adding: <ref> (<criterion>), <link>, save as
+    `<file>`; …", or None with none."""
+    if not chosen:
+        return None
+    parts = []
+    for r in chosen:
+        parts.append(
+            "%s (%s), %s, save as `%s`"
+            % (paper_ref(r), paper_criterion(r)[1], paper_link(r), paper_file_name(r))
+        )
+    return "%d %s worth adding: %s" % (
+        len(chosen),
+        "paper" if len(chosen) == 1 else "papers",
+        "; ".join(parts),
     )

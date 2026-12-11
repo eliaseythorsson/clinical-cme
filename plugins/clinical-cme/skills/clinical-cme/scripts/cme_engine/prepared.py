@@ -42,7 +42,7 @@ from .keys import check_key_headers
 from .layout import PREPARED_PATH
 from .lint import lint_lines, lint_round, lint_summary, write_lint_details
 from .plan import plan_options_given, plan_round, plan_summary
-from .round_text import BANK_RE, PRESENT_RE, blocks, present_blocks
+from .round_text import BANK_RE, PRESENT_RE, blocks, key_id, present_blocks
 from .store import NEUTRAL, ROUND, commit, published, store_kind, write_ledger
 from .themed_blocks import block_status, plan_counts
 from .usage import (
@@ -62,6 +62,7 @@ from .utilities import (
     load_json,
     page_rewrites,
     parse_date,
+    read_text,
     save_json,
     today_from,
 )
@@ -262,26 +263,132 @@ CONTRADICTED_RE = re.compile(
 SETTLED_RE = re.compile(r"^[ \t>*_`-]*Settled by[ \t*_`]*:[ \t*_`]*(.*)$", re.M | re.I)
 
 
-def ladder_steps(text):
-    """How the claims of an evidence file were settled, by the step of the ladder each block's
-    `Settled by:` line names (LADDER_STEPS, issue #273; `unrecorded` for a block without one),
-    the blocks after the last end lines but one, as `checked_counts` reads them: {step: n}, the
-    steps no claim took left out."""
+def claim_blocks(text):
+    """The claim blocks of an evidence file: those after the last end lines but one, as
+    `checked_counts` reads them, each without the Cards section after the last claim."""
     text = text or ""
     lines = list(CHECKED_RE.finditer(text))
     body = text[
         lines[-2].end() if len(lines) > 1 else 0 : lines[-1].start() if lines else len(text)
     ]
     starts = [m.start() for m in EVIDENCE_BLOCK_RE.finditer(body)]
+    return [
+        body[at : starts[i + 1] if i + 1 < len(starts) else len(body)].split("\n## ", 1)[0]
+        for i, at in enumerate(starts)
+    ]
+
+
+def block_step(block):
+    """The step of the ladder a claim block's `Settled by:` line names, or `unrecorded`."""
+    said = SETTLED_RE.search(block)
+    value = " ".join(said.group(1).strip(" \t*_`.").lower().split()) if said else ""
+    return next((s for s in LADDER_STEPS if value.startswith(s)), "unrecorded")
+
+
+def ladder_steps(text):
+    """How the claims of an evidence file were settled, by the step of the ladder each block's
+    `Settled by:` line names (LADDER_STEPS, issue #273; `unrecorded` for a block without one),
+    the blocks after the last end lines but one, as `checked_counts` reads them: {step: n}, the
+    steps no claim took left out."""
     out = {}
-    for i, at in enumerate(starts):
-        block = body[at : starts[i + 1] if i + 1 < len(starts) else len(body)]
-        block = block.split("\n## ", 1)[0]  # not into the Cards section after the last claim
-        said = SETTLED_RE.search(block)
-        value = " ".join(said.group(1).strip(" \t*_`.").lower().split()) if said else ""
-        step = next((s for s in LADDER_STEPS if value.startswith(s)), "unrecorded")
+    for block in claim_blocks(text):
+        step = block_step(block)
         out[step] = out.get(step, 0) + 1
     return {s: out[s] for s in LADDER_STEPS + ("unrecorded",) if s in out}
+
+
+# A claim settled on the web from a paper names it (issue #277; evidence_check.md §4):
+# `**Paper:** doi:<doi> | pmid:<pmid>; kind: RCT; journal: <name>; year: <yyyy>; author: <first
+# author's surname>; acronym: <trial's>; contradicts row: <row id or none>`, every part but an id
+# optional, with the markdown noise the other lines may have.
+PAPER_RE = re.compile(r"^[ \t>*_`-]*Paper[ \t*_`]*:[ \t*_`]*(.*)$", re.M | re.I)
+BLOCKS_RE = re.compile(r"^[ \t>*_`-]*Blocks[ \t*_`]*:[ \t*_`]*(.*)$", re.M | re.I)
+DOI_RE = re.compile(r"(?:doi\s*:\s*|doi\.org/)?(10\.\d{4,9}/[^\s|;,`*]+)", re.I)
+PMID_RE = re.compile(r"pmid\s*:?\s*(\d{1,9})\b", re.I)
+PAPER_KIND_WORDS = (
+    ("meta-analysis", ("meta-analysis", "meta analysis", "metaanalysis", "network meta")),
+    ("systematic review", ("systematic review",)),
+    ("RCT", ("rct", "randomised", "randomized", "trial")),
+    ("review", ("review",)),
+)
+
+
+def _paper_kind(value):
+    v = " ".join(value.lower().split())
+    for kind, words in PAPER_KIND_WORDS:
+        if any(w in v for w in words):
+            return kind
+    return None
+
+
+def paper_line(value):
+    """One `Paper:` line's value read: {doi, pmid, kind, journal, year, author, acronym,
+    contradicts}, or None when it names neither a DOI nor a PubMed id."""
+    value = value.strip(" \t*_`")
+    doi, pmid = DOI_RE.search(value), PMID_RE.search(value)
+    if not doi and not pmid:
+        return None
+    out = {
+        "doi": doi.group(1).rstrip(".)").lower() if doi else None,
+        "pmid": pmid.group(1) if pmid else None,
+        "kind": None,
+        "journal": None,
+        "year": None,
+        "author": None,
+        "acronym": None,
+        "contradicts": None,
+    }
+    for part in re.split(r";", value):
+        name, sep, val = part.partition(":")
+        if not sep:
+            continue
+        name = " ".join(name.strip(" \t*_`|").lower().split())
+        val = " ".join(val.strip(" \t*_`.").split())
+        if not val or val.lower() in ("none", "n/a", "-", "no", "unknown"):
+            continue
+        if name == "kind":
+            out["kind"] = _paper_kind(val)
+        elif name == "journal":
+            out["journal"] = val
+        elif name == "year":
+            year = re.search(r"(?:19|20)\d{2}", val)
+            out["year"] = year.group(0) if year else None
+        elif name in ("author", "first author"):
+            out["author"] = val
+        elif name == "acronym":
+            out["acronym"] = val
+        elif name in ("contradicts row", "contradicts"):
+            out["contradicts"] = val.strip("`")
+    return out
+
+
+def paper_notes(text):
+    """The papers an evidence file names, one per claim block settled by `web` with a readable
+    `Paper:` line: that line read (`paper_line`) with `blocks`, the ids of the items its
+    `Blocks:` line names (Q1, case)."""
+    out = []
+    for block in claim_blocks(text):
+        found = PAPER_RE.search(block)
+        if not found or block_step(block) != "web":
+            continue
+        paper = paper_line(found.group(1))
+        if paper is None:
+            continue
+        said = BLOCKS_RE.search(block)
+        ids = re.findall(r"\b(Q\d+|case)\b", said.group(1), re.I) if said else []
+        paper["blocks"] = list(dict.fromkeys(key_id(i) for i in ids))
+        out.append(paper)
+    return out
+
+
+def round_paper_notes(work):
+    """The papers the evidence files of the work folder name (`paper_notes`), both parts."""
+    notes = []
+    for name in EVIDENCE_FOR.values():
+        path = in_work(work, name)
+        if path:
+            notes.extend(paper_notes(read_text(path)))
+    return notes
 
 
 def contradicted_keys(text):
