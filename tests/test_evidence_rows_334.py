@@ -110,6 +110,12 @@ RAISED = bbox(
 
 def test_raised_powers_finds_a_small_raised_digit_after_ten():
     assert er.raised_powers(RAISED) == [{"9", "7"}]
+    # its top hardly above the word's, its foot well above the line: raised
+    near = bbox((355.6, 73.7, 391.7, 88.3, "30×10"), (391.7, 72.6, 396.2, 81.3, "9"))
+    assert er.raised_powers(near) == [{"9"}]
+    # set below the line (a subscript): no exponent
+    low = bbox((100, 100, 130, 112, "30×10"), (130.1, 106, 133.5, 114, "9"))
+    assert er.raised_powers(low) == [set()]
     # the same digit on the line, as large as the word before it: no exponent
     assert er.raised_powers(bbox((100, 100, 130, 112, "30×10"), (130.1, 100, 137, 112, "9"))) == [
         set()

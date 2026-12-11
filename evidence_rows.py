@@ -521,10 +521,10 @@ def raised_powers(xml):
                 continue
             for t in tens:
                 h, mine = t[3] - t[1], y1 - y0
-                if (
+                if (  # right after it, smaller, its foot above the word's (raised), touching it
                     -1.0 <= x0 - t[2] <= 2.5
                     and mine < 0.85 * h
-                    and y0 < t[1] - 0.2 * mine
+                    and y1 < t[3] - 0.15 * h
                     and y1 > t[1]
                 ):
                     found.add(text)
