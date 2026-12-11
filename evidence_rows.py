@@ -3800,6 +3800,7 @@ GENERIC_MARK = re.compile(
     r"|\bEvidence (?:level )?[A-D]\b|\b(?:LoE|LOE|GoR|SoR|QoE|LoA)\b|⊕"
     r"|\bClass\s+(?:I|IIa|IIb|III)\b"
     r"|(?i:\bstrength rating\b|\bungraded\b|\bgood practice statement\b)"
+    r"|(?i:\b(?:strong|weak|conditional),? (?:very low|low|moderate|high)\b)"
 )
 GENERIC_LEAST = 2  # marks a page has at least, to be read
 GENERIC_GAP = re.compile(r" {5,}")
@@ -3884,10 +3885,11 @@ def _answer_items(text):
 
 def is_generic(text):
     """Whether a model's answer is one under the generic brief: its first line that is a JSON
-    object names a `strength` and no `class`."""
+    object names a `strength` and no `class`, or is the line that says the document sets out no
+    recommendations ({"none": why})."""
     for _, x in _answer_items(text):
         if isinstance(x, dict):
-            return "strength" in x and "class" not in x
+            return "none" in x or ("strength" in x and "class" not in x)
     return False
 
 
@@ -3897,7 +3899,8 @@ def generic_rows(text):
     unsure} and, where the line has them, `number`, `certainty` and `grade` as printed and
     `context` ("" read, none); `level` is the certainty (the library's column for it), and a
     strength or certainty not printed is None. A line that lacks a page or a text, or that has
-    a `class` (an ESC answer's line), is not a row but a problem ("line 4: no text")."""
+    a `class` (an ESC answer's line), is not a row but a problem ("line 4: no text"); the line
+    {"none": why} of a document that sets out no recommendations is neither."""
 
     def said(x, key):
         return " ".join(str(x.get(key) or "").split())
@@ -3906,6 +3909,8 @@ def generic_rows(text):
     for n, x in _answer_items(text):
         if not isinstance(x, dict):
             problems.append("line %d: not a JSON object" % n)
+            continue
+        if "none" in x:  # the document sets out no recommendations: no row, and no fault
             continue
         page, words = x.get("page"), said(x, "text")
         if not isinstance(page, int) or isinstance(page, bool) or page < 1:

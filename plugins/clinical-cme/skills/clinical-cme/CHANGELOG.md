@@ -58,6 +58,11 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
   row (its abbreviations written out, the table's sub-heading) and include rows that hold one of
   the point's words (#339), so fewer cards are emptied for want of the row that answers them;
   until a pair is asked again with them, its card is the one the earlier answer made.
+- **Rows for a guideline no rule reads** (#282). A library's build now takes a model's answer
+  kept as `_rows/<file's name>.ai.jsonl` as the rows of a document that none of the row readers
+  reads (a publisher's own layout or grades): `read_by` `ai`, unconfirmed, with the strength and
+  the certainty as the guideline prints them. The brief and how to run it are in
+  `docs/guideline-ai-pass.md`; nothing changes for a library without such answers.
 - **A library's rows say what their abbreviations stand for** (#324). Where your own library's
   build wrote them, a recommendation row now comes with `expanded` (its wording with each
   abbreviation written out, from the guideline's own legend or list first), `context` (the

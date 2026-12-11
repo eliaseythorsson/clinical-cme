@@ -35,6 +35,8 @@ def test_the_pass_reads_the_pages_with_marks_of_a_recommendation():
     plain = [PROSE, STATEMENTS, one_mark, "Statement 4\nA widget is advised (Grade B)."]
     assert er.generic_pass_pages(plain) == [2, 4]
     assert er.generic_pass_pages(plain, least=1) == [2, 3, 4]
+    pair = "Oil the axle. Strong, High\nCount the widgets. Weak, very low"  # a grade as a pair
+    assert er.generic_pass_pages([PROSE, pair]) == [2]
     text = er.generic_pass_text(plain)
     assert text.count("=== page") == 2 and "=== page 2 · reading order ===" in text
     assert "first lathe" not in text and "oil the axle" in text
@@ -166,6 +168,13 @@ def test_the_answer_gives_the_rows_of_a_document_no_rule_reads(tmp_path):
         "ai_unsure": 0,
         "problems": 1,
     }
+
+
+def test_a_document_that_sets_out_no_recommendations_gives_no_rows(tmp_path):
+    path = tmp_path / "WGS review 2031.ai.jsonl"
+    path.write_text(json.dumps({"none": "a review: no statements of its own"}), encoding="utf-8")
+    rows, report = er.with_ai([], str(path))
+    assert rows == [] and (report["ai"], report["ai_only"], report["problems"]) == (0, 0, 0)
 
 
 def test_a_rules_rows_stand_and_the_answer_is_held(tmp_path):
