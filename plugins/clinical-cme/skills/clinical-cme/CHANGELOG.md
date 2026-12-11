@@ -16,6 +16,13 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
   longer writes `confirmed` on an agreed reading; a library built before reads the same. A
   tester's export of a `rule+ai` row the owner confirmed reads as agreed too (it still settles at
   the first step).
+- **Evidence library: one function makes a guideline's rows** (#372; for developers, nothing
+  changes in a library). `evidence_rows.read_guideline` holds every pass of a guideline's rows
+  in order (family, reader, tidy, the model's reading, twins, settled disputes, context,
+  abbreviations), and `evidence_index.py` only calls it; what is particular to one guideline's
+  file is one table (`DOCUMENTS`). `evidence_rows.py nice|graded|esc|bts FILE` now shows what
+  the library would hold, `--raw` the rule's reading alone. A library built before and after
+  is the same, byte for byte.
 - **Evidence library: one module holds its format; a library's workflow needs a third file**
   (#369). The row's fields, the database's columns, the topic card's row, the library's file
   names and their versions are held once, in the engine's `library_format.py`. A row now keeps

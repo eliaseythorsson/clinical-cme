@@ -6,10 +6,15 @@ one row, read from the text `pdftotext` gives of the learner's own copy. Nothing
 the plugin, and no row is ever put into this repository, the plugin or a data branch: rows hold
 guideline text, so they stay where the learner's library is (`docs/personal-library.md`).
 
-    python3 evidence_rows.py nice|graded|esc|bts FILE.pdf|FOLDER ...  [--json OUT.json]
+    python3 evidence_rows.py nice|graded|esc|bts FILE.pdf|FOLDER ...  [--raw] [--json OUT.json]
         Rows per file as a Markdown table (a folder is read for the family's files: `NICE *.pdf`,
-        every PDF for `graded`, `ESC *.pdf`, `BTS *.pdf`), with the files that gave none named;
-        `--json` writes the rows themselves ({file: [row, ...]}).
+        every PDF for `graded`, `ESC *.pdf`, `BTS *.pdf`), with the files that gave none named:
+        what the library would hold (`read_guideline`: the family its tag names, the model's
+        reading, twins, settled disputes, context and abbreviations, with the answers kept in
+        the library folder the file is in, when it is in one; the family that read it, how
+        many were read by whom, how many are disputed), or with `--raw` the family's rule
+        alone (`rule_rows`). `--json` writes the rows themselves ({file: [row, ...]}; by default
+        each row's fields with its text, as the library holds them).
 
     python3 evidence_rows.py read FILE.pdf [--pages 3,7-9] [--no-halves]
         The pages of an ESC guideline the AI pass reads (issue #268; the brief is
@@ -63,11 +68,12 @@ Written by the library's build (issue #324), where they apply:
                  graded: for a separately graded part of a statement, the statement, and for a
                  statement that refers back ("This ..."), the sentence before it (issue #336)
 
-Families (each a pure function over the pages' text, `<family>_rows(pages)`, and the same over a
-file, `<family>(path)`; `PARSERS` names them, for the library builder, issue #266; every
-family's rows have the comparison signs a PDF's font garbled put right, `clean_signs`,
-issue #321, and every reading a symbol font's glyphs and a file's control characters read as
-the signs they stand for, `font_signs` and `control_signs`, issue #330):
+Families (each a pure function over the pages' text, `<family>_rows(pages)`; its reader over a
+file, `<family>_reader(path, reading)`, which PARSERS names, issue #266; and its rule's reading
+whole, `<family>(path)`, `rule_rows`: every family's rows have the comparison signs a PDF's font
+garbled put right, `clean_signs` in `tidy`, issue #321, and every reading a symbol font's glyphs
+and a file's control characters read as the signs they stand for, `font_signs` and
+`control_signs`, issue #330; what is particular to one guideline's file is in DOCUMENTS):
 
     nice   NICE numbered recommendations. strength: "offer" (NICE's strong wording: offer,
            measure, refer, advise, ...), "consider" (its weaker wording) or "do not".
@@ -82,8 +88,8 @@ the signs they stand for, `font_signs` and `control_signs`, issue #330):
            ("3.6.1", "24", "4-1.2c"), None for a bullet. A sentence that reports another
            guideline's graded recommendation is not a row, nor a statement whose words a
            sign's bar read apart from the sign put out of order (`graded_scrambled`, in the
-           files of BAR_SIGN_FILES only; issue #321). ESGE's two-column pages are read by
-           column (COLUMN_FILES, `column_pages`): "1 ESGE recommends", "MR10 a ESGE ..." are
+           files whose settings say `bar_signs` only; issue #321). ESGE's two-column pages are
+           read by column (`columns`, `column_pages`): "1 ESGE recommends", "MR10 a ESGE ..." are
            labels, the headings and box labels before a statement are left out, and so is a
            statement of an earlier edition beside the current one (issue #330).
     esc    ESC class-and-level recommendation tables (`esc_rows(plain, whole, left, right)`: the
@@ -114,6 +120,34 @@ library folder as `_rows/_settled.jsonl` (SETTLED_FILE; the line's form is at `r
 which the library's build applies (`apply_settled`) while the row and its disputed kinds are as
 they were: the row as it stands, the other reading (source "page"), what the page prints, or no
 row; confirmed.
+
+A guideline as the library holds it (issue #372): `read_guideline(path, tag, kept)` gives its
+rows finished, with their ids, as the index's lines, its passes in their order (family, reader,
+tidy, the model's reading, twins, settled disputes, context, abbreviations); the library's
+build (`evidence_index.py library`) only calls it and packs.
+
+Module map, the sections in their order. A family's section reads only from the shared ones
+(a test checks), never from another family's:
+
+    the library's format                      library_format.py, loaded by its path
+    reading a PDF                             Reading (one PDF's readings), `pdf_pages`
+    per-document settings                     DOCUMENTS, `settings`
+    a symbol font's glyphs (issue #330)       `font_signs`, `control_signs`, `furniture`
+    tidying a row's text (issue #321)         `clean_signs`, powers of ten, hyphens, `tidy`
+    abbreviations (issue #324)                `expand`, `apply_context`, the passes' to-do lists
+    family nice: numbered recommendations     `nice_rows`, `nice_reader`
+    family graded: a statement and its strength marker   `graded_rows`, `graded_reader`
+    family esc: class and level tables        `esc_rows`, `esc_reader`
+    family esc: raised marks (issue #348)     `drop_marks`, `esc_marks`
+    family bts: marked statements             `bts_rows`, `bts_reader`
+    ESC: the AI pass (issue #268)             `merge`, `with_ai`
+    a guideline no rule reads                 `generic_rows`, `with_generic`
+    graded and BTS: the second reading        `second_merge`
+    twins (issue #348)                        `mark_twins`
+    settled from the page (issue #358)        `read_settled`, `apply_settled`
+    the families                              PARSERS, FAMILY_FILES, FALLBACK, `rule_rows`, `nice`, ...
+    a guideline as the library holds it       `read_guideline`, `kept_answers`, `row_pairs`
+    the command line                          `main`
 
 Python 3.8+, standard library only; PDFs need `pdftotext` and `pdfinfo` (poppler-utils).
 """
@@ -179,31 +213,58 @@ lf = load_format()
 # ---------------------------------------------------------------- reading a PDF
 
 
-_READ = {}  # the readings of the last PDF read: a family's parser and the abbreviations share them
+class Reading:
+    """What has been read of one PDF (issue #372): its pdftotext readings (by -layout and crop),
+    its symbol fonts' runs (`font_runs`), the pdftohtml started for them while pdftotext reads
+    (`font_start`) and its raised marks (`raised_marks`), so that the passes of one document
+    (its family's reader, tidy, the model's merge, the abbreviations, and the library's
+    passages) read the file once. `run` runs pdftotext, pdftohtml and pdfinfo: subprocess.run,
+    or a test's stand-in, with which no font is read and (unless `keep`) no reading is kept.
+    One is made for each document and passed through the passes; a reading of another file
+    clears what is kept (the last file's only)."""
+
+    def __init__(self, run=subprocess.run, keep=None):
+        self.run = run
+        self.keep = self.real if keep is None else keep  # pdftotext's readings kept
+        self.pages = {}  # (path, size, mtime, layout, crop): pages
+        self.fonts = {}  # (path, size, mtime): (runs, keys)
+        self.pending = {}  # (path, size, mtime): pdftohtml started beside pdftotext
+        self.raised = {}  # (path, size, mtime): raised marks
+
+    @property
+    def real(self):
+        """Whether the tools run as themselves (not a test's stand-in)."""
+        return self.run is subprocess.run
 
 
-def pdf_pages(path, layout=False, crop=None, run=subprocess.run):
+def _reading(reading):
+    """`reading`, or a new Reading of its own for a caller that gives none."""
+    return Reading() if reading is None else reading
+
+
+def pdf_pages(path, layout=False, crop=None, reading=None):
     """The pages of a PDF as text by `pdftotext` (`layout`: its -layout reading; `crop`: (x, w)
     in points, one column); raises OSError when pdftotext is not there or fails. The readings
-    of the last file read are kept (by its size and time of change), so that reading it again
-    for its abbreviations (issue #324) costs nothing."""
+    are kept in `reading` (by the file's size and time of change), so that reading it again for
+    another pass (issue #324) costs nothing."""
+    reading = _reading(reading)
     try:
         st = os.stat(path)
         key = (path, st.st_size, st.st_mtime_ns, layout, crop)
     except OSError:
         key = None
-    if run is subprocess.run and key in _READ:
-        return list(_READ[key])
-    if run is subprocess.run:
-        font_start(path)
-    pages = _pdftotext(path, layout, crop, run)
-    if run is subprocess.run:  # a symbol font's glyphs put right (issue #330)
-        pages = font_signs(pages, *font_runs(path, run))
+    if reading.keep and key in reading.pages:
+        return list(reading.pages[key])
+    if reading.real:
+        font_start(path, reading)
+    pages = _pdftotext(path, layout, crop, reading.run)
+    if reading.real:  # a symbol font's glyphs put right (issue #330)
+        pages = font_signs(pages, *font_runs(path, reading))
     pages = control_signs(pages, os.path.basename(path))
-    if run is subprocess.run and key is not None:
-        if any(k[:3] != key[:3] for k in _READ):
-            _READ.clear()
-        _READ[key] = list(pages)
+    if reading.keep and key is not None:
+        if any(k[:3] != key[:3] for k in reading.pages):
+            reading.pages.clear()
+        reading.pages[key] = list(pages)
     return pages
 
 
@@ -217,6 +278,110 @@ def _pdftotext(path, layout, crop, run):
         raise OSError("pdftotext failed: %s" % done.stderr.decode("utf-8", "replace")[:200])
     pages = done.stdout.decode("utf-8", "replace").split("\f")
     return pages[:-1] if pages and not pages[-1].strip() else pages
+
+
+def _unescape(text):
+    """Text of pdftotext's or pdftohtml's XML with its entities as the characters they stand for."""
+    for a, b in (("&lt;", "<"), ("&gt;", ">"), ("&quot;", '"'), ("&#39;", "'"), ("&amp;", "&")):
+        text = text.replace(a, b)
+    return text
+
+
+TERMINAL = re.compile(r"[.:;!?)\]]$")  # a line that ends a sentence, a clause or a bracket
+LIGATURES = {"ﬁ": "fi", "ﬂ": "fl", "ﬀ": "ff", "ﬃ": "ffi", "ﬄ": "ffl", "\u200b": ""}
+
+
+# ---------------------------------------------------------------- per-document settings
+#
+# What is particular to one guideline's file, held here only (issue #372): the shared code and
+# the families ask `settings(name)` and never name a file. A key is a pattern (`fnmatchcase`) of
+# the file's name, which is named after its guideline tag: "<tag>*" any name that starts with
+# the tag, "<tag>[ .]*" one where the tag stands whole. Each was set where pages were compared
+# with their images (the issue named). A file may match several keys: what they set is taken
+# together, the first key's where two set the same (`signs` and `font_signs`: all of them).
+#
+#   columns        read by column (`column_pages`): ESGE's two-column pages (#330)
+#   status         a statement box's status column taken out (`status_pages`): SSC 2026 (#348)
+#   summary_pages  (first, last): a summary table at the start, giving the body's statements in
+#                  wording of its own, left unread (`without_summary`; owner's decision on #344)
+#   bar_signs      "> −" read as "≥" (SIGN_GROUPS "bar"), and a statement whose words the sign's
+#                  bar put out of order left out (`graded_scrambled`; #321)
+#   signs          more of SIGN_GROUPS: "dash_e", "comma_dot" (#321)
+#   control        {character: sign}: the control characters pdftotext gives for a glyph with
+#                  no Unicode name (`control_signs`, #330)
+#   font_signs     FONT_SIGNS entries that hold for this file only, where the font's subset sets
+#                  other glyphs elsewhere (`font_keys`; #338, #340)
+
+DOCUMENTS = {
+    "ESGE *": {"columns": True},
+    "SSC *": {"status": True},
+    "IAP 2025*": {"summary_pages": (4, 7), "signs": ("dash_e",)},
+    "Baveno VIII 2026*": {"bar_signs": True},
+    "EASL-EASD-EASO MASLD 2024*": {"bar_signs": True},
+    "EASL ACLF 2023*": {"bar_signs": True},
+    "EASL AIH 2025*": {"bar_signs": True},
+    "EASL HBV 2025*": {"bar_signs": True},
+    "EASL HCC 2024*": {"bar_signs": True},
+    "EASL TIPS 2025*": {"bar_signs": True},
+    "EASL haemochromatosis 2022*": {"bar_signs": True},
+    "EASL hepatic encephalopathy 2022*": {"bar_signs": True},
+    "EASL liver transplantation 2024*": {"bar_signs": True},
+    "EASL-ERN Wilson 2025*": {"bar_signs": True},
+    "ESMO CIPN 2020*": {"signs": ("dash_e",)},
+    "ESMO bone health in cancer 2020*": {"signs": ("dash_e",)},
+    "ESC VA 2022*": {"signs": ("comma_dot",)},
+    "ESC cardio-oncology 2022*": {"signs": ("comma_dot",)},
+    "ESC NCS 2022*": {"signs": ("comma_dot",)},
+    "ESC ERS PH 2022*": {"signs": ("comma_dot",)},
+    "ATS OHS 2019*": {"signs": ("comma_dot",)},
+    "ESMO CIPN 2020[ .]*": {"control": {"\x02": "≥"}},
+    "ESMO CUP 2023[ .]*": {"control": {"\x06": "±", "\x15": "≥"}},
+    "ESMO MDS 2021[ .]*": {
+        "control": {"\x02": "≥", "\x04": "≤", "\x05": "×", "\x06": "−", "\x07": "±"}
+    },
+    "ESMO VTE 2023[ .]*": {"control": {"\x03": "≥", "\x04": "≤"}},
+    "ESMO cancer-associated thrombosis 2023[ .]*": {"control": {"\x03": "≥", "\x04": "≤"}},
+    "ESMO bone health in cancer 2020[ .]*": {"control": {"\x02": "≤", "\x04": "≥", "\x05": "−"}},
+    "ESMO cancer pain 2018[ .]*": {"control": {"\x02": "~", "\x03": "≥", "\x04": "≤", "\x05": "×"}},
+    "ESMO irAE 2022[ .]*": {"control": {"\x02": "≥", "\x04": "≤", "\x05": "±", "\x06": "×"}},
+    "EANO-ESMO brain metastases 2021[ .]*": {"control": {"\x03": "≥"}},
+    "MASCC ESMO antiemesis 2023[ .]*": {
+        "control": {"\x03": "≥", "\x04": "≤", "\x05": "−", "\x06": "×"}
+    },
+    "EASL decompensated cirrhosis 2018[ .]*": {"control": {"\x03": "~", "\x04": "−"}},
+    "ESE ESICM ERA hyponatraemia 2014*": {
+        "font_signs": (
+            (("AdvPS4731B1",), {"!": "<", "%": "≤", "O": ">", "R": "≥", "[": "≫"}, None),
+        )
+    },
+    # KDIGO AKI 2012 sets its comparison signs before a figure in other glyphs: "greater than"
+    # as a "4" of its Pi font (">0.3" read "40.3"), "at least" as an "X", "less than" as an "o",
+    # "at most" as a "p" and "about" as a "B" of its Elsevier entity fonts (in no other file of
+    # the library)
+    "KDIGO AKI 2012*": {
+        "font_signs": (
+            (("AdvPi1",), {"4": ">"}, re.compile(r"\d")),
+            (("AdvEls-ent5",), {"X": "≥"}, re.compile(r"\d")),
+            (("AdvEls-ent4",), {"o": "<", "p": "≤"}, re.compile(r"\d")),
+            (("AdvEls-ent7",), {"B": "~"}, re.compile(r"\d")),
+        )
+    },
+}
+SETTINGS_ALL = ("signs", "font_signs")  # taken from every key that matches, in order
+
+
+def settings(name):
+    """The settings of DOCUMENTS for the file `name` (its base name): {} for most."""
+    out = {}
+    for pattern, told in DOCUMENTS.items():
+        if not fnmatch.fnmatchcase(name, pattern):
+            continue
+        for k, v in told.items():
+            if k in SETTINGS_ALL:
+                out[k] = tuple(out.get(k, ())) + tuple(v)
+            else:
+                out.setdefault(k, v)
+    return out
 
 
 # ---------------------------------------------------------------- a symbol font's glyphs (issue #330)
@@ -244,14 +409,8 @@ FONT_SIGNS = (
     (MICRO_FONTS, {"m": "µ"}, re.compile(r"(?:g|mol|l|L|m|U|M)")),  # µg, µmol, µl, µm, µU, µM
     # the Journal of Hepatology's Greek font sets the micro sign as "l" (EASL, ERC, ESC; issue #338)
     (("AdvPSMP13",), {"l": "µ"}, re.compile(r"(?:g|mol|Mol|l|L|m)")),
-    # an entry with a fourth part, file tags, holds only for those files: the font's subset sets
-    # other glyphs elsewhere (issue #338)
-    (
-        ("AdvPS4731B1",),
-        {"!": "<", "%": "≤", "O": ">", "R": "≥", "[": "≫"},
-        None,
-        ("ESE ESICM ERA hyponatraemia 2014",),
-    ),
+    # a font whose subset sets other glyphs in other files holds for its file only: DOCUMENTS'
+    # `font_signs` (issue #338)
     (("AdvPS44A44B",), {"e": "–", "d": "—"}, None),
     (("AdvPS3FDD77",), {"w": "~"}, None),
     (("AdvPS7DA6",), {".": ">", ",": "<"}, None),
@@ -259,21 +418,12 @@ FONT_SIGNS = (
     (("AdvOT8817665d",), {"$": "≥", "#": "≤", ".": ">", ",": "<"}, None),
     # and in their bold symbol font as "‡" and "£" (ACCP, ESVS, KDIGO)
     (("AdvPS_SSYB",), {"‡": "≥", "£": "≤"}, None),
-    # KDIGO AKI 2012 sets its comparison signs before a figure in other glyphs: "greater than"
-    # as a "4" of its Pi font (">0.3" read "40.3"), "at least" as an "X", "less than" as an "o",
-    # "at most" as a "p" and "about" as a "B" of its Elsevier entity fonts (in no other file of
-    # the library); pages compared with their images, issue #340
-    (("AdvPi1",), {"4": ">"}, re.compile(r"\d"), ("KDIGO AKI 2012",)),
-    (("AdvEls-ent5",), {"X": "≥"}, re.compile(r"\d"), ("KDIGO AKI 2012",)),
-    (("AdvEls-ent4",), {"o": "<", "p": "≤"}, re.compile(r"\d"), ("KDIGO AKI 2012",)),
-    (("AdvEls-ent7",), {"B": "~"}, re.compile(r"\d"), ("KDIGO AKI 2012",)),
 )
 # characters compared before and after the glyph, in turn: both sides, then one side alone (a
 # -layout reading sets a table's next column beside the glyph)
 FONT_CONTEXT = ((12, 12), (8, 8), (5, 5), (10, 0), (0, 10))
 _XML_TEXT = re.compile(r'<text [^>]*font="(\d+)"[^>]*>(.*?)</text>')
 _XML_FONT = re.compile(r'<fontspec id="(\d+)"[^>]*family="([^"]*)"')
-_FONTS = {}  # the font runs of the last PDF read
 
 
 def _font_family(name):
@@ -310,7 +460,8 @@ _OBJSTM = re.compile(rb"/ObjStm.{0,400}?stream\r?\n", re.S)
 def _has_font(path):
     """Whether a PDF has one of FONT_SIGNS's fonts: its name in the file's bytes, or in its
     compressed object streams (where a newer PDF keeps its fonts' descriptions)."""
-    wanted = [f.encode() for entry in FONT_SIGNS for f in entry[0]]
+    entries = FONT_SIGNS + tuple(e for _, d in DOCUMENTS.items() for e in d.get("font_signs", ()))
+    wanted = [f.encode() for entry in entries for f in entry[0]]
     with open(path, "rb") as f:
         data = f.read()
     if any(name in data for name in wanted):
@@ -326,9 +477,6 @@ def _has_font(path):
     return False
 
 
-_PENDING = {}  # pdftohtml started for a file while pdftotext reads it
-
-
 def _font_key(path):
     try:
         st = os.stat(path)
@@ -337,19 +485,20 @@ def _font_key(path):
     return (path, st.st_size, st.st_mtime_ns)
 
 
-def font_start(path):
+def font_start(path, reading=None):
     """Start pdftohtml on a PDF that has one of FONT_SIGNS's fonts (`_has_font`), so that it
-    runs beside pdftotext; `font_runs` takes its output."""
+    runs beside pdftotext; `font_runs` takes its output (both by `reading`)."""
+    reading = _reading(reading)
     key = _font_key(path)
-    if key is None or key in _FONTS or key in _PENDING:
+    if key is None or key in reading.fonts or key in reading.pending:
         return
     try:
         if not _has_font(path):
-            _FONTS.clear()
-            _FONTS[key] = ([], [])
+            reading.fonts.clear()
+            reading.fonts[key] = ([], [])
         else:
-            _PENDING.clear()
-            _PENDING[key] = subprocess.Popen(
+            reading.pending.clear()
+            reading.pending[key] = subprocess.Popen(
                 ["pdftohtml", "-xml", "-i", "-q", "-stdout", "-enc", "UTF-8", path],
                 stdout=subprocess.PIPE,
                 stderr=subprocess.DEVNULL,
@@ -358,22 +507,23 @@ def font_start(path):
         pass
 
 
-def font_runs(path, run=subprocess.run):
-    """(runs, keys) of a PDF, kept for the last file: its `font_runs_of` and their `font_keys`;
+def font_runs(path, reading=None):
+    """(runs, keys) of a PDF, kept in `reading`: its `font_runs_of` and their `font_keys`;
     none when it has none of FONT_SIGNS's fonts (`_has_font`: pdftohtml is slower), or when
-    pdftohtml is not there or fails. With `run` other than subprocess.run (a test), pdftohtml
-    is run by it for a file that has such a font."""
+    pdftohtml is not there or fails. With a reading whose `run` is a test's, pdftohtml is run by
+    it for a file that has such a font."""
+    reading = _reading(reading)
     key = _font_key(path)
     if key is None:
         return [], []
-    if key not in _FONTS:
+    if key not in reading.fonts:
         got, out, code = [], b"", 1
         try:
-            if key in _PENDING:
-                proc = _PENDING.pop(key)
+            if key in reading.pending:
+                proc = reading.pending.pop(key)
                 out, code = proc.communicate()[0], proc.returncode
             elif _has_font(path):
-                done = run(
+                done = reading.run(
                     ["pdftohtml", "-xml", "-i", "-q", "-stdout", "-enc", "UTF-8", path],
                     stdout=subprocess.PIPE,
                     stderr=subprocess.PIPE,
@@ -384,9 +534,9 @@ def font_runs(path, run=subprocess.run):
             pass
         if not code:
             got = font_runs_of(out.decode("utf-8", "replace"))
-        _FONTS.clear()
-        _FONTS[key] = (got, font_keys(got, os.path.basename(path)))
-    return _FONTS[key]
+        reading.fonts.clear()
+        reading.fonts[key] = (got, font_keys(got, os.path.basename(path)))
+    return reading.fonts[key]
 
 
 _VISIBLE = re.compile(r"[^\s\x00-\x1f]")
@@ -411,15 +561,14 @@ def font_keys(runs, name=""):
     of the font that is the glyph alone, followed by what the font's entry asks; the texts
     around it, without whitespace (FONT_CONTEXT, `before` characters of them before the glyph),
     that stand nowhere in pdftohtml's reading but at such a glyph. `name`: the file's name, for
-    the entries that hold only for some files."""
+    the entries that hold only for some files (DOCUMENTS' `font_signs`)."""
+    entries = FONT_SIGNS + tuple(settings(name).get("font_signs", ()))
     out = []
     for page_runs in runs:
         xml, marks = "", {}  # marks: position in xml -> sign
         for font, text in page_runs:
             bare = "".join(text.split())
-            for fonts, glyphs, then, *files in FONT_SIGNS:
-                if files and not name.startswith(files[0]):
-                    continue
+            for fonts, glyphs, then in entries:
                 if font in fonts and bare in glyphs:
                     marks[len(xml)] = (glyphs[bare], then)
             xml += bare
@@ -462,31 +611,15 @@ def font_signs(pages, runs, keys=None):
     return out
 
 
-# Characters pdftotext gives for a glyph with no Unicode name: control characters, which
-# stand for a different sign in each file (by the start of its name, the guideline tag). Each
-# file's characters were compared with its page images (issue #330); a character not named is
-# read as a bullet at a line's start and as a space elsewhere, as before.
-CONTROL_SIGNS = {
-    "ESMO CIPN 2020": {"\x02": "≥"},
-    "ESMO CUP 2023": {"\x06": "±", "\x15": "≥"},
-    "ESMO MDS 2021": {"\x02": "≥", "\x04": "≤", "\x05": "×", "\x06": "−", "\x07": "±"},
-    "ESMO VTE 2023": {"\x03": "≥", "\x04": "≤"},
-    "ESMO cancer-associated thrombosis 2023": {"\x03": "≥", "\x04": "≤"},
-    "ESMO bone health in cancer 2020": {"\x02": "≤", "\x04": "≥", "\x05": "−"},
-    "ESMO cancer pain 2018": {"\x02": "~", "\x03": "≥", "\x04": "≤", "\x05": "×"},
-    "ESMO irAE 2022": {"\x02": "≥", "\x04": "≤", "\x05": "±", "\x06": "×"},
-    "EANO-ESMO brain metastases 2021": {"\x03": "≥"},
-    "MASCC ESMO antiemesis 2023": {"\x03": "≥", "\x04": "≤", "\x05": "−", "\x06": "×"},
-    "EASL decompensated cirrhosis 2018": {"\x03": "~", "\x04": "−"},
-}
-
-
 def control_signs(pages, name):
-    """`pages` of the file `name` with its control characters put right (CONTROL_SIGNS)."""
-    for tag, signs in CONTROL_SIGNS.items():
-        if name.startswith(tag + " ") or name.startswith(tag + "."):
-            table = {ord(k): v for k, v in signs.items()}
-            return [page.translate(table) for page in pages]
+    """`pages` of the file `name` with its control characters put right (DOCUMENTS' `control`:
+    characters pdftotext gives for a glyph with no Unicode name, which stand for a different
+    sign in each file; a character not named is read as a bullet at a line's start and as a
+    space elsewhere, as before)."""
+    signs = settings(name).get("control")
+    if signs:
+        table = {ord(k): v for k, v in signs.items()}
+        return [page.translate(table) for page in pages]
     return pages
 
 
@@ -523,64 +656,39 @@ SIGNS = (
     (re.compile(r"(?:^|(?<=[\s(\[])(?<!\w\w\.\s))‡\s?(?=\d)"), "≥"),
     (re.compile(r"≏\s?(?=\d)"), "~"),
 )
-# Only in the files named (by the start of the file's name, the guideline tag), where the page
-# was seen to mean the sign: elsewhere the same characters can be what they look like ("> −2.5").
-# The Journal of Hepatology's font sets the at-least sign as ">" with a bar under it, which
-# pdftotext reads as "> −" (each EASL file named was compared with its page images, issue #321).
-BAR_SIGN_FILES = (
-    "Baveno VIII 2026",
-    "EASL-EASD-EASO MASLD 2024",
-    "EASL ACLF 2023",
-    "EASL AIH 2025",
-    "EASL HBV 2025",
-    "EASL HCC 2024",
-    "EASL TIPS 2025",
-    "EASL haemochromatosis 2022",
-    "EASL hepatic encephalopathy 2022",
-    "EASL liver transplantation 2024",
-    "EASL-ERN Wilson 2025",
-)
-SIGNS_OF = (
-    (
-        BAR_SIGN_FILES,
-        (
-            # before a figure, a fibrosis stage ("F3") or a grade in Roman figures ("II")
-            (re.compile(r">\s?−\s?(?=\d|F\d|[IV]+\b)"), "≥"),
-            (re.compile(r"<\s?−\s?(?=\d|F\d|[IV]+\b)"), "≤"),
-        ),
+# Only in the files whose settings name them (DOCUMENTS: `bar_signs` for "bar", `signs` for the
+# others), where the page was seen to mean the sign: elsewhere the same characters can be what
+# they look like ("> −2.5"). Applied in this order.
+SIGN_GROUPS = {
+    # The Journal of Hepatology's font sets the at-least sign as ">" with a bar under it, which
+    # pdftotext reads as "> −" (each EASL file named was compared with its page images, #321):
+    # before a figure, a fibrosis stage ("F3") or a grade in Roman figures ("II")
+    "bar": (
+        (re.compile(r">\s?−\s?(?=\d|F\d|[IV]+\b)"), "≥"),
+        (re.compile(r"<\s?−\s?(?=\d|F\d|[IV]+\b)"), "≤"),
     ),
     # these journals' fonts give an en dash between figures as "e" ("3e6 months"); the ESMO
     # files' three places were seen on the page (issue #321)
-    (
-        ("IAP 2025", "ESMO CIPN 2020", "ESMO bone health in cancer 2020"),
-        ((re.compile(r"(?<=\d)e(?=\d)"), "–"),),
+    "dash_e": ((re.compile(r"(?<=\d)e(?=\d)"), "–"),),
+    # ESC's 2022 fonts (and ATS OHS 2019): each place in their rows seen on the page (#321)
+    "comma_dot": (
+        (re.compile(r"(?<=[\s(]),\s?(?=\d)"), "<"),  # also "LVEF , 50%"
+        (re.compile(r"(?<=[\s(])\.(?=\d)"), ">"),
+        # as the font's sign is put right (FONT_SIGNS), with no space before its figure
+        (re.compile(r"(?<=[\s(])([<>]) (?=\d)"), r"\1"),
     ),
-    (
-        # ESC ERS PH 2022 and ATS OHS 2019: each place in their rows seen on the page (#321)
-        (
-            "ESC VA 2022",
-            "ESC cardio-oncology 2022",
-            "ESC NCS 2022",
-            "ESC ERS PH 2022",
-            "ATS OHS 2019",
-        ),
-        (
-            (re.compile(r"(?<=[\s(]),\s?(?=\d)"), "<"),  # also "LVEF , 50%"
-            (re.compile(r"(?<=[\s(])\.(?=\d)"), ">"),
-            # as the font's sign is put right (FONT_SIGNS), with no space before its figure
-            (re.compile(r"(?<=[\s(])([<>]) (?=\d)"), r"\1"),
-        ),
-    ),
-)
+}
 
 
 def clean_signs(text, name=""):
-    """`text` with the comparison signs a font garbled put right (SIGNS, and SIGNS_OF for the
-    file `name`)."""
+    """`text` with the comparison signs a font garbled put right (SIGNS, and the SIGN_GROUPS the
+    settings of the file `name` give)."""
     for pattern, sign in SIGNS:
         text = pattern.sub(sign, text)
-    for names, pairs in SIGNS_OF:
-        if name.startswith(names):
+    told = settings(name)
+    groups = set(told.get("signs", ())) | ({"bar"} if told.get("bar_signs") else set())
+    for group, pairs in SIGN_GROUPS.items():
+        if group in groups:
             for pattern, sign in pairs:
                 text = pattern.sub(sign, text)
     return text
@@ -698,9 +806,9 @@ def lost_powers(text, near, lone=False):
     return text
 
 
-def powers_of(path, pages, run=subprocess.run):
+def powers_of(path, pages, reading=None):
     """`raised_powers` of the given pages of a PDF (pages from 1; the others empty)."""
-    raised = {}
+    run, raised = _reading(reading).run, {}
     for p in sorted(pages):
         done = run(
             ["pdftotext", "-bbox", "-q", "-f", str(p), "-l", str(p), path, "-"],
@@ -774,16 +882,18 @@ def pdf_of(path):
     return path
 
 
-def tidy(rows, path, run=subprocess.run):
+def tidy(rows, path, reading=None):
     """The rows of the file at `path` with their signs put right (`clean_signs`), the hyphens a
     line's end took out of the words the document prints with them put back (`rehyphenate`), and
-    their powers of ten's exponents raised as printed (`raise_powers`)."""
+    their powers of ten's exponents raised as printed (`raise_powers`). `path` may be the
+    model's rows' file (`pdf_of` finds its PDF for the hyphens)."""
+    reading = _reading(reading)
     name = os.path.basename(path)
     for r in rows:
         r["text"] = clean_signs(r["text"], name)
-    if rows and run is subprocess.run:
+    if rows and reading.real:
         with contextlib.suppress(OSError):  # no pdftotext: the words as read
-            rehyphenate(rows, hyphen_forms(pdf_pages(pdf_of(path), layout=True)))
+            rehyphenate(rows, hyphen_forms(pdf_pages(pdf_of(path), layout=True, reading=reading)))
     pages = {
         p
         for r in rows
@@ -793,20 +903,21 @@ def tidy(rows, path, run=subprocess.run):
     }
     if pages:
         try:
-            raise_powers(rows, powers_of(path, pages, run))
+            raise_powers(rows, powers_of(path, pages, reading))
         except OSError:  # no pdftotext: the rows as read
             return rows
     return rows
 
 
-def passage_pages(path, run=subprocess.run):
+def passage_pages(path, reading=None):
     """The pages of a PDF as the library's passages read them (issue #340): pdftotext's reading
     put right as the rows' is, page by page: a symbol font's glyphs and the file's control
     characters (`pdf_pages`), the signs a font garbled (`clean_signs`), and the powers of ten
     whose exponent the page printed raised (`raise_powers`, `lost_powers`; by the page's own
     `pdftotext -bbox`, read only for a page that has one). Ends with an empty page, as
     pdftotext's output split at its form feeds does."""
-    pages = pdf_pages(path, run=run) + [""]
+    reading = _reading(reading)
+    pages = pdf_pages(path, reading=reading) + [""]
     name = os.path.basename(path)
     pages = [clean_signs(page, name) for page in pages]
     want = {
@@ -815,7 +926,7 @@ def passage_pages(path, run=subprocess.run):
     if not want:
         return pages
     try:
-        raised = powers_of(path, want, run)
+        raised = powers_of(path, want, reading)
     except OSError:  # no pdftotext -bbox: the powers as read
         return pages
     out = []
@@ -1396,16 +1507,17 @@ def _drugs(names):
     return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
 
 
-def abbreviation_sources(path, plain=None, layout=None):
+def abbreviation_sources(path, plain=None, layout=None, reading=None):
     """What a document says its abbreviations stand for, for `expand`: {"legends": per page
     [(place, {short: long})] (the place in `bare` of the page), "list": the guideline's own
     list, "list_pages", "text": `first_uses`, "bare": per page the bare text}. Reads the PDF
-    as plain text (as the family's parser read it: `pdf_pages` keeps that), and with -layout
+    as plain text (as the family's parser read it: `reading` keeps that), and with -layout
     when the plain text has a list's heading, unless given the pages."""
-    plain = pdf_pages(path) if plain is None else plain
+    reading = _reading(reading)
+    plain = pdf_pages(path, reading=reading) if plain is None else plain
     if layout is None:  # read with -layout only for a guideline's own list
         headed = any(ABBREV_HEADING.match(x) for page in plain for x in page.splitlines())
-        layout = pdf_pages(path, layout=True) if headed else [""] * len(plain)
+        layout = pdf_pages(path, layout=True, reading=reading) if headed else [""] * len(plain)
     legs, bares = [], []
     for page in plain:
         text = flat(page)
@@ -1818,7 +1930,7 @@ def context_todo(db_path, pdf, pages=None, every=False, halves=False, answers=No
     #334) (`pages` given: those; `every`: every table page), then its rows of those pages in
     the library's database: [{row, text_sha, page, start}] (`start`: its first eight words). A
     row with a current answer is left out."""
-    plain, whole, left, right = esc_views(pdf)
+    plain, whole, left, right = esc_views(pdf, Reading())
     db = sqlite3.connect(db_path)
     try:
         name = os.path.basename(pdf)
@@ -1861,7 +1973,7 @@ def context_todo(db_path, pdf, pages=None, every=False, halves=False, answers=No
     return esc_pass_text(whole, left, right, pages), rows
 
 
-# ---------------------------------------------------------------- NICE: numbered recommendations
+# ---------------------------------------------------------------- family nice: numbered recommendations
 
 # a recommendation's number, alone on its line or with the start of its text; not a reference
 # to a run of them ("1.10.2 to 1.10.4", "1.2.3 and 1.2.4")
@@ -1914,7 +2026,6 @@ NICE_DATED = re.compile(
     r"(?:\s+and\s+(?:19|20)\d{2})?)?)\]"
 )
 NICE_DATED_END = re.compile(NICE_DATED.pattern + r"$")
-TERMINAL = re.compile(r"[.:;!?)\]]$")
 
 
 # The strength of a NICE recommendation is the wording of its main clause (issue #334): the
@@ -2284,12 +2395,12 @@ def nice_rows(pages):
     return sorted(rows.values(), key=lambda r: tuple(int(x) for x in r["number"].split(".")))
 
 
-def nice(path):
+def nice_reader(path, reading):
     """`nice_rows` of a NICE PDF."""
-    return tidy(nice_rows(pdf_pages(path)), path)
+    return nice_rows(pdf_pages(path, reading=reading))
 
 
-# ---------------------------------------------------------------- graded: a statement and its strength marker
+# ---------------------------------------------------------------- family graded: a statement and its strength marker
 
 # The markers, each at the end of the statement it grades. KDIGO's grade, also used by BSH, ESE
 # and EXTRIP: "(1B)", "(2D)", "(Not Graded)"; with the word: "(Grade 1B)", "(GRADE 2C, strong
@@ -2845,7 +2956,7 @@ def graded_rows(pages, bar_signs=False, headings=False, repeats=None):
     means is left out, and one that comes again (a summary before the body) keeps its first
     place. A statement read where a sign's bar came apart from its sign (`graded_scrambled`) is
     left out: its words may be out of order. Only with `bar_signs`, for a file whose font sets
-    such a sign (BAR_SIGN_FILES): elsewhere a line can start with a negative figure ("−2.5").
+    such a sign (`bar_signs`, DOCUMENTS): elsewhere a line can start with a negative figure ("−2.5").
 
     Issue #336: a separately graded sentence straight after a statement's marker is a part of
     that statement: it keeps the statement's number, and has the statement before its marker as
@@ -3011,9 +3122,8 @@ def graded_rows(pages, bar_signs=False, headings=False, repeats=None):
     return rows
 
 
-# Files whose two columns pdftotext reads line by line across both (Thieme's ESGE layout): read
-# by column, each page split where the fewest words cross (issue #330)
-COLUMN_FILES = ("ESGE ",)
+# Files whose two columns pdftotext reads line by line across both (Thieme's ESGE layout;
+# DOCUMENTS' `columns`): read by column, each page split where the fewest words cross (#330)
 # the head of a table's column that gives a guideline's statements of one year ("ESGE Guideline
 # 2015"): where a page's two columns have such heads, the older year's column is left out
 COLUMN_YEAR = re.compile(r"^[A-Z]{2,8} Guidelines? ((?:19|20)\d\d)\b", re.M)
@@ -3026,12 +3136,6 @@ _BOX = r'xMin="([\d.]+)" yMin="([\d.]+)" xMax="([\d.]+)" yMax="([\d.]+)"'
 _BBOX_BLOCK = re.compile(r"<block " + _BOX + r">(.*?)</block>", re.S)
 _BBOX_LINE = re.compile(r"<line " + _BOX + r">(.*?)</line>", re.S)
 _BBOX_WORD = re.compile(r"<word " + _BOX + r">(.*?)</word>", re.S)
-
-
-def _unescape(text):
-    for a, b in (("&lt;", "<"), ("&gt;", ">"), ("&quot;", '"'), ("&#39;", "'"), ("&amp;", "&")):
-        text = text.replace(a, b)
-    return text
 
 
 def bbox_pages(xml):
@@ -3114,13 +3218,14 @@ def newer_column(left, right):
     return left + "\n\n" + right
 
 
-def column_pages(path, run=subprocess.run):
+def column_pages(path, reading=None):
     """The pages of a PDF read by column (`bbox_pages`, `column_split`, `column_text`,
     `newer_column`), with their signs put right as `pdf_pages` puts them; a page with no split
     read whole, and every page when pdftotext cannot give the words' places."""
-    whole = pdf_pages(path, run=run)
+    reading = _reading(reading)
+    whole = pdf_pages(path, reading=reading)
     try:
-        done = run(
+        done = reading.run(
             ["pdftotext", "-bbox-layout", "-enc", "UTF-8", "-q", path, "-"],
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
@@ -3135,8 +3240,8 @@ def column_pages(path, run=subprocess.run):
     for n, page in enumerate(pages):
         split = column_split(page)
         out.append(whole[n] if split is None else newer_column(*column_text(page, split)))
-    if run is subprocess.run:
-        out = font_signs(out, *font_runs(path, run))
+    if reading.real:
+        out = font_signs(out, *font_runs(path, reading))
     return control_signs(out, os.path.basename(path))
 
 
@@ -3158,8 +3263,8 @@ def supplement_footer(page):
 # Files whose statement boxes have a column of their own at the right for what became of each
 # statement since the last edition ("New", "Carryover with new remark", "Revisit", and longer
 # notes), which pdftotext reads into the statement line by line, even into a word broken at a
-# line's end (SSC 2026; issue #348): those lines are found by their places and taken out
-STATUS_FILES = ("SSC ",)
+# line's end (SSC 2026, DOCUMENTS' `status`; issue #348): those lines are found by their places
+# and taken out
 STATUS_WORD = re.compile(
     r"^(?:New|Carryover|Carried over|Revis(?:it|ited|ed)|Updated|Upgraded|Downgraded|Unchanged)\b"
 )
@@ -3219,11 +3324,11 @@ def without_status(text, lines):
     return text
 
 
-def status_pages(path, pages, run=subprocess.run):
+def status_pages(path, pages, reading=None):
     """`pages` (pdftotext's reading of a PDF) without their statement boxes' status lines
     (`without_status`); as they are when pdftotext cannot give the lines' places."""
     try:
-        done = run(
+        done = _reading(reading).run(
             ["pdftotext", "-bbox-layout", "-enc", "UTF-8", "-q", path, "-"],
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
@@ -3285,34 +3390,37 @@ def graded_summary_copies(rows, repeats=()):
 # A summary table at the start that gives the body's numbered statements again, each with its
 # grade, in wording of its own: read with the body, the body's copies came again and were left
 # out, so the rows held the summary's wording, and the two readings of the file disagreed. The
-# summary's pages (first, last) are left unread for the files named; the body holds each of
-# their statements (owner's decision on #344, checked page by page).
-SUMMARY_PAGES = (("IAP 2025", (4, 7)),)
+# summary's pages (DOCUMENTS' `summary_pages`) are left unread; the body holds each of their
+# statements (owner's decision on #344, checked page by page).
 
 
 def without_summary(pages, name):
-    """`pages` with those SUMMARY_PAGES names for the file `name` left blank (their numbers
-    kept)."""
-    for prefix, (first, last) in SUMMARY_PAGES:
-        if name.startswith(prefix):
-            pages = ["" if first <= n <= last else page for n, page in enumerate(pages, 1)]
+    """`pages` with the summary's pages of the file `name` (its `summary_pages`) left blank
+    (their numbers kept)."""
+    told = settings(name).get("summary_pages")
+    if told:
+        first, last = told
+        pages = ["" if first <= n <= last else page for n, page in enumerate(pages, 1)]
     return pages
 
 
-def graded(path):
-    """`graded_rows` of a PDF (by column for COLUMN_FILES), without a closing summary's
-    partial copies (`graded_summary_copies`) or an opening summary's pages (SUMMARY_PAGES)."""
+def graded_reader(path, reading):
+    """`graded_rows` of a PDF (by column where its settings say `columns`, its status column
+    taken out where they say `status`), without a closing summary's partial copies
+    (`graded_summary_copies`) or an opening summary's pages (`summary_pages`), nor an
+    abbreviation list read into a statement (`without_legends`)."""
     name = os.path.basename(path)
-    bar_signs = name.startswith(BAR_SIGN_FILES)
-    columns = name.startswith(COLUMN_FILES)
-    pages = column_pages(path) if columns else pdf_pages(path)
-    if name.startswith(STATUS_FILES):
-        pages = status_pages(path, pages)
+    told = settings(name)
+    bar_signs = bool(told.get("bar_signs"))
+    columns = bool(told.get("columns"))
+    pages = column_pages(path, reading) if columns else pdf_pages(path, reading=reading)
+    if told.get("status"):
+        pages = status_pages(path, pages, reading)
     pages = without_summary([supplement_footer(page) for page in pages], name)
     repeats = []
     rows = graded_rows(pages, bar_signs, headings=columns, repeats=repeats)
     rows = graded_summary_copies(rows, repeats)
-    return tidy(without_legends(rows), path)
+    return without_legends(rows)
 
 
 # A figure's or a table's abbreviation list ("WDG, widget gear; GT, gear tension; ...") and the
@@ -3339,7 +3447,7 @@ def without_legends(rows):
     return rows
 
 
-# ---------------------------------------------------------------- ESC: class and level tables
+# ---------------------------------------------------------------- family esc: class and level tables
 
 # a class and level cell: "I  A", "IIa  B", and the 2026 levels "B1", "B2"
 ESC_CELL = r"(I|IIa|IIb|III)\s{1,14}([ABC][12]?)"
@@ -3663,14 +3771,14 @@ def esc_rows(plain, whole, left=(), right=()):
     return by_sentence if len(by_sentence) > 1.5 * len(by_stop) else by_stop
 
 
-def pdf_halves(path, run=subprocess.run):
+def pdf_halves(path, reading=None):
     """The crops (x, w) of the left and right half of a PDF's first page, in the points
     `pdftotext -x -W` takes: from the left of the media box, split at the middle of the crop
     box (a page whose crop box sits inside a larger media box, ESC CVD prevention 2021, has its
     columns off the media box's middle). A4 when `pdfinfo` cannot say."""
     x0, x1, c0, c1 = 0.0, 595.0, 0.0, 595.0
     try:
-        done = run(
+        done = _reading(reading).run(
             ["pdfinfo", "-box", path], stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False
         )
         info = done.stdout.decode("utf-8", "replace")
@@ -3685,14 +3793,15 @@ def pdf_halves(path, run=subprocess.run):
     return (0, mid + 6), (mid - 6, int(x1) - mid + 12)
 
 
-def esc_views(path):
+def esc_views(path, reading=None):
     """(plain, whole, left, right) of an ESC PDF: the four readings `esc_rows` takes."""
-    left, right = pdf_halves(path)
+    reading = _reading(reading)
+    left, right = pdf_halves(path, reading)
     return (
-        pdf_pages(path),
-        pdf_pages(path, layout=True),
-        pdf_pages(path, layout=True, crop=left),
-        pdf_pages(path, layout=True, crop=right),
+        pdf_pages(path, reading=reading),
+        pdf_pages(path, layout=True, reading=reading),
+        pdf_pages(path, layout=True, crop=left, reading=reading),
+        pdf_pages(path, layout=True, crop=right, reading=reading),
     )
 
 
@@ -3762,7 +3871,7 @@ def esc_whole(rows):
     return esc_run_on(out)
 
 
-# ---------------------------------------------------------------- ESC: raised marks (issue #348)
+# ---------------------------------------------------------------- family esc: raised marks (issue #348)
 #
 # A footnote's letter ("mmHg" with a raised "c") or reference numbers ("considered" with a raised
 # "504,505") are printed smaller and raised after a word; pdftotext sets them on the word
@@ -3781,7 +3890,6 @@ _XML_RUN = re.compile(
     r'<text top="(-?\d+)" left="(-?\d+)" width="(\d+)" height="(\d+)" font="\d+">(.*?)</text>',
     re.S,
 )
-_RAISED = {}  # the raised marks of the last PDF read
 
 
 def raised_marks_of(xml):
@@ -3842,14 +3950,15 @@ def raised_keys(page):
     return keys
 
 
-def raised_marks(path, run=subprocess.run):
-    """`raised_marks_of` a PDF (pdftohtml), kept for the last file; [] when pdftohtml is not
-    there or fails."""
+def raised_marks(path, reading=None):
+    """`raised_marks_of` a PDF (pdftohtml), kept in `reading`; [] when pdftohtml is not there or
+    fails."""
+    reading = _reading(reading)
     key = _font_key(path)
-    if key not in _RAISED:
+    if key not in reading.raised:
         got = []
         try:
-            done = run(
+            done = reading.run(
                 ["pdftohtml", "-xml", "-i", "-q", "-stdout", "-enc", "UTF-8", path],
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
@@ -3859,9 +3968,9 @@ def raised_marks(path, run=subprocess.run):
                 got = raised_marks_of(done.stdout.decode("utf-8", "replace"))
         except OSError:
             pass
-        _RAISED.clear()
-        _RAISED[key] = got
-    return _RAISED[key]
+        reading.raised.clear()
+        reading.raised[key] = got
+    return reading.raised[key]
 
 
 def _mark_alone(text, where, span):
@@ -3916,13 +4025,331 @@ def drop_marks(rows, pages):
     return rows, changed
 
 
-def esc(path):
-    """`esc_rows` of an ESC PDF, read whole and by column, kept as `esc_whole` keeps them, their
-    raised footnote letters and reference numbers taken out (`drop_marks`, issue #348)."""
-    rows = tidy(esc_whole(esc_rows(*esc_views(path))), path)
+def esc_reader(path, reading):
+    """`esc_rows` of an ESC PDF, read whole and by column, kept as `esc_whole` keeps them."""
+    return esc_whole(esc_rows(*esc_views(path, reading)))
+
+
+def esc_marks(rows, path, reading):
+    """ESC's rows once tidied, their raised footnote letters and reference numbers taken out
+    (`drop_marks`, issue #348)."""
     if rows:
-        drop_marks(rows, raised_marks(path))
+        drop_marks(rows, raised_marks(path, reading))
     return rows
+
+
+# ---------------------------------------------------------------- family bts: marked statements
+
+# a statement's mark at the start of its line: the recommendation's arrow or bullet (BMJ's
+# text doubles it: "►►"), the good practice point's tick; or a label ("A1: ...", oxygen 2017)
+BTS_MARK = re.compile(r"^(►►?|➢➢?|▸|✓✓?)(?:\s+(.*))?$")
+BTS_LABEL = re.compile(r"^([A-Z]\d{1,2}):\s+(\S.*)$")
+# the grade printed at a recommendation's end: GRADE's strength (2023 on), or an older
+# guideline's grade A to D ("(D)", "Grade D", "(grade A for COPD, grade D for other conditions)")
+BTS_GRADE = re.compile(
+    r"\s*(?:\((?P<grade>Strong|Conditional)(?P<consensus>\s*[—–-]\s*by\s+consensus)?\)"
+    r"|\((?P<letter>[A-D])\)|\bGrade (?P<word>[A-D])|\((?P<words>grade [A-D][^()]{0,80})\))\.?$"
+)
+BTS_FOOTER = re.compile(
+    r"\bet al\. Thorax \d{4}|^Thorax: first published|^Protected by copyright|^i?\d{1,3}$"
+)
+BTS_TERMINAL = re.compile(r"[.:;!?)\]][\d,–-]*$")  # a sentence's end, with its references
+# a heading that ends whatever statement runs before it
+BTS_HEADING = re.compile(r"^(?:Recommendations?|Good practice points?)\b")
+# where the summary of recommendations starts, and where the body after it starts
+BTS_SUMMARY = re.compile(r"^(?:\d+\s+)?summary of (?:the )?(?:guideline|recommendations)", re.I)
+BTS_BODY = re.compile(
+    r"^(?:\d+(?:\.\d+)?\s+)?(?:introduction|methodology|scope of the guideline)", re.I
+)
+# a recommendation in parts: a stem ending in a colon, then dashed or bulleted parts, each
+# graded (the first part ends the stem's row; each next part is a row of its own, the stem first)
+BTS_STEM = re.compile(r"^(.{10,400}?:)\s*(?:–|•)\s")
+BTS_PART = re.compile(r"^(?:–+|•)\s*(\S.*)$")
+# the legend of the tick in the methods, not a point
+BTS_LEGEND = re.compile(r"^(?:Advised|Recommended) best practice based on the clinical experience")
+BTS_TABLE = re.compile(r"^Table \d+\s+[A-Z]")  # a table's caption
+BTS_LONGEST = 1500  # characters: a marked line with no grade by then was not a recommendation
+
+
+def bts_strength(m):
+    """The strength in BTS's words from a `BTS_GRADE` match: "strong" or "conditional" (with
+    ", by consensus"), or "grade A" to "grade D" (the grades as printed, where there are several)."""
+    if m.group("grade"):
+        return m.group("grade").lower() + (", by consensus" if m.group("consensus") else "")
+    if m.group("words"):
+        return " ".join(m.group("words").split())
+    return "grade " + (m.group("letter") or m.group("word"))
+
+
+def bts_join(lines):
+    """Lines as one text: a hyphen the line break made (`cytolog-` / `ical`) goes; a word's own
+    hyphen, which BMJ marks with a soft hyphen (`high-\\u00ad` / `risk`), stays."""
+    text = ""
+    for line in lines:
+        if text.endswith("-\u00ad"):
+            text = text[:-1] + line
+        elif text.endswith("-") and line[:1].islower() and text[-2:-1].isalpha():
+            text = text[:-1] + line
+        else:
+            text = (text + " " + line) if text else line
+    return " ".join(text.replace("\u00ad", "").split())
+
+
+def _bts_words(text):
+    return re.findall(r"[a-z0-9]+", text.lower())
+
+
+def _bts_likeness(words, theirs):
+    """How much a body row's words (`theirs`) repeat a summary row's (`words`): the share of the
+    words in order (`difflib`'s ratio), of the body's cut to the summary's count and a few (a body
+    row may run on into the text after it), or the share of the body's own words that the summary
+    has in order (a body row may stop short), whichever is most."""
+    ratios = [
+        difflib.SequenceMatcher(None, words, w, autojunk=False).ratio()
+        for w in (theirs, theirs[: len(words) + 3])
+    ]
+    if len(theirs) >= 6:
+        blocks = difflib.SequenceMatcher(None, words, theirs, autojunk=False).get_matching_blocks()
+        ratios.append(sum(b.size for b in blocks) / len(theirs))
+    return max(ratios)
+
+
+def _bts_twins(summary, body, same):
+    """The body's rows that repeat one of the summary's (same strength, `_bts_likeness` `same` or
+    more), each summary row taken once, the closest pairs first."""
+    pairs = []
+    for i, s in enumerate(summary):
+        words = _bts_words(s["text"])
+        for j, b in enumerate(body):
+            if s["strength"] == b["strength"]:
+                ratio = _bts_likeness(words, _bts_words(b["text"]))
+                if ratio >= same:
+                    pairs.append((-ratio, i, j))
+    taken, twins = set(), set()
+    for _, i, j in sorted(pairs):
+        if i not in taken and j not in twins:
+            taken.add(i)
+            twins.add(j)
+    return twins
+
+
+def bts_rows(pages, same=0.6):
+    """The marked statements of a BTS guideline from its pages' text (pdftotext -layout, read one
+    column after the other): rows {page, text, strength}, and `number` where the guideline
+    labels them ("A1").
+
+    A recommendation starts at its mark (or label) and ends at its grade, which is left out of
+    the text; a mark that reaches no grade (the front matter's arrows) gives no row, and a tick
+    whose text ends in a grade is a recommendation. A good practice point starts at its tick
+    and ends at the next mark or heading, at a blank line (or the page's end) after a sentence's
+    end (not a colon, which leads into its list), or at a line back at the tick's indent (after a
+    sentence's end, or once its text has hung indented under the tick, as BMJ sets it); its
+    strength is "good practice point". Running titles, the citation footer and page numbers are
+    left out wherever they fall. A recommendation in parts (a stem ending in a colon, then dashed
+    or bulleted parts, each with its grade) is a row per part, each with the stem before it.
+
+    BTS prints its statements twice, in a summary at the front and again in the body, where the
+    wording is often shortened ("PSP"): a body row that repeats a summary row (`_bts_twins`) is
+    left out, so each statement is one row with the summary's page and wording; a body row with
+    no twin in the summary stays."""
+    skip = furniture(pages)
+    rows = []
+    region = "body"  # until a summary heading is seen
+    cur = None  # {"page", "lines", "kind": "rec" | "gpp", "number"?}
+    stem = None  # the stem of a recommendation in parts, while its parts go on
+
+    def close(strength=None):
+        nonlocal cur, stem
+        stem = None
+        if cur is not None:
+            text = bts_join(cur["lines"])
+            if cur["kind"] == "gpp" and len(text) > 25 and not BTS_LEGEND.match(text):
+                strength = "good practice point"
+            if strength and text and not text.endswith("?"):  # a question is a heading
+                row = {"page": cur["page"], "text": text, "strength": strength}
+                if cur.get("number"):
+                    row["number"] = cur["number"]
+                rows.append((cur["region"], row))
+                parts = BTS_STEM.match(text) if cur["kind"] == "rec" else None
+                stem = parts and (parts.group(1), cur)
+        cur = None
+
+    def gpp_done():
+        # not at a colon: a point that leads into its list goes on with it (issue #323)
+        return (
+            cur
+            and cur["kind"] == "gpp"
+            and cur["lines"]
+            and BTS_TERMINAL.search(cur["lines"][-1])
+            and not cur["lines"][-1].endswith(":")
+        )
+
+    table, blanks = False, 0  # inside a table set within a recommendation's text, blank lines
+    for n, page in enumerate(pages, 1):
+        for raw in page.splitlines():
+            s = raw.strip()
+            indent = len(raw) - len(raw.lstrip())
+            for k, v in LIGATURES.items():
+                s = s.replace(k, v)
+            blanks = 0 if s else blanks + 1
+            if table:  # to the first two blank lines in a row: its caption, rows and legend
+                table = blanks < 2
+                continue
+            if not s:
+                if gpp_done():
+                    close()
+                continue
+            if cur is not None and cur["kind"] == "rec" and cur["lines"] and BTS_TABLE.match(s):
+                table = True  # a table set inside the recommendation's sentence (issue #338)
+                continue
+            if s in skip or BTS_FOOTER.search(s):
+                continue
+            if BTS_SUMMARY.match(s):
+                close()
+                region = "summary"
+                continue
+            if region == "summary" and BTS_BODY.match(s):
+                close()
+                region = "body"
+                continue
+            m, lab = BTS_MARK.match(s), BTS_LABEL.match(s)
+            if m or lab:
+                close()
+                gpp = bool(m) and m.group(1).startswith("✓")
+                cur = {"page": n, "lines": [], "kind": "gpp" if gpp else "rec", "region": region}
+                cur.update(indent=indent, hangs=False, hang=0)
+                if lab:
+                    cur["number"] = lab.group(1)
+                body = m.group(2) if m else lab.group(2)
+                if body:
+                    cur["lines"].append(body)
+            elif BTS_HEADING.match(s):
+                close()
+            elif cur is None and stem and BTS_PART.match(s):
+                (text, was), part = stem, BTS_PART.match(s).group(1)
+                cur = dict(was, page=n, lines=[text, "– " + part])
+            elif cur is not None:
+                if (
+                    cur["kind"] == "gpp"
+                    and cur["hangs"]
+                    and cur["indent"] < indent < cur["hang"]
+                    and gpp_done()
+                ):
+                    close()  # less indented than its hanging lines: the text after (#338)
+                    continue
+                if indent > cur["indent"]:
+                    cur["hang"] = cur["hang"] if cur["hangs"] else indent
+                    cur["hangs"] = True
+                elif cur["kind"] == "gpp" and (cur["hangs"] or gpp_done()):
+                    close()  # back at the tick's indent: the text after the point
+                    continue
+                cur["lines"].append(s)
+            if cur is not None and cur["lines"]:
+                joined = bts_join(cur["lines"])
+                g = BTS_GRADE.search(joined)
+                if g:  # the grade is the recommendation's last word (a tick's too, if graded)
+                    cur.update(lines=[joined[: g.start()].rstrip()], kind="rec")
+                    close(bts_strength(g))
+                elif len(joined) > BTS_LONGEST:
+                    cur = None
+        if gpp_done():  # the page's end is a blank line too
+            close()
+    close()
+    summary = [r for where, r in rows if where == "summary"]
+    body = [r for where, r in rows if where == "body"]
+    twins = _bts_twins(summary, body, same)
+    kept = summary + [r for j, r in enumerate(body) if j not in twins]
+    return sorted(kept, key=lambda r: r["page"])
+
+
+BTS_GAP = re.compile(r"(?<=\S)\s{3,}(?=\S)")
+
+
+def column_cuts(lines, share=0.4):
+    """Where a page set in columns (pdftotext -layout) divides: the positions that fall in a gap
+    (three spaces or more between text) of a `share` of the lines with a gap or more; in each run
+    of them, the position in the most gaps (the leftmost of equals). A table over the page's
+    width, or a mark's space before its text, is in too few lines' gaps to divide it."""
+    gaps = [[m.span() for m in BTS_GAP.finditer(line)] for line in lines]
+    gaps = [g for g in gaps if g]
+    if not gaps:
+        return []
+    cover = [0] * max(e for g in gaps for _, e in g)
+    for g in gaps:
+        for a, e in g:
+            for i in range(a, e):
+                cover[i] += 1
+    floor = max(2, share * len(gaps))
+    cuts, i = [], 0
+    while i < len(cover):
+        if cover[i] < floor:
+            i += 1
+            continue
+        j = i
+        while j < len(cover) and cover[j] >= floor:
+            j += 1
+        run = cover[i:j]
+        cuts.append(i + run.index(max(run)))
+        i = j
+    return cuts
+
+
+BAND = 30
+
+
+def layout_columns(page, side=False):
+    """A page of pdftotext -layout as text read one column after the other, each line with its
+    indent within its column. The divisions are the page's (`column_cuts`), and with `side` one
+    left of them that a band of `BAND` lines has (a first page's side column, beside part of the
+    page). A line is divided only where it has two spaces at the division: one that runs across
+    it (a heading over two columns, a footer) stands whole in the column it starts in."""
+    lines = page.splitlines()
+    cuts = column_cuts(lines)
+    for top in range(0, len(lines) if side else 0, BAND // 2):  # beside part of the page
+        band = lines[top : top + BAND]
+        if sum(1 for line in band if BTS_GAP.search(line)) >= BAND // 4:
+            side = [c for c in column_cuts(band, share=0.6) if c < min(cuts or [0]) - 10]
+            cuts = sorted(set(cuts) | set(side[:1]))
+    columns = [[] for _ in range(len(cuts) + 1)]
+    for line in lines:
+        at = [c for c in cuts if c < len(line) and "  " in line[max(0, c - 2) : c + 2]]
+        row = [""] * len(columns)
+        for a, b in zip([0] + at, at + [len(line)]):
+            piece = line[a:b]
+            if piece.strip():
+                lead = a + len(piece) - len(piece.lstrip())
+                k = sum(1 for c in cuts if c <= lead)
+                if row[k]:
+                    row[k] += " " + piece.strip()
+                else:  # its indent within the column kept: a mark's text hangs
+                    row[k] = " " * (lead - (cuts[k - 1] if k else 0)) + piece.strip()
+        for column, text in zip(columns, row):
+            column.append(text)
+    return "\n\n".join("\n".join(column) for column in columns)
+
+
+# a figure's caption, with the legend of its abbreviations, read into a statement where it
+# crosses a column or page ("... when there has Figure 4 Widget algorithm. WA, widget arm. been
+# no ..."), with the journal's page number before it ("ii3"); issue #334
+BTS_CAPTION = re.compile(
+    r"\s(?:[ivx]{1,3}\d{1,3}\s)?Figure \d{1,2} [A-Z][^.]{0,150}\."
+    r"(?:\s[A-Za-z][\w-]{0,12}, [^;.]{1,80}(?:; [A-Za-z][\w-]{0,12}, [^;.]{1,80})*\.)?"
+    r"(?=\s[a-z])"
+)
+
+
+def bts_captions(rows):
+    """`rows` with a figure's caption read into their wording taken out (BTS_CAPTION)."""
+    for r in rows:
+        r["text"] = BTS_CAPTION.sub("", r["text"])
+    return rows
+
+
+def bts_reader(path, reading):
+    """`bts_rows` of a BTS PDF, read by column (`layout_columns`), figure captions taken out."""
+    pages = pdf_pages(path, layout=True, reading=reading)
+    rows = bts_rows([layout_columns(page, side=n == 0) for n, page in enumerate(pages)])
+    return bts_captions(rows)
 
 
 # ---------------------------------------------------------------- ESC: the AI pass (issue #268)
@@ -3947,7 +4374,10 @@ AI_SUFFIX = lf.AI_SUFFIX
 # (Dice's coefficient of their sets of words), and how far apart their pages may be
 AI_MATCH = 0.7
 AI_PAGES = 1
-GAP = re.compile(r" {5,}")
+# a run of spaces cut to four in the pages printed for the pass: three or more between text.
+# (" {5,}" was written here, but a later definition of the same name, BTS's, was the one in
+# force; kept as it read, issue #372)
+PASS_GAP = re.compile(r"(?<=\S)\s{3,}(?=\S)")
 ESC_CELL_ANY = re.compile(r"(?:^|\s{2,})" + ESC_CELL + r"\s*$", re.M)
 
 
@@ -3989,7 +4419,7 @@ def esc_pass_text(whole, left=(), right=(), pages=None):
         # a run of spaces is kept as a gap of four: the columns and the cells stay apart, and
         # the page costs a third of the tokens its -layout spacing would
         lines = [
-            GAP.sub("    ", ESC_DOTS.sub("", ESC_FURNITURE.sub("", line)).rstrip())
+            PASS_GAP.sub("    ", ESC_DOTS.sub("", ESC_FURNITURE.sub("", line)).rstrip())
             for line in text.splitlines()
         ]
         return "\n".join(line for line in lines if line.strip())
@@ -4297,7 +4727,7 @@ def ai_file(folder, rel):
     return os.path.join(folder, AI_FOLDER, *(stem + AI_SUFFIX).split("/"))
 
 
-def with_ai(rows, path, family=None):
+def with_ai(rows, path, family=None, reading=None):
     """(rows, report) of a document's rule rows and the model's rows in the file `path` (a
     missing file: the rows as they are, report None), without the rule rows the model did not
     read (`merge`, `rule_only` False). Problems with the file's lines are in the
@@ -4307,7 +4737,7 @@ def with_ai(rows, path, family=None):
     with open(path, encoding="utf-8") as f:
         text = f.read()
     if is_generic(text):  # issue #282: an answer in the publisher's own grades, not ESC's
-        return with_generic(rows, text, path, family)
+        return with_generic(rows, text, path, family, reading)
     ai, problems = ai_rows(text)
     # an answer that gives no row (empty, or not ESC's lines) has read nothing: the rule's rows
     # stand rather than being left out as unread
@@ -4315,7 +4745,7 @@ def with_ai(rows, path, family=None):
     report["problems"] = len(problems)
     # the model's rows too; the file is named after the PDF. A rule row with the next one read
     # on is cut where that row starts, now that the model may have read it (issue #334)
-    return tidy(esc_run_on(merged), path), report
+    return tidy(esc_run_on(merged), path, reading), report
 
 
 def merge_report(name, report, problems=()):
@@ -4561,7 +4991,7 @@ def generic_rows(text):
     return rows, problems
 
 
-def with_generic(rows, text, path, family=None):
+def with_generic(rows, text, path, family=None, reading=None):
     """(rows, report) of a document's rule rows and a generic answer's text: with no rule rows
     the answer's rows are the document's (in page order, a row said twice kept once); with
     rule rows they stand as they were and the answer is held (`held` in the report). The
@@ -4588,12 +5018,12 @@ def with_generic(rows, text, path, family=None):
     if arrows:  # pages where a strength's arrow and its words disagree
         report["arrows"] = arrows
     if rows and kept and family in SECOND_FAMILIES:  # issue #344: the two readings merged
-        merged, found = second_merge(rows, tidy(kept, path), family, SECOND_RULE_ONLY)
+        merged, found = second_merge(rows, tidy(kept, path, reading), family, SECOND_RULE_ONLY)
         return merged, dict(report, **found)
     if rows:
         report["held"] = True
         return rows, report
-    return tidy(kept, path), report
+    return tidy(kept, path, reading), report
 
 
 # ---------------------------------------------------------------- graded and BTS: the second reading
@@ -5350,334 +5780,324 @@ def apply_settled(rows, answers, family=None):
     return out, report
 
 
-# ---------------------------------------------------------------- BTS: marked statements
-
-# a statement's mark at the start of its line: the recommendation's arrow or bullet (BMJ's
-# text doubles it: "►►"), the good practice point's tick; or a label ("A1: ...", oxygen 2017)
-BTS_MARK = re.compile(r"^(►►?|➢➢?|▸|✓✓?)(?:\s+(.*))?$")
-BTS_LABEL = re.compile(r"^([A-Z]\d{1,2}):\s+(\S.*)$")
-# the grade printed at a recommendation's end: GRADE's strength (2023 on), or an older
-# guideline's grade A to D ("(D)", "Grade D", "(grade A for COPD, grade D for other conditions)")
-BTS_GRADE = re.compile(
-    r"\s*(?:\((?P<grade>Strong|Conditional)(?P<consensus>\s*[—–-]\s*by\s+consensus)?\)"
-    r"|\((?P<letter>[A-D])\)|\bGrade (?P<word>[A-D])|\((?P<words>grade [A-D][^()]{0,80})\))\.?$"
-)
-BTS_FOOTER = re.compile(
-    r"\bet al\. Thorax \d{4}|^Thorax: first published|^Protected by copyright|^i?\d{1,3}$"
-)
-BTS_TERMINAL = re.compile(r"[.:;!?)\]][\d,–-]*$")  # a sentence's end, with its references
-# a heading that ends whatever statement runs before it
-BTS_HEADING = re.compile(r"^(?:Recommendations?|Good practice points?)\b")
-# where the summary of recommendations starts, and where the body after it starts
-BTS_SUMMARY = re.compile(r"^(?:\d+\s+)?summary of (?:the )?(?:guideline|recommendations)", re.I)
-BTS_BODY = re.compile(
-    r"^(?:\d+(?:\.\d+)?\s+)?(?:introduction|methodology|scope of the guideline)", re.I
-)
-# a recommendation in parts: a stem ending in a colon, then dashed or bulleted parts, each
-# graded (the first part ends the stem's row; each next part is a row of its own, the stem first)
-BTS_STEM = re.compile(r"^(.{10,400}?:)\s*(?:–|•)\s")
-BTS_PART = re.compile(r"^(?:–+|•)\s*(\S.*)$")
-# the legend of the tick in the methods, not a point
-BTS_LEGEND = re.compile(r"^(?:Advised|Recommended) best practice based on the clinical experience")
-BTS_TABLE = re.compile(r"^Table \d+\s+[A-Z]")  # a table's caption
-BTS_LONGEST = 1500  # characters: a marked line with no grade by then was not a recommendation
-LIGATURES = {"ﬁ": "fi", "ﬂ": "fl", "ﬀ": "ff", "ﬃ": "ffi", "ﬄ": "ffl", "\u200b": ""}
-
-
-def bts_strength(m):
-    """The strength in BTS's words from a `BTS_GRADE` match: "strong" or "conditional" (with
-    ", by consensus"), or "grade A" to "grade D" (the grades as printed, where there are several)."""
-    if m.group("grade"):
-        return m.group("grade").lower() + (", by consensus" if m.group("consensus") else "")
-    if m.group("words"):
-        return " ".join(m.group("words").split())
-    return "grade " + (m.group("letter") or m.group("word"))
-
-
-def bts_join(lines):
-    """Lines as one text: a hyphen the line break made (`cytolog-` / `ical`) goes; a word's own
-    hyphen, which BMJ marks with a soft hyphen (`high-\\u00ad` / `risk`), stays."""
-    text = ""
-    for line in lines:
-        if text.endswith("-\u00ad"):
-            text = text[:-1] + line
-        elif text.endswith("-") and line[:1].islower() and text[-2:-1].isalpha():
-            text = text[:-1] + line
-        else:
-            text = (text + " " + line) if text else line
-    return " ".join(text.replace("\u00ad", "").split())
-
-
-def _bts_words(text):
-    return re.findall(r"[a-z0-9]+", text.lower())
-
-
-def _bts_likeness(words, theirs):
-    """How much a body row's words (`theirs`) repeat a summary row's (`words`): the share of the
-    words in order (`difflib`'s ratio), of the body's cut to the summary's count and a few (a body
-    row may run on into the text after it), or the share of the body's own words that the summary
-    has in order (a body row may stop short), whichever is most."""
-    ratios = [
-        difflib.SequenceMatcher(None, words, w, autojunk=False).ratio()
-        for w in (theirs, theirs[: len(words) + 3])
-    ]
-    if len(theirs) >= 6:
-        blocks = difflib.SequenceMatcher(None, words, theirs, autojunk=False).get_matching_blocks()
-        ratios.append(sum(b.size for b in blocks) / len(theirs))
-    return max(ratios)
-
-
-def _bts_twins(summary, body, same):
-    """The body's rows that repeat one of the summary's (same strength, `_bts_likeness` `same` or
-    more), each summary row taken once, the closest pairs first."""
-    pairs = []
-    for i, s in enumerate(summary):
-        words = _bts_words(s["text"])
-        for j, b in enumerate(body):
-            if s["strength"] == b["strength"]:
-                ratio = _bts_likeness(words, _bts_words(b["text"]))
-                if ratio >= same:
-                    pairs.append((-ratio, i, j))
-    taken, twins = set(), set()
-    for _, i, j in sorted(pairs):
-        if i not in taken and j not in twins:
-            taken.add(i)
-            twins.add(j)
-    return twins
-
-
-def bts_rows(pages, same=0.6):
-    """The marked statements of a BTS guideline from its pages' text (pdftotext -layout, read one
-    column after the other): rows {page, text, strength}, and `number` where the guideline
-    labels them ("A1").
-
-    A recommendation starts at its mark (or label) and ends at its grade, which is left out of
-    the text; a mark that reaches no grade (the front matter's arrows) gives no row, and a tick
-    whose text ends in a grade is a recommendation. A good practice point starts at its tick
-    and ends at the next mark or heading, at a blank line (or the page's end) after a sentence's
-    end (not a colon, which leads into its list), or at a line back at the tick's indent (after a
-    sentence's end, or once its text has hung indented under the tick, as BMJ sets it); its
-    strength is "good practice point". Running titles, the citation footer and page numbers are
-    left out wherever they fall. A recommendation in parts (a stem ending in a colon, then dashed
-    or bulleted parts, each with its grade) is a row per part, each with the stem before it.
-
-    BTS prints its statements twice, in a summary at the front and again in the body, where the
-    wording is often shortened ("PSP"): a body row that repeats a summary row (`_bts_twins`) is
-    left out, so each statement is one row with the summary's page and wording; a body row with
-    no twin in the summary stays."""
-    skip = furniture(pages)
-    rows = []
-    region = "body"  # until a summary heading is seen
-    cur = None  # {"page", "lines", "kind": "rec" | "gpp", "number"?}
-    stem = None  # the stem of a recommendation in parts, while its parts go on
-
-    def close(strength=None):
-        nonlocal cur, stem
-        stem = None
-        if cur is not None:
-            text = bts_join(cur["lines"])
-            if cur["kind"] == "gpp" and len(text) > 25 and not BTS_LEGEND.match(text):
-                strength = "good practice point"
-            if strength and text and not text.endswith("?"):  # a question is a heading
-                row = {"page": cur["page"], "text": text, "strength": strength}
-                if cur.get("number"):
-                    row["number"] = cur["number"]
-                rows.append((cur["region"], row))
-                parts = BTS_STEM.match(text) if cur["kind"] == "rec" else None
-                stem = parts and (parts.group(1), cur)
-        cur = None
-
-    def gpp_done():
-        # not at a colon: a point that leads into its list goes on with it (issue #323)
-        return (
-            cur
-            and cur["kind"] == "gpp"
-            and cur["lines"]
-            and BTS_TERMINAL.search(cur["lines"][-1])
-            and not cur["lines"][-1].endswith(":")
-        )
-
-    table, blanks = False, 0  # inside a table set within a recommendation's text, blank lines
-    for n, page in enumerate(pages, 1):
-        for raw in page.splitlines():
-            s = raw.strip()
-            indent = len(raw) - len(raw.lstrip())
-            for k, v in LIGATURES.items():
-                s = s.replace(k, v)
-            blanks = 0 if s else blanks + 1
-            if table:  # to the first two blank lines in a row: its caption, rows and legend
-                table = blanks < 2
-                continue
-            if not s:
-                if gpp_done():
-                    close()
-                continue
-            if cur is not None and cur["kind"] == "rec" and cur["lines"] and BTS_TABLE.match(s):
-                table = True  # a table set inside the recommendation's sentence (issue #338)
-                continue
-            if s in skip or BTS_FOOTER.search(s):
-                continue
-            if BTS_SUMMARY.match(s):
-                close()
-                region = "summary"
-                continue
-            if region == "summary" and BTS_BODY.match(s):
-                close()
-                region = "body"
-                continue
-            m, lab = BTS_MARK.match(s), BTS_LABEL.match(s)
-            if m or lab:
-                close()
-                gpp = bool(m) and m.group(1).startswith("✓")
-                cur = {"page": n, "lines": [], "kind": "gpp" if gpp else "rec", "region": region}
-                cur.update(indent=indent, hangs=False, hang=0)
-                if lab:
-                    cur["number"] = lab.group(1)
-                body = m.group(2) if m else lab.group(2)
-                if body:
-                    cur["lines"].append(body)
-            elif BTS_HEADING.match(s):
-                close()
-            elif cur is None and stem and BTS_PART.match(s):
-                (text, was), part = stem, BTS_PART.match(s).group(1)
-                cur = dict(was, page=n, lines=[text, "– " + part])
-            elif cur is not None:
-                if (
-                    cur["kind"] == "gpp"
-                    and cur["hangs"]
-                    and cur["indent"] < indent < cur["hang"]
-                    and gpp_done()
-                ):
-                    close()  # less indented than its hanging lines: the text after (#338)
-                    continue
-                if indent > cur["indent"]:
-                    cur["hang"] = cur["hang"] if cur["hangs"] else indent
-                    cur["hangs"] = True
-                elif cur["kind"] == "gpp" and (cur["hangs"] or gpp_done()):
-                    close()  # back at the tick's indent: the text after the point
-                    continue
-                cur["lines"].append(s)
-            if cur is not None and cur["lines"]:
-                joined = bts_join(cur["lines"])
-                g = BTS_GRADE.search(joined)
-                if g:  # the grade is the recommendation's last word (a tick's too, if graded)
-                    cur.update(lines=[joined[: g.start()].rstrip()], kind="rec")
-                    close(bts_strength(g))
-                elif len(joined) > BTS_LONGEST:
-                    cur = None
-        if gpp_done():  # the page's end is a blank line too
-            close()
-    close()
-    summary = [r for where, r in rows if where == "summary"]
-    body = [r for where, r in rows if where == "body"]
-    twins = _bts_twins(summary, body, same)
-    kept = summary + [r for j, r in enumerate(body) if j not in twins]
-    return sorted(kept, key=lambda r: r["page"])
-
-
-GAP = re.compile(r"(?<=\S)\s{3,}(?=\S)")
-
-
-def column_cuts(lines, share=0.4):
-    """Where a page set in columns (pdftotext -layout) divides: the positions that fall in a gap
-    (three spaces or more between text) of a `share` of the lines with a gap or more; in each run
-    of them, the position in the most gaps (the leftmost of equals). A table over the page's
-    width, or a mark's space before its text, is in too few lines' gaps to divide it."""
-    gaps = [[m.span() for m in GAP.finditer(line)] for line in lines]
-    gaps = [g for g in gaps if g]
-    if not gaps:
-        return []
-    cover = [0] * max(e for g in gaps for _, e in g)
-    for g in gaps:
-        for a, e in g:
-            for i in range(a, e):
-                cover[i] += 1
-    floor = max(2, share * len(gaps))
-    cuts, i = [], 0
-    while i < len(cover):
-        if cover[i] < floor:
-            i += 1
-            continue
-        j = i
-        while j < len(cover) and cover[j] >= floor:
-            j += 1
-        run = cover[i:j]
-        cuts.append(i + run.index(max(run)))
-        i = j
-    return cuts
-
-
-BAND = 30
-
-
-def layout_columns(page, side=False):
-    """A page of pdftotext -layout as text read one column after the other, each line with its
-    indent within its column. The divisions are the page's (`column_cuts`), and with `side` one
-    left of them that a band of `BAND` lines has (a first page's side column, beside part of the
-    page). A line is divided only where it has two spaces at the division: one that runs across
-    it (a heading over two columns, a footer) stands whole in the column it starts in."""
-    lines = page.splitlines()
-    cuts = column_cuts(lines)
-    for top in range(0, len(lines) if side else 0, BAND // 2):  # beside part of the page
-        band = lines[top : top + BAND]
-        if sum(1 for line in band if GAP.search(line)) >= BAND // 4:
-            side = [c for c in column_cuts(band, share=0.6) if c < min(cuts or [0]) - 10]
-            cuts = sorted(set(cuts) | set(side[:1]))
-    columns = [[] for _ in range(len(cuts) + 1)]
-    for line in lines:
-        at = [c for c in cuts if c < len(line) and "  " in line[max(0, c - 2) : c + 2]]
-        row = [""] * len(columns)
-        for a, b in zip([0] + at, at + [len(line)]):
-            piece = line[a:b]
-            if piece.strip():
-                lead = a + len(piece) - len(piece.lstrip())
-                k = sum(1 for c in cuts if c <= lead)
-                if row[k]:
-                    row[k] += " " + piece.strip()
-                else:  # its indent within the column kept: a mark's text hangs
-                    row[k] = " " * (lead - (cuts[k - 1] if k else 0)) + piece.strip()
-        for column, text in zip(columns, row):
-            column.append(text)
-    return "\n\n".join("\n".join(column) for column in columns)
-
-
-# a figure's caption, with the legend of its abbreviations, read into a statement where it
-# crosses a column or page ("... when there has Figure 4 Widget algorithm. WA, widget arm. been
-# no ..."), with the journal's page number before it ("ii3"); issue #334
-BTS_CAPTION = re.compile(
-    r"\s(?:[ivx]{1,3}\d{1,3}\s)?Figure \d{1,2} [A-Z][^.]{0,150}\."
-    r"(?:\s[A-Za-z][\w-]{0,12}, [^;.]{1,80}(?:; [A-Za-z][\w-]{0,12}, [^;.]{1,80})*\.)?"
-    r"(?=\s[a-z])"
-)
-
-
-def bts_captions(rows):
-    """`rows` with a figure's caption read into their wording taken out (BTS_CAPTION)."""
-    for r in rows:
-        r["text"] = BTS_CAPTION.sub("", r["text"])
-    return rows
-
-
-def bts(path):
-    """`bts_rows` of a BTS PDF, read by column (`layout_columns`), figure captions taken out."""
-    pages = pdf_pages(path, layout=True)
-    rows = bts_rows([layout_columns(page, side=n == 0) for n, page in enumerate(pages)])
-    return tidy(bts_captions(rows), path)
-
-
 # ---------------------------------------------------------------- the families
 
-PARSERS = {"nice": nice, "graded": graded, "esc": esc, "bts": bts}
-# the files of a folder each family reads (by the guideline tag the file is named after)
-FAMILY_FILES = {"nice": "NICE *.pdf", "graded": "*.pdf", "esc": "ESC *.pdf", "bts": "BTS *.pdf"}
+# Each family's reader: (path, reading) to its rows as the pages give them (the row's form
+# above), before `tidy`. `<family>(path)` is the rule's reading whole (`rule_rows`).
+PARSERS = {"nice": nice_reader, "graded": graded_reader, "esc": esc_reader, "bts": bts_reader}
+# what a family does to its rows once they are tidied: ESC's raised marks are found in the text
+# as tidied
+AFTER_TIDY = {"esc": esc_marks}
+# the files of a family by their names (named after the guideline tag): a pattern or a list
+FAMILY_FILES = {"nice": "NICE *.pdf", "esc": "ESC *.pdf", "bts": "BTS *.pdf"}
+# the families tried for every PDF, in their place in PARSERS among those its name points to:
+# graded, before ESC and BTS for a file whose tag names neither (as since #266, when graded's
+# files were "*.pdf")
+FALLBACK = ("graded",)
+
+
+def _patterns(value):
+    if not value:
+        return []
+    return [value] if isinstance(value, str) else list(value)
+
+
+def row_families(name, tag, parsers=None, family_files=None, fallback=None):
+    """The families whose readers read the PDF `name`, in the order they are tried (the first
+    that gives rows is kept): a family the guideline tag's first word names ("NICE NG250 2025":
+    `nice`), then, in the order of `parsers`, one whose files (`family_files`) match the file's
+    name or that is of `fallback`. A family is in `parsers` or it is not tried. By default
+    PARSERS, FAMILY_FILES and FALLBACK."""
+    parsers = PARSERS if parsers is None else parsers
+    family_files = FAMILY_FILES if family_files is None else family_files
+    fallback = FALLBACK if fallback is None else fallback
+    words = re.findall(r"[a-z0-9]+", str(tag or "").lower())
+    first = words[0] if words else None
+    low = name.lower()
+    named = [f for f in parsers if f == first]
+    return named + [
+        f
+        for f in parsers
+        if f not in named
+        and (
+            f in fallback
+            or any(fnmatch.fnmatch(low, p.lower()) for p in _patterns(family_files.get(f)))
+        )
+    ]
+
+
+def rule_rows(family, path, reading=None):
+    """The rows of a PDF as the rule of `family` reads them alone: its reader's (PARSERS),
+    tidied (`tidy`), and what the family does after that (AFTER_TIDY)."""
+    reading = _reading(reading)
+    rows = tidy(PARSERS[family](path, reading), path, reading)
+    after = AFTER_TIDY.get(family)
+    return after(rows, path, reading) if after else rows
+
+
+def nice(path, reading=None):
+    """The NICE family's rows of a PDF by rule alone (`rule_rows`)."""
+    return rule_rows("nice", path, reading)
+
+
+def graded(path, reading=None):
+    """The graded family's rows of a PDF by rule alone (`rule_rows`)."""
+    return rule_rows("graded", path, reading)
+
+
+def esc(path, reading=None):
+    """The ESC family's rows of a PDF by rule alone (`rule_rows`)."""
+    return rule_rows("esc", path, reading)
+
+
+def bts(path, reading=None):
+    """The BTS family's rows of a PDF by rule alone (`rule_rows`)."""
+    return rule_rows("bts", path, reading)
+
+
+# ---------------------------------------------------------------- a guideline as the library holds it
+#
+# Issue #372: `read_guideline` is the one place that makes a guideline's rows as the library
+# holds them, its passes in this order: the family (`row_families`), its reader, tidy, the
+# model's reading merged (`with_ai`: ESC's, a generic answer alone, or graded and BTS's second
+# reading), twins (`mark_twins`), the rows as lines with their ids (`row_pairs`), the disputes
+# settled on their page (`settle`), context (`apply_context`) and abbreviations (`expand`).
+# The library's build (evidence_index.py) only calls it and packs; the command line shows what
+# it gives.
+
+LIBRARY_LIST = "library.json"  # a library folder's list of its documents (evidence_index.py)
+
+
+def kept_answers(folder):
+    """(kept, problems) of a library folder: the model's answers kept in its AI_FOLDER that a
+    guideline's reading takes (`read_guideline`): {"folder", "abbr", "context", "settled"}
+    ({row id: answer} each: `read_answers` of ABBREV_FILE and CONTEXT_FILE, `read_settled` of
+    SETTLED_FILE; the model's rows of each document are found by `ai_file` in the folder), and
+    {"abbr", "context", "settled": [problem]}; a file that cannot be read gives none and one
+    problem."""
+    kept, problems = {"folder": folder}, {}
+    for key, name in (("abbr", ABBREV_FILE), ("context", CONTEXT_FILE)):
+        try:
+            kept[key], problems[key] = read_answers(os.path.join(folder, AI_FOLDER, name), key)
+        except (OSError, ValueError):
+            kept[key], problems[key] = {}, ["the file could not be read"]
+    try:
+        kept["settled"], problems["settled"] = read_settled(
+            os.path.join(folder, AI_FOLDER, SETTLED_FILE)
+        )
+    except (OSError, ValueError):
+        kept["settled"], problems["settled"] = {}, ["the file could not be read"]
+    return kept, problems
+
+
+def file_sha(path):
+    """A document's hash, as the library's header and the rows' ids have it."""
+    with open(path, "rb") as f:
+        return hashlib.sha256(f.read()).hexdigest()[:16]
+
+
+def row_pairs(document, sha, rows, family):
+    """[(row, line)] of a document's rows (as the parsers and merges give them): each row with
+    a text, and its line of the index (`library_format.make_line`: `document`, its place in the
+    header, the locator, the text and the row's fields as `library_format.row_fields` makes
+    them, with its id from the document's hash `sha`)."""
+    out, seen = [], {}
+    for row in rows:
+        text = " ".join(str(row.get("text") or "").split())
+        if not text:
+            continue
+        number = row.get("number")
+        key = lf.row_key(number, text)
+        seen[key] = seen.get(key, 0) + 1
+        fields = lf.row_fields(row, lf.make_row_id(sha, key, seen[key]), family)
+        page = fields["page"]
+        locator = " · ".join(
+            x
+            for x in (
+                "p. %s" % page if page else "",
+                fields["section"] or "",
+                key if number else "",
+            )
+            if x
+        )
+        out.append((row, lf.make_line(document, locator, text, fields)))
+    return out
+
+
+def row_lines(document, sha, rows, family):
+    """The index's lines of a document's rows (`row_pairs`)."""
+    return [line for _, line in row_pairs(document, sha, rows, family)]
+
+
+def settle(pairs, family, answers, sha):
+    """(pairs, report) of a document's rows (`row_pairs`) with the answers settled on the page
+    for the document whose hash is `sha` applied (`apply_settled`): a row left out leaves the
+    pairs, a settled row's line takes its wording, grade and status; the other reading's grade
+    comes from the row. report None where no answer is the document's."""
+    mine = {k: v for k, v in answers.items() if k.split(":", 1)[0] == sha}
+    if not mine:
+        return pairs, None
+    rows, by_id = [], {}
+    for r, line in pairs:
+        one = dict(line[3], text=line[2])
+        for k in SECOND_GRADE:
+            if k in r:
+                one[k] = r[k]
+        rows.append(one)
+        by_id[line[3]["id"]] = (r, line)
+    out, report = apply_settled(rows, mine, family)
+    settled = []
+    for row in out:
+        r, line = by_id[row["id"]]
+        text = row.pop("text")
+        settled.append((r, [line[0], line[1], text, row]))
+    return settled, {k: v for k, v in report.items() if v}
+
+
+def _abbreviated(path, pairs, kept, reading):
+    """Issue #324, for one document's rows (`row_pairs`): its table's sub-heading as `context`
+    (`apply_context`) and then its abbreviations written out (`expanded`, `abbr`,
+    `unexplained`; `abbreviation_sources`, `expand`), set in each line's fields. Returns
+    (sources' entries [(page, source, short, long)], counts {legends, list, text}, abbreviation
+    report, context report); a failure raises."""
+    rows = []
+    for r, line in pairs:
+        one = {"id": line[3]["id"], "page": line[3]["page"], "text": line[2]}
+        for k in ("heading", "context"):
+            if k in r:
+                one[k] = r[k]
+        rows.append(one)
+    rows, context = apply_context(rows, kept.get("context") or {})
+    sources = abbreviation_sources(path, reading=reading)
+    rows, report = expand(rows, sources, kept.get("abbr") or {})
+    written = {row["id"]: row for row in rows}
+    for _, line in pairs:
+        row = written[line[3]["id"]]
+        for k in lf.ROW_ABBREV:
+            if row.get(k):
+                line[3][k] = row[k]
+    entries = source_entries(sources)
+    counts = {
+        "legends": sum(1 for _, s, _, _ in entries if s == "legend"),
+        "list": sum(1 for _, s, _, _ in entries if s == "list"),
+        "text": sum(1 for _, s, _, _ in entries if s == "text"),
+    }
+    return entries, counts, report, context
+
+
+def read_guideline(path, tag, kept=None, reading=None, sha=None, document=0):
+    """(rows, report) of one document as the library holds it: its rows as the index's lines
+    (`library_format.make_line`, [document, locator, text, fields], the fields with their ids),
+    after every pass, in this order:
+
+    1. the family: the first of `row_families` (by `tag`, the guideline tag, and the file's
+       name) whose reader gives rows; a PDF only. A reader that fails is passed over
+       (`rows_error` says which and why).
+    2. the family's reader (PARSERS), pages to rows,
+    3. tidy (`tidy`, and the family's AFTER_TIDY),
+    4. the model's reading merged (`with_ai`, from the document's `ai_file` in the library
+       folder): ESC's tables, a generic answer alone (family "ai"), or a graded or BTS
+       guideline's second reading,
+    5. twins (`mark_twins`),
+    6. the disputes settled on their page (`settle`, the answers of `_settled.jsonl`; before the
+       abbreviations, which are written for the settled wording),
+    7. context (`apply_context`), and
+    8. abbreviations (`expand`); a fault in 7 or 8 costs their fields only (`abbrev_error`).
+
+    `kept`: the library folder's kept answers (`kept_answers`; None: none). `reading`: the
+    document's Reading (the library's passages share it). `sha`: the document's hash (by
+    default the file's, `file_sha`); `document`: its place in the index's header.
+
+    report: what the library's header says of the document's rows, in its order (`rows_error`,
+    `rows_ai`, `rows_twins`, `rows_settled`, `rows`, `rows_family`, `abbrev`, `abbrev_error`,
+    `rows_abbrev`, `rows_context`, each where it applies), and `abbreviations`: the
+    database's entries of what the document says its abbreviations stand for, [(document,
+    page, source, short, long)]."""
+    kept = kept or {}
+    reading = _reading(reading)
+    name = os.path.basename(path)
+    report = {"abbreviations": []}
+    # 1-3. the family, its reader, tidy
+    family, rows, failed = None, [], None
+    if name.lower().endswith(".pdf"):
+        for each in row_families(name, tag):
+            try:
+                found = rule_rows(each, path, reading)
+            except Exception as e:  # noqa: BLE001 - a reader's fault costs its rows, not the build
+                failed = "%s: %s" % (each, (str(e) or type(e).__name__)[:120])
+                continue
+            if found:
+                family, rows, failed = each, found, None
+                break
+    if failed:
+        report["rows_error"] = failed
+    # 4. the model's reading merged
+    merged = None
+    if kept.get("folder"):
+        try:
+            ai = ai_file(kept["folder"], os.path.relpath(path, kept["folder"]))
+            rows, merged = with_ai(rows, ai, family, reading)
+        except (OSError, ValueError, KeyError, TypeError):
+            merged = None
+    if merged:
+        family = family or "ai"
+        said = {k: merged[k] for k in ("ai", "agree", "rule_only", "ai_only", "problems")}
+        # issue #282: a generic answer held, arrows to check; issue #344: the second reading
+        for k in ("held", "arrows", "ai_wording", "rule_only_out", "ai_repeats"):
+            if merged.get(k):
+                said[k] = merged[k]
+        # where rule and model read a different class or level (the second reading: a
+        # different grade or wording, by `kinds`): no wording, only the page
+        said["disagree"] = [
+            {k: d[k] for k in ("page", "kinds", "rule", "ai") if k in d} for d in merged["disagree"]
+        ]
+        report["rows_ai"] = said
+    # 5. twins (issue #348): one recommendation printed twice, its copies different: disputed
+    if rows:
+        rows, twins = mark_twins(rows, family)
+        if twins:
+            report["rows_twins"] = twins
+    if not rows:
+        return [], report
+    sha = file_sha(path) if sha is None else sha
+    pairs = row_pairs(document, sha, rows, family)
+    # 6. the disputes settled on their page (issue #358)
+    if kept.get("settled"):
+        pairs, done = settle(pairs, family, kept["settled"], sha)
+        if done:
+            report["rows_settled"] = done
+    report["rows"], report["rows_family"] = len(pairs), family
+    # 7-8. context and abbreviations (issue #324)
+    try:
+        entries, report["abbrev"], done, context = _abbreviated(path, pairs, kept, reading)
+    except Exception as e:  # noqa: BLE001 - a fault costs the new fields, not the rows
+        report["abbrev_error"] = (str(e) or type(e).__name__)[:160]
+        for _, line in pairs:
+            for k in lf.ROW_ABBREV:
+                line[3].pop(k, None)
+    else:
+        report["rows_abbrev"] = {
+            k: done[k] for k in ("rows_with", "rows_whole", "rows_unexplained", "uses", "todo")
+        }
+        report["rows_abbrev"]["by_source"] = done["by_source"]
+        report["rows_abbrev"]["answers"] = done["answers"]
+        if context["rows"] or context["differ"] or family in ("esc", "ai"):
+            report["rows_context"] = context
+        report["abbreviations"] = [(document,) + tuple(e) for e in entries]
+    return [line for _, line in pairs], report
+
+
+# ---------------------------------------------------------------- the command line
 
 
 def files_of(family, paths):
-    """The files named, and the family's files in each folder named, in name order."""
+    """The files named, and the family's files in each folder named, in name order (every PDF
+    for a family of FALLBACK)."""
     out = []
     for p in paths:
         if os.path.isdir(p):
-            out += sorted(glob.glob(os.path.join(p, FAMILY_FILES[family])))
+            pattern = "*.pdf" if family in FALLBACK else FAMILY_FILES[family]
+            out += sorted(glob.glob(os.path.join(p, pattern)))
         else:
             out.append(p)
     return out
@@ -5711,6 +6131,76 @@ def table(family, results):
     out.append(
         "%d rows from %d files; none from %d%s"
         % (total, len(results), len(none), (": " + ", ".join(none)) if none else "")
+    )
+    return "\n".join(out)
+
+
+def library_of(path):
+    """(folder, tag) of a PDF: the library folder it is in (the nearest folder above it that
+    holds AI_FOLDER or LIBRARY_LIST; None when none does) and its guideline tag as the library's
+    build gives it (the list's entry for it, else its name where that holds a year)."""
+    path = os.path.abspath(path)
+    folder, here = None, os.path.dirname(path)
+    while True:
+        if any(os.path.exists(os.path.join(here, x)) for x in (AI_FOLDER, LIBRARY_LIST)):
+            folder = here
+            break
+        up = os.path.dirname(here)
+        if up == here:
+            break
+        here = up
+    told = {}
+    if folder and os.path.isfile(os.path.join(folder, LIBRARY_LIST)):
+        rel = os.path.relpath(path, folder).replace(os.sep, "/")
+        try:
+            with open(os.path.join(folder, LIBRARY_LIST), encoding="utf-8") as f:
+                for d in json.load(f).get("documents") or []:
+                    if isinstance(d, dict) and str(d.get("file") or "").replace(os.sep, "/") == rel:
+                        told = d
+        except (OSError, ValueError, AttributeError):
+            told = {}
+    return folder, lf.document_tag(path, told)[1]
+
+
+def library_table(results):
+    """What the library would hold per file as Markdown: results [(file, family, rows or the
+    error of the family that last failed)], each row a line's fields with its text."""
+    out = [
+        "| File | Family | Rows | Pages | Strength | Read by | Disputed |",
+        "|---|---|---|---|---|---|---|",
+    ]
+    none = []
+    for f, family, rows in results:
+        name = os.path.basename(f)
+        if isinstance(rows, str):
+            out.append("| %s | error: %s | | | | | |" % (name, rows))
+            none.append(name)
+            continue
+        if not rows:
+            none.append(name)
+        strengths = collections.Counter(r.get("strength") for r in rows)
+        sources = collections.Counter(r.get("source") for r in rows)
+        out.append(
+            "| %s | %s | %d | %d | %s | %s | %d |"
+            % (
+                name,
+                family or "",
+                len(rows),
+                len({r["page"] for r in rows}),
+                ", ".join("%s %d" % (k, v) for k, v in sorted(strengths.items(), key=str)),
+                ", ".join("%s %d" % (k, v) for k, v in sorted(sources.items(), key=str)),
+                sum(1 for r in rows if r.get("disputed")),
+            )
+        )
+    out.append("")
+    out.append(
+        "%d rows from %d files; none from %d%s"
+        % (
+            sum(len(r[2]) for r in results if not isinstance(r[2], str)),
+            len(results),
+            len(none),
+            (": " + ", ".join(none)) if none else "",
+        )
     )
     return "\n".join(out)
 
@@ -5749,7 +6239,7 @@ def main_read(argv):
     args = ap.parse_args(argv)
     if args.generic:
         return _read_generic(args)
-    _, whole, left, right = esc_views(args.pdf)
+    _, whole, left, right = esc_views(args.pdf, Reading())
     if args.no_halves:
         left = right = ()
     pages = _page_list(args.pages, len(whole))
@@ -5764,8 +6254,9 @@ def main_read(argv):
 
 
 def _read_generic(args):
-    plain = pdf_pages(args.pdf)
-    whole = pdf_pages(args.pdf, layout=True) if args.layout else ()
+    reading = Reading()
+    plain = pdf_pages(args.pdf, reading=reading)
+    whole = pdf_pages(args.pdf, layout=True, reading=reading) if args.layout else ()
     pages = _page_list(args.pages, len(plain))
     pages = generic_pass_pages(plain) if pages is None else pages
     text = generic_pass_text(plain, whole, pages, args.window)
@@ -5791,13 +6282,14 @@ def main_merge(argv):
         answer = f.read()
     if is_generic(answer):  # issue #344: a graded or BTS guideline's second reading
         return _merge_second(args, answer)
-    plain, whole, left, right = esc_views(args.pdf)
-    rule = tidy(esc_rows(plain, whole, left, right), args.pdf)  # as the library has them
+    reading = Reading()
+    plain, whole, left, right = esc_views(args.pdf, reading)
+    rule = tidy(esc_rows(plain, whole, left, right), args.pdf, reading)  # as the library has them
     pages = _page_list(args.pages, len(whole))
     if pages is not None:
         rule = [r for r in rule if r["page"] in pages]
     ai, problems = ai_rows(answer)
-    rows, report = merge(rule, tidy(ai, args.pdf), plain)
+    rows, report = merge(rule, tidy(ai, args.pdf, reading), plain)
     report["problems"] = len(problems)
     print(merge_report(os.path.basename(args.pdf), report, problems))
     if args.json:
@@ -5859,12 +6351,13 @@ def _merge_second(args, answer):
     if family is None:
         print("%s: a NICE or ESC guideline: an answer under the generic brief is held" % name)
         return 1
-    rule = PARSERS[family](args.pdf)
+    reading = Reading()
+    rule = rule_rows(family, args.pdf, reading)
     pages = _page_list(args.pages, 10**4)
     if pages is not None:
         rule = [r for r in rule if r["page"] in pages]
     ai, problems = generic_rows(answer)
-    rows, report = second_merge(rule, tidy(ai, args.pdf), family, SECOND_RULE_ONLY)  # as built
+    rows, report = second_merge(rule, tidy(ai, args.pdf, reading), family, SECOND_RULE_ONLY)
     report["problems"] = len(problems)
     print(second_report(name, report, problems))
     if args.json:
@@ -5946,22 +6439,43 @@ def main(argv=None):
         return main_read(argv[1:])
     if argv[:1] == ["merge"]:
         return main_merge(argv[1:])
-    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap = argparse.ArgumentParser(
+        description=__doc__.split("\n\n")[0],
+        epilog="By default a file is read by the family its guideline tag names, as the "
+        "library's build reads it (`read_guideline`); `family` only picks the files of a "
+        "folder, and the rule --raw reads them by.",
+    )
     ap.add_argument("family", choices=sorted(PARSERS))
     ap.add_argument("paths", nargs="+", help="PDF files, or folders read for the family's files")
     ap.add_argument("--json", help="write the rows themselves here ({file: [row, ...]})")
+    ap.add_argument(
+        "--raw",
+        action="store_true",
+        help="the family's rule alone (`rule_rows`), not what the library would hold",
+    )
     args = ap.parse_args(argv)
     results = []
     for f in files_of(args.family, args.paths):
+        if args.raw:
+            try:
+                results.append((f, rule_rows(args.family, f)))
+            except OSError as e:
+                results.append((f, str(e)))
+            continue
+        folder, tag = library_of(f)
+        kept = kept_answers(folder)[0] if folder else None
         try:
-            results.append((f, PARSERS[args.family](f)))
-        except OSError as e:
-            results.append((f, str(e)))
-    print(table(args.family, results))
+            lines, report = read_guideline(f, tag, kept)
+        except Exception as e:  # noqa: BLE001 - one file's fault is its row of the table
+            results.append((f, None, (str(e) or type(e).__name__)[:160]))
+            continue
+        rows = [dict(x[3], text=x[2]) for x in lines]
+        results.append((f, report.get("rows_family"), rows or report.get("rows_error") or []))
+    print(table(args.family, results) if args.raw else library_table(results))
     if args.json:
         with open(args.json, "w", encoding="utf-8") as out:
             json.dump(
-                {os.path.basename(f): r for f, r in results if not isinstance(r, str)},
+                {os.path.basename(r[0]): r[-1] for r in results if not isinstance(r[-1], str)},
                 out,
                 ensure_ascii=False,
                 indent=1,

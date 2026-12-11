@@ -217,7 +217,7 @@ def test_twins_settle_each_copy_by_its_own_answer():
         {"page": 30, "text": SPIN % 4, "strength": "I", "level": "B", "number": "9.2"},
     ]
     marked, _ = er.mark_twins(esc, "esc")  # the marking runs first, at every build
-    lines = ei.row_lines(0, "abc", marked, "esc")
+    lines = ei.rows_module().row_lines(0, "abc", marked, "esc")
     rows = [dict(line[3], text=line[2]) for line in lines]
     for r, m in zip(rows, marked):
         r.update({k: m[k] for k in ("second_strength", "second_level")})
@@ -257,8 +257,10 @@ def build(folder):
     real, pdf_pages = dict(module.PARSERS), module.pdf_pages
     try:
         module.pdf_pages = lambda path, **kw: ["Widgets."]
-        module.PARSERS["nice"] = module.PARSERS["esc"] = module.PARSERS["bts"] = lambda path: []
-        module.PARSERS["graded"] = lambda path: [
+        module.PARSERS["nice"] = module.PARSERS["esc"] = module.PARSERS["bts"] = (
+            lambda path, reading: []
+        )
+        module.PARSERS["graded"] = lambda path, reading: [
             {"page": 1, "text": COUNT + " (1B)", "strength": "strong", "certainty": "B"},
             {"page": 1, "text": OIL + " (2C)", "strength": "weak", "certainty": "C"},
             {"page": 2, "text": "Gears 2031 before it is counted. (1A)", "strength": "strong"},

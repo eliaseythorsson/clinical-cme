@@ -14,6 +14,7 @@ beside themselves (a library job downloads it there) or else from the plugin."""
 import gzip
 import hashlib
 import json
+import os
 import re
 
 # ---------------------------------------------------------------- the library's files
@@ -35,6 +36,23 @@ ABBREV_FILE = "_abbrev.ai.jsonl"  # the abbreviation pass (issue #324)
 CONTEXT_FILE = "_context.ai.jsonl"  # the context pass (issue #324)
 CARD_ANSWERS = "_cards.ai.jsonl"  # the card pass (issue #310)
 PARAPHRASES = "paraphrases.jsonl"  # the tester export's paraphrases (issue #275)
+YEAR_RE = re.compile(r"(?<!\d)(19|20)\d{2}(?!\d)")
+
+
+def document_tag(rel, told=None):
+    """(year, tag) of a library file `rel` as the library's header gives them: its entry in
+    `library.json` (`told`) where it gives them, else the year its file name holds and, where it
+    holds one, its name as the guideline tag ("ESC AF 2024.pdf": "ESC AF 2024"; underscores as
+    spaces); None for what is not there."""
+    told = told or {}
+    name = os.path.splitext(os.path.basename(rel))[0]
+    year = told.get("year")
+    if not isinstance(year, int):
+        m = YEAR_RE.search(name)
+        year = int(m.group(0)) if m else None
+    tag = told.get("tag") or (" ".join(name.replace("_", " ").split()) if year else None)
+    return year, tag
+
 
 # ---------------------------------------------------------------- folding text
 #

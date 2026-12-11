@@ -1,7 +1,7 @@
 # The AI pass for ESC guidelines: the brief
 
 Issue #268 (part of #249; plan #245). An ESC guideline's recommendations are read twice,
-independently: by rule (`evidence_rows.py esc`, issue #265) and by a model under this brief.
+independently: by rule (`evidence_rows.py esc --raw`, issue #265) and by a model under this brief.
 `evidence_rows.py merge` then sets the two side by side. Where both read a recommendation with
 the same class and level, the row keeps the rule's wording (it stands whole on the page) and is
 marked `rule+ai`, an agreed reading (ADR 0030). A recommendation only the model read is kept as `ai`, unconfirmed (a
@@ -33,7 +33,8 @@ For each ESC file, in the library folder (`evidence_rows.py` from the repository
    on their page, marked unsure), each disagreement with its page and the two readings, and each
    line of the answer that is not a row. Note the tokens the agent used.
 4. Rebuild the library (`python3 evidence_index.py library <folder> --out
-   <folder>/_index/library.jsonl.gz`): it merges every `_rows/*.ai.jsonl` the same way, and a new
+   <folder>/_index/library.jsonl.gz`; `python3 evidence_rows.py esc "ESC AF 2024.pdf"` first
+   shows what it will hold for the one file, with the answers kept in `_rows/`): it merges every `_rows/*.ai.jsonl` the same way, and a new
    or changed answer counts as a change for `--if-changed`. `summary.json` gives `rows_by_source`
    and, per document, `rows_ai` (the counts, and each disagreement's page and readings, without
    wording), and `rows_open_ended`: the documents with rows that stop at a colon, which are to

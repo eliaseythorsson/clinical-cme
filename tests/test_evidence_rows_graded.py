@@ -227,8 +227,8 @@ def test_no_rows_from_a_document_without_markers():
 def test_graded_is_a_family_of_the_command_line(tmp_path, capsys, monkeypatch):
     (tmp_path / "KDIGO widgets 2031.pdf").write_text("x")
     fake = pages(["2.2.1: We recommend widgets for adults with widget disease (1B)."])
-    monkeypatch.setitem(er.PARSERS, "graded", lambda p: er.graded_rows(fake))
-    assert er.main(["graded", str(tmp_path)]) == 0
+    monkeypatch.setitem(er.PARSERS, "graded", lambda p, reading: er.graded_rows(fake))
+    assert er.main(["graded", str(tmp_path), "--raw"]) == 0
     assert "| KDIGO widgets 2031.pdf | 1 | 1 | strong 1 | 0 |" in capsys.readouterr().out
 
 

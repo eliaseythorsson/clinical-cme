@@ -48,7 +48,7 @@ def index():
             {"page": p + 2, "text": t, "section": s, "strength": "strong", "level": "B"}
             for p, (t, s) in enumerate(rows)
         ]
-        recs = ei.row_lines(n, docs[n]["sha"], parsed, family)
+        recs = ei.rows_module().row_lines(n, docs[n]["sha"], parsed, family)
         docs[n]["rows"], docs[n]["rows_family"] = len(recs), family
         lines += recs
     return ei.header_of("personal", "2031-01-01", docs), lines

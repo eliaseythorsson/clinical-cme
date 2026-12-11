@@ -157,10 +157,10 @@ def test_tidy_reads_the_pages_of_rows_with_a_flattened_power_only(tmp_path):
         {"page": 2, "text": "Offer widgets below 30×109 per litre."},
         {"page": 5, "text": "Offer gadgets."},
     ]
-    er.tidy(rows, str(path), run=run)
+    er.tidy(rows, str(path), er.Reading(run))
     assert rows[0]["text"] == "Offer widgets below 30×10⁹ per litre."
     assert sorted(a[a.index("-f") + 1] for a in asked) == ["2", "3"]
-    assert er.tidy([{"page": 1, "text": "Offer gadgets."}], str(path), run=run)
+    assert er.tidy([{"page": 1, "text": "Offer gadgets."}], str(path), er.Reading(run))
     assert len(asked) == 2
 
 
@@ -193,7 +193,7 @@ def test_context_todo_also_lists_the_pages_of_rows_the_model_alone_read(tmp_path
     import sqlite3
 
     views = (["p1"] * 6, ["w1", "w2", "w3", "w4", "w5", "w6"], ["l"] * 6, ["r"] * 6)
-    monkeypatch.setattr(er, "esc_views", lambda pdf: views)
+    monkeypatch.setattr(er, "esc_views", lambda pdf, reading=None: views)
     monkeypatch.setattr(
         er, "esc_rows", lambda *a: [{"page": 2, "text": "A widget.", "heading": "Widgets"}]
     )

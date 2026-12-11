@@ -6,6 +6,7 @@ and the table's sub-heading kept as the row's `context`. Every text here is gene
 
 import json
 import os
+import subprocess
 
 from test_evidence import ei
 
@@ -493,27 +494,31 @@ def test_the_two_todo_commands(tmp_path, capsys, monkeypatch):
     assert capsys.readouterr().out == ""
 
 
-def test_the_readings_of_the_last_pdf_are_kept(tmp_path, monkeypatch):
+def test_the_readings_of_the_last_pdf_are_kept(tmp_path):
     calls = []
 
-    def fake(path, layout, crop, run):
-        calls.append((os.path.basename(path), layout))
-        return ["page of %s" % os.path.basename(path)]
+    def run(cmd, **kw):  # pdftotext
+        calls.append((os.path.basename(cmd[-2]), "-layout" in cmd))
+        return subprocess.CompletedProcess(cmd, 0, b"page of %s" % cmd[-2][-7:].encode(), b"")
 
-    monkeypatch.setattr(er, "_pdftotext", fake)
-    monkeypatch.setattr(er, "_READ", {})
+    reading = er.Reading(run, keep=True)
     one, two = tmp_path / "one.pdf", tmp_path / "two.pdf"
     one.write_bytes(b"%PDF one")
     two.write_bytes(b"%PDF two")
-    assert er.pdf_pages(str(one)) == er.pdf_pages(str(one)) == ["page of one.pdf"]
-    er.pdf_pages(str(one), layout=True)
-    er.pdf_pages(str(two))
-    er.pdf_pages(str(one))  # only the last file's are kept
+    once = er.pdf_pages(str(one), reading=reading)
+    assert once == er.pdf_pages(str(one), reading=reading) == ["page of one.pdf"]
+    er.pdf_pages(str(one), layout=True, reading=reading)
+    er.pdf_pages(str(two), reading=reading)
+    er.pdf_pages(str(one), reading=reading)  # only the last file's are kept
     assert calls == [("one.pdf", False), ("one.pdf", True), ("two.pdf", False), ("one.pdf", False)]
-    # a list's heading in the plain reading: the -layout reading too, for the list
+    # a reading of its own for each caller that gives none, and none kept with a test's run
     calls[:] = []
-    monkeypatch.setattr(er, "_READ", {})
-    er.abbreviation_sources(str(one))
+    er.pdf_pages(str(one), reading=er.Reading(run))
+    er.pdf_pages(str(one), reading=er.Reading(run))
+    assert len(calls) == 2
+    # no list's heading in the plain reading: no -layout reading, for the list
+    calls[:] = []
+    er.abbreviation_sources(str(one), reading=er.Reading(run, keep=True))
     assert calls == [("one.pdf", False)]
 
 
@@ -521,7 +526,7 @@ def test_context_todo_reads_the_rows_by_every_view_and_lists_the_pages_rows(tmp_
     import sqlite3
 
     views = (["p1", "p2", "p3", "p4"], ["w1", "w2", "w3", "w4"], ["l1"] * 4, ["r1"] * 4)
-    monkeypatch.setattr(er, "esc_views", lambda pdf: views)
+    monkeypatch.setattr(er, "esc_views", lambda pdf, reading=None: views)
     got = []
 
     def rows(plain, whole, left, right):

@@ -324,11 +324,10 @@ def test_font_runs_asks_pdftohtml_only_for_a_file_with_one_of_the_fonts(tmp_path
         (b"%PDF-1.5 " + objstm(b"/BaseFont /ABCDEF+AdvPi1"), ["pdftohtml"], want),
         (b"%PDF-1.4 /FontName /ABCDEF+AdvPi1", ["pdftohtml"], want),
     ):
-        er._FONTS.clear()
+        reading = er.Reading(run)
         calls[:] = []
         pdf.write_bytes(data)
-        got, keys = er.font_runs(str(pdf), run)
+        got, keys = er.font_runs(str(pdf), reading)
         assert (got, calls) == (runs, asked)
-    er.font_runs(str(pdf), run)
-    assert calls == ["pdftohtml"]  # kept for the last file
-    er._FONTS.clear()
+    er.font_runs(str(pdf), reading)
+    assert calls == ["pdftohtml"]  # kept for the file, in its reading
