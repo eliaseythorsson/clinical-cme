@@ -155,7 +155,8 @@ def _pdftotext(path, layout, crop, run):
 #
 # Some publishers' fonts set a sign as a letter of a symbol font: Elsevier's set the micro sign as
 # an "m" of a Greek font, an en dash as an "e", a tilde as a "w"; the ESC's 2022 fonts "<" and ">"
-# as "," and ".". pdftotext gives the letter, so "µg" reads "mg". `pdftohtml -xml` names each run
+# as "," and "."; another Elsevier font "≥" and "≤" as "$" and "#". pdftotext gives the letter,
+# so "µg" reads "mg". `pdftohtml -xml` names each run
 # of text's font: a run that is that glyph alone, in a font named below, is put right in the
 # pdftotext reading at the place whose text around it is the same (`font_signs`). Each font and
 # glyph was compared with page images in several guidelines (issue #330); a glyph of these fonts
@@ -176,6 +177,8 @@ FONT_SIGNS = (
     (("AdvPS44A44B",), {"e": "–", "d": "—"}, None),
     (("AdvPS3FDD77",), {"w": "~"}, None),
     (("AdvPS7DA6",), {".": ">", ",": "<"}, None),
+    # Elsevier's comparison signs in another font of theirs (ACCP, ATS, ELN, KDIGO)
+    (("AdvOT8817665d",), {"$": "≥", "#": "≤", ".": ">", ",": "<"}, None),
 )
 # characters compared before and after the glyph, in turn: both sides, then one side alone (a
 # -layout reading sets a table's next column beside the glyph)

@@ -113,6 +113,34 @@ def test_the_esc_fonts_comparison_signs_read_beside_a_table_column():
     )
 
 
+def test_elseviers_comparison_signs_set_as_dollar_hash_and_stops():
+    runs = er.font_runs_of(
+        xml(
+            [
+                (TEXT_FONT, "stop widgets for"),
+                ("AdvOT8817665d", "#"),
+                (TEXT_FONT, "7 days when gadgets reach"),
+                ("AdvOT8817665d", "$"),
+                (TEXT_FONT, "20% (index"),
+                ("AdvOT8817665d", "."),
+                (TEXT_FONT, "35, count"),
+                ("AdvOT8817665d", ","),
+                (TEXT_FONT, "25 000/"),
+                ("AdvOT8817665d", "m"),
+                (TEXT_FONT, "L). Widgets end."),
+            ]
+        )
+    )
+    page = (
+        "stop widgets for # 7 days when gadgets reach\n$ 20% (index . 35, count , 25 000/mL)."
+        " Widgets end.\n"
+    )
+    assert er.font_signs([page], runs) == [
+        "stop widgets for ≤ 7 days when gadgets reach\n≥ 20% (index > 35, count < 25 000/µL)."
+        " Widgets end.\n"
+    ]
+
+
 def test_a_files_control_characters_are_the_signs_seen_on_its_pages():
     page = "\x03 Give widgets for grade \x022 events at \x0410 mg, \x05 gadgets, 3 \x06 30 mg\n"
     assert er.control_signs([page], "ESMO irAE 2022.pdf") == [
