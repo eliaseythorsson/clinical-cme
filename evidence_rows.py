@@ -1927,10 +1927,9 @@ GRADED_WORDS_REV = (
     r"[(\[]?(?P<r_certainty>" + _CERTAINTY + r")" + _EVIDENCE + r"\s*[,;]\s*"
     r"(?P<r_strength>strong|conditional|weak)\s+recommendation(?:[^()\[\]\n]{0,60}[)\]])?"
 )
-# ESMO: level and grade, "[I, A]", "[II, B]"; EHA-EMN also "[panel consensus; IV, C]" (issue #336)
-GRADED_ESMO = (
-    r"\[(?:panel\s+consensus\s*;\s*)?(?P<s_certainty>I|II|III|IV|V)\s*,\s*(?P<s_strength>[A-E])\]"
-)
+# ESMO: level and grade, "[I, A]", "[II, B]"; EHA-EMN also "[panel consensus; IV, C]" and
+# "[panel consensus, IV, C]" (issue #336)
+GRADED_ESMO = r"\[(?:panel\s+consensus\s*[;,]\s*)?(?P<s_certainty>I|II|III|IV|V)\s*,\s*(?P<s_strength>[A-E])\]"
 GRADED_MARK = re.compile(
     "|".join(
         [

@@ -244,6 +244,8 @@ def test_lettered_and_colon_numbers_and_the_panels_consensus():
     assert [r["number"] for r in rows] == ["29a", "29b", "32"]
     m = er.GRADED_MARK.search("Widgets can be swapped [panel consensus; V, B].")
     assert er.graded_grade(m)["strength"] == "B"
+    m = er.GRADED_MARK.search("Widgets can be swapped [panel consensus, IV, C].")
+    assert (er.graded_grade(m)["strength"], er.graded_grade(m)["certainty"]) == ("C", "IV")
 
 
 # ---------------------------------------------------------------- item 4: ESC rows run together
