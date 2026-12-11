@@ -2264,8 +2264,12 @@ GRADED_EASL18 = r"\((?P<e_certainty>I|II-[123]|III)\s*;\s*(?P<e_strength>[12])\)
 # recommendation, low certainty of evidence]", "Strong recommendation, high quality evidence."
 # and the other way round, "(moderate quality evidence; weak recommendation)"
 _CERTAINTY = r"(?:very\s+low|low|moderate|high)"
-# a level printed as a range, "low to very low" (issue #338)
-_CERTAINTY = r"%s(?:\s+to\s+%s)?" % (_CERTAINTY, _CERTAINTY)
+# a level printed as a range, "low to very low" (issue #338), "low- or very-low" (issue #360)
+_CERTAINTY = r"%s(?:\s+to\s+%s|-\s*or\s+%s)?" % (
+    _CERTAINTY,
+    _CERTAINTY,
+    _CERTAINTY.replace(r"very\s+low", r"very[\s-]+low"),
+)
 _EVIDENCE = r"(?:[\s-]+(?:certainty|quality|level))?(?:\s+(?:of\s+)?evidence)?"
 GRADED_WORDS = (
     r"[(\[]?(?P<g_strength>strong|conditional|weak)\s+recommendation\s*[,;]\s*"

@@ -31,8 +31,24 @@ def test_a_slice_that_starts_inside_a_line_has_no_bullet_at_its_start():
         ("Small widgets.—Widgets smaller", "strong"),
         ("Widgets of 6 mm or more should", "weak"),
     ]
+    # the marker is read whole, its certainty a range printed with a hyphen
+    assert rows[0]["text"].endswith("low- or very-low-quality evidence)")
+    assert rows[0]["certainty"] == "low- or very-low"
     # the next statement starts at its own sentence, not at the hyphen left after the marker
     assert rows[1]["text"].endswith("high-quality evidence.)")
+
+
+def test_a_slice_inside_a_line_is_still_no_bullet_when_the_marker_is_cut_short():
+    # the guard on its own: a marker the parser reads only in part, then "- " in its line
+    page = (
+        "Widgets smaller than 6 mm need no gear checks (strong recommendation, low- and\n"
+        "some evidence). These notes go on.\n"
+        "Widgets of 6 mm or more should be checked at 12 months (weak recommendation, "
+        "high-quality evidence).\n"
+    )
+    rows = er.graded_rows([page])
+    assert [r["strength"] for r in rows] == ["strong", "weak"]
+    assert rows[1]["text"].startswith("Widgets of 6 mm or more")
 
 
 def test_a_bullet_at_a_lines_start_still_leads_in():
