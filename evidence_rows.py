@@ -1872,6 +1872,9 @@ NICE_POINTER = re.compile(
     r"|refer to (?:the )?(?:NICE|recommendations?|guidance|section))\b",
     re.I,
 )
+# what a pointer asks besides ("..., but involve widgets", "..., and check gears"): it is a
+# recommendation of its own (review of #348)
+NICE_POINTER_MORE = re.compile(r",\s+(?:but|and(?:\s+also)?)\s+(?!the\b|in\b|on\b|for\b)[a-z]")
 NICE_ENDS_IN_MODAL = re.compile(r"\b(?:should|must|may|can|could)(?:\s+\w+ly)?$", re.I)
 NICE_FIRST_SENTENCE = re.compile(r"(?<=[.;])\s+(?=[A-Z])")
 
@@ -1931,16 +1934,17 @@ def _nice_clause_strength(main):
 def _nice_pointer(text, first):
     """Whether a recommendation only points to other guidance: one sentence (its date aside),
     no list, whose main clause (the whole, or what follows a top-level comma) opens with
-    NICE_POINTER."""
+    NICE_POINTER, and that asks nothing more after it ("..., but involve widgets", "..., and
+    check gears": NICE_POINTER_MORE; review of #348)."""
     if "•" in text or NICE_DATED.sub("", text).strip() != NICE_DATED.sub("", first).strip():
         return False
     if NICE_POINTER.match(first):
-        return True
+        return not NICE_POINTER_MORE.search(first)
     depth = 0
     for i, ch in enumerate(first):
         depth += ch in "([" and 1 or (-1 if ch in ")]" and depth else 0)
         if ch == "," and depth == 0 and NICE_POINTER.match(first[i + 1 :].lstrip()):
-            return True
+            return not NICE_POINTER_MORE.search(first[i + 1 :])
     return False
 
 
@@ -3565,6 +3569,8 @@ def raised_marks_of(xml):
         flat, marks, ref, open_at = "", [], None, None
         for top, left, width, height, body in _XML_RUN.findall(chunk):
             text = "".join(_unescape(re.sub(r"<[^>]+>", "", body)).split())
+            if not text:  # a glyph without text ("375", a dash not mapped, "377"): one mark goes on
+                continue
             top, left, width, height = int(top), int(left), int(width), int(height)
             raised = (
                 ref is not None
@@ -3650,7 +3656,9 @@ def _mark_alone(text, where, span):
 def drop_marks(rows, pages):
     """(rows, changed) with the raised marks of their page and the next (`pages`, as
     `raised_marks_of` gives them, from page 1) taken out of their text where `raised_keys` finds
-    them; the spaces around a mark taken out made one. A row with none is left as it was."""
+    them; the spaces around a mark taken out made one. A row with none is left as it was.
+    Reference numbers between a sentence's end and the next row read on (ESC_RUN_ON) are left:
+    `esc_run_on` cuts the row there after the model's rows are merged (review of #348)."""
     keys = [raised_keys(p) for p in pages]
     changed = 0
     for r in rows:
@@ -3661,9 +3669,12 @@ def drop_marks(rows, pages):
         text = r["text"]
         flat, where = _flat(text)
         cut = set()
+        run_on = {i for m in ESC_RUN_ON.finditer(text) for i in range(m.start(), m.end())}
         for key, before, length in sorted(mine, key=lambda k: -len(k[0])):
             for p in _find_all(flat, key):
                 span = range(p + before, p + before + length)
+                if any(where[i] in run_on for i in span):
+                    continue
                 if not cut.intersection(span) and _mark_alone(text, where, span):
                     cut.update(span)
         if not cut:
@@ -4752,9 +4763,10 @@ TWIN_SOFT = re.compile(
     r"|[a-e]|i{1,3}|iv|v|iia|iib|and|or|the|a|an|of|in|to|with|for)$",
     re.I,
 )
-# a grade's words that elsewhere name a risk or a severity ("high risk"): soft only in a graded
-# or BTS statement, whose grade stands in its wording
-TWIN_GRADED_ONLY = re.compile(r"^(?:high|moderate|low|very)$", re.I)
+# a grade's words that elsewhere name a risk or a severity ("high risk"), a type or a class
+# ("type I" and "type III" widgets, "type B"): soft only in a graded or BTS statement, whose
+# grade stands in its wording (review of #348)
+TWIN_GRADED_ONLY = re.compile(r"^(?:high|moderate|low|very|[b-e]|i{1,3}|iv|v|iia|iib)$", re.I)
 _TWIN_WORD = re.compile(r"\w[\w.%-]*|[<>≤≥=]")
 _TWIN_SIGN = re.compile(r"[<>≤≥]")
 

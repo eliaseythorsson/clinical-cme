@@ -90,6 +90,9 @@ def test_a_graded_grade_word_is_soft_but_a_risk_word_is_not_elsewhere():
     a = row("Widgets are recommended for loose gears at high risk.")
     b = row("Widgets are recommended for loose gears at low risk.")
     assert er.twin_kinds(a, b, "esc") is None
+    a = row("It is recommended to re-tighten widgets with type I gear loss after rod work.")
+    b = row("It is recommended to re-tighten widgets with type III gear loss after rod work.")
+    assert er.twin_kinds(a, b, "esc") is None  # a type is no grade outside a graded statement
 
 
 def test_a_twin_already_disputed_keeps_its_second_reading():
@@ -206,6 +209,17 @@ def test_nice_a_recommendation_that_only_points_elsewhere_is_see():
         er.nice_strength("For people with widgets, follow the recommendations on rods in gears.")
         == "see"
     )
+    assert (
+        er.nice_strength("For widgets, follow recommendations 1.2.1 to 1.2.4, but involve gears.")
+        == "offer"
+    )
+    assert er.nice_strength(
+        "If rods are loose, follow the recommendations on gears, and check rods."
+    ) == ("offer")
+    assert (
+        er.nice_strength("For widgets, see the guideline on gears, and the decision aid on rods.")
+        == "see"
+    )
     assert er.nice_strength("See a widget specialist within 24 hours.") == "offer"
     assert er.nice_strength("Offer widgets. See the recommendations on rods.") == "offer"
     assert er.nice_strength("Be aware that widgets may be loose (see the guideline on gears).") == (
@@ -250,6 +264,42 @@ def test_raised_marks_are_taken_out_of_esc_rows_by_their_place_and_height():
     assert rows[1]["text"] == "Rods H2O are cut by treatment alone."  # a subscript is kept
     assert rows[2]["text"] == "Rods H2O are cut by treatment according to gears."  # a word's "a"
     assert rows[3]["text"] == "Widgets above 20 mmHgc are recommended."  # another page
+
+
+XML_RUN_ON = """<page number="1">
+<text top="100" left="64" width="200" height="14" font="1">Widgets are recommended for gears.</text>
+<text top="97" left="264" width="13" height="9" font="2">375</text>
+<text top="97" left="277" width="7" height="9" font="3"></text>
+<text top="97" left="285" width="13" height="9" font="2">377</text>
+<text top="120" left="64" width="200" height="14" font="1">Rods should be considered in</text>
+<text top="117" left="264" width="13" height="9" font="2">412</text>
+<text top="117" left="277" width="7" height="9" font="3"></text>
+<text top="117" left="285" width="13" height="9" font="2">414</text>
+<text top="120" left="300" width="100" height="14" font="1">widget care.</text>
+</page>"""
+
+
+def test_reference_numbers_before_the_next_row_read_on_are_left_for_esc_run_on():
+    # review of #348: a dash without text between two raised numbers leaves no half of the
+    # range behind, and numbers where the next row was read on stay for `esc_run_on` to cut
+    pages = er.raised_marks_of(XML_RUN_ON)
+    rows = [
+        {
+            "page": 1,
+            "text": "Widgets are recommended for gears.375-377 Rods should be considered for widget gear tension.",
+        },
+        {"page": 1, "text": "Rods should be considered in412-414 widget care."},
+    ]
+    rows, changed = er.drop_marks(rows, pages)
+    assert changed == 0
+    assert rows[0]["text"] == (
+        "Widgets are recommended for gears.375-377 Rods should be considered for widget gear tension."
+    )
+    assert rows[1]["text"] == "Rods should be considered in412-414 widget care."
+    rows = er.esc_run_on(
+        rows + [{"page": 1, "text": "Rods should be considered for widget gear tension."}]
+    )
+    assert rows[0]["text"] == "Widgets are recommended for gears."
 
 
 def test_a_sub_heading_read_into_a_rows_start_is_cut_and_the_models_section_taken():
