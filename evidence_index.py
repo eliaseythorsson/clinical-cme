@@ -1168,12 +1168,45 @@ def build_cards(db_path, blueprint, today, top=CARD_ROWS, candidates=0, answers=
                 )
             return offered[(sid, n, tag)]
 
-        def widened(rows, sid, n, point, tag, documents, found, every, words):
-            """(rows, key) of a pair's candidates `rows` widened (issue #364), or None when
-            nothing is left to add: up to CARD_WIDEN rows not already among them, taken in turn
-            from the rest of the point's own match over the whole guideline (`every` after the
-            first `found`) and from the candidates offered to the other points of its
-            sub-topic that cite the same guideline, the nearest point first."""
+        def beside(rows, answer, documents, ranked):
+            """The rows that stand beside the ones an answer kept (or, where it kept none,
+            beside its first candidate): under the same section heading, or for a row without
+            one on its page or the next or the one before, nearest in the guideline's order
+            first. A recommendation table's other rows are often the part the answer missed."""
+            ids = [k["row"] for k in answer["keep"]] or [r["row"] for r in rows[:1]]
+            within = ", ".join(str(int(d)) for d in documents)
+            out = []
+            for rid in ids:
+                got = db.execute(
+                    "select rowid, doc, section, page from rows where id = ? and doc in (%s)"
+                    % within,
+                    (rid,),
+                ).fetchone()
+                if got is None:
+                    continue
+                at, doc, section, page = got
+                if section:
+                    near = db.execute(
+                        "select rowid from rows where doc = ? and section = ? and rowid != ? "
+                        "order by abs(rowid - ?), rowid",
+                        (doc, section, at, at),
+                    )
+                else:
+                    near = db.execute(
+                        "select rowid from rows where doc = ? and page between ? and ? "
+                        "and rowid != ? order by abs(rowid - ?), rowid",
+                        (doc, (page or 0) - 1, (page or 0) + 1, at, at),
+                    )
+                out += [ranked.get(r, (r, 0.0, [])) for (r,) in near.fetchmany(CARD_WIDEN)]
+            return out
+
+        def widened(rows, answer, sid, n, point, tag, documents, found, every, words):
+            """(rows, key) of a pair's candidates `rows` widened (issue #364) after `answer`
+            found none or part, or None when nothing is left to add: up to CARD_WIDEN rows not
+            already among them, taken in turn from the rest of the point's own match over the
+            whole guideline (`every` after the first `found`), from the rows beside the ones
+            the answer kept (`beside`), and from the candidates offered to the other points of
+            its sub-topic that cite the same guideline, the nearest point first."""
             own = list(every[len(found) :])
             ranked = {x[0]: x for x in every}
             near = []
@@ -1184,9 +1217,10 @@ def build_cards(db_path, blueprint, today, top=CARD_ROWS, candidates=0, answers=
                         ranked.get(x[0], (x[0], 0.0, []))
                         for x in offered_to(sid, m, other, tag_key(tag), documents)
                     ]
+            mates = beside(rows, answer, documents, ranked)
             have, seen, more = {r["row"] for r in rows}, set(), []
-            for pair in itertools.zip_longest(own, near):
-                for x in pair:
+            for turn in itertools.zip_longest(own, mates, near):
+                for x in turn:
                     if x is None or x[0] in seen:
                         continue
                     seen.add(x[0])
@@ -1239,8 +1273,8 @@ def build_cards(db_path, blueprint, today, top=CARD_ROWS, candidates=0, answers=
                                 p,
                                 t,
                             ),
-                            lambda rows, s=sid, m=n, p=point, t=tag, d=documents, f=found, e=every, w=words: (
-                                widened(rows, s, m, p, t, d, f, e, w)
+                            lambda rows, a, s=sid, m=n, p=point, t=tag, d=documents, f=found, e=every, w=words: (
+                                widened(rows, a, s, m, p, t, d, f, e, w)
                             ),
                         )
                         if settled[4]:
@@ -1486,8 +1520,8 @@ def settle_pair(base, answers, earlier, joined, previous=None, widen=None):
     latest earlier answer that still has a kept row in the guideline (or kept none), and (rows,
     key) the candidates to ask: the pair's own with the rows `seed` kept joined.
 
-    With `widen(rows)` (issue #364), an answer that stands but found no governing row or only
-    part (`card_answer_wants`) has its candidates widened (`widen` gives the (rows, key), or
+    With `widen(rows, answer)` (issue #364), an answer that stands but found no governing row
+    or only part (`card_answer_wants`) has its candidates widened (`widen` gives the (rows, key), or
     None when there is nothing to add): the answer to the wider candidates stands when there is
     one; else the pair is asked again with them, its answer the `seed` meanwhile. The fifth
     item says so: "widened", "reopened", or None."""
@@ -1511,7 +1545,7 @@ def settle_pair(base, answers, earlier, joined, previous=None, widen=None):
             seeds.append(first)
             found = standing([first])
     if found is not None:
-        wider = widen(found[1]) if widen and card_answer_wants(found[0]) else None
+        wider = widen(found[1], found[0]) if widen and card_answer_wants(found[0]) else None
         if wider is not None:
             answer = answers.get(wider[1])
             if card_answer_fits(answer, wider[0]):
