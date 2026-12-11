@@ -264,7 +264,13 @@ def test_a_closing_summarys_partial_copies_are_left_out():
     front = [{"page": 1, "text": " ".join(r["text"] for r in body)}]
     assert er.graded_summary_copies(front + copies) == front + copies
     assert er.graded_summary_copies(body + copies[:3]) == body + copies[:3]
-
+    # a row inside another's letters but not its words is no copy
+    parts = [{"page": 12, "text": "goes on with sprockets %d" % p} for p in (3, 5, 7, 9)]
+    near = [
+        dict(r, text=r["text"].replace("sprockets %d" % p, "sprockets %d0" % p))
+        for r, p in zip(body, (3, 5, 7, 9))
+    ]
+    assert er.graded_summary_copies(near + parts) == near + parts
 
 
 def test_a_supplement_footer_inside_a_word_is_taken_out_and_the_word_joined():

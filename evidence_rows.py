@@ -2311,7 +2311,11 @@ def graded_summary_copies(rows):
     copies = {}
     for i, r in enumerate(rows):
         for j, o in enumerate(rows):
-            if o["page"] < r["page"] and len(bare[j]) > len(bare[i]) + 10 and bare[i] in bare[j]:
+            if (  # word for word: whole words only
+                o["page"] < r["page"]
+                and len(bare[j]) > len(bare[i]) + 10
+                and " %s " % bare[i] in " %s " % bare[j]
+            ):
                 copies[i] = j
                 break
     if len(copies) < GRADED_COPIES_LEAST:
