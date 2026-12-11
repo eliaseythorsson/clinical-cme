@@ -222,9 +222,17 @@ def _pieces(para, size):
 # ---------------------------------------------------------------- reading a document
 
 
-def pdf_pages(path, run=subprocess.run):
+def pdf_pages(path, run=subprocess.run, module=None):
     """The pages of a PDF as plain text, by `pdftotext`; raises OSError when it is not there
-    or fails."""
+    or fails. With `module` (evidence_rows), its `passage_pages`: the same reading with the
+    signs, units and powers of ten put right as the rows' are (issue #340)."""
+    if module is not None and hasattr(module, "passage_pages"):
+        try:
+            return module.passage_pages(path, run=run)
+        except OSError:
+            raise
+        except Exception:  # noqa: BLE001 - a fault in the fixes costs them, not the passages
+            pass
     done = run(
         ["pdftotext", "-enc", "UTF-8", "-q", path, "-"],
         stdout=subprocess.PIPE,
@@ -359,12 +367,13 @@ def jats_blocks(data):
     return out
 
 
-def document_blocks(path, run=subprocess.run):
-    """[(page or None, heading or None, paragraph)] of one document, by its file type."""
+def document_blocks(path, run=subprocess.run, module=None):
+    """[(page or None, heading or None, paragraph)] of one document, by its file type (a PDF's
+    pages read by `pdf_pages`, with `module`'s sign fixes where it is given)."""
     kind = os.path.splitext(path)[1].lower()
     if kind == ".pdf":
         out = []
-        for n, page in enumerate(strip_running_lines(pdf_pages(path, run)), 1):
+        for n, page in enumerate(strip_running_lines(pdf_pages(path, run, module)), 1):
             heading = out[-1][1] if out else None
             for h, para in paragraphs(page, numbered_only=True):
                 heading = h or heading
@@ -1078,7 +1087,7 @@ def index_document(folder, rel, doc, n, module, held, run=subprocess.run):
     runs it for each document, in turn or several at once."""
     path = os.path.join(folder, rel)
     try:
-        blocks = document_blocks(path, run)
+        blocks = document_blocks(path, run, module)
         found = passages(blocks)
     except (OSError, ValueError) as e:
         doc["error"] = (str(e) or type(e).__name__)[:160]

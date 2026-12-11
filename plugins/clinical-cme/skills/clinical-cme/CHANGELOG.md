@@ -7,6 +7,13 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 
 ## Unreleased
 
+- **Library passages read with the rows' sign fixes** (#340). The passages a check reads on a
+  miss now have the same signs, micro signs and powers of ten put right as the rows: a symbol
+  font's glyphs and a file's control characters, a comparison sign a font garbled, and a power
+  of ten whose exponent the page printed raised ("×10⁹"). One kidney guideline's comparison
+  signs set in other glyphs read as the signs, and a power of ten whose exponent was read on a
+  line of its own gets it back, in passages and rows (four rows' wording changed: those without
+  a number get new ids).
 - **Library rows: faults left after #336** (#338). A sentence whose items each carry a grade
   keeps its verb after the last one (a row cut there could say the opposite); a statement of
   two sentences in a boxed recommendation, or in a summary table, is read whole; an evidence
