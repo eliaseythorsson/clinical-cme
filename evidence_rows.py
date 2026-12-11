@@ -14,7 +14,10 @@ guideline text, so they stay where the learner's library is (`docs/personal-libr
     python3 evidence_rows.py read FILE.pdf [--pages 3,7-9] [--no-halves]
         The pages of an ESC guideline the AI pass reads (issue #268; the brief is
         `docs/esc-ai-pass.md`): each page with a recommendation table, whole and by half, as
-        -layout gives it. Its size (and about how many tokens) goes to stderr.
+        -layout gives it. Its size (and about how many tokens) goes to stderr. `--generic`: of a
+        guideline no rule reads (issue #282; the brief is `docs/guideline-ai-pass.md`), the
+        pages that hold a strength or grade marker, each in reading order (`--layout`: as
+        -layout gives it too, for a table; `--window N`: only the lines near a marker).
 
     python3 evidence_rows.py abbrev-todo LIBRARY.db [--answers FILE] [--tag TAG ...] [--limit N]
         The rows whose abbreviations no rule source explained, or explained in unlike ways, and
@@ -93,6 +96,11 @@ the signs they stand for, `font_signs` and `control_signs`, issue #330):
            "strong" or "conditional", each perhaps ", by consensus" (GRADE, 2023 on); "grade A"
            to "grade D" (older guidelines; several as printed); or "good practice point".
            `number` where the guideline labels them ("A1", oxygen 2017).
+
+A guideline no family reads (issue #282) has its rows from a model's answer alone
+(`generic_rows`, `with_ai`; the brief is `docs/guideline-ai-pass.md`): page, text, strength and
+level (the certainty) in the publisher's own words as printed, number, section, context, grade;
+`source` "ai", unconfirmed.
 
 Python 3.8+, standard library only; PDFs need `pdftotext` and `pdfinfo` (poppler-utils).
 """
@@ -3719,8 +3727,13 @@ def with_ai(rows, path):
     if not os.path.isfile(path):
         return rows, None
     with open(path, encoding="utf-8") as f:
-        ai, problems = ai_rows(f.read())
-    merged, report = merge(rows, ai, rule_only=False)
+        text = f.read()
+    if is_generic(text):  # issue #282: an answer in the publisher's own grades, not ESC's
+        return with_generic(rows, text, path)
+    ai, problems = ai_rows(text)
+    # an answer that gives no row (empty, or not ESC's lines) has read nothing: the rule's rows
+    # stand rather than being left out as unread
+    merged, report = merge(rows, ai, rule_only=not ai)
     report["problems"] = len(problems)
     # the model's rows too; the file is named after the PDF. A rule row with the next one read
     # on is cut where that row starts, now that the model may have read it (issue #334)
@@ -3753,6 +3766,242 @@ def merge_report(name, report, problems=()):
     for p in problems:
         out.append("  problem: %s" % p)
     return "\n".join(out)
+
+
+# ---------------------------------------------------------------- a guideline no rule reads
+#
+# Issue #282 (the brief is `docs/guideline-ai-pass.md`): where no family's parser reads a
+# document, a model reads its recommendations under the generic brief and its answer, kept as
+# the ESC answers are (AI_FOLDER), gives the document's rows: source "ai", unconfirmed. Its
+# lines name the strength and the certainty in the publisher's own words as printed
+# (GENERIC_FIELDS) and have no `class`, which is how they are told from an ESC answer. A
+# document a rule does read keeps the rule's rows: such an answer is held, not merged (two
+# readings in unlike grades are not compared here).
+GENERIC_FIELDS = (
+    "page",
+    "number",
+    "section",
+    "context",
+    "text",
+    "strength",
+    "certainty",
+    "grade",
+    "unsure",
+    "note",
+)
+# what marks a page as one that holds recommendations: a panel's verb, a heading of a block of
+# statements, a strength or a certainty in words, a grade's letters, a column's name
+GENERIC_MARK = re.compile(
+    r"\b[Ww]e (?:strongly |conditionally )?(?:recommend|suggest)\b"
+    r"|(?m:^\s*(?:Recommendations?|Statements?|Good practice (?:statement|point)s?"
+    r"|Expert consensus statements?|Key (?:points|recommendations))\b)"
+    r"|(?i:\b(?:strong|weak|conditional)\s+recommendation\b)"
+    r"|(?i:\b(?:quality|certainty|level|strength|grade) of (?:the )?(?:evidence|recommendation)s?\b)"
+    r"|(?i:\b(?:very low|low|moderate|high)[- ](?:quality|certainty)\b)"
+    r"|\b(?:Grade|GRADE):? ?[A-D1-2][A-D1-2]?\b|\((?:[12][A-D]|[A-D]-?I{1,3}|[A-D][12])\)"
+    r"|\bEvidence (?:level )?[A-D]\b|\b(?:LoE|LOE|GoR|SoR|QoE|LoA)\b|⊕"
+    r"|\bClass\s+(?:I|IIa|IIb|III)\b"
+    r"|(?i:\bstrength rating\b|\bungraded\b|\bgood practice statement\b)"
+    r"|(?i:\b(?:strong|weak|conditional),? (?:very low|low|moderate|high)\b)"
+)
+GENERIC_LEAST = 2  # marks a page has at least, to be read
+# a strength's arrows and its words (GRADE's "strong against ↓↓"): a PDF's text layer can give
+# one arrow's glyph for the other, so where they disagree the row is marked unsure
+GENERIC_UP, GENERIC_DOWN = re.compile("[↑⇑⬆]"), re.compile("[↓⇓⬇]")
+GENERIC_AGAINST, GENERIC_FOR = re.compile(r"(?i)\bagainst\b"), re.compile(r"(?i)\bfor\b")
+
+
+def arrows_disagree(said):
+    """Whether a strength or grade as printed has an arrow that points against its words: up
+    with "against", or down with "for" and no "against"."""
+    said = str(said or "")
+    if GENERIC_AGAINST.search(said):
+        return bool(GENERIC_UP.search(said))
+    return bool(GENERIC_FOR.search(said) and GENERIC_DOWN.search(said))
+
+
+GENERIC_GAP = re.compile(r" {5,}")
+
+
+def generic_pass_pages(plain, least=GENERIC_LEAST):
+    """The pages (from 1) the generic AI pass reads: those with `least` marks of a
+    recommendation or more (GENERIC_MARK). It errs on the side of more pages; the owner narrows
+    it with `--pages` where the guideline prints all its recommendations in one table."""
+    return [n + 1 for n, text in enumerate(plain) if len(GENERIC_MARK.findall(text)) >= least]
+
+
+GENERIC_CUT = "[…]"  # where lines of a page were left out (`read --generic --window`)
+GENERIC_AFTER = 3  # lines kept after a marked line: a grade set under its statement
+
+
+def generic_pass_text(plain, whole=(), pages=None, window=None):
+    """What the generic AI pass reads: each page of `pages` (by default `generic_pass_pages`)
+    in reading order (pdftotext without -layout: a column after the other), then, when `whole`
+    is given, as -layout gives it (a table's cells beside each other; a run of five spaces or
+    more cut to four), under a line that names the page and the view. `window`: of the reading
+    order only the lines with a mark, that many lines before each and GENERIC_AFTER after it,
+    a GENERIC_CUT line where others were left out (a page of prose with one block of
+    statements costs a fifth of itself); None: the whole page."""
+
+    def lines(text, gap=False):
+        out = [GENERIC_GAP.sub("    ", x.rstrip()) if gap else x.strip() for x in text.splitlines()]
+        return [x for x in out if x.strip()]
+
+    def near(rows):
+        marked = [i for i, x in enumerate(rows) if GENERIC_MARK.search(x)]
+        keep = set()
+        for m in marked:
+            keep.update(range(m - window, m + GENERIC_AFTER + 1))
+        out = []
+        for i, x in enumerate(rows):
+            if i in keep:
+                out.append(x)
+            elif not out or out[-1] != GENERIC_CUT:
+                out.append(GENERIC_CUT)
+        return out
+
+    out = []
+    for p in pages if pages is not None else generic_pass_pages(plain):
+        if not 1 <= p <= len(plain):
+            continue
+        rows = lines(plain[p - 1])
+        rows = rows if window is None else near(rows)
+        out.append("=== page %d · reading order ===\n%s" % (p, "\n".join(rows)))
+        if p <= len(whole) and whole[p - 1].strip():
+            out.append(
+                "=== page %d · whole page ===\n%s" % (p, "\n".join(lines(whole[p - 1], True)))
+            )
+    return "\n\n".join(out) + "\n"
+
+
+def _page_spans(pages):
+    """Pages as "3-5,8"."""
+    out = []
+    for p in pages:
+        if out and out[-1][1] == p - 1:
+            out[-1][1] = p
+        else:
+            out.append([p, p])
+    return ",".join("%d" % a if a == b else "%d-%d" % (a, b) for a, b in out)
+
+
+def _answer_items(text):
+    """[(line number, object or None)] of a model's answer: JSON lines, a code fence's marks
+    passed over, or one JSON list (as `ai_rows` takes it)."""
+    if text.strip().startswith("["):
+        try:
+            found = json.loads(text)
+        except ValueError:
+            found = None
+        if isinstance(found, list):
+            return [(n + 1, x) for n, x in enumerate(found)]
+    items = []
+    for n, line in enumerate(text.splitlines(), 1):
+        line = line.strip()
+        if not line or line.startswith("```"):
+            continue
+        try:
+            items.append((n, json.loads(line)))
+        except ValueError:
+            items.append((n, None))
+    return items
+
+
+def is_generic(text):
+    """Whether a model's answer is one under the generic brief: its first JSON object that names
+    a grade at all (`class`, `strength`, `certainty` or `grade`), or says that the document
+    sets out no recommendations ({"none": why}), names no `class` (ESC's)."""
+    for _, x in _answer_items(text):
+        if isinstance(x, dict) and any(
+            k in x for k in ("none", "class", "strength", "certainty", "grade")
+        ):
+            return "class" not in x
+    return False
+
+
+def generic_rows(text):
+    """(rows, problems) of a model's answer under the generic brief: JSON lines of
+    GENERIC_FIELDS. A row is {page, section, text, strength, level, source "ai", confirmed 0,
+    unsure} and, where the line has them, `number`, `certainty` and `grade` as printed and
+    `context` ("" read, none); `level` is the certainty (the library's column for it), and a
+    strength or certainty not printed is None. A compound mark the model could not part (a
+    `grade` and neither a strength nor a certainty) is the row's `strength` as printed, so that
+    the library keeps it. A line that lacks a page or a text, or that has a `class` (an ESC
+    answer's line), is not a row but a problem ("line 4: no text"); the line {"none": why} of a
+    document that sets out no recommendations is neither. A row whose strength's arrow points
+    against its words (`arrows_disagree`) is marked unsure and `arrows`."""
+
+    def said(x, key):
+        return " ".join(str(x.get(key) or "").split())
+
+    rows, problems = [], []
+    for n, x in _answer_items(text):
+        if not isinstance(x, dict):
+            problems.append("line %d: not a JSON object" % n)
+            continue
+        if "none" in x:  # the document sets out no recommendations: no row, and no fault
+            continue
+        page, words = x.get("page"), said(x, "text")
+        if not isinstance(page, int) or isinstance(page, bool) or page < 1:
+            problems.append("line %d: page %r" % (n, page))
+        elif not words:
+            problems.append("line %d: no text" % n)
+        elif "class" in x or "strength" not in x:
+            problems.append("line %d: not a line of the generic brief" % n)
+        else:
+            row = {
+                "page": page,
+                "section": said(x, "section") or None,
+                "text": words,
+                "strength": said(x, "strength") or None,
+                "level": said(x, "certainty") or None,
+                "source": "ai",
+                "confirmed": 0,
+                "unsure": bool(x.get("unsure")),
+            }
+            for key in ("number", "certainty", "grade"):
+                if said(x, key):
+                    row[key] = said(x, key)
+            if not row["strength"] and not row["level"] and row.get("grade"):
+                row["strength"] = row["grade"]  # the library has no column for the grade
+            if arrows_disagree(row["strength"]) or arrows_disagree(row.get("grade")):
+                row["unsure"] = row["arrows"] = True  # read the arrow on the page image
+            if "context" in x:
+                row["context"] = said(x, "context")
+            rows.append(row)
+    return rows, problems
+
+
+def with_generic(rows, text, path):
+    """(rows, report) of a document's rule rows and a generic answer's text: with no rule rows
+    the answer's rows are the document's (in page order, a row said twice kept once); with
+    rule rows they stand as they were and the answer is held (`held` in the report). The
+    report has `merge`'s counts, `ai_unsure` and `problems`, and `arrows` (pages) where a
+    strength's arrow and its words disagree."""
+    ai, problems = generic_rows(text)
+    seen, kept = set(), []
+    for row in sorted(ai, key=lambda r: r["page"]):  # stable: the answer's order within a page
+        key = (row.get("number"), row.get("context"), bare(row["text"]))
+        if key not in seen:
+            seen.add(key)
+            kept.append(row)
+    report = {
+        "rule": len(rows),
+        "ai": len(ai),
+        "agree": 0,
+        "disagree": [],
+        "rule_only": len(rows),
+        "ai_only": 0 if rows else len(kept),
+        "ai_unsure": sum(1 for r in ai if r["unsure"]),
+        "problems": len(problems),
+    }
+    arrows = sorted({r["page"] for r in ai if r.get("arrows")})
+    if arrows:  # pages where a strength's arrow and its words disagree
+        report["arrows"] = arrows
+    if rows:
+        report["held"] = True
+        return rows, report
+    return tidy(kept, path), report
 
 
 # ---------------------------------------------------------------- BTS: marked statements
@@ -4139,7 +4388,21 @@ def main_read(argv):
     ap.add_argument("pdf")
     ap.add_argument("--pages", help='only these pages ("3,7-9"); default: the table pages')
     ap.add_argument("--no-halves", action="store_true", help="the whole page only")
+    ap.add_argument(
+        "--generic",
+        action="store_true",
+        help="a guideline no rule reads (docs/guideline-ai-pass.md): the pages with a strength "
+        "or grade marker, in reading order",
+    )
+    ap.add_argument("--layout", action="store_true", help="--generic: each page by -layout too")
+    ap.add_argument(
+        "--window",
+        type=int,
+        help="--generic: only the lines with a marker, this many lines before each and a few after",
+    )
     args = ap.parse_args(argv)
+    if args.generic:
+        return _read_generic(args)
     _, whole, left, right = esc_views(args.pdf)
     if args.no_halves:
         left = right = ()
@@ -4150,6 +4413,20 @@ def main_read(argv):
     sys.stderr.write(
         "%d of %d pages, %d characters (about %d tokens)\n"
         % (len(pages), len(whole), len(text), len(text) // 4)
+    )
+    return 0
+
+
+def _read_generic(args):
+    plain = pdf_pages(args.pdf)
+    whole = pdf_pages(args.pdf, layout=True) if args.layout else ()
+    pages = _page_list(args.pages, len(plain))
+    pages = generic_pass_pages(plain) if pages is None else pages
+    text = generic_pass_text(plain, whole, pages, args.window)
+    sys.stdout.write(text)
+    sys.stderr.write(
+        "%d of %d pages (%s), %d characters (about %d tokens)\n"
+        % (len(pages), len(plain), _page_spans(pages), len(text), len(text) // 4)
     )
     return 0
 
