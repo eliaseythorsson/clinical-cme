@@ -346,7 +346,7 @@ drafts an equivalent blueprint in the same format for you to check.
     - What infection risk after splenectomy calls for [TIF 2025]
 - HEME-10  Leukaemia and myelodysplasia
   - HEME-10a  Acute leukaemia: recognition and emergencies  (aspects: diagnosis very high, management high, disposition high)
-    - Which blood count and film findings call for same-day haematology referral as suspected acute leukaemia [NICE NG12 2015]
+    - Which blood count and film findings call for same-day haematology referral as suspected acute leukaemia [NICE NG12 2015, updated 2026]
     - When suspected acute promyelocytic leukaemia calls for all-trans retinoic acid before confirmation, and how its coagulopathy is supported [ELN AML 2022]
     - Whether hyperleucocytosis calls for cytoreduction, and whether red cells may be transfused meanwhile [ELN AML 2022]
   - HEME-10b  Chronic leukaemias  (aspects: diagnosis high, management medium, prognosis medium)
@@ -404,8 +404,8 @@ drafts an equivalent blueprint in the same format for you to check.
     - Which favourable-subset unknown primaries must not be missed [ESMO CUP 2023]
     - Whether tumour markers have a role in the work-up of suspected cancer [ESMO CUP 2023]
   - HEME-13b  Lung, breast, prostate, colorectal: staging and principles  (aspects: diagnosis medium, prognosis medium)
-    - Which referral pathway an unexplained finding (haemoptysis, breast lump, raised PSA, rectal bleeding with anaemia) triggers [NICE NG12 2015]
-    - Whether thrombocytosis or unexplained weight loss in an older adult calls for cancer investigation, and which first [NICE NG12 2015]
+    - Which referral pathway an unexplained finding (haemoptysis, breast lump, raised PSA, rectal bleeding with anaemia) triggers [NICE NG12 2015, updated 2026]
+    - Whether thrombocytosis or unexplained weight loss in an older adult calls for cancer investigation, and which first [NICE NG12 2015, updated 2026]
   - HEME-13c  Screening and prevention  (aspects: prevention high)
     - Which population cancer screening programmes are recommended in the EU, and at what ages [Council of the EU cancer screening 2022]
     - Whether PSA screening is offered to a well man and on what conditions [Council of the EU cancer screening 2022]
@@ -687,7 +687,7 @@ drafts an equivalent blueprint in the same format for you to check.
     - When to use a malignancy risk score and PET-CT [BTS nodules 2015]
     - Which tests come first in suspected lung cancer [NICE NG122]
   - PULM-11b  Haemoptysis  (aspects: management high, diagnosis medium)
-    - Which patients with haemoptysis go on the urgent cancer pathway [NICE NG12]
+    - Which patients with haemoptysis go on the urgent cancer pathway [NICE NG12 2015, updated 2026]
     - When massive haemoptysis calls for bronchial artery embolisation [BTS bronchiectasis 2019]
 - PULM-12  Sleep and hypoventilation
   - PULM-12a  Obstructive sleep apnoea  (aspects: diagnosis medium, management medium)
@@ -710,7 +710,7 @@ drafts an equivalent blueprint in the same format for you to check.
     - Whether opioids help chronic breathlessness [ERS symptom management 2024]
 - PULM-14  Critical care for the ward physician
   - PULM-14a  Recognising deterioration and escalation  (aspects: disposition very high, diagnosis high)
-    - When an early-warning score calls for urgent review [NICE CG50; RCP NEWS2 2017]
+    - When an early-warning score calls for urgent review [NICE CG50 2007, updated 2019; RCP NEWS2 2017]
     - Whether escalation to intensive care fits the patient's frailty and goals [ESICM very old patients 2025]
   - PULM-14b  Sedation, analgesia and life after intensive care  (aspects: management high, prognosis medium)
     - Light sedation versus deep sedation [SCCM PADIS 2018 and 2025 focused update]
@@ -1072,7 +1072,7 @@ drafts an equivalent blueprint in the same format for you to check.
   - RHEUM-07a  Systemic sclerosis and Raynaud's  (aspects: diagnosis high, management high)
     - Choice of antihypertensive in scleroderma renal crisis, and the glucocorticoid dose that provokes it [EULAR SSc 2023]
     - Escalation of treatment for Raynaud's phenomenon and digital ulcers [EULAR SSc 2023]
-    - Screening for pulmonary hypertension and interstitial lung disease [ESC/ERS pulmonary hypertension 2022]
+    - Screening for pulmonary hypertension and interstitial lung disease [ESC/ERS PH 2022]
   - RHEUM-07b  Myositis  (aspects: diagnosis high, testing high)
     - Which tests confirm inflammatory myopathy: enzymes, antibodies, imaging, biopsy [EULAR/ACR myositis classification 2017]
     - What muscle weakness and troponin rise on an immune checkpoint inhibitor call for [ESC cardio-oncology 2022]
@@ -1139,14 +1139,14 @@ drafts an equivalent blueprint in the same format for you to check.
     - Whether acetazolamide is used for diuretic or post-hypercapnic alkalosis [no guideline; expert review]
   - RENAL-04c  Respiratory and mixed disturbances  (aspects: interpretation very high)
     - Whether the compensation is appropriate or a second disorder is present [no guideline; expert review]
-    - When hypercapnic acidosis calls for non-invasive ventilation [ERS/ATS non-invasive ventilation 2017]
+    - When hypercapnic acidosis calls for non-invasive ventilation [ERS/ATS NIV 2017]
 - RENAL-05  Calcium, phosphate, magnesium
   - RENAL-05a  Hypocalcaemia  (aspects: diagnosis high, management high)
     - Which hypocalcaemia is treated with intravenous calcium [SfE emergency hypocalcaemia 2016]
     - Whether magnesium is replaced first [SfE emergency hypocalcaemia 2016]
     - Treatment of chronic hypoparathyroidism, including calcium and urine targets [ESE hypoparathyroidism 2025]
   - RENAL-05b  Phosphate and magnesium  (aspects: management medium, prevention medium)
-    - Which patients are at risk of refeeding hypophosphataemia, and how feeding starts [NICE nutrition support CG32]
+    - Which patients are at risk of refeeding hypophosphataemia, and how feeding starts [NICE CG32 2017]
     - When hypophosphataemia is replaced intravenously [no guideline; expert review]
 - RENAL-06  Chronic kidney disease
   - RENAL-06a  Progression and complications  (aspects: management very high, prevention high)
@@ -1259,7 +1259,7 @@ drafts an equivalent blueprint in the same format for you to check.
     - Which anticoagulant after the acute phase, and for how long [ESO CVT 2017]
   - NEURO-06c  Raised pressure, giant cell arteritis, infection  (aspects: diagnosis high, management high, testing medium)
     - Whether papilloedema with a normal CT needs venography before diagnosing idiopathic intracranial hypertension [IIH UK consensus 2018]
-    - Whether a new headache after 50 with raised CRP starts glucocorticoids before the diagnosis is confirmed [EULAR PMR/LVV 2025]
+    - Whether a new headache after 50 with raised CRP starts glucocorticoids before the diagnosis is confirmed [EULAR PMR and LVV 2025]
     - Whether a headache with fever needs CT before the lumbar puncture [ESCMID bacterial meningitis 2016]
   - NEURO-06d  Primary headache in hospital  (aspects: management high, diagnosis medium)
     - Which acute treatment for a migraine attack in hospital, and whether opioids have a place [NICE CG150 2021]
@@ -1575,9 +1575,9 @@ drafts an equivalent blueprint in the same format for you to check.
   - WH-03a  Abnormal bleeding and pelvic pain  (aspects: diagnosis high, disposition high)
     - Whether abdominal pain or bleeding in a woman of reproductive age needs a pregnancy test and assessment for ectopic pregnancy [NICE ectopic pregnancy and miscarriage NG126 2019, updated 2026]
     - Investigations for heavy menstrual bleeding with iron deficiency, including when to test for a bleeding disorder [NICE heavy menstrual bleeding NG88 2018]
-    - Urgency of referral for postmenopausal bleeding [NICE suspected cancer NG12]
+    - Urgency of referral for postmenopausal bleeding [NICE NG12 2015, updated 2026]
   - WH-03b  Breast problems  (aspects: diagnosis medium, management medium, disposition medium)
-    - Which breast symptoms call for urgent referral [NICE suspected cancer NG12]
+    - Which breast symptoms call for urgent referral [NICE NG12 2015, updated 2026]
     - Whether a woman starting an aromatase inhibitor needs bone protection [ESMO bone health in cancer 2020]
     - Cardiac monitoring during anthracycline or HER2-targeted therapy [ESC cardio-oncology 2022]
 - WH-04  Osteoporosis in women (see ENDO-06)

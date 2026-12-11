@@ -73,6 +73,30 @@ def test_every_sub_topic_has_two_to_five_decision_points_each_resting_on_a_guide
         assert len(set(points)) == len(points), sid
 
 
+def tag_form(tag):
+    """A tag with its spelling folded: case, "/", "-", "&", "and" and spaces (issue #350)."""
+    return " ".join(re.sub(r"[/&-]|\band\b", " ", tag.lower()).split())
+
+
+def test_every_guideline_is_cited_under_one_tag_form_only():
+    # issue #350: a point citing "ESC/ERS pulmonary hypertension 2022" or "NICE NG12" beside
+    # the "ESC/ERS PH 2022" and "NICE NG12 2015" of the others found no document in the library
+    tags = set()
+    for info in cme.bp_subtopics({"blueprint": default()}).values():
+        for p in info.get("points") or []:
+            tags.update(cme.point_tags(p))
+    forms, codes = {}, {}
+    for t in sorted(tags):
+        forms.setdefault(tag_form(t), []).append(t)
+        if t.startswith("NICE "):  # a NICE guideline is named by its code, cited in one tag
+            for code in re.findall(r"\b(?:CG|NG)\d+\b", t):
+                codes.setdefault(code, []).append(t)
+    assert [v for v in forms.values() if len(v) > 1] == []
+    assert {k: v for k, v in codes.items() if len(v) > 1} == {}
+    assert tag_form("EULAR PMR/LVV 2025") == tag_form("EULAR PMR and LVV 2025")
+    assert tag_form("ESC ERS PH 2022") == tag_form("esc/ers  PH 2022")
+
+
 def test_every_aspect_named_in_the_markdown_is_read():
     lines = [line for line in read(MD).splitlines() if re.match(r"^  - [A-Z]+-\d\d[a-z]  ", line)]
     assert len(lines) == 347

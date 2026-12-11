@@ -918,7 +918,7 @@
     "HEME-10a": {
      "label": "Acute leukaemia: recognition and emergencies",
      "points": [
-      "Which blood count and film findings call for same-day haematology referral as suspected acute leukaemia [NICE NG12 2015]",
+      "Which blood count and film findings call for same-day haematology referral as suspected acute leukaemia [NICE NG12 2015, updated 2026]",
       "When suspected acute promyelocytic leukaemia calls for all-trans retinoic acid before confirmation, and how its coagulopathy is supported [ELN AML 2022]",
       "Whether hyperleucocytosis calls for cytoreduction, and whether red cells may be transfused meanwhile [ELN AML 2022]"
      ],
@@ -1100,8 +1100,8 @@
     "HEME-13b": {
      "label": "Lung, breast, prostate, colorectal: staging and principles",
      "points": [
-      "Which referral pathway an unexplained finding (haemoptysis, breast lump, raised PSA, rectal bleeding with anaemia) triggers [NICE NG12 2015]",
-      "Whether thrombocytosis or unexplained weight loss in an older adult calls for cancer investigation, and which first [NICE NG12 2015]"
+      "Which referral pathway an unexplained finding (haemoptysis, breast lump, raised PSA, rectal bleeding with anaemia) triggers [NICE NG12 2015, updated 2026]",
+      "Whether thrombocytosis or unexplained weight loss in an older adult calls for cancer investigation, and which first [NICE NG12 2015, updated 2026]"
      ],
      "aspects": {
       "diagnosis": 0.6,
@@ -1972,7 +1972,7 @@
     "PULM-11b": {
      "label": "Haemoptysis",
      "points": [
-      "Which patients with haemoptysis go on the urgent cancer pathway [NICE NG12]",
+      "Which patients with haemoptysis go on the urgent cancer pathway [NICE NG12 2015, updated 2026]",
       "When massive haemoptysis calls for bronchial artery embolisation [BTS bronchiectasis 2019]"
      ],
      "aspects": {
@@ -2038,7 +2038,7 @@
     "PULM-14a": {
      "label": "Recognising deterioration and escalation",
      "points": [
-      "When an early-warning score calls for urgent review [NICE CG50; RCP NEWS2 2017]",
+      "When an early-warning score calls for urgent review [NICE CG50 2007, updated 2019; RCP NEWS2 2017]",
       "Whether escalation to intensive care fits the patient's frailty and goals [ESICM very old patients 2025]"
      ],
      "aspects": {
@@ -3095,7 +3095,7 @@
      "points": [
       "Choice of antihypertensive in scleroderma renal crisis, and the glucocorticoid dose that provokes it [EULAR SSc 2023]",
       "Escalation of treatment for Raynaud's phenomenon and digital ulcers [EULAR SSc 2023]",
-      "Screening for pulmonary hypertension and interstitial lung disease [ESC/ERS pulmonary hypertension 2022]"
+      "Screening for pulmonary hypertension and interstitial lung disease [ESC/ERS PH 2022]"
      ],
      "aspects": {
       "diagnosis": 1.0,
@@ -3315,7 +3315,7 @@
      "label": "Respiratory and mixed disturbances",
      "points": [
       "Whether the compensation is appropriate or a second disorder is present [no guideline; expert review]",
-      "When hypercapnic acidosis calls for non-invasive ventilation [ERS/ATS non-invasive ventilation 2017]"
+      "When hypercapnic acidosis calls for non-invasive ventilation [ERS/ATS NIV 2017]"
      ],
      "aspects": {
       "interpretation": 1.3
@@ -3338,7 +3338,7 @@
     "RENAL-05b": {
      "label": "Phosphate and magnesium",
      "points": [
-      "Which patients are at risk of refeeding hypophosphataemia, and how feeding starts [NICE nutrition support CG32]",
+      "Which patients are at risk of refeeding hypophosphataemia, and how feeding starts [NICE CG32 2017]",
       "When hypophosphataemia is replaced intravenously [no guideline; expert review]"
      ],
      "aspects": {
@@ -3689,7 +3689,7 @@
      "label": "Raised pressure, giant cell arteritis, infection",
      "points": [
       "Whether papilloedema with a normal CT needs venography before diagnosing idiopathic intracranial hypertension [IIH UK consensus 2018]",
-      "Whether a new headache after 50 with raised CRP starts glucocorticoids before the diagnosis is confirmed [EULAR PMR/LVV 2025]",
+      "Whether a new headache after 50 with raised CRP starts glucocorticoids before the diagnosis is confirmed [EULAR PMR and LVV 2025]",
       "Whether a headache with fever needs CT before the lumbar puncture [ESCMID bacterial meningitis 2016]"
      ],
      "aspects": {
@@ -4648,7 +4648,7 @@
      "points": [
       "Whether abdominal pain or bleeding in a woman of reproductive age needs a pregnancy test and assessment for ectopic pregnancy [NICE ectopic pregnancy and miscarriage NG126 2019, updated 2026]",
       "Investigations for heavy menstrual bleeding with iron deficiency, including when to test for a bleeding disorder [NICE heavy menstrual bleeding NG88 2018]",
-      "Urgency of referral for postmenopausal bleeding [NICE suspected cancer NG12]"
+      "Urgency of referral for postmenopausal bleeding [NICE NG12 2015, updated 2026]"
      ],
      "aspects": {
       "diagnosis": 1.0,
@@ -4658,7 +4658,7 @@
     "WH-03b": {
      "label": "Breast problems",
      "points": [
-      "Which breast symptoms call for urgent referral [NICE suspected cancer NG12]",
+      "Which breast symptoms call for urgent referral [NICE NG12 2015, updated 2026]",
       "Whether a woman starting an aromatase inhibitor needs bone protection [ESMO bone health in cancer 2020]",
       "Cardiac monitoring during anthracycline or HER2-targeted therapy [ESC cardio-oncology 2022]"
      ],

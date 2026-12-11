@@ -2,7 +2,7 @@
  "v": 2,
  "kind": "guideline_checks_central",
  "about": "The central guideline-tag check records of the default blueprint (templates/blueprint.json), one set per supported guideline region (issue #91). A learner's install reads, per tag, the newer of the record here and their own (data/guidelines.json), and does not sweep the tags covered here. Maintained in the repo by `maintain.py central-checks` (docs/maintaining-guidelines.md) and shipped with plugin updates. Started from the checks made before issue #90 (the #82 pass and the tags the #89 pass searched, both 2026-11-27; source: docs/archive/blueprint-citations-2026-11-27.md, removed in issue #161 and kept in git history at https://github.com/eliaseythorsson/clinical-cme/blob/608b5f4e384258273a41cdb5c8aea2dc6291c22b/docs/archive/blueprint-citations-2026-11-27.md): tags the #89 pass did not search have no record yet, so the first central run checks them.",
- "updated": "2026-12-10",
+ "updated": "2026-12-11",
  "sets": {
   "International": {
    "regions": [
@@ -14,7 +14,7 @@
     "Canada"
    ],
    "about": "Seeded from the same Europe-based records as the Europe set (the #82 and #89 passes checked the European societies' editions the default blueprint cites); from the first central run on, its checker weighs the major European and US societies (standards.md rule 2.1). Also read for US, Canadian and North American learners: it says only whether a cited edition is current; their own national guidance is still used by each round's evidence check.",
-   "updated": "2026-12-10",
+   "updated": "2026-12-11",
    "records": [
     {
      "tag": "AABB 2023",
@@ -811,14 +811,6 @@
     {
      "tag": "ERS/ATS NIV 2017",
      "last_checked": "2026-11-27",
-     "status": "current",
-     "superseded_by": null,
-     "source": "search-checked pass on the default blueprint (#82, commit 6885326)",
-     "note": "Confirmed current when the blueprint's citations were checked (#82)."
-    },
-    {
-     "tag": "ERS/ATS non-invasive ventilation 2017",
-     "last_checked": "2026-11-27",
      "status": "uncertain",
      "superseded_by": null,
      "source": "https://connect.uclahealth.org/dom/2026/06/30/noninvasive-respiratory-support-for-adult-patients-with-acute-respiratory-failure-an-official-american-thoracic-society-clinical-practice-guideline/",
@@ -1050,14 +1042,6 @@
     },
     {
      "tag": "ESC/ERS PH 2022",
-     "last_checked": "2026-11-27",
-     "status": "current",
-     "superseded_by": null,
-     "source": "search-checked pass on the default blueprint (#82, commit 6885326)",
-     "note": "Confirmed current when the blueprint's citations were checked (#82)."
-    },
-    {
-     "tag": "ESC/ERS pulmonary hypertension 2022",
      "last_checked": "2026-11-27",
      "status": "current",
      "superseded_by": null,
@@ -1586,14 +1570,6 @@
     },
     {
      "tag": "EULAR PMR and LVV 2025",
-     "last_checked": "2026-11-27",
-     "status": "current",
-     "superseded_by": null,
-     "source": "search-checked pass on the default blueprint (#82, commit 6885326)",
-     "note": "Confirmed current when the blueprint's citations were checked (#82)."
-    },
-    {
-     "tag": "EULAR PMR/LVV 2025",
      "last_checked": "2026-11-27",
      "status": "current",
      "superseded_by": null,
@@ -2169,12 +2145,12 @@
      "note": "Confirmed current when the blueprint's citations were checked (#82)."
     },
     {
-     "tag": "NICE CG50",
-     "last_checked": "2026-11-27",
+     "tag": "NICE CG50 2007, updated 2019",
+     "last_checked": "2026-12-11",
      "status": "current",
      "superseded_by": null,
-     "source": "search-checked pass on the default blueprint (#82, commit 6885326)",
-     "note": "Confirmed current when the blueprint's citations were checked (#82)."
+     "source": "https://www.nice.org.uk/guidance/cg50",
+     "note": "Published July 2007, minor update April 2019 (NEWS2 added to the early-warning recommendation); the tag carries its year since #350."
     },
     {
      "tag": "NICE CG83",
@@ -2193,20 +2169,12 @@
      "note": "Confirmed current when the blueprint's citations were checked (#82)."
     },
     {
-     "tag": "NICE NG12",
-     "last_checked": "2026-11-27",
+     "tag": "NICE NG12 2015, updated 2026",
+     "last_checked": "2026-12-11",
      "status": "current",
      "superseded_by": null,
-     "source": "search-checked pass on the default blueprint (#82, commit 6885326)",
-     "note": "Confirmed current when the blueprint's citations were checked (#82)."
-    },
-    {
-     "tag": "NICE NG12 2015",
-     "last_checked": "2026-11-27",
-     "status": "current",
-     "superseded_by": null,
-     "source": "search-checked pass on the default blueprint (#82, commit 6885326)",
-     "note": "Confirmed current when the blueprint's citations were checked (#82)."
+     "source": "https://www.nice.org.uk/guidance/ng12",
+     "note": "Published June 2015, last updated April 2026 (gynaecological cancer and weight-loss recommendations amended); the tag names that update, cited under one form since #350."
     },
     {
      "tag": "NICE NG122",
@@ -2298,22 +2266,6 @@
     },
     {
      "tag": "NICE menopause NG23 2024, updated 2026",
-     "last_checked": "2026-11-27",
-     "status": "current",
-     "superseded_by": null,
-     "source": "search-checked pass on the default blueprint (#82, commit 6885326)",
-     "note": "Confirmed current when the blueprint's citations were checked (#82)."
-    },
-    {
-     "tag": "NICE nutrition support CG32",
-     "last_checked": "2026-11-27",
-     "status": "current",
-     "superseded_by": null,
-     "source": "search-checked pass on the default blueprint (#82, commit 6885326)",
-     "note": "Confirmed current when the blueprint's citations were checked (#82)."
-    },
-    {
-     "tag": "NICE suspected cancer NG12",
      "last_checked": "2026-11-27",
      "status": "current",
      "superseded_by": null,
@@ -2562,7 +2514,7 @@
     "United Kingdom"
    ],
    "about": "Keyed to the European societies' guidelines. Also read for a region written <country>/Europe and for the UK: it says only whether a cited edition is current; the country's own national guidance is still used by each round's evidence check, and is tracked per tag only with guideline_sweeps \"all\".",
-   "updated": "2026-12-10",
+   "updated": "2026-12-11",
    "records": [
     {
      "tag": "AABB 2023",
@@ -3359,14 +3311,6 @@
     {
      "tag": "ERS/ATS NIV 2017",
      "last_checked": "2026-11-27",
-     "status": "current",
-     "superseded_by": null,
-     "source": "search-checked pass on the default blueprint (#82, commit 6885326)",
-     "note": "Confirmed current when the blueprint's citations were checked (#82)."
-    },
-    {
-     "tag": "ERS/ATS non-invasive ventilation 2017",
-     "last_checked": "2026-11-27",
      "status": "uncertain",
      "superseded_by": null,
      "source": "https://connect.uclahealth.org/dom/2026/06/30/noninvasive-respiratory-support-for-adult-patients-with-acute-respiratory-failure-an-official-american-thoracic-society-clinical-practice-guideline/",
@@ -3598,14 +3542,6 @@
     },
     {
      "tag": "ESC/ERS PH 2022",
-     "last_checked": "2026-11-27",
-     "status": "current",
-     "superseded_by": null,
-     "source": "search-checked pass on the default blueprint (#82, commit 6885326)",
-     "note": "Confirmed current when the blueprint's citations were checked (#82)."
-    },
-    {
-     "tag": "ESC/ERS pulmonary hypertension 2022",
      "last_checked": "2026-11-27",
      "status": "current",
      "superseded_by": null,
@@ -4134,14 +4070,6 @@
     },
     {
      "tag": "EULAR PMR and LVV 2025",
-     "last_checked": "2026-11-27",
-     "status": "current",
-     "superseded_by": null,
-     "source": "search-checked pass on the default blueprint (#82, commit 6885326)",
-     "note": "Confirmed current when the blueprint's citations were checked (#82)."
-    },
-    {
-     "tag": "EULAR PMR/LVV 2025",
      "last_checked": "2026-11-27",
      "status": "current",
      "superseded_by": null,
@@ -4717,12 +4645,12 @@
      "note": "Confirmed current when the blueprint's citations were checked (#82)."
     },
     {
-     "tag": "NICE CG50",
-     "last_checked": "2026-11-27",
+     "tag": "NICE CG50 2007, updated 2019",
+     "last_checked": "2026-12-11",
      "status": "current",
      "superseded_by": null,
-     "source": "search-checked pass on the default blueprint (#82, commit 6885326)",
-     "note": "Confirmed current when the blueprint's citations were checked (#82)."
+     "source": "https://www.nice.org.uk/guidance/cg50",
+     "note": "Published July 2007, minor update April 2019 (NEWS2 added to the early-warning recommendation); the tag carries its year since #350."
     },
     {
      "tag": "NICE CG83",
@@ -4741,20 +4669,12 @@
      "note": "Confirmed current when the blueprint's citations were checked (#82)."
     },
     {
-     "tag": "NICE NG12",
-     "last_checked": "2026-11-27",
+     "tag": "NICE NG12 2015, updated 2026",
+     "last_checked": "2026-12-11",
      "status": "current",
      "superseded_by": null,
-     "source": "search-checked pass on the default blueprint (#82, commit 6885326)",
-     "note": "Confirmed current when the blueprint's citations were checked (#82)."
-    },
-    {
-     "tag": "NICE NG12 2015",
-     "last_checked": "2026-11-27",
-     "status": "current",
-     "superseded_by": null,
-     "source": "search-checked pass on the default blueprint (#82, commit 6885326)",
-     "note": "Confirmed current when the blueprint's citations were checked (#82)."
+     "source": "https://www.nice.org.uk/guidance/ng12",
+     "note": "Published June 2015, last updated April 2026 (gynaecological cancer and weight-loss recommendations amended); the tag names that update, cited under one form since #350."
     },
     {
      "tag": "NICE NG122",
@@ -4846,22 +4766,6 @@
     },
     {
      "tag": "NICE menopause NG23 2024, updated 2026",
-     "last_checked": "2026-11-27",
-     "status": "current",
-     "superseded_by": null,
-     "source": "search-checked pass on the default blueprint (#82, commit 6885326)",
-     "note": "Confirmed current when the blueprint's citations were checked (#82)."
-    },
-    {
-     "tag": "NICE nutrition support CG32",
-     "last_checked": "2026-11-27",
-     "status": "current",
-     "superseded_by": null,
-     "source": "search-checked pass on the default blueprint (#82, commit 6885326)",
-     "note": "Confirmed current when the blueprint's citations were checked (#82)."
-    },
-    {
-     "tag": "NICE suspected cancer NG12",
      "last_checked": "2026-11-27",
      "status": "current",
      "superseded_by": null,

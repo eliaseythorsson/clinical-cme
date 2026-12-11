@@ -569,7 +569,7 @@
     "ESC",
     "supraventricular tachycardia"
    ],
-   "doi": "10.1093/eurheartj/ehz837"
+   "doi": "10.1093/eurheartj/ehz467"
   },
   {
    "tag": "ESCMID meningitis 2016",
@@ -2084,16 +2084,6 @@
    "doi": "10.1183/13993003.00335-2024"
   },
   {
-   "tag": "ERS/ATS non-invasive ventilation 2017",
-   "year": 2017,
-   "expect": [
-    "ERS/ATS",
-    "noninvasive ventilation",
-    "acute respiratory failure"
-   ],
-   "doi": "10.1183/13993003.02426-2016"
-  },
-  {
    "tag": "ERS/EACTS MPE 2018",
    "year": 2018,
    "expect": [
@@ -2155,15 +2145,6 @@
     "lipid modification"
    ],
    "doi": "10.1016/j.atherosclerosis.2019.08.014"
-  },
-  {
-   "tag": "ESC/ERS pulmonary hypertension 2022",
-   "year": 2022,
-   "expect": [
-    "ESC/ERS",
-    "pulmonary hypertension"
-   ],
-   "doi": "10.1093/eurheartj/ehac237"
   },
   {
    "tag": "ESCEO knee osteoarthritis 2019",
@@ -2444,14 +2425,6 @@
     "imaging in large vessel vasculitis"
    ],
    "doi": "10.1136/ard-2023-224543"
-  },
-  {
-   "tag": "EULAR PMR/LVV 2025",
-   "year": 2025,
-   "expect": [
-    "EULAR recommendations",
-    "giant cell arteritis"
-   ]
   },
   {
    "tag": "EULAR Sjögren's 2019",
