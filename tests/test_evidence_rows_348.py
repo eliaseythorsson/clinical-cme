@@ -310,6 +310,9 @@ def test_a_list_entry_in_small_letters_ends_the_long_form_beside_it():
     got = er._list_page(page)
     assert got["DM"] == "Widget mellitus"
     assert got["NRT"] == "Nut-replacement therapy"
+    page = "VKA            Vitamin W antagonist\nVmax           Peak widget velocity\nWG             Widget gear\n"
+    got = er._list_page(page)
+    assert got["VKA"] == "Vitamin W antagonist" and got["Vmax"] == "Peak widget velocity"
 
 
 def test_a_long_form_going_on_is_not_read_as_an_entry():

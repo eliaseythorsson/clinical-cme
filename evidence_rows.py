@@ -883,7 +883,7 @@ def _short_ok(short):
         bool(re.search(r"[A-Za-zα-ω]", short))
         and (bool(re.search(r"[A-Z0-9]", short)) or bool(ABBREV_DOTTED.match(short)))
         and not re.match(r"^[A-Z]?\d+\.?$", short)
-        and not ABBREV_WORD.match(short.split(" ")[0])
+        and (not ABBREV_WORD.match(short.split(" ")[0]) or bool(ABBREV_SUBSCRIPTED.match(short)))
     )
 
 
