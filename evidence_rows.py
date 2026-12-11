@@ -91,7 +91,8 @@ the signs they stand for, `font_signs` and `control_signs`, issue #330):
            revised, what to do) left out. strength: the class. Text is kept only as it stands
            whole on the page, so a table the rules cannot read gives no row rather than a wrong
            one; what they miss is for the AI pass (issue #268), which `merge` sets beside them
-           (each row then also has `source`, "rule", "ai" or "rule+ai", and `confirmed`).
+           (each row then also has `source`, "rule", "ai" or "rule+ai": an agreed reading, and
+           `confirmed`).
            A row that starts inside a sentence is left out, and the abbreviations read on
            after a table's last row are cut (`esc_whole`, issue #321).
     bts    BTS marked statements (issue #263), read by column from pdftotext -layout. strength:

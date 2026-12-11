@@ -80,6 +80,24 @@ def test_a_checkers_confirmation_outranks_an_agreed_reading():
     assert cme.ROW_SETTLES == ("confirmed", "agreed")
 
 
+@pytest.mark.parametrize(
+    "marks, status",
+    [
+        ({"source": "page", "confirmed": 1}, "confirmed"),  # settled on its page at this build
+        ({"source": "rule+ai", "confirmed": 0}, "agreed"),
+        ({"source": "rule+ai", "confirmed": 1}, "agreed"),  # an older build's mark
+        ({"source": "rule", "confirmed": 0}, "stale"),  # no mark: the old confirmation is stale
+    ],
+)
+def test_a_confirmation_of_a_replaced_file_leaves_the_builds_own_mark_standing(marks, status):
+    # the same row key confirmed in the file this one replaced (another hash, the same tag)
+    old = {"row": "b" * 16 + ":3", "sha": "b" * 16, "tag": TAG, "date": "2031-02-01"}
+    seen = cme.Confirmations([old])
+    row = dict(marks, id="a" * 16 + ":3")
+    got = cme.row_trust(row, {"sha": "a" * 16, "tag": TAG}, TAG, seen)
+    assert got == ((status, "2031-02-01") if status == "stale" else (status, None))
+
+
 # ---------------------------------------------------------------- in a round
 
 
