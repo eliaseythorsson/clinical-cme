@@ -340,6 +340,7 @@ def test_regimen_codes_written_out_or_marked_for_the_model():
     assert er.regimen_drugs("WidRd", codes) == ["widgetumab", "rodamide", "dexwidget"]
     assert er.regimen_drugs("GeaRd", codes) == []  # a regimen with a part not given
     assert er.regimen_drugs("CD38", codes) is None and er.regimen_drugs("WDG", codes) is None
+    assert er.regimen_drugs("WRDs", codes) is None  # a short form's plural
     src = {"legends": [[]], "list": {}, "list_pages": [], "text": {}, "bare": [""]}
     src["regimens"] = codes
     row = {"page": 1, "text": "WidRd or GeaRd is used in gears.", "id": "r:1"}

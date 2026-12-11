@@ -1083,6 +1083,8 @@ def regimen_drugs(token, codes):
     small letters in it), else None. Issue #336."""
     if not codes or not re.fullmatch(r"(?:[A-Z][a-z]{0,3}|d)+", token or ""):
         return None
+    if re.fullmatch(r"[A-Z]{2,}s", token):  # a short form's plural ("WDGs")
+        return None
     parts = re.findall(r"[A-Z][a-z]{0,3}|d", token)
     if len(parts) < 2 or token.isupper():
         return None
