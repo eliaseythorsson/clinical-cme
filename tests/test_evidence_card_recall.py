@@ -203,3 +203,13 @@ def test_until_asked_again_a_pair_its_first_answer_emptied_has_no_card(db):
     assert all(c["point"] != 1 for c in lines[1:])  # not the rank's rows the model turned down
     assert report["pass"]["carried"] == 1
     assert any(t["point"] == 1 for t in ei.card_todo(db, BLUEPRINT, answers))
+
+
+def test_without_fts5_the_card_commands_say_so(db, tmp_path, capsys, monkeypatch):
+    bp = tmp_path / "bp.json"
+    bp.write_text(json.dumps(BLUEPRINT))
+    monkeypatch.setattr(ei, "has_fts5", lambda: False)
+    for command in ("cards", "card-todo"):
+        assert ei.main([command, db, "--blueprint", str(bp)]) == 1
+        said = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
+        assert said["ok"] is False and "FTS5" in said["error"]

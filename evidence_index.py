@@ -1935,6 +1935,9 @@ def main_card_pass(args):
     if not os.path.isfile(args.db):
         print(json.dumps({"ok": False, "error": "%s is not a file" % args.db}))
         return 1
+    if not has_fts5():  # the cards are matched by full-text search, as the build makes them
+        print(json.dumps({"ok": False, "error": "this Python's sqlite3 has no FTS5"}))
+        return 1
     bp = blueprint_path(args.blueprint)
     if not bp:
         print(json.dumps({"ok": False, "error": "no blueprint: give --blueprint"}))
