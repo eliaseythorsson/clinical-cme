@@ -848,7 +848,7 @@ CARD_ROWS = 3  # rows a card keeps at most
 CARD_SHARE = 0.6  # a row is kept when its rank is at least this share of the card's best
 CARD_SECTION = 0.5  # what a word counts for when only the row's section heading holds it
 CARD_CANDIDATES = 8  # rows a pair is matched to for the card pass (docs/card-pass.md)
-CARD_WIDEN = 8  # rows a pair's candidates grow by when its answer found none or part (#364)
+CARD_WIDEN = 10  # rows a pair's candidates grow by when its answer found none or part (#364)
 BLUEPRINT_FILE = "blueprint.json"
 # the default blueprint in a copy of the repository, when no blueprint.json is beside this file
 REPO_BLUEPRINT = os.path.join(
@@ -1208,27 +1208,25 @@ def build_cards(db_path, blueprint, today, top=CARD_ROWS, candidates=0, answers=
         def widened(rows, answer, sid, n, point, tag, documents, found, every, words):
             """(rows, key) of a pair's candidates `rows` widened (issue #364) after `answer`
             found none or part, or None when nothing is left to add: up to CARD_WIDEN rows not
-            already among them, taken in turn from the rest of the point's own match over the
-            whole guideline (`every` after the first `found`), from the rows beside the ones
-            the answer kept (`beside`), and from the candidates offered to the other points of
-            its sub-topic that cite the same guideline (those the point's own match holds
-            first)."""
+            already among them, taken in turn from the candidates offered to the other points
+            of its sub-topic that cite the same guideline (each one's best first, the nearest
+            point first), from the rows beside the ones the answer kept (`beside`), and from
+            the rest of the point's own match over the whole guideline (`every` after the
+            first `found`)."""
             own = list(every[len(found) :])
             ranked = {x[0]: x for x in every}
             near = []
-            others = sorted(neighbours.get((sid, tag_key(tag)), []), key=lambda x: abs(x[0] - n))
-            for m, other in others:
+            for m, other in neighbours.get((sid, tag_key(tag)), []):
                 if m != n:
                     near += [
-                        ranked.get(x[0], (x[0], 0.0, []))
-                        for x in offered_to(sid, m, other, tag_key(tag), documents)
+                        (i, abs(m - n), m, ranked.get(x[0], (x[0], 0.0, [])))
+                        for i, x in enumerate(offered_to(sid, m, other, tag_key(tag), documents))
                     ]
-            # those the point's own match holds first, by its rank; then the others as offered
-            place = {x[0]: i for i, x in enumerate(every)}
-            near.sort(key=lambda x: place.get(x[0], len(place)))
+            # each neighbour's best candidates first, then its next ones; the nearest point first
+            near = [x[-1] for x in sorted(near, key=lambda x: x[:3])]
             mates = beside(rows, answer, documents, ranked)
             have, seen, more = {r["row"] for r in rows}, set(), []
-            for turn in itertools.zip_longest(own, mates, near):
+            for turn in itertools.zip_longest(near, mates, own):
                 for x in turn:
                     if x is None or x[0] in seen:
                         continue
