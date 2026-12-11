@@ -238,3 +238,16 @@ def test_an_added_word_where_the_other_has_a_small_one_in_two_numbered_statement
     assert er.twin_kinds(a, b, "ai") is None
     a.pop("number"), b.pop("number")
     assert er.twin_kinds(a, b, "ai") == ["words"]
+
+
+def test_the_model_rows_file_leads_to_its_pdf(tmp_path):
+    (tmp_path / "_rows" / "sub").mkdir(parents=True)
+    (tmp_path / "sub").mkdir()
+    pdf = tmp_path / "sub" / "Widget 2031.pdf"
+    pdf.write_bytes(b"%PDF")
+    ai = str(tmp_path / "_rows" / "sub" / "Widget 2031.ai.jsonl")
+    assert er.ai_file(str(tmp_path), "sub/Widget 2031.pdf") == ai
+    assert er.pdf_of(ai) == str(pdf)
+    assert er.pdf_of(str(pdf)) == str(pdf)
+    gone = str(tmp_path / "_rows" / "Gadget 2031.ai.jsonl")
+    assert er.pdf_of(gone) == gone

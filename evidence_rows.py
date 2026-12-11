@@ -714,6 +714,18 @@ def rehyphenate(rows, forms):
     return rows
 
 
+def pdf_of(path):
+    """The library's PDF whose model rows `path` holds (`ai_file`'s inverse), when it is there;
+    else `path` itself (a PDF)."""
+    folder, sep, rel = path.replace("\\", "/").rpartition("/%s/" % AI_FOLDER)
+    if sep and rel.endswith(AI_SUFFIX):
+        for ext in (".pdf", ".PDF"):
+            pdf = os.path.join(folder, *(rel[: -len(AI_SUFFIX)] + ext).split("/"))
+            if os.path.isfile(pdf):
+                return pdf
+    return path
+
+
 def tidy(rows, path, run=subprocess.run):
     """The rows of the file at `path` with their signs put right (`clean_signs`), the hyphens a
     line's end took out of the words the document prints with them put back (`rehyphenate`), and
@@ -723,7 +735,7 @@ def tidy(rows, path, run=subprocess.run):
         r["text"] = clean_signs(r["text"], name)
     if rows and run is subprocess.run:
         with contextlib.suppress(OSError):  # no pdftotext: the words as read
-            rehyphenate(rows, hyphen_forms(pdf_pages(path, layout=True)))
+            rehyphenate(rows, hyphen_forms(pdf_pages(pdf_of(path), layout=True)))
     pages = {
         p
         for r in rows
