@@ -969,13 +969,13 @@
    "doi": "10.1093/cid/ciu444"
   },
   {
-   "tag": "IDSA cIAI 2024",
+   "tag": "SIS cIAI 2024",
    "year": 2024,
    "expect": [
-    "complicated intra-abdominal infection",
-    "Infectious Diseases Society of America"
+    "Surgical Infection Society",
+    "intra-abdominal infection"
    ],
-   "doi": "10.1093/cid/ciae346"
+   "doi": "10.1089/sur.2024.137"
   },
   {
    "tag": "ISTH DIC 2013",
@@ -1906,12 +1906,13 @@
    "doi": "10.1016/j.jhep.2024.08.028"
   },
   {
-   "tag": "EASL PBC 2025",
-   "year": 2025,
+   "tag": "EASL PBC 2017",
+   "year": 2017,
    "expect": [
     "EASL Clinical Practice Guidelines",
     "primary biliary cholangitis"
-   ]
+   ],
+   "doi": "10.1016/j.jhep.2017.03.022"
   },
   {
    "tag": "EASL TIPS 2025",
@@ -2132,9 +2133,10 @@
    "tag": "ESCMID/EUCIC decolonisation 2024",
    "year": 2024,
    "expect": [
-    "ESCMID-EUCIC",
+    "European Committee on Infection Control",
     "decolonization"
-   ]
+   ],
+   "doi": "10.1016/j.cmi.2024.07.012"
   },
   {
    "tag": "ESE hypoparathyroidism 2025",
@@ -2738,6 +2740,15 @@
     "Myeloid"
    ],
    "doi": "10.1038/s41375-022-01613-1"
+  },
+  {
+   "tag": "ESUR CMSC PC-AKI 2018",
+   "year": 2018,
+   "expect": [
+    "Post-contrast acute kidney injury",
+    "ESUR Contrast Medium Safety Committee"
+   ],
+   "doi": "10.1007/s00330-017-5247-4"
   }
  ]
 }

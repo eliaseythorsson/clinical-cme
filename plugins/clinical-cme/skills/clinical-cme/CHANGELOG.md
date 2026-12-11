@@ -7,6 +7,14 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 
 ## Unreleased
 
+- **Default blueprint: four citations name the right document** (#362). The three
+  intra-abdominal infection points are treatment, which the IDSA 2024 update (evaluation only)
+  does not cover: they cite the Surgical Infection Society's 2024 update (`SIS cIAI 2024`). The
+  two points on contrast (hydration, metformin) cite the ESUR Contrast Media Safety Committee's
+  recommendations on post-contrast acute kidney injury (`ESUR CMSC PC-AKI 2018`), not its 2025
+  papers on hypersensitivity. There is no 2025 EASL guideline on primary biliary cholangitis: the
+  point cites `EASL PBC 2017`. `ESCMID/EUCIC decolonisation 2024` exists and stays; the open
+  evidence index now finds it (its title spells the societies out, and it has its DOI).
 - **Library rows: a graded guideline that failed now reads** (#360). Fleischner 2017 gave no
   rule rows: a grade marker read only in part left the search for the next statement starting
   inside a line, and the hyphen there was taken for a bullet, which stopped the document. A

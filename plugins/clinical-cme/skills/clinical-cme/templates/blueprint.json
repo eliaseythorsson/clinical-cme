@@ -1549,9 +1549,9 @@
     "ID-13a": {
      "label": "Intra-abdominal infection and abscess",
      "points": [
-      "Whether a short fixed course suffices after source control [IDSA cIAI 2024]",
-      "When percutaneous drainage is preferred to surgery for an abscess [IDSA cIAI 2024]",
-      "Whether empirical cover for enterococcus or Candida is needed [IDSA cIAI 2024]"
+      "Whether a short fixed course suffices after source control [SIS cIAI 2024]",
+      "When percutaneous drainage is preferred to surgery for an abscess [SIS cIAI 2024]",
+      "Whether empirical cover for enterococcus or Candida is needed [SIS cIAI 2024]"
      ],
      "aspects": {
       "management": 1.0,
@@ -2318,7 +2318,7 @@
      "label": "Autoimmune, cholestatic and metabolic liver disease",
      "points": [
       "First-line induction in autoimmune hepatitis [EASL AIH 2025]",
-      "When second-line therapy is needed in primary biliary cholangitis [EASL PBC 2025]",
+      "When second-line therapy is needed in primary biliary cholangitis [EASL PBC 2017]",
       "How to confirm haemochromatosis after a high ferritin [EASL haemochromatosis 2022]",
       "When to suspect Wilson's disease [EASL-ERN Wilson 2025]"
      ],
@@ -3398,8 +3398,8 @@
     "RENAL-07b": {
      "label": "Contrast and nephrotoxic drugs",
      "points": [
-      "Which patients receive prophylactic hydration before iodinated contrast [ESUR contrast media 2025]",
-      "Whether metformin is held around contrast [ESUR contrast media 2025]"
+      "Which patients receive prophylactic hydration before iodinated contrast [ESUR CMSC PC-AKI 2018]",
+      "Whether metformin is held around contrast [ESUR CMSC PC-AKI 2018]"
      ],
      "aspects": {
       "prevention": 1.0

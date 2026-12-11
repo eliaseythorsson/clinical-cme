@@ -546,9 +546,9 @@ drafts an equivalent blueprint in the same format for you to check.
     - Who should be tested and treated for latent infection before biological therapy or transplant [EULAR infections 2022]
 - ID-13  Abdominal and hepatobiliary infection
   - ID-13a  Intra-abdominal infection and abscess  (aspects: management high, disposition medium)
-    - Whether a short fixed course suffices after source control [IDSA cIAI 2024]
-    - When percutaneous drainage is preferred to surgery for an abscess [IDSA cIAI 2024]
-    - Whether empirical cover for enterococcus or Candida is needed [IDSA cIAI 2024]
+    - Whether a short fixed course suffices after source control [SIS cIAI 2024]
+    - When percutaneous drainage is preferred to surgery for an abscess [SIS cIAI 2024]
+    - Whether empirical cover for enterococcus or Candida is needed [SIS cIAI 2024]
   - ID-13b  Viral hepatitis: acute presentation and exposure  (aspects: diagnosis high, testing high, management medium)
     - Which serology pattern separates acute hepatitis B from a flare of chronic disease [EASL HBV 2025]
     - Whether severe acute hepatitis B is treated with an antiviral [EASL HBV 2025]
@@ -805,7 +805,7 @@ drafts an equivalent blueprint in the same format for you to check.
     - Whether hepatitis C can be treated without genotyping or specialist work-up [EASL HCV 2020]
   - GI-08c  Autoimmune, cholestatic and metabolic liver disease  (aspects: diagnosis high, management medium)
     - First-line induction in autoimmune hepatitis [EASL AIH 2025]
-    - When second-line therapy is needed in primary biliary cholangitis [EASL PBC 2025]
+    - When second-line therapy is needed in primary biliary cholangitis [EASL PBC 2017]
     - How to confirm haemochromatosis after a high ferritin [EASL haemochromatosis 2022]
     - When to suspect Wilson's disease [EASL-ERN Wilson 2025]
 - GI-05  Inflammatory bowel disease
@@ -1165,8 +1165,8 @@ drafts an equivalent blueprint in the same format for you to check.
     - Fluid volume and target urine output, and whether bicarbonate is added [no guideline; expert review]
     - Whether hypocalcaemia in rhabdomyolysis is treated [no guideline; expert review]
   - RENAL-07b  Contrast and nephrotoxic drugs  (aspects: prevention high)
-    - Which patients receive prophylactic hydration before iodinated contrast [ESUR contrast media 2025]
-    - Whether metformin is held around contrast [ESUR contrast media 2025]
+    - Which patients receive prophylactic hydration before iodinated contrast [ESUR CMSC PC-AKI 2018]
+    - Whether metformin is held around contrast [ESUR CMSC PC-AKI 2018]
 - RENAL-08  Glomerular disease
   - RENAL-08a  Nephritic syndrome and rapidly progressive disease  (aspects: diagnosis very high, testing high)
     - Which serology is sent urgently, and whether immunosuppression waits for biopsy [KDIGO glomerular diseases 2021]
