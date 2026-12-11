@@ -80,6 +80,8 @@ def test_a_stem_that_leads_into_bullets_takes_their_shared_wording(text, strengt
         ("(LoE 3, weak recommendation, strong consensus)", "weak"),
         ("(LoE 4, open recommendation, strong consensus)", "open"),
         ("(LoE 2; strong recommendation; modified; 95% agreement)", "strong"),
+        ("(LoE 3; strong; new; 100% agreement)", "strong"),
+        ("(LoE 4, weak consensus)", None),
     ],
 )
 def test_easl_panel_agreement_is_not_the_strength(marker, strength):
@@ -310,3 +312,26 @@ def test_a_long_form_that_holds_its_short_form_is_none():
 )
 def test_nice_strength_is_not_taken_from_a_relative_clause_or_a_later_sentence(text, strength):
     assert er.nice_strength(text) == strength
+
+
+def test_stacked_nice_numbers_without_dates_split_at_the_first_sentences_end():
+    page = "\n".join(
+        [
+            "1.2.10",
+            "",
+            "1.2.11",
+            "",
+            "If widgets are suspected, include a test of gadget memory in",
+            "the assessment.",
+            "Consider sprocket testing if it is unclear:",
+            "• whether the person has widgets or",
+            "• what the gadget is.",
+            "1.2.12",
+            "Use validated criteria to guide widget judgement in all people.",
+        ]
+    )
+    got = {r["number"]: r for r in er.nice_rows(["Widget guideline", page, "Widget guideline"])}
+    assert got["1.2.10"]["text"].endswith("in the assessment.")
+    assert got["1.2.11"]["text"].startswith("Consider sprocket testing")
+    assert got["1.2.11"]["strength"] == "consider"
+    assert got["1.2.12"]["text"].startswith("Use validated")

@@ -1734,6 +1734,8 @@ def nice_rows(pages):
                 elif NICE_STOP.match(s):
                     close()
                 elif cur is not None:
+                    if waiting and lines and lines[-1].endswith(".") and s[:1].isupper():
+                        close(keep=True)  # undated: the first number's sentence has ended
                     lines.append(s)
                     if s.endswith("]") and NICE_DATED_END.search(" ".join(lines[-3:])):
                         close(keep=True)  # the date is a recommendation's last word
@@ -1881,10 +1883,12 @@ def graded_grade(m):
     elif g["not_graded"]:
         strength, certainty = "not graded", None
     elif g["l_certainty"]:
-        # the strength is the word before "recommendation"; "strong consensus" is the panel's
-        # agreement, which a statement graded by LoE alone prints too (issue #334)
+        # "strong consensus" is the panel's agreement, which a statement graded by LoE alone
+        # prints too (issue #334): the strength is a strength word not before it
         found = re.search(
-            r"\b(strong|weak|conditional|open)\s+recommendation", g["l_rest"] or "", re.I
+            r"\b(strong|weak|conditional|open)\b(?!\s+(?:consensus|agreement))",
+            g["l_rest"] or "",
+            re.I,
         )
         strength, certainty = (found.group(1).lower() if found else None), "LoE " + g["l_certainty"]
     elif g["e_strength"]:
@@ -3065,7 +3069,9 @@ def with_ai(rows, path):
         ai, problems = ai_rows(f.read())
     merged, report = merge(rows, ai, rule_only=False)
     report["problems"] = len(problems)
-    return tidy(merged, path), report  # the model's rows too; the file is named after the PDF
+    # the model's rows too; the file is named after the PDF. A rule row with the next one read
+    # on is cut where that row starts, now that the model may have read it (issue #334)
+    return tidy(esc_run_on(merged), path), report
 
 
 def merge_report(name, report, problems=()):
