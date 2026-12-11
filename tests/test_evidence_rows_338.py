@@ -364,3 +364,30 @@ def test_a_name_or_marker_a_legend_defines_stays_a_stop_word():
     src = {"legends": legs, "list": {}, "list_pages": [], "text": {}, "bare": [er.bare(row)]}
     got, _ = er.expand([{"page": 1, "text": row, "id": "s:1"}], src)
     assert [a[0] for a in got[0]["abbr"]] == ["AS"]
+
+
+# ------------------------------------------- the end of a marker on most pages is no furniture
+
+
+def test_a_markers_end_on_most_pages_is_not_page_furniture():
+    pages = [
+        "1.1. Widgets turn gears when oiled and kept in a dry place (LoE 2; new; 99%\n"
+        "agreement).\n",
+        "2.1. Rods bend under heavy loads unless they are made of steel (LoE 3; modified; 98%\n"
+        "agreement).\n"
+        "2.2. a) Bent rods should be replaced before the gears are run again (LoE 2).\n"
+        "b) Steel rods are preferred in gears that carry heavy loads (LoE 4).\n",
+        "3.1. Sprockets wear out faster in wet weather than in dry weather (LoE 1; new; 97%\n"
+        "agreement).\n",
+        "4.1. Chains should be cleaned after every long ride in the rain (LoE 2; new; 96%\n"
+        "agreement).\n",
+    ]
+    rows = er.graded_rows(pages)
+    assert [r["grade"] for r in rows][:3] == [
+        "LoE 2; new; 99% agreement",
+        "LoE 3; modified; 98% agreement",
+        "LoE 2",
+    ]
+    assert rows[1]["text"].endswith("made of steel (LoE 3; modified; 98% agreement)")
+    assert rows[2]["text"].endswith("before the gears are run again (LoE 2)")
+    assert "heading" not in rows[2]

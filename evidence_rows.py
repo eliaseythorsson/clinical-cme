@@ -2137,8 +2137,15 @@ def graded_grade(m):
 
 
 def _graded_text(lines):
-    """The document as one string with its page furniture left out, and where each page starts."""
-    skip = furniture(lines, alternate=True)
+    """The document as one string with its page furniture left out, and where each page starts.
+    A line that closes a bracket it does not open is no furniture, however often it stands: the
+    end of a marker printed on most pages ("agreement)."), whose loss runs the marker into the
+    next statement (issue #338)."""
+    skip = {
+        line
+        for line in furniture(lines, alternate=True)
+        if line.count(")") + line.count("]") <= line.count("(") + line.count("[")
+    }
     labelled = (
         sum(
             1
