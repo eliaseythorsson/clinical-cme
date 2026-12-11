@@ -203,6 +203,7 @@ _Avoid_: reference, reading list
 
 **Library**:
 The reading pointers, listening picks and figure links of past sessions as the page lists them under "Reading, listening & figures" (`library` in the page file). Whether one is done (a figure: viewed) is kept in the viewer's browser, never in the store.
+_Avoid_: library for a learner's own guidelines (that is their **evidence library**)
 
 **Candidate episode**:
 One of up to three episodes per topic that the checker finds when the round is prepared and that stay sealed in the kit; the picks are taken from them when they cover the learner's gap.
@@ -510,15 +511,27 @@ The three rungs by which a pick is matched (ADR 0027): **specific** (the gap the
 _Avoid_: search terms, names to search by
 
 **Evidence index**:
-Passages of sources with their place in the document (page, section), in one file the engine's `evidence-match` searches by a claim's keywords before the checker looks on the web (issue #243, ADR 0028). Two kinds: the **open-text index** (sources whose licence permits redistribution, built by the repository's `evidence-index` workflow) and a learner's **own library** (documents they downloaded themselves, indexed in a private place of theirs, never published).
+Passages of sources with their place in the document (page, section), in one file the engine's `evidence-match` searches by a claim's keywords before the checker looks on the web (issue #243, ADR 0028). Two kinds: the **open-text index** (sources whose licence permits redistribution, built by the repository's `evidence-index` workflow) and a learner's **evidence library** (documents they downloaded themselves, indexed in a private place of theirs, never published).
 _Avoid_: guideline cache, text bank
 
+**Evidence library**:
+A learner's own guideline documents (the PDFs they downloaded), and what the library build writes from them in the same private place: the evidence index and database, the recommendation rows, the topic cards, the kept model answers (`_rows/`) and the confirmed rows; its format is owned by one module, `cme_engine/library_format.py` (ADR 0029). Never published, attached or committed to the repository.
+_Avoid_: library (that is the page's list of reading, listening and figures), own library (older docs), guideline cache
+
 **Confirmed row**:
-A guideline recommendation row of a learner's own library that a checker has read against its page and found to say what the page says (issue #267): a later claim citing that row is settled by it alone. The mark is a line in `confirmed.jsonl`, kept beside the library's index (not in it, so a rebuild keeps it); it goes **stale** when the document is replaced (its hash changes) or a claim cites a newer edition, and the row is read against its page again.
-_Avoid_: verdict cache, claim cache
+A guideline recommendation row of a learner's evidence library that a checker has read against its page and found to say what the page says (issue #267): a later claim citing that row is settled by it alone. The mark is a line in `confirmed.jsonl`, kept beside the library's index (not in it, so a rebuild keeps it); it goes **stale** when the document is replaced (its hash changes) or a claim cites a newer edition, and the row is read against its page again. Only a checker's reading confirms a row; two machine readings that agree make an **agreed reading** (ADR 0030).
+_Avoid_: verdict cache, claim cache; confirmed for an agreed reading
+
+**Agreed reading**:
+A recommendation row whose rule reading and model reading agree on its grade and wording when the evidence library is built (`source` `rule+ai`; issues #268, #344). Settles a claim at the first step of the **check ladder** beside a confirmed row, and goes stale the same way (a newer edition cited; a replaced document gives the row a new id), but no one has read it against its page: `Settled by:` names which of the two settled a claim (ADR 0030).
+_Avoid_: confirmed row (that is a checker's reading of the page), verified row
+
+**Resolved dispute**:
+A row whose two readings disagreed (`disputed`, issue #344) and which was then read on its page, the answer kept in `_rows/_settled.jsonl` of the evidence library and applied at each build (issue #358): the row takes the page's wording, grade and status, or is left out.
+_Avoid_: settled row (a claim is settled, on the check ladder; a dispute is resolved)
 
 **Topic card**:
-For one decision point of the blueprint and one guideline tag it cites, the few recommendation rows of that guideline in a learner's own library that govern it, matched ahead by the library's build (issue #271), so that a round reads the card instead of searching. A line of `cards.jsonl`, kept beside the library's index; it holds the rows' text, so like the index it never leaves the learner's private place. Matched by words, its rows are candidates: the author writes from one only when it governs the decision and cites it by id, and the checker settles the claim from it alone only when the row is confirmed and says what the claim says (issue #272, rule 16). Not a flashcard (a **card** of the deck).
+For one decision point of the blueprint and one guideline tag it cites, the few recommendation rows of that guideline in a learner's evidence library that govern it, matched ahead by the library's build (issue #271), so that a round reads the card instead of searching. A line of `cards.jsonl`, kept beside the library's index; it holds the rows' text, so like the index it never leaves the learner's private place. Matched by words, its rows are candidates: the author writes from one only when it governs the decision and cites it by id, and the checker settles the claim from it alone only when the row is confirmed (or an agreed reading) and says what the claim says (issue #272, rule 16). Not a flashcard (a **card** of the deck).
 _Avoid_: evidence card, row card
 
 **Expanded wording**:
@@ -530,5 +543,5 @@ The sub-heading of the recommendation table a row stands under (a patient group,
 _Avoid_: sub-section, population heading
 
 **Check ladder**:
-The order in which a claim is settled, each step tried only when the one before misses (issue #273, plan #245): a **confirmed row**, a row cited from a **topic card** (read against its page), a row of the tagged guideline found by the claim's words, a passage of an **evidence index**, the web. A round brings in only the library's small files (its topic cards and confirmed rows) at the start, and its database on the first claim they miss. Each claim of an evidence file records its step (`Settled by:`), and `finish-prepare` counts them.
+The order in which a claim is settled, each step tried only when the one before misses (issue #273, plan #245): a **confirmed row** or an **agreed reading**, a row cited from a **topic card** (read against its page), a row of the tagged guideline found by the claim's words, a passage of an **evidence index**, the web. A round brings in only the library's small files (its topic cards and confirmed rows) at the start, and its database on the first claim they miss. Each claim of an evidence file records its step (`Settled by:`), and `finish-prepare` counts them. The engine orders the steps and counts them; which step settles a claim is the checker's judgement (rule 16, ADR 0030).
 _Avoid_: evidence ladder (that is `config.evidence_ladder`, how deep the feedback goes), verdict cascade
