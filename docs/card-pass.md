@@ -141,3 +141,20 @@ Return one line of JSON per line given, nothing else:
   the first is here", or "row 3 looks cut off").
 
 Do not leave a line out, and do not answer a line twice.
+
+Two examples, made up (no guideline says this). Given
+
+    {"key": "a1b2c3d4e5f60718", "decision": "Whether to start sprocket therapy for widget deficiency in pregnancy", "tag": "WS widgets 2031", "candidates": [
+      {"row": "x:t01", "page": 4, "section": "Sprocket therapy", "context": "Adults who are not pregnant", "strength": "I", "level": "A", "text": "Offer sprocket therapy to adults with widget deficiency."},
+      {"row": "x:t02", "page": 9, "section": "Widgets in pregnancy", "strength": "III", "level": "C", "text": "Do not offer sprocket therapy to widget carriers in pregnancy."},
+      {"row": "x:t03", "page": 2, "section": "Background", "text": "Widget counts are done on Mondays."}]}
+    {"key": "0f1e2d3c4b5a6978", "decision": "How often to repeat a widget count", "tag": "WS widgets 2031", "candidates": [
+      {"row": "x:t01", "page": 4, "section": "Sprocket therapy", "context": "Adults who are not pregnant", "strength": "I", "level": "A", "text": "Offer sprocket therapy to adults with widget deficiency."}]}
+
+the answer is
+
+    {"key": "a1b2c3d4e5f60718", "keep": [{"row": "x:t02", "paraphrase": "Sprocket treatment is avoided for pregnant people who carry widgets."}], "note": ""}
+    {"key": "0f1e2d3c4b5a6978", "keep": [], "note": "no candidate gives an interval for repeat counts"}
+
+`x:t01` is the neighbouring population (its `context` excludes pregnancy), `x:t03` background;
+the second point's only candidate answers another decision.
