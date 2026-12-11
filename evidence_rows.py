@@ -448,11 +448,14 @@ def furniture(pages, share=0.5, least=3, alternate=False):
 # ---------------------------------------------------------------- tidying a row's text (issue #321)
 
 # Comparison signs a PDF's font gives as other characters. Everywhere: ">_" and "<_" (the sign
-# and its bar apart), a double dagger before a figure (at least), "≏" (about).
+# and its bar apart), a double dagger before a figure (at least), "≏" (about). The double
+# dagger only after a space or an opening bracket and not after a sentence's full stop: a
+# footnote's dagger stands after a word or figure ("syndrome‡11", "16‡ 21"), in a list of marks
+# ("†,‡ 1") or opens a footnote ("records. ‡6"), as a whole page shows (issue #340)
 SIGNS = (
     (re.compile(r">_\s?(?=\d)"), "≥"),
     (re.compile(r"<_\s?(?=\d)"), "≤"),
-    (re.compile(r"‡\s?(?=\d)"), "≥"),
+    (re.compile(r"(?:^|(?<=[\s(\[])(?<!\w\w\.\s))‡\s?(?=\d)"), "≥"),
     (re.compile(r"≏\s?(?=\d)"), "~"),
 )
 # Only in the files named (by the start of the file's name, the guideline tag), where the page

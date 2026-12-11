@@ -183,3 +183,21 @@ def test_a_fault_in_the_fixes_costs_them_not_the_passages(tmp_path):
 
     run = _runner("widgets >_3\f", {}, [])
     assert ei.pdf_pages(str(path), run, Broken) == ["widgets >_3", ""]
+
+
+def test_a_footnotes_double_dagger_before_a_figure_is_no_sign():
+    # a whole page holds footnote marks the rows did not: after a word or figure, in a list of
+    # marks, or opening a footnote after a sentence
+    for text in (
+        "widget syndrome‡11,17",
+        "16‡ 21 gadgets",
+        "widgets†,‡ 1",
+        "Studies of widgets. ‡6 trials in 9 records.",
+        "Gadgets in Older Adults‡\n1 Widget Lab",
+    ):
+        assert er.clean_signs(text) == text
+    # the sign itself, after a space, a bracket, a line's start or an abbreviation's stop
+    assert er.clean_signs("for ‡ 5 days (‡3 cogs) and\n‡70 widgets") == (
+        "for ≥5 days (≥3 cogs) and\n≥70 widgets"
+    )
+    assert er.clean_signs("‡2 gadgets, e.g. ‡4 widgets") == "≥2 gadgets, e.g. ≥4 widgets"
