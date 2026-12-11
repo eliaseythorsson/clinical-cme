@@ -1006,7 +1006,7 @@ def card_candidates(db, documents, words, top=CARD_CANDIDATES):
     return [(r, rank, [w for w, _ in got]) for _, rank, _, r, got in found[:top]]
 
 
-def build_cards(db_path, blueprint, today, top=CARD_ROWS, candidates=0, answers=None):
+def build_cards(db_path, blueprint, today, top=CARD_ROWS, candidates=0, answers=None, todo=False):
     """(lines, report) of the topic cards for a blueprint from a library's database: a header
     line, then one card per decision point and tag whose guideline has rows that hold the
     point's words: {"subtopic", "point" (its place in the sub-topic, from 1), "decision" (the
@@ -1019,10 +1019,13 @@ def build_cards(db_path, blueprint, today, top=CARD_ROWS, candidates=0, answers=
 
     With `candidates` (issue #310) each pair is matched to that many rows, the candidates of the
     card pass (`docs/card-pass.md`; `card_candidates`, issue #339), and its card is what the model's answer kept of them
-    (`answers`, `read_card_answers`; `choose_card`); a pair without a current answer keeps the
-    card its answer to #310's candidates made (`awaiting`), or else the rows the rank alone
-    keeps, as without the pass. `report["pass"]` counts them. With
-    `answers` None the cards are the candidates themselves, each with its `key` (`card-todo`)."""
+    (`answers`, `read_card_answers`; `settle_pair`, `choose_card`): the rows an earlier answer
+    for the pair kept join its candidates (issue #339), so that asking it again can keep them;
+    a pair without a current answer keeps the card its latest earlier answer made
+    (`awaiting`), or else the rows the rank alone keeps, as without the pass.
+    `report["pass"]` counts them. With `answers` None the cards are the candidates themselves,
+    each with its `key`; with `todo`, those of the pairs without a current answer, each with
+    the candidates to ask and their `key` (`card-todo`)."""
     db = sqlite3.connect(db_path)
     try:
         by_tag = {}
@@ -1037,6 +1040,7 @@ def build_cards(db_path, blueprint, today, top=CARD_ROWS, candidates=0, answers=
         cards, points, missing = [], set(), {}
         report = {"pairs": 0, "cards": 0, "no_document": 0, "no_rows": 0, "no_match": 0}
         told = dict.fromkeys(CARD_PASS_COUNTS, 0) if candidates and answers is not None else None
+        by_pair = answers_by_pair(answers) if candidates and answers else {}
 
         def card_lines(found, words):
             """The rows of a card as cards.jsonl writes them (`words` as `point_words`)."""
@@ -1089,7 +1093,8 @@ def build_cards(db_path, blueprint, today, top=CARD_ROWS, candidates=0, answers=
                     continue
                 words = point_words(point)
                 if candidates:  # the wider match of the pass's candidates (#339): it chooses
-                    found = card_candidates(db, documents, words, candidates)
+                    every = card_candidates(db, documents, words, None)
+                    found = every[:candidates]
                 else:
                     found = card_rows(db, documents, list(words), top)
                 if not found:
@@ -1100,16 +1105,33 @@ def build_cards(db_path, blueprint, today, top=CARD_ROWS, candidates=0, answers=
                 if candidates:
                     card["key"] = card_key(point, tag, rows)
                     if answers is not None:
+                        base = (rows, card["key"])
+                        settled = settle_pair(
+                            base,
+                            answers,
+                            by_pair.get((sid, n, tag_key(tag)), []),
+                            lambda seed, b=base, f=found, e=every, d=documents, w=words, p=point, t=tag: (
+                                joined_candidates(db, b, f, e, d, w, p, t, seed, card_lines)
+                            ),
+                            lambda d=documents, w=words, p=point, t=tag: first_pass(
+                                card_lines(card_rows(db, d, list(w), max(top, candidates), 0), w),
+                                p,
+                                t,
+                            ),
+                        )
+                        if todo:
+                            if settled[0] is None:
+                                cards.append(dict(card, rows=settled[2], key=settled[3]))
+                            continue
+                        faulty = answers.get(card.pop("key")) is not None
                         card = choose_card(  # unanswered: the earlier answer's, or the rank's
                             card,
-                            answers,
+                            settled,
                             top,
                             told,
+                            faulty,
                             lambda d=documents, w=words: card_lines(
                                 card_rows(db, d, list(w), top), w
-                            ),
-                            lambda d=documents, w=words: card_lines(
-                                card_rows(db, d, list(w), max(top, candidates), 0), w
                             ),
                         )
                         if card is None:
@@ -1202,8 +1224,32 @@ def read_card_answers(path):
             if why:
                 problems.append("line %d: %s" % (n, why))
                 continue
+            got.pop(str(x["key"]), None)  # the latest line last: `answers_by_pair`'s order
             got[str(x["key"])] = x
     return got, problems
+
+
+def answer_pair(answer):
+    """(subtopic, point, tag as `tag_key`) of the pair an answer line names, from the fields
+    it copies from `card-todo` (issue #339), or None for a line without them (the first pass's
+    lines carry only their key)."""
+    sid, n, tag = answer.get("subtopic"), answer.get("point"), answer.get("tag")
+    if not isinstance(sid, str) or not isinstance(tag, str) or not tag_key(tag):
+        return None
+    if isinstance(n, bool) or not isinstance(n, int):
+        return None
+    return sid, n, tag_key(tag)
+
+
+def answers_by_pair(answers):
+    """{(subtopic, point, tag): [answers]} of the answers that name their pair (`answer_pair`),
+    oldest line first."""
+    out = {}
+    for answer in answers.values():
+        pair = answer_pair(answer)
+        if pair:
+            out.setdefault(pair, []).append(answer)
+    return out
 
 
 def card_answer_fits(answer, rows):
@@ -1227,20 +1273,94 @@ def _answered_card(card, rows, answer):
     return dict(card, rows=kept, chosen_by="model")
 
 
-def choose_card(card, answers, top, told, ranked=None, previous=None):
-    """The card a pair of the card pass gets (`build_cards`), or None: with a current answer, its
-    kept rows in its order, each with its `paraphrase`, and `chosen_by` "model"; None when the
-    answer kept none (`emptied`). Without one, the card the pair's answer to its candidates of
-    #310 made (`carried`, until it is asked again; issue #339): `previous()` gives those
-    candidates (the rows `card_rows` ranks, every one that counts), and an answer kept under
-    their key stands for them, its card marked `awaiting`; one that kept none, none. Without
-    either, or with an answer that keeps a row not among the candidates (`faulty`), the rows
-    the rank alone keeps (`waiting`): `ranked()`, the card as without the pass (None when it
-    has none), or else the best of the candidates. `told` counts."""
-    rows, key = card["rows"], card.pop("key")
-    answer = answers.get(key)
-    if card_answer_fits(answer, rows):
-        made = _answered_card(card, rows, answer)
+def first_pass(rows, point, tag):
+    """(rows, key) of a pair's candidates in #310's pass, by which its answer is found."""
+    return rows, card_key(point, tag, rows)
+
+
+def joined_candidates(db, base, found, every, documents, words, point, tag, seed, card_lines):
+    """(rows, key) of a pair's candidates (`base`, the first `found` of all it ranks, `every`)
+    with the rows an earlier answer (`seed`) kept joined (issue #339): those still among the
+    guideline's rows and not already candidates, after them, as `every` ranks them, then in the
+    answer's order those that hold none of the point's words. `base` when none is joined."""
+    have = {r["row"] for r in base[0]}
+    want = [k["row"] for k in seed["keep"] if k["row"] not in have]
+    if not want:
+        return base
+    got = dict(
+        db.execute(
+            "select id, rowid from rows where doc in (%s) and id in (%s)"
+            % (", ".join(str(int(d)) for d in documents), ", ".join("?" * len(want))),
+            want,
+        ).fetchall()
+    )
+    if not got:
+        return base
+    extra = set(got.values())
+    more = [x for x in every[len(found) :] if x[0] in extra]
+    ranked = {x[0] for x in more}
+    more += [(got[i], 0.0, []) for i in want if i in got and got[i] not in ranked]
+    rows = card_lines(list(found) + more, words)
+    return rows, card_key(point, tag, rows)
+
+
+def settle_pair(base, answers, earlier, joined, previous=None):
+    """How the card pass stands for one pair (issue #339): (current, seed, rows, key). `base` is
+    (rows, key) of the pair's own candidates; `earlier` the answers whose lines name the pair
+    (`answers_by_pair`); `joined(answer)` the (rows, key) of the candidates with the rows that
+    answer kept joined, those still in the guideline (a kept row stays a candidate, so a pair
+    asked again can keep it); `previous()` the (rows, key) of its candidates in #310's pass (the
+    rows `card_rows` ranks, every one that counts), by which an answer of the first pass, whose
+    line names no pair, is found. `current` is the answer that stands for the candidates the
+    pair has now (its own, or its own with an earlier answer's kept rows joined; the latest
+    line where more than one does), with those candidates' (rows, key); else None, `seed` the
+    latest earlier answer that still has a kept row in the guideline (or kept none), and (rows,
+    key) the candidates to ask: the pair's own with the rows `seed` kept joined."""
+    order = {k: n for n, k in enumerate(answers)}
+
+    def standing(seeds):
+        best = None
+        for seed in [None] + seeds:
+            rows, key = base if seed is None else joined(seed)
+            answer = answers.get(key)
+            if card_answer_fits(answer, rows) and (best is None or order[key] > order[best[2]]):
+                best = (answer, rows, key)
+        return best
+
+    seeds = [a for a in earlier if a["key"] != base[1]]  # one there that does not fit: faulty
+    found = standing(seeds)
+    if found is None and previous is not None:
+        before = previous()
+        first = answers.get(before[1]) if before and before[0] else None
+        if card_answer_fits(first, before[0] if first else None) and first not in seeds:
+            seeds.append(first)
+            found = standing([first])
+    if found is not None:
+        return found[0], None, found[1], found[2]
+    usable = []
+    for seed in seeds:
+        rows, _ = joined(seed)
+        ids = {r["row"] for r in rows}
+        if not seed["keep"] or any(k["row"] in ids for k in seed["keep"]):
+            usable.append(seed)
+    if not usable:
+        return (None, None) + tuple(base)
+    seed = max(usable, key=lambda x: order[x["key"]])
+    return (None, seed) + tuple(joined(seed))
+
+
+def choose_card(card, settled, top, told, faulty=False, ranked=None):
+    """The card a pair of the card pass gets (`build_cards`), or None, from how its pass stands
+    (`settle_pair`): with a current answer, its kept rows in its order, each with its
+    `paraphrase`, and `chosen_by` "model"; None when the answer kept none (`emptied`). Without
+    one, the card the latest earlier answer made of the rows it kept that are still in the
+    guideline (`carried`, marked `awaiting` until the pair is asked again; none where it kept
+    none). Without either, or with an answer that keeps a row not among the candidates
+    (`faulty`), the rows the rank alone keeps (`waiting`): `ranked()`, the card as without the
+    pass (None when it has none), or else the best of the candidates. `told` counts."""
+    current, seed, rows, _ = settled
+    if current is not None:
+        made = _answered_card(card, rows, current)
         if made is None:
             told["emptied"] += 1
             return None
@@ -1248,17 +1368,18 @@ def choose_card(card, answers, top, told, ranked=None, previous=None):
         told["rows_kept"] += len(made["rows"])
         told["pruned"] += len(rows) - len(made["rows"])
         return made
-    if answer is None and previous is not None:
-        before = previous()
-        earlier = answers.get(card_key(card["decision"], card["tag"], before)) if before else None
-        if card_answer_fits(earlier, before):
-            told["carried"] += 1
-            made = _answered_card(card, before, earlier)
-            return dict(made, awaiting=True) if made else None
-    told["faulty" if answer is not None else "waiting"] += 1
+    if seed is not None:
+        told["carried"] += 1
+        ids = {r["row"] for r in rows}
+        made = _answered_card(
+            card, rows, dict(seed, keep=[k for k in seed["keep"] if k["row"] in ids])
+        )
+        return dict(made, awaiting=True) if made else None
+    told["faulty" if faulty else "waiting"] += 1
     if ranked is not None:
-        rows = ranked()
-        return dict(card, rows=rows) if rows else None
+        got = ranked()
+        return dict(card, rows=got) if got else None
+    rows = card["rows"]
     best = rows[0]["rank"]
     return dict(card, rows=[r for r in rows if r["rank"] >= CARD_SHARE * best][:top])
 
@@ -1269,13 +1390,13 @@ def card_todo(db_path, blueprint, answers, candidates=CARD_CANDIDATES, tags=(), 
     [{"row", "page", "section", "context", "strength", "level", "text"}]}] (a field only where
     the row has it; `text` is the row's `expanded` wording where the build wrote one, which
     holds the whole wording with the abbreviations written out beside it)."""
-    lines, _ = build_cards(db_path, blueprint, "", candidates=candidates)
+    lines, _ = build_cards(
+        db_path, blueprint, "", candidates=candidates, answers=answers, todo=True
+    )
     want = {tag_key(t) for t in tags or ()}
     out = []
     for card in lines[1:]:
         if want and tag_key(card["tag"]) not in want:
-            continue
-        if card_answer_fits(answers.get(card["key"]), card["rows"]):  # a faulty one: again
             continue
         rows = []
         for r in card["rows"]:

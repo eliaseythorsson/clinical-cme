@@ -213,3 +213,139 @@ def test_without_fts5_the_card_commands_say_so(db, tmp_path, capsys, monkeypatch
         assert ei.main([command, db, "--blueprint", str(bp)]) == 1
         said = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
         assert said["ok"] is False and "FTS5" in said["error"]
+
+
+# ---------------------------------------------------------------- kept rows stay candidates
+# The owner's decision of 2026-12-11 (#339): a row an earlier answer kept for a pair stays among
+# its candidates, so asking it again can keep it; the pair's key changes once.
+
+CLINICS = ROWS[4][0]  # "Widget clinics meet every month.": none of point 1's words
+
+
+def row_id(path, text):
+    db = sqlite3.connect(path)
+    try:
+        return db.execute("select id from rows where text = ?", (text,)).fetchone()[0]
+    finally:
+        db.close()
+
+
+def named(key, point, *keep):
+    """An answer line as the brief now asks for it: it names its pair."""
+    return {
+        "key": key,
+        "subtopic": "GIZ-01a",
+        "point": point,
+        "tag": TAG,
+        "keep": [{"row": r, "paraphrase": p} for r, p in keep],
+        "note": "",
+    }
+
+
+def todo_of(db, answers, candidates=8):
+    return {t["point"]: t for t in ei.card_todo(db, BLUEPRINT, answers, candidates)}
+
+
+def test_a_row_an_earlier_answer_kept_joins_the_pairs_candidates_and_its_key_changes_once(db):
+    clinics, base = row_id(db, CLINICS), candidates(db, 1)
+    assert clinics not in {r["row"] for r in base["rows"]}  # the match does not find it
+    # an answer that names its pair, under a key its candidates no longer have
+    answers = {"feedfeedfeedfeed": named("feedfeedfeedfeed", 1, (clinics, "Monthly  clinics."))}
+    lines, report = ei.build_cards(db, BLUEPRINT, "2032-01-02", 3, 8, answers)
+    card = next(c for c in lines[1:] if c["point"] == 1)
+    assert card["awaiting"] is True and card["chosen_by"] == "model"
+    assert [(r["row"], r["paraphrase"]) for r in card["rows"]] == [(clinics, "Monthly clinics.")]
+    assert report["pass"]["carried"] == 1
+    asked = todo_of(db, answers)[1]
+    ids = [r["row"] for r in asked["candidates"]]
+    assert ids == [r["row"] for r in base["rows"]] + [clinics]  # after the pair's own
+    assert asked["key"] != base["key"]
+    # the answer to those candidates stands, may keep the joined row, and is not asked again
+    new = asked["key"]
+    answers[new] = named(new, 1, (clinics, "Clinics monthly."), (ids[0], "Zap them."))
+    lines, report = ei.build_cards(db, BLUEPRINT, "2032-01-02", 3, 8, answers)
+    card = next(c for c in lines[1:] if c["point"] == 1)
+    assert "awaiting" not in card and [r["row"] for r in card["rows"]] == [clinics, ids[0]]
+    assert report["pass"]["kept"] == 1 and report["pass"]["carried"] == 0
+    assert report["pass"]["pruned"] == len(ids) - 2
+    assert 1 not in todo_of(db, answers)
+    # still so when the answer kept fewer than the earlier one: no key change again
+    answers[new] = named(new, 1)
+    lines, report = ei.build_cards(db, BLUEPRINT, "2032-01-02", 3, 8, answers)
+    assert report["pass"]["emptied"] == 1 and all(c["point"] != 1 for c in lines[1:])
+    assert 1 not in todo_of(db, answers)
+
+
+def test_a_kept_row_already_a_candidate_leaves_the_key_as_it_is(db):
+    base = candidates(db, 1)
+    first = base["rows"][0]["row"]
+    answers = {"feedfeedfeedfeed": named("feedfeedfeedfeed", 1, (first, "Zap them."))}
+    assert todo_of(db, answers)[1]["key"] == base["key"]
+    answers[base["key"]] = named(base["key"], 1, (first, "Zap."))
+    lines, report = ei.build_cards(db, BLUEPRINT, "2032-01-02", 3, 8, answers)
+    assert report["pass"]["kept"] == 1 and 1 not in todo_of(db, answers)
+
+
+def test_a_kept_row_the_guideline_no_longer_has_is_not_joined(db):
+    base = candidates(db, 1)
+    gone = named("feedfeedfeedfeed", 1, ("dddddddddddddddd:t0000000000", "Gone."))
+    answers = {gone["key"]: gone}
+    assert todo_of(db, answers)[1]["key"] == base["key"]
+    lines, report = ei.build_cards(db, BLUEPRINT, "2032-01-02", 3, 8, answers)
+    assert report["pass"]["carried"] == 0 and report["pass"]["waiting"] == 3
+    # one of two kept rows still there: that one is carried, and joined
+    clinics = row_id(db, CLINICS)
+    gone["keep"].append({"row": clinics, "paraphrase": "Monthly."})
+    lines, report = ei.build_cards(db, BLUEPRINT, "2032-01-02", 3, 8, answers)
+    card = next(c for c in lines[1:] if c["point"] == 1)
+    assert [r["row"] for r in card["rows"]] == [clinics] and card["awaiting"] is True
+    assert todo_of(db, answers)[1]["candidates"][-1]["row"] == clinics
+
+
+def test_a_first_pass_answer_that_names_no_pair_is_found_by_its_old_key_and_its_rows_join(db):
+    # one candidate a pair: the row #310's rank found second is no longer among them
+    base = todo_of(db, {}, 1)[1]
+    text = BLUEPRINT["GIZ"]["subtopics"]["GIZ-01"]["GIZ-01a"]["points"][0]
+    conn = sqlite3.connect(db)
+    try:
+        found = ei.card_rows(conn, [0], list(ei.point_words(text)), 3, 0)
+        before = [
+            dict(
+                zip(
+                    ("row", "text"),
+                    conn.execute("select id, text from rows where rowid = ?", (r,)).fetchone(),
+                )
+            )
+            for r, _, _ in found
+        ]
+    finally:
+        conn.close()
+    old = ei.card_key(text, TAG, before)
+    dropped = next(
+        r["row"] for r in before if r["row"] not in {c["row"] for c in base["candidates"]}
+    )
+    answers = {old: {"key": old, "keep": [{"row": dropped, "paraphrase": "Keep a diary."}]}}
+    asked = todo_of(db, {old: dict(answers[old], keep=[])}, 1)[1]  # one that kept none: as is
+    assert [r["row"] for r in asked["candidates"]] == [base["candidates"][0]["row"]]
+    # its kept row joins: the candidates are then the ones it was asked with, so it stands
+    lines, report = ei.build_cards(db, BLUEPRINT, "2032-01-02", 3, 1, answers)
+    card = next(c for c in lines[1:] if c["point"] == 1)
+    assert "awaiting" not in card and [r["row"] for r in card["rows"]] == [dropped]
+    assert report["pass"]["kept"] == 1 and report["pass"]["pruned"] == 1
+    assert 1 not in todo_of(db, answers, 1)
+
+
+def test_answer_lines_old_and_new_are_read_and_the_latest_line_comes_last(tmp_path):
+    path = tmp_path / "answers.jsonl"
+    lines = [
+        {"key": "a" * 16, "keep": []},  # the first pass's: its key alone
+        named("b" * 16, 2),
+        dict(named("c" * 16, 3), point=True),  # not a point: read, but names no pair
+        {"key": "a" * 16, "keep": [], "note": "again"},
+    ]
+    path.write_text("".join(json.dumps(x) + "\n" for x in lines))
+    answers, problems = ei.read_card_answers(str(path))
+    assert problems == [] and list(answers) == ["b" * 16, "c" * 16, "a" * 16]
+    assert answers["a" * 16]["note"] == "again"
+    assert ei.answer_pair(answers["a" * 16]) is None and ei.answer_pair(answers["c" * 16]) is None
+    assert ei.answers_by_pair(answers) == {("GIZ-01a", 2, ei.tag_key(TAG)): [answers["b" * 16]]}

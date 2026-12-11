@@ -139,7 +139,8 @@ none (then the point gets no card). `python3 evidence_index.py card-todo
 <folder>/_index/library.db` lists the pairs still to ask; the answers are kept as
 `_rows/_cards.ai.jsonl` and merged at each build (a new answer rebuilds with `--if-changed`, and
 `python3 evidence_index.py cards <folder>/_index/library.db` writes the cards again from the
-built database alone). A pair whose point, tag or candidates changed is asked again; until it is
+built database alone). A pair whose point, tag or candidates changed is asked again, with the rows its
+earlier answer kept still among its candidates (issue #339); until it is
 answered it keeps the card its earlier answer made (marked `"awaiting": true`), or the
 rank's rows when it has none. The summary's `cards.pass` counts the cards kept, the rows
 pruned, the pairs emptied, those carried on an earlier answer and those waiting. A card the model chose is marked `"chosen_by":
