@@ -2489,7 +2489,9 @@ def graded_rows(pages, bar_signs=False, headings=False):
         # a statement that came again is left out, unless with another grade on the same page or
         # the next (a table's rows; issue #336); a part that refers back is told apart by the
         # statement it belongs to
-        key = re.sub(r"[^a-z0-9]+", "", ((context if part and back else "") + statement).lower())
+        listed_after = _graded_list_after(text, m.end())  # a copy with its list is no repeat
+        said = (context if part and back else "") + statement + listed_after
+        key = re.sub(r"[^a-z0-9]+", "", said.lower())
         marked = (grade["strength"], grade["certainty"])
         if any(g == marked or abs(p - page) > 1 for p, g in seen.get(key, ())):
             continue
@@ -2498,7 +2500,7 @@ def graded_rows(pages, bar_signs=False, headings=False):
         whole = GRADED_STRAY.sub("", GRADED_LEAD.sub("", whole))
         if headings:
             whole = GRADED_BOX_PREFIX.sub("", whole)
-        whole += _graded_list_after(text, m.end())
+        whole += listed_after
         prev = dict(page=page, number=number, text=whole, **grade)
         first = text[_line_at(text, start)[0] : start].strip()
         bulleted = bool(first) and bool(GRADED_LABEL.match(first)) and lead is None
