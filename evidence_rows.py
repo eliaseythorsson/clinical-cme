@@ -59,7 +59,8 @@ Written by the library's build (issue #324), where they apply:
 Families (each a pure function over the pages' text, `<family>_rows(pages)`, and the same over a
 file, `<family>(path)`; `PARSERS` names them, for the library builder, issue #266; every
 family's rows have the comparison signs a PDF's font garbled put right, `clean_signs`,
-issue #321):
+issue #321, and every reading a symbol font's glyphs and a file's control characters read as
+the signs they stand for, `font_signs` and `control_signs`, issue #330):
 
     nice   NICE numbered recommendations. strength: "offer" (NICE's strong wording: offer,
            measure, refer, advise, ...), "consider" (its weaker wording) or "do not".
@@ -73,7 +74,10 @@ issue #321):
            ("3.6.1", "24", "4-1.2c"), None for a bullet. A sentence that reports another
            guideline's graded recommendation is not a row, nor a statement whose words a
            sign's bar read apart from the sign put out of order (`graded_scrambled`, in the
-           files of BAR_SIGN_FILES only; issue #321).
+           files of BAR_SIGN_FILES only; issue #321). ESGE's two-column pages are read by
+           column (COLUMN_FILES, `column_pages`): "1 ESGE recommends", "MR10 a ESGE ..." are
+           labels, the headings and box labels before a statement are left out, and so is a
+           statement of an earlier edition beside the current one (issue #330).
     esc    ESC class-and-level recommendation tables (`esc_rows(plain, whole, left, right)`: the
            pages read without -layout, with it, and by each half), the summary tables (new,
            revised, what to do) left out. strength: the class. Text is kept only as it stands
@@ -102,6 +106,7 @@ import re
 import sqlite3
 import subprocess
 import sys
+import zlib
 
 # ---------------------------------------------------------------- reading a PDF
 
@@ -121,7 +126,12 @@ def pdf_pages(path, layout=False, crop=None, run=subprocess.run):
         key = None
     if run is subprocess.run and key in _READ:
         return list(_READ[key])
+    if run is subprocess.run:
+        font_start(path)
     pages = _pdftotext(path, layout, crop, run)
+    if run is subprocess.run:  # a symbol font's glyphs put right (issue #330)
+        pages = font_signs(pages, *font_runs(path, run))
+    pages = control_signs(pages, os.path.basename(path))
     if run is subprocess.run and key is not None:
         if any(k[:3] != key[:3] for k in _READ):
             _READ.clear()
@@ -131,13 +141,264 @@ def pdf_pages(path, layout=False, crop=None, run=subprocess.run):
 
 def _pdftotext(path, layout, crop, run):
     args = ["pdftotext", "-enc", "UTF-8", "-q"] + (["-layout"] if layout else [])
-    if crop:
-        args += ["-x", str(crop[0]), "-y", "0", "-W", str(crop[1]), "-H", "3000"]
+    if crop:  # (x, w), or (x, w, y, h)
+        y, h = crop[2:] if len(crop) == 4 else (0, 3000)
+        args += ["-x", str(crop[0]), "-y", str(y), "-W", str(crop[1]), "-H", str(h)]
     done = run(args + [path, "-"], stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False)
     if done.returncode != 0:
         raise OSError("pdftotext failed: %s" % done.stderr.decode("utf-8", "replace")[:200])
     pages = done.stdout.decode("utf-8", "replace").split("\f")
     return pages[:-1] if pages and not pages[-1].strip() else pages
+
+
+# ---------------------------------------------------------------- a symbol font's glyphs (issue #330)
+#
+# Some publishers' fonts set a sign as a letter of a symbol font: Elsevier's set the micro sign as
+# an "m" of a Greek font, an en dash as an "e", a tilde as a "w"; the ESC's 2022 fonts "<" and ">"
+# as "," and "."; other Elsevier fonts "≥" and "≤" as "$" and "#", or "‡" and "£". pdftotext
+# gives the letter, so "µg" reads "mg". `pdftohtml -xml` names each run of text's font: a run
+# that is that glyph alone, in a font named below, is put right in the pdftotext reading at the
+# place whose text around it is the same (`font_signs`). Each font and glyph was compared with
+# page images in several guidelines (issue #330); a glyph of these fonts not named here is left
+# as it is read.
+MICRO_FONTS = (
+    "AdvPi1",
+    "AdvPS3F4C13",
+    "AdvP3F4C13",
+    "AdvP4BCB5F",
+    "AdvPS4BD310",
+    "AdvPS4721B4",
+    "AdvGreekM",
+    "AdvOT8817665d",
+)
+# (fonts, {glyph: sign}, what must follow the glyph, or None)
+FONT_SIGNS = (
+    (MICRO_FONTS, {"m": "µ"}, re.compile(r"(?:g|mol|l|L|m|U|M)")),  # µg, µmol, µl, µm, µU, µM
+    (("AdvPS44A44B",), {"e": "–", "d": "—"}, None),
+    (("AdvPS3FDD77",), {"w": "~"}, None),
+    (("AdvPS7DA6",), {".": ">", ",": "<"}, None),
+    # Elsevier's comparison signs in another font of theirs (ACCP, ATS, ELN, KDIGO)
+    (("AdvOT8817665d",), {"$": "≥", "#": "≤", ".": ">", ",": "<"}, None),
+    # and in their bold symbol font as "‡" and "£" (ACCP, ESVS, KDIGO)
+    (("AdvPS_SSYB",), {"‡": "≥", "£": "≤"}, None),
+)
+# characters compared before and after the glyph, in turn: both sides, then one side alone (a
+# -layout reading sets a table's next column beside the glyph)
+FONT_CONTEXT = ((12, 12), (8, 8), (5, 5), (10, 0), (0, 10))
+_XML_TEXT = re.compile(r'<text [^>]*font="(\d+)"[^>]*>(.*?)</text>')
+_XML_FONT = re.compile(r'<fontspec id="(\d+)"[^>]*family="([^"]*)"')
+_FONTS = {}  # the font runs of the last PDF read
+
+
+def _font_family(name):
+    """A font's name without its subset prefix and suffix: "ABCDEF+AdvPi1+fb" is "AdvPi1"."""
+    parts = name.split("+")
+    return parts[1] if len(parts) > 1 and len(parts[0]) == 6 else parts[0]
+
+
+def font_runs_of(xml):
+    """[[(font, text)]] per page of `pdftohtml -xml` output: each run of text with its font's
+    name (`_font_family`), its markup taken out."""
+    fonts, pages = {}, []
+    for chunk in re.split(r"<page ", xml)[1:]:
+        fonts.update({i: _font_family(f) for i, f in _XML_FONT.findall(chunk)})
+        runs = []
+        for font, body in _XML_TEXT.findall(chunk):
+            text = re.sub(r"<[^>]+>", "", body)
+            for a, b in (
+                ("&lt;", "<"),
+                ("&gt;", ">"),
+                ("&quot;", '"'),
+                ("&#39;", "'"),
+                ("&amp;", "&"),
+            ):
+                text = text.replace(a, b)
+            runs.append((fonts.get(font, ""), text))
+        pages.append(runs)
+    return pages
+
+
+_OBJSTM = re.compile(rb"/ObjStm.{0,400}?stream\r?\n", re.S)
+
+
+def _has_font(path):
+    """Whether a PDF has one of FONT_SIGNS's fonts: its name in the file's bytes, or in its
+    compressed object streams (where a newer PDF keeps its fonts' descriptions)."""
+    wanted = [f.encode() for fonts, _, _ in FONT_SIGNS for f in fonts]
+    with open(path, "rb") as f:
+        data = f.read()
+    if any(name in data for name in wanted):
+        return True
+    for m in _OBJSTM.finditer(data):
+        end = data.find(b"endstream", m.end())
+        try:
+            inner = zlib.decompress(data[m.end() : end if end > 0 else None])
+        except zlib.error:
+            continue
+        if any(name in inner for name in wanted):
+            return True
+    return False
+
+
+_PENDING = {}  # pdftohtml started for a file while pdftotext reads it
+
+
+def _font_key(path):
+    try:
+        st = os.stat(path)
+    except OSError:
+        return None
+    return (path, st.st_size, st.st_mtime_ns)
+
+
+def font_start(path):
+    """Start pdftohtml on a PDF that has one of FONT_SIGNS's fonts (`_has_font`), so that it
+    runs beside pdftotext; `font_runs` takes its output."""
+    key = _font_key(path)
+    if key is None or key in _FONTS or key in _PENDING:
+        return
+    try:
+        if not _has_font(path):
+            _FONTS.clear()
+            _FONTS[key] = ([], [])
+        else:
+            _PENDING.clear()
+            _PENDING[key] = subprocess.Popen(
+                ["pdftohtml", "-xml", "-i", "-q", "-stdout", "-enc", "UTF-8", path],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+            )
+    except OSError:
+        pass
+
+
+def font_runs(path, run=subprocess.run):
+    """(runs, keys) of a PDF, kept for the last file: its `font_runs_of` and their `font_keys`;
+    none when it has none of FONT_SIGNS's fonts (`_has_font`: pdftohtml is slower), or when
+    pdftohtml is not there or fails. With `run` other than subprocess.run (a test), pdftohtml
+    is run by it for a file that has such a font."""
+    key = _font_key(path)
+    if key is None:
+        return [], []
+    if key not in _FONTS:
+        got, out, code = [], b"", 1
+        try:
+            if key in _PENDING:
+                proc = _PENDING.pop(key)
+                out, code = proc.communicate()[0], proc.returncode
+            elif _has_font(path):
+                done = run(
+                    ["pdftohtml", "-xml", "-i", "-q", "-stdout", "-enc", "UTF-8", path],
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    check=False,
+                )
+                out, code = done.stdout, done.returncode
+        except OSError:
+            pass
+        if not code:
+            got = font_runs_of(out.decode("utf-8", "replace"))
+        _FONTS.clear()
+        _FONTS[key] = (got, font_keys(got))
+    return _FONTS[key]
+
+
+_VISIBLE = re.compile(r"[^\s\x00-\x1f]")
+
+
+def _flat(text):
+    """`text` without its whitespace and control characters, and where each character stands."""
+    keep = [m.start() for m in _VISIBLE.finditer(text)]
+    return "".join(text[i] for i in keep), keep
+
+
+def _find_all(text, part):
+    out, at = [], text.find(part)
+    while at >= 0:
+        out.append(at)
+        at = text.find(part, at + 1)
+    return out
+
+
+def font_keys(runs):
+    """Per page of `font_runs_of`, [(sign, [(text, before)])] for each glyph of FONT_SIGNS: a run
+    of the font that is the glyph alone, followed by what the font's entry asks; the texts
+    around it, without whitespace (FONT_CONTEXT, `before` characters of them before the glyph),
+    that stand nowhere in pdftohtml's reading but at such a glyph."""
+    out = []
+    for page_runs in runs:
+        xml, marks = "", {}  # marks: position in xml -> sign
+        for font, text in page_runs:
+            bare = "".join(text.split())
+            for fonts, glyphs, then in FONT_SIGNS:
+                if font in fonts and bare in glyphs:
+                    marks[len(xml)] = (glyphs[bare], then)
+            xml += bare
+        keys = []
+        for at, (sign, then) in marks.items():
+            if then is not None and not then.match(xml, at + 1):
+                continue
+            texts = []
+            for kb, ka in FONT_CONTEXT:
+                before, after = xml[max(0, at - kb) : at], xml[at + 1 : at + 1 + ka]
+                text = before + xml[at] + after
+                if len(text) > 5 and all(p + len(before) in marks for p in _find_all(xml, text)):
+                    texts.append((text, len(before)))
+            if texts:
+                keys.append((sign, texts))
+        out.append(keys)
+    return out
+
+
+def font_signs(pages, runs, keys=None):
+    """`pages` (pdftotext's reading) with each glyph of FONT_SIGNS put right where the text
+    around it (`font_keys`, the longest first) stands in the page; a glyph whose place cannot be
+    told so is left as it is read. `keys`: `font_keys(runs)`, when they were made before."""
+    keys = font_keys(runs) if keys is None else keys
+    out = []
+    for n, page in enumerate(pages):
+        if n >= len(keys) or not keys[n]:
+            out.append(page)
+            continue
+        flat, where = _flat(page)
+        chars = list(page)
+        for sign, texts in keys[n]:
+            for text, before in texts:
+                found = _find_all(flat, text)
+                if found:
+                    for p in found:
+                        chars[where[p + before]] = sign
+                    break
+        out.append("".join(chars))
+    return out
+
+
+# Characters pdftotext gives for a glyph with no Unicode name: control characters, which
+# stand for a different sign in each file (by the start of its name, the guideline tag). Each
+# file's characters were compared with its page images (issue #330); a character not named is
+# read as a bullet at a line's start and as a space elsewhere, as before.
+CONTROL_SIGNS = {
+    "ESMO CIPN 2020": {"\x02": "≥"},
+    "ESMO CUP 2023": {"\x06": "±", "\x15": "≥"},
+    "ESMO MDS 2021": {"\x02": "≥", "\x04": "≤", "\x05": "×", "\x06": "−", "\x07": "±"},
+    "ESMO VTE 2023": {"\x03": "≥", "\x04": "≤"},
+    "ESMO cancer-associated thrombosis 2023": {"\x03": "≥", "\x04": "≤"},
+    "ESMO bone health in cancer 2020": {"\x02": "≤", "\x04": "≥", "\x05": "−"},
+    "ESMO cancer pain 2018": {"\x02": "~", "\x03": "≥", "\x04": "≤", "\x05": "×"},
+    "ESMO irAE 2022": {"\x02": "≥", "\x04": "≤", "\x05": "±", "\x06": "×"},
+    "EANO-ESMO brain metastases 2021": {"\x03": "≥"},
+    "MASCC ESMO antiemesis 2023": {"\x03": "≥", "\x04": "≤", "\x05": "−", "\x06": "×"},
+    "EASL decompensated cirrhosis 2018": {"\x03": "~", "\x04": "−"},
+}
+
+
+def control_signs(pages, name):
+    """`pages` of the file `name` with its control characters put right (CONTROL_SIGNS)."""
+    for tag, signs in CONTROL_SIGNS.items():
+        if name.startswith(tag + " ") or name.startswith(tag + "."):
+            table = {ord(k): v for k, v in signs.items()}
+            return [page.translate(table) for page in pages]
+    return pages
 
 
 def furniture(pages, share=0.5, least=3):
@@ -204,6 +465,8 @@ SIGNS_OF = (
         (
             (re.compile(r"(?<=[\s(]),\s?(?=\d)"), "<"),  # also "LVEF , 50%"
             (re.compile(r"(?<=[\s(])\.(?=\d)"), ">"),
+            # as the font's sign is put right (FONT_SIGNS), with no space before its figure
+            (re.compile(r"(?<=[\s(])([<>]) (?=\d)"), r"\1"),
         ),
     ),
 )
@@ -1297,6 +1560,8 @@ GRADED_MARK = re.compile(
 GRADED_LABEL = re.compile(
     r"^(?:(?:Recommendations?|Statements?)\s*(?:(?P<lnum>\d+(?:[-.]\d+)*[a-z]?)\s*[:.]?|[:.])(?=\s|$)"
     r"|R(?P<rnum>\d+(?:\.\d+)*)\s*[:.]?(?=\s|$)"
+    # ESGE: "1 ESGE recommends", "MR10 a ESGE suggests", "b ESGE recommends" (issue #330)
+    r"|(?:MR)?(?P<enum>\d{1,3})(?:\s?(?P<esub>[a-h]))?(?=\s+ESGE\b)|[a-h](?=\s+ESGE\b)"
     r"|(?:(?P<num>\d{1,3}(?:\.\d{1,3})+[a-z]?)\s*[:.]?|(?P<one>\d{1,3}|[a-h])[.)])"
     r"(?=\s+[A-Z\u201c\"(]|\s*$)"
     r"|(?P<bullet>[\u2022\u25cf\u25aa\u25a0\u25e6\u25cb\u25ba\uf000-\uf0ff\x02-])(?=\s|$))",
@@ -1320,7 +1585,7 @@ GRADED_QUOTES = re.compile(
 )
 # a status label a table of statements prints beside each one (SSC): page furniture when the
 # document has it on lines of its own
-GRADED_STATUS = r"(?:Carryover|Revised|New)\.?"
+GRADED_STATUS = r"(?:Carryover|Revised|Revisited|New)\.?"
 GRADED_STATUS_LINE = re.compile(r"^%s$" % GRADED_STATUS)
 GRADED_STATUS_END = re.compile(r"(?<=\S)\s+%s$" % GRADED_STATUS)
 GRADED_NUMBERED = re.compile(r"^\d{1,3}\.\s")  # the first line of a numbered statement
@@ -1330,6 +1595,22 @@ GRADED_GOES_ON = re.compile(
 )
 # a word that names the statement before its text, after its number ("22. Recommendation: ...")
 GRADED_LEAD = re.compile(r"^(?:Recommendations?|Statements?)\s*:\s*")
+# the full stop the marker before left, at the start of the next statement (issue #330)
+GRADED_STRAY = re.compile(r"^\.\s+")
+# a heading that names the edition a statement is of ("2013 statement", beside "2020 statement")
+GRADED_YEAR_HEAD = re.compile(r"^((?:19|20)\d\d) (?:statements?|recommendations?)$", re.M | re.I)
+# the label of a box that holds a statement, letter-spaced or not ("RECO MMENDATION", "2020
+# statement"), on a line of its own
+GRADED_BOX_HEAD = re.compile(
+    r"^(?:R ?E ?C ?O ?M ?M ?E ?N ?D ?A ?T ?I ?O ?N ?S?|(?:19|20)\d\d statements?)[ \t]*$", re.M
+)
+GRADED_BOX_PREFIX = re.compile(
+    r"^(?:[^.:;]{0,60}? )?R ?E ?C ?O ?M ?M ?E ?N ?D ?A ?T ?I ?O ?N ?S? (?=[A-Z])"
+)
+GRADED_HEADING_LONGEST = 45
+GRADED_SAYS = re.compile(
+    r"\b(?:recommends?|suggests?|should|must|we|ESGE|EGSE)\b", re.I
+)  # characters: a heading read before an unlabelled statement
 GRADED_WINDOW = 1500  # the most text a statement takes before its marker
 # A sign set with a bar under it (the Journal of Hepatology's at-least sign) can come out of
 # pdftotext on two lines, the bar left behind and the words around it read out of order: a line
@@ -1436,6 +1717,8 @@ def _graded_start(text, lo, hi, reach=None):
                         found = (found[0], (found[1] or "") + label.group("one"), found[2])
                     return found
             num = label.group("lnum") or label.group("rnum") or label.group("num")
+            if label.group("enum"):
+                num = label.group("enum") + (label.group("esub") or "")
             return lo + label.end(), num or label.group("one"), None
         before = text[lo : lo + blank].rstrip("\n").rsplit("\n", 1)[-1] if blank >= 0 else ""
         if blank >= 0 and (
@@ -1511,7 +1794,37 @@ def _bullet_alone_next(lines, i, bullet):
     return False
 
 
-def graded_rows(pages, bar_signs=False):
+def _past_headings(text, start, end):
+    """(start, headings): `start` moved past the headings at the start of text[start:end], short
+    lines without a sentence's end ("Direct widgets", "MAIN RECO MMENDAT IONS") before a line
+    that starts with a capital, and those headings (issue #330)."""
+    heads = []
+    for box in GRADED_BOX_HEAD.finditer(text, start, end):  # a box's label: the statement follows
+        heads.append(" ".join(box.group(0).split()))
+        start = box.end()
+    while True:
+        while start < end and text[start].isspace():
+            start += 1
+        nl = text.find("\n", start, end)
+        if nl < 0:
+            return start, heads
+        line, rest = text[start:nl].strip(), text[nl + 1 : end].lstrip()
+        if (
+            line
+            and len(line) <= GRADED_HEADING_LONGEST
+            and len(line.split()) <= 6
+            and not GRADED_SAYS.search(line)
+            and not re.search(r"[.:;,?!)\]]$|,", line)
+            and not GRADED_GOES_ON.search(line)
+            and rest[:1].isupper()
+        ):
+            heads.append(line)
+            start = nl + 1
+            continue
+        return start, heads
+
+
+def graded_rows(pages, bar_signs=False, headings=False):
     """Statements that carry a strength marker, from a guideline's pages' text (pdftotext without
     -layout, one string per page): rows {page, number, text, strength, certainty, grade}.
 
@@ -1525,6 +1838,7 @@ def graded_rows(pages, bar_signs=False):
     (BAR_SIGN_FILES): elsewhere a line can start with a negative figure ("−2.5")."""
     text, starts = _graded_text(pages)
     scrambled = graded_scrambled(text) if bar_signs else []
+    newest = max(map(int, GRADED_YEAR_HEAD.findall(text)), default=0) if headings else 0
     # prev: the row the last marker closed, None when it was left out, False before the first
     rows, seen, prev_end, prev = [], set(), 0, False
     for m in GRADED_MARK.finditer(text):
@@ -1546,11 +1860,21 @@ def graded_rows(pages, bar_signs=False):
             prev_end = m.end()
             continue
         start, number, lead = _graded_start(text, lo, m.start(), m.start() - GRADED_WINDOW)
+        if headings and lead is None and (number is None or "." in number):
+            start, heads = _past_headings(text, start, m.start())
+            if heads:
+                number = None  # a section's number before its heading, not the statement's
+            if any(y < newest for h in heads for y in map(int, GRADED_YEAR_HEAD.findall(h))):
+                prev_end, prev = m.end(), None  # a statement of an earlier edition
+                continue
         prev_end = m.end()
         prev = None
         statement = GRADED_LEAD.sub(
             "", " ".join(((lead or "") + " " + text[start : m.start()]).split())
         )
+        statement = GRADED_STRAY.sub("", statement)
+        if headings:  # a heading and a box's label before a list's lead-in
+            statement = GRADED_BOX_PREFIX.sub("", statement)
         if (
             len(statement) < 25
             or GRADED_DESCRIBES.search(statement)
@@ -1564,16 +1888,151 @@ def graded_rows(pages, bar_signs=False):
         seen.add(key)
         page = bisect.bisect_right(starts, start)
         whole = GRADED_LEAD.sub("", " ".join(((lead or "") + " " + text[start : m.end()]).split()))
+        whole = GRADED_STRAY.sub("", whole)
+        if headings:
+            whole = GRADED_BOX_PREFIX.sub("", whole)
         whole += _graded_list_after(text, m.end())
         prev = dict(page=page, number=number, text=whole, **grade)
         rows.append(prev)
     return rows
 
 
+# Files whose two columns pdftotext reads line by line across both (Thieme's ESGE layout): read
+# by column, each page split where the fewest words cross (issue #330)
+COLUMN_FILES = ("ESGE ",)
+# the head of a table's column that gives a guideline's statements of one year ("ESGE Guideline
+# 2015"): where a page's two columns have such heads, the older year's column is left out
+COLUMN_YEAR = re.compile(r"^[A-Z]{2,8} Guidelines? ((?:19|20)\d\d)\b", re.M)
+
+
+COLUMN_FOOT = 45  # points at the foot of a page left out of a column: the running footer
+COLUMN_GAP = 6  # points between a line and the next, at most, for one paragraph
+COLUMN_CROSSING = 3  # words above the footer that may cross the split; a page with more is whole
+_BOX = r'xMin="([\d.]+)" yMin="([\d.]+)" xMax="([\d.]+)" yMax="([\d.]+)"'
+_BBOX_BLOCK = re.compile(r"<block " + _BOX + r">(.*?)</block>", re.S)
+_BBOX_LINE = re.compile(r"<line " + _BOX + r">(.*?)</line>", re.S)
+_BBOX_WORD = re.compile(r"<word " + _BOX + r">(.*?)</word>", re.S)
+
+
+def _unescape(text):
+    for a, b in (("&lt;", "<"), ("&gt;", ">"), ("&quot;", '"'), ("&#39;", "'"), ("&amp;", "&")):
+        text = text.replace(a, b)
+    return text
+
+
+def bbox_pages(xml):
+    """The pages of `pdftotext -bbox-layout` output: {width, height, lines: [(x0, y0, x1, y1,
+    block, text)], words: [(x0, y0, x1)]}, `block` the line's block's number on the page."""
+    pages = []
+    for chunk in xml.split("<page ")[1:]:
+        m = re.match(r'width="([\d.]+)" height="([\d.]+)"', chunk)
+        page = {
+            "width": float(m.group(1)) if m else 595.0,
+            "height": float(m.group(2)) if m else 842.0,
+            "lines": [],
+            "words": [],
+        }
+        for n, block in enumerate(_BBOX_BLOCK.finditer(chunk)):
+            for line in _BBOX_LINE.finditer(block.group(5)):
+                words = _BBOX_WORD.findall(line.group(5))
+                page["words"] += [(float(w[0]), float(w[1]), float(w[2])) for w in words]
+                text = " ".join(_unescape(w[4]) for w in words)
+                page["lines"].append(tuple(float(x) for x in line.groups()[:4]) + (n, text))
+        pages.append(page)
+    return pages
+
+
+def column_split(page):
+    """The x, within a tenth of the page's width of its middle, that the fewest words above the
+    footer cross (the nearest the middle among equals); None where more than COLUMN_CROSSING
+    words cross it (a table or a figure across the page: the page is read whole)."""
+    width, height = page["width"], page["height"]
+    words = [(a, b) for a, y, b in page["words"] if y < height - COLUMN_FOOT]
+    mid = width / 2
+    crossing = {
+        x: sum(1 for a, b in words if a < x < b)
+        for x in range(int(mid - width / 10), int(mid + width / 10) + 1)
+    }
+    best = min(crossing, key=lambda x: (crossing[x], abs(x - mid)))
+    return best if crossing[best] <= COLUMN_CROSSING else None
+
+
+def column_text(page, split):
+    """(left, right): the text of each column of a page, as pdftotext gives it without -layout:
+    each block's lines in their order down the column, a blank line between blocks (but not
+    where a block goes on with no gap from a line that ends no sentence: a statement's label
+    set apart), a word broken at a line's end by a hyphen joined; the footer left out. A line
+    across the split goes with the side its middle is on."""
+    sides = ([], [])
+    for x0, y0, x1, y1, block, text in page["lines"]:
+        if y0 >= page["height"] - COLUMN_FOOT:
+            continue
+        sides[(x0 + x1) / 2 >= split].append((block, y0, x0, y1, text))
+    out = []
+    for lines in sides:
+        first = {}
+        for block, y0, x0, _, _ in lines:
+            first[block] = min(first.get(block, (y0, x0)), (y0, x0))
+        lines.sort(key=lambda t: (first[t[0]], t[1], t[2]))
+        text, last, bottom = "", None, 0.0
+        for block, y0, _, y1, line in lines:
+            if last is not None and (
+                block == last or (y0 - bottom < COLUMN_GAP and not TERMINAL.search(text))
+            ):
+                if re.search(r"[A-Za-z]-$", text) and line[:1].islower():
+                    text = text[:-1]  # pdftotext's way with a hyphen at a line's end
+                else:
+                    text += "\n"
+            elif last is not None:
+                text += "\n\n"
+            text += line
+            last, bottom = block, y1
+        out.append(text + "\n")
+    return tuple(out)
+
+
+def newer_column(left, right):
+    """The text of a page read by column: left then right, but only the newer column where both
+    have a head naming a year (COLUMN_YEAR), as a table of a guideline's old and new statements."""
+    a, b = COLUMN_YEAR.search(left), COLUMN_YEAR.search(right)
+    if a and b and a.group(1) != b.group(1):
+        return right if b.group(1) > a.group(1) else left
+    return left + "\n\n" + right
+
+
+def column_pages(path, run=subprocess.run):
+    """The pages of a PDF read by column (`bbox_pages`, `column_split`, `column_text`,
+    `newer_column`), with their signs put right as `pdf_pages` puts them; a page with no split
+    read whole, and every page when pdftotext cannot give the words' places."""
+    whole = pdf_pages(path, run=run)
+    try:
+        done = run(
+            ["pdftotext", "-bbox-layout", "-enc", "UTF-8", "-q", path, "-"],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            check=False,
+        )
+    except OSError:
+        return whole
+    pages = bbox_pages(done.stdout.decode("utf-8", "replace")) if not done.returncode else []
+    if len(pages) != len(whole):
+        return whole
+    out = []
+    for n, page in enumerate(pages):
+        split = column_split(page)
+        out.append(whole[n] if split is None else newer_column(*column_text(page, split)))
+    if run is subprocess.run:
+        out = font_signs(out, *font_runs(path, run))
+    return control_signs(out, os.path.basename(path))
+
+
 def graded(path):
-    """`graded_rows` of a PDF."""
-    bar_signs = os.path.basename(path).startswith(BAR_SIGN_FILES)
-    return tidy(graded_rows(pdf_pages(path), bar_signs), path)
+    """`graded_rows` of a PDF (by column for COLUMN_FILES)."""
+    name = os.path.basename(path)
+    bar_signs = name.startswith(BAR_SIGN_FILES)
+    columns = name.startswith(COLUMN_FILES)
+    pages = column_pages(path) if columns else pdf_pages(path)
+    return tidy(graded_rows(pages, bar_signs, headings=columns), path)
 
 
 # ---------------------------------------------------------------- ESC: class and level tables

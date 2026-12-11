@@ -28,7 +28,8 @@ looks for anything on the web. Nothing here ships with the plugin. Two builders:
         where rule and model disagree. In a document a model read, the rows only the rule
         read are left out (issue #321); `rows_ai` still counts them (`rule_only`).
         With `--if-changed` nothing is built when the folder is as it was at the last build
-        (which a scheduled rebuild asks first).
+        (which a scheduled rebuild asks first). `--jobs` documents are read at once, each in a
+        process of its own (by default as many as the computer has CPUs); the index is the same.
         With the database it writes the topic cards (issue #271), `cards.jsonl` beside the
         index (`--cards`; `--no-cards` leaves them out): for each decision point of the
         blueprint (`--blueprint`; by default blueprint.json beside this file, else the
@@ -1068,14 +1069,101 @@ def library_fingerprint(folder):
     return told.hexdigest()[:24]
 
 
-def build_library(folder, today, run=subprocess.run, rows=False, abbreviations_out=None):
+def index_document(folder, rel, doc, n, module, held, run=subprocess.run):
+    """(doc, passages, rows, abbreviations) of one document of a library folder, the `n`th of
+    the header: `doc` (its header entry, with its `sha`) with what its reading found, its
+    passages as the index's lines, its rows' lines (`document_rows`, merged with a model's,
+    `with_ai`, and with #324's fields when `held` holds the kept answers) and the database's
+    `abbreviations` entries. What takes the build's time, one document at a time; `build_library`
+    runs it for each document, in turn or several at once."""
+    path = os.path.join(folder, rel)
+    try:
+        blocks = document_blocks(path, run)
+        found = passages(blocks)
+    except (OSError, ValueError) as e:
+        doc["error"] = (str(e) or type(e).__name__)[:160]
+        return doc, [], [], []
+    doc["passages"] = len(found)
+    pages = max([b[0] for b in blocks if b[0]] or [0])
+    if pages:
+        doc["pages"] = pages
+    if not found:
+        doc["error"] = "no text found (a scanned PDF has none: it needs text recognition first)"
+    flag = looks_wrong(doc, found)
+    if flag:
+        doc["flag"] = flag
+    texts = [[n, locator, text] for locator, text in found]
+    family, parsed, failed = document_rows(path, os.path.basename(rel), doc["tag"], module)
+    if failed:
+        doc["rows_error"] = failed
+    parsed, merged = with_ai(module, folder, rel, parsed)
+    if merged:
+        family = family or "ai"
+        doc["rows_ai"] = {k: merged[k] for k in ("ai", "agree", "rule_only", "ai_only", "problems")}
+        # where rule and model read a different class or level: no wording, only the page
+        doc["rows_ai"]["disagree"] = [
+            {"page": d["page"], "rule": d["rule"], "ai": d["ai"]} for d in merged["disagree"]
+        ]
+    if not parsed:
+        return doc, texts, [], []
+    lines = row_lines(n, doc["sha"], parsed, family)
+    doc["rows"], doc["rows_family"] = len(lines), family
+    out = []
+    if held is not None:
+        try:
+            entries, doc["abbrev"], done, context = abbreviations(module, path, parsed, lines, held)
+        except Exception as e:  # noqa: BLE001 - a fault costs the new fields, not the rows
+            doc["abbrev_error"] = (str(e) or type(e).__name__)[:160]
+            for line in lines:
+                for k in ROW_EXTRA:
+                    line[3].pop(k, None)
+        else:
+            doc["rows_abbrev"] = {
+                k: done[k] for k in ("rows_with", "rows_whole", "rows_unexplained", "uses", "todo")
+            }
+            doc["rows_abbrev"]["by_source"] = done["by_source"]
+            doc["rows_abbrev"]["answers"] = done["answers"]
+            if context["rows"] or context["differ"] or family in ("esc", "ai"):
+                doc["rows_context"] = context
+            out = [(n,) + tuple(e) for e in entries]
+    return doc, texts, lines, out
+
+
+_JOB = {}  # what every document of a build shares, for `_index_job` in a worker process
+
+
+def _index_job(task):
+    """`index_document` of one (rel, doc, n) in a worker process (`build_library`'s jobs)."""
+    rel, doc, n = task
+    return index_document(_JOB["folder"], rel, doc, n, _JOB["module"], _JOB["held"])
+
+
+def _forked_pool(jobs):
+    """A pool of `jobs` worker processes made by fork (each starts with this process's modules
+    and `_JOB`), or None where there is no fork or no worker could find `_index_job`."""
+    import concurrent.futures
+    import multiprocessing
+
+    if "fork" not in multiprocessing.get_all_start_methods():
+        return None
+    # a worker is sent the job's function by its module's name: this file loaded under no name
+    # (a test's importlib) reads in turn
+    if getattr(sys.modules.get(_index_job.__module__), "_index_job", None) is not _index_job:
+        return None
+    return concurrent.futures.ProcessPoolExecutor(
+        jobs, mp_context=multiprocessing.get_context("fork")
+    )
+
+
+def build_library(folder, today, run=subprocess.run, rows=False, abbreviations_out=None, jobs=1):
     """(header, lines) of the index of a library folder: its passages, then the rows of its
     guidelines (`document_rows`, by `rows`: the evidence_rows module, by default the one beside
     this file; None: no rows). A document that cannot be read is listed with its `error` and no
     passages; one that gave rows with `rows` (how many) and `rows_family`, and (issue #324)
     `abbrev` (how many legend, list and text entries were read), `rows_abbrev` and
     `rows_context` (counts, pages; no wording). `abbreviations_out`, a list, gets the database's
-    `abbreviations` table: (doc, page, source, short, long)."""
+    `abbreviations` table: (doc, page, source, short, long). `jobs`: documents read at once,
+    each in a process of its own (`index_document`); the index is the same as read in turn."""
     module = rows_module() if rows is False else rows
     abbrev = module is not None and all(
         hasattr(module, f) for f in ("abbreviation_sources", "expand", "apply_context")
@@ -1085,7 +1173,6 @@ def build_library(folder, today, run=subprocess.run, rows=False, abbreviations_o
         "context": read_kept(module, folder, getattr(module, "CONTEXT_FILE", ""), "context"),
     }
     held = {k: v[0] for k, v in answers.items()} if abbrev else None
-    recs = []
     listed, ignore = {}, []
     manifest = os.path.join(folder, MANIFEST)
     if os.path.exists(manifest):
@@ -1095,7 +1182,9 @@ def build_library(folder, today, run=subprocess.run, rows=False, abbreviations_o
             if isinstance(d, dict) and d.get("file"):
                 listed[str(d["file"]).replace(os.sep, "/")] = d
         ignore = [str(p) for p in told.get("ignore") or []]
-    documents, rows, by_sha = [], [], {}
+    # the documents in their order, each file once (by its hash): what is to be read, and the
+    # second copies of a file, put on the first's entry once it has been read
+    documents, tasks, copies, by_sha = [], [], [], {}
     for rel in library_files(folder, ignore):
         told = listed.get(rel, {})
         name = os.path.splitext(os.path.basename(rel))[0]
@@ -1122,69 +1211,36 @@ def build_library(folder, today, run=subprocess.run, rows=False, abbreviations_o
             continue
         first = by_sha.get(doc["sha"])
         if first is not None:  # one document under two tags: indexed once, found by either
-            if doc["tag"] and doc["tag"] != first["tag"]:
-                first.setdefault("also", []).append(doc["tag"])
-            first.setdefault("same_file", []).append(rel)
+            copies.append((first, doc["tag"], rel))
             continue
-        by_sha[doc["sha"]] = doc
+        by_sha[doc["sha"]] = len(documents)
+        tasks.append((rel, doc, len(documents)))
         documents.append(doc)
-        try:
-            blocks = document_blocks(os.path.join(folder, rel), run)
-            found = passages(blocks)
-        except (OSError, ValueError) as e:
-            doc["error"] = (str(e) or type(e).__name__)[:160]
-            continue
-        doc["passages"] = len(found)
-        pages = max([b[0] for b in blocks if b[0]] or [0])
-        if pages:
-            doc["pages"] = pages
-        if not found:
-            doc["error"] = "no text found (a scanned PDF has none: it needs text recognition first)"
-        flag = looks_wrong(doc, found)
-        if flag:
-            doc["flag"] = flag
-        rows += [[len(documents) - 1, locator, text] for locator, text in found]
-        family, parsed, failed = document_rows(
-            os.path.join(folder, rel), os.path.basename(rel), doc["tag"], module
-        )
-        if failed:
-            doc["rows_error"] = failed
-        parsed, merged = with_ai(module, folder, rel, parsed)
-        if merged:
-            family = family or "ai"
-            doc["rows_ai"] = {
-                k: merged[k] for k in ("ai", "agree", "rule_only", "ai_only", "problems")
-            }
-            # where rule and model read a different class or level: no wording, only the page
-            doc["rows_ai"]["disagree"] = [
-                {"page": d["page"], "rule": d["rule"], "ai": d["ai"]} for d in merged["disagree"]
-            ]
-        if parsed:
-            lines = row_lines(len(documents) - 1, doc["sha"], parsed, family)
-            doc["rows"], doc["rows_family"] = len(lines), family
-            if abbrev:
-                try:
-                    entries, doc["abbrev"], done, context = abbreviations(
-                        module, os.path.join(folder, rel), parsed, lines, held
-                    )
-                except Exception as e:  # noqa: BLE001 - a fault costs the new fields, not the rows
-                    doc["abbrev_error"] = (str(e) or type(e).__name__)[:160]
-                    for line in lines:
-                        for k in ROW_EXTRA:
-                            line[3].pop(k, None)
-                else:
-                    doc["rows_abbrev"] = {
-                        k: done[k]
-                        for k in ("rows_with", "rows_whole", "rows_unexplained", "uses", "todo")
-                    }
-                    doc["rows_abbrev"]["by_source"] = done["by_source"]
-                    doc["rows_abbrev"]["answers"] = done["answers"]
-                    if context["rows"] or context["differ"] or family in ("esc", "ai"):
-                        doc["rows_context"] = context
-                    if abbreviations_out is not None:
-                        n = len(documents) - 1
-                        abbreviations_out += [(n,) + tuple(e) for e in entries]
+    pool = None
+    if jobs > 1 and len(tasks) > 1 and run is subprocess.run and rows is False:
+        _JOB.update(folder=folder, module=module, held=held)
+        pool = _forked_pool(min(jobs, len(tasks)))
+    if pool is None:
+        done = (index_document(folder, r, d, n, module, held, run) for r, d, n in tasks)
+    else:
+        done = pool.map(_index_job, tasks)
+    texts, recs = [], []
+    try:
+        for (_, _, n), (doc, found, lines, entries) in zip(tasks, done):
+            documents[n] = doc
+            texts += found
             recs += lines
+            if abbreviations_out is not None:
+                abbreviations_out += entries
+    finally:
+        if pool is not None:
+            pool.shutdown()
+            _JOB.clear()
+    for n, tag, rel in copies:
+        first = documents[n]
+        if tag and tag != first["tag"]:
+            first.setdefault("also", []).append(tag)
+        first.setdefault("same_file", []).append(rel)
     header = header_of("personal", today, documents)
     if module is None:
         header["rows_note"] = "%s is not beside evidence_index.py: no rows" % ROWS_FILE
@@ -1194,7 +1250,7 @@ def build_library(folder, today, run=subprocess.run, rows=False, abbreviations_o
         header["rows_abbrev_answers"] = {
             k: {"read": len(v[0]), "problems": len(v[1])} for k, v in answers.items()
         }
-    return header, rows + recs
+    return header, texts + recs
 
 
 SHORT_GUIDELINE = 8  # pages: a guideline tag on a PDF shorter than this is likely a summary
@@ -1592,6 +1648,13 @@ def main(argv=None):
     s.add_argument(
         "--card-rows", type=int, default=CARD_ROWS, help="rows a topic card keeps at most"
     )
+    s.add_argument(
+        "--jobs",
+        type=int,
+        default=os.cpu_count() or 1,
+        help="documents read at once, each in a process of its own (default: the CPUs); the "
+        "index is the same as with 1",
+    )
     s = sub.add_parser("open")
     s.add_argument("--sources", required=True)
     s.add_argument("--pause", type=float, default=0.5)
@@ -1618,7 +1681,9 @@ def main(argv=None):
                     print(json.dumps({"ok": True, "unchanged": True, "out": args.out}))
                     return 0
         kept = []
-        header, rows = build_library(args.folder, today, abbreviations_out=kept)
+        header, rows = build_library(
+            args.folder, today, abbreviations_out=kept, jobs=max(1, args.jobs)
+        )
     else:
         with open(args.sources, encoding="utf-8") as f:
             sources = json.load(f)["sources"]
