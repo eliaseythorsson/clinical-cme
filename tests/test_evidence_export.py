@@ -323,6 +323,8 @@ def test_the_export_holds_no_abbreviation_or_context_of_a_row(tmp_path_factory, 
                 expanded="Expmarker " + line[2],
                 abbr=[["QXZ", "abbrmarker gear", "legend"]],
                 unexplained=["UNXMARK"],
+                disputed=["figures"],
+                second_text="Sectmarker " + line[2],  # issue #344: the other reading's wording
             )
     folder = tmp_path_factory.mktemp("lib324")
     (folder / "_index").mkdir()
@@ -335,12 +337,13 @@ def test_the_export_holds_no_abbreviation_or_context_of_a_row(tmp_path_factory, 
     assert all(
         r["expanded"].startswith("Expmarker") and r["unexplained"] == ["UNXMARK"] for r in rows
     )
+    assert all(r["second_text"].startswith("Sectmarker") for r in rows)
     ei.write_cards(str(folder / "_index" / "cards.jsonl"), cards)
     write_paraphrases(folder, lines)
     out = tmp_path / "export"
     run_export(folder, out)
     text = everything(str(out))
-    for word in ("Ctxmarker", "Expmarker", "abbrmarker", "UNXMARK", "QXZ"):
+    for word in ("Ctxmarker", "Expmarker", "abbrmarker", "UNXMARK", "QXZ", "Sectmarker"):
         assert word not in text, word
-    for key in ('"context"', '"expanded"', '"abbr"', '"unexplained"'):
+    for key in ('"context"', '"expanded"', '"abbr"', '"unexplained"', '"second_text"'):
         assert key not in text, key

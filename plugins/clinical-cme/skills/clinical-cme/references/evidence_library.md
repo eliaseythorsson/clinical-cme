@@ -43,7 +43,8 @@ guideline's tag gets its matching rows first (`rows`), then the passages.
 A row may also carry what the build read around it (issue #324): `context`, the sub-heading of
 its table (the population or setting it is for); `expanded`, its wording with each abbreviation
 written out from the guideline's own legend or list (else by a model); and `unexplained`, the
-abbreviations nobody could write out. They are the build's reading of the learner's own
+abbreviations nobody could write out; and (issue #344) `disputed`, where two readings of the row
+disagreed (by kind), with the other reading's wording in `second_text`. They are the build's reading of the learner's own
 document, a help to read the row and never evidence: `text` stays the page's wording. Like the
 rows, they are never published.
 

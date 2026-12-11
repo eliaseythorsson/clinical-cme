@@ -158,8 +158,18 @@ def read_confirmed(path):
 
 # what a card's row holds of the guideline's wording, which the export leaves out: its text and
 # section, and (issue #324) its sub-heading, the wording with its abbreviations written out, the
-# abbreviations themselves and those left unexplained
-CARD_WORDING = ("text", "section", "context", "expanded", "abbr", "unexplained", "paraphrase")
+# abbreviations themselves and those left unexplained; and (issue #344) the other reading's
+# wording of a disputed row
+CARD_WORDING = (
+    "text",
+    "section",
+    "context",
+    "expanded",
+    "abbr",
+    "unexplained",
+    "paraphrase",
+    "second_text",
+)
 ROW_SELECT = "select id, doc, page, number, text, strength, level, family, source, confirmed"
 
 
