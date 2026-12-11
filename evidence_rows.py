@@ -3805,6 +3805,21 @@ GENERIC_MARK = re.compile(
     r"|(?i:\b(?:strong|weak|conditional),? (?:very low|low|moderate|high)\b)"
 )
 GENERIC_LEAST = 2  # marks a page has at least, to be read
+# a strength's arrows and its words (GRADE's "strong against ↓↓"): a PDF's text layer can give
+# one arrow's glyph for the other, so where they disagree the row is marked unsure
+GENERIC_UP, GENERIC_DOWN = re.compile("[↑⇑⬆]"), re.compile("[↓⇓⬇]")
+GENERIC_AGAINST, GENERIC_FOR = re.compile(r"(?i)\bagainst\b"), re.compile(r"(?i)\bfor\b")
+
+
+def arrows_disagree(said):
+    """Whether a strength or grade as printed has an arrow that points against its words: up
+    with "against", or down with "for" and no "against"."""
+    said = str(said or "")
+    if GENERIC_AGAINST.search(said):
+        return bool(GENERIC_UP.search(said))
+    return bool(GENERIC_FOR.search(said) and GENERIC_DOWN.search(said))
+
+
 GENERIC_GAP = re.compile(r" {5,}")
 
 
@@ -3913,7 +3928,8 @@ def generic_rows(text):
     `grade` and neither a strength nor a certainty) is the row's `strength` as printed, so that
     the library keeps it. A line that lacks a page or a text, or that has a `class` (an ESC
     answer's line), is not a row but a problem ("line 4: no text"); the line {"none": why} of a
-    document that sets out no recommendations is neither."""
+    document that sets out no recommendations is neither. A row whose strength's arrow points
+    against its words (`arrows_disagree`) is marked unsure and `arrows`."""
 
     def said(x, key):
         return " ".join(str(x.get(key) or "").split())
@@ -3948,6 +3964,8 @@ def generic_rows(text):
                     row[key] = said(x, key)
             if not row["strength"] and not row["level"] and row.get("grade"):
                 row["strength"] = row["grade"]  # the library has no column for the grade
+            if arrows_disagree(row["strength"]) or arrows_disagree(row.get("grade")):
+                row["unsure"] = row["arrows"] = True  # read the arrow on the page image
             if "context" in x:
                 row["context"] = said(x, "context")
             rows.append(row)
@@ -3958,7 +3976,8 @@ def with_generic(rows, text, path):
     """(rows, report) of a document's rule rows and a generic answer's text: with no rule rows
     the answer's rows are the document's (in page order, a row said twice kept once); with
     rule rows they stand as they were and the answer is held (`held` in the report). The
-    report has `merge`'s counts, `ai_unsure` and `problems`."""
+    report has `merge`'s counts, `ai_unsure` and `problems`, and `arrows` (pages) where a
+    strength's arrow and its words disagree."""
     ai, problems = generic_rows(text)
     seen, kept = set(), []
     for row in sorted(ai, key=lambda r: r["page"]):  # stable: the answer's order within a page
@@ -3976,6 +3995,9 @@ def with_generic(rows, text, path):
         "ai_unsure": sum(1 for r in ai if r["unsure"]),
         "problems": len(problems),
     }
+    arrows = sorted({r["page"] for r in ai if r.get("arrows")})
+    if arrows:  # pages where a strength's arrow and its words disagree
+        report["arrows"] = arrows
     if rows:
         report["held"] = True
         return rows, report

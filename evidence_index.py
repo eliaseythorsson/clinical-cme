@@ -1401,8 +1401,9 @@ def index_document(folder, rel, doc, n, module, held, run=subprocess.run):
     if merged:
         family = family or "ai"
         doc["rows_ai"] = {k: merged[k] for k in ("ai", "agree", "rule_only", "ai_only", "problems")}
-        if merged.get("held"):  # issue #282: a generic answer for a document a rule reads
-            doc["rows_ai"]["held"] = True
+        for k in ("held", "arrows"):  # issue #282: a generic answer held, arrows to check
+            if merged.get(k):
+                doc["rows_ai"][k] = merged[k]
         # where rule and model read a different class or level: no wording, only the page
         doc["rows_ai"]["disagree"] = [
             {"page": d["page"], "rule": d["rule"], "ai": d["ai"]} for d in merged["disagree"]

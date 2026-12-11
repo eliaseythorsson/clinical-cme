@@ -64,7 +64,9 @@ what the answer parted it into, and where it parted nothing (a compound mark who
 among the pages), the marker as printed is the row's `strength`.
 
 A row marked `unsure` is settled by reading the page: correct the answer's line (or delete it)
-and rebuild.
+and rebuild. The build marks a row unsure itself where its strength's arrow points against its
+words ("strong against ↑↑"; a text layer can give one arrow for the other) and lists those
+pages under `rows_ai` as `arrows`: check the arrow on the page image.
 
 Pilot (2026-12-10; five documents of five publishers, read by one model in one session; no
 wording here):
@@ -161,7 +163,11 @@ them):
   for this recommendation: "strong", "weak", "conditional", "A", "1", "Class IIa", "good
   practice statement", "expert consensus", "-". `""` when none is printed for it. Never
   inferred from the verb ("we suggest" without a printed strength is `""`), never translated
-  into another system.
+  into another system. **An arrow must agree with its words**: "against" goes with arrows that
+  point down, "for" with arrows that point up. A PDF's text layer can give one arrow's sign for
+  the other; where the sign you read disagrees with the words, or the text layer may be wrong,
+  check the arrow on the page image (where you have it) and copy what the page prints, saying
+  so in `"note"`; without the image, set `"unsure"` and say why.
 - `"certainty"`: the certainty, quality or level of the evidence as printed for it: "moderate",
   "very low ⊕", "B", "2b", "Level C-LD". `""` when none is printed.
 - `"grade"`: the whole marker as printed, with what else it holds (agreement, votes): "Grade

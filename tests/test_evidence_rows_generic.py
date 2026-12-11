@@ -196,6 +196,31 @@ def test_a_compound_mark_not_parted_is_kept_as_the_strength():
     assert [(r["strength"], r["level"]) for r in er.generic_rows(parted)[0]] == [("3", "c")]
 
 
+def test_an_arrow_against_its_words_marks_the_row_unsure(tmp_path):
+    assert er.arrows_disagree("Strong against widgets ↑↑")
+    assert er.arrows_disagree("Weak for widgets ⇓")
+    assert not er.arrows_disagree("Strong against widgets ↓↓")
+    assert not er.arrows_disagree("Strong for widgets ↑↑") and not er.arrows_disagree(None)
+    path = tmp_path / "x.ai.jsonl"
+    path.write_text(
+        "\n".join(
+            [
+                line(3, "Do not turn the widget.", "Strong against turning ↑↑"),
+                line(5, "Turn the widget.", "Strong for turning ↑↑"),
+                line(6, "Oil the gear.", "", grade="Weak for oiling ↓"),
+            ]
+        ),
+        encoding="utf-8",
+    )
+    rows, report = er.with_ai([], str(path))
+    assert [(r["page"], r["unsure"], r.get("arrows", False)) for r in rows] == [
+        (3, True, True),
+        (5, False, False),
+        (6, True, True),
+    ]
+    assert report["arrows"] == [3, 6] and report["ai_unsure"] == 2
+
+
 def test_an_answer_is_told_generic_by_any_line_and_as_a_list():
     first_bare = "\n".join(
         [json.dumps({"page": 1, "text": "Oil the axle."}), line(2, "We recommend a count.")]
@@ -332,6 +357,7 @@ def test_the_build_says_a_generic_answer_was_held(tmp_path):
     doc = header["documents"][0]
     assert doc["rows"] == 1 and doc["rows_family"] != "ai"
     assert doc["rows_ai"]["held"] is True and doc["rows_ai"]["rule_only"] == 1
+    assert "arrows" not in doc["rows_ai"]
     _, recs = ei.split_lines(lines)
     assert [(r[2], r[3]["source"]) for r in recs] == [("Offer a widget count.", "rule")]
 
