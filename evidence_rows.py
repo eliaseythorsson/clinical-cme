@@ -54,7 +54,9 @@ Written by the library's build (issue #324), where they apply:
     abbr         [[short, long or None, source or None]], every abbreviation of the row in
                  order; source: row, legend, list, document, model, knowledge, name
     unexplained  [short], those no source explained
-    context      str, ESC: the sub-heading(s) of the table the row stands under (`apply_context`)
+    context      str, ESC: the sub-heading(s) of the table the row stands under (`apply_context`);
+                 graded: for a separately graded part of a statement, the statement, and for a
+                 statement that refers back ("This ..."), the sentence before it (issue #336)
 
 Families (each a pure function over the pages' text, `<family>_rows(pages)`, and the same over a
 file, `<family>(path)`; `PARSERS` names them, for the library builder, issue #266; every
@@ -1093,7 +1095,10 @@ def regimen_drugs(token, codes):
             break
     if i == len(token):
         return got
-    return [] if any(p in codes for p in parts) else None
+    coded = any(
+        re.search(r"%s(?=[A-Z]|d?$)" % re.escape(c), token) for c in codes if c[:1].isupper()
+    )
+    return [] if coded else None
 
 
 def _drugs(names):
@@ -2068,7 +2073,11 @@ def _graded_text(lines):
             s = re.sub(r"[\x00-\x08\x0e-\x1f]", " ", re.sub(r"^[\x00-\x08\x0e-\x1f]", "\u2022", s))
             kept.append(s)
         for i in range(len(kept) - 1):  # "38. F", then "• or adults ...": a drop capital (#336)
-            if GRADED_DROP_CAP.match(kept[i]) and GRADED_DROP_REST.match(kept[i + 1]):
+            if (
+                kept[i] is not None
+                and GRADED_DROP_CAP.match(kept[i])
+                and GRADED_DROP_REST.match(kept[i + 1])
+            ):
                 kept[i] += GRADED_DROP_REST.match(kept[i + 1]).group(1)
                 kept[i + 1] = None
         kept = [s for s in kept if s is not None]
@@ -2164,6 +2173,7 @@ def _graded_bullets_before(text, lo, bullet, after):
     if GRADED_MARK.search(text[end:bullet]):  # items graded each on their own
         return after, None, None
     start, _, _ = _graded_start(text, lo, end)
+    start = _graded_cut(text, start, end, False)  # past the headings before the list
     return after, None, " ".join((text[start:end] + " " + " ".join(items)).split())
 
 
@@ -2241,14 +2251,17 @@ def _past_headings(text, start, end):
 
 
 # a sentence that refers back to the one before it ("This applies also to ...", "It may be ...")
-GRADED_BACK = re.compile(r"^(?:This|These|It|They|Such)\b")
+GRADED_BACK = re.compile(r"^(?:This|These|They|Such|It(?!(?:\s+\w+){1,3}?\s+(?:that|to)\b))\b")
+# what a marker can leave after it before the next statement: the end of its own words ("...
+# level of evidence against."), its references ("[29, 30].")
+GRADED_MARK_TAIL = re.compile(r"^(?:[a-z][^.\n]{0,60}|\[[\d,\s\u2013-]+\])?\.?$")
 # a row that starts inside a sentence: a small-lettered word (not "i.v.", "e-widgets", "mTOR")
 GRADED_MID = re.compile(r"^[a-z]{2,}(?![\w.-])")
 # a statement's first word that the reading set apart, on a line of its own behind a bullet
 GRADED_STRAY_WORD = re.compile(r"^[\u2022\uf000-\uf0ff]\s+([A-Z][a-z]+)$")
 GRADED_STRAY_LINES = 8  # lines after a marker looked at for it
 GRADED_SHORT_LINE = 0.6  # a line shorter than this share of the widest near it ends its paragraph
-GRADED_CAPITAL_WORD = re.compile(r"[A-Z][a-z]")
+GRADED_CAPITAL_WORD = re.compile(r"[A-Z](?:[a-z]|\s[a-z])")  # "In", "A widget"
 
 
 def _goes_on_across(between):
@@ -2269,7 +2282,7 @@ def _graded_mend(text, start, hi, after):
     `start` with the statement's first word, when the reading set it apart behind a bullet on
     a line of its own in the lines after the marker (`after`) ("• Observation"); else as it was."""
     body = text[start:hi]
-    first = body.lstrip()
+    first = re.sub(r"^\.?\s+", "", body)  # the full stop the marker before left (GRADED_STRAY)
     if not GRADED_MID.match(first):
         return start, ""
     at = start + len(body) - len(first)
@@ -2313,9 +2326,9 @@ def _graded_cut(text, start, hi, listed):
         pos += len(line) + 1
     if len(lines) < 2:
         return start
-    lo, _ = _line_at(text, max(0, a - 600))
-    near = sorted(len(x.strip()) for x in text[lo : hi + 200].split("\n") if x.strip())
-    width = near[len(near) * 3 // 4] if near else 0  # most lines are as wide as the column
+    # the column's width: what most of the statement's lines but its last are as wide as
+    near = sorted(len(x.strip()) for _, x in lines[:-1] if x.strip())
+    width = near[len(near) // 2] if near else 0
     back, footnote = text[max(0, a - 1500) : a].split("\n"), False
     for line in reversed(back + [lines[0][1]]):
         if line.startswith("*"):
@@ -2323,7 +2336,7 @@ def _graded_cut(text, start, hi, listed):
             break
         if TERMINAL.search(line.strip()) or not line.strip():
             break
-    cut = start
+    cut, whole = start, None
     for (_, prev), (at, line) in zip(lines, lines[1:]):
         p, s = prev.strip(), line.strip()
         if not p or not GRADED_CAPITAL_WORD.match(s) or GRADED_LABEL.match(s):
@@ -2335,7 +2348,15 @@ def _graded_cut(text, start, hi, listed):
             cut, footnote = at, False
         elif listed and TERMINAL.search(p):
             cut, listed = at, False
-    return cut
+            whole = cut  # the line after a list starts the statement
+    if cut == start or len(text[cut:hi].strip()) < 25:
+        return start
+    if cut == whole:
+        return cut
+    # from there, as an unlabelled statement: its last sentence
+    body = text[cut:hi].rstrip()
+    ends = [x.end() for x in GRADED_SENTENCE.finditer(body) if x.start() < len(body) - 1]
+    return cut + (ends[-1] if ends else 0)
 
 
 def graded_rows(pages, bar_signs=False, headings=False):
@@ -2362,10 +2383,11 @@ def graded_rows(pages, bar_signs=False, headings=False):
     newest = max(map(int, GRADED_YEAR_HEAD.findall(text)), default=0) if headings else 0
     # prev: the row the last marker closed, None when it was left out, False before the first
     rows, seen, prev_end, prev = [], set(), 0, False
-    head = None  # the statement the parts after it belong to
+    head, bulleted = None, False  # the statement the parts after it belong to; set as a bullet
     for m in GRADED_MARK.finditer(text):
         lo = max(prev_end, m.start() - GRADED_WINDOW)
-        listed = prev_end > 0 and bool(re.match(r"[ \t]*:", text[prev_end:]))
+        # a list the statement before leads into, when statements are not set as bullets
+        listed = prev_end > 0 and bool(re.match(r"[ \t]*:", text[prev_end:])) and not bulleted
         between = text[prev_end : m.start()]
         grade = graded_grade(m)
         if (
@@ -2402,7 +2424,7 @@ def graded_rows(pages, bar_signs=False, headings=False):
             and number is None
             and not word
             and "\n\n" not in text[prev_end:start]
-            and text[prev_end:start].strip() in ("", ".")
+            and GRADED_MARK_TAIL.match(text[prev_end:start].strip())
             and (back or prev.get("number") is not None)
         )
         context = None
@@ -2429,7 +2451,10 @@ def graded_rows(pages, bar_signs=False, headings=False):
             or any(a < m.end() and start < b for a, b in scrambled)
         ):
             continue
-        key = re.sub(r"[^a-z0-9]+", "", ((context if part else "") + statement).lower())
+        # the same words under another grade, or as a part of another statement, are a row of
+        # their own (issue #336)
+        said = "%s %s %s " % (grade["strength"], grade["certainty"], context if part else "")
+        key = re.sub(r"[^a-z0-9]+", "", (said + statement).lower())
         if key in seen:
             continue
         seen.add(key)
@@ -2440,6 +2465,8 @@ def graded_rows(pages, bar_signs=False, headings=False):
             whole = GRADED_BOX_PREFIX.sub("", whole)
         whole += _graded_list_after(text, m.end())
         prev = dict(page=page, number=number, text=whole, **grade)
+        first = text[_line_at(text, start)[0] : start].strip()
+        bulleted = bool(first) and bool(GRADED_LABEL.match(first)) and lead is None
         if context:
             prev["heading"] = context
         head = head if part else statement
