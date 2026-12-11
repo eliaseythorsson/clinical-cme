@@ -103,6 +103,12 @@ point is about?** Keep it only if it does.
   background or a definition read as a row does not govern anything: do not keep it.
 - **Background is not enough.** A row that would help someone writing about the point but does
   not answer its decision is not kept.
+- **Against counts as much as for.** A row that says not to do something, or that something may
+  be considered, governs as much as one that says to do it, when it answers the point's decision
+  for its patients.
+- **When in doubt, do not keep.** If you cannot tell from the row, its `context` and its
+  `section` whether it is about the point's patients and decision, leave it out, and say why in
+  `note`.
 
 Put the kept rows in order, the one that answers the decision most directly first. Keep as many as
 govern (often one or two); keep none when none does. **"None" is a right answer, and a common
@@ -117,7 +123,9 @@ For each kept row, write `paraphrase`: the recommendation in one line of your ow
   not" stays a negative. Do not add or drop a "not". Do not write the class or level: they are
   carried beside it.
 - Keep its population, its conditions and its exceptions, and every number (threshold, dose,
-  interval, duration) exactly as the row gives it.
+  interval, duration) exactly as the row gives it, with its unit. A paraphrase never changes the
+  strength, the direction, the population or a dose; if one line cannot hold all of them, keep
+  the row and write the shortest line that does, up to 40 words.
 - Your own words: no run of eight words copied from the row, no quotation marks. Write
   abbreviations out as `text` does, unless the abbreviation is the common name (ECG, CT).
 - Do not add what the row does not say, and do not merge two rows into one line.
