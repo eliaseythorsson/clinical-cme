@@ -2969,14 +2969,31 @@ def graded_summary_copies(rows, repeats=()):
     return [r for i, r in enumerate(rows) if i not in copies]
 
 
+# A summary table at the start that gives the body's numbered statements again, each with its
+# grade, in wording of its own: read with the body, the body's copies came again and were left
+# out, so the rows held the summary's wording, and the two readings of the file disagreed. The
+# summary's pages (first, last) are left unread for the files named; the body holds each of
+# their statements (owner's decision on #344, checked page by page).
+SUMMARY_PAGES = (("IAP 2025", (4, 7)),)
+
+
+def without_summary(pages, name):
+    """`pages` with those SUMMARY_PAGES names for the file `name` left blank (their numbers
+    kept)."""
+    for prefix, (first, last) in SUMMARY_PAGES:
+        if name.startswith(prefix):
+            pages = ["" if first <= n <= last else page for n, page in enumerate(pages, 1)]
+    return pages
+
+
 def graded(path):
     """`graded_rows` of a PDF (by column for COLUMN_FILES), without a closing summary's
-    partial copies (`graded_summary_copies`)."""
+    partial copies (`graded_summary_copies`) or an opening summary's pages (SUMMARY_PAGES)."""
     name = os.path.basename(path)
     bar_signs = name.startswith(BAR_SIGN_FILES)
     columns = name.startswith(COLUMN_FILES)
     pages = column_pages(path) if columns else pdf_pages(path)
-    pages = [supplement_footer(page) for page in pages]
+    pages = without_summary([supplement_footer(page) for page in pages], name)
     repeats = []
     rows = graded_rows(pages, bar_signs, headings=columns, repeats=repeats)
     rows = graded_summary_copies(rows, repeats)
