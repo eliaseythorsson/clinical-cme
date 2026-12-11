@@ -3,7 +3,7 @@
 Two things settle a claim at the first step of the check ladder (ADR 0028, #273):
 
 - a row a checker has read against its page (`confirmed.jsonl`, #267)
-- a row whose rule reading and model reading agree on grade and wording when the library is built (`source: rule+ai`, #268, #344)
+- a row whose rule reading and model reading agree on the grade when the library is built (the model's wording is taken where the two differ) (`source: rule+ai`, #268, #344)
 
 Both were called `confirmed`, but they are different kinds of trust. One is a checker's reading of the page. The other is two machine readings agreeing, which no one has checked against the page. Only the first could go stale.
 

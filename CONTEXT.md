@@ -523,7 +523,7 @@ A guideline recommendation row of a learner's evidence library that a checker ha
 _Avoid_: verdict cache, claim cache; confirmed for an agreed reading
 
 **Agreed reading**:
-A recommendation row whose rule reading and model reading agree on its grade and wording when the evidence library is built (`source` `rule+ai`; issues #268, #344). Settles a claim at the first step of the **check ladder** beside a confirmed row, and goes stale the same way (a newer edition cited; a replaced document gives the row a new id), but no one has read it against its page: `Settled by:` names which of the two settled a claim (ADR 0030).
+A recommendation row whose rule reading and model reading agree on its grade when the evidence library is built (the model's wording is taken where the two differ) (`source` `rule+ai`; issues #268, #344). Settles a claim at the first step of the **check ladder** beside a confirmed row, and goes stale the same way (a newer edition cited; a replaced document gives the row a new id), but no one has read it against its page: `Settled by:` names which of the two settled a claim (ADR 0030).
 _Avoid_: confirmed row (that is a checker's reading of the page), verified row
 
 **Resolved dispute**:
