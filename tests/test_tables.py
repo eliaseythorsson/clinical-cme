@@ -89,6 +89,7 @@ MOVED = (
 NEVER_IN_ENGINE = (
     "episode-index",
     "episode-snapshot",
+    "monthly-papers",  # issue #278
 )  # the maintainer's from the start (issue #238)
 
 
@@ -101,7 +102,7 @@ def subcommands(parser):
 
 
 def test_the_maintainers_commands_are_the_maintenance_scripts_not_the_engines():
-    assert not set(MOVED) & subcommands(cme.build_parser())
+    assert not (set(MOVED) | set(NEVER_IN_ENGINE)) & subcommands(cme.build_parser())
     assert subcommands(maintain.build_parser()) == set(MOVED) | set(NEVER_IN_ENGINE)
     for name in MOVED:
         r = run_script(cme.__file__, [name])

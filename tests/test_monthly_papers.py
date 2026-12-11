@@ -1,0 +1,236 @@
+# SPDX-License-Identifier: MIT
+"""Issue #278: the monthly job proposes papers newer than the guideline a studied sub-topic cites
+(docs/maintaining-guidelines.md, Part C). The maintainer's command `monthly-papers` (maintain.py,
+never the engine) lists the sub-topics studied in the last month with their cited guidelines and
+years, checks what a session found against #245's criteria 1 to 3, and adds it to the same
+`suggested.jsonl` a round's close keeps (#277), under the same cap of five a calendar month.
+Generated text only: no paper, journal article or guideline here is real."""
+
+import datetime as dt
+import json
+import os
+
+from conftest import MAINTAIN, run_script
+from examples import cme, maintain
+
+TODAY = dt.date(2026, 11, 20)
+MONTH = "2026-11"
+
+
+def blueprint():
+    """A two-level blueprint of widgets: two sub-topics citing generated guideline tags."""
+    return {
+        "WID": {
+            "name": "Widgets",
+            "weight": 1.0,
+            "topics": {"WID-01": "Widget care", "WID-02": "Widget repair"},
+            "subtopics": {
+                "WID-01": {
+                    "WID-01a": {
+                        "label": "Widget dosing",
+                        "points": [
+                            "Which widget dose suits the large widget [WSG widgets 2020]",
+                            "When the widget is stopped [WSG widgets 2020; WWG widget stops 2023]",
+                        ],
+                        "aspects": {"management": 1.0},
+                    },
+                    "WID-01b": {
+                        "label": "Widget monitoring",
+                        "points": ["How often the widget is checked [WSG widgets 2020]"],
+                        "aspects": {"testing": 1.0},
+                    },
+                },
+                "WID-02": {
+                    "WID-02a": {
+                        "label": "Widget mending",
+                        "points": ["Glue or screws for a cracked widget [WRS mending 2018]"],
+                        "aspects": {"management": 1.0},
+                    },
+                    "WID-02b": {
+                        "label": "Widget history",
+                        "points": ["Who first made widgets (no guideline)"],
+                        "aspects": {"diagnosis": 1.0},
+                    },
+                },
+            },
+        }
+    }
+
+
+def ledger(library="someone/their-library"):
+    st = cme.new_state(dt.date(2026, 9, 1))
+    st["blueprint"] = blueprint()
+    st["profile"]["library"] = library
+    st["previous"] = [{"id": "S0001", "date": "2026-09-01", "items": [{"topic": "WID-02"}]}]
+    st["sessions"] = [
+        {
+            "id": "S0002",
+            "date": "2026-10-25",
+            "items": [{"topic": "WID-01", "subtopic": "WID-01a", "mastery": 2}],
+        },
+        {
+            "id": "S0003",
+            "date": "2026-11-10",
+            "items": [
+                {"topic": "WID-01", "subtopic": "WID-01a", "mastery": 4},
+                {"topic": "WID-02", "mastery": 5},
+            ],
+        },
+    ]
+    return st
+
+
+def paper(n, **kw):
+    """A found paper on WID-01a, newer than WSG widgets 2020, by criterion 1."""
+    out = {
+        "doi": "10.0000/widget.%d" % n,
+        "kind": "RCT",
+        "journal": "N Engl J Med",
+        "year": 2024,
+        "author": "Widgetson",
+        "acronym": "WIDGET-%d" % n,
+        "subtopic": "WID-01a",
+        "guideline": "WSG widgets 2020",
+        "criterion": 1,
+    }
+    out.update(kw)
+    return out
+
+
+def targets():
+    return maintain.monthly_targets(ledger(), TODAY)["targets"]
+
+
+def test_targets_are_the_subtopics_studied_in_the_month_weakest_first():
+    doc = maintain.monthly_targets(ledger(), TODAY)
+    assert doc["since"] == "2026-10-20"
+    subs = [t["subtopic"] for t in doc["targets"]]
+    # WID-01a was recorded as itself (mean 3.0); WID-02's round recorded the topic only, so its
+    # sub-topic with a cited guideline stands for it (WID-02b cites none); WID-01b was not studied
+    assert subs == ["WID-01a", "WID-02a"]
+    first = doc["targets"][0]
+    assert first["score"] == 3.0 and first["whole_topic"] is False
+    assert first["rounds"] == ["2026-10-25", "2026-11-10"]
+    assert first["journals"] == ["NEJM", "Lancet", "JAMA", "BMJ"]
+    assert first["points"][1] == {
+        "point": "When the widget is stopped",
+        "guidelines": [
+            {"tag": "WSG widgets 2020", "year": 2020},
+            {"tag": "WWG widget stops 2023", "year": 2023},
+        ],
+    }
+    assert doc["targets"][1]["whole_topic"] is True
+
+
+def test_found_paper_is_checked_against_its_criterion():
+    t = targets()
+    rec, why = maintain.check_found(paper(1), t)
+    assert why is None
+    assert rec["criteria"] == [1] and rec["sessions"] == [] and rec["topics"] == ["WID-01a"]
+    refusals = {
+        "neither": paper(1, doi=None),
+        "doi": paper(1, doi="widget"),
+        "pmid": paper(1, doi=None, pmid="12a"),
+        "kind": paper(1, kind="editorial"),
+        "subtopic": paper(1, subtopic="WID-01b"),
+        "guideline": paper(1, guideline="WRS mending 2018"),
+        "year": paper(1, year=2019),
+        "crit": paper(1, criterion=4),
+        "leading": paper(1, journal="Widget Quarterly"),
+        "leading kind": paper(1, kind="review"),
+        "row": paper(1, criterion=2),
+        "cites": paper(1, criterion=3),
+    }
+    for name, found in refusals.items():
+        rec, why = maintain.check_found(found, t)
+        assert rec is None and why, name
+    rec, why = maintain.check_found(
+        paper(1, kind="review", journal="Widget Quarterly", criterion=3, cited_by="WSG 2026"), t
+    )
+    assert why is None and rec["cited_by"] == ["WSG 2026"] and rec["criteria"] == [3]
+    rec, why = maintain.check_found(paper(1, criterion=2, contradicts="abc123:4"), t)
+    assert why is None and rec["contradicts"] == ["abc123:4"]
+    # a URL form of the DOI is read as the DOI; a name field is made one line of plain text
+    rec, why = maintain.check_found(
+        paper(1, doi="https://doi.org/10.0000/Widget.9", author="Widget\n<b>son"), t
+    )
+    assert rec["doi"] == "10.0000/widget.9" and "\n" not in rec["author"]
+    assert "<b" not in rec["author"]
+
+
+def test_cap_counts_the_closes_and_the_jobs_together():
+    shown = [
+        dict(cme._paper_record(dict(paper(90 + i), sessions=["S0002"])), shown=MONTH)
+        for i in range(2)
+    ]
+    found = [paper(i) for i in range(1, 6)]
+    found.insert(1, paper(7, criterion=3, cited_by="WSG 2026"))
+    found.append(paper(1))  # found twice
+    found.append(paper(90))  # already named by a close
+    after, named, refused, over = maintain.add_monthly(shown, found, targets(), TODAY)
+    # three left this month: criterion 1 before 3 (PAPER_CRITERIA_ORDER), as found within it
+    assert [r["acronym"] for r in named] == ["WIDGET-1", "WIDGET-2", "WIDGET-3"]
+    assert [r["acronym"] for r in over] == ["WIDGET-4", "WIDGET-5", "WIDGET-7"]
+    assert [x["line"] for x in refused] == [7, 8]
+    by = {r["acronym"]: r for r in after}
+    assert by["WIDGET-1"]["shown"] == MONTH and by["WIDGET-1"]["shown_in"] == "monthly-2026-11"
+    assert by["WIDGET-7"]["shown"] is None and by["WIDGET-7"]["criteria"] == [3]
+    assert len(after) == 8
+    # a close later this month names nothing more: the cap is reached
+    assert cme.papers_to_show(after, MONTH, sid="S0004") == []
+    # next month a close may name what the job left over the cap
+    left = cme.papers_to_show(after, "2026-12", sid="S0005")
+    assert {r["acronym"] for r in left} == {"WIDGET-4", "WIDGET-5", "WIDGET-7"}
+
+
+def test_command_writes_the_list_the_engine_reads(tmp_path):
+    work = str(tmp_path)
+    state = os.path.join(work, "state.json")
+    with open(state, "w") as fh:
+        json.dump(ledger(), fh)
+    papers = os.path.join(work, "suggested.jsonl")
+    tfile = os.path.join(work, "t", "targets.json")
+    r = run_script(
+        MAINTAIN,
+        ["monthly-papers", "--ledger", state, "--papers", papers, "--targets", tfile]
+        + ["--today", TODAY.isoformat()],
+    )
+    out = json.loads(r.stdout)
+    assert out["targets"] == 2 and out["left"] == 5 and out["then"] == "search"
+    assert out["library"] == "someone/their-library"
+    found = os.path.join(work, "found.jsonl")
+    with open(found, "w") as fh:
+        fh.write("\n".join(json.dumps(paper(i)) for i in range(1, 7)) + "\nnot json\n")
+    args = ["monthly-papers", "--found", found, "--targets", tfile, "--papers", papers]
+    args += ["--today", TODAY.isoformat()]
+    r = run_script(MAINTAIN, args + ["--dry-run"])
+    out = json.loads(r.stdout)
+    assert out["dry_run"] and out["changed"] and not os.path.exists(papers)
+    r = run_script(MAINTAIN, args)
+    out = json.loads(r.stdout)
+    assert len(out["named"]) == 5 and len(out["over_cap"]) == 1
+    assert out["refused"] == [{"line": 7, "why": "not a JSON object"}]
+    assert out["named"][0] == {
+        "ref": "Widgetson et al., NEJM 2024 (WIDGET-1)",
+        "criterion": "a trial or meta-analysis in a leading journal",
+        "link": "https://doi.org/10.0000/widget.1",
+        "save_as": "Widgetson NEJM 2024 WIDGET-1.pdf",
+    }
+    assert out["line"].startswith("5 papers worth adding: Widgetson et al., NEJM 2024 (WIDGET-1)")
+    records = cme.read_papers(papers)
+    assert len(records) == 6 and sum(1 for r in records if r["shown"] == MONTH) == 5
+    # run again, nothing changes: the papers were named
+    out = json.loads(run_script(MAINTAIN, args).stdout)
+    assert not out["changed"] and out["named"] == [] and len(out["refused"]) == 6
+    r = run_script(
+        MAINTAIN,
+        ["monthly-papers", "--ledger", state, "--papers", papers, "--targets", tfile]
+        + ["--today", TODAY.isoformat()],
+    )
+    out = json.loads(r.stdout)
+    assert out["left"] == 0 and out["then"].startswith("nothing to search")
+
+
+def test_command_refuses_without_its_files(tmp_path):
+    r = run_script(MAINTAIN, ["monthly-papers", "--found", str(tmp_path / "f.jsonl")])
+    assert r.returncode == 2 and json.loads(r.stdout)["ok"] is False
