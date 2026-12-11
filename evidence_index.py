@@ -592,13 +592,15 @@ def document_rows(path, name, tag, module):
     return None, [], failed
 
 
-def with_ai(module, folder, rel, rows):
+def with_ai(module, folder, rel, rows, family=None):
     """(rows, report) of a document's rule rows merged with the model's rows kept for it in the
     library folder (evidence_rows.ai_file, issue #268); report None when there are none, or
     when `module` has no merge (an evidence_rows.py from before #268)."""
     if module is None or not hasattr(module, "with_ai"):
         return rows, None
     try:
+        if family in getattr(module, "SECOND_FAMILIES", ()):  # issue #344: merged, not held
+            return module.with_ai(rows, module.ai_file(folder, rel), family)
         return module.with_ai(rows, module.ai_file(folder, rel))
     except (OSError, ValueError, KeyError, TypeError):
         return rows, None
@@ -1542,16 +1544,18 @@ def index_document(folder, rel, doc, n, module, held, run=subprocess.run):
     family, parsed, failed = document_rows(path, os.path.basename(rel), doc["tag"], module)
     if failed:
         doc["rows_error"] = failed
-    parsed, merged = with_ai(module, folder, rel, parsed)
+    parsed, merged = with_ai(module, folder, rel, parsed, family)
     if merged:
         family = family or "ai"
         doc["rows_ai"] = {k: merged[k] for k in ("ai", "agree", "rule_only", "ai_only", "problems")}
-        for k in ("held", "arrows"):  # issue #282: a generic answer held, arrows to check
+        # issue #282: a generic answer held, arrows to check; issue #344: the second reading
+        for k in ("held", "arrows", "ai_wording", "rule_only_out", "ai_repeats"):
             if merged.get(k):
                 doc["rows_ai"][k] = merged[k]
-        # where rule and model read a different class or level: no wording, only the page
+        # where rule and model read a different class or level (the second reading: a
+        # different grade or wording, by `kinds`): no wording, only the page
         doc["rows_ai"]["disagree"] = [
-            {"page": d["page"], "rule": d["rule"], "ai": d["ai"]} for d in merged["disagree"]
+            {k: d[k] for k in ("page", "kinds", "rule", "ai") if k in d} for d in merged["disagree"]
         ]
     if not parsed:
         return doc, texts, [], []

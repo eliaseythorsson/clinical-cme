@@ -109,6 +109,7 @@ import argparse
 import bisect
 import collections
 import difflib
+import fnmatch
 import glob
 import hashlib
 import json
@@ -117,6 +118,7 @@ import re
 import sqlite3
 import subprocess
 import sys
+import unicodedata
 import zlib
 
 # ---------------------------------------------------------------- reading a PDF
@@ -3719,7 +3721,7 @@ def ai_file(folder, rel):
     return os.path.join(folder, AI_FOLDER, *(stem + AI_SUFFIX).split("/"))
 
 
-def with_ai(rows, path):
+def with_ai(rows, path, family=None):
     """(rows, report) of a document's rule rows and the model's rows in the file `path` (a
     missing file: the rows as they are, report None), without the rule rows the model did not
     read (`merge`, `rule_only` False). Problems with the file's lines are in the
@@ -3729,7 +3731,7 @@ def with_ai(rows, path):
     with open(path, encoding="utf-8") as f:
         text = f.read()
     if is_generic(text):  # issue #282: an answer in the publisher's own grades, not ESC's
-        return with_generic(rows, text, path)
+        return with_generic(rows, text, path, family)
     ai, problems = ai_rows(text)
     # an answer that gives no row (empty, or not ESC's lines) has read nothing: the rule's rows
     # stand rather than being left out as unread
@@ -3823,11 +3825,22 @@ def arrows_disagree(said):
 GENERIC_GAP = re.compile(r" {5,}")
 
 
+def _generic_marks(text):
+    """The marks of a recommendation in a text: GENERIC_MARK's, and those of the families a
+    rule reads, for their second reading (issue #344): a graded statement's marker ("[IV, A]",
+    "(1B)", "(LoE 2; ...)") and a BTS statement's mark or grade at a line's end or start."""
+    return (
+        GENERIC_MARK.findall(text)
+        + GRADED_MARK.findall(text)
+        + [x for x in text.splitlines() if BTS_MARK.match(x.strip()) or BTS_GRADE.search(x)]
+    )
+
+
 def generic_pass_pages(plain, least=GENERIC_LEAST):
     """The pages (from 1) the generic AI pass reads: those with `least` marks of a
     recommendation or more (GENERIC_MARK). It errs on the side of more pages; the owner narrows
     it with `--pages` where the guideline prints all its recommendations in one table."""
-    return [n + 1 for n, text in enumerate(plain) if len(GENERIC_MARK.findall(text)) >= least]
+    return [n + 1 for n, text in enumerate(plain) if len(_generic_marks(text)) >= least]
 
 
 GENERIC_CUT = "[…]"  # where lines of a page were left out (`read --generic --window`)
@@ -3848,7 +3861,7 @@ def generic_pass_text(plain, whole=(), pages=None, window=None):
         return [x for x in out if x.strip()]
 
     def near(rows):
-        marked = [i for i, x in enumerate(rows) if GENERIC_MARK.search(x)]
+        marked = [i for i, x in enumerate(rows) if _generic_marks(x)]
         keep = set()
         for m in marked:
             keep.update(range(m - window, m + GENERIC_AFTER + 1))
@@ -3972,7 +3985,7 @@ def generic_rows(text):
     return rows, problems
 
 
-def with_generic(rows, text, path):
+def with_generic(rows, text, path, family=None):
     """(rows, report) of a document's rule rows and a generic answer's text: with no rule rows
     the answer's rows are the document's (in page order, a row said twice kept once); with
     rule rows they stand as they were and the answer is held (`held` in the report). The
@@ -3998,10 +4011,247 @@ def with_generic(rows, text, path):
     arrows = sorted({r["page"] for r in ai if r.get("arrows")})
     if arrows:  # pages where a strength's arrow and its words disagree
         report["arrows"] = arrows
+    if rows and kept and family in SECOND_FAMILIES:  # issue #344: the two readings merged
+        merged, found = second_merge(rows, tidy(kept, path), family, SECOND_RULE_ONLY)
+        return merged, dict(report, **found)
     if rows:
         report["held"] = True
         return rows, report
     return tidy(kept, path), report
+
+
+# ---------------------------------------------------------------- graded and BTS: the second reading
+#
+# Issue #344: a graded or BTS guideline is read a second time by a model under the generic brief
+# (strength and certainty as printed; `docs/graded-ai-pass.md` says what is particular to these
+# families), and `second_merge` sets its rows beside the rule's as `merge` does for ESC. Two
+# rows are one recommendation by their wording, wherever each reading found it (a summary or
+# the body). They agree when strength and certainty agree as printed, normalised
+# (`second_grade`), and their wording is one (`wording_differs`): the row is then "rule+ai",
+# confirmed. Where the rule cut the row and the model read it whole (`ai_wording`), the model's
+# wording is the row's. Anything else is listed by page and kind and the rule's row stays as it
+# was, unconfirmed: never guessed.
+SECOND_FAMILIES = ("graded", "bts")
+SECOND_KINDS = ("strength", "certainty", "figures", "words")
+SECOND_RULE_ONLY = True
+_GRADE_WORD = re.compile(r"\b(strong|weak|conditional|open)\b(?!\s+(?:consensus|agreement))")
+_AGREEMENT = re.compile(r"\b\w+\s+(?:consensus|agreement)\b")
+_CERTAINTY_NOISE = re.compile(
+    r"\b(?:loe|qoe|level|quality|certainty|grade|of|the|evidence)\b|[⊕⊝○◯●]", re.I
+)
+_SQUEEZE = re.compile(r"[^a-z0-9<>≤≥=±×%μ]")
+
+
+def _nfkc(text):
+    """A ligature, a superscript, the two micro signs: each in one form."""
+    return unicodedata.normalize("NFKC", str(text or ""))
+
+
+def grade_strength(said):
+    """A strength as either reading has it, in one form: "strong", "weak", "conditional",
+    "open" (", by consensus" kept: BTS), "not graded", "good practice point", a grade's letter
+    ("a" for "A", "Grade A", "(A)"), GRADE's digit as its word ("1": "strong"); the panel's
+    agreement ("strong consensus") is no strength; "" for none."""
+    s = " ".join(_nfkc(said).lower().split()).strip(" .;,")
+    if not s or s in ("-", "–", "none"):
+        return ""
+    if re.search(r"\bnot graded\b|\bungraded\b", s):
+        return "not graded"
+    if re.search(r"\bgood practice\b|\bgpp\b|^[✓√]+$", s):
+        return "good practice point"
+    found = _GRADE_WORD.search(s)
+    if found:
+        return found.group(1) + (", by consensus" if "by consensus" in s else "")
+    s = " ".join(_AGREEMENT.sub(" ", s).split()).strip(" .;,")
+    letter = re.fullmatch(r"(?:grade\s*)?[(\[]?([a-e])[)\]]?", s)
+    if letter:
+        return letter.group(1)
+    digit = re.fullmatch(r"(?:grade\s*)?([12])", s)
+    if digit:
+        return ("strong", "weak")[int(digit.group(1)) - 1]
+    return s
+
+
+def grade_certainty(said):
+    """A certainty (level, quality of evidence) in one form: its words or letters alone,
+    lower case ("LoE 2": "2", "Moderate quality evidence": "moderate", "II-2": "ii-2",
+    "low to very low" whole, a range's dash as "-"); "" for none."""
+    s = re.sub(r"\s*[‐-―−-]\s*", "-", _nfkc(said).lower())
+    return " ".join(_CERTAINTY_NOISE.sub(" ", s).split()).strip(" .;,:-()[]")
+
+
+def _marker_grade(said, family):
+    """(strength, certainty) of a whole marker as printed, read as the family's rule reads it,
+    or None where it is not one of its markers."""
+    said = " ".join(str(said or "").split())
+    if not said:
+        return None
+    if family == "bts":
+        for form in (said, "(%s)" % said, "Grade %s" % said):
+            m = BTS_GRADE.search(" " + form)
+            if m:
+                return bts_strength(m), None
+        return None
+    for form in (said, "(%s)" % said, "[%s]" % said):
+        found = list(GRADED_MARK.finditer(form))
+        if len(found) == 1:
+            got = graded_grade(found[0])
+            return got["strength"], got["certainty"]
+    return None
+
+
+def second_grade(row, family):
+    """(strength, certainty) of a row of either reading, normalised (`grade_strength`,
+    `grade_certainty`). A model's row is read from its whole marker (`grade`) where that is one
+    of the family's markers, else from its `strength` and `certainty`; BTS prints no certainty."""
+    got = _marker_grade(row.get("grade"), family) if row.get("source") == "ai" else None
+    if got is None:
+        got = (row.get("strength"), row.get("certainty") or row.get("level"))
+        if not got[0] and not got[1] and row.get("source") == "ai":
+            got = (row.get("grade"), None)
+    return grade_strength(got[0]), "" if family == "bts" else grade_certainty(got[1])
+
+
+def second_body(text, family):
+    """(wording, marker) of a rule's row: a graded row ends in its marker as printed, which a
+    model's row leaves out; a BTS row has none."""
+    if family == "graded":
+        found = [m for m in GRADED_MARK.finditer(text) if len(text) - m.end() <= 3]
+        if found:
+            return text[: found[0].start()].rstrip(), text[found[0].start() :]
+    return text, ""
+
+
+def _squeeze(text):
+    return _SQUEEZE.sub("", _nfkc(text).lower().replace("µ", "μ"))
+
+
+def wording_differs(rule_text, ai_text):
+    """How two readings of one recommendation differ in wording: None (the same letters,
+    figures and signs in the same order, spaces, hyphens and punctuation aside; reference
+    numbers and footnote letters only the rule's has are passed over), "figures" (a digit, a
+    comparison sign, a per cent or a micro sign stands in one and not in the other: a dose or
+    a threshold may be wrong) or "words"."""
+    mine, theirs = _squeeze(rule_text), _squeeze(ai_text)
+    if mine == theirs:
+        return None
+    kind = None
+    for op, a, b, c, d in difflib.SequenceMatcher(None, mine, theirs, autojunk=False).get_opcodes():
+        if op == "equal":
+            continue
+        was, now = mine[a:b], theirs[c:d]
+        if not now and (was.isdigit() or (len(was) == 1 and was in "abcdefgh")):
+            continue  # a reference number or a footnote letter the model left out
+        if re.search(r"[0-9<>≤≥=±×%μ]", was + now):
+            return "figures"
+        kind = "words"
+    return kind
+
+
+def second_merge(rule, ai, family, rule_only=True):
+    """(rows, report) of a graded or BTS guideline's rule rows and a model's rows under the
+    generic brief (`generic_rows`), as `merge` gives them for ESC.
+
+    A model row and a rule row are one recommendation when their words are alike by AI_MATCH
+    or more (the rule's marker aside), or the one is the other cut short with the same grade
+    (`ai_wording`); each paired once, the most alike first, then the nearer page: the two
+    readings may have found it in different places (a summary, the body). A pair with one
+    grade (`second_grade`) and one wording (`wording_differs`) is the rule's row, "rule+ai",
+    confirmed; with one grade and the rule's wording cut, the model's wording with the rule's
+    marker ("rule+ai", confirmed; `ai_wording` counts them). Any other pair is the rule's row
+    as it was ("rule", unconfirmed), listed under `disagree` with its kinds (SECOND_KINDS). A
+    paired row has the model's `context` where it read one. A row only the model read is "ai",
+    unconfirmed, its strength in the family's words where its marker is one of the family's;
+    one it gave twice is kept once (`ai_repeats`). `rule_only` False leaves out a rule row the
+    model did not read when the model read its page (a row of its own starts there):
+    elsewhere it stays.
+
+    report: {family, rule, ai, agree, disagree: [{page, kinds, text, rule: [strength,
+    certainty], ai: [...]}], rule_only, rule_only_out, ai_only, ai_repeats, ai_unsure,
+    ai_wording}."""
+    bodies = [second_body(r["text"], family) for r in rule]
+    grades = [second_grade(r, family) for r in rule]
+    theirs = [second_grade(a, family) for a in ai]
+    pairs = []
+    for i, a in enumerate(ai):
+        for j, r in enumerate(rule):
+            score = _alike(a["text"], bodies[j][0])
+            if score < AI_MATCH and theirs[i] == grades[j] and ai_wording(bodies[j][0], a["text"]):
+                score = AI_MATCH
+            if score >= AI_MATCH:
+                pairs.append((-score, abs(a["page"] - r["page"]), i, j))
+    pairs.sort()
+    of_ai, of_rule = {}, {}
+    for _, _, i, j in pairs:
+        if i not in of_ai and j not in of_rule:
+            of_ai[i], of_rule[j] = j, i
+    read = {a["page"] for a in ai}
+    out, disagree, wording, left_out = [], [], 0, 0
+    for j, r in enumerate(rule):
+        row = dict(r, source="rule", confirmed=0)
+        if j not in of_rule:
+            if not rule_only and r["page"] in read:
+                left_out += 1
+                continue
+            out.append((r["page"], 0, j, row))
+            continue
+        a = ai[of_rule[j]]
+        if a.get("context"):
+            row["context"] = a["context"]
+        body, marker = bodies[j]
+        kinds = [
+            k for k, mine, its in zip(SECOND_KINDS, grades[j], theirs[of_rule[j]]) if mine != its
+        ]
+        if not kinds:
+            why = ai_wording(body, a["text"])
+            differs = wording_differs(body, a["text"])
+            if differs and why:
+                row["text"] = (a["text"] + " " + marker).strip()
+                wording += 1
+            elif differs:
+                kinds.append(differs)
+        if kinds:
+            disagree.append(
+                {
+                    "page": r["page"],
+                    "kinds": kinds,
+                    "text": r["text"],
+                    "rule": list(grades[j]),
+                    "ai": list(theirs[of_rule[j]]),
+                }
+            )
+        else:
+            row.update(source="rule+ai", confirmed=1)
+        out.append((r["page"], 0, j, row))
+    seen, repeats = {bare(ai[i]["text"]) for i in of_ai}, 0
+    for i, a in enumerate(ai):
+        if i in of_ai:
+            continue
+        if bare(a["text"]) in seen:
+            repeats += 1
+            continue
+        seen.add(bare(a["text"]))
+        row = {k: v for k, v in a.items() if k not in ("unsure", "arrows", "certainty")}
+        got = _marker_grade(a.get("grade"), family)
+        if got:
+            row["strength"] = got[0]
+        out.append((a["page"], 1, i, row))
+    out.sort(key=lambda x: x[:3])
+    rows = [x[3] for x in out]
+    count = collections.Counter(r["source"] for r in rows)
+    return rows, {
+        "family": family,
+        "rule": len(rule),
+        "ai": len(ai),
+        "agree": count["rule+ai"],
+        "disagree": disagree,
+        "rule_only": len(rule) - len(of_rule),
+        "rule_only_out": left_out,
+        "ai_wording": wording,
+        "ai_only": count["ai"],
+        "ai_repeats": repeats,
+        "ai_unsure": sum(1 for a in ai if a.get("unsure")),
+    }
 
 
 # ---------------------------------------------------------------- BTS: marked statements
@@ -4441,16 +4691,80 @@ def main_merge(argv):
     ap.add_argument("--json", help="write the merged rows and the report here")
     ap.add_argument("--pages", help='only the rule rows of these pages ("3,7-9"): a part read')
     args = ap.parse_args(argv)
+    with open(args.ai, encoding="utf-8") as f:
+        answer = f.read()
+    if is_generic(answer):  # issue #344: a graded or BTS guideline's second reading
+        return _merge_second(args, answer)
     plain, whole, left, right = esc_views(args.pdf)
     rule = tidy(esc_rows(plain, whole, left, right), args.pdf)  # as the library has them
     pages = _page_list(args.pages, len(whole))
     if pages is not None:
         rule = [r for r in rule if r["page"] in pages]
-    with open(args.ai, encoding="utf-8") as f:
-        ai, problems = ai_rows(f.read())
+    ai, problems = ai_rows(answer)
     rows, report = merge(rule, tidy(ai, args.pdf), plain)
     report["problems"] = len(problems)
     print(merge_report(os.path.basename(args.pdf), report, problems))
+    if args.json:
+        with open(args.json, "w", encoding="utf-8") as out:
+            json.dump({"rows": rows, "report": report}, out, ensure_ascii=False, indent=1)
+    return 0
+
+
+def second_family(name):
+    """The family whose rule reads a file for its second reading: `bts` by its name, else
+    `graded`."""
+    return "bts" if fnmatch.fnmatch(name.lower(), FAMILY_FILES["bts"].lower()) else "graded"
+
+
+def second_report(name, report, problems=()):
+    """The second reading's merge of one file as Markdown: the counts, then each disagreement
+    (page, its kinds, the two grades, the row's first words) and each problem of the answer."""
+    out = [
+        "%s (%s): %d rule rows, %d read by the model; %d agree (rule+ai; %d in the model's "
+        "wording), %d disagree, %d rule only (%d left out), %d model only (%d said twice, %d "
+        "marked unsure)"
+        % (
+            name,
+            report["family"],
+            report["rule"],
+            report["ai"],
+            report["agree"],
+            report["ai_wording"],
+            len(report["disagree"]),
+            report["rule_only"],
+            report["rule_only_out"],
+            report["ai_only"],
+            report["ai_repeats"],
+            report["ai_unsure"],
+        )
+    ]
+    for d in report["disagree"]:
+        out.append(
+            "  disagree p. %d (%s): rule %s, model %s: %s"
+            % (
+                d["page"],
+                ", ".join(d["kinds"]),
+                " / ".join(x or "-" for x in d["rule"]),
+                " / ".join(x or "-" for x in d["ai"]),
+                d["text"][:70],
+            )
+        )
+    for p in problems:
+        out.append("  problem: %s" % p)
+    return "\n".join(out)
+
+
+def _merge_second(args, answer):
+    name = os.path.basename(args.pdf)
+    family = second_family(name)
+    rule = PARSERS[family](args.pdf)
+    pages = _page_list(args.pages, 10**4)
+    if pages is not None:
+        rule = [r for r in rule if r["page"] in pages]
+    ai, problems = generic_rows(answer)
+    rows, report = second_merge(rule, tidy(ai, args.pdf), family)
+    report["problems"] = len(problems)
+    print(second_report(name, report, problems))
     if args.json:
         with open(args.json, "w", encoding="utf-8") as out:
             json.dump({"rows": rows, "report": report}, out, ensure_ascii=False, indent=1)
