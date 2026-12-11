@@ -183,6 +183,16 @@ def test_cap_counts_the_closes_and_the_jobs_together():
     assert {r["acronym"] for r in left} == {"WIDGET-4", "WIDGET-5", "WIDGET-7"}
 
 
+def test_a_paper_found_by_its_doi_and_by_its_pubmed_id_is_named_once():
+    found = [paper(1, pmid="111"), paper(2, doi=None, pmid="111")]
+    after, named, refused, over = maintain.add_monthly([], found, targets(), TODAY)
+    assert len(after) == 1 and len(named) == 1 and over == []
+    assert refused == [{"line": 2, "why": "found twice"}]
+    # and one the list holds by its PubMed id only, named before, is not named again
+    after, named, refused, _ = maintain.add_monthly(after, [paper(3, pmid="111")], targets(), TODAY)
+    assert named == [] and refused[0]["why"].startswith("already named")
+
+
 def test_command_writes_the_list_the_engine_reads(tmp_path):
     work = str(tmp_path)
     state = os.path.join(work, "state.json")

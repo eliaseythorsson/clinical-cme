@@ -209,7 +209,9 @@ makes each one line of plain text before it is written.
    gh api repos/$LIB/contents/suggested.jsonl -H 'Accept: application/vnd.github.raw' > /tmp/papers/suggested.jsonl 2>/dev/null || : > /tmp/papers/suggested.jsonl
    ```
 
-   (an empty `sha.txt`: the file is not there yet).
+   (an empty `sha.txt`: the file is not there yet). A `sha.txt` that is not empty with an empty
+   `suggested.jsonl` means the read failed: read again, and if it fails again stop with "Monthly
+   papers: the list could not be read." (writing then would replace the closes' list).
 
 4. **List the targets:**
 

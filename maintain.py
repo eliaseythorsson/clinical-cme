@@ -1149,6 +1149,14 @@ def check_found(found, targets):
     }, None
 
 
+def same_paper(a, b):
+    """Whether two records name one paper: the same DOI or the same PubMed id (as merge_papers)."""
+    return bool(
+        (a.get("doi") and a.get("doi") == b.get("doi"))
+        or (a.get("pmid") and str(a.get("pmid")) == str(b.get("pmid")))
+    )
+
+
 def add_monthly(records, found, targets, today):
     """The found papers into the list `records` (a new list back): each checked, the first the
     cap allows (in PAPER_CRITERIA_ORDER, then as found) named this month. Returns (records,
@@ -1161,14 +1169,11 @@ def add_monthly(records, found, targets, today):
         if rec is None:
             refused.append({"line": n, "why": why})
             continue
-        key = cme.paper_key(rec)
-        old = have.get(key) or next(
-            (r for r in records if (rec["pmid"] and r.get("pmid") == rec["pmid"])), None
-        )
+        old = have.get(cme.paper_key(rec)) or next((r for r in records if same_paper(r, rec)), None)
         if old and (old.get("shown") or old.get("dismissed")):
             refused.append({"line": n, "why": "already named or dismissed (%s)" % old["paper"]})
             continue
-        if any(cme.paper_key(r) == key for r in new):
+        if any(same_paper(r, rec) for r in new):  # by its DOI or its PubMed id, as merge_papers
             refused.append({"line": n, "why": "found twice"})
             continue
         new.append(dict(rec, first_seen=date, last_seen=date))
