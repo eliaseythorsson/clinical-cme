@@ -18,6 +18,7 @@ pytestmark = pytest.mark.skipif(not ei.has_fts5(), reason="this Python's sqlite3
 
 PREGNANCY = WIDGETS[2][0]  # "Do not offer sprocket therapy to widget carriers in pregnancy."
 ADULTS = WIDGETS[1][0]  # "Offer sprocket therapy to adults with widget deficiency."
+REFER = WIDGETS[5][0]  # "Refer widget carriers with …": one of the point's words (#339)
 SAID = "Sprocket treatment is avoided for pregnant people who carry widgets."
 
 
@@ -65,8 +66,9 @@ def test_the_pass_sees_more_candidates_than_a_card_keeps_and_unanswered_cards_st
 ):
     found = pairs(folder)
     pregnancy = found[(1, "WS widgets 2031")]
-    # the rank keeps one row for this point; the pass is shown the row ranked below it too
-    assert [r["text"] for r in pregnancy["rows"]] == [PREGNANCY, ADULTS]
+    # the rank keeps one row for this point; the pass is shown the row ranked below it too, and
+    # after them a row that holds one of the point's words (issue #339)
+    assert [r["text"] for r in pregnancy["rows"]] == [PREGNANCY, ADULTS, REFER]
     assert len(pregnancy["key"]) == 16
     before, _ = ei.build_cards(db_of(folder), BLUEPRINT, "2031-01-02")
     after, report = ei.build_cards(db_of(folder), BLUEPRINT, "2031-01-02", 3, 8, {})
@@ -112,8 +114,9 @@ def test_a_card_keeps_only_the_rows_the_model_kept_in_its_order_with_its_paraphr
     assert report["pass"] == {
         "kept": 1,
         "rows_kept": 1,
-        "pruned": 1,
+        "pruned": 2,
         "emptied": 1,
+        "carried": 0,
         "waiting": 1,
         "faulty": 0,
     }
@@ -179,11 +182,11 @@ def test_card_todo_lists_the_pairs_without_a_current_answer_in_chunks(folder, ca
     one = next(t for t in todo if t["point"] == 1)
     assert set(one) == {"key", "subtopic", "point", "decision", "tag", "candidates"}
     assert "[" not in one["decision"]  # the point without the tags it cites
-    assert [c["text"] for c in one["candidates"]] == [PREGNANCY, ADULTS]
+    assert [c["text"] for c in one["candidates"]] == [PREGNANCY, ADULTS, REFER]
     assert set(one["candidates"][0]) >= {"row", "page", "section", "strength", "level", "text"}
     assert all("expanded" not in c for t in todo for c in t["candidates"])
     told = json.loads(err)
-    assert told["pairs"] == 3 and told["candidates"] == 4
+    assert told["pairs"] == 3 and told["candidates"] == 6
     assert told["tokens_about"] == told["characters"] // 4 == len(out) // 4
     # a guideline's pairs together
     assert [t["tag"] for t in todo] == sorted((t["tag"] for t in todo), key=ei.tag_key)

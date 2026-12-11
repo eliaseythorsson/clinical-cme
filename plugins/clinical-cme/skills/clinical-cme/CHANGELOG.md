@@ -54,7 +54,10 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
   by words, only those that answer the decision point (each with its one-line `paraphrase`), and
   a point none answered has no card. `topic-cards` passes both on (`chosen_by: words` for the
   other cards); the author and the checker still read and cite each row by its `text` (rule 16).
-  Cards built before read as before.
+  Cards built before read as before. The rows the model is shown are found over more of each
+  row (its abbreviations written out, the table's sub-heading) and include rows that hold one of
+  the point's words (#339), so fewer cards are emptied for want of the row that answers them;
+  until a pair is asked again with them, its card is the one the earlier answer made.
 - **A library's rows say what their abbreviations stand for** (#324). Where your own library's
   build wrote them, a recommendation row now comes with `expanded` (its wording with each
   abbreviation written out, from the guideline's own legend or list first), `context` (the
