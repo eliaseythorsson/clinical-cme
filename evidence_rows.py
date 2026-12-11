@@ -2156,8 +2156,6 @@ def _graded_lead_in(text, lo, bullet, after):
             return _graded_bullets_before(text, lo, bullet, after)
         return after, None, None
     start, number, _ = _graded_start(text, lo, colon + 1)
-    if GRADED_MARK.search(text, start, colon + 1):  # a graded statement's own list (#336)
-        return after, None, None
     return after, number, " ".join(text[start : colon + 1].split())
 
 
@@ -2268,6 +2266,7 @@ def _past_headings(text, start, end):
 GRADED_BACK = re.compile(r"^(?:This|These|They|Such|It(?!(?:\s+\w+){1,3}?\s+(?:that|to)\b))\b")
 # what a marker can leave after it before the next statement: the end of its own words ("...
 # level of evidence against."), its references ("[29, 30].")
+GRADED_ITEM_END = re.compile(r"[.;](?:\d{1,3}(?:[,\u2013-]\d{1,3})*)?[ \t]*\n(?=[A-Z][a-z])")
 GRADED_MARK_TAIL = re.compile(r"^(?:[a-z][^.\n]{0,60}|\[[\d,\s\u2013-]+\])?\.?$")
 # a row that starts inside a sentence: a small-lettered word (not "i.v.", "e-widgets", "mTOR")
 GRADED_MID = re.compile(r"^[a-z]{2,}(?![\w.-])")
@@ -2421,8 +2420,11 @@ def graded_rows(pages, bar_signs=False, headings=False):
             prev_end = m.end()
             continue
         start, number, lead = _graded_start(text, lo, m.start(), m.start() - GRADED_WINDOW)
-        if lead is not None and not re.search(r"\w", lead):  # only the colon after a marker
-            lead = None
+        # an item of a list that ends, then a statement of its own on the next line ("• widgets.",
+        # then "In addition, ..."): the statement starts there (issue #336)
+        ended = GRADED_ITEM_END.search(text, start, m.start())
+        if lead is not None and ended:
+            start, number, lead = ended.end(), None, None
         if headings and lead is None and (number is None or "." in number):
             start, heads = _past_headings(text, start, m.start())
             if heads:
