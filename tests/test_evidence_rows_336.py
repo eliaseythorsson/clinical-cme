@@ -236,12 +236,16 @@ def test_nice_sections_fit_their_recommendations():
         "2 Information and support\n"
         "For information see the section on widgets.\n"
         "2.1.1\n\nProvide widget information to people with gears. [2022]\n",
+        "Why the committee made the recommendations\nSome text.\n\n"
+        "4 Information for people with WDG,\nGTW overlap and their carers\n"
+        "4.1.1\n\nGive information about widgets to people with gears. [2021]\n",
     ]
     rows = er.nice_rows(pages)
     assert [(r["number"], r["section"]) for r in rows] == [
         ("1.1.1", "1.1 Rapid recognition of widgets in gear settings"),
         ("1.1.2", "1.1 Rapid recognition of widgets in gear settings"),
         ("2.1.1", "2 Information and support"),
+        ("4.1.1", "4 Information for people with WDG, GTW overlap and their carers"),
     ]
 
 

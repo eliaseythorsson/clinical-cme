@@ -1829,7 +1829,14 @@ def nice_rows(pages):
             total_next = bool(re.match(r"^Page \d+(?: of)?$", s)) or (total_next and not s)
             if not s or s in skip or NICE_FOOTER.search(s) or ended:
                 continue
-            if title_open and cur is None and NICE_TITLE_GOES_ON.match(s):
+            if (
+                title_open
+                and cur is None
+                and (
+                    NICE_TITLE_GOES_ON.match(s)
+                    or (NICE_LEADS_ON.search(titles[title_open]) and re.match(r"^[^.:;]{2,60}$", s))
+                )
+            ):
                 titles[title_open] += " " + s  # a title printed on two lines (issue #336)
                 if section and section.split(" ", 1)[0] == title_open:
                     section = titles[title_open]
