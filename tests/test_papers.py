@@ -230,6 +230,16 @@ def test_the_close_run_again_counts_the_round_once(work):
     assert cme.read_papers(work.p("suggested.jsonl"))[0]["count"] == 1
 
 
+def test_the_close_run_again_names_this_round_s_papers_again(work):
+    work.init()
+    library_round(work, evidence_file(block(1, TRIAL)))
+    first = work.close_round(DAY)["papers"]
+    again = work.close_round(DAY)["papers"]
+    assert first["line"] and again["line"] == first["line"] and again["changed"] is False
+    (rec,) = cme.read_papers(work.p("suggested.jsonl"))
+    assert rec["shown"] == DAY[:7] and rec["shown_in"] == "S0001"
+
+
 def trial(n, year="2024"):
     return "pmid:9100%04d; kind: RCT; journal: The Lancet; year: %s; author: Cog%d" % (n, year, n)
 

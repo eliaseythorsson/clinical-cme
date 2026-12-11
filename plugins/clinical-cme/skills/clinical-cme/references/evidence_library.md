@@ -118,7 +118,7 @@ rows (one line a paper: its DOI or PubMed id, kind, journal, year, the rounds an
 settled claims for, the criteria it meets, the month it was named; no text of it), and names in
 one line those worth adding: a trial or meta-analysis in a leading journal on a blueprint topic,
 one that contradicts a row of the library, or one that settled claims in two rounds. Each is
-named once, with its link and the file name to save it under, and at most five a calendar month.
+named once (the same close run again names it again), with its link and the file name to save it under, and at most five a calendar month.
 Like the confirmed rows, the list is the learner's: never published, attached or sent anywhere.
 
 - **Bring it in** before the close, when `turn` asks (the round's evidence names papers): as

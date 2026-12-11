@@ -851,7 +851,8 @@ def _papers_at_close(work, info, st, sid, today):
     the papers this round's evidence files name on a `Paper:` line (claims settled on the web) go
     into the work folder's list (EVIDENCE_PAPERS, brought in beside the library's index before the
     close, or begun here), each with the criteria it meets; then the close names those not named
-    before, at most PAPERS_PER_MONTH a calendar month. Returns what `close` prints as `papers`, or
+    before (or by this round's close, when it runs again), at most PAPERS_PER_MONTH a calendar
+    month. Returns what `close` prints as `papers`, or
     None (no library; nothing noted and no list)."""
     if not (st.get("profile") or {}).get("library"):
         return None
@@ -888,7 +889,7 @@ def _papers_at_close(work, info, st, sid, today):
     before = read_papers(path)
     records = merge_papers(before, new)
     noted = {r["paper"] for r in records if sid in r["sessions"]} if new else set()
-    chosen = papers_to_show(records, date[:7], noted)
+    chosen = papers_to_show(records, date[:7], noted, sid)
     changed = records != before
     if changed:
         write_papers(path, records)

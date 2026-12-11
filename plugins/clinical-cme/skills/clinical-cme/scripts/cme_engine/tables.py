@@ -303,8 +303,9 @@ COMMANDS = (
         "meta-analysis or review; `evidence_check.md` §4; issue #277) go into `W/suggested.jsonl` "
         "(the library's list, brought in before the close, or begun here), and it prints `papers` "
         "(`noted`, `records`, `changed`, `file`, `shown`: each paper named, with `ref`, `criterion`, "
-        "`link` and `save_as`; `line`: the close's one line, or null): a paper is named once, when it "
-        "meets a criterion (a trial or meta-analysis in a leading journal on a blueprint topic, it "
+        "`link` and `save_as`; `line`: the close's one line, or null): a paper is named once (the same close "
+        "run again names it again), when it meets a criterion (a trial or meta-analysis in a leading "
+        "journal on a blueprint topic, it "
         "contradicts a library row, it settled claims in PAPER_ROUNDS_MIN rounds), at most "
         "PAPERS_PER_MONTH a calendar month; with `changed`, the file goes back beside the library's "
         "index (`evidence_library.md`, Papers worth adding).",

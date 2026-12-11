@@ -1197,7 +1197,8 @@ def cmd_topic_cards(args):
 # claim from it), "count" (how many), "topics" (the blueprint sub-topics, else topics, of those
 # claims), "contradicts" (the library rows it contradicts), "criteria" (the numbers of
 # PAPER_CRITERIA it met), "cited_by" (criterion 3, the guidelines citing it: #278), "shown" (the
-# month it was named at a close, YYYY-MM) and "dismissed"}. It holds ids, names and dates only:
+# month it was named at a close, YYYY-MM), "shown_in" (the round whose close named it, so that the
+# close run again names it again) and "dismissed"}. It holds ids, names and dates only:
 # never a paper's or a guideline's text.
 
 PAPER_FIELDS = ("doi", "pmid", "kind", "journal", "year", "author", "acronym")
@@ -1230,6 +1231,7 @@ def _paper_record(rec):
     out["first_seen"] = rec.get("first_seen") or None
     out["last_seen"] = rec.get("last_seen") or None
     out["shown"] = rec.get("shown") or None
+    out["shown_in"] = (rec.get("shown_in") or None) if out["shown"] else None
     out["dismissed"] = bool(rec.get("dismissed"))
     out["count"] = len(out["sessions"]) or int(rec.get("count") or 0)
     out["paper"] = key
@@ -1249,8 +1251,9 @@ def _combine_papers(a, b):
     out["first_seen"] = min(seen) if seen else None
     seen = [r.get("last_seen") for r in (a, b) if r.get("last_seen")]
     out["last_seen"] = max(seen) if seen else None
-    shown = [r.get("shown") for r in (a, b) if r.get("shown")]
-    out["shown"] = min(shown) if shown else None
+    shown = sorted((r["shown"], r.get("shown_in") or "") for r in (a, b) if r.get("shown"))
+    out["shown"] = shown[0][0] if shown else None
+    out["shown_in"] = (shown[0][1] or None) if shown else None
     out["dismissed"] = bool(a.get("dismissed") or b.get("dismissed"))
     out["count"] = len(out["sessions"]) or max(a.get("count") or 0, b.get("count") or 0)
     out["paper"] = paper_key(out)
@@ -1402,10 +1405,15 @@ def paper_link(rec):
     return "https://pubmed.ncbi.nlm.nih.gov/%s/" % rec["pmid"]
 
 
-def papers_to_show(records, month, noted=()):
+def papers_to_show(records, month, noted=(), sid=None):
     """The papers a close names (each with a criterion, not shown before, not dismissed), the ones
     this round noted first, then the most rounds, the latest; at most PAPERS_PER_MONTH less those
-    already named this calendar month. Marks them shown in `records`; returns them."""
+    already named this calendar month. Marks them shown in `records` (by round `sid`); returns
+    them, after those this round's close named already (the close run again names them again)."""
+    again = sorted(
+        (r for r in records if sid and r.get("shown") and r.get("shown_in") == sid),
+        key=lambda r: r["paper"],
+    )
     left = PAPERS_PER_MONTH - sum(1 for r in records if r.get("shown") == month)
     pool = [
         r for r in records if paper_criteria(r) and not r.get("shown") and not r.get("dismissed")
@@ -1415,8 +1423,8 @@ def papers_to_show(records, month, noted=()):
     pool.sort(key=lambda r: (r["paper"] not in noted, -(r.get("count") or 0)))
     chosen = pool[: max(0, left)]
     for r in chosen:
-        r["shown"] = month
-    return chosen
+        r["shown"], r["shown_in"] = month, sid
+    return again + chosen
 
 
 def papers_line(chosen):
