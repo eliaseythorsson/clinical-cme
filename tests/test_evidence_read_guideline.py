@@ -149,7 +149,7 @@ def test_the_models_reading_is_merged_after_tidy_and_before_the_twins(tmp_path):
     folder, path = library(tmp_path, **{TAG + er.AI_SUFFIX: ai})
     lines, report = read(path, folder)
     three = by_page(lines)[(2, "1.2")][3]
-    assert (three["source"], three["confirmed"]) == ("rule+ai", 1)
+    assert (three["source"], three["confirmed"]) == ("rule+ai", 0)  # agreed, not confirmed
     assert report["rows_ai"]["agree"] == 1
     # the rule's twins, which the model did not read, are kept and marked
     assert by_page(lines)[(1, "1.1")][3]["disputed"][-1] == "twin"
@@ -232,8 +232,12 @@ def test_the_module_map_names_the_sections_in_order():
     assert listed == [h for _, h in heads]
 
 
-def test_each_familys_section_reads_only_from_the_shared_sections():
-    _, sections = _sections()
+def test_each_familys_section_reads_only_from_the_shared_sections_above_it():
+    """A family's section reads from the shared sections above it (reading a PDF, the
+    settings, tidying, abbreviations), never from another family's section, nor from the
+    passes, the families' table or the command line below it."""
+    heads, sections = _sections()
+    order = [h for _, h in heads]
     families = {s: v for s, v in sections.items() if s.startswith("family ")}
     assert {s.split(":")[0] for s in families} == {"family " + f for f in er.PARSERS}
 
@@ -241,6 +245,45 @@ def test_each_familys_section_reads_only_from_the_shared_sections():
         return section.split(":")[0]
 
     for section, (_, read) in families.items():
-        for other, (defined, _) in families.items():
-            if family(other) != family(section):
+        for other, (defined, _) in sections.items():
+            if other == "top" or family(other) == family(section):
+                continue
+            if other.startswith("family ") or order.index(other) > order.index(section):
                 assert not read & defined, (section, other, sorted(read & defined))
+
+
+def test_a_files_tag_is_the_same_for_the_build_and_the_command_line(tmp_path):
+    folder = tmp_path / "lib"
+    (folder / "sub").mkdir(parents=True)
+    for name in ("ESC AF 2024.pdf", "notes.pdf", "sub/KDIGO_AKI_2012.pdf", "listed.pdf"):
+        (folder / name).write_bytes(b"%PDF " + name.encode())
+    told = {"documents": [{"file": "listed.pdf", "tag": "WGS widgets 2031"}]}
+    (folder / "library.json").write_text(json.dumps(told), encoding="utf-8")
+    header, _ = ei.build_library(str(folder), "2026-12-11", pdftotext(), rows=None)
+    for doc in header["documents"]:
+        assert er.library_of(str(folder / doc["file"])) == (str(folder), doc["tag"])
+    assert {d["file"]: d["tag"] for d in header["documents"]} == {
+        "ESC AF 2024.pdf": "ESC AF 2024",
+        "notes.pdf": None,
+        "sub/KDIGO_AKI_2012.pdf": "KDIGO AKI 2012",
+        "listed.pdf": "WGS widgets 2031",
+    }
+    assert ei.lf.document_tag("x/ESC AF 2024.pdf", {"year": 2023}) == (2023, "ESC AF 2024")
+
+
+def test_the_command_line_names_a_file_it_could_not_read_and_goes_on(tmp_path, monkeypatch, capsys):
+    folder, path = library(tmp_path)
+    other = os.path.join(folder, "KDIGO gears 2031.pdf")
+    with open(other, "wb") as f:
+        f.write(b"%PDF gears")
+
+    def read_guideline(path, tag, kept=None, *a, **k):
+        if "gears" in path:
+            raise ValueError("a broken file")
+        return [], {"abbreviations": []}
+
+    monkeypatch.setattr(er, "read_guideline", read_guideline)
+    assert er.main(["graded", folder]) == 0
+    out = capsys.readouterr().out
+    assert "| KDIGO gears 2031.pdf | error: a broken file |" in out
+    assert "| KDIGO widgets 2031.pdf |  | 0 |" in out

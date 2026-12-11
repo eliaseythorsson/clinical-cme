@@ -145,7 +145,7 @@ Module map, the sections in their order. A family's section reads only from the 
     graded and BTS: the second reading        `second_merge`
     twins (issue #348)                        `mark_twins`
     settled from the page (issue #358)        `read_settled`, `apply_settled`
-    the families                              PARSERS, FAMILY_FILES, FALLBACK, `rule_rows`
+    the families                              PARSERS, FAMILY_FILES, FALLBACK, `rule_rows`, `nice`, ...
     a guideline as the library holds it       `read_guideline`, `kept_answers`, `row_pairs`
     the command line                          `main`
 
@@ -2400,11 +2400,6 @@ def nice_reader(path, reading):
     return nice_rows(pdf_pages(path, reading=reading))
 
 
-def nice(path, reading=None):
-    """The NICE family's rows of a PDF by rule alone (`rule_rows`)."""
-    return rule_rows("nice", path, reading)
-
-
 # ---------------------------------------------------------------- family graded: a statement and its strength marker
 
 # The markers, each at the end of the statement it grades. KDIGO's grade, also used by BSH, ESE
@@ -3428,11 +3423,6 @@ def graded_reader(path, reading):
     return without_legends(rows)
 
 
-def graded(path, reading=None):
-    """The graded family's rows of a PDF by rule alone (`rule_rows`)."""
-    return rule_rows("graded", path, reading)
-
-
 # A figure's or a table's abbreviation list ("WDG, widget gear; GT, gear tension; ...") and the
 # caption before it, read into a statement (issue #348): four entries or more, each "short,
 # long" (or "short = long") up to a semicolon, the last up to a full stop or the next entry's end
@@ -4048,11 +4038,6 @@ def esc_marks(rows, path, reading):
     return rows
 
 
-def esc(path, reading=None):
-    """The ESC family's rows of a PDF by rule alone (`rule_rows`)."""
-    return rule_rows("esc", path, reading)
-
-
 # ---------------------------------------------------------------- family bts: marked statements
 
 # a statement's mark at the start of its line: the recommendation's arrow or bullet (BMJ's
@@ -4365,11 +4350,6 @@ def bts_reader(path, reading):
     pages = pdf_pages(path, layout=True, reading=reading)
     rows = bts_rows([layout_columns(page, side=n == 0) for n, page in enumerate(pages)])
     return bts_captions(rows)
-
-
-def bts(path, reading=None):
-    """The BTS family's rows of a PDF by rule alone (`rule_rows`)."""
-    return rule_rows("bts", path, reading)
 
 
 # ---------------------------------------------------------------- ESC: the AI pass (issue #268)
@@ -5855,6 +5835,26 @@ def rule_rows(family, path, reading=None):
     return after(rows, path, reading) if after else rows
 
 
+def nice(path, reading=None):
+    """The NICE family's rows of a PDF by rule alone (`rule_rows`)."""
+    return rule_rows("nice", path, reading)
+
+
+def graded(path, reading=None):
+    """The graded family's rows of a PDF by rule alone (`rule_rows`)."""
+    return rule_rows("graded", path, reading)
+
+
+def esc(path, reading=None):
+    """The ESC family's rows of a PDF by rule alone (`rule_rows`)."""
+    return rule_rows("esc", path, reading)
+
+
+def bts(path, reading=None):
+    """The BTS family's rows of a PDF by rule alone (`rule_rows`)."""
+    return rule_rows("bts", path, reading)
+
+
 # ---------------------------------------------------------------- a guideline as the library holds it
 #
 # Issue #372: `read_guideline` is the one place that makes a guideline's rows as the library
@@ -6159,12 +6159,7 @@ def library_of(path):
                         told = d
         except (OSError, ValueError, AttributeError):
             told = {}
-    name = os.path.splitext(os.path.basename(path))[0]
-    year = told.get("year")
-    if not isinstance(year, int):
-        year = re.search(r"(?<!\d)(19|20)\d{2}(?!\d)", name)
-    tag = told.get("tag") or (" ".join(name.replace("_", " ").split()) if year else None)
-    return folder, tag
+    return folder, lf.document_tag(path, told)[1]
 
 
 def library_table(results):
@@ -6444,7 +6439,12 @@ def main(argv=None):
         return main_read(argv[1:])
     if argv[:1] == ["merge"]:
         return main_merge(argv[1:])
-    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap = argparse.ArgumentParser(
+        description=__doc__.split("\n\n")[0],
+        epilog="By default a file is read by the family its guideline tag names, as the "
+        "library's build reads it (`read_guideline`); `family` only picks the files of a "
+        "folder, and the rule --raw reads them by.",
+    )
     ap.add_argument("family", choices=sorted(PARSERS))
     ap.add_argument("paths", nargs="+", help="PDF files, or folders read for the family's files")
     ap.add_argument("--json", help="write the rows themselves here ({file: [row, ...]})")
@@ -6464,7 +6464,11 @@ def main(argv=None):
             continue
         folder, tag = library_of(f)
         kept = kept_answers(folder)[0] if folder else None
-        lines, report = read_guideline(f, tag, kept)
+        try:
+            lines, report = read_guideline(f, tag, kept)
+        except Exception as e:  # noqa: BLE001 - one file's fault is its row of the table
+            results.append((f, None, (str(e) or type(e).__name__)[:160]))
+            continue
         rows = [dict(x[3], text=x[2]) for x in lines]
         results.append((f, report.get("rows_family"), rows or report.get("rows_error") or []))
     print(table(args.family, results) if args.raw else library_table(results))

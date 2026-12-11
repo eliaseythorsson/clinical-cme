@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: MIT
 """Follows #344: an opening summary table whose statements the body gives again in other
-wording is left unread for the files SUMMARY_PAGES names, so their rows are the body's.
-evidence_rows.py does not ship; every text here is generated, none is a guideline's."""
+wording is left unread for the files whose settings (DOCUMENTS) give `summary_pages`, so their
+rows are the body's. evidence_rows.py does not ship; every text here is generated, none is a
+guideline's."""
 
 import importlib.util
 import os

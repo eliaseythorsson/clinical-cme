@@ -1580,13 +1580,10 @@ def build_library(folder, today, run=subprocess.run, rows=False, abbreviations_o
     for rel in library_files(folder, ignore):
         told = listed.get(rel, {})
         name = os.path.splitext(os.path.basename(rel))[0]
-        year = told.get("year")
-        if not isinstance(year, int):
-            m = re.search(r"(?<!\d)(19|20)\d{2}(?!\d)", name)
-            year = int(m.group(0)) if m else None
+        # a file named after the guideline tag ("ESC AF 2024.pdf") needs no entry in the list
+        year, tag = lf.document_tag(rel, told)
         doc = {
-            # a file named after the guideline tag ("ESC AF 2024.pdf") needs no entry in the list
-            "tag": told.get("tag") or (" ".join(name.replace("_", " ").split()) if year else None),
+            "tag": tag,
             "title": told.get("title") or " ".join(re.split(r"[-_]+", name)),
             "year": year,
             "url": told.get("url") or None,
