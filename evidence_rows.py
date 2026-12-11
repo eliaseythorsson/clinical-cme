@@ -2496,14 +2496,16 @@ def graded_rows(pages, bar_signs=False, headings=False):
             continue
         last = {"number": number, "head": was["head"] if part else statement}
         page = bisect.bisect_right(starts, start)
-        # a statement that came again is left out, unless with another grade on the same page or
-        # the next (a table's rows; issue #336); a part that refers back is told apart by the
-        # statement it belongs to
+        # a statement that came again is left out, unless with another grade on the same page (a
+        # table's rows, the page printing both grades; issue #336): on another page it is a copy,
+        # or the same words of another statement whose first sentence was not read, which with
+        # two grades would mislead; a part that refers back is told apart by the statement it
+        # belongs to
         listed_after = _graded_list_after(text, m.end())  # a copy with its list is no repeat
         said = (context if part and back else "") + statement + listed_after
         key = re.sub(r"[^a-z0-9]+", "", said.lower())
         marked = (grade["strength"], grade["certainty"])
-        if any(g == marked or abs(p - page) > 1 for p, g in seen.get(key, ())):
+        if any(g == marked or p != page for p, g in seen.get(key, ())):
             continue
         seen.setdefault(key, []).append((page, marked))
         whole = " ".join(((lead or "") + " " + word + " " + text[start : m.end()]).split())

@@ -94,6 +94,15 @@ def test_the_same_words_under_another_grade_are_a_row_of_their_own():
         "• Start widget drugs if not already given [II, B].",
     )
     assert [(r["strength"], r["certainty"]) for r in rows] == [("B", "II"), ("C", "III")]
+    # on the next page, the same words under another grade are no row of their own
+    pages = [
+        "We suggest that thin widgets be watched.\nAll gears should be checked in a meeting.\n"
+        "Weak recommendation, very low level of evidence.\n",
+        "We suggest that thick widgets be watched. All gears should be checked in a meeting.\n"
+        "Strong recommendation, low quality of evidence.\n",
+    ]
+    rows = er.graded_rows(pages)
+    assert [(r["page"], r["strength"]) for r in rows] == [(1, "weak")]
 
 
 # ---------------------------------------------------------------- item 2: rows from inside a sentence
