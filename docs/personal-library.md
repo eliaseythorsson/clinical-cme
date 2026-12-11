@@ -44,7 +44,12 @@ Run `python3 evidence_index.py library <folder> --out <folder>/library.jsonl.gz`
 `pdftotext`, from poppler-utils, for PDFs) and connect the folder to the session. Keep
 `evidence_rows.py` beside `evidence_index.py` (both from the repository's root): with it, the
 index also holds each guideline's recommendations as rows (below); without it, passages only,
-and the summary says so.
+and the summary says so. Both read the library's format from a third file,
+`library_format.py`, which the plugin's engine holds
+(`plugins/clinical-cme/skills/clinical-cme/scripts/cme_engine/library_format.py`): run from a
+copy of the repository they find it there; copied elsewhere (as the template's workflow does),
+put it beside them. The engine reads a library built by an older builder as it was built, and
+one built by a newer builder for what it knows, saying in one line to update the plugin.
 
 ## Keeping it current
 
@@ -65,6 +70,22 @@ first 16 characters):
 The summary then lists it under `checked`. The mark holds for that file only: replace the file
 and it is looked at again (flagged, if it still reads short, with a note that the mark was for
 another file).
+
+### Updating an existing library (8.13.0)
+
+From version 8.13.0 the build reads the library's format from a third file,
+`library_format.py`, beside `evidence_index.py` and `evidence_rows.py` (issue #369). A library
+repository set up from an earlier template has a workflow that downloads only the two scripts,
+and its next build stops with a message saying what to add. Add this to the `Tools` step of
+`.github/workflows/index.yml`, after the curl for `evidence_rows.py`:
+
+```
+curl -fsSL -o /tmp/library_format.py \
+  https://raw.githubusercontent.com/eliaseythorsson/clinical-cme/main/plugins/clinical-cme/skills/clinical-cme/scripts/cme_engine/library_format.py
+```
+
+A library built on your computer from a copy of this repository needs nothing: the scripts
+find the file in the plugin's folder. Copied elsewhere, put the file beside them.
 
 ## What a round does with it
 
@@ -127,7 +148,9 @@ of the question ("whether", "when", "which"), are ranked against the guideline's
 counts for more the rarer it is among that guideline's rows (the guideline's own subject, in
 half its rows or more, counts for nothing), a word only in the row's section heading counts for
 half, and a row must hold two of the words. A card keeps the best row and those ranked close
-to it, three at most (`--card-rows`). The summary's `cards` counts the decision points and
+to it, three at most (`--card-rows`), each as the index holds the row, with its rank and the
+point's words it holds (cards version 2, issue #369; a round still reads cards built before).
+The summary's `cards` counts the decision points and
 says why a point got no card: its guideline is not in the library (`no_document`, with the
 tags cited most under `missing_tags`), has no rows (`no_rows`), or no row holds the point's
 words (`no_match`).

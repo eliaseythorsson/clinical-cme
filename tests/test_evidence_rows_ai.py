@@ -282,7 +282,6 @@ def test_the_models_rows_are_kept_beside_the_documents():
     assert er.ai_file("/lib", "cardio/ESC HF 2031.pdf") == os.path.join(
         "/lib", "_rows", "cardio", "ESC HF 2031.ai.jsonl"
     )
-    assert ei.AI_FOLDER == er.AI_FOLDER
     assert er.with_ai(RULE, "/nowhere/x.ai.jsonl") == (RULE, None)
 
 

@@ -25,6 +25,9 @@ jobs:
           # beside it, the parsers that read a guideline's recommendations as rows (issue #266)
           curl -fsSL -o /tmp/evidence_rows.py \
             https://raw.githubusercontent.com/eliaseythorsson/clinical-cme/main/evidence_rows.py
+          # and the library's format both read, which the plugin's engine holds (ADR 0029)
+          curl -fsSL -o /tmp/library_format.py \
+            https://raw.githubusercontent.com/eliaseythorsson/clinical-cme/main/plugins/clinical-cme/skills/clinical-cme/scripts/cme_engine/library_format.py
           # and the blueprint whose decision points get topic cards (issue #271): the default,
           # or put your own blueprint.json here instead
           curl -fsSL -o /tmp/blueprint.json \

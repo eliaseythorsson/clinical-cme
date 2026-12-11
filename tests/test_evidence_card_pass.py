@@ -47,7 +47,7 @@ def answer(key, *keep, note=""):
 
 
 def write_answers(folder, *answers):
-    path = folder / "_rows" / ei.CARD_ANSWERS
+    path = folder / "_rows" / ei.lf.CARD_ANSWERS
     with open(str(path), "a", encoding="utf-8") as f:
         for a in answers:
             f.write((a if isinstance(a, str) else json.dumps(a)) + "\n")
@@ -99,7 +99,7 @@ def test_a_card_keeps_only_the_rows_the_model_kept_in_its_order_with_its_paraphr
     answers, problems = ei.read_card_answers(
         write_answers(
             folder,
-            answer(found[(1, "WS widgets 2031")]["key"], (pregnancy[PREGNANCY]["row"], SAID)),
+            answer(found[(1, "WS widgets 2031")]["key"], (pregnancy[PREGNANCY]["id"], SAID)),
             answer(low["key"]),  # "none": no candidate governs the point
         )
     )
@@ -129,16 +129,16 @@ def test_a_card_keeps_only_the_rows_the_model_kept_in_its_order_with_its_paraphr
 def test_the_models_order_is_kept_and_a_later_line_wins(folder):
     card = pairs(folder)[(1, "WS widgets 2031")]
     rows = by_text(card)
-    write_answers(folder, answer(card["key"], (rows[PREGNANCY]["row"], SAID)))
+    write_answers(folder, answer(card["key"], (rows[PREGNANCY]["id"], SAID)))
     write_answers(
         folder,
         answer(
             card["key"],
-            (rows[ADULTS]["row"], "Adults short of widgets get sprocket treatment."),
-            (rows[PREGNANCY]["row"], SAID),
+            (rows[ADULTS]["id"], "Adults short of widgets get sprocket treatment."),
+            (rows[PREGNANCY]["id"], SAID),
         ),
     )
-    answers, _ = ei.read_card_answers(str(folder / "_rows" / ei.CARD_ANSWERS))
+    answers, _ = ei.read_card_answers(str(folder / "_rows" / ei.lf.CARD_ANSWERS))
     lines, _ = ei.build_cards(db_of(folder), BLUEPRINT, "2031-01-02", 3, 8, answers)
     kept = next(c for c in lines[1:] if c["point"] == 1)["rows"]
     assert [r["text"] for r in kept] == [ADULTS, PREGNANCY]
@@ -146,7 +146,7 @@ def test_the_models_order_is_kept_and_a_later_line_wins(folder):
 
 def test_a_faulty_answer_is_a_problem_and_its_pair_waits(folder):
     card = pairs(folder)[(1, "WS widgets 2031")]
-    rid = card["rows"][0]["row"]
+    rid = card["rows"][0]["id"]
     path = write_answers(
         folder,
         "not json",
@@ -219,13 +219,13 @@ def test_card_todo_lists_the_pairs_without_a_current_answer_in_chunks(folder, ca
 
 def test_the_cards_command_writes_the_cards_again_from_the_database_and_the_answers(folder, capsys):
     card = pairs(folder)[(1, "WS widgets 2031")]
-    write_answers(folder, answer(card["key"], (by_text(card)[PREGNANCY]["row"], SAID)))
+    write_answers(folder, answer(card["key"], (by_text(card)[PREGNANCY]["id"], SAID)))
     db = db_of(folder)
     assert ei.main(["cards", db, "--blueprint", str(folder / "bp.json"), "--today", "x"]) == 0
     said = json.loads(capsys.readouterr().out)
-    assert said["ok"] and said["out"] == str(folder / "_index" / ei.CARDS_FILE)
+    assert said["ok"] and said["out"] == str(folder / "_index" / ei.lf.CARDS_FILE)
     assert said["pass"]["kept"] == 1 and said["pass"]["answers"] == 1
-    header, cards = ex.read_cards(said["out"])
+    header, cards = ex.lf().read_cards_file(said["out"])
     assert header["blueprint"] == ei.file_sha(str(folder / "bp.json"))
     assert [c.get("chosen_by") for c in cards] == ["model", None, None]
 
@@ -261,7 +261,7 @@ def test_the_author_gets_the_models_paraphrase_and_who_chose_the_rows(work):  # 
     ei.write_db(db, header, lines)
     first, _ = ei.build_cards(db, BLUEPRINT, "2031-01-02", candidates=8)
     card = next(c for c in first[1:] if c["point"] == 1)
-    answers = {card["key"]: answer(card["key"], (by_text(card)[PREGNANCY]["row"], SAID))}
+    answers = {card["key"]: answer(card["key"], (by_text(card)[PREGNANCY]["id"], SAID))}
     cards, _ = ei.build_cards(db, BLUEPRINT, "2031-01-02", 3, 8, answers)
     ei.write_cards(work.p("cards.jsonl"), cards)
     got = handed(work)[2]["items"][0]["cards"]
@@ -290,21 +290,21 @@ def test_the_tester_export_uses_the_card_pass_paraphrase_for_the_card(tmp_path, 
     answers = {
         card["key"]: answer(
             card["key"],
-            (rows[PREGNANCY]["row"], SAID),
-            (rows[ADULTS]["row"], "Offer sprocket therapy to adults with widget deficiency."),
+            (rows[PREGNANCY]["id"], SAID),
+            (rows[ADULTS]["id"], "Offer sprocket therapy to adults with widget deficiency."),
         )
     }
     cards, _ = ei.build_cards(db, BLUEPRINT, "2031-01-02", 3, 8, answers)
     ei.write_cards(str(lib / "_index" / "cards.jsonl"), cards)
-    (lib / "_rows" / ex.PARAPHRASES).write_text("")  # no paraphrase of any row yet
+    (lib / "_rows" / ex.lf().PARAPHRASES).write_text("")  # no paraphrase of any row yet
     # a card's row with a usable paraphrase of its own is not asked for the cards; one whose
     # paraphrase copies its wording is
     assert ex.main(["todo", db, "--cards-only"]) == 0
     asked = {json.loads(x)["row"] for x in capsys.readouterr()[0].splitlines()}
-    assert rows[PREGNANCY]["row"] not in asked and rows[ADULTS]["row"] in asked
+    assert rows[PREGNANCY]["id"] not in asked and rows[ADULTS]["id"] in asked
     said = run_export(lib, tmp_path / "out")
     assert said["cards"]["card_paraphrases"] == 1  # the copy of its row is not used
-    _, out_cards = ex.read_cards(str(tmp_path / "out" / "cards.jsonl"))
+    _, out_cards = ex.lf().read_cards_file(str(tmp_path / "out" / "cards.jsonl"))
     kept = next(c for c in out_cards if c["point"] == 1)
     assert [(r["text"], r["wording"]) for r in kept["rows"]] == [(SAID, "paraphrase")]
     assert all("paraphrase" not in r for c in out_cards for r in c["rows"])

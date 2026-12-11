@@ -124,7 +124,7 @@ def test_a_pair_whose_candidates_changed_is_asked_again_one_whose_did_not_keeps_
     # an answer given to the narrower candidates of before: no longer current
     old = ei.card_key(point[0], TAG, gz["rows"][:1])
     answers = {
-        old: {"key": old, "keep": [{"row": gz["rows"][0]["row"], "paraphrase": "Zap them."}]},
+        old: {"key": old, "keep": [{"row": gz["rows"][0]["id"], "paraphrase": "Zap them."}]},
         repair["key"]: {"key": repair["key"], "keep": [], "note": "none"},
     }
     todo = {t["key"]: t for t in ei.card_todo(db, BLUEPRINT, answers)}
@@ -135,17 +135,19 @@ def test_a_pair_whose_candidates_changed_is_asked_again_one_whose_did_not_keeps_
     # its "none" asks it again with candidates widened (issue #364): its own stay first
     assert report["pass"]["reopened"] == 1
     wider = next(t for t in todo.values() if t["point"] == 2)["candidates"]
-    assert [c["row"] for c in wider[: len(repair["rows"])]] == [r["row"] for r in repair["rows"]]
+    assert [c["row"] for c in wider[: len(repair["rows"])]] == [r["id"] for r in repair["rows"]]
     assert len(wider) > len(repair["rows"])
 
 
 def test_a_database_built_before_the_written_out_wording_is_matched_by_text_and_section(tmp_path):
     path = str(tmp_path / "old.db")
     db = sqlite3.connect(path)
-    db.executescript(
+    db.executescript(  # DB_VERSION 2: its columns are known from its version (issue #369)
+        "create table meta(key text primary key, value text);"
+        "insert into meta values('v', '2');"
         "create table documents(id integer primary key, json text);"
         "create table rows(id text, doc integer, page integer, number text, section text,"
-        " text text, strength text, level text, source text, confirmed integer);"
+        " text text, strength text, level text, family text, source text, confirmed integer);"
     )
     db.execute("insert into documents values(0, ?)", (json.dumps({"tag": TAG}),))
     for n, (text, section, _, _) in enumerate(ROWS):
@@ -171,7 +173,7 @@ def first_pass_key(path, point):
         rows = [
             dict(
                 zip(
-                    ("row", "text"),
+                    ("id", "text"),
                     db.execute("select id, text from rows where rowid = ?", (r,)).fetchone(),
                 )
             )
@@ -185,11 +187,11 @@ def first_pass_key(path, point):
 def test_until_asked_again_a_pair_keeps_the_card_its_first_answer_made(db):
     text, old, before = first_pass_key(db, 1)
     assert before and old != candidates(db, 1)["key"]  # the wider match changed its candidates
-    answers = {old: {"key": old, "keep": [{"row": before[0]["row"], "paraphrase": "Zap  them."}]}}
+    answers = {old: {"key": old, "keep": [{"row": before[0]["id"], "paraphrase": "Zap  them."}]}}
     lines, report = ei.build_cards(db, BLUEPRINT, "2032-01-02", 3, 8, answers)
     card = next(c for c in lines[1:] if c["point"] == 1)
     assert card["chosen_by"] == "model" and card["awaiting"] is True
-    assert [(r["row"], r["paraphrase"]) for r in card["rows"]] == [(before[0]["row"], "Zap them.")]
+    assert [(r["id"], r["paraphrase"]) for r in card["rows"]] == [(before[0]["id"], "Zap them.")]
     assert report["pass"]["carried"] == 1 and report["pass"]["waiting"] == 2
     # it is asked again with its new candidates; that answer then stands alone
     todo = {t["point"]: t for t in ei.card_todo(db, BLUEPRINT, answers)}
@@ -263,7 +265,7 @@ def todo_of(db, answers, candidates=8):
 
 def test_a_row_an_earlier_answer_kept_joins_the_pairs_candidates_and_its_key_changes_once(db):
     clinics, base = row_id(db, CLINICS), candidates(db, 1)
-    assert clinics not in {r["row"] for r in base["rows"]}  # the match does not find it
+    assert clinics not in {r["id"] for r in base["rows"]}  # the match does not find it
     # an answer that names its pair, under a key its candidates no longer have
     sha = sha_of(db, clinics)
     answers = {
@@ -272,18 +274,18 @@ def test_a_row_an_earlier_answer_kept_joins_the_pairs_candidates_and_its_key_cha
     lines, report = ei.build_cards(db, BLUEPRINT, "2032-01-02", 3, 8, answers)
     card = next(c for c in lines[1:] if c["point"] == 1)
     assert card["awaiting"] is True and card["chosen_by"] == "model"
-    assert [(r["row"], r["paraphrase"]) for r in card["rows"]] == [(clinics, "Monthly clinics.")]
+    assert [(r["id"], r["paraphrase"]) for r in card["rows"]] == [(clinics, "Monthly clinics.")]
     assert report["pass"]["carried"] == 1
     asked = todo_of(db, answers)[1]
     ids = [r["row"] for r in asked["candidates"]]
-    assert ids == [r["row"] for r in base["rows"]] + [clinics]  # after the pair's own
+    assert ids == [r["id"] for r in base["rows"]] + [clinics]  # after the pair's own
     assert asked["key"] != base["key"]
     # the answer to those candidates stands, may keep the joined row, and is not asked again
     new = asked["key"]
     answers[new] = named(new, 1, (clinics, "Clinics monthly."), (ids[0], "Zap them."))
     lines, report = ei.build_cards(db, BLUEPRINT, "2032-01-02", 3, 8, answers)
     card = next(c for c in lines[1:] if c["point"] == 1)
-    assert "awaiting" not in card and [r["row"] for r in card["rows"]] == [clinics, ids[0]]
+    assert "awaiting" not in card and [r["id"] for r in card["rows"]] == [clinics, ids[0]]
     assert report["pass"]["kept"] == 1 and report["pass"]["carried"] == 0
     assert report["pass"]["pruned"] == len(ids) - 2
     assert 1 not in todo_of(db, answers)
@@ -291,13 +293,13 @@ def test_a_row_an_earlier_answer_kept_joins_the_pairs_candidates_and_its_key_cha
     answers[new] = named(new, 1, (ids[0], "Zap them."))
     lines, report = ei.build_cards(db, BLUEPRINT, "2032-01-02", 3, 8, answers)
     card = next(c for c in lines[1:] if c["point"] == 1)
-    assert [r["row"] for r in card["rows"]] == [ids[0]] and report["pass"]["kept"] == 1
+    assert [r["id"] for r in card["rows"]] == [ids[0]] and report["pass"]["kept"] == 1
     assert 1 not in todo_of(db, answers)
 
 
 def test_a_kept_row_already_a_candidate_leaves_the_key_as_it_is(db):
     base = candidates(db, 1)
-    first = base["rows"][0]["row"]
+    first = base["rows"][0]["id"]
     answers = {"feedfeedfeedfeed": named("feedfeedfeedfeed", 1, (first, "Zap them."))}
     assert todo_of(db, answers)[1]["key"] == base["key"]
     answers[base["key"]] = named(base["key"], 1, (first, "Zap."))
@@ -317,7 +319,7 @@ def test_a_kept_row_the_guideline_no_longer_has_is_not_joined(db):
     gone["keep"].append({"row": clinics, "paraphrase": "Monthly.", "row_sha": sha_of(db, clinics)})
     lines, report = ei.build_cards(db, BLUEPRINT, "2032-01-02", 3, 8, answers)
     card = next(c for c in lines[1:] if c["point"] == 1)
-    assert [r["row"] for r in card["rows"]] == [clinics] and card["awaiting"] is True
+    assert [r["id"] for r in card["rows"]] == [clinics] and card["awaiting"] is True
     assert todo_of(db, answers)[1]["candidates"][-1]["row"] == clinics
 
 
@@ -331,7 +333,7 @@ def test_a_first_pass_answer_that_names_no_pair_is_found_by_its_old_key_and_its_
         before = [
             dict(
                 zip(
-                    ("row", "text"),
+                    ("id", "text"),
                     conn.execute("select id, text from rows where rowid = ?", (r,)).fetchone(),
                 )
             )
@@ -340,16 +342,14 @@ def test_a_first_pass_answer_that_names_no_pair_is_found_by_its_old_key_and_its_
     finally:
         conn.close()
     old = ei.card_key(text, TAG, before)
-    dropped = next(
-        r["row"] for r in before if r["row"] not in {c["row"] for c in base["candidates"]}
-    )
+    dropped = next(r["id"] for r in before if r["id"] not in {c["row"] for c in base["candidates"]})
     answers = {old: {"key": old, "keep": [{"row": dropped, "paraphrase": "Keep a diary."}]}}
     asked = todo_of(db, {old: dict(answers[old], keep=[])}, 1)[1]  # one that kept none: as is
     assert [r["row"] for r in asked["candidates"]] == [base["candidates"][0]["row"]]
     # its kept row joins: the candidates are then the ones it was asked with, so it stands
     lines, report = ei.build_cards(db, BLUEPRINT, "2032-01-02", 3, 1, answers)
     card = next(c for c in lines[1:] if c["point"] == 1)
-    assert "awaiting" not in card and [r["row"] for r in card["rows"]] == [dropped]
+    assert "awaiting" not in card and [r["id"] for r in card["rows"]] == [dropped]
     assert report["pass"]["kept"] == 1 and report["pass"]["pruned"] == 1
     assert 1 not in todo_of(db, answers, 1)
 
@@ -374,7 +374,7 @@ def test_a_carried_card_leaves_out_a_kept_row_whose_wording_changed_since_its_an
     # an answer that names its pair is found by the pair, not by its candidates' wording: a kept
     # row read again since (its row_sha no longer the copied one) keeps no stale paraphrase
     clinics, base = row_id(db, CLINICS), candidates(db, 1)
-    first = base["rows"][0]["row"]
+    first = base["rows"][0]["id"]
     stale = named(
         "feedfeedfeedfeed",
         1,
@@ -384,7 +384,7 @@ def test_a_carried_card_leaves_out_a_kept_row_whose_wording_changed_since_its_an
     answers = {stale["key"]: stale}
     lines, report = ei.build_cards(db, BLUEPRINT, "2032-01-02", 3, 8, answers)
     card = next(c for c in lines[1:] if c["point"] == 1)
-    assert card["awaiting"] is True and [r["row"] for r in card["rows"]] == [first]
+    assert card["awaiting"] is True and [r["id"] for r in card["rows"]] == [first]
     assert report["pass"]["carried"] == 1
     # the row still joins the candidates, so asking the pair again can keep it
     assert todo_of(db, answers)[1]["candidates"][-1]["row"] == clinics

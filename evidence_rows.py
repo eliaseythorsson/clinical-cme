@@ -134,6 +134,47 @@ import sys
 import unicodedata
 import zlib
 
+# ---------------------------------------------------------------- the library's format
+
+# The library's file names are the engine's library_format.py (ADR 0029), loaded from beside
+# this file (a library job downloads it there), else from the plugin of this repository.
+FORMAT_FILE = "library_format.py"
+REPO_FORMAT = os.path.join(
+    "plugins", "clinical-cme", "skills", "clinical-cme", "scripts", "cme_engine", FORMAT_FILE
+)
+FORMAT_URL = "https://raw.githubusercontent.com/eliaseythorsson/clinical-cme/main/" + "/".join(
+    ("plugins", "clinical-cme", "skills", "clinical-cme", "scripts", "cme_engine", FORMAT_FILE)
+)
+
+
+def load_format(here=None):
+    """library_format.py from beside this file, else from the plugin of the repository this
+    file is in; no bytecode is written beside it."""
+    import importlib.util
+
+    here = here or os.path.dirname(os.path.abspath(__file__))
+    for path in (os.path.join(here, FORMAT_FILE), os.path.join(here, REPO_FORMAT)):
+        if os.path.isfile(path):
+            spec = importlib.util.spec_from_file_location("library_format", path)
+            module = importlib.util.module_from_spec(spec)
+            keep, sys.dont_write_bytecode = sys.dont_write_bytecode, True
+            try:
+                spec.loader.exec_module(module)
+            finally:
+                sys.dont_write_bytecode = keep
+            return module
+    raise ImportError(
+        "%s is neither beside %s nor in the plugin. Since 8.13.0 a library build needs it as a "
+        "third file beside the two scripts: add to your library's workflow (.github/workflows/"
+        "index.yml, step Tools), after the curl for evidence_rows.py:\n"
+        "  curl -fsSL -o /tmp/%s %s\n"
+        "(docs/personal-library.md, Updating an existing library)"
+        % (FORMAT_FILE, os.path.join(here, "evidence_rows.py"), FORMAT_FILE, FORMAT_URL)
+    )
+
+
+lf = load_format()
+
 # ---------------------------------------------------------------- reading a PDF
 
 
@@ -796,8 +837,8 @@ def passage_pages(path, run=subprocess.run):
 # named in `unexplained`. Like the rows, the sources and the answers are guideline text: they
 # stay in the library folder.
 
-ABBREV_FILE = "_abbrev.ai.jsonl"  # in AI_FOLDER; no library file can be named so ("_" first)
-CONTEXT_FILE = "_context.ai.jsonl"
+ABBREV_FILE = lf.ABBREV_FILE  # in AI_FOLDER; no library file can be named so ("_" first)
+CONTEXT_FILE = lf.CONTEXT_FILE
 ABBREV_SOURCES = ("row", "legend", "list", "document", "model", "knowledge", "name")
 # a Roman numeral, ESC's classes ("IIa"), and a level of evidence with its grade ("II-2")
 ABBREV_ROMAN = re.compile(r"^(?:[IVX]+|I{1,3}[ab]?|IV[ab]?|[IV]{1,3}-\d)$")
@@ -3899,8 +3940,8 @@ ESC_LEVELS = ("A", "B", "C", "B1", "B2")
 AI_FIELDS = ("page", "section", "context", "text", "class", "level", "unsure", "note")
 # where the model's rows for a library file are kept: `_rows/<file's name without .pdf>.ai.jsonl`
 # in the library folder (a folder whose name starts with "_" is not read as documents)
-AI_FOLDER = "_rows"
-AI_SUFFIX = ".ai.jsonl"
+AI_FOLDER = lf.AI_FOLDER
+AI_SUFFIX = lf.AI_SUFFIX
 # how alike a rule row's words and a model row's must be for the two to be one recommendation
 # (Dice's coefficient of their sets of words), and how far apart their pages may be
 AI_MATCH = 0.7
@@ -4509,7 +4550,7 @@ def generic_rows(text):
                 if said(x, key):
                     row[key] = said(x, key)
             if not row["strength"] and not row["level"] and row.get("grade"):
-                row["strength"] = row["grade"]  # the library has no column for the grade
+                row["strength"] = row["grade"]  # the marker stands for a strength it gives no other
             if arrows_disagree(row["strength"]) or arrows_disagree(row.get("grade")):
                 row["unsure"] = row["arrows"] = True  # read the arrow on the page image
             if "context" in x:
@@ -5146,7 +5187,7 @@ def mark_twins(rows, family=None):
 # is made before the answer is applied (from the file's hash and the guideline's number or the
 # rule's wording): a new edition, or a rule that now reads the row otherwise, makes the answer
 # stale by itself.
-SETTLED_FILE = "_settled.jsonl"  # in AI_FOLDER
+SETTLED_FILE = lf.SETTLED_FILE  # in AI_FOLDER
 SETTLED_VERDICTS = ("text", "second", "both", "neither", "not_a_row", "undecided")
 SETTLED_CHOICES = ("text", "second", "both", "neither")
 SETTLED_FIELDS = (("wording", "text"), ("strength", "strength"), ("level", "level"))

@@ -26,6 +26,7 @@ from . import (
     keys,
     layout,
     ledger,
+    library_format,
     lint,
     listen,
     logs,
@@ -365,6 +366,7 @@ TURN_LABELS = (
 
 
 MODULES = (
+    library_format,
     constants,
     spacing,
     layout,

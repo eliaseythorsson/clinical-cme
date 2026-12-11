@@ -76,7 +76,6 @@ def test_the_file_is_read_by_line_a_later_line_winning(tmp_path):
         "line 7: fields",
         "line 8: correct",
     ]
-    assert ei.SETTLED_FILE == er.SETTLED_FILE and ei.AI_FOLDER == er.AI_FOLDER
 
 
 # ---------------------------------------------------------------- each verdict
@@ -298,7 +297,7 @@ def test_the_build_applies_the_settled_rows_and_says_what_they_did(tmp_path):
         answer(alone, [er.SECOND_ALONE], "not_a_row"),
         answer("0123456789abcdef:7", ["words"], "text"),  # a file no longer in the folder
     ]
-    (folder / "_rows" / ei.SETTLED_FILE).write_text(
+    (folder / "_rows" / ei.lf.SETTLED_FILE).write_text(
         "\n".join(json.dumps(a) for a in told) + "\nnot json\n", encoding="utf-8"
     )
     assert ei.library_fingerprint(str(folder)) != before  # a new answer rebuilds
@@ -311,7 +310,7 @@ def test_the_build_applies_the_settled_rows_and_says_what_they_did(tmp_path):
     assert (settled[3]["source"], settled[3]["confirmed"]) == ("page", 1)
     assert "disputed" not in settled[3] and "second_text" not in settled[3]
     assert not any("second_strength" in r[3] for r in recs)
-    record = dict(zip((c.split()[0] for c in ei.ROW_COLUMNS), ei.row_record(settled)))
+    record = dict(zip(ei.lf.db_columns(), ei.lf.row_to_columns(settled)))
     assert record["source"] == "page" and record["disputed"] is None
     doc = header["documents"][0]
     assert doc["rows"] == len(recs) == 3

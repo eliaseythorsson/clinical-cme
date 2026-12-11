@@ -484,7 +484,7 @@ def test_the_build_merges_the_answer_and_says_what_it_found(tmp_path):
     assert recs[1][3]["disputed"] == ["certainty"] and recs[1][3]["second_text"] == OIL
     assert recs[2][3]["disputed"] == [er.SECOND_ALONE] and "second_text" not in recs[2][3]
     assert "disputed" not in recs[0][3] and "second_text" not in recs[0][3]
-    record = dict(zip((c.split()[0] for c in ei.ROW_COLUMNS), ei.row_record(recs[1])))
+    record = dict(zip(ei.lf.db_columns(), ei.lf.row_to_columns(recs[1])))
     assert record["disputed"] == "certainty" and record["second_text"] == OIL
     assert recs[0][3].get("context") in ("Adults", None)  # written with the abbreviation pass
 

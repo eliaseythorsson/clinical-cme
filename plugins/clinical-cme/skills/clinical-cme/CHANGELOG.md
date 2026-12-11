@@ -7,6 +7,15 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 
 ## Unreleased
 
+- **Evidence library: one module holds its format; a library's workflow needs a third file**
+  (#369). The row's fields, the database's columns, the topic card's row, the library's file
+  names and their versions are held once, in the engine's `library_format.py`. A row now keeps
+  its grade's marker as printed (`grade`, beside `level`), and `evidence-match` and `topic-cards`
+  give it. The topic cards hold the plain row (`cards.jsonl` version 2; cards built before are
+  still read). A database or cards file from a newer build is read for what the plugin knows,
+  with one line saying to update the plugin. **A library repository's workflow must download
+  `library_format.py` as a third file** beside the two scripts, or its build stops
+  (`docs/personal-library.md`, Updating an existing library).
 - **Topic cards: a pair answered "none" or in part is asked again with wider candidates**
   (#364). Where the card pass found no row that governs a point, or its note says part of the
   answer is not among the candidates ("probably elsewhere", "only the first part"), the pair's

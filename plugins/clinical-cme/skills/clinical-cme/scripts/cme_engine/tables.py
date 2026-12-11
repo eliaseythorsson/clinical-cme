@@ -507,7 +507,8 @@ COMMANDS = (
         "first `rows`: up to three of its rows that hold at least two of the keywords, best "
         "first (the keywords held, a rarer one weighing more), each whole with `source`, `tag`, "
         "`year`, `url`, `row` (its id, the same at every rebuild), `page`, `number`, `section`, "
-        "`strength`, `level`, `read_by` (`rule`, `ai`, `rule+ai` or `page`: settled on its "
+        "`strength`, `level`, `grade` (the grade's marker as printed, where the guideline has "
+        "one; issue #369), `read_by` (`rule`, `ai`, `rule+ai` or `page`: settled on its "
         "page, issue #358), `status` (`confirmed`, `unconfirmed` "
         "or `stale`, by `confirmed.jsonl`; issue #267), `confirmed` (true when the status is), "
         "`confirmed_on` (the date of the confirmation, confirmed or stale), `matched`, `context` "
@@ -535,7 +536,9 @@ COMMANDS = (
         "the library's database (the command for the repository or folder the ledger's "
         "`profile.library` names) before the claims are asked again. With no index in the "
         "folder: `indexes` empty and a `note` to check by the web routes (and, when the ledger "
-        "names a library, `library` and `then`).",
+        "names a library, `library` and `then`). A library database or topic cards built by a "
+        "newer builder than this plugin reads (`library_format.py`, ADR 0029) are read for what "
+        "it knows, with `say`: one line to update the plugin.",
     ),
     (
         "`evidence-confirm --work W [--row ID…] [--merge FILE]… [--merge-papers FILE]…`",
@@ -566,8 +569,9 @@ COMMANDS = (
         "each row then with the model's one-line `paraphrase`). Writes "
         "`W/topic_cards.json` and prints counts only: `items` (with a card), `cards`, `rows`, "
         "`status` (rows per status), `left_out` (`point_changed`, `tag_changed`) and `subtopics` "
-        "(`asked`, `with_cards`). Without `cards.jsonl`: `cards` 0 and a `note`, and an old "
-        "`topic_cards.json` is removed. Writes nothing to the publish set.",
+        "(`asked`, `with_cards`), and `say` (one line to update the plugin) for cards built by "
+        "a newer builder, read for what this plugin knows. Without `cards.jsonl`: `cards` 0 and "
+        "a `note`, and an old `topic_cards.json` is removed. Writes nothing to the publish set.",
     ),
     (
         "`listen-match --work W [--specific KEY=WORDS]… [--topic KEY=WORDS]… [--broad KEY=WORDS]…`",

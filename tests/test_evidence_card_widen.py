@@ -52,7 +52,8 @@ def texts(rows):
 
 
 def ids(rows):
-    return [r["row"] for r in rows]
+    """The ids of a pair's candidates (`row`) or of a card's rows (`id`, issue #369)."""
+    return [r.get("row") or r["id"] for r in rows]
 
 
 def test_an_answer_wants_more_when_it_kept_none_or_its_note_says_part_is_not_there():
@@ -82,14 +83,14 @@ def test_a_none_widens_the_pairs_candidates_with_its_own_match_and_its_neighbour
     asked = todo(db, answers)
     wider = asked[2]["candidates"]
     # its own first, then the rows offered to points 1 and 3 of the sub-topic
-    assert wider[0]["row"] == repair["rows"][0]["row"]
+    assert wider[0]["row"] == repair["rows"][0]["id"]
     added = set(ids(wider[1:]))
     assert {row_id(db, t) for t in (GZ, COUNTS, DIARY)} <= added
     assert 1 < len(wider) <= len(repair["rows"]) + ei.CARD_WIDEN
     assert asked[2]["key"] != repair["key"]
     # the other pairs are not answered: asked with their own candidates, not widened
     for n in (1, 3):
-        assert [c["row"] for c in asked[n]["candidates"]] == [r["row"] for r in first[n]["rows"]]
+        assert [c["row"] for c in asked[n]["candidates"]] == [r["id"] for r in first[n]["rows"]]
     lines, report = ei.build_cards(db, BLUEPRINT, "2032-01-02", 3, 8, answers)
     assert report["pass"]["reopened"] == 1 and report["pass"]["emptied"] == 0
     assert all(c["point"] != 2 for c in lines[1:])  # meanwhile its "none" stands: no card
@@ -118,14 +119,14 @@ def test_the_answer_to_the_wider_candidates_stands_and_is_not_asked_again(db):
 
 def test_a_partial_answer_is_carried_while_its_pair_is_asked_again(db):
     gz = own(db)[1]
-    first = gz["rows"][0]["row"]
+    first = gz["rows"][0]["id"]
     answers = {
         gz["key"]: said(gz["key"], 1, (first, "Zap them."), note="the dose is probably elsewhere")
     }
     answers[gz["key"]]["keep"][0]["row_sha"] = sha_of(db, first)  # as card-todo gave it
     lines, report = ei.build_cards(db, BLUEPRINT, "2032-01-02", 3, 8, answers)
     card = next(c for c in lines[1:] if c["point"] == 1)
-    assert card["awaiting"] is True and [r["row"] for r in card["rows"]] == [first]
+    assert card["awaiting"] is True and [r["id"] for r in card["rows"]] == [first]
     assert report["pass"]["reopened"] == 1 and report["pass"]["carried"] == 1
     assert ids(todo(db, answers)[1]["candidates"])[:1] == [first]
     # a note that does not say part is missing: the answer stands as it is
@@ -187,12 +188,10 @@ def test_the_rows_beside_a_kept_row_under_its_heading_join_and_others_do_not(tmp
     base = own(path, blueprint=alone)[1]
     assert texts(base["rows"]) == [BESIDE[0][0]]
     kept = base["rows"][0]
-    answers = {
-        base["key"]: said(base["key"], 1, (kept["row"], "Dose by weight."), note="only part")
-    }
+    answers = {base["key"]: said(base["key"], 1, (kept["id"], "Dose by weight."), note="only part")}
     answers[base["key"]]["keep"][0]["row_sha"] = ei.row_sha(kept["text"])
     wider = todo(path, answers, blueprint=alone)[1]["candidates"]
-    assert ids(wider)[0] == kept["row"]
+    assert ids(wider)[0] == kept["id"]
     added = {row_id(path, t) for t, _, _ in BESIDE[1:3]}
     assert set(ids(wider[1:])) == added  # the table's other rows; not the discharge row
 
