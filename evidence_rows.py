@@ -114,6 +114,7 @@ Python 3.8+, standard library only; PDFs need `pdftotext` and `pdfinfo` (poppler
 import argparse
 import bisect
 import collections
+import contextlib
 import difflib
 import fnmatch
 import glob
@@ -666,12 +667,75 @@ def powers_of(path, pages, run=subprocess.run):
     return [raised.get(p, set()) for p in range(1, last + 1)]
 
 
+# A word printed with a hyphen ("widget-based", "Gear-Wheel") that a line's end broke at its
+# hyphen: pdftotext's reading, and a model reading that, give it joined ("widgetbased"), as for
+# a word that only the line's end broke. It is given its hyphen back where the document prints
+# it with the hyphen inside a line and never without (issue #348): a hyphen the document does
+# not print is never put in.
+_HYPHEN_TOKEN = re.compile(r"[^\s]+")
+_HYPHEN_EDGE = "()[]{},.;:!?\"'“”‘’*†‡"
+_HYPHEN_WORD = re.compile(r"(?<![\w-])\w[\w-]*\w(?![\w-])")
+
+
+def hyphen_forms(pages):
+    """{joined: printed} of a document's pages read with -layout (no word joined across a line):
+    each word printed with a hyphen inside a line, under its form with one of its hyphens left
+    out; none where that form is printed too, or two printed words have it."""
+    printed, whole = {}, set()
+    for page in pages:
+        for line in page.splitlines():
+            for token in _HYPHEN_TOKEN.findall(line):
+                word = token.strip(_HYPHEN_EDGE)
+                if not word or word.endswith("-") or word.startswith("-"):
+                    continue
+                whole.add(word)
+                parts = word.split("-")
+                if len(parts) < 2 or not all(re.fullmatch(r"\w+", p) for p in parts):
+                    continue
+                for i in range(1, len(parts)):
+                    if not (parts[i - 1][-1].isalpha() and parts[i][0].isalpha()):
+                        continue  # "1-2", "type-2": not a word a line's end broke
+                    joined = (
+                        "-".join(parts[:i]) + parts[i] + "".join("-" + p for p in parts[i + 1 :])
+                    )
+                    printed.setdefault(joined, set()).add(word)
+    return {k: next(iter(v)) for k, v in printed.items() if len(v) == 1 and k not in whole}
+
+
+def rehyphenate(rows, forms):
+    """The rows with each word that `hyphen_forms` knows joined given its printed hyphen, in
+    `text` and in the other reading's `second_text`; the rows themselves changed."""
+    if not forms:
+        return rows
+    for r in rows:
+        for key in ("text", "second_text"):
+            if r.get(key):
+                r[key] = _HYPHEN_WORD.sub(lambda m: forms.get(m.group(0), m.group(0)), r[key])
+    return rows
+
+
+def pdf_of(path):
+    """The library's PDF whose model rows `path` holds (`ai_file`'s inverse), when it is there;
+    else `path` itself (a PDF)."""
+    folder, sep, rel = path.replace("\\", "/").rpartition("/%s/" % AI_FOLDER)
+    if sep and rel.endswith(AI_SUFFIX):
+        for ext in (".pdf", ".PDF"):
+            pdf = os.path.join(folder, *(rel[: -len(AI_SUFFIX)] + ext).split("/"))
+            if os.path.isfile(pdf):
+                return pdf
+    return path
+
+
 def tidy(rows, path, run=subprocess.run):
-    """The rows of the file at `path` with their signs put right (`clean_signs`) and their
-    powers of ten's exponents raised as printed (`raise_powers`)."""
+    """The rows of the file at `path` with their signs put right (`clean_signs`), the hyphens a
+    line's end took out of the words the document prints with them put back (`rehyphenate`), and
+    their powers of ten's exponents raised as printed (`raise_powers`)."""
     name = os.path.basename(path)
     for r in rows:
         r["text"] = clean_signs(r["text"], name)
+    if rows and run is subprocess.run:
+        with contextlib.suppress(OSError):  # no pdftotext: the words as read
+            rehyphenate(rows, hyphen_forms(pdf_pages(pdf_of(path), layout=True)))
     pages = {
         p
         for r in rows
@@ -2607,6 +2671,7 @@ GRADED_BACK = re.compile(r"^(?:This|These|They|Such|It(?!(?:\s+\w+){1,3}?\s+(?:t
 GRADED_ITEM_END = re.compile(r"[.;](?:\d{1,3}(?:[,\u2013-]\d{1,3})*)?[ \t]*\n(?=[A-Z][a-z])")
 GRADED_MARK_TAIL = re.compile(r"^(?:[a-z][^.\n]{0,60}|\[[\d,\s\u2013-]+\])?\.?$")
 # a row that starts inside a sentence: a small-lettered word (not "i.v.", "e-widgets", "mTOR")
+GRADED_OWN_NUMBER = re.compile(r"(\d{1,3})[ \t]+(?=[A-Z][a-z])")  # ESGE's "4 If ..."
 GRADED_MID = re.compile(r"^[a-z]{2,}(?![\w.-])")
 GRADED_WIDE_LINE = 90  # characters: a line of a table across the page, not of a column
 # the words after a statement's last marker that end its sentence, on the marker's line
@@ -2795,6 +2860,12 @@ def graded_rows(pages, bar_signs=False, headings=False, repeats=None):
             start, word = _graded_mend(text, start, m.start(), m.end())
             if word:  # the full stop the marker before left goes before the word
                 start += re.match(r"\s*(?:\.\s+)?", text[start:]).end()
+        if headings and lead is None and number is None and not word:
+            # a statement's number before a sentence of its own, not "ESGE ..." ("4 If no
+            # widgets ..."), at the start of its line (issue #348)
+            own = GRADED_OWN_NUMBER.match(text, start)
+            if own and not text[_line_at(text, start)[0] : start].strip():
+                number, start = own.group(1), own.end()
         back = bool(GRADED_BACK.match(text[start : m.start()]))
         part = (
             last is not None
@@ -3029,6 +3100,88 @@ def supplement_footer(page):
     return SUPPLEMENT_FOOTER.sub("", page)
 
 
+# Files whose statement boxes have a column of their own at the right for what became of each
+# statement since the last edition ("New", "Carryover with new remark", "Revisit", and longer
+# notes), which pdftotext reads into the statement line by line, even into a word broken at a
+# line's end (SSC 2026; issue #348): those lines are found by their places and taken out
+STATUS_FILES = ("SSC ",)
+STATUS_WORD = re.compile(
+    r"^(?:New|Carryover|Carried over|Revis(?:it|ited|ed)|Updated|Upgraded|Downgraded|Unchanged)\b"
+)
+STATUS_GAP = 6  # points at least between a statement's line and the status beside it
+STATUS_INDENT = (2, 14)  # points a status's next line may stand left, right of its first
+STATUS_NEXT = 16  # points at most from a status's line to its next
+
+
+def status_lines(page):
+    """The lines of a page (`bbox_pages`) that are a statement box's status column, in reading
+    order (column by column, down each): a line opening with a STATUS_WORD that stands beside
+    another line of its column (on its height, that line ending STATUS_GAP left of it), and the
+    lines under it that go on with it (STATUS_INDENT, STATUS_NEXT)."""
+    mid = page["width"] / 2
+    lines = sorted(page["lines"], key=lambda t: (t[0] >= mid, t[1], t[0]))
+    found, taken = [], set()
+    for i, (x0, y0, _, _, _, text) in enumerate(lines):
+        if i in taken or not STATUS_WORD.match(text):
+            continue
+        side = x0 >= mid
+        if not any(
+            (a >= mid) == side and abs(b - y0) < 2 and c < x0 - STATUS_GAP and a < x0
+            for a, b, c, _, _, _ in lines
+        ):
+            continue
+        run, last = [i], y0
+        for j in range(i + 1, len(lines)):
+            a, b, _, _, _, t = lines[j]
+            if (a >= mid) != side or b - last > STATUS_NEXT:
+                break
+            if x0 - STATUS_INDENT[0] <= a <= x0 + STATUS_INDENT[1] and b > last:
+                run.append(j)
+                last = b
+        taken.update(run)
+        found += [lines[j][5] for j in run]
+    return found
+
+
+def without_status(text, lines):
+    """A page's text without the status lines (`status_lines`), each taken out where pdftotext
+    put it after the one before: a line of its own, the end of a statement's line, or glued to
+    the half of a word that a line's end broke and pdftotext joined (the word joined again)."""
+    pos = 0
+    for s in lines:
+        s = re.escape(s)
+        best = None
+        for p in (
+            r"(?m)^[ \t]*%s[ \t]*\n" % s,
+            r"(?m)[ \t]+%s[ \t]*$" % s,
+            r"(?<=[A-Za-z])%s\n(?=[a-z])" % s,
+        ):
+            m = re.compile(p).search(text, pos)
+            if m and (best is None or m.start() < best.start()):
+                best = m
+        if best is not None:
+            text, pos = text[: best.start()] + text[best.end() :], best.start()
+    return text
+
+
+def status_pages(path, pages, run=subprocess.run):
+    """`pages` (pdftotext's reading of a PDF) without their statement boxes' status lines
+    (`without_status`); as they are when pdftotext cannot give the lines' places."""
+    try:
+        done = run(
+            ["pdftotext", "-bbox-layout", "-enc", "UTF-8", "-q", path, "-"],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            check=False,
+        )
+    except OSError:
+        return pages
+    boxes = bbox_pages(done.stdout.decode("utf-8", "replace")) if not done.returncode else []
+    if len(boxes) != len(pages):
+        return pages
+    return [without_status(page, status_lines(box)) for page, box in zip(pages, boxes)]
+
+
 GRADED_COPIES_LEAST = 4  # a summary at the end gives at least so many partial copies
 
 
@@ -3098,6 +3251,8 @@ def graded(path):
     bar_signs = name.startswith(BAR_SIGN_FILES)
     columns = name.startswith(COLUMN_FILES)
     pages = column_pages(path) if columns else pdf_pages(path)
+    if name.startswith(STATUS_FILES):
+        pages = status_pages(path, pages)
     pages = without_summary([supplement_footer(page) for page in pages], name)
     repeats = []
     rows = graded_rows(pages, bar_signs, headings=columns, repeats=repeats)
@@ -3223,6 +3378,7 @@ class _EscReader:
         the sub-heading the rule read before the row and took off ("" when none)."""
         out, buf, cells = [], [], []  # buf: [(indent, line)]
         ended = False
+        celled = False  # a class and level cell read since the buffer's last line
 
         def close(emit=True):
             nonlocal ended
@@ -3251,6 +3407,7 @@ class _EscReader:
             if only:
                 if buf:
                     cells.append(only.groups())
+                    celled = True
                 continue
             line = ESC_MARGIN.sub(lambda m: " " * len(m.group(0)), line)
             if not line.strip():
@@ -3277,7 +3434,17 @@ class _EscReader:
             elif (
                 self.split
                 and buf
-                and re.match(r"[A-Z][a-z]", s)
+                # an abbreviation opens a sentence too where the row's cell came after a
+                # recommendation's verb ("... may be considered", its cell, then "WDG may be
+                # ..."), not where the cell stands beside the middle of a row (issue #348)
+                and (
+                    re.match(r"[A-Z][a-z]", s)
+                    or (
+                        celled
+                        and re.match(r"[A-Z]", s)
+                        and REC_VERB.search(" ".join(t for _, t in buf))
+                    )
+                )
                 and not ESC_LEADS_ON.search(buf[-1][1])
             ):
                 if cells:
@@ -3331,6 +3498,7 @@ class _EscReader:
                 # a table with a column of labels before the recommendations ("CKD", "Cancer")
                 s = re.split(r"\s{4,}", s)[-1]
             buf.append((indent, s))
+            celled = False
             if ESC_ENDS.search(s) and not ESC_NOT_END.search(s):
                 ended = True
         close(ended or self._may_end(buf))  # a row the page cuts off is not whole
@@ -4754,11 +4922,14 @@ def second_merge(rule, ai, family, rule_only=True):
 TWIN_KIND = "twin"
 TWIN_MATCH = 0.85  # words alike (`_alike`) at least
 TWIN_LENGTHS = 0.7  # and the one's words at least this share of the other's
+# words alike at least, where the copies differ in one run of words only one of them has (a drug
+# added to a regimen; issue #348): the words it adds make the two less alike than TWIN_MATCH
+TWIN_MATCH_ADDED = 0.8
 # words that may stand in one copy where the other has others, with the two still one
 # recommendation: figures and signs, units of time, a grade's and a modal's words, small words
 TWIN_SOFT = re.compile(
-    r"^(?:[\d.,%<>≤≥=±–/-]+|weeks?|days?|months?|hours?|years?|should|must|may|might|can|could"
-    r"|be|is|are|recommended|suggested|considered|preferred|strong|weak|conditional|high"
+    r"^(?:[\d.,%<>≤≥=±–/-]+|weeks?|days?|months?|hours?|years?|wks?|mo|hrs?|yrs?|should|must|may|might|can|could"
+    r"|be|is|are|remains?|recommended|suggested|considered|preferred|strong|weak|conditional|high"
     r"|moderate|low|very|quality|certainty|evidence|recommendation|level|grade|consensus"
     r"|[a-e]|i{1,3}|iv|v|iia|iib|and|or|the|a|an|of|in|to|with|for)$",
     re.I,
@@ -4779,7 +4950,9 @@ def _twin_grade(row, family):
 
 def twin_kinds(mine, theirs, family=None):
     """How two rows of one guideline that may be one recommendation printed twice differ: None
-    where they are not that (their words alike by less than TWIN_MATCH; a word of the one
+    where they are not that (their words alike by less than TWIN_MATCH, or by less than
+    TWIN_MATCH_ADDED where they differ in one run of words that only one copy has, as a drug
+    added, and are not two numbered statements; a word of the one
     stands where the other has another that is not TWIN_SOFT, so the two are about other
     things: another drug, another population; or a comparison sign of the one is not the
     other's, as in a threshold and its converse), [] where they are the same in what matters
@@ -4792,7 +4965,8 @@ def twin_kinds(mine, theirs, family=None):
     wa, wb = _word_set(a), _word_set(b)
     if not wa or not wb or min(len(wa), len(wb)) < TWIN_LENGTHS * max(len(wa), len(wb)):
         return None
-    if _alike(a, b) < TWIN_MATCH:
+    alike = _alike(a, b)
+    if alike < TWIN_MATCH_ADDED:
         return None
     if sorted(_TWIN_SIGN.findall(_nfkc(a))) != sorted(_TWIN_SIGN.findall(_nfkc(b))):
         return None
@@ -4806,10 +4980,16 @@ def twin_kinds(mine, theirs, family=None):
         return all(TWIN_SOFT.match(w) and (graded or not TWIN_GRADED_ONLY.match(w)) for w in words)
 
     only = set()  # which copy has words of substance the other has not
+    runs = 0  # runs of words of substance that differ
+    relaxed = alike < TWIN_MATCH  # read as twins only by the rules for an added run
     for op, i1, i2, j1, j2 in ops:
         mine_, theirs_ = ta[i1:i2], tb[j1:j2]
         if op == "equal" or soft(mine_ + theirs_):
             continue
+        runs += 1
+        if op == "replace" and (soft(mine_) or soft(theirs_)):
+            # a small word where the other adds words
+            op, relaxed = ("insert" if soft(mine_) else "delete"), True
         if op == "replace":
             if not _spelled(mine_, theirs_):
                 return None
@@ -4818,6 +4998,13 @@ def twin_kinds(mine, theirs, family=None):
         elif op == "insert" and not _long_form(theirs_, tb, j1, j2):
             only.add("theirs")
     if len(only) > 1:  # each has words the other has not: about other things
+        return None
+    if relaxed and (
+        runs != 1
+        or not only
+        # two numbered statements: the words one adds make it another (a population)
+        or (mine.get("number") and theirs.get("number") and mine["number"] != theirs["number"])
+    ):
         return None
     added = bool(only)
     kinds = []
