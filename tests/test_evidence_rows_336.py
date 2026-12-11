@@ -199,6 +199,19 @@ def test_a_summary_tables_statement_starts_after_a_footnote_a_short_line_and_a_l
     assert rows[1]["text"].startswith("In addition, widget vaccination")
 
 
+def test_a_footnotes_end_as_wide_as_the_column_is_cut_too():
+    # the footnote's last line is as wide as the statement's lines: only the footnote tells
+    wide = "x" * 60
+    rows = rows_of(
+        "Widgets can be added in selected gears with low rods (LoE 2, weak recommendation).",
+        "*Although the evidence for added widgets is limited, we kept this option " + wide,
+        "open for gears in expert centres. As expected, agreement was not reached " + wide,
+        "During and after widget therapy, regular rod tests should be carried out " + wide,
+        "in all gears (LoE 1, strong recommendation).",
+    )
+    assert rows[1]["text"].startswith("During and after widget therapy")
+
+
 # ---------------------------------------------------------------- labels and markers
 
 

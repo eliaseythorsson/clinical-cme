@@ -2347,7 +2347,8 @@ def _graded_cut(text, start, hi, listed):
     # the column's width: what most of the statement's lines but its last are as wide as
     near = sorted(len(x.strip()) for _, x in lines[:-1] if x.strip())
     width = near[len(near) // 2] if near else 0
-    back, footnote = text[max(0, a - 1500) : a].split("\n"), False
+    # the lines before the statement's first (text[:a] ends with that line's newline)
+    back, footnote = text[max(0, a - 1500) : a].rstrip("\n").split("\n"), False
     for line in reversed(back + [lines[0][1]]):
         if line.startswith("*"):
             footnote = True
