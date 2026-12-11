@@ -123,3 +123,11 @@ Decided:
   folder (`_rows/_abbrev.ai.jsonl`, `_rows/_context.ai.jsonl`), never here. `evidence-match`
   and the topic cards hand `context`, `expanded` and `unexplained` to author and checker, who
   read the row by them and still check `text` against its page.
+
+## Amended by issue #366
+
+- A row's `confirmed` from the build (#268, #344) was never a checker's reading: it means that
+  the rule's and the model's readings agreed. It is now an **agreed reading**, apart from a
+  **confirmed row** (ADR 0030).
+- One module, `cme_engine/library_format.py`, owns the format this ADR describes: the row, its
+  line and columns, the topic cards' rows, the file names and the versions (ADR 0029).
