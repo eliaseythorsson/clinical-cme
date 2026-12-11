@@ -1588,6 +1588,8 @@ NICE_RECS_HEADING = re.compile(r"^(?:\d\s+)?Recommendations?$")
 NICE_CHAPTER = re.compile(r"^(\d{1,2})\s+([A-Z][^.:;]{2,80})$")
 # a section title's second printed line ("1.4 Using widgets in", then "settings")
 NICE_TITLE_GOES_ON = re.compile(r"^[a-z][^.:;]{0,60}$")
+# a title's first line that cannot end it ("4 Information for people with WDG,")
+NICE_TITLE_OPEN = re.compile(r"(?:[,\u2013-]|\b(?:and|or|to|in|of|for|with|by|from|the|a|an))$")
 NICE_DATED = re.compile(
     r"\[((?:19|20)\d{2}(?:,\s*(?:amended|updated|partially updated)\s+(?:19|20)\d{2}"
     r"(?:\s+and\s+(?:19|20)\d{2})?)?)\]"
@@ -1839,7 +1841,10 @@ def nice_rows(pages):
                 and cur is None
                 and (
                     NICE_TITLE_GOES_ON.match(s)
-                    or (NICE_LEADS_ON.search(titles[title_open]) and re.match(r"^[^.:;]{2,60}$", s))
+                    or (
+                        NICE_TITLE_OPEN.search(titles[title_open])
+                        and re.match(r"^[^.:;]{2,60}$", s)
+                    )
                 )
             ):
                 titles[title_open] += " " + s  # a title printed on two lines (issue #336)

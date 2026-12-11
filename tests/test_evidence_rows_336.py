@@ -261,6 +261,7 @@ def test_nice_sections_fit_their_recommendations():
         "4 Information for people with WDG,\nGTW overlap and their carers\n"
         "4.1.1\n\nGive information about widgets to people with gears. [2021]\n",
     ]
+    pages.insert(1, "1 List of all recommendations\nKey widget principles\n")
     rows = er.nice_rows(pages)
     assert [(r["number"], r["section"]) for r in rows] == [
         ("1.1.1", "1.1 Rapid recognition of widgets in gear settings"),
