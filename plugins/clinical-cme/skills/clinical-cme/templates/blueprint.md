@@ -304,16 +304,16 @@ drafts an equivalent blueprint in the same format for you to check.
 - HEME-03  Anticoagulation and reversal
   - HEME-03a  Choosing and monitoring an anticoagulant  (aspects: management very high, testing medium)
     - Whether a DOAC or a vitamin K antagonist suits the indication [ESC AF 2024; ACC/AHA/ACCP/HRS AF 2023; ASH VTE treatment 2020]
-    - When DOAC levels or anti-Xa activity are worth measuring [EHRA NOAC 2021]
-    - How long to interrupt a DOAC before a procedure, and whether to bridge [EHRA NOAC 2021]
+    - When DOAC levels or anti-Xa activity are worth measuring [EHRA DOAC practical guide 2021]
+    - How long to interrupt a DOAC before a procedure, and whether to bridge [EHRA DOAC practical guide 2021]
   - HEME-03b  Major bleeding and reversal  (aspects: management very high, disposition medium)
     - Which reversal agent and dose for a vitamin K antagonist in life-threatening bleeding [European trauma bleeding 2023]
     - Whether andexanet, prothrombin complex concentrate or idarucizumab is used for DOAC-associated intracerebral haemorrhage [ESO ICH 2025]
     - When and how to restart anticoagulation after a major bleed [ESO ICH 2025]
   - HEME-03c  Anticoagulation in renal failure, extremes of weight, interactions  (aspects: management high, testing medium)
-    - Which creatinine clearance formula and thresholds set DOAC dose reduction or avoidance [EHRA NOAC 2021]
-    - Whether a DOAC is appropriate at a body weight above 120 kg or BMI above 40, or after bariatric surgery [EHRA NOAC 2021]
-    - Which interacting drugs rule out a DOAC [EHRA NOAC 2021]
+    - Which creatinine clearance formula and thresholds set DOAC dose reduction or avoidance [EHRA DOAC practical guide 2021]
+    - Whether a DOAC is appropriate at a body weight above 120 kg or BMI above 40, or after bariatric surgery [EHRA DOAC practical guide 2021]
+    - Which interacting drugs rule out a DOAC [EHRA DOAC practical guide 2021]
 - HEME-04  Venous thrombosis
   - HEME-04a  Deep vein thrombosis: diagnosis and treatment  (aspects: diagnosis high, testing high, management high)
     - How pre-test probability decides between D-dimer and compression ultrasound, and age-adjusted D-dimer [ESVS 2021]
@@ -346,7 +346,7 @@ drafts an equivalent blueprint in the same format for you to check.
     - What infection risk after splenectomy calls for [TIF 2025]
 - HEME-10  Leukaemia and myelodysplasia
   - HEME-10a  Acute leukaemia: recognition and emergencies  (aspects: diagnosis very high, management high, disposition high)
-    - Which blood count and film findings call for same-day haematology referral as suspected acute leukaemia [NICE NG12 2015]
+    - Which blood count and film findings call for same-day haematology referral as suspected acute leukaemia [NICE NG12 2015, updated 2026]
     - When suspected acute promyelocytic leukaemia calls for all-trans retinoic acid before confirmation, and how its coagulopathy is supported [ELN AML 2022]
     - Whether hyperleucocytosis calls for cytoreduction, and whether red cells may be transfused meanwhile [ELN AML 2022]
   - HEME-10b  Chronic leukaemias  (aspects: diagnosis high, management medium, prognosis medium)
@@ -404,8 +404,8 @@ drafts an equivalent blueprint in the same format for you to check.
     - Which favourable-subset unknown primaries must not be missed [ESMO CUP 2023]
     - Whether tumour markers have a role in the work-up of suspected cancer [ESMO CUP 2023]
   - HEME-13b  Lung, breast, prostate, colorectal: staging and principles  (aspects: diagnosis medium, prognosis medium)
-    - Which referral pathway an unexplained finding (haemoptysis, breast lump, raised PSA, rectal bleeding with anaemia) triggers [NICE NG12 2015]
-    - Whether thrombocytosis or unexplained weight loss in an older adult calls for cancer investigation, and which first [NICE NG12 2015]
+    - Which referral pathway an unexplained finding (haemoptysis, breast lump, raised PSA, rectal bleeding with anaemia) triggers [NICE NG12 2015, updated 2026]
+    - Whether thrombocytosis or unexplained weight loss in an older adult calls for cancer investigation, and which first [NICE NG12 2015, updated 2026]
   - HEME-13c  Screening and prevention  (aspects: prevention high)
     - Which population cancer screening programmes are recommended in the EU, and at what ages [Council of the EU cancer screening 2022]
     - Whether PSA screening is offered to a well man and on what conditions [Council of the EU cancer screening 2022]
@@ -459,10 +459,10 @@ drafts an equivalent blueprint in the same format for you to check.
     - Choice and length of treatment in acute bacterial prostatitis [EAU urological infections 2026]
 - ID-04  Central nervous system infection
   - ID-04a  Bacterial meningitis  (aspects: diagnosis very high, management very high)
-    - Which features require CT before lumbar puncture, and whether antibiotics are given first [ESCMID meningitis 2016]
-    - Empirical regimen by age and risk, including when to add amoxicillin for listeria [ESCMID meningitis 2016]
-    - Whether dexamethasone is given, when, and when it is stopped [ESCMID meningitis 2016]
-    - Who needs chemoprophylaxis after meningococcal disease [ESCMID meningitis 2016]
+    - Which features require CT before lumbar puncture, and whether antibiotics are given first [ESCMID bacterial meningitis 2016]
+    - Empirical regimen by age and risk, including when to add amoxicillin for listeria [ESCMID bacterial meningitis 2016]
+    - Whether dexamethasone is given, when, and when it is stopped [ESCMID bacterial meningitis 2016]
+    - Who needs chemoprophylaxis after meningococcal disease [ESCMID bacterial meningitis 2016]
   - ID-04b  Encephalitis  (aspects: diagnosis high, testing high, management high)
     - Whether aciclovir is started before CSF results in suspected encephalitis [EAN-ESCMID encephalitis 2026]
     - Whether a negative HSV PCR early in the illness is repeated before stopping aciclovir [EAN-ESCMID encephalitis 2026]
@@ -687,7 +687,7 @@ drafts an equivalent blueprint in the same format for you to check.
     - When to use a malignancy risk score and PET-CT [BTS nodules 2015]
     - Which tests come first in suspected lung cancer [NICE NG122]
   - PULM-11b  Haemoptysis  (aspects: management high, diagnosis medium)
-    - Which patients with haemoptysis go on the urgent cancer pathway [NICE NG12]
+    - Which patients with haemoptysis go on the urgent cancer pathway [NICE NG12 2015, updated 2026]
     - When massive haemoptysis calls for bronchial artery embolisation [BTS bronchiectasis 2019]
 - PULM-12  Sleep and hypoventilation
   - PULM-12a  Obstructive sleep apnoea  (aspects: diagnosis medium, management medium)
@@ -710,7 +710,7 @@ drafts an equivalent blueprint in the same format for you to check.
     - Whether opioids help chronic breathlessness [ERS symptom management 2024]
 - PULM-14  Critical care for the ward physician
   - PULM-14a  Recognising deterioration and escalation  (aspects: disposition very high, diagnosis high)
-    - When an early-warning score calls for urgent review [NICE CG50; RCP NEWS2 2017]
+    - When an early-warning score calls for urgent review [NICE CG50 2007, updated 2019; RCP NEWS2 2017]
     - Whether escalation to intensive care fits the patient's frailty and goals [ESICM very old patients 2025]
   - PULM-14b  Sedation, analgesia and life after intensive care  (aspects: management high, prognosis medium)
     - Light sedation versus deep sedation [SCCM PADIS 2018 and 2025 focused update]
@@ -789,10 +789,10 @@ drafts an equivalent blueprint in the same format for you to check.
     - When rising liver tests require stopping the drug [EASL DILI 2019]
     - Whether to rechallenge [EASL DILI 2019]
   - GI-04c  Alcohol-related hepatitis  (aspects: management high, prognosis high, diagnosis medium)
-    - Whether disease severity justifies corticosteroids [EASL alcohol-related liver disease 2018]
-    - Whether to stop steroids at day 7 [EASL alcohol-related liver disease 2018]
-    - What to exclude before starting steroids [EASL alcohol-related liver disease 2018]
-    - Who is considered for early transplantation [EASL alcohol-related liver disease 2018]
+    - Whether disease severity justifies corticosteroids [EASL ALD 2018]
+    - Whether to stop steroids at day 7 [EASL ALD 2018]
+    - What to exclude before starting steroids [EASL ALD 2018]
+    - Who is considered for early transplantation [EASL ALD 2018]
 - GI-08  Chronic liver disease
   - GI-08a  Abnormal liver tests and steatotic liver disease  (aspects: testing high, diagnosis high, management medium)
     - Which tests make up a liver screen for abnormal liver tests [BSG abnormal liver tests 2018]
@@ -1072,7 +1072,7 @@ drafts an equivalent blueprint in the same format for you to check.
   - RHEUM-07a  Systemic sclerosis and Raynaud's  (aspects: diagnosis high, management high)
     - Choice of antihypertensive in scleroderma renal crisis, and the glucocorticoid dose that provokes it [EULAR SSc 2023]
     - Escalation of treatment for Raynaud's phenomenon and digital ulcers [EULAR SSc 2023]
-    - Screening for pulmonary hypertension and interstitial lung disease [ESC/ERS pulmonary hypertension 2022]
+    - Screening for pulmonary hypertension and interstitial lung disease [ESC/ERS PH 2022]
   - RHEUM-07b  Myositis  (aspects: diagnosis high, testing high)
     - Which tests confirm inflammatory myopathy: enzymes, antibodies, imaging, biopsy [EULAR/ACR myositis classification 2017]
     - What muscle weakness and troponin rise on an immune checkpoint inhibitor call for [ESC cardio-oncology 2022]
@@ -1139,14 +1139,14 @@ drafts an equivalent blueprint in the same format for you to check.
     - Whether acetazolamide is used for diuretic or post-hypercapnic alkalosis [no guideline; expert review]
   - RENAL-04c  Respiratory and mixed disturbances  (aspects: interpretation very high)
     - Whether the compensation is appropriate or a second disorder is present [no guideline; expert review]
-    - When hypercapnic acidosis calls for non-invasive ventilation [ERS/ATS non-invasive ventilation 2017]
+    - When hypercapnic acidosis calls for non-invasive ventilation [ERS/ATS NIV 2017]
 - RENAL-05  Calcium, phosphate, magnesium
   - RENAL-05a  Hypocalcaemia  (aspects: diagnosis high, management high)
     - Which hypocalcaemia is treated with intravenous calcium [SfE emergency hypocalcaemia 2016]
     - Whether magnesium is replaced first [SfE emergency hypocalcaemia 2016]
     - Treatment of chronic hypoparathyroidism, including calcium and urine targets [ESE hypoparathyroidism 2025]
   - RENAL-05b  Phosphate and magnesium  (aspects: management medium, prevention medium)
-    - Which patients are at risk of refeeding hypophosphataemia, and how feeding starts [NICE nutrition support CG32]
+    - Which patients are at risk of refeeding hypophosphataemia, and how feeding starts [NICE CG32 2017]
     - When hypophosphataemia is replaced intravenously [no guideline; expert review]
 - RENAL-06  Chronic kidney disease
   - RENAL-06a  Progression and complications  (aspects: management very high, prevention high)
@@ -1207,9 +1207,9 @@ drafts an equivalent blueprint in the same format for you to check.
 - NEURO-02  Intracranial haemorrhage
   - NEURO-02a  Intracerebral haemorrhage  (aspects: management very high, diagnosis medium, prognosis medium)
     - How far and how fast to lower systolic pressure [ESO BP in AIS and ICH 2025]
-    - Which anticoagulant reversal for an ICH on a DOAC or warfarin [ESO-EANS ICH 2025]
-    - Which patients need angiography or MRI to look for an underlying cause [ESO-EANS ICH 2025]
-    - Whether antiplatelet therapy is restarted after the bleed [ESO-EANS ICH 2025]
+    - Which anticoagulant reversal for an ICH on a DOAC or warfarin [ESO ICH 2025]
+    - Which patients need angiography or MRI to look for an underlying cause [ESO ICH 2025]
+    - Whether antiplatelet therapy is restarted after the bleed [ESO ICH 2025]
   - NEURO-02b  Subarachnoid haemorrhage  (aspects: management high, prognosis medium, diagnosis medium)
     - Nimodipine: route, dose and what to do when it drops the blood pressure [ESO-EANS-ESMINT aSAH 2026]
     - How soon the aneurysm is secured, and whether antifibrinolytics bridge the wait [ESO-EANS-ESMINT aSAH 2026]
@@ -1259,7 +1259,7 @@ drafts an equivalent blueprint in the same format for you to check.
     - Which anticoagulant after the acute phase, and for how long [ESO CVT 2017]
   - NEURO-06c  Raised pressure, giant cell arteritis, infection  (aspects: diagnosis high, management high, testing medium)
     - Whether papilloedema with a normal CT needs venography before diagnosing idiopathic intracranial hypertension [IIH UK consensus 2018]
-    - Whether a new headache after 50 with raised CRP starts glucocorticoids before the diagnosis is confirmed [EULAR PMR/LVV 2025]
+    - Whether a new headache after 50 with raised CRP starts glucocorticoids before the diagnosis is confirmed [EULAR PMR and LVV 2025]
     - Whether a headache with fever needs CT before the lumbar puncture [ESCMID bacterial meningitis 2016]
   - NEURO-06d  Primary headache in hospital  (aspects: management high, diagnosis medium)
     - Which acute treatment for a migraine attack in hospital, and whether opioids have a place [NICE CG150 2021]
@@ -1328,7 +1328,7 @@ drafts an equivalent blueprint in the same format for you to check.
     - Mechanical prophylaxis when pharmacological is contraindicated [NICE NG89 2018, updated 2025]
   - GEN-07b  Special populations  (aspects: prevention high, management high)
     - Prophylaxis dose in obesity and renal failure [NICE NG89 2018, updated 2025]
-    - Prophylaxis in the inpatient and ambulatory patient with cancer [ESMO cancer-associated thrombosis 2023]
+    - Prophylaxis in the inpatient and ambulatory patient with cancer [ESMO VTE 2023]
 - GEN-08  Palliative and end-of-life care
   - GEN-08a  Goals of care and capacity  (aspects: management high, prognosis high)
     - Whether CPR would be futile, and how the DNACPR decision is discussed [ERC ethics 2025]
@@ -1575,9 +1575,9 @@ drafts an equivalent blueprint in the same format for you to check.
   - WH-03a  Abnormal bleeding and pelvic pain  (aspects: diagnosis high, disposition high)
     - Whether abdominal pain or bleeding in a woman of reproductive age needs a pregnancy test and assessment for ectopic pregnancy [NICE ectopic pregnancy and miscarriage NG126 2019, updated 2026]
     - Investigations for heavy menstrual bleeding with iron deficiency, including when to test for a bleeding disorder [NICE heavy menstrual bleeding NG88 2018]
-    - Urgency of referral for postmenopausal bleeding [NICE suspected cancer NG12]
+    - Urgency of referral for postmenopausal bleeding [NICE NG12 2015, updated 2026]
   - WH-03b  Breast problems  (aspects: diagnosis medium, management medium, disposition medium)
-    - Which breast symptoms call for urgent referral [NICE suspected cancer NG12]
+    - Which breast symptoms call for urgent referral [NICE NG12 2015, updated 2026]
     - Whether a woman starting an aromatase inhibitor needs bone protection [ESMO bone health in cancer 2020]
     - Cardiac monitoring during anthracycline or HER2-targeted therapy [ESC cardio-oncology 2022]
 - WH-04  Osteoporosis in women (see ENDO-06)

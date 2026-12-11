@@ -7,6 +7,19 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 
 ## Unreleased
 
+- **Default blueprint: each guideline cited under one tag** (#350). Eleven decision points cited
+  a guideline under another spelling than the other points (`ESC/ERS pulmonary hypertension
+  2022`, `ERS/ATS non-invasive ventilation 2017`, `NICE nutrition support CG32`, `EULAR PMR/LVV
+  2025`, three forms of NICE NG12), so a personal library found no document for them although it
+  held it; they now use the form the others use. NICE NG12 is cited as `NICE NG12 2015, updated
+  2026` (its April 2026 update changed recommendations the blueprint cites), and NICE CG50, cited
+  without a year, as `NICE CG50 2007, updated 2019`. Five guidelines cited under two names for
+  one paper (the same DOI) now take the name of the library's file: `EHRA DOAC practical guide
+  2021` (was also `EHRA NOAC 2021`), `EASL ALD 2018`, `ESCMID bacterial meningitis 2016`, `ESO
+  ICH 2025` and `ESMO VTE 2023` (17 more points). The central check records follow the tags
+  (the two new tags checked 2026-12-11), the open evidence index lists each guideline once, its
+  ESC SVT 2019 entry points at the guideline's own DOI, and tests keep every guideline under
+  one tag form and each DOI under one tag.
 - **Library: a "checked" mark for a flagged file** (#285). A file the build lists under `check`
   (it reads as an erratum or a summary, or is short for a guideline) that you have found to be
   the full document is kept off the list by its entry in `library.json` with
