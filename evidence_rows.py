@@ -106,6 +106,7 @@ import re
 import sqlite3
 import subprocess
 import sys
+import zlib
 
 # ---------------------------------------------------------------- reading a PDF
 
@@ -125,6 +126,8 @@ def pdf_pages(path, layout=False, crop=None, run=subprocess.run):
         key = None
     if run is subprocess.run and key in _READ:
         return list(_READ[key])
+    if run is subprocess.run:
+        font_start(path)
     pages = _pdftotext(path, layout, crop, run)
     if run is subprocess.run:  # a symbol font's glyphs put right (issue #330)
         pages = font_signs(pages, *font_runs(path, run))
@@ -210,56 +213,97 @@ def font_runs_of(xml):
     return pages
 
 
-def _has_font(path, run):
-    """Whether a PDF has one of FONT_SIGNS's fonts: its name in the file's bytes, or, where the
-    fonts are in compressed objects, in what `pdffonts` lists."""
-    wanted = {f for fonts, _, _ in FONT_SIGNS for f in fonts}
+_OBJSTM = re.compile(rb"/ObjStm.{0,400}?stream\r?\n", re.S)
+
+
+def _has_font(path):
+    """Whether a PDF has one of FONT_SIGNS's fonts: its name in the file's bytes, or in its
+    compressed object streams (where a newer PDF keeps its fonts' descriptions)."""
+    wanted = [f.encode() for fonts, _, _ in FONT_SIGNS for f in fonts]
     with open(path, "rb") as f:
         data = f.read()
-    if any(name.encode() in data for name in wanted):
+    if any(name in data for name in wanted):
         return True
-    if b"/ObjStm" not in data:
-        return False
-    listed = run(
-        ["pdffonts", "-l", "9999", path],
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        check=False,
-    ).stdout.decode("utf-8", "replace")
-    return bool({_font_family(w) for w in listed.split()} & wanted)
+    for m in _OBJSTM.finditer(data):
+        end = data.find(b"endstream", m.end())
+        try:
+            inner = zlib.decompress(data[m.end() : end if end > 0 else None])
+        except zlib.error:
+            continue
+        if any(name in inner for name in wanted):
+            return True
+    return False
+
+
+_PENDING = {}  # pdftohtml started for a file while pdftotext reads it
+
+
+def _font_key(path):
+    try:
+        st = os.stat(path)
+    except OSError:
+        return None
+    return (path, st.st_size, st.st_mtime_ns)
+
+
+def font_start(path):
+    """Start pdftohtml on a PDF that has one of FONT_SIGNS's fonts (`_has_font`), so that it
+    runs beside pdftotext; `font_runs` takes its output."""
+    key = _font_key(path)
+    if key is None or key in _FONTS or key in _PENDING:
+        return
+    try:
+        if not _has_font(path):
+            _FONTS.clear()
+            _FONTS[key] = ([], [])
+        else:
+            _PENDING.clear()
+            _PENDING[key] = subprocess.Popen(
+                ["pdftohtml", "-xml", "-i", "-q", "-stdout", "-enc", "UTF-8", path],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+            )
+    except OSError:
+        pass
 
 
 def font_runs(path, run=subprocess.run):
     """(runs, keys) of a PDF, kept for the last file: its `font_runs_of` and their `font_keys`;
     none when it has none of FONT_SIGNS's fonts (`_has_font`: pdftohtml is slower), or when
-    pdftohtml is not there or fails."""
-    try:
-        st = os.stat(path)
-        key = (path, st.st_size, st.st_mtime_ns)
-    except OSError:
+    pdftohtml is not there or fails. With `run` other than subprocess.run (a test), pdftohtml
+    is run by it for a file that has such a font."""
+    key = _font_key(path)
+    if key is None:
         return [], []
     if key not in _FONTS:
-        got = []
+        got, out, code = [], b"", 1
         try:
-            if _has_font(path, run):
+            if key in _PENDING:
+                proc = _PENDING.pop(key)
+                out, code = proc.communicate()[0], proc.returncode
+            elif _has_font(path):
                 done = run(
                     ["pdftohtml", "-xml", "-i", "-q", "-stdout", "-enc", "UTF-8", path],
                     stdout=subprocess.PIPE,
                     stderr=subprocess.PIPE,
                     check=False,
                 )
-                if not done.returncode:
-                    got = font_runs_of(done.stdout.decode("utf-8", "replace"))
+                out, code = done.stdout, done.returncode
         except OSError:
             pass
+        if not code:
+            got = font_runs_of(out.decode("utf-8", "replace"))
         _FONTS.clear()
         _FONTS[key] = (got, font_keys(got))
     return _FONTS[key]
 
 
+_VISIBLE = re.compile(r"[^\s\x00-\x1f]")
+
+
 def _flat(text):
     """`text` without its whitespace and control characters, and where each character stands."""
-    keep = [i for i, c in enumerate(text) if not (c.isspace() or ord(c) < 32)]
+    keep = [m.start() for m in _VISIBLE.finditer(text)]
     return "".join(text[i] for i in keep), keep
 
 

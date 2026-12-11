@@ -7,6 +7,7 @@ guideline's."""
 
 import importlib.util
 import os
+import zlib
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 spec = importlib.util.spec_from_file_location(
@@ -262,22 +263,21 @@ def test_font_runs_asks_pdftohtml_only_for_a_file_with_one_of_the_fonts(tmp_path
     calls = []
 
     class Done:
-        def __init__(self, out):
-            self.stdout, self.returncode = out.encode(), 0
+        stdout, returncode = xml([(TEXT_FONT, "5"), ("AdvPi1", "m"), (TEXT_FONT, "g")]).encode(), 0
 
     def run(cmd, **kw):
         calls.append(cmd[0])
-        if cmd[0] == "pdffonts":
-            return Done("name type\nABCDEF+%s Type 1C\n" % state["listed"])
-        return Done(xml([(TEXT_FONT, "5"), ("AdvPi1", "m"), (TEXT_FONT, "g")]))
+        return Done()
+
+    def objstm(text):
+        return b"<< /Type /ObjStm /N 1 >>\nstream\n" + zlib.compress(text) + b"\nendstream"
 
     want = [[(TEXT_FONT, "5"), ("AdvPi1", "m"), (TEXT_FONT, "g")]]
-    state = {}
-    for data, state["listed"], asked, runs in (
-        (b"%PDF-1.4 widgets", "AdvPi1", [], []),  # no font named, no compressed objects
-        (b"%PDF-1.5 /ObjStm widgets", TEXT_FONT, ["pdffonts"], []),
-        (b"%PDF-1.5 /ObjStm widgets", "AdvPi1", ["pdffonts", "pdftohtml"], want),
-        (b"%PDF-1.4 /FontName /ABCDEF+AdvPi1", TEXT_FONT, ["pdftohtml"], want),
+    for data, asked, runs in (
+        (b"%PDF-1.4 widgets", [], []),
+        (b"%PDF-1.5 " + objstm(b"/BaseFont /ABCDEF+AdvTT0widget"), [], []),
+        (b"%PDF-1.5 " + objstm(b"/BaseFont /ABCDEF+AdvPi1"), ["pdftohtml"], want),
+        (b"%PDF-1.4 /FontName /ABCDEF+AdvPi1", ["pdftohtml"], want),
     ):
         er._FONTS.clear()
         calls[:] = []
