@@ -1170,14 +1170,14 @@ def build_cards(db_path, blueprint, today, top=CARD_ROWS, candidates=0, answers=
 
         def beside(rows, answer, documents, ranked):
             """The rows that stand beside the ones an answer kept (where it kept none, beside
-            any of its candidates): under the same section heading (a recommendation table's
-            other rows are often the part the answer missed), or for a row without one on its
-            page or the next or the one before; nearest to one of them in the guideline's
-            order first."""
+            its candidates): under the same section heading (a recommendation table's other
+            rows are often the part the answer missed), or for a row without one on its page or
+            the next or the one before. The rows of the heading that holds most of them come
+            first, and within it those nearest to one of them in the guideline's order."""
             ids = [k["row"] for k in answer["keep"]] or [r["row"] for r in rows]
             within = ", ".join(str(int(d)) for d in documents)
             have = {r["row"] for r in rows}
-            near = {}
+            groups, near = {}, {}
             for rid in ids:
                 got = db.execute(
                     "select rowid, doc, section, page from rows where id = ? and doc in (%s)"
@@ -1187,6 +1187,8 @@ def build_cards(db_path, blueprint, today, top=CARD_ROWS, candidates=0, answers=
                 if got is None:
                     continue
                 at, doc, section, page = got
+                group = (doc, section) if section else (doc, None, page)
+                groups[group] = groups.get(group, 0) + 1
                 if section:
                     found = db.execute(
                         "select rowid, id from rows where doc = ? and section = ?", (doc, section)
@@ -1198,8 +1200,9 @@ def build_cards(db_path, blueprint, today, top=CARD_ROWS, candidates=0, answers=
                     )
                 for r, other in found:
                     if other not in have:
-                        near[r] = min(near.get(r, abs(r - at)), abs(r - at))
-            order = sorted(near, key=lambda r: (near[r], r))
+                        far = near.get(r, (None, abs(r - at)))[1]
+                        near[r] = (group, min(far, abs(r - at)))
+            order = sorted(near, key=lambda r: (-groups[near[r][0]], near[r][1], r))
             return [ranked.get(r, (r, 0.0, [])) for r in order]
 
         def widened(rows, answer, sid, n, point, tag, documents, found, every, words):
