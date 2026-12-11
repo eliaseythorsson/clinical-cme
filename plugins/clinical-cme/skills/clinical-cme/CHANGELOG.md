@@ -15,6 +15,11 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
   later change of candidates finds them, and each kept row's wording by a short hash, so a row
   read again since is left off that card rather than shown with a paraphrase of its old wording;
   answers written before are read as before.
+- **IAP 2025: rows from the body only** (follows #344). Its summary table (pages 4-7) gives the
+  body's numbered statements again in wording of its own; the rule read both, kept the summary's
+  copy and left out the body's, so the rule's and the model's readings disagreed. The rule now
+  leaves those pages unread for this file, and its rows are the body's; every statement of the
+  summary was checked to stand in the body with the same grade. No other guideline's rows change.
 - **Library rows of graded and BTS guidelines read twice** (#344). A guideline whose statements
   end in a grade marker, or a BTS guideline, can now be read a second time by a model, as ESC
   guidelines are: where the rule and the model read a recommendation with the same strength,
