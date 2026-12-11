@@ -164,6 +164,19 @@ def test_rows_follow_the_passages_with_an_id_that_holds_across_rebuilds(tmp_path
     assert by_text[0][3]["id"].startswith("abc:t") and by_text[1][3]["id"].endswith("~2")
 
 
+def test_a_graded_rows_certainty_is_its_level_in_the_index():
+    """The graded family calls the evidence's grade `certainty` ("B" of "1B"); the index's
+    field for it is `level`, as for ESC's. It was dropped before."""
+    pages = ["2.1 We recommend offering widget therapy to adults with widget disease (1B).\n"]
+    parsed = ER.graded_rows(pages)
+    assert parsed[0]["certainty"] == "B"
+    row = ei.row_lines(0, "abc", parsed, "graded")[0][3]
+    assert (row["strength"], row["level"]) == ("strong", "B")
+    # ESC's own level is kept as it was
+    esc = ei.row_lines(0, "abc", [{"page": 1, "text": "Widgets.", "level": "C"}], "esc")[0][3]
+    assert esc["level"] == "C"
+
+
 def test_without_evidence_rows_beside_it_the_builder_writes_passages_and_says_so(tmp_path):
     folder = library(tmp_path)
     header, lines = ei.build_library(folder, "2026-12-08", fake_run, rows=None)

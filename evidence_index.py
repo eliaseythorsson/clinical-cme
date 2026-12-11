@@ -565,7 +565,9 @@ def row_lines(doc_index, sha, rows, family):
             "number": str(number) if number else None,
             "section": row.get("section"),
             "strength": strength,
-            "level": row.get("level"),
+            # the evidence's own grade: ESC's level, the certainty part of a graded marker
+            # ("B" of KDIGO's "1B", "LoE 2" of EASL's), which the graded family calls `certainty`
+            "level": row.get("level") or row.get("certainty"),
             "family": family,
             "source": row.get("source") or "rule",
             "confirmed": 1 if row.get("confirmed") else 0,
