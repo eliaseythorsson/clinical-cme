@@ -109,16 +109,19 @@ def test_a_card_keeps_only_the_rows_the_model_kept_in_its_order_with_its_paraphr
     card = cards[(1, "WS widgets 2031")]
     assert card["chosen_by"] == "model" and "key" not in card
     assert [(r["text"], r["paraphrase"]) for r in card["rows"]] == [(PREGNANCY, SAID)]
-    assert (2, "WS widgets 2031") not in cards  # emptied: no card
+    # "none": no card; the pair is asked again with its candidates widened (issue #364)
+    assert (2, "WS widgets 2031") not in cards
     assert "chosen_by" not in cards[(3, "ESC/EACTS Gadget 2030")]  # waiting: the rank's rows
     assert report["pass"] == {
         "kept": 1,
         "rows_kept": 1,
         "pruned": 2,
-        "emptied": 1,
-        "carried": 0,
+        "emptied": 0,
+        "carried": 1,
         "waiting": 1,
         "faulty": 0,
+        "widened": 0,
+        "reopened": 1,
     }
     assert report["cards"] == 2 and report["rows"] == 2
 
@@ -199,7 +202,7 @@ def test_card_todo_lists_the_pairs_without_a_current_answer_in_chunks(folder, ca
     # a guideline's pairs together
     assert [t["tag"] for t in todo] == sorted((t["tag"] for t in todo), key=ei.tag_key)
     # an answered pair is not asked again; --tag and --chunk
-    write_answers(folder, answer(one["key"]))
+    write_answers(folder, answer(one["key"], (one["candidates"][0]["row"], SAID)))
     assert ei.main(["card-todo", db, "--blueprint", bp, "--tag", "WS widgets 2031"]) == 0
     out, _ = capsys.readouterr()
     assert [json.loads(x)["point"] for x in out.splitlines()] == [2]

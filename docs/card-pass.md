@@ -48,6 +48,22 @@ left off the carried card, so no paraphrase stands beside wording it was not wri
 none left, the pair's card is the rank's until it is asked again. A first-pass answer needs no
 `row_sha`: its key holds its candidates' wording.
 
+**Wider candidates where none or part was found** (issue #364). Several pairs of the passes
+of 2026-12-11 were emptied, or answered only in part, because the row that answers the point
+was in the guideline but not among the pair's candidates: it ranked below the 8, or it was
+offered to a neighbouring point of the same sub-topic. So a pair whose standing answer kept no
+row, or whose `note` says part of the answer is not among the candidates (`CARD_WANTING_RE`:
+"not among", "no candidate", "probably elsewhere", "only the first", "the next point", …;
+`card_answer_wants`), has its candidates widened by up to 8 rows (`CARD_WIDEN`), not already
+among them, taken in turn from the rest of the point's own match over the whole guideline and
+from the candidates offered to the other points of its sub-topic that cite the same guideline
+(the nearest point first). That changes its key, so `card-todo` lists it again with them; until
+it is answered, its earlier answer's card stands (`"awaiting": true`, or none for a "none").
+The answer to the wider candidates then stands, a "none" too: a pair is widened once. A pair
+with nothing to add keeps its answer. Only those pairs grow; the others keep their 8. The
+summary's `cards.pass` counts the pairs `reopened` (asked again with wider candidates) and
+`widened` (the answer to them stands).
+
 Everything the model reads and returns is the owner's guideline text. It runs on the owner's
 account, on his own copies, and its answers are kept in his library folder; none of it (rows,
 cards, paraphrases) enters this repository, the plugin or a data branch.
@@ -76,7 +92,7 @@ side and the library built (`personal-library.md`):
    model's answer with rows), `rows_kept`, the candidate rows `pruned`, the pairs `emptied` (no
    row governs: no card), those `carried` (no current answer: the latest earlier answer stands
    until the pair is asked again, issue #339), those `waiting` (no answer at all), `faulty` (an answer that keeps a
-   row not among the candidates: asked again), the `answers` read and the lines that are not an
+   row not among the candidates: asked again), `reopened` and `widened` (issue #364), the `answers` read and the lines that are not an
    answer (`problems`, by line number, never wording).
 4. Re-rate a sample of cards against their pages (the 15 of #271's comment first), and correct a
    wrong answer by a line written by hand for the same key (a later line wins), then step 3.

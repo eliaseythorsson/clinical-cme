@@ -87,6 +87,7 @@ import hashlib
 import html
 import importlib.util
 import io
+import itertools
 import json
 import math
 import os
@@ -847,6 +848,7 @@ CARD_ROWS = 3  # rows a card keeps at most
 CARD_SHARE = 0.6  # a row is kept when its rank is at least this share of the card's best
 CARD_SECTION = 0.5  # what a word counts for when only the row's section heading holds it
 CARD_CANDIDATES = 8  # rows a pair is matched to for the card pass (docs/card-pass.md)
+CARD_WIDEN = 8  # rows a pair's candidates grow by when its answer found none or part (#364)
 BLUEPRINT_FILE = "blueprint.json"
 # the default blueprint in a copy of the repository, when no blueprint.json is beside this file
 REPO_BLUEPRINT = os.path.join(
@@ -1085,8 +1087,9 @@ def build_cards(db_path, blueprint, today, top=CARD_ROWS, candidates=0, answers=
     (`answers`, `read_card_answers`; `settle_pair`, `choose_card`): the rows an earlier answer
     for the pair kept join its candidates (issue #339), so that asking it again can keep them;
     a pair without a current answer keeps the card its latest earlier answer made
-    (`awaiting`), or else the rows the rank alone keeps, as without the pass.
-    `report["pass"]` counts them. With `answers` None the cards are the candidates themselves,
+    (`awaiting`), or else the rows the rank alone keeps, as without the pass. A pair whose
+    answer found none or part has its candidates widened and is asked again (`widened`,
+    issue #364). `report["pass"]` counts them. With `answers` None the cards are the candidates themselves,
     each with its `key`; with `todo`, those of the pairs without a current answer, each with
     the candidates to ask and their `key` (`card-todo`)."""
     db = sqlite3.connect(db_path)
@@ -1151,6 +1154,52 @@ def build_cards(db_path, blueprint, today, top=CARD_ROWS, candidates=0, answers=
             return rows
 
         listed = blueprint_points(blueprint)
+        # issue #364: the points of a sub-topic that cite a guideline, and the candidates each
+        # is offered (made when a neighbour's answer wants them), for widening
+        neighbours, offered = {}, {}
+        for sid, n, point, tags in listed:
+            for tag in tags:
+                neighbours.setdefault((sid, tag_key(tag)), []).append((n, point))
+
+        def offered_to(sid, n, point, tag, documents):
+            if (sid, n, tag) not in offered:
+                offered[(sid, n, tag)] = card_candidates(
+                    db, documents, point_words(point), candidates
+                )
+            return offered[(sid, n, tag)]
+
+        def widened(rows, sid, n, point, tag, documents, found, every, words):
+            """(rows, key) of a pair's candidates `rows` widened (issue #364), or None when
+            nothing is left to add: up to CARD_WIDEN rows not already among them, taken in turn
+            from the rest of the point's own match over the whole guideline (`every` after the
+            first `found`) and from the candidates offered to the other points of its
+            sub-topic that cite the same guideline, the nearest point first."""
+            own = list(every[len(found) :])
+            ranked = {x[0]: x for x in every}
+            near = []
+            others = sorted(neighbours.get((sid, tag_key(tag)), []), key=lambda x: abs(x[0] - n))
+            for m, other in others:
+                if m != n:
+                    near += [
+                        ranked.get(x[0], (x[0], 0.0, []))
+                        for x in offered_to(sid, m, other, tag_key(tag), documents)
+                    ]
+            have, seen, more = {r["row"] for r in rows}, set(), []
+            for pair in itertools.zip_longest(own, near):
+                for x in pair:
+                    if x is None or x[0] in seen:
+                        continue
+                    seen.add(x[0])
+                    line = card_lines([x], words)[0]
+                    if line["row"] not in have:
+                        more.append(line)
+                if len(more) >= CARD_WIDEN:
+                    break
+            if not more:
+                return None
+            rows = list(rows) + more[:CARD_WIDEN]
+            return rows, card_key(point, tag, rows)
+
         for sid, n, point, tags in listed:
             for tag in tags:
                 report["pairs"] += 1
@@ -1190,7 +1239,12 @@ def build_cards(db_path, blueprint, today, top=CARD_ROWS, candidates=0, answers=
                                 p,
                                 t,
                             ),
+                            lambda rows, s=sid, m=n, p=point, t=tag, d=documents, f=found, e=every, w=words: (
+                                widened(rows, s, m, p, t, d, f, e, w)
+                            ),
                         )
+                        if settled[4]:
+                            told[settled[4]] += 1
                         if todo:
                             if settled[0] is None:
                                 cards.append(dict(card, rows=settled[2], key=settled[3]))
@@ -1232,7 +1286,17 @@ def build_cards(db_path, blueprint, today, top=CARD_ROWS, candidates=0, answers=
 
 CARD_ANSWERS = "_cards.ai.jsonl"  # in AI_FOLDER; no library file can be named so ("_" first)
 CARD_PARAPHRASE_WORDS = 40  # a paraphrase of more words is not one line
-CARD_PASS_COUNTS = ("kept", "rows_kept", "pruned", "emptied", "carried", "waiting", "faulty")
+CARD_PASS_COUNTS = (
+    "kept",
+    "rows_kept",
+    "pruned",
+    "emptied",
+    "carried",
+    "waiting",
+    "faulty",
+    "widened",  # issue #364: the answer standing is the one to the widened candidates
+    "reopened",  # issue #364: asked again with candidates widened after none or part was found
+)
 
 
 def _wording_hash(text):
@@ -1389,7 +1453,26 @@ def joined_candidates(db, base, found, every, documents, words, point, tag, seed
     return rows, card_key(point, tag, rows)
 
 
-def settle_pair(base, answers, earlier, joined, previous=None):
+# issue #364: an answer's note that says the governing row, or part of the answer, is not
+# among the candidates (the brief's own examples: "probably elsewhere", "only the first")
+CARD_WANTING_RE = re.compile(
+    r"\bnot among\b|\bno (?:candidate|row)s?\b|\bno\b[^;.]*\bamong\b|\belsewhere\b|"
+    r"\bnothing\b|\bneither\b|\bnone (?:names|gives|says)\b|\bnot in these rows\b|"
+    r"\bfirst part\b|\bpart only\b|\bonly (?:the )?(?:first|one|part)\b|"
+    r"\bonly\b[^;.]*\b(?:covered|part|here)\b|\bcovers?\b[^;.]*\bonly\b|"
+    r"\b(?:next|other|another|neighbouring) point|\bmissing\b|\bnot (?:here|offered)\b",
+    re.I,
+)
+
+
+def card_answer_wants(answer):
+    """Whether a card pass's answer found no governing row, or says in its note that part of
+    the answer is not among its candidates (`CARD_WANTING_RE`): its pair's candidates are
+    widened and it is asked again (issue #364)."""
+    return not answer["keep"] or bool(CARD_WANTING_RE.search(str(answer.get("note") or "")))
+
+
+def settle_pair(base, answers, earlier, joined, previous=None, widen=None):
     """How the card pass stands for one pair (issue #339): (current, seed, rows, key). `base` is
     (rows, key) of the pair's own candidates; `earlier` the answers whose lines name the pair
     (`answers_by_pair`); `joined(answer)` the (rows, key) of the candidates with the rows that
@@ -1400,7 +1483,13 @@ def settle_pair(base, answers, earlier, joined, previous=None):
     pair has now (its own, or its own with an earlier answer's kept rows joined; the latest
     line where more than one does), with those candidates' (rows, key); else None, `seed` the
     latest earlier answer that still has a kept row in the guideline (or kept none), and (rows,
-    key) the candidates to ask: the pair's own with the rows `seed` kept joined."""
+    key) the candidates to ask: the pair's own with the rows `seed` kept joined.
+
+    With `widen(rows)` (issue #364), an answer that stands but found no governing row or only
+    part (`card_answer_wants`) has its candidates widened (`widen` gives the (rows, key), or
+    None when there is nothing to add): the answer to the wider candidates stands when there is
+    one; else the pair is asked again with them, its answer the `seed` meanwhile. The fifth
+    item says so: "widened", "reopened", or None."""
     order = {k: n for n, k in enumerate(answers)}
 
     def standing(seeds):
@@ -1421,7 +1510,13 @@ def settle_pair(base, answers, earlier, joined, previous=None):
             seeds.append(first)
             found = standing([first])
     if found is not None:
-        return found[0], None, found[1], found[2]
+        wider = widen(found[1]) if widen and card_answer_wants(found[0]) else None
+        if wider is not None:
+            answer = answers.get(wider[1])
+            if card_answer_fits(answer, wider[0]):
+                return answer, None, wider[0], wider[1], "widened"
+            return None, found[0], wider[0], wider[1], "reopened"
+        return found[0], None, found[1], found[2], None
     usable = []
     for seed in seeds:
         rows, _ = joined(seed)
@@ -1429,9 +1524,9 @@ def settle_pair(base, answers, earlier, joined, previous=None):
         if not seed["keep"] or any(k["row"] in ids for k in seed["keep"]):
             usable.append(seed)
     if not usable:
-        return (None, None) + tuple(base)
+        return (None, None) + tuple(base) + (None,)
     seed = max(usable, key=lambda x: order[x["key"]])
-    return (None, seed) + tuple(joined(seed))
+    return (None, seed) + tuple(joined(seed)) + (None,)
 
 
 def choose_card(card, settled, top, told, faulty=False, ranked=None):
@@ -1445,7 +1540,7 @@ def choose_card(card, settled, top, told, faulty=False, ranked=None):
     no kept row is left, as without it. Without either, or with an answer that keeps a row not among the candidates
     (`faulty`), the rows the rank alone keeps (`waiting`): `ranked()`, the card as without the
     pass (None when it has none), or else the best of the candidates. `told` counts."""
-    current, seed, rows, _ = settled
+    current, seed, rows = settled[:3]
     if current is not None:
         made = _answered_card(card, rows, current)
         if made is None:

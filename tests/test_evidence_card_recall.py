@@ -127,11 +127,16 @@ def test_a_pair_whose_candidates_changed_is_asked_again_one_whose_did_not_keeps_
         old: {"key": old, "keep": [{"row": gz["rows"][0]["row"], "paraphrase": "Zap them."}]},
         repair["key"]: {"key": repair["key"], "keep": [], "note": "none"},
     }
-    todo = {t["key"] for t in ei.card_todo(db, BLUEPRINT, answers)}
+    todo = {t["key"]: t for t in ei.card_todo(db, BLUEPRINT, answers)}
     assert gz["key"] in todo and repair["key"] not in todo
     lines, report = ei.build_cards(db, BLUEPRINT, "2032-01-02", 3, 8, answers)
-    assert report["pass"]["emptied"] == 1 and report["pass"]["kept"] == 0
+    assert report["pass"]["kept"] == 0
     assert all(c["point"] != 2 for c in lines[1:])  # its answer stands: no card
+    # its "none" asks it again with candidates widened (issue #364): its own stay first
+    assert report["pass"]["reopened"] == 1
+    wider = next(t for t in todo.values() if t["point"] == 2)["candidates"]
+    assert [c["row"] for c in wider[: len(repair["rows"])]] == [r["row"] for r in repair["rows"]]
+    assert len(wider) > len(repair["rows"])
 
 
 def test_a_database_built_before_the_written_out_wording_is_matched_by_text_and_section(tmp_path):
@@ -283,9 +288,10 @@ def test_a_row_an_earlier_answer_kept_joins_the_pairs_candidates_and_its_key_cha
     assert report["pass"]["pruned"] == len(ids) - 2
     assert 1 not in todo_of(db, answers)
     # still so when the answer kept fewer than the earlier one: no key change again
-    answers[new] = named(new, 1)
+    answers[new] = named(new, 1, (ids[0], "Zap them."))
     lines, report = ei.build_cards(db, BLUEPRINT, "2032-01-02", 3, 8, answers)
-    assert report["pass"]["emptied"] == 1 and all(c["point"] != 1 for c in lines[1:])
+    card = next(c for c in lines[1:] if c["point"] == 1)
+    assert [r["row"] for r in card["rows"]] == [ids[0]] and report["pass"]["kept"] == 1
     assert 1 not in todo_of(db, answers)
 
 
