@@ -51,6 +51,15 @@ def test_a_list_numeral_the_labels_do_not_read_is_no_part():
     )
     assert [r["number"] for r in rows] == ["b", None]
     assert "heading" not in rows[1]
+    # a statement's number the labels do not read, straight after the marker's full stop
+    rows = rows_of(
+        "3.3. Widgets are the first sign of gear failure (LoE 2;",
+        "modified; 99% agreement).",
+        "3.4. a) Small widgets seen only by imaging (LoE",
+        "3) are no sign of gear failure.",
+    )
+    assert [r["number"] for r in rows] == ["3.3", None]
+    assert "heading" not in rows[1]
 
 
 def test_the_same_part_after_two_statements_is_two_rows():

@@ -2463,8 +2463,9 @@ def graded_rows(pages, bar_signs=False, headings=False):
             and not word
             and "\n\n" not in text[prev_end:start]
             and GRADED_MARK_TAIL.match(text[prev_end:start].strip())
-            # a number or a list's numeral the labels do not read ("3.4. a)", "ii.")
-            and not re.match(r"\s*(?:\d|[ivx]{1,4}\.\s)", text[start:])
+            # a number or a list's numeral the labels do not read ("3.4. a)", "ii."), after the
+            # full stop the marker before may leave
+            and not re.match(r"\.?\s*(?:\d|[ivx]{1,4}\.\s)", text[start:])
             and not re.fullmatch(
                 r"\d{1,3}(?:\.\d{1,3})*\.?|[ivx]{1,4}\.",
                 text[_line_at(text, start)[0] : start].strip(),
