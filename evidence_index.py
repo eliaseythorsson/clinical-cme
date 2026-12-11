@@ -2129,9 +2129,10 @@ def summary(header, lines, out, data):
 def settled_summary(header):
     """Issue #358: `rows_settled`, what the answers of `_rows/_settled.jsonl` did: how many were
     read, the file's problems, how many rows each answer kind settled (applied), left out
-    (dropped), left undecided, found stale (the row's kinds now other, the row or the whole file
-    gone) or faulty, and per document the pages (and for a stale or faulty answer the row's id
-    and why). Counts, pages and ids only, never wording; {} when there are no answers."""
+    (dropped), left undecided, found stale (the row's kinds now other, its other reading not the
+    one the answer's `second_sha` names, the row or the whole file gone) or faulty, and per
+    document the pages (and for a stale or faulty answer the row's id and why). Counts, pages
+    and ids only, never wording; {} when there are no answers."""
     told = header.get("rows_settled")
     if not told:
         return {}

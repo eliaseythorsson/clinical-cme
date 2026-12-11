@@ -341,3 +341,32 @@ def test_the_docs_name_the_file_and_the_page_source():
     skill = ("plugins", "clinical-cme", "skills", "clinical-cme")
     assert "`page`" in read(*skill, "references", "evidence_check.md")
     assert "`page`" in read(*skill, "scripts", "cme_engine", "tables.py")
+
+
+# ---------------------------------------------------------------- bound to the other reading
+
+
+def test_an_answer_bound_to_the_other_reading_is_stale_once_that_reading_changes(tmp_path):
+    assert er.second_sha(" %s \n" % OIL) == er.second_sha(OIL) != er.second_sha(TURN)
+    assert len(er.second_sha(OIL)) == 12 and er.second_sha(None) == er.second_sha("")
+    rows = [disputed("s:1", COUNT, ["words"], OIL), disputed("s:2", TURN, ["words"], OIL, page=7)]
+    told = [
+        answer("s:1", ["words"], "second", second_sha=er.second_sha(OIL)),
+        # read against another model answer, the kinds the same: the reading was redone
+        answer("s:2", ["words"], "second", second_sha=er.second_sha(SPIN % 3)),
+    ]
+    out, report = er.apply_settled(rows, by_id(told))
+    assert (out[0]["text"], out[0]["source"], out[0]["confirmed"]) == (OIL, "page", 1)
+    assert out[1]["text"] == TURN and out[1]["disputed"] == ["words"]
+    assert report["applied"] == [4]
+    assert report["stale"] == [{"id": "s:2", "page": 7, "why": "second"}]
+    # without second_sha the answer is held by its id and kinds alone
+    out, report = er.apply_settled(rows[1:], by_id([answer("s:2", ["words"], "second")]))
+    assert out[0]["text"] == OIL and report["applied"] == [7]
+    # a second_sha that is not text is a fault of its line, which takes back the earlier one
+    path = tmp_path / "_settled.jsonl"
+    path.write_text(
+        json.dumps(told[0]) + "\n" + json.dumps(dict(told[0], second_sha=12)) + "\n",
+        encoding="utf-8",
+    )
+    assert er.read_settled(str(path)) == ({}, ["line 2: second_sha"])

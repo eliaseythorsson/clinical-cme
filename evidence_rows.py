@@ -5122,7 +5122,7 @@ def mark_twins(rows, family=None):
 #      "correct": {"text": "...", "strength": "...", "level": "..."},
 #      "reader": "...", "page_seen": [4, 30], "this_on_page": "yes|no|not_found",
 #      "other_on_page": "...", "twin_printed": "same|differ|unknown", "note": "...",
-#      "date": "YYYY-MM-DD"}
+#      "date": "YYYY-MM-DD", "second_sha": "<second_sha of the row's second_text>"}
 #
 # `verdict` says which reading is what the page prints: `text`, the row as it stands; `second`,
 # the other reading (its `second_text`: the model's, or the other copy's of a twin, with that
@@ -5131,11 +5131,14 @@ def mark_twins(rows, family=None):
 # `undecided`, not settled (the line may be kept, and settles nothing). With `second` or
 # `neither`, `fields` says it field by field (a field it leaves out: `second` under `second`, the
 # row's own under `neither`), and a field `correct` gives is taken from it whatever `fields` says.
-# Only `id`, `kinds`, `verdict`, `fields` and `correct` are read; the rest is the reader's
-# record. An answer holds while the row has that id and is disputed by those kinds; else it is
-# stale and the row stays disputed, to be read again. The id is made before the answer is applied
-# (from the file's hash and the guideline's number or the rule's wording): a new edition, or a
-# rule that now reads the row otherwise, makes the answer stale by itself.
+# Only `id`, `kinds`, `verdict`, `fields`, `correct` and `second_sha` are read; the rest is the
+# reader's record. An answer holds while the row has that id and is disputed by those kinds,
+# and, where it gives `second_sha` (optional), while the row's other reading is the one it was
+# read against (`second_sha` of its `second_text`: a model's answer file done again with the
+# same kinds changes it); else it is stale and the row stays disputed, to be read again. The id
+# is made before the answer is applied (from the file's hash and the guideline's number or the
+# rule's wording): a new edition, or a rule that now reads the row otherwise, makes the answer
+# stale by itself.
 SETTLED_FILE = "_settled.jsonl"  # in AI_FOLDER
 SETTLED_VERDICTS = ("text", "second", "both", "neither", "not_a_row", "undecided")
 SETTLED_CHOICES = ("text", "second", "both", "neither")
@@ -5144,12 +5147,20 @@ SETTLED_SOURCE = "page"  # a row's `source` where the page gave it another readi
 SECOND_GRADE = ("second_strength", "second_level")  # the other reading's grade, beside second_text
 
 
+def second_sha(text):
+    """The short hash of a row's other reading (its `second_text`, "" where it has none) that a
+    settled answer may give as `second_sha` (issue #358): the first 12 hex digits of the SHA-256
+    of its wording with every run of white space one space, the ends trimmed."""
+    return hashlib.sha256(" ".join(str(text or "").split()).encode("utf-8")).hexdigest()[:12]
+
+
 def read_settled(path):
     """({row id: answer}, problems) of the settled answers kept in `path` (a missing file: none;
     the line's form above), a later line for a row winning. A line that is not a JSON object,
     has no id, a verdict not of SETTLED_VERDICTS, no kinds (a list of words), a `fields` value
-    not of SETTLED_CHOICES or a `correct` that is not an object of text is a problem, by its
-    number; never its wording."""
+    not of SETTLED_CHOICES, a `correct` that is not an object of text or a `second_sha` that is
+    not text is a problem, by its number; never its wording. A faulty line for a row also takes
+    back an earlier line for it, which it was written to replace."""
     if not os.path.isfile(path):
         return {}, []
     got, problems = {}, []
@@ -5187,9 +5198,12 @@ def read_settled(path):
                 or any(not isinstance(v, (str, type(None))) for v in correct.values())
             ):
                 why = "correct"
+            elif "second_sha" in x and not isinstance(x["second_sha"], str):
+                why = "second_sha"
             else:
                 got[x["id"]] = x
                 continue
+            got.pop(x["id"], None)
             problems.append("line %d: %s" % (n, why))
     return got, problems
 
@@ -5236,7 +5250,8 @@ def apply_settled(rows, answers, family=None):
     row with each field as the answer says (`_settled_row`; its source then SETTLED_SOURCE
     where a field changed); either way confirmed, its `disputed` and `second_text` gone. A
     `not_a_row` leaves the row out. An `undecided` changes nothing; nor does a stale answer (the
-    row's kinds now other, or the row no longer there) or a faulty one (a field it asks for that
+    row's kinds now other, its other reading not the one of the answer's `second_sha`, or the
+    row no longer there) or a faulty one (a field it asks for that
     neither it nor the row gives). SECOND_GRADE is taken off every row. Nothing else of a row
     changes, and the rows given are left as they were.
 
@@ -5258,6 +5273,8 @@ def apply_settled(rows, answers, family=None):
             report["undecided"].append(page)
         elif not now or sorted(set(now)) != sorted(set(answer.get("kinds") or [])):
             report["stale"].append({"id": row["id"], "page": page, "why": "kinds"})
+        elif "second_sha" in answer and answer["second_sha"] != second_sha(row.get("second_text")):
+            report["stale"].append({"id": row["id"], "page": page, "why": "second"})
         elif verdict == "not_a_row":
             report["dropped"].append(page)
             continue

@@ -89,7 +89,11 @@ root):
    `strength`, `level`: each `text`, `second`, `both` or `neither`). The build applies it
    while the row and its kinds are as they were: the row is confirmed (source `page` where it
    took the other reading's or the page's wording or grade) or left out; an answer whose row
-   or kinds changed is stale and the row stays disputed. `summary.json`'s `rows_settled`
+   or kinds changed is stale and the row stays disputed. An answer may also give `second_sha`,
+   the hash of the other reading it was read against (`evidence_rows.second_sha` of the row's
+   `second_text`): where a model's answer file is done again and the other reading changes
+   while the kinds stay the same, that answer is stale too; give it whenever a line takes the
+   other reading. `summary.json`'s `rows_settled`
    counts what the answers did. Each copy of a twin needs its own line. The form is in
    `evidence_rows.py` (`read_settled`); the file holds guideline text and stays in the folder.
 
