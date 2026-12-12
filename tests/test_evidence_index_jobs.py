@@ -11,7 +11,7 @@ import sys
 import pytest
 
 from test_evidence import ei
-from test_evidence_rows import BODY, INTRO, TITLE, tiny_pdf
+from test_evidence_rows_nice import BODY, INTRO, TITLE, tiny_pdf
 
 pytestmark = [
     pytest.mark.skipif(shutil.which("pdftotext") is None, reason="needs pdftotext"),

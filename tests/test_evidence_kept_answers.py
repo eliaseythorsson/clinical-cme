@@ -9,6 +9,7 @@ guideline's."""
 
 import hashlib
 import json
+import os
 import re
 
 import pytest
@@ -370,3 +371,19 @@ def test_a_library_build_without_evidence_rows_makes_passages_alone_and_says_so(
     )
     assert todo.returncode == 1
     assert "evidence_rows.py is not beside" in json.loads(todo.stdout)["error"]
+
+
+# ---------------------------------------------------------------- item 8: the context pass's answers
+
+
+def test_context_answers_are_found_beside_the_pdf_of_the_library(tmp_path):
+    library = tmp_path / "library"
+    (library / "_rows").mkdir(parents=True)
+    (library / "ESC").mkdir()
+    pdf = library / "ESC" / "ESC WG 2031.pdf"
+    out = tmp_path / "trial" / "out" / "library.db"
+    got = er._beside_index(str(out), er.CONTEXT_FILE, str(pdf))
+    assert got == os.path.join(str(library), "_rows", er.CONTEXT_FILE)
+    # no _rows/ above the PDF: beside the database's _index/, as before
+    got = er._beside_index(str(tmp_path / "x" / "_index" / "library.db"), er.CONTEXT_FILE)
+    assert got == os.path.join(str(tmp_path / "x"), "_rows", er.CONTEXT_FILE)

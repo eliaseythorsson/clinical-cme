@@ -5,8 +5,58 @@ describe the skill; **page update** entries describe the learner's page, which u
 at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 [eliaseythorsson/clinical-cme](https://github.com/eliaseythorsson/clinical-cme/issues).
 
-## Unreleased
+## What is new in version 8.13.0
 
+The evidence library rebuilt so that each part of it is held in one place (#366). For you as a
+learner a round works as before; what changes is under the hood, and one step for the owner of a
+library repository:
+
+- **One module owns the library's format.** A row's fields, the database's columns, the topic
+  card's row, the file names and their versions are written once (`library_format.py`). A row now
+  also keeps its grade as printed ("1B"), and a library or cards file from a newer build is read
+  for what the plugin knows, with a line saying to update the plugin.
+- **A graded guideline's certainty is kept.** The "B" of a "1B" reached every library as an empty
+  level; it is now the row's level.
+- **An agreed reading is no longer called confirmed.** A row the rule and a model read alike is
+  `agreed`; a row a checker read against its page is `confirmed`. Both settle a claim at the first
+  step, and the round's counts keep them apart.
+- **One call reads a guideline** (`read_guideline`): every pass in order, so the command line
+  shows exactly what the library would hold.
+- **Three index readers, one answer.** The database, the lines and the topic cards are read
+  behind one interface, and one test suite checks that they give the same answers.
+- **Kept model answers are read in one place**, each kind with its file, key and staleness rule;
+  the files and their hashes are unchanged, so no answer has to be asked again.
+- **The tests are grouped by what they test**, no longer by the issue that added them.
+
+**Important for a library repository built from the template:** its workflow must download
+`library_format.py` as a **third file** beside `evidence_index.py` and `evidence_rows.py`, or the
+build stops with a message saying so (`docs/personal-library.md`, Updating an existing library).
+
+The ledger's format and the learner's page are unchanged.
+
+- **Tests grouped by interface** (#374; for developers). The evidence tests named after the issue
+  that added them (`test_evidence_rows_330` ... `_360`, `_summary_pages`, `test_evidence_passages_340`)
+  are regrouped: one file per family (`test_evidence_rows_nice`, `_graded`, `_esc`, `_bts`, with
+  `_ai`, `_generic` and `_second` as before), reading a PDF and tidying
+  (`test_evidence_rows_reading`), twins (`test_evidence_twins`), the passages read through the
+  rows' fixes (`test_evidence_passages`), abbreviations and context, kept answers. Each test's code
+  is as it was; the copies of the loader for the root scripts are one helper,
+  `conftest.load_script`.
+- **Kept model answers: one section reads every kind** (#373; for developers, nothing changes in
+  a library). `evidence_rows.answers(folder, kind)` reads each answer the library folder keeps (the
+  model's rows, abbreviations, context, settled disputes, the card pass, paraphrases) with its
+  key, staleness rule, problems and to-do list; the card pass and the tester export read through
+  it. The files and every hash are as they were; the two functions both named `text_sha` now
+  have distinct names (`wording_sha`, `words_sha`). A library build with a blueprint but without
+  `evidence_rows.py` beside it now writes its passages and says the topic cards need it, instead
+  of stopping.
+- **Evidence index: three readers behind one interface** (#371; for developers). The engine's
+  `Index` is answered by the database, the lines (the fallback without FTS5) and the topic cards
+  alike (`rows_of`, `row_by_id`, `page_passages`, `candidates`); the topic cards no longer pose as
+  a lines index. One test suite asks all three the same questions.
+- **Library rows: a graded row's certainty is its level** (#366 wave 0). A graded row's
+  certainty ("B" of KDIGO's "1B") reached every library as `level: None`; the library now holds
+  it as the row's `level`, as every family names the evidence's grade.
 - **Evidence library: an agreed reading is no longer called confirmed** (#370, ADR 0030). A row
   the rule and a model read alike when the library was built (`read_by` `rule+ai`) now has the
   status `agreed` in `evidence-match` and `topic-cards`; a row a checker read against its page

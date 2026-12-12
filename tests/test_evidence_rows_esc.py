@@ -1,20 +1,17 @@
 # SPDX-License-Identifier: MIT
-"""Issue #265 (part of #249): ESC class and level tables as rows, by rule. evidence_rows.py does
-not ship; every text here is generated in ESC's layout, none is a guideline's."""
+"""The esc family (`esc_rows`, `esc`): ESC class and level tables as rows, by rule (issue #265,
+part of #249), with the fixes of issues #334, #336 and #348 (rows run together, reference numbers
+and raised marks taken out, rows that end without a full stop). evidence_rows.py does not ship;
+every text here is generated in ESC's layout, none is a guideline's."""
 
-import importlib.util
-import os
 import shutil
 import subprocess
 
 import pytest
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-spec = importlib.util.spec_from_file_location(
-    "evidence_rows", os.path.join(ROOT, "evidence_rows.py")
-)
-er = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(er)
+from conftest import load_script
+
+er = load_script("evidence_rows")
 
 WIDTH = 64  # characters of one column in a -layout reading
 
@@ -332,3 +329,189 @@ def test_signs_a_font_garbled_are_put_right_and_only_where_the_page_was_seen():
         )
     rows = er.tidy([{"text": "value >_20"}], "/lib/ESC widgets 2031.pdf")
     assert rows == [{"text": "value ≥20"}]
+
+
+def test_an_esc_row_with_the_next_row_read_on_is_cut_where_that_row_starts():
+    rows = [
+        {
+            "page": 3,
+            "text": "Widget counts should be checked to reduce gadget recurrences.795-797 "
+            "Advice to avoid widget excess should be considered in all gadget users.",
+        },
+        {"page": 3, "text": "Advice to avoid widget excess should be considered in all users."},
+        {"page": 3, "text": "Widgets are recommended.12,13 However, gadgets may also be used."},
+    ]
+    out = er.esc_run_on(rows)
+    assert out[0]["text"] == "Widget counts should be checked to reduce gadget recurrences."
+    assert out[2]["text"].endswith("may also be used.")  # no row of its own: left whole
+
+
+def test_esc_reference_numbers_set_on_a_unit_are_taken_out():
+    rows = er.esc_whole(
+        [
+            {
+                "page": 1,
+                "text": "Widget surgery when WDi >22 mm/m2,226,228 or (BSA <1.6 m2)],235–241 "
+                "or gadget >45 mL/m2 is recommended.",
+            }
+        ]
+    )
+    assert rows[0]["text"] == (
+        "Widget surgery when WDi >22 mm/m2 or (BSA <1.6 m2)] or gadget >45 mL/m2 is recommended."
+    )
+
+
+# ---------------------------------------------------------------- item 4: ESC rows run together
+
+
+def test_esc_rows_run_together_where_the_first_is_a_row_of_its_own():
+    rows = [
+        {
+            "page": 7,
+            "text": "Modification of widget lifestyle is recommended to reduce gear burden."
+            "216,795-802 Attention to good rod control is recommended in gears.",
+        },
+        {
+            "page": 7,
+            "text": "Modification of widget lifestyle is recommended to reduce gear burden.",
+        },
+    ]
+    er.esc_run_on(rows)
+    assert rows[0]["text"] == "Attention to good rod control is recommended in gears."
+    # a rest that is no whole sentence: left as it was
+    rows = [
+        {"page": 7, "text": "Gears are recommended for rods.681-683 In widgets, gears"},
+        {"page": 7, "text": "Gears are recommended for rods always and ever."},
+    ]
+    er.esc_run_on(rows)
+    assert rows[0]["text"].endswith("In widgets, gears")
+
+
+# ------------------------------------------------- items 5-6: ESC
+
+XML = """<page number="1">
+<text top="100" left="64" width="100" height="14" font="1">Widgets above 20 mmHg</text>
+<text top="97" left="164" width="5" height="9" font="2">c</text>
+<text top="100" left="170" width="100" height="14" font="1">are recommended,</text>
+<text top="97" left="270" width="15" height="9" font="2">504</text>
+<text top="97" left="285" width="2" height="9" font="2">,</text>
+<text top="97" left="287" width="15" height="9" font="2">505 </text>
+<text top="100" left="303" width="100" height="14" font="1">in gears of 3 m</text>
+<text top="97" left="403" width="5" height="9" font="2">2</text>
+<text top="100" left="409" width="100" height="14" font="1">and rods.</text>
+<text top="120" left="64" width="100" height="14" font="1">Rods H</text>
+<text top="125" left="164" width="5" height="9" font="2">2</text>
+<text top="120" left="170" width="100" height="14" font="1">O are cut by treatment</text>
+<text top="117" left="270" width="5" height="9" font="2">a</text>
+<text top="120" left="276" width="60" height="14" font="1">alone.</text>
+</page>"""
+
+
+def test_raised_marks_are_taken_out_of_esc_rows_by_their_place_and_height():
+    pages = er.raised_marks_of(XML)
+    rows = [
+        {
+            "page": 1,
+            "text": "Widgets above 20 mmHgc are recommended,504,505 in gears of 3 m2 and rods.",
+        },
+        {"page": 1, "text": "Rods H2O are cut by treatmenta alone."},
+        {"page": 1, "text": "Rods H2O are cut by treatment according to gears."},
+        {"page": 2, "text": "Widgets above 20 mmHgc are recommended."},
+    ]
+    rows, changed = er.drop_marks(rows, pages)
+    assert changed == 2
+    assert rows[0]["text"] == "Widgets above 20 mmHg are recommended, in gears of 3 m2 and rods."
+    assert rows[1]["text"] == "Rods H2O are cut by treatment alone."  # a subscript is kept
+    assert rows[2]["text"] == "Rods H2O are cut by treatment according to gears."  # a word's "a"
+    assert rows[3]["text"] == "Widgets above 20 mmHgc are recommended."  # another page
+
+
+XML_RUN_ON = """<page number="1">
+<text top="100" left="64" width="200" height="14" font="1">Widgets are recommended for gears.</text>
+<text top="97" left="264" width="13" height="9" font="2">375</text>
+<text top="97" left="277" width="7" height="9" font="3"></text>
+<text top="97" left="285" width="13" height="9" font="2">377</text>
+<text top="120" left="64" width="200" height="14" font="1">Rods should be considered in</text>
+<text top="117" left="264" width="13" height="9" font="2">412</text>
+<text top="117" left="277" width="7" height="9" font="3"></text>
+<text top="117" left="285" width="13" height="9" font="2">414</text>
+<text top="120" left="300" width="100" height="14" font="1">widget care.</text>
+</page>"""
+
+
+def test_reference_numbers_before_the_next_row_read_on_are_left_for_esc_run_on():
+    # review of #348: a dash without text between two raised numbers leaves no half of the
+    # range behind, and numbers where the next row was read on stay for `esc_run_on` to cut
+    pages = er.raised_marks_of(XML_RUN_ON)
+    rows = [
+        {
+            "page": 1,
+            "text": "Widgets are recommended for gears.375-377 Rods should be considered for widget gear tension.",
+        },
+        {"page": 1, "text": "Rods should be considered in412-414 widget care."},
+    ]
+    rows, changed = er.drop_marks(rows, pages)
+    assert changed == 0
+    assert rows[0]["text"] == (
+        "Widgets are recommended for gears.375-377 Rods should be considered for widget gear tension."
+    )
+    assert rows[1]["text"] == "Rods should be considered in412-414 widget care."
+    rows = er.esc_run_on(
+        rows + [{"page": 1, "text": "Rods should be considered for widget gear tension."}]
+    )
+    assert rows[0]["text"] == "Widgets are recommended for gears."
+
+
+# ------------------------------------------------- ESC: rows read by sentence (ERS PH)
+
+
+def _cell(cls, level):
+    return " " * 70 + "%-4s     %s" % (cls, level)
+
+
+def _esc(lines):
+    whole = "\n".join(lines) + "\n"
+    plain = "\n".join(x for x in lines if x.strip() and not er.ESC_CELL_ONLY.match(x)) + "\n"
+    return er.esc_rows([plain], [whole])
+
+
+def test_a_row_without_a_full_stop_ends_before_an_abbreviation_after_its_cell():
+    rows = _esc(
+        [
+            "Recommendation Table 9 — Recommendations for widgets",
+            "Recommendations" + " " * 55 + "Classa   Levelb",
+            "Widgets are recommended in all patients with loose gears",
+            _cell("I", "C"),
+            "",
+            # the cell beside the middle of a row: no recommendation's verb before it
+            "In patients with a loose gear who are at low risk while receiving",
+            _cell("IIa", "B"),
+            "WDG/GRS therapy, the addition of a sprocket should be considered",
+            "",
+            "In patients with a loose gear and a cut rod, a widget or a sprocket may be considered",
+            _cell("IIb", "C"),
+            "",
+            "WDG may be considered for patients with a high share of loose gears and a bad ratio",
+            _cell("IIb", "C"),
+            "",
+            "Gears without rods",
+            "In patients with gears without rods, gadget therapy should be considered on the whole",
+            _cell("IIa", "C"),
+            "",
+            "GRS or WDG should be considered in selected patients with gears without rods",
+            _cell("IIa", "C"),
+        ]
+    )
+    assert [(r["class"], r["level"], r["text"][:30]) for r in rows] == [
+        ("I", "C", "Widgets are recommended in all"),
+        ("IIa", "B", "In patients with a loose gear "),
+        ("IIb", "C", "In patients with a loose gear "),
+        ("IIb", "C", "WDG may be considered for pati"),
+        ("IIa", "C", "In patients with gears without"),
+        ("IIa", "C", "GRS or WDG should be considere"),
+    ]
+    assert rows[1]["text"].endswith(
+        "while receiving WDG/GRS therapy, the addition of a sprocket should be considered"
+    )
+    assert rows[3]["text"].endswith("a bad ratio")  # the sub-heading after it is not its own
+    assert rows[4]["heading"] == "Gears without rods"

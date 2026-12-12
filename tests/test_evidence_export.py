@@ -6,7 +6,6 @@ tests look for every generated wording, passage, heading and file name in every 
 writes."""
 
 import gzip
-import importlib.util
 import json
 import os
 import shutil
@@ -14,15 +13,11 @@ import sqlite3
 
 import pytest
 
+from conftest import load_script
 from test_evidence import ei, work  # noqa: F401 - `work` is the fixture the command tests use
 from test_evidence_cards import BLUEPRINT, GADGETS, WIDGETS, index
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-spec = importlib.util.spec_from_file_location(
-    "evidence_export", os.path.join(ROOT, "evidence_export.py")
-)
-ex = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(ex)
+ex = load_script("evidence_export")
 
 pytestmark = pytest.mark.skipif(not ei.has_fts5(), reason="this Python's sqlite3 has no FTS5")
 

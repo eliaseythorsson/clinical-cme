@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: MIT
 """Issue #324: abbreviations written out beside a row's wording (`expanded`), from the row, its
 table's legend, the guideline's own list and the rest of the document, then a model's answers;
-and the table's sub-heading kept as the row's `context`. Every text here is generated
-("WDG, widget drive gear"); none is a guideline's."""
+and the table's sub-heading kept as the row's `context`; with the fixes of issues #334, #336,
+#338 and #348 (legends, regimen codes, stop words, list entries, the to-do lists). Every text
+here is generated ("WDG, widget drive gear"); none is a guideline's."""
 
 import json
 import os
@@ -562,3 +563,221 @@ def test_context_todo_reads_the_rows_by_every_view_and_lists_the_pages_rows(tmp_
             "start": "A widget is counted.",
         }
     ]  # the row answered already is left out
+
+
+def test_context_todo_also_lists_the_pages_of_rows_the_model_alone_read(tmp_path, monkeypatch):
+    import json
+    import sqlite3
+
+    views = (["p1"] * 6, ["w1", "w2", "w3", "w4", "w5", "w6"], ["l"] * 6, ["r"] * 6)
+    monkeypatch.setattr(er, "esc_views", lambda pdf, reading=None: views)
+    monkeypatch.setattr(
+        er, "esc_rows", lambda *a: [{"page": 2, "text": "A widget.", "heading": "Widgets"}]
+    )
+    db = tmp_path / "library.db"
+    con = sqlite3.connect(str(db))
+    con.executescript(
+        "create table documents(id integer primary key, json text);"
+        "create table rows(id text, doc integer, page integer, text text, source text);"
+    )
+    con.execute("insert into documents values(0, ?)", (json.dumps({"file": "ESC WG 2031.pdf"}),))
+    con.executemany(
+        "insert into rows values(?, 0, ?, ?, ?)",
+        [
+            ("a:1", 2, "A widget is counted.", "rule+ai"),
+            ("a:2", 5, "Gadgets are kept.", "ai"),
+            ("a:3", 6, "Sprockets are oiled.", "rule"),
+        ],
+    )
+    con.commit()
+    con.close()
+    text, listed = er.context_todo(str(db), "/x/ESC WG 2031.pdf")
+    assert [r["row"] for r in listed] == ["a:1", "a:2"]
+    assert "=== page 5 · whole page ===" in text and "page 6" not in text
+
+
+def test_a_long_form_that_holds_its_short_form_is_none():
+    assert er._in_row("Patients with severe WDF (WDF-2 or -3) are many.", 21, "WDF") is None
+    assert er._in_row("Absence of non-GB-related gadgets (GB) is rare.", 0, "GB") is None
+    assert er._in_row("Widget drive failure (WDF) is rare.", 0, "WDF") == "Widget drive failure"
+
+
+# ---------------------------------------------------------------- item 7: abbreviations
+
+
+def test_a_legends_short_form_with_brackets_and_a_short_form_spelled_out_after_it():
+    page = "Widget levels. ABC, apple bread cake; Lp(a), lipoprotein(a); WDG, widget gear."
+    assert er.legends(page)[0][1]["Lp(a)"] == "lipoprotein(a)"
+    text = (
+        "Gears such as the SNAPP (Symptoms, nutrition on a soft diet, antibiotic use, pancreas,"
+        " pain at the end) model predict widgets."
+    )
+    assert er.spelled_out(text) == {
+        "SNAPP": "Symptoms, nutrition on a soft diet, antibiotic use, pancreas, pain at the end"
+    }
+    assert er.spelled_out("The WDG (widget, gear) and ABC (apple, bread, cog) here.") == {
+        "ABC": "apple, bread, cog"
+    }
+
+
+def test_regimen_codes_written_out_or_marked_for_the_model():
+    pages = [
+        "widgetumab (abbreviated as ‘Wid’ in combinations) and rodamide (abbreviated as ‘R’ in"
+        " combinations) and dexwidget (abbreviated as ‘d’\nin combinations) are used."
+    ]
+    codes = er.regimen_codes(pages)
+    assert codes == {"Wid": "widgetumab", "R": "rodamide", "d": "dexwidget"}
+    assert er.regimen_drugs("WidRd", codes) == ["widgetumab", "rodamide", "dexwidget"]
+    assert er.regimen_drugs("GeaRd", codes) == []  # a regimen with a part not given
+    assert er.regimen_drugs("CD38", codes) is None and er.regimen_drugs("WDG", codes) is None
+    assert er.regimen_drugs("WRDs", codes) is None  # a short form's plural
+    src = {"legends": [[]], "list": {}, "list_pages": [], "text": {}, "bare": [""]}
+    src["regimens"] = codes
+    row = {"page": 1, "text": "WidRd or GeaRd is used in gears.", "id": "r:1"}
+    answers = {"r:1": {"text_sha": er.wording_sha(row["text"]), "abbr": {"GeaRd": "="}}}
+    got, _ = er.expand([row], src, answers)
+    assert got[0]["abbr"] == [
+        ["WidRd", "widgetumab, rodamide and dexwidget", "document"],
+        ["GeaRd", None, None, [], "regimen"],
+    ]
+    assert got[0]["expanded"].startswith("Widgetumab, rodamide and dexwidget (WidRd) or GeaRd")
+
+
+def test_abbrev_todo_marks_regimens_and_asks_again_after_an_equals(tmp_path):
+    import sqlite3
+
+    db = tmp_path / "library.db"
+    con = sqlite3.connect(str(db))
+    con.executescript(
+        "create table documents(id integer primary key, json text);"
+        "create table rows(id text, doc integer, page integer, section text, context text, "
+        "text text, abbr text);"
+    )
+    con.execute("insert into documents values(0, ?)", (json.dumps({"tag": "EHA WG 2031"}),))
+    abbr = json.dumps([["GeaRd", None, None, [], "regimen"], ["QX", None, None]])
+    con.execute("insert into rows values('a:1', 0, 3, null, null, 'GeaRd QX.', ?)", (abbr,))
+    con.commit()
+    con.close()
+    got = er.abbrev_todo(str(db))
+    assert got[0]["ask"] == ["GeaRd", "QX"] and got[0]["regimen"] == ["GeaRd"]
+    sha = er.wording_sha("GeaRd QX.")
+    said = {"a:1": {"text_sha": sha, "abbr": {"GeaRd": "=", "QX": "="}}}
+    assert len(er.abbrev_todo(str(db), said)) == 1
+    said["a:1"]["abbr"]["GeaRd"] = "gearumab, rodamide and dexwidget"
+    assert er.abbrev_todo(str(db), said) == []
+
+
+# ------------------------------------------- item 9: a short form that is also an English word
+
+
+def test_a_stop_word_the_legend_defines_is_written_out_where_upper_case():
+    row = "Widget repair is recommended in severe AS as soon as gears fail."
+    page = "Table 3. " + row + " AS, axle slip; WDG, widget gear."
+    legs = [[] for _ in range(2)]
+    legs[0].append((len(er.bare("Table 3. " + row)), {"AS": "axle slip", "WDG": "widget gear"}))
+    src = {"legends": legs, "list": {}, "list_pages": [], "text": {}, "bare": [er.bare(page), ""]}
+    got, _ = er.expand([{"page": 1, "text": row, "id": "s:1"}], src)
+    assert got[0]["abbr"] == [["AS", "axle slip", "legend"]]
+    assert got[0]["expanded"].startswith("Widget repair is recommended in severe axle slip (AS) as")
+    # not defined by a legend: left as a word
+    src["legends"] = [[], []]
+    got, _ = er.expand([{"page": 1, "text": row, "id": "s:1"}], src)
+    assert "abbr" not in got[0]
+
+
+def test_a_regimens_code_of_one_capital_is_written_out():
+    codes = {"Wid": "widgetumab", "R": "rodamide", "d": "dexwidget"}
+    src = {"legends": [[]], "list": {}, "list_pages": [], "text": {}, "bare": [""]}
+    src["regimens"] = codes
+    row = {"page": 1, "text": "WidRd or Rd is used in gears.", "id": "r:1"}
+    got, _ = er.expand([row], src)
+    assert got[0]["abbr"] == [
+        ["WidRd", "widgetumab, rodamide and dexwidget", "document"],
+        ["Rd", "rodamide and dexwidget", "document"],
+    ]
+    # without the guideline's codes "Rd" is no short form
+    src["regimens"] = {}
+    got, _ = er.expand([dict(row, text="Rd is used in gears.")], src)
+    assert "abbr" not in got[0]
+
+
+def test_a_name_or_marker_a_legend_defines_stays_a_stop_word():
+    row = "Widget repair (LoE 2) is recommended in AS."
+    legs = [[(0, {"AS": "axle slip", "LoE": "level of evidence"})]]
+    src = {"legends": legs, "list": {}, "list_pages": [], "text": {}, "bare": [er.bare(row)]}
+    got, _ = er.expand([{"page": 1, "text": row, "id": "s:1"}], src)
+    assert [a[0] for a in got[0]["abbr"]] == ["AS"]
+
+
+# ------------------------------------------------- items 8-9: abbreviations, legends
+
+
+def test_a_list_entry_in_small_letters_ends_the_long_form_beside_it():
+    page = (
+        "DIAL           Widget lifetime prediction                       NA              Not applicable\n"
+        "DM             Widget mellitus                                  NAFLD           Non-alcoholic gear disease\n"
+        "e-widgets      Electronic widgets\n"
+        "                                                                NRT             Nut-replacement therapy\n"
+    )
+    got = er._list_page(page)
+    assert got["DM"] == "Widget mellitus"
+    assert got["NRT"] == "Nut-replacement therapy"
+    page = "VKA            Vitamin W antagonist\nVmax           Peak widget velocity\nWG             Widget gear\n"
+    got = er._list_page(page)
+    assert got["VKA"] == "Vitamin W antagonist" and got["Vmax"] == "Peak widget velocity"
+
+
+def test_a_long_form_going_on_is_not_read_as_an_entry():
+    page = (
+        "COMPLETE         Complete vs. partial widgets to                  HOST-WIDGET-P-    Harmonizing widget\n"
+        "                 Treat Gears After Early PCI for                                    Strategy for Gears\n"
+        "                 STEMI                                                              Dose & Widget TECH\n"
+        "CR               Cardiac rehabilitation                                             HR"
+        "                Hazard ratio\n"
+    )
+    got = er._list_page(page)
+    assert "STEMI" not in got
+
+
+def test_a_short_form_is_not_looked_up_without_its_last_capital():
+    sources = {"legends": [], "list": {}, "text": {"WD": [(1, "widget-dose")]}}
+    assert er._document_longs(sources, "WDM")[0] == []
+    assert er._document_longs(sources, "WDs")[0] == ["widget-dose"]
+
+
+def test_dotted_joined_and_subscripted_short_forms_are_found():
+    found = [x[2] for x in er.abbreviations_in("Give 5 mg b.i.d if Qp:Qs >1.5, Vmax ≥4 or A&E.")]
+    assert found == ["b.i.d", "Qp:Qs", "Vmax", "A&E"]
+    assert [x[2] for x in er.abbreviations_in("Give widgets i.v. daily.")] == ["i.v."]
+
+
+def test_a_long_form_the_row_gives_is_not_written_again():
+    sources = {"legends": [[(1, {"WDU": "widget dependency unit", "GT": "gear tension"})]]}
+    sources.update(list={}, text={})
+    rows, _ = er.expand(
+        [
+            {
+                "id": "a",
+                "page": 1,
+                "text": "Move to the widget dependency unit (WDU-level 2) if GT falls.",
+            }
+        ],
+        sources,
+    )
+    assert rows[0]["expanded"] == (
+        "Move to the widget dependency unit (WDU-level 2) if gear tension (GT) falls."
+    )
+
+
+def test_a_small_word_does_not_open_a_long_form():
+    assert er.sh_long("ALT", "normalisation and/or improvement of liver parameters") is None
+    assert er.sh_long("WG", "the use of widget gears") == "widget gears"
+
+
+def test_first_uses_leave_the_reference_list_out():
+    plain = [
+        "Body of the widget guideline by the European Society of Widget Gears (ESWG).",
+        "More body.",
+        "References\n1. Gear guideline of the European Society of Wheels (ESWG). 2012.",
+    ]
+    assert [x[1] for x in er.first_uses(plain)["ESWG"]] == ["European Society of Widget Gears"]

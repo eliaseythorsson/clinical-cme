@@ -3,20 +3,14 @@
 """The podcast episode index (issue #238): episode_index.py, the maintainer's builder. No test
 goes to the network: `build` takes the function that fetches."""
 
-import importlib.util
 import json
-import os
 
 import pytest
 
+from conftest import load_script
 from examples import cme, maintain
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-spec = importlib.util.spec_from_file_location(
-    "episode_index", os.path.join(ROOT, "episode_index.py")
-)
-ei = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(ei)
+ei = load_script("episode_index")
 
 FEED = b"""<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd"

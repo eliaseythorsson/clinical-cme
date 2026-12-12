@@ -1,21 +1,18 @@
 # SPDX-License-Identifier: MIT
-"""Issue #263 (part of #249): BTS marked statements as rows, by rule. evidence_rows.py does not
-ship; every text here is generated in BTS's shape (BMJ's doubled marks, soft hyphens, two
-columns), none is a guideline's."""
+"""The bts family (`bts_rows`, `bts`): BTS marked statements as rows, by rule (issue #263, part of
+#249), with the fixes of issues #334 and #338 (figure captions, a point's end, tables inside a
+recommendation). evidence_rows.py does not ship; every text here is generated in BTS's shape
+(BMJ's doubled marks, soft hyphens, two columns), none is a guideline's."""
 
-import importlib.util
 import json
 import os
 import shutil
 
 import pytest
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-spec = importlib.util.spec_from_file_location(
-    "evidence_rows", os.path.join(ROOT, "evidence_rows.py")
-)
-er = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(er)
+from conftest import load_script
+
+er = load_script("evidence_rows")
 
 SHY = "­"
 FOOT = "Smith AB, et al. Thorax 2031;86:1–40. doi:10.1136/thorax-2031-000001"
@@ -335,3 +332,70 @@ def test_a_good_practice_point_that_leads_into_its_list_is_read_with_it():
         "lumen vs adjacent artery) ºº Lack of widget tapering.",
         "Widget scans should be read by two people.",
     ]
+
+
+def test_a_bts_figure_caption_inside_a_statement_is_taken_out():
+    rows = er.bts_captions(
+        [
+            {
+                "text": "Offer widgets when there has ii4 Figure 4 Widget treatment algorithm. "
+                "WA, widget arm; GB, gadget box. been no gadget."
+            },
+            {"text": "See figure 2 for widgets."},
+        ]
+    )
+    assert [r["text"] for r in rows] == [
+        "Offer widgets when there has been no gadget.",
+        "See figure 2 for widgets.",
+    ]
+
+
+# ------------------------------------------- item 7: BTS, a point's end and a table inside
+
+
+def test_a_bts_point_ends_where_the_text_after_it_is_less_indented():
+    page = "\n".join(
+        [
+            "   Good practice points",
+            "   ✓ Widgets should be set to a target range",
+            "       rather than a fixed gear (see recommendations A1 and",
+            "       A2).",
+            "      It is recommended that all widgets admitted to the hall",
+            "   should have a target range set at the time of entry.",
+            "",
+        ]
+    )
+    rows = er.bts_rows([page])
+    assert [r["text"] for r in rows] == [
+        "Widgets should be set to a target range rather than a fixed gear (see recommendations "
+        "A1 and A2)."
+    ]
+
+
+def test_a_table_set_inside_a_bts_recommendation_is_left_out():
+    page = "\n".join(
+        [
+            "▸ Consider widgets that are unfit for gears for treatment with",
+            "  stereotactic widget oiling",
+            "",
+            "",
+            "  Table 1 Definition and terms relating to widgets (see",
+            "  also figure 5)",
+            "",
+            "  Widget                   Focal, rounded gear ≤3 cm diameter",
+            "  Sprocket                 The part of a widget that turns",
+            "   SW, small widget.",
+            "",
+            "Widget M, et al. Gazette 2015;70:1-54.",
+            "                         Widget guidelines",
+            "",
+            "",
+            "       (SWO) or rod ablation (RA) if technically suit-",
+            "       able. Grade C",
+        ]
+    )
+    rows = er.bts_rows([page])
+    assert rows[0]["text"] == (
+        "Consider widgets that are unfit for gears for treatment with stereotactic widget oiling "
+        "(SWO) or rod ablation (RA) if technically suitable."
+    )
