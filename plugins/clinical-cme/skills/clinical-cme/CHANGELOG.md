@@ -5,6 +5,14 @@ describe the skill; **page update** entries describe the learner's page, which u
 at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 [eliaseythorsson/clinical-cme](https://github.com/eliaseythorsson/clinical-cme/issues).
 
+## Unreleased
+
+- **Your library is reached without `gh` (#386).** Where the GitHub command line is not signed in,
+  or its token has expired, the files of a library kept in a repository (topic cards, confirmed
+  rows, the papers list and, on a miss, the database) are fetched with git instead, one file at
+  a time, and the confirmed rows and papers list are written back the same way. Before, such a
+  session checked every claim on the web.
+
 ## What is new in version 8.13.0
 
 The evidence library rebuilt so that each part of it is held in one place (#366). For you as a

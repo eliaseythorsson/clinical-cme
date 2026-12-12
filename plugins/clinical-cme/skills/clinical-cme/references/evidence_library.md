@@ -31,7 +31,19 @@ How each file is fetched, into the work folder (`<work>`; when preparing ahead, 
   <work>/<file>`, from the branch the library's own job writes its index to (`index` by default)
   for `cards.jsonl` and, on a miss, `library.db.gz` (the engine unpacks it and asks it first,
   and falls back to the lines by itself when this Python cannot ask a database; a repository
-  without it: `library.jsonl.gz`); `confirmed.jsonl` from the default branch (below);
+  without it: `library.jsonl.gz`); `confirmed.jsonl` from the default branch (below).
+  **When `gh` fails** (not signed in, a token that expired, "not found"), fetch the same file
+  with git, which reaches a repository the session can clone without `gh`. Only that file is
+  downloaded, and git's folder is removed afterwards, so no copy of the library stays behind.
+  Every fetch in this file, `gh api … > <work>/<file>`, goes this way (`<branch>`: `index`, or
+  `HEAD` for the default branch), into a `.part` file renamed only when one route succeeded:
+
+  ```
+  { gh api 'repos/<owner>/<repo>/contents/<file>?ref=<branch>' -H 'Accept: application/vnd.github.raw' > "<work>/<file>.part" || { d=$(mktemp -d) && git -C "$d" init -q && git -C "$d" remote add origin https://github.com/<owner>/<repo> && git -C "$d" fetch -q --depth 1 --filter=blob:none origin <branch> && git -C "$d" show FETCH_HEAD:<file> > "<work>/<file>.part"; r=$?; rm -rf "$d"; [ $r -eq 0 ]; }; } && mv "<work>/<file>.part" "<work>/<file>" || { rm -f "<work>/<file>.part"; false; }
+  ```
+
+  When both fail (a file not on that branch yet, a repository out of reach), nothing is left
+  in the work folder: the file is not there yet;
 - **a folder on their computer that is connected to this session**: copy the same files from it
   into the work folder.
 
@@ -83,17 +95,24 @@ learner's: never published, attached or sent anywhere else.
   and differs from that copy (`cmp -s`), write it back: to a repository, `gh api -X PUT
   repos/<owner>/<repo>/contents/confirmed.jsonl -f message='Confirmed rows' -f
   content="$(base64 -w0 <work>/confirmed.jsonl)"`, adding `-f sha=<its sha>` (`gh api
-  repos/<owner>/<repo>/contents/confirmed.jsonl --jq .sha`) when the file was there; to a folder,
-  over the one beside the index.
+  repos/<owner>/<repo>/contents/confirmed.jsonl --jq .sha`) when the file was there; when `gh`
+  fails, with git (it downloads no file but the one it writes, and keeps every other file of
+  the repository as it is):
+
+  ```
+  d=$(mktemp -d) && git clone -q --depth 1 --filter=blob:none --no-checkout https://github.com/<owner>/<repo> "$d" && git -C "$d" sparse-checkout set --no-cone /confirmed.jsonl && git -C "$d" checkout -q && cp "<work>/confirmed.jsonl" "$d"/ && git -C "$d" add confirmed.jsonl && git -C "$d" -c user.name=clinical-cme -c user.email=clinical-cme@users.noreply.github.com commit -q -m 'Confirmed rows' && git -C "$d" push -q origin HEAD; r=$?; rm -rf "$d"; [ $r -eq 0 ]
+  ```
+
+  To a folder, over the one beside the index.
 - A session that cannot write there (a repository it may only read, a folder not connected)
   goes on without putting it back, and says nothing to the learner: the rows are read against
   their page again next time, and confirmed then.
 
 A private repository answers "not found" to a session it is not attached to: where the
 session has a tool for adding a repository, add this one for reading first (it is the learner's
-own, and they named it), then fetch.
+own, and they named it), then fetch (by `gh`, else by git as above).
 
-A session that can reach neither goes on without it, and says so once in the testing check or
+A session that can reach it by neither goes on without it, and says so once in the testing check or
 when asked; the round is checked by the web routes as before.
 
 The library is the learner's, for their own use:
@@ -131,4 +150,4 @@ Like the confirmed rows, the list is the learner's: never published, attached or
   `<work>/suggested.theirs.jsonl`, run `evidence-confirm --work <work> --merge-papers
   <work>/suggested.theirs.jsonl` (none there: skip both), and write `<work>/suggested.jsonl` back
   as `confirmed.jsonl` is written (`-f message='Papers worth adding'`, `-f sha=` when the file was
-  there). A session that cannot write there goes on and says nothing.
+  there; with git, `suggested.jsonl` and that message). A session that cannot write there goes on and says nothing.
