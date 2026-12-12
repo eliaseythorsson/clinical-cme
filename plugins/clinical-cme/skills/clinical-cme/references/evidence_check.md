@@ -119,8 +119,8 @@ your list file; `<skill>` the folder that holds `references/`.
    cited.
 5. **The ladder: the library on a miss.** When `evidence-match` prints `misses` (the claims
    for which the small files gave no `confirmed` or `agreed` row), run its `then` line once: it brings the
-   library's database into `<work>` (a repository: the `gh api` command it gives; a folder:
-   copy the file it names). Then ask `evidence-match` again for those claims only, and settle
+   library's database into `<work>` (a repository: the command it gives, which tries `gh api`
+   and, when that fails, git; a folder: copy the file it names). Then ask `evidence-match` again for those claims only, and settle
    them by 3 and 4. A confirmed or agreed row you judge does not say what its claim says makes that
    claim a miss too. A shell that cannot bring the library in: go on to the open index's
    passages and the web for them, and say `library not reached` in the claim's **Note**.

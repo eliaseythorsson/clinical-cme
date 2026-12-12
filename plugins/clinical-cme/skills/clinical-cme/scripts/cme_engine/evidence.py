@@ -12,6 +12,7 @@ import json
 import math
 import os
 import re
+import shlex
 import sqlite3
 import zlib
 
@@ -484,9 +485,27 @@ def library_fetch(work, place):
             "where `start` printed `library` (evidence_library.md)" % work
         )
     if LIBRARY_REPO_RE.match(place):
+        # gh first; when it fails (not signed in, an expired token), git fetches the one file
+        # (issue #386). Written to a .part file and renamed only when a route succeeded, so a
+        # failed fetch never leaves an error page where the database should be.
+        name = EVIDENCE_DB + ".gz"
+        part = shlex.quote(os.path.join(work, name + ".part"))
         return (
-            "gh api 'repos/%s/contents/%s.gz?ref=index' -H 'Accept: application/vnd.github.raw' "
-            "> %s" % (place, EVIDENCE_DB, os.path.join(work, EVIDENCE_DB + ".gz"))
+            "{ gh api 'repos/%s/contents/%s?ref=index' -H 'Accept: application/vnd.github.raw' > %s "
+            '|| { d=$(mktemp -d) && git -C "$d" init -q && git -C "$d" remote add origin '
+            'https://github.com/%s && git -C "$d" fetch -q --depth 1 --filter=blob:none origin '
+            'index && git -C "$d" show FETCH_HEAD:%s > %s; }; } && mv %s %s || { rm -f %s; false; }'
+            % (
+                place,
+                name,
+                part,
+                place,
+                name,
+                part,
+                part,
+                shlex.quote(os.path.join(work, name)),
+                part,
+            )
         )
     return "copy %s (else %s) from the folder %s into %s" % (
         EVIDENCE_DB + ".gz",

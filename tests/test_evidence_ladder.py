@@ -6,6 +6,8 @@ Every text here is generated; none is a guideline's."""
 
 import json
 import os
+import shutil
+import subprocess
 
 import pytest
 
@@ -99,7 +101,11 @@ def test_the_library_is_fetched_from_where_the_ledger_says(work):
     out = match(work, "zebra; paddock")
     assert out["misses"] == ["1"]
     assert "gh api 'repos/someone/their-library/contents/library.db.gz?ref=index'" in out["then"]
-    assert "> %s)" % os.path.join(work.path, "library.db.gz") in out["then"]
+    # issue #386: git when gh fails, into a .part file renamed only when a route succeeded
+    assert 'git -C "$d" fetch -q --depth 1 --filter=blob:none origin index' in out["then"]
+    assert "remote add origin https://github.com/someone/their-library" in out["then"]
+    target = os.path.join(work.path, "library.db.gz")
+    assert "mv %s.part %s" % (target, target) in out["then"]
     # a folder the learner keeps it in
     with open(state, "w", encoding="utf-8") as f:
         json.dump({"profile": {"library": "/Users/someone/library"}}, f)
@@ -228,3 +234,45 @@ def test_the_simulation_report_gives_each_claims_step_by_number(tmp_path):
     assert ladder["totals"]["passage"] == 2 and ladder["totals"]["unrecorded"] == 1
     text = "\n".join(simulate.ladder_markdown(ladder))
     assert "## Check ladder" in text and "SECRET" not in text and "Totals: confirmed row 1" in text
+
+
+@pytest.mark.skipif(not shutil.which("git"), reason="no git")
+def test_the_fetch_falls_back_to_git_when_gh_fails(tmp_path):
+    """Issue #386: the command `then` gives, run by a shell where `gh` fails, brings the
+    database in with git (a bare repository stands in for GitHub); a repository that has no
+    such file leaves nothing behind and fails."""
+    origin = tmp_path / "github" / "someone" / "their-library"
+    seed = tmp_path / "seed"
+    git = ["git", "-c", "user.name=t", "-c", "user.email=t@example.org"]
+    subprocess.run(["git", "init", "-q", "--bare", str(origin)], check=True)
+    subprocess.run(
+        ["git", "-C", str(origin), "config", "uploadpack.allowFilter", "true"], check=True
+    )
+    subprocess.run(["git", "init", "-q", "-b", "index", str(seed)], check=True)
+    (seed / "library.db.gz").write_bytes(b"the database")
+    subprocess.run(git + ["-C", str(seed), "add", "."], check=True)
+    subprocess.run(git + ["-C", str(seed), "commit", "-q", "-m", "index"], check=True)
+    subprocess.run(["git", "-C", str(seed), "push", "-q", str(origin), "index"], check=True)
+    stub = tmp_path / "bin"
+    stub.mkdir()
+    (stub / "gh").write_text("#!/bin/sh\necho 'gh: not logged in' >&2\nexit 1\n")
+    (stub / "gh").chmod(0o755)
+    env = dict(
+        os.environ,
+        PATH="%s%s%s" % (stub, os.pathsep, os.environ.get("PATH", "")),
+        GIT_CONFIG_COUNT="1",
+        GIT_CONFIG_KEY_0="url.%s/.insteadOf" % (tmp_path / "github").as_uri(),
+        GIT_CONFIG_VALUE_0="https://github.com/",
+        GIT_ALLOW_PROTOCOL="file",
+    )
+    work = tmp_path / "work"
+    work.mkdir()
+    command = cme.library_fetch(str(work), "someone/their-library")
+    run = subprocess.run(["sh", "-c", command], env=env, capture_output=True, text=True)
+    assert run.returncode == 0, run.stderr
+    assert (work / "library.db.gz").read_bytes() == b"the database"
+    assert sorted(os.listdir(work)) == ["library.db.gz"]
+    command = cme.library_fetch(str(work), "someone/no-such-library")
+    run = subprocess.run(["sh", "-c", command], env=env, capture_output=True, text=True)
+    assert run.returncode != 0
+    assert sorted(os.listdir(work)) == ["library.db.gz"]
