@@ -5,7 +5,6 @@ looked for on the web; evidence_index.py, which does not ship, builds those inde
 
 import gzip
 import hashlib
-import importlib.util
 import json
 import os
 import shutil
@@ -13,16 +12,12 @@ import subprocess
 
 import pytest
 
-from conftest import SKILL
+from conftest import SKILL, load_script
 from examples import cme
 from test_work_folder import Round
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-spec = importlib.util.spec_from_file_location(
-    "evidence_index", os.path.join(ROOT, "evidence_index.py")
-)
-ei = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(ei)
+ei = load_script("evidence_index")
 
 AF = (
     "Oral anticoagulation is recommended in patients with atrial fibrillation and a CHA2DS2-VA "

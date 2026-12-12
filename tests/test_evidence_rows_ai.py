@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: MIT
 """Issue #268 (part of #249): the AI pass for ESC guidelines. What the model reads, its answer
-read as rows, the merge with the rule's rows, and the merged rows in the library's index and
-database. Every text here is generated in ESC's layout; none is a guideline's."""
+read as rows, the merge with the rule's rows (a sub-heading read into a row cut, issue #348), the
+model's rows file and its PDF, and the merged rows in the library's index and database. Every
+text here is generated in ESC's layout; none is a guideline's."""
 
 import json
 import os
@@ -446,3 +447,61 @@ def test_a_table_sub_heading_the_rule_read_into_a_row_is_left_to_the_model():
         assert er.ai_wording(text, "Widget ablation should be considered in widget pauses.") is None
     same = "Widget ablation should be considered in widget pauses."
     assert er.ai_wording(same, same) is None
+
+
+def test_a_sub_heading_read_into_a_rows_start_is_cut_and_the_models_section_taken():
+    text = "Management of widgets β-Blockers should be considered in patients with gears."
+    assert er.context_cut(text, "Management of widgets") == (
+        "β-Blockers should be considered in patients with gears."
+    )
+    text = "Management of widgets is recommended in patients with gears."
+    assert er.context_cut(text, "Management of widgets") == text  # the sentence's own words
+    assert er.context_cut(text, None) == text
+    rule, model = "Recommendation Table 2 — Widgets", "Recommendation Table 3 — Gears"
+    assert er.better_section(rule, model) == model
+    assert er.better_section("Recommendation Table 22 — Widgets", "Recommendation Table 22A") == (
+        "Recommendation Table 22 — Widgets"
+    )
+    assert er.better_section("Recommendation Table 4 — Widgets", "Table 4 — Widgets for gears") == (
+        "Recommendation Table 4 — Widgets"
+    )
+    assert er.better_section(None, "Widget care in gears") == "Widget care in gears"
+
+
+def test_merge_cuts_the_sub_heading_and_takes_the_models_table():
+    rule = [
+        {
+            "page": 3,
+            "section": "Recommendation Table 2 — Widgets",
+            "text": "Widget care Gears are recommended in all patients with loose widgets.",
+            "class": "I",
+            "level": "B",
+        }
+    ]
+    ai = [
+        {
+            "page": 3,
+            "section": "Recommendation Table 3 — Gears",
+            "context": "Widget care",
+            "text": "Gears are recommended in all patients with loose widgets.",
+            "class": "I",
+            "level": "B",
+        }
+    ]
+    rows, _ = er.merge(rule, ai)
+    assert rows[0]["text"] == "Gears are recommended in all patients with loose widgets."
+    assert rows[0]["section"] == "Recommendation Table 3 — Gears"
+    assert rows[0]["source"] == "rule+ai"
+
+
+def test_the_model_rows_file_leads_to_its_pdf(tmp_path):
+    (tmp_path / "_rows" / "sub").mkdir(parents=True)
+    (tmp_path / "sub").mkdir()
+    pdf = tmp_path / "sub" / "Widget 2031.pdf"
+    pdf.write_bytes(b"%PDF")
+    ai = str(tmp_path / "_rows" / "sub" / "Widget 2031.ai.jsonl")
+    assert er.ai_file(str(tmp_path), "sub/Widget 2031.pdf") == ai
+    assert er.pdf_of(ai) == str(pdf)
+    assert er.pdf_of(str(pdf)) == str(pdf)
+    gone = str(tmp_path / "_rows" / "Gadget 2031.ai.jsonl")
+    assert er.pdf_of(gone) == gone

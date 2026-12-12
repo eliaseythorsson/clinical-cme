@@ -43,6 +43,17 @@ DEFAULT_BLUEPRINT = os.path.join(SKILL, "templates", "blueprint.json")
 
 SUBPROCESS = os.environ.get("CME_TEST_SUBPROCESS") == "1"
 
+
+def load_script(name, path=None):
+    """A script of the repository that is no package (evidence_rows.py, evidence_index.py, ...),
+    loaded by its path as a new module named `name`: `path` under the root, by default
+    `name`.py at the root (issue #374: the one loader the tests of those scripts share)."""
+    spec = importlib.util.spec_from_file_location(name, os.path.join(ROOT, path or name + ".py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 # ---- running a script: in this process, or as its own process
 
 _compiled = {}

@@ -3,19 +3,10 @@
 after guideline tags, that `evidence_index.py library` indexes and the engine's `evidence-match`
 finds by tag, so a simulated round can be run with a library and compared with one without."""
 
-import importlib.util
-import os
-
+from conftest import load_script
 from examples import cme
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-
-
-def load(name, path):
-    spec = importlib.util.spec_from_file_location(name, os.path.join(ROOT, path))
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
+load = load_script
 
 
 def test_ten_generated_documents_indexed_under_their_tags_and_found_by_tag(tmp_path):

@@ -11,7 +11,7 @@ import pytest
 
 from examples import cme
 from test_evidence import ei, work  # noqa: F401 - `work` is the fixture the command tests use
-from test_evidence_rows import BODY, INTRO, pages
+from test_evidence_rows_nice import BODY, INTRO, pages
 
 ER = ei.rows_module()
 NICE_TAG = "NICE NG999 2031"
