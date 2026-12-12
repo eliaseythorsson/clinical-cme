@@ -58,11 +58,12 @@ check records, not read at the start of a round; a store without it → none yet
 is `done`:
 
 - **`helpers`**: start each as given (role, model, brief with paths only); wait for those marked
-  `wait`, and one with `after` once those are done; an author with `go_on` goes on with the
-  round it is writing (send it the brief; a new author if it cannot be reached). With short
-  questions and a case, the round is written in two steps: the questions with their kit, then the
-  case while the questions' checker runs in the background (issue #387); a later `fix` says to
-  wait for that checker too; the review sweep's tag checkers (`wait`
+  `wait`, and one with `after` once those are done. A helper with `go_on` is already at work:
+  an author goes on with the round it is writing (send it the brief; a new author if it cannot
+  be reached), a checker is waited for and never started twice (anew only if it stopped without
+  writing its file whole). With short questions and a case, the round is written in two steps:
+  the questions with their kit, then the case while the questions' checker runs in the
+  background (issue #387); the review sweep's tag checkers (`wait`
   false) run on in the background. Without helpers you are the author (`next.read` names
   `author.md`; description "Prepare the next round"), and a session that can run no checker
   passes `--no-evidence` (the evidence is then checked at the session, after the answers).

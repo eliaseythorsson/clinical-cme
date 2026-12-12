@@ -571,7 +571,8 @@ def test_the_questions_are_checked_while_the_case_is_written(learner):
     """Issue #387: with helpers, a round of short questions and a case is written Parts
     questions+kit first; then the same author goes on with Parts case while the questions'
     checker starts in the background, and the case's checker starts as soon as the case is
-    written, without waiting for the questions'. A checker that stopped is started again."""
+    written. The early checker is listed again (`go_on`) until its file is whole, and never
+    started a second time; a file without its end lines is not taken as checked."""
     outs = {"plan": turn(learner, "--store", learner.store())}
     learner.draft(lines(learner.listed()))
     later = take_aside(
@@ -585,29 +586,72 @@ def test_the_questions_are_checked_while_the_case_is_written(learner):
     assert roles(o["next"]) == [("author", True, None), ("checker", False, None)]
     writer, check = o["next"]["helpers"]
     assert "Parts: case" in writer["brief"] and writer["go_on"] is True
-    assert check["background"] is True
+    assert check["background"] is True and "go_on" not in check
     assert learner.p("next", "evidence_questions.md") in check["brief"]
-    # called again before the author is done: the author only, the checker not twice
+    # called again before the author is done: the checker listed as already at work
     again = turn(learner)
-    assert roles(again["next"]) == [("author", True, None)]
-    assert "Parts: case" in again["next"]["helpers"][0]["brief"]
-    # the case written: its checker and the tag checker; the questions' checker is waited for
+    assert roles(again["next"]) == [("author", True, None), ("checker", False, None)]
+    assert again["next"]["helpers"][1]["go_on"] is True
+    # the case written: the early checker waited for (go_on), the case's and the tags' started
     put_back(learner, case_files)
     outs["check"] = o = turn(learner)
     assert o["phase"] == "prepare_checking"
-    assert roles(o["next"]) == [("checker", True, None), ("tag checker", True, None)]
-    assert learner.p("next", "evidence_case.md") in o["next"]["helpers"][0]["brief"]
-    assert "still at work" in o["next"]["fix"][0] and "sealed_questions.md" in o["next"]["fix"][0]
-    # the questions' checker stopped without its file: the next call starts it again
+    assert roles(o["next"]) == [
+        ("checker", True, None),
+        ("checker", True, None),
+        ("tag checker", True, None),
+    ]
+    first, second = o["next"]["helpers"][:2]
+    assert first["go_on"] is True and learner.p("next", "evidence_questions.md") in first["brief"]
+    assert "go_on" not in second and learner.p("next", "evidence_case.md") in second["brief"]
+    assert "go_on" in o["next"]["fix"][0] and "sealed_questions.md" in o["next"]["fix"][0]
+    # a repeated call: the same list, the early checker still `go_on`, never a fresh one
+    assert turn(learner)["next"]["helpers"] == o["next"]["helpers"]
+    # the others done, the questions' file half written (no end lines): still waited for
     put_back(learner, {k: v for k, v in later.items() if k != "evidence_questions.md"})
+    half = "\n".join(
+        line
+        for line in later["evidence_questions.md"].splitlines()
+        if not line.startswith(("Checked:", "Keys contradicted:"))
+    )
+    learner.write(os.path.join("next", "evidence_questions.md"), half)
     o = turn(learner)
     assert o["phase"] == "prepare_checking"
     assert roles(o["next"]) == [("checker", True, None)]
-    assert learner.p("next", "evidence_questions.md") in o["next"]["helpers"][0]["brief"]
+    assert o["next"]["helpers"][0]["go_on"] is True
     put_back(learner, later)
     outs["finish"] = o = turn(learner)
     assert o["phase"] == "prepared" and o["next"]["result"]["stashed"] is True
     assert_blind(outs)
+
+
+def test_the_split_without_a_checker_or_with_everything_written_at_once(learner):
+    """Issue #387: `--no-evidence` hands out no checker while the case is written; an author who
+    wrote all four files in the first step goes straight to both checkers, waited for; a
+    questions part without its kit gets no early checker (it needs the kit's cards)."""
+    turn(learner, "--store", learner.store())
+    learner.draft(lines(learner.listed()))
+    evidence = take_aside(
+        learner,
+        ["evidence_questions.md", "evidence_case.md"]
+        + [n for n in os.listdir(learner.p("next")) if n.startswith("tag_results_")],
+    )
+    o = turn(learner)  # all written at once
+    assert o["phase"] == "prepare_checking"
+    assert [h.get("go_on") for h in o["next"]["helpers"][:2]] == [None, None]
+    assert roles(o["next"])[:2] == [("checker", True, None), ("checker", True, None)]
+    case = take_aside(learner, ["sealed_case.md", "kit_case.md"])
+    o = turn(learner, "--no-evidence")
+    assert o["phase"] == "prepare_writing" and roles(o["next"]) == [("author", True, None)]
+    kit = take_aside(learner, ["kit_questions.md"])
+    o = turn(learner)
+    assert roles(o["next"]) == [("author", True, None)]  # no kit: no early checker
+    put_back(learner, dict(case, **kit))
+    o = turn(learner)
+    assert o["phase"] == "prepare_checking"
+    assert [h.get("go_on") for h in o["next"]["helpers"][:2]] == [None, None]
+    put_back(learner, evidence)
+    assert turn(learner)["phase"] == "prepared"
 
 
 def test_a_round_without_both_parts_is_written_whole(tmp_path):

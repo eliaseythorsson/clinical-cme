@@ -2108,6 +2108,32 @@ def part_written(E, work, sealed):
     return filled(os.path.join(folder, sealed)) and filled(os.path.join(folder, E.KIT_FOR[sealed]))
 
 
+def evidence_whole(E, work, sealed):
+    """Is a part's evidence file there with both its end lines (`Checked:`, `Keys contradicted:`)?
+    A checker still at work may have written part of it."""
+    path = os.path.join(work, E.NEXT_DIR, E.EVIDENCE_FOR[sealed])
+    if not filled(path):
+        return False
+    with open(path, encoding="utf-8") as fh:
+        text = fh.read()
+    return E.checked_counts(text) is not None and E.contradicted_keys(text) is not None
+
+
+def still_checking(E, work):
+    """The sealed files whose checker was started while the case was written (the mark's
+    `handed`) and whose evidence file is not whole yet: that checker is waited for, never started
+    a second time while it may still be writing (issue #387)."""
+    handed = prep_mark(E, work).get("handed") or []
+    return [s for s in handed if not evidence_whole(E, work, s)]
+
+
+def early_checker(E, folder, sealed, flags, wait):
+    """The checker started on the questions while the case is written, as `next` lists it on
+    later calls: `go_on`, already at work (start it anew only if it stopped without its file)."""
+    helper = checker(E, folder, sealed, flags["evidence"], flags["checker"])
+    return dict(helper, wait=wait, go_on=True)
+
+
 def unchecked(E, work, plan):
     """The sealed files written whose evidence file is missing or empty."""
     folder = os.path.join(work, E.NEXT_DIR)
@@ -2159,9 +2185,10 @@ def read_prep_phase(E, work, helpers=None):
         return PREP_REVISING
     if helpers is None:
         helpers = ledger_flags(E, work)["helpers"]
-    if prep_split(plan, helpers) and not part_written(E, work, E.SEALED_FILES[1]):
+    case = os.path.join(work, E.NEXT_DIR, E.SEALED_FILES[1])
+    if prep_split(plan, helpers) and not filled(case):
         return PREP_WRITING  # the case still to write, the questions' checker at work meanwhile
-    if helpers and unchecked(E, work, plan):
+    if helpers and (unchecked(E, work, plan) or still_checking(E, work)):
         return PREP_CHECKING
     return PREP_FINISHING
 
@@ -2233,7 +2260,7 @@ def prep_step(E, args, ph, flags):
     if ph == PREP:
         return planning(E, args, flags)
     if ph == PREP_WRITING:
-        return prep_writing(E, args.work, flags)
+        return prep_writing(E, args.work, flags, no_evidence=args.no_evidence)
     if ph == PREP_CHECKING and not args.no_evidence:
         return prep_checking(E, args.work, flags)
     if ph in (PREP_CHECKING, PREP_FINISHING, PREP_REVISING):
@@ -2306,7 +2333,7 @@ def planning(E, args, flags):
     return nxt
 
 
-def prep_writing(E, work, flags, first=False):
+def prep_writing(E, work, flags, first=False, no_evidence=False):
     """The next round is not written yet: the author writes it (Parts all), or you, without helpers.
     A round split in two (`prep_split`) is written Parts questions+kit first; then the same author
     goes on with Parts case while the questions' checker starts in the background (issue #387)."""
@@ -2320,15 +2347,18 @@ def prep_writing(E, work, flags, first=False):
         elif not filled(os.path.join(folder, E.SEALED_FILES[0])):
             parts = SPLIT_PARTS
             nxt["helpers"] = [author(folder, parts, flags["author"], wait=True)]
-        else:
+        else:  # the questions written (their kit too, or Parts case writes it): the case next
             parts = "case"
             nxt["helpers"] = [dict(author(folder, parts, flags["author"], wait=True), go_on=True)]
             questions = E.SEALED_FILES[0]
             handed = prep_mark(E, work).get("handed") or []
-            if (
-                part_written(E, work, questions)
+            if questions in handed:  # started on an earlier call: listed, never started twice
+                if not evidence_whole(E, work, questions):
+                    nxt["helpers"].append(early_checker(E, folder, questions, flags, wait=False))
+            elif (
+                not no_evidence
+                and part_written(E, work, questions)  # a checker needs the kit's cards too
                 and questions in unchecked(E, work, plan)
-                and questions not in handed
             ):
                 nxt["helpers"].append(
                     checker(E, folder, questions, flags["evidence"], flags["checker"])
@@ -2385,18 +2415,16 @@ def prep_checking(E, work, flags):
     plan = prep_plan(E, work)
     folder = next_folder(E, work)
     helpers = []
-    handed = prep_mark(E, work).get("handed") or []
-    early = [
-        s for s in unchecked(E, work, plan) if s in handed
-    ]  # started while the case was written
+    early = still_checking(E, work)
+    for sealed in early:
+        helpers.append(early_checker(E, folder, sealed, flags, wait=True))
     for sealed in unchecked(E, work, plan):
-        if sealed in early:
-            continue
-        helpers.append(
-            dict(checker(E, folder, sealed, flags["evidence"], flags["checker"]), wait=True)
-        )
-    if handed:  # handed out once: a later call that still finds it unchecked starts it again
-        set_mark(E, work, handed=[])
+        if sealed not in early:
+            helpers.append(
+                dict(checker(E, folder, sealed, flags["evidence"], flags["checker"]), wait=True)
+            )
+    if (prep_mark(E, work).get("handed") or []) != early:  # whole now: no longer waited for
+        set_mark(E, work, handed=early)
     for entry in tag_lists(E, work, plan, "tag"):
         helpers.append(dict(tag_checker(E, entry, flags["checker"]), wait=True))
     for entry in tag_lists(E, work, plan, "review"):
@@ -2418,8 +2446,9 @@ def prep_checking(E, work, flags):
     if early:
         nxt["fix"].insert(
             0,
-            "the checker started on %s while the case was written is still at work: wait for it "
-            "too (if it has stopped, the next `turn --prepare` starts it again)" % ", ".join(early),
+            "the checker with `go_on` was started on %s while the case was written: wait for it; "
+            "start it anew only if it has stopped without writing its file whole"
+            % ", ".join(early),
         )
     return nxt
 
