@@ -566,6 +566,21 @@ def test_without_the_index_it_reads_the_snapshot_shipped_with_the_skill_and_says
     assert again["index"]["source"] == "snapshot"
 
 
+def test_a_downloaded_index_damaged_inside_its_stream_falls_back_to_the_snapshot(graded):
+    """Issue #384: bytes changed early in episodes.jsonl.gz's compressed stream raise zlib's
+    own error, not an OSError: like a download cut off, the shipped snapshot answers."""
+    write_index(graded.p(cme.LISTEN_INDEX_FILE), *index())
+    with open(graded.p(cme.LISTEN_INDEX_FILE), "rb") as f:
+        packed = f.read()
+    flipped = bytes(b ^ 0xFF for b in packed[20:60])
+    with open(graded.p(cme.LISTEN_INDEX_FILE), "wb") as f:
+        f.write(packed[:20] + flipped + packed[60:])
+    out = graded.run_json(
+        "listen-match", "--work", graded.path, "--specific", "case=x", "--topic", "case=sepsis"
+    )
+    assert out["index"]["source"] == "snapshot"
+
+
 def test_it_refuses_an_ungraded_round_and_words_for_an_item_that_gets_no_episode(tmp_path):
     rnd = Round(tmp_path).setup()
     rnd.start()
