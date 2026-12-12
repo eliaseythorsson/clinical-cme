@@ -95,7 +95,8 @@ With `helpers` true (`next.keep`) and a session that can start helper agents:
 
 Starting a helper: `next.helpers` gives each one's role, model, description and brief (paths
 only); start it as given, in the background or waited for as it says, and one with `after` once
-that helper is done; preparing the next round runs the same way (`turn --prepare`,
+that helper is done; one with `go_on` is already at work: send an author its brief, wait for a
+checker; start it anew only if it cannot be reached or stopped without its file; preparing the next round runs the same way (`turn --prepare`,
 `preparing.md` §2).
 
 Wait only for a helper marked `wait` (in a round, an author; preparing, the checkers too). When

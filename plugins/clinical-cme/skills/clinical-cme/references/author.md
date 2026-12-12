@@ -120,6 +120,10 @@ Planning notes:
 ## 2. Parts and order
 
 - `Parts: all` (the usual): all four files below.
+- `Parts: questions+kit` (preparing ahead, issue #387): `sealed_questions.md` and
+  `kit_questions.md`, then reply `done`; a checker starts on them while you write the case, which
+  comes next as `Parts: case` (to you again, or to a new author who reads them first). Write them
+  as finished as in `all`: nothing in them is revisited when the case is written.
 - `Parts: questions`: `sealed_questions.md` only, as fast as you can — the learner is waiting
   for it.
 - `Parts: case`: `sealed_case.md` and `kit_case.md`, and `kit_questions.md` if it is not in

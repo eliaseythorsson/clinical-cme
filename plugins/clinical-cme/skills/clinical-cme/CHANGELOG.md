@@ -12,6 +12,11 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
   rows, the papers list and, on a miss, the database) are fetched with git instead, one file at
   a time, and the confirmed rows and papers list are written back the same way. Before, such a
   session checked every claim on the web.
+- **A round is prepared a few minutes sooner (#387).** With short questions and a case, the
+  author writes the questions and their feedback first; their sources are checked while it
+  writes the case, and the case's sources as soon as the case is written. Before, both checks
+  waited for the whole round. The questions are still written before the case, and the case is
+  kept clear of them as before.
 
 ## What is new in version 8.13.0
 

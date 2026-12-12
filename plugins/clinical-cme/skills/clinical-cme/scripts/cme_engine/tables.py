@@ -185,7 +185,9 @@ COMMANDS = (
         "`prepare --if-needed --allow-unreflected` (prepare only, `prepare_only.md`; `say` then holds its one-line "
         "reply). Reads the preparation's phase from `W/next/` and the publish set: `prepare` (nothing planned "
         "from the ledger as it stands: runs `prepare`, clearing drafts of an older plan first), "
-        "`prepare_writing` (the author, Parts `all`), `prepare_checking` (a checker per sealed file without its "
+        "`prepare_writing` (the author, Parts `all`; with helpers, short questions and a case not first, Parts "
+        "`questions+kit`, then Parts `case` while the questions' checker runs, issue #387), "
+        "`prepare_checking` (a checker per sealed file without its "
         "evidence file and a tag checker per list, waited for; the review sweep's in the background), "
         "`prepare_finishing` (runs `finish-prepare`, with `--no-evidence` when an evidence file is missing and no "
         "checker runs, `--no-evidence` given or helpers off; its error back to the author, Parts `headers` with "
@@ -829,7 +831,7 @@ WORK_FILES = (
         "check), the author and the checkers (the next round's files; `tag_results_<n>.md`, "
         "`review_results_<n>.md`, the tags' results), `finish-prepare` (`lint.md`: what the lint found, "
         "for the author), `turn --prepare` (`turn_prepare.json`: the round sent back once, the review sweep "
-        "filed, for the plan as it stands)",
+        "filed, the questions' checker started while the case is written, for the plan as it stands)",
         "`finish-prepare` (`tag_results_<n>.md`), `tag-checks --results` (`review_results_<n>.md`); the "
         "author for `lint.md` and the tag results; a tag checker for its list",
     ),
