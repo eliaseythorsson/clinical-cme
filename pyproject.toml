@@ -34,3 +34,9 @@ ignore = [
 # The formatter wraps code at line-length (100) but never splits a string literal or a comment;
 # E501 flags only the lines that run well past it, as Black's B950 does
 max-line-length = 120
+
+[tool.pytest.ini_options]
+# the suite is tests/ (CI runs `pytest tests`); sim/test_library.py is the simulator's script for
+# the ten-document test library, not a test module, and a bare `pytest` at the root collided with
+# tests/test_library.py
+testpaths = ["tests"]

@@ -37,6 +37,7 @@ from .library_format import (
     AGREED_SOURCE,
     CARDS_VERSION,
     DB_VERSION,
+    LIST_SEP,
     ROW_EXTRA,
     NotCardsFile,
     cards_version,
@@ -647,6 +648,14 @@ def match_rows(indexes, words, tag, top=EVIDENCE_TOP, confirmed=None):
     return out
 
 
+def _listed(value):
+    """A list field of a row as a list of words: the readers give a list (library_format.py);
+    a string, joined by LIST_SEP as a database column holds it, is split the same way."""
+    if isinstance(value, str):
+        value = [x for x in value.split(LIST_SEP) if x]
+    return [str(x) for x in value or []]
+
+
 def _row_extras(row, doc):
     """{context, expanded, unexplained} of a row, each only where set; none for a tester's
     export, whose rows are paraphrases (issue #275)."""
@@ -657,16 +666,12 @@ def _row_extras(row, doc):
         out["context"] = str(row["context"])
     if row.get("expanded"):
         out["expanded"] = str(row["expanded"])[:EVIDENCE_PASSAGE]
-    left = row.get("unexplained")
-    if isinstance(left, str):
-        left = [x for x in left.split("; ") if x]
+    left = _listed(row.get("unexplained"))
     if left:
-        out["unexplained"] = [str(x) for x in left]
-    kinds = row.get("disputed")
-    if isinstance(kinds, str):
-        kinds = [x for x in kinds.split("; ") if x]
+        out["unexplained"] = left
+    kinds = _listed(row.get("disputed"))
     if kinds:  # issue #344: read the page before using the row
-        out["disputed"] = [str(x) for x in kinds]
+        out["disputed"] = kinds
     if row.get("second_text"):
         out["second_text"] = str(row["second_text"])[:EVIDENCE_PASSAGE]
     return out
