@@ -267,9 +267,11 @@ def test_the_engine_reads_the_database_first_and_the_lines_when_it_cannot(work):
     assert again["claims"] == out["claims"]
 
 
-def test_a_database_that_fails_to_unpack_leaves_nothing_behind_and_fails_again(work):
-    """Issue #384: a cut-off library.db.gz stops the call, and leaves no half-written
-    library.db that the next call would take for a database and quietly not read."""
+@pytest.mark.parametrize("damage", ["cut off", "corrupt"])
+def test_a_database_that_fails_to_unpack_leaves_nothing_behind_and_fails_again(work, damage):
+    """Issue #384: a library.db.gz cut off half-way, or with bytes changed inside its stream
+    (zlib's own error, not an OSError), stops the call with its message, and leaves no
+    half-written library.db that the next call would take for a database and quietly not read."""
     if not ei.has_fts5():
         pytest.skip("this Python's sqlite3 has no FTS5")
     header, rows = HF
@@ -278,8 +280,14 @@ def test_a_database_that_fails_to_unpack_leaves_nothing_behind_and_fails_again(w
     with open(work.p("library.db"), "rb") as f:
         packed = gzip.compress(f.read())
     os.remove(work.p("library.db"))
+    if damage == "cut off":
+        packed = packed[: len(packed) // 2]
+    else:  # the whole length, 64 bytes in the middle of the stream flipped
+        middle = len(packed) // 2
+        flipped = bytes(b ^ 0xFF for b in packed[middle : middle + 64])
+        packed = packed[:middle] + flipped + packed[middle + 64 :]
     with open(work.p("library.db.gz"), "wb") as f:
-        f.write(packed[: len(packed) // 2])  # a download cut off half-way
+        f.write(packed)
     args = ("evidence-match", "--work", work.path, "--find", "1=finerenone; HFpEF")
     for _ in range(2):
         r = work.run(*args, ok=False)
@@ -346,6 +354,20 @@ def test_it_refuses_what_is_not_an_index_and_options_out_of_form(work):
         f.write(b'{"kind": "episode_index", "shows": []}\n')
     r = work.run("evidence-match", "--work", work.path, "--find", "1=a; b", ok=False)
     assert "is not an evidence index" in json.loads(r.stdout)["error"]
+
+
+def test_a_lines_index_damaged_inside_its_stream_is_refused_with_a_message(work):
+    """Issue #384: bytes changed inside library.jsonl.gz's compressed stream raise zlib's own
+    error, not an OSError: the call still says the file is not readable, never a traceback."""
+    write(work.p("library.jsonl.gz"), PERSONAL)
+    with open(work.p("library.jsonl.gz"), "rb") as f:
+        packed = f.read()
+    middle = len(packed) // 2
+    flipped = bytes(b ^ 0xFF for b in packed[middle : middle + 32])
+    with open(work.p("library.jsonl.gz"), "wb") as f:
+        f.write(packed[:middle] + flipped + packed[middle + 32 :])
+    r = work.run("evidence-match", "--work", work.path, "--find", "1=a; b", ok=False)
+    assert "is not a readable evidence index" in json.loads(r.stdout)["error"]
 
 
 def test_the_learners_library_never_leaves_the_work_folder(work):

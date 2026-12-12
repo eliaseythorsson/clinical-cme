@@ -6,6 +6,7 @@ read by its version, one of a newer version for what this engine knows, with one
 update the plugin; the builder finds the module beside itself before the plugin's. Every text
 here is generated; none is a guideline's."""
 
+import gzip
 import json
 import os
 import shutil
@@ -279,6 +280,22 @@ def test_newer_cards_are_read_for_what_the_engine_knows_and_say_so(work):
     assert "tomorrow" not in row
     out = match(work)
     assert "update the plugin" in out["say"]
+
+
+def test_a_cards_file_damaged_inside_its_stream_reads_as_a_value_error(tmp_path):
+    """Issue #384: zlib's own error from a damaged cards.jsonl.gz comes out as the ValueError
+    read_cards_file promises, so the engine and the export say so instead of a traceback."""
+    header = {"kind": lf.CARDS_KIND, "v": lf.CARDS_VERSION}
+    card = {"point": "X-01a", "tag": "WS widgets 2031", "rows": [{"id": "a1:2.1", "text": "W."}]}
+    lines = [header] + [dict(card, point="X-%02da" % n) for n in range(200)]
+    plain = "".join(json.dumps(x) + "\n" for x in lines).encode("utf-8")
+    packed = gzip.compress(plain)
+    middle = len(packed) // 2
+    flipped = bytes(b ^ 0xFF for b in packed[middle : middle + 32])
+    path = tmp_path / "cards.jsonl.gz"
+    path.write_bytes(packed[:middle] + flipped + packed[middle + 32 :])
+    with pytest.raises(ValueError):
+        lf.read_cards_file(str(path))
 
 
 def test_a_row_confirmed_twice_in_one_file_keeps_its_latest_confirmation(tmp_path):
