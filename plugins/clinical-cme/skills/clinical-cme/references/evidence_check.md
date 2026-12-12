@@ -232,9 +232,10 @@ confirm that a recommendation exists, never a figure the primary source was not 
 
 ## 4. What to write
 
-One Markdown file at the output path, one block per claim, in the order of the list. Write it
-as `<output path>.part` and rename it to the output path once its end lines are in, so that a
-file at the output path is always whole (a preparation may read it while you work).
+One Markdown file at the output path, one block per claim, in the order of the list. A file
+you create: write it as `<output path>.part` and rename it to the output path once its end
+lines are in, so that a file at the output path is always whole (a preparation may read it
+while you work). Lines added to a file that is already there are added in place.
 
 ```markdown
 ### 1. <the claim, in one line>
