@@ -117,7 +117,7 @@ def test_the_disputes_are_settled_before_the_abbreviations_are_written_out(tmp_p
     folder, path = library(tmp_path)
     rid = er.file_sha(path) + ":1.1~2"
     told = {"id": rid, "kinds": ["twin"], "verdict": "neither", "correct": {"text": SETTLED}}
-    asked = {"row": rid, "text_sha": er.text_sha(SETTLED), "abbr": {"RX": "rear axle"}}
+    asked = {"row": rid, "text_sha": er.wording_sha(SETTLED), "abbr": {"RX": "rear axle"}}
     folder, path = library(tmp_path / "b", **{er.SETTLED_FILE: [told], er.ABBREV_FILE: [asked]})
     lines, report = read(path, folder)
     line = by_page(lines)[(2, "1.1")]

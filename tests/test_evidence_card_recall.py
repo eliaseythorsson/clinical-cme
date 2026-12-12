@@ -241,7 +241,9 @@ def sha_of(path, row):
     """The `row_sha` card-todo gives a row, from its wording in the database now."""
     db = sqlite3.connect(path)
     try:
-        return ei.row_sha(db.execute("select text from rows where id = ?", (row,)).fetchone()[0])
+        return ei.rows_module().wording_sha(
+            db.execute("select text from rows where id = ?", (row,)).fetchone()[0]
+        )
     finally:
         db.close()
 
@@ -363,7 +365,7 @@ def test_answer_lines_old_and_new_are_read_and_the_latest_line_comes_last(tmp_pa
         {"key": "a" * 16, "keep": [], "note": "again"},
     ]
     path.write_text("".join(json.dumps(x) + "\n" for x in lines))
-    answers, problems = ei.read_card_answers(str(path))
+    answers, problems = ei.rows_module().read_card_answers(str(path))
     assert problems == [] and list(answers) == ["b" * 16, "c" * 16, "a" * 16]
     assert answers["a" * 16]["note"] == "again"
     assert ei.answer_pair(answers["a" * 16]) is None and ei.answer_pair(answers["c" * 16]) is None

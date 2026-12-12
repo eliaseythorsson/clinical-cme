@@ -477,8 +477,10 @@ _ROWS = {}
 
 def rows_module():
     """evidence_rows.py from beside this file, or None when it is not there (a library job that
-    fetched only this file builds passages alone, and its summary says so). It makes a
-    guideline's rows as the library holds them (`read_guideline`, issue #372)."""
+    fetched only this file builds passages alone, without rows or topic cards, and its summary
+    says so: `rows_note`, `cards_note`). It makes a guideline's rows as the library holds them
+    (`read_guideline`, issue #372) and reads the model's kept answers, the card pass's among
+    them (issue #373), so the `cards` and `card-todo` commands need it."""
     path = os.path.join(os.path.dirname(os.path.abspath(__file__)), ROWS_FILE)
     if path not in _ROWS:
         module = None
@@ -852,7 +854,7 @@ def build_cards(db_path, blueprint, today, top=CARD_ROWS, candidates=0, answers=
 
     With `candidates` (issue #310) each pair is matched to that many rows, the candidates of the
     card pass (`docs/card-pass.md`; `card_candidates`, issue #339), and its card is what the model's answer kept of them
-    (`answers`, `read_card_answers`; `settle_pair`, `choose_card`): the rows an earlier answer
+    (`answers`, the kept answers of kind "cards"; `settle_pair`, `choose_card`): the rows an earlier answer
     for the pair kept join its candidates (issue #339), so that asking it again can keep them;
     a pair without a current answer keeps the card its latest earlier answer made
     (`awaiting`), or else the rows the rank alone keeps, as without the pass. A pair whose
@@ -1071,9 +1073,29 @@ def build_cards(db_path, blueprint, today, top=CARD_ROWS, candidates=0, answers=
 # point with its candidates and keeps only the rows that govern it, each with a one-line
 # paraphrase, or none. Its answers are kept in the library folder (`_rows/_cards.ai.jsonl`,
 # never in this repository), one line a pair, keyed by `card_key`: a pair whose point, tag or
-# candidates changed is asked again.
+# candidates changed is asked again. The file is read, and an answer's staleness judged, by
+# evidence_rows.py's kept answers (kind "cards", issue #373: `kept_answers_of`).
 
-CARD_PARAPHRASE_WORDS = 40  # a paraphrase of more words is not one line
+
+def kept_answers_of():
+    """evidence_rows.py, whose section of kept model answers reads the card pass's answers
+    and holds the hashes its key and kept rows are named by (issue #373). The card pass reads
+    rows, which only it makes: without it there is no card pass."""
+    module = rows_module()
+    if module is None:
+        raise ImportError("%s is not beside evidence_index.py: the card pass needs it" % ROWS_FILE)
+    return module
+
+
+def card_answer_fits(answer, rows):
+    """Whether a card pass's answer can stand for a pair with these candidate rows: it keeps
+    only rows among them (an answer that names another row is `faulty`, and asked again;
+    kind "cards" of the kept answers)."""
+    if answer is None:
+        return False
+    return kept_answers_of().KINDS["cards"].why_stale(answer, {"rows": rows}) is None
+
+
 CARD_PASS_COUNTS = (
     "kept",
     "rows_kept",
@@ -1087,83 +1109,15 @@ CARD_PASS_COUNTS = (
 )
 
 
-def _wording_hash(text):
-    """The hash of a row's wording (spaces folded) as `card_key` and `row_sha` read it."""
-    return hashlib.sha256(" ".join(str(text).split()).encode()).hexdigest()
-
-
-def row_sha(text):
-    """12 hex that name a candidate row's wording in the card pass (`card-todo`), which an
-    answer copies beside each row it keeps (issue #339): a carried card (`choose_card`) holds a
-    kept row of an answer that names its pair only while its wording is still the one the
-    paraphrase was written from. Unlike the tester export's `text_sha` it reads every sign
-    (a "<" read again as ">" changes it)."""
-    return _wording_hash(text)[:12]
-
-
 def card_key(point, tag, rows):
     """16 hex that name a pair of the card pass: the point's text (without the tags it cites,
     case and spaces folded), the tag (as `tag_key`) and the candidate rows (their ids and the
     hash of their wording, in any order). A change to any of them asks the pair again."""
     body = " ".join(POINT_TAGS_RE.sub("", point or "").casefold().split())
-    rows = sorted("%s %s" % (r["id"], _wording_hash(r["text"])) for r in rows)
+    wording_hash = kept_answers_of().wording_hash
+    rows = sorted("%s %s" % (r["id"], wording_hash(r["text"])) for r in rows)
     told = "\n".join([body, tag_key(tag)] + rows)
     return hashlib.sha256(told.encode("utf-8")).hexdigest()[:16]
-
-
-def read_card_answers(path):
-    """({key: answer}, problems) of the card pass's answers kept in `path` (a missing file:
-    none): JSON lines {"key", "subtopic", "point", "tag", "keep": [{"row", "row_sha",
-    "paraphrase"}], "note"} (the first pass's lines without the pair and `row_sha`), `keep` in
-    the model's order and empty when no candidate governs the point; a later line for a key
-    wins. A line
-    that is not a JSON object, has no key, or whose `keep` is not a list of distinct rows each
-    with a paraphrase of one line (at most CARD_PARAPHRASE_WORDS words) is a problem, and its
-    pair is asked again."""
-    if not path or not os.path.isfile(path):
-        return {}, []
-    got, problems = {}, []
-    with open(path, encoding="utf-8") as f:
-        for n, line in enumerate(f, 1):
-            line = line.strip()
-            if not line or line.startswith("```"):
-                continue
-            try:
-                x = json.loads(line)
-            except ValueError:
-                problems.append("line %d: not JSON" % n)
-                continue
-            if not isinstance(x, dict) or not x.get("key"):
-                problems.append("line %d: no key" % n)
-                continue
-            keep = x.get("keep")
-            why = None
-            if not isinstance(keep, list):
-                why = "keep is not a list"
-            else:
-                seen = set()
-                for k in keep:
-                    para = k.get("paraphrase") if isinstance(k, dict) else None
-                    if not isinstance(k, dict) or not isinstance(k.get("row"), str):
-                        why = "a kept row with no id"
-                    elif not k["row"] or k["row"] in seen:
-                        why = "a kept row with no id, or twice"
-                    elif not isinstance(para, str) or not para.strip() or "\n" in para.strip():
-                        why = "row %s: no paraphrase of one line" % k["row"]
-                    elif len(para.split()) > CARD_PARAPHRASE_WORDS:
-                        why = "row %s: paraphrase of more than %d words" % (
-                            k["row"],
-                            CARD_PARAPHRASE_WORDS,
-                        )
-                    if why:
-                        break
-                    seen.add(k["row"])
-            if why:
-                problems.append("line %d: %s" % (n, why))
-                continue
-            got.pop(str(x["key"]), None)  # the latest line last: `answers_by_pair`'s order
-            got[str(x["key"])] = x
-    return got, problems
 
 
 def answer_pair(answer):
@@ -1187,15 +1141,6 @@ def answers_by_pair(answers):
         if pair:
             out.setdefault(pair, []).append(answer)
     return out
-
-
-def card_answer_fits(answer, rows):
-    """Whether a card pass's answer can stand for a pair with these candidate rows: it keeps
-    only rows among them (an answer that names another row is `faulty`, and asked again)."""
-    if answer is None:
-        return False
-    ids = {r["id"] for r in rows}
-    return all(k["row"] in ids for k in answer["keep"])
 
 
 def _answered_card(card, rows, answer):
@@ -1367,7 +1312,7 @@ def choose_card(card, settled, top, told, faulty=False, ranked=None):
             k
             for k in seed["keep"]
             if k["row"] in held
-            and (not named or k.get("row_sha") == row_sha(held[k["row"]]["text"]))
+            and (not named or kept_answers_of().card_row_holds(k, held[k["row"]]))
         ]
         if keep or not seed["keep"]:
             told["carried"] += 1
@@ -1392,13 +1337,14 @@ def card_todo(db_path, blueprint, answers, candidates=CARD_CANDIDATES, tags=(), 
         db_path, blueprint, "", candidates=candidates, answers=answers, todo=True
     )
     want = {tag_key(t) for t in tags or ()}
+    wording_sha = kept_answers_of().wording_sha
     out = []
     for card in lines[1:]:
         if want and tag_key(card["tag"]) not in want:
             continue
         rows = []
         for r in card["rows"]:
-            one = {"row": r["id"], "row_sha": row_sha(r["text"]), "page": r["page"]}
+            one = {"row": r["id"], "row_sha": wording_sha(r["text"]), "page": r["page"]}
             for k in ("section", "context", "strength", "level"):
                 if r.get(k) not in (None, ""):
                     one[k] = r[k]
@@ -2084,6 +2030,9 @@ def main_card_pass(args):
     if not os.path.isfile(args.db):
         print(json.dumps({"ok": False, "error": "%s is not a file" % args.db}))
         return 1
+    if rows_module() is None:  # it reads the card pass's answers (issue #373)
+        print(json.dumps({"ok": False, "error": "%s is not beside evidence_index.py" % ROWS_FILE}))
+        return 1
     if not has_fts5():  # the cards are matched by full-text search, as the build makes them
         print(json.dumps({"ok": False, "error": "this Python's sqlite3 has no FTS5"}))
         return 1
@@ -2095,7 +2044,8 @@ def main_card_pass(args):
         blueprint = json.load(f)
     folder = os.path.dirname(os.path.dirname(os.path.abspath(args.db)))
     path = args.answers or os.path.join(folder, lf.AI_FOLDER, lf.CARD_ANSWERS)
-    answers, problems = read_card_answers(path)
+    answers = kept_answers_of().answers(folder, "cards", path)
+    problems = answers.problems
     if args.command == "cards":
         today = args.today or dt.date.today().isoformat()
         lines, said = build_cards(
@@ -2258,12 +2208,11 @@ def main(argv=None):
         db = args.db or re.sub(r"(\.jsonl)?(\.gz)?$", "", args.out) + ".db"
         if has_fts5():
             said["db"], said["db_bytes"] = db, write_db(db, header, rows, kept)
-            if bp:
+            if bp and rows_module() is not None:
                 with open(bp, encoding="utf-8") as f:
                     blueprint = json.load(f)
-                answers, problems = read_card_answers(
-                    os.path.join(args.folder, lf.AI_FOLDER, lf.CARD_ANSWERS)
-                )
+                answers = kept_answers_of().answers(args.folder, "cards")
+                problems = answers.problems
                 lines, said["cards"] = build_cards(
                     db, blueprint, today, args.card_rows, args.card_candidates, answers
                 )
@@ -2272,6 +2221,10 @@ def main(argv=None):
                 lines[0]["blueprint"] = file_sha(bp)
                 out = args.cards or os.path.join(os.path.dirname(args.out) or ".", lf.CARDS_FILE)
                 said["cards"]["out"], said["cards"]["bytes"] = out, write_cards(out, lines)
+            elif bp:  # passages alone: no rows, so no card to make
+                said["cards_note"] = (
+                    "%s is not beside evidence_index.py: no rows, no topic cards" % (ROWS_FILE)
+                )
             elif not args.no_cards:
                 said["cards_note"] = "no blueprint.json beside evidence_index.py: no topic cards"
         else:

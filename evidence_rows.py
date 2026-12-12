@@ -144,9 +144,10 @@ Module map, the sections in their order. A family's section reads only from the 
     a guideline no rule reads                 `generic_rows`, `with_generic`
     graded and BTS: the second reading        `second_merge`
     twins (issue #348)                        `mark_twins`
-    settled from the page (issue #358)        `read_settled`, `apply_settled`
+    settled from the page (issue #358)        `apply_settled`
     the families                              PARSERS, FAMILY_FILES, FALLBACK, `rule_rows`, `nice`, ...
-    a guideline as the library holds it       `read_guideline`, `kept_answers`, `row_pairs`
+    kept model answers (issue #373)           KINDS, `answers`, `Answers`, `kept_answers`, the hashes
+    a guideline as the library holds it       `read_guideline`, `row_pairs`
     the command line                          `main`
 
 Python 3.8+, standard library only; PDFs need `pdftotext` and `pdfinfo` (poppler-utils).
@@ -155,6 +156,7 @@ Python 3.8+, standard library only; PDFs need `pdftotext` and `pdfinfo` (poppler
 import argparse
 import bisect
 import collections
+import collections.abc
 import contextlib
 import difflib
 import fnmatch
@@ -1079,12 +1081,6 @@ ABBREV_REGIMEN_CODE = re.compile(
 ABBREV_STOP_DOT = r"(?<!\bvs)(?<!\be\.g)(?<!\bi\.e)(?<!\bal)(?<!\bSt)(?<!\b[A-Za-z])\."
 
 
-def text_sha(text):
-    """12 hex of the sha256 of a row's wording (whitespace collapsed, case kept): an answer
-    holds for the wording it was given."""
-    return hashlib.sha256(" ".join(str(text).split()).encode("utf-8")).hexdigest()[:12]
-
-
 def bare(text):
     """The lower-case letters and digits of a text, joined: a place in a page that pdftotext's
     line breaks and spacing do not move."""
@@ -1693,7 +1689,7 @@ def expand(rows, sources, answers=None):
             out.append(row)
             continue
         answer = answers.get(row.get("id"))
-        if answer and answer.get("text_sha") != text_sha(text):
+        if answer and KINDS["abbr"].why_stale(answer, row):
             report["answers"]["stale"] += 1
             answer = None
         given = (answer or {}).get("abbr") or {}
@@ -1773,49 +1769,6 @@ def expand(rows, sources, answers=None):
     return out, report
 
 
-def read_answers(path, key="abbr"):
-    """({row id: record}, problems) of a model's answers kept in `path` (a missing file: none):
-    JSON lines {"row", "text_sha", key: ...}, a later line for a row winning. A line that is not
-    a JSON object, has no row or text_sha, or whose `key` is not what it should be is a problem;
-    for the abbreviations, so is a long form of more than 12 words or equal to its short form."""
-    if not os.path.isfile(path):
-        return {}, []
-    got, problems = {}, []
-    with open(path, encoding="utf-8") as f:
-        for n, line in enumerate(f, 1):
-            line = line.strip()
-            if not line or line.startswith("```"):
-                continue
-            try:
-                x = json.loads(line)
-            except ValueError:
-                problems.append("line %d: not JSON" % n)
-                continue
-            if not isinstance(x, dict) or not x.get("row") or not x.get("text_sha"):
-                problems.append("line %d: no row or text_sha" % n)
-                continue
-            value = x.get(key)
-            if key == "abbr":
-                if not isinstance(value, dict):
-                    problems.append("line %d: abbr is not an object" % n)
-                    continue
-                bad = [
-                    k
-                    for k, v in value.items()
-                    if isinstance(v, str)
-                    and v != "="
-                    and (len(v.split()) > ABBREV_LONG_WORDS or v.strip() == k)
-                ]
-                if bad:
-                    problems.append("line %d: long form of %s" % (n, ", ".join(bad)))
-                    continue
-            elif key == "context" and value is not None and not isinstance(value, str):
-                problems.append("line %d: context is not text" % n)
-                continue
-            got[str(x["row"])] = x
-    return got, problems
-
-
 def abbrev_todo(db_path, answers=None, tags=None, limit=None):
     """The rows a model is asked about (`docs/abbreviation-pass.md`): those with an abbreviation
     no rule source explained or that the document explains in unlike ways, and no current
@@ -1823,7 +1776,7 @@ def abbrev_todo(db_path, answers=None, tags=None, limit=None):
     database's order: [{row, text_sha, tag, page, section, context, text, ask, seen,
     regimen}]; `regimen`, the abbreviations that are a drug regimen's code, which a model
     writes out drug by drug (an earlier "=" for one is no answer; issue #336)."""
-    answers = answers or {}
+    answers = as_answers(answers, "abbr")
     db = sqlite3.connect(db_path)
     try:
         columns = {r[1] for r in db.execute("pragma table_info(rows)")}
@@ -1851,15 +1804,9 @@ def abbrev_todo(db_path, answers=None, tags=None, limit=None):
         regimen = [e[0] for e in entries if e[2] is None and e[4:5] == ["regimen"]]
         if not ask:
             continue
-        sha = text_sha(text)
-        answer = answers.get(rid)
-        given = (answer or {}).get("abbr") or {}
-        if (
-            answer
-            and answer.get("text_sha") == sha
-            and all(a in given and (a not in regimen or given[a] != "=") for a in ask)
-        ):
+        if answers.done({"id": rid, "text": text, "ask": ask, "regimen": regimen}):
             continue
+        sha = wording_sha(text)
         item = {"row": rid, "text_sha": sha, "tag": tag, "page": page, "section": section}
         if context:
             item["context"] = context
@@ -1885,15 +1832,11 @@ def apply_context(rows, answers=None):
     nothing carried) and `without_pass` is set.
 
     report: {rows, by: {pass, ai, rule}, differ: [pages], without_pass}."""
-    answers = answers or {}
+    answers = as_answers(answers, "context")
     current = {}
     for row in rows:
-        got = answers.get(row.get("id"))
-        if (
-            got
-            and got.get("text_sha") == text_sha(row.get("text") or "")
-            and isinstance(got.get("context"), str)
-        ):
+        status, got = answers.for_row(row)
+        if status == CURRENT:
             current[row.get("id")] = " ".join(got["context"].split())
     read = bool(current) or any("context" in r for r in rows)
     out, by, differ = [], collections.Counter(), []
@@ -1958,17 +1901,18 @@ def context_todo(db_path, pdf, pages=None, every=False, halves=False, answers=No
             pages = sorted(p for p in seen if p <= len(whole))
     if not halves:
         left = right = ()
-    answers = answers or {}
+    answers = as_answers(answers, "context")
     rows = []
     for rid, page, text, _src in found:
-        if page not in pages:
-            continue
-        sha = text_sha(text)
-        got = answers.get(rid)
-        if got and got.get("text_sha") == sha and isinstance(got.get("context"), str):
+        if page not in pages or answers.done({"id": rid, "text": text}):
             continue
         rows.append(
-            {"row": rid, "text_sha": sha, "page": page, "start": " ".join(text.split()[:8])}
+            {
+                "row": rid,
+                "text_sha": wording_sha(text),
+                "page": page,
+                "start": " ".join(text.split()[:8]),
+            }
         )
     return esc_pass_text(whole, left, right, pages), rows
 
@@ -4732,13 +4676,12 @@ def with_ai(rows, path, family=None, reading=None):
     missing file: the rows as they are, report None), without the rule rows the model did not
     read (`merge`, `rule_only` False). Problems with the file's lines are in the
     report (`problems`, how many)."""
-    if not os.path.isfile(path):
+    got = model_answer(path)
+    if got is None:
         return rows, None
-    with open(path, encoding="utf-8") as f:
-        text = f.read()
-    if is_generic(text):  # issue #282: an answer in the publisher's own grades, not ESC's
-        return with_generic(rows, text, path, family, reading)
-    ai, problems = ai_rows(text)
+    if got.generic:  # issue #282: an answer in the publisher's own grades, not ESC's
+        return with_generic(rows, got.text, path, family, reading)
+    ai, problems = got.rows, got.problems
     # an answer that gives no row (empty, or not ESC's lines) has read nothing: the rule's rows
     # stand rather than being left out as unread
     merged, report = merge(rows, ai, rule_only=not ai)
@@ -5627,67 +5570,6 @@ SETTLED_SOURCE = "page"  # a row's `source` where the page gave it another readi
 SECOND_GRADE = ("second_strength", "second_level")  # the other reading's grade, beside second_text
 
 
-def second_sha(text):
-    """The short hash of a row's other reading (its `second_text`, "" where it has none) that a
-    settled answer may give as `second_sha` (issue #358): the first 12 hex digits of the SHA-256
-    of its wording with every run of white space one space, the ends trimmed."""
-    return hashlib.sha256(" ".join(str(text or "").split()).encode("utf-8")).hexdigest()[:12]
-
-
-def read_settled(path):
-    """({row id: answer}, problems) of the settled answers kept in `path` (a missing file: none;
-    the line's form above), a later line for a row winning. A line that is not a JSON object,
-    has no id, a verdict not of SETTLED_VERDICTS, no kinds (a list of words), a `fields` value
-    not of SETTLED_CHOICES, a `correct` that is not an object of text or a `second_sha` that is
-    not text is a problem, by its number; never its wording. A faulty line for a row also takes
-    back an earlier line for it, which it was written to replace."""
-    if not os.path.isfile(path):
-        return {}, []
-    got, problems = {}, []
-    with open(path, encoding="utf-8") as f:
-        for n, line in enumerate(f, 1):
-            line = line.strip()
-            if not line or line.startswith("```"):
-                continue
-            try:
-                x = json.loads(line)
-            except ValueError:
-                problems.append("line %d: not JSON" % n)
-                continue
-            if not isinstance(x, dict) or not x.get("id") or not isinstance(x["id"], str):
-                problems.append("line %d: no id" % n)
-                continue
-            kinds, fields, correct = x.get("kinds"), x.get("fields"), x.get("correct")
-            if x.get("verdict") not in SETTLED_VERDICTS:
-                why = "verdict %r" % (x.get("verdict"),)
-            elif (
-                not isinstance(kinds, list)
-                or not kinds
-                or not all(isinstance(k, str) for k in kinds)
-            ):
-                why = "no kinds"
-            elif fields is not None and (
-                not isinstance(fields, dict)
-                or any(
-                    fields.get(f) not in SETTLED_CHOICES for f, _ in SETTLED_FIELDS if f in fields
-                )
-            ):
-                why = "fields"
-            elif correct is not None and (
-                not isinstance(correct, dict)
-                or any(not isinstance(v, (str, type(None))) for v in correct.values())
-            ):
-                why = "correct"
-            elif "second_sha" in x and not isinstance(x["second_sha"], str):
-                why = "second_sha"
-            else:
-                got[x["id"]] = x
-                continue
-            got.pop(x["id"], None)
-            problems.append("line %d: %s" % (n, why))
-    return got, problems
-
-
 def _settled_row(row, answer, family):
     """(row, fault) of a disputed row and an answer that holds for it, its verdict `second` or
     `neither`: the row with each field as `answer` says, or None and why not."""
@@ -5748,13 +5630,11 @@ def apply_settled(rows, answers, family=None):
             continue
         seen.add(row["id"])
         page, verdict = row.get("page"), answer.get("verdict")
-        now = row.get("disputed") or []
+        why = KINDS["settled"].why_stale(answer, row)
         if verdict == "undecided":
             report["undecided"].append(page)
-        elif not now or sorted(set(now)) != sorted(set(answer.get("kinds") or [])):
-            report["stale"].append({"id": row["id"], "page": page, "why": "kinds"})
-        elif "second_sha" in answer and answer["second_sha"] != second_sha(row.get("second_text")):
-            report["stale"].append({"id": row["id"], "page": page, "why": "second"})
+        elif why:  # the row's kinds now other, or its other reading
+            report["stale"].append({"id": row["id"], "page": page, "why": why})
         elif verdict == "not_a_row":
             report["dropped"].append(page)
             continue
@@ -5855,6 +5735,502 @@ def bts(path, reading=None):
     return rule_rows("bts", path, reading)
 
 
+# ---------------------------------------------------------------- kept model answers (issue #373)
+#
+# Every answer a model gave that the library folder keeps (AI_FOLDER; guideline text, never in
+# this repository) is read here, by its kind. A kind names its file (`library_format`), the
+# key a line is found by, the rule by which an answer still holds for what it answered (else it
+# is stale and asked again), the problems of its lines and its to-do list:
+#
+#   kind         file                     key          holds while
+#   rows         <file>.ai.jsonl          the document  always: its rows are matched to the
+#                (ESC's tables, a generic             rule's by page and wording at each
+#                answer or a second reading,           build (`with_ai`); told apart by
+#                told apart by their lines)            content (`is_generic`)
+#   abbr         _abbrev.ai.jsonl         row          its `text_sha` is `wording_sha` of the
+#                                                      row's wording
+#   context      _context.ai.jsonl        row          as abbr, and its context is text
+#   settled      _settled.jsonl           id           the row is disputed by its `kinds`, and
+#                                                      its other reading is the `second_sha`
+#                                                      named, where one is
+#   cards        _cards.ai.jsonl          key          every row it keeps is among the pair's
+#                                                      candidates (the key, `card_key` of
+#                                                      evidence_index.py, names the point, the
+#                                                      tag and the candidates' wording); a
+#                                                      carried row while its `row_sha` is
+#                                                      `wording_sha` of the row's wording
+#   paraphrases  paraphrases.jsonl        row          its `text_sha` is `words_sha` of the
+#                                                      row's wording
+#
+# The hashes are those the answers were written with, and never change: `wording_sha` (the
+# wording with its runs of white space one space, every sign kept) and `words_sha` (the folded
+# words alone, as the index compares text; the tester export's). `answers(folder, kind)` gives a
+# kind's answers (`Answers`): a mapping of key to answer, with `problems`, `for_row(item)`
+# (current, stale or none, with the answer), `done(item)` and `todo(items)`.
+
+CURRENT, STALE, NONE = "current", "stale", "none"
+
+
+def wording_hash(text):
+    """The SHA-256 (hex) of a wording with every run of white space one space, the ends trimmed:
+    the card pass's key reads its candidates' wording by it (`card_key`)."""
+    return hashlib.sha256(" ".join(str(text).split()).encode("utf-8")).hexdigest()
+
+
+def wording_sha(text):
+    """12 hex that name a row's wording, every sign as read (`wording_hash`): the abbreviation
+    and context passes' `text_sha`, the card pass's `row_sha` (a "<" read again as ">" changes
+    it), and a settled answer's `second_sha`: an answer holds for the wording it was given."""
+    return wording_hash(text)[:12]
+
+
+def second_sha(text):
+    """The short hash of a row's other reading (its `second_text`, "" where it has none) that a
+    settled answer may give as `second_sha` (issue #358): `wording_sha` of its wording."""
+    return wording_sha(text or "")
+
+
+def folded_words(text):
+    """A text's words as the index compares them: folded (`library_format.fold_text`), letters
+    and digits only."""
+    return re.findall(r"[^\W_]+", lf.fold_text(text))
+
+
+def words_sha(text):
+    """What a paraphrase line names its row's wording by (`text_sha` of `paraphrases.jsonl`):
+    12 hex of the hash of its folded words (`folded_words`), which a sign's or a case's change
+    alone does not move."""
+    return hashlib.sha256(" ".join(folded_words(text)).encode("utf-8")).hexdigest()[:12]
+
+
+def _json_lines(path):
+    """(number, the line read as JSON, or None where it is not JSON) of each line of a kept
+    answer file that is not blank and not a Markdown fence."""
+    with open(path, encoding="utf-8") as f:
+        for n, line in enumerate(f, 1):
+            line = line.strip()
+            if not line or line.startswith("```"):
+                continue
+            try:
+                yield n, json.loads(line)
+            except ValueError:
+                yield n, None
+
+
+def read_answers(path, key="abbr"):
+    """({row id: record}, problems) of a model's answers kept in `path` (a missing file: none):
+    JSON lines {"row", "text_sha", key: ...}, a later line for a row winning. A line that is not
+    a JSON object, has no row or text_sha, or whose `key` is not what it should be is a problem;
+    for the abbreviations, so is a long form of more than 12 words or equal to its short form.
+    The abbreviation and context passes' reader (kinds abbr and context)."""
+    if not os.path.isfile(path):
+        return {}, []
+    got, problems = {}, []
+    for n, x in _json_lines(path):
+        if x is None:
+            problems.append("line %d: not JSON" % n)
+            continue
+        if not isinstance(x, dict) or not x.get("row") or not x.get("text_sha"):
+            problems.append("line %d: no row or text_sha" % n)
+            continue
+        value = x.get(key)
+        if key == "abbr":
+            if not isinstance(value, dict):
+                problems.append("line %d: abbr is not an object" % n)
+                continue
+            bad = [
+                k
+                for k, v in value.items()
+                if isinstance(v, str)
+                and v != "="
+                and (len(v.split()) > ABBREV_LONG_WORDS or v.strip() == k)
+            ]
+            if bad:
+                problems.append("line %d: long form of %s" % (n, ", ".join(bad)))
+                continue
+        elif key == "context" and value is not None and not isinstance(value, str):
+            problems.append("line %d: context is not text" % n)
+            continue
+        got[str(x["row"])] = x
+    return got, problems
+
+
+def read_settled(path):
+    """({row id: answer}, problems) of the settled answers kept in `path` (a missing file: none;
+    the line's form at `apply_settled`'s section), a later line for a row winning. A line that is
+    not a JSON object, has no id, a verdict not of SETTLED_VERDICTS, no kinds (a list of words), a
+    `fields` value not of SETTLED_CHOICES, a `correct` that is not an object of text or a
+    `second_sha` that is not text is a problem, by its number; never its wording. A faulty line
+    for a row also takes back an earlier line for it, which it was written to replace."""
+    if not os.path.isfile(path):
+        return {}, []
+    got, problems = {}, []
+    for n, x in _json_lines(path):
+        if x is None:
+            problems.append("line %d: not JSON" % n)
+            continue
+        if not isinstance(x, dict) or not x.get("id") or not isinstance(x["id"], str):
+            problems.append("line %d: no id" % n)
+            continue
+        kinds, fields, correct = x.get("kinds"), x.get("fields"), x.get("correct")
+        if x.get("verdict") not in SETTLED_VERDICTS:
+            why = "verdict %r" % (x.get("verdict"),)
+        elif not isinstance(kinds, list) or not kinds or not all(isinstance(k, str) for k in kinds):
+            why = "no kinds"
+        elif fields is not None and (
+            not isinstance(fields, dict)
+            or any(fields.get(f) not in SETTLED_CHOICES for f, _ in SETTLED_FIELDS if f in fields)
+        ):
+            why = "fields"
+        elif correct is not None and (
+            not isinstance(correct, dict)
+            or any(not isinstance(v, (str, type(None))) for v in correct.values())
+        ):
+            why = "correct"
+        elif "second_sha" in x and not isinstance(x["second_sha"], str):
+            why = "second_sha"
+        else:
+            got[x["id"]] = x
+            continue
+        got.pop(x["id"], None)
+        problems.append("line %d: %s" % (n, why))
+    return got, problems
+
+
+CARD_PARAPHRASE_WORDS = 40  # a card pass's paraphrase of more words is not one line
+
+
+def read_card_answers(path):
+    """({key: answer}, problems) of the card pass's answers kept in `path` (a missing file:
+    none; issue #310, `docs/card-pass.md`): JSON lines {"key", "subtopic", "point", "tag",
+    "keep": [{"row", "row_sha", "paraphrase"}], "note"} (the first pass's lines without the
+    pair and `row_sha`), `keep` in the model's order and empty when no candidate governs the
+    point; a later line for a key wins, and stands last in the order (evidence_index.py's
+    `answers_by_pair` and `settle_pair` read it). A line that is not a JSON object, has no key,
+    or whose `keep` is not a list of distinct rows each with a paraphrase of one line (at most
+    CARD_PARAPHRASE_WORDS words) is a problem, and its pair is asked again."""
+    if not path or not os.path.isfile(path):
+        return {}, []
+    got, problems = {}, []
+    for n, x in _json_lines(path):
+        if x is None:
+            problems.append("line %d: not JSON" % n)
+            continue
+        if not isinstance(x, dict) or not x.get("key"):
+            problems.append("line %d: no key" % n)
+            continue
+        keep = x.get("keep")
+        why = None
+        if not isinstance(keep, list):
+            why = "keep is not a list"
+        else:
+            seen = set()
+            for k in keep:
+                para = k.get("paraphrase") if isinstance(k, dict) else None
+                if not isinstance(k, dict) or not isinstance(k.get("row"), str):
+                    why = "a kept row with no id"
+                elif not k["row"] or k["row"] in seen:
+                    why = "a kept row with no id, or twice"
+                elif not isinstance(para, str) or not para.strip() or "\n" in para.strip():
+                    why = "row %s: no paraphrase of one line" % k["row"]
+                elif len(para.split()) > CARD_PARAPHRASE_WORDS:
+                    why = "row %s: paraphrase of more than %d words" % (
+                        k["row"],
+                        CARD_PARAPHRASE_WORDS,
+                    )
+                if why:
+                    break
+                seen.add(k["row"])
+        if why:
+            problems.append("line %d: %s" % (n, why))
+            continue
+        got.pop(str(x["key"]), None)  # the latest line last
+        got[str(x["key"])] = x
+    return got, problems
+
+
+def read_paraphrases(path):
+    """({row id: {"text_sha", "paraphrase"}}, problems) of the tester export's paraphrases kept
+    in `path` (a missing file: none; issue #275, `docs/tester-export.md`): JSON lines {"row",
+    "text_sha", "paraphrase"}, the paraphrase with its runs of white space one space ("": the
+    model found the row is not a recommendation), a later line for a row winning. A line that is
+    not a JSON object with a row, a text_sha and a paraphrase that is text is a problem, and
+    passed over."""
+    if not path or not os.path.isfile(path):
+        return {}, []
+    out, problems = {}, []
+    for n, rec in _json_lines(path):
+        if rec is None:
+            problems.append("line %d: not JSON" % n)
+            continue
+        if not isinstance(rec, dict):
+            problems.append("line %d: not an object" % n)
+            continue
+        rid, para = rec.get("row"), " ".join(str(rec.get("paraphrase") or "").split())
+        if rid and rec.get("text_sha") and isinstance(rec.get("paraphrase"), str):
+            out[str(rid)] = {"text_sha": str(rec["text_sha"]), "paraphrase": para}
+        else:
+            problems.append("line %d: no row, text_sha or paraphrase" % n)
+    return out, problems
+
+
+class ModelAnswer:
+    """A model's rows of one guideline (`<file>.ai.jsonl`, kind rows) as kept: `path`, `text`,
+    `generic` (an answer under the generic brief, `is_generic`: a guideline no rule reads, or a
+    graded or BTS guideline's second reading; else ESC's tables), and its `rows` and `problems`
+    as its form reads them (`generic_rows`, `ai_rows`)."""
+
+    def __init__(self, path):
+        self.path = path
+        with open(path, encoding="utf-8") as f:
+            self.text = f.read()
+        self.generic = is_generic(self.text)
+        self._read = None
+
+    def _rows(self):
+        if self._read is None:
+            self._read = (generic_rows if self.generic else ai_rows)(self.text)
+        return self._read
+
+    @property
+    def rows(self):
+        return self._rows()[0]
+
+    @property
+    def problems(self):
+        return self._rows()[1]
+
+
+def model_answer(path):
+    """The model's rows of a guideline kept in `path` (`ModelAnswer`), None where there is no
+    such file."""
+    return ModelAnswer(path) if os.path.isfile(path) else None
+
+
+def read_model_rows(folder):
+    """({document: ModelAnswer}, problems) of every guideline's model rows kept in `folder`
+    (its AI_FOLDER, sub-folders too), the document named as `ai_file` names it: its path in the
+    library folder without its extension ("sub/ESC AF 2024"). The passes' own files ("_" first:
+    no library file is named so) are not a guideline's. A file that cannot be read is a problem
+    by its name."""
+    out, problems = {}, []
+    root = os.path.join(folder, AI_FOLDER)
+    for base, dirs, files in os.walk(root):
+        dirs.sort()
+        for name in sorted(files):
+            if not name.endswith(AI_SUFFIX) or name.startswith("_"):
+                continue
+            rel = os.path.relpath(os.path.join(base, name), root).replace(os.sep, "/")
+            try:
+                out[rel[: -len(AI_SUFFIX)]] = ModelAnswer(os.path.join(base, name))
+            except (OSError, ValueError):
+                problems.append("%s: the file could not be read" % rel)
+    return out, problems
+
+
+def _stale_rows(answer, document):
+    return None  # matched to the rule's rows at each build, never by a hash
+
+
+def _stale_abbr(answer, row):
+    return None if answer.get("text_sha") == wording_sha(row.get("text") or "") else "wording"
+
+
+def _stale_context(answer, row):
+    if answer.get("text_sha") != wording_sha(row.get("text") or ""):
+        return "wording"
+    return None if isinstance(answer.get("context"), str) else "no context"
+
+
+def _stale_settled(answer, row):
+    now = row.get("disputed") or []
+    if not now or sorted(set(now)) != sorted(set(answer.get("kinds") or [])):
+        return "kinds"
+    if "second_sha" in answer and answer["second_sha"] != second_sha(row.get("second_text")):
+        return "second"
+    return None
+
+
+def _stale_card(answer, pair):
+    ids = {r["id"] for r in pair["rows"]}
+    return None if all(k["row"] in ids for k in answer["keep"]) else "rows"
+
+
+def _stale_paraphrase(answer, row):
+    return None if answer["text_sha"] == words_sha(row["text"]) else "wording"
+
+
+def _done_abbr(answer, row):
+    """An abbreviation answer is done for a row when it holds and gives every abbreviation
+    the row asks (`ask`), a regimen's code (`regimen`) not as "=" (issue #336)."""
+    given = answer.get("abbr") or {}
+    regimen = row.get("regimen") or ()
+    return all(a in given and (a not in regimen or given[a] != "=") for a in row.get("ask") or ())
+
+
+def _done_settled(answer, row):
+    return answer.get("verdict") != "undecided"
+
+
+class Kind:
+    """One kind of kept answer: `name`, `file` (in AI_FOLDER; None for the rows, one file a
+    guideline), `key` (the field a line is found by), `read(path)` ((answers, problems)),
+    `key_of(item)` (the key of what is asked about), `why_stale(answer, item)` (None while the
+    answer holds, else why not), `done(answer, item)` (what more than holding a current answer
+    needs before it leaves the to-do list) and `asked(item)` (whether an item is asked about
+    at all)."""
+
+    def __init__(self, name, file, key, read, key_of, why_stale, done=None, asked=None):
+        self.name, self.file, self.key, self.read = name, file, key, read
+        self.key_of, self.why_stale = key_of, why_stale
+        self.done = done or (lambda answer, item: True)
+        self.asked = asked or (lambda item: True)
+
+    def __repr__(self):
+        return "Kind(%s)" % self.name
+
+
+def _row_id(row):
+    return row.get("id")
+
+
+def _document_of(rel):
+    return os.path.splitext(str(rel).replace("\\", "/"))[0]
+
+
+KINDS = {
+    k.name: k
+    for k in (
+        Kind("rows", None, "document", read_model_rows, _document_of, _stale_rows),
+        Kind(
+            "abbr",
+            lf.ABBREV_FILE,
+            "row",
+            lambda path: read_answers(path, "abbr"),
+            _row_id,
+            _stale_abbr,
+            _done_abbr,
+        ),
+        Kind(
+            "context",
+            lf.CONTEXT_FILE,
+            "row",
+            lambda path: read_answers(path, "context"),
+            _row_id,
+            _stale_context,
+        ),
+        Kind(
+            "settled",
+            lf.SETTLED_FILE,
+            "id",
+            read_settled,
+            _row_id,
+            _stale_settled,
+            _done_settled,
+            lambda row: bool(row.get("disputed")),
+        ),
+        Kind("cards", lf.CARD_ANSWERS, "key", read_card_answers, lambda p: p["key"], _stale_card),
+        Kind(
+            "paraphrases",
+            lf.PARAPHRASES,
+            "row",
+            read_paraphrases,
+            _row_id,
+            _stale_paraphrase,
+        ),
+    )
+}
+
+
+class Answers(collections.abc.Mapping):
+    """A kind's kept answers (`answers`): a mapping of key to answer in the file's order (a
+    later line for a key wins), with `kind`, `path` and `problems` (the lines that are not
+    answers, by number; never their wording).
+
+    `for_row(item)`: (CURRENT, answer) while the answer for `item` holds, (STALE, answer) when
+    it no longer does, (NONE, None) without one. The item is what was asked about: a row (a
+    dict with `id` and `text`; for settled also `disputed` and `second_text`), a pair of the
+    card pass ({"key", "rows"}: its key and candidates), or a guideline's file (its path in the
+    library folder) for the model's rows. `done(item)`: it has a current answer that answers
+    all that is asked (the abbreviations a row asks, a settled answer that decides); `todo(items)`:
+    the items asked about that are not done, in their order."""
+
+    def __init__(self, kind, by_key=None, problems=(), path=None):
+        self.kind = KINDS[kind] if isinstance(kind, str) else kind
+        self.by_key = by_key if isinstance(by_key, dict) else dict(by_key or {})
+        self.problems = list(problems)
+        self.path = path
+
+    def __getitem__(self, key):
+        return self.by_key[key]
+
+    def __iter__(self):
+        return iter(self.by_key)
+
+    def __len__(self):
+        return len(self.by_key)
+
+    def __repr__(self):
+        return "Answers(%s, %d, %d problems)" % (self.kind.name, len(self), len(self.problems))
+
+    def for_row(self, item):
+        answer = self.by_key.get(self.kind.key_of(item))
+        if answer is None:
+            return NONE, None
+        return (STALE if self.kind.why_stale(answer, item) else CURRENT), answer
+
+    def done(self, item):
+        status, answer = self.for_row(item)
+        return status == CURRENT and self.kind.done(answer, item)
+
+    def todo(self, items):
+        return [x for x in items if self.kind.asked(x) and not self.done(x)]
+
+
+def as_answers(given, kind):
+    """`given` as a kind's `Answers`: as it is when it is one, else a mapping of key to answer
+    (as a test or an older caller passes them), None for none."""
+    if isinstance(given, Answers):
+        return given
+    return Answers(kind, given or {})
+
+
+def answers(folder, kind, path=None):
+    """A kind's answers (KINDS) kept in a library folder (`folder`'s AI_FOLDER, the kind's file;
+    `path`: that file instead), as `Answers`. A missing file gives none; a file that cannot be
+    read gives none and one problem."""
+    spec = KINDS[kind]
+    if spec.file is None:  # the model's rows: one file a guideline, under the folder
+        got, problems = spec.read(folder)
+        return Answers(spec, got, problems, os.path.join(folder, AI_FOLDER))
+    path = path or os.path.join(folder, AI_FOLDER, spec.file)
+    try:
+        got, problems = spec.read(path)
+    except (OSError, ValueError):
+        got, problems = {}, ["the file could not be read"]
+    return Answers(spec, got, problems, path)
+
+
+def card_row_holds(keep, row):
+    """Whether a row a card pass's answer kept (`keep`, {"row", "row_sha", "paraphrase"}) is
+    still the wording its paraphrase was written from: its `row_sha` is `wording_sha` of the
+    row's text (issue #339)."""
+    return keep.get("row_sha") == wording_sha(row["text"])
+
+
+def kept_answers(folder):
+    """(kept, problems) of a library folder: the model's answers kept in its AI_FOLDER that a
+    guideline's reading takes (`read_guideline`): {"folder", "abbr", "context", "settled"}
+    (each the kind's `Answers`, a mapping of row id to answer; the model's rows of each
+    document are found by `ai_file` in the folder), and {"abbr", "context", "settled":
+    [problem]}; a file that cannot be read gives none and one problem."""
+    kept, problems = {"folder": folder}, {}
+    for kind in ("abbr", "context", "settled"):
+        kept[kind] = answers(folder, kind)
+        problems[kind] = kept[kind].problems
+    return kept, problems
+
+
 # ---------------------------------------------------------------- a guideline as the library holds it
 #
 # Issue #372: `read_guideline` is the one place that makes a guideline's rows as the library
@@ -5866,28 +6242,6 @@ def bts(path, reading=None):
 # it gives.
 
 LIBRARY_LIST = "library.json"  # a library folder's list of its documents (evidence_index.py)
-
-
-def kept_answers(folder):
-    """(kept, problems) of a library folder: the model's answers kept in its AI_FOLDER that a
-    guideline's reading takes (`read_guideline`): {"folder", "abbr", "context", "settled"}
-    ({row id: answer} each: `read_answers` of ABBREV_FILE and CONTEXT_FILE, `read_settled` of
-    SETTLED_FILE; the model's rows of each document are found by `ai_file` in the folder), and
-    {"abbr", "context", "settled": [problem]}; a file that cannot be read gives none and one
-    problem."""
-    kept, problems = {"folder": folder}, {}
-    for key, name in (("abbr", ABBREV_FILE), ("context", CONTEXT_FILE)):
-        try:
-            kept[key], problems[key] = read_answers(os.path.join(folder, AI_FOLDER, name), key)
-        except (OSError, ValueError):
-            kept[key], problems[key] = {}, ["the file could not be read"]
-    try:
-        kept["settled"], problems["settled"] = read_settled(
-            os.path.join(folder, AI_FOLDER, SETTLED_FILE)
-        )
-    except (OSError, ValueError):
-        kept["settled"], problems["settled"] = {}, ["the file could not be read"]
-    return kept, problems
 
 
 def file_sha(path):
@@ -6378,8 +6732,7 @@ def main_abbrev_todo(argv):
     ap.add_argument("--limit", type=int)
     args = ap.parse_args(argv)
     path = args.answers or _beside_index(args.db, ABBREV_FILE)
-    answers, _ = read_answers(path)
-    for item in abbrev_todo(args.db, answers, args.tag, args.limit):
+    for item in abbrev_todo(args.db, answers(None, "abbr", path), args.tag, args.limit):
         sys.stdout.write(json.dumps(item, ensure_ascii=False) + "\n")
     return 0
 
@@ -6419,9 +6772,9 @@ def main_context_todo(argv):
     )
     args = ap.parse_args(argv)
     path = args.answers or _beside_index(args.db, CONTEXT_FILE, args.pdf)
-    answers, _ = read_answers(path, "context")
     pages = _page_list(args.pages, 10**6) if args.pages else None
-    text, rows = context_todo(args.db, args.pdf, pages, args.all, args.halves, answers)
+    got = answers(None, "context", path)
+    text, rows = context_todo(args.db, args.pdf, pages, args.all, args.halves, got)
     sys.stdout.write(text + "\n=== rows ===\n")
     for item in rows:
         sys.stdout.write(json.dumps(item, ensure_ascii=False) + "\n")

@@ -61,7 +61,7 @@ def row_ids(lines):
 def write_paraphrases(folder, lines, para=PARA, extra=()):
     ids = row_ids(lines)
     recs = [
-        {"row": ids[text], "text_sha": ex.text_sha(text), "paraphrase": p}
+        {"row": ids[text], "text_sha": ex.er().words_sha(text), "paraphrase": p}
         for text, p in para.items()
     ] + list(extra)
     path = folder / "_rows" / ex.lf().PARAPHRASES
@@ -121,7 +121,7 @@ def test_a_paraphrase_that_keeps_a_run_of_the_wording_is_a_copy():
     assert ex.too_close("Yes: Offer CPAP!", "Offer CPAP.")
     assert not ex.too_close("CPAP is offered.", "Offer CPAP.")
     # the hash a paraphrase names its row by does not care for case, spaces or stops
-    assert ex.text_sha("Offer  CPAP.") == ex.text_sha("offer cpap")
+    assert ex.er().words_sha("Offer  CPAP.") == ex.er().words_sha("offer cpap")
 
 
 # ---------------------------------------------------------------- todo
@@ -132,7 +132,11 @@ def test_todo_lists_the_rows_without_a_current_paraphrase_the_cards_rows_first(l
     ids = row_ids(lines)
     stale = {"row": ids[GADGETS[2][0]], "text_sha": "0" * 12, "paraphrase": "Old reading."}
     # the model said this one is not a recommendation: not asked again
-    heading = {"row": ids[GADGETS[3][0]], "text_sha": ex.text_sha(GADGETS[3][0]), "paraphrase": ""}
+    heading = {
+        "row": ids[GADGETS[3][0]],
+        "text_sha": ex.er().words_sha(GADGETS[3][0]),
+        "paraphrase": "",
+    }
     write_paraphrases(folder, lines, {WIDGETS[1][0]: PARA[WIDGETS[1][0]]}, [stale, heading])
     db = str(folder / "_index" / "library.db")
     assert ex.main(["todo", db]) == 0
@@ -152,7 +156,7 @@ def test_todo_lists_the_rows_without_a_current_paraphrase_the_cards_rows_first(l
     assert first == sorted(first, reverse=True)  # the cards' rows come first
     one = found[0]
     assert set(one) == {"row", "text_sha", "tag", "page", "strength", "level", "text"}
-    assert one["text_sha"] == ex.text_sha(one["text"])
+    assert one["text_sha"] == ex.er().words_sha(one["text"])
     assert json.loads(err)["rows"] == len(found)
     assert ex.main(["todo", db, "--cards-only", "--tag", "ESC/EACTS Gadget 2030"]) == 0
     only = [json.loads(x) for x in capsys.readouterr()[0].splitlines()]
@@ -164,10 +168,10 @@ def test_todo_lists_the_rows_without_a_current_paraphrase_the_cards_rows_first(l
 
 def test_the_export_holds_no_wording_passage_heading_or_file_name(library, tmp_path):
     folder, header, lines = library
-    copy = {"row": row_ids(lines)[GADGETS[3][0]], "text_sha": ex.text_sha(GADGETS[3][0])}
+    copy = {"row": row_ids(lines)[GADGETS[3][0]], "text_sha": ex.er().words_sha(GADGETS[3][0])}
     copy["paraphrase"] = "Note: " + GADGETS[3][0]  # the wording, with a word before it
     # a sentence of the guideline's text, not of the row it stands for
-    lifted = {"row": row_ids(lines)[WIDGETS[4][0]], "text_sha": ex.text_sha(WIDGETS[4][0])}
+    lifted = {"row": row_ids(lines)[WIDGETS[4][0]], "text_sha": ex.er().words_sha(WIDGETS[4][0])}
     lifted["paraphrase"] = "So: offer sprocket therapy to adults with widget deficiency, yearly."
     write_paraphrases(folder, lines, extra=[copy, lifted])
     out = tmp_path / "export"
