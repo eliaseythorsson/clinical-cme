@@ -267,6 +267,28 @@ def test_the_engine_reads_the_database_first_and_the_lines_when_it_cannot(work):
     assert again["claims"] == out["claims"]
 
 
+def test_a_database_that_fails_to_unpack_leaves_nothing_behind_and_fails_again(work):
+    """Issue #384: a cut-off library.db.gz stops the call, and leaves no half-written
+    library.db that the next call would take for a database and quietly not read."""
+    if not ei.has_fts5():
+        pytest.skip("this Python's sqlite3 has no FTS5")
+    header, rows = HF
+    write(work.p("library.jsonl.gz"), HF)
+    ei.write_db(work.p("library.db"), header, rows)
+    with open(work.p("library.db"), "rb") as f:
+        packed = gzip.compress(f.read())
+    os.remove(work.p("library.db"))
+    with open(work.p("library.db.gz"), "wb") as f:
+        f.write(packed[: len(packed) // 2])  # a download cut off half-way
+    args = ("evidence-match", "--work", work.path, "--find", "1=finerenone; HFpEF")
+    for _ in range(2):
+        r = work.run(*args, ok=False)
+        assert r.returncode != 0 and "could not be unpacked" in r.stderr + r.stdout
+        assert sorted(f for f in os.listdir(work.path) if f.startswith("library.db")) == [
+            "library.db.gz"
+        ]
+
+
 # ---------------------------------------------------------------- the command
 
 
