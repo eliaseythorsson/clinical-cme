@@ -255,7 +255,7 @@ def test_a_conflict_or_nothing_is_left_open_and_asked_of_the_model():
 
 def test_answers_applied_stale_ignored_and_override():
     row = "RX and ZZ widgets in QX7 and NN."
-    sha = er.text_sha(row)
+    sha = er.wording_sha(row)
     src = sources(text={"RX": [(5, "rotor axle"), (9, "radio xylophone")]}, lst={"NN": "nut nib"})
     answers = {
         "s:1": {
@@ -428,8 +428,8 @@ def test_apply_context():
     for r, c in zip(given, ("Widgets in children", "Widgets in children", "")):
         r["context"] = c
     answers = {
-        "s:2": {"row": "s:2", "text_sha": er.text_sha("Two widgets."), "context": ""},
-        "s:3": {"row": "s:3", "text_sha": er.text_sha("Three widgets."), "context": "Bolts"},
+        "s:2": {"row": "s:2", "text_sha": er.wording_sha("Two widgets."), "context": ""},
+        "s:3": {"row": "s:3", "text_sha": er.wording_sha("Three widgets."), "context": "Bolts"},
     }
     rows, report = er.apply_context(given, answers)
     assert [r.get("context") for r in rows] == ["Widgets in children", None, "Bolts"]
@@ -477,12 +477,14 @@ def test_the_two_todo_commands(tmp_path, capsys, monkeypatch):
     got = er.abbrev_todo(str(db))
     assert [(x["row"], x["ask"]) for x in got] == [("a:1", ["RX"]), ("b:1", ["ZZ"])]
     assert got[0]["seen"] == {"RX": ["r a", "r b"]} and got[0]["context"] == "Gears"
-    assert got[0]["text_sha"] == er.text_sha("WDG and RX here.") and got[0]["tag"] == "ESC WG 2031"
+    assert (
+        got[0]["text_sha"] == er.wording_sha("WDG and RX here.") and got[0]["tag"] == "ESC WG 2031"
+    )
     # an answer for the row's wording covers it; the command reads _rows/ beside _index/
     (tmp_path / "_rows").mkdir()
     (tmp_path / "_rows" / er.ABBREV_FILE).write_text(
         json.dumps(
-            {"row": "a:1", "text_sha": er.text_sha("WDG and RX here."), "abbr": {"RX": None}}
+            {"row": "a:1", "text_sha": er.wording_sha("WDG and RX here."), "abbr": {"RX": None}}
         )
         + "\n",
         encoding="utf-8",
@@ -547,7 +549,7 @@ def test_context_todo_reads_the_rows_by_every_view_and_lists_the_pages_rows(tmp_
     )
     con.commit()
     con.close()
-    answers = {"a:2": {"row": "a:2", "text_sha": er.text_sha("Gears are kept."), "context": ""}}
+    answers = {"a:2": {"row": "a:2", "text_sha": er.wording_sha("Gears are kept."), "context": ""}}
     text, listed = er.context_todo(str(db), "/x/ESC WG 2031.pdf", answers=answers)
     assert got == [(["l1"] * 4, ["r1"] * 4)]
     assert "=== page 2 · whole page ===" in text and "=== page 3 · whole page ===" in text
@@ -555,7 +557,7 @@ def test_context_todo_reads_the_rows_by_every_view_and_lists_the_pages_rows(tmp_
     assert listed == [
         {
             "row": "a:1",
-            "text_sha": er.text_sha("A widget is counted."),
+            "text_sha": er.wording_sha("A widget is counted."),
             "page": 2,
             "start": "A widget is counted.",
         }

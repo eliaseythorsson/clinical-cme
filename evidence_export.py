@@ -10,12 +10,14 @@ Each row of the library keeps the guideline's own wording (evidence_index.py, is
 model writes a paraphrase of each (one pass over the rows, the brief in docs/tester-export.md),
 kept in the library folder as `_rows/paraphrases.jsonl`, one line a row:
 
-    {"row": "<row id>", "text_sha": "<12 hex: text_sha() of the row's text>", "paraphrase": "…"}
+    {"row": "<row id>", "text_sha": "<12 hex: words_sha() of the row's text>", "paraphrase": "…"}
 
 (an empty paraphrase: the model found the row is not a recommendation, and it is left out)
 
 A later line for the same row wins; a line whose `text_sha` is not that of the row's text as
-the library holds it now (the row was read again, differently) is stale and asked again.
+the library holds it now (the row was read again, differently) is stale and asked again. The
+file is read, and a paraphrase's staleness judged, by evidence_rows.py's kept answers (kind
+"paraphrases", issue #373; `words_sha` there is the hash).
 
     python3 evidence_export.py todo LIBRARY.db [--paraphrases FILE] [--cards cards.jsonl]
                                     [--cards-only] [--tag TAG …] [--limit N]
@@ -45,7 +47,6 @@ Python 3.8+, standard library only.
 import argparse
 import datetime as dt
 import gzip
-import hashlib
 import importlib.util
 import json
 import os
@@ -82,15 +83,19 @@ def lf():
     return ei().lf
 
 
+def er():
+    """evidence_rows.py beside this file (as evidence_index.py loads it), whose kept answers
+    read the paraphrases (issue #373)."""
+    module = ei().rows_module()
+    if module is None:
+        raise ImportError("evidence_rows.py is not beside evidence_export.py")
+    return module
+
+
 def words(text):
     """A text's words as compared for copying: folded as the index folds text, letters and
-    digits only."""
-    return re.findall(r"[^\W_]+", lf().fold_text(text))
-
-
-def text_sha(text):
-    """What a paraphrase line names its row's wording by: 12 hex of the hash of its words."""
-    return hashlib.sha256(" ".join(words(text)).encode("utf-8")).hexdigest()[:12]
+    digits only (`evidence_rows.folded_words`, which the paraphrases' hash reads too)."""
+    return er().folded_words(text)
 
 
 def longest_run(a, b):
@@ -114,26 +119,6 @@ def too_close(paraphrase, text, run=COPY_RUN):
     if not p or not t:
         return False
     return longest_run(t, p) >= min(run, len(t))
-
-
-def read_paraphrases(path):
-    """{row id: {"text_sha", "paraphrase"}} of a paraphrase file, the later line for a row
-    winning; a line that is not one is passed over. No file: none."""
-    out = {}
-    if not path or not os.path.isfile(path):
-        return out
-    with open(path, encoding="utf-8") as f:
-        for line in f:
-            try:
-                rec = json.loads(line)
-            except ValueError:
-                continue
-            if not isinstance(rec, dict):
-                continue
-            rid, para = rec.get("row"), " ".join(str(rec.get("paraphrase") or "").split())
-            if rid and rec.get("text_sha") and isinstance(rec.get("paraphrase"), str):
-                out[str(rid)] = {"text_sha": str(rec["text_sha"]), "paraphrase": para}
-    return out
 
 
 def read_confirmed(path):
@@ -192,14 +177,23 @@ def copies_text(paraphrase, held, run=COPY_RUN):
     return bool(held) and not runs(paraphrase, run).isdisjoint(held)
 
 
+def read_paraphrases(path):
+    """The paraphrases kept in `path` (kind "paraphrases" of evidence_rows.py's kept answers: a
+    mapping of row id to {"text_sha", "paraphrase"}, with its `problems`). No file: none."""
+    if not path:
+        return er().Answers("paraphrases")
+    return er().answers(None, "paraphrases", path)
+
+
 def state(row, paraphrases):
     """(`ok`, the paraphrase) of a row, or (`missing` | `stale` | `not_a_row` | `too_close`,
     None): `not_a_row` when the model returned an empty paraphrase (a heading or a footnote read
-    as a row)."""
-    got = paraphrases.get(row["id"])
-    if not got:
+    as a row). Whether one is current is the kept answers' rule (`Answers.for_row`); whether it
+    copies its row is the export's (`too_close`)."""
+    status, got = er().as_answers(paraphrases, "paraphrases").for_row(row)
+    if status == er().NONE:
         return "missing", None
-    if got["text_sha"] != text_sha(row["text"]):
+    if status == er().STALE:
         return "stale", None
     if not got["paraphrase"]:
         return "not_a_row", None
@@ -273,7 +267,7 @@ def todo(db_path, paraphrases, cards=(), cards_only=False, tags=(), limit=None):
                 (in_cards.get(row["id"], len(in_cards) + 1), rowid),
                 {
                     "row": row["id"],
-                    "text_sha": text_sha(row["text"]),
+                    "text_sha": er().words_sha(row["text"]),
                     "tag": doc.get("tag"),
                     "page": row["page"],
                     "strength": row["strength"],

@@ -189,7 +189,7 @@ def test_the_rows_beside_a_kept_row_under_its_heading_join_and_others_do_not(tmp
     assert texts(base["rows"]) == [BESIDE[0][0]]
     kept = base["rows"][0]
     answers = {base["key"]: said(base["key"], 1, (kept["id"], "Dose by weight."), note="only part")}
-    answers[base["key"]]["keep"][0]["row_sha"] = ei.row_sha(kept["text"])
+    answers[base["key"]]["keep"][0]["row_sha"] = ei.rows_module().wording_sha(kept["text"])
     wider = todo(path, answers, blueprint=alone)[1]["candidates"]
     assert ids(wider)[0] == kept["id"]
     added = {row_id(path, t) for t, _, _ in BESIDE[1:3]}

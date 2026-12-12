@@ -474,7 +474,7 @@ def test_an_answer_kept_in_the_library_folder_is_applied(tmp_path, abbrev_pdf):
             json.dumps(
                 {
                     "row": row[3]["id"],
-                    "text_sha": ER.text_sha(row[2]),
+                    "text_sha": ER.wording_sha(row[2]),
                     "abbr": {"ZZ": "zinc zone", "NG999": "="},
                 }
             )

@@ -361,7 +361,7 @@ def test_regimen_codes_written_out_or_marked_for_the_model():
     src = {"legends": [[]], "list": {}, "list_pages": [], "text": {}, "bare": [""]}
     src["regimens"] = codes
     row = {"page": 1, "text": "WidRd or GeaRd is used in gears.", "id": "r:1"}
-    answers = {"r:1": {"text_sha": er.text_sha(row["text"]), "abbr": {"GeaRd": "="}}}
+    answers = {"r:1": {"text_sha": er.wording_sha(row["text"]), "abbr": {"GeaRd": "="}}}
     got, _ = er.expand([row], src, answers)
     assert got[0]["abbr"] == [
         ["WidRd", "widgetumab, rodamide and dexwidget", "document"],
@@ -387,7 +387,7 @@ def test_abbrev_todo_marks_regimens_and_asks_again_after_an_equals(tmp_path):
     con.close()
     got = er.abbrev_todo(str(db))
     assert got[0]["ask"] == ["GeaRd", "QX"] and got[0]["regimen"] == ["GeaRd"]
-    sha = er.text_sha("GeaRd QX.")
+    sha = er.wording_sha("GeaRd QX.")
     said = {"a:1": {"text_sha": sha, "abbr": {"GeaRd": "=", "QX": "="}}}
     assert len(er.abbrev_todo(str(db), said)) == 1
     said["a:1"]["abbr"]["GeaRd"] = "gearumab, rodamide and dexwidget"

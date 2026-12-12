@@ -96,7 +96,7 @@ def test_a_card_keeps_only_the_rows_the_model_kept_in_its_order_with_its_paraphr
     found = pairs(folder)
     pregnancy = by_text(found[(1, "WS widgets 2031")])
     low = found[(2, "WS widgets 2031")]
-    answers, problems = ei.read_card_answers(
+    answers, problems = ei.rows_module().read_card_answers(
         write_answers(
             folder,
             answer(found[(1, "WS widgets 2031")]["key"], (pregnancy[PREGNANCY]["id"], SAID)),
@@ -138,7 +138,7 @@ def test_the_models_order_is_kept_and_a_later_line_wins(folder):
             (rows[PREGNANCY]["id"], SAID),
         ),
     )
-    answers, _ = ei.read_card_answers(str(folder / "_rows" / ei.lf.CARD_ANSWERS))
+    answers, _ = ei.rows_module().read_card_answers(str(folder / "_rows" / ei.lf.CARD_ANSWERS))
     lines, _ = ei.build_cards(db_of(folder), BLUEPRINT, "2031-01-02", 3, 8, answers)
     kept = next(c for c in lines[1:] if c["point"] == 1)["rows"]
     assert [r["text"] for r in kept] == [ADULTS, PREGNANCY]
@@ -154,13 +154,13 @@ def test_a_faulty_answer_is_a_problem_and_its_pair_waits(folder):
         {"key": "a", "keep": "none"},
         answer("b", (rid, "")),
         answer("c", (rid, "Line one.\nLine two.")),
-        answer("d", (rid, " ".join(["widget"] * (ei.CARD_PARAPHRASE_WORDS + 1)))),
+        answer("d", (rid, " ".join(["widget"] * (ei.rows_module().CARD_PARAPHRASE_WORDS + 1)))),
         answer("e", (rid, SAID), (rid, SAID)),
         answer("g", (["not", "an", "id"], SAID)),
         answer("h", (7, SAID)),
         answer(card["key"], ("f" * 16 + ":t000000", SAID)),  # a row not among the candidates
     )
-    answers, problems = ei.read_card_answers(path)
+    answers, problems = ei.rows_module().read_card_answers(path)
     assert len(problems) == 9 and list(answers) == [card["key"]]
     assert all("line" in p for p in problems)
     lines, report = ei.build_cards(db_of(folder), BLUEPRINT, "2031-01-02", 3, 8, answers)
@@ -169,7 +169,7 @@ def test_a_faulty_answer_is_a_problem_and_its_pair_waits(folder):
     # a faulty answer is asked again by card-todo
     todo = ei.card_todo(db_of(folder), BLUEPRINT, answers)
     assert card["key"] in {t["key"] for t in todo} and len(todo) == 3
-    assert ei.read_card_answers(str(folder / "none.jsonl")) == ({}, [])
+    assert ei.rows_module().read_card_answers(str(folder / "none.jsonl")) == ({}, [])
 
 
 # ---------------------------------------------------------------- the commands
