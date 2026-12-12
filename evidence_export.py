@@ -190,10 +190,11 @@ def state(row, paraphrases):
     None): `not_a_row` when the model returned an empty paraphrase (a heading or a footnote read
     as a row). Whether one is current is the kept answers' rule (`Answers.for_row`); whether it
     copies its row is the export's (`too_close`)."""
-    status, got = er().as_answers(paraphrases, "paraphrases").for_row(row)
-    if status == er().NONE:
+    rows = er()
+    status, got = rows.as_answers(paraphrases, "paraphrases").for_row(row)
+    if status == rows.NONE:
         return "missing", None
-    if status == er().STALE:
+    if status == rows.STALE:
         return "stale", None
     if not got["paraphrase"]:
         return "not_a_row", None
@@ -226,6 +227,8 @@ def todo(db_path, paraphrases, cards=(), cards_only=False, tags=(), limit=None):
     "page", "strength", "level", "text"}], the rows of the cards first (a card's row that the card
     pass gave a paraphrase the export can use is not asked for the card), then in the database's order; with
     `tags`, only rows of documents carrying one of them."""
+    paraphrases = er().as_answers(paraphrases, "paraphrases")  # once, not a row at a time
+    words_sha = er().words_sha
     db = sqlite3.connect(db_path)
     try:
         docs = library_documents(db)
@@ -267,7 +270,7 @@ def todo(db_path, paraphrases, cards=(), cards_only=False, tags=(), limit=None):
                 (in_cards.get(row["id"], len(in_cards) + 1), rowid),
                 {
                     "row": row["id"],
-                    "text_sha": er().words_sha(row["text"]),
+                    "text_sha": words_sha(row["text"]),
                     "tag": doc.get("tag"),
                     "page": row["page"],
                     "strength": row["strength"],
@@ -287,6 +290,7 @@ def export(db_path, paraphrases, cards_header, cards, confirmed, today):
     """(header, lines, cards lines, report) of the export: the index's header and row lines in
     evidence_index's form, every row's text its paraphrase; the cards with the same; and what
     was left out and why."""
+    paraphrases = er().as_answers(paraphrases, "paraphrases")  # once, not a row at a time
     db = sqlite3.connect(db_path)
     try:
         docs = library_documents(db)

@@ -477,8 +477,10 @@ _ROWS = {}
 
 def rows_module():
     """evidence_rows.py from beside this file, or None when it is not there (a library job that
-    fetched only this file builds passages alone, and its summary says so). It makes a
-    guideline's rows as the library holds them (`read_guideline`, issue #372)."""
+    fetched only this file builds passages alone, without rows or topic cards, and its summary
+    says so: `rows_note`, `cards_note`). It makes a guideline's rows as the library holds them
+    (`read_guideline`, issue #372) and reads the model's kept answers, the card pass's among
+    them (issue #373), so the `cards` and `card-todo` commands need it."""
     path = os.path.join(os.path.dirname(os.path.abspath(__file__)), ROWS_FILE)
     if path not in _ROWS:
         module = None
@@ -2028,6 +2030,9 @@ def main_card_pass(args):
     if not os.path.isfile(args.db):
         print(json.dumps({"ok": False, "error": "%s is not a file" % args.db}))
         return 1
+    if rows_module() is None:  # it reads the card pass's answers (issue #373)
+        print(json.dumps({"ok": False, "error": "%s is not beside evidence_index.py" % ROWS_FILE}))
+        return 1
     if not has_fts5():  # the cards are matched by full-text search, as the build makes them
         print(json.dumps({"ok": False, "error": "this Python's sqlite3 has no FTS5"}))
         return 1
@@ -2203,7 +2208,7 @@ def main(argv=None):
         db = args.db or re.sub(r"(\.jsonl)?(\.gz)?$", "", args.out) + ".db"
         if has_fts5():
             said["db"], said["db_bytes"] = db, write_db(db, header, rows, kept)
-            if bp:
+            if bp and rows_module() is not None:
                 with open(bp, encoding="utf-8") as f:
                     blueprint = json.load(f)
                 answers = kept_answers_of().answers(args.folder, "cards")
@@ -2216,6 +2221,10 @@ def main(argv=None):
                 lines[0]["blueprint"] = file_sha(bp)
                 out = args.cards or os.path.join(os.path.dirname(args.out) or ".", lf.CARDS_FILE)
                 said["cards"]["out"], said["cards"]["bytes"] = out, write_cards(out, lines)
+            elif bp:  # passages alone: no rows, so no card to make
+                said["cards_note"] = (
+                    "%s is not beside evidence_index.py: no rows, no topic cards" % (ROWS_FILE)
+                )
             elif not args.no_cards:
                 said["cards_note"] = "no blueprint.json beside evidence_index.py: no topic cards"
         else:

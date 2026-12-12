@@ -36,7 +36,9 @@ then confirmed in your own `confirmed.jsonl`.
 ## How the layer is made (the owner)
 
 On the Mac, with `evidence_index.py`, `evidence_rows.py` and `evidence_export.py` from the
-repository's root side by side, and the library built (`personal-library.md`):
+repository's root side by side (the export needs `evidence_rows.py` beside it: the paraphrases
+are read, and their staleness judged, by its kept answers, issue #373), and the library built
+(`personal-library.md`):
 
 1. **The rows still to paraphrase**: `python3 evidence_export.py todo
    <folder>/_index/library.db > todo.jsonl`. One line a row: `{"row", "text_sha", "tag", "page",

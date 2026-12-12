@@ -312,3 +312,61 @@ def test_a_plain_mapping_is_taken_as_a_kinds_answers():
     assert got.for_row({"id": "r:1", "text": "A."})[0] == er.CURRENT
     assert er.as_answers(got, "context") is got
     assert dict(er.as_answers(None, "abbr")) == {}
+
+
+def test_the_export_hash_is_pinned_to_its_values():
+    """A paraphrase's `text_sha` as files already hold it: a change to the folding
+    (`library_format.fold_text`) would make every kept paraphrase stale. The values are those
+    the export of 4093933 gave."""
+    assert er.words_sha("Offer CPAP.") == "72934454aebe"
+    assert er.words_sha("Offer  widget therapy to adults (score ≥ 3).") == "78969a54efe7"
+    assert er.words_sha("Ölmotor café naïve résumé") == "92bfcb3388d6"
+
+
+# ---------------------------------------------------------------- without evidence_rows.py
+
+
+def test_a_library_build_without_evidence_rows_makes_passages_alone_and_says_so(tmp_path):
+    """A library job that fetched evidence_index.py and library_format.py only: passages, no
+    rows and no topic cards, with a blueprint given, and the summary says why (issue #373: the
+    card pass reads its answers through evidence_rows.py)."""
+    import os
+    import shutil
+    import subprocess
+    import sys
+
+    if not ei.has_fts5():
+        pytest.skip("this Python's sqlite3 has no FTS5")
+    tools, folder, out = tmp_path / "tools", tmp_path / "lib", tmp_path / "out"
+    for d in (tools, folder, out):
+        d.mkdir()
+    shutil.copy(ei.__file__, str(tools / "evidence_index.py"))
+    shutil.copy(ei.lf.__file__, str(tools / "library_format.py"))
+    shutil.copy(ei.blueprint_path(), str(tmp_path / "blueprint.json"))
+    (folder / "WGS widgets 2031.txt").write_text(
+        "Widgets\n\nAdults with widget deficiency should be offered sprocket therapy. " * 5,
+        encoding="utf-8",
+    )
+    _write(folder, er.lf.CARD_ANSWERS, [{"key": "k", "keep": []}])
+    run = [sys.executable, "-I", str(tools / "evidence_index.py")]
+    done = subprocess.run(
+        run
+        + ["library", str(folder), "--out", str(out / "library.jsonl.gz")]
+        + ["--blueprint", str(tmp_path / "blueprint.json"), "--today", "2026-12-11"],
+        capture_output=True,
+        text=True,
+        cwd=str(tmp_path),
+    )
+    assert done.returncode == 0, done.stderr
+    said = json.loads(done.stdout)
+    assert said["documents"] == 1 and "cards" not in said
+    assert "evidence_rows.py is not beside" in said["cards_note"]
+    assert os.path.isfile(said["db"]) and not (out / er.lf.CARDS_FILE).exists()
+    todo = subprocess.run(
+        run + ["card-todo", said["db"], "--blueprint", str(tmp_path / "blueprint.json")],
+        capture_output=True,
+        text=True,
+        cwd=str(tmp_path),
+    )
+    assert todo.returncode == 1
+    assert "evidence_rows.py is not beside" in json.loads(todo.stdout)["error"]
