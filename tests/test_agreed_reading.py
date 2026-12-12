@@ -144,6 +144,27 @@ def test_an_older_library_with_confirmed_on_its_agreed_readings_reads_them_as_ag
     assert "confirmed" not in said["status"]
 
 
+def test_version_1_cards_from_an_older_build_read_an_agreed_reading_as_agreed(work):
+    """Cards built before #369 name the row's id `row` and its source `read_by`, and builds
+    before #370 wrote `confirmed` on an agreed reading: the cards' index still says `agreed`."""
+    rid = library(work, **AGREED_BEFORE)
+    os.remove(work.p("library.db"))  # the small files only, as a round starts
+    with open(work.p("cards.jsonl"), encoding="utf-8") as f:
+        cards = [json.loads(line) for line in f if line.strip()]
+    cards[0]["v"] = 1
+    for card in cards[1:]:
+        for row in card["rows"]:
+            row["row"], row["read_by"] = row.pop("id"), row.pop("source")
+            row["confirmed"] = bool(row["confirmed"])  # as version 1 wrote it, for fidelity
+    ei.write_cards(work.p("cards.jsonl"), cards)
+    out = work.run_json(
+        "evidence-match", "--work", work.path, "--find", "1=sprocket therapy; pregnancy",
+        "--tag", "1=" + TAG, "--row", "1=" + rid,
+    )  # fmt: skip
+    (row,) = out["claims"][0]["cited"]
+    assert (row["source"], row["read_by"], row["status"]) == ("cards", "rule+ai", "agreed")
+
+
 def test_a_row_the_checker_confirms_is_confirmed_whatever_the_build_read(work):
     rid = library(work, **AGREED_NOW)
     done = work.run_json(

@@ -6,6 +6,7 @@ read by its version, one of a newer version for what this engine knows, with one
 update the plugin; the builder finds the module beside itself before the plugin's. Every text
 here is generated; none is a guideline's."""
 
+import json
 import os
 import shutil
 import sqlite3
@@ -278,6 +279,28 @@ def test_newer_cards_are_read_for_what_the_engine_knows_and_say_so(work):
     assert "tomorrow" not in row
     out = match(work)
     assert "update the plugin" in out["say"]
+
+
+def test_a_row_confirmed_twice_in_one_file_keeps_its_latest_confirmation(tmp_path):
+    """Two copies of confirmed.jsonl joined by hand (two devices) can name a row twice: the
+    later date wins whichever line comes first; a line that is not a confirmation is passed over."""
+    path = tmp_path / lf.CONFIRMED_FILE
+    lines = [
+        {"row": "a1:2.1", "sha": "a1", "tag": "WS widgets 2031", "date": "2031-03-01"},
+        "not json",
+        {"row": "a1:2.1", "sha": "a1", "tag": "WS widgets 2031", "date": "2031-01-01"},
+        {"sha": "a1", "date": "2031-04-01"},  # no row
+        {"row": "a1:1.4", "sha": "a1", "tag": "WS widgets 2031", "date": "2031-02-01"},
+    ]
+    path.write_text(
+        "".join((x if isinstance(x, str) else json.dumps(x)) + "\n" for x in lines),
+        encoding="utf-8",
+    )
+    got = lf.read_confirmed_file(str(path))
+    assert [(r["row"], r["date"]) for r in got] == [
+        ("a1:1.4", "2031-02-01"),
+        ("a1:2.1", "2031-03-01"),
+    ]
 
 
 # ---------------------------------------------------------------- where the builder finds it
