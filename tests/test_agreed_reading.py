@@ -155,7 +155,7 @@ def test_version_1_cards_from_an_older_build_read_an_agreed_reading_as_agreed(wo
     for card in cards[1:]:
         for row in card["rows"]:
             row["row"], row["read_by"] = row.pop("id"), row.pop("source")
-            row["confirmed"] = bool(row["confirmed"])
+            row["confirmed"] = bool(row["confirmed"])  # as version 1 wrote it, for fidelity
     ei.write_cards(work.p("cards.jsonl"), cards)
     out = work.run_json(
         "evidence-match", "--work", work.path, "--find", "1=sprocket therapy; pregnancy",
