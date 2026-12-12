@@ -9,6 +9,7 @@ import gzip
 import json
 import os
 import re
+import zlib
 
 from .constants import (
     LISTEN_INDEX_FILE,
@@ -131,7 +132,7 @@ def read_index(path):
         lines = data.decode("utf-8").splitlines()
         header = json.loads(lines[0])
         rows = [json.loads(line) for line in lines[1:] if line.strip()]
-    except (OSError, ValueError, EOFError, IndexError) as e:
+    except (OSError, ValueError, EOFError, IndexError, zlib.error) as e:
         die("%s is not a readable episode index: %s" % (path, e))
     if (
         not isinstance(header, dict)

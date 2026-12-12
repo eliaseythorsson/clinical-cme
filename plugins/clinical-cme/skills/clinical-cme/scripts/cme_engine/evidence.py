@@ -6,12 +6,14 @@ indexes of the work folder before any source is looked for on the web; the rows 
 confirmed against their page (issue #267); and the topic cards of a plan's sub-topics, for the
 author to write from (issue #272)."""
 
+import contextlib
 import gzip
 import json
 import math
 import os
 import re
 import sqlite3
+import zlib
 
 from .constants import (
     EVIDENCE_CARDS,
@@ -97,7 +99,7 @@ def read_evidence(path):
         lines = data.decode("utf-8").splitlines()
         header = json.loads(lines[0])
         rows = [json.loads(line) for line in lines[1:] if line.strip()]
-    except (OSError, ValueError, EOFError, IndexError) as e:
+    except (OSError, ValueError, EOFError, IndexError, zlib.error) as e:
         die("%s is not a readable evidence index: %s" % (path, e))
     if (
         not isinstance(header, dict)
@@ -131,22 +133,28 @@ def _phrase(word):
 def open_db(work):
     """The library's database in the work folder as (connection, header), or None when there
     is none or it cannot be asked (a sqlite3 without FTS5, a file that is not one): the JSON
-    lines are read then. A compressed database is unpacked beside itself once."""
+    lines are read then. A compressed database is unpacked beside itself once, into a
+    temporary file that becomes library.db only when whole (issue #384)."""
     path = in_work(work, EVIDENCE_DB)
     packed = in_work(work, EVIDENCE_DB + ".gz")
     if not path and packed:
         path = os.path.join(work, EVIDENCE_DB)
+        part = path + ".part"
         try:
-            with gzip.open(packed, "rb") as f, open(path, "wb") as out:
+            with gzip.open(packed, "rb") as f, open(part, "wb") as out:
                 while True:
                     chunk = f.read(1 << 20)
                     if not chunk:
                         break
                     out.write(chunk)
-        except (OSError, EOFError) as e:
+            os.replace(part, path)
+        except (OSError, EOFError, zlib.error) as e:  # cut off; damaged inside its stream
+            with contextlib.suppress(OSError):  # never there, or cannot go: the error matters
+                os.remove(part)
             die("%s could not be unpacked: %s" % (packed, e))
     if not path:
         return None
+    db = None
     try:
         db = sqlite3.connect("file:%s?mode=ro" % path.replace("?", "%3f"), uri=True)
         meta = dict(db.execute("select key, value from meta"))
@@ -158,6 +166,8 @@ def open_db(work):
             json.loads(j) for _, j in db.execute("select id, json from documents order by id")
         ]
     except (sqlite3.Error, ValueError):
+        if db is not None:
+            db.close()
         return None
     header = {
         "kind": "evidence_index",

@@ -16,6 +16,7 @@ import hashlib
 import json
 import os
 import re
+import zlib
 
 # ---------------------------------------------------------------- the library's files
 #
@@ -337,7 +338,10 @@ def read_cards_file(path):
     except FileNotFoundError:
         return None, []
     if data[:2] == b"\x1f\x8b":
-        data = gzip.decompress(data)
+        try:
+            data = gzip.decompress(data)
+        except zlib.error as e:  # damaged inside its stream (issue #384): not an OSError
+            raise ValueError("damaged: %s" % e) from e
     lines = [line for line in data.decode("utf-8").splitlines() if line.strip()]
     if not lines:
         raise ValueError("empty")
