@@ -39,7 +39,7 @@ How each file is fetched, into the work folder (`<work>`; when preparing ahead, 
   `HEAD` for the default branch), into a `.part` file renamed only when one route succeeded:
 
   ```
-  { gh api 'repos/<owner>/<repo>/contents/<file>?ref=<branch>' -H 'Accept: application/vnd.github.raw' > "<work>/<file>.part" || { d=$(mktemp -d) && git -C "$d" init -q && git -C "$d" remote add origin https://github.com/<owner>/<repo> && git -C "$d" fetch -q --depth 1 --filter=blob:none origin <branch> && git -C "$d" show FETCH_HEAD:<file> > "<work>/<file>.part"; r=$?; rm -rf "$d"; [ $r -eq 0 ]; }; } && mv "<work>/<file>.part" "<work>/<file>" || rm -f "<work>/<file>.part"
+  { gh api 'repos/<owner>/<repo>/contents/<file>?ref=<branch>' -H 'Accept: application/vnd.github.raw' > "<work>/<file>.part" || { d=$(mktemp -d) && git -C "$d" init -q && git -C "$d" remote add origin https://github.com/<owner>/<repo> && git -C "$d" fetch -q --depth 1 --filter=blob:none origin <branch> && git -C "$d" show FETCH_HEAD:<file> > "<work>/<file>.part"; r=$?; rm -rf "$d"; [ $r -eq 0 ]; }; } && mv "<work>/<file>.part" "<work>/<file>" || { rm -f "<work>/<file>.part"; false; }
   ```
 
   When both fail (a file not on that branch yet, a repository out of reach), nothing is left
