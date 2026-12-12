@@ -4319,8 +4319,13 @@ AI_SUFFIX = lf.AI_SUFFIX
 AI_MATCH = 0.7
 AI_PAGES = 1
 # a run of spaces cut to four in the pages printed for the pass: three or more between text.
-# (" {5,}" was written here, but a later definition of the same name, BTS's, was the one in
-# force; kept as it read, issue #372)
+# This is BTS's rule, not the one first written here. The ESC section defined GAP = " {5,}"
+# (five or more, leading indentation too), but BTS's later GAP, three or more between text,
+# replaced it when the module loaded, so every ESC model reading was made from text tidied
+# this way. Kept on purpose (issue #372; owner, 2026-12-12): the readings made so far
+# passed the quality gates with it, and " {5,}" would only save a few tokens a page while
+# giving new readings slightly different text from the earlier ones. Change it only together
+# with a fresh check of the ESC pass.
 PASS_GAP = re.compile(r"(?<=\S)\s{3,}(?=\S)")
 ESC_CELL_ANY = re.compile(r"(?:^|\s{2,})" + ESC_CELL + r"\s*$", re.M)
 
