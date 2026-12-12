@@ -78,7 +78,8 @@ def test_prepare_only_runs_from_the_store_to_a_published_tag_checked_round(learn
     assert o["phase"] == "prepare_writing" and o["next"]["then"] == "turn --prepare"
     assert roles(o["next"]) == [("author", True, None)]
     brief = o["next"]["helpers"][0]["brief"]
-    assert "Parts: all" in brief and learner.p("next", "plan.json") in brief
+    # questions and a case: the questions with their kit first (issue #387)
+    assert "Parts: questions+kit" in brief and learner.p("next", "plan.json") in brief
     assert o["next"]["result"]["tag_checks"]["count"] > 0
     # the author writes the round; the checkers have not run yet
     listed = learner.listed()
@@ -561,3 +562,61 @@ def test_a_round_that_rewrites_cards_asks_for_the_decks_summary_until_it_is_stas
     assert ("deck.md", "§2 step 4") in [
         (os.path.basename(r["file"]), r.get("section")) for r in o["next"]["read"]
     ]
+
+
+# ---------------------------------------------------------------- the questions checked while the case is written
+
+
+def test_the_questions_are_checked_while_the_case_is_written(learner):
+    """Issue #387: with helpers, a round of short questions and a case is written Parts
+    questions+kit first; then the same author goes on with Parts case while the questions'
+    checker starts in the background, and the case's checker starts as soon as the case is
+    written, without waiting for the questions'. A checker that stopped is started again."""
+    outs = {"plan": turn(learner, "--store", learner.store())}
+    learner.draft(lines(learner.listed()))
+    later = take_aside(
+        learner,
+        ["sealed_case.md", "kit_case.md", "evidence_questions.md", "evidence_case.md"]
+        + [n for n in os.listdir(learner.p("next")) if n.startswith("tag_results_")],
+    )
+    case_files = {k: later.pop(k) for k in ("sealed_case.md", "kit_case.md")}
+    outs["case"] = o = turn(learner)
+    assert o["phase"] == "prepare_writing" and o["next"]["then"] == "turn --prepare"
+    assert roles(o["next"]) == [("author", True, None), ("checker", False, None)]
+    writer, check = o["next"]["helpers"]
+    assert "Parts: case" in writer["brief"] and writer["go_on"] is True
+    assert check["background"] is True
+    assert learner.p("next", "evidence_questions.md") in check["brief"]
+    # called again before the author is done: the author only, the checker not twice
+    again = turn(learner)
+    assert roles(again["next"]) == [("author", True, None)]
+    assert "Parts: case" in again["next"]["helpers"][0]["brief"]
+    # the case written: its checker and the tag checker; the questions' checker is waited for
+    put_back(learner, case_files)
+    outs["check"] = o = turn(learner)
+    assert o["phase"] == "prepare_checking"
+    assert roles(o["next"]) == [("checker", True, None), ("tag checker", True, None)]
+    assert learner.p("next", "evidence_case.md") in o["next"]["helpers"][0]["brief"]
+    assert "still at work" in o["next"]["fix"][0] and "sealed_questions.md" in o["next"]["fix"][0]
+    # the questions' checker stopped without its file: the next call starts it again
+    put_back(learner, {k: v for k, v in later.items() if k != "evidence_questions.md"})
+    o = turn(learner)
+    assert o["phase"] == "prepare_checking"
+    assert roles(o["next"]) == [("checker", True, None)]
+    assert learner.p("next", "evidence_questions.md") in o["next"]["helpers"][0]["brief"]
+    put_back(learner, later)
+    outs["finish"] = o = turn(learner)
+    assert o["phase"] == "prepared" and o["next"]["result"]["stashed"] is True
+    assert_blind(outs)
+
+
+def test_a_round_without_both_parts_is_written_whole(tmp_path):
+    """Issue #387: no case, or the case first, and the author writes the round in one pass."""
+    for name, config in (
+        ("no_case", {"case": False}),
+        ("case_first", {"item_order": "case_first"}),
+    ):
+        w = Learner(tmp_path / name).setup(tmp_path, config)
+        o = turn(w, "--store", w.store())
+        assert roles(o["next"]) == [("author", True, None)]
+        assert "Parts: all" in o["next"]["helpers"][0]["brief"], config

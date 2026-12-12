@@ -1973,7 +1973,9 @@ def card_request(E, args, ph, message):
 # command would, steps noted alike) and prints one `next`. The phases, in order:
 #
 #   prepare            nothing planned in this job for the ledger as it stands: `prepare` runs
-#   prepare_writing    planned; the first part's sealed file not written yet (the author, Parts all)
+#   prepare_writing    planned; not written yet: the author (Parts all), or, with helpers and a round of
+#                      short questions and a case (not case first), Parts questions+kit, then Parts case
+#                      while the questions' checker starts on what is written (issue #387)
 #   prepare_checking   written; an evidence file still missing (a checker per sealed file, the tag checkers)
 #   prepare_finishing  written and checked (or no checker runs): `finish-prepare` runs, or its error is fixed
 #   prepare_revising   sent back once (the one pass back): `finish-prepare --revised` runs
@@ -1981,7 +1983,8 @@ def card_request(E, args, ph, message):
 #   prepared           stashed, the sweep filed or none: nothing left
 #
 # The one mark of `turn`'s own is `next/turn_prepare.json` ({"plan": the plan file's checksum, "sent_back",
-# "sweep"}): `finish-prepare` writes nothing when it sends a round back, so that the next call runs it
+# "sweep", "handed": the sealed files whose checker was started while the case was written}):
+# `finish-prepare` writes nothing when it sends a round back, so that the next call runs it
 # with `--revised` is noted there; a mark for another plan (a `prepare` run since, on another ledger
 # or day) counts for nothing.
 # Nothing in a `next` names a topic, a key or the plan's content: paths, counts and file names only.
@@ -2085,6 +2088,26 @@ def filled(path):
     return os.path.isfile(path) and os.path.getsize(path) > 0
 
 
+SPLIT_PARTS = "questions+kit"
+
+
+def prep_split(plan, helpers):
+    """Is this round written in two parts, so that the questions' checker starts while the case is
+    written (issue #387)? Only with helpers, and a round of short questions and a case in the usual
+    order: the author writes the questions first and the case after them (author.md §2)."""
+    counts = (plan or {}).get("counts") or {}
+    shorts = bool((counts.get("mcqs") or 0) + (counts.get("focused") or 0))
+    return bool(
+        helpers and shorts and counts.get("case") and plan.get("item_order") != "case_first"
+    )
+
+
+def part_written(E, work, sealed):
+    """Are a part's sealed file and its kit both written in next/?"""
+    folder = os.path.join(work, E.NEXT_DIR)
+    return filled(os.path.join(folder, sealed)) and filled(os.path.join(folder, E.KIT_FOR[sealed]))
+
+
 def unchecked(E, work, plan):
     """The sealed files written whose evidence file is missing or empty."""
     folder = os.path.join(work, E.NEXT_DIR)
@@ -2136,6 +2159,8 @@ def read_prep_phase(E, work, helpers=None):
         return PREP_REVISING
     if helpers is None:
         helpers = ledger_flags(E, work)["helpers"]
+    if prep_split(plan, helpers) and not part_written(E, work, E.SEALED_FILES[1]):
+        return PREP_WRITING  # the case still to write, the questions' checker at work meanwhile
     if helpers and unchecked(E, work, plan):
         return PREP_CHECKING
     return PREP_FINISHING
@@ -2282,11 +2307,33 @@ def planning(E, args, flags):
 
 
 def prep_writing(E, work, flags, first=False):
-    """The next round is not written yet: the author writes it (Parts all), or you, without helpers."""
+    """The next round is not written yet: the author writes it (Parts all), or you, without helpers.
+    A round split in two (`prep_split`) is written Parts questions+kit first; then the same author
+    goes on with Parts case while the questions' checker starts in the background (issue #387)."""
     folder = next_folder(E, work)
     nxt = {}
+    parts = "all"
     if flags["helpers"]:
-        nxt["helpers"] = [author(folder, "all", flags["author"], wait=True)]
+        plan = prep_plan(E, work) or {}
+        if not prep_split(plan, True):
+            nxt["helpers"] = [author(folder, parts, flags["author"], wait=True)]
+        elif not filled(os.path.join(folder, E.SEALED_FILES[0])):
+            parts = SPLIT_PARTS
+            nxt["helpers"] = [author(folder, parts, flags["author"], wait=True)]
+        else:
+            parts = "case"
+            nxt["helpers"] = [dict(author(folder, parts, flags["author"], wait=True), go_on=True)]
+            questions = E.SEALED_FILES[0]
+            handed = prep_mark(E, work).get("handed") or []
+            if (
+                part_written(E, work, questions)
+                and questions in unchecked(E, work, plan)
+                and questions not in handed
+            ):
+                nxt["helpers"].append(
+                    checker(E, folder, questions, flags["evidence"], flags["checker"])
+                )
+                set_mark(E, work, handed=handed + [questions])
     else:
         nxt["read"] = [
             ref(
@@ -2296,8 +2343,8 @@ def prep_writing(E, work, flags, first=False):
         ]
     if not first:
         nxt["fix"] = [
-            "the next round is not written yet in %s: have it written (Parts: all), then run `turn "
-            "--prepare`" % folder
+            "the next round is not written yet in %s: have it written (Parts: %s), then run `turn "
+            "--prepare`" % (folder, parts)
         ]
     return nxt
 
@@ -2338,10 +2385,18 @@ def prep_checking(E, work, flags):
     plan = prep_plan(E, work)
     folder = next_folder(E, work)
     helpers = []
+    handed = prep_mark(E, work).get("handed") or []
+    early = [
+        s for s in unchecked(E, work, plan) if s in handed
+    ]  # started while the case was written
     for sealed in unchecked(E, work, plan):
+        if sealed in early:
+            continue
         helpers.append(
             dict(checker(E, folder, sealed, flags["evidence"], flags["checker"]), wait=True)
         )
+    if handed:  # handed out once: a later call that still finds it unchecked starts it again
+        set_mark(E, work, handed=[])
     for entry in tag_lists(E, work, plan, "tag"):
         helpers.append(dict(tag_checker(E, entry, flags["checker"]), wait=True))
     for entry in tag_lists(E, work, plan, "review"):
@@ -2360,6 +2415,12 @@ def prep_checking(E, work, flags):
         "wait for the helpers marked `wait` (the review sweep's run on), then run `turn --prepare`; a session "
         "that runs no checker: `turn --prepare --no-evidence` (the sources are then checked at the session)"
     ]
+    if early:
+        nxt["fix"].insert(
+            0,
+            "the checker started on %s while the case was written is still at work: wait for it "
+            "too (if it has stopped, the next `turn --prepare` starts it again)" % ", ".join(early),
+        )
     return nxt
 
 
