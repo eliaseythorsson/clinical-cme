@@ -34,15 +34,16 @@ How each file is fetched, into the work folder (`<work>`; when preparing ahead, 
   without it: `library.jsonl.gz`); `confirmed.jsonl` from the default branch (below).
   **When `gh` fails** (not signed in, a token that expired, "not found"), fetch the same file
   with git, which reaches a repository the session can clone without `gh`. Only that file is
-  downloaded, not the rest of the repository (`<branch>` is `HEAD` for the default branch):
+  downloaded, and git's folder is removed afterwards, so no copy of the library stays behind.
+  Every fetch in this file, `gh api … > <work>/<file>`, goes this way (`<branch>`: `index`, or
+  `HEAD` for the default branch), into a `.part` file renamed only when one route succeeded:
 
   ```
-  d=$(mktemp -d) && git -C "$d" init -q && git -C "$d" remote add origin https://github.com/<owner>/<repo> && git -C "$d" fetch -q --depth 1 --filter=blob:none origin <branch> && git -C "$d" show FETCH_HEAD:<file> > <work>/<file>
+  { gh api 'repos/<owner>/<repo>/contents/<file>?ref=<branch>' -H 'Accept: application/vnd.github.raw' > "<work>/<file>.part" || { d=$(mktemp -d) && git -C "$d" init -q && git -C "$d" remote add origin https://github.com/<owner>/<repo> && git -C "$d" fetch -q --depth 1 --filter=blob:none origin <branch> && git -C "$d" show FETCH_HEAD:<file> > "<work>/<file>.part"; r=$?; rm -rf "$d"; [ $r -eq 0 ]; }; } && mv "<work>/<file>.part" "<work>/<file>" || rm -f "<work>/<file>.part"
   ```
 
-  A file that is not on that branch fails at `show`: remove the empty `<work>/<file>` it
-  leaves (the file is then not there yet). Every fetch below, `gh api … > <work>/<file>`, falls
-  back the same way;
+  When both fail (a file not on that branch yet, a repository out of reach), nothing is left
+  in the work folder: the file is not there yet;
 - **a folder on their computer that is connected to this session**: copy the same files from it
   into the work folder.
 
@@ -95,10 +96,11 @@ learner's: never published, attached or sent anywhere else.
   repos/<owner>/<repo>/contents/confirmed.jsonl -f message='Confirmed rows' -f
   content="$(base64 -w0 <work>/confirmed.jsonl)"`, adding `-f sha=<its sha>` (`gh api
   repos/<owner>/<repo>/contents/confirmed.jsonl --jq .sha`) when the file was there; when `gh`
-  fails, with git (it downloads no file but the one it writes):
+  fails, with git (it downloads no file but the one it writes, and keeps every other file of
+  the repository as it is):
 
   ```
-  d=$(mktemp -d) && git clone -q --depth 1 --filter=blob:none --no-checkout https://github.com/<owner>/<repo> "$d" && git -C "$d" reset -q && cp <work>/confirmed.jsonl "$d"/ && git -C "$d" add confirmed.jsonl && git -C "$d" -c user.name=clinical-cme -c user.email=clinical-cme@users.noreply.github.com commit -q -m 'Confirmed rows' && git -C "$d" push -q origin HEAD
+  d=$(mktemp -d) && git clone -q --depth 1 --filter=blob:none --no-checkout https://github.com/<owner>/<repo> "$d" && git -C "$d" sparse-checkout set --no-cone /confirmed.jsonl && git -C "$d" checkout -q && cp "<work>/confirmed.jsonl" "$d"/ && git -C "$d" add confirmed.jsonl && git -C "$d" -c user.name=clinical-cme -c user.email=clinical-cme@users.noreply.github.com commit -q -m 'Confirmed rows' && git -C "$d" push -q origin HEAD; r=$?; rm -rf "$d"; [ $r -eq 0 ]
   ```
 
   To a folder, over the one beside the index.

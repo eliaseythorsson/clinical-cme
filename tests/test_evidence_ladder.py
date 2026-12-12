@@ -255,7 +255,9 @@ def test_the_fetch_falls_back_to_git_when_gh_fails(tmp_path):
     subprocess.run(["git", "-C", str(seed), "push", "-q", str(origin), "index"], check=True)
     stub = tmp_path / "bin"
     stub.mkdir()
-    (stub / "gh").write_text("#!/bin/sh\necho 'gh: not logged in' >&2\nexit 1\n")
+    (stub / "gh").write_text(  # gh writes its error body to the file it was pointed at
+        "#!/bin/sh\necho '{\"message\": \"Bad credentials\"}'\necho 'gh: not logged in' >&2\nexit 1\n"
+    )
     (stub / "gh").chmod(0o755)
     env = dict(
         os.environ,
@@ -264,15 +266,20 @@ def test_the_fetch_falls_back_to_git_when_gh_fails(tmp_path):
         GIT_CONFIG_KEY_0="url.%s/.insteadOf" % (tmp_path / "github").as_uri(),
         GIT_CONFIG_VALUE_0="https://github.com/",
         GIT_ALLOW_PROTOCOL="file",
+        TMPDIR=str(tmp_path / "tmp"),
     )
-    work = tmp_path / "work"
+    (tmp_path / "tmp").mkdir()
+    work = tmp_path / "my work"  # a space in the path
     work.mkdir()
     command = cme.library_fetch(str(work), "someone/their-library")
     run = subprocess.run(["sh", "-c", command], env=env, capture_output=True, text=True)
     assert run.returncode == 0, run.stderr
     assert (work / "library.db.gz").read_bytes() == b"the database"
     assert sorted(os.listdir(work)) == ["library.db.gz"]
+    assert os.listdir(str(tmp_path / "tmp")) == []  # no copy of the library left behind
     command = cme.library_fetch(str(work), "someone/no-such-library")
     run = subprocess.run(["sh", "-c", command], env=env, capture_output=True, text=True)
     assert run.returncode != 0
-    assert sorted(os.listdir(work)) == ["library.db.gz"]
+    assert sorted(os.listdir(work)) == ["library.db.gz"]  # gh's error body did not replace it
+    assert (work / "library.db.gz").read_bytes() == b"the database"
+    assert os.listdir(str(tmp_path / "tmp")) == []
