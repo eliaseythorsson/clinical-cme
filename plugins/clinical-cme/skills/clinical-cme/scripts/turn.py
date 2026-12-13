@@ -788,7 +788,13 @@ def writing(E, work, first, helpers, model):
     return nxt
 
 
-def author(work, parts, model, wait):
+def author_brief(flags):
+    """The author's brief for preparing ahead: `author_claims.md` with the setting `claims_first`
+    on (spec #394), `author.md` otherwise. A round written at the session keeps `author.md`."""
+    return "author_claims.md" if flags.get("claims_first") else "author.md"
+
+
+def author(work, parts, model, wait, brief="author.md"):
     folder = os.path.abspath(work)
     return {
         "role": "author",
@@ -798,7 +804,7 @@ def author(work, parts, model, wait):
         "wait": wait,
         "brief": 'Follow %s. Plan: %s. Write into: %s. Parts: %s. Reply only "done".'
         % (
-            os.path.join(SKILL, "references", "author.md"),
+            os.path.join(SKILL, "references", brief),
             os.path.join(folder, "plan.json"),
             folder,
             parts,
@@ -1197,6 +1203,7 @@ def ledger_flags(E, work):
             "checker": None,
             "deck": False,
             "labels": None,
+            "claims_first": False,
         }
     led = E.deck_ledger(st)
     page = E.store_kind(info) == "page"
@@ -1209,6 +1216,8 @@ def ledger_flags(E, work):
         "checker": E.usage_status(st).get("checker"),
         "deck": page and bool(led["owed"] or E.deck_suspend_owed(st)),
         "labels": E.labels_needed(st),
+        # preparation ahead only: the author's brief is author_claims.md (spec #394, issue #402)
+        "claims_first": E.claims_first(st),
     }
 
 
@@ -2356,13 +2365,22 @@ def prep_writing(E, work, flags, first=False, no_evidence=False):
     if flags["helpers"]:
         plan = prep_plan(E, work) or {}
         if not prep_split(plan, True):
-            nxt["helpers"] = [author(folder, parts, flags["author"], wait=True)]
+            nxt["helpers"] = [
+                author(folder, parts, flags["author"], wait=True, brief=author_brief(flags))
+            ]
         elif not filled(os.path.join(folder, E.SEALED_FILES[0])):
             parts = SPLIT_PARTS
-            nxt["helpers"] = [author(folder, parts, flags["author"], wait=True)]
+            nxt["helpers"] = [
+                author(folder, parts, flags["author"], wait=True, brief=author_brief(flags))
+            ]
         else:  # the questions written (their kit too, or Parts case writes it): the case next
             parts = "case"
-            nxt["helpers"] = [dict(author(folder, parts, flags["author"], wait=True), go_on=True)]
+            nxt["helpers"] = [
+                dict(
+                    author(folder, parts, flags["author"], wait=True, brief=author_brief(flags)),
+                    go_on=True,
+                )
+            ]
             questions = E.SEALED_FILES[0]
             handed = prep_mark(E, work).get("handed") or []
             if questions in handed:  # started on an earlier call: listed, never started twice
@@ -2380,7 +2398,7 @@ def prep_writing(E, work, flags, first=False, no_evidence=False):
     else:
         nxt["read"] = [
             ref(
-                "author.md",
+                author_brief(flags),
                 "no helpers: you write the next round, as its author (sealed: never shown)",
             )
         ]
@@ -2537,7 +2555,7 @@ def finishing(E, args, flags, revised=False):
     ]
     retried = any(E.needs_recheck(c) for c in (out.get("not_verified") or {}).values())
     if out.get("revise") or retried:
-        reviser = author(folder, "revise", flags["author"], wait=True)
+        reviser = author(folder, "revise", flags["author"], wait=True, brief=author_brief(flags))
         if helpers:
             reviser["after"] = "the checkers above are done"
         if flags["helpers"]:
@@ -2547,7 +2565,9 @@ def finishing(E, args, flags, revised=False):
     if helpers:
         nxt["helpers"] = helpers
     if not flags["helpers"] and (out.get("revise") or retried):
-        nxt["read"] = [ref("author.md", "no helpers: you revise the next round, as its author")]
+        nxt["read"] = [
+            ref(author_brief(flags), "no helpers: you revise the next round, as its author")
+        ]
     nxt["fix"] = [
         "the round goes back once: the helpers in order (the checkers' retry, then the author's revision), "
         "then `turn --prepare`, which stashes what is still found. Never open %s: it names content"
@@ -2577,7 +2597,7 @@ def finish_error(E, work, flags, error):
         E.STOP_HEADERS in error or E.STOP_KITS in error
     ):  # the lint's blocking problems: they name no content
         if flags["helpers"]:
-            fixer = author(folder, "headers", flags["author"], wait=True)
+            fixer = author(folder, "headers", flags["author"], wait=True, brief=author_brief(flags))
             fixer["brief"] = fixer["brief"].replace(
                 ' Reply only "done".', ' Problems: %s Reply only "done".' % error
             )

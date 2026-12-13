@@ -114,6 +114,7 @@ CARD_OPTIONAL = (
     "update",  # update: yes, a card that rewrites one the learner has (#105)
     "visual",  # the author's: what an image of the fact must show (#206)
     "figure",  # the checker's: the figure it verified for a visual card, or "none found" (#206)
+    "claims",  # claims first (#402): the ids of the claims the card rests on; never released
 )
 # A visual card (#206; rule 13, evidence_check.md §7): the author marks a card whose fact is seen
 # (an imaging sign, an ECG pattern, a rash) with `visual: <what the image must show>`; the

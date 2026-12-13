@@ -40,7 +40,7 @@ from .guidelines import (
 )
 from .keys import check_key_headers
 from .layout import PREPARED_PATH
-from .lint import lint_lines, lint_round, lint_summary, write_lint_details
+from .lint import folder_claim_ids, lint_lines, lint_round, lint_summary, write_lint_details
 from .plan import plan_options_given, plan_round, plan_summary
 from .round_text import BANK_RE, PRESENT_RE, blocks, key_id, present_blocks
 from .store import NEUTRAL, ROUND, commit, published, store_kind, write_ledger
@@ -51,6 +51,7 @@ from .usage import (
     apply_usage_pref,
     caps_off,
     card_caps,
+    claims_first,
     speed_settings,
 )
 from .utilities import (
@@ -153,6 +154,8 @@ def cmd_prepare(args):
                 "count": len(plan["cards_rewrite"]),
                 "waiting": len(rewrites) - len(plan["cards_rewrite"]),
             }
+    if claims_first(st):  # written claims first (spec #394): the brief and the lint follow it
+        plan["claims_first"] = True
     plan["prepared"] = {"gen": content_gen(st), "made": iso(today), "session_id": st.get("next_id")}
     save_json(plan, out)
     if tags is not None:
@@ -469,7 +472,13 @@ def cmd_finish_prepare(args):
     _, key_problems = check_key_headers(
         [os.path.join(folder, n) for n in SEALED_FILES if n in files], plan
     )
-    lint = lint_round(files, plan, kits_required=True, candidates=not args.no_evidence)
+    lint = lint_round(
+        files,
+        plan,
+        kits_required=True,
+        candidates=not args.no_evidence,
+        claims=folder_claim_ids(folder),
+    )
     _stop_on_incomplete(folder, key_problems, lint)
     out = {"ok": True}
     if args.no_evidence:

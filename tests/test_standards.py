@@ -750,6 +750,14 @@ ROLE_READS = {
     ],
     "tag_check.md": ["evidence_check.md", "standards_region.md"],
     "author_backfill.md": ["standards.md", "standards_region.md", "standards_cards.md"],
+    "author_claims.md": [
+        "author.md",
+        "standards.md",
+        "standards_kits.md",
+        "standards_cards.md",
+        "standards_lint.md",
+        "case_design.md",
+    ],
 }
 
 
