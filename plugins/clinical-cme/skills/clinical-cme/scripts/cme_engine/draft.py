@@ -123,8 +123,8 @@ def answered_well_today(it):
 # claims first (issue #403): no `partial` block is prepared, so a partial mark gets the `missed`
 # block, headed by this line
 PARTIAL_FROM_MISSED = (
-    "partial mark on %s: the block below is the briefing written for a miss; cut it to what the "
-    "answer lacked"
+    "partial mark on %s.%d: the block below (%s) is the briefing written for a miss; cut it to "
+    "what the answer lacked"
 )
 
 
@@ -186,7 +186,7 @@ def draft_item(it, blocks, flags, used, claims_first=False):
                 and e["mark"] == "partial"
                 and not blocks.get(block_id(kid, n, "partial"))
             ):
-                out.append(live(PARTIAL_FROM_MISSED % block_id(kid, n, "missed")))
+                out.append(live(PARTIAL_FROM_MISSED % (kid, n, block_id(kid, n, "missed"))))
                 put("missed", n)
             else:
                 put(e["mark"], n)
