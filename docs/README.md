@@ -13,7 +13,7 @@
 | [abbreviation-pass.md](abbreviation-pass.md) | Abbreviations written out beside a row's wording and a table's sub-headings kept as its context: the sources in order, and the model's two passes with their briefs (issue #324) |
 | [tester-export.md](tester-export.md) | The tester export: rows and topic cards as paraphrases without the guidelines' wording, the paraphrase brief, and how a tester builds the full version from their own downloads (issue #275) |
 | [usage-measurement.md](usage-measurement.md) | Measured usage of Full and Economy rounds |
-| [adr/](adr/) | Architecture decision records, one per decision |
+| [adr/](adr/) | Architecture decision records, one per decision (the newest: 0031 claims first, 0032 the public claims bank) |
 | [agents/](agents/) | Configuration read by the engineering skills (issue tracker, labels, domain docs) |
 
 The vocabulary used throughout is defined in [CONTEXT.md](../CONTEXT.md). Older plans and dated
