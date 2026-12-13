@@ -34,13 +34,13 @@ How each file is fetched, into the work folder (`<work>`; when preparing ahead, 
   without it: `library.jsonl.gz`); `confirmed.jsonl` from the default branch (below).
   **When `gh` fails** (not signed in, a token that expired, "not found"), fetch the same file
   with git, which reaches a repository the session can clone without `gh`. Only that file is
-  downloaded, and git's folder (`<work>/.library-fetch`, named in full: some shells refuse a
+  downloaded, and git's folder (`<work>/.library-fetch-<file>`, named in full: some shells refuse a
   removal by a shell variable) is removed afterwards, so no copy of the library stays behind.
   Every fetch in this file, `gh api … > <work>/<file>`, goes this way (`<branch>`: `index`, or
   `HEAD` for the default branch), into a `.part` file renamed only when one route succeeded:
 
   ```
-  { gh api 'repos/<owner>/<repo>/contents/<file>?ref=<branch>' -H 'Accept: application/vnd.github.raw' > "<work>/<file>.part" || { rm -rf "<work>/.library-fetch"; git init -q "<work>/.library-fetch" && git -C "<work>/.library-fetch" remote add origin https://github.com/<owner>/<repo> && git -C "<work>/.library-fetch" fetch -q --depth 1 --filter=blob:none origin <branch> && git -C "<work>/.library-fetch" show FETCH_HEAD:<file> > "<work>/<file>.part"; r=$?; rm -rf "<work>/.library-fetch"; [ $r -eq 0 ]; }; } && mv "<work>/<file>.part" "<work>/<file>" || { rm -f "<work>/<file>.part"; false; }
+  { gh api 'repos/<owner>/<repo>/contents/<file>?ref=<branch>' -H 'Accept: application/vnd.github.raw' > "<work>/<file>.part" || { rm -rf "<work>/.library-fetch-<file>"; git init -q "<work>/.library-fetch-<file>" && git -C "<work>/.library-fetch-<file>" remote add origin https://github.com/<owner>/<repo> && git -C "<work>/.library-fetch-<file>" fetch -q --depth 1 --filter=blob:none origin <branch> && git -C "<work>/.library-fetch-<file>" show FETCH_HEAD:<file> > "<work>/<file>.part"; r=$?; rm -rf "<work>/.library-fetch-<file>"; [ $r -eq 0 ]; }; } && mv "<work>/<file>.part" "<work>/<file>" || { rm -f "<work>/<file>.part"; false; }
   ```
 
   When both fail (a file not on that branch yet, a repository out of reach), nothing is left
