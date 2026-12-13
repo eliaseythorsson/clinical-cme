@@ -408,10 +408,11 @@ status (the lint refuses one), and `cme.py save` releases a card only when your 
    threshold, the organisms, in the setting the sentence gives.
 2. **The indexes first** (issue #390), as for the claims (§0): one `evidence-match` call for
    all the cards, `--find 'card1=<two to five words for its fact>' --tag 'card1=<its guideline
-   tag>'` per card (no tag for `guideline: none`). A row or passage that states the filled-in
-   sentence as it reads settles the card from there (the document, its recommendation number or
-   page as the row gives it, and its date, as the source); one that says otherwise makes it
-   `contradicted` once you have read the row's page as §0 says. Only the cards it does not
+   tag>'` per card (no tag for `guideline: none`). A `confirmed` or `agreed` row that states the
+   filled-in sentence as it reads settles the card from there (the document, its recommendation
+   number or page as the row gives it, and its date, as the source); any other row, and a
+   passage, only once you have read its page and confirmed it, as §0 step 3 says. One that says
+   otherwise makes the card `contradicted`, after the same reading. Only the cards it does not
    settle go to the routes below, the tagged guideline first.
 3. **The tagged guideline first** of the other routes. A card with a `guideline` tag (rule 13) is checked against
    that guideline before anything else: when it states the fact as the filled-in sentence gives

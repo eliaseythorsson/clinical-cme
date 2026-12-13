@@ -2298,6 +2298,7 @@ def planning(E, args, flags):
             os.remove(path)
     alone = prep_only(E, work)
     argv = ["prepare", "--work", work]
+    # --replace matters only here: after a close the next round is always planned anew
     if alone:  # --replace (issue #390): the round prepared is set aside; it stays in the store
         # until this one is stashed over it, so a preparation that fails leaves it usable
         argv += (
