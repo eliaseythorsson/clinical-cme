@@ -7,6 +7,11 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 
 ## Unreleased
 
+- **No partial blocks to prepare when rounds are written claims first (#403, part of #394).**
+  With `claims_first` on, a kit of a round prepared ahead holds a `missed` and a `hit` block per
+  rubric element and the lint no longer asks for `partial`; the draft gives a partial mark the
+  `missed` block, headed by a line asking the examiner to cut it to what the answer lacked. Off,
+  and for a round written at the session, nothing changes.
 - **The claims-first author (#402, part of #394).** With `claims_first` on, a round prepared ahead
   is written to a brief of its own, `author_claims.md`: the author reads the item's claims
   (`claims_plan.json`), fetches pages only for what they lack, writes new claims to
