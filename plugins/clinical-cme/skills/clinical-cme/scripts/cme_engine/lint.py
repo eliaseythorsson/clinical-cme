@@ -648,12 +648,20 @@ def parse_blocks(text, where="kit"):
     return blocks, problems
 
 
-def required_blocks(kid, typ, rubric, deep=False):
+def kit_marks(plan):
+    """The marks rule 8 asks a block of per rubric element: all three, or with the plan's
+    `claims_first` (issue #403) `missed` and `hit` only, the draft cutting `missed` for a partial."""
+    if (plan or {}).get("claims_first") is True:
+        return tuple(m for m in RUBRIC_MARKS if m != "partial")
+    return RUBRIC_MARKS
+
+
+def required_blocks(kid, typ, rubric, deep=False, marks=RUBRIC_MARKS):
     """The block ids rule 8 asks of the item `kid`: its own kinds, one per rubric element and mark
-    (a focused question and the case), and `deeper` when the plan gives it a depth."""
+    (a focused question and the case; `marks`, kit_marks), and `deeper` when the plan gives it a depth."""
     want = [block_id(kid, None, k) for k in BLOCK_ITEM_KINDS.get(typ, ())]
     if typ in RUBRIC_TYPES:
-        want += [block_id(kid, n, m) for n in range(1, len(rubric or []) + 1) for m in RUBRIC_MARKS]
+        want += [block_id(kid, n, m) for n in range(1, len(rubric or []) + 1) for m in marks]
     if deep:
         want.append(block_id(kid, None, BLOCK_DEEPER))
     return want
@@ -672,8 +680,15 @@ def block_problems(sealed, kit, sealed_text, kit_text, plan):
     deep = deep_topics(plan)
     allowed = set()
     for kid, h in headers.items():
-        want = required_blocks(kid, h.get("type"), rubrics.get(kid), h.get("topic") in deep)
-        allowed.update(want + [block_id(kid, None, BLOCK_DEEPER)])
+        want = required_blocks(
+            kid, h.get("type"), rubrics.get(kid), h.get("topic") in deep, kit_marks(plan)
+        )
+        # a `partial` block written all the same is no stray (claims first, issue #403)
+        allowed.update(
+            want
+            + required_blocks(kid, h.get("type"), rubrics.get(kid))
+            + [block_id(kid, None, BLOCK_DEEPER)]
+        )
         missing = [b for b in want if not blocks.get(b)]
         if missing:
             problems.append(

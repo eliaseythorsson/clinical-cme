@@ -27,6 +27,10 @@ You gave vitamin K but not the reason it is enough here: …
 | Case | `reveal`; `model` (the final diagnosis and the model answer in one paragraph); `differential` (the table of how the differential separates, complete, with the incidental findings and why they are noise); `pearls` (one to three pearls or pitfalls); and for every element of its rubric, `n missed`, `n partial` and `n hit` |
 | Any item the plan gives a `depth` | `deeper` (below) |
 
+With `claims_first` in the plan (spec #394), every element of a rubric gets `n missed` and
+`n hit` only, no `n partial`: the lint accepts a kit without them, and the draft gives a partial
+mark the `missed` block, headed by a live line to cut it to what the answer lacked.
+
 How they are written:
 
 1. **For the learner, finished**: written to `feedback_guide.md`, as the feedback would say it
@@ -37,7 +41,8 @@ How they are written:
    the examiner opens with the learner's words (`feedback_guide.md` §7).
 2. **By the mark**: `missed`, the full briefing on that element (§3: the rule, why, the
    evidence, the source line; 120–300 words, about 120 with `feedback_depth: standard`);
-   `partial`, what a part-answer usually lacks and the rule that completes it (60–120 words);
+   `partial`, what a part-answer usually lacks and the rule that completes it (60–120 words;
+   none with `claims_first`, above);
    `hit`, two or three lines confirming why it is right, with the source. A missed testing
    element of the case is written for the test not ordered (`feedback_guide.md` §6.2).
 3. **Checked**: every figure, recommendation and source a block states is on the verification

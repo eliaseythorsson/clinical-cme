@@ -120,8 +120,17 @@ def answered_well_today(it):
     return "missed" not in marks and (mastery is None or mastery >= 4)
 
 
-def draft_item(it, blocks, flags, used):
-    """The draft of one item's feedback, in the order of feedback_guide.md §2."""
+# claims first (issue #403): no `partial` block is prepared, so a partial mark gets the `missed`
+# block, headed by this line
+PARTIAL_FROM_MISSED = (
+    "partial mark on %s: the block below is the briefing written for a miss; cut it to what the "
+    "answer lacked"
+)
+
+
+def draft_item(it, blocks, flags, used, claims_first=False):
+    """The draft of one item's feedback, in the order of feedback_guide.md §2. With the plan's
+    `claims_first`, a partial mark without its own block gets the `missed` block to cut (rule 8)."""
     kid, typ = it.get("key"), it.get("type")
     out = []
 
@@ -170,7 +179,16 @@ def draft_item(it, blocks, flags, used):
         if typ == "focused":
             put("decisive")
         for n, e in enumerate(it.get("rubric") or [], 1):
-            if isinstance(e, dict) and e.get("mark") in RUBRIC_MARKS:
+            if not isinstance(e, dict) or e.get("mark") not in RUBRIC_MARKS:
+                continue
+            if (
+                claims_first
+                and e["mark"] == "partial"
+                and not blocks.get(block_id(kid, n, "partial"))
+            ):
+                out.append(live(PARTIAL_FROM_MISSED % block_id(kid, n, "missed")))
+                put("missed", n)
+            else:
                 put(e["mark"], n)
         if typ == "case":
             put("differential")
@@ -427,7 +445,7 @@ def _draft_feedback(work, rnd, plan, part, items_shown, blocks, flags, used):
         order["case"] = -1
     figure_notes = draft_figure_notes(work) if "figures" in rnd else {}
     for it in sorted(items_shown, key=lambda x: order.get(x.get("type"), 3)):
-        lines += [""] + draft_item(it, blocks, flags, used)
+        lines += [""] + draft_item(it, blocks, flags, used, plan.get("claims_first") is True)
         if "figures" in rnd:  # links beside the rubric row or briefing they belong to (ADR 0016)
             notes = figure_notes.get(it["key"])
             if notes:
