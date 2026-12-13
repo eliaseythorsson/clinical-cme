@@ -21,6 +21,9 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
   author looks each card's fact up there before writing it, and the checker asks the library
   for every card before searching the web. Before, a third of the cards were dropped, most
   because the source said something else.
+- **The library fetch runs where a safety check guards removals (#392).** git now works in
+  a folder of its own in the work folder, named in full: some assistants' shells refuse a
+  removal by a shell variable, which stopped the fetch.
 - **"Make me a fresh round" (#390).** A prepared round can be set aside on request and a new one
   prepared; the old one stays usable until the new one is ready.
 - **Testing mode's store check no longer flags the page as unsaved (#390)** when the page is
