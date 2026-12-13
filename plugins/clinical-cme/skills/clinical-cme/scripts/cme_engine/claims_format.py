@@ -2,7 +2,7 @@
 # Copyright (c) 2026 Elias Eythorsson. The skill's content (SKILL.md, references, templates)
 # is CC BY-NC 4.0: LICENSE.md.
 """The claims bank's format, held once (issue #400, ADR 0032; spec #394): a claim's fields and
-the rules every claim keeps, the bank's file for a decision point, the reader of a bank file or a
+the rules every claim keeps, the bank's file for a sub-topic, the reader of a bank file or a
 submission, the standing transitions (`claims_reduce`) and what a round may do with a claim
 (`claim_uses`). The transitions and `claim_uses` are ported from the prototype's reducer and
 `uses` (`claims-bank-prototype.html`, branch `prototype/claims-pipeline`), with the standings
@@ -23,7 +23,10 @@ import re
 
 # ---------------------------------------------------------------- a claim's fields
 #
-# A claim is one fact in our own words, read on a fetched page, for one decision point. Every
+# A claim is one fact in our own words, read on a fetched page, for one decision point. Its
+# `point` is the sub-topic's id (RHEUM-01b; a topic's own where it has no sub-topics), followed,
+# when the claim is for one of the sub-topic's numbered decision points (the blueprint's `points`,
+# from 1), by `#` and its number: RHEUM-01b#2. Every
 # field of CLAIM_FIELDS is required, except `anchor` for a claim from the library (issue #406: the
 # anchor would be the publisher's wording). CLAIM_OPTIONAL fields may be left out: `fact` is a
 # short label of the fact, the same on two claims that state it from different sources (the
@@ -63,7 +66,7 @@ CLAIM_TIERS = {
 CLAIM_STANDINGS = ("checked", "corroborated", "signed", "contested", "withdrawn", "lapsed")
 CLAIM_SUBMISSION_STANDINGS = ("checked",)  # a submission enters as checked at most
 CLAIM_ORIGINS = ("round", "library")
-CLAIM_STATEMENT_MAX = 300  # characters
+CLAIM_STATEMENT_MAX = 500  # characters (the owner raised it from 300 on 2026-12-13)
 CLAIM_ANCHOR_MAX_WORDS = 12
 CLAIM_FACT_MAX = 80  # characters
 CLAIM_TEXT_MAX = 300  # characters, for the locator and the source's title and body
@@ -82,12 +85,13 @@ CLAIM_LAPSES = {
 # ---------------------------------------------------------------- the entry check
 #
 # What every claim must keep, in a bank file and in a submission: a source and a url; a
-# statement of one fact, plain text, at most 300 characters; no markup and no link in any of its
-# text; nothing that reads as an instruction to a model; a known decision point; and, in a
+# statement of one fact, plain text, at most 500 characters; no markup and no link in any of its
+# text; nothing that reads as an instruction to a model; a known sub-topic and, when the point
+# names one, a decision point it has; and, in a
 # submission, no standing above checked. The claims repository's `check.py` runs the same check.
 
 CLAIM_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
-CLAIM_POINT_RE = re.compile(r"^[A-Z][A-Z0-9]*-[0-9]+[a-z]*$")
+CLAIM_POINT_RE = re.compile(r"^([A-Z][A-Z0-9]*-[0-9]+[a-z]*)(?:#([1-9][0-9]*))?$")
 CLAIM_DATE_RE = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
 CLAIM_URL_RE = re.compile(r"^https?://[^\s<>\"]+$")
 CLAIM_MARKUP_RE = re.compile(
@@ -123,8 +127,9 @@ def _claim_string(value):
 
 def claim_problems(claim, points=None, submission=False):
     """What is wrong with one claim, as a list of lines (empty when nothing is). `points`: the
-    known decision point ids (`bank_points`); None skips that check. `submission`: the claim is
-    submitted, so its standing may be checked at most."""
+    blueprint's sub-topics, {id: how many numbered decision points it has} (`bank_points`), or
+    only their ids (then a point's number is not checked); None skips that check. `submission`:
+    the claim is submitted, so its standing may be checked at most."""
     if not isinstance(claim, dict):
         return ["a claim is a JSON object"]
     out = []
@@ -143,10 +148,18 @@ def claim_problems(claim, points=None, submission=False):
         out.append("id: letters, digits, '.', '_' or '-', at most 64")
     if "point" in claim:
         point = claim["point"]
-        if not (isinstance(point, str) and CLAIM_POINT_RE.match(point)):
-            out.append("point: a decision point id such as RHEUM-01b")
-        elif points is not None and point not in points:
-            out.append("point %s is not a decision point of the blueprint" % point)
+        match = CLAIM_POINT_RE.match(point) if isinstance(point, str) else None
+        if not match:
+            out.append("point: a sub-topic id such as RHEUM-01b, or one of its points, RHEUM-01b#2")
+        elif points is not None:
+            subtopic, number = match.group(1), match.group(2)
+            if subtopic not in points:
+                out.append("point %s is not a sub-topic of the blueprint" % subtopic)
+            elif number and isinstance(points, dict) and int(number) > points[subtopic]:
+                out.append(
+                    "point %s is not a decision point of the blueprint: %s has %d"
+                    % (point, subtopic, points[subtopic])
+                )
 
     statement = claim.get("statement")
     if "statement" in claim:
@@ -237,27 +250,37 @@ def claim_problems(claim, points=None, submission=False):
 
 # ---------------------------------------------------------------- the bank's files
 #
-# The bank holds one file per decision point: claims/<DOMAIN>/<point>.jsonl, one claim a line,
-# each naming the file's point. A submission is a file of claims of any points.
+# The bank holds one file per sub-topic: claims/<DOMAIN>/<sub-topic>.jsonl, one claim a line,
+# each naming the file's sub-topic in its point. A submission is a file of claims of any points.
 
 BANK_FOLDER = "claims"
 
 
+def claim_subtopic(point):
+    """The sub-topic of a claim's point: RHEUM-01b of RHEUM-01b#2."""
+    return point.split("#", 1)[0]
+
+
 def bank_path(point):
-    """The bank file of a decision point, relative to the repository: claims/RHEUM/RHEUM-01b.jsonl."""
-    return "%s/%s/%s.jsonl" % (BANK_FOLDER, point.split("-", 1)[0], point)
+    """The bank file of a point's sub-topic, relative to the repository:
+    claims/RHEUM/RHEUM-01b.jsonl for RHEUM-01b or RHEUM-01b#2."""
+    subtopic = claim_subtopic(point)
+    return "%s/%s/%s.jsonl" % (BANK_FOLDER, subtopic.split("-", 1)[0], subtopic)
 
 
 def bank_points(blueprint):
-    """The decision point ids of a blueprint (its JSON as a dict): each sub-topic's id, or the
-    topic's own where a topic has no sub-topics."""
-    out = set()
+    """The sub-topics of a blueprint (its JSON as a dict), each with how many numbered decision
+    points it has (its `points`, 0 when it has none): {id: n}. A topic without sub-topics counts
+    as its own."""
+    out = {}
     for domain in blueprint.values():
         if not isinstance(domain, dict):
             continue
         subtopics = domain.get("subtopics") or {}
         for topic in domain.get("topics") or {}:
-            out.update(subtopics.get(topic) or {topic: None})
+            for sid, sub in (subtopics.get(topic) or {topic: None}).items():
+                listed = sub.get("points") if isinstance(sub, dict) else None
+                out[sid] = len(listed) if isinstance(listed, list) else 0
     return out
 
 
@@ -269,7 +292,7 @@ def claim_line(claim):
 
 def read_bank_file(text, points=None, point=None, submission=False):
     """(claims, problems) of a bank file's or a submission's text. `point`: the file's own
-    decision point, which every claim must name; `points` and `submission` as in
+    sub-topic, which every claim's point must name; `points` and `submission` as in
     `claim_problems`. Each problem is a line "line N: …"; a claim with any problem is left out."""
     claims, problems, seen = [], [], set()
     for n, line in enumerate(text.splitlines(), 1):
@@ -282,8 +305,9 @@ def read_bank_file(text, points=None, point=None, submission=False):
             continue
         found = claim_problems(claim, points=points, submission=submission)
         if isinstance(claim, dict):
-            if point is not None and claim.get("point") != point:
-                found.append("point %s in the file of %s" % (claim.get("point"), point))
+            mine = claim.get("point")
+            if point is not None and not (isinstance(mine, str) and claim_subtopic(mine) == point):
+                found.append("point %s in the file of %s" % (mine, point))
             cid = claim.get("id")
             if isinstance(cid, str):
                 if cid in seen:
@@ -352,7 +376,8 @@ def _claim_same_source(a, b):
 
 
 def _claim_twins(bank, claim):
-    """The other claims, corroborated or signed, stating the same fact from another source."""
+    """The other claims of the same sub-topic, corroborated or signed, stating the same fact from
+    another source."""
     fact = " ".join(str(claim.get("fact") or "").casefold().split())
     if not fact:
         return []
@@ -360,7 +385,7 @@ def _claim_twins(bank, claim):
         x
         for x in bank["claims"]
         if x["id"] != claim["id"]
-        and x.get("point") == claim.get("point")
+        and claim_subtopic(str(x.get("point"))) == claim_subtopic(str(claim.get("point")))
         and " ".join(str(x.get("fact") or "").casefold().split()) == fact
         and not _claim_same_source(x, claim)
         and x["standing"] in CLAIMS_LIVE
