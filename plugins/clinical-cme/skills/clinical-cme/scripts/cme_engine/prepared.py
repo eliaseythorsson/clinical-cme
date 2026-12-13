@@ -26,7 +26,8 @@ from .cards import (
     send_rewrites_at_prepare,
     suspend_for_records,
 )
-from .claims_checks import checks_compose
+from .claims_checks import checks_compose, checks_submission
+from .claims_format import claim_line, read_bank_file
 from .clock import read_times, stamp
 from .constants import LADDER_STEPS, PARAGRAPHS, PREPARED_MAX_AGE_DAYS
 from .guidelines import (
@@ -40,7 +41,7 @@ from .guidelines import (
     round_tag_results,
 )
 from .keys import check_key_headers
-from .layout import PREPARED_PATH
+from .layout import PREPARED_PATH, claims_path
 from .lint import folder_claim_ids, lint_lines, lint_round, lint_summary, write_lint_details
 from .plan import plan_options_given, plan_round, plan_summary
 from .round_text import BANK_RE, PRESENT_RE, blocks, key_id, present_blocks
@@ -80,6 +81,7 @@ from .work import (
     in_work,
     job,
     publish_json,
+    publish_text,
     refuse_newer,
     store_file,
 )
@@ -802,6 +804,8 @@ def _stash_prepared(args, work, info, st, plan, files, has, results, tagged, out
     def stashed(out, _):
         publish_json(work, PREPARED_PATH, prepared_doc(st, plan, files, has))
         out.update({"gen": content_gen(st), "has": has, "stashed": True})
+        if plan.get("claims_first") is True and not args.no_evidence:
+            out["claims_out"] = _write_claims_out(work, info, st, today_from(args))
         return out
 
     # the guideline records filed with the round: a write that cannot alter it
@@ -816,6 +820,24 @@ def _stash_prepared(args, work, info, st, plan, files, has, results, tagged, out
         guidelines=doc,
         then=stashed,
     )
+
+
+def _write_claims_out(work, info, st, today):
+    """Claims first (issue #405): the round's claims the claims checker confirmed, written out
+    with standing checked into the publish set (claims_path, with the round's id), for a later
+    step to submit to the claims bank; nothing is sent. A file of the same round already in the
+    store (the round prepared again) keeps its claims, a claim of the same id written anew.
+    Returns counts and the store path only."""
+    rel = claims_path(st.get("next_id"))
+    claims, counts = checks_submission(os.path.join(work, NEXT_DIR), today)
+    if not claims:
+        return dict(counts, file=None, kept=0)
+    path = store_file(work, info, rel)
+    kept = read_bank_file(read_text(path), submission=True)[0] if path else []
+    ids = {c["id"] for c in claims}
+    kept = [c for c in kept if c.get("id") not in ids]
+    publish_text(work, rel, "".join(claim_line(c) + "\n" for c in kept + claims))
+    return dict(counts, file=rel, kept=len(kept))
 
 
 def cmd_present(args):
