@@ -202,3 +202,16 @@ def test_turn_prepare_hands_the_author_its_claims_only_with_the_setting_on(tmp_p
     assert [c["id"] for i in doc["items"] for c in i["claims"]] == ["c1"] * sum(
         1 for i in doc["items"] if i["subtopic"] == sid
     )
+
+
+def test_turn_prepare_goes_on_without_a_refused_bank_file_and_never_names_it(tmp_path):
+    w = Learner(tmp_path / "w").setup(tmp_path, config={"claims_first": True})
+    assert "fetch" in turn(w, "--store", w.store())["next"]
+    sid = plan_subtopics(w)[0][0]
+    bank_file(w, sid, ["<html>404</html>"])  # a page of another kind saved in its place
+    out = turn(w)
+    assert out["next"]["helpers"][0]["role"] == "author"  # the preparation goes on
+    assert sid not in json.dumps(out) and "claims/" not in json.dumps(out)
+    assert not os.path.exists(cme.claims_bank_file(w.path, sid))
+    doc = w.read_json("next", "claims_plan.json")
+    assert all(not i["claims"] for i in doc["items"])

@@ -2379,8 +2379,35 @@ def prep_claims(E, work):
                 ],
                 "then": PREP_THEN,
             }
-    step(E, argv + ["--fetched"])
+    code, _ = call(E, argv + ["--fetched"])
+    if code:  # a bank file refused: its error names a sub-topic, never shown; go on without it
+        set_mark(E, work, claims_refused=prep_claims_refuse(E, work))
+        step(E, argv + ["--fetched"])
     return None
+
+
+def prep_claims_refuse(E, work):
+    """Remove the bank files of the plan's sub-topics that fail the claim format (or cannot be
+    read), so that the items go on without their claims; how many were removed."""
+    try:
+        plan = E.load_json(os.path.join(next_folder(E, work), E.PLAN_FILE)) or {}
+    except E.CmeError:
+        plan = {}
+    sids = dict.fromkeys(E.claims_item_subtopic(it) for it in plan.get("items") or [])
+    removed = 0
+    for sid in filter(None, sids):
+        path = E.claims_bank_file(work, sid)
+        if not os.path.isfile(path):
+            continue
+        try:
+            with open(path, encoding="utf-8") as fh:
+                bad = bool(E.read_bank_file(fh.read(), point=sid)[1])
+        except (OSError, UnicodeDecodeError):
+            bad = True
+        if bad:
+            os.remove(path)
+            removed += 1
+    return removed
 
 
 def prep_writing(E, work, flags, first=False, no_evidence=False):

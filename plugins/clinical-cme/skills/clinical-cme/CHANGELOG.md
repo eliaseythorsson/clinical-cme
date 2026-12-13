@@ -16,7 +16,8 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
   claims that hold for each numbered decision point, and the contested, withdrawn and lapsed ones
   set aside by id only. A sub-topic with no file has no claims; a file that fails the format is
   refused in one line. `turn --prepare` runs both before the author starts (`next.fetch`: a shell
-  line and a count). Off: nothing changes.
+  line and a count; a file `claims` refuses is removed without naming it, and the preparation goes
+  on without its claims). Off: nothing changes.
 - **No partial blocks to prepare when rounds are written claims first (#403, part of #394).**
   With `claims_first` on, a kit of a round prepared ahead holds a `missed` and a `hit` block per
   rubric element and the lint no longer asks for `partial`; the draft gives a partial mark the
