@@ -1,0 +1,4 @@
+A 46-year-old woman with ulcerative colitis in remission on mesalazine is admitted with a leg wound. Eight days ago she knocked her right shin on a bed frame; two days later a small pustule appeared there and broke down within three days. It is now a 6 × 5 cm ulcer with a dusky purple, overhanging edge and a rim of redness, and a second 1 cm ulcer has opened beside it. The pain keeps her awake despite oral morphine. Five days of flucloxacillin have changed nothing. Temperature 37.4 °C, pulse 84/min, blood pressure 128/76 mmHg; no crepitus, foot pulses present. Leukocytes 13.2 × 10⁹/L, CRP 52 mg/L, lactate 1.1 mmol/L. A wound swab grew mixed skin flora. The surgical registrar has booked her for wide debridement in theatre this afternoon.
+
+What is your decision about this afternoon's operation, and what do you arrange instead or first?
+
