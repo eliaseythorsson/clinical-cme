@@ -534,6 +534,18 @@ _Avoid_: settled row (a claim is settled, on the check ladder; a dispute is reso
 For one decision point of the blueprint and one guideline tag it cites, the few recommendation rows of that guideline in a learner's evidence library that govern it, matched ahead by the library's build (issue #271), so that a round reads the card instead of searching. A line of `cards.jsonl`, kept beside the library's index; it holds the rows' text, so like the index it never leaves the learner's private place. Matched by words, its rows are candidates: the author writes from one only when it governs the decision and cites it by id, and the checker settles the claim from it alone only when the row is confirmed (or an agreed reading) and says what the claim says (issue #272, rule 16). Not a flashcard (a **card** of the deck).
 _Avoid_: evidence card, row card
 
+**Claim**:
+One fact in our own words, with the source it was read from and the place in it, written for one decision point of the blueprint. It may come from any page that was fetched and read (a guideline, a product text, a trial, a review), never from memory. Unlike a **topic card** it holds no wording of the source, so it can be shared between learners.
+_Avoid_: summary card, knowledge card (a **card** is a flashcard), fact (too wide), row (that is a guideline's own recommendation)
+
+**Claims bank**:
+The public, shared set of claims every learner's rounds read from and add to, one file per sub-topic, each claim marked with its decision point. It holds claims only: no wording of a source, and nothing about any learner. An evidence library and its topic cards stay private; a claim may be written from them.
+_Avoid_: shared library, knowledge base, central repository (in speech with a learner)
+
+**Standing (of a claim)**:
+How far a claim has been read against its source, which decides what a round may do with it. **Checked**: written by an author and read against its source by a separate checker in one learner's session; any round may teach from it. **Corroborated**: a session on another learner's account read the source afresh and agrees; a key may rest on it. **Signed**: a physician other than the one whose session wrote it read it against the source; needed before a dose or threshold carries a key or a card.
+_Avoid_: verified (that is a **card verdict**), confirmed (that is a **confirmed row**), approved
+
 **Expanded wording**:
 A recommendation row's wording with each abbreviation written out at its first use, "long form (SHORT)", beside the row's `text` (which stays the page's wording, as does its id; issue #324). Each long form comes from the first source that explains it: the row itself, the legend under its table, the guideline's own list, any other legend or definition at first use in the same document when they agree, then a model's answer kept in the library folder; an abbreviation none explains is named in the row's `unexplained`. The build's reading, a help to read the row and never evidence.
 _Avoid_: translation, gloss
