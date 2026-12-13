@@ -58,6 +58,7 @@ CONTENT_CONFIG = {
     "listening": False,  # no "## Listening" in the kits (issue #50)
     "figures": False,  # no "## Figures" in the kits (issue #95)
     "evidence_ladder": False,  # no "Deeper" notes in the kits
+    "claims_first": True,  # items written from checked claims first (#394)
     "under_the_hood": False,  # no Under the hood note in the last kit (#113)
     "basis_questions": False,  # no basis question drawn (#113)
     "usage": "economy",  # the author's model and the evidence check (#93)
