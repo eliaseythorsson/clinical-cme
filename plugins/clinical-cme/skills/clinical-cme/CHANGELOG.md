@@ -17,6 +17,14 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
   writes the case, and the case's sources as soon as the case is written. Before, both checks
   waited for the whole round. The questions are still written before the case, and the case is
   kept clear of them as before.
+- **Fewer flashcards thrown away, and checked faster (#390).** With a library of your own, the
+  author looks each card's fact up there before writing it, and the checker asks the library
+  for every card before searching the web. Before, a third of the cards were dropped, most
+  because the source said something else.
+- **"Make me a fresh round" (#390).** A prepared round can be set aside on request and a new one
+  prepared; the old one stays usable until the new one is ready.
+- **Testing mode's store check no longer flags the page as unsaved (#390)** when the page is
+  served inside the app's own wrapper.
 
 ## What is new in version 8.13.0
 

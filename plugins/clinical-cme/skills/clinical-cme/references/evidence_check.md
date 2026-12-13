@@ -406,7 +406,14 @@ status (the lint refuses one), and `cme.py save` releases a card only when your 
    the clinical context, and the source and date the author cites. What you check is the
    sentence **as it reads with the blank filled in**: the dose and its maximum, the rate, the
    threshold, the organisms, in the setting the sentence gives.
-2. **The tagged guideline first.** A card with a `guideline` tag (rule 13) is checked against
+2. **The indexes first** (issue #390), as for the claims (§0): one `evidence-match` call for
+   all the cards, `--find 'card1=<two to five words for its fact>' --tag 'card1=<its guideline
+   tag>'` per card (no tag for `guideline: none`). A row or passage that states the filled-in
+   sentence as it reads settles the card from there (the document, its recommendation number or
+   page as the row gives it, and its date, as the source); one that says otherwise makes it
+   `contradicted` once you have read the row's page as §0 says. Only the cards it does not
+   settle go to the routes below, the tagged guideline first.
+3. **The tagged guideline first** of the other routes. A card with a `guideline` tag (rule 13) is checked against
    that guideline before anything else: when it states the fact as the filled-in sentence gives
    it, it is the source you record. When it does not state the fact (it is silent on it, or
    leaves it to another document), go on to the region's sources below; a fact they verify is
@@ -415,26 +422,26 @@ status (the lint refuses one), and `cme.py save` releases a card only when your 
    it. When the tagged guideline says otherwise, the card is `contradicted`. A card with
    `guideline: none` (or no `guideline` line) carries no mark. `cme.py` counts a verified line whose mark names
    another tag, or stands on a card with no tag, as out of form.
-3. **Check it against the learner's guideline region** (rule 2, `standards_region.md`): the
+4. **Check it against the learner's guideline region** (rule 2, `standards_region.md`): the
    body that region's guidance names first (for a drug, the SmPC from the EMA or on eMC, a
    national formulary; for Europe and an antimicrobial, EUCAST or ESCMID; otherwise the society's
    guideline), not only the source the author cites. The routes are those of §3 for the kind of
    source (a drug fact: the regulator's product text, then the national formulary; a guideline
    recommendation: the society's document, then its PubMed record and the routes for its text;
    a paper: PubMed abstract, Europe PMC, the publisher's open-access copy, the DOI page).
-4. **Decide**, one verdict per card:
+5. **Decide**, one verdict per card:
    - **verified**: a source you reached states the fact as the filled-in sentence gives it, and
      it is current guidance in the learner's region. Record **that** source and its date: they
      go on the card's back, so name the document as a reader would look for it (body, title,
      section, table or recommendation number; a link may follow it). This may be a newer or
      other source than the author's; when it is not the card's tagged guideline, it carries the
-     `(not in <tag>)` mark (step 2).
+     `(not in <tag>)` mark (step 3).
    - **dropped**: anything else, with the reason in a few words: `contradicted: …` (the source
      says otherwise, or the region's guidance differs; say what it says), `not reached` (every
      route for its kind was tried), `outdated: …`, `not a stable fact: …`. A drop always has its
      `tried:` part: the routes taken, in order, each with its outcome. A wrong card is worse than
      no card: when in doubt, drop it. Never correct a card yourself.
-5. **Write the verdicts** in the `## Cards` section of your output file (§4), one line per card
+6. **Write the verdicts** in the `## Cards` section of your output file (§4), one line per card
    of the kit, in the kit's order, the fact key exactly as the card has it, no `|` inside a
    field:
 

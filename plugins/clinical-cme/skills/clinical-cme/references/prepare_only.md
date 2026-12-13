@@ -15,7 +15,10 @@ nothing, and never write anything about the round's content.
    (plus `--prefs '<the cme/prefs JSON>'`, so the round is written for the mix and the
    paragraphs set on the page). A scheduled task has no message from the learner: pass no
    `--today` and no `--utc-offset`; the job is dated by the offset the learner's rounds recorded
-   (`state_schema.md` §1).
+   (`state_schema.md` §1). The learner asking for a **new** round in place of the one prepared
+   ("set aside my prepared round", "make me a fresh one", "redo the prepared round"): add
+   `--replace` (issue #390). The round prepared stays in the store until the new one is
+   published over it, so it is not lost if the preparation stops; say nothing of its content.
 3. Act on each `next` as `preparing.md` §2 says, `turn --prepare` again until `then` is `done`.
    Publish its `files` pinned to the version you read; if the store changed in between, stop: a
    round is being played.

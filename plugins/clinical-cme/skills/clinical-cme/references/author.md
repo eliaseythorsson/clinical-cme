@@ -17,7 +17,8 @@ the conversation, and the keys must be good enough for another clinician to grad
   No summary, no topic, no titles.
 - Give every tool call a neutral description ("Prepare the round"). Create no task items.
 - Run no web searches and open no outside sources: a search names the topic, and the evidence
-  is checked separately. Write from the topic cards where they hold a row that governs the
+  is checked separately. Asking the learner's library in the output folder with `evidence-match`
+  is not a search: it stays in the folder (the cards, below). Write from the topic cards where they hold a row that governs the
   decision (§1, step 5; rule 16), otherwise from what you know, and put every claim that needs
   checking on the verification list.
 - Ask nothing. Write only the files named below, each in a single file write, into the output
@@ -200,6 +201,15 @@ card its `guideline`: the tag (from the plan's decision points) the fact rests o
 only facts whose key is not in the plan's `card_facts` (the learner has those already); a known
 fact whose checked source now says something different gets its card again under the same key,
 marked `update: yes` (rule 13).
+**A card's fact from the library** (issue #390), when `cards.jsonl` is in the output folder:
+before you write the cards, look their facts up there, all in one call, with
+`python3 <this file's folder>/../scripts/cme.py evidence-match --work <output folder> --find
+'c1=<two to five words the guideline would use>' --tag 'c1=<the card's guideline tag>' --find
+'c2=…'` (it reads the library in the folder; it is not a search). Write a card as the row or
+passage it returns states the fact: the number, unit, maximum and setting as given there, never
+from memory where they differ. A fact it does not hold, write only when you are sure it is
+current guidance in the learner's region; when unsure, leave the card out. A card the checker
+drops costs its time and gives the learner nothing.
 The plan's `cards_rewrite`, when present, lists suspended cards (flagged wrong, or their guideline
 changed) to write again as `<!-- card: rewrite -->`, each an update of its fact key (`update: yes`;
 rule 13, Rewrites); for a changed source, from the guideline in force (`now`). An entry's

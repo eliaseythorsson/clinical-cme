@@ -23,6 +23,12 @@ from .work import (
 # ---------------------------------------------------------------- testing mode: verify, testing-note
 
 
+# How the artifact server may serve a page it was given (issue #390): inside a base-style document
+# of its own, the page between `<body>` + newline and newline + `</body></html>`.
+HOST_BODY_OPEN = b"<body>\n"
+HOST_BODY_CLOSE = b"\n</body></html>"
+
+
 def same_content(a, b):
     if a.endswith(".json"):
         try:
@@ -30,7 +36,13 @@ def same_content(a, b):
         except CmeError:
             return False
     with open(a, "rb") as fa, open(b, "rb") as fb:
-        return fa.read() == fb.read()
+        sent, kept = fa.read(), fb.read()
+    if sent == kept:
+        return True
+    if not a.endswith(".html") or not kept.endswith(sent + HOST_BODY_CLOSE):
+        return False
+    head = kept[: len(kept) - len(sent) - len(HOST_BODY_CLOSE)]
+    return head.endswith(HOST_BODY_OPEN) and head.lower().startswith(b"<!doctype html>")
 
 
 def cmd_verify(args):
