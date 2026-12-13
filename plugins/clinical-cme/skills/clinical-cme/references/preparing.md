@@ -67,6 +67,10 @@ is `done`:
   false) run on in the background. Without helpers you are the author (`next.read` names
   `author.md`; description "Prepare the next round"), and a session that can run no checker
   passes `--no-evidence` (the evidence is then checked at the session, after the answers).
+- **Claims first** (`claims_first` on): in place of a checker per part, `helpers` lists three:
+  a claims checker (the part's new claims, each against its own page), a solver (only the text
+  to present) and an item checker (no web), started after the solver. Start them as given; the
+  engine writes the evidence files from their files.
 - **`fetch`** (with `claims_first` on, before the author): run its `run` in the shell; it
   brings the claims bank's files for the next round into the work folder (a file the bank lacks,
   or a shell that cannot reach it: go on). Never open them: they name the next round's topics,

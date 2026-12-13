@@ -758,6 +758,10 @@ ROLE_READS = {
         "standards_lint.md",
         "case_design.md",
     ],
+    # claims first (issue #404): the three checks in place of the checker
+    "claims_check.md": ["standards_region.md"],
+    "solver.md": ["standards_region.md"],
+    "item_check.md": ["standards_kits.md", "standards_lint.md"],
 }
 
 

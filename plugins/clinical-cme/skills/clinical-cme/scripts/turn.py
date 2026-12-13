@@ -2107,7 +2107,12 @@ def prep_split(plan, helpers):
     counts = (plan or {}).get("counts") or {}
     shorts = bool((counts.get("mcqs") or 0) + (counts.get("focused") or 0))
     return bool(
-        helpers and shorts and counts.get("case") and plan.get("item_order") != "case_first"
+        helpers
+        and shorts
+        and counts.get("case")
+        and plan.get("item_order") != "case_first"
+        and plan.get("claims_first")
+        is not True  # claims first: the checks start once all is written
     )
 
 
@@ -2143,9 +2148,17 @@ def early_checker(E, folder, sealed, flags, wait):
     return dict(helper, wait=wait, go_on=True)
 
 
-def unchecked(E, work, plan):
-    """The sealed files written whose evidence file is missing or empty."""
+def unchecked(E, work, plan, revised=False):
+    """The sealed files written whose evidence file is missing or empty; claims first (issue
+    #404), whose three checks' files are not all whole (the evidence file is the engine's; after
+    the one revision, `revised`, a claim added in it is not waited for: it is kept not verified)."""
     folder = os.path.join(work, E.NEXT_DIR)
+    if plan.get("claims_first") is True:
+        return [
+            s
+            for s in prep_sealed(E, plan)[0]
+            if filled(os.path.join(folder, s)) and E.checks_missing(folder, s, revised)
+        ]
     return [
         s
         for s in prep_sealed(E, plan)[0]
@@ -2498,13 +2511,91 @@ def tag_lists(E, work, plan, kind):
     return out
 
 
+def claims_checkers(E, folder, sealed, flags, which):
+    """Claims first (issue #404): the helpers of a written part's three checks that are not done
+    (`which`, as `checks_missing` names them): the claims checker, the solver, and the item checker
+    after the solver (it reads the solver's file). Paths only; the solver is given only the stems."""
+    part = E.checks_part(sealed)
+    model = flags["checker"] or "opus"
+    path = lambda kind: os.path.join(folder, kind % part)  # noqa: E731 (a short local helper)
+    helpers = []
+    if "claims" in which:
+        helpers.append(
+            {
+                "role": "claims checker",
+                "description": "Check sources",
+                "model": model,
+                "background": True,
+                "wait": True,
+                "brief": 'Follow %s. List: %s. Write: %s. Reply only "done".'
+                % (
+                    os.path.join(SKILL, "references", "claims_check.md"),
+                    path(E.CHECKS_LIST),
+                    path(E.CHECKS_VERDICTS),
+                ),
+            }
+        )
+    if "solver" in which:
+        helpers.append(
+            {
+                "role": "solver",
+                "description": "Check the round",
+                "model": model,
+                "background": True,
+                "wait": True,
+                "brief": 'Follow %s. Stems: %s. Write: %s. Reply only "done".'
+                % (
+                    os.path.join(SKILL, "references", "solver.md"),
+                    path(E.CHECKS_STEMS),
+                    path(E.CHECKS_SOLVER),
+                ),
+            }
+        )
+    if "item" in which:
+        helper = {
+            "role": "item checker",
+            "description": "Check the round",
+            "model": model,
+            "background": True,
+            "wait": True,
+            "brief": 'Follow %s. Folder: %s. Part: %s. Write: %s. Reply only "done".'
+            % (
+                os.path.join(SKILL, "references", "item_check.md"),
+                folder,
+                part,
+                path(E.CHECKS_ITEM),
+            ),
+        }
+        if "solver" in which:
+            helper["after"] = "the solver of this part is done"
+        helpers.append(helper)
+    return helpers
+
+
 def prep_checking(E, work, flags):
     """The round is written: a checker per sealed file without its evidence file, and a tag checker
     per list, all together. The checkers and the round's tag checkers are waited for; the review
-    sweep's run on in the background, filed once the round is stashed."""
+    sweep's run on in the background, filed once the round is stashed. Claims first (issue #404):
+    the three checks of each part in place of its checker."""
     plan = prep_plan(E, work)
     folder = next_folder(E, work)
     helpers = []
+    if plan.get("claims_first") is True:
+        for sealed in unchecked(E, work, plan):
+            E.checks_inputs(folder, sealed)  # the list and the stems, before any helper starts
+            helpers += claims_checkers(E, folder, sealed, flags, E.checks_missing(folder, sealed))
+        for entry in tag_lists(E, work, plan, "tag"):
+            helpers.append(dict(tag_checker(E, entry, flags["checker"]), wait=True))
+        for entry in tag_lists(E, work, plan, "review"):
+            helpers.append(tag_checker(E, entry, flags["checker"]))
+        return {
+            "helpers": helpers,
+            "fix": [
+                "wait for the helpers marked `wait` (the item checker after the solver of its part; "
+                "the review sweep's run on), then run `turn --prepare`; a session that runs no "
+                "checker: `turn --prepare --no-evidence` (the sources are then checked at the session)"
+            ],
+        }
     early = still_checking(E, work)
     for sealed in early:
         helpers.append(early_checker(E, folder, sealed, flags, wait=True))
@@ -2578,7 +2669,7 @@ def finishing(E, args, flags, revised=False):
     work = args.work
     plan = prep_plan(E, work)
     folder = next_folder(E, work)
-    no_evidence = bool(unchecked(E, work, plan))
+    no_evidence = bool(unchecked(E, work, plan, revised))
     argv = ["finish-prepare", "--work", work]
     if revised:
         argv.append("--revised")
@@ -2640,6 +2731,16 @@ def finish_error(E, work, flags, error):
     checker; key headers or kits to the author (Parts headers, the problems in its brief). Told
     apart by how the engine's stops begin (its STOP_* names); any other stop ends the preparation."""
     folder = next_folder(E, work)
+    if E.STOP_CHECKS in error:  # claims first (issue #404): a check's file not whole
+        plan = prep_plan(E, work) or {}
+        helpers = []
+        for s in unchecked(E, work, plan):
+            E.checks_inputs(folder, s)
+            helpers += claims_checkers(E, folder, s, flags, E.checks_missing(folder, s))
+        return {
+            "helpers": helpers,
+            "fix": [error + " — start those helpers once more, then `turn --prepare`"],
+        }
     named = [s for s in E.SEALED_FILES if E.EVIDENCE_FOR[s] in error]
     if E.STOP_EVIDENCE in error and named:
         return {

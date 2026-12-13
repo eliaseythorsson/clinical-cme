@@ -127,8 +127,16 @@ def test_keys_lints_a_round_written_claims_first(on):
     claims_file(on)
     out = keys(on, ok=True)
     assert out["ok"] is True and out["problems"] == []
-    # finish-prepare runs the same check, and the round is stashed
-    on.check()
+    # finish-prepare runs the same check, and the round is stashed, its evidence written from the
+    # three checks (issue #404)
+    for part in ("questions", "case"):
+        ids = ["qc1"] if part == "questions" else []
+        on.write(
+            os.path.join("next", "claims_verdicts_%s.jsonl" % part),
+            "".join(json.dumps({"id": i, "verdict": "confirmed"}) + "\n" for i in ids),
+        )
+        for name in ("solver_%s.jsonl", "item_check_%s.jsonl"):
+            on.write(os.path.join("next", name % part), '{"end": true}\n')
     _, done = on.finish()
     assert done["stashed"] is True
 
