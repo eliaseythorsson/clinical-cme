@@ -56,13 +56,15 @@ no claims file in the folder holds (`claims_plan.json`, `claims_<part>.jsonl`; c
 one is there). What counts as a factual sentence is a simple rule, so it can be tested:
 
 - a block is split into lines, and a line into sentences at `.`, `!` or `?` followed by a space
-  and no lower-case letter ("e.g.", "vs." and "et al." do not split); a table row is one sentence;
+  and no lower-case letter ("e.g.", "vs." and "et al." do not split), after a list's own mark
+  ("1. ", "- ") is taken off; a table row is one sentence;
 - headings and source lines (`Source:`, `Sources:`, `Reference:`) are not checked;
 - a sentence is factual when, without its links and claim ids, it holds a **digit** or one of the
   words **recommend** (and its forms), **indicated**, **contraindicated**, **first-line**,
   **second-line**, **guideline**;
-- it is cited when its claim ids end it, before or after its closing punctuation; an id holds a
-  letter (`[12]` is not one).
+- it is cited when claim ids end it, before or after its closing punctuation (ids inside it may
+  cite its clauses too); an id holds a letter (`[12]` is not one), and a link's text
+  (`[NICE](…)`) is not one.
 
 A sentence the rule flags that states no fact is reworded (a count in words, "two of the three"),
 never given an id it does not rest on. Off, none of this is checked, and the draft leaves brackets

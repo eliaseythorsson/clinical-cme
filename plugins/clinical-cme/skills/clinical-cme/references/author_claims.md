@@ -46,8 +46,9 @@ claim the folder already holds. Memory only tells you where to look.
     "origin": "round", "fact": "<optional short label, the same on two claims of one fact>"}
    ```
 
-   `point` is the decision point (the sub-topic id of the plan). The statement is one fact, at
-   most 300 characters, plain text, paraphrased: the anchor is the only copied text. A claim
+   `point` is the decision point (the sub-topic id of the plan, or one of its numbered points,
+   `RHEUM-01b#2`). The statement is one fact, short (the claim format's limit), plain text,
+   paraphrased: the anchor is the only copied text. A claim
    from the library has `origin` `library`, the row's id as its `locator` and no `anchor`.
    **Never write a `standing` or a `checked` date**: the checker writes them once it has read
    the claim against its page. A dose or threshold with no tier 1 source needs two independent
@@ -60,12 +61,13 @@ claim the folder already holds. Memory only tells you where to look.
 - **Every factual sentence ends with the ids of the claims it rests on**, in square brackets
   before its full stop: `… within 6 hours [qc3].` or `[qc3, RHEUM-01b.4]` (a bank claim by its
   `id`). This holds for a key's prose (best answer, alternatives, unacceptable answers) and for
-  every prepared block but a `reveal`. A table row ends its last cell with them. A card names
-  them on a line of its own, `claims: qc2, qc5`, after `guideline:` (rule 13).
+  every prepared block but a `reveal`. A table row ends its last cell with them. A sentence that
+  applies a fact to the patient ("with an eGFR of 41, no dose is safe") cites the claims it
+  applies. A card names them on a line of its own, `claims: qc2, qc5`, after `guideline:` (rule 13).
 - **No ids** in a key header, a rubric block's lines, the verification list, the text to
   present or the results bank: the vignette and the bank are fiction and need no claim, and the
-  learner reads them as they stand. The draft takes the ids out of the blocks before the
-  examiner sees them; the examiner never sees a bracket.
+  learner reads them as they stand. The draft takes the ids out of the blocks it offers the
+  examiner, and a card's `claims:` line is never released: the learner never sees an id.
 - **A fact with no claim** is left out, or said without figures (no number, dose, percentage,
   threshold, trial name or year), and stays on the log as a claim still to be found. **A key
   never rests on a fact you logged as missing**: write the item on another decision point of

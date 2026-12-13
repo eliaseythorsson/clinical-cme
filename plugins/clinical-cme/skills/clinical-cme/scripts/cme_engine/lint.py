@@ -162,9 +162,11 @@ QUESTION_START_RE = re.compile(r"(?m)^(?=[ \t>*_#]{0,6}(?:Question|Q)[ \t]*\d+)"
 # the markers, so the examiner and the learner never see them; none may stand in a present block
 # or the results bank.
 CLAIM_ID_PATTERN = r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}"
-CITATION_MARK_RE = re.compile(
-    r"[ \t]*\[[ \t]*(%s(?:[ \t]*,[ \t]*%s)*)[ \t]*\]" % (CLAIM_ID_PATTERN, CLAIM_ID_PATTERN)
+CITATION_MARK_RE = re.compile(  # never a link's text: "[NICE](https://...)" is not a marker
+    r"[ \t]*\[[ \t]*(%s(?:[ \t]*,[ \t]*%s)*)[ \t]*\](?!\()" % (CLAIM_ID_PATTERN, CLAIM_ID_PATTERN)
 )
+CITATION_END_RE = re.compile(r"(?:%s)$" % CITATION_MARK_RE.pattern)  # a marker that ends a text
+CITATION_LIST_MARK_RE = re.compile(r"^[ \t>]*(?:[-*+]|[0-9]{1,3}[.)])[ \t]+")  # "1. ", "- "
 CITATION_WORDS_RE = re.compile(
     r"\b(?:recommend\w*|(?:contra)?indicated|first-line|second-line|guidelines?)\b", re.I
 )
@@ -206,15 +208,17 @@ def uncited_sentences(text):
         if not line.strip() or HEADING_RE.match(line) or CITATION_SOURCE_LINE_RE.match(line):
             continue
         line = re.sub(
-            r"([.!?]+)(%s)" % CITATION_MARK_RE.pattern, lambda m: m.group(2) + m.group(1), line
+            r"([.!?]+)(%s)" % CITATION_MARK_RE.pattern,
+            lambda m: m.group(2) + m.group(1),
+            CITATION_LIST_MARK_RE.sub("", line),  # a list's number is no fact, nor a sentence
         )
         for sentence in CITATION_SPLIT_RE.split(line):
             bare = strip_citations(CITATION_LINK_RE.sub(" ", sentence))
             if not (re.search(r"[0-9]", bare) or CITATION_WORDS_RE.search(bare)):
                 continue
             tail = sentence.rstrip(" \t.!?:;|*_\"')")
-            m = CITATION_MARK_RE.search(tail)
-            if not (m and m.end() == len(tail) and citation_ids(m.group(0))):
+            m = CITATION_END_RE.search(tail)  # the last marker: "a [qc1]; b [qc2]." is cited
+            if not (m and citation_ids(m.group(0))):
                 n += 1
     return n
 

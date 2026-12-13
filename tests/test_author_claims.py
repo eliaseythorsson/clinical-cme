@@ -33,6 +33,11 @@ from test_turn_prepare import turn
         ("See https://example.org/page2 for the figure", 0),  # a digit in a link only
         ("| Drug | 2 mg [qc1] |\n|---|---|", 0),  # a table row, its ids in the last cell
         ("Check it twice [12].", 1),  # an id holds a letter
+        # clauses cited each: the last marker ends it (the prototype's keys, RENAL-02c)
+        ("Acceptable: under 10 mmol/L a day [qc3]; up to 0.5 mmol/L an hour [qc10, qc14].", 0),
+        ("1. Stop the drug [qc1].\n2. Give it again after 3 days [qc2].", 0),  # a list's number
+        ("1. Stop the drug.", 0),  # no fact
+        ("Give 2 mg, as [NICE](https://nice.org.uk/ng1) says.", 1),  # a link's text is no id
     ],
 )
 def test_the_factual_sentence_rule(text, uncited):
@@ -46,6 +51,10 @@ def test_the_ids_are_read_and_taken_out():
     assert cme.strip_citations("Feedback [Q4.2 missed] and [live: x]") == (
         "Feedback [Q4.2 missed] and [live: x]"
     )
+    # a link's text is never taken for an id
+    link = "See [NICE](https://nice.org.uk/ng1) [qc1]."
+    assert cme.strip_citations(link) == "See [NICE](https://nice.org.uk/ng1)."
+    assert cme.citation_ids(link) == ["qc1"]
 
 
 # ---------------------------------------------------------------- the lint of a round written so
