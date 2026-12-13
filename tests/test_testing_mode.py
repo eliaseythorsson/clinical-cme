@@ -99,3 +99,34 @@ def test_testing_note_takes_the_session_and_the_store_check_from_the_work_folder
         and note["store_check"]["ok"]
         and note["skill_version"] == skill_version()
     )
+
+
+def test_verify_takes_the_page_inside_the_servers_wrapper(tmp_path):
+    """Issue #390: the artifact server serves a page inside a base-style document of its own;
+    the page read back that way is the page that was sent. Anything else still differs."""
+    from examples import cme
+
+    page = b"<!DOCTYPE html>\n<html><head><title>Clinical CME</title></head><body>x</body></html>"
+    sent = tmp_path / "index.html"
+    sent.write_bytes(page)
+    wrapper = (
+        b"<!doctype html><html><head><meta charset=utf8><style>body{margin:0}</style></head>"
+        b"<body>\n"
+    )
+    cases = {
+        "same": (page, True),
+        "wrapped": (wrapper + page + b"\n</body></html>", True),
+        "wrapped, changed": (wrapper + page.replace(b"x", b"y") + b"\n</body></html>", False),
+        "text before the page": (b"<p>note</p>" + page + b"\n</body></html>", False),
+        "cut": (page[:-5], False),
+    }
+    for name, (kept, same) in cases.items():
+        got = tmp_path / ("kept-%d.html" % len(name))
+        got.write_bytes(kept)
+        assert cme.same_content(str(sent), str(got)) is same, name
+    # only a page: a JSON or other file is never unwrapped
+    other = tmp_path / "note.txt"
+    other.write_bytes(page)
+    kept = tmp_path / "note-kept.txt"
+    kept.write_bytes(wrapper + page + b"\n</body></html>")
+    assert cme.same_content(str(other), str(kept)) is False

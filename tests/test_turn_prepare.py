@@ -664,3 +664,24 @@ def test_a_round_without_both_parts_is_written_whole(tmp_path):
         o = turn(w, "--store", w.store())
         assert roles(o["next"]) == [("author", True, None)]
         assert "Parts: all" in o["next"]["helpers"][0]["brief"], config
+
+
+def test_replace_sets_the_prepared_round_aside(learner):
+    """Issue #390: in a prepare-only job, `--replace` plans a new round although one is
+    prepared; the old one stays in the store until the new one is stashed over it."""
+    turn(learner, "--store", learner.store())
+    learner.draft(lines(learner.listed()))
+    assert turn(learner)["phase"] == "prepared"
+    learner.publish()
+    before = learner.read_json("store", "data", "prepared.json")
+    learner.forget_job()
+    r = learner.run(
+        "turn", "--work", learner.path, "--prepare", "--replace", ok=False
+    )  # no store: refused
+    assert "--replace" in r.stderr + r.stdout
+    o = turn(learner, "--store", learner.store(), "--replace")
+    assert o["phase"] == "prepare_writing" and o["next"]["result"]["session_id"]
+    assert learner.read_json("store", "data", "prepared.json") == before
+    learner.draft(lines(learner.listed()))
+    o = turn(learner)
+    assert o["phase"] == "prepared" and o["next"]["result"]["stashed"] is True

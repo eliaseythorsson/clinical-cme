@@ -2206,6 +2206,11 @@ def run_prepare(E, args):
         E.die("--prepare takes no message: the learner is not part of a preparation")
     if getattr(args, "resume", False):
         E.die("--resume starts a round again: it does not go with --prepare")
+    if getattr(args, "replace", False) and not args.store:
+        E.die(
+            "--replace sets aside the prepared round when a preparation starts: give it with "
+            "`--prepare --store DIR`"
+        )
     info = E.work_info(work) if os.path.isdir(work) else {}
     if args.store:
         if info and read_prep_phase(E, work) not in (PREP, PREPARED):
@@ -2292,7 +2297,15 @@ def planning(E, args, flags):
         if os.path.isfile(path):
             os.remove(path)
     alone = prep_only(E, work)
-    argv = ["prepare", "--work", work] + (["--if-needed", "--allow-unreflected"] if alone else [])
+    argv = ["prepare", "--work", work]
+    # --replace matters only here: after a close the next round is always planned anew
+    if alone:  # --replace (issue #390): the round prepared is set aside; it stays in the store
+        # until this one is stashed over it, so a preparation that fails leaves it usable
+        argv += (
+            ["--allow-unreflected"]
+            if getattr(args, "replace", False)
+            else ["--if-needed", "--allow-unreflected"]
+        )
     out = step(E, argv, today=args.today)
     if not out.get("prepare"):
         nxt = {"result": {"prepare": False, "why": out.get("why")}, "then": "done"}

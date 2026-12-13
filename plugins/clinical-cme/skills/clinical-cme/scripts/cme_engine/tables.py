@@ -128,7 +128,7 @@ COMMANDS = (
     (
         "`turn --work W [--label "
         "answer\\|notes\\|reflection\\|end-round\\|dispute\\|set-score\\|topic-stop\\|card-request "
-        "\\| --sent \\| --prepare [--no-evidence]] "
+        "\\| --sent \\| --prepare [--no-evidence] [--replace]] "
         "[--store DIR [--version V] [--prefs J] "
         "[--utc-offset H] [plan options] [--no-prepared] [--resume]] [--deck J]`",
         "One step of a round (ADR 0020; `scripts/turn.py`), for every round shape: short questions, a "
@@ -184,7 +184,9 @@ COMMANDS = (
         "with `--store` (and `--version`, `--prefs`) in a job of its own, which runs `open` first and plans with "
         "`prepare --if-needed --allow-unreflected` (prepare only, `prepare_only.md`; `say` then holds its one-line "
         "reply). Reads the preparation's phase from `W/next/` and the publish set: `prepare` (nothing planned "
-        "from the ledger as it stands: runs `prepare`, clearing drafts of an older plan first), "
+        "from the ledger as it stands: runs `prepare`, clearing drafts of an older plan first; in a "
+        "prepare-only job `--if-needed`, except with `--replace`, which plans a new round over the one "
+        "prepared, issue #390), "
         "`prepare_writing` (the author, Parts `all`; with helpers, short questions and a case not first, Parts "
         "`questions+kit`, then Parts `case` while the questions' checker runs, issue #387), "
         "`prepare_checking` (a checker per sealed file without its "
