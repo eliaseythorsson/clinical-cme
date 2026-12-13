@@ -45,6 +45,12 @@ work.json; every later command of the job reads it there (a `--today` given to i
 #     the database's columns
 #     topic cards
 #     confirmations
+#   claims_format.py
+#     a claim's fields
+#     the entry check
+#     the bank's files
+#     standing
+#     what a round may do
 #   constants.py
 #     the defaults and the constants
 #   spacing.py
