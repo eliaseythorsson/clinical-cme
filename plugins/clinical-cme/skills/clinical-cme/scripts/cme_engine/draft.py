@@ -8,6 +8,7 @@ import os
 import re
 
 from .cards import CARD_RE, card_verdict, round_cards, work_flashcards_on
+from .claims_checks import checks_flags
 from .clock import answer_blocks, read_times
 from .forms import FORM_GIVEN
 from .keys import RUBRIC_MARKS, key_headers
@@ -90,6 +91,14 @@ def evidence_flags(text):
     return flags
 
 
+def flag_line(flag):
+    """A flag above a block: a claims-first check line as written (`checks_flags`), or the evidence
+    checker's (claim number, status)."""
+    if isinstance(flag, str):
+        return flag
+    return "<!-- check: claim %s of the evidence file is %s: correct or qualify it here -->" % flag
+
+
 def rubric_lines(rubric):
     """The rubric as the learner sees it every time: element, mark, and the words that earned it."""
     lines, stage = ["**Rubric**"], None
@@ -140,11 +149,7 @@ def draft_item(it, blocks, flags, used, claims_first=False):
         if not text:
             out.append(live("no prepared text for %s: write it from the checked evidence" % bid))
             return
-        for claim, status in flags.get(bid, []):
-            out.append(
-                "<!-- check: claim %s of the evidence file is %s: correct or qualify it here -->"
-                % (claim, status)
-            )
+        out.extend(flag_line(f) for f in flags.get(bid, []))
         out.extend(["<!-- block: %s -->" % bid, VERIFY_MARK_RE.sub("", text), "<!-- /block -->"])
         used.append(bid)
 
@@ -417,7 +422,8 @@ def _draft_blocks(work, final, set_aside, answered, cited=False):
         ep = in_work(work, EVIDENCE_FOR[sealed])
         if ep:
             text = read_text(ep)
-            for k, v in evidence_flags(text).items():
+            # claims first (issue #404): the three checks' findings, each in full, for the examiner
+            for k, v in (checks_flags(text) if cited else evidence_flags(text)).items():
                 if not (case_part and set_aside) or k in blocks:
                     flags.setdefault(k, []).extend(v)
             if not (case_part and set_aside):
@@ -497,11 +503,7 @@ def _draft_closing(work, rnd, plan, has_case, set_aside, answered, blocks, flags
         )
     hood = hood_block_of(work, has_case, plan, answered, blocks)
     if hood:  # last before the reflection prompt (feedback_guide.md §2 E3)
-        for claim, status in flags.get(hood, []):
-            lines.append(
-                "<!-- check: claim %s of the evidence file is %s: correct or qualify it here -->"
-                % (claim, status)
-            )
+        lines.extend(flag_line(f) for f in flags.get(hood, []))
         lines += [
             "",
             "<!-- block: %s -->" % hood,

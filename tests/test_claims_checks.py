@@ -1,0 +1,447 @@
+# SPDX-License-Identifier: MIT
+"""Issue #404 (spec #394, ADR 0031): the three checks of a round prepared claims first. With the
+plan's `claims_first`, `turn --prepare` starts, per written part, a claims checker (new claims
+against their own pages), a solver (only the text to present) and an item checker (no web, after
+the solver), in place of the evidence checker; `finish-prepare` writes the part's evidence file
+from their files, sends a changed claim or a sentence beyond its claims (or a second defensible
+answer) back to the author once, then keeps the round with the findings shown to the examiner in
+the draft. Helper output here is synthetic: widgets, never guideline text."""
+
+import json
+import os
+import re
+
+import pytest
+
+from examples import cme
+from test_author_claims import cite
+from test_finish_prepare import Next
+from test_guideline_tags import Learner
+from test_turn_prepare import roles, turn
+
+
+def claim(cid, **fields):
+    out = {
+        "id": cid,
+        "point": "WID-01a",
+        "statement": "Widgets are tuned once a week.",
+        "kind": "recommendation",
+        "tier": 1,
+        "source": {"title": "Widget handbook", "body": "Widget society", "year": 2025},
+        "url": "https://example.org/" + cid,
+        "locator": "Section 2",
+        "anchor": "widgets are tuned weekly",
+        "origin": "round",
+    }
+    out.update(fields)
+    return out
+
+
+def jsonl(rows):
+    return "".join(json.dumps(r) + "\n" for r in rows)
+
+
+def write(folder, name, text):
+    with open(os.path.join(folder, name), "w", encoding="utf-8") as fh:
+        fh.write(text)
+
+
+def read(folder, name):
+    with open(os.path.join(folder, name), encoding="utf-8") as fh:
+        return fh.read()
+
+
+def cited_round(folder):
+    """The drafted round, written claims first: every block of the questions' kit cites qc1 (the
+    Q2 model qc2), the case's cc1; Q1's key prose rests on qc1, the case's on cc1."""
+    for kit, cid in (("kit_questions.md", "qc1"), ("kit_case.md", "cc1")):
+        write(folder, kit, cite(read(folder, kit), cid))
+    text = read(folder, "kit_questions.md")
+    text = re.sub(
+        r"(<!-- block: Q2 model -->\n)(.*?)(<!-- /block -->)",
+        lambda m: m.group(1) + m.group(2).replace("[qc1]", "[qc2]") + m.group(3),
+        text,
+        flags=re.S,
+    )
+    write(folder, "kit_questions.md", text)
+    sealed = read(folder, "sealed_questions.md")
+    sealed = sealed.replace("SEALED KEY Q1:", "Tune the widget weekly [qc1]. SEALED KEY Q1:", 1)
+    write(folder, "sealed_questions.md", sealed)
+    sealed = read(folder, "sealed_case.md")
+    write(
+        folder, "sealed_case.md", sealed.replace("SEALED KEY:", "Retune it [cc1]. SEALED KEY:", 1)
+    )
+    write(folder, "claims_questions.jsonl", jsonl([claim("qc1"), claim("qc2")]))
+    write(folder, "claims_case.jsonl", jsonl([claim("cc1")]))
+    for name in ("evidence_questions.md", "evidence_case.md"):
+        if os.path.exists(os.path.join(folder, name)):
+            os.remove(os.path.join(folder, name))
+
+
+def checks(folder, verdicts=None, findings=None, solver=None):
+    """The three helpers' files, as their briefs ask: every claim confirmed, no finding, the
+    solver answering each item; `verdicts`, `findings` and `solver` (per part) change that."""
+    verdicts = dict(
+        {"qc1": "confirmed", "qc2": "confirmed", "cc1": "confirmed"}, **(verdicts or {})
+    )
+    findings, solver = findings or {}, solver or {}
+    for part, ids, items in (
+        ("questions", ("qc1", "qc2"), ("Q1", "Q2", "Q3")),
+        ("case", ("cc1",), ("case",)),
+    ):
+        rows = [{"id": i, "verdict": verdicts[i]} for i in ids]
+        for r in rows:
+            if r["verdict"] != "confirmed":
+                r["says"] = "the page says widgets are tuned once a month"
+        write(folder, "claims_verdicts_%s.jsonl" % part, jsonl(rows))
+        answers = solver.get(part) or [{"item": i, "answer": "tune the widget"} for i in items]
+        write(
+            folder,
+            "solver_%s.jsonl" % part,
+            jsonl(answers + [{"end": True, "items": len(answers)}]),
+        )
+        found = findings.get(part) or []
+        write(
+            folder,
+            "item_check_%s.jsonl" % part,
+            jsonl(found + [{"end": True, "findings": len(found)}]),
+        )
+
+
+@pytest.fixture
+def on(tmp_path):
+    nxt = Next(tmp_path).setup(config={"claims_first": True})
+    cited_round(nxt.p("next"))
+    return nxt
+
+
+FAULTS = {
+    "verdicts": {"qc2": "changed"},  # one changed claim
+    "findings": {
+        "questions": [  # one sentence beyond its claim
+            {
+                "kind": "overstated",
+                "item": "Q1",
+                "block": "Q1 missed",
+                "sentence": "Widgets are always tuned weekly.",
+                "claims": ["qc1"],
+                "note": "'always' is in no claim",
+            }
+        ],
+        "case": [  # one stem with two defensible answers, as the item checker reads the solver
+            {
+                "kind": "second_answer",
+                "item": "case",
+                "block": "case model",
+                "note": "replacing the widget is defensible too; the key accepts only retuning",
+            }
+        ],
+    },
+    "solver": {
+        "case": [{"item": "case", "answer": "tune it", "other_answers": ["replace the widget"]}]
+    },
+}
+
+
+# ---------------------------------------------------------------- finish-prepare
+
+
+def test_a_round_without_faults_publishes_with_its_evidence_written_from_the_checks(on):
+    checks(on.p("next"))
+    r, out = on.finish()
+    assert out["stashed"] is True and out["revise"] is False and out["recheck"] == []
+    assert out["checks"]["claims"] == {
+        "confirmed": 3,
+        "changed": 0,
+        "overstated": 0,
+        "not verified": 0,
+    }
+    assert out["checks"]["findings"] == {} and out["contradicted"] == 0
+    assert "Widget" not in r.stdout and "widget" not in r.stdout  # counts only
+    evidence = on.payload()["files"]["evidence_questions.md"]
+    assert (
+        "### 1. qc1:" in evidence and "Checked: " in evidence and "Keys contradicted: 0" in evidence
+    )
+    assert cme.checks_flags(evidence) == {}
+
+
+def test_planted_faults_are_each_reported_sent_back_once_then_kept_for_the_examiner(on):
+    checks(on.p("next"), **FAULTS)
+    r, out = on.finish()
+    assert out["stashed"] is False and out["revise"] is True and out["recheck"] == []
+    assert out["checks"]["claims"]["changed"] == 1
+    assert out["checks"]["findings"] == {"overstated": 1, "second_answer": 1}
+    assert out["contradicted"] == 0  # qc2 is cited by a block, not by a key's prose
+    assert "Parts `revise`" in out["next"] and "Widget" not in r.stdout
+    questions = read(on.p("next"), "evidence_questions.md")
+    assert "**Status:** changed" in questions and "**Blocks:** Q2 model" in questions
+    flags = cme.checks_flags(questions)
+    assert "once a month" in flags["Q2 model"][0] and flags["Q2 model"][0].startswith("<!-- check:")
+    assert "Widgets are always tuned weekly." in flags["Q1 missed"][0]
+    assert (
+        "replacing the widget"
+        in cme.checks_flags(read(on.p("next"), "evidence_case.md"))["case model"][0]
+    )
+    # the author revised (here: nothing changed); the round is kept, the findings still shown
+    _, out = on.finish("--revised")
+    assert out["stashed"] is True and out["revised"] is True
+    assert any(w.startswith("accepted after one revision: ") for w in out["warnings"])
+    files = on.payload()["files"]
+    assert "sent back once" in files["evidence_questions.md"]
+    # the draft offers the flags above the blocks, without the claim ids in the blocks
+    nxt = on.p("next")
+    blocks, flags, _ = cme._draft_blocks(nxt, True, False, {"Q1", "Q2", "Q3", "case"}, cited=True)
+    assert "[qc" not in blocks["Q2 model"] and any("once a month" in f for f in flags["Q2 model"])
+    assert any("replacing the widget" in f for f in flags["case model"])
+
+
+def test_a_changed_claim_a_key_rests_on_is_a_key_contradicted(on):
+    checks(on.p("next"), verdicts={"qc1": "changed"})
+    _, out = on.finish()
+    assert out["contradicted"] == 1 and out["revise"] is True
+    assert "Keys contradicted: 1" in read(on.p("next"), "evidence_questions.md")
+
+
+def test_a_check_not_whole_stops_and_names_only_the_file(on):
+    checks(on.p("next"))
+    os.remove(on.p("next", "solver_case.jsonl"))
+    r, out = on.finish(ok=False)
+    assert cme.STOP_CHECKS in out["error"] and "solver_case.jsonl" in out["error"]
+    assert not on.stashed()
+
+
+def test_claims_added_in_the_revision_are_not_verified_not_a_stop(on):
+    checks(on.p("next"), **FAULTS)
+    on.finish()
+    write(on.p("next"), "claims_questions.jsonl", jsonl([claim("qc1"), claim("qc2"), claim("qc3")]))
+    _, out = on.finish("--revised")
+    assert out["stashed"] is True and out["checks"]["claims"]["not verified"] == 1
+    assert "written in the revision" in read(on.p("next"), "evidence_questions.md")
+
+
+# ---------------------------------------------------------------- the claims, the keys and the cards
+
+
+CARD = """
+## Cards
+
+<!-- card: Q1 -->
+fact: widget/tuning/%s
+cloze: Widgets are tuned {{c1::once a week}}.
+context: Upkeep.
+tags: WID-01
+source: Widget handbook
+date: 2025
+claims: %s
+<!-- /card -->
+"""
+
+
+def folder_with(tmp_path, claims, plan_claims=(), card_claims=()):
+    """A next/ folder with a questions part only: Q1's key and its model block cite `claims`."""
+    folder = str(tmp_path)
+    ids = ", ".join(c["id"] for c in claims) or "qc1"
+    write(
+        folder,
+        "sealed_questions.md",
+        (
+            "<!-- key: Q1 -->\ntype: focused\n<!-- /key -->\nTune it [%s].\n"
+            "<!-- present: questions -->\nQ1. A widget hums. What do you do?\n<!-- /present -->\n"
+            % ids
+        ),
+    )
+    kit = "## Q1\n<!-- block: Q1 model -->\nTune it weekly [%s].\n<!-- /block -->\n" % ids
+    kit += "".join(CARD % (n, c) for n, c in enumerate(card_claims))
+    write(folder, "kit_questions.md", kit)
+    new = [c for c in claims if c["id"].startswith("qc")]
+    write(folder, "claims_questions.jsonl", jsonl(new))
+    plan = {"kind": "claims_plan", "items": [{"item": 1, "claims": list(plan_claims)}]}
+    write(folder, "claims_plan.json", json.dumps(plan))
+    return folder
+
+
+def bank(cid, standing, **fields):
+    c = claim(cid, standing=standing, checked="2026-12-01", **fields)
+    c["uses"] = {
+        "key": standing != "checked",
+        "teach": True,
+        "card": standing != "checked",
+        "why": [],
+    }
+    return c
+
+
+def test_bank_claims_corroborated_or_signed_are_not_read_again(tmp_path):
+    plan = [bank("b1", "corroborated"), bank("b2", "signed"), bank("b3", "checked")]
+    folder = folder_with(tmp_path, [claim("qc1")] + plan, plan_claims=plan)
+    assert [c["id"] for c in cme.checks_to_read(folder, "sealed_questions.md")] == ["qc1", "b3"]
+    assert cme.checks_inputs(folder, "sealed_questions.md") == 2
+    listed = cme.checks_lines(os.path.join(folder, "claims_to_check_questions.jsonl"))
+    assert [c["id"] for c in listed] == ["qc1", "b3"] and "standing" not in listed[1]
+    # the stems hold the text to present only, never the key
+    stems = read(folder, "stems_questions.md")
+    assert "A widget hums" in stems and "Tune it" not in stems and "qc1" not in stems
+    write(folder, "claims_verdicts_questions.jsonl", jsonl([{"id": "qc1", "verdict": "confirmed"}]))
+    assert cme.checks_missing(folder, "sealed_questions.md") == ["claims", "solver", "item"]
+    write(
+        folder,
+        "claims_verdicts_questions.jsonl",
+        jsonl([{"id": i, "verdict": "confirmed"} for i in ("qc1", "b3")]),
+    )
+    write(folder, "solver_questions.jsonl", jsonl([{"end": True}]))
+    write(folder, "item_check_questions.jsonl", jsonl([{"end": True}]))
+    assert cme.checks_missing(folder, "sealed_questions.md") == []
+    out = cme.checks_compose(folder, {}, "2026-12-13")
+    assert out["bank"] == 2 and out["claims"]["confirmed"] == 4 and out["send_back"] is False
+    assert "**Settled by:** bank" in read(folder, "evidence_questions.md")
+
+
+def test_nothing_to_read_writes_the_empty_verdict_file_and_starts_no_claims_checker(tmp_path):
+    plan = [bank("b1", "corroborated")]
+    folder = folder_with(tmp_path, plan, plan_claims=plan)
+    os.remove(os.path.join(folder, "claims_questions.jsonl"))
+    assert cme.checks_inputs(folder, "sealed_questions.md") == 0
+    assert cme.checks_missing(folder, "sealed_questions.md") == ["solver", "item"]
+    assert os.path.isfile(os.path.join(folder, "claims_verdicts_questions.jsonl"))
+
+
+def test_a_key_on_a_dose_not_signed_is_marked_and_its_card_not_released(tmp_path):
+    dose = claim("qc1", kind="dose")
+    folder = folder_with(tmp_path, [dose, claim("qc2")], card_claims=("qc1", "qc2"))
+    write(
+        folder,
+        "claims_verdicts_questions.jsonl",
+        jsonl([{"id": i, "verdict": "confirmed"} for i in ("qc1", "qc2")]),
+    )
+    write(folder, "solver_questions.jsonl", jsonl([{"end": True}]))
+    write(folder, "item_check_questions.jsonl", jsonl([{"end": True}]))
+    out = cme.checks_compose(folder, {}, "2026-12-13")
+    assert out["keys_not_signed"] == 1 and out["findings"] == {"teach_only_key": 1}
+    assert out["send_back"] is False  # kept, marked for the examiner
+    text = read(folder, "evidence_questions.md")
+    flags = cme.checks_flags(text)
+    assert "expert opinion, not yet signed" in flags["Q1 model"][0]
+    assert cme.card_verdict(text, "widget/tuning/0")["verdict"] == "dropped"
+    verified = cme.card_verdict(text, "widget/tuning/1")
+    assert verified["verdict"] == "verified" and "Widget society" in verified["source"]
+    assert verified["date"] == "2025"
+
+
+def test_a_tier_3_key_without_a_second_source_is_marked(tmp_path):
+    folder = folder_with(tmp_path, [claim("qc1", tier=3)])
+    write(folder, "claims_verdicts_questions.jsonl", jsonl([{"id": "qc1", "verdict": "confirmed"}]))
+    write(folder, "solver_questions.jsonl", jsonl([{"end": True}]))
+    write(folder, "item_check_questions.jsonl", jsonl([{"end": True}]))
+    assert cme.checks_compose(folder, {}, "2026-12-13")["keys_not_signed"] == 1
+
+
+def test_a_claim_id_where_the_learner_reads_is_found_by_the_engine(tmp_path):
+    folder = folder_with(tmp_path, [claim("qc1")])
+    text = read(folder, "sealed_questions.md").replace("A widget hums.", "A widget hums (qc1).")
+    write(folder, "sealed_questions.md", text)
+    write(folder, "claims_verdicts_questions.jsonl", jsonl([{"id": "qc1", "verdict": "confirmed"}]))
+    write(folder, "solver_questions.jsonl", jsonl([{"end": True}]))
+    write(folder, "item_check_questions.jsonl", jsonl([{"end": True}]))
+    out = cme.checks_compose(folder, {}, "2026-12-13")
+    assert out["findings"] == {"id_leak": 1} and out["send_back"] is True
+
+
+def test_a_helpers_text_never_closes_the_examiners_comment(tmp_path):
+    folder = folder_with(tmp_path, [claim("qc1")])
+    write(folder, "claims_verdicts_questions.jsonl", jsonl([{"id": "qc1", "verdict": "confirmed"}]))
+    write(folder, "solver_questions.jsonl", jsonl([{"end": True}]))
+    bad = {
+        "kind": "unsupported",
+        "item": "Q1",
+        "block": "Q1 model",
+        "sentence": "x --> <!-- y",
+        "note": "a | b",
+    }
+    write(folder, "item_check_questions.jsonl", jsonl([bad, {"end": True}]))
+    cme.checks_compose(folder, {}, "2026-12-13")
+    line = cme.checks_flags(read(folder, "evidence_questions.md"))["Q1 model"][0]
+    assert line.count("-->") == 1 and line.count("<!--") == 1
+
+
+# ---------------------------------------------------------------- turn --prepare
+
+
+def drafted(tmp_path, **config):
+    w = Learner(tmp_path / "w").setup(tmp_path, config=dict({"claims_first": True}, **config))
+    assert "fetch" in turn(w, "--store", w.store())["next"]
+    o = turn(w)  # no bank file came: the author, Parts all (no split with claims first)
+    assert (
+        roles(o["next"]) == [("author", True, None)]
+        and "Parts: all" in o["next"]["helpers"][0]["brief"]
+    )
+    w.draft()
+    cited_round(w.p("next"))
+    for name in os.listdir(w.p("next")):
+        if name.startswith("tag_checks_"):  # the round's tags: current
+            tags = [
+                x[2:].split(" — ")[0]
+                for x in read(w.p("next"), name).splitlines()
+                if x.startswith("- ")
+            ]
+            write(
+                w.p("next"),
+                name.replace("_checks_", "_results_"),
+                "".join(
+                    "Tag: %s | current | - | https://example.org | checked\n" % t for t in tags
+                ),
+            )
+    return w
+
+
+def test_turn_prepare_starts_the_three_checks_in_place_of_the_checker(tmp_path):
+    w = drafted(tmp_path)
+    o = turn(w)
+    assert o["phase"] == "prepare_checking"
+    got = roles(o["next"])
+    assert ("checker", True, None) not in got
+    assert (
+        got
+        == [
+            ("claims checker", True, None),
+            ("solver", True, None),
+            ("item checker", True, "the solver of this part is done"),
+        ]
+        * 2
+    )
+    briefs = [h["brief"] for h in o["next"]["helpers"]]
+    assert (
+        "claims_check.md" in briefs[0]
+        and w.p("next", "claims_to_check_questions.jsonl") in briefs[0]
+    )
+    # the solver is given the stems only: no sealed file, no kit, no folder
+    assert (
+        "solver.md" in briefs[1]
+        and w.p("next", "stems_questions.jsonl".replace(".jsonl", ".md")) in briefs[1]
+    )
+    assert "sealed" not in briefs[1] and "kit" not in briefs[1] and "Folder" not in briefs[1]
+    assert "item_check.md" in briefs[2] and "Part: questions" in briefs[2]
+    assert "SEALED" not in json.dumps(o) and "widget" not in json.dumps(o).lower()
+
+
+def test_turn_prepare_sends_back_once_then_publishes_with_the_findings(tmp_path):
+    w = drafted(tmp_path)
+    turn(w)
+    checks(w.p("next"), **FAULTS)
+    o = turn(w)  # finish-prepare: sent back to the author, claims-first brief
+    assert o["phase"] == "prepare_revising"
+    assert roles(o["next"]) == [("author", True, None)]
+    assert "author_claims.md" in o["next"]["helpers"][0]["brief"]
+    assert "Parts: revise" in o["next"]["helpers"][0]["brief"]
+    o = turn(w)
+    assert o["phase"] == "prepared" and o["next"]["result"]["stashed"] is True
+    assert "widget" not in json.dumps(o).lower()
+
+
+def test_a_check_not_whole_at_finishing_starts_its_helper_again(tmp_path):
+    w = drafted(tmp_path)
+    turn(w)
+    checks(w.p("next"))
+    write(w.p("next"), "item_check_case.jsonl", "")  # stopped before its end line
+    o = turn(w)
+    assert o["phase"] == "prepare_checking"
+    assert roles(o["next"]) == [("item checker", True, None)]

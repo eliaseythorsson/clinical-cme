@@ -32,3 +32,13 @@ the rules a correction must meet are in the rulebook (`standards.md`).
     rule it names is broken (rule 5: an abbreviation not spelled out at first use; rule 6:
     more than one time anchor) and correct the presented text where it is. A finding that is
     wrong is left alone.
+  - **Claims first** (`author_claims.md`; issue #404): the evidence files were written by the
+    engine from the three checks (`claims_check.md`, `item_check.md`, `solver.md`). Where a claim
+    is marked `changed`, correct the claim to what its page says (as **What the source says**
+    gives it) or drop it, and every sentence and key that cites it; `overstated`, keep only what
+    the page holds. Where an item check block quotes a sentence, rewrite it to say no more than its
+    claims, or cite the claim that holds it. Where the solver's answer differs from the key or a
+    second answer is defensible, make the key accept it, or change the stem so that it has one
+    best answer (keeping the `present` block complete). A key marked "expert opinion, not yet
+    signed" needs nothing: it stays so marked. The checks are not run again: a claim you add is
+    kept as not verified.

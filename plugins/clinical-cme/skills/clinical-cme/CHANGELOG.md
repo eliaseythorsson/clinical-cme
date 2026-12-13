@@ -7,6 +7,21 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 
 ## Unreleased
 
+- **Three checks in place of the checker when rounds are written claims first (#404, part of
+  #394).** With `claims_first` on, `turn --prepare` starts per written part, in place of the
+  questions' and the case's checker: a claims checker (`claims_check.md`: each new claim, and each
+  bank claim cited that is only `checked`, against its own page, asked without the expected figure;
+  a corroborated or signed bank claim is not read again), a solver (`solver.md`: only the text to
+  present, never the key; its answer and a review of the item) and an item checker (`item_check.md`,
+  no web, after the solver: every factual sentence against its claims, a key resting on a fact
+  logged as missing, claim ids where the learner reads, the solver's answer against the key).
+  `finish-prepare` writes the evidence files from their files: a changed claim, a sentence beyond
+  its claims or a second defensible answer sends the round back to the author once, then the round
+  is kept and the draft shows each finding to the examiner above the block it names. A key on a
+  claim a round may not key on (a dose or threshold not signed; tier 3 without a second source and
+  a signature) is kept and marked "expert opinion, not yet signed"; cards on such claims are not
+  released; the cards' check is made from their claims. With claims first the round is no longer
+  written in two parts. Off: nothing changes.
 - **The engine hands a plan its claims (#401, part of #394).** With `claims_first` on, a new
   command, `claims --work W [--plan P] [--fetched]`, writes the lines that fetch the claims bank's
   file of each sub-topic of the plan (`raw.githubusercontent.com/eliaseythorsson/clinical-cme-claims/main/claims/<DOMAIN>/<sub-topic>.jsonl`

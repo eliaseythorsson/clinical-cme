@@ -193,7 +193,12 @@ COMMANDS = (
         "(a bank file it refuses removed, unnamed: the items go on without its claims), so that "
         "`next/claims_plan.json` is there before the author starts, issue #401), "
         "`prepare_checking` (a checker per sealed file without its "
-        "evidence file and a tag checker per list, waited for; the review sweep's in the background), "
+        "evidence file and a tag checker per list, waited for; the review sweep's in the background; "
+        "with `claims_first` on, no split and no checker: per written part the three checks of issue "
+        "#404, a claims checker `claims_check.md` on `next/claims_to_check_<part>.jsonl` (none when "
+        "it is empty), a solver `solver.md` on `next/stems_<part>.md` only, and an item checker "
+        "`item_check.md` after it, those two lists written by the engine first; a check's file not "
+        "whole at finishing starts its helper again), "
         "`prepare_finishing` (runs `finish-prepare`, with `--no-evidence` when an evidence file is missing and no "
         "checker runs, `--no-evidence` given or helpers off; its error back to the author, Parts `headers` with "
         "the problems in the brief, or to the checker of the evidence file it names), `prepare_revising` (sent "
@@ -417,6 +422,15 @@ COMMANDS = (
         "status; `items_changed`: tags of the items found changed or superseded, which sends the author "
         "back once, `revise`); when the round is stashed it files them as `tag-checks --results` does. "
         "Missing results hold nothing up: those tags come due again. The review sweep is not read here. "
+        "With the plan's `claims_first` (issue #404), the evidence files are written here from the "
+        "three checks' files (`next/claims_verdicts_<part>.jsonl`, `item_check_<part>.jsonl`, "
+        "`solver_<part>.jsonl`; one not whole is an error, exit 2, nothing stashed, but for claims "
+        "added in the revision, kept as not verified): a block per claim, a block per finding, the "
+        "cards' verdicts from their claims, the end lines; it prints `checks` (`claims` by status, "
+        "`bank`: the bank's claims not read again, `findings` by kind, `keys_not_signed`); a changed "
+        "claim or a finding that sends back sends the author back once (`revise`), never a checker "
+        "(`recheck` empty); with `--revised` the round is kept, the findings shown to the examiner in "
+        "the draft (a warning, counts only). "
         "With released cards citing a guideline (ledger `cards.cites`, issue #108), it then suspends every "
         "one whose guideline the records (the ones filed, or the store's read now, with the central "
         "records) say is superseded, or changed after the card was checked, and lifts a suspension whose "
@@ -869,10 +883,15 @@ WORK_FILES = (
         "for the author), `turn --prepare` (`turn_prepare.json`: the round sent back once, the review sweep "
         "filed, the questions' checker started while the case is written, the claims bank's files "
         "asked for, for the plan as it stands), `claims` (`claims_fetch.sh`, the lines that fetch "
-        "the bank's files; `claims_plan.json`, the items' claims from the bank, issue #401)",
+        "the bank's files; `claims_plan.json`, the items' claims from the bank, issue #401), "
+        "`turn --prepare` with `claims_first` (`claims_to_check_<part>.jsonl`, `stems_<part>.md`, "
+        "issue #404), the three checks (`claims_verdicts_<part>.jsonl`, `item_check_<part>.jsonl`, "
+        "`solver_<part>.jsonl`), `finish-prepare` with them (`evidence_<part>.md`)",
         "`finish-prepare` (`tag_results_<n>.md`), `tag-checks --results` (`review_results_<n>.md`); the "
         "author for `lint.md`, the tag results and `claims_plan.json`; `keys` (the claim ids of "
-        "`claims_plan.json`); a tag checker for its list",
+        "`claims_plan.json`); a tag checker for its list; the claims checker its list, the solver "
+        "its stems alone, the item checker the part's files and the solver's; `finish-prepare` the "
+        "three checks' files",
     ),
     (
         "`publish/`",

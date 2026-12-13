@@ -26,6 +26,7 @@ from .cards import (
     send_rewrites_at_prepare,
     suspend_for_records,
 )
+from .claims_checks import checks_compose
 from .clock import read_times, stamp
 from .constants import LADDER_STEPS, PARAGRAPHS, PREPARED_MAX_AGE_DAYS
 from .guidelines import (
@@ -468,6 +469,12 @@ def cmd_finish_prepare(args):
         die("no plan in %s: run `prepare --work %s` first" % (folder, work))
     st, _ = current_ledger(work, info)
     plan = plan_for_prepared(st, plan_path)
+    # claims first (issue #404): the evidence files are written here, from the three checks' files
+    checks = (
+        checks_compose(folder, plan, today_from(args), revised=args.revised)
+        if plan.get("claims_first") is True and not args.no_evidence
+        else None
+    )
     files, has, warnings = prepared_round_files(plan, folder)
     _, key_problems = check_key_headers(
         [os.path.join(folder, n) for n in SEALED_FILES if n in files], plan
@@ -488,13 +495,17 @@ def cmd_finish_prepare(args):
         has = [h for h in has if not h.startswith("evidence_")]
         out.update({"evidence": "not checked", "contradicted": None})
         total, checked = 0, {}
+    elif checks is not None:
+        total, checked = _checks_counts(checks, files, out)
     else:
         total, checked = _evidence_counts(folder, files, out)
     results, tagged = _tag_check_counts(folder, plan, out)
     flagged = [name for name, counts in checked.items() if needs_recheck(counts)]
     carded = {} if args.no_evidence else _card_checks(files, plan, out)
-    recheck = _sent_back(args, folder, out, lint, total, tagged, flagged, carded)
+    recheck = _sent_back(args, folder, out, lint, total, tagged, flagged, carded, checks)
     warnings = _finish_warnings(args, out, warnings, lint, checked, flagged, carded, recheck)
+    if checks is not None:
+        warnings = warnings + _checks_warnings(args, checks)
     if warnings:
         out["warnings"] = warnings
     if out["revise"] or recheck:
@@ -502,7 +513,7 @@ def cmd_finish_prepare(args):
             {
                 "stashed": False,
                 "next": "%s, then run this command again with --revised"
-                % "; then ".join(_send_back_steps(out, recheck, flagged)),
+                % "; then ".join(_send_back_steps(out, recheck, flagged, checks is not None)),
             }
         )
         print(json.dumps(out, ensure_ascii=False))
@@ -583,6 +594,48 @@ def _evidence_counts(folder, files, out):
     return total, checked
 
 
+def _checks_counts(checks, files, out):
+    """Claims first (issue #404): the counts of the three checks, as `checks_compose` read them,
+    added to `out` (`evidence`, `contradicted` and `checks`); no claim goes back to a checker.
+    Returns (keys contradicted in all, {}: nothing for the evidence checker's retry)."""
+    per_file = {k: v for k, v in checks["contradicted"].items() if k in files}
+    total = sum(per_file.values())
+    out.update(
+        {
+            "evidence": per_file,
+            "contradicted": total,
+            "checks": {
+                "claims": checks["claims"],
+                "bank": checks["bank"],
+                "findings": checks["findings"],
+                "keys_not_signed": checks["keys_not_signed"],
+            },
+        }
+    )
+    return total, {}
+
+
+def _checks_warnings(args, checks):
+    """Claims first: what the examiner is shown in the draft, as counts (never which)."""
+    out = []
+    if checks["keys_not_signed"]:
+        out.append(
+            "%d key(s) rest on a claim not yet signed (a dose or threshold, or tier 3): kept, "
+            "marked for the examiner as expert opinion, not yet signed; their cards are not "
+            "released" % checks["keys_not_signed"]
+        )
+    shown = sum(n for k, n in checks["findings"].items() if k != "teach_only_key")
+    shown += checks["claims"]["changed"] + checks["claims"]["overstated"]
+    shown += checks["claims"]["not verified"]
+    if shown and (args.revised or not checks["send_back"]):
+        out.append(
+            "%s%d finding(s) of the claims check, the item check and the solver: shown to the "
+            "examiner in the draft"
+            % ("accepted after one revision: " if args.revised else "", shown)
+        )
+    return out
+
+
 def _tag_check_counts(folder, plan, out):
     """The guideline tags checked with the round (issue #90): counted now, filed when the round is
     stashed; a review sweep (review_checks_<n>.md) is never waited for: `tag-checks --results`
@@ -633,10 +686,11 @@ def _card_checks(files, plan, out):
     return carded
 
 
-def _sent_back(args, folder, out, lint, total, tagged, flagged, carded):
+def _sent_back(args, folder, out, lint, total, tagged, flagged, carded, checks=None):
     """What goes back once, with the lint's summary (its details written to lint.md): to the
     author (`out["revise"]`), and to the checkers (the evidence files whose checker runs again,
-    returned and, when checkers ran, in `out["recheck"]`)."""
+    returned and, when checkers ran, in `out["recheck"]`). Claims first (`checks`): a changed claim
+    or a finding that sends back goes to the author once; nothing goes back to a checker."""
     recard = [name for name, counts in carded.items() if cards_need_recheck(counts)]
     # the figures under the Figures sections' finding lines are the checker's (ADR 0016): one retry, then
     # whatever is still found is a warning; the finding lines themselves (the author's) only warn
@@ -651,12 +705,13 @@ def _sent_back(args, folder, out, lint, total, tagged, flagged, carded):
             total
             or any(r["rule"] != 8 for r in lint["review"])
             or (tagged or {}).get("items_changed")
+            or (checks or {}).get("send_back")
         )
         and not args.revised
     )
     recheck = (
         []
-        if args.revised
+        if args.revised or checks is not None
         else [n for n in EVIDENCE_FOR.values() if n in flagged or n in refigure or n in recard]
     )
     if not args.no_evidence:
@@ -696,8 +751,14 @@ def _finish_warnings(args, out, warnings, lint, checked, flagged, carded, rechec
     return warnings + lint["notes"]
 
 
-def _send_back_steps(out, recheck, flagged):
+def _send_back_steps(out, recheck, flagged, claims_first=False):
     """What to do before the command is run again with --revised."""
+    if claims_first:  # issue #404: the evidence files hold the three checks' findings
+        return [
+            "start the author once more with Parts `revise` on this folder (it reads the evidence "
+            "files written from the claims check, the item check and the solver, the tag results "
+            "and lint.md there) and wait for it"
+        ]
     steps = []
     if recheck:
         steps.append(
