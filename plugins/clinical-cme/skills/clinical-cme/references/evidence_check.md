@@ -410,9 +410,9 @@ status (the lint refuses one), and `cme.py save` releases a card only when your 
    all the cards, `--find 'card1=<two to five words for its fact>' --tag 'card1=<its guideline
    tag>'` per card (no tag for `guideline: none`). A `confirmed` or `agreed` row that states the
    filled-in sentence as it reads settles the card from there (the document, its recommendation
-   number or page as the row gives it, and its date, as the source); any other row, and a
-   passage, only once you have read its page and confirmed it, as §0 step 3 says. One that says
-   otherwise makes the card `contradicted`, after the same reading. Only the cards it does not
+   number or page as the row gives it, and its date, as the source); any other row only once
+   you have read its page and confirmed it, as §0 step 3 says; a passage settles it as §0 says.
+   One that says otherwise makes the card `contradicted`, after the same reading. Only the cards it does not
    settle go to the routes below, the tagged guideline first.
 3. **The tagged guideline first** of the other routes. A card with a `guideline` tag (rule 13) is checked against
    that guideline before anything else: when it states the fact as the filled-in sentence gives

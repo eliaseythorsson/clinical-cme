@@ -19,9 +19,9 @@ the conversation, and the keys must be good enough for another clinician to grad
 - Run no web searches and open no outside sources: a search names the topic, and the evidence
   is checked separately. Asking the learner's library in the output folder with
   `evidence-match` is not a search: it stays in the folder (the cards, below); never run the
-  fetch it may print, which is the checker's. Write from the topic cards where they hold a row that governs the
-  decision (§1, step 5; rule 16), otherwise from what you know, and put every claim that needs
-  checking on the verification list.
+  fetch it may print, which is the checker's. Write from the topic cards where they hold a row
+  that governs the decision (§1, step 5; rule 16), otherwise from what you know, and put every
+  claim that needs checking on the verification list.
 - Ask nothing. Write only the files named below, each in a single file write, into the output
   folder. If a file already exists there, leave it unless it is one of your parts.
 - Keep your reasoning free of the content: design in the files, not in your thinking.
