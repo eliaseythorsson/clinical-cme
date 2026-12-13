@@ -25,6 +25,8 @@ DEFAULT_CONFIG = {
     "feedback_depth": "detailed",  # standard | detailed
     "evidence_ladder": True,  # feedback goes further behind the recommendation the more often a
     # topic is answered well (EVIDENCE_DEPTHS)
+    "claims_first": False,  # items are written from checked claims first (spec #394); not shown
+    # to the learner yet; read through usage.claims_first
     "target_sessions_per_week": 3,
     "review_interval_days": 42,
     # the ladder; this one (INTERVALS_DAYS, the default before the presets) reads as the spacing

@@ -7,6 +7,9 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 
 ## Unreleased
 
+- **A setting for writing rounds from checked claims first (#398, part of #394).** `claims_first`,
+  off by default and not shown to learners yet: a ledger without it reads it as off, and
+  `settings` takes true or false. Nothing acts on it yet.
 - **Your library is reached without `gh` (#386).** Where the GitHub command line is not signed in,
   or its token has expired, the files of a library kept in a repository (topic cards, confirmed
   rows, the papers list and, on a miss, the database) are fetched with git instead, one file at

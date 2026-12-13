@@ -364,6 +364,13 @@ def effective_config(cfg):
     return out
 
 
+def claims_first(st):
+    """Whether rounds are written claims first (spec #394): `config.claims_first`, as it takes
+    effect, true only when set to true; missing, null or false read as off (the default). The one
+    reader of the setting: everything that acts on it asks here."""
+    return effective_config(st["config"]).get("claims_first") is True
+
+
 def usage_status(st):
     """What `start`, `open`, `settings` and `init` print as `usage`: the mode, who writes the items
     and how far the evidence check goes (SKILL.md reads both), the settings the preset decides as

@@ -290,6 +290,7 @@ CONFIG_NULL = {
     "new_topics_per_round": 0,
     "case": False,
     "evidence_ladder": False,
+    "claims_first": False,
     "helpers": False,
     "prepare_ahead": False,
     "prepare_task": False,
