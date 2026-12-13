@@ -187,7 +187,8 @@ def test_a_card_names_its_claims():
 
 def test_preparing_ahead_sends_the_author_to_the_claims_brief_only_with_the_setting_on(tmp_path):
     on = Learner(tmp_path / "on").setup(tmp_path / "on", config={"claims_first": True})
-    brief = turn(on, "--store", on.store())["next"]["helpers"][0]["brief"]
+    assert "fetch" in turn(on, "--store", on.store())["next"]  # the bank's files first (#401)
+    brief = turn(on)["next"]["helpers"][0]["brief"]
     assert "author_claims.md" in brief and "author.md" not in brief.replace("author_claims", "")
     off = Learner(tmp_path / "off").setup(tmp_path / "off")
     brief = turn(off, "--store", off.store())["next"]["helpers"][0]["brief"]
@@ -196,7 +197,8 @@ def test_preparing_ahead_sends_the_author_to_the_claims_brief_only_with_the_sett
 
 def test_without_helpers_you_read_the_claims_brief(tmp_path):
     w = Learner(tmp_path / "w").setup(tmp_path, config={"helpers": False, "claims_first": True})
-    o = turn(w, "--store", w.store())
+    assert "fetch" in turn(w, "--store", w.store())["next"]  # the bank's files first (#401)
+    o = turn(w)
     assert [os.path.basename(r["file"]) for r in o["next"]["read"]] == ["author_claims.md"]
 
 
