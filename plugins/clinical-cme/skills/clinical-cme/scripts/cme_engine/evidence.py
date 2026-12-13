@@ -487,23 +487,32 @@ def library_fetch(work, place):
     if LIBRARY_REPO_RE.match(place):
         # gh first; when it fails (not signed in, an expired token), git fetches the one file
         # (issue #386). Written to a .part file and renamed only when a route succeeded, so a
-        # failed fetch never leaves an error page where the database should be; git's folder is
-        # removed either way, so no copy of the learner's library is left behind.
+        # failed fetch never leaves an error page where the database should be. git works in a
+        # folder of its own in the work folder, named in full (no shell variable: some shells
+        # refuse a removal by one, issue #392), removed either way, so no copy of the learner's
+        # library is left behind.
         name = EVIDENCE_DB + ".gz"
         part = shlex.quote(os.path.join(work, name + ".part"))
+        git = shlex.quote(os.path.join(work, ".library-fetch"))
         return (
             "{ gh api 'repos/%s/contents/%s?ref=index' -H 'Accept: application/vnd.github.raw' > %s "
-            '|| { d=$(mktemp -d) && git -C "$d" init -q && git -C "$d" remote add origin '
-            'https://github.com/%s && git -C "$d" fetch -q --depth 1 --filter=blob:none origin '
-            'index && git -C "$d" show FETCH_HEAD:%s > %s; r=$?; rm -rf "${d:?}"; [ $r -eq 0 ]; }; } '
+            "|| { rm -rf %s; git init -q %s && git -C %s remote add origin https://github.com/%s "
+            "&& git -C %s fetch -q --depth 1 --filter=blob:none origin index "
+            "&& git -C %s show FETCH_HEAD:%s > %s; r=$?; rm -rf %s; [ $r -eq 0 ]; }; } "
             "&& mv %s %s || { rm -f %s; false; }"
             % (
                 place,
                 name,
                 part,
+                git,
+                git,
+                git,
                 place,
+                git,
+                git,
                 name,
                 part,
+                git,
                 part,
                 shlex.quote(os.path.join(work, name)),
                 part,

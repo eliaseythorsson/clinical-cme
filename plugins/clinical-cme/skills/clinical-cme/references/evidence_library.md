@@ -34,12 +34,13 @@ How each file is fetched, into the work folder (`<work>`; when preparing ahead, 
   without it: `library.jsonl.gz`); `confirmed.jsonl` from the default branch (below).
   **When `gh` fails** (not signed in, a token that expired, "not found"), fetch the same file
   with git, which reaches a repository the session can clone without `gh`. Only that file is
-  downloaded, and git's folder is removed afterwards, so no copy of the library stays behind.
+  downloaded, and git's folder (`<work>/.library-fetch`, named in full: some shells refuse a
+  removal by a shell variable) is removed afterwards, so no copy of the library stays behind.
   Every fetch in this file, `gh api … > <work>/<file>`, goes this way (`<branch>`: `index`, or
   `HEAD` for the default branch), into a `.part` file renamed only when one route succeeded:
 
   ```
-  { gh api 'repos/<owner>/<repo>/contents/<file>?ref=<branch>' -H 'Accept: application/vnd.github.raw' > "<work>/<file>.part" || { d=$(mktemp -d) && git -C "$d" init -q && git -C "$d" remote add origin https://github.com/<owner>/<repo> && git -C "$d" fetch -q --depth 1 --filter=blob:none origin <branch> && git -C "$d" show FETCH_HEAD:<file> > "<work>/<file>.part"; r=$?; rm -rf "${d:?}"; [ $r -eq 0 ]; }; } && mv "<work>/<file>.part" "<work>/<file>" || { rm -f "<work>/<file>.part"; false; }
+  { gh api 'repos/<owner>/<repo>/contents/<file>?ref=<branch>' -H 'Accept: application/vnd.github.raw' > "<work>/<file>.part" || { rm -rf "<work>/.library-fetch"; git init -q "<work>/.library-fetch" && git -C "<work>/.library-fetch" remote add origin https://github.com/<owner>/<repo> && git -C "<work>/.library-fetch" fetch -q --depth 1 --filter=blob:none origin <branch> && git -C "<work>/.library-fetch" show FETCH_HEAD:<file> > "<work>/<file>.part"; r=$?; rm -rf "<work>/.library-fetch"; [ $r -eq 0 ]; }; } && mv "<work>/<file>.part" "<work>/<file>" || { rm -f "<work>/<file>.part"; false; }
   ```
 
   When both fail (a file not on that branch yet, a repository out of reach), nothing is left
@@ -100,7 +101,7 @@ learner's: never published, attached or sent anywhere else.
   the repository as it is):
 
   ```
-  d=$(mktemp -d) && git clone -q --depth 1 --filter=blob:none --no-checkout https://github.com/<owner>/<repo> "$d" && git -C "$d" sparse-checkout set --no-cone /confirmed.jsonl && git -C "$d" checkout -q && cp "<work>/confirmed.jsonl" "$d"/ && git -C "$d" add confirmed.jsonl && git -C "$d" -c user.name=clinical-cme -c user.email=clinical-cme@users.noreply.github.com commit -q -m 'Confirmed rows' && git -C "$d" push -q origin HEAD; r=$?; rm -rf "${d:?}"; [ $r -eq 0 ]
+  rm -rf "<work>/.library-push"; git clone -q --depth 1 --filter=blob:none --no-checkout https://github.com/<owner>/<repo> "<work>/.library-push" && git -C "<work>/.library-push" sparse-checkout set --no-cone /confirmed.jsonl && git -C "<work>/.library-push" checkout -q && cp "<work>/confirmed.jsonl" "<work>/.library-push"/ && git -C "<work>/.library-push" add confirmed.jsonl && git -C "<work>/.library-push" -c user.name=clinical-cme -c user.email=clinical-cme@users.noreply.github.com commit -q -m 'Confirmed rows' && git -C "<work>/.library-push" push -q origin HEAD; r=$?; rm -rf "<work>/.library-push"; [ $r -eq 0 ]
   ```
 
   To a folder, over the one beside the index.
