@@ -16,6 +16,7 @@ from . import (
     backfill,
     blueprint,
     cards,
+    claims_format,
     clock,
     constants,
     draft,
@@ -367,6 +368,7 @@ TURN_LABELS = (
 
 MODULES = (
     library_format,
+    claims_format,
     constants,
     spacing,
     layout,

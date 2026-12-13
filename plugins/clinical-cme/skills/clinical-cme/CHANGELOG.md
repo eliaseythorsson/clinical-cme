@@ -18,6 +18,10 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 - **A setting for writing rounds from checked claims first (#398, part of #394).** `claims_first`,
   off by default and not shown to learners yet: a ledger without it reads it as off, and
   `settings` takes true or false. Nothing acts on it yet.
+- **The claims bank's format, held once (#400).** A new engine module, `claims_format.py`, holds
+  a claim's fields and the check every claim passes, the reader of a bank file or a submission,
+  how a claim's standing changes (checked, corroborated, signed; contested, withdrawn, lapsed)
+  and what a round may do with it. Nothing a learner sees changes yet: no command uses it.
 - **Your library is reached without `gh` (#386).** Where the GitHub command line is not signed in,
   or its token has expired, the files of a library kept in a repository (topic cards, confirmed
   rows, the papers list and, on a miss, the database) are fetched with git instead, one file at
