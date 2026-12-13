@@ -495,7 +495,7 @@ def library_fetch(work, place):
             "{ gh api 'repos/%s/contents/%s?ref=index' -H 'Accept: application/vnd.github.raw' > %s "
             '|| { d=$(mktemp -d) && git -C "$d" init -q && git -C "$d" remote add origin '
             'https://github.com/%s && git -C "$d" fetch -q --depth 1 --filter=blob:none origin '
-            'index && git -C "$d" show FETCH_HEAD:%s > %s; r=$?; rm -rf "$d"; [ $r -eq 0 ]; }; } '
+            'index && git -C "$d" show FETCH_HEAD:%s > %s; r=$?; rm -rf "${d:?}"; [ $r -eq 0 ]; }; } '
             "&& mv %s %s || { rm -f %s; false; }"
             % (
                 place,

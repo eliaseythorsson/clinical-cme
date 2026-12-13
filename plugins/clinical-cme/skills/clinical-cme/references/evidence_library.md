@@ -39,7 +39,7 @@ How each file is fetched, into the work folder (`<work>`; when preparing ahead, 
   `HEAD` for the default branch), into a `.part` file renamed only when one route succeeded:
 
   ```
-  { gh api 'repos/<owner>/<repo>/contents/<file>?ref=<branch>' -H 'Accept: application/vnd.github.raw' > "<work>/<file>.part" || { d=$(mktemp -d) && git -C "$d" init -q && git -C "$d" remote add origin https://github.com/<owner>/<repo> && git -C "$d" fetch -q --depth 1 --filter=blob:none origin <branch> && git -C "$d" show FETCH_HEAD:<file> > "<work>/<file>.part"; r=$?; rm -rf "$d"; [ $r -eq 0 ]; }; } && mv "<work>/<file>.part" "<work>/<file>" || { rm -f "<work>/<file>.part"; false; }
+  { gh api 'repos/<owner>/<repo>/contents/<file>?ref=<branch>' -H 'Accept: application/vnd.github.raw' > "<work>/<file>.part" || { d=$(mktemp -d) && git -C "$d" init -q && git -C "$d" remote add origin https://github.com/<owner>/<repo> && git -C "$d" fetch -q --depth 1 --filter=blob:none origin <branch> && git -C "$d" show FETCH_HEAD:<file> > "<work>/<file>.part"; r=$?; rm -rf "${d:?}"; [ $r -eq 0 ]; }; } && mv "<work>/<file>.part" "<work>/<file>" || { rm -f "<work>/<file>.part"; false; }
   ```
 
   When both fail (a file not on that branch yet, a repository out of reach), nothing is left
@@ -100,7 +100,7 @@ learner's: never published, attached or sent anywhere else.
   the repository as it is):
 
   ```
-  d=$(mktemp -d) && git clone -q --depth 1 --filter=blob:none --no-checkout https://github.com/<owner>/<repo> "$d" && git -C "$d" sparse-checkout set --no-cone /confirmed.jsonl && git -C "$d" checkout -q && cp "<work>/confirmed.jsonl" "$d"/ && git -C "$d" add confirmed.jsonl && git -C "$d" -c user.name=clinical-cme -c user.email=clinical-cme@users.noreply.github.com commit -q -m 'Confirmed rows' && git -C "$d" push -q origin HEAD; r=$?; rm -rf "$d"; [ $r -eq 0 ]
+  d=$(mktemp -d) && git clone -q --depth 1 --filter=blob:none --no-checkout https://github.com/<owner>/<repo> "$d" && git -C "$d" sparse-checkout set --no-cone /confirmed.jsonl && git -C "$d" checkout -q && cp "<work>/confirmed.jsonl" "$d"/ && git -C "$d" add confirmed.jsonl && git -C "$d" -c user.name=clinical-cme -c user.email=clinical-cme@users.noreply.github.com commit -q -m 'Confirmed rows' && git -C "$d" push -q origin HEAD; r=$?; rm -rf "${d:?}"; [ $r -eq 0 ]
   ```
 
   To a folder, over the one beside the index.

@@ -104,6 +104,7 @@ def test_the_library_is_fetched_from_where_the_ledger_says(work):
     # issue #386: git when gh fails, into a .part file renamed only when a route succeeded
     assert 'git -C "$d" fetch -q --depth 1 --filter=blob:none origin index' in out["then"]
     assert "remote add origin https://github.com/someone/their-library" in out["then"]
+    assert 'rm -rf "${d:?}"' in out["then"]  # a guarded removal (issue #392)
     target = os.path.join(work.path, "library.db.gz")
     assert "mv %s.part %s" % (target, target) in out["then"]
     # a folder the learner keeps it in
