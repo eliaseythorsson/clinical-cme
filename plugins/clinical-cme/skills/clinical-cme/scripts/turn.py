@@ -2148,15 +2148,16 @@ def early_checker(E, folder, sealed, flags, wait):
     return dict(helper, wait=wait, go_on=True)
 
 
-def unchecked(E, work, plan):
+def unchecked(E, work, plan, revised=False):
     """The sealed files written whose evidence file is missing or empty; claims first (issue
-    #404), whose three checks' files are not all whole (the evidence file is the engine's)."""
+    #404), whose three checks' files are not all whole (the evidence file is the engine's; after
+    the one revision, `revised`, a claim added in it is not waited for: it is kept not verified)."""
     folder = os.path.join(work, E.NEXT_DIR)
     if plan.get("claims_first") is True:
         return [
             s
             for s in prep_sealed(E, plan)[0]
-            if filled(os.path.join(folder, s)) and E.checks_missing(folder, s)
+            if filled(os.path.join(folder, s)) and E.checks_missing(folder, s, revised)
         ]
     return [
         s
@@ -2668,7 +2669,7 @@ def finishing(E, args, flags, revised=False):
     work = args.work
     plan = prep_plan(E, work)
     folder = next_folder(E, work)
-    no_evidence = bool(unchecked(E, work, plan))
+    no_evidence = bool(unchecked(E, work, plan, revised))
     argv = ["finish-prepare", "--work", work]
     if revised:
         argv.append("--revised")

@@ -19,8 +19,10 @@ beside the stems. The key is hidden from you on purpose; an answer that has seen
 ## What to do
 
 For each item (`Q1`, `Q2`, … and `case`), answer as the learner would be asked to: an MCQ's
-letter and why; a focused question's decision in a few sentences; the case's leading diagnosis,
-the test that decides it and what you do. Then review the item:
+letter and why; a focused question's decision in a few sentences; the case's leading diagnosis
+and the test that decides it from the case as presented alone, before you read the results that
+follow it (the learner sees them only after that answer), then the final diagnosis and what you
+do. Then review the item:
 
 - **other answers**: every other answer a competent physician could defend from the stem as
   written, each in one line (none: an empty list). Do not list answers only a careless reader

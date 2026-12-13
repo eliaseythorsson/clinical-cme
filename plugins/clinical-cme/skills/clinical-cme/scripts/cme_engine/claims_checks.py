@@ -47,7 +47,8 @@ from .work import EVIDENCE_FOR, KIT_FOR, PLAN_FILE, SEALED_FILES
 # `finish-prepare` reads the three files (checks_compose) and writes the part's evidence file
 # (EVIDENCE_FOR) from them, in the shape the draft and `save` read (evidence_check.md §4): a block
 # per claim (its status, the prepared blocks that cite it), a block per finding, the cards'
-# verdicts from their claims (`## Cards`), and the two end lines. A changed claim or a finding of
+# verdicts from their claims (`## Cards`), and the two end lines. A claim changed or overstated on
+# its page, or a finding of
 # ITEM_SEND_BACK sends the round back to the author once; after that the round is kept, and the
 # draft shows each finding to the examiner as a `<!-- check: … -->` line above the block it names
 # (never to the learner). A key that cites a claim a round may not key on (claim_uses: a dose or
@@ -85,7 +86,12 @@ ITEM_FINDINGS = {
     "too_narrow": (False, "the key may be too narrow"),
 }
 ITEM_SEND_BACK = tuple(k for k, (back, _) in ITEM_FINDINGS.items() if back)
+ADD_IF_RE = re.compile(r"^[ \t]*(?:[-*][ \t]*)?\**add if not ordered\b.*\n?", re.I | re.M)
 CHECKS_NOTE_MAX = 400  # characters of a helper's text shown in the evidence file and the draft
+CHECKS_HEADER = (
+    "# Evidence, claims first: written by cme.py finish-prepare from the claims check, the "
+    "item check and the solver (issue #404)"
+)  # an evidence file the checker wrote at the session (no checks ahead) has the checker's shape
 STOP_CHECKS = "the claims-first checks are not complete"  # turn.py tells this stop by it
 
 
@@ -208,8 +214,9 @@ def checks_inputs(folder, sealed):
         fh.write("".join(json.dumps(c, ensure_ascii=False) + "\n" for c in claims))
     text = read_text(os.path.join(folder, sealed))
     stems = [body for _, body in sorted(present_blocks(text).items())]
-    stems += [
-        "Results the learner may ask for, and what follows:\n\n" + b.strip()
+    stems += [  # never the line that names the decisive test (case_design.md §4, unfolding)
+        "After the first answers: the results the learner may ask for, and what follows:\n\n"
+        + ADD_IF_RE.sub("", b).strip()
         for _, b in BANK_RE.findall(text)
     ]
     try:  # the learner's guideline region, which the solver answers for (rule 2)
@@ -234,12 +241,17 @@ def checks_verdicts(folder, sealed):
     return out
 
 
-def checks_missing(folder, sealed):
+def checks_missing(folder, sealed, revised=False):
     """Which of a part's three files are not whole yet: `claims` (a claim to read, as
-    `checks_to_read` finds them, without a verdict), `solver` and `item` (no end line)."""
+    `checks_to_read` finds them, without a verdict), `solver` and `item` (no end line). After the
+    one revision (`revised`), a claim added in it is not read (kept as not verified): `claims` is
+    missing only when the part's verdict file is."""
     out = []
     got = checks_verdicts(folder, sealed)
-    if any(c.get("id") not in got for c in checks_to_read(folder, sealed)):
+    if revised:
+        if not os.path.isfile(checks_file(folder, CHECKS_VERDICTS, sealed)):
+            out.append("claims")
+    elif any(c.get("id") not in got for c in checks_to_read(folder, sealed)):
         out.append("claims")
     for name, kind in (("solver", CHECKS_SOLVER), ("item", CHECKS_ITEM)):
         if not any(x.get("end") is True for x in checks_lines(checks_file(folder, kind, sealed))):
@@ -345,16 +357,11 @@ def checks_compose(folder, plan, today, revised=False):
     ]
     missing = []
     for s in parts:
-        for m in checks_missing(folder, s):
-            if not (
-                revised
-                and m == "claims"
-                and os.path.isfile(checks_file(folder, CHECKS_VERDICTS, s))
-            ):
-                missing.append(
-                    {"claims": CHECKS_VERDICTS, "solver": CHECKS_SOLVER, "item": CHECKS_ITEM}[m]
-                    % checks_part(s)
-                )
+        for m in checks_missing(folder, s, revised):
+            missing.append(
+                {"claims": CHECKS_VERDICTS, "solver": CHECKS_SOLVER, "item": CHECKS_ITEM}[m]
+                % checks_part(s)
+            )
     if missing:
         die(
             "%s in %s: %s not whole. Nothing was stashed. Start its helper again (claims_check.md, "
@@ -393,18 +400,14 @@ def _compose_part(folder, sealed, plan, bank, new, claims, verdicts, uses, today
         cid for cid in cited if cid in bank and cid not in {c["id"] for c in new}
     ]
     status = {cid: checks_status(cid, bank, verdicts, revised) for cid in set(order) | set(cited)}
-    lines = [
-        "# Evidence, claims first: written by cme.py finish-prepare from the claims check, the "
-        "item check and the solver (issue #404)",
-        "",
-    ]
+    lines = [CHECKS_HEADER, ""]
     n = 0
     for cid in order:
         c = claims.get(cid) or {}
         st, by, says = status[cid]
         out["claims"][st] += 1
         out["bank"] += by == "bank"
-        if st == "changed":
+        if st in ("changed", "overstated"):  # the page says otherwise, or less
             out["send_back"] = True
         src = c.get("source") if isinstance(c.get("source"), dict) else {}
         n += 1

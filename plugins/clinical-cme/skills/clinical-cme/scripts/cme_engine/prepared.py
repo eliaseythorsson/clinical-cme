@@ -689,8 +689,8 @@ def _card_checks(files, plan, out):
 def _sent_back(args, folder, out, lint, total, tagged, flagged, carded, checks=None):
     """What goes back once, with the lint's summary (its details written to lint.md): to the
     author (`out["revise"]`), and to the checkers (the evidence files whose checker runs again,
-    returned and, when checkers ran, in `out["recheck"]`). Claims first (`checks`): a changed claim
-    or a finding that sends back goes to the author once; nothing goes back to a checker."""
+    returned and, when checkers ran, in `out["recheck"]`). Claims first (`checks`): a claim changed
+    or overstated on its page, or a finding that sends back goes to the author once; nothing goes back to a checker."""
     recard = [name for name, counts in carded.items() if cards_need_recheck(counts)]
     # the figures under the Figures sections' finding lines are the checker's (ADR 0016): one retry, then
     # whatever is still found is a warning; the finding lines themselves (the author's) only warn

@@ -15,9 +15,9 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
   present, never the key; its answer and a review of the item) and an item checker (`item_check.md`,
   no web, after the solver: every factual sentence against its claims, a key resting on a fact
   logged as missing, claim ids where the learner reads, the solver's answer against the key).
-  `finish-prepare` writes the evidence files from their files: a changed claim, a sentence beyond
-  its claims or a second defensible answer sends the round back to the author once, then the round
-  is kept and the draft shows each finding to the examiner above the block it names. A key on a
+  `finish-prepare` writes the evidence files from their files: a changed or overstated claim, a
+  sentence beyond its claims or a second defensible answer sends the round back to the author once,
+  then the round is kept and the draft shows each finding to the examiner above the block it names. A key on a
   claim a round may not key on (a dose or threshold not signed; tier 3 without a second source and
   a signature) is kept and marked "expert opinion, not yet signed"; cards on such claims are not
   released; the cards' check is made from their claims. With claims first the round is no longer

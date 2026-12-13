@@ -59,6 +59,6 @@ it), then the end line, which is written even when there is no finding:
 `block` is the prepared block the finding is in (`Q1 model`, `Q4.2 missed`, `case pearls`), `Q1
 model` for a key's prose or an item-level finding, `card <fact key>` for a card. The engine
 reads the file: a finding of the first four kinds, `solver_disagrees` or `second_answer` (like a
-claim the claims checker found changed) sends the round back to the author once; after that, and
+claim the claims checker found changed or overstated) sends the round back to the author once; after that, and
 for `teach_only_key`, `give_away` and `too_narrow` at once, each finding is shown to the examiner
 beside the block it names. Never to the learner.

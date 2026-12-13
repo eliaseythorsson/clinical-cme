@@ -8,7 +8,7 @@ import os
 import re
 
 from .cards import CARD_RE, card_verdict, round_cards, work_flashcards_on
-from .claims_checks import checks_flags
+from .claims_checks import CHECKS_HEADER, checks_flags
 from .clock import answer_blocks, read_times
 from .forms import FORM_GIVEN
 from .keys import RUBRIC_MARKS, key_headers
@@ -422,8 +422,10 @@ def _draft_blocks(work, final, set_aside, answered, cited=False):
         ep = in_work(work, EVIDENCE_FOR[sealed])
         if ep:
             text = read_text(ep)
-            # claims first (issue #404): the three checks' findings, each in full, for the examiner
-            for k, v in (checks_flags(text) if cited else evidence_flags(text)).items():
+            # claims first (issue #404): the three checks' findings, each in full, for the examiner;
+            # a file the evidence checker wrote (no checks ahead, checked at the session): its flags
+            ours = cited and text.startswith(CHECKS_HEADER)
+            for k, v in (checks_flags(text) if ours else evidence_flags(text)).items():
                 if not (case_part and set_aside) or k in blocks:
                     flags.setdefault(k, []).extend(v)
             if not (case_part and set_aside):

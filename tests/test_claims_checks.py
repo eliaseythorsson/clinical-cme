@@ -445,3 +445,46 @@ def test_a_check_not_whole_at_finishing_starts_its_helper_again(tmp_path):
     o = turn(w)
     assert o["phase"] == "prepare_checking"
     assert roles(o["next"]) == [("item checker", True, None)]
+
+
+def test_a_claim_added_in_the_revision_does_not_lose_the_checks_at_turn(tmp_path):
+    w = drafted(tmp_path)
+    turn(w)
+    checks(w.p("next"), **FAULTS)
+    assert turn(w)["phase"] == "prepare_revising"
+    write(w.p("next"), "claims_questions.jsonl", jsonl([claim("qc1"), claim("qc2"), claim("qc3")]))
+    o = turn(w)  # finish-prepare --revised, with the three checks' files (never --no-evidence)
+    result = o["next"]["result"]
+    assert o["phase"] == "prepared" and result["stashed"] is True
+    assert result["evidence"] != "not checked"
+    assert result["checks"]["claims"]["not verified"] == 1
+
+
+def test_the_draft_reads_an_evidence_file_the_checker_wrote_at_the_session_in_its_shape(on):
+    # claims first, but no checks ahead (no helpers): the evidence checker wrote the file later
+    checker = (
+        "### 1. Widgets are tuned weekly.\n**Status:** contradicted\n**Blocks:** Q2 model\n\n"
+        "Checked: 2026-12-13, 1 claims, 0 not verified\nKeys contradicted: 0\n"
+    )
+    write(on.p("next"), "evidence_questions.md", checker)
+    _, flags, _ = cme._draft_blocks(on.p("next"), True, False, {"Q1", "Q2", "Q3"}, cited=True)
+    assert flags["Q2 model"] == [("1", "contradicted")]
+
+
+def test_the_case_stems_hold_the_results_bank_without_naming_the_decisive_test(on):
+    folder = on.p("next")
+    sealed = read(folder, "sealed_case.md")
+    sealed += "<!-- bank -->\nWidget hum: loud.\nAdd if not ordered: spectrum test; with: dial\n<!-- /bank -->\n"
+    write(folder, "sealed_case.md", sealed)
+    cme.checks_inputs(folder, "sealed_case.md")
+    stems = read(folder, "stems_case.md")
+    assert "Widget hum: loud." in stems and "spectrum test" not in stems
+    assert "SEALED KEY" not in stems and "cc1" not in stems
+
+
+def test_an_overstated_claim_sends_the_round_back_once(on):
+    checks(on.p("next"), verdicts={"qc2": "overstated"})
+    _, out = on.finish()
+    assert out["revise"] is True and out["checks"]["claims"]["overstated"] == 1
+    _, out = on.finish("--revised")
+    assert out["stashed"] is True

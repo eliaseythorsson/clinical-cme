@@ -428,7 +428,7 @@ COMMANDS = (
         "added in the revision, kept as not verified): a block per claim, a block per finding, the "
         "cards' verdicts from their claims, the end lines; it prints `checks` (`claims` by status, "
         "`bank`: the bank's claims not read again, `findings` by kind, `keys_not_signed`); a changed "
-        "claim or a finding that sends back sends the author back once (`revise`), never a checker "
+        "or overstated claim or a finding that sends back sends the author back once (`revise`), never a checker "
         "(`recheck` empty); with `--revised` the round is kept, the findings shown to the examiner in "
         "the draft (a warning, counts only). "
         "With released cards citing a guideline (ledger `cards.cites`, issue #108), it then suspends every "
