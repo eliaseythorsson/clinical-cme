@@ -26,8 +26,10 @@ claim the folder already holds. Memory only tells you where to look.
 1. **Read the item's claims**: `claims_plan.json` in the output folder (written by the engine
    from the claims bank, per item: the claims of its decision points, each with its `id`,
    `statement`, `kind`, `tier`, source and `standing`, and what a round may use it for). Use a
-   claim only for what it says it may be used for; never one whose standing is contested,
-   withdrawn or lapsed. No file, or no claims for an item: every fact of it is fetched.
+   claim only for what it says it may be used for (`uses`: `key`, `teach`, `card`, and `why`
+   not); never one whose standing is contested, withdrawn or lapsed (`set_aside`: ids only). A
+   claim of the sub-topic holds for each of its decision points, a claim of a numbered point
+   (`RHEUM-01b#2`) for that point only: `points` lists, per point, the claims that hold for it. No file, or no claims for an item: every fact of it is fetched.
 2. **Fetch only what they lack**: for each fact the item will need and no claim holds, search,
    fetch the page and read it at the place. Prefer tier 1 (a guideline, an EMA or FDA product
    text), then tier 2 (a trial, a systematic review), then tier 3 (a review, an open textbook,

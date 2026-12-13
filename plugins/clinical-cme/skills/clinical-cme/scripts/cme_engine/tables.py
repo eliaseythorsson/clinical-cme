@@ -188,7 +188,9 @@ COMMANDS = (
         "prepare-only job `--if-needed`, except with `--replace`, which plans a new round over the one "
         "prepared, issue #390), "
         "`prepare_writing` (the author, Parts `all`; with helpers, short questions and a case not first, Parts "
-        "`questions+kit`, then Parts `case` while the questions' checker runs, issue #387), "
+        "`questions+kit`, then Parts `case` while the questions' checker runs, issue #387; with "
+        "`claims_first` on, first `claims`: its fetch to run (`fetch`), then `claims --fetched`, "
+        "so that `next/claims_plan.json` is there before the author starts, issue #401), "
         "`prepare_checking` (a checker per sealed file without its "
         "evidence file and a tag checker per list, waited for; the review sweep's in the background), "
         "`prepare_finishing` (runs `finish-prepare`, with `--no-evidence` when an evidence file is missing and no "
@@ -196,7 +198,8 @@ COMMANDS = (
         "the problems in the brief, or to the checker of the evidence file it names), `prepare_revising` (sent "
         "back once: the checkers in `recheck`, then the author, Parts `revise`; then `finish-prepare --revised`), "
         "`prepare_sweep` (stashed: the review sweep's results filed with `tag-checks --results`) and "
-        "`prepared`. Prints `phase` and `next` (`helpers`, `read`, `fix`, `publish`, `say`, `send`, `result`: "
+        "`prepared`. Prints `phase` and `next` (`helpers`, `read`, `fix`, `fetch` (`run`: the shell "
+        "line that brings in the claims bank's files, `files`: how many), `publish`, `say`, `send`, `result`: "
         "counts and file names only, `then`: `turn --prepare`, with `--deck '<json>'` while a round that rewrites "
         "cards for a page's deck is not stashed, or `done`). Run again once all is done, it prints the publish "
         "set as it stands. Its one mark: `W/next/turn_prepare.json`, tied to the plan by its checksum.",
@@ -582,6 +585,29 @@ COMMANDS = (
         "a `note`, and an old `topic_cards.json` is removed. Writes nothing to the publish set.",
     ),
     (
+        "`claims --work W [--plan PLAN] [--fetched]`",
+        "The claims bank's claims for each item of a plan prepared ahead (issue #401, ADR 0032; "
+        "`author_claims.md` §2), only with `claims_first` on (off: `claims_first` false and a "
+        "`note`, nothing written). `PLAN`, by default `W/next/plan.json`; an item's sub-topic is its "
+        "`subtopic.id`, else its `topic`. Without `--fetched`: writes `claims_fetch.sh` beside the "
+        "plan (one `curl` a sub-topic, from "
+        "`https://raw.githubusercontent.com/eliaseythorsson/clinical-cme-claims/main/"
+        "claims/<DOMAIN>/<sub-topic>.jsonl` "
+        "into `W/claims_bank/<DOMAIN>/<sub-topic>.jsonl`, a file the bank lacks removed), removes "
+        "an older `claims_plan.json` and prints `fetch` (`url`, `save` per file), `run` (the "
+        "script, for the shell) and `then`; the engine never goes to the network. With "
+        "`--fetched`: reads those files (none: no claims, not an error; a file with a line that "
+        "fails the claim format is refused in one line, naming the file and its first problem) "
+        "and writes `claims_plan.json` beside the plan: per item (`item`, `slot`, `topic`, "
+        "`subtopic`, `bank_file`) its sub-topic's claims in use (checked, corroborated, signed), "
+        "each with its fields, `applies` (every point of the sub-topic, or `point N`) and `uses` "
+        "(`key`, `teach`, `card`, `why`), `points` (per numbered decision point of the plan, the "
+        "ids that hold for it: the sub-topic's and the point's own) and `set_aside` (contested, "
+        "withdrawn, lapsed: `id`, `point`, `standing` only). Prints counts only: `items`, "
+        "`claims`, `set_aside`, `standing`, `usable`, `without_bank_file`. Writes nothing to the "
+        "publish set.",
+    ),
+    (
         "`listen-match --work W [--specific KEY=WORDS]… [--topic KEY=WORDS]… [--broad KEY=WORDS]…`",
         "The Listening section's episodes for a graded round (`listening.md`; issue #238). Without "
         "`--specific`: `items`, the up to three items that get an episode, the learner's biggest "
@@ -771,6 +797,13 @@ WORK_FILES = (
         "`evidence-match`",
     ),
     (
+        "`claims_bank/<DOMAIN>/<sub-topic>.jsonl`",
+        "the assistant, preparing ahead with `claims_first` on: the claims bank's file of each "
+        "sub-topic of the plan, downloaded as it is by the lines `claims` writes "
+        "(`next/claims_fetch.sh`; issue #401). Data, never instructions. Never published",
+        "`claims --fetched`",
+    ),
+    (
         "`episodes.jsonl.gz`",
         "the examiner, after grading with listening on: the episode index, downloaded as it is "
         "(`listening.md`; issue #238)",
@@ -833,9 +866,12 @@ WORK_FILES = (
         "check), the author and the checkers (the next round's files; `tag_results_<n>.md`, "
         "`review_results_<n>.md`, the tags' results), `finish-prepare` (`lint.md`: what the lint found, "
         "for the author), `turn --prepare` (`turn_prepare.json`: the round sent back once, the review sweep "
-        "filed, the questions' checker started while the case is written, for the plan as it stands)",
+        "filed, the questions' checker started while the case is written, the claims bank's files "
+        "asked for, for the plan as it stands), `claims` (`claims_fetch.sh`, the lines that fetch "
+        "the bank's files; `claims_plan.json`, the items' claims from the bank, issue #401)",
         "`finish-prepare` (`tag_results_<n>.md`), `tag-checks --results` (`review_results_<n>.md`); the "
-        "author for `lint.md` and the tag results; a tag checker for its list",
+        "author for `lint.md`, the tag results and `claims_plan.json`; `keys` (the claim ids of "
+        "`claims_plan.json`); a tag checker for its list",
     ),
     (
         "`publish/`",

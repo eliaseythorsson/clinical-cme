@@ -7,6 +7,16 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 
 ## Unreleased
 
+- **The engine hands a plan its claims (#401, part of #394).** With `claims_first` on, a new
+  command, `claims --work W [--plan P] [--fetched]`, writes the lines that fetch the claims bank's
+  file of each sub-topic of the plan (`raw.githubusercontent.com/eliaseythorsson/clinical-cme-claims/main/claims/<DOMAIN>/<sub-topic>.jsonl`
+  into `W/claims_bank/`; the engine never goes to the network), and with `--fetched` reads them
+  into `claims_plan.json` beside the plan: per item, its sub-topic's claims in use with what each
+  may be used for (key, teach, card and why not, as the claim format's `claim_uses` says), the
+  claims that hold for each numbered decision point, and the contested, withdrawn and lapsed ones
+  set aside by id only. A sub-topic with no file has no claims; a file that fails the format is
+  refused in one line. `turn --prepare` runs both before the author starts (`next.fetch`: a shell
+  line and a count). Off: nothing changes.
 - **No partial blocks to prepare when rounds are written claims first (#403, part of #394).**
   With `claims_first` on, a kit of a round prepared ahead holds a `missed` and a `hit` block per
   rubric element and the lint no longer asks for `partial`; the draft gives a partial mark the

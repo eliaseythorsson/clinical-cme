@@ -262,6 +262,13 @@ EVIDENCE_URL = (
     "https://raw.githubusercontent.com/eliaseythorsson/clinical-cme/evidence-index/"
     "evidence_open.jsonl.gz"
 )
+# The claims bank (issue #401, ADR 0032): its files, one a sub-topic, are fetched by the assistant
+# from CLAIMS_BANK_URL (the public repository's main branch, then the file's path in it, as
+# claims_format.bank_path has it) into the work folder's CLAIMS_BANK_DIR, by the shell lines that
+# `claims` writes into CLAIMS_FETCH_FILE beside the plan; the engine never goes to the network
+CLAIMS_BANK_URL = "https://raw.githubusercontent.com/eliaseythorsson/clinical-cme-claims/main/"
+CLAIMS_BANK_DIR = "claims_bank"
+CLAIMS_FETCH_FILE = "claims_fetch.sh"
 LISTEN_LINK_RE = re.compile(r"^https?://[^\s<>\"']+$")
 # A feed's URL: http(s), and none of the characters that end or open a quoted shell word (' " ` $
 # \), so the checker can put it in single quotes for curl (evidence_check.md §6).

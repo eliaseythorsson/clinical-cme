@@ -16,6 +16,7 @@ from . import (
     backfill,
     blueprint,
     cards,
+    claims,
     claims_format,
     clock,
     constants,
@@ -53,6 +54,7 @@ from . import (
 )
 from .backfill import cmd_backfill, cmd_finish_backfill
 from .cards import cmd_request_card, cmd_tag_checks
+from .claims import cmd_claims
 from .clock import SENT_PARTS, cmd_sent
 from .draft import DRAFT_PARTS, cmd_draft
 from .evidence import cmd_evidence_confirm, cmd_evidence_match, cmd_topic_cards
@@ -391,6 +393,7 @@ MODULES = (
     lint,
     listen,
     evidence,
+    claims,
     clock,
     plan,
     prepared,
@@ -544,6 +547,9 @@ def build_parser():
     s = command("topic-cards", cmd_topic_cards)
     s.add_argument("--plan")
     s.add_argument("--subtopic", action="append")
+    s = command("claims", cmd_claims)
+    s.add_argument("--plan")
+    s.add_argument("--fetched", action="store_true")
     s = command("listen-match", cmd_listen_match)
     s.add_argument("--specific", action="append")
     s.add_argument("--topic", action="append")
