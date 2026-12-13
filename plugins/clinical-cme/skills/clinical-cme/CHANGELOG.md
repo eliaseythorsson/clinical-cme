@@ -7,6 +7,14 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 
 ## Unreleased
 
+- **The claims-first author (#402, part of #394).** With `claims_first` on, a round prepared ahead
+  is written to a brief of its own, `author_claims.md`: the author reads the item's claims
+  (`claims_plan.json`), fetches pages only for what they lack, writes new claims to
+  `claims_<part>.jsonl`, and ends every factual sentence of a key, a prepared block or a card with
+  its claim ids (`[qc3, qc7]`; a card's on a `claims:` line). `keys` and `finish-prepare` block a
+  factual sentence without them (`standards_lint.md`, claims first), and `draft` takes the ids
+  out before the examiner sees a block. Off, and for a round written at the session, nothing
+  changes.
 - **A setting for writing rounds from checked claims first (#398, part of #394).** `claims_first`,
   off by default and not shown to learners yet: a ledger without it reads it as off, and
   `settings` takes true or false. Nothing acts on it yet.

@@ -153,6 +153,158 @@ TIME_DAY_RE = re.compile(
 QUESTION_START_RE = re.compile(r"(?m)^(?=[ \t>*_#]{0,6}(?:Question|Q)[ \t]*\d+)")
 
 
+# Claims first (spec #394, issue #402; references/author_claims.md, standards_lint.md): with the
+# plan's `claims_first` true, every factual sentence of a prepared block ends with the ids of the
+# claims it rests on, in square brackets, "[qc3]" or "[qc3, 4471]", and every card names them on
+# a `claims:` line. A claim id is a claim's `id` (letters, digits, '.', '_' or '-'). A sentence is
+# factual, for the lint, when it holds a digit (outside a link or a marker) or one of the words of
+# CITATION_WORDS_RE; a heading, a source line and a reveal block are not checked. The draft strips
+# the markers, so the examiner and the learner never see them; none may stand in a present block
+# or the results bank.
+CLAIM_ID_PATTERN = r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}"
+CITATION_MARK_RE = re.compile(
+    r"[ \t]*\[[ \t]*(%s(?:[ \t]*,[ \t]*%s)*)[ \t]*\]" % (CLAIM_ID_PATTERN, CLAIM_ID_PATTERN)
+)
+CITATION_WORDS_RE = re.compile(
+    r"\b(?:recommend\w*|(?:contra)?indicated|first-line|second-line|guidelines?)\b", re.I
+)
+CITATION_SOURCE_LINE_RE = re.compile(r"^[ \t>*_`-]*(?:sources?|references?)[ \t*_`]*:", re.I)
+CITATION_LINK_RE = re.compile(r"\]\([^)]*\)|https?://\S+|\bwww\.\S+", re.I)
+CITATION_SPLIT_RE = re.compile(
+    r"(?<=[.!?])(?<!\be\.g\.)(?<!\bi\.e\.)(?<!\bvs\.)(?<!\bal\.)(?<!\bcf\.)(?<!\bca\.)"
+    r"[\"')*_]*[ \t]+(?=[^a-z \t])"
+)
+CITATION_UNCHECKED_KINDS = ("reveal",)
+
+
+def citation_ids(text):
+    """The claim ids a text cites, in order, each once (markers CITATION_MARK_RE)."""
+    out = []
+    for m in CITATION_MARK_RE.finditer(text or ""):
+        for cid in re.split(r"[ \t]*,[ \t]*", m.group(1)):
+            if re.search(r"[A-Za-z]", cid) and cid not in out:
+                out.append(cid)
+    return out
+
+
+def strip_citations(text):
+    """A text without its claim markers, as the examiner and the learner get it."""
+    return CITATION_MARK_RE.sub(
+        lambda m: m.group(0) if not re.search(r"[A-Za-z]", m.group(1)) else "", text or ""
+    )
+
+
+def uncited_sentences(text):
+    """How many factual sentences of a prepared block do not end with a claim marker (claims
+    first): the lint's simple rule, so that it can be tested. A line is split into sentences at
+    '.', '!' or '?' followed by a space and no lower-case letter ("e.g.", "vs." do not split); a
+    marker after the full stop counts as before it. A sentence is factual when, without its links
+    and markers, it holds a digit or a word of CITATION_WORDS_RE; headings and source lines are
+    not checked. A table row is one sentence: its marker may close its last cell."""
+    n = 0
+    for line in (text or "").splitlines():
+        if not line.strip() or HEADING_RE.match(line) or CITATION_SOURCE_LINE_RE.match(line):
+            continue
+        line = re.sub(
+            r"([.!?]+)(%s)" % CITATION_MARK_RE.pattern, lambda m: m.group(2) + m.group(1), line
+        )
+        for sentence in CITATION_SPLIT_RE.split(line):
+            bare = strip_citations(CITATION_LINK_RE.sub(" ", sentence))
+            if not (re.search(r"[0-9]", bare) or CITATION_WORDS_RE.search(bare)):
+                continue
+            tail = sentence.rstrip(" \t.!?:;|*_\"')")
+            m = CITATION_MARK_RE.search(tail)
+            if not (m and m.end() == len(tail) and citation_ids(m.group(0))):
+                n += 1
+    return n
+
+
+def citation_problems(files, plan=None, known=None):
+    """Claims first (issue #402): with the plan's `claims_first` true, every factual sentence of a
+    prepared block (but a reveal) ends with its claim ids, every card has a `claims:` line, no
+    claim marker stands in the text to present or the results bank, and, with `known` (the claim
+    ids of the folder's claims files, `folder_claim_ids`), every id cited is one of them. Off:
+    nothing. File names, block ids, card numbers and counts only."""
+    if not (plan or {}).get("claims_first"):
+        return []
+    problems, cited = [], []
+    for kit in KIT_FOR.values():
+        text = files.get(kit)
+        if not text:
+            continue
+        for bid, body in parse_blocks(CARD_RE.sub("", text), kit)[0].items():
+            cited += citation_ids(body)
+            if bid.rsplit(" ", 1)[-1] in CITATION_UNCHECKED_KINDS:
+                continue
+            n = uncited_sentences(body)
+            if n:
+                problems.append(
+                    "%s, block %s: %d factual sentence%s without claim ids (end each with "
+                    "'[qc1, qc2]'; references/standards_lint.md, claims first)"
+                    % (kit, bid, n, "" if n == 1 else "s")
+                )
+        for c in parse_cards(text, kit)[0]:
+            ids = citation_ids("[%s]" % (c.get("claims") or ""))
+            cited += ids
+            if not ids:
+                problems.append(
+                    "%s, card %d (%s): no 'claims:' line with the ids of the claims it rests on "
+                    "(references/author_claims.md)" % (kit, c["n"], c["item"])
+                )
+    for name, block, text in presented_text(files):
+        if citation_ids(text):
+            problems.append(
+                "%s: claim ids in the %s block, which the learner or the examiner reads as it "
+                "stands: take them out" % (name, block)
+            )
+    if known is not None:
+        unknown = [cid for cid in dict.fromkeys(cited) if cid not in known]
+        if unknown:
+            problems.append(
+                "%d claim id%s cited that no claims file in the folder holds (claims_plan.json, "
+                "claims_<part>.jsonl)" % (len(unknown), "" if len(unknown) == 1 else "s")
+            )
+    return problems
+
+
+CLAIMS_PLAN_FILE = "claims_plan.json"  # the item's claims, from the bank (issue #401)
+CLAIMS_PART_RE = re.compile(r"^claims_[a-z]+\.jsonl$")  # the author's new claims, per part
+
+
+def folder_claim_ids(folder):
+    """The claim ids of a folder's claims files: the plan's claims (CLAIMS_PLAN_FILE, any object
+    with an `id` and a `statement` inside it) and the author's (`claims_<part>.jsonl`, one claim
+    per line). None when the folder holds neither. A line that is not JSON is skipped here."""
+    found, any_file = set(), False
+
+    def walk(x):
+        if isinstance(x, dict):
+            if isinstance(x.get("id"), str) and "statement" in x:
+                found.add(x["id"])
+            for v in x.values():
+                walk(v)
+        elif isinstance(x, list):
+            for v in x:
+                walk(v)
+
+    if not folder or not os.path.isdir(folder):
+        return None
+    for name in sorted(os.listdir(folder)):
+        if name == CLAIMS_PLAN_FILE:
+            texts = [read_text(os.path.join(folder, name))]
+        elif CLAIMS_PART_RE.match(name):
+            texts = read_text(os.path.join(folder, name)).splitlines()
+        else:
+            continue
+        any_file = True
+        for text in texts:
+            try:
+                walk(json.loads(text))
+            except ValueError:
+                continue
+    return found if any_file else None
+
+
 # Rule 11: words that belong to the skill's own machinery and never reach the learner.
 INTERNAL_TERMS_RE = re.compile(
     r"\brule\s+\d+(?:\.\d+)?\b|\b[\w-]+\.(?:md|json|py)\b|\bcme\.py\b|\bkey[ -]headers?\b"
@@ -565,7 +717,7 @@ def hood_flaws(text):
         flaws.append("its first line is not its heading, 'Under the hood: <what it explains>'")
     if re.search(r"^[ \t]{0,3}#{1,6}[ \t]", text or "", re.M):
         flaws.append("a Markdown heading ('#') inside it")
-    words = len(re.findall(r"\S+", VERIFY_MARK_RE.sub("", text or "")))
+    words = len(re.findall(r"\S+", strip_citations(VERIFY_MARK_RE.sub("", text or ""))))
     if words > HOOD_MAX_WORDS:
         flaws.append("%d words, at most %d" % (words, HOOD_MAX_WORDS))
     last = re.split(r"\n[ \t]*\n", (text or "").strip())[-1].strip(HOOD_MARKUP)
@@ -863,12 +1015,13 @@ def mixed_time_anchors(blocks_in_order):
     return found
 
 
-def lint_round(files, plan=None, kits_required=True, standards=None, candidates=False):
+def lint_round(files, plan=None, kits_required=True, standards=None, candidates=False, claims=None):
     """Lint a written round ({file name: text}) against the rulebook: {"blocking": [...],
     "review": [...], "notes": [...]}. Key headers are checked separately (check_key_headers).
     `candidates`: the checker has run, so the figures under the "Figures" sections' finding
     lines are looked at too. `figures`: what the Figures sections'
-    check found (ADR 0016), warnings that never block and never send the author back."""
+    check found (ADR 0016), warnings that never block and never send the author back. `claims`:
+    the claim ids of the folder's claims files (folder_claim_ids), for the plan's `claims_first`."""
     lint = {
         "blocking": kit_problems(files, plan, kits_required),
         "review": [],
@@ -901,6 +1054,7 @@ def lint_round(files, plan=None, kits_required=True, standards=None, candidates=
             }
         )
     lint["review"] += known_fact_overlaps(files, plan)
+    lint["blocking"] += citation_problems(files, plan, claims)  # claims first (issue #402)
     return lint
 
 
@@ -1096,7 +1250,8 @@ def cmd_keys(args):
             if os.path.isfile(os.path.join(folder, kit)):
                 files[kit] = read_text(os.path.join(folder, kit))
     # a kit not written yet (Parts: questions) is no problem here; finish-prepare requires it
-    lint = lint_round(files, plan, kits_required=False)
+    claims = folder_claim_ids(folder) if folder else None
+    lint = lint_round(files, plan, kits_required=False, claims=claims)
     problems = problems + lint["blocking"]
     out = {"ok": not problems, "keys": by_file, "problems": problems, "review": lint_lines(lint)}
     if folder:

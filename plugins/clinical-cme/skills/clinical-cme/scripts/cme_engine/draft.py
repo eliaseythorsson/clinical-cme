@@ -25,6 +25,7 @@ from .lint import (
     is_hood_block,
     kit_section,
     parse_blocks,
+    strip_citations,
     under_the_hood_expected,
 )
 from .prepared import EVIDENCE_BLOCK_RE, STATUS_RE, contradicted_keys
@@ -257,7 +258,9 @@ def write_draft(work, part):
     set_aside = part == "questions" and has_case and round_ended(work)
     final = part != "questions" or not has_case or set_aside
     answered = {key_id(it["key"]) for it in rnd["items"] if isinstance(it, dict) and it.get("key")}
-    blocks, flags, contradicted = _draft_blocks(work, final, set_aside, answered)
+    blocks, flags, contradicted = _draft_blocks(
+        work, final, set_aside, answered, cited=plan.get("claims_first") is True
+    )
     told = set_aside and bool(
         in_work(work, FEEDBACK_QUESTIONS_FILE)
     )  # the questions' feedback went out already
@@ -371,10 +374,11 @@ def _require_marks(items):
         )
 
 
-def _draft_blocks(work, final, set_aside, answered):
+def _draft_blocks(work, final, set_aside, answered, cited=False):
     """The kits' prepared blocks the draft may use, the evidence file's flags on them and the
     count of keys contradicted. Nothing of the case while it is sealed; of a case set aside, only
-    its Under the hood note on an item answered."""
+    its Under the hood note on an item answered. `cited`: written claims first (the plan's
+    `claims_first`), so the blocks' claim ids are taken out (issue #402)."""
     blocks, flags, contradicted = {}, {}, 0
     for sealed, kit in KIT_FOR.items():
         case_part = sealed == SEALED_FILES[1]
@@ -383,6 +387,8 @@ def _draft_blocks(work, final, set_aside, answered):
         kp = in_work(work, kit)
         if kp:
             got = parse_blocks(CARD_RE.sub("", read_text(kp)), kit)[0]  # never a card (rule 13)
+            if cited:
+                got = {b: strip_citations(t) for b, t in got.items()}
             if (
                 case_part and set_aside
             ):  # set aside: its Under the hood note on an item answered only
