@@ -623,7 +623,7 @@ def test_the_command_line_reads_the_index_and_refuses_ocr_with_it(tmp_path, caps
     assert pc.main(["select", "-", "--bank", str(bank), "--from-index", index]) == 0
     assert capsys.readouterr().out.startswith("1 points")
     points.write_text(json.dumps(["WID-01a#1"]), encoding="utf-8")
-    args = ["gather", "-", str(points), "--from-index", index]
+    args = ["gather", str(points), "--from-index", index]  # no library folder: left out
     assert pc.main(args + ["--out", str(tmp_path / "b1"), "--bank", str(bank)]) == 0
     assert (tmp_path / "b1" / "in" / "WID-01a#1.txt").is_file()
     capsys.readouterr()
@@ -631,3 +631,16 @@ def test_the_command_line_reads_the_index_and_refuses_ocr_with_it(tmp_path, caps
     assert "--ocr" in capsys.readouterr().out and not (tmp_path / "b2").exists()
     with pytest.raises(ValueError):
         pc.Library(index, ocr=lambda path, page: "", from_index=True)
+    assert pc.main(["gather", str(points), "--out", str(tmp_path / "b3")]) == 2
+    assert "--from-index" in capsys.readouterr().out and not (tmp_path / "b3").exists()
+
+
+def test_a_glossary_or_contents_page_is_known_with_its_lines_joined_as_the_index_holds_it():
+    # the index joins a page's lines into passages: a heading without a number runs on into
+    # the first entry, and a table of contents is one line of dotted leaders
+    glossary = "Glossary Widget: a small part. Sprocket: a toothed wheel of a widget."
+    contents = " ".join("%d Widget section %d .......... %d" % (i, i, i + 2) for i in range(1, 9))
+    assert pc.is_glossary(glossary) and pc.is_glossary(contents)
+    assert pc.is_glossary("Glossary\nWidget: a small part.")  # as the PDF's lines give it
+    assert not pc.is_glossary("Glossary terms for widgets are agreed in the widget panel.")
+    assert not pc.is_glossary("Widget therapy is dosed by weight. " + "Sprockets turn. " * 20)

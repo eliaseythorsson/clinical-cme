@@ -10,7 +10,7 @@ points. `passage_claims.py` at the repository root (a maintainer tool; it does n
 every mechanical step; readers write the claims, and an independent checker samples them before
 any pull request.
 
-**The one hard rule.** Guideline wording and PDFs live only on the owner's Mac and in the private `cme-library`; never in a public repository, an issue, a pull request, a comment or a doc. The inputs hold guideline text, so they are built, read and kept in a work folder in the session's workspace, outside every repository, and never committed. What the tool prints, the gaps report, the reports of readers and checker, issues and PRs carry ids, tags, page numbers and counts only. Claims are our own words; they stay in the work folder until the domain's pull request to the bank.
+**The one hard rule.** Guideline wording and PDFs live only on the owner's Mac and in the private `cme-library`; never in a public repository, an issue, a PR, a comment or a doc. The inputs hold guideline text, so they are built, read and kept in a work folder in the session's workspace, outside every repository, and never committed. What the tool prints, the gaps report, the reports of readers and checker, issues and PRs carry ids, tags, page numbers and counts only. Claims are our own words; they stay in the work folder until the domain's pull request to the bank.
 
 ## The procedure
 
@@ -19,29 +19,35 @@ The pass runs in a cloud session (a scheduled task or a chat), from the text in 
 Setup, once per session. `W` is the workspace folder, `B=$W/_passage_<batch>` the batch folder (never inside a clone):
 
 - Clone `cme-library` branch `index` into `$W/cme-library` and unpack the database:
+  `git clone --depth 1 -b index https://github.com/eliaseythorsson/cme-library $W/cme-library`
+  (or the clone command `add_repo` returns, with `-b index`), then
   `gzip -dk $W/cme-library/library.db.gz`. `$W/cme-library` now holds `library.db` and
-  `cards.jsonl`; call it `X`. Do not commit anything to it.
-- Put `passage_claims.py`, `evidence_index.py` and `library_format.py` (from the plugin's
-  `scripts/cme_engine/`) from `main` of `clinical-cme` into `$B/tools/`, and the default
-  `blueprint.json` (from the skill's `templates/`) beside them so that points without a topic card
-  are known too.
-- Every command below takes `--from-index $X` and `-` where it asks for the library folder. Pages
-  are the passages of the database, in order; a page with no passage is an empty page. `--ocr` is
+  `cards.jsonl`; call it `X`. Do not commit or push anything from it.
+- From `main` of `clinical-cme`, copy into `$B/tools/`: `passage_claims.py` and
+  `evidence_index.py` (repository root), `library_format.py` (the plugin's
+  `skills/clinical-cme/scripts/cme_engine/`) and the default `blueprint.json` (the skill's
+  `templates/`), so that points without a topic card are known too.
+- Every command below takes `--from-index $X` in place of the library folder (leave the folder
+  out). Pages are the passages of the database, in order; a page with no passage is an empty page
+  (a scan, a figure, a blank page, or a reference list, which the index leaves out). `--ocr` is
   refused with `--from-index`: there are no page images here. A claim is checked against this
   extracted text, not the page image. (Without `--from-index` the tool still reads the PDFs of a
   library folder, as before; that is for the owner's Mac.)
 
 1. **The bank, fresh.** Put a checkout of the bank's current `main` at
-   `$B/bank/clinical-cme-claims-main` (a `git archive` of main, unpacked). Every later step reads
+   `$B/bank/clinical-cme-claims-main`: clone `eliaseythorsson/clinical-cme-claims` into
+   `$W/clinical-cme-claims` once, then `git -C $W/clinical-cme-claims fetch origin main` and
+   `git -C $W/clinical-cme-claims archive origin/main | tar -x -C $B/bank/clinical-cme-claims-main`
+   (into an empty folder, made with `mkdir -p`). Every later step reads
    it; refresh it again before step 7.
 2. **Select** the points:
-   `python3 $B/tools/passage_claims.py select - --from-index $X --bank
+   `python3 $B/tools/passage_claims.py select --from-index $X --bank
    $B/bank/clinical-cme-claims-main -n 100 --prefer ID,PULM --exclude <earlier batches'
    points.json> --out $B/points.json`.
    It takes points with no passage claim (`pas-`) in the bank and at least one named source in
    the library, the `--prefer` domains first, in the order the seed (`--seed`) draws.
 3. **Gather** the inputs:
-   `python3 $B/tools/passage_claims.py gather - $B/points.json --from-index $X --out $B --bank
+   `python3 $B/tools/passage_claims.py gather $B/points.json --from-index $X --out $B --bank
    $B/bank/clinical-cme-claims-main [--urls $B/urls.json]`.
    For each point it writes `$B/in/<point>.txt`, and for the batch `meta.json`, `gaps.json` and
    `gaps.md`. An input holds: the decision and its parts; the gaps found; the other decision
@@ -65,7 +71,7 @@ Setup, once per session. `W` is the workspace folder, `B=$W/_passage_<batch>` th
      reader writes nothing for it) or the words differ (gather again with the page added, or
      file an issue for the rule);
    - *page with no text layer*: the index holds no passage for the page (a scan, a
-     figure or a blank page): note it for the checker, who cannot read it either;
+     figure, a blank page or a reference list): note it for the checker, who cannot read it either;
    - *carried over*: nothing to fix; the input tells the reader not to hunt for absent reasons;
    - *page cut by the word cap*: read the list; if a cut page matters, raise `--cap` for that
      point and gather it again (`--points`);
@@ -78,11 +84,11 @@ Setup, once per session. `W` is the workspace folder, `B=$W/_passage_<batch>` th
    (and reruns them after any change).
 7. **Batch checks**, by the orchestrator once every reader is done, with the bank refreshed to
    current `main`:
-   - `python3 tools/passage_claims.py copytest - --from-index $X $B --checked <date>`: 0 failing;
-   - `python3 tools/passage_claims.py dups $B --bank $B/bank/clinical-cme-claims-main`: the whole
+   - `python3 $B/tools/passage_claims.py copytest $B --from-index $X --checked <date>`: 0 failing;
+   - `python3 $B/tools/passage_claims.py dups $B --bank $B/bank/clinical-cme-claims-main`: the whole
      batch against itself and the bank at once; every DUP is dropped or rewritten to carry only
      what the other lacks, every NEAR read (`--show` prints the statements, into the work folder's session only);
-   - `python3 tools/passage_claims.py report $B`: the points over the 10-claim cap (cut to the
+   - `python3 $B/tools/passage_claims.py report $B`: the points over the 10-claim cap (cut to the
      ten a clinician needs most), the points under two claims (each with its reason in the log),
      the points with no claims file, and the claims whose words match better the decision of a
      neighbouring point that names the claim's guideline (`misfiled`, a list for review: move
@@ -127,7 +133,7 @@ times only. Work only under `$B`; never `rm`; quote point ids (they hold `#`).
 3. Write 2 to 10 claims to `"$B/out/<POINT>.jsonl"` with a small script saved as
    `"$B/work/<POINT>.py"` and run in the session, so the id is computed (sha256 of
    `<POINT>|<statement>`, first 16 hex, after `pas-`).
-4. Run `python3 "$B/tools/passage_claims.py" copytest - --from-index "$X" "$B" --points "<POINT>" --checked <date>`
+4. Run `python3 "$B/tools/passage_claims.py" copytest "$B" --from-index "$X" --points "<POINT>" --checked <date>`
    and fix every FAIL by rephrasing (never by dropping one word), until `0 failing`; then the
    bank's `check.py --submission "$B/out/<POINT>.jsonl"` must say `0 problems`. A `note` that a
    page is outside the input is no fault: the checker reads that page.

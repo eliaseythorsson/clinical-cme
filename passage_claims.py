@@ -7,7 +7,7 @@ procedure, the reader and checker briefs and the faults this tool prevents are i
 `docs/passage-claims-pass.md`. Nothing here ships with the plugin, and nothing it reads or writes
 is ever committed to this repository: the inputs it builds hold guideline text. Guideline wording
 and PDFs live only on the owner's Mac and in the private `cme-library`; never in a public
-repository, an issue, a pull request, a comment or a doc. The inputs are built in a work folder
+repository, an issue, a PR, a comment or a doc. The inputs are built in a work folder
 outside any repository, and the claims stay there until a domain's pull request to the bank.
 What it prints holds ids, pages and counts, never a guideline's wording.
 
@@ -30,8 +30,8 @@ What it prints holds ids, pages and counts, never a guideline's wording.
         over from an earlier edition, and the pages the word cap cut. LIBRARY is the library
         folder (its `_index/library.db` and `_index/cards.jsonl`; the PDFs in it).
 
-    `select`, `gather` and `copytest` take `--from-index DIR` (then LIBRARY is not read: give `-`):
-    DIR holds `library.db` (unpacked from `library.db.gz`) and `cards.jsonl`, as published on the
+    `select`, `gather` and `copytest` take `--from-index DIR` in place of LIBRARY (left out). DIR
+    holds `library.db` (unpacked from `library.db.gz`) and `cards.jsonl`, as published on the
     `index` branch of the private `cme-library`. A page is the page's passages in order; a page
     with no passage is an empty page, flagged as one with no text layer. `--ocr` is refused with
     it. The index was built from pages whose running heads and feet were already taken out, so
@@ -146,6 +146,13 @@ GLOSSARY_RE = re.compile(
     r"^\s*(?:terms used in this guideline|glossary|abbreviations(?: and acronyms)?|definitions"
     r"|references|bibliography)\s*$",
     re.I | re.M,
+)
+# the same heading opening the page and run on into its first entry: a page rebuilt from the
+# index's passages, where a heading line without a number is joined to the text after it
+GLOSSARY_START_RE = re.compile(
+    r"\s*(?:terms used in this guideline|glossary|abbreviations(?: and acronyms)?|definitions"
+    r"|references|bibliography)\s+(?=(?-i:[A-Z0-9(]))",
+    re.I,
 )
 PART_SPLIT_RE = re.compile(
     r"\s*;\s*|,\s*and\s+|,\s*or\s+|\s+and\s+(?=whether\b|when\b|how\b)|\s+and\s+", re.I
@@ -475,14 +482,15 @@ def is_glossary(text):
     """A page of terms, abbreviations, references or contents: it matches the decision's words
     without discussing it."""
     head = "\n".join((text or "").splitlines()[:6])
-    if GLOSSARY_RE.search(head):
+    if GLOSSARY_RE.search(head) or GLOSSARY_START_RE.match(text or ""):
         return True
     if len(re.findall(r"\bdoi\b|\bet al\b", text or "", re.I)) >= 8:
         return True
-    # a table of contents: dotted leaders, or most lines ending in a page number
+    # a table of contents: dotted leaders (counted, not lines: a page rebuilt from the index's
+    # passages has its lines joined), or most lines ending in a page number
     lines = [x for x in (text or "").splitlines() if x.strip()]
     ends = sum(1 for x in lines if re.search(r"\d\s*$", x))
-    dots = sum(1 for x in lines if re.search(r"\.{4,}|(?:\. ){3,}", x))
+    dots = len(re.findall(r"\.{4,}|(?:\. ){3,}", text or ""))
     return dots >= 8 or (ends >= 10 and ends >= 0.4 * len(lines))
 
 
@@ -1197,7 +1205,7 @@ def select(points, bank, n, prefer=(), only=(), exclude=(), seed=4420):
 
 FROM_INDEX = (
     "read the pages from DIR/library.db and DIR/cards.jsonl (the private index, unpacked) "
-    "instead of the PDFs; the `library` argument is then not read (give `-`)"
+    "instead of the PDFs of a library folder; leave the `library` argument out"
 )
 
 
@@ -1213,7 +1221,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("select")
-    s.add_argument("library")
+    s.add_argument("library", nargs="?")
     s.add_argument("--bank", required=True)
     s.add_argument("-n", type=int, default=100)
     s.add_argument("--prefer", default="")
@@ -1223,7 +1231,7 @@ def main(argv=None):
     s.add_argument("--out")
     s.add_argument("--from-index", metavar="DIR", help=FROM_INDEX)
     g = sub.add_parser("gather")
-    g.add_argument("library")
+    g.add_argument("library", nargs="?")
     g.add_argument("points")
     g.add_argument("--out", required=True)
     g.add_argument("--bank")
@@ -1234,7 +1242,7 @@ def main(argv=None):
     g.add_argument("--blueprint", help="blueprint.json, for the neighbours of points without cards")
     g.add_argument("--from-index", metavar="DIR", help=FROM_INDEX)
     c = sub.add_parser("copytest")
-    c.add_argument("library")
+    c.add_argument("library", nargs="?")
     c.add_argument("folder")
     c.add_argument("--points", nargs="*")
     c.add_argument("--checked")
@@ -1248,6 +1256,9 @@ def main(argv=None):
     r.add_argument("--cap", type=int, default=CLAIMS_CAP)
     a = ap.parse_args(argv)
 
+    if a.cmd in ("select", "gather", "copytest") and not (a.library or a.from_index):
+        print("give the library folder, or --from-index DIR")
+        return 2
     if a.cmd == "gather" and a.from_index and a.ocr:
         print("--ocr reads page images, and --from-index has none: use one or the other")
         return 2
