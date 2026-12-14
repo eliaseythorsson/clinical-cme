@@ -34,7 +34,7 @@ flashcards off; write no cards and no `## Cards` section (a card is then a block
 
 **One figure with Economy** (#232). When the plan's `figures.round` is set (Economy), the
 round has one figure in all, and the visual cards share it with the kits' Figures findings (rule 8,
-`standards_kits.md`): findings and `visual:` lines together at most `figures.prepared`. **A finding
+`standards_kits_figures.md`): findings and `visual:` lines together at most `figures.prepared`. **A finding
 the feedback teaches comes first**: mark a card `visual` only when the Figures sections hold no
 finding, and then one card, the one whose image teaches most. More is a warning: the checker finds
 a figure for the findings first and then the visual cards in kit order (the questions' kit, then

@@ -161,7 +161,7 @@ Use this wording, adapted to the round's topics:
 
 How the reply is used is `close`'s work: comfort against the graded mastery, the domain
 self-ratings and the interval of a self-reported gap in `spacing.md` §4; each shaky area as a gap
-on a blueprint ID as the reflection form's `_form` says (`round_forms.md` §3).
+on a blueprint ID as the reflection form's `_form` says (`reflection_form.md` §3).
 
 After the reply, say in one line how it changed the plan, without naming future dates
 per topic, for example: "Noted — the anticoagulation reversal question you raised is now

@@ -306,7 +306,7 @@ def test_a_kit_without_its_figures_section_warns_and_never_blocks(nxt):
     assert out["lint"]["figures"] == 1
     assert out["warnings"] == [
         "figures: kit_case.md: 1 place in the Figures section out of form "
-        "(references/standards_kits.md, rule 8; a warning only)"
+        "(references/standards_kits_figures.md, rule 8; a warning only)"
     ]
     assert "no '## Figures' section" in read(nxt, os.path.join("next", "lint.md"))
 
@@ -371,7 +371,7 @@ def test_a_finding_without_one_figure_in_form_sends_the_checker_back_once(nxt, f
     assert out["stashed"] is True
     assert out["warnings"] == [
         "figures: kit_case.md: 1 place in the Figures section without one verified figure "
-        "in form (references/standards_kits.md, rule 8; a warning only)"
+        "in form (references/standards_kits_figures.md, rule 8; a warning only)"
     ]
 
 
@@ -390,7 +390,7 @@ def test_the_authors_check_looks_at_the_finding_lines_only_and_never_fails(nxt):
     out = json.loads(nxt.run("keys", nxt.p("next"), "--plan", nxt.p("next", "plan.json")).stdout)
     assert out["ok"] is True and out["review"] == [
         "kit_case.md: 1 place in the Figures section out of form "
-        "(references/standards_kits.md, rule 8; a warning only)"
+        "(references/standards_kits_figures.md, rule 8; a warning only)"
     ]
 
 

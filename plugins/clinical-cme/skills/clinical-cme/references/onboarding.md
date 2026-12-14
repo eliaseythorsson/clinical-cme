@@ -278,7 +278,7 @@ pick other numbers, here or on the page.
 | Weakest areas named without ratings | 2 for those domains; strongest → 4 |
 | Claims first, invited (inbox page given); no re-reading | `claims_first` true, `claims_inbox` the page's slug or link; `claims_reread` false (default true) |
 | Review every 1 / 2 / 3 months | `review_interval_days` 30 / 60 / 90 |
-| (not asked) The app's message timestamp shows the learner's UTC offset | `profile.utc_offset` in hours (-8, 5.5): the date when no timestamp is given (`state_layout.md` §1); later `start`/`open --utc-offset` keep it current |
+| (not asked) The app's message timestamp shows the learner's UTC offset | `profile.utc_offset` in hours (-8, 5.5): the date when no timestamp is given (`state_settings.md` §1.1); later `start`/`open --utc-offset` keep it current |
 
 ## 3. Create the ledger and the page
 

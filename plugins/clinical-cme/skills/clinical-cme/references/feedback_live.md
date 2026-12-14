@@ -98,7 +98,7 @@ page lists them under "Reading, listening & figures". None given → an empty li
 
 ### E3. Under the hood (when the draft carries the note)
 
-The round's one note on the mechanism behind a decision it tested (rule 8, `standards_kits.md`),
+The round's one note on the mechanism behind a decision it tested (rule 8, `standards_kits_hood.md`),
 last before the reflection prompt, prepared and source-checked like the other blocks: send it
 under its heading, adapted only where the answers or the evidence check call for it; drop it
 only where the learner's own answer already explained the mechanism. A round whose author

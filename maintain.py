@@ -199,6 +199,7 @@ STANDARDS_PARTS = (
 # (Economy) and `cards` (cards alone) when the brief names one
 CHECKER_OPTIONAL = (
     "evidence_figures.md",
+    "standards_kits_figures.md",
     "standards_positions.md",
     "evidence_rows.md",
     "standards_evidence.md",
@@ -209,6 +210,8 @@ AUTHOR_ALWAYS = (
     "standards.md",
     "standards_region.md",
     "standards_kits.md",
+    "standards_kits_hood.md",  # on by default: the plan's `under_the_hood`
+    "standards_kits_figures.md",  # on by default: the plan's `figures.on`
     "standards_cards.md",
     "standards_cards_writing.md",
 )
@@ -234,7 +237,7 @@ ROUND_CHECK = (
     "standards_region.md",
     "standards_kits.md",
     "standards_kits_claims.md",
-    "standards_lint.md",
+    "standards_lint_claims.md",
 )
 # (role and turn, the files it reads, its ceiling in characters)
 READING_LOAD = (
@@ -262,22 +265,22 @@ READING_LOAD = (
     (
         "Author, nothing optional on",
         ("author.md",) + AUTHOR_ALWAYS + DESIGN + ("feedback_guide.md",),
-        97500,
+        98000,
     ),
     (
         "Author, Parts: questions (or questions+kit), nothing optional on",
         ("author.md",) + AUTHOR_ALWAYS + DESIGN_QUESTIONS + ("feedback_guide.md",),
-        94000,
+        94500,
     ),
     (
         "Author, Parts: case (the questions' kit already written), nothing optional on",
         ("author.md",) + AUTHOR_ALWAYS + DESIGN_CASE + ("feedback_guide.md",),
-        90500,
+        91000,
     ),
     (
         "Author, every option on (listening, positions, basis question, topic cards, card rewrites)",
         ("author.md",) + AUTHOR_ALWAYS + AUTHOR_OPTIONAL + DESIGN + ("feedback_guide.md",),
-        116000,
+        116500,
     ),
     (
         "Author, claims first (author_claims.md beside author.md), every option on",
@@ -286,27 +289,33 @@ READING_LOAD = (
         + AUTHOR_OPTIONAL
         + DESIGN
         + ("feedback_guide.md",),
-        126000,
+        126500,
     ),
-    ("Evidence checker (each)", ("evidence_check.md", "checker_rules.md") + STANDARDS_PARTS, 45000),
+    ("Evidence checker (each)", ("evidence_check.md", "checker_rules.md") + STANDARDS_PARTS, 41500),
     (
         "Evidence checker, every option on (figures, a position note's line, a library's rows, Scope keys or cards)",
         ("evidence_check.md", "checker_rules.md") + CHECKER_OPTIONAL + STANDARDS_PARTS,
-        64000,
+        62500,
     ),
-    ("Round checker, claims first (one a round)", ROUND_CHECK, 33500),
+    ("Round checker, claims first (one a round)", ROUND_CHECK, 24500),
     (
         "Round checker with a tag list (tag_check.md reads checker_rules.md)",
         ROUND_CHECK + ("tag_check.md", "checker_rules.md"),
-        41500,
+        31500,
     ),
-    ("Tag checker", ("checker_rules.md", "tag_check.md", "standards_region.md"), 12000),
+    ("Tag checker", ("checker_rules.md", "tag_check.md", "standards_region.md"), 9500),
     # the old state_schema.md, one file per section: a round opens one when SKILL.md's row says
     ("Lookup: a command (commands.md, its table generated)", ("commands.md",), 64000),
-    ("Lookup: the work folder or the round's clock", ("work_folder.md",), 15500),
-    ("Lookup: spacing, blocks or the theme", ("spacing.md",), 30000),
-    ("Lookup: the grading or reflection form", ("round_forms.md",), 21500),
-    ("Lookup: a field of the ledger", ("state_layout.md",), 40000),
+    ("Lookup: the work folder", ("work_folder.md",), 12000),
+    ("Lookup: the round's clock", ("round_clock.md",), 4000),
+    ("Lookup: spacing rules", ("spacing.md",), 17500),
+    ("Lookup: a block or the theme", ("spacing_theme.md",), 6500),
+    ("Lookup: a spacing setting", ("spacing_policy.md",), 7000),
+    ("Lookup: the grading form", ("round_forms.md",), 16500),
+    ("Lookup: the reflection form", ("reflection_form.md",), 6000),
+    ("Lookup: a field of the ledger", ("state_layout.md",), 17000),
+    ("Lookup: a setting or the profile", ("state_settings.md",), 18500),
+    ("Lookup: a session entry", ("state_session.md",), 6000),
     ("Prepare-only session", ("prepare_only.md", "preparing.md", "publishing.md"), 17500),
     (
         "Progress review, check-in only",

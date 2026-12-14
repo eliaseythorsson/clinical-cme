@@ -1,8 +1,7 @@
-# The work folder and the round's clock
+# The work folder
 
-The scratch folder one job is worked in, each file by its fixed name (§6.1), and how the engine
-times a round, measures the learner's pace and gives the time hint (§6.2). The commands themselves
-are in `commands.md`. Section numbers are those of the old single `state_schema.md` (now an index
+The scratch folder one job is worked in, each file by its fixed name (§6.1). How the engine
+times a round is in `round_clock.md` (§6.2). The commands themselves are in `commands.md`. Section numbers are those of the old single `state_schema.md` (now an index
 of these files), kept so that pointers stay stable; a § without a file name is a section of this
 file.
 
@@ -35,7 +34,7 @@ One job is worked on in one scratch folder, and every file has a fixed name ther
 | `draft_questions.md`, `draft.md` | `draft`: the feedback's prepared text chosen by the marks, with the live parts to write | the examiner; `save` (which blocks were used as prepared, changed or left out) |
 | `round.json` (`round_forms.md` §2) | `answer`: the grading form, one entry per key id, once a part's answers are in; the examiner fills it in | `save` |
 | `record.json` (`round_forms.md` §2), `A.md` | `save`: the round record, built from the key headers and `round.json`; part A as assembled | the simulation's checks; anyone who wants to see what was recorded |
-| `reflection.json` (`round_forms.md` §3), `B.md` (`session_log.md` §3) | `answer --part reflection`: the reflection form, which the examiner fills in; `B.md`: the examiner | `close` |
+| `reflection.json` (`reflection_form.md` §3), `B.md` (`session_log.md` §3) | `answer --part reflection`: the reflection form, which the examiner fills in; `B.md`: the examiner | `close` |
 | `next/` | `prepare` (`plan.json`; `tag_checks_<n>.md` and `review_checks_<n>.md`, the guideline tags to check), the author and the checkers (the next round's files; `tag_results_<n>.md`, `review_results_<n>.md`, the tags' results), `finish-prepare` (`lint.md`: what the lint found, for the author), `turn --prepare` (`turn_prepare.json`: the round sent back once, the review sweep filed, the questions' checker started while the case is written, the claims bank's files asked for, for the plan as it stands), `claims` (`claims_fetch.sh`, the lines that fetch the bank's files; `claims_plan.json`, the items' claims from the bank, issue #401), `turn --prepare` with `claims_first` (`claims_to_check_<part>.jsonl`, `stems_<part>.md`, issue #404), the three checks (`claims_verdicts_<part>.jsonl`, `item_check_<part>.jsonl`, `solver_<part>.jsonl`; after the revision the first pass's set aside as `<name>.first.jsonl` for the re-check, issue #423), `finish-prepare` with them (`evidence_<part>.md`; a teaching sentence the re-check still finds taken out of the kit, noted in `cut_<part>.jsonl`; with `claims_inbox` set, `claims_submission.json`, the round's submission to the claims inbox, issue #426) | `finish-prepare` (`tag_results_<n>.md`), `tag-checks --results` (`review_results_<n>.md`); the author for `lint.md`, the tag results and `claims_plan.json`; `keys` (the claim ids of `claims_plan.json`); a tag checker for its list; the claims checker its list, the solver its stems alone, the item checker the part's files and the solver's; `finish-prepare` the three checks' files |
 | `publish/` | every command that writes: the newest version of each store file this job changed, at its store path | the commands that follow (the current ledger is `publish/data/state.json`), `verify`, whoever publishes |
 | `publish.json` | every command that writes: `{"version": <store version read>, "files": [{"as", "path"}, …]}`, in write order | whoever publishes |
@@ -44,7 +43,7 @@ One job is worked on in one scratch folder, and every file has a fixed name ther
 | `anki/` | `close`: the round's released cards as an Anki-importable file, `clinical-cme-cards-<id>.txt` (tab-separated, Cloze note type); `finish-backfill`: `clinical-cme-cards-backfill.txt` | the learner, offered at the close |
 | `deck/` | `close` and `finish-backfill`, page store: the files for the flashcard deck artifact, `index.html` (the deck page, with the Anki header filled in; only when the deck's is older or not known), `cards/index.json` (the rounds sent), `cards/<id>.json` (the round's cards with their deck ids) and `cards/suspended.json` (the cards set aside for a changed source, issue #108) | the assistant, published to the deck (`deck.md`) |
 | `backfill/` | `backfill`: `plan.json` (the items, for the author) and `sources/<id>.md` (each round's transcript); the author: `kit_backfill.md`; the checker: `evidence_backfill.md` | `backfill --lint`, `finish-backfill`; the author and the checker (never the assistant) |
-| `close_from.json` | `close`: the round as it stood before its reflection, and its entry as `close` left it, so that `close` can be run again (`round_forms.md` §3.1) | `close` |
+| `close_from.json` | `close`: the round as it stood before its reflection, and its entry as `close` left it, so that `close` can be run again (`reflection_form.md` §3.1) | `close` |
 | `kept/` | a rebase: the job's log documents (`data/sessions/…`) as the store holds them: as first read, then as the last of the job's steps the fresh ledger lists left them | the commands of the rebase, which reads only the top-level files of the store again |
 | `steps/` | every command that writes: a file named in its options, as it was given (`<n>-<name>`), and the log documents of the publish set as the step left it (`<n>/`); a log document read from the store, and the guideline tags' records, as first read (`0/`) | a rebase |
 | `earlier/<n>/` | `open`, `start`: the files of an earlier job in the same folder, set aside | nobody |
@@ -58,48 +57,3 @@ of the publish set is: session, review and testing files, then a round's checked
 `data/prepared.json`, and `data/state.json` last.
 
 A `<!-- present: stage2 -->` block in a sealed file is used when there is no `stage2.md`.
-
-### 6.2 The round's clock, the learner's pace and the hint
-
-**Nobody types a time.** The commands a round already runs note when they ran, in
-`times.json`, and `save` and `close` compute the round's time from that:
-
-| Stamp | Set by | Means |
-|---|---|---|
-| `start` | `start` | the learner asked for a round |
-| `sent:questions` (or `sent:case`) | `start` with a prepared round; else `present` of the first part | the first part went out |
-| `answer:questions`, `answer:case`, `answer:final`, `answer:reflection` | `answer --part …` | a message from the learner arrived (so `answer` runs first in a turn) |
-| `sent:questions_feedback`, `sent:stage2`, `sent:feedback` | the next command, from the time `feedback_questions.md`, `stage2.md`, `feedback.md` was written (so each is written straight after sending) | that message went out |
-| `save`, `close` | `save`, `close` | the final feedback was filed; the reflection arrived |
-
-Every one of these commands takes `--at <ISO time>` for another time than now (a step filed
-late, tests); with `--at` the files' own times are not used, and `sent --part … --at …` gives
-them. A command run again keeps its first time.
-
-From the stamps in time order: after a message **arrived**, the time until the next one goes
-out is `waiting`; after a message **went out**, the time until the next step is the learner's:
-`reading` after the final feedback, `answering` after anything else. The short questions'
-feedback and the case go out together, so the time after that message is answering, less the
-time its words take to read (200 words a minute, at most half of it), which is reading. Any
-stretch between two stamps longer than 15 minutes counts as 15 and the rest is `idle_cut`
-(nothing tells a long answer from a break, so a long stretch is neither dropped nor counted
-whole). The round ends when the reflection arrives. `minutes` is answering + waiting + reading.
-A round in which no `answer` was filed as it went has no `timing`.
-
-**Pace.** A round is *timed* when it has `timing` and at least 3 minutes. Minutes are measured
-per round, not per item, so they are not shared out among item types: each timed round gives
-one number, its minutes divided by what the defaults (`MINUTES_PER`: 5 per MCQ, 10 per focused
-question, 25 for an unfolding case, 15 for a one-step one) give for the items it had, kept
-between 0.25 and 4. The learner's pace is the median of that number over their last 10 timed
-rounds. Every estimate (the plan's `estimated_minutes`, the page's `round.minutes` and
-`minutes_per`) is the default times `1 + w × (pace − 1)` with `w = timed rounds / 10`, at most
-1: the defaults before any timed round, the learner's own pace alone from 10 timed rounds.
-Wherever an estimate is shown with `w > 0` it says "based on your last N rounds".
-
-**Hint.** From 5 timed rounds, `close` prints `time_hint` and the page file carries it: "Your
-rounds take a median of 56 min against your budget of 30; dropping 3 MCQs would save about 21
-min." The median is of the last 10 timed rounds, the budget is `config.session_minutes`. The
-change named is the single one to the mix in force (dropping one or more MCQs, one or more
-focused questions, the case, or a one-step case instead of an unfolding one) after which a
-round, at the learner's own pace, comes nearest the budget; at least one item always stays.
-Within budget the hint says so and names nothing.

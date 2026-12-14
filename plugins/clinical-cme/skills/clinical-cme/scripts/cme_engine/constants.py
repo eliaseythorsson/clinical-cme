@@ -308,7 +308,7 @@ FEED_URL_RE = r"^https?://[A-Za-z0-9\-._~:/?#\[\]@!&()*+,;=%]+$"
 # each an http(s) link to the document with the section to read.
 READING_MAX = 2
 READING_LINK_RE = re.compile(r"^https?://[^\s/]+\.[^\s]+$")
-# Figures (issue #95, ADR 0016; references/standards_kits.md, rule 8's Figures section): a link to a
+# Figures (issue #95, ADR 0016; references/standards_kits_figures.md, rule 8's Figures section): a link to a
 # real figure of a visual finding that is a rubric element or the decisive datum of a short
 # question, never an image shown in an item. Caps per usage mode: `prepared`, the findings the
 # author may name for a round; `round`, the figures a round's feedback may give in all (None: the

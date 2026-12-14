@@ -19,7 +19,7 @@ blocks, rule 8 in `standards_kits.md` and `standards_kits_claims.md`, and the ca
 author's; `claims_plan.json`, the bank's, each with its `uses`), the author's log
 `claims_log_<part>.md` (its facts "still to be found"), and the solver's file `solver_<part>.jsonl`.
 Every factual sentence ends with the ids of the claims it rests on (`[qc3, cc1]`; what counts as
-factual: `standards_lint.md`, claims first); a card names them on its `claims:` line.
+factual: `standards_lint_claims.md`); a card names them on its `claims:` line.
 
 ## What to look for
 

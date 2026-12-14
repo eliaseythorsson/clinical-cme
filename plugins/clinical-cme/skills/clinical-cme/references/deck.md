@@ -167,13 +167,13 @@ as read and adds nothing.
   only after as many lapses more. A later round tests the fact in context, as a retest. The
   topic's own schedule is untouched: retention does not steer it, unless the pull-back is on.
 - **Pull-back** (#197; `config.spacing.card_pullback_days`, 0 and off by default,
-  `spacing.md` §4.3). With it above 0 a struggling card also brings its topic's due date
+  `spacing_policy.md` §4.3). With it above 0 a struggling card also brings its topic's due date
   that many days forward, never sooner than the minimum return from that day and never later
   than it was: only a tested topic still in the blueprint and not stopped; one pull per topic a
   close, and a card again only after as many lapses more (or once a rewrite restarted it). The
   pulled date holds until the topic is tested again: a reflection applied after it keeps it (the
   close puts it back, with or without the deck's summary), and the plan's nearness delay
-  (`spacing.md` §4.3) does not push it later. The candidate gap is opened as above.
+  (`spacing_policy.md` §4.3) does not push it later. The candidate gap is opened as above.
 - **This card is wrong.** On the back of a card the learner can flag it (a second tap confirms).
   The card is **suspended** (`suspended: "flagged"`), out of review, until it is rewritten. The
   close puts it on the list to rewrite; the next plan names it in `cards_rewrite` (at most 6 a
