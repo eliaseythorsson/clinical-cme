@@ -5613,8 +5613,9 @@ PARTS_OPENING = 60
 PARTS_SHARE = 0.4
 PARTS_TAIL = 15
 PARTS_KEY = 30  # the least of an opening's letters and figures that a page is searched for
-PARTS_END = 30  # the letters and figures of a part's end searched for after the opening
-PARTS_REACH = 4000  # how far after the opening (letters and figures) a part's end may be
+PARTS_END = 25  # the letters of a part's end searched for after the opening
+PARTS_END_SHORT = 15  # and, where those are not found, its last letters
+PARTS_REACH = 4000  # how far after the opening (letters) a part's end may be
 
 
 def _parts_text(text):
@@ -5665,36 +5666,47 @@ def _parts_groups(rows):
     return [(sorted(ids), min(opening[k] for k in ids)) for ids in sorted(groups.values(), key=min)]
 
 
-def _letters(text):
-    """(letters, places): the lower-case letters and figures of a page's text (`flat`, NFKC),
-    joined, and where each stands in that text."""
+def _letters(text, figures=True):
+    """(letters, places, text): the lower-case letters (and figures, with `figures`) of a
+    page's text (`flat`, NFKC), joined, where each stands in that text, and the text."""
     text = flat(_nfkc(text))
     out, at = [], []
     for i, c in enumerate(text):
         c = c.lower()
-        if len(c) == 1 and ("a" <= c <= "z" or "0" <= c <= "9"):
+        if len(c) == 1 and ("a" <= c <= "z" or (figures and "0" <= c <= "9")):
             out.append(c)
             at.append(i)
     return "".join(out), at, text
 
 
-def _parts_statement(rows, ids, key, letters, at, text):
-    """The whole statement as printed in `text` (the group's pages), from the opening's place to
-    the end of the part that ends last, with a marker straight after it; None where the opening
-    or a part's end is not found."""
+def _parts_statement(rows, ids, key, text):
+    """The whole statement as printed in `text` (the group's pages), from the opening's place
+    to the end of the part that ends last, with a marker straight after it; None where the
+    opening or a part's end is not found. Letters alone are matched (a reference number or a
+    footnote's figure among the page's words is passed over), and a part's end by its last
+    PARTS_END letters, else its last PARTS_END_SHORT (a word the reading put right at its
+    end)."""
+    letters, at, text = _letters(text, figures=False)
+    key = re.sub(r"[^a-z]+", "", key)
+    ends = [
+        re.sub(r"[^a-z]+", "", bare(GRADED_MARK.sub(" ", _nfkc(rows[i].get("text"))))) for i in ids
+    ]
     best = None
     for start in [m.start() for m in re.finditer(re.escape(key), letters)]:
         end = start + len(key)
-        for i in ids:
-            tail = bare(GRADED_MARK.sub(" ", _nfkc(rows[i].get("text"))))[-PARTS_END:]
-            found = letters.find(tail, start + len(key), start + PARTS_REACH)
-            if found < 0:
+        for mine in ends:
+            for n in (PARTS_END, PARTS_END_SHORT):
+                tail = mine[-n:]
+                found = letters.find(tail, start + len(key), start + PARTS_REACH)
+                if found >= 0:
+                    end = max(end, found + len(tail))
+                    break
+            else:
                 break
-            end = max(end, found + len(tail))
         else:
             best = (start, end)
             break
-    if best is None:
+    if best is None or not key:
         return None
     lo, hi = at[best[0]], at[best[1] - 1] + 1
     after = re.match(r"[\s.,;]*", text[hi:])
@@ -5724,9 +5736,7 @@ def mark_parts(rows, pages):
                 flats[q] = _letters(pages[q - 1])
         if sum(flats[q][0].count(key) for q in span) >= len(ids):
             continue  # the guideline prints the opening each time: rows of their own
-        joined = "\n".join(flats[q][2] for q in span)
-        letters, at, text = _letters(joined)
-        whole = _parts_statement(rows, ids, key, letters, at, text)
+        whole = _parts_statement(rows, ids, key, "\n".join(flats[q][2] for q in span))
         for i in ids:
             row = rows[i] = dict(rows[i])
             kinds = list(row.get("disputed") or [])
