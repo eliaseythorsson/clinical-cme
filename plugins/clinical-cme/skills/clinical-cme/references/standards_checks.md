@@ -8,7 +8,7 @@ means nothing does, so the rule rests on the author's pre-flight and the checker
 |---|---|---|
 | 1 | Blinding | `present` prints only the blocks; the simulation's blinding check |
 | 2 | Guideline region | – |
-| 3 | Units and drug names | – |
+| 3 | Units and drug names | 3.4 only: lint, blocking (DDU in any file of the round) and judgement call (a D-dimer value without FEU) |
 | 4 | Pitch | – |
 | 5 | Abbreviations | lint, judgement call; the simulation's standards check |
 | 6 | One time anchor per case | lint, judgement call; the simulation's standards check |

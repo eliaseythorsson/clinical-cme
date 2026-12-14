@@ -38,10 +38,12 @@ from .work import KIT_FOR, SEALED_FILES
 # mechanically is checked here, by `finish-prepare` (a round prepared ahead) and by `keys` (the
 # author's own check), in two categories:
 #
-#   blocking   definite problems: a malformed key header (rule 9, check_key_headers) and a kit
-#              or kit section that is missing (rule 8). Nothing is stashed.
+#   blocking   definite problems: a malformed key header (rule 9, check_key_headers), a kit
+#              or kit section that is missing (rule 8) and a D-dimer in DDU (rule 3.4). Nothing
+#              is stashed.
 #   review     judgement calls, found by heuristics: an abbreviation in the presented text that
-#              is not spelled out at first use (rule 5), time anchors that look mixed
+#              is not spelled out at first use (rule 5), a D-dimer value without FEU (rule 3.4),
+#              time anchors that look mixed
 #              (rule 6) and a card whose key nests with a known one (rule 13, known facts). The
 #              author revises once; what is still found is accepted with a warning.
 #
@@ -159,6 +161,15 @@ TIME_DAY_RE = re.compile(
     re.I,
 )
 QUESTION_START_RE = re.compile(r"(?m)^(?=[ \t>*_#]{0,6}(?:Question|Q)[ \t]*\d+)")
+
+# Rule 3.4 (#466): D-dimer in FEU only. An assay-unit label the rule bars ("DDU", "D-dimer units")
+# is blocking anywhere in the round's files: a key that turns on converting units must name one.
+# A D-dimer value with a mass unit and no "FEU" near it is a judgement call.
+DDU_RE = re.compile(r"(?<![A-Za-z0-9])DDUs?(?![A-Za-z0-9])|\bD-?\s?dimer[ \t]+units?\b", re.I)
+D_DIMER_VALUE_RE = re.compile(
+    r"\bD-?\s?dimers?\b[^\n.;]{0,60}?\d+(?:[.,]\d+)?[ \t]*(?:µg|μg|ug|mg|ng)[ \t]*/[ \t]*(?:dL|mL|L)\b",
+    re.I,
+)
 
 
 # Claims first (spec #394, issue #402; references/author_claims.md, standards_lint_claims.md): with the
@@ -1231,6 +1242,32 @@ def mixed_time_anchors(blocks_in_order):
     return found
 
 
+def assay_unit_problems(files):
+    """Rule 3.4, the definite part: a file of the round that names DDU. Names files and counts
+    only (the label hints at a topic)."""
+    problems = []
+    for name in sorted(files):
+        n = len(DDU_RE.findall(files[name] or ""))
+        if n:
+            problems.append(
+                "%s: %d assay-unit label%s rule 3.4 bars; give the value in the unit it names "
+                "(references/standards.md)" % (name, n, "" if n == 1 else "s")
+            )
+    return problems
+
+
+def d_dimer_without_feu(files):
+    """Rule 3.4 as a heuristic: a D-dimer value with a mass unit and no "FEU" in the 15
+    characters after it. [(file, value as written)]."""
+    found = []
+    for name in sorted(files):
+        for m in D_DIMER_VALUE_RE.finditer(files[name] or ""):
+            if "FEU" in m.group(0).upper() or "FEU" in files[name][m.end() : m.end() + 15].upper():
+                continue
+            found.append((name, " ".join(m.group(0).split())))
+    return found
+
+
 def lint_round(
     files,
     plan=None,
@@ -1278,6 +1315,11 @@ def lint_round(
                 "detail": "from now: %s; by numbered day: %s"
                 % (", ".join('"%s"' % x for x in now), ", ".join('"%s"' % x for x in day)),
             }
+        )
+    lint["blocking"] += assay_unit_problems(files)
+    for name, value in d_dimer_without_feu(files):
+        lint["review"].append(
+            {"rule": 3, "file": name, "where": "a D-dimer value", "detail": value}
         )
     lint["review"] += known_fact_overlaps(files, plan)
     lint["blocking"] += citation_problems(files, plan, claims)  # claims first (issue #402)
@@ -1365,6 +1407,12 @@ def lint_lines(lint):
                     )
                 )
     for name in sorted({r["file"] for r in lint["review"]}):
+        n3 = sum(1 for r in lint["review"] if r["file"] == name and r["rule"] == 3)
+        if n3:
+            lines.append(
+                "%s: %d lab value%s without the unit label rule 3.4 asks for (references/standards.md)"
+                % (name, n3, "" if n3 == 1 else "s")
+            )
         n5 = sum(1 for r in lint["review"] if r["file"] == name and r["rule"] == 5)
         n6 = sum(1 for r in lint["review"] if r["file"] == name and r["rule"] == 6)
         if n5:
@@ -1392,6 +1440,8 @@ def lint_summary(lint, details=None):
         "abbreviations": sum(1 for r in lint["review"] if r["rule"] == 5),
         "time_anchors": sum(1 for r in lint["review"] if r["rule"] == 6),
     }
+    if any(r["rule"] == 3 for r in lint["review"]):
+        out["units"] = sum(1 for r in lint["review"] if r["rule"] == 3)
     if any(r["rule"] == 13 for r in lint["review"]):
         out["known_facts"] = sum(1 for r in lint["review"] if r["rule"] == 13)
     if lint.get("figures"):
@@ -1412,6 +1462,7 @@ def write_lint_details(folder, lint):
             os.remove(path)
         return None
     titles = {
+        3: "Rule 3.4: a D-dimer value without FEU after its unit",
         5: "Rule 5: abbreviations not spelled out at first use in the presented text",
         6: "Rule 6: more than one time anchor in one case or question",
         13: "Rule 13: cards whose key nests with one the learner has (standards_cards_writing.md, known "
@@ -1425,7 +1476,7 @@ def write_lint_details(folder, lint):
         "where the finding is wrong.",
         "",
     ]
-    for rule in (5, 6, 8, 13):
+    for rule in (3, 5, 6, 8, 13):
         rows = [r for r in lint["review"] if r["rule"] == rule]
         if rows:
             lines += ["## %s" % titles[rule], ""]

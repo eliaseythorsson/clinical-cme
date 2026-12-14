@@ -81,6 +81,7 @@ the edition for their specialty.
    gap) is calculated for the learner.
 3. Drugs carry their international non-proprietary name; the regional name is added where it
    differs and the learner's region uses it.
+4. D-dimer in FEU, never DDU; no key turns on converting assay units (a lab's convention).
 
 ## Rule 4. Pitch
 
@@ -126,7 +127,7 @@ with the `specialty`, before writing or grading.
    IV, IM, SC, ED, ICU, HDU, BP, HR, RR, GCS, BMI,
    ECG, EEG, CT, MRI, CXR, CSF, ABG,
    PR, QRS, QT, QTc, ST, AV, RBBB, LBBB,
-   CRP, ESR, INR, APTT, WBC, WCC, RBC, MCV, ALT, AST, ALP, GGT, LDH, CK, TSH, PTH, BNP, NT,
+   CRP, ESR, INR, APTT, WBC, WCC, RBC, MCV, ALT, AST, ALP, GGT, LDH, CK, TSH, PTH, BNP, NT, FEU,
    HIV, DNA, RNA, PCR, COVID, NSAID, ACE, ARB, MCQ,
    WHO, ESC, NICE, AHA, ACC, IDSA, KDIGO, EULAR, ACR, ADA, BTS, ERS, ASCO, NCCN
    <!-- /common-abbreviations -->
