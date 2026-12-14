@@ -371,6 +371,13 @@ def claims_first(st):
     return effective_config(st["config"]).get("claims_first") is True
 
 
+def claims_reread(st):
+    """Whether a preparation written claims first reads due bank claims again beyond those drawn
+    (issue #422, ADR 0033): `config.claims_reread`, on unless set to false (missing or null read
+    as on, the default). The one reader of the setting."""
+    return effective_config(st["config"]).get("claims_reread") is not False
+
+
 def usage_status(st):
     """What `start`, `open`, `settings` and `init` print as `usage`: the mode, who writes the items
     and how far the evidence check goes (SKILL.md reads both), the settings the preset decides as

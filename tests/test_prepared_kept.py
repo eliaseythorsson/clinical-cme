@@ -20,6 +20,7 @@ PREPARED_MIX = {"mcqs": 1, "focused": 3, "case": 1}
 PAGE_MIX = {"mcqs": 3, "focused": 1, "case": True}  # what the page says instead (issue #42)
 
 NEUTRAL_CONFIG = {
+    "claims_reread": False,  # which bank claims a later preparation reads again (#422)
     "testing": True,
     "reminders": True,
     "prepare_task": True,

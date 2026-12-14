@@ -258,8 +258,14 @@ LEDGER_OPTIONAL = {
 # `fact_gap_pass`: the open fact-only gaps were turned into cards (#205), {date, job, cards, closed:
 # the gaps closed, kept, shown: the round whose close listed them}: never again. An older engine
 # neither runs the pass nor lists the gaps; the next close of a newer one lists them.
+# `claims_secret`: a random secret (64 hex digits) made once, at the first preparation written
+# claims first (issue #422): the key of the HMAC/SHA-256 over a round's id that names the round in
+# the readings it submits to the claims bank (claims.claims_round), so that nobody can confirm
+# whose round it was by guessing store or round ids. Private: never published in the bank, never
+# printed, never on the page. An older engine carries it and only a newer one reads it.
 LEDGER_CARRIED = {
     "fact_gap_pass": dict,
+    "claims_secret": str,
 }
 # The types of the settings and the profile, read off their defaults; a null default declares
 # the type the value has once set.

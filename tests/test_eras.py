@@ -107,6 +107,7 @@ def test_a_7_0_ledger_is_left_as_it_is_but_for_what_came_after_it():
     # stays as stored and reads as the preset's (no upgrade step, ADR 0026)
     old["config"].update(spacing_preset="wide", spacing_preset_set_at=None)
     old["config"]["claims_first"] = False  # claims first (issue #398): off
+    old["config"]["claims_reread"] = True  # bank claims read again (issue #422): on
     assert cme.upgrades_needed(raw("7_0")) == ["set_by_learner"]
     assert cme.make_current(raw("7_0")) == dict(
         old,
@@ -141,6 +142,7 @@ def test_a_newer_ledger_is_filled_for_reading_and_nothing_else():
         None,
     ]  # filled for reading (issue #200); the ladder it holds stays, no upgrade step runs
     assert st["config"].pop("claims_first") is False  # filled for reading (issue #398)
+    assert st["config"].pop("claims_reread") is True  # filled for reading (issue #422)
     assert {k: v for k, v in st.items() if k not in ("positions", "mappings")} == old
 
 

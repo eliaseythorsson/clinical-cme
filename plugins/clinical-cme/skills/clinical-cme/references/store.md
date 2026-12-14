@@ -22,6 +22,7 @@ Open this file before that message only when a step there fails or the store is 
 | A progress-review report | `data/reviews/2026-11-20.json` | `review-doc` |
 | The next round, written ahead and packed: questions, case, feedback notes (`state_schema.md` §8) | `data/prepared.json` | `finish-prepare`; who empties it: `state_schema.md` §8 |
 | A round's checked claims, written out for a later step to submit to the claims bank (ADR 0032): one claim a line in the bank's format, standing `checked`; nothing is sent. Only with the setting `claims_first` | `data/claims/S0043.jsonl` (the round's id) | `finish-prepare` |
+| A round's readings of the bank claims it read again (ADR 0033): one reading a line in the bank's format (`agree`, or `disagree` with what the checker read), the round named by an HMAC of its id under the ledger's private `claims_secret`, never by its id; nothing is sent. Only with the setting `claims_first` | `data/claims/S0043.readings.jsonl` | `finish-prepare` |
 | The guideline tags' check records (`state_schema.md` §10): read only to prepare a round and at a review | `data/guidelines.json` | `finish-prepare`, `tag-checks` |
 
 The page renders `data/page.json` and nothing else of the store (it opens a session or review

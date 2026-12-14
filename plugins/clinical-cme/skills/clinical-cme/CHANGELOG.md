@@ -7,6 +7,25 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 
 ## Unreleased
 
+- **A round reads bank claims again, and may key on them (#422, part of #420; ADR 0033).** With
+  `claims_first` on, `claims` also fetches each sub-topic's readings file and counts its readings.
+  It draws which bank claims this round reads again. The draw is seeded by the claim and the
+  round. The rates are 50% for a checked claim, 10% corroborated once, 2.5% corroborated twice or
+  signed, and every contested claim. With the new setting `claims_reread` (on by default; a
+  `settings` change, content-neutral), three more due claims are read: doses and thresholds not
+  signed first, then the least recently read, a signed one about one in ten, taken only from the
+  files already fetched. `claims_plan.json` says for each claim whether it is read again
+  (`reread`, `reread_why`), what it may do now (`uses`) and once confirmed (`if_confirmed`, a key
+  included). Those claims go on the claims checker's list; the others are used as they stand
+  without being read. `author_claims.md`, the plan's note and the author's brief (which now names
+  `claims_plan.json`) say plainly that a bank claim this round reads again and confirms may carry
+  its key, and that the bank claim's id is preferred to a topic card's row with the same fact. At
+  `finish-prepare` every bank claim the checker read becomes a reading in the bank's format in
+  `data/claims/<round>.readings.jsonl` (a file of its own, as the bank's `check.py --submission
+  CLAIMS --readings READINGS` takes them). The round is named there by the HMAC/SHA-256 of its id
+  under a random secret, which the ledger keeps privately (`claims_secret`, never published or
+  printed). `checks.bank_claims` counts the bank claims cited, read again, confirmed, disputed,
+  unreachable and the extra ones. With `claims_first` off nothing changes.
 - **Checked again after the revision; only what is still found is shown (#423, part of #420).**
   With `claims_first` on, after the author's one revision `turn --prepare` checks the round once
   more before it is kept: the item checker again (no web), the claims checker on the claims the
