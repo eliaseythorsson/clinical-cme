@@ -339,3 +339,23 @@ def test_a_missing_tool_gets_a_fixed_message_that_names_the_fix():
     assert "`missing_tools.md`" in read(os.path.join(REFERENCES, "onboarding.md"))
     # no pointer into a section of the large onboarding file for this (#92: split, not pointed into)
     assert "## 6." not in read(os.path.join(REFERENCES, "onboarding.md"))
+
+
+def test_setup_says_what_claims_first_shares_and_that_rereading_can_be_turned_off():
+    """#428 (ADR 0033): setup and the settings flow say plainly that a round's checked claims
+    always go to the bank through the inbox, that nothing about the learner goes in, that the
+    owner sees who submitted what, and that the re-reads are on and can be turned off."""
+    onboarding = flat(read(os.path.join(REFERENCES, "onboarding.md")).replace(">", " "))
+    for said in (
+        "every round's checked claims always go to the public claims bank",
+        "Nothing about you goes into the bank",
+        "The bank's owner sees who submitted what.",
+        "reads up to three bank claims again",
+        "costs about a minute",
+        '"no re-reading"',
+        "`claims_reread` false",
+    ):
+        assert said in onboarding, said
+    requests = read(os.path.join(REFERENCES, "requests.md"))
+    assert "| **Claims first**" in requests and "`onboarding.md` §2 (Claims first)" in requests
+    assert "'{\"claims_reread\": false}'" in requests and "claims_inbox" in requests

@@ -201,6 +201,21 @@ your answers at once · **Single assistant** — one assistant writes, checks an
 usage, a short wait before each feedback. With helpers → `helpers` true; Single → `helpers`
 false. `prepare_ahead` stays true unless the learner asks otherwise.
 
+Claims first, only for a learner the claims bank's owner invited (they have the inbox page he
+shared with them; otherwise do not ask; off is the default): show this, as its own paragraph:
+
+> **Claims first.** Each round is written from short claims, in our own words with their
+> sources, checked against those sources. With it on, every round's checked claims always go to
+> the public claims bank, through the inbox page you were invited to. Nothing about you goes into
+> the bank: no answers, scores or profile. The bank's owner sees who submitted what.
+>
+> **Reading the bank again** (on): each preparation also reads up to three bank claims again
+> against their sources. It helps keep the bank right and costs about a minute. Say "no
+> re-reading" to turn it off.
+
+Yes → `claims_first` true and `claims_inbox` the inbox page's slug or link; "no re-reading" →
+`claims_reread` false.
+
 Model, one line, not a question (ADR 0023): "Rounds run on the model you start the conversation
 in, and the questions and grading are only as good as that model: Full is meant for Claude
 Opus 5.5 or above, Economy for Claude Sonnet 5.5 or above. If you start a round below that, I'll
@@ -257,6 +272,7 @@ pick other numbers, here or on the page.
 | Extras unticked (or ticked against the usage) | `flashcards`, `listening`, `under_the_hood`, `basis_questions` false (or true); only those that differ from the usage's |
 | Cards per round named (1 to 100) | `cards_per_round` n (default 16, Economy 8) |
 | Weakest areas named without ratings | 2 for those domains; strongest → 4 |
+| Claims first, invited (inbox page given); no re-reading | `claims_first` true, `claims_inbox` the page's slug or link; `claims_reread` false (default true) |
 | Review every 1 / 2 / 3 months | `review_interval_days` 30 / 60 / 90 |
 | (not asked) The app's message timestamp shows the learner's UTC offset | `profile.utc_offset` in hours (-8, 5.5): the date when no timestamp is given (`state_schema.md` §1); later `start`/`open --utc-offset` keep it current |
 
