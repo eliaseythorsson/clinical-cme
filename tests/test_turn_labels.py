@@ -635,6 +635,7 @@ def test_a_card_asked_for_after_grading_is_written_checked_and_sent_to_its_check
     assert [os.path.basename(r["file"]) for r in nxt["read"]] == [
         "requests.md",
         "standards_cards.md",
+        "standards_cards_writing.md",
     ]
     assert [s["line"] for s in nxt["say"]] == [
         "I'll add that card to your deck at the close.",

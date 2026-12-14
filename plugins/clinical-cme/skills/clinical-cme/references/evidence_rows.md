@@ -1,12 +1,7 @@
 # Evidence check: rows of the learner's library
 
-The evidence checker's steps for a learner who keeps a library of their own
-(`evidence_check.md` §0, steps 3 and 5, point here). Read it, with `standards_evidence.md`
-(rule 16), only when `evidence-match` says so (its `read` line: an index of the work folder
-holds recommendation rows, a list line cites rows, or the learner keeps a library that is not
-brought in yet); without that line no claim comes back with `rows`, `cited` or `misses`, and
-nothing here applies. The rules of `evidence_check.md` and `checker_rules.md` apply as for every
-claim.
+`evidence_check.md` §0, steps 3 and 5: read, with `standards_evidence.md` (rule 16), only when
+`evidence-match` prints a `read` line. Without it no claim comes back with rows.
 
 ## 1. Settled from a row
 

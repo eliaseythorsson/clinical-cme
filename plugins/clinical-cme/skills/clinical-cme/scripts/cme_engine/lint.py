@@ -1380,7 +1380,7 @@ def lint_lines(lint):
         if n13:
             lines.append(
                 "%s: %d card%s on a subject and setting the learner already has cards for: blank no "
-                "known fact (references/standards_cards.md, rule 13)"
+                "known fact (references/standards_cards_writing.md, rule 13)"
                 % (name, n13, "" if n13 == 1 else "s")
             )
     return lines
@@ -1413,7 +1413,7 @@ def write_lint_details(folder, lint):
     titles = {
         5: "Rule 5: abbreviations not spelled out at first use in the presented text",
         6: "Rule 6: more than one time anchor in one case or question",
-        13: "Rule 13: cards whose key nests with one the learner has (standards_cards.md, known "
+        13: "Rule 13: cards whose key nests with one the learner has (standards_cards_writing.md, known "
         "facts): blank no fact the learner already has a card for",
     }
     lines = [

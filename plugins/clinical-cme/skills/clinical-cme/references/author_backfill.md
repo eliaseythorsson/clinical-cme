@@ -2,7 +2,7 @@
 
 Read by the author started with a backfill plan (`backfill.md`). You write flashcards for items
 the learner has already played and seen graded. The rules of a card are rule 13 of the rulebook
-(`standards.md`), in `standards_cards.md`: read it whole; the guideline region is rule 2, in
+(`standards.md`), in `standards_cards.md` and `standards_cards_writing.md`: read both whole; the guideline region is rule 2, in
 `standards_region.md`. Your whole reply is `done` (or `failed: <a reason without clinical
 content>`); give every tool call a neutral description ("Prepare cards").
 

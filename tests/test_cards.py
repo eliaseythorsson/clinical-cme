@@ -211,7 +211,7 @@ def test_a_key_nesting_with_a_known_one_is_a_judgement_call_for_the_author(tmp_p
     lines = [line for line in cme.lint_lines(lint) if "rule 13" in line]
     assert lines == [
         "kit_questions.md: 2 cards on a subject and setting the learner already has cards for: "
-        "blank no known fact (references/standards_cards.md, rule 13)"
+        "blank no known fact (references/standards_cards_writing.md, rule 13)"
     ]
     assert "gentamicin" not in json.dumps(cme.lint_summary(lint))
     assert cme.lint_summary(lint)["known_facts"] == 2

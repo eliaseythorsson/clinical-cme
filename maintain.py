@@ -208,6 +208,7 @@ AUTHOR_ALWAYS = (
     "standards_region.md",
     "standards_kits.md",
     "standards_cards.md",
+    "standards_cards_writing.md",
 )
 # case design: the common file and each part's own (author.md §1, step 2)
 DESIGN = ("case_design.md", "question_design.md", "case_formats.md")
@@ -244,12 +245,12 @@ READING_LOAD = (
     (
         "Author, nothing optional on",
         ("author.md",) + AUTHOR_ALWAYS + DESIGN + ("feedback_guide.md",),
-        98500,
+        99000,
     ),
     (
         "Author, Parts: questions (or questions+kit), nothing optional on",
         ("author.md",) + AUTHOR_ALWAYS + DESIGN_QUESTIONS + ("feedback_guide.md",),
-        95500,
+        96000,
     ),
     (
         "Author, Parts: case (the questions' kit already written), nothing optional on",
@@ -259,7 +260,7 @@ READING_LOAD = (
     (
         "Author, every option on (listening, positions, basis question, topic cards, card rewrites)",
         ("author.md",) + AUTHOR_ALWAYS + AUTHOR_OPTIONAL + DESIGN + ("feedback_guide.md",),
-        117500,
+        118000,
     ),
     (
         "Author, claims first (author_claims.md beside author.md), every option on",
@@ -268,7 +269,7 @@ READING_LOAD = (
         + AUTHOR_OPTIONAL
         + DESIGN
         + ("feedback_guide.md",),
-        126000,
+        126500,
     ),
     ("Evidence checker (each)", ("evidence_check.md", "checker_rules.md") + STANDARDS_PARTS, 66500),
     (

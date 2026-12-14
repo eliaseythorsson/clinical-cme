@@ -24,13 +24,13 @@ role is cut. After changing a reference, paste the command's output here.
 | Examiner, turn 1 | `grading.md`, `feedback_guide.md`, `feedback_live.md`, `publishing.md` | 43,336 | 43,500 |
 | Examiner, turn 2 (listening on) | `coding.md`, `listening.md` | 14,429 | 15,000 |
 | Examiner, turn 5 and the close | `session_log.md`, `preparing.md` | 19,324 | 20,000 |
-| Author, nothing optional on | `author.md`, `standards.md`, `standards_region.md`, `standards_kits.md`, `standards_cards.md`, `case_design.md`, `question_design.md`, `case_formats.md`, `feedback_guide.md` | 98,467 | 98,500 |
-| Author, Parts: questions (or questions+kit), nothing optional on | `author.md`, `standards.md`, `standards_region.md`, `standards_kits.md`, `standards_cards.md`, `case_design.md`, `question_design.md`, `feedback_guide.md` | 95,303 | 95,500 |
-| Author, Parts: case (the questions' kit already written), nothing optional on | `author.md`, `standards.md`, `standards_region.md`, `standards_kits.md`, `standards_cards.md`, `case_design.md`, `case_formats.md`, `feedback_guide.md` | 91,610 | 92,000 |
-| Author, every option on (listening, positions, basis question, topic cards, card rewrites) | `author.md`, `standards.md`, `standards_region.md`, `standards_kits.md`, `standards_cards.md`, `standards_listening.md`, `standards_positions.md`, `standards_basis.md`, `standards_evidence.md`, `author_library.md`, `standards_cards_rewrite.md`, `case_design.md`, `question_design.md`, `case_formats.md`, `feedback_guide.md` | 117,188 | 117,500 |
-| Author, claims first (author_claims.md beside author.md), every option on | `author.md`, `author_claims.md`, `standards.md`, `standards_region.md`, `standards_kits.md`, `standards_cards.md`, `standards_listening.md`, `standards_positions.md`, `standards_basis.md`, `standards_evidence.md`, `author_library.md`, `standards_cards_rewrite.md`, `case_design.md`, `question_design.md`, `case_formats.md`, `feedback_guide.md` | 125,913 | 126,000 |
-| Evidence checker (each) | `evidence_check.md`, `checker_rules.md`, `standards_region.md`, `standards_kits.md`, `standards_cards.md` | 52,063 | 66,500 |
-| Evidence checker, every option on (figures, a position note's line, a library's rows) | `evidence_check.md`, `checker_rules.md`, `evidence_figures.md`, `standards_positions.md`, `evidence_rows.md`, `standards_evidence.md`, `standards_region.md`, `standards_kits.md`, `standards_cards.md` | 68,850 | 70,500 |
+| Author, nothing optional on | `author.md`, `standards.md`, `standards_region.md`, `standards_kits.md`, `standards_cards.md`, `standards_cards_writing.md`, `case_design.md`, `question_design.md`, `case_formats.md`, `feedback_guide.md` | 98,795 | 99,000 |
+| Author, Parts: questions (or questions+kit), nothing optional on | `author.md`, `standards.md`, `standards_region.md`, `standards_kits.md`, `standards_cards.md`, `standards_cards_writing.md`, `case_design.md`, `question_design.md`, `feedback_guide.md` | 95,631 | 96,000 |
+| Author, Parts: case (the questions' kit already written), nothing optional on | `author.md`, `standards.md`, `standards_region.md`, `standards_kits.md`, `standards_cards.md`, `standards_cards_writing.md`, `case_design.md`, `case_formats.md`, `feedback_guide.md` | 91,938 | 92,000 |
+| Author, every option on (listening, positions, basis question, topic cards, card rewrites) | `author.md`, `standards.md`, `standards_region.md`, `standards_kits.md`, `standards_cards.md`, `standards_cards_writing.md`, `standards_listening.md`, `standards_positions.md`, `standards_basis.md`, `standards_evidence.md`, `author_library.md`, `standards_cards_rewrite.md`, `case_design.md`, `question_design.md`, `case_formats.md`, `feedback_guide.md` | 117,516 | 118,000 |
+| Author, claims first (author_claims.md beside author.md), every option on | `author.md`, `author_claims.md`, `standards.md`, `standards_region.md`, `standards_kits.md`, `standards_cards.md`, `standards_cards_writing.md`, `standards_listening.md`, `standards_positions.md`, `standards_basis.md`, `standards_evidence.md`, `author_library.md`, `standards_cards_rewrite.md`, `case_design.md`, `question_design.md`, `case_formats.md`, `feedback_guide.md` | 126,241 | 126,500 |
+| Evidence checker (each) | `evidence_check.md`, `checker_rules.md`, `standards_region.md`, `standards_kits.md`, `standards_cards.md` | 47,658 | 66,500 |
+| Evidence checker, every option on (figures, a position note's line, a library's rows) | `evidence_check.md`, `checker_rules.md`, `evidence_figures.md`, `standards_positions.md`, `evidence_rows.md`, `standards_evidence.md`, `standards_region.md`, `standards_kits.md`, `standards_cards.md` | 64,083 | 70,500 |
 | Round checker, claims first (one a round) | `round_check.md`, `solver.md`, `claims_check.md`, `item_check.md`, `standards_region.md`, `standards_kits.md`, `standards_lint.md` | 32,897 | 33,000 |
 | Round checker with a tag list (tag_check.md reads checker_rules.md) | `round_check.md`, `solver.md`, `claims_check.md`, `item_check.md`, `standards_region.md`, `standards_kits.md`, `standards_lint.md`, `tag_check.md`, `checker_rules.md` | 40,744 | 41,000 |
 | Tag checker | `checker_rules.md`, `tag_check.md`, `standards_region.md` | 10,061 | 12,000 |
@@ -50,6 +50,10 @@ Only when needed, on top of the rows above: the examiner's `evidence_depth.md` (
 author's optional files (listening, positions, a basis question, topic cards with
 `author_library.md`, and `standards_cards_rewrite.md` for cards to rewrite) are read
 only when the plan turns each on, so a round costs between the author's least and most rows.
+`standards_cards_writing.md` (rule 13's known facts, caps, the one figure with Economy and what
+`cme.py` blocks) is read by whoever writes cards, the author and the examiner for a requested
+card, never by the evidence checker (#483: the author's rows grew by 328 characters, each
+checker's fell by 4,378).
 The evidence checker does not read `standards_listening.md` (it has nothing to check in a kit's
 Listening section, #483), and reads `standards_positions.md` only when a line of its list asks
 whether guidance changed since a date (a position note), and `evidence_rows.md` with
