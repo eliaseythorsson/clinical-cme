@@ -1,0 +1,22 @@
+# Who may corroborate and sign a claim, how often rounds read claims again, and the inbox
+
+ADR 0032 set out a public claims bank in which a claim was corroborated only by a session on another learner's account and signed only by a physician other than the one whose session wrote it, and in which a signature was final. The first night of claims first (#394, #408) showed what that meant with one learner: nothing could ever be corroborated or signed, so every claim from the bank stayed teach-only and the author ignored it. The owner decided on 2026-12-14, in a grilling session, to replace those rules.
+
+## Decision
+
+- **Corroboration needs a later session, not another account.** Every session is a new instance of a model with no memory of the one that wrote the claim, often a different model; a different account adds nothing to that. A reading counts when its round is not the one that wrote the claim. One agreeing reading makes a checked claim corroborated; the bank counts agreeing and disagreeing readings.
+- **A round reads a bank claim again by chance, less often the more it is corroborated**: checked 50%, corroborated once 10%, corroborated twice or more or signed 2.5%, contested 100%. The draw is seeded by round and claim, so it can be tested. A round that reads a claim again and agrees corroborates it, and may rest this round's key on it.
+- **What a round may do without reading again**: a checked claim teaches only; a corroborated claim may carry a key; a dose or threshold carries a key or a card only when signed.
+- **Any physician may sign any claim, the owner included**, whatever session wrote it: the claims are written by models, not by the physician, so there is no conflict of interest. A signature lets the claim be used at its full weight for every learner at once.
+- **A signature is not final.** A weekly job counts every learner's readings since the signature; when at least three later sessions read the source differently and the disagreeing readings outnumber the agreeing ones, the claim is demoted: contested, back on the signing page, and until it is signed again it may do only what a corroborated claim may.
+- **A claim not signed is contested at once when one reading differs.** Every reading is kept, every round that uses it reads it again, and every reading is shown to the physician who settles it.
+- **Every round submits the claims it wrote and checked**; this cannot be turned off. Reading three due bank claims again in each preparation is on by default, highlighted at setup, and can be turned off.
+- **Submissions go through an inbox page** the owner shares by name with invited learners; a nightly job of the owner's runs the bank's check on them and merges what passes, with no review. Invited learners are trusted from the start; if the bank opens to people who were not invited, a probation for new submitters is added then.
+- **Guards**: at most 300 claims a day per submitter; a submission over 1 MB refused; a source must be an https page and not a private address; every refusal logged on the inbox page; the nightly job reads submissions as data only and reaches nothing but the inbox and the bank.
+- **Signing** happens on a private page of the owner's (sign, dispute with a note, withdraw; a correction is a note, never an edit). The bank changes at the next nightly merge; the owner's own rounds read signatures from the page at once.
+
+## Considered
+
+- Keeping ADR 0032's rules until colleagues join: the bank would teach only, and the author would keep ignoring it.
+- Corroboration counted on every agreeing reading with no rate: every round would re-read every claim, which is the cost the bank exists to save.
+- A probation for every new submitter now: the first submitters are invited colleagues; it waits until the bank is open more widely.
