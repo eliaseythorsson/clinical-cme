@@ -41,6 +41,17 @@ strength and certainty as printed), and `second_merge` sets the two readings sid
   check, where one dropped costs a recommendation (the owner's rule). ESC leaves out every
   rule-only row once the model answered (#321), as its pass reads every table; here the
   pages are chosen by marks.
+- Where the model's wording is the rule's and goes on past the rule's marker with an
+  exception or an alternative ("..., except ...", "..., or ...", "unless ..."), the two are
+  not called agreed: the rule closed the statement at its marker and did not read the part,
+  so the row is disputed (`ai_past_marker` counts them; issue #424).
+- Rows of one guideline, on the same or the next page, that repeat an opening the pages print
+  fewer times than the rows hold it (one recommendation read in parts, each row its lead-in
+  and one part: in any family) are disputed `parts`, with the whole statement as printed as
+  their `context` where the build finds it on the page (`mark_parts`, `rows_parts` in the
+  summary; issue #424). A `parts` answer says whether a row as it stands is a
+  recommendation of its own (`text`), or what the page prints for it (`neither`, with the
+  whole statement in `correct`).
 
 An answer under the generic brief for a document of another family (NICE, ESC) is still held,
 not merged (#331).
