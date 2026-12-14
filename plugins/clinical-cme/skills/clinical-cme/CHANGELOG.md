@@ -52,13 +52,15 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
   owner's nightly job merges what passes the bank's check into the claims bank.
   Nothing a learner sees changes.
 - **A physician edits or comments on a claim (#426; the owner's decision of 2026-12-14).** The
-  claim format gains `history` (earlier versions, each `{at, statement, source, locator, url,
-  fulltext_url}` as it was) and `comments` (`{at, note}`), the bank's own fields, checked like a
-  claim's text and never in a submission. `claims_reduce` gains `edit` (a physician's new
-  statement, source, locator or links: the claim keeps its id, its earlier version goes on its
-  history, the edit must pass the entry check; with `sign` it is signed on the edit's date,
-  without it reads as checked until read again or signed) and `comment`. The demote rule counts
-  only readings after the latest signature, as before.
+  claim format gains `history` (at most 50 earlier versions, each the changed fields as they
+  were, `until` the edit's date and the earlier `signed`) and `comments` (at most 100 `{date,
+  text}`, plain text of at most 1000 characters), the bank's own fields, checked like a claim's
+  text, never in a submission and never in `claims_plan.json`. `claims_reduce` gains `edit` (`edit`:
+  a physician's new statement, source, locator or links: the claim keeps its id, the fields as
+  they were go on its history, the edit must pass the entry check and change something; with
+  `sign` it is signed on the edit's date, without it reads as checked until read again or
+  signed) and `comment` (`text`, `date`), as the pages' contract with #427 gives them. The demote
+  rule counts only readings after the latest signature, as before.
 - **Readings, corroboration by any later round, signing by any physician and reading claims
   again (#421, part of #420; ADR 0033).** The claim format (`claims_format.py`, which the claims
   bank's `check.py` copies) gains a reading: a claim's id and point, the round as an anonymous
