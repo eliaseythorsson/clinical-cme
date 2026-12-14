@@ -147,3 +147,12 @@ close with the round's tags. Blinding holds throughout (rule 1, SKILL.md "Sealed
 - **Confirm** in half a line ("I'll add that card to your deck at the close"); never repeat the
   card's text in the conversation before its check, and never call it in the deck before the
   close has sent it.
+
+**Requested cards.** A card the learner asks for in a round is written by the
+examiner after its item is graded, in `requested_cards.md` rather than a kit, by rule 13:
+it names a graded item, or `round` with a graded item's topic among its tags, and no tag is the
+topic of an item not graded yet; at most 10 a round. None with flashcards off. A fact key the
+learner already has a card for (or one on the plan's `cards_rewrite`) is refused unless marked
+`update: yes`, as in a kit.
+`cme.py request-card` checks it as the lint checks a kit's; the checker's verdict goes in
+`evidence_requests.md`, and only a `verified` one is released, with the round's cards.
