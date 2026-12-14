@@ -102,8 +102,11 @@ Setup, once per session. `W` is the workspace folder, `B=$W/_passage_<batch>` th
    `main`, title "Passage claims <batch>: <DOMAIN> (clinical-cme#<issue>)", the bank's
    `check.py` and tests passing on each branch. The body: counts by kind, the sample's verdicts
    by id, the gaps left open. No guideline wording.
-10. **A separate reviewer** (not the checker, not a reader) reviews each PR. Nobody in the
-    pass merges; merging is the reviewer's or the owner's.
+10. **Auto-merge, no separate reviewer** (spec #454): the independent checker's sample (step 8),
+    `copytest`, `dups` and the bank's checks on every PR are the gate. Turn on auto-merge for each
+    PR with `gh api -X PUT repos/eliaseythorsson/clinical-cme-claims/pulls/<n>/ccr/auto_merge`;
+    GitHub merges it when every required check passes. Never call the merge endpoint.
+    `docs/tasks/claims-weekly.md` runs this step.
 11. **After merging**, the batch's `points.json` joins the `--exclude` list of the next batch.
 
 ## The reader brief
