@@ -165,6 +165,9 @@ def test_a_claim_may_name_its_round_its_signature_and_an_open_full_text():
         "https://[::1]/",
         "https://[fe80::1]/",
         "https://[fd00::1]/",
+        "https://[::ffff:127.0.0.1]/",
+        "https://[2002:7f00:1::]/",
+        "https://[64:ff9b::a9fe:a9fe]/",
         "https://localhost/page",
         "https://localhost:8080/page",
         "https://printer.local/",
@@ -191,6 +194,7 @@ def test_a_url_is_https_and_never_a_private_address(url):
         "https://pmc.ncbi.nlm.nih.gov/articles/PMC1234/",
         "https://example.org:443/a?b=c#d",
         "https://8.8.8.8/",
+        "https://[64:ff9b::808:808]/",
     ],
 )
 def test_a_public_https_address_passes(url):
