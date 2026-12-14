@@ -32,7 +32,9 @@ looks for anything on the web. Nothing here ships with the plugin. Two builders:
         where rule and model disagree. In a document a model read, the rows only the rule
         read are left out (issue #321); `rows_ai` still counts them (`rule_only`). Two rows of
         one guideline that are one recommendation printed twice are listed under `rows_twins`
-        by page (issue #348), and where the copies differ both are disputed (`twin`). A
+        by page (issue #348), and where the copies differ both are disputed (`twin`); rows
+        that each repeat a recommendation's lead-in with one of its parts, under `rows_parts`
+        (issue #424), are disputed (`parts`), the whole statement their context. A
         disputed row read against its page and settled (issue #358, `_rows/_settled.jsonl`,
         `evidence_rows.read_settled`) is confirmed, with the wording and grade the page gives
         (source `page` where they are the other reading's), or left out; the summary's
@@ -1902,6 +1904,13 @@ def summary(header, lines, out, data):
             {"document": d.get("file"), "pairs": d["rows_twins"]}
             for d in docs
             if d.get("rows_twins")
+        ]
+        # one recommendation read as rows that each repeat its lead-in with one part (issue
+        # #424): counts and pages, never the wording; the rows are disputed ("parts")
+        said["rows_parts"] = [
+            dict({"document": d.get("file")}, **d["rows_parts"])
+            for d in docs
+            if d.get("rows_parts")
         ]
         # rows that stop at a colon: a recommendation whose list or dose table was not read
         # with it (issue #323); the documents and how many, never the wording

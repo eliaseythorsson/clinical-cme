@@ -145,12 +145,20 @@ them):
   in `"note"`: a sign `pdftotext` garbled ("," for "<", "." for ">", "e" for the dash of a
   range, "¼" for "="); a letter or word of the page's margin or running head that stands
   inside the sentence; a ligature read as one odd character.
-  - A lead-in with parts that each have their own grade ("In patients with ...: A. ... B.
-    ..."): one row per part, its text the lead-in and that part.
+  - One sentence with several grades inside it is one row with the grades left in its text,
+    all of them in `"grade"`, and `"strength"` and `"certainty"` empty. This rule wins over
+    the next one (issue #424): a part that is an exception, a condition or an alternative of
+    the clause before it ("..., except 1) ... or 2) ...", "unless ...", "either ... or ...",
+    "A or B") is never a row of its own, nor the lead-in with one such part, which would read
+    as the whole recommendation with one exception or one alternative only. Its row is the
+    whole sentence, every connecting word and label kept.
+  - A lead-in with parts that each have their own grade and that each stand alone as a
+    recommendation ("In patients with ...: A. ... B. ...", the items of a list after a
+    colon): one row per part, its text the lead-in and that part, and its `"context"` the
+    whole statement as printed (the lead-in and every part). In doubt whether a part stands
+    alone: one row.
   - Several sentences under one grade are one row. Two sentences of one item, each with its
-    own grade, are two rows. One sentence with several grades inside it is one row with the
-    grades left in its text, all of them in `"grade"`, and `"strength"` and `"certainty"`
-    empty.
+    own grade, are two rows.
   - A sentence that follows the grade inside the same item (a remark, a caveat) belongs to the
     row.
 - **Doses are read whole.** A dose, route, frequency, duration, threshold or target in the
