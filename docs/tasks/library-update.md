@@ -14,17 +14,21 @@ holds file names, counts and tags only.
 1. **Preflight.** The library folder is added (`ls` it; it holds the documents). `gh api
    repos/eliaseythorsson/cme-library --jq .permissions.push` prints `true`. `pdftotext` exists.
    Else one line naming the missing thing (README's form) and stop.
-2. **Fetch the scripts from `main`** of `eliaseythorsson/clinical-cme`, into a folder outside the
-   library folder: `evidence_index.py`, `evidence_rows.py` (repo root) and `library_format.py`
-   (`plugins/clinical-cme/skills/clinical-cme/scripts/cme_engine/`), all in one folder.
-3. **Build:** `python3 evidence_index.py library <library folder> --out <library folder>/_index/library.jsonl.gz
-   --if-changed` (`docs/personal-library.md`, "Keeping it current"). It does nothing when the folder
-   is as it was. Nothing changed: report "library unchanged" and stop.
-4. **Stage the four files** from the build: `library.db.gz`, `library.jsonl.gz`, `summary.json`,
-   `cards.jsonl`. Nothing else.
-5. **Push to `index`.** The branch holds one commit with those four files: clone `cme-library`,
-   `git checkout --orphan index-new`, remove everything else from the tree, add the four files,
-   commit, `git push --force origin index-new:index`. Do not touch `main`.
+2. **Fetch the scripts from `main`** of `eliaseythorsson/clinical-cme` into one folder `T` outside
+   the library folder: `evidence_index.py`, `evidence_rows.py` (repo root), `library_format.py`
+   (`plugins/clinical-cme/skills/clinical-cme/scripts/cme_engine/`) and `blueprint.json`
+   (`plugins/clinical-cme/skills/clinical-cme/templates/`; without it beside the script the build
+   makes no topic cards).
+3. **Build:** `python3 $T/evidence_index.py library <library folder> --out <library folder>/_index/library.jsonl.gz
+   --if-changed > $T/summary.json` (`docs/personal-library.md`, "Keeping it current"). It prints
+   one JSON line, the summary. `"unchanged": true` in it: report "library unchanged" and stop.
+4. **Stage the four files** in `T`: `summary.json` (step 3), and from `<library folder>/_index/`
+   `library.jsonl.gz`, `cards.jsonl`, and `library.db` packed as `library.db.gz`
+   (`gzip -c library.db > $T/library.db.gz`). Nothing else.
+5. **Push to `index`.** The branch holds one commit with those four files. No clone of the
+   repo: in a new empty folder, `git init`, copy the four files in, `git add` them, commit
+   ("Library index, built <date>: N documents, P passages, C topic cards"), then
+   `git push --force https://github.com/eliaseythorsson/cme-library HEAD:index`. Do not touch `main`.
 6. **Report** (counts and names, never wording): documents indexed; the summary's `check` (files
    that read as an erratum or a summary, or are short, to replace with the full document);
    `not_indexed`; newer editions of a tag family found in the library. Say that newer editions

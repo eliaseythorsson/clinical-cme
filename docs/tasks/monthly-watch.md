@@ -22,11 +22,13 @@ write ids, tags, years and links only.
 
 1. **Preflight** (`docs/tasks/README.md`): `git ls-remote https://github.com/eliaseythorsson/clinical-cme HEAD`;
    `gh api repos/eliaseythorsson/cme-library --jq .permissions.push`; Claude_Docs answers a `guide`
-   call; `data/state.json` of the store reads. First failure: one line, stop.
+   call; `data/state.json` of the store reads (`mkdir -p /tmp/papers`, then into
+   `/tmp/papers/state.json`, which Part C step 2 then uses as it is). First failure: one line, stop.
 2. **Part A.** Follow `docs/maintaining-guidelines.md`, "Part A: the check", whole, including its
    one Claude Doc. Keep the doc's link and its summary.
 3. **Part C.** Follow "Part C: papers newer than the guideline", steps 1 to 8. A failure in Part A
-   does not stop Part C, and the other way round; report both.
+   does not stop Part C, and the other way round; report both. The two parts' own "Finish" replies
+   go into the report below.
 4. **Report** on #454, 5 lines or fewer: Part A (the doc's link, counts by status, tags superseded or
    changed by name), Part C (the step 8 line: papers named, `over_cap`, `refused`), token use. A
    result of Part A is filed later in a session with the owner (Part B), not here.

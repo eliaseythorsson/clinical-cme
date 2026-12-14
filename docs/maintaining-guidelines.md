@@ -11,7 +11,8 @@ The scheduled task that runs Parts A and C is `docs/tasks/monthly-watch.md` (one
 report); the table of all tasks is `docs/tasks/README.md`.
 
 The job has **two parts, run by two different sessions**, and the split is the point (a third,
-Part C, is a job of its own: papers newer than the guideline for the owner's library):
+Part C, papers newer than the guideline for the owner's library, runs in Part A's scheduled
+session):
 
 - **Part A, the check** (a monthly scheduled cloud session, unattended): reads the open web, writes
   the results into a Claude Doc. It never has write access to this repo: it does not attach the
