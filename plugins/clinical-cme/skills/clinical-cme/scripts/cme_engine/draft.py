@@ -521,7 +521,7 @@ def _draft_closing(work, rnd, plan, has_case, set_aside, answered, blocks, flags
             live("Listening: up to three episodes for the round, from listen-match (listening.md)")
         )
     hood = hood_block_of(work, has_case, plan, answered, blocks)
-    if hood:  # last before the reflection prompt (feedback_guide.md §2 E3)
+    if hood:  # last before the reflection prompt (feedback_live.md §2 E3)
         lines.extend(flag_line(f) for f in flags.get(hood, []))
         lines += [
             "",

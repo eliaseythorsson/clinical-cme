@@ -347,7 +347,7 @@ Cards to rewrite (#106, `deck.md` §5): when the learner's deck has suspended ca
 card's `suspended` holds the reason, `flagged` or `source_changed`), the plan carries
 `cards_rewrite` (absent otherwise, and with flashcards off): at most 6, each `{fact, reason,
 tags}`; the author writes each again as `<!-- card: rewrite -->` under `## Cards`, marked
-`update: yes` (`standards_cards.md`, Rewrites). A rewrite is an update of its fact key (#105):
+`update: yes` (`standards_cards_rewrite.md`, Rewrites). A rewrite is an update of its fact key (#105):
 its key counts as known for the lint, `save` releases it with `update: true` (counted in
 `updated`) and its round in `card_facts`, and the deck page's merge restarts the card as new and
 clears its flag and suspension.

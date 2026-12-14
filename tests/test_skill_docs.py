@@ -198,7 +198,9 @@ def test_evidence_depth_is_described_where_each_reader_looks_for_it():
         )  # the table's levels and thresholds
         assert "%d `%s` (%d" % (n, name, need) in schema, name
     rule8 = doc("standards_kits.md")  # rule 8, in its own file (#92)
-    assert "**Deeper**" in rule8 and "put on the verification list" in rule8 and "`deeper`" in rule8
+    assert "**Deeper**" in rule8 and "`deeper`" in rule8 and "`evidence_depth.md`" in rule8
+    # the block itself is described beside the depths (#482): read only when an item has a depth
+    assert "**Deeper**" in depth and "put on the verification list" in depth
     assert "evidence_depth.md`" in doc("standards.md").split("## Rule 4.")[1].split("## Rule 5.")[0]
     assert "`depth`" in doc("author.md") and "`deeper` block" in doc("evidence_check.md")
     assert '"evidence_ladder": false' in doc("requests.md") and "`evidence_ladder` false" in doc(

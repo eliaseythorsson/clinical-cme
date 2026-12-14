@@ -69,6 +69,17 @@ Each figure given also goes into `round.json` as `figures`, one entry each, with
 or `search` (its shape is in the form): `save` writes them into the session document and the
 page lists them under "Reading, listening & figures". None given → an empty list.
 
+### E3. Under the hood (when the draft carries the note)
+
+The round's one note on the mechanism behind a decision it tested (rule 8, `standards_kits.md`),
+last before the reflection prompt, prepared and source-checked like the other blocks: send it
+under its heading, adapted only where the answers or the evidence check call for it; drop it
+only where the learner's own answer already explained the mechanism. A round whose author
+skipped it, or the questions' message of a round with a case, has none; a round stopped
+before its case has it only when it serves a question answered (the draft leaves a note on the
+case out: the case comes back unread). `save` keeps the note as
+sent in the session document, and the learner's page lists it under "Reading, listening & figures".
+
 ## 4. Scale feedback to the answer
 
 In `feedback_guide.md` §4, with the evidence depth (§4.1).
