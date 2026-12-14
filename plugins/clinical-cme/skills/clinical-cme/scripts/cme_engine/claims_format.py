@@ -1073,7 +1073,9 @@ def claim_uses(bank, cid, round=None):
 # (SHA-256 of the claim's id, a line break and the round, its first 16 hex digits over 16**16), so
 # the same round draws the same for the same claim, and a test can name the outcome.
 
-CLAIM_REREAD_RATES = {"checked": 0.5, "corroborated": 0.10, "signed": 0.025, "contested": 1.0}
+# issue #452: a checked claim was read again half the time, so a round re-read more claims than it
+# checked of its own; the bank is to be looked up, and corroboration grows from fewer, surer reads
+CLAIM_REREAD_RATES = {"checked": 0.15, "corroborated": 0.10, "signed": 0.025, "contested": 1.0}
 CLAIM_REREAD_RATE_MANY = 0.025  # corroborated twice or more
 
 

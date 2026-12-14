@@ -7,6 +7,18 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 
 ## Unreleased
 
+- **Claims first, cheaper and faster (#452, ADR 0034).** Measured: every helper costs about 60k
+  tokens before it reads anything (the app's own start-up), so the number of helpers decides a
+  preparation's cost more than its briefs. With `claims_first` on: **one checker for the whole
+  round** (`round_check.md`) in place of a claims checker, a solver and an item checker a part
+  (six or more helpers), solving blind first, then the claims of all parts in one batch, then the
+  items, and the round's tag list; **one teaching block per rubric element** (at most 90 words of
+  facts with their claim ids) in place of finished text for every mark, the examiner writing the
+  feedback on the mark from it; a checked bank claim is **read again 15% of the time** (was 50%),
+  so a round looks the bank up rather than re-checking half of it. With Full, the **author runs
+  on Opus**, not on the conversation's model (a conversation on Fable made the author its most
+  costly helper). Today's path (setting off) is unchanged but for the author's model.
+
 - **Default blueprint: one tag for the 2022 EULAR infection screening recommendations (#445).**
   Three points (ID-12b#3, ID-15b#1, ID-15b#2) cited the document as `EULAR infections 2022`, two
   others as `EULAR infection screening points to consider 2022`; all five now cite the latter, so

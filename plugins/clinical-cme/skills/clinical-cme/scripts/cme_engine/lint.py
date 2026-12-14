@@ -820,18 +820,31 @@ def parse_blocks(text, where="kit"):
     return blocks, problems
 
 
+# Claims first (issue #452): one teaching block per rubric element (and one for an MCQ) in place of
+# a finished block for every mark: the facts the feedback on that element rests on, each sentence
+# with its claim ids, which the examiner writes the feedback from once the answer is marked. The
+# per-mark prose was most of the author's writing and most of it was never sent as written.
+BLOCK_TEACH = "teach"
+TEACH_MAX_WORDS = 90
+MCQ_TEACH_KINDS = ("reveal", "model", "distractors", BLOCK_TEACH)
+
+
 def kit_marks(plan):
-    """The marks rule 8 asks a block of per rubric element: all three, or with the plan's
-    `claims_first` (issue #403) `missed` and `hit` only, the draft cutting `missed` for a partial."""
+    """The blocks rule 8 asks per rubric element: one per mark, or with the plan's `claims_first`
+    (issue #452) one `teach` block, which the examiner writes the feedback on any mark from."""
     if (plan or {}).get("claims_first") is True:
-        return tuple(m for m in RUBRIC_MARKS if m != "partial")
+        return (BLOCK_TEACH,)
     return RUBRIC_MARKS
 
 
 def required_blocks(kid, typ, rubric, deep=False, marks=RUBRIC_MARKS):
     """The block ids rule 8 asks of the item `kid`: its own kinds, one per rubric element and mark
-    (a focused question and the case; `marks`, kit_marks), and `deeper` when the plan gives it a depth."""
-    want = [block_id(kid, None, k) for k in BLOCK_ITEM_KINDS.get(typ, ())]
+    (a focused question and the case; `marks`, kit_marks), and `deeper` when the plan gives it a depth.
+    With teaching blocks (claims first) an MCQ has one `teach` block in place of `hit` and `missed`."""
+    kinds = BLOCK_ITEM_KINDS.get(typ, ())
+    if typ == "mcq" and BLOCK_TEACH in marks:
+        kinds = MCQ_TEACH_KINDS
+    want = [block_id(kid, None, k) for k in kinds]
     if typ in RUBRIC_TYPES:
         want += [block_id(kid, n, m) for n in range(1, len(rubric or []) + 1) for m in marks]
     if deep:
@@ -861,6 +874,17 @@ def block_problems(sealed, kit, sealed_text, kit_text, plan):
             + required_blocks(kid, h.get("type"), rubrics.get(kid))
             + [block_id(kid, None, BLOCK_DEEPER)]
         )
+        if BLOCK_TEACH in kit_marks(plan):  # claims first: a teaching block stays short
+            for b in want:
+                if (
+                    b.endswith(" " + BLOCK_TEACH)
+                    and len((blocks.get(b) or "").split()) > TEACH_MAX_WORDS
+                ):
+                    problems.append(
+                        "%s: block %s is %d words: a teaching block holds the facts in at most %d "
+                        "(references/standards_kits.md rule 8)"
+                        % (kit, b, len(blocks[b].split()), TEACH_MAX_WORDS)
+                    )
         missing = [b for b in want if not blocks.get(b)]
         if missing:
             problems.append(

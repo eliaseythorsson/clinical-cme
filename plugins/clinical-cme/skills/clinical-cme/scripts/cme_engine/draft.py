@@ -129,6 +129,15 @@ def answered_well_today(it):
     return "missed" not in marks and (mastery is None or mastery >= 4)
 
 
+# claims first (issue #452): a teaching block in place of finished text for every mark; the
+# examiner writes the feedback on the mark from it, adding no fact it, the key or the answer lacks
+TEACH_LIVE = (
+    "%s on %s: write the feedback on this mark from the teaching block below (its facts, with "
+    "their claims), in feedback_guide.md's form: for a miss the full briefing, for a partial what "
+    "the answer lacked, for a hit two lines. Add no figure, dose or source the block, the key or "
+    "the answer does not hold"
+)
+
 # claims first (issue #403): no `partial` block is prepared, so a partial mark gets the `missed`
 # block, headed by this line
 PARTIAL_FROM_MISSED = (
@@ -174,7 +183,12 @@ def draft_item(it, blocks, flags, used, claims_first=False):
         )
         put("model")
         put("distractors")
-        put("hit" if answered_well_today(it) else "missed")
+        mark = "hit" if answered_well_today(it) else "missed"
+        if claims_first and not blocks.get(block_id(kid, None, mark)):
+            out.append(live(TEACH_LIVE % (mark, kid)))
+            put("teach")
+        else:
+            put(mark)
     else:
         out.extend(rubric_lines(it.get("rubric")))
         if not it.get("rubric"):
@@ -186,7 +200,10 @@ def draft_item(it, blocks, flags, used, claims_first=False):
         for n, e in enumerate(it.get("rubric") or [], 1):
             if not isinstance(e, dict) or e.get("mark") not in RUBRIC_MARKS:
                 continue
-            if (
+            if claims_first and blocks.get(block_id(kid, n, "teach")):
+                out.append(live(TEACH_LIVE % (e["mark"], "%s.%d" % (kid, n))))
+                put("teach", n)
+            elif (
                 claims_first
                 and e["mark"] == "partial"
                 and not blocks.get(block_id(kid, n, "partial"))

@@ -2545,64 +2545,42 @@ def tag_lists(E, work, plan, kind):
 
 
 def claims_checkers(E, folder, sealed, flags, which):
-    """Claims first (issue #404): the helpers of a written part's three checks that are not done
-    (`which`, as `checks_missing` names them): the claims checker, the solver, and the item checker
-    after the solver (it reads the solver's file). Paths only; the solver is given only the stems."""
+    """Claims first (issue #404): what a written part's checks still need (`which`, as
+    `checks_missing` names them), as one part of the round checker's brief (round_checker): the
+    blind solve, the claims, the item check. Paths only; the solve reads only the stems."""
     part = E.checks_part(sealed)
-    model = flags["checker"] or "opus"
     path = lambda kind: os.path.join(folder, kind % part)  # noqa: E731 (a short local helper)
-    helpers = []
-    if "claims" in which:
-        helpers.append(
-            {
-                "role": "claims checker",
-                "description": "Check sources",
-                "model": model,
-                "background": True,
-                "wait": True,
-                "brief": 'Follow %s. List: %s. Write: %s. Reply only "done".'
-                % (
-                    os.path.join(SKILL, "references", "claims_check.md"),
-                    path(E.CHECKS_LIST),
-                    path(E.CHECKS_VERDICTS),
-                ),
-            }
-        )
+    steps = []
     if "solver" in which:
-        helpers.append(
-            {
-                "role": "solver",
-                "description": "Check the round",
-                "model": model,
-                "background": True,
-                "wait": True,
-                "brief": 'Follow %s. Stems: %s. Write: %s. Reply only "done".'
-                % (
-                    os.path.join(SKILL, "references", "solver.md"),
-                    path(E.CHECKS_STEMS),
-                    path(E.CHECKS_SOLVER),
-                ),
-            }
-        )
+        steps.append("solve %s -> %s" % (path(E.CHECKS_STEMS), path(E.CHECKS_SOLVER)))
+    if "claims" in which:
+        steps.append("claims %s -> %s" % (path(E.CHECKS_LIST), path(E.CHECKS_VERDICTS)))
     if "item" in which:
-        helper = {
-            "role": "item checker",
+        steps.append("item (folder %s) -> %s" % (folder, path(E.CHECKS_ITEM)))
+    return [{"part": part, "steps": steps}] if steps else []
+
+
+def round_checker(parts, flags, tags=None):
+    """Claims first (issue #452): ONE checker for the whole round in place of a claims checker, a
+    solver and an item checker a part (every helper costs its fixed start-up, about 60k tokens):
+    it solves blind first, then checks the claims of all parts in one batch, then the items, and
+    the round's tag list last (round_check.md). [] when nothing is left to check."""
+    if not parts and not tags:
+        return []
+    text = "; ".join("Part %s: %s" % (p["part"], ", ".join(p["steps"])) for p in parts)
+    if tags:
+        text += ("; " if text else "") + "Tags: %s -> %s" % (tags["list"], tags["results"])
+    return [
+        {
+            "role": "checker",
             "description": "Check the round",
-            "model": model,
+            "model": flags["checker"] or "opus",
             "background": True,
             "wait": True,
-            "brief": 'Follow %s. Folder: %s. Part: %s. Write: %s. Reply only "done".'
-            % (
-                os.path.join(SKILL, "references", "item_check.md"),
-                folder,
-                part,
-                path(E.CHECKS_ITEM),
-            ),
+            "brief": 'Follow %s. %s. Reply only "done".'
+            % (os.path.join(SKILL, "references", "round_check.md"), text),
         }
-        if "solver" in which:
-            helper["after"] = "the solver of this part is done"
-        helpers.append(helper)
-    return helpers
+    ]
 
 
 def rechecking(E, args, flags, plan):
@@ -2616,13 +2594,13 @@ def rechecking(E, args, flags, plan):
             continue
         E.checks_recheck(folder, sealed)
         helpers += claims_checkers(E, folder, sealed, flags, E.checks_missing(folder, sealed, True))
+    helpers = round_checker(helpers, flags)
     if not helpers:
         return finishing(E, args, flags, revised=True)
     return {
         "helpers": helpers,
         "fix": [
-            "the round is checked once more after its revision: wait for the helpers marked `wait` "
-            "(the item checker after the solver of its part, if one is listed), then run "
+            "the round is checked once more after its revision: wait for the checker, then run "
             "`turn --prepare`, which keeps what is still found; the round is not sent back again"
         ],
     }
@@ -2637,18 +2615,23 @@ def prep_checking(E, work, flags):
     folder = next_folder(E, work)
     helpers = []
     if plan.get("claims_first") is True:
+        parts = []
         for sealed in unchecked(E, work, plan):
             E.checks_inputs(folder, sealed)  # the list and the stems, before any helper starts
-            helpers += claims_checkers(E, folder, sealed, flags, E.checks_missing(folder, sealed))
-        for entry in tag_lists(E, work, plan, "tag"):
+            parts += claims_checkers(E, folder, sealed, flags, E.checks_missing(folder, sealed))
+        tags = tag_lists(E, work, plan, "tag")
+        # the round's own tag list (one, a few tags) goes to the round's checker; any more get
+        # their own tag checker, as the review sweep's do (issue #452)
+        helpers += round_checker(parts, flags, tags[0] if tags else None)
+        for entry in tags[1:]:
             helpers.append(dict(tag_checker(E, entry, flags["checker"]), wait=True))
         for entry in tag_lists(E, work, plan, "review"):
             helpers.append(tag_checker(E, entry, flags["checker"]))
         return {
             "helpers": helpers,
             "fix": [
-                "wait for the helpers marked `wait` (the item checker after the solver of its part; "
-                "the review sweep's run on), then run `turn --prepare`; a session that runs no "
+                "wait for the helpers marked `wait` (the review sweep's run on), then run "
+                "`turn --prepare`; a session that runs no "
                 "checker: `turn --prepare --no-evidence` (the sources are then checked at the session)"
             ],
         }
@@ -2801,6 +2784,7 @@ def finish_error(E, work, flags, error, revised=False):
             else:
                 E.checks_inputs(folder, s)
             helpers += claims_checkers(E, folder, s, flags, E.checks_missing(folder, s, revised))
+        helpers = round_checker(helpers, flags)
         return {
             "helpers": helpers,
             "fix": [error + " — start those helpers once more, then `turn --prepare`"],

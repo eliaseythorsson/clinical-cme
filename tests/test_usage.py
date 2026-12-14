@@ -39,7 +39,7 @@ def test_full_is_the_config_as_it_stands():
     assert {k: eff[k] for k in st["config"]} == st["config"] and eff["case_every"] == 1
     assert cme.usage_status(st) == {
         "mode": "full",
-        "author": "examiner",
+        "author": "opus",
         "checker": "opus",
         "min_model": "Claude Opus 5.5",
         "evidence": "full",

@@ -27,9 +27,16 @@ You gave vitamin K but not the reason it is enough here: …
 | Case | `reveal`; `model` (the final diagnosis and the model answer in one paragraph); `differential` (the table of how the differential separates, complete, with the incidental findings and why they are noise); `pearls` (one to three pearls or pitfalls); and for every element of its rubric, `n missed`, `n partial` and `n hit` |
 | Any item the plan gives a `depth` | `deeper` (below) |
 
-With `claims_first` in the plan (spec #394), every element of a rubric gets `n missed` and
-`n hit` only, no `n partial`: the lint accepts a kit without them, and the draft gives a partial
-mark the `missed` block, headed by a live line to cut it to what the answer lacked.
+With `claims_first` in the plan (issue #452), no finished text is written for every mark: every
+element of a rubric gets one **teaching block**, `n teach`, and an MCQ one `teach` block in place
+of `hit` and `missed`. A teaching block holds the facts the feedback on that element rests on (the
+rule, why, the decisive figure or threshold, the source line), at most 90 words, each sentence
+ending with its claim ids, in plain sentences, not polished for the learner. Once the answer is
+marked, the examiner writes the feedback on the mark from it (`feedback_guide.md`: the full
+briefing for a miss, what was lacking for a partial, two lines for a hit), adding no figure, dose
+or source the block, the key or the answer does not hold. Rules 1 and 2 below then apply to the
+examiner's text; rule 3 (checked) applies to the teaching block. The `reveal`, `model`,
+`distractors`, `decisive`, `differential` and `pearls` blocks are written as before.
 
 How they are written:
 

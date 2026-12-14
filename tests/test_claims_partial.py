@@ -21,17 +21,38 @@ def without_partial(kit):
     return kit
 
 
-def test_the_lint_asks_for_partial_blocks_only_with_the_setting_off():
-    kit = without_partial(KIT_QUESTIONS)
-    assert any("no prepared block Q2.1 partial" in p for p in lint(kit=kit))
-    assert any("no prepared block Q2.1 partial" in p for p in lint(kit=kit, plan={}))
-    assert lint(kit=kit, plan={"claims_first": True}) == []
-    # a partial block written all the same is no stray, and missed and hit are still required
-    assert lint(plan={"claims_first": True}) == []
-    gone = kit.replace("<!-- block: Q2.2 missed -->", "<!-- block: Q2.2 gone -->")
-    assert any(
-        "no prepared block Q2.2 missed" in p for p in lint(kit=gone, plan={"claims_first": True})
+def with_teaching(kit):
+    """The kit as a claims-first author writes it (issue #452): one teaching block per rubric
+    element of Q2 in place of its `missed`, `partial` and `hit` blocks, and one per MCQ."""
+    for bid in ("Q1 hit", "Q1 missed") + tuple(
+        "Q2.%d %s" % (n, m) for n in (1, 2) for m in ("missed", "partial", "hit")
+    ):
+        kit = kit.replace("<!-- block: %s -->\n%s\n<!-- /block -->\n" % (bid, text_of(bid)), "")
+    teach = "".join(
+        "<!-- block: %s teach -->\nThe facts for %s [qc1].\n<!-- /block -->\n" % (k, k)
+        for k in ("Q2.1", "Q2.2")
     )
+    kit = kit.replace("## Q2\n", "## Q2\n" + teach, 1)
+    return kit.replace(
+        "## Q1\n", "## Q1\n<!-- block: Q1 teach -->\nThe facts [qc1].\n<!-- /block -->\n", 1
+    )
+
+
+def test_the_lint_asks_for_teaching_blocks_only_with_the_setting_on():
+    kit = with_teaching(KIT_QUESTIONS)
+    # off: the per-mark blocks are asked for, and the teaching blocks are strays
+    off = lint(kit=kit, plan={})
+    assert any("no prepared block" in p and "Q2.1 partial" in p for p in off)
+    assert any("no prepared block" in p and "Q1 missed" in p for p in off)
+    assert any("for no item" in p and "Q2.1 teach" in p for p in off)
+    assert lint(kit=kit, plan={"claims_first": True}) == []
+    # per-mark blocks written all the same are no stray, but the teaching blocks are required
+    gone = kit.replace("<!-- block: Q2.2 teach -->", "<!-- block: Q2.2 gone -->")
+    assert any(
+        "no prepared block Q2.2 teach" in p for p in lint(kit=gone, plan={"claims_first": True})
+    )
+    long = kit.replace("The facts for Q2.1 [qc1].", " ".join(["word"] * 95))
+    assert any("at most 90" in p for p in lint(kit=long, plan={"claims_first": True}))
 
 
 @pytest.mark.parametrize("on", [False, True])
