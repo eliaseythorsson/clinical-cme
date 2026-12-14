@@ -291,21 +291,7 @@ MCQs flagged pure recall (§1.2), each item once. What the script then does:
 
 ## 5. When the assistant checks for itself
 
-Same steps, the indexes first (§0), and the same routes (§3), run only **after that part's answers are in** (a search
-names the topic, and the learner can see your searches): one batch of searches, one batch of
-fetches, then grade. With `usage.evidence` `keys`, §1.1's scope and caps hold for you too.
-Cite from what you fetched. Record the claims in the part's evidence file (create it) in a
-short form, so that the round's log shows which step of the ladder settled each (§4): per claim
-its heading, **Status:**, **Settled by:** and **Source:** in one line (**Tried:** when not
-verified), then the two end lines. The **cards** (§8) go in the same file: no card is released
-without a verdict line, so check the graded items' cards in the same batches and write their
-verdicts, in §8's form, into its `## Cards` section before `save`. Where a file exists but
-lacks a card's verdict (the checker ran before the kit was written), add the missing lines to its
-`## Cards` section the same way. This is for a part that has **no evidence file**. Where a file exists, its list is not run again: search only for
-what the answers raise (`grading.md` §1).
-
-Figures follow the same rule: the examiner searches for a figure only once the part's answers
-are in, by the routes and the verification of §7 (`feedback_live.md` §2, Figures).
+In `evidence_self_check.md`: the examiner without a checker, after each part's answers.
 
 ## 6. Listening: nothing to check
 

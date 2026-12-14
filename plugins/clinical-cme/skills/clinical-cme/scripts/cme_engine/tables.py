@@ -162,7 +162,7 @@ COMMANDS = (
         "`blocks`, "
         "`live`, `checks`, `no_prepared_text`, `sent_as`, and `cards_unverified` (the cards of "
         "these items with no verdict in the part's "
-        "evidence file: check them and write their lines, `evidence_check.md` §5 and §8, before "
+        "evidence file: check them and write their lines, `evidence_self_check.md` and `evidence_check.md` §8, before "
         "`save`, which never releases them otherwise).",
     ),
     (

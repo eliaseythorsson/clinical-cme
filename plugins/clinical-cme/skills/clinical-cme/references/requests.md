@@ -134,7 +134,7 @@ close with the round's tags. Blinding holds throughout (rule 1, SKILL.md "Sealed
 - **Have it source-checked.** With helpers, start the checker `next.helpers` gives, in the background ("Check sources"):
   Follow `<skill>/references/evidence_check.md`. List: `<work>/requested_cards.md`. Write:
   `<work>/evidence_requests.md`. Scope: `cards`. Reply only "done". Without helpers, check it
-  yourself as `evidence_check.md` §5 and §8 say, and write its verdict line in that file
+  yourself as `evidence_self_check.md` and `evidence_check.md` §8 say, and write its verdict line in that file
   (create it with only a `## Cards` section). A later request: start the checker again (it keeps
   the verdicts it has).
 - **Released with the round's cards.** `save` releases a verified one into the session
