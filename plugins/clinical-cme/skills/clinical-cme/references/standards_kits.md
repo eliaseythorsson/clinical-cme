@@ -74,17 +74,8 @@ holding that question's blocks.
 | `## Pearls` | `case pearls` |
 | `## Reading` | the reading pointers for the round (notes, below) |
 
-**Deeper** (`<id> deeper`, in the question's section of `kit_questions.md`; under `## Deeper` in
-`kit_case.md`): only for an item that has `depth` in the plan, which means the learner has
-answered the topic well before and, if they do again, the feedback goes behind the
-recommendation (`evidence_depth.md`). Finished text at the plan's `depth.level`, starting
-with one line of the depth before it: 2 `studies`, the one or two studies the recommendation
-rests on (name, year, population, comparison, primary result in absolute figures, the class and
-level the guideline gives); 3 `design`, the design features that decide how far the result can
-be trusted and for whom; 4 `frontier`, where the evidence stops or is disputed and how the panel
-got from evidence to recommendation. Each study and figure is **put on the verification list**
-as its own line, so the checker confirms it. An item without `depth` in the plan gets no such
-block; one that is missed never uses it.
+**Deeper** (`<id> deeper`): only for an item that has `depth` in the plan. Where the block sits
+and what it holds: `evidence_depth.md`, which the author reads then.
 
 **Reading pointers** (`## Reading`; in `kit_questions.md` when the round has no case): notes,
 not a block. Up to two for the round, in the form of `feedback_guide.md` §2 E (the exact

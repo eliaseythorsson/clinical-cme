@@ -54,3 +54,17 @@ How it is applied:
   level numbers or names to the learner.
 - The learner asks in the round to go deeper on an item, or to skip the trials: do it for
   that item. As a standing choice it is the setting (`requests.md` §1).
+
+## The kit's `deeper` block (rule 8)
+
+**Deeper** (`<id> deeper`, in the question's section of `kit_questions.md`; under `## Deeper` in
+`kit_case.md`): only for an item that has `depth` in the plan, which means the learner has
+answered the topic well before and, if they do again, the feedback goes behind the
+recommendation (`evidence_depth.md`). Finished text at the plan's `depth.level`, starting
+with one line of the depth before it: 2 `studies`, the one or two studies the recommendation
+rests on (name, year, population, comparison, primary result in absolute figures, the class and
+level the guideline gives); 3 `design`, the design features that decide how far the result can
+be trusted and for whom; 4 `frontier`, where the evidence stops or is disputed and how the panel
+got from evidence to recommendation. Each study and figure is **put on the verification list**
+as its own line, so the checker confirms it. An item without `depth` in the plan gets no such
+block; one that is missed never uses it.

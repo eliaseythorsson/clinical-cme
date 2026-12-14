@@ -12,7 +12,7 @@ may reach the conversation they see.
 
 The rules a checker works to are in six files of the rulebook (`standards.md`), each read whole:
 `standards_region.md` (rule 2), `standards_kits.md` (rule 8: prepared blocks, reading pointers,
-`deeper` blocks, the Figures section, the Under the hood note), `standards_listening.md` (rule 8's
+the Figures section, the Under the hood note), `standards_listening.md` (rule 8's
 Listening section), `standards_positions.md` (rule 12: position notes), `standards_cards.md`
 (rule 13: cards; rule 15: no pure-recall MCQs) and `standards_evidence.md` (rule 16: rows the
 author cites from a topic card).
