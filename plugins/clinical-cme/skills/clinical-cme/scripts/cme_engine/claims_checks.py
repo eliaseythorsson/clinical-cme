@@ -100,7 +100,7 @@ FIRST = ".first"  # a first pass's file set aside for the re-check: item_check_q
 # the prepared blocks that teach (rule 8): a sentence in one still beyond its claims after the
 # re-check is taken out; never a key's prose, the `model` block, the distractors (why an option is
 # wrong), a reveal, the Under the hood note or a rubric line
-TEACH_KINDS = ("hit", "partial", "missed", "decisive", "differential", "pearls", "deeper")
+TEACH_KINDS = ("hit", "partial", "missed", "teach", "decisive", "differential", "pearls", "deeper")
 CHECK_VERDICTS = ("confirmed", "changed", "overstated", "unreachable")
 CHECK_STATUS = {
     "confirmed": "confirmed",

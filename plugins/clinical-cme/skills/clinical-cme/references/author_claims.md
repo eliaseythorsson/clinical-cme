@@ -73,6 +73,13 @@ claim the folder already holds. Memory only tells you where to look.
 
 ## 3. Writing from the claims
 
+**The kits hold teaching blocks, not finished feedback** (rule 8, `standards_kits.md`): per rubric
+element one `n teach` block, and per MCQ one `teach` block in place of `hit` and `missed`, each at
+most 90 words of the facts the feedback on it rests on, every sentence with its claim ids. Write
+no `missed`, `partial` or `hit` blocks: the examiner writes the feedback on the mark from your
+facts once the answer is in. `feedback_guide.md` tells you what a teaching block must make
+possible (the rule, why, the evidence, the source line); you need not write its prose.
+
 - **Every factual sentence ends with the ids of the claims it rests on**, in square brackets
   before its full stop: `… within 6 hours [qc3].` or `[qc3, lib-1-08130ec6605bd01b]` (a bank
   claim by its `id`, as `claims_plan.json` gives it: `lib-…` or `rnd-…`). This holds for a key's prose (best answer, alternatives, unacceptable answers) and for

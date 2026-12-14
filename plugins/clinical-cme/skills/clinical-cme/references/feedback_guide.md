@@ -235,7 +235,7 @@ three lines (`hit`). The draft picks by your marks.
 | Wrong, any confidence | Full briefing (§3), at the first depth whatever the topic had earned |
 | Correct but marked unsure or guess, or a specific uncertainty stated | Full briefing on the uncertain point, at the first depth; with a depth of 3 or 4, two or three more lines from the depth below |
 | Correct and sure, nothing flagged | Two or three lines (why correct, one pearl, source line); with a depth of 2–4, followed by the evidence at that depth (§4.1) |
-| A rubric element marked partial, with `claims_first` in the plan | The `missed` block, cut to what the answer lacked (no `partial` block is prepared: the draft heads it with a live line) |
+| A rubric element (or an MCQ), with `claims_first` in the plan | Its teaching block (`teach`, rule 8): the examiner writes the feedback on the mark from its facts (a miss: the full briefing; a partial: what was lacking; a hit: two lines), adding no figure, dose or source it, the key or the answer does not hold |
 
 For focused questions and the case, "correct" means mastery ≥ 4; a focused answer at 3 with
 the right decision but weak reasoning gets a briefing on the reasoning that was missing.

@@ -14,7 +14,7 @@
 | [tester-export.md](tester-export.md) | The tester export: rows and topic cards as paraphrases without the guidelines' wording, the paraphrase brief, and how a tester builds the full version from their own downloads (issue #275) |
 | [passage-claims-pass.md](passage-claims-pass.md) | The passage-claims pass: claims for the bank written from the library's explanatory text, the procedure from selecting points to one PR per domain, the reader and checker briefs, and the gathering faults `passage_claims.py` prevents (issue #442) |
 | [usage-measurement.md](usage-measurement.md) | Measured usage of Full and Economy rounds |
-| [adr/](adr/) | Architecture decision records, one per decision (the newest: 0031 claims first, 0032 the public claims bank, 0033 corroboration, signing and re-reading) |
+| [adr/](adr/) | Architecture decision records, one per decision (the newest: 0031 claims first, 0032 the public claims bank, 0033 corroboration, signing and re-reading, 0034 one checker a round and teaching blocks) |
 | [agents/](agents/) | Configuration read by the engineering skills (issue tracker, labels, domain docs) |
 
 The vocabulary used throughout is defined in [CONTEXT.md](../CONTEXT.md). Older plans and dated

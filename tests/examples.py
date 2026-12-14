@@ -412,17 +412,21 @@ def hood_section(kid):
 RUBRIC_SIZE = {"focused": 2, "case": 3}  # the elements of the example rubric blocks above
 
 
-def prepared_blocks(kid, slot, planned):
+def prepared_blocks(kid, slot, planned, plan=None):
     """The prepared blocks of one item's kit section (rule 8): finished text per part of its
-    feedback, one per rubric element and mark, and `deeper` when the plan gives a depth."""
-    want = [(None, k) for k in cme.BLOCK_ITEM_KINDS[slot]]
-    want += [(n, m) for n in range(1, RUBRIC_SIZE.get(slot, 0) + 1) for m in cme.RUBRIC_MARKS]
-    if planned.get("depth"):
-        want.append((None, cme.BLOCK_DEEPER))
+    feedback, one per rubric element and mark (with the plan's `claims_first`, one teaching block
+    per element, issue #452), and `deeper` when the plan gives a depth."""
+    want = cme.required_blocks(
+        kid,
+        slot,
+        [None] * RUBRIC_SIZE.get(slot, 0),
+        bool(planned.get("depth")),
+        cme.kit_marks(plan),
+    )
     return "".join(
         "<!-- block: %s -->\nSEALED prepared text for %s, as the learner will read it.\n<!-- /block -->\n"
-        % (cme.block_id(kid, n, k), cme.block_id(kid, n, k))
-        for n, k in want
+        % (bid, bid)
+        for bid in want
     )
 
 
@@ -466,7 +470,7 @@ def sealed_files(st, plan):
         )
         files["kit_questions.md"] = "".join(
             "## Q%d\nSEALED feedback notes: %s\n%s\n"
-            % (i + 1, key, prepared_blocks("Q%d" % (i + 1), it["slot"], it))
+            % (i + 1, key, prepared_blocks("Q%d" % (i + 1), it["slot"], it, plan))
             for i, (it, key) in enumerate(zip(shorts, keys))
         )
         if not case:
@@ -491,7 +495,7 @@ def sealed_files(st, plan):
             "## %s\nSEALED feedback notes for the case: Example diagnosis: %s\n\n" % (name, label)
             for name in cme.KIT_CASE_SECTIONS
         )
-        files["kit_case.md"] += "## Blocks\n%s\n" % prepared_blocks("case", "case", case)
+        files["kit_case.md"] += "## Blocks\n%s\n" % prepared_blocks("case", "case", case, plan)
         if plan.get("under_the_hood"):
             files["kit_case.md"] += hood_section("case")
         if figures:

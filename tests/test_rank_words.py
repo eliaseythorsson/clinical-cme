@@ -65,13 +65,13 @@ def test_finish_prepare_stops_on_a_key_and_warns_on_teaching(tmp_path):
     cited_round(folder)
     checks(folder)
     kit = read(folder, "kit_questions.md")
-    at = kit.index("<!-- block: Q1 missed -->\n") + len("<!-- block: Q1 missed -->\n")
+    at = kit.index("<!-- block: Q1 teach -->\n") + len("<!-- block: Q1 teach -->\n")
     write(
         folder, "kit_questions.md", kit[:at] + "Widgets are best tuned weekly [qc1].\n" + kit[at:]
     )
     _, out = nxt.finish()
     assert out["stashed"] is True
-    assert any("block Q1 missed: 1 sentence" in w and "(best)" in w for w in out["warnings"])
+    assert any("block Q1 teach: 1 sentence" in w and "(best)" in w for w in out["warnings"])
     # the key's prose: a stop, nothing stashed, the author corrects it
     (tmp_path / "b").mkdir()
     nxt2 = Next(tmp_path / "b").setup(config=ON)

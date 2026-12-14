@@ -281,7 +281,7 @@ def test_a_round_that_read_the_claim_again_counts_its_own_reading():
 
 def test_reread_rates():
     rate = cme.claim_reread_rate
-    assert rate(claim("c1")) == 0.5
+    assert rate(claim("c1")) == 0.15  # issue #452 (was 0.5)
     assert rate(claim("c1", standing="corroborated")) == 0.10  # a bank file's: once
     bank = act(bank_of(claim("c1")), read(R1))
     assert rate(rec(bank)) == 0.10
@@ -296,7 +296,7 @@ def test_the_draw_is_seeded_by_claim_and_round():
     assert draw("c1", R1) == draw("c1", R1) != draw("c1", R2) != draw("c2", R2)
     assert draw("c1", R1) == pytest.approx(0.46927877, abs=1e-8)  # sha256("c1\n" + R1)
     rounds = ["%016x" % n for n in range(4000)]
-    for standing, rate in (("checked", 0.5), ("signed", 0.025)):
+    for standing, rate in (("checked", 0.15), ("signed", 0.025)):
         c = claim("c1", standing=standing)
         share = sum(cme.claim_reread(c, r) for r in rounds) / len(rounds)
         assert abs(share - rate) < 0.03, (standing, share)

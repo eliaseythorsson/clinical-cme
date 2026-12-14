@@ -69,7 +69,7 @@ def test_the_draw_is_seeded_by_claim_and_round_and_follows_the_rates():
     assert first != cme.claims_rereads(bank, cme.claims_round(SECRET, "S0043"), extra=False)
     drawn = {cid for cid, why in first.items() if why == "drawn"}
     assert drawn == {r["id"] for r in rows[:400] if cme.claim_reread(r, RND)}
-    assert 0.4 < len(drawn) / 400.0 < 0.6  # checked: 50%
+    assert 0.09 < len(drawn) / 400.0 < 0.21  # checked: 15% (issue #452)
     assert {cid for cid, why in first.items() if why == "contested"} == {
         "c%d" % i for i in range(5)
     }  # contested: always

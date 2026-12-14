@@ -614,8 +614,9 @@ def checker_models(t):
     return start["next"]["keep"]["usage"]["min_model"], models, authors
 
 
-def test_the_checker_runs_on_the_usage_preset_s_model_and_the_author_on_the_examiner_s(t):
-    """ADR 0023: the author is the conversation's own model; the checker is Opus with Full and Sonnet
+def test_the_checker_runs_on_the_usage_preset_s_model_and_the_author_on_opus(t):
+    """ADR 0023, issue #452: with Full the author is Opus (Full's floor; a conversation on a higher
+    tier no longer makes it the most costly helper); the checker is Opus with Full and Sonnet
     with Economy; `next.keep.usage.min_model` is the lowest model (tier and version) the preset is meant for, and the
     examiner warns before a round started below it."""
     floor, checkers, authors = checker_models(t)
@@ -623,7 +624,7 @@ def test_the_checker_runs_on_the_usage_preset_s_model_and_the_author_on_the_exam
         floor == "Claude Opus 5.5"
         and checkers
         and set(checkers) == {"opus"}
-        and set(authors) <= {"examiner"}
+        and set(authors) <= {"opus"}
     )
 
 

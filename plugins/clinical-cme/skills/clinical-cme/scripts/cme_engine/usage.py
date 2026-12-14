@@ -241,8 +241,9 @@ PRESET_KEYS = (
     "under_the_hood",
     "basis_questions",
 )
-# per preset (ADR 0023): who writes the items (`examiner`: always the examiner's own model, the one
-# the learner started the conversation in), which model checks the sources (`checker`, measured
+# per preset (ADR 0023; Full's author issue #452): who writes the items (`examiner`: the examiner's
+# own model, the one the learner started the conversation in; or a tier), which model checks the
+# sources (`checker`, measured
 # 2026-12-02: Sonnet safe but less complete, Opus catches nearly all), the lowest model tier the
 # preset is meant for (`min_model`, tier and version: a round started below it is warned about
 # first, SKILL.md; `checker` names a tier, the session starts its newest model of it) and
@@ -250,7 +251,10 @@ PRESET_KEYS = (
 # only the claims the keys rest on, capped, §1.1)
 USAGE_WORK = {
     "full": {
-        "author": "examiner",
+        # Opus, not the examiner's own model: Full's floor is Opus, so this never costs more, and a
+        # conversation on a higher tier (Fable) no longer makes the author its most costly helper
+        # (issue #452)
+        "author": "opus",
         "checker": "opus",
         "min_model": "Claude Opus 5.5",
         "evidence": "full",

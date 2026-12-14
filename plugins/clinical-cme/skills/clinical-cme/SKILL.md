@@ -66,7 +66,7 @@ as a round's start has them, and later commands take only `--work <work>` (`stat
 | `references/state_schema.md` | Only the one section needed, by its line range (`grep -n '^##'`): commands §6, spacing and blocks §4, a form that is unclear §2–3 |
 | `references/progress_review.md`, `references/analysis_framework.md` | When a review is due or requested; the deep review (§2) |
 | `references/standards.md` (with `references/standards_region.md`, `references/standards_kits.md`, `references/standards_listening.md`, `references/standards_positions.md`, `references/standards_cards.md`, `references/standards_evidence.md`, `references/standards_lint.md`), `references/author.md` (with `references/author_revise.md`, `references/author_backfill.md`, and `references/author_claims.md` for a round prepared ahead with `claims_first` on), `references/case_design.md` | Only when you write items yourself (the rulebook, the author's brief, how items are designed); `references/drills.md` also for the reveal of a drilled item |
-| `references/evidence_check.md`, `references/tag_check.md` | The checker's brief: the evidence indexes first (§0), then its retry routes (§3); how you check evidence yourself (§5); the tag checker's brief. With `claims_first` on, preparing ahead, the three checks' briefs instead: `references/claims_check.md`, `references/item_check.md`, `references/solver.md` |
+| `references/evidence_check.md`, `references/tag_check.md` | The checker's brief: the evidence indexes first (§0), then its retry routes (§3); how you check evidence yourself (§5); the tag checker's brief. With `claims_first` on, preparing ahead, one checker for the round instead (`references/round_check.md`), which runs the three checks' briefs in order: `references/solver.md`, `references/claims_check.md`, `references/item_check.md` |
 | `references/evidence_library.md` | When `start` prints a `library` (the learner keeps their own documents), or they ask about one: bringing its small files (topic cards, confirmed rows) into the work folder at the start, its index only on a miss; the papers list at the close |
 
 ## Roles: who writes, who grades, who checks
@@ -75,7 +75,7 @@ With `helpers` true (`next.keep`) and a session that can start helper agents:
 
 | Role | Who | Model | Does |
 |---|---|---|---|
-| **Author** | a helper agent | your own model | writes the round: sealed questions, sealed case with its results bank, the kits with the feedback's prepared text (`author.md`) |
+| **Author** | a helper agent | `usage.author`: Opus with Full, your own model with Economy | writes the round: sealed questions, sealed case with its results bank, the kits with the feedback's prepared text (`author.md`) |
 | **Examiner** | you, in this conversation | the model the learner runs the round with | presents, marks against the evidence, writes and adapts all feedback, codes, records |
 | **Checker** | a helper agent | `usage.checker`: Opus with Full, Sonnet with Economy | verifies the evidence on the verification lists, from the evidence indexes first (`evidence_check.md`) |
 
@@ -89,12 +89,15 @@ With `helpers` true (`next.keep`) and a session that can start helper agents:
   (`next.bank`, what `present --block bank` prints). Until then you send what `next.present`
   gives, which never contains a key. What you have not read, you cannot leak.
 - **The learner chooses the model** (ADR 0023): they start the conversation in the model they
-  want; you and the author run on it (`model: examiner`: start the author with no model of its
-  own). Only the checker has a set model, the one its preset names; a session that cannot start
-  that model runs it on yours. Mechanical steps (running `cme.py`, filing, saving) stay with you.
+  want, and you run on it; with Economy the author does too (`model: examiner`: start it with no
+  model of its own). The checker, and with Full the author (Opus), have the model their preset
+  names; a session that cannot start that model runs it on yours. Mechanical steps (running `cme.py`, filing, saving) stay with you.
 
-Starting a helper: `next.helpers` gives each one's role, model, description and brief (paths
-only); start it as given, in the background or waited for as it says, and one with `after` once
+Starting a helper: `next.helpers` gives each one's role, model, description, brief (paths
+only) and `agent`, the agent type to start it as: this plugin's own (`clinical-cme:cme-author`,
+`clinical-cme:cme-checker`), which carries only the tools its job needs and so starts at a
+fraction of a general-purpose helper's cost; where the session has no such type, start a
+general-purpose one. Start it as given, in the background or waited for as it says, and one with `after` once
 that helper is done; one with `go_on` is already at work: send an author its brief, wait for a
 checker; start it anew only if it cannot be reached or stopped without its file; preparing the next round runs the same way (`turn --prepare`,
 `preparing.md` §2).
