@@ -21,6 +21,7 @@ Open this file before that message only when a step there fails or the store is 
 | The page itself | `index.html` | `init`; any command that writes the ledger, when the page is out of date (`publishing.md` §5) |
 | A progress-review report | `data/reviews/2026-11-20.json` | `review-doc` |
 | The next round, written ahead and packed: questions, case, feedback notes (`state_schema.md` §8) | `data/prepared.json` | `finish-prepare`; who empties it: `state_schema.md` §8 |
+| A round's checked claims, written out for a later step to submit to the claims bank (ADR 0032): one claim a line in the bank's format, standing `checked`; nothing is sent. Only with the setting `claims_first` | `data/claims/S0043.jsonl` (the round's id) | `finish-prepare` |
 | The guideline tags' check records (`state_schema.md` §10): read only to prepare a round and at a review | `data/guidelines.json` | `finish-prepare`, `tag-checks` |
 
 The page renders `data/page.json` and nothing else of the store (it opens a session or review

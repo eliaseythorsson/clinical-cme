@@ -24,6 +24,12 @@ def review_path(date):
     return "data/reviews/%s.json" % date
 
 
+def claims_path(sid):
+    """A round's checked claims, written out at `finish-prepare` with `claims_first` for a later
+    step to submit to the claims bank (issue #405): one claim a line, in the bank's format."""
+    return "data/claims/%s.jsonl" % sid
+
+
 GUIDELINES_PATH = "data/guidelines.json"
 GUIDELINES_KIND = "guideline_checks"
 STORE_DIRS = ("data/sessions/", "data/reviews/", "data/testing/")

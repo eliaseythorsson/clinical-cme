@@ -7,6 +7,16 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 
 ## Unreleased
 
+- **A round's checked claims, written out (#405, part of #394).** With `claims_first` on, when
+  `finish-prepare` stashes the round, the round's own claims that the claims checker confirmed
+  (as it read them) go into the publish set as `data/claims/<round id>.jsonl`: one claim a line in
+  the claims bank's format, standing `checked` on the job's date, `origin` `round`, the author's
+  own fields left out, each with an id made from its point, statement and url (`rnd-` and 16 hex
+  digits of a SHA-256), so that the same claim has the same id in every round and the author's
+  `qc1` never collides. A later step submits the file to the bank; nothing is sent now. A claim
+  changed, overstated, unreachable, without a verdict, changed after it was read, from the bank or
+  the library, or one the bank's entry check would refuse is not in it. `finish-prepare` prints
+  `claims_out` (counts and the file's name). With the setting off nothing is written.
 - **Three checks in place of the checker when rounds are written claims first (#404, part of
   #394).** With `claims_first` on, `turn --prepare` starts per written part, in place of the
   questions' and the case's checker: a claims checker (`claims_check.md`: each new claim, and each

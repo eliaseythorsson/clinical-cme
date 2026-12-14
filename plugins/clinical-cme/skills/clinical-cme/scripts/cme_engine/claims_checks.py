@@ -3,6 +3,7 @@
 # is CC BY-NC 4.0: LICENSE.md.
 """The three checks of a round prepared claims first (issue #404, spec #394, ADR 0031)."""
 
+import hashlib
 import json
 import os
 import re
@@ -12,14 +13,18 @@ from .claims_format import (
     CLAIM_FIELDS,
     CLAIM_OPTIONAL,
     CLAIMS_LIVE,
+    bank_points,
+    claim_line,
+    claim_problems,
     claim_record,
     claim_uses,
     new_bank,
 )
+from .guidelines import DEFAULT_BLUEPRINT_PATH, cached_json
 from .keys import KEY_RE, RUBRIC_RE
 from .lint import CLAIMS_PLAN_FILE, citation_ids, parse_blocks, strip_citations
 from .round_text import BANK_RE, key_id, present_blocks
-from .utilities import die, read_text
+from .utilities import die, iso, read_text
 from .work import EVIDENCE_FOR, KIT_FOR, PLAN_FILE, SEALED_FILES
 
 # ---------------------------------------------------------------- the three checks (issue #404)
@@ -608,3 +613,88 @@ def checks_flags(text):
             if bid:
                 flags.setdefault(bid, []).append(line)
     return flags
+
+
+# ---- the round's checked claims, written out (issue #405)
+#
+# With the plan's `claims_first`, the round's own claims that the claims checker confirmed are
+# written out when the round is stashed, ready for a later step to submit to the claims bank
+# (ADR 0032): one file in the publish set, `data/claims/<round id>.jsonl` (claims_path), one claim
+# a line in the bank's format (`claim_line`), each `checked` on the job's date, `origin` `round`.
+# Nothing is sent anywhere. Only a claim of the author's (claims_<part>.jsonl, `origin` `round`)
+# that the checker was given (CHECKS_LIST) as it now stands and confirmed is written: never a bank
+# claim, a claim from the library, a claim changed after it was read, one with any other verdict
+# or none, or one the entry check refuses (`claim_problems`, as a submission, against the default
+# blueprint's decision points, which the bank's check reads).
+#
+# The author's ids (qc1, cc1) are a round's own and recur in every round, so a written claim's id
+# is made from what it says: `rnd-` and 16 hex digits of the SHA-256 of its point, statement and
+# url (checks_claim_id). The same claim read from the same page has the same id in every round;
+# the same fact from another page has another.
+
+
+def checks_claim_id(claim):
+    """The id of a round's claim as it is written out: rnd-<16 hex digits> of its point,
+    statement and url."""
+    key = "\n".join(
+        " ".join(str(claim.get(k) or "").split()) for k in ("point", "statement", "url")
+    )
+    return "rnd-" + hashlib.sha256(key.encode("utf-8")).hexdigest()[:16]
+
+
+def _checks_as_read(claim):
+    return {
+        k: claim[k]
+        for k in CLAIM_FIELDS + CLAIM_OPTIONAL
+        if k in claim and k not in ("id", "standing", "checked")
+    }
+
+
+def checks_bank_points():
+    """The default blueprint's sub-topics and their decision points (bank_points), which the
+    claims bank's check reads."""
+    return bank_points(cached_json(DEFAULT_BLUEPRINT_PATH))
+
+
+def checks_submission(folder, today, points=None):
+    """(claims, counts) of a round's checked claims, written out (the comment above): the claims
+    in the bank's format, in the order the author wrote them, each once; and `written` with, by
+    why, those left out (`not_confirmed`: another verdict, none, or changed after it was read;
+    `out_of_form`: the entry check refused it). `points`: as `claim_problems` takes them
+    (default: the default blueprint's)."""
+    points = checks_bank_points() if points is None else points
+    out, seen = [], set()
+    counts = {"written": 0, "not_confirmed": 0, "out_of_form": 0}
+    for sealed in SEALED_FILES:
+        listed = {
+            c["id"]: c
+            for c in checks_lines(checks_file(folder, CHECKS_LIST, sealed))
+            if isinstance(c.get("id"), str)
+        }
+        verdicts = checks_verdicts(folder, sealed)
+        for c in checks_new_claims(folder, sealed):
+            if c.get("origin") != "round":
+                continue
+            read = listed.get(c["id"])
+            if (
+                (verdicts.get(c["id"]) or {}).get("verdict") != "confirmed"
+                or read is None
+                or _checks_as_read(read) != _checks_as_read(c)
+            ):
+                counts["not_confirmed"] += 1
+                continue
+            claim = dict(
+                _checks_as_read(c),
+                id=checks_claim_id(c),
+                standing="checked",
+                origin="round",
+                checked=iso(today),
+            )
+            if claim_problems(claim, points=points, submission=True):
+                counts["out_of_form"] += 1
+                continue
+            if claim["id"] not in seen:
+                seen.add(claim["id"])
+                out.append(json.loads(claim_line(claim)))
+    counts["written"] = len(out)
+    return out, counts
