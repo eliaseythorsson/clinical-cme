@@ -333,6 +333,9 @@ def test_the_rule_and_the_checker_brief_describe_card_figures():
     )
     for words in ("`visual:`", "figure: none found", "(sign-in)", "back", "With Economy"):
         assert words in section, words
+    rule = Path(os.path.join(SKILL, "references", "standards_cards_writing.md")).read_text(
+        encoding="utf-8"
+    )
     assert (
         "One figure with Economy" in rule and "A finding\nthe feedback teaches comes first" in rule
     )

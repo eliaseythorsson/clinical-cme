@@ -1402,6 +1402,7 @@ def waiting_cards(E, work, nxt):
             [
                 ref("requests.md", "a card was asked for in this round", "§4"),
                 ref("standards_cards.md", "writing the card (rule 13)"),
+                ref("standards_cards_writing.md", "writing the card (rule 13: known facts)"),
             ]
         )
         nxt.setdefault("write", []).append(
@@ -1972,6 +1973,7 @@ def card_request(E, args, ph, message):
         nxt["then"] = AFTER[p]
         return nxt
     nxt["read"].append(ref("standards_cards.md", "writing the card (rule 13)"))
+    nxt["read"].append(ref("standards_cards_writing.md", "writing the card (rule 13: known facts)"))
     nxt["write"] = [
         {
             "file": os.path.join(os.path.abspath(work), E.REQUEST_FILE),

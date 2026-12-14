@@ -745,6 +745,7 @@ ROLE_READS = {
         "standards_positions.md",
         "standards_basis.md",
         "standards_cards.md",
+        "standards_cards_writing.md",
         "standards_evidence.md",
         "case_design.md",
         "question_design.md",
@@ -755,17 +756,23 @@ ROLE_READS = {
         "checker_rules.md",
         "standards_region.md",
         "standards_kits.md",
-        "standards_listening.md",
         "standards_positions.md",
         "standards_cards.md",
         "standards_evidence.md",
+        "evidence_rows.md",
     ],
     "tag_check.md": ["checker_rules.md", "standards_region.md"],
-    "author_backfill.md": ["standards.md", "standards_region.md", "standards_cards.md"],
+    "author_backfill.md": [
+        "standards.md",
+        "standards_region.md",
+        "standards_cards.md",
+        "standards_cards_writing.md",
+    ],
     "author_claims.md": [
         "author.md",
         "standards.md",
         "standards_kits.md",
+        "standards_kits_claims.md",
         "standards_cards.md",
         "standards_lint.md",
         "case_design.md",
@@ -773,7 +780,7 @@ ROLE_READS = {
     # claims first (issue #404): the three checks in place of the checker
     "claims_check.md": ["standards_region.md"],
     "solver.md": ["standards_region.md"],
-    "item_check.md": ["standards_kits.md", "standards_lint.md"],
+    "item_check.md": ["standards_kits.md", "standards_kits_claims.md", "standards_lint.md"],
 }
 
 

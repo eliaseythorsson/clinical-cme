@@ -45,7 +45,7 @@ and its text or caption states the finding). Write it into the card, one line af
 changing nothing else: `figure: <link> | <source> | look: <one line on what to look at>`, or
 `figure: none found`. The deck shows it on the card's back only, never with the blank. A card
 without `visual:` gets no figure; a card you drop (`evidence_check.md` §8) needs none.
-**With Economy** (the plan's `figures.round` set) the round has one figure in all (rule 13's "One
+**With Economy** (the plan's `figures.round` set) the round has one figure in all (the author's rule 13, "One
 figure with Economy"): search for the findings first, then the visual cards in kit order, the questions'
 kit before the case's, and stop at the plan's `figures.prepared` in all; a visual card beyond it
 gets no figure line and no search.

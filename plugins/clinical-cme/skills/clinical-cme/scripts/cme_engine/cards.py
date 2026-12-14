@@ -963,7 +963,7 @@ def _cap_card_figures(released, room, warnings):
         warnings.append(
             "%d card figure(s) left out: with this usage the round's figure cap counts the "
             "feedback's and the cards' together, the feedback's first, then a gap card's "
-            "(references/standards_cards.md, rule 13)" % (len(with_fig) - room)
+            "(references/standards_cards_writing.md, rule 13)" % (len(with_fig) - room)
         )
 
 
@@ -1098,7 +1098,8 @@ def _release_warnings(n, warnings):
         warnings.append(
             "%d card(s) of the items graded were left out: malformed, beyond the item's cap or "
             "beyond the cards per round "
-            "(`cme.py keys` names them; references/standards_cards.md, rule 13)" % n["left_out"]
+            "(`cme.py keys` names them; references/standards_cards_writing.md, rule 13)"
+            % n["left_out"]
         )
     if n["unchecked"]:
         warnings.append(
@@ -1109,7 +1110,7 @@ def _release_warnings(n, warnings):
     if n["repeated"] - n["twice"]:
         warnings.append(
             "%d card(s) of the items graded were not released: the learner already has a card with "
-            "that fact key and the card is not marked 'update: yes' (references/standards_cards.md, "
+            "that fact key and the card is not marked 'update: yes' (references/standards_cards_writing.md, "
             "rule 13)" % (n["repeated"] - n["twice"])
         )
     if n["twice"]:

@@ -10,12 +10,14 @@ The check runs either when a round is prepared ahead (nobody is waiting) or whil
 is answering questions whose topics are hidden from them. Nothing about the content
 may reach the conversation they see.
 
-The rules a checker works to are in six files of the rulebook (`standards.md`), each read whole:
+The rules a checker works to are in three files of the rulebook (`standards.md`), each read whole:
 `standards_region.md` (rule 2), `standards_kits.md` (rule 8: prepared blocks, reading pointers,
-the Figures section, the Under the hood note), `standards_listening.md` (rule 8's
-Listening section), `standards_positions.md` (rule 12: position notes), `standards_cards.md`
-(rule 13: cards; rule 15: no pure-recall MCQs) and `standards_evidence.md` (rule 16: rows the
-author cites from a topic card).
+the Figures section, the Under the hood note), `standards_cards.md`
+(rule 13: cards; rule 15: no pure-recall MCQs). Two more **only when** the round calls for them,
+since nothing in them applies otherwise: `standards_positions.md` (rule 12: position notes), when
+a line of the list asks whether guidance has changed since a date (§1); `standards_evidence.md`
+(rule 16: rows the author cites from a topic card), with `evidence_rows.md`, when
+`evidence-match` prints a `read` line (§0, step 3).
 
 A third kind of checker, the **tag checker**, has its own brief: `tag_check.md`.
 
@@ -58,48 +60,10 @@ your list file; `<skill>` the folder that holds `references/`.
    claim again with `--full`. When the library
    holds the tagged guideline's recommendations as rows, the claim comes back with `rows`
    first, then the passages (`found`).
-3. A claim is **settled from a row** when the row (one recommendation of the cited guideline,
-   in its own words, with its `number`, `page`, `strength` and `level` where the guideline gives
-   them) gives the recommendation in question: under **Source** give the document, the row's
-   number or page and its strength, "read in the learner's own library". Each row has a
-   `status`. A row may come with `context`, `expanded` and `unexplained` (rule 16): judge what
-   the row says by `expanded` within its `context`, and compare `text` with the passage. A `confirmed` row was read against its page before, in this very file (by a
-   checker, or at the build: a disputed row settled on its page image, `read_by` `page` where it
-   took that reading, issue #358): it settles the claim by itself. So does an `agreed` row, an
-   agreed reading (the rule and a model read it alike at the build, `read_by` `rule+ai`; no one
-   has read it against its page; issue #370). An `unconfirmed` or `stale` row (never read against
-   its page, or read in a file since replaced, or confirmed or agreed for an older edition than
-   the claim cites) settles nothing yet: read its page's passage
-   (the same keywords, `--full`) first. When the passage says what the row says (the same
-   recommendation, strength and level), settle the claim, and confirm the row: `python3
-   <skill>/scripts/cme.py evidence-confirm --work <work> --row <row id> …` (every such row of the
-   list in one call, after the batch). When it does not, confirm nothing and settle from the
-   passage. A row may also come `disputed` (issue #344): two
-   readings of it (the rule's and a model's, or two copies of the statement) disagreed, by kind
-   (`strength`, `certainty`, `figures`: a dose or threshold may be wrong, `words`, `rule only`:
-   the model did not find it on a page it read; `twin`: the guideline prints the
-   recommendation twice and the copies differ, issue #348: read both pages), with the other
-   reading or copy in `second_text`. It
-   settles nothing by itself: read the passage, and where `text` and `second_text` differ, take
-   only what the passage gives; a figure the passage leaves in doubt (a range without its
-   dash, a sign) is not settled from the library. Confirm it only when the passage says what
-   `text` says, where it and `second_text` differ too. **A table read as text** (issue #313): the passage of
-   a recommendation table often holds the wording without the table's class and level columns.
-   When it has the row's wording but no strength or level, the wording is confirmed from the
-   passage, and the strength and level are looked up by the web routes for them alone (§2, §3).
-   Seen there to be the row's, settle the claim and confirm the row; not found, settle from the
-   passage what the passage says, report the class and level as not verified, and confirm
-   nothing. Never confirm a strength or level you did not see. Rows that do not answer the
-   claim leave it to the passages.
-   **Rows the author cites** (`--row`) come first, as `cited`, each by its id whatever its
-   words, with the same fields and `status`, and, unless confirmed or agreed, `passage`: the passage of
-   its page that shares most of its words. Settle such a claim by key, as rule 16 says: judge
-   yourself whether the row says what the claim says (the citation proves nothing); a
-   `confirmed` or `agreed` row that does settles it alone; an `unconfirmed` or `stale` one is read against
-   its `passage` first (`--full` with the claim's keywords when the passage is cut off or is not
-   the one), then confirmed as above. A cited row that does not govern the claim, is not found
-   (`found` false) or is of another guideline (`tag_cited` false) settles nothing: say so in the
-   claim's **Note** and check the claim as if it cited none.
+3. **Rows of the learner's library.** When `evidence-match` prints a `read` line (rows may come
+   back: `rows`, `cited`, `misses`), read the two files it names before settling anything,
+   `evidence_rows.md` and `standards_evidence.md` (rule 16): a claim **settled from a row**
+   (§1 there). Without that line there are no rows, and this step and step 5 are skipped.
 4. A claim is **settled from a passage** when the passage itself gives the recommendation or
    the figure in question, in a document that is the edition the claim cites (its tag) or a
    newer one. Write its block as §4 says; under **Source** give the document's title, year,
@@ -107,13 +71,7 @@ your list file; `<skill>` the folder that holds `references/`.
    own library" (`source` `personal`) or "read in the open index" (`open`). A passage that is
    on the topic without the figure settles nothing; neither does an older edition than the one
    cited.
-5. **The ladder: the library on a miss.** When `evidence-match` prints `misses` (the claims
-   for which the small files gave no `confirmed` or `agreed` row), run its `then` line once: it brings the
-   library's database into `<work>` (a repository: the command it gives, which tries `gh api`
-   and, when that fails, git; a folder: copy the file it names). Then ask `evidence-match` again for those claims only, and settle
-   them by 3 and 4. A confirmed or agreed row you judge does not say what its claim says makes that
-   claim a miss too. A shell that cannot bring the library in: go on to the open index's
-   passages and the web for them, and say `library not reached` in the claim's **Note**.
+5. **The ladder: the library on a miss** (`misses`): `evidence_rows.md` §2.
 6. Only the claims not settled go on to §2 and §3. For such a claim that came back with a
    `document` (the indexes list the guideline its tag stands for, without text that settles
    it), fetch that `url` first: it is the document itself, so no search for it is needed.
@@ -150,24 +108,11 @@ Nothing else, apart from the MCQs of §1.2, the cards of §8 and the figures of 
 
 The prompt names the scope (`Scope: full` or `Scope: keys`; none named: `full`). It is the
 learner's usage setting (Full or Economy, `usage.evidence` in the `start` output): with Economy
-they chose fewer sources checked for less of their Claude usage. `Scope: cards` is a card the
-learner asked for in a round: only the cards of the list file, §8's last paragraph.
+they chose fewer sources checked for less of their Claude usage.
 
 - **`full`**: everything in §1, by every route in §3.
-- **`keys`**: only the claims the keys rest on: for each item, the one fact that makes its key
-  right (an MCQ's correct option; a focused question's or the case's decisive recommendation,
-  threshold or dose), and the practice the Under the hood note's closing paragraph states (one
-  claim), never the background, a pearl, a reading pointer or a figure the key does not turn on. At most **four searches and four fetches per list file**, each in one parallel
-  batch; a claim whose source was not reached gets **one** other route (the first of §3 for its
-  kind) before it is "not verified". The retry pass works within the same caps. Write the
-  file exactly as §4 says, counting only the claims you checked. The kits' `## Listening`
-  keywords need nothing here, as with `full` (§6). Figures stay (§7): the
-  author names at most one finding for the whole round, and it gets one search and one fetch
-  on top of the caps. **Cards stay too** (§8): every card is checked with either scope. A card
-  whose fact a source already fetched for the claims settles needs nothing more; any other gets
-  one search and one fetch on top of the caps, in the same batches, by the first route of §3 for
-  its kind, and a card not reached then is dropped with that route on its `tried:` part (the
-  retry pass takes the next route).
+- **`keys`** (Economy) and **`cards`**: in `evidence_scope.md`, read only when the prompt names
+  that scope.
 
 ### 1.2 Pure-recall MCQs
 
@@ -295,7 +240,8 @@ In `evidence_self_check.md`: the examiner without a checker, after each part's a
 
 ## 6. Listening: nothing to check
 
-The kits' `## Listening` sections hold keywords only (`standards_listening.md`): the episodes
+The kits' `## Listening` sections hold keywords only (the author's rule for them,
+`standards_listening.md`, is not yours to read): the episodes
 are matched after grading, from the episode index (`listening.md`). A checker searches for no
 episode and writes nothing into those sections.
 
@@ -326,7 +272,7 @@ status (the lint refuses one), and `cme.py save` releases a card only when your 
    tag>'` per card (no tag for `guideline: none`). A `confirmed` or `agreed` row that states the
    filled-in sentence as it reads settles the card from there (the document, its recommendation
    number or page as the row gives it, and its date, as the source); any other row only once
-   you have read its page and confirmed it, as §0 step 3 says; a passage settles it as §0 says.
+   you have read its page and confirmed it, as `evidence_rows.md` §1 says; a passage settles it as §0 says.
    One that says otherwise makes the card `contradicted`, after the same reading. Only the cards it does not
    settle go to the routes below, the tagged guideline first.
 3. **The tagged guideline first** of the other routes. A card with a `guideline` tag (rule 13) is checked against
@@ -373,18 +319,7 @@ status (the lint refuses one), and `cme.py save` releases a card only when your 
    The date is `YYYY`, `YYYY-MM` or `YYYY-MM-DD`: the source's own date (its publication or last
    revision), not today's.
 
-**Cards the learner asked for** (`requests.md` §4; Scope `cards`): the list file is
-`requested_cards.md` itself, cards only, no claims. Check each card as above and write an output
-file holding only the `## Cards` section, one line per card in the file's order; no `Checked:` or
-`Keys contradicted:` lines, no listening, no figures. The file exists already (an earlier request)
-→ keep its lines and add those of the cards that have none. Without helpers the examiner writes
-the same lines (§5). `cme.py request-card` counts them; `save` and `close` release only the
-`verified`.
-
-**Cards from past rounds** (Scope `cards`; `backfill.md`): the list file is a kit of cards alone
-(`kit_backfill.md`), with the plan beside it (`plan.json`: the learner's `guideline_region`). Do
-this section only, for every card of the list, and write an output file with the `## Cards`
-section alone; `cme.py finish-backfill` reads it as `finish-prepare` does, below.
+**Scope `cards`** (a card the learner asked for in a round; cards from past rounds): `evidence_scope.md` §2.
 
 `cme.py finish-prepare` reads the lines and prints counts only. A card without a line, a line out
 of form, a drop without `tried:`, or more than a third of the kit's cards dropped for anything but

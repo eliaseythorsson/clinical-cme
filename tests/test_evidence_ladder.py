@@ -71,6 +71,8 @@ def test_an_unconfirmed_row_is_a_miss_and_the_library_is_asked_for(work):
     (row,) = out["claims"][0]["cited"]
     assert row["status"] == "unconfirmed" and "passage" not in row  # no page to read it against
     assert out["misses"] == ["1", "2"] and out["library"] == "not brought in"
+    # rows may come back: the checker is sent to their steps and to rule 16 (issue #483)
+    assert "evidence_rows.md" in out["read"] and "standards_evidence.md" in out["read"]
     assert "library.db.gz" in out["then"] and "again" in out["then"]
     # brought in: the same claim gets its passage, and nothing is missed any more
     library(work)
@@ -208,6 +210,7 @@ def test_the_briefs_name_the_steps_and_the_order():
     with open(os.path.join(here, "evidence_library.md"), encoding="utf-8") as fh:
         lib = fh.read()
     assert "**Settled by:**" in check and "`misses`" in check
+    assert "`read`" in check and "evidence_rows.md" in check  # where the rows' steps are (#483)
     for step in cme.LADDER_STEPS:
         assert "`%s`" % step in check, step
     assert "only when a claim misses" in lib and "Economy" in lib

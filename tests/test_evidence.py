@@ -311,6 +311,7 @@ def test_without_an_index_it_says_so_and_where_the_open_one_is(work):
     out = work.run_json("evidence-match", "--work", work.path, "--find", "1=sepsis; fluids")
     assert out["indexes"] == [] and out["claims"] == []
     assert out["open_index"] == cme.EVIDENCE_URL and "evidence_check.md" in out["note"]
+    assert "read" not in out  # no library: the checker opens no file about rows (issue #483)
 
 
 def test_it_finds_each_claims_passages_in_the_indexes_of_the_work_folder(work):

@@ -104,7 +104,7 @@ On while the skill is being tested (`config.testing`; `testing` true in the `sta
 
 "Make a card for the levetiracetam dose", "can I get a flashcard on that?": in any round, at any
 turn, the learner may ask for a card on a fact. It is written as a cloze card by rule 13
-(`standards_cards.md`, read it now), checked like every card, and added to their deck at the
+(`standards_cards.md` and `standards_cards_writing.md`, read them now), checked like every card, and added to their deck at the
 close with the round's tags. Blinding holds throughout (rule 1, SKILL.md "Sealed"):
 
 - **Flashcards off** (`request-card` says so): no card is written. Say so in one line and offer

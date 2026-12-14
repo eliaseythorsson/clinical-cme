@@ -340,7 +340,7 @@ def test_the_docs_name_the_file_and_the_page_source():
     for doc in (read("docs", "personal-library.md"), read("docs", "graded-ai-pass.md")):
         assert er.SETTLED_FILE in doc
     skill = ("plugins", "clinical-cme", "skills", "clinical-cme")
-    assert "`page`" in read(*skill, "references", "evidence_check.md")
+    assert "`page`" in read(*skill, "references", "evidence_rows.md")
     assert "`page`" in read(*skill, "scripts", "cme_engine", "tables.py")
 
 
