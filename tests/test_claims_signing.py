@@ -221,3 +221,17 @@ def test_the_owners_edit_reaches_his_round_without_history_or_comments(tmp_path)
     assert got["url"] == oup and got["standing"] == "signed" and got["uses"]["key"]
     plan = json.dumps(w.read_json("next", "claims_plan.json"))
     assert "history" not in plan and "comments" not in plan and "table 5" not in plan
+
+
+def test_open_names_the_page_and_the_comment_review_only_with_a_signing_page(tmp_path):
+    """Issue #436: "process my comments" (requests.md §1) follows the bank's procedure on the
+    owner's page; `open` names both, and only when the setting is set."""
+    w = Learner(tmp_path / "w").setup(tmp_path, config={"claims_signing": SLUG})
+    out = w.open()
+    assert out["claims_signing"] == {"page": SLUG, "comment_review": cme.CLAIMS_COMMENT_REVIEW}
+    assert cme.CLAIMS_COMMENT_REVIEW.startswith(
+        "https://raw.githubusercontent.com/eliaseythorsson/clinical-cme-claims/main/"
+    )
+    assert cme.CLAIMS_COMMENT_REVIEW.endswith("/tools/comment_review_prompt.md")
+    off = Learner(tmp_path / "off").setup(tmp_path)
+    assert "claims_signing" not in off.open()
