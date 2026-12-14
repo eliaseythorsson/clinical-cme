@@ -26,8 +26,9 @@ from .cards import (
     send_rewrites_at_prepare,
     suspend_for_records,
 )
-from .claims_checks import checks_compose, checks_submission
-from .claims_format import claim_line, read_bank_file
+from .claims import claims_round, claims_secret
+from .claims_checks import checks_compose, checks_readings, checks_submission
+from .claims_format import claim_line, claim_reading_line, read_bank_file, read_readings_file
 from .clock import read_times, stamp
 from .constants import LADDER_STEPS, PARAGRAPHS, PREPARED_MAX_AGE_DAYS
 from .guidelines import (
@@ -41,7 +42,7 @@ from .guidelines import (
     round_tag_results,
 )
 from .keys import check_key_headers
-from .layout import PREPARED_PATH, claims_path
+from .layout import PREPARED_PATH, claims_path, readings_path
 from .lint import (
     folder_claim_statements,
     lint_lines,
@@ -616,6 +617,7 @@ def _checks_counts(checks, files, out):
             "checks": {
                 "claims": checks["claims"],
                 "bank": checks["bank"],
+                "bank_claims": checks["bank_claims"],
                 "findings": checks["findings"],
                 "keys_not_signed": checks["keys_not_signed"],
                 "cut": checks["cut"],
@@ -819,14 +821,24 @@ def _stash_prepared(args, work, info, st, plan, files, has, results, tagged, out
         if sent is not None:
             out["deck"] = sent
 
+    claims_out = plan.get("claims_first") is True and not args.no_evidence
+    secret = None
+    if claims_out:  # the learner's claims secret, kept in the ledger from now on (issue #422)
+        secret = claims_secret(st, info)
+        if st.get("claims_secret") != secret:
+            st["claims_secret"] = secret
+        else:
+            secret = None  # already in the ledger: no write for it
+
     def stashed(out, _):
         publish_json(work, PREPARED_PATH, prepared_doc(st, plan, files, has))
         out.update({"gen": content_gen(st), "has": has, "stashed": True})
-        if plan.get("claims_first") is True and not args.no_evidence:
+        if claims_out:
             out["claims_out"] = _write_claims_out(work, info, st, today_from(args))
         return out
 
-    # the guideline records filed with the round: a write that cannot alter it
+    # the guideline records filed with the round: a write that cannot alter it (the claims
+    # secret, made now, likewise)
     moved = bool(suspended and (suspended["new"] or suspended["lifted"]))
     commit(
         work,
@@ -834,7 +846,7 @@ def _stash_prepared(args, work, info, st, plan, files, has, results, tagged, out
         out,
         st,
         today_from(args),
-        None if doc is None and not moved and sent is None else NEUTRAL,
+        None if doc is None and not moved and sent is None and secret is None else NEUTRAL,
         guidelines=doc,
         then=stashed,
     )
@@ -845,17 +857,32 @@ def _write_claims_out(work, info, st, today):
     with standing checked into the publish set (claims_path, with the round's id), for a later
     step to submit to the claims bank; nothing is sent. A file of the same round already in the
     store (the round prepared again) keeps its claims, a claim of the same id written anew.
-    Returns counts and the store path only."""
+    Beside it (issue #422), the round's readings of the bank claims it read again
+    (readings_path; checks_readings), kept likewise. Returns counts and the store paths only."""
+    folder = os.path.join(work, NEXT_DIR)
     rel = claims_path(st.get("next_id"))
-    claims, counts = checks_submission(os.path.join(work, NEXT_DIR), today)
-    if not claims:
-        return dict(counts, file=None, kept=0)
-    path = store_file(work, info, rel)
-    kept = read_bank_file(read_text(path), submission=True)[0] if path else []
-    ids = {c["id"] for c in claims}
-    kept = [c for c in kept if c.get("id") not in ids]
-    publish_text(work, rel, "".join(claim_line(c) + "\n" for c in kept + claims))
-    return dict(counts, file=rel, kept=len(kept))
+    claims, counts = checks_submission(folder, today)
+    out = dict(counts, file=None, kept=0)
+    if claims:
+        path = store_file(work, info, rel)
+        kept = read_bank_file(read_text(path), submission=True)[0] if path else []
+        ids = {c["id"] for c in claims}
+        kept = [c for c in kept if c.get("id") not in ids]
+        publish_text(work, rel, "".join(claim_line(c) + "\n" for c in kept + claims))
+        out.update(file=rel, kept=len(kept))
+    rnd = claims_round(claims_secret(st, info), st.get("next_id"))
+    readings, read = checks_readings(folder, today, rnd)
+    read.update(file=None, kept=0)
+    if readings:
+        rel = readings_path(st.get("next_id"))
+        path = store_file(work, info, rel)
+        kept = read_readings_file(read_text(path))[0] if path else []
+        ids = {r["claim"] for r in readings}
+        kept = [r for r in kept if r.get("claim") not in ids]
+        publish_text(work, rel, "".join(claim_reading_line(r) + "\n" for r in kept + readings))
+        read.update(file=rel, kept=len(kept))
+    out["readings"] = read
+    return out
 
 
 def cmd_present(args):

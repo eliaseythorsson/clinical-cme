@@ -27,6 +27,8 @@ DEFAULT_CONFIG = {
     # topic is answered well (EVIDENCE_DEPTHS)
     "claims_first": False,  # items are written from checked claims first (spec #394); not shown
     # to the learner yet; read through usage.claims_first
+    "claims_reread": True,  # with claims_first, each preparation reads CLAIMS_EXTRA_REREADS due
+    # bank claims again beyond those drawn (issue #422, ADR 0033); read through usage.claims_reread
     "target_sessions_per_week": 3,
     "review_interval_days": 42,
     # the ladder; this one (INTERVALS_DAYS, the default before the presets) reads as the spacing
@@ -127,6 +129,7 @@ PARAGRAPH_MAX = 4000  # characters kept of a paragraph
 # learner turns them off (`save` releases none), and one prepared without them has none (issue #113).
 # `cards_per_round` likewise: `save` releases no more than the budget in effect (issue #203).
 CONTENT_NEUTRAL_CONFIG = (
+    "claims_reread",
     "testing",
     "reminders",
     "prepare_task",
@@ -269,6 +272,11 @@ EVIDENCE_URL = (
 CLAIMS_BANK_URL = "https://raw.githubusercontent.com/eliaseythorsson/clinical-cme-claims/main/"
 CLAIMS_BANK_DIR = "claims_bank"
 CLAIMS_FETCH_FILE = "claims_fetch.sh"
+# Reading the bank again (issue #422, ADR 0033): with `claims_reread` on, each preparation reads
+# this many due bank claims of the plan's sub-topics again beyond those drawn, a signed one only
+# when its own draw falls under CLAIMS_SIGNED_SAMPLE
+CLAIMS_EXTRA_REREADS = 3
+CLAIMS_SIGNED_SAMPLE = 0.1
 LISTEN_LINK_RE = re.compile(r"^https?://[^\s<>\"']+$")
 # A feed's URL: http(s), and none of the characters that end or open a quoted shell word (' " ` $
 # \), so the checker can put it in single quotes for curl (evidence_check.md §6).

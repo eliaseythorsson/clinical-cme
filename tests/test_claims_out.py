@@ -18,6 +18,15 @@ from test_finish_prepare import Next
 
 DAY = "2026-11-02"
 POINT = "RHEUM-01b#1"  # a decision point of the default blueprint, which the bank's check reads
+NO_READINGS = {
+    "written": 0,
+    "agree": 0,
+    "disagree": 0,
+    "unreachable": 0,
+    "out_of_form": 0,
+    "file": None,
+    "kept": 0,
+}
 
 
 def wid(cid, **fields):
@@ -94,6 +103,7 @@ def test_only_the_claims_the_checker_confirmed_are_written_with_standing_checked
         "out_of_form": 0,
         "file": rel,
         "kept": 0,
+        "readings": NO_READINGS,  # no bank claim read again
     }
     assert rel in [f["as"] for f in out["files"]]
     assert "widget" not in r.stdout.lower()  # counts and the file's name only

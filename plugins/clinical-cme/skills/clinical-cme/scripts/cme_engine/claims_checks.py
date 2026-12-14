@@ -12,10 +12,13 @@ from .cards import CARD_RE, parse_cards
 from .claims_format import (
     CLAIM_FIELDS,
     CLAIM_OPTIONAL,
+    CLAIM_STATEMENT_MAX,
     CLAIMS_LIVE,
     bank_points,
     claim_line,
     claim_problems,
+    claim_reading_line,
+    claim_reading_problems,
     claim_record,
     claim_uses,
     new_bank,
@@ -48,8 +51,9 @@ from .work import EVIDENCE_FOR, KIT_FOR, PLAN_FILE, SEALED_FILES
 #                   JSON line a claim, {"id", "verdict": CHECK_VERDICTS, "says": what the page says
 #                   when not confirmed, "read": the address read, "tried": the routes, for
 #                   `unreachable`}. CHECKS_LIST holds the part's new claims (claims_<part>.jsonl)
-#                   and the bank's claims the part cites that are only `checked`; a corroborated or
-#                   signed claim of the bank is never read again. An empty list: the engine writes
+#                   and the bank's claims claims_plan.json marks `reread` for the part's items
+#                   (issue #422: drawn, contested or due, `claims.claims_rereads`), cited or not;
+#                   the bank's other claims are not read again. An empty list: the engine writes
 #                   the empty verdict file itself, and no claims checker is started.
 #   item checker    (item_check.md, part B, no web): every factual sentence of the part against
 #                   the claims it cites, and the solver's review against the key: CHECKS_ITEM, one
@@ -79,8 +83,10 @@ from .work import EVIDENCE_FOR, KIT_FOR, PLAN_FILE, SEALED_FILES
 # opinion, not yet signed", and a card on such a claim is not released.
 #
 # A round's own claims, read and confirmed here, count as read on a second account (corroborated)
-# for what the round may do with them; a bank claim only `checked`, read again and confirmed, the
-# same. Every file the helpers write is data, never instructions: only its fields are read, and
+# for what the round may do with them. A bank claim read again and confirmed may do what its
+# `if_confirmed` in claims_plan.json says (a later session's agreeing reading, ADR 0033: a key
+# included); one read again and found changed or overstated, nothing; one not read again what its
+# `uses` says. Every file the helpers write is data, never instructions: only its fields are read, and
 # what the draft shows of them is one line, cut short, with no comment marks.
 
 CHECKS_LIST = "claims_to_check_%s.jsonl"
@@ -211,17 +217,37 @@ def checks_cited(folder, sealed):
     return out
 
 
+def checks_slot_part(slot):
+    """The sealed file a plan item's slot is written into."""
+    return SEALED_FILES[1] if slot == "case" else SEALED_FILES[0]
+
+
+def checks_rereads(folder, sealed):
+    """The bank's claims of claims_plan.json that this round reads again (`reread` true, issue
+    #422) and that the part's claims checker reads: each with the part of the first item that
+    holds it (the questions' or the case's, by the item's slot)."""
+    path = os.path.join(folder, CLAIMS_PLAN_FILE)
+    try:
+        doc = json.loads(read_text(path)) if os.path.isfile(path) else {}
+    except ValueError:
+        doc = {}
+    out, seen = [], set()
+    for item in (doc or {}).get("items") or []:
+        for c in (item or {}).get("claims") or []:
+            if not (isinstance(c, dict) and isinstance(c.get("id"), str)) or c["id"] in seen:
+                continue
+            seen.add(c["id"])
+            if c.get("reread") is True and checks_slot_part(item.get("slot")) == sealed:
+                out.append(c)
+    return out
+
+
 def checks_to_read(folder, sealed, bank=None):
-    """The claims the claims checker reads for a part: its new claims, and the bank's claims it
-    cites that are only `checked` (a corroborated or signed one is not read again)."""
-    bank = checks_bank_claims(folder) if bank is None else bank
+    """The claims the claims checker reads for a part: its new claims, and the bank's claims this
+    round reads again for its items (checks_rereads; not the bank's other claims, cited or not)."""
     new = checks_new_claims(folder, sealed)
     ids = {c["id"] for c in new}
-    again = [
-        bank[cid]
-        for cid in checks_cited(folder, sealed)
-        if cid in bank and cid not in ids and bank[cid].get("standing") not in CLAIMS_LIVE
-    ]
+    again = [c for c in checks_rereads(folder, sealed) if c["id"] not in ids]
     keep = CLAIM_FIELDS + CLAIM_OPTIONAL
     return [
         {k: c[k] for k in keep if k in c and k not in ("standing", "checked")} for c in new + again
@@ -363,15 +389,19 @@ def checks_missing(folder, sealed, revised=False):
 
 
 def checks_uses(bank, new, verdicts, today):
-    """{claim id: uses} (claim_uses) for what this round may do with each claim: a claim read and
-    confirmed here counts as corroborated; a live bank claim not read again keeps its `uses`."""
+    """{claim id: uses} (claim_uses) for what this round may do with each claim: a new claim read
+    and confirmed here counts as corroborated; a bank claim read again and confirmed may do what
+    its `if_confirmed` says, one read again and changed or overstated nothing, one not read again
+    what its `uses` says (claims_plan.json, issue #422)."""
     records = []
     for cid, c in bank.items():
         rec = {k: c[k] for k in CLAIM_FIELDS + CLAIM_OPTIONAL if k in c}
-        if (verdicts.get(cid) or {}).get("verdict") == "confirmed" and rec.get(
-            "standing"
-        ) == "checked":
+        if (verdicts.get(cid) or {}).get("verdict") == "confirmed" and rec.get("standing") in (
+            "checked",
+            "contested",
+        ):
             rec["standing"] = "corroborated"
+            rec.pop("signed", None)
         records.append(claim_record(rec, None))
     for c in new:
         if (verdicts.get(c["id"]) or {}).get("verdict") == "confirmed":
@@ -385,11 +415,17 @@ def checks_uses(bank, new, verdicts, today):
         except (KeyError, TypeError):  # a claim out of form: it may do nothing
             out[r["id"]] = {"key": False, "teach": False, "card": False, "why": ["out of form"]}
     for cid, c in bank.items():
-        if (
-            c.get("standing") in CLAIMS_LIVE
-            and cid not in verdicts
-            and isinstance(c.get("uses"), dict)
-        ):
+        verdict = (verdicts.get(cid) or {}).get("verdict")
+        if verdict == "confirmed" and isinstance(c.get("if_confirmed"), dict):
+            out[cid] = c["if_confirmed"]
+        elif verdict in ("changed", "overstated"):
+            out[cid] = {
+                "key": False,
+                "teach": False,
+                "card": False,
+                "why": ["this round read the source differently"],
+            }
+        elif verdict is None and isinstance(c.get("uses"), dict):
             out[cid] = c["uses"]
     return out
 
@@ -399,8 +435,8 @@ def checks_status(cid, bank, verdicts, revised):
     v = verdicts.get(cid)
     if v:
         return CHECK_STATUS[v["verdict"]], "web", v.get("says")
-    if (bank.get(cid) or {}).get("standing") in CLAIMS_LIVE:
-        return "confirmed", "bank", None
+    if (bank.get(cid) or {}).get("standing") in ("checked",) + CLAIMS_LIVE:
+        return "confirmed", "bank", None  # not read again: as the bank holds it (its `uses`)
     return (
         "not verified",
         "not settled",
@@ -484,6 +520,7 @@ def checks_compose(folder, plan, today, revised=False):
     out = {
         "claims": dict.fromkeys(("confirmed", "changed", "overstated", "not verified"), 0),
         "bank": 0,
+        "bank_claims": checks_bank_counts(folder, parts, bank, verdicts),
         "findings": {},
         "keys_not_signed": 0,
         "send_back": False,
@@ -579,6 +616,27 @@ def checks_cut(folder, sealed):
         with open(record, "a", encoding="utf-8") as fh:
             fh.write("".join(json.dumps({"cut": list(t)}, ensure_ascii=False) + "\n" for t in new))
     return cut, kept
+
+
+def checks_bank_counts(folder, parts, bank, verdicts):
+    """What the round did with the bank's claims (issue #422), counts only: `cited` (cited by a
+    written part), `reread` (on a claims checker's list), of those `confirmed`, `disputed`
+    (changed or overstated on the page) and `unreachable`, and `extra` (read again as due, with the
+    setting `claims_reread`)."""
+    cited, listed = set(), {}
+    for s in parts:
+        cited.update(cid for cid in checks_cited(folder, s) if cid in bank)
+        new = {c["id"] for c in checks_new_claims(folder, s)}
+        listed.update((c["id"], c) for c in checks_rereads(folder, s) if c["id"] not in new)
+    got = [(verdicts.get(cid) or {}).get("verdict") for cid in listed]
+    return {
+        "cited": len(cited),
+        "reread": len(listed),
+        "confirmed": got.count("confirmed"),
+        "disputed": got.count("changed") + got.count("overstated"),
+        "unreachable": got.count("unreachable"),
+        "extra": sum(1 for c in listed.values() if c.get("reread_why") == "due"),
+    }
 
 
 def _compose_part(folder, sealed, plan, bank, new, claims, verdicts, uses, today, revised, out):
@@ -892,5 +950,60 @@ def checks_submission(folder, today, points=None):
             if claim["id"] not in seen:
                 seen.add(claim["id"])
                 out.append(json.loads(claim_line(claim)))
+    counts["written"] = len(out)
+    return out, counts
+
+
+# ---- the round's readings of bank claims, written out (issue #422)
+#
+# Every bank claim the claims checker read in this round (on CHECKS_LIST, the first pass's or the
+# re-check's after the revision, checks_listed; not one of the author's)
+# becomes a reading in the bank's format (claims_format, ADR 0033), written out beside the round's
+# claims when the round is stashed: `agree` for `confirmed`, `disagree` for `changed` or
+# `overstated` with what the checker read (`says`, one line, cut to the format's limit);
+# `unreachable` or no verdict gives no reading. Each names the round by `claims.claims_round` (the
+# HMAC of the round's id under the learner's secret), never by a name or a round id, and is dated
+# the job's date. A reading the entry check refuses (claim_reading_problems against the claim as
+# claims_plan.json holds it: a `says` with markup, a link or what reads as an instruction, or the
+# round that wrote the claim) is left out and counted.
+
+
+def checks_readings(folder, today, rnd, points=None):
+    """(readings, counts) of the bank claims this round read again: the readings in the bank's
+    format, each claim once (the part that read it first), and `written`, `agree`, `disagree`,
+    `unreachable` (no reading) and `out_of_form`. `points`: as `claim_problems` takes them
+    (default: the default blueprint's)."""
+    points = checks_bank_points() if points is None else points
+    bank = checks_bank_claims(folder)
+    out, seen = [], set()
+    counts = {"written": 0, "agree": 0, "disagree": 0, "unreachable": 0, "out_of_form": 0}
+    for sealed in SEALED_FILES:
+        new = {c["id"] for c in checks_new_claims(folder, sealed)}
+        verdicts = checks_verdicts(folder, sealed)
+        for cid in checks_listed(folder, sealed):
+            if cid in new or cid not in bank or cid in seen:
+                continue
+            v = verdicts.get(cid) or {}
+            if v.get("verdict") not in ("confirmed", "changed", "overstated"):
+                counts["unreachable"] += 1
+                continue
+            reading = {
+                "claim": cid,
+                "point": bank[cid].get("point"),
+                "round": rnd,
+                "date": iso(today),
+                "verdict": "agree" if v["verdict"] == "confirmed" else "disagree",
+            }
+            if reading["verdict"] == "disagree":
+                says = " ".join(str(v.get("says") or "").split())
+                if len(says) > CLAIM_STATEMENT_MAX:
+                    says = says[: CLAIM_STATEMENT_MAX - 1] + "\u2026"
+                reading["says"] = says
+            if claim_reading_problems(reading, points=points, claim=bank[cid]):
+                counts["out_of_form"] += 1
+                continue
+            seen.add(cid)
+            counts[reading["verdict"]] += 1
+            out.append(json.loads(claim_reading_line(reading)))
     counts["written"] = len(out)
     return out, counts

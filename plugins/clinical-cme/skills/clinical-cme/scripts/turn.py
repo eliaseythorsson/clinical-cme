@@ -795,17 +795,25 @@ def author_brief(flags):
 
 
 def author(work, parts, model, wait, brief="author.md"):
+    """The author's helper; with `author_claims.md` its brief names the bank's claims for the plan,
+    `claims_plan.json` in the folder it writes into (issue #422)."""
     folder = os.path.abspath(work)
+    claims = (
+        " Claims: %s." % os.path.join(folder, "claims_plan.json")
+        if brief == "author_claims.md"
+        else ""
+    )
     return {
         "role": "author",
         "description": "Prepare the round",
         "model": model or "examiner",
         "background": not wait,
         "wait": wait,
-        "brief": 'Follow %s. Plan: %s. Write into: %s. Parts: %s. Reply only "done".'
+        "brief": 'Follow %s. Plan: %s.%s Write into: %s. Parts: %s. Reply only "done".'
         % (
             os.path.join(SKILL, "references", brief),
             os.path.join(folder, "plan.json"),
+            claims,
             folder,
             parts,
         ),

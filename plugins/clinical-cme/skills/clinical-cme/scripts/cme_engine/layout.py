@@ -30,6 +30,14 @@ def claims_path(sid):
     return "data/claims/%s.jsonl" % sid
 
 
+def readings_path(sid):
+    """A round's readings of bank claims, written out beside its claims at `finish-prepare` with
+    `claims_first` (issue #422): one reading a line, in the bank's format. A file of its own, as
+    the bank's check takes a submission's readings (`check.py --submission CLAIMS --readings
+    READINGS`)."""
+    return "data/claims/%s.readings.jsonl" % sid
+
+
 GUIDELINES_PATH = "data/guidelines.json"
 GUIDELINES_KIND = "guideline_checks"
 STORE_DIRS = ("data/sessions/", "data/reviews/", "data/testing/")

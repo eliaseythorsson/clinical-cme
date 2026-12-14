@@ -297,6 +297,7 @@ def settings_in_effect(st, section):
             out[k] = out.get(k) is not False
         out["evidence_ladder"] = bool(out["evidence_ladder"])
         out["claims_first"] = out.get("claims_first") is True
+        out["claims_reread"] = out.get("claims_reread") is not False
     else:
         out["podcast_sources"] = podcast_sources(out["podcast_sources"], "profile.podcast_sources")
     return out
@@ -313,6 +314,7 @@ def check_setting_changes(changes):
         "listening",
         "evidence_ladder",
         "claims_first",
+        "claims_reread",
         "figures",
         "flashcards",
         "under_the_hood",

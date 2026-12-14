@@ -58,5 +58,6 @@ One JSON object per line, one line per claim of the list, in its order, into the
 
 `says` is required for every verdict but `confirmed`, `tried` for `unreachable`. No other field,
 no markup. The engine reads the file: a claim without a line is not checked, and the round waits
-for it. A round's own claim you confirm may later go to the claims bank as read on its page, so
-confirm only what you saw.
+for it. A round's own claim you confirm may later go to the claims bank as read on its page, and a
+claim of the bank you read becomes a reading of it (agree for `confirmed`; disagree, with your
+`says`, for `changed` or `overstated`) that other rounds count, so confirm only what you saw.

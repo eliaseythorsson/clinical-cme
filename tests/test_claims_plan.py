@@ -64,20 +64,23 @@ def test_the_fetch_is_printed_and_written_never_run(tmp_path):
     sids, _ = plan_subtopics(w)
     out = claims(w)
     wanted = list(dict.fromkeys(s for s in sids if s))
+    bank = "https://raw.githubusercontent.com/eliaseythorsson/clinical-cme-claims/main/"
     assert [f["url"] for f in out["fetch"]] == [
-        "https://raw.githubusercontent.com/eliaseythorsson/clinical-cme-claims/main/claims/CARD/%s.jsonl"
-        % s
-        for s in wanted
+        bank + "%s/CARD/%s.jsonl" % (folder, s) for s in wanted for folder in ("claims", "readings")
     ]
     assert out["fetch"][0]["save"] == cme.claims_bank_file(w.path, wanted[0])
     assert out["fetch"][0]["save"].endswith(
         os.path.join("claims_bank", "CARD", wanted[0] + ".jsonl")
     )
+    assert out["fetch"][1]["save"] == cme.claims_readings_file(w.path, wanted[0])
+    assert out["fetch"][1]["save"].endswith(
+        os.path.join("claims_bank", "readings", "CARD", wanted[0] + ".jsonl")
+    )
     script = w.p("next", "claims_fetch.sh")
     assert out["run"] == "sh " + script and "--fetched" in out["then"]
     with open(script, encoding="utf-8") as fh:
         lines = fh.read().splitlines()
-    assert len(lines) == len(wanted) and all(x.startswith("curl -fsSL") for x in lines)
+    assert len(lines) == 2 * len(wanted) and all(x.startswith("curl -fsSL") for x in lines)
     assert all("|| rm -f" in x for x in lines)  # a file the bank lacks leaves none
     assert not os.path.exists(w.p("next", "claims_plan.json"))
 
@@ -119,40 +122,46 @@ def test_each_standing_a_subtopic_without_claims_and_the_points(tmp_path):
         "withdrawn": 1,
         "lapsed": 1,
     }
-    assert out["claims"] == 4 and out["set_aside"] == 3
+    assert out["claims"] == 5 and out["set_aside"] == 2  # contested: offered, read again
     assert out["items"] == 2 and out["without_bank_file"] == 1  # the mcq has no sub-topic
     doc = w.read_json("next", "claims_plan.json")
     assert doc["kind"] == "claims_plan"
     item = next(i for i in doc["items"] if i["subtopic"] == first)
     got = {c["id"]: c for c in item["claims"]}
-    assert set(got) == {"c1", "c2", "c3", "c7"}
+    assert set(got) == {"c1", "c2", "c3", "c4", "c7"}
     use = {cid: (c["uses"]["teach"], c["uses"]["key"], c["uses"]["card"]) for cid, c in got.items()}
     assert use == {
         "c1": (True, False, False),  # checked: teach only
         "c2": (True, True, True),  # corroborated, tier 1 mechanism
         "c3": (True, True, True),  # a signed dose
+        "c4": (False, False, False),  # contested: nothing until read again
         "c7": (True, False, False),  # a dose not signed
     }
+    # contested: always read again, and once confirmed it may carry the key (issue #422)
+    assert got["c4"]["reread"] is True and got["c4"]["reread_why"] == "contested"
+    assert got["c4"]["if_confirmed"]["key"] is True
+    for c in got.values():  # what each may do once confirmed, given only when it is read again
+        assert ("if_confirmed" in c) is c["reread"] and ("reread_why" in c) is c["reread"]
     assert any("a later round reads it again" in why for why in got["c1"]["uses"]["why"])
     assert any("signed" in why for why in got["c7"]["uses"]["why"])
     assert got["c2"]["applies"] == "point 2" and got["c1"]["applies"].startswith("every point")
     assert got["c1"]["statement"] and got["c1"]["url"] == "https://example.org/c1"
     aside = {c["id"]: c["standing"] for c in item["set_aside"]}
-    assert aside == {"c4": "contested", "c5": "withdrawn", "c6": "lapsed"}
+    assert aside == {"c5": "withdrawn", "c6": "lapsed"}
     assert all("statement" not in c for c in item["set_aside"])  # no id the lint would take
     # a sub-topic claim holds for each point, a point's claim for that point only
     pts = {p["point"]: p["claims"] for p in item["points"]}
     assert pts == {
-        first + "#1": ["c1", "c3", "c7"],
-        first + "#2": ["c1", "c2", "c3", "c7"],
-        first + "#3": ["c1", "c3", "c7"],
+        first + "#1": ["c1", "c3", "c4", "c7"],
+        first + "#2": ["c1", "c2", "c3", "c4", "c7"],
+        first + "#3": ["c1", "c3", "c4", "c7"],
     }
     # a sub-topic with no bank file: an empty list, not an error
     for other in others:
         entry = next(i for i in doc["items"] if i["subtopic"] == other)
         assert entry["claims"] == [] and entry["set_aside"] == []
     # the lint knows the ids in use, never those set aside
-    assert cme.folder_claim_ids(w.p("next")) == {"c1", "c2", "c3", "c7"}
+    assert cme.folder_claim_ids(w.p("next")) == {"c1", "c2", "c3", "c4", "c7"}
 
 
 def test_a_file_that_fails_the_format_is_refused_in_one_line(tmp_path):

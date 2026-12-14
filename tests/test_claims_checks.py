@@ -429,13 +429,19 @@ def bank(cid, standing, **fields):
     return c
 
 
-def test_bank_claims_corroborated_or_signed_are_not_read_again(tmp_path):
-    plan = [bank("b1", "corroborated"), bank("b2", "signed"), bank("b3", "checked")]
-    folder = folder_with(tmp_path, [claim("qc1")] + plan, plan_claims=plan)
-    assert [c["id"] for c in cme.checks_to_read(folder, "sealed_questions.md")] == ["qc1", "b3"]
+def test_only_the_bank_claims_drawn_to_be_read_again_are_read(tmp_path):
+    """Issue #422: the claims checker reads the bank claims claims_plan.json marks `reread`, cited
+    or not; the others, a checked one cited included, are taken as the bank holds them."""
+    again = dict(bank("b4", "checked"), reread=True, reread_why="due")
+    again["if_confirmed"] = {"key": True, "teach": True, "card": True, "why": []}
+    plan = [bank("b1", "corroborated"), bank("b2", "signed"), bank("b3", "checked"), again]
+    cited = [c for c in plan if c["id"] != "b4"]
+    folder = folder_with(tmp_path, [claim("qc1")] + cited, plan_claims=plan)
+    assert [c["id"] for c in cme.checks_to_read(folder, "sealed_questions.md")] == ["qc1", "b4"]
     assert cme.checks_inputs(folder, "sealed_questions.md") == 2
     listed = cme.checks_lines(os.path.join(folder, "claims_to_check_questions.jsonl"))
-    assert [c["id"] for c in listed] == ["qc1", "b3"] and "standing" not in listed[1]
+    assert [c["id"] for c in listed] == ["qc1", "b4"] and "standing" not in listed[1]
+    assert "reread" not in listed[1] and "if_confirmed" not in listed[1]  # the claim's fields
     # the stems hold the text to present only, never the key
     stems = read(folder, "stems_questions.md")
     assert "A widget hums" in stems and "Tune it" not in stems and "qc1" not in stems
@@ -444,14 +450,47 @@ def test_bank_claims_corroborated_or_signed_are_not_read_again(tmp_path):
     write(
         folder,
         "claims_verdicts_questions.jsonl",
-        jsonl([{"id": i, "verdict": "confirmed"} for i in ("qc1", "b3")]),
+        jsonl([{"id": i, "verdict": "confirmed"} for i in ("qc1", "b4")]),
     )
     write(folder, "solver_questions.jsonl", jsonl([{"end": True}]))
     write(folder, "item_check_questions.jsonl", jsonl([{"end": True}]))
     assert cme.checks_missing(folder, "sealed_questions.md") == []
     out = cme.checks_compose(folder, {}, "2026-12-13")
-    assert out["bank"] == 2 and out["claims"]["confirmed"] == 4 and out["send_back"] is False
+    assert out["bank"] == 3 and out["claims"]["confirmed"] == 4 and out["send_back"] is False
+    assert out["bank_claims"] == {
+        "cited": 3,
+        "reread": 1,
+        "confirmed": 1,
+        "disputed": 0,
+        "unreachable": 0,
+        "extra": 1,
+    }
     assert "**Settled by:** bank" in read(folder, "evidence_questions.md")
+    # the checked claim not read again teaches only: a key on it is marked for the examiner
+    assert out["keys_not_signed"] == 1
+
+
+def test_a_bank_claim_read_again_and_confirmed_may_carry_the_key(tmp_path):
+    """Issue #422: a checked bank claim this round reads again and confirms is a later session's
+    agreeing reading: the key rests on it with nothing marked; read differently, it is sent back."""
+    again = dict(bank("b1", "checked"), reread=True, reread_why="drawn")
+    again["if_confirmed"] = {"key": True, "teach": True, "card": True, "why": []}
+    folder = folder_with(tmp_path, [again], plan_claims=[again])
+    os.remove(os.path.join(folder, "claims_questions.jsonl"))
+    assert cme.checks_inputs(folder, "sealed_questions.md") == 1
+    write(folder, "claims_verdicts_questions.jsonl", jsonl([{"id": "b1", "verdict": "confirmed"}]))
+    write(folder, "solver_questions.jsonl", jsonl([{"end": True}]))
+    write(folder, "item_check_questions.jsonl", jsonl([{"end": True}]))
+    out = cme.checks_compose(folder, {}, "2026-12-13")
+    assert out["keys_not_signed"] == 0 and out["findings"] == {} and out["send_back"] is False
+    assert out["bank_claims"]["confirmed"] == 1 and out["bank_claims"]["reread"] == 1
+    write(
+        folder,
+        "claims_verdicts_questions.jsonl",
+        jsonl([{"id": "b1", "verdict": "changed", "says": "monthly"}]),
+    )
+    out = cme.checks_compose(folder, {}, "2026-12-13")
+    assert out["send_back"] is True and out["bank_claims"]["disputed"] == 1
 
 
 def test_nothing_to_read_writes_the_empty_verdict_file_and_starts_no_claims_checker(tmp_path):
