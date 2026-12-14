@@ -39,14 +39,14 @@ holds, and the row is cited and checked by its `text`).
    claim the feedback rests on stays on the list, cited or not: a citation tells the checker
    where to look first, it does not replace the check.
 4. **The checker settles a cited claim by key, and judges the row itself.** It asks for the cited
-   rows by their ids (`evidence_check.md` §0) and decides on its own whether each says what the
+   rows by their ids (`evidence_rows.md` §1) and decides on its own whether each says what the
    claim says: the author's citation is no evidence that a row governs. A `confirmed` or
    `agreed` row that says what the claim says settles it alone (`Settled by:` names which). An `unconfirmed` or `stale` row is first read
    against the passage of its page: when the passage says the same (recommendation, strength,
    level), the claim is settled from the row and the row is confirmed; when it does not, nothing
    is confirmed and the claim goes on by the other routes. Where the passage has the wording
    but not the strength and level (a table read as text), those two are looked up on the web
-   alone, and the row is confirmed only when they were seen there (`evidence_check.md` §0). A
+   alone, and the row is confirmed only when they were seen there (`evidence_rows.md` §1). A
    row marked `wording: paraphrase` (a
    tester's export) has no page to read: it is checked against the guideline by the web routes
    first, as `evidence_library.md` says. A cited row that does not govern the

@@ -825,6 +825,15 @@ def _finds(values, flag):
     return out
 
 
+# What a checker reads before it settles a claim from a row (issue #483): the steps for rows and
+# rule 16 are files of their own, opened only when rows can come back (an index with rows, a row
+# the author cites, a library the learner keeps): `evidence-match` then says so.
+ROWS_READ = (
+    "rows of the learner's library: read references/evidence_rows.md and "
+    "references/standards_evidence.md (rule 16) before settling a claim from a row"
+)
+
+
 def cmd_evidence_match(args):
     """Passages for claims' keywords from the evidence indexes in the work folder
     (references/evidence_library.md): the checker's first route."""
@@ -864,6 +873,7 @@ def cmd_evidence_match(args):
         }
         place = learner_library(args.work)
         if place:  # the learner keeps one: on a miss it is brought in (the ladder, issue #273)
+            out["read"] = ROWS_READ
             out["library"] = "not brought in"
             out["then"] = (
                 "the learner keeps a library: bring in its database (%s) and ask again"
@@ -900,6 +910,9 @@ def cmd_evidence_match(args):
     if newer:  # a library built by a newer builder: read for what this plugin knows
         out["say"] = newer[0]
     misses = ladder_misses(args.work, indexes, claims, confirmed)
+    rows_held = any(index.row_count for index in indexes)
+    if cites or rows_held or misses or learner_library(args.work):
+        out["read"] = ROWS_READ
     if misses:
         out["library"] = "not brought in"
         out["misses"] = misses

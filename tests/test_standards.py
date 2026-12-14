@@ -758,6 +758,7 @@ ROLE_READS = {
         "standards_positions.md",
         "standards_cards.md",
         "standards_evidence.md",
+        "evidence_rows.md",
     ],
     "tag_check.md": ["checker_rules.md", "standards_region.md"],
     "author_backfill.md": ["standards.md", "standards_region.md", "standards_cards.md"],
