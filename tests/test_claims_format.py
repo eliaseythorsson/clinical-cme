@@ -1,14 +1,19 @@
 # SPDX-License-Identifier: MIT
-"""Issue #400 (spec #394, ADR 0032): one module owns the claims bank's format,
-`cme_engine/claims_format.py`: a claim's fields and entry check, the reader of a bank file or a
-submission, the standing transitions and what a round may do with a claim.
+"""Issue #400 (spec #394, ADR 0032), changed by issue #421 (spec #420, ADR 0033): one module owns
+the claims bank's format, `cme_engine/claims_format.py`: a claim's fields and entry check, the
+reader of a bank file or a submission, readings, the standing transitions, what a round may do
+with a claim and how often a round reads one again.
 
 The eight walkthroughs are the prototype's (`claims-bank-prototype.html`, branch
 `prototype/claims-pipeline`), step for step, with its standings renamed as the glossary names them
 (candidate → checked, verified → corroborated, reviewed → signed). After every step each claim's
 standing and its key, teach and card are what the prototype's `uses` gives, but for one change:
 a checked claim teaches (ADR 0032: "any round may teach from it"), where the prototype's candidate
-did not. The seed claims are the prototype's own words."""
+did not. The seed claims are the prototype's own words. The names in an action's "who" (anna,
+bjorn, elias) stand for rounds, and for the physician who signs; ADR 0033 changed two walkthroughs
+(#421): a later round of the learner whose round wrote a claim corroborates it ("corroborating
+your own claim"), and a round that agrees with a contested claim is counted, not refused ("two
+sessions disagree")."""
 
 import copy
 import json
@@ -152,19 +157,19 @@ WALKTHROUGHS = [
             (
                 corroborate("anna", "G3"),
                 "refused",
-                "the session that wrote a claim cannot corroborate it",
+                "the round that wrote a claim cannot corroborate it",
                 "G1:checked:-T- G2:checked:-T- G3:checked:-T- N1:checked:---",
             ),
             (
-                corroborate("bjorn", "G3"),
+                corroborate("anna-later", "G3"),
                 "done",
                 "now corroborated",
                 "G1:checked:-T- G2:checked:-T- G3:corroborated:KTC N1:checked:---",
             ),
             (
-                corroborate("bjorn", "G3"),
+                corroborate("anna-later", "G3"),
                 "refused",
-                "must come from another account",
+                "a round's reading counts once",
                 "G1:checked:-T- G2:checked:-T- G3:corroborated:KTC N1:checked:---",
             ),
         ],
@@ -227,8 +232,8 @@ WALKTHROUGHS = [
             ),
             (
                 corroborate("elias", "G3"),
-                "refused",
-                "only a physician settles it",
+                "done",
+                "stays contested",
                 "G1:checked:-T- G2:checked:-T- G3:contested:--- N1:checked:---",
             ),
             (
@@ -364,7 +369,7 @@ def test_the_reducer_leaves_its_input_as_it_was():
 def test_why_a_claim_may_not_carry_a_key():
     bank = seed()
     assert cme.claim_uses(bank, "G2")["why"] == [
-        "checked in one session only: no key or card until another account corroborates it"
+        "checked in one session only: no key or card until a later round reads it again and agrees"
     ]
     assert (
         "a dose from a review article needs a second, independent source"
@@ -376,15 +381,17 @@ def test_why_a_claim_may_not_carry_a_key():
     ]
 
 
-def test_only_a_physician_who_did_not_write_it_signs_a_claim():
+def test_any_physician_signs_any_claim_the_writer_included():
+    """ADR 0033: the claims are written by models, so the physician whose session wrote a claim
+    may sign it; only a physician signs."""
     bank = seed()
     refused = cme.claims_reduce(bank, review("G1"))  # no clinicians named
     assert refused["log"][0]["kind"] == "refused" and "physician" in refused["log"][0]["text"]
     by_anna = cme.claims_reduce(
         bank, {"type": "review", "who": "anna", "id": "G1", "agree": True}, clinicians={"anna"}
     )
-    assert by_anna["log"][0]["kind"] == "refused"
-    assert "other than the one whose session wrote" in by_anna["log"][0]["text"]
+    assert by_anna["log"][0]["kind"] == "done"
+    assert table(by_anna).startswith("G1:signed:KTC")
 
 
 def test_a_signed_claim_read_differently_stays_and_is_marked_for_a_second_look():
@@ -392,7 +399,7 @@ def test_a_signed_claim_read_differently_stays_and_is_marked_for_a_second_look()
     bank = cme.claims_reduce(bank, {"type": "contradict", "who": "bjorn", "id": "G1", "says": "x"})
     g1 = next(c for c in bank["claims"] if c["id"] == "G1")
     assert g1["standing"] == "signed" and g1["reread"]
-    assert g1["readings"] == [{"who": "bjorn", "says": "x"}]
+    assert g1["readings"] == [{"who": "bjorn", "verdict": "disagree", "says": "x"}]
     assert "marked for a second look" in cme.claim_uses(bank, "G1")["why"]
 
 

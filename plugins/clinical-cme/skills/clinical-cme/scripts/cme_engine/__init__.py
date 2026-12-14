@@ -49,8 +49,11 @@ work.json; every later command of the job reads it there (a `--today` given to i
 #     a claim's fields
 #     the entry check
 #     the bank's files
+#     readings
+#     a submission
 #     standing
 #     what a round may do
+#     reading again
 #   constants.py
 #     the defaults and the constants
 #   spacing.py

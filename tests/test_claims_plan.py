@@ -133,7 +133,7 @@ def test_each_standing_a_subtopic_without_claims_and_the_points(tmp_path):
         "c3": (True, True, True),  # a signed dose
         "c7": (True, False, False),  # a dose not signed
     }
-    assert any("another account" in why for why in got["c1"]["uses"]["why"])
+    assert any("a later round reads it again" in why for why in got["c1"]["uses"]["why"])
     assert any("signed" in why for why in got["c7"]["uses"]["why"])
     assert got["c2"]["applies"] == "point 2" and got["c1"]["applies"].startswith("every point")
     assert got["c1"]["statement"] and got["c1"]["url"] == "https://example.org/c1"
