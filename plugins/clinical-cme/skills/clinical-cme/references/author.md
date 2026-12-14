@@ -57,16 +57,9 @@ the conversation, and the keys must be good enough for another clinician to grad
    `recent_cases_any_topic`, `listening`, `podcast_sources`, `figures`, `under_the_hood` and
    `basis_question`.
 
-5. **The topic cards**, when the learner keeps a library of their own: if `cards.jsonl` is in
-   the output folder, run `python3 <this file's folder>/../scripts/cme.py topic-cards --work
-   <output folder> --plan <plan>` (description "Prepare the round"; it prints counts only) and
-   read `topic_cards.json` there: per item, the cards of its sub-topic, each a decision point
-   with a few rows of the guideline it cites (a row's `expanded` is its wording with
-   abbreviations written out, its `context` the population or setting of its table: rule 16). An item you place yourself (`new_in_domain`): once
-   you have chosen its sub-topic, run the command again with `--subtopic <its id>` and read that
-   sub-topic's cards under `subtopics`. The rows were matched by words and many do not govern
-   their point: write from a row only as rule 16 says, cite it on the list line by its id, and
-   never copy its text (no `cards.jsonl`: skip this step).
+5. **The learner's library**, when `cards.jsonl` is in the output folder: read
+   `author_library.md` (same folder): the topic cards to write from (rule 16) and where a card's
+   facts are looked up (no `cards.jsonl`: skip this step).
 
 Planning notes:
 
@@ -209,17 +202,8 @@ card its `guideline`: the tag (from the plan's decision points) the fact rests o
 only facts whose key is not in the plan's `card_facts` (the learner has those already); a known
 fact whose checked source now says something different gets its card again under the same key,
 marked `update: yes` (rule 13).
-**A card's fact from the library** (issue #390), when `cards.jsonl` is in the output folder:
-before you write the cards, look their facts up there, all in one call (description "Prepare
-the round"; it prints the rows to you only), with `python3 <this file's folder>/../scripts/cme.py
-evidence-match --work <output folder> --find 'c1=<two to five words the guideline would use>'
---tag 'c1=<the card's guideline tag>' --find 'c2=…'` (it reads the library in the folder; it is
-not a search). Use only the rows and passages it returns; ignore its `misses`, `library` and
-`then` (bringing the library itself in is the checker's job, never yours). Give a card the
-figures as the row gives them (number, unit, maximum, setting), in your own words (rule 16),
-never from memory where they differ. A fact it does not hold, write only when you are sure it
-is current guidance in the learner's region; when unsure, leave the card out. A card the
-checker drops costs its time and gives the learner nothing.
+**A card's fact from the library**, when `cards.jsonl` is in the output folder:
+`author_library.md` §2, before you write the cards.
 The plan's `cards_rewrite`, when present: read `standards_cards_rewrite.md` (same folder) and
 write each listed card again as it says (rule 13).
 

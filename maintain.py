@@ -213,6 +213,7 @@ AUTHOR_OPTIONAL = (
     "standards_positions.md",
     "standards_basis.md",
     "standards_evidence.md",
+    "author_library.md",
     "standards_cards_rewrite.md",
 )
 ROUND_CHECK = (
