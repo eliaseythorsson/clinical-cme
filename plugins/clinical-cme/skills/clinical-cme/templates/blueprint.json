@@ -1537,7 +1537,7 @@
      "points": [
       "Standard regimen and when a shorter four-month regimen is eligible [WHO TB module 4 2025]",
       "How drug-induced liver injury during treatment is managed and drugs reintroduced [WHO TB module 4 2025]",
-      "Who should be tested and treated for latent infection before biological therapy or transplant [EULAR infections 2022]"
+      "Who should be tested and treated for latent infection before biological therapy or transplant [EULAR infection screening points to consider 2022]"
      ],
      "aspects": {
       "management": 1.0,
@@ -1613,8 +1613,8 @@
     "ID-15b": {
      "label": "Infection on immunosuppressants and after transplant",
      "points": [
-      "At which steroid dose and duration Pneumocystis prophylaxis is started [EULAR infections 2022]",
-      "Which screening is done before biological therapy [EULAR infections 2022]"
+      "At which steroid dose and duration Pneumocystis prophylaxis is started [EULAR infection screening points to consider 2022]",
+      "Which screening is done before biological therapy [EULAR infection screening points to consider 2022]"
      ],
      "aspects": {
       "prevention": 1.0,

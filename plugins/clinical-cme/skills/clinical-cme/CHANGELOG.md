@@ -7,6 +7,11 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 
 ## Unreleased
 
+- **Default blueprint: one tag for the 2022 EULAR infection screening recommendations (#445).**
+  Three points (ID-12b#3, ID-15b#1, ID-15b#2) cited the document as `EULAR infections 2022`, two
+  others as `EULAR infection screening points to consider 2022`; all five now cite the latter, so
+  a library holding the document under that name gives all five a card. Its duplicate records
+  in the guideline checks and the open sources are gone. A ledger keeps its own blueprint.
 - **"Process my comments": the owner's private comments become suggested edits (#436, part of
   #420; ADR 0033's amendment).** With the setting `claims_signing`, `open` also prints
   `claims_signing`: the page's slug and `comment_review`, where the bank keeps the procedure
