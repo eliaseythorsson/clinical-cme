@@ -792,8 +792,8 @@ def _brief_drill(st, today, chosen, opts, rng):
                     "(case_design.md section 9). Keep it blind; reveal it in the feedback."
                     if target["slot"] == "case"
                     else "Build this focused question so the pattern is tempting but avoidable from "
-                    "the vignette (case_design.md sections 9 and 11). Keep it blind; reveal it "
-                    "in the feedback."
+                    "the vignette (case_design.md section 9, question_design.md section 11). "
+                    "Keep it blind; reveal it in the feedback."
                 ),
             }
 

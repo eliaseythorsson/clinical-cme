@@ -7,6 +7,12 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 
 ## Unreleased
 
+- **An author writing one part reads only that part's design.** `case_design.md` keeps what
+  every item needs; the MCQs and focused questions (§6, §11) moved to `question_design.md` and
+  the case formats (§5) to `case_formats.md`, section numbers kept. An author started for the
+  short questions alone reads about 3k characters less, one started for the case alone about
+  7k less (the round written at the session, where the learner waits for the questions); an
+  author writing both reads both, about 0.9k more than before. No change to the design rules.
 - **The author reads the optional rules only when the round uses them.** Listening (rule 8's
   section), position notes (rule 12), basis questions (rule 14, now in its own
   `standards_basis.md`) and topic cards (rule 16) are read only when the plan turns each on. A

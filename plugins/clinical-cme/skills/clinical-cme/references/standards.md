@@ -156,7 +156,7 @@ stem or in the opening of the case. In a case the learner must ask for it (it is
 results bank, and on the bank's "Add if not ordered" line); in a short question the item
 either tests that step (a focused question with aspect `testing`) or does not turn on the
 result. The exception is an `interpretation` question, where the result to interpret is the
-question (`case_design.md` §11.1).
+question (`question_design.md` §11.1).
 
 1. **What counts as a crux test.** A test is the crux of an item when all three hold:
    - its result settles the diagnosis or the decision: with it in hand, the alternatives no
@@ -267,7 +267,7 @@ case's elements are grouped under a line `Stage 1` and a line `Stage 2` (a one-s
 one group, or none). An MCQ has none: its key is the correct option. The engine copies the
 elements into the grading form, where the examiner marks each hit, partial or missed, so
 write each as one line that can be marked against an answer (what makes a good element:
-`case_design.md` §11.3 for a focused question; for the case, the decisions of each stage).
+`question_design.md` §11.3 for a focused question; for the case, the decisions of each stage).
 
 ```
 <!-- rubric: Q4 -->

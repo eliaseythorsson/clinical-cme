@@ -39,7 +39,9 @@ the conversation, and the keys must be good enough for another clinician to grad
    - `standards_basis.md` (rule 14, basis questions), when the plan has a `basis_question`;
    - `standards_evidence.md` (rule 16, topic cards), when `cards.jsonl` is in the output folder
      (step 5).
-2. `case_design.md`, all of it: how items are designed.
+2. `case_design.md`, all of it: how items are designed; with it `question_design.md` when you
+   write the short questions or `kit_questions.md`, and `case_formats.md` when you write the
+   case.
 3. `feedback_guide.md`, all of it: the feedback the kits' prepared blocks (rule 8) are written
    as, the rules it keeps (sources: §3) and which parts the examiner writes live (§7); and
    `evidence_depth.md` when the plan gives an item a `depth`.
@@ -98,7 +100,7 @@ Planning notes:
 - An item with `depth` in the plan gets a `deeper` block in its kit section, at that level,
   and a line on the verification list for each study it names (rule 8). The item itself is
   written no differently: the depth is about its feedback, not its difficulty.
-- A `drill` is built into its item (`drills.md`; `case_design.md` §11.5).
+- A `drill` is built into its item (`drills.md`; `question_design.md` §11.5).
 - Unless the plan's `listening` is false, each kit ends with `## Listening` (rule 8): the
   `Sources` line from the plan's `podcast_sources`, and one line per topic with the point
   tested, its likely failure points, the topic's keywords (`names:` the disease, organism or
@@ -157,7 +159,7 @@ In this order:
      scenario in which it would be right.
    - Focused question: its **rubric block** right after the header (two to four one-line
      elements, rule 9); best answer (two to four sentences); acceptable alternatives and how
-     they score; unacceptable answers (`case_design.md` §11.3).
+     they score; unacceptable answers (`question_design.md` §11.3).
 2. **Pre-flight**: one line (`case_design.md` §8, lines 6 and 10–16; the last three are
    rules 5–7).
 3. **Verification list**: one precise search per claim the feedback will rest on (guideline
@@ -166,7 +168,7 @@ In this order:
    written from a topic card's row, `rows: <row id>` (rule 16).
 4. **The text to present**, exactly as the learner will see it, between
    `<!-- present: questions -->` and `<!-- /present -->`: MCQs first, then focused questions,
-   numbered on ("Question 4 — focused"), ending with the answer prompt (`case_design.md`
+   numbered on ("Question 4 — focused"), ending with the answer prompt (`question_design.md`
    §11.4). No titles, no topic words.
 
 ### `sealed_case.md`
@@ -178,14 +180,14 @@ In this order:
    of every investigation a competent clinician might reasonably order here, each as it would
    be reported, typically ten to fifteen; one line "Add if not ordered: <decisive test>; with:
    <one or two other reasonable tests>"; the clinical course to Stage 2; the Stage 2 questions
-   (`case_design.md` §5). The examiner reads only this block before the final answers, so it
+   (`case_formats.md` §5). The examiner reads only this block before the final answers, so it
    holds no diagnosis, no key, no alternatives and no rubric.
 3. **Novelty and pre-flight**: one line each (`case_design.md` §8, lines 1–5, 7–9 and 14–16,
    the last three being rules 5–7; §10).
 4. **Verification list**: three to six precise searches, each with its block ids, as above.
 5. **The text to present**: Stage 1 (or the whole one-step case), exactly as the learner will
    see it, between `<!-- present: case -->` and `<!-- /present -->`, headed "Case", ending with
-   the answer-format prompt (`case_design.md` §5). Stage 2 is not written as a block: it is
+   the answer-format prompt (`case_formats.md` §5). Stage 2 is not written as a block: it is
    assembled from the bank after the learner's Stage 1 answer.
 
 ### `kit_questions.md` and `kit_case.md`
