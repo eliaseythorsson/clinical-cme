@@ -41,6 +41,19 @@ def test_an_exception_labelled_as_a_list_item_extends_the_statement_before_it():
         assert words in one["text"].replace(" ,", ",")
 
 
+def test_an_exception_set_apart_by_a_blank_line_with_a_small_lettered_item_is_joined_too():
+    body = [
+        LEAD + " (1B), except",
+        "",
+        "1. in adults with a recent widget infection, who add a double gear (2C); or",
+        "",
+        "2. in adults with severe widget failure, who add a triple gear (2C).",
+    ]
+    rows = er.graded_rows(pages(body))
+    assert len(rows) == 1 and rows[0]["grade"] == "1B; 2C; 2C"
+    assert "except 1. in adults with a recent" in rows[0]["text"].replace(" ,", ",")
+
+
 def test_a_list_after_a_statement_without_such_a_word_still_starts_rows_of_its_own():
     body = [
         LEAD + " (1B):",
@@ -54,6 +67,7 @@ def test_a_list_after_a_statement_without_such_a_word_still_starts_rows_of_its_o
 def test_the_joining_word_must_stand_straight_before_the_label():
     assert er._graded_joined_item(", except\n1) In adults with widgets") > 0
     assert er._graded_joined_item(" unless\na) The widget count is low") > 0
+    assert er._graded_joined_item(", except\n\n1. in adults with widgets") > 0
     assert er._graded_joined_item(", and\n1) In adults with widgets") == 0
     assert er._graded_joined_item(", except in children.\n1) In adults") == 0
     assert er._graded_joined_item(", or\n1) In adults\n2) In children") == 0

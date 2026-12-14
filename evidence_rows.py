@@ -2799,25 +2799,27 @@ GRADED_CAPITAL_WORD = re.compile(r"[A-Z](?:[a-z]|\s[a-z])")  # "In", "A widget"
 
 
 # what joins an exception or an alternative to the clause before it, where a list's label
-# follows (issue #424): ", except", ", unless", ", or" (a colon after it perhaps)
+# follows (issue #424): ", except", ", unless", "; or" (a colon after it perhaps, and a blank
+# line where the list is set apart), then the item's label: "1.", "2)", "(a)", "(ii)"
 GRADED_JOINS = re.compile(
-    r"\s*[,;]?\s*(?:except|unless|or)\b(?:\s+(?:for|in|if|when|where))?[ \t]*:?[ \t]*\n?[ \t]*"
+    r"\s*[,;]?\s*(?:except|unless|or)\b(?:\s+(?:for|in|if|when|where))?[ \t]*:?\s*"
 )
+GRADED_ITEM_LABEL = re.compile(r"(?:\(?\d{1,2}[.)]|\(?[a-h][.)]|\(?[ivx]{1,4}\))(?=\s)")
 
 
 def _graded_joined_item(between):
     """Where `between` (from a marker to the next one) is a word that makes what follows an
     exception or an alternative of the statement before ("except", "unless", "or"), then a
-    list's label (GRADED_LABEL) and that item's words, with no other label: where the item
-    starts (past its label), so that it extends the statement as a second marker does (issue
-    #424); else 0."""
+    list's label (GRADED_ITEM_LABEL) and that item's words, with no other label: where the
+    item starts (past its label), so that it extends the statement as a second marker does
+    (issue #424); else 0."""
     m = GRADED_JOINS.match(between)
-    if not m:
+    label = m and GRADED_ITEM_LABEL.match(between, m.end())
+    if not label:
         return 0
-    labels = list(GRADED_LABEL.finditer(between))
-    if len(labels) != 1 or labels[0].start() != m.end() or labels[0].group("bullet"):
+    if any(x.start() != m.end() for x in GRADED_LABEL.finditer(between)):
         return 0
-    return labels[0].end()
+    return label.end()
 
 
 def _goes_on_across(between):
@@ -2960,7 +2962,7 @@ def graded_rows(pages, bar_signs=False, headings=False, repeats=None):
             prev is not False
             and lo == prev_end
             and len(between) < 400
-            and _goes_on_across(between)
+            and _goes_on_across(between[joined:])
             and (joined or not GRADED_LABEL.search(between))
             and re.match(r"\s*(?:[a-z,;]|or\b|and\b)", between)
             and not GRADED_SENTENCE.search(between[joined:])
