@@ -28,7 +28,7 @@ learner answers. If `prepared.ready` lists some files, only what is missing is w
   `questions`, waited for, before Stage 1's answer), then their checker.
 - **Evidence**: a checker is started in the background for every sealed file without an
   evidence file. Without helpers, the examiner runs each part's verification list only after
-  that part's answers are in (`evidence_check.md` §5), and writes the verdicts on that part's
+  that part's answers are in (`evidence_self_check.md`), and writes the verdicts on that part's
   cards into its evidence file (§8): a card without one is never released.
 - **Listening**: nothing to prepare beyond the kits' keywords; the episodes are matched after
   grading (`listening.md`).

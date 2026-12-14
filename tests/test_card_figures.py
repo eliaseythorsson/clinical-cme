@@ -2,7 +2,7 @@
 """A figure link on a visual card (issue #206, parent #192; ADR 0016, rule 13): the author marks a
 card whose fact is seen (an imaging sign, an ECG pattern, a rash) with `visual: <what the image
 must show>`; the checker, which searches, adds `figure: <link> | <source> | look: <…>` by the rule
-for feedback figures (evidence_check.md §7), or `figure: none found`. The lint only warns about a
+for feedback figures (evidence_figures.md), or `figure: none found`. The lint only warns about a
 figure (and sends the checker back once); `save` carries a verified card's figure in form; the deck
 shows it on the card's back only, as a link with what to look at. Links only, never an image."""
 
@@ -328,8 +328,9 @@ def test_full_keeps_every_card_figure_beside_the_feedbacks(tmp_path):
 def test_the_rule_and_the_checker_brief_describe_card_figures():
     rule = Path(os.path.join(SKILL, "references", "standards_cards.md")).read_text(encoding="utf-8")
     assert "`visual`" in rule and "`figure`" in rule
-    brief = Path(os.path.join(SKILL, "references", "evidence_check.md")).read_text(encoding="utf-8")
-    section = brief.split("## 7. Figures")[1].split("## 8.")[0]
+    section = Path(os.path.join(SKILL, "references", "evidence_figures.md")).read_text(
+        encoding="utf-8"
+    )
     for words in ("`visual:`", "figure: none found", "(sign-in)", "back", "With Economy"):
         assert words in section, words
     assert (

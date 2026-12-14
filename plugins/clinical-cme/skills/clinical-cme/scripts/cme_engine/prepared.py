@@ -796,7 +796,7 @@ def _send_back_steps(out, recheck, flagged, claims_first=False):
             "start the checker once more for %s (same prompt; it finds its own file and retries "
             "only what is not verified, the cards without a verdict or dropped for a source not "
             "reached, and the figures not in form, "
-            "references/checker_rules.md §2, evidence_check.md §7 and §8) and wait for it"
+            "references/checker_rules.md §2, evidence_figures.md, evidence_check.md §8) and wait for it"
             % " and ".join(recheck)
         )
     if out["revise"] or flagged:

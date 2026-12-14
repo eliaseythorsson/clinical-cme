@@ -55,7 +55,7 @@ guideline: ESC-ENDOCARDITIS-2023
 | `guideline` | the guideline tag the statement rests on: one of the tags its item's sub-topic cites in the plan (`[ESC ACS 2023]` → `ESC ACS 2023`, as cited now: a superseded tag is already replaced there), or `none` when it rests on another source (a product text, a paper). Required when the sub-topic's decision points cite a tag; it is how a card is suspended when that guideline changes (below) |
 | `update` | optional: `yes` only on a card that rewrites one the learner already has (see below) |
 | `visual` | optional: only on a card whose fact is **seen** (an imaging sign, an ECG pattern, a rash, a smear): one line on what an image of it must show (`visual: CT with ground glass inside a complete ring of consolidation`). Never a link: you do not search for figures |
-| `figure` | the **checker's**, never yours: the figure it verified for a `visual` card (`evidence_check.md` §7), or `none found`. Shown on the card's back only, as a link with what to look at |
+| `figure` | the **checker's**, never yours: the figure it verified for a `visual` card (`evidence_figures.md`), or `none found`. Shown on the card's back only, as a link with what to look at |
 
 **One figure with Economy** (#232). When the plan's `figures.round` is set (Economy), the
 round has one figure in all, and the visual cards share it with the kits' Figures findings (rule 8,

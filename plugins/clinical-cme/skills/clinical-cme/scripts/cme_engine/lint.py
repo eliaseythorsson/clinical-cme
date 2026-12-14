@@ -1438,7 +1438,7 @@ def write_lint_details(folder, lint):
         (
             "checker",
             "Figures: the figures under them and on visual cards (for the checker, "
-            "evidence_check.md §7; the author changes nothing here)",
+            "evidence_figures.md; the author changes nothing here)",
         ),
     ):
         rows = [r for r in lint.get("figures") or [] if r["by"] == by]

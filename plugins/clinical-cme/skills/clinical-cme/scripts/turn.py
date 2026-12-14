@@ -937,12 +937,13 @@ def card_check(E, work, nxt):
         else:
             nxt["verify"] = (
                 "check the requested card(s) yourself and write each verdict line into %s, with only "
-                "a `## Cards` section (evidence_check.md §5 and §8)"
+                "a `## Cards` section (evidence_self_check.md, evidence_check.md §8)"
                 % os.path.join(folder, E.REQUEST_EVIDENCE)
             )
             nxt.setdefault("read", []).append(
-                ref("evidence_check.md", "no checker: the requested cards", "§5, §8")
+                ref("evidence_self_check.md", "no checker: the requested cards")
             )
+            nxt["read"].append(ref("evidence_check.md", "the cards' verdict lines", "§8"))
     elif waiting:
         fixes.append(
             "%d requested card(s) have no verdict yet in %s: a later request needs the checker again"
@@ -1008,7 +1009,7 @@ def drafted(E, work, part="questions"):
     if out.get("cards_unverified"):
         nxt.setdefault("fix", []).append(
             "%d card(s) of these items have no verdict in the evidence file: check them "
-            "and write their lines before the save (evidence_check.md §5 and §8)"
+            "and write their lines before the save (evidence_self_check.md, evidence_check.md §8)"
             % out["cards_unverified"]
         )
     return nxt
@@ -1361,12 +1362,13 @@ def answered(E, work, out, part="questions", shape=None, from_form=False):
             % " or ".join(
                 "the questions" if n == E.SEALED_FILES[0] else "the case" for n in unchecked
             )
-            + ("" if flags["helpers"] else ", as evidence_check.md §5 says")
+            + ("" if flags["helpers"] else ", as evidence_self_check.md says")
         )
         if not flags["helpers"]:
             read.append(
-                ref("evidence_check.md", "no checker ran: you check the evidence yourself", "§5")
+                ref("evidence_self_check.md", "no checker ran: you check the evidence yourself")
             )
+            read.append(ref("evidence_check.md", "its steps and forms", "§0, §1.1, §3, §4, §8"))
     else:
         nxt["verify"] = "search only for what the answers raise (grading.md §1)"
     if (out.get("form") or {}).get("rubric_missing"):

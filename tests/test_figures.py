@@ -361,7 +361,11 @@ def test_a_finding_without_one_figure_in_form_sends_the_checker_back_once(nxt, f
         and out["recheck"] == ["evidence_case.md"]
         and out["revise"] is False
     )
-    assert "author" not in out["next"] and "§7" in out["next"] and "warnings" not in out
+    assert (
+        "author" not in out["next"]
+        and "evidence_figures.md" in out["next"]
+        and "warnings" not in out
+    )
     assert says in read(nxt, os.path.join("next", "lint.md"))
     _, out = nxt.finish("--revised")  # one retry: then a warning, never a block
     assert out["stashed"] is True

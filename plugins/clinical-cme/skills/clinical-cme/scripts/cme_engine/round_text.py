@@ -268,7 +268,7 @@ def reading_pointers(rnd, warnings):
     return out
 
 
-# A figure line the checker writes (evidence_check.md §7): `<http(s) link> | <source>[ (sign-in)] |
+# A figure line the checker writes (evidence_figures.md): `<http(s) link> | <source>[ (sign-in)] |
 # look: <what to look at>`, under a finding of a kit's Figures section or as a card's `figure:`
 FIGURE_FIELDS = 3
 

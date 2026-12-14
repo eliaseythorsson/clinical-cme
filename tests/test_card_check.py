@@ -180,7 +180,7 @@ def test_a_verdict_out_of_form_or_given_up_untried_is_not_a_verification(rnd):
 
 def test_draft_tells_the_examiner_how_many_cards_of_the_part_still_need_a_verdict(rnd):
     """A round without a checker (`--no-evidence`, a live round with no helper): the examiner checks
-    the graded items' cards and writes their lines before `save` (evidence_check.md §5, §8)."""
+    the graded items' cards and writes their lines before `save` (evidence_self_check.md, evidence_check.md §8)."""
     from test_forms import answered
     from test_prepared_feedback import KIT_QUESTIONS, draft, marked
 
