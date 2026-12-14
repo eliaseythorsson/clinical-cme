@@ -10,6 +10,10 @@ points. `passage_claims.py` at the repository root (a maintainer tool; it does n
 every mechanical step; readers write the claims, and an independent checker samples them before
 any pull request.
 
+It runs as one step of the weekly scheduled task `docs/tasks/claims-weekly.md` (spec #454), about
+60 points a week; that file sets the batch size, the helpers and the models. This page is the
+procedure and the briefs.
+
 **The one hard rule.** Guideline wording and PDFs live only on the owner's Mac and in the private `cme-library`; never in a public repository, an issue, a PR, a comment or a doc. The inputs hold guideline text, so they are built, read and kept in a work folder in the session's workspace, outside every repository, and never committed. What the tool prints, the gaps report, the reports of readers and checker, issues and PRs carry ids, tags, page numbers and counts only. Claims are our own words; they stay in the work folder until the domain's pull request to the bank.
 
 ## The procedure
