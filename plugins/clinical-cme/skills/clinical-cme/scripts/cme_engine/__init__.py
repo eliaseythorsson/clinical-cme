@@ -114,6 +114,8 @@ work.json; every later command of the job reads it there (a `--today` given to i
 #     confirmed rows (issue #267) -> evidence-confirm
 #     topic cards (issue #272) -> topic-cards
 #     papers worth adding (issue #277)
+#   claims_signing.py
+#     the owner's signatures (issue #427)
 #   claims.py
 #     the plan's claims (issue #401) -> claims
 #   claims_checks.py

@@ -31,6 +31,8 @@ NEUTRAL_CONFIG = {
     "review_interval_days": 30,
     "round_set_at": "2026-11-01T08:00:00Z",
     "guideline_sweeps": "all",  # which guideline tags are swept, not what is written (#91)
+    # the owner's signing page (#427): its signatures are read when a round is prepared
+    "claims_signing": "92b67beb-00bf-4e49-8954-950883a54373",
     # what the learner set and when the usage was set (#93): their effect is through the settings
     "usage_set_at": "2026-11-01T08:00:00Z",
     "set_by_learner": ["listening"],

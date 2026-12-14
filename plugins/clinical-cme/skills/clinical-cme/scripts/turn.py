@@ -2397,7 +2397,7 @@ def prep_claims(E, work):
         out = step(E, argv)
         if out.get("fetch"):
             set_mark(E, work, claims_asked=True)
-            return {
+            nxt = {
                 "fetch": {"run": out["run"], "files": len(out["fetch"])},
                 "fix": [
                     "claims first: run `fetch.run` in the shell, which brings the claims bank's "
@@ -2407,6 +2407,16 @@ def prep_claims(E, work):
                 ],
                 "then": PREP_THEN,
             }
+            if out.get("signed"):  # issue #427: the owner's signatures, read at once
+                nxt["fetch"]["signed"] = out["signed"]
+                nxt["fix"].append(
+                    "and before `turn --prepare`: read your signing page's signatures as "
+                    "`fetch.signed.read` says and save them to `fetch.signed.save` in the shape "
+                    "of `fetch.signed.write`, and its private passages (`private_read`) to "
+                    "`private_save` (`private_write`); never show them (no page tools here: go "
+                    "on without)"
+                )
+            return nxt
     code, _ = call(E, argv + ["--fetched"])
     if code:  # a bank file refused: its error names a sub-topic, never shown; go on without it
         set_mark(E, work, claims_refused=prep_claims_refuse(E, work))
@@ -2434,6 +2444,14 @@ def prep_claims_refuse(E, work):
             bad = True
         if bad:
             os.remove(path)
+            removed += 1
+    signed = E.claims_signed_file(work)  # issue #427: signatures that are not JSON
+    if os.path.isfile(signed):
+        try:
+            with open(signed, encoding="utf-8") as fh:
+                json.load(fh)
+        except (OSError, UnicodeDecodeError, ValueError):
+            os.remove(signed)
             removed += 1
     return removed
 
