@@ -25,6 +25,10 @@ Offer the two parts in one question (as structured choices where the app offers 
 
 If some of the period's older sessions have no transcript (only scores, gaps and coding), say so.
 
+**What to read.** Every review: this file, `publishing.md` and `review_guideline_check.md`. Only
+once the learner has chosen the deep analysis: `analysis_framework.md`, and `coding.md` with it
+(the review counts its codes). A check-in alone reads neither.
+
 ## 1. Gather
 
 1. Read the store and `open` the work folder (`publishing.md`), then `python3 cme.py stats --work <work>`. Use only these figures and the
@@ -36,7 +40,7 @@ If some of the period's older sessions have no transcript (only scores, gaps and
    (patterns, quotations, session IDs) and rely on those notes rather than memory. Large periods
    (> 15 sessions) with parallel helper agents available: one batch per subagent with
    `analysis_framework.md` and the instruction to return findings under the §2.2 headings.
-3. Run the guideline-change check (`analysis_framework.md` §2.3) on `teaching_points_unchecked`.
+3. Run the guideline-change check (`review_guideline_check.md`) on `teaching_points_unchecked`.
    The blueprint's guideline tags were checked ahead: the default blueprint's centrally, shipped
    with the plugin, the learner's own while a round was prepared (`preparing.md` §1;
    `guideline_records.md` §10): report `stats` `guidelines` (tags checked, counts by status, the
@@ -50,7 +54,7 @@ If some of the period's older sessions have no transcript (only scores, gaps and
    learner's own checks) goes into the
    guideline-change check first. (Read `data/guidelines.json` with the store; without it
    `guidelines` says so.)
-4. Draft the report (`analysis_framework.md` §2.6). Use a task list with neutral items.
+4. With the deep analysis on: draft the report (`analysis_framework.md` §2.6). Use a task list with neutral items.
 
 ## 2. Present (R2C2: relationship, reaction, content, coaching)
 
@@ -68,7 +72,8 @@ If some of the period's older sessions have no transcript (only scores, gaps and
   retest; those the learner closed are in `gaps_closed_by_learner` and those the fact-gap pass
   handed to flashcards in `gaps_closed_by_cards` (#205): neither is "learned".
 - Still open: persisting gaps, grouped by domain, shortest description each.
-- Calibration: how often comfort matched performance; confident-but-low and good-but-unsure topics.
+- Calibration: how often comfort matched performance; confident-but-low and good-but-unsure topics
+  (below about 20 rated items: the pattern, not the numbers).
 - Trend: topics that clearly improved or declined.
 - Set by you: scores the learner set themselves, gaps they closed by request and topics they
   stopped (`analysis.period.learner_overrides`: `scores`, `mean_change`, `gaps_closed`,

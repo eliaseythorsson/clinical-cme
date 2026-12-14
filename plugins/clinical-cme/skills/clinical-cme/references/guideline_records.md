@@ -67,7 +67,7 @@ their own, so that the ledger does not grow (ADR 0011):
   sub-topic citing it (directly or down the chain of supersessions), and their teaching points
   not checked since (`points` null for a round of an earlier period). Derived from the records
   and the ledger whenever it is asked for, never stored, so a publish that stopped between the
-  two files loses nothing. The review's guideline-change check (`analysis_framework.md` §2.3)
+  two files loses nothing. The review's guideline-change check (`review_guideline_check.md`)
   takes it first and raises an erratum only where the teaching actually differs.
 - **Seed.** A store without the file starts with no records of its own (`tag_checks.records`
   "seeded" when a central set answers for its region, else "new"). The central records started
