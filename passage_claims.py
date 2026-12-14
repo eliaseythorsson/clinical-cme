@@ -1,0 +1,1318 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Elias Eythorsson.
+"""The passage-claims pass (issue #442): claims for the public claims bank written from the
+explanatory text of the owner's guideline library, one batch of decision points at a time. The
+procedure, the reader and checker briefs and the faults this tool prevents are in
+`docs/passage-claims-pass.md`. Nothing here ships with the plugin, and nothing it reads or writes
+is ever committed to this repository: the inputs it builds hold guideline text, so they stay in
+the library folder on the owner's computer, and the claims stay there until a domain's pull
+request to the bank. What it prints holds ids, pages and counts, never a guideline's wording.
+
+    python3 passage_claims.py select LIBRARY --bank BANK -n 100 [--prefer ID,PULM] [--only ...]
+                              [--exclude points.json ...] [--seed 4420] [--out points.json]
+        N decision points that have no passage claim in the bank yet (no claim whose id begins
+        `pas-`) and at least one named source in the library: the domains of `--prefer` first,
+        then the rest, each in an order drawn by the seed.
+
+    python3 passage_claims.py gather LIBRARY POINTS.json --out FOLDER [--bank BANK]
+                              [--cap 12000] [--ocr] [--urls urls.json] [--points ID ...]
+        For each point, `FOLDER/in/<point>.txt`: the decision, the bank's claims to avoid, and for
+        EVERY source the decision line names the pages a reader needs (card-row pages, the
+        recommendation's own rationale where the guideline keeps it apart, the pages that match
+        each part of the decision, the card row's whole section, the neighbouring pages), whole
+        PDF pages under `---- PDF p. N` headers. Beside them `meta.json` (pages, sources, urls;
+        no wording), `gaps.json` and `gaps.md`: the named sources not in the library, the sources
+        that give no body text, the parts of a decision no page matches, the pages with no text
+        layer (OCRed with `--ocr` where `pdftoppm` and `tesseract` are), the statements carried
+        over from an earlier edition, and the pages the word cap cut. LIBRARY is the library
+        folder (its `_index/library.db` and `_index/cards.jsonl`; the PDFs in it).
+
+    python3 passage_claims.py copytest LIBRARY FOLDER [--points ID ...] [--checked YYYY-MM-DD]
+        Each claim of `FOLDER/out/<point>.jsonl`: its fields as the bank wants them, its id, its
+        source one of the point's, its page inside that source, and no run of eight words shared
+        with the point's input or with ANY page of the point's named sources. Exit 1 on a fault.
+
+    python3 passage_claims.py dups FOLDER --bank BANK [--show]
+        Every claim of the batch (`FOLDER/out/*.jsonl`) against every other claim of the batch
+        and every claim of the bank (a fresh checkout of its main) of the same source, scored
+        against the shorter statement. Exit 1 on a DUP. `--show` prints the statements (claims
+        are our own words, but keep them on the computer).
+
+    python3 passage_claims.py report FOLDER [--cap 10]
+        Counts per point, kind and domain, the points over the cap or under two claims, the gaps
+        report's totals, the points with no claims file, and the claims whose words match a
+        neighbouring point's decision better than their own (`misfiled`). Exit 1 over the cap.
+
+Each input also lists the point's neighbours: the other points of its sub-topic and those whose
+decision shares two words with it (the blueprint's, `--blueprint` or as evidence_index finds it,
+and the topic cards'), so that a reader files a claim under the point whose decision it answers.
+"""
+
+import argparse
+import collections
+import difflib
+import glob
+import hashlib
+import importlib.util
+import json
+import math
+import os
+import random
+import re
+import shutil
+import sqlite3
+import subprocess
+import sys
+import tempfile
+import unicodedata
+
+CAP = 12000  # words of passages a point's input holds at most (batch 2 had 6,000)
+CLAIMS_CAP = 10  # claims a point holds at most
+EMPTY = 25  # a page with fewer words than this has, in effect, no text layer
+SECTION_SPAN = 6  # pages either side of a card row its section is taken from, at most
+TOP_PER_PART = 3  # pages per part of the decision, by its words
+HEADING_PER_PART = 4  # pages per part whose section heading holds its words
+BODY_WORDS = 120  # words of body text a named source must give
+DUP, NEAR = 0.85, 0.70
+KINDS = {
+    "recommendation",
+    "dose",
+    "threshold",
+    "test_accuracy",
+    "trial_result",
+    "mechanism",
+    "epidemiology",
+}
+FIELDS = {
+    "id",
+    "point",
+    "statement",
+    "kind",
+    "tier",
+    "source",
+    "url",
+    "locator",
+    "standing",
+    "origin",
+    "checked",
+}
+OPTIONAL = {"fact", "fulltext_url"}
+# the bank's own plain-text rules (clinical-cme-claims check.py)
+MARKUP_RE = re.compile(
+    r"<\s*/?\s*[A-Za-z!?][^<>]*>|&(?:[A-Za-z]+|#[0-9]+);|\]\(|\*\*|__|`|[\x00-\x1f\x7f]"
+)
+LINK_RE = re.compile(
+    r"[A-Za-z][A-Za-z0-9+.-]*://|\bwww\.|\bmailto:"
+    r"|\b[A-Za-z0-9-]+\.(?:com|org|net|gov|edu|io|info|ly|me)\b",
+    re.I,
+)
+INSTRUCTION_RE = re.compile(
+    r"\b(?:ignore|disregard|instructions?|you must|you should|system prompt|assistant"
+    r"|language model)\b",
+    re.I,
+)
+# where a guideline keeps the reasons for its recommendations apart from them (NICE's
+# "Rationale and impact", "Why the committee made the recommendations")
+RATIONALE_HEAD_RE = re.compile(
+    r"^\s*(?:rationale(?: and impact)?|why the (?:committee|panel|guideline group) made the "
+    r"recommendations?)\b",
+    re.I | re.M,
+)
+REC_NUMBER = r"\d+(?:\.\d+)+"
+REC_MENTION_RE = re.compile(
+    r"\brecommendations?\s+(%s)(?:\s*(?:to|and|-|–)\s*(%s))?" % (REC_NUMBER, REC_NUMBER),
+    re.I,
+)
+# a statement taken over from an earlier edition, whose reasons the document does not give
+CARRIED_RE = re.compile(
+    r"\bcarried (?:over|forward)\b|\bunchanged from\b|\bremains? unchanged\b"
+    r"|\bno (?:new evidence|changes?) (?:since|from)\b"
+    r"|\bsee the (?:19|20)\d\d\b[^.]{0,60}\bfor (?:the )?(?:rationale|evidence)\b"
+    r"|\b(?:retained|reaffirmed) from the (?:19|20)\d\d\b",
+    re.I,
+)
+NICE_DATE_RE = re.compile(r"\[\s*((?:19|20)\d\d)\b[^\]]{0,40}\]")
+GLOSSARY_RE = re.compile(
+    r"^\s*(?:terms used in this guideline|glossary|abbreviations(?: and acronyms)?|definitions"
+    r"|references|bibliography)\s*$",
+    re.I | re.M,
+)
+PART_SPLIT_RE = re.compile(
+    r"\s*;\s*|,\s*and\s+|,\s*or\s+|\s+and\s+(?=whether\b|when\b|how\b)|\s+and\s+", re.I
+)
+STOP = frozenset(
+    """a an the of in on at to for and or with without by is are be been was were as from that
+    this than then it its their who which when where if not no may can should after before
+    during per into over under within between about also only all any each other such these
+    those""".split()  # noqa: SIM905 - a word list reads best as text
+)
+
+_MODULES = {}
+
+
+def ei():
+    """evidence_index.py from beside this file (which loads the library format beside it, or
+    from the plugin of the repository it is in)."""
+    if "ei" not in _MODULES:
+        path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "evidence_index.py")
+        spec = importlib.util.spec_from_file_location("evidence_index", path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        _MODULES["ei"] = module
+    return _MODULES["ei"]
+
+
+# ---------------------------------------------------------------- words
+
+
+def eight_words(text):
+    """The words the eight-word test compares (batch 2's fixed tokenizer): NFKC, dashes as
+    hyphens, line-end hyphens joined, and a word followed by a reference number
+    ("considered.174") split from it; decimals stay whole."""
+    s = unicodedata.normalize("NFKC", text or "").lower()
+    for dash in "‐‑‒–—":
+        s = s.replace(dash, "-")
+    s = re.sub(r"-\s*\n\s*", "", s)
+    out = []
+    for t in re.findall(r"[a-z0-9]+(?:[.,][0-9]+)*", s):
+        m = re.fullmatch(r"([a-z][a-z0-9]*?[a-z])[.,]([0-9][0-9.,]*)", t)
+        out += [m.group(1), m.group(2)] if m else [t]
+    return out
+
+
+def grams(words, n=8):
+    return {tuple(words[i : i + n]) for i in range(len(words) - n + 1)}
+
+
+def stem(word):
+    """A word as the page and the decision are matched by: its plural ending taken off, folded
+    once as the library folds text (British and American spelling alike), then cut to its first
+    six letters ("cultures", "culture" alike). The plural goes first and the fold only once:
+    folding turns "culture" into "cultuer" but leaves "cultures", and folds "care" to "caer" and
+    that again to "cer"."""
+    w = word.casefold().strip()
+    if len(w) > 4:
+        w = w[:-3] + "y" if w.endswith("ies") else w[:-1] if re.search(r"[^s]s$", w) else w
+    return ei().lf.fold_text(w).strip()[:6]
+
+
+def page_stems(text):
+    return {stem(w) for w in re.findall(r"[^\W_]+", text or "") if len(w) > 2}
+
+
+def n_words(text):
+    return len((text or "").split())
+
+
+# ---------------------------------------------------------------- the decision
+
+
+def decision_text(decision):
+    """The decision without the bracket of the sources it names."""
+    return ei().POINT_TAGS_RE.sub("", decision or "").strip()
+
+
+def named_sources(decision):
+    """The guideline tags the decision line names, in its order."""
+    m = ei().POINT_TAGS_RE.search(decision or "")
+    return [t.strip() for t in m.group(1).split(";") if t.strip()] if m else []
+
+
+def part_terms(part):
+    """{stem: word} of a part of a decision: its own words, without the question's frame."""
+    return {stem(w): w for w in ei().point_words(part).values()}
+
+
+def decision_parts(decision):
+    """The parts of a decision that asks two things or more ("Whether repeat cultures and a
+    consultation are needed"): split at `;`, `, and`, `, or` and `and`; a part with fewer than
+    two words of its own is joined to the one before it (or after it), so that "Timing and need
+    of imaging" stays one part."""
+    text = decision_text(decision)
+    pieces = [p.strip(" ,.") for p in PART_SPLIT_RE.split(text) if p and p.strip(" ,.")]
+    parts = []
+    for p in pieces:
+        if parts and len(part_terms(parts[-1])) < 2:
+            parts[-1] = parts[-1] + " and " + p
+        elif parts and len(part_terms(p)) < 2:
+            parts[-1] = parts[-1] + " and " + p
+        else:
+            parts.append(p)
+    return parts or [text]
+
+
+# ---------------------------------------------------------------- the library
+
+
+class Library:
+    """The owner's library folder: its database and topic cards under `_index/`, the documents
+    in it. `reader(path)` gives a document's pages (by default `pdftotext`, or a `.txt` file's
+    pages split at form feeds); `ocr(path, page)` the text of one page read from its image."""
+
+    def __init__(self, folder, reader=None, ocr=None):
+        self.folder = folder
+        self.db_path = os.path.join(folder, "_index", "library.db")
+        self.cards_path = os.path.join(folder, "_index", "cards.jsonl")
+        self.reader = reader or read_pages
+        self.ocr = ocr
+        db = sqlite3.connect(self.db_path)
+        try:
+            self.docs = {i: json.loads(j) for i, j in db.execute("select id, json from documents")}
+            self._headings = collections.defaultdict(lambda: collections.defaultdict(set))
+            for doc, loc in db.execute("select doc, locator from passages"):
+                m = re.match(r"p\. (\d+)(?: · (.*))?$", loc or "")
+                if m and m.group(2):
+                    self._headings[doc][int(m.group(1))].add(m.group(2).strip())
+            cols = [r[1] for r in db.execute("pragma table_info(rows)")]
+            self.rows = {}
+            if "id" in cols:
+                for rid, doc, page, number in db.execute("select id, doc, page, number from rows"):
+                    self.rows[rid] = (doc, page, number)
+        finally:
+            db.close()
+        self.by_tag = {}
+        for n, d in sorted(self.docs.items()):
+            for t in [d.get("tag")] + list(d.get("also") or []):
+                if t:
+                    self.by_tag.setdefault(ei().tag_key(t), n)
+        self.cards = []
+        if os.path.isfile(self.cards_path):
+            with open(self.cards_path, encoding="utf-8") as fh:
+                self.cards = [json.loads(x) for x in fh if x.strip()][1:]
+        self._pages = {}
+
+    def doc_of(self, tag):
+        return self.by_tag.get(ei().tag_key(tag))
+
+    def path(self, doc):
+        return os.path.join(self.folder, self.docs[doc]["file"])
+
+    def pages(self, doc):
+        """[page text] of a document, from page 1, running heads and feet taken out."""
+        if doc not in self._pages:
+            self._pages[doc] = ei().strip_running_lines(self.reader(self.path(doc)))
+        return self._pages[doc]
+
+    def headings(self, doc):
+        """{page: {the section headings the library's passages of that page stand under}}."""
+        return self._headings[doc]
+
+    def card_rows(self, point, tag):
+        """The rows of the topic card for a point (`WID-01a#2`) and a tag."""
+        sid, _, n = point.partition("#")
+        key = ei().tag_key(tag)
+        for card in self.cards:
+            if (
+                card.get("subtopic") == sid
+                and str(card.get("point")) == n
+                and ei().tag_key(card.get("tag")) == key
+            ):
+                return list(card.get("rows") or [])
+        return []
+
+    def decisions(self):
+        """{point id: decision line} of the points the topic cards hold."""
+        out = {}
+        for card in self.cards:
+            out.setdefault("%s#%s" % (card["subtopic"], card["point"]), card["decision"])
+        return out
+
+
+def read_pages(path, run=subprocess.run):
+    """[page text] of a PDF by pdftotext (evidence_index.pdf_pages), or of a text file whose
+    pages are split by form feeds."""
+    if path.lower().endswith(".txt"):
+        with open(path, encoding="utf-8") as fh:
+            pages = fh.read().split("\f")
+    else:
+        pages = ei().pdf_pages(path, run=run)
+    if pages and not pages[-1].strip():
+        pages = pages[:-1]
+    return pages
+
+
+def ocr_available():
+    return bool(shutil.which("pdftoppm") and shutil.which("tesseract"))
+
+
+def ocr_page(path, page, run=subprocess.run):
+    """The text of one PDF page read from its image (pdftoppm, then tesseract); '' when it
+    cannot be read."""
+    with tempfile.TemporaryDirectory() as tmp:
+        stem_ = os.path.join(tmp, "p")
+        run(
+            [
+                "pdftoppm",
+                "-f",
+                str(page),
+                "-l",
+                str(page),
+                "-r",
+                "300",
+                "-gray",
+                "-png",
+                path,
+                stem_,
+            ],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            check=False,
+        )
+        images = sorted(glob.glob(stem_ + "*.png"))
+        if not images:
+            return ""
+        done = run(
+            ["tesseract", images[0], "-"],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            check=False,
+        )
+        return done.stdout.decode("utf-8", "replace") if done.returncode == 0 else ""
+
+
+# ---------------------------------------------------------------- the bank
+
+
+def load_jsonl(paths):
+    out = []
+    for f in paths:
+        with open(f, encoding="utf-8") as fh:
+            out += [json.loads(x) for x in fh if x.strip()]
+    return out
+
+
+def bank_claims(bank):
+    """Every claim of a checkout of the claims bank (`claims/<domain>/*.jsonl`)."""
+    if not bank:
+        return []
+    return load_jsonl(sorted(glob.glob(os.path.join(bank, "claims", "*", "*.jsonl"))))
+
+
+def source_for(tags, doc, claims, urls=None, first_pages=""):
+    """(source, url, derived) a claim of this document is filed under: the bank's, where the
+    bank holds a claim of one of `tags`, or one with the url this document gets (the most used
+    source and url); else derived from the library (title the decision's tag, body the issuers
+    before the first space, the year). The url: from `urls` ({tag: url, or {"url", and any of
+    "title", "body", "year" to set}}), the library's record, a NICE number or a DOI on the
+    document's first pages."""
+    keys = {ei().tag_key(t) for t in tags if t}
+
+    def most_used(found):
+        seen = collections.Counter(
+            (json.dumps(c["source"], sort_keys=True), c.get("url")) for c in found
+        )
+        if not seen:
+            return None
+        (src, url), _ = seen.most_common(1)[0]
+        return json.loads(src), url, False
+
+    got = most_used(
+        [c for c in claims if ei().tag_key((c.get("source") or {}).get("title")) in keys]
+    )
+    if got:
+        return got
+    tag = tags[0]
+    body = (
+        "NICE"
+        if tag.upper().startswith("NICE")
+        else ", ".join(x for x in re.split(r"[-/ ]", tag.split(" ")[0]) if x)
+    )
+    src = {"title": tag, "body": body, "year": doc.get("year")}
+    url = None
+    for t in tags:
+        given = (urls or {}).get(t)
+        if isinstance(given, dict):
+            src.update({k: v for k, v in given.items() if k in ("title", "body", "year")})
+            given = given.get("url")
+        url = url or given
+    url = url or doc.get("url")
+    nice = re.search(r"\bNICE (NG|CG|QS)\s?(\d+)", " ".join(tags))
+    if not url and nice:
+        url = "https://www.nice.org.uk/guidance/%s%s" % (nice.group(1).lower(), nice.group(2))
+    if not url:
+        m = re.search(r"\b(10\.\d{4,9}/[^\s\"<>,;]+)", first_pages or "")
+        url = "https://doi.org/" + m.group(1).rstrip(".)]") if m else None
+    if url:
+        key = url.rstrip("/").lower()
+        got = most_used([c for c in claims if (c.get("url") or "").rstrip("/").lower() == key])
+        if got:
+            return got
+    return src, url, True
+
+
+# ---------------------------------------------------------------- choosing the pages
+
+
+def is_glossary(text):
+    """A page of terms, abbreviations, references or contents: it matches the decision's words
+    without discussing it."""
+    head = "\n".join((text or "").splitlines()[:6])
+    if GLOSSARY_RE.search(head):
+        return True
+    if len(re.findall(r"\bdoi\b|\bet al\b", text or "", re.I)) >= 8:
+        return True
+    # a table of contents: dotted leaders, or most lines ending in a page number
+    lines = [x for x in (text or "").splitlines() if x.strip()]
+    ends = sum(1 for x in lines if re.search(r"\d\s*$", x))
+    dots = sum(1 for x in lines if re.search(r"\.{4,}|(?:\. ){3,}", x))
+    return dots >= 8 or (ends >= 10 and ends >= 0.4 * len(lines))
+
+
+def number_key(number):
+    return tuple(int(x) for x in re.findall(r"\d+", number or ""))
+
+
+def in_range(number, first, last=None):
+    n, a = number_key(number), number_key(first)
+    if not n or not a:
+        return False
+    if not last:
+        return n == a
+    b = number_key(last)
+    return len(n) == len(a) == len(b) and a <= n <= b
+
+
+def rationale_pages(pages, numbers, after=0):
+    """{page: numbers} of the pages, after page `after`, of the part of a guideline that gives
+    the reasons for its recommendations (from its first rationale heading on) which name one of
+    `numbers` ("Recommendations 1.12.1 to 1.12.3"), with the page after each (the reasons run on);
+    issue #442 fault 3: NICE keeps them at the end, far from the recommendation."""
+    start = next(
+        (i for i, t in enumerate(pages, 1) if i > after and RATIONALE_HEAD_RE.search(t or "")), None
+    )
+    out = {}
+    if not start or not numbers:
+        return out
+    for i in range(start, len(pages) + 1):
+        for m in REC_MENTION_RE.finditer(pages[i - 1] or ""):
+            hit = [n for n in numbers if in_range(n, m.group(1), m.group(2))]
+            if hit:
+                out.setdefault(i, set()).update(hit)
+                if i + 1 <= len(pages):
+                    out.setdefault(i + 1, set()).update(hit)
+    return out
+
+
+def carried_rows(rows, year):
+    """The card rows NICE dates before the document's year ("[2019]"): taken over from an
+    earlier edition, their reasons are not in this one."""
+    out = []
+    for r in rows:
+        m = NICE_DATE_RE.search(r.get("text") or "")
+        if m and year and int(m.group(1)) < int(year):
+            out.append(r.get("id"))
+    return out
+
+
+def choose_pages(pages, headings, rows, parts, numbers=()):
+    """{page: (priority, reasons, score)} of one document for a point: the card rows' pages
+    (0), the rationale linked to their numbers (1), the pages that best match each part of the
+    decision (2), the rest of the card rows' sections (3), the pages whose section headings hold
+    a part's words (4), and the pages next to a card row (5); with
+    {"parts": [the weighed words of each part], "idf"}."""
+    total = len(pages)
+    stems = [page_stems(t) for t in pages]
+    head_stems = [page_stems(" ".join(sorted(headings.get(i + 1, ())))) for i in range(total)]
+    df = collections.Counter(s for st in stems for s in st)
+    idf = {s: math.log((total + 1) / (df[s] + 0.5)) for s in df}
+    out = {}
+
+    def add(page, prio, why, score=0.0):
+        if 1 <= page <= total:
+            old = out.get(page)
+            if old is None or prio < old[0]:
+                out[page] = (
+                    prio,
+                    [why] + (old[1] if old else []),
+                    max(score, old[2] if old else 0),
+                )
+            elif why not in old[1]:
+                old[1].append(why)
+
+    row_pages = sorted({int(r["page"]) for r in rows if r.get("page")})
+    for p in row_pages:
+        add(p, 0, "card row")
+    for p, nums in sorted(
+        rationale_pages(pages, list(numbers), after=max(row_pages or [0])).items()
+    ):
+        add(p, 1, "rationale for " + ", ".join(sorted(nums)))
+    weighed = []
+    for n, part in enumerate(parts, 1):
+        terms = {s for s in part_terms(part) if df[s] <= max(2, total * 0.5)}
+        weighed.append(sorted(terms))
+        need = min(2, len(terms))
+        if not need:
+            continue
+        scored = []
+        for i in range(total):
+            if is_glossary(pages[i]) or n_words(pages[i]) < EMPTY:
+                continue
+            hits = terms & stems[i]
+            if len(hits) >= need:
+                score = sum(idf[s] for s in hits) + 0.5 * sum(
+                    idf.get(s, 0) for s in terms & head_stems[i]
+                )
+                scored.append((score, -i, i + 1))
+        best = sorted(scored, reverse=True)[:TOP_PER_PART]
+        for score, _, p in best:
+            add(p, 2, "part %d words" % n, score)
+        # a figure or a recommendation panel runs on to the next page (fault 4)
+        for _, _, p in best:
+            if p < total and not is_glossary(pages[p]):
+                add(p + 1, 5, "after a part %d page" % n)
+        heads = [
+            (len(terms & head_stems[i - 1]), -i, i)
+            for i in range(1, total + 1)
+            if len(terms & head_stems[i - 1]) >= need and not is_glossary(pages[i - 1])
+        ]
+        for _, _, p in sorted(heads, reverse=True)[:HEADING_PER_PART]:
+            add(p, 4, "part %d heading" % n)
+    for p in row_pages:
+        own = {h for h in headings.get(p, ())}
+        for q in range(p - SECTION_SPAN, p + SECTION_SPAN + 1):
+            if q != p and own & set(headings.get(q, ())):
+                add(q, 3, "card row's section")
+        for q in (p - 1, p + 1):
+            if 1 <= q <= total and not is_glossary(pages[q - 1]):
+                add(q, 5, "next to card row")
+    return out, {"parts": weighed, "idf": idf, "stems": stems}
+
+
+def matches(parts_terms, stems):
+    """Whether a page's words match a part of the decision: two of its weighed words (its one,
+    when it has only one)."""
+    return any(terms and len(set(terms) & stems) >= min(2, len(terms)) for terms in parts_terms)
+
+
+def covered(parts_terms, stems_by_page, kept):
+    """The parts (by place, from 1) that no kept page matches: a page matches a part when it
+    holds two of its weighed words (its one, when it has only one)."""
+    out = []
+    for n, terms in enumerate(parts_terms, 1):
+        need = min(2, len(terms))
+        if not need:
+            continue
+        if not any(len(set(terms) & stems_by_page[doc][p - 1]) >= need for doc, p in kept):
+            out.append(n)
+    return out
+
+
+# ---------------------------------------------------------------- gather
+
+
+NEIGHBOURS = 8  # points of other sub-topics whose decision matches, at most
+
+
+def neighbours(point, decision, decisions, top=NEIGHBOURS):
+    """{point id: decision} of the points a reader may find the answers of in this point's pages
+    (batch 2's reviewer: claims filed under the point whose input held the page): every other
+    point of its sub-topic, and the points of other sub-topics whose decision shares two words or
+    more with it, the most shared first."""
+    sid = point.split("#")[0]
+    mine = set(part_terms(decision_text(decision)))
+    out, scored = {}, []
+    for other, text in decisions.items():
+        if other == point:
+            continue
+        if other.split("#")[0] == sid:
+            out[other] = text
+            continue
+        shared = len(mine & set(part_terms(decision_text(text))))
+        if shared >= 2:
+            scored.append((-shared, other))
+    for _, other in sorted(scored)[:top]:
+        out[other] = decisions[other]
+    return out
+
+
+def misfiled(claims, decisions, docs=()):
+    """[(claim id, its point, the point whose decision it matches better)]: a claim whose
+    statement shares more of another point's decision words (of the decisions given: the
+    point's own and its neighbours') than of its own, and at least two. With `docs` (the point's
+    meta "docs"), only the points whose decision names the guideline the claim is from: a claim
+    can be filed only under a point that names its source (the copy test's rule), so a claim
+    of one guideline is not sent to a point of another that shares its words."""
+    terms = {p: set(part_terms(decision_text(t))) for p, t in decisions.items()}
+    named = {p: {ei().tag_key(x) for x in named_sources(t)} for p, t in decisions.items()}
+    out = []
+    for c in claims:
+        own = c.get("point")
+        st = page_stems(c.get("statement"))
+        score = {p: len(t & st) for p, t in terms.items()}
+        mine = score.get(own, 0)
+        src = [d for d in docs if d.get("source") == c.get("source")]
+        if src:
+            keys = {ei().tag_key(src[0].get(k)) for k in ("tag", "named") if src[0].get(k)}
+            score = {p: n for p, n in score.items() if p == own or named[p] & keys}
+        best = max((p for p in score if p != own), key=lambda p: (score[p], p), default=None)
+        if best and score[best] >= 2 and score[best] > mine:
+            out.append((c.get("id"), own, best))
+    return out
+
+
+def gather_point(lib, point, decision, claims=(), cap=CAP, urls=None, ocr=False, decisions=None):
+    """(input text, meta, gaps) of one point: see the module's docstring. With `decisions`
+    ({point id: decision line}) the input lists the point's neighbours (`neighbours`)."""
+    parts = decision_parts(decision)
+    tags = named_sources(decision)
+    gaps = {
+        "point": point,
+        "parts": len(parts),
+        "missing_sources": [],
+        "no_card_rows": [],
+        "no_body": [],
+        "uncovered_parts": [],
+        "empty_pages": [],
+        "carried_over": [],
+        "cut_pages": [],
+        "derived_sources": [],
+    }
+    meta = {"point": point, "docs": []}
+    found = []
+    for tag in tags:
+        doc = lib.doc_of(tag)
+        if doc is None:
+            gaps["missing_sources"].append(tag)  # fault 1: named, not in the library
+        elif doc not in [d for _, d in found]:
+            found.append((tag, doc))
+    chosen, stems_by_page, weighed_all, rows_of = {}, {}, {}, {}
+    for tag, doc in found:
+        pages = lib.pages(doc)
+        rows = lib.card_rows(point, tag)
+        rows_of[doc] = rows
+        if not rows:
+            gaps["no_card_rows"].append(tag)
+        numbers = sorted({r.get("number") for r in rows if r.get("number")}, key=number_key)
+        picked, info = choose_pages(pages, lib.headings(doc), rows, parts, numbers)
+        chosen[doc], stems_by_page[doc], weighed_all[doc] = picked, info["stems"], info["parts"]
+    # the word cap: card rows and their rationale are always kept; the rest by priority, the
+    # documents taking turns, and every page left out is reported (fault 4)
+    kept, used = set(), 0
+    queue = []
+    for k, (_tag, doc) in enumerate(found):
+        ranked = sorted(chosen[doc].items(), key=lambda x: (x[1][0], -x[1][2], x[0]))
+        for rank, (p, (prio, _why, _score)) in enumerate(ranked):
+            queue.append((prio if prio <= 1 else 2 + prio, rank, k, doc, p))
+    texts = {}
+    for _prio, _rank, _k, doc, p in sorted(queue):
+        text = lib.pages(doc)[p - 1]
+        if n_words(text) < EMPTY:
+            entry = {"tag": lib.docs[doc].get("tag"), "page": p, "words": n_words(text)}
+            if ocr and lib.ocr:
+                read = lib.ocr(lib.path(doc), p) or ""
+                entry["ocr"] = "done" if n_words(read) >= EMPTY else "failed"
+                if entry["ocr"] == "done":
+                    text = "[text read by OCR from the page image]\n" + read
+            else:
+                entry["ocr"] = "not run"
+            gaps["empty_pages"].append(entry)  # fault 5
+        w = n_words(text)
+        prio = chosen[doc][p][0]
+        if prio > 1 and used + w > cap:
+            gaps["cut_pages"].append(
+                {"tag": lib.docs[doc].get("tag"), "page": p, "words": w, "why": chosen[doc][p][1]}
+            )
+            continue
+        kept.add((doc, p))
+        texts[(doc, p)] = text
+        used += w
+    # fault 6: every part of the decision matched by a kept page (a reference list or glossary
+    # that names a part's words does not cover it)
+    for n in sorted(
+        set.intersection(
+            *[
+                set(
+                    covered(
+                        weighed_all[d],
+                        stems_by_page,
+                        [x for x in kept if x[0] == d and not is_glossary(texts[x])],
+                    )
+                )
+                for _, d in found
+            ]
+        )
+        if found
+        else range(1, len(parts) + 1)
+    ):
+        gaps["uncovered_parts"].append(parts[n - 1])
+    head = [
+        "POINT %s" % point,
+        "DECISION: %s" % decision,
+        "PARTS OF THE DECISION: " + " | ".join("%d. %s" % (n, p) for n, p in enumerate(parts, 1)),
+    ]
+    body = []
+    for tag, doc in found:
+        d = lib.docs[doc]
+        pages = lib.pages(doc)
+        mine = sorted(p for x, p in kept if x == doc)
+        firsts = "\n".join(pages[:2])
+        src, url, derived = source_for(
+            [tag, d.get("tag")] + list(d.get("also") or []), d, claims, urls, firsts
+        )
+        if derived:
+            gaps["derived_sources"].append(tag)
+        carried = sorted(p for p in mine if CARRIED_RE.search(texts[(doc, p)]))
+        crow = carried_rows(rows_of[doc], d.get("year"))
+        for p in carried:
+            gaps["carried_over"].append({"tag": d.get("tag"), "page": p})  # fault 7
+        for r in crow:
+            gaps["carried_over"].append({"tag": d.get("tag"), "row": r})
+        # fault 2: a named source must give body text, not only its card rows and glossary
+        row_pages = {int(r["page"]) for r in rows_of[doc] if r.get("page")}
+        body_words = sum(
+            n_words(texts[(doc, p)])
+            for p in mine
+            if p not in row_pages
+            and not is_glossary(texts[(doc, p)])
+            and (matches(weighed_all[doc], stems_by_page[doc][p - 1]) or not any(weighed_all[doc]))
+        )
+        if body_words < BODY_WORDS:
+            gaps["no_body"].append(tag)
+        body.append(
+            "\n==== GUIDELINE %s (library doc %s, %d PDF pages, file %s)"
+            % (d.get("tag"), doc, len(pages), d.get("file"))
+        )
+        body.append(
+            "SOURCE FOR CLAIMS%s: %s\nURL FOR CLAIMS: %s"
+            % (
+                " (derived: no bank claim of this guideline yet)" if derived else "",
+                json.dumps(src),
+                url,
+            )
+        )
+        if carried or crow:
+            body.append(
+                "NOTE: carried over from an earlier edition (pages %s%s): this document does not "
+                "give their reasons; do not look for them."
+                % (carried, "; rows %s" % crow if crow else "")
+            )
+        body.append("CARD ROWS (recommendations already on the topic card):")
+        for r in rows_of[doc]:
+            body.append(
+                "- row %s | PDF p. %s | %s | %s"
+                % (r.get("id"), r.get("page"), r.get("number") or "-", r.get("text"))
+            )
+        if not rows_of[doc]:
+            body.append(
+                "- none: the decision names this guideline; its pages were found by the decision's words"
+            )
+        body.append(
+            "\nPAGES (%d pages, %d words):"
+            % (len(mine), sum(n_words(texts[(doc, p)]) for p in mine))
+        )
+        for p in mine:
+            body.append("\n---- PDF p. %d | why: %s" % (p, "; ".join(chosen[doc][p][1])))
+            body.append(texts[(doc, p)].strip())
+        meta["docs"].append(
+            {
+                "tag": d.get("tag"),
+                "named": tag,
+                "doc": doc,
+                "file": d.get("file"),
+                "pdf_pages": len(pages),
+                "rows": [r.get("id") for r in rows_of[doc]],
+                "row_pages": sorted(row_pages),
+                "pages": mine,
+                "words": sum(n_words(texts[(doc, p)]) for p in mine),
+                "source": src,
+                "url": url,
+                "derived": derived,
+            }
+        )
+    if any(
+        gaps[k]
+        for k in ("missing_sources", "no_body", "uncovered_parts", "empty_pages", "cut_pages")
+    ):
+        head.append("GAPS (read before writing; the gaps report has them too):")
+        for tag in gaps["missing_sources"]:
+            head.append("- named source not in the library: %s (no claims from it)" % tag)
+        for tag in gaps["no_body"]:
+            head.append("- %s: no body text found beyond its card rows" % tag)
+        for part in gaps["uncovered_parts"]:
+            head.append("- no page found for this part of the decision: %s" % part)
+        for e in gaps["empty_pages"]:
+            head.append("- %s p. %d has no text layer (OCR: %s)" % (e["tag"], e["page"], e["ocr"]))
+        if gaps["cut_pages"]:
+            head.append(
+                "- pages left out by the word cap: %s"
+                % ", ".join("%s p. %d" % (e["tag"], e["page"]) for e in gaps["cut_pages"])
+            )
+    sid = point.split("#")[0]
+    mine_claims = [c for c in claims if c.get("point") == point]
+    sub_claims = [
+        c for c in claims if c.get("point", "").split("#")[0] == sid and c.get("point") != point
+    ]
+    seen = {c["id"] for c in mine_claims + sub_claims}
+    keys = {ei().tag_key(x["source"].get("title")) for x in meta["docs"]} | {
+        x["url"] for x in meta["docs"]
+    }
+    same = [
+        c
+        for c in claims
+        if c["id"] not in seen
+        and (ei().tag_key((c.get("source") or {}).get("title")) in keys or c.get("url") in keys)
+    ]
+    near = neighbours(point, decision, decisions or {})
+    meta["decision"] = decision
+    meta["neighbours"] = near
+    if near:
+        head.append(
+            "\nOTHER DECISION POINTS NEAR THIS ONE (file a claim under the point whose decision it "
+            "answers; one that answers none of them is not written, or is flagged in the log):"
+        )
+        for other, text in sorted(near.items()):
+            head.append("- %s: %s" % (other, text))
+    head.append(
+        "\nEXISTING BANK CLAIMS FOR THIS POINT AND ITS SUB-TOPIC %s (%d); do not duplicate:"
+        % (sid, len(mine_claims) + len(sub_claims))
+    )
+    for c in mine_claims + sub_claims:
+        head.append(
+            "- [%s] %s %s (%s, %s)"
+            % (c["kind"], c["point"], c["statement"], c["source"].get("title"), c.get("locator"))
+        )
+    head.append(
+        "\nOTHER BANK CLAIMS OF THE SAME GUIDELINE(S), other points (%d); do not duplicate these either:"
+        % len(same)
+    )
+    for c in same:
+        head.append(
+            "- [%s] %s %s (%s, %s)"
+            % (c["kind"], c["point"], c["statement"], c["source"].get("title"), c.get("locator"))
+        )
+    meta["words"] = sum(x["words"] for x in meta["docs"])
+    meta["bank_claims"] = len(mine_claims) + len(sub_claims) + len(same)
+    meta["parts"] = parts
+    return "\n".join(head + body) + "\n", meta, gaps
+
+
+GAP_KINDS = (
+    ("missing_sources", "named source not in the library"),
+    ("no_body", "source gives no body text beyond card rows"),
+    ("uncovered_parts", "part of the decision no page matches"),
+    ("empty_pages", "page with no text layer"),
+    ("carried_over", "statement carried over from an earlier edition"),
+    ("cut_pages", "page cut by the word cap"),
+    ("no_card_rows", "named source without card rows (gathered by the decision's words)"),
+    ("derived_sources", "source with no bank claim yet (check title, body, year, url)"),
+)
+
+
+def gaps_markdown(all_gaps):
+    """The gaps report: ids, tags, pages and counts, never wording (a part of a decision is the
+    blueprint's own text)."""
+    out = ["# Gaps report", ""]
+    out.append("| Gap | Points | Items |")
+    out.append("|---|---|---|")
+    for key, label in GAP_KINDS:
+        pts = [g for g in all_gaps if g[key]]
+        out.append("| %s | %d | %d |" % (label, len(pts), sum(len(g[key]) for g in pts)))
+    out.append("")
+    for g in all_gaps:
+        lines = []
+        for key, label in GAP_KINDS:
+            for item in g[key]:
+                if isinstance(item, dict):
+                    item = ", ".join("%s %s" % (k, v) for k, v in item.items())
+                lines.append("- %s: %s" % (label, item))
+        if lines:
+            out += ["## %s" % g["point"], ""] + lines + [""]
+    return "\n".join(out) + "\n"
+
+
+def gather(lib, points, out, claims=(), cap=CAP, urls=None, ocr=False, decisions=None):
+    """Writes `out/in/<point>.txt`, `out/meta.json`, `out/gaps.json` and `out/gaps.md`; a point
+    already in meta.json is kept unless it is gathered again. Returns the gaps."""
+    os.makedirs(os.path.join(out, "in"), exist_ok=True)
+    decisions = decisions or lib.decisions()
+    meta = _read_json(os.path.join(out, "meta.json"), {})
+    gaps = {g["point"]: g for g in _read_json(os.path.join(out, "gaps.json"), [])}
+    for point in points:
+        if point not in decisions:
+            gaps[point] = dict(point=point, error="no such point in the topic cards or blueprint")
+            continue
+        text, m, g = gather_point(lib, point, decisions[point], claims, cap, urls, ocr, decisions)
+        with open(os.path.join(out, "in", point + ".txt"), "w", encoding="utf-8") as fh:
+            fh.write(text)
+        meta[point], gaps[point] = m, g
+    _write_json(os.path.join(out, "meta.json"), meta)
+    ordered = [gaps[p] for p in sorted(gaps) if "error" not in gaps[p]]
+    _write_json(os.path.join(out, "gaps.json"), ordered)
+    with open(os.path.join(out, "gaps.md"), "w", encoding="utf-8") as fh:
+        fh.write(gaps_markdown(ordered))
+    return [gaps[p] for p in points if p in gaps]
+
+
+def all_decisions(lib, blueprint=None):
+    """{point id: decision} of the blueprint (given, or as evidence_index finds it) and of the
+    library's topic cards."""
+    out = {}
+    path = ei().blueprint_path(blueprint)
+    if path:
+        with open(path, encoding="utf-8") as fh:
+            for sid, n, text, _tags in ei().blueprint_points(json.load(fh)):
+                out["%s#%d" % (sid, n)] = text
+    out.update(lib.decisions())
+    return out
+
+
+def _read_json(path, default):
+    if os.path.isfile(path):
+        with open(path, encoding="utf-8") as fh:
+            return json.load(fh)
+    return default
+
+
+def _write_json(path, data):
+    with open(path, "w", encoding="utf-8") as fh:
+        json.dump(data, fh, indent=1, ensure_ascii=False)
+        fh.write("\n")
+
+
+# ---------------------------------------------------------------- copytest
+
+
+def claim_id(point, statement):
+    return "pas-" + hashlib.sha256(("%s|%s" % (point, statement)).encode()).hexdigest()[:16]
+
+
+def copytest_point(lib, point, meta, input_text, claims, checked=None):
+    """[(claim id, [faults], [notes])] of a point's claims. The eight-word test compares a
+    statement with the point's input and with EVERY page of the point's named sources (fault
+    8: a fact may be filed under the point it belongs to, whatever input held its page)."""
+    cut = input_text.find("\n==== GUIDELINE")
+    base = grams(eight_words(input_text[cut:] if cut >= 0 else ""))
+    whole = {}
+    for d in meta["docs"]:
+        whole[d["doc"]] = grams(eight_words("\n".join(lib.pages(d["doc"]))))
+    out, seen = [], set()
+    for c in claims:
+        faults, notes = [], []
+        keys = set(c)
+        if FIELDS - keys:
+            faults.append("missing " + ",".join(sorted(FIELDS - keys)))
+        if keys - FIELDS - OPTIONAL:
+            faults.append("extra " + ",".join(sorted(keys - FIELDS - OPTIONAL)))
+        st = c.get("statement") or ""
+        if c.get("id") != claim_id(point, st):
+            faults.append("id should be " + claim_id(point, st))
+        if c.get("id") in seen:
+            faults.append("duplicate id")
+        seen.add(c.get("id"))
+        if c.get("point") != point:
+            faults.append("point must be " + point)
+        if not st or len(st) > 500:
+            faults.append("statement length %d" % len(st))
+        if MARKUP_RE.search(st) or LINK_RE.search(st):
+            faults.append("markup, link or line break in statement")
+        if INSTRUCTION_RE.search(st):
+            faults.append("a word the bank reads as an instruction to a model: reword")
+        if c.get("kind") not in KINDS:
+            faults.append("kind")
+        if c.get("tier") != 1 or c.get("standing") != "checked" or c.get("origin") != "library":
+            faults.append("tier/standing/origin")
+        if checked and c.get("checked") != checked:
+            faults.append("checked must be " + checked)
+        if "anchor" in c:
+            faults.append("no anchor")
+        s = c.get("source") or {}
+
+        def same(d, s=s):
+            if d["source"] == s:
+                return True
+            strip = lambda x: {k: v for k, v in x.items() if k != "body"}  # noqa: E731 - a key
+            return d.get("derived") and strip(d["source"]) == strip(s) and bool(s.get("body"))
+
+        docs = [d for d in meta["docs"] if same(d)]
+        if not docs:
+            faults.append("source must be one of the point's SOURCE FOR CLAIMS lines")
+        elif c.get("url") != docs[0]["url"]:
+            faults.append("url must be %s" % docs[0]["url"])
+        m = re.fullmatch(r"p\. (\d+)", c.get("locator") or "")
+        if not m:
+            faults.append("locator must be 'p. N'")
+        g = grams(eight_words(st))
+        hit = g & base
+        for d in meta["docs"]:
+            hit |= g & whole[d["doc"]]
+        if m and docs:
+            page = int(m.group(1))
+            if not 1 <= page <= docs[0]["pdf_pages"]:
+                faults.append(
+                    "page %d is not a page of the source (1-%d)" % (page, docs[0]["pdf_pages"])
+                )
+            elif page not in docs[0]["pages"]:
+                notes.append("page %d is outside the input: the checker reads it" % page)
+        if hit:
+            words = eight_words(st)
+            pos = sorted({i + 1 for i in range(len(words) - 7) if tuple(words[i : i + 8]) in hit})
+            faults.append("eight-word overlap starting at word(s) %s of the statement" % pos)
+        out.append((c.get("id"), faults, notes))
+    return out
+
+
+# ---------------------------------------------------------------- dups
+
+
+def _norm(s):
+    return " ".join(re.findall(r"[a-z0-9]+(?:\.[0-9]+)?", (s or "").lower()))
+
+
+def _toks(s):
+    return {w for w in _norm(s).split() if w not in STOP}
+
+
+def dup_score(a, b):
+    """Overlap of two statements, scored against the shorter (a short claim wholly inside a
+    longer one is a duplicate), or their character sequence ratio, whichever is higher."""
+    if _norm(a) == _norm(b):
+        return 1.0
+    ta, tb = _toks(a), _toks(b)
+    if not ta or not tb:
+        return 0.0
+    c = len(ta & tb) / min(len(ta), len(tb))
+    if min(len(ta), len(tb)) < 5:
+        c *= 0.9
+    return max(c, difflib.SequenceMatcher(None, _norm(a), _norm(b)).ratio())
+
+
+def _src_keys(c):
+    return {
+        ("t", ei().tag_key((c.get("source") or {}).get("title"))),
+        ("u", (c.get("url") or "").lower()),
+    }
+
+
+def find_dups(new, bank):
+    """[(score, "DUP"|"NEAR", claim, other, where)] over the whole batch at once: every new
+    claim against every bank claim and every other new claim of the same source (fault 9:
+    readers of different points write the same fact)."""
+    out = []
+    by_src = collections.defaultdict(list)
+    for c in bank:
+        for k in _src_keys(c):
+            by_src[k].append(("bank", c))
+    for c in new:
+        for k in _src_keys(c):
+            by_src[k].append(("batch", c))
+    done = set()
+    for c in new:
+        for k in _src_keys(c):
+            for where, o in by_src[k]:
+                if o["id"] == c["id"]:
+                    continue
+                pair = tuple(sorted((c["id"], o["id"])))
+                if pair in done:
+                    continue
+                done.add(pair)
+                s = dup_score(c["statement"], o["statement"])
+                if s >= NEAR:
+                    if where == "batch":
+                        where = "same point" if o["point"] == c["point"] else "other point"
+                    out.append((round(s, 2), "DUP" if s >= DUP else "NEAR", c, o, where))
+    return sorted(out, key=lambda x: (-x[0], x[2]["id"]))
+
+
+# ---------------------------------------------------------------- report, select
+
+
+def report(folder, cap=CLAIMS_CAP):
+    meta = _read_json(os.path.join(folder, "meta.json"), {})
+    gaps = _read_json(os.path.join(folder, "gaps.json"), [])
+    per, wrong = {}, []
+    kinds, domains = collections.Counter(), collections.Counter()
+    for f in sorted(glob.glob(os.path.join(folder, "out", "*.jsonl"))):
+        point = os.path.basename(f)[: -len(".jsonl")]
+        claims = load_jsonl([f])
+        per[point] = len(claims)
+        if point in meta and meta[point].get("decision"):
+            near = dict(meta[point].get("neighbours") or {})
+            near[point] = meta[point]["decision"]
+            wrong += misfiled(claims, near, meta[point].get("docs") or ())
+        for c in claims:
+            kinds[c.get("kind")] += 1
+            domains[point.split("-")[0]] += 1
+    return {
+        "points": len(meta),
+        "claims": sum(per.values()),
+        "per_point": per,
+        "over_cap": sorted(p for p, n in per.items() if n > cap),  # fault 10
+        "under_two": sorted(p for p, n in per.items() if n < 2),
+        "no_claims_file": sorted(p for p in meta if p not in per),
+        # claims whose words match a neighbouring point's decision better than their own
+        "misfiled": [{"id": i, "point": p, "better": b} for i, p, b in wrong],
+        "kinds": dict(kinds),
+        "domains": dict(domains),
+        "gaps": {k: sum(len(g.get(k, [])) for g in gaps) for k, _ in GAP_KINDS},
+    }
+
+
+def select(points, bank, n, prefer=(), only=(), exclude=(), seed=4420):
+    """N point ids from `points` ({id: decision}) with no passage claim in the bank (`pas-`),
+    not excluded: the preferred domains first, each group in the seed's order."""
+    done = {c["point"] for c in bank if str(c.get("id", "")).startswith("pas-")}
+    pool = sorted(
+        p
+        for p in points
+        if p not in done and p not in exclude and (not only or p.split("-")[0] in only)
+    )
+    rng = random.Random(seed)
+    first = [p for p in pool if p.split("-")[0] in prefer]
+    rest = [p for p in pool if p.split("-")[0] not in prefer]
+    rng.shuffle(first)
+    rng.shuffle(rest)
+    return sorted((first + rest)[:n])
+
+
+# ---------------------------------------------------------------- command line
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    s = sub.add_parser("select")
+    s.add_argument("library")
+    s.add_argument("--bank", required=True)
+    s.add_argument("-n", type=int, default=100)
+    s.add_argument("--prefer", default="")
+    s.add_argument("--only", default="")
+    s.add_argument("--exclude", nargs="*", default=[])
+    s.add_argument("--seed", type=int, default=4420)
+    s.add_argument("--out")
+    g = sub.add_parser("gather")
+    g.add_argument("library")
+    g.add_argument("points")
+    g.add_argument("--out", required=True)
+    g.add_argument("--bank")
+    g.add_argument("--cap", type=int, default=CAP)
+    g.add_argument("--ocr", action="store_true")
+    g.add_argument("--urls")
+    g.add_argument("--points", dest="only", nargs="*")
+    g.add_argument("--blueprint", help="blueprint.json, for the neighbours of points without cards")
+    c = sub.add_parser("copytest")
+    c.add_argument("library")
+    c.add_argument("folder")
+    c.add_argument("--points", nargs="*")
+    c.add_argument("--checked")
+    d = sub.add_parser("dups")
+    d.add_argument("folder")
+    d.add_argument("--bank", required=True)
+    d.add_argument("--show", action="store_true")
+    r = sub.add_parser("report")
+    r.add_argument("folder")
+    r.add_argument("--cap", type=int, default=CLAIMS_CAP)
+    a = ap.parse_args(argv)
+
+    if a.cmd == "select":
+        lib = Library(a.library)
+        decisions = {
+            p: t
+            for p, t in lib.decisions().items()
+            if any(lib.doc_of(x) is not None for x in named_sources(t))
+        }
+        exclude = set()
+        for f in a.exclude:
+            exclude |= set(_read_json(f, []))
+        split = lambda x: {y.strip() for y in x.split(",") if y.strip()}  # noqa: E731 - a key
+        chosen = select(
+            decisions, bank_claims(a.bank), a.n, split(a.prefer), split(a.only), exclude, a.seed
+        )
+        if a.out:
+            _write_json(a.out, chosen)
+        print(
+            "%d points (%s)"
+            % (len(chosen), dict(collections.Counter(p.split("-")[0] for p in chosen)))
+        )
+        return 0
+    if a.cmd == "gather":
+        here = os.path.dirname(os.path.realpath(__file__))
+        if os.path.realpath(a.out).startswith(here + os.sep) or os.path.realpath(a.out) == here:
+            # the inputs hold guideline text: never inside this repository
+            print("--out must be outside the repository (the inputs hold guideline text)")
+            return 2
+        lib = Library(a.library, ocr=ocr_page if a.ocr and ocr_available() else None)
+        if a.ocr and not lib.ocr:
+            print(
+                "OCR asked for, but pdftoppm or tesseract is missing: empty pages are only flagged"
+            )
+        points = a.only or _read_json(a.points, [])
+        urls = _read_json(a.urls, {}) if a.urls else None
+        got = gather(
+            lib,
+            points,
+            a.out,
+            bank_claims(a.bank),
+            a.cap,
+            urls,
+            a.ocr,
+            all_decisions(lib, a.blueprint),
+        )
+        for gp in got:
+            if "error" in gp:
+                print("%s: %s" % (gp["point"], gp["error"]))
+                continue
+            print(
+                "%s: missing %d, no body %d, uncovered parts %d, empty pages %d, carried %d, cut %d"
+                % (
+                    gp["point"],
+                    len(gp["missing_sources"]),
+                    len(gp["no_body"]),
+                    len(gp["uncovered_parts"]),
+                    len(gp["empty_pages"]),
+                    len(gp["carried_over"]),
+                    len(gp["cut_pages"]),
+                )
+            )
+        print("gaps report: %s" % os.path.join(a.out, "gaps.md"))
+        return 0
+    if a.cmd == "copytest":
+        lib = Library(a.library)
+        meta = _read_json(os.path.join(a.folder, "meta.json"), {})
+        bad = total = 0
+        for point in a.points or sorted(meta):
+            path = os.path.join(a.folder, "out", point + ".jsonl")
+            if not os.path.isfile(path):
+                print("%s: no claims file" % point)
+                continue
+            with open(os.path.join(a.folder, "in", point + ".txt"), encoding="utf-8") as fh:
+                text = fh.read()
+            for cid, faults, notes in copytest_point(
+                lib, point, meta[point], text, load_jsonl([path]), a.checked
+            ):
+                total += 1
+                bad += bool(faults)
+                print(
+                    "%s %s %s" % (point, cid, "OK" if not faults else "FAIL: " + "; ".join(faults))
+                )
+                for note in notes:
+                    print("    note: " + note)
+        print("%d claims, %d failing" % (total, bad))
+        return 1 if bad else 0
+    if a.cmd == "dups":
+        new = load_jsonl(sorted(glob.glob(os.path.join(a.folder, "out", "*.jsonl"))))
+        bank = bank_claims(a.bank)
+        found = find_dups(new, bank)
+        for score, tag, x, o, where in found:
+            print(
+                "%s %.2f %s (%s) vs %s %s (%s)"
+                % (tag, score, x["id"], x["point"], where, o["id"], o["point"])
+            )
+            if a.show:
+                print("    new:   " + x["statement"])
+                print("    other: " + o["statement"])
+        n_dup = sum(1 for f in found if f[1] == "DUP")
+        print(
+            "%d batch claims against each other and %d bank claims: %d DUP, %d NEAR"
+            % (len(new), len(bank), n_dup, len(found) - n_dup)
+        )
+        return 1 if n_dup else 0
+    if a.cmd == "report":
+        rep = report(a.folder, a.cap)
+        print(json.dumps(rep, indent=1))
+        return 1 if rep["over_cap"] else 0
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

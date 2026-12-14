@@ -12,6 +12,7 @@
 | [graded-ai-pass.md](graded-ai-pass.md) | The second (model) reading of a graded or BTS guideline: what is added to the generic brief, how the merge with the rule's rows agrees, disagrees and leaves out, and the pilot on six (issue #344) |
 | [abbreviation-pass.md](abbreviation-pass.md) | Abbreviations written out beside a row's wording and a table's sub-headings kept as its context: the sources in order, and the model's two passes with their briefs (issue #324) |
 | [tester-export.md](tester-export.md) | The tester export: rows and topic cards as paraphrases without the guidelines' wording, the paraphrase brief, and how a tester builds the full version from their own downloads (issue #275) |
+| [passage-claims-pass.md](passage-claims-pass.md) | The passage-claims pass: claims for the bank written from the library's explanatory text, the procedure from selecting points to one PR per domain, the reader and checker briefs, and the gathering faults `passage_claims.py` prevents (issue #442) |
 | [usage-measurement.md](usage-measurement.md) | Measured usage of Full and Economy rounds |
 | [adr/](adr/) | Architecture decision records, one per decision (the newest: 0031 claims first, 0032 the public claims bank, 0033 corroboration, signing and re-reading) |
 | [agents/](agents/) | Configuration read by the engineering skills (issue tracker, labels, domain docs) |

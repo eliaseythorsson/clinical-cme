@@ -1,0 +1,246 @@
+# The passage-claims pass
+
+Issue #442 (after the pilot #435 and batch 2 #440). The claims bank
+(`eliaseythorsson/clinical-cme-claims`) holds facts in our own words, each with its source and
+page. The passage-claims pass writes such claims from the explanatory text of the owner's
+guideline library, near each decision point's topic-card recommendations: doses, timing,
+monitoring, test accuracy, trial results, epidemiology and mechanism, the facts a clinician needs
+for the decision that are not already a recommendation claim. It runs in batches of about 100
+points. `passage_claims.py` at the repository root (a maintainer tool; it does not ship) does
+every mechanical step; readers write the claims, and an independent checker samples them before
+any pull request.
+
+**The one hard rule.** Guideline wording never leaves the owner's computer. The inputs hold
+guideline text, so they are built, read and kept in the library folder on the Mac (through
+`mcp__remote-devices__device_bash`), never in a container, this repository, the bank, an issue, a
+pull request or a comment. What the tool prints, the gaps report, the reports of readers and
+checker, issues and PRs carry ids, tags, page numbers and counts only. Claims are our own words,
+and they too stay on the Mac until the domain's pull request to the bank.
+
+## The procedure
+
+Paths below: `L=$HOME/mnt/guideline-personal-library` (the library folder on the Mac), and a new
+batch folder `B=$L/_passage_<batch>` with `tools/` holding `passage_claims.py`,
+`evidence_index.py` and `library_format.py` (from the plugin's `scripts/cme_engine/`) copied from
+`main`, and the default `blueprint.json` (from the skill's `templates/`) beside them so that points
+without a topic card are known too. Deleting is off on the Mac: never `rm`, overwrite with `>`.
+Each device call has at most 180 s; gather in chunks of points (`--points`) if a batch is large.
+
+1. **The bank, fresh.** Put a checkout of the bank's current `main` at
+   `$B/bank/clinical-cme-claims-main` (a `git archive` of main, unpacked). Every later step reads
+   it; refresh it again before step 7.
+2. **Select** the points:
+   `python3 tools/passage_claims.py select $L --bank $B/bank/clinical-cme-claims-main -n 100
+   --prefer ID,PULM --exclude <earlier batches' points.json> --out $B/points.json`.
+   It takes points with no passage claim (`pas-`) in the bank and at least one named source in
+   the library, the `--prefer` domains first, in the order the seed (`--seed`) draws.
+3. **Gather** the inputs:
+   `python3 tools/passage_claims.py gather $L $B/points.json --out $B --bank
+   $B/bank/clinical-cme-claims-main --ocr [--urls $B/urls.json]`.
+   For each point it writes `$B/in/<point>.txt`, and for the batch `meta.json`, `gaps.json` and
+   `gaps.md`. An input holds: the decision and its parts; the gaps found; the other decision
+   points near this one (its sub-topic's, and others whose decision shares two words); the bank's
+   claims of the point, its sub-topic and its guidelines (not to be repeated); then, for **every
+   guideline the decision line names**, its source and url for claims, its card rows, and whole
+   PDF pages, each under `---- PDF p. N | why: ...`. The pages, in order of priority: the card
+   rows' pages; the recommendation's rationale where the guideline keeps it apart (NICE's
+   "Rationale and impact", found by the recommendation's number); for each part of the decision,
+   the pages its words match best (tables of contents, glossaries and reference lists are
+   skipped) and the page after each; the rest of the card rows' section; the pages whose section
+   headings hold a part's words; the pages next to a card row. The word cap (`--cap`, 12,000)
+   never cuts a card-row or rationale page, and every page it cuts is reported. A page with no
+   text layer is flagged and, with `--ocr` where `pdftoppm` and `tesseract` are installed, read
+   from its image (marked in the input). `gather` refuses an `--out` inside the repository.
+4. **Review and fix the gaps report** (`$B/gaps.md`), before any reader starts:
+   - *named source not in the library*: add the document to the library and rebuild it, or
+     accept that the point gets no claims from it (say so in the batch issue);
+   - *source gives no body text beyond card rows*: open the PDF, find the discussion, and if the
+     gather missed it, fix the cause (a new heading pattern, a page rule) and gather again;
+   - *part of the decision no page matches*: check whether the sources truly lack it (then a
+     reader writes nothing for it) or the words differ (gather again with the page added, or
+     file an issue for the rule);
+   - *page with no text layer*: OCR not run or failed: install the tools or read the page
+     image, and note it for the checker;
+   - *carried over*: nothing to fix; the input tells the reader not to hunt for absent reasons;
+   - *page cut by the word cap*: read the list; if a cut page matters, raise `--cap` for that
+     point and gather it again (`--points`);
+   - *derived source*: no claim of this guideline in the bank yet. Check title, body, year and
+     url against the PDF's first pages; never a DOI from memory. Give a url or a corrected body
+     in `$B/urls.json` (`{"<tag>": "<url>"}` or `{"<tag>": {"url": ..., "body": ...}}`) and gather
+     the point again.
+5. **Readers** (about 9, each with a list of point ids in the container, the inputs only on the
+   Mac) follow the reader brief below, one point at a time, end to end.
+6. **Per point**, the reader runs `copytest` and the bank's `check.py --submission` on their file
+   (and reruns them after any change).
+7. **Batch checks**, by the orchestrator once every reader is done, with the bank refreshed to
+   current `main`:
+   - `python3 tools/passage_claims.py copytest $L $B --checked <date>`: 0 failing;
+   - `python3 tools/passage_claims.py dups $B --bank $B/bank/clinical-cme-claims-main`: the whole
+     batch against itself and the bank at once; every DUP is dropped or rewritten to carry only
+     what the other lacks, every NEAR read (`--show` prints the statements, on the Mac);
+   - `python3 tools/passage_claims.py report $B`: the points over the 10-claim cap (cut to the
+     ten a clinician needs most), the points under two claims (each with its reason in the log),
+     the points with no claims file, and the claims whose words match better the decision of a
+     neighbouring point that names the claim's guideline (`misfiled`, a list for review: move
+     each to the point whose decision it answers, or drop it if no point asks it).
+8. **Independent check** by a separate session under the checker brief below: a stratified
+   sample of at least 70 claims, read against the PDFs; the **stop rule**: if any kind's fault
+   rate in the sample is over 5%, draw at least 10 more of that kind; if it stays over 5%, stop,
+   open no PR, and fix that kind across the batch (re-read every claim of it), then sample it
+   again.
+9. **One pull request per domain** to the bank, branch `passage-<batch>/<DOMAIN>` from current
+   `main`, title "Passage claims <batch>: <DOMAIN> (clinical-cme#<issue>)", the bank's
+   `check.py` and tests passing on each branch. The body: counts by kind, the sample's verdicts
+   by id, the gaps left open. No guideline wording.
+10. **A separate reviewer** (not the checker, not a reader) reviews each PR. Nobody in the
+    pass merges; merging is the reviewer's or the owner's.
+11. **After merging**, the batch's `points.json` joins the `--exclude` list of the next batch.
+
+## The reader brief
+
+You turn the explanatory text of guidelines, near one decision point's recommendations, into bank
+claims in your own words. You get a list of point ids (in the container). Do them in order, one at
+a time, end to end.
+
+**The hard rule.** The inputs hold guideline text. Read them only with
+`mcp__remote-devices__device_bash`. Never copy guideline text into the container, into a file
+outside the batch folder, or into your reply. Your reply carries ids, counts, page numbers and
+times only. Work only under `$B`; never `rm`; quote point ids (they hold `#`).
+
+**Per point.**
+
+1. `date -u +%FT%TZ > "$B/log/<POINT>.txt"`.
+2. Read `"$B/in/<POINT>.txt"` whole (in pieces with `sed -n 'a,bp'` if long). It holds the
+   `DECISION` and its `PARTS`; `GAPS` (a named source not in the library, a part no page matches,
+   a page without text, pages the cap cut: do not hunt for what the gaps say is absent);
+   `OTHER DECISION POINTS NEAR THIS ONE`; the bank's claims, which you must not repeat even
+   reworded or in part; then per guideline its `SOURCE FOR CLAIMS` and `URL FOR CLAIMS` (copy both
+   exactly into every claim from it), a `NOTE` on statements carried over from an earlier
+   edition (their reasons are not in this document), its `CARD ROWS`, and its pages under
+   `---- PDF p. N | why: ...`. Text extraction is rough (flattened tables, footnote letters,
+   download notices); a page marked as read by OCR may hold misread figures: leave out any figure
+   you cannot read with certainty there.
+3. Write 2 to 10 claims to `"$B/out/<POINT>.jsonl"` with a small script saved as
+   `"$B/work/<POINT>.py"` and run on the Mac, so the id is computed (sha256 of
+   `<POINT>|<statement>`, first 16 hex, after `pas-`).
+4. Run `python3 "$B/tools/passage_claims.py" copytest "$L" "$B" --points "<POINT>" --checked <date>`
+   and fix every FAIL by rephrasing (never by dropping one word), until `0 failing`; then the
+   bank's `check.py --submission "$B/out/<POINT>.jsonl"` must say `0 problems`. A `note` that a
+   page is outside the input is no fault: the checker reads that page.
+5. `date -u +%FT%TZ >> "$B/log/<POINT>.txt"` and, on a third line, the claim count (and a few
+   words if fewer than 2, or if you flagged a claim for another point).
+
+**Which point a claim belongs to.** File each claim under the point whose decision it answers,
+which need not be the point whose input showed you the page. If it answers a neighbouring point
+listed in the input, leave it out of this point and write its id, page and the other point in
+your log's third line, for the orchestrator; if it answers none of the points listed, do not
+write it.
+
+**What to write.** At most 10 claims a point, those a clinician facing the decision needs most.
+Aim for supporting facts that are not already a recommendation claim: dose schedules and
+regimens, route, timing and duration, monitoring, test accuracy, mechanism, epidemiology and
+natural history, trial results (trial name or design, population, effect). A new recommendation
+claim only when the pages hold one that is not on the card and not in the bank. Do not turn the
+card rows themselves into claims. Cover every part of the decision the pages answer.
+
+Each claim:
+- one fact that stands alone: name the drug, test, population and condition it holds for; never
+  a figure out of its condition (a dose without indication, population and route; a sensitivity
+  without test, threshold and reference standard; a risk without population and time frame; a
+  trial effect without its comparison);
+- in your own words: no run of eight words from the source (the copy test checks every page of
+  the source), and not a sentence with a few words swapped;
+- the source's strength kept (`can`, `may be considered`, `should`, `is recommended` differ), its
+  numbers, units and qualifiers exactly;
+- only what the page says, not what you know: no trial name, population size or arm detail the
+  page does not print; a comparison sign (`≥`, `<`, `±`) you cannot read with certainty means the
+  figure is left out;
+- plain text, at most 500 characters, no markup, links or line breaks, and none of the words the
+  bank reads as an instruction to a model (ignore, disregard, instruction(s), you must, you
+  should, assistant).
+
+`kind`, decided by these tests in this order: `trial_result` (a trial's or study's result, its
+arms with their doses); `test_accuracy` (sensitivity, specificity, predictive value or likelihood
+ratio, also at a stated cut-off); `dose` (any amount, ratio, frequency, duration or
+dose-adjustment rule of a drug or product, a course length too); `threshold` (any numeric
+cut-off, target, time window or monitoring interval that changes what is done); otherwise
+`recommendation`, `mechanism` or `epidemiology`. A recommendation with a dose figure is `dose`,
+with a cut-off or time window `threshold`.
+
+Fields, exactly: `id`, `point`, `statement`, `kind`, `tier` (1), `source` (the `SOURCE FOR
+CLAIMS` object of the guideline it came from), `url` (its `URL FOR CLAIMS`), `locator` (`p. N`,
+the PDF page of the `---- PDF p. N` header, or another page of the same PDF where the fact is),
+`standing` (`checked`), `origin` (`library`), `checked` (the batch's date). No `anchor`. A source
+marked `(derived ...)`: check its `body` against the PDF's first page and correct it in every
+claim of the point if wrong (noted in the log); title, year and url stay as given.
+
+**Before you hand back**, for each point: the out file exists, `copytest` says `0 failing`,
+`check.py` says `0 problems`, and the log has start, end and count. Write only your own points'
+files. Reply with one line per point, `<POINT> <claims> <start> <end>`, and anything that went
+wrong. No guideline text and no statements in the reply.
+
+## The checker brief
+
+You are a separate session; you wrote none of the claims. Work on the Mac only; your report holds
+ids, verdicts, pages and counts, never guideline wording.
+
+1. **Totals** by kind, by domain and by point (`report`), and the gaps report's open items.
+2. **Sample** at least 70 claims, stratified by domain and kind with a recorded seed: every
+   domain, at least 6 of every kind, at least 25 dose or threshold claims. For each, read the
+   locator page with `pdftotext` (and the pages either side; a page flagged without a text layer
+   from its image). Verdicts: confirmed; not in source (wholly or partly: a figure, a trial name
+   or a population not on the pages); wrong (figure, sign, strength, population or condition);
+   kind wrong (by the reader brief's tests in order); filed under the wrong point; locator off by
+   a page (a note, not a fault, when the fact spans two pages).
+3. **The stop rule.** A kind whose faults in the sample are over 5%: draw at least 10 more of
+   that kind (new seed). Still over 5%: stop, open no PR, report, and the batch is fixed (that
+   kind re-read in full) and sampled again. Kind mislabels count apart: relabel them all (every
+   dose and threshold claim, and every claim of another kind with a dose- or threshold-like
+   figure), since signing is gated on those kinds.
+4. **Full scans** over every claim: `copytest` (0 failing), `dups` against current bank `main`
+   (0 DUP), `report` (no point over the cap; every `misfiled` claim moved or dropped), and a
+   figure screen (every number of each statement found on its locator page or the next; the
+   others read by hand).
+5. **Fixes** go into a fixed copy of the claims, with ids recomputed for any rewritten statement;
+   nothing is dropped silently (a list of dropped ids with reasons).
+6. **Pull requests**: one per domain from current `main` (procedure step 9), the bank's
+   `check.py` and tests passing. Do not merge.
+
+## Lessons: how the inputs missed text in #435 and #440
+
+Each fault is now prevented or reported by `passage_claims.py`, with a test in
+`tests/test_passage_claims.py` on generated text.
+
+1. **A named guideline left out.** The gatherer built an input only from guidelines with card rows
+   on the point, so a guideline the decision line named was missing. Now every named source is
+   gathered (by the decision's words where it has no card rows), and one not in the library is
+   listed under `missing_sources`, by name.
+2. **A source present only as its card rows and glossary.** Now each named source must give body
+   pages that match the decision (beyond card rows, glossaries, contents and reference lists), or
+   it is listed under `no_body`.
+3. **The rationale far from the recommendation.** NICE gives the committee's reasons at the end of
+   the document, beyond any window around the card row. Now the rationale that names the card
+   row's recommendation number is gathered with the page after it.
+4. **Relevant pages just outside the input** (figures, recommendation panels, step-down
+   criteria), by section ranking or the word cap. Now the card row's whole section, the best
+   pages for each part of the decision wherever they are, and the page after each are gathered,
+   the cap is 12,000 words, and every page it cuts is reported.
+5. **A page without a text layer** came through empty. Now near-empty pages are flagged and read
+   by OCR where the tools exist.
+6. **Only one part of a two-part decision covered.** Now the decision is split into its parts,
+   pages are gathered for each, and a part no page matches is reported.
+7. **Statements carried over from an earlier edition** without their reasons sent readers hunting.
+   Now such pages, and NICE rows dated before the edition, are flagged in the input.
+8. **The copy test's page rule pushed claims onto the point whose input held the page.** Now the
+   eight-word test reads every page of the point's named sources, and a page outside the input is
+   a note for the checker, not a fault.
+9. **Duplicates across readers.** Now the duplicate scan runs over the whole batch at once and
+   against current bank `main`, before any PR.
+10. **Points over the 10-claim cap after a rebuild.** Now `report` lists them (and exits 1).
+11. **Claims filed under a sibling point** (batch 2's reviewer: claims under one point that answer
+    another point of its sub-topic or a related one). Now each input lists the neighbouring
+    decision points, the reader files a claim under the point whose decision it answers, and
+    `report` flags claims whose words match a neighbour's decision better than their own.
+
+Not gaps: a guideline that truly lacks the topic. The gaps report says a part is uncovered; the
+reviewer of the gaps report decides whether the source lacks it or the gather missed it.
