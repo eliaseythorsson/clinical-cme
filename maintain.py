@@ -237,22 +237,22 @@ READING_LOAD = (
     (
         "Author, nothing optional on",
         ("author.md",) + AUTHOR_ALWAYS + DESIGN + ("feedback_guide.md",),
-        108500,
+        98500,
     ),
     (
         "Author, Parts: questions (or questions+kit), nothing optional on",
         ("author.md",) + AUTHOR_ALWAYS + DESIGN_QUESTIONS + ("feedback_guide.md",),
-        105000,
+        95500,
     ),
     (
         "Author, Parts: case (the questions' kit already written), nothing optional on",
         ("author.md",) + AUTHOR_ALWAYS + DESIGN_CASE + ("feedback_guide.md",),
-        101500,
+        92000,
     ),
     (
         "Author, every option on (listening, positions, basis question, topic cards, card rewrites)",
         ("author.md",) + AUTHOR_ALWAYS + AUTHOR_OPTIONAL + DESIGN + ("feedback_guide.md",),
-        121000,
+        117500,
     ),
     (
         "Author, claims first (author_claims.md beside author.md), every option on",
@@ -261,19 +261,19 @@ READING_LOAD = (
         + AUTHOR_OPTIONAL
         + DESIGN
         + ("feedback_guide.md",),
-        130000,
+        126000,
     ),
-    ("Evidence checker (each)", ("evidence_check.md", "checker_rules.md") + STANDARDS_PARTS, 70500),
+    ("Evidence checker (each)", ("evidence_check.md", "checker_rules.md") + STANDARDS_PARTS, 66500),
     (
         "Evidence checker, figures on (evidence_figures.md: a kit with finding lines)",
         ("evidence_check.md", "checker_rules.md", "evidence_figures.md") + STANDARDS_PARTS,
-        75000,
+        70500,
     ),
-    ("Round checker, claims first (one a round)", ROUND_CHECK, 34000),
+    ("Round checker, claims first (one a round)", ROUND_CHECK, 33000),
     (
         "Round checker with a tag list (tag_check.md reads checker_rules.md)",
         ROUND_CHECK + ("tag_check.md", "checker_rules.md"),
-        42000,
+        41000,
     ),
     ("Tag checker", ("checker_rules.md", "tag_check.md", "standards_region.md"), 12000),
     # the old state_schema.md, one file per section: a round opens one when SKILL.md's row says

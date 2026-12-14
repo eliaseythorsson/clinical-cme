@@ -7,6 +7,16 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 
 ## Unreleased
 
+- **The author reads about 9.5k characters less, the evidence checker about 4k less** (#482).
+  Text a role read on every run but needed only sometimes moved to files read when the round
+  calls for them: a card's rewrites, suggestions and changed guideline
+  (`standards_cards_rewrite.md`, with `cards_rewrite` in the plan), the steps for a learner's own
+  library (`author_library.md`, with `cards.jsonl`), the kit's `deeper` block (`evidence_depth.md`,
+  with a `depth`) and a requested card (`requests.md` §4, the examiner's). What only the examiner
+  uses left `feedback_guide.md` for `grading.md` and `feedback_live.md`; the rulebook's column on
+  what `cme.py` checks is `standards_checks.md`; and `author.md` points to rule 8 for the kits'
+  Figures section instead of restating it. A round with nothing optional reads 98k characters
+  (was 108k). No change to the rules.
 - **The ledger and command reference is one file per section.** `state_schema.md` (199k
   characters) is now an index; its sections are files of their own, numbering kept:
   `state_layout.md` (§1), `round_forms.md` (§2–3), `spacing.md` (§4–5), `commands.md` (§6),
