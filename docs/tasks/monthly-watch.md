@@ -29,6 +29,6 @@ write ids, tags, years and links only.
 3. **Part C.** Follow "Part C: papers newer than the guideline", steps 1 to 8. A failure in Part A
    does not stop Part C, and the other way round; report both. The two parts' own "Finish" replies
    go into the report below.
-4. **Report** on #454, 5 lines or fewer: Part A (the doc's link, counts by status, tags superseded or
+4. **Report** as your final reply, 5 lines or fewer: Part A (the doc's link, counts by status, tags superseded or
    changed by name), Part C (the step 8 line: papers named, `over_cap`, `refused`), token use. A
    result of Part A is filed later in a session with the owner (Part B), not here.

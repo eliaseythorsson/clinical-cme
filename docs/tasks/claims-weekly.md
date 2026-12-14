@@ -93,8 +93,10 @@ settings. `select`, `gather` and `copytest` take `--from-index $X` and no librar
 and `report` take neither. The doc's step 1 clone of the bank is `$W/bank` (already there).
 
 - **Before selecting:** list open PRs of the bank whose branch starts with `passage-`
-  (`gh api repos/eliaseythorsson/clinical-cme-claims/pulls --jq '.[].head.ref'`). Any open: skip the
-  whole passage pass, name those PRs in the report (a stalled merge), and go to step 5.
+  (`gh api repos/eliaseythorsson/clinical-cme-claims/pulls --jq '.[].head.ref'`). Any open from an
+  earlier week: close each with a one-line comment ("not merged by auto-merge; its points are
+  selected again"), name them in the report, and carry on: their points have no claims in `main`,
+  so `select` picks them again.
 - Batch name `w$TODAY`. **Select `-n 60`**, no `--prefer`. The bank is a fresh archive of `main`
   after the inbox merge.
 - Gather, then review the gaps report (the doc's step 4) yourself; a point whose named source is
@@ -157,7 +159,7 @@ report is counts.
 - Check each PR's auto-merge is on: `gh api repos/eliaseythorsson/clinical-cme-claims/pulls/<n> --jq .auto_merge`
   is not null (or the PR is merged).
 - Remove `$W/_passage_w$TODAY` and `$W/cme-library`.
-- Comment on #454, **5 lines or fewer**: (1) inbox: claims, readings, signatures merged, refused;
+- Reply with the report, **5 lines or fewer**: (1) inbox: claims, readings, signatures merged, refused;
   demoted; (2) passage pass: points selected, claims written, claims sampled and faults by kind, PRs;
   (3) audit: readings, disagreements, lapsed, PR; (4) comments: read, suggestions written, notes; (5)
   token use (session and helpers), time taken, open PRs, anything refused or skipped, and tags the owner

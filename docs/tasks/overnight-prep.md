@@ -14,5 +14,5 @@ is attached and the Mac is not needed.
 2. **Prepare.** Follow `plugins/clinical-cme/skills/clinical-cme/references/prepare_only.md` §1,
    with the skill installed in the session. Its last step is the one reply it allows: the line in
    `next.say`, word for word. Never show or describe the round's content.
-3. **Report.** Comment on #454 in one line: the `next.say` line and your token use. Nothing about
+3. **Report.** Reply in one line: the `next.say` line and your token use. Nothing about
    the round's content.
