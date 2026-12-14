@@ -51,12 +51,27 @@ CLAIMS_SIGN_ACTIONS = ("sign", "dispute", "withdraw", "edit", "comment")
 CLAIMS_SIGN_NOTE_MAX = 1000  # characters
 CLAIMS_SIGN_AT_RE = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}(?:T[0-9:.]+(?:Z|[+-][0-9:]+)?)?$")
 CLAIMS_SIGNING_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+# The owner's private comment review (issue #436): his comments on the page turned into suggested
+# edits there, which he accepts (an `edit` signature, signed) or rejects. The procedure is the
+# bank's, run as the owner on request ("process my comments") and as his scheduled task; `open`
+# names it with the page's slug, only with a signing page.
+CLAIMS_COMMENT_REVIEW = (
+    "https://raw.githubusercontent.com/eliaseythorsson/clinical-cme-claims/main/tools/"
+    "comment_review_prompt.md"
+)
 
 
 def claims_signing(st):
     """The signing page's slug from the ledger's `config.claims_signing`, or None."""
     slug = (st.get("config") or {}).get("claims_signing")
     return slug if isinstance(slug, str) and CLAIMS_SIGNING_RE.match(slug) else None
+
+
+def claims_signing_status(st):
+    """What `open` prints as `claims_signing` (None without a signing page): the page's slug and
+    the procedure that turns the owner's private comments into suggested edits (issue #436)."""
+    slug = claims_signing(st)
+    return {"page": slug, "comment_review": CLAIMS_COMMENT_REVIEW} if slug else None
 
 
 def claims_signed_file(work):

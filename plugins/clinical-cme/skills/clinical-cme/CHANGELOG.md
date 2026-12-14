@@ -7,6 +7,17 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 
 ## Unreleased
 
+- **"Process my comments": the owner's private comments become suggested edits (#436, part of
+  #420; ADR 0033's amendment).** With the setting `claims_signing`, `open` also prints
+  `claims_signing`: the page's slug and `comment_review`, where the bank keeps the procedure
+  (`tools/comment_review_prompt.md` in clinical-cme-claims). When the owner says "process my
+  comments", the assistant follows it (`requests.md` §1): each new private comment that asks for a
+  change to its claim (a link, a full-text link, the locator, the source or the statement) is
+  verified against his passage, the guideline on his computer or the claim's link, and drafted in
+  our own words as a suggestion on his signing page, which he accepts (an edit, signed) or rejects
+  there. The same runs as his own scheduled task before the nightly merge. Nothing reaches the
+  bank but what he accepts; comments and passages stay on his page. The signing page shows each
+  suggestion on its claim's card, old beside new. Nothing a learner sees changes.
 - **Setup says what claims first shares (#428, part of #420; ADR 0033).** Onboarding (§2, only
   for a learner the bank's owner invited) and the settings flow (`requests.md`, Claims first) show
   two short paragraphs: with claims first on, every round's checked claims, in our own words with

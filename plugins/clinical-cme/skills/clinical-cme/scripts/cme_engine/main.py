@@ -57,6 +57,7 @@ from . import (
 from .backfill import cmd_backfill, cmd_finish_backfill
 from .cards import cmd_request_card, cmd_tag_checks
 from .claims import cmd_claims
+from .claims_signing import claims_signing_status
 from .clock import SENT_PARTS, cmd_sent
 from .draft import DRAFT_PARTS, cmd_draft
 from .evidence import cmd_evidence_confirm, cmd_evidence_match, cmd_topic_cards
@@ -133,6 +134,9 @@ def cmd_open(args):
         )
     status = status_dict(st, info["state"], parse_date(info["started"]))
     status.update(extra)
+    signing = claims_signing_status(st)
+    if signing:  # the owner's signing page: "process my comments" (issue #436)
+        status["claims_signing"] = signing
     if args.reread:
         status["files"] = publish_set(args.work, info)
         status["publish"] = os.path.abspath(os.path.join(args.work, PUBLISH_FILE))
