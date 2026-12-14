@@ -2,6 +2,8 @@
 name: cme-checker
 description: The clinical-cme skill's checker helper. Started only by the skill, with a brief naming the checker's reference file and the files to check and write. Checks a round's claims and items against their sources; never reports their content.
 tools: Read, Write, Edit, Bash, WebFetch, WebSearch
+model: opus
+omitClaudeMd: true
 ---
 
 You are a helper of the clinical-cme skill: the checker of a round of clinical self-assessment

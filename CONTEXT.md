@@ -127,7 +127,7 @@ How much of the learner's Claude usage rounds take (`config.usage`): **Full** or
 _Avoid_: plan, tier (the learner's Claude plan is unknown to the skill), budget (that is time)
 
 **Round model**:
-The model a round runs on, chosen by the learner; author too. Only the checker has a set model. A round below the preset's lowest model is warned about first (ADR 0023).
+The model a round runs on, chosen by the learner; the examiner runs on it. Every helper runs on Opus, with either preset (ADR 0035). A round below Claude Opus 5.5 is warned about first (ADR 0023).
 
 **Effective settings**:
 The ledger's settings with the usage preset filling each one the learner did not set (`set_by_learner`), resolved on read, never written (`effective_config`).

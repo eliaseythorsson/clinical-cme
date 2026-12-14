@@ -2,7 +2,7 @@
 
 The 3rd of each month, 02:17 (Atlantic/Reykjavik). One session, one report: Part A (the central
 guideline checks) then Part C (papers newer than the guideline) of `docs/maintaining-guidelines.md`.
-Model: Sonnet. Budget: at most one Sonnet helper per list in Part A (that part's own rule), none in
+Model: Opus, the session and its helpers (ADR 0035). Budget: at most one helper per list in Part A (that part's own rule), none in
 Part C; at most 2 hours. No Mac.
 
 The hard rule: guideline wording and PDFs live only on the owner's Mac and in the private

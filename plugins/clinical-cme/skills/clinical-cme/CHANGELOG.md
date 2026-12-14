@@ -7,6 +7,14 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 
 ## Unreleased
 
+- **Opus for every helper, with Full and with Economy (#468, ADR 0035).** Economy's author and
+  checker now run on Opus (were: the conversation's model and Sonnet), and both presets are meant
+  for Claude Opus 5.5 or above, so a round started in Sonnet is warned about with Economy too.
+  Measured on 2026-12-14 on the owner's past items, for the solver's check: Opus answered 114 of
+  114 correctly, Sonnet 109 and Haiku 107, and the two cheaper models missed the same items every
+  time. Economy keeps its other savings (a smaller mix, fewer cards, only the key claims checked).
+  The helper agent types now set `model: opus` and skip loading CLAUDE.md files they do not need
+  (`omitClaudeMd`).
 - **Claims first, cheaper and faster (#452, ADR 0034).** Measured: every helper costs about 60k
   tokens before it reads anything (the app's own start-up), so the number of helpers decides a
   preparation's cost more than its briefs. With `claims_first` on: **one checker for the whole
