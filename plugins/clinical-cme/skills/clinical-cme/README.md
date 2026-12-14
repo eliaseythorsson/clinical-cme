@@ -82,6 +82,7 @@ references/standards_listening.md  rule 8's Listening section (read by the exami
 references/standards_positions.md  rule 12, the learner's position notes (read by the checkers too)
 references/standards_basis.md      rule 14, basis questions (the author, when the plan has one)
 references/standards_lint.md  what the lint checks, and its heuristics
+references/standards_lint_claims.md  the lint with claims_first: claim ids and rank words
 references/case_design.md     how items are designed (realism, rarity, pre-flight, novelty)
 references/question_design.md MCQs and focused questions (case_design.md §6, §11)
 references/case_formats.md    the case's formats (case_design.md §5)

@@ -774,13 +774,13 @@ ROLE_READS = {
         "standards_kits.md",
         "standards_kits_claims.md",
         "standards_cards.md",
-        "standards_lint.md",
+        "standards_lint_claims.md",
         "case_design.md",
     ],
     # claims first (issue #404): the three checks in place of the checker
     "claims_check.md": ["standards_region.md"],
     "solver.md": ["standards_region.md"],
-    "item_check.md": ["standards_kits.md", "standards_kits_claims.md", "standards_lint.md"],
+    "item_check.md": ["standards_kits.md", "standards_kits_claims.md", "standards_lint_claims.md"],
 }
 
 

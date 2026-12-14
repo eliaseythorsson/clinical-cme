@@ -234,7 +234,7 @@ ROUND_CHECK = (
     "standards_region.md",
     "standards_kits.md",
     "standards_kits_claims.md",
-    "standards_lint.md",
+    "standards_lint_claims.md",
 )
 # (role and turn, the files it reads, its ceiling in characters)
 READING_LOAD = (
@@ -294,11 +294,11 @@ READING_LOAD = (
         ("evidence_check.md", "checker_rules.md") + CHECKER_OPTIONAL + STANDARDS_PARTS,
         64000,
     ),
-    ("Round checker, claims first (one a round)", ROUND_CHECK, 33500),
+    ("Round checker, claims first (one a round)", ROUND_CHECK, 28000),
     (
         "Round checker with a tag list (tag_check.md reads checker_rules.md)",
         ROUND_CHECK + ("tag_check.md", "checker_rules.md"),
-        41500,
+        36000,
     ),
     ("Tag checker", ("checker_rules.md", "tag_check.md", "standards_region.md"), 12000),
     # the old state_schema.md, one file per section: a round opens one when SKILL.md's row says

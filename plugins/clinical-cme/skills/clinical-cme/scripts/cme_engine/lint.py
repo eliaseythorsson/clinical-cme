@@ -161,7 +161,7 @@ TIME_DAY_RE = re.compile(
 QUESTION_START_RE = re.compile(r"(?m)^(?=[ \t>*_#]{0,6}(?:Question|Q)[ \t]*\d+)")
 
 
-# Claims first (spec #394, issue #402; references/author_claims.md, standards_lint.md): with the
+# Claims first (spec #394, issue #402; references/author_claims.md, standards_lint_claims.md): with the
 # plan's `claims_first` true, every factual sentence of a prepared block ends with the ids of the
 # claims it rests on, in square brackets, "[qc3]" or "[qc3, 4471]", and every card names them on
 # a `claims:` line. A claim id is a claim's `id` (letters, digits, '.', '_' or '-'). A sentence is
@@ -369,7 +369,7 @@ def rank_problems(files, plan=None, statements=None, revised=False):
             else:
                 blocking.append(
                     line + "claim it cites holds: say no more than the claims, or cite the claim "
-                    "that holds it (references/standards_lint.md, claims first)"
+                    "that holds it (references/standards_lint_claims.md)"
                 )
     for kit in KIT_FOR.values():
         text = files.get(kit)
@@ -382,7 +382,7 @@ def rank_problems(files, plan=None, statements=None, revised=False):
             if n:
                 notes.append(
                     "%s, block %s: %d sentence%s with a word of rank or comparison (%s) that no "
-                    "claim it cites holds (references/standards_lint.md, claims first)"
+                    "claim it cites holds (references/standards_lint_claims.md)"
                     % (kit, bid, n, "" if n == 1 else "s", ", ".join(words))
                 )
     return blocking, notes
@@ -409,7 +409,7 @@ def citation_problems(files, plan=None, known=None):
             if n:
                 problems.append(
                     "%s, block %s: %d factual sentence%s without claim ids (end each with "
-                    "'[qc1, qc2]'; references/standards_lint.md, claims first)"
+                    "'[qc1, qc2]'; references/standards_lint_claims.md)"
                     % (kit, bid, n, "" if n == 1 else "s")
                 )
         for c in parse_cards(text, kit)[0]:

@@ -110,7 +110,7 @@ a fact your log lists as not found. After a revision the round is checked again:
 sentence still beyond its claims is taken out by the engine, a key's is shown to the examiner.
 
 The check of `author.md` §4: `cme.py keys <output folder> --plan <plan>` lints the claim ids too
-(`standards_lint.md`, claims first): a factual sentence of a prepared block without its ids, a
+(`standards_lint_claims.md`): a factual sentence of a prepared block without its ids, a
 card without `claims:`, ids in the text to present, an id no claims file holds. Correct them
 until it prints `"ok": true`. With `Parts: revise` or `headers` (`author_revise.md`), keep this
 brief's rules: a sentence you change keeps or gains its ids, and a new fact gets a new claim.

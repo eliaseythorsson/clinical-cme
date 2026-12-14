@@ -48,7 +48,7 @@ def test_blocking_in_a_key_a_warning_in_teaching_nothing_with_the_setting_off():
     assert blocking == [
         "sealed_questions.md, key Q1: 1 sentence with a word of rank or comparison (always) that "
         "no claim it cites holds: say no more than the claims, or cite the claim that holds it "
-        "(references/standards_lint.md, claims first)"
+        "(references/standards_lint_claims.md)"
     ]
     assert len(notes) == 1 and "block Q1 decisive: 2 sentences" in notes[0]
     assert "(best, never)" in notes[0] and "widget" not in notes[0].lower()

@@ -29,11 +29,11 @@ role is cut. After changing a reference, paste the command's output here.
 | Author, Parts: questions (or questions+kit), nothing optional on | `author.md`, `standards.md`, `standards_region.md`, `standards_kits.md`, `standards_cards.md`, `standards_cards_writing.md`, `case_design.md`, `question_design.md`, `feedback_guide.md` | 93,792 | 94,000 |
 | Author, Parts: case (the questions' kit already written), nothing optional on | `author.md`, `standards.md`, `standards_region.md`, `standards_kits.md`, `standards_cards.md`, `standards_cards_writing.md`, `case_design.md`, `case_formats.md`, `feedback_guide.md` | 90,099 | 90,500 |
 | Author, every option on (listening, positions, basis question, topic cards, card rewrites) | `author.md`, `standards.md`, `standards_region.md`, `standards_kits.md`, `standards_cards.md`, `standards_cards_writing.md`, `standards_listening.md`, `standards_positions.md`, `standards_basis.md`, `standards_evidence.md`, `author_library.md`, `standards_cards_rewrite.md`, `case_design.md`, `question_design.md`, `case_formats.md`, `feedback_guide.md` | 115,677 | 116,000 |
-| Author, claims first (author_claims.md beside author.md), every option on | `author.md`, `author_claims.md`, `standards_kits_claims.md`, `standards.md`, `standards_region.md`, `standards_kits.md`, `standards_cards.md`, `standards_cards_writing.md`, `standards_listening.md`, `standards_positions.md`, `standards_basis.md`, `standards_evidence.md`, `author_library.md`, `standards_cards_rewrite.md`, `case_design.md`, `question_design.md`, `case_formats.md`, `feedback_guide.md` | 125,557 | 126,000 |
+| Author, claims first (author_claims.md beside author.md), every option on | `author.md`, `author_claims.md`, `standards_kits_claims.md`, `standards.md`, `standards_region.md`, `standards_kits.md`, `standards_cards.md`, `standards_cards_writing.md`, `standards_listening.md`, `standards_positions.md`, `standards_basis.md`, `standards_evidence.md`, `author_library.md`, `standards_cards_rewrite.md`, `case_design.md`, `question_design.md`, `case_formats.md`, `feedback_guide.md` | 125,550 | 126,000 |
 | Evidence checker (each) | `evidence_check.md`, `checker_rules.md`, `standards_region.md`, `standards_kits.md`, `standards_cards.md` | 44,687 | 45,000 |
 | Evidence checker, every option on (figures, a position note's line, a library's rows, Scope keys or cards) | `evidence_check.md`, `checker_rules.md`, `evidence_figures.md`, `standards_positions.md`, `evidence_rows.md`, `standards_evidence.md`, `evidence_scope.md`, `standards_region.md`, `standards_kits.md`, `standards_cards.md` | 63,669 | 64,000 |
-| Round checker, claims first (one a round) | `round_check.md`, `solver.md`, `claims_check.md`, `item_check.md`, `standards_region.md`, `standards_kits.md`, `standards_kits_claims.md`, `standards_lint.md` | 33,241 | 33,500 |
-| Round checker with a tag list (tag_check.md reads checker_rules.md) | `round_check.md`, `solver.md`, `claims_check.md`, `item_check.md`, `standards_region.md`, `standards_kits.md`, `standards_kits_claims.md`, `standards_lint.md`, `tag_check.md`, `checker_rules.md` | 41,087 | 41,500 |
+| Round checker, claims first (one a round) | `round_check.md`, `solver.md`, `claims_check.md`, `item_check.md`, `standards_region.md`, `standards_kits.md`, `standards_kits_claims.md`, `standards_lint_claims.md` | 27,935 | 28,000 |
+| Round checker with a tag list (tag_check.md reads checker_rules.md) | `round_check.md`, `solver.md`, `claims_check.md`, `item_check.md`, `standards_region.md`, `standards_kits.md`, `standards_kits_claims.md`, `standards_lint_claims.md`, `tag_check.md`, `checker_rules.md` | 35,781 | 36,000 |
 | Tag checker | `checker_rules.md`, `tag_check.md`, `standards_region.md` | 10,060 | 12,000 |
 | Lookup: a command (commands.md, its table generated) | `commands.md` | 63,742 | 64,000 |
 | Lookup: the work folder or the round's clock | `work_folder.md` | 15,102 | 15,500 |
@@ -57,6 +57,9 @@ author's optional files (listening, positions, a basis question, topic cards wit
 only when the plan turns each on, so a round costs between the author's least and most rows.
 `standards_kits_claims.md` (rule 8's teaching blocks) is read only with `claims_first`: by that
 author and the round checker, not by the default author or the evidence checker (#483).
+`standards_lint_claims.md` (the lint's claim ids and rank words) is likewise read only with
+`claims_first`: by that author and the round checker's item check, which no longer reads the rest
+of `standards_lint.md` (#486: the round checker's rows fell by 5,306 characters).
 `standards_cards_writing.md` (rule 13's known facts, caps, the one figure with Economy and what
 `cme.py` blocks) is read by whoever writes cards, the author and the examiner for a requested
 card, never by the evidence checker (#483: the author's rows grew by 328 characters, each
