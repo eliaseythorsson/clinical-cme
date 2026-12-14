@@ -32,6 +32,8 @@ DEFAULT_CONFIG = {
     # to the learner yet; read through usage.claims_first
     "claims_reread": True,  # with claims_first, each preparation reads CLAIMS_EXTRA_REREADS due
     # bank claims again beyond those drawn (issue #422, ADR 0033); read through usage.claims_reread
+    "claims_signing": None,  # the owner's signing page (its slug), whose signatures not yet
+    # merged into the claims bank his own rounds read at once (issue #427); null: none
     "target_sessions_per_week": 3,
     "review_interval_days": 42,
     # the ladder; this one (INTERVALS_DAYS, the default before the presets) reads as the spacing
@@ -150,6 +152,7 @@ CONTENT_NEUTRAL_CONFIG = (
     "extras_set_at",
     "spacing_preset_set_at",
     "claims_inbox",
+    "claims_signing",
 )
 # The labels are display only (never used to write an item), and the `_set_at` stamps only date
 # the paragraphs: the paragraphs themselves are not here.

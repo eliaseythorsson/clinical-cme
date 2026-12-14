@@ -75,6 +75,7 @@
   ],
   "claims_first": false,
   "claims_reread": true,
+  "claims_signing": null,
   "spacing_preset": "wide",
   "spacing_preset_set_at": null,
   "guideline_sweeps": "custom",

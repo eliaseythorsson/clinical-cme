@@ -20,3 +20,7 @@ ADR 0032 set out a public claims bank in which a claim was corroborated only by 
 - Keeping ADR 0032's rules until colleagues join: the bank would teach only, and the author would keep ignoring it.
 - Corroboration counted on every agreeing reading with no rate: every round would re-read every claim, which is the cost the bank exists to save.
 - A probation for every new submitter now: the first submitters are invited colleagues; it waits until the bank is open more widely.
+
+## Amendment (2026-12-14, the owner's decisions during #427)
+
+- **A physician may edit a claim and keep it signed**, replacing "a correction is a note, never an edit": its statement, source, locator, url and full-text url, signed at once or not; the claim keeps its id, the earlier version goes to its `history`, its readings stay recorded, and the demote rule counts only the readings after the latest signature. An edit not signed leaves the claim checked. **A physician may comment on a claim** (`comments`, shown on the signing page, never in a round). Comments are private by default and only a comment marked public reaches the bank; a private source passage the physician pastes, and his private comments, stay in his page's owner-only database, and his own rounds use the passages as private evidence (never quoted, never sent).

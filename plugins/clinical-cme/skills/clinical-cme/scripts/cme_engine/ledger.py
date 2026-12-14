@@ -271,6 +271,7 @@ LEDGER_CARRIED = {
 # the type the value has once set.
 CONFIG_NULLABLE = {
     "claims_inbox": str,
+    "claims_signing": str,
     "round_set_at": str,
     "usage_set_at": str,
     "extras_set_at": str,

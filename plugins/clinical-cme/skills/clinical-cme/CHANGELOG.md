@@ -7,6 +7,23 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 
 ## Unreleased
 
+- **The owner's own rounds read his signatures at once (#427, part of #420; ADR 0033).** A new
+  setting, `claims_signing` (the slug of the owner's private signing page; null, the default: no
+  page), which keeps a round prepared ahead. With it, `claims` also prints `signed`: where to save
+  the page's signatures (`W/claims_bank/signed.json`, `{merged_through, signatures}`) and how to
+  read them (the page's `signatures` collection, and `merged_through` from its `data/queue.json`);
+  `turn --prepare` hands it over with the fetch. `claims --fetched` applies the signatures made
+  after the last merge over the bank's claims, in time order, before it works out what each may be
+  used for: a signature signs the claim on its date, a withdrawal withdraws it, a dispute opens a
+  dispute (no key or card until settled); one out of form or of no claim read is skipped, a file
+  that is not JSON refused in one line (in `turn --prepare`: removed, and the preparation goes on
+  with the bank as merged). New module `claims_signing.py`. The owner's later decisions (ADR 0033's
+  amendment): a signature may also be an **edit** (signed at once or not) or a **public comment**,
+  applied through #426's `claims_reduce` `edit` and `comment`; a claim's `history` and `comments`
+  never go into `claims_plan.json`. His **private source passages** (his page's owner-only
+  `private` collection, saved as `W/claims_bank/private.json` as `claims` says) reach his own
+  author as `private_passage`: evidence, never quoted, never sent; private comments stay on the
+  page. Nothing a learner sees changes.
 - **A round reads bank claims again, and may key on them (#422, part of #420; ADR 0033).** With
   `claims_first` on, `claims` also fetches each sub-topic's readings file and counts its readings.
   It draws which bank claims this round reads again. The draw is seeded by the claim and the
