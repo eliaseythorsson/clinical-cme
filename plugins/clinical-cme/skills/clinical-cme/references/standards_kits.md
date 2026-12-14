@@ -114,7 +114,7 @@ every block (points 1 and 3 above), with these limits:
    (ADR 0017).
 
 The note is sealed with the kit; the final feedback gives it last, before the reflection prompt
-(`feedback_guide.md` §2 E3), and the learner's page lists it under "Reading, listening & figures".
+(`feedback_live.md` §2 E3), and the learner's page lists it under "Reading, listening & figures".
 
 **Listening** (`## Listening`, the last section of both kits; left out only when the plan
 has `listening` false): the keywords by which the round's podcast episodes, up to three, are

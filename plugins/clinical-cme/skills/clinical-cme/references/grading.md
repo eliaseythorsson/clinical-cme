@@ -104,6 +104,13 @@ the checked evidence:
 
 Mastery and the coding may wait until after the draft, but not the marks.
 
+**A reason counts only if it is this patient's** (any item, the case's too). Before you credit
+or endorse a reason the learner gives (a comorbidity, a drug, a result, an age), check that it
+is in this item's stem or in the results this patient's case gave. In a round of several items a
+detail can travel from another item's patient (a comorbidity of the first question's patient
+given as the reason for a choice in the case). Then do not endorse it: say in one line that this
+patient does not have it, and grade the reasoning without it.
+
 ### 2.2 The draft
 
 `python3 cme.py draft --work <work> --part questions` (`case` for the case, `all` for one
@@ -122,7 +129,7 @@ final feedback), and prints counts only. The draft holds, in the order of `feedb
   beside each item that has them, its figures (`<!-- notes: Figures, Q2 -->`; `feedback_live.md`
   §2, Figures);
 - its Under the hood note as a block (`<!-- block: Q2 hood -->`), last in the final message before the
-  reflection prompt (`feedback_guide.md` §2 E3);
+  reflection prompt (`feedback_live.md` §2 E3);
 - `[live: …]` where only you can write, and a `<!-- check: … -->` line above a block that
   states a claim the evidence file does not confirm, or when a key was contradicted.
 

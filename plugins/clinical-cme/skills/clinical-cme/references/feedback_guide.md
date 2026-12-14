@@ -81,13 +81,6 @@ An answer outside the key that is defensible on current evidence is credited, an
 corrected in the feedback ("your answer is also acceptable because …"); never grade down
 an answer only for not matching the wording of the key.
 
-**A reason counts only if it is this patient's** (any item, the case's too). Before you credit
-or endorse a reason the learner gives (a comorbidity, a drug, a result, an age), check that it
-is in this item's stem or in the results this patient's case gave. In a round of several items a
-detail can travel from another item's patient (a comorbidity of the first question's patient
-given as the reason for a choice in the case). Then do not endorse it: say in one line that this
-patient does not have it, and grade the reasoning without it.
-
 ### C. Case
 1. **The rubric, every time**, by stage, as for a focused question: Stage 1 reasoning
    (differential, discriminating tests, predicted results, interim management) apart from
@@ -124,14 +117,7 @@ Linked live, beside what each belongs to: `feedback_live.md` §2, Figures. The a
 the kit's `## Figures` section (`author.md` §3).
 
 ### E3. Under the hood (when the draft carries the note)
-The round's one note on the mechanism behind a decision it tested (rule 8, `standards_kits.md`),
-last before the reflection prompt, prepared and source-checked like the other blocks: send it
-under its heading, adapted only where the answers or the evidence check call for it; drop it
-only where the learner's own answer already explained the mechanism. A round whose author
-skipped it, or the questions' message of a round with a case, has none; a round stopped
-before its case has it only when it serves a question answered (the draft leaves a note on the
-case out: the case comes back unread). `save` keeps the note as
-sent in the session document, and the learner's page lists it under "Reading, listening & figures".
+Sent live: `feedback_live.md` §2, E3.
 
 ### F. Reflection prompt (ends the final message)
 See `grading.md` §3. The round is recorded right after this message (reflection pending) and updated when
