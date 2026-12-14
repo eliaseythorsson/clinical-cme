@@ -106,6 +106,20 @@ def test_every_command_of_the_parser_is_in_the_table_and_no_other():
     assert set(maintain.command_names()) == parsers
 
 
+def test_help_of_every_command_names_its_own_file(work):
+    """Issue #477: `cme.py <command> --help` says where the command is described, and the file
+    exists; a reader who does not know a command is sent to one small file."""
+    import argparse
+
+    sub = next(a for a in cme.build_parser()._actions if isinstance(a, argparse._SubParsersAction))
+    for name, parser in sub.choices.items():
+        found = re.findall(r"references/commands/([a-z-]+)\.md", parser.description)
+        assert found == ["rebuild-page" if name == "reindex" else name], name
+        assert os.path.isfile(os.path.join(COMMANDS_DIR, found[0] + ".md")), name
+    r = work.run("snooze", "--help")
+    assert r.returncode == 0 and "references/commands/snooze.md" in " ".join(r.stdout.split())
+
+
 def test_every_fixed_file_name_of_the_work_folder_is_in_the_file_table():
     table = maintain.file_table()
     for name in (
