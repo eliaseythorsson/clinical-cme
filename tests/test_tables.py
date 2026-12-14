@@ -5,11 +5,13 @@ rule 9 is (issue #76): the command list is written once, in cme.py, and cannot d
 parser. The maintainer's commands are maintain.py's, not the shipped engine's (issue #134)."""
 
 import os
+import re
 
 from conftest import MAINTAIN, SKILL, run_script
 from examples import cme, maintain
 
 COMMANDS_MD = os.path.join(SKILL, "references", "commands.md")
+COMMANDS_DIR = os.path.join(SKILL, "references", "commands")
 WORK_FOLDER_MD = os.path.join(SKILL, "references", "work_folder.md")
 
 
@@ -24,7 +26,55 @@ def test_the_command_table_in_commands_md_is_the_one_cme_py_generates():
     assert (
         between(COMMANDS_MD, maintain.COMMAND_TABLE_OPEN, maintain.COMMAND_TABLE_CLOSE)
         == maintain.command_table()
-    ), "run `python3 maintain.py command-table` and paste its output into commands.md §6"
+    ), "run `python3 maintain.py command-table --write`"
+
+
+def test_each_command_has_its_own_file_and_it_is_the_one_generated():
+    """Issue #477, ADR 0036: a lookup of one command reads `commands/<name>.md`, not the table;
+    the files are generated, none is missing, stale or edited by hand, and none grows large."""
+    files = maintain.command_files()
+    assert sorted(os.listdir(COMMANDS_DIR)) == sorted(n + ".md" for n in files), (
+        "run `python3 maintain.py command-table --write`"
+    )
+    for name, body in files.items():
+        with open(os.path.join(COMMANDS_DIR, name + ".md"), encoding="utf-8") as fh:
+            assert fh.read() == body, "%s: run `python3 maintain.py command-table --write`" % name
+        assert len(body) <= maintain.COMMAND_FILE_CEILING, name
+        assert "\\|" not in body
+
+
+def test_every_command_file_named_in_the_skill_exists():
+    files = maintain.command_files()
+    refs = os.path.join(SKILL, "references")
+    paths = [os.path.join(SKILL, "SKILL.md")] + [
+        os.path.join(refs, n) for n in os.listdir(refs) if n.endswith(".md")
+    ]
+    found = 0
+    for path in paths:
+        with open(path, encoding="utf-8") as fh:
+            for name in re.findall(r"commands/([a-z-]+)\.md", fh.read()):
+                assert name in files, "%s names commands/%s.md" % (os.path.basename(path), name)
+                found += 1
+    assert found
+
+
+def test_write_brings_a_stale_copy_into_step(tmp_path):
+    """`command-table --write` on a copy: a stale index, an edited file and a file that is no
+    command's all end as the tree stands."""
+    refs = tmp_path / "references"
+    (refs / "commands").mkdir(parents=True)
+    with open(COMMANDS_MD, encoding="utf-8") as fh:
+        index = fh.read()
+    stale = index.replace(maintain.command_table(), "old")
+    assert stale != index
+    (refs / "commands.md").write_text(stale, encoding="utf-8")
+    (refs / "commands" / "gone.md").write_text("x", encoding="utf-8")
+    (refs / "commands" / "save.md").write_text("edited", encoding="utf-8")
+    files = maintain.command_files()
+    assert maintain.write_command_files(refs) == len(files)
+    assert (refs / "commands.md").read_text(encoding="utf-8") == index
+    assert sorted(p.name for p in (refs / "commands").iterdir()) == sorted(n + ".md" for n in files)
+    assert (refs / "commands" / "save.md").read_text(encoding="utf-8") == files["save"]
 
 
 def test_the_file_table_in_work_folder_md_is_the_one_cme_py_generates():
