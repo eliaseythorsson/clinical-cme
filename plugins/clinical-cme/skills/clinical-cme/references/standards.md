@@ -18,27 +18,28 @@ before grading, and all of it when it writes items itself. What binds the feedba
 the kits' prepared blocks (rule 8). This file holds no content of any round, so anyone may read
 it at any time.
 
-| Rule | Title | Checked by `cme.py` |
-|---|---|---|
-| 1 | Blinding | `present` prints only the blocks; the simulation's blinding check |
-| 2 | Guideline region | – |
-| 3 | Units and drug names | – |
-| 4 | Pitch | – |
-| 5 | Abbreviations | lint, judgement call; the simulation's standards check |
-| 6 | One time anchor per case | lint, judgement call; the simulation's standards check |
-| 7 | Crux tests are requested, not given | – (pre-flight line 16; the simulation's quality scorer) |
-| 8 | What a kit contains | lint, blocking (sections, prepared blocks, the Under the hood note's place and form, the listening keywords' form) |
-| 9 | Key headers | lint, blocking |
-| 10 | Results the learner did not see (in `feedback_guide.md` §6.2) | – (the simulation's quality scorer) |
-| 11 | Text for the learner speaks plainly (in `feedback_guide.md` §6.3) | `save` warns; the simulation's standards check fails the run |
-| 12 | The learner's position notes | – (nothing a lint can check) |
-| 13 | Cards | lint, blocking (form, caps, fact key, tags, no author-written `status`); every card source-checked (`evidence_check.md` §8, one retry); `present` never prints a card, `save` releases only the graded items' cards the checker verified |
-| 14 | Basis questions | lint, blocking (one per planned round or the skip line, never unplanned, unannounced in the text to present); `save` records it, a miss opens a gap on its topic |
-| 15 | No pure-recall MCQs | – (no reliable heuristic); the checker flags a breach (`evidence_check.md` §1.2) and the author rewrites the item once; the simulation's quality scorer |
-| 16 | Topic cards: the author writes from the card, the checker confirms its rows | – (`topic-cards` hands the cards over, each row with its status; the checker reads a cited row by its id, `evidence-match --row`) |
+| Rule | Title |
+|---|---|
+| 1 | Blinding |
+| 2 | Guideline region |
+| 3 | Units and drug names |
+| 4 | Pitch |
+| 5 | Abbreviations |
+| 6 | One time anchor per case |
+| 7 | Crux tests are requested, not given |
+| 8 | What a kit contains |
+| 9 | Key headers |
+| 10 | Results the learner did not see (in `feedback_guide.md` §6.2) |
+| 11 | Text for the learner speaks plainly (in `feedback_guide.md` §6.3) |
+| 12 | The learner's position notes |
+| 13 | Cards |
+| 14 | Basis questions |
+| 15 | No pure-recall MCQs |
+| 16 | Topic cards: the author writes from the card, the checker confirms its rows |
 
 Numbers are never reused or renumbered: a new rule gets the next number, a withdrawn one
-keeps its number with the word "withdrawn". How the lint works: last section (`standards_lint.md`).
+keeps its number with the word "withdrawn". How the lint works: last section (`standards_lint.md`);
+which rule `cme.py` checks, and how: `standards_checks.md`.
 
 ## Rule 1. Blinding
 
