@@ -6,11 +6,12 @@
 
 # ---------------------------------------------------------------- the command and file tables
 #
-# The command table (references/commands.md §6) and the work-folder file table
-# (references/work_folder.md §6.1) are printed from these rows by the repo's `maintain.py
-# command-table` and `file-table`, between their markers, as its `key-table` prints rule 9;
+# The command index (references/commands.md §6), each command's file
+# (references/commands/<name>.md, issue #477, ADR 0036) and the work-folder file table
+# (references/work_folder.md §6.1) are made from these rows by the repo's `maintain.py
+# command-table` (with `--write`) and `file-table`, as its `key-table` prints rule 9;
 # tests/test_tables.py fails when a copy differs, or when a command of the parser is missing from
-# the table. The engine never reads them. The cells are Markdown, as they stand in the table.
+# the table. The engine never reads them. The cells are Markdown, as they stand in a table.
 
 COMMANDS = (
     (

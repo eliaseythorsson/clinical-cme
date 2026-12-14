@@ -456,6 +456,9 @@ def round_options(s):
             s.add_argument("--" + name.replace("_", "-"), action="store_true")
 
 
+COMMAND_HELP = "What it reads, writes and prints: references/commands/%s.md in the skill's folder."
+
+
 def build_parser():
     """The command line: every command with its options (the table of them: COMMANDS)."""
     ap = argparse.ArgumentParser(
@@ -465,7 +468,10 @@ def build_parser():
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     def command(name, fn, work=True):
-        s = sub.add_parser(name)
+        # --help names the command's own reference file (issue #477): where a reader who does
+        # not know a command looks first
+        doc = "rebuild-page" if name == "reindex" else name
+        s = sub.add_parser(name, description=COMMAND_HELP % doc)
         if work:
             s.add_argument("--work", required=True)
         s.set_defaults(fn=fn)

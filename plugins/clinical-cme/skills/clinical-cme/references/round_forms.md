@@ -78,7 +78,7 @@ What `save` fills in, and from where:
   Nothing is recorded. Correct the header in the sealed file and run `save` again. A problem
   in a header that no item names is only a warning.
 - `python3 cme.py keys <folder> [--plan PLAN]` runs the same check on sealed files before a
-  round is played, and prints no content (`commands.md` §6). `finish-prepare` runs it on a round prepared
+  round is played, and prints no content (`commands/keys.md`). `finish-prepare` runs it on a round prepared
   ahead and stashes nothing while a header is missing or malformed, so a prepared round does
   not fail at `save`. The fields are tabulated once, in `standards.md` rule 9.
 

@@ -1,7 +1,7 @@
 # The work folder
 
 The scratch folder one job is worked in, each file by its fixed name (§6.1). How the engine
-times a round is in `round_clock.md` (§6.2). The commands themselves are in `commands.md`. Section numbers are those of the old single `state_schema.md` (now an index
+times a round is in `round_clock.md` (§6.2). Each command is in `commands/<command>.md`, their options in `commands.md`. Section numbers are those of the old single `state_schema.md` (now an index
 of these files), kept so that pointers stay stable; a § without a file name is a section of this
 file.
 
