@@ -201,20 +201,25 @@ your answers at once · **Single assistant** — one assistant writes, checks an
 usage, a short wait before each feedback. With helpers → `helpers` true; Single → `helpers`
 false. `prepare_ahead` stays true unless the learner asks otherwise.
 
-Claims first, only for a learner the claims bank's owner invited (they have the inbox page he
-shared with them; otherwise do not ask; off is the default): show this, as its own paragraph:
+Claims first, only for a learner the claims bank's owner invited (they say so, or give the inbox
+page he shared with them; otherwise do not ask; off is the default): show this, as its own
+paragraph:
 
-> **Claims first.** Each round is written from short claims, in our own words with their
-> sources, checked against those sources. With it on, every round's checked claims always go to
-> the public claims bank, through the inbox page you were invited to. Nothing about you goes into
-> the bank: no answers, scores or profile. The bank's owner sees who submitted what.
+> **Claims first** (off unless you say yes). Each round is written from short claims, in our own
+> words with their sources, checked against those sources. With it on, every round's checked
+> claims, and what its re-reads found, always go to the public claims bank, through the inbox
+> page you were invited to; this cannot be turned off while claims first is on. Nothing about you
+> goes into the bank: no answers, scores or profile. The bank's owner sees who submitted what.
 >
 > **Reading the bank again** (on): each preparation also reads up to three bank claims again
 > against their sources. It helps keep the bank right and costs about a minute. Say "no
 > re-reading" to turn it off.
+>
+> Turn claims first on?
 
 Yes → `claims_first` true and `claims_inbox` the inbox page's slug or link; "no re-reading" →
-`claims_reread` false.
+`claims_reread` false. Not invited, claims first is not offered here; asked for later, see
+`requests.md` (Claims first).
 
 Model, one line, not a question (ADR 0023): "Rounds run on the model you start the conversation
 in, and the questions and grading are only as good as that model: Full is meant for Claude

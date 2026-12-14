@@ -347,7 +347,9 @@ def test_setup_says_what_claims_first_shares_and_that_rereading_can_be_turned_of
     owner sees who submitted what, and that the re-reads are on and can be turned off."""
     onboarding = flat(read(os.path.join(REFERENCES, "onboarding.md")).replace(">", " "))
     for said in (
-        "every round's checked claims always go to the public claims bank",
+        "every round's checked claims, and what its re-reads found, always go to the public claims bank",
+        "this cannot be turned off while claims first is on",
+        "Turn claims first on?",
         "Nothing about you goes into the bank",
         "The bank's owner sees who submitted what.",
         "reads up to three bank claims again",
@@ -359,3 +361,5 @@ def test_setup_says_what_claims_first_shares_and_that_rereading_can_be_turned_of
     requests = read(os.path.join(REFERENCES, "requests.md"))
     assert "| **Claims first**" in requests and "`onboarding.md` §2 (Claims first)" in requests
     assert "'{\"claims_reread\": false}'" in requests and "claims_inbox" in requests
+    # without an inbox page claims first still runs, locally: nothing is sent (ADR 0033)
+    assert "Without an inbox page" in requests and "nothing is sent to the bank" in requests
