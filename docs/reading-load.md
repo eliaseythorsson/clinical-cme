@@ -33,8 +33,8 @@ role is cut. After changing a reference, paste the command's output here.
 | Evidence checker (each) | `evidence_check.md`, `checker_rules.md`, `standards_region.md`, `standards_kits.md`, `standards_cards.md` | 41,048 | 41,500 |
 | Evidence checker, every option on (figures, a position note's line, a library's rows, Scope keys or cards) | `evidence_check.md`, `checker_rules.md`, `evidence_figures.md`, `standards_kits_figures.md`, `standards_positions.md`, `evidence_rows.md`, `standards_evidence.md`, `evidence_scope.md`, `standards_region.md`, `standards_kits.md`, `standards_cards.md` | 62,315 | 62,500 |
 | Round checker, claims first (one a round) | `round_check.md`, `solver.md`, `claims_check.md`, `item_check.md`, `standards_region.md`, `standards_kits.md`, `standards_kits_claims.md`, `standards_lint_claims.md` | 24,342 | 24,500 |
-| Round checker with a tag list (tag_check.md reads checker_rules.md) | `round_check.md`, `solver.md`, `claims_check.md`, `item_check.md`, `standards_region.md`, `standards_kits.md`, `standards_kits_claims.md`, `standards_lint_claims.md`, `tag_check.md`, `checker_rules.md` | 32,188 | 32,500 |
-| Tag checker | `checker_rules.md`, `tag_check.md`, `standards_region.md` | 10,060 | 12,000 |
+| Round checker with a tag list (tag_check.md reads checker_rules.md) | `round_check.md`, `solver.md`, `claims_check.md`, `item_check.md`, `standards_region.md`, `standards_kits.md`, `standards_kits_claims.md`, `standards_lint_claims.md`, `tag_check.md`, `checker_rules.md` | 31,067 | 31,500 |
+| Tag checker | `checker_rules.md`, `tag_check.md`, `standards_region.md` | 8,939 | 9,500 |
 | Lookup: a command (commands.md, its table generated) | `commands.md` | 63,825 | 64,000 |
 | Lookup: the work folder | `work_folder.md` | 11,651 | 12,000 |
 | Lookup: the round's clock | `round_clock.md` | 3,742 | 4,000 |
@@ -96,6 +96,14 @@ round. `state_schema.md` is an index: its sections are files of their own
 a time when `SKILL.md`'s table says, and the forms `cme.py` prints say what a step needs. `tests/test_skill_docs.py` checks that every
 "`file.md` §N" pointer into the split files names a section that exists, and
 `tests/test_standards.py` that every rule a brief cites is in a file its role reads.
+
+`tag_check.md` no longer says how the tag lists are made or what the engine does with the
+results (1,121 characters, cut, not moved: `guideline_records.md` §10 holds both; #486), so each
+tag checker reads 8,939 in place of 10,060, and its ceiling, which was loose, is 9,500.
+Measured and not done in #486: the three briefs the round checker reads step by step
+(`solver.md`, `claims_check.md`, `item_check.md`) repeat `round_check.md`'s rules and still speak
+as three agents; about 1,000 characters, of which 520 are plain repeats. The rest words the blind
+solve, so it waits for benchmark rounds.
 
 Three lookups were split again where their sections are looked up apart (#486): the reflection
 form (§3, 5.6k) out of `round_forms.md` (21.2k → 16.0k), the round's clock (§6.2, 3.7k) out of

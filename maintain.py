@@ -301,9 +301,9 @@ READING_LOAD = (
     (
         "Round checker with a tag list (tag_check.md reads checker_rules.md)",
         ROUND_CHECK + ("tag_check.md", "checker_rules.md"),
-        32500,
+        31500,
     ),
-    ("Tag checker", ("checker_rules.md", "tag_check.md", "standards_region.md"), 12000),
+    ("Tag checker", ("checker_rules.md", "tag_check.md", "standards_region.md"), 9500),
     # the old state_schema.md, one file per section: a round opens one when SKILL.md's row says
     ("Lookup: a command (commands.md, its table generated)", ("commands.md",), 64000),
     ("Lookup: the work folder", ("work_folder.md",), 12000),
