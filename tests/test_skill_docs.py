@@ -97,6 +97,7 @@ def test_section_pointers_into_the_split_references_exist():
         "coding.md",
         "disputes.md",
         "publishing.md",
+        "publishing_stores.md",
         "store.md",
         "evidence_check.md",
         "analysis_framework.md",
@@ -166,7 +167,9 @@ def test_listening_is_described_where_each_reader_looks_for_it():
     assert '"listening": false' in doc("requests.md") and "podcast_sources" in doc("requests.md")
     assert "`listening`" in doc("session_log.md")
     # reading pointers as data, for the page's Reading & listening view (issue #51)
-    assert "`round.json` as `reading`" in guide and "`reading`" in doc("session_log.md")
+    # (the form's part of Further reading is the examiner's alone: feedback_live.md, #484)
+    assert "`round.json` as `reading`" in doc("feedback_live.md")
+    assert "`round.json` as `reading`" not in guide and "`reading`" in doc("session_log.md")
     assert "`round.json` as `listening`" in listening
     assert "- `reading`:" in doc("round_forms.md") and "- `library`:" in doc("page_state.md")
     skill = read(SKILL_MD)
@@ -256,6 +259,8 @@ def test_the_examiner_reads_one_brief_before_grading():
     live = read(os.path.join(REFERENCES, "feedback_live.md"))
     for heading in (
         "## 2. Structure of the feedback",
+        "### B2. Focused questions: the score",
+        "| 5 | Right decision, decisive reason given",
         "### D. Gap summary",
         "### Figures",
         "### 4.2 The sibling line",
@@ -263,6 +268,23 @@ def test_the_examiner_reads_one_brief_before_grading():
     ):
         assert heading in live, heading
     assert "feedback_live.md" not in read(os.path.join(REFERENCES, "author.md"))
+    assert (
+        "| 5 | Right decision" not in guide
+    )  # scoring is the examiner's: the author does not read it
+    # #484: what the examiner needs only some of the time is in its own file, named by `next.read`
+    verify = read(os.path.join(REFERENCES, "grading_verify.md"))
+    assert "Keep searches efficient" in verify and "Keep searches efficient" not in grading
+    assert "`grading_verify.md`" in grading and "without running the verification list" in grading
+    publishing = read(os.path.join(REFERENCES, "publishing.md"))
+    assert "`publishing_stores.md`" in publishing and "`publishing_page_update.md`" in publishing
+    assert (
+        "hand back `state.json`" not in publishing
+        and "Check what the page has declared" not in publishing
+    )
+    assert "hand back `state.json`" in read(os.path.join(REFERENCES, "publishing_stores.md"))
+    assert "Check what the page has declared" in read(
+        os.path.join(REFERENCES, "publishing_page_update.md")
+    )
     coding = read(os.path.join(REFERENCES, "coding.md"))
     for heading in ("# Coding a round", "## 3. Errors", "## 5. Focused questions"):
         assert heading in coding, heading

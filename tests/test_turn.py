@@ -274,8 +274,9 @@ def test_next_read_lists_the_references_whose_triggers_hold(t):
         "feedback_live.md",
         "publishing.md",
     ]
-    # no case follows: coding before the final feedback; listening is on for this learner
-    assert files(o["answer"]["next"]) == ["coding.md", "listening.md"]
+    # no case follows: coding before the final feedback; listening is on for this learner; no checker
+    # ran here, so the part has no evidence file and its verification list is the examiner's (#484)
+    assert files(o["answer"]["next"]) == ["coding.md", "listening.md", "grading_verify.md"]
     assert files(o["reflection"]["next"]) == ["session_log.md"]
     for r in sum((v["next"].get("read") or [] for v in o.values()), []):
         assert os.path.isfile(r["file"]) and r["file"].startswith(os.path.join(SKILL, "references"))
@@ -289,7 +290,22 @@ def test_listening_off_drops_its_reference(tmp_path):
     t = Turns(tmp_path).setup(config={"listening": False})
     play(t, until="asked")
     out = t.turn("--label", "answer", input=ANSWERS)
-    assert files(out["next"]) == ["coding.md"]
+    assert files(out["next"]) == ["coding.md", "grading_verify.md"]
+
+
+def test_the_conditional_publishing_files_are_named_only_when_their_trigger_holds(tmp_path):
+    """#484: a folder (or carried files) reads publishing_stores.md beside publishing.md, a page
+    does not; the page's update is read only when index.html is in the publish set."""
+    t = Turns(tmp_path)
+    t.page = False
+    t.setup()
+    o = play(t, until="asked")
+    assert files(o["sent_first"]["next"])[-2:] == ["publishing.md", "publishing_stores.md"]
+    turn = load_turn()
+    assert turn.publishing_reads({"files": [{"as": "data/state.json"}]}) == []
+    (update,) = turn.publishing_reads({"files": [{"as": "index.html"}]})
+    assert os.path.basename(update["file"]) == "publishing_page_update.md"
+    assert os.path.isfile(update["file"]) and "section" not in update
 
 
 def test_answered_reads_depth_and_positions_from_what_answer_printed():

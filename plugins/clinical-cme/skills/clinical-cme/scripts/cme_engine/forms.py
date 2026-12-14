@@ -72,7 +72,7 @@ def grading_guide(listening, figures=False):
         "`correct` and `confidence` as the learner gave it (null when none). Then run `draft` for the "
         "part: it puts the prepared text your marks call for into the feedback's order "
         "(grading.md section 2).",
-        "Each item: `mastery` (a focused question and the case by feedback_guide.md section 2; an MCQ "
+        "Each item: `mastery` (a focused question and the case by feedback_live.md section 2; an MCQ "
         "4-5 correct with sound reasoning, 3 correct with flawed reasoning, 1-2 wrong).",
         "`given` is what grading uses and nobody edits: `depth`, how far behind the recommendation the "
         "feedback goes (evidence_depth.md), `positions`, the learner's position notes "

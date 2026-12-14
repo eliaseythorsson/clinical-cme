@@ -720,7 +720,9 @@ def late_close(E, args):
         return nxt
     for k in ("send", "say"):
         nxt.pop(k, None)
-    nxt["read"] = [r for r in nxt.get("read") or [] if r["file"].endswith("publishing.md")]
+    nxt["read"] = [
+        r for r in nxt.get("read") or [] if os.path.basename(r["file"]).startswith("publishing")
+    ]
     if not nxt["read"]:
         del nxt["read"]
     attach = nxt.pop("attach", None)
@@ -1202,7 +1204,10 @@ def publish(E, work, out):
 def publishing_reads(out):
     if any(f.get("as") == "index.html" for f in out.get("files") or []):
         return [
-            ref("publishing.md", "index.html is in the publish set: the page is updated once", "§5")
+            ref(
+                "publishing_page_update.md",
+                "index.html is in the publish set: the page is updated once",
+            )
         ]
     return []
 
@@ -1358,12 +1363,13 @@ def answered(E, work, out, part="questions", shape=None, from_form=False):
     nxt = {"open": opened, "read": read, "mark": grading_form(work, part), "result": trimmed(out)}
     if unchecked:
         nxt["verify"] = (
-            "no evidence file for %s: run its verification list now (grading.md §1)"
+            "no evidence file for %s: run its verification list now (grading_verify.md)"
             % " or ".join(
                 "the questions" if n == E.SEALED_FILES[0] else "the case" for n in unchecked
             )
             + ("" if flags["helpers"] else ", as evidence_self_check.md says")
         )
+        read.append(ref("grading_verify.md", "a part has no evidence file: its verification list"))
         if not flags["helpers"]:
             read.append(
                 ref("evidence_self_check.md", "no checker ran: you check the evidence yourself")
@@ -1718,6 +1724,8 @@ def first_sent(E, work, args, ph, message):
         ref("feedback_live.md", "what the examiner writes live"),
         ref("publishing.md", "publishing the save"),
     ]
+    if E.store_kind(E.work_info(work)) == "folder":
+        read.append(ref("publishing_stores.md", "the store is a folder or carried files"))
     if flags["labels"]:
         read.append(ref("requests.md", "display labels to set (`labels_needed`)", "§1, last row"))
     nxt["read"] = read

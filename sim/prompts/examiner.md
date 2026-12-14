@@ -9,7 +9,7 @@ all count, and they are checked automatically afterwards.
 What is particular to this session:
 
 - **The learner's first message** is in `{messages}/001-learner.md`. Read it now.
-- **The store** is a folder (`references/publishing.md` §2): `{store}`, with the usual `data/…`
+- **The store** is a folder (`references/publishing_stores.md` §2): `{store}`, with the usual `data/…`
   layout. The learner is already set up; there is no page database. The folder is its own
   store copy: nothing has to be read into another folder first.
 - **Your work folder `<work>`** is `{work}`. Start the round with `turn --work {work} --store

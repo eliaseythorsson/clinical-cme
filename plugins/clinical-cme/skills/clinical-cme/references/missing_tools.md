@@ -18,7 +18,7 @@ no web search switch (it searches when it helps).
   "This chat can't reach your Clinical CME page, which keeps your record and opens on any device;
   run your rounds at claude.ai or in the Claude desktop app to use it. If you'd rather stay here,
   I'll keep your record in a folder or in files you keep and attach next time." Then a folder or
-  carried files (`publishing.md` §2–3); for a learner whose data is in the page, `store.md` §3
+  carried files (`publishing_stores.md`); for a learner whose data is in the page, `store.md` §3
   (Mismatch).
 - **No web search**, once, in the round's first feedback: "Web search isn't available in this
   chat, so today's feedback is from my own knowledge and its sources were not checked. To have

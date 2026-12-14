@@ -341,7 +341,8 @@ def test_the_questions_answers_with_a_case_to_follow_open_nothing_of_the_case(tm
     assert files(nxt) == [
         "coding.md",
         "listening.md",
-    ]  # behind the scenes this turn: a case follows
+        "grading_verify.md",
+    ]  # behind the scenes this turn: a case follows; no checker ran, so no evidence file (#484)
     assert "coding" in nxt["read"][0]["why"] and "case follows" in nxt["read"][0]["why"]
     assert "questions" in nxt["verify"] and "case" not in nxt["verify"]
     # the questions' draft: their feedback, then the case exactly as printed, in one message
