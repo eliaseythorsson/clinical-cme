@@ -874,7 +874,7 @@ def test_round_without_its_listening_list_or_section_fails_the_listening_check(t
     out, rep = s.report()
     assert out["checks"]["listening"] is False and out["ok"] is False
     assert rep["checks"]["listening"]["problems"] == [
-        "the session document has no `listening` list (round.json `listening`, state_schema.md §2)"
+        "the session document has no `listening` list (round.json `listening`, round_forms.md §2)"
     ]
 
 

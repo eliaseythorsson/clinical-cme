@@ -5,7 +5,7 @@
 The map of what can be tested. Each session samples topics from here; your performance
 against it is kept in your ledger (`data/state.json` in your store), which keeps its own copy
 of the blueprint: a later change to this file does not change yours (see
-`references/state_schema.md` §9 for moving onto a new one).
+`references/ledger_mapping.md` §9 for moving onto a new one).
 
 **Format the skill relies on**
 - Each domain is a `##` heading ending in `(weight: high | medium | low)` or a number.

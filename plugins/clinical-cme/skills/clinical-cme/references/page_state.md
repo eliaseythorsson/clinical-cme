@@ -1,0 +1,206 @@
+# The page file and the page settings
+
+What the learner's page shows (`data/page.json`, written by the engine) and the settings the page
+keeps (`cme/prefs`, §7.1). Section numbers are those of the old single `state_schema.md` (now an
+index of these files), kept so that pointers stay stable; a § without a file name is a section of
+this file.
+
+## 7. The page: its file (`data/page.json`) and its settings (`cme/prefs`)
+
+The page renders one file, the **page file**, which `cme.py` writes from the ledger with every
+command that writes the ledger (`save`, `close`, `override`, `position`, `settings`, `theme`, `review`,
+`snooze`, `init`) and with `review-doc`. It holds exactly what the page may show, so the
+blinding of the page is decided in the engine (`page_doc`, `cme_engine/page.py`) and tested there: never an open gap,
+a topic's due date, a topic not yet tested, an active drill, the reason for a theme or
+anything of the prepared round. The page reads nothing else of the store except the session
+and review documents the learner opens, and the ledger when the learner exports.
+
+```json
+{"schema": 1, "page_version": "5.4.0", "gen": 14, "updated": "2026-11-20",
+ "who": {"name": null, "role": "attending", "specialty": "Internal/hospital medicine", "subspecialty": null, "practice": []},
+ "totals": {"topics": 9, "mean_mastery": 3.8, "since": "2026-10-01", "sessions": 4, "mean_score": 3.6},
+ "sessions": [{"id": "S0004", "date": "2026-11-20", "title": "…", "summary": "…", "tags": [], "topics": ["GI-06"],
+               "score": 3.5, "minutes": 38, "format": "unfolding", "drill": null, "reflected": true}],
+ "topics": [{"id": "GI-06", "label": "…", "mastery": 4, "last": "2026-11-20", "calibration": "aligned"}],
+ "round": {"mix": {"mcqs": 0, "focused": 1, "case": true}, "set_at": "2026-10-08T09:12:00Z", "minutes": 35,
+           "minutes_per": {"mcq": 5, "focused": 10, "case": 25}, "limits": {"mcqs": [0, 10], "focused": [0, 6]},
+           "timed_rounds": 0, "time_hint": null},
+ "block": {"theme": "CARD", "name": "Cardiology", "done": 4, "length": 12},
+ "reviews": [{"date": "2026-11-01", "title": "…", "headline": "…"}], "next_review": "2026-12-13",
+ "deck": {"url": "https://claude.ai/…", "cards_due": 23, "as_of": "2026-11-20", "struggling": 2,
+          "recall": [{"topic": "GI-06", "label": "…", "reviews": 12, "recalled": 83}], "recall_days": 90},
+ "library": [{"session": "S0004", "date": "2026-11-20", "kind": "reading", "topic": "GI-06", "label": "…",
+              "title": "…", "link": "https://…", "minutes": 8, "section": "section 9 and its table"},
+             {"session": "S0004", "date": "2026-11-20", "kind": "listening", "topic": "GI-06", "label": "…",
+              "title": "…", "link": "https://pod.link/…", "minutes": 52, "show": "…", "apple": "https://podcasts.apple.com/…"},
+             {"session": "S0004", "date": "2026-11-20", "kind": "figures", "topic": "GI-06", "label": "…",
+              "title": "the finding", "link": "https://…", "minutes": null, "source": "…", "look": "…"},
+             {"session": "S0004", "date": "2026-11-20", "kind": "under_the_hood", "topic": "GI-06", "label": "…",
+              "title": "…", "text": "the note, Markdown"}],
+ "positions": [{"id": "P0001", "topic": "GI-06", "label": "…", "point": "…", "text": "the learner's words",
+                "set": "2026-11-20", "confirmed": "2026-11-20"}],
+ "settings": {"session_length": 35, "per_week": 3, "region": "International", "units": {"labs": "SI", "gases": "mmHg"},
+              "case_style": "unfolding", "order": "mcqs_first", "feedback": "detailed", "coding_line": true,
+              "review_every_days": 42, "reminders": false, "emphasis": {}, "self_ratings": {},
+              "level": {"label": "attending", "text": "Hospitalist for eight years; …"},
+              "aim": {"tags": ["keep up to date"], "text": "Stay current, and …"}}}
+```
+
+- `sessions` (newest first) and `reviews` list the past; a session's `url` is there when its
+  transcript is kept elsewhere. The ledger drops old sessions (`spacing.md` §5), so these two lists are
+  carried on from the page file as it was read, and the ledger is the authority on `score`,
+  `minutes` and `reflected` for the sessions it still holds. A page file that is missing or
+  unreadable is built from the ledger alone (`store.md` §6; `rebuild-page` reads the session
+  files); a store from before 5.1 has `data/index.json`, whose lists are taken over once.
+- `topics`: only topics already tested, most recently tested first, with the result and the
+  date of the last test. A topic that has a gap but was never tested is not listed. With a
+  two-level blueprint a topic carries `subtopics`: those already tested, in blueprint order,
+  each with `id`, `label`, `mastery` (its last round) and `last`; the page shows them under
+  their disease. A sub-topic not yet tested is never named.
+- `round`: the mix in force and when it was set (`set_at` is `config.round_set_at`, the `base`
+  of a page setting, below), the estimate for it (`minutes`), the minutes one more item costs
+  (`minutes_per`, the case at the format the next round's case takes) and the limits of the
+  steppers. The estimates are `MINUTES_PER` in `cme_engine/constants.py`: 5 minutes per MCQ, 10 per focused
+  question, 25 for an unfolding case and 15 for a one-step one, feedback included, moved to
+  the learner's own pace as their rounds are timed (`work_folder.md` §6.2): `timed_rounds` says how many the
+  figures rest on (the page then adds "based on your last N rounds"), and `time_hint` is the
+  sentence on their measured time against their budget, from five timed rounds. The page
+  has no figures of its own.
+- `block`: the theme (visible by ADR 0003) and how many of its rounds are done; `totals.since`
+  and `totals.sessions` are the current review period's; `next_review` is when the next
+  progress review is due.
+- `settings.usage`: `{"value": "full" or "economy", "set_at"}` (`config.usage` and when it was
+  set: the page's own usage setting goes by it, §7.1). With Economy's own mix `round.mix` has
+  `case_every: 2` and `round.minutes` is the estimate of a round with its case.
+- `settings.spacing`: `{"value": "focused", "balanced" or "wide", "set_at"}` (the spacing preset
+  and `config.spacing_preset_set_at`: the page's own spacing setting goes by it, §7.1).
+- `settings.extras`: `{"flashcards", "listening", "under_the_hood", "basis_questions",
+  "cards_per_round", "set_at"}`, each as it takes effect (`cards_per_round` as set, whatever the
+  flashcards switch), and `config.extras_set_at` (the page's own extras setting goes by it, §7.1).
+- `settings.level` (`{"label", "text"}`) and `settings.aim` (`{"tags", "text"}`): where the
+  learner is and is aiming, the paragraph in their own words with the stage label (null until
+  derived) or the goal tags derived from it; each is null while the paragraph is empty.
+  `who.role` is the stage label (an old `role` until there is one). Nothing else of the
+  profile's paragraphs is in the file.
+- `library`: what the page's "Reading, listening & figures" view lists, the `reading` pointers,
+  `listening` picks and `figures` of saved session documents (`round_forms.md` §2), newest session first and in
+  the order the feedback gave them, then the session's Under the hood note (`under_the_hood`):
+  the session and its date, the `kind`, the topic with its label, the title (a figure's finding),
+  the link, the minutes (none for a figure), and the `section` (reading), the `show` and `apple` (listening)
+  or the `source` and `look` (figures); a note has no link and no minutes but its `text`, which
+  the page shows as safe Markdown under a "Read the note" toggle. The page makes a link only of
+  an http(s) address. The
+  reasons stay in the session document. It is carried on from the page file like `sessions`
+  (`rebuild-page` reads it from the session files) and holds the last 100 entries. Nothing
+  in it comes from the plan, a prepared round or the gaps: only from sessions already saved.
+  A page file from before 5.4 has no `library`, and the view says so in one line. Whether an
+  entry is done is kept by the page in its own database, never in the store: one document,
+  `cme/library-done`, `{"done": ["<session>|<kind>|<link>", …], "updated": "<ISO time>"}`, so
+  every device sees the same marks (page 5.8.1; before, each browser kept its own). The browser's
+  storage keeps a copy for when the database cannot be reached; marks a browser held before
+  5.8.1 are added to the document once. The engine never reads it.
+
+- `deck`: the learner's flashcard deck (`deck.md`), null until a close has sent it cards: its
+  link and about how many cards were due (`cards_due`, null when the deck was not read) as of the
+  last close that read it (`as_of`). The page shows a **Review cards (~N due as of <date>)**
+  button linking to it (an https link only). Cards are released facts: the count names no
+  coming topic. With #106: `struggling` (how many cards are struggling, null before a close read
+  the summary), `recall` (`[{topic, label, reviews, recalled}]`: the share of scheduled reviews
+  remembered, in percent, over the last `recall_days` days, only for topics already tested, in
+  the order of their ids) shown under Progress as **Your flashcards**; nothing marks the topic a
+  struggling card brings back.
+- `tools` (issue #439): what the page's **Your tools** tab shows, null for a learner with none of
+  claims first on, a claims inbox, a signing page, a library (`profile.library`) or scheduled
+  tasks (`profile.tools.tasks`): the tab is then hidden, so the page is unchanged for them.
+  `pages` and `repos` (`{name, what, link, where}`: this page, the signing page and the claims
+  inbox as claude.ai links, a slug made into `https://claude.ai/artifact/<slug>`; the library,
+  the claims bank and the skill's source), `settings` (`{name, value}`, in the page's words:
+  claims first, reading bank claims again, inbox and signing page set or not, preparing ahead,
+  helpers, evidence depth, library), `tasks` (`{name, when, what, mac}`) and `say` (`{phrase,
+  what}`: what to say in a chat, from `requests.md`; the claims, signing page and library
+  phrases only when those are set). The page makes a link only of an https address.
+- `positions`: the learner's position notes in force, in their own words, with the topic and
+  its label (shown under the topics tested). They say what the learner holds, never what a
+  round will test; the day a note lapses is not in the file.
+
+The names in the page file are the page's own, not the ledger's: the page knows no ledger
+field. `schema` changes when a page would misread the file; `page_version` is the
+`PAGE_VERSION` of the engine that wrote it.
+
+### 7.1 Page settings (`cme/prefs`)
+
+The page's Settings tab lets the learner switch MCQs, focused questions and the case on or off
+and set the counts, and rewrite either of their two paragraphs (an "Update" box under each,
+with the open question of setup). The page cannot rewrite the ledger, so it writes one small
+document of its own; every part is optional, and saving one part keeps the others:
+
+```json
+{"round": {"mcqs": 2, "focused": 1, "case": true}, "base": "2026-10-08T09:12:00Z", "updated": "2026-11-06T21:40:12.512Z",
+ "journey": {"text": "I started as a cardiology fellow in September …", "updated": "2026-11-07T07:02:41.090Z"},
+ "aim": {"text": "Pass the European exam in May.", "updated": "2026-11-07T07:03:55.412Z"}}
+```
+
+**The round mix** is `round`, `base` and the top-level `updated`.
+
+`base` is the ledger's `config.round_set_at` that the page saw (`round.set_at` in the page file). The learner's latest explicit
+choice wins. `start` and `save` apply the document (and `prepare` plans with it, without
+writing it to the ledger):
+
+- when `base` still equals `round_set_at`: nothing has set the mix since the page saw it;
+- when it does not (the mix was set in a chat, or by an earlier document, after the page
+  loaded the ledger): only if `updated` is a later time than `round_set_at`. An older document
+  is ignored without a word, as is one whose `updated` is not a time; the page then shows the
+  ledger's mix too.
+
+Applying sets `round_set_at` to `updated`, so a document is applied once (`updated` equal to
+`round_set_at` means it has been), and a later change made in a chat (which sets a new
+`round_set_at`) wins over an older page setting. An invalid document is ignored with a
+warning, never fatal. The page shows a saved setting as "applies from your next round" until a
+round has applied it. What happens to a round prepared ahead for another mix is in `prepared_round.md` §8.
+
+**The usage** is `usage`, `{"value": "full" or "economy", "updated"}` (issue #93). It goes by its
+`updated` against the ledger's `config.usage_set_at` like a paragraph: applied when it is the
+later time (or the usage was never dated), so it is applied once and a later change made in a
+chat wins. `start` and `prepare` apply it as they apply a paragraph: written to the ledger at
+once, with the page file and an emptied prepared round (a round written for the other usage is
+not served: `prepared.why` "usage changed on the page", and `opening` ends "This round is written
+now, for the usage you set on your page: Economy."); `save` applies it if no `start` did. Each
+reports `page_settings_applied` `{"usage": "economy"}`; an invalid one is ignored with a warning. A mix saved on the page is the learner's own (`set_by_learner`), whatever the usage.
+
+**The spacing** is `spacing`, `{"value": "focused", "balanced" or "wide", "updated"}` (issue
+#200). It goes by its `updated` against `config.spacing_preset_set_at` as the usage does (applied
+once; a later change made in a chat wins), and is applied as the usage is: written to the ledger
+at once with an emptied prepared round (`prepared.why` "spacing changed on the page", and
+`opening` ends "This round is written now, for the spacing you set on your page: Focused.");
+`page_settings_applied` `{"spacing_preset": "focused"}`. The page file gives it as
+`settings.spacing` `{"value", "set_at"}`.
+
+**The extras** are `extras`, `{"flashcards": false, …, "updated"}` (issue #113), holding only the
+switches the learner changed (any of `flashcards`, `listening`, `under_the_hood`,
+`basis_questions`), and `cards_per_round` (1 to 100) when the learner changed it. It goes by its `updated` against `config.extras_set_at` as the usage does
+(applied once; a later change made in a chat wins). Only a switch whose value differs from the one
+in effect is applied, and it becomes the learner's own (`set_by_learner`). Podcast picks, Under
+the hood and basis questions change what a kit holds: `start` and `prepare` write them to the
+ledger at once and set the prepared round aside (`prepared.why` "the extras changed on the
+page", `opening` ending "This round is written now, for the extras you switched on your page.").
+Flashcards alone do not (`prepared_round.md` §8): `start` plans with them and `save` keeps them. `save` and `prepare`
+report `page_settings_applied` with the switches changed; `start` reports `{"extras": "updated"}`
+and never names a switch, so that nothing it prints names the basis questions (rule 14; `usage.kept`
+leaves them out too). An invalid one is ignored with a warning.
+
+**The paragraphs** are `journey` and `aim`, each `{"text", "updated"}`: where you are and
+where you're aiming, as the learner wrote them on the page. Each goes by its own `updated`
+against the ledger's `journey_set_at` / `aim_set_at`: it is applied when it is the later
+time (or the ledger's paragraph was never dated), so it is applied once, and a paragraph
+written later in a chat wins over an older page document. `start` and `prepare` apply it
+and, unlike the mix, write it to the ledger at once (into the publish set, with the page
+file and an emptied prepared round): the learner's words are stored as they are (trimmed;
+at most 4,000 characters), the paragraph is dated `updated`, and its label is cleared for
+the assistant to derive again (`labels_needed`). Both report it as `page_settings_applied`
+(`{"journey": "updated"}`, beside any mix change), `start` does not use the round prepared
+for the old words (`prepared.why`: "where you are changed on the page") and says so at the
+end of `opening`; `prepare` then writes the next round for the new words, so the following
+`start` takes it. `save` applies a paragraph too if no `start` did. Text that is the same as
+the ledger's changes nothing; a paragraph without text or without a time in `updated` is
+ignored with a warning. The page shows a saved paragraph with "From your next round" in
+place of its labels until the page file carries it.

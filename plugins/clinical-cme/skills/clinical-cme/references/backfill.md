@@ -57,7 +57,7 @@ its save.
 ## Fact-only gaps (once per ledger)
 
 Read this when `close` printed `fact_gap_pass` (with `turn`: its `read`). With facts going to cards
-(`config.spacing.fact_misses_to_cards`, `state_schema.md` §4), a miss about a fact alone becomes a
+(`config.spacing.fact_misses_to_cards`, `spacing.md` §4), a miss about a fact alone becomes a
 card rather than a gap's retest; a ledger kept before that may still hold such gaps. This pass,
 once per ledger and only with flashcards on, turns them into cards and closes them. Strict: only a
 gap every item behind which was coded with fact misses alone (knowledge: missing, numeric,

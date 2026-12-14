@@ -1,4 +1,5 @@
-"""The command table and the work-folder file table of references/state_schema.md are printed
+"""The command table (references/commands.md) and the work-folder file table
+(references/work_folder.md) are printed
 from the engine's rows by the repo's maintain.py and compared here, as the key-header table of
 rule 9 is (issue #76): the command list is written once, in cme.py, and cannot drift from the
 parser. The maintainer's commands are maintain.py's, not the shipped engine's (issue #134)."""
@@ -8,27 +9,29 @@ import os
 from conftest import MAINTAIN, SKILL, run_script
 from examples import cme, maintain
 
-SCHEMA = os.path.join(SKILL, "references", "state_schema.md")
+COMMANDS_MD = os.path.join(SKILL, "references", "commands.md")
+WORK_FOLDER_MD = os.path.join(SKILL, "references", "work_folder.md")
 
 
-def between(opening, closing):
-    with open(SCHEMA, encoding="utf-8") as fh:
+def between(path, opening, closing):
+    with open(path, encoding="utf-8") as fh:
         text = fh.read()
     assert text.count(opening) == 1 and text.count(closing) == 1
     return text.split(opening)[1].split(closing)[0].strip()
 
 
-def test_the_command_table_in_the_schema_is_the_one_cme_py_generates():
+def test_the_command_table_in_commands_md_is_the_one_cme_py_generates():
     assert (
-        between(maintain.COMMAND_TABLE_OPEN, maintain.COMMAND_TABLE_CLOSE)
+        between(COMMANDS_MD, maintain.COMMAND_TABLE_OPEN, maintain.COMMAND_TABLE_CLOSE)
         == maintain.command_table()
-    ), "run `python3 maintain.py command-table` and paste its output into state_schema.md §6"
+    ), "run `python3 maintain.py command-table` and paste its output into commands.md §6"
 
 
-def test_the_file_table_in_the_schema_is_the_one_cme_py_generates():
-    assert between(maintain.FILE_TABLE_OPEN, maintain.FILE_TABLE_CLOSE) == maintain.file_table(), (
-        "run `python3 maintain.py file-table` and paste its output into state_schema.md §6.1"
-    )
+def test_the_file_table_in_work_folder_md_is_the_one_cme_py_generates():
+    assert (
+        between(WORK_FOLDER_MD, maintain.FILE_TABLE_OPEN, maintain.FILE_TABLE_CLOSE)
+        == maintain.file_table()
+    ), "run `python3 maintain.py file-table` and paste its output into work_folder.md §6.1"
 
 
 def test_the_commands_print_the_tables_between_their_markers():

@@ -25,6 +25,6 @@ relevant to the plan's `specialty`.
    the guideline in force for the region. Tags are re-checked centrally for the default
    blueprint and while rounds are prepared (the items' tags when not checked within 90 days,
    and a rolling sweep of the tags not checked centrally: `tag_check.md`,
-   `state_schema.md` §10); a tag the check finds superseded is cited as its successor from then
+   `guideline_records.md` §10); a tag the check finds superseded is cited as its successor from then
    on. The tag check concerns only the edition and the appropriateness of the source: every
    claim is still verified one by one on the verification list.

@@ -310,6 +310,10 @@ def test_turn_1_sends_the_questions_before_any_reference_reading():
         "coding.md",
         "disputes.md",
         "state_schema.md",
+        "commands.md",
+        "spacing.md",
+        "round_forms.md",
+        "state_layout.md",
     ):
         assert name not in text, name
     assert "`turn --sent`" in after and "behind the scenes" in after

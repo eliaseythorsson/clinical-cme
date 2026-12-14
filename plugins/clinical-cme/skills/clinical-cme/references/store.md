@@ -15,22 +15,22 @@ Open this file before that message only when a step there fails or the store is 
 
 | Document | Path in the store | Written by |
 |---|---|---|
-| Ledger (`state_schema.md` §1), ≤ ~100 KB | `data/state.json` | `cme.py save`, `close`, `settings`, `theme`, `review`, `init` |
-| Page file: exactly what the page may show, already blinded (`state_schema.md` §7) | `data/page.json` | every command that writes the ledger; `review-doc`; `rebuild-page` |
+| Ledger (`state_layout.md` §1), ≤ ~100 KB | `data/state.json` | `cme.py save`, `close`, `settings`, `theme`, `review`, `init` |
+| Page file: exactly what the page may show, already blinded (`page_state.md` §7) | `data/page.json` | every command that writes the ledger; `review-doc`; `rebuild-page` |
 | One round: metadata, `transcript` (part A), `closing` (part B), `addendum` | `data/sessions/S0042.json` | `save`, `close`, `addendum` |
 | The page itself | `index.html` | `init`; any command that writes the ledger, when the page is out of date (`publishing.md` §5) |
 | A progress-review report | `data/reviews/2026-11-20.json` | `review-doc` |
-| The next round, written ahead and packed: questions, case, feedback notes (`state_schema.md` §8) | `data/prepared.json` | `finish-prepare`; who empties it: `state_schema.md` §8 |
+| The next round, written ahead and packed: questions, case, feedback notes (`prepared_round.md` §8) | `data/prepared.json` | `finish-prepare`; who empties it: `prepared_round.md` §8 |
 | A round's checked claims, written out for a later step to submit to the claims bank (ADR 0032): one claim a line in the bank's format, standing `checked`; nothing is sent. Only with the setting `claims_first` | `data/claims/S0043.jsonl` (the round's id) | `finish-prepare` |
 | A round's readings of the bank claims it read again (ADR 0033): one reading a line in the bank's format (`agree`, or `disagree` with what the checker read), the round named by an HMAC of its id under the ledger's private `claims_secret`, never by its id; nothing is sent. Only with the setting `claims_first` | `data/claims/S0043.readings.jsonl` | `finish-prepare` |
-| The guideline tags' check records (`state_schema.md` §10): read only to prepare a round and at a review | `data/guidelines.json` | `finish-prepare`, `tag-checks` |
+| The guideline tags' check records (`guideline_records.md` §10): read only to prepare a round and at a review | `data/guidelines.json` | `finish-prepare`, `tag-checks` |
 
 The page renders `data/page.json` and nothing else of the store (it opens a session or review
 document when the learner clicks one; only its Export button reads the ledger). A store last
 saved before version 5.1 has `data/index.json` in its place: §6.
 
 One more document lives outside the files: the round mix the learner sets on their page, and
-either of their two paragraphs when they rewrite it there (`state_schema.md` §7.1), is kept by the page as its own settings document, `cme/prefs`. The page
+either of their two paragraphs when they rewrite it there (`page_state.md` §7.1), is kept by the page as its own settings document, `cme/prefs`. The page
 writes it; the skill only reads it.
 
 A page-store learner's flashcards live in a second artifact of theirs, **CME Flashcards** (the

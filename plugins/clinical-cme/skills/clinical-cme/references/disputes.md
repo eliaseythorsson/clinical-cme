@@ -33,7 +33,7 @@ evidence, they are deciding what their record says. It is their record, so do it
 arguing and without changing your grading. Never write it as a dispute outcome (your
 grading did not change), and never edit the ledger by hand.
 
-- **Before the close**, in the reflection JSON (`state_schema.md` §3):
+- **Before the close**, in the reflection JSON (`round_forms.md` §3):
   `"learner_scores": [{"item": "Q2", "type": "mcq", "topic": "CARD-03", "score": 4, "note": "the learner's words"}]`
   and `"learner_closed_gaps": [{"gap": "G0007", "note": "…"}]` (a gap by its id, or
   `{"topic": "CARD-03"}` for one this round opened).
@@ -44,7 +44,7 @@ grading did not change), and never edit the ledger by hand.
 
 What the engine does with it: the item keeps both scores, `graded` (yours) and `mastery`
 (the learner's, marked `set_by: learner`); the topic is scheduled with the learner's score,
-exactly as it would be either side of the close (`state_schema.md` §3.1), and the round's score follows it; the change is a `grade_changes` entry with outcome
+exactly as it would be either side of the close (`round_forms.md` §3.1), and the round's score follows it; the change is a `grade_changes` entry with outcome
 `learner_set`. A gap closed this way moves to `resolved` marked `closed_by: learner` and
 gets **no retest**; the topic still comes back when its score says so. The session document
 gets a "Set by the learner" section naming both scores and who closed the gap, so the log

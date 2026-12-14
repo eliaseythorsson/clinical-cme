@@ -39,7 +39,7 @@ If some of the period's older sessions have no transcript (only scores, gaps and
 3. Run the guideline-change check (`analysis_framework.md` §2.3) on `teaching_points_unchecked`.
    The blueprint's guideline tags were checked ahead: the default blueprint's centrally, shipped
    with the plugin, the learner's own while a round was prepared (`preparing.md` §1;
-   `state_schema.md` §10): report `stats` `guidelines` (tags checked, counts by status, the
+   `guideline_records.md` §10): report `stats` `guidelines` (tags checked, counts by status, the
    tags superseded, changed and uncertain, by name; `central.updated`, the date of the shipped
    records). Only when its `review_sweep_due` is above zero (swept tags the sweep did not reach
    ahead; on the default blueprint usually none), run it now, behind the scenes: `python3 cme.py tag-checks

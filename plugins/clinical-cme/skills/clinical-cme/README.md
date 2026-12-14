@@ -65,7 +65,16 @@ scripts/cme_engine/           the engine's code, one module per part (cme.py run
 scripts/turn.py               a round's steps: `cme.py turn` reads the phase and prints `next`
 references/store.md           the store: documents, tools, kinds of store, setup, recovery, export
 references/publishing.md      reading the store and publishing what a job wrote (every job)
-references/state_schema.md    ledger layout, round and reflection JSON, spacing rules, commands
+references/state_schema.md    the index of the ledger and command files below, by section
+references/state_layout.md    §1, the ledger's layout
+references/round_forms.md     §2–3, the grading form, the round record and the reflection form
+references/spacing.md         §4–5, spacing rules, blocks and themes, evidence depth, the caps
+references/commands.md        §6, every command (generated table)
+references/work_folder.md     §6.1–6.2, the work folder's files (generated table), the round's clock
+references/page_state.md      §7, the page file and the page settings
+references/prepared_round.md  §8, the prepared round
+references/ledger_mapping.md  §9, moving a ledger to a two-level blueprint
+references/guideline_records.md  §10, guideline tags and their check records
 references/standards.md       the rulebook: numbered rules for items, keys and kits; what the lint checks
 references/standards_region.md     rule 2, guideline region (read by the checkers too)
 references/standards_kits.md  rule 8, what a kit contains (read by the checkers too)
