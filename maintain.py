@@ -191,10 +191,12 @@ READING_LOAD_CLOSE = "<!-- /reading-load-table -->"
 STANDARDS_PARTS = (
     "standards_region.md",
     "standards_kits.md",
-    "standards_positions.md",
     "standards_cards.md",
     "standards_evidence.md",
 )
+# ... and these only when the round calls for them (evidence_check.md's opening): the figures of
+# a kit with finding lines, rule 12 for a list line on a position note
+CHECKER_OPTIONAL = ("evidence_figures.md", "standards_positions.md")
 # the author reads these always (author.md §1) ...
 AUTHOR_ALWAYS = (
     "standards.md",
@@ -265,8 +267,8 @@ READING_LOAD = (
     ),
     ("Evidence checker (each)", ("evidence_check.md", "checker_rules.md") + STANDARDS_PARTS, 66500),
     (
-        "Evidence checker, figures on (evidence_figures.md: a kit with finding lines)",
-        ("evidence_check.md", "checker_rules.md", "evidence_figures.md") + STANDARDS_PARTS,
+        "Evidence checker, every option on (figures: a kit with finding lines; a position note's line)",
+        ("evidence_check.md", "checker_rules.md") + CHECKER_OPTIONAL + STANDARDS_PARTS,
         70500,
     ),
     ("Round checker, claims first (one a round)", ROUND_CHECK, 33000),

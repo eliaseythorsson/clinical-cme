@@ -10,11 +10,13 @@ The check runs either when a round is prepared ahead (nobody is waiting) or whil
 is answering questions whose topics are hidden from them. Nothing about the content
 may reach the conversation they see.
 
-The rules a checker works to are in five files of the rulebook (`standards.md`), each read whole:
+The rules a checker works to are in four files of the rulebook (`standards.md`), each read whole:
 `standards_region.md` (rule 2), `standards_kits.md` (rule 8: prepared blocks, reading pointers,
-the Figures section, the Under the hood note), `standards_positions.md` (rule 12: position notes), `standards_cards.md`
+the Figures section, the Under the hood note), `standards_cards.md`
 (rule 13: cards; rule 15: no pure-recall MCQs) and `standards_evidence.md` (rule 16: rows the
-author cites from a topic card).
+author cites from a topic card). Read `standards_positions.md` (rule 12: position notes) too,
+**only when** a line of the list asks whether guidance has changed since a date (§1): nothing in
+it applies otherwise.
 
 A third kind of checker, the **tag checker**, has its own brief: `tag_check.md`.
 
