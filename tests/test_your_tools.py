@@ -91,10 +91,12 @@ def test_pages_repositories_settings_tasks_and_phrases():
     phrases = [s["phrase"] for s in t["say"]]
     assert phrases[0] == "quiz me" and "give me my data" in phrases
     assert "no re-reading" in phrases and "forget my library" in phrases
+    assert "process my comments" in phrases  # the signing page's own (issue #436)
     # the claims and library phrases only when those are set; a folder library has no link
     t = cme.page_tools(ledger(profile={"library": "/Users/learner/library"}))
     phrases = [s["phrase"] for s in t["say"]]
     assert "no re-reading" not in phrases and "forget my library" in phrases
+    assert "process my comments" not in phrases
     assert t["repos"][0]["link"] is None and t["repos"][0]["where"] == "/Users/learner/library"
     assert [p["name"] for p in t["pages"]] == ["This page"]
 
@@ -127,6 +129,9 @@ def test_the_shape_of_the_field():
         {"tasks": [dict(TASK, name="")]},
         {"tasks": [dict(TASK, when=None)]},
         {"tasks": [dict(TASK, what="two\nlines")]},
+        {"tasks": [dict(TASK, what="two\rlines")]},
+        {"tasks": [dict(TASK, when="daily\t03:10")]},
+        {"tasks": [dict(TASK, name="a\u2028b")]},
         {"tasks": [dict(TASK, needs_mac="yes")]},
         {"tasks": [dict(TASK, name="x" * 81)]},
         {"tasks": [TASK] * (cme.TOOLS_TASKS_MAX + 1)},

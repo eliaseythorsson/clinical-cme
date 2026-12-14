@@ -545,16 +545,18 @@ dl.kv dt:first-of-type,dl.kv dt:first-of-type + dd{border-top:0}
 
   // ---- views -----------------------------------------------------------------------------
   const views = ["sessions", "progress", "library", "reviews", "settings", "tools"];
-  const tabs = () => Array.from(document.querySelectorAll(".tabs [role=tab]")).filter(b => !b.hidden);
+  const allTabs = () => Array.from(document.querySelectorAll(".tabs [role=tab]"));
+  const tabs = () => allTabs().filter(b => !b.hidden);
   function show(view, focus){
     views.forEach(v => { $("v-" + v).hidden = v !== view; });
     tabs().forEach(b => { const on = b.dataset.view === view; b.setAttribute("aria-selected", String(on)); b.tabIndex = on ? 0 : -1; if (on && focus) b.focus(); });
     try { history.replaceState(null, "", "#" + view); } catch (e) {}
   }
-  tabs().forEach((b, i) => {
+  // every tab, a hidden one too (Your tools, #439, is shown once the page file is read)
+  allTabs().forEach((b) => {
     b.addEventListener("click", () => show(b.dataset.view));
     b.addEventListener("keydown", (e) => {
-      const k = e.key, list = tabs();
+      const k = e.key, list = tabs(), i = list.indexOf(b);
       let j = null;
       if (k === "ArrowRight") j = (i + 1) % list.length; else if (k === "ArrowLeft") j = (i - 1 + list.length) % list.length;
       else if (k === "Home") j = 0; else if (k === "End") j = list.length - 1;
@@ -892,6 +894,7 @@ dl.kv dt:first-of-type,dl.kv dt:first-of-type + dd{border-top:0}
       if (!$("v-tools").hidden) show("sessions");
       return;
     }
+    if (!$("v-tools").hidden) show("tools");  // opened at #tools: the tab now shown is the one selected
     const list = (k) => Array.isArray(t[k]) ? t[k].filter(x => x && typeof x === "object") : [];
     $("tl-pages").innerHTML = list("pages").map(toolRow).join("");
     $("tl-repos").innerHTML = list("repos").map(toolRow).join("");

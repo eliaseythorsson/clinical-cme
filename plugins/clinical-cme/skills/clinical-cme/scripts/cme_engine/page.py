@@ -490,6 +490,9 @@ TOOLS_SAY_CLAIMS = (
     ("claims first off", "rounds written as before, nothing sent to the bank"),
 )
 TOOLS_SAY_LIBRARY = (("forget my library", "rounds stop looking in your library first"),)
+TOOLS_SAY_SIGNING = (
+    ("process my comments", "your private comments on the signing page become suggested edits"),
+)
 
 
 def _artifact_link(v):
@@ -544,7 +547,8 @@ def page_tools(st):
             {
                 "name": "Signing page",
                 "what": "Sign, edit or comment on the claims bank\u2019s claims; your next "
-                "preparation reads what you signed there.",
+                "preparation reads what you signed there, and \u201cprocess my comments\u201d "
+                "turns your comments into suggested edits.",
                 "link": signing,
             }
         )
@@ -602,6 +606,8 @@ def page_tools(st):
     say = list(TOOLS_SAY)
     if first:
         say += TOOLS_SAY_CLAIMS
+    if signing:
+        say += TOOLS_SAY_SIGNING
     if library:
         say += TOOLS_SAY_LIBRARY
     return {

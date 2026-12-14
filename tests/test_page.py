@@ -640,3 +640,11 @@ def test_the_tools_tab_links_only_https(tmp_path):
     out = render(store_with(tmp_path, page=doc))
     assert out["hidden"]["tab-tools"] is False
     assert "javascript:" not in out["ids"]["tl-pages"] and "None noted" in out["ids"]["tl-tasks"]
+
+
+def test_every_tab_listens_for_clicks_a_hidden_one_too():
+    # the Your tools tab is hidden when the listeners are attached and shown once the page file
+    # is read: listeners on the shown tabs alone left it deaf to a click (review of #441)
+    with open(PAGE, encoding="utf-8") as fh:
+        html = fh.read()
+    assert "allTabs().forEach((b) => {" in html and "i = list.indexOf(b)" in html

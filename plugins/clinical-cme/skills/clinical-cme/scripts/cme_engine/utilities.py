@@ -120,6 +120,10 @@ def library_place(value, where="profile.library"):
     )
 
 
+# a control character or a line break of any kind: a task's text is one line (issue #439)
+TOOLS_CONTROL_RE = re.compile("[\x00-\x1f\x7f-\x9f\u2028\u2029]")
+
+
 def tools_profile(value, where="profile.tools"):
     """The learner's tools as the profile keeps them (issue #439): None, or {"tasks": [...]}, each
     task {"name", "when", "what", "needs_mac"}: name and when a line of text, what a line or
@@ -140,7 +144,7 @@ def tools_profile(value, where="profile.tools"):
         task = {}
         for k, most in TOOLS_TEXT_MAX.items():
             v = t.get(k, "" if k == "what" else None)
-            if not isinstance(v, str) or "\n" in v or len(v.strip()) > most:
+            if not isinstance(v, str) or TOOLS_CONTROL_RE.search(v) or len(v.strip()) > most:
                 die("%s.%s must be one line of text of at most %d characters" % (at, k, most))
             if k != "what" and not v.strip():
                 die("%s.%s must not be empty" % (at, k))

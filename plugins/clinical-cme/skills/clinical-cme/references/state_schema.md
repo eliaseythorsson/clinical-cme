@@ -1390,8 +1390,8 @@ and review documents the learner opens, and the ledger when the learner exports.
   the claims bank and the skill's source), `settings` (`{name, value}`, in the page's words:
   claims first, reading bank claims again, inbox and signing page set or not, preparing ahead,
   helpers, evidence depth, library), `tasks` (`{name, when, what, mac}`) and `say` (`{phrase,
-  what}`: what to say in a chat, from `requests.md`; the claims and library phrases only when
-  those are set). The page makes a link only of an https address.
+  what}`: what to say in a chat, from `requests.md`; the claims, signing page and library
+  phrases only when those are set). The page makes a link only of an https address.
 - `positions`: the learner's position notes in force, in their own words, with the topic and
   its label (shown under the topics tested). They say what the learner holds, never what a
   round will test; the day a note lapses is not in the file.
