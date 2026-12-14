@@ -79,6 +79,8 @@ NEUTRAL_PROFILE = {
     "utc_offset": -8,  # only dates the rounds (issue #84)
     # where the learner's own library is: the checker reads it, no item is written from it
     "library": "learner/cme-library",
+    # the scheduled tasks the page's Your tools tab lists (#439): display only
+    "tools": {"tasks": [{"name": "Overnight", "when": "daily", "what": "", "needs_mac": False}]},
 }
 CONTENT_PROFILE = {
     "journey": "Senior registrar in geriatrics, on call alone at night.",

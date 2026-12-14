@@ -18,7 +18,7 @@ memory: one JSON document, read to a file and written from a file (`publishing.m
               "domain_self_ratings": {"CARD": 3.8}, "domain_emphasis": {"GEN": 1.5},
               "notes": "free text", "onboarded_at": "2026-10-08",
               "podcast_sources": {"trusted": ["The Curbsiders"], "avoid": []}, "utc_offset": null,
-              "library": null},
+              "library": null, "tools": null},
   "config": {"session_minutes": 35, "mcqs": 0, "focused": 1, "case": true, "case_format": "unfolding",
              "round_set_at": "2026-10-08T09:12:00Z",
              "feedback_depth": "detailed", "evidence_ladder": true, "claims_inbox": null, "claims_first": false, "claims_reread": true, "claims_signing": null, "target_sessions_per_week": 3, "review_interval_days": 42,
@@ -386,6 +386,15 @@ repository of theirs as `owner/name` or a folder's absolute path; null: none. `s
 --profile '{"library": …}'` sets it (a GitHub address is cut to `owner/name`; anything else is
 refused), `start` prints it, and the examiner brings the index into the work folder
 (`evidence_library.md`). It leaves the prepared round standing (§8).
+
+`profile.tools` (issue #439): what the page's **Your tools** tab lists that the page cannot see
+for itself, the learner's scheduled tasks: `{"tasks": [{"name": "Overnight preparation", "when":
+"daily 03:10", "what": "prepares the next round", "needs_mac": false}]}`; null: none. `name` and
+`when` are one line of text (at most 80 characters), `what` one line or empty (at most 300),
+`needs_mac` true when the task runs on the learner's own computer (false when left out); at most
+20 tasks, no other key. `settings --profile '{"tools": {"tasks": […]}}'` sets it (and `init` takes
+it in its profile); the value given replaces the one before (`{"tasks": []}` or null clears it),
+and anything out of that shape is refused. It leaves the prepared round standing (§8).
 
 Round mix: `mcqs` (0–10), `focused` (0–6) and `case` (true/false); at least one item. A new
 learner starts with one focused question and the case (about 35 minutes; `session_minutes`
@@ -1373,6 +1382,16 @@ and review documents the learner opens, and the ledger when the learner exports.
   remembered, in percent, over the last `recall_days` days, only for topics already tested, in
   the order of their ids) shown under Progress as **Your flashcards**; nothing marks the topic a
   struggling card brings back.
+- `tools` (issue #439): what the page's **Your tools** tab shows, null for a learner with none of
+  claims first on, a claims inbox, a signing page, a library (`profile.library`) or scheduled
+  tasks (`profile.tools.tasks`): the tab is then hidden, so the page is unchanged for them.
+  `pages` and `repos` (`{name, what, link, where}`: this page, the signing page and the claims
+  inbox as claude.ai links, a slug made into `https://claude.ai/artifact/<slug>`; the library,
+  the claims bank and the skill's source), `settings` (`{name, value}`, in the page's words:
+  claims first, reading bank claims again, inbox and signing page set or not, preparing ahead,
+  helpers, evidence depth, library), `tasks` (`{name, when, what, mac}`) and `say` (`{phrase,
+  what}`: what to say in a chat, from `requests.md`; the claims and library phrases only when
+  those are set). The page makes a link only of an https address.
 - `positions`: the learner's position notes in force, in their own words, with the topic and
   its label (shown under the topics tested). They say what the learner holds, never what a
   round will test; the day a note lapses is not in the file.

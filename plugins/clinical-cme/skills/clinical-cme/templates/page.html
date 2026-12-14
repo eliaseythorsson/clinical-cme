@@ -6,7 +6,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Clinical CME</title>
 <meta name="claude:viewport-fit-sides" content="cover">
-<meta name="cme-page-version" content="5.11.1">
+<meta name="cme-page-version" content="5.12.0">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&family=Newsreader:opsz,wght@6..72,400;6..72,500&display=swap">
@@ -222,6 +222,13 @@ dl.kv dt,dl.kv dd{margin:0;padding:9px 0;border-top:1px solid var(--line)}
 dl.kv dt{color:var(--muted)}
 dl.kv dd{overflow-wrap:anywhere}
 dl.kv dt:first-of-type,dl.kv dt:first-of-type + dd{border-top:0}
+/* your tools (#439) */
+.tool{display:flex;flex-direction:column;gap:2px;padding:10px 0;border-top:1px solid var(--line);min-width:0}
+.tool:first-child{border-top:0}
+.tool .t{font-weight:500}
+.tool a{color:var(--accent);overflow-wrap:anywhere;text-underline-offset:2px}
+.tool .s{color:var(--muted);font-size:.86rem;overflow-wrap:anywhere}
+.tool .chip{font-family:var(--sans);align-self:flex-start}
 /* reading, listening & figures: one simple list per session, a done mark kept with the page (every device) */
 .lib-group{display:flex;flex-direction:column;gap:8px}
 .lib-h{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;font-size:.84rem;color:var(--muted);padding:0 4px}
@@ -285,6 +292,7 @@ dl.kv dt:first-of-type,dl.kv dt:first-of-type + dd{border-top:0}
       <button class="tab" role="tab" id="tab-library" data-view="library" aria-controls="v-library" aria-selected="false" tabindex="-1">Reading, listening &amp; figures <span class="c" id="c-library"></span></button>
       <button class="tab" role="tab" id="tab-reviews" data-view="reviews" aria-controls="v-reviews" aria-selected="false" tabindex="-1">Reviews <span class="c" id="c-reviews"></span></button>
       <button class="tab" role="tab" id="tab-settings" data-view="settings" aria-controls="v-settings" aria-selected="false" tabindex="-1">Settings</button>
+      <button class="tab" role="tab" id="tab-tools" data-view="tools" aria-controls="v-tools" aria-selected="false" tabindex="-1" hidden>Your tools</button>
     </div>
   </div>
 
@@ -445,6 +453,31 @@ dl.kv dt:first-of-type,dl.kv dt:first-of-type + dd{border-top:0}
       <dl class="kv" id="settings"></dl>
     </section>
   </section>
+
+  <section class="panel" id="v-tools" role="tabpanel" aria-labelledby="tab-tools" hidden>
+    <section class="card" aria-labelledby="tl-pages-h">
+      <h2 id="tl-pages-h">Your pages</h2>
+      <div id="tl-pages"></div>
+    </section>
+    <section class="card" aria-labelledby="tl-repos-h">
+      <h2 id="tl-repos-h">Repositories</h2>
+      <div id="tl-repos"></div>
+    </section>
+    <section class="card" aria-labelledby="tl-set-h">
+      <h2 id="tl-set-h">Settings that bear on them</h2>
+      <p class="lead">Change any of these in a chat with your assistant.</p>
+      <dl class="kv" id="tl-settings"></dl>
+    </section>
+    <section class="card" aria-labelledby="tl-tasks-h">
+      <h2 id="tl-tasks-h">Scheduled tasks</h2>
+      <p class="lead">This page cannot see your scheduled tasks: these are the ones your assistant noted here. The tasks themselves are in the Claude app.</p>
+      <div id="tl-tasks"></div>
+    </section>
+    <section class="card" aria-labelledby="tl-say-h">
+      <h2 id="tl-say-h">Things you can say in a chat</h2>
+      <div id="tl-say"></div>
+    </section>
+  </section>
 </div>
 
 <!-- marked 4.3.0 (MIT, npm, checked against the registry's checksum), carried in the page so that
@@ -511,8 +544,8 @@ dl.kv dt:first-of-type,dl.kv dt:first-of-type + dd{border-top:0}
   }
 
   // ---- views -----------------------------------------------------------------------------
-  const views = ["sessions", "progress", "library", "reviews", "settings"];
-  const tabs = () => Array.from(document.querySelectorAll(".tabs [role=tab]"));
+  const views = ["sessions", "progress", "library", "reviews", "settings", "tools"];
+  const tabs = () => Array.from(document.querySelectorAll(".tabs [role=tab]")).filter(b => !b.hidden);
   function show(view, focus){
     views.forEach(v => { $("v-" + v).hidden = v !== view; });
     tabs().forEach(b => { const on = b.dataset.view === view; b.setAttribute("aria-selected", String(on)); b.tabIndex = on ? 0 : -1; if (on && focus) b.focus(); });
@@ -839,6 +872,36 @@ dl.kv dt:first-of-type,dl.kv dt:first-of-type + dd{border-top:0}
       ["Self-ratings", Object.entries(c.self_ratings || {}).map(([k, v]) => k + " " + v).join(", ")]];
     rows.push(["Last saved", page.updated ? fmtDate(page.updated) : ""]);
     $("settings").innerHTML = rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v || "–")}</dd>`).join("");
+  }
+
+  // ---- your tools (#439) -------------------------------------------------------------------------
+  // The file's `tools`: the learner's pages, repositories, the settings that bear on them, the
+  // scheduled tasks their assistant noted and what to say in a chat. Null for a learner who has
+  // set none of these up: the tab stays hidden. Rows come written; a link only of an https address.
+  const httpsLink = (u) => /^https:\/\//i.test(String(u || "").trim()) ? String(u).trim() : "";
+  const toolRow = (x) => {
+    const href = httpsLink(x.link);
+    return `<div class="tool"><span class="t">${esc(x.name || "")}</span>`
+      + (href ? `<a href="${esc(href)}" target="_blank" rel="noopener noreferrer">${esc(x.where || href)}</a>` : x.where ? `<span class="s">${esc(x.where)}</span>` : "")
+      + (x.what ? `<span class="s">${esc(x.what)}</span>` : "") + `</div>`;
+  };
+  function renderTools(){
+    const t = page && page.tools && typeof page.tools === "object" ? page.tools : null;
+    $("tab-tools").hidden = !t;
+    if (!t) {
+      if (!$("v-tools").hidden) show("sessions");
+      return;
+    }
+    const list = (k) => Array.isArray(t[k]) ? t[k].filter(x => x && typeof x === "object") : [];
+    $("tl-pages").innerHTML = list("pages").map(toolRow).join("");
+    $("tl-repos").innerHTML = list("repos").map(toolRow).join("");
+    $("tl-settings").innerHTML = list("settings").map(x => `<dt>${esc(x.name)}</dt><dd>${esc(x.value || "–")}</dd>`).join("");
+    const tasks = list("tasks");
+    $("tl-tasks").innerHTML = tasks.length ? tasks.map(x => `<div class="tool"><span class="t">${esc(x.name)}</span>`
+      + (x.when ? `<span class="s">${esc(x.when)}</span>` : "") + (x.what ? `<span class="s">${esc(x.what)}</span>` : "")
+      + (x.mac ? `<span class="chip note">Needs your computer on</span>` : "") + `</div>`).join("")
+      : `<p class="note">None noted yet. Ask your assistant to list your scheduled tasks here.</p>`;
+    $("tl-say").innerHTML = list("say").map(x => `<div class="tool"><span class="t">“${esc(x.phrase)}”</span>${x.what ? `<span class="s">${esc(x.what)}</span>` : ""}</div>`).join("");
   }
 
   // ---- where you are, where you're aiming ----------------------------------------------------
@@ -1181,7 +1244,7 @@ dl.kv dt:first-of-type,dl.kv dt:first-of-type + dd{border-top:0}
     let ok = false;
     try { ok = await loadFiles(); } catch (e) { ok = false; }
     if (!ok) { page = null; $("s-list").innerHTML = `<div class="empty">No ledger yet. Say “set up clinical CME” in a chat with your assistant to create it.</div>`; }
-    renderTiles(); renderProgress(); renderPositions(); renderSettings(); renderAbout(); renderDeck(); renderCards();
+    renderTiles(); renderProgress(); renderPositions(); renderSettings(); renderAbout(); renderDeck(); renderCards(); renderTools();
     if (ok) renderList();
     renderReviews(); renderLibrary();
     loadPrefs();

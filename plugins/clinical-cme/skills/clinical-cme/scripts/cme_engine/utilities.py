@@ -18,6 +18,8 @@ from .constants import (
     PARAGRAPHS,
     ROUND_LIMITS,
     STAGE_LABELS,
+    TOOLS_TASKS_MAX,
+    TOOLS_TEXT_MAX,
 )
 
 # ---------------------------------------------------------------- utilities
@@ -116,6 +118,39 @@ def library_place(value, where="profile.library"):
         '%s must be a repository of the learner\'s as "owner/name", a folder as an absolute path, '
         "or null" % where
     )
+
+
+def tools_profile(value, where="profile.tools"):
+    """The learner's tools as the profile keeps them (issue #439): None, or {"tasks": [...]}, each
+    task {"name", "when", "what", "needs_mac"}: name and when a line of text, what a line or
+    empty, needs_mac true or false (false when left out); at most TOOLS_TASKS_MAX. Dies on
+    anything else, an unknown key included."""
+    if value is None:
+        return None
+    if not isinstance(value, dict) or set(value) - {"tasks"}:
+        die('%s must be {"tasks": [...]} or null' % where)
+    tasks = value.get("tasks", [])
+    if not isinstance(tasks, list) or len(tasks) > TOOLS_TASKS_MAX:
+        die("%s.tasks must be a list of at most %d tasks" % (where, TOOLS_TASKS_MAX))
+    out = []
+    for n, t in enumerate(tasks):
+        at = "%s.tasks[%d]" % (where, n)
+        if not isinstance(t, dict) or set(t) - set(TOOLS_TEXT_MAX) - {"needs_mac"}:
+            die("%s must be an object with name, when, what and needs_mac" % at)
+        task = {}
+        for k, most in TOOLS_TEXT_MAX.items():
+            v = t.get(k, "" if k == "what" else None)
+            if not isinstance(v, str) or "\n" in v or len(v.strip()) > most:
+                die("%s.%s must be one line of text of at most %d characters" % (at, k, most))
+            if k != "what" and not v.strip():
+                die("%s.%s must not be empty" % (at, k))
+            task[k] = v.strip()
+        mac = t.get("needs_mac", False)
+        if not isinstance(mac, bool):
+            die("%s.needs_mac must be true or false" % at)
+        task["needs_mac"] = mac
+        out.append(task)
+    return {"tasks": out}
 
 
 def given_offset(args):

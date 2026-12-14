@@ -90,6 +90,7 @@ def test_every_era_is_read_by_the_commands(era, tmp_path):
 def test_a_7_0_ledger_is_left_as_it_is_but_for_what_came_after_it():
     old = raw("7_0")
     old["profile"]["library"] = None  # where a library of their own is kept (issue #245): none
+    old["profile"]["tools"] = None  # the scheduled tasks the page lists (issue #439): none
     old["config"]["guideline_sweeps"] = (
         "custom"  # which guideline tags are swept per learner (issue #91)
     )
@@ -127,6 +128,7 @@ def test_a_newer_ledger_is_filled_for_reading_and_nothing_else():
     assert st["config"]["a_setting_from_the_future"] is True
     assert st["profile"].pop("utc_offset") is None  # filled for reading (issue #84)
     assert st["profile"].pop("library") is None  # filled for reading (issue #245)
+    assert st["profile"].pop("tools") is None  # filled for reading (issue #439)
     assert st["config"].pop("guideline_sweeps") == "custom"  # filled for reading (issue #91)
     assert [st["config"].pop(k) for k in ("usage", "usage_set_at", "set_by_learner")] == [
         "full",
