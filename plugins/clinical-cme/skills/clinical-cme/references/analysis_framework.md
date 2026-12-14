@@ -78,13 +78,10 @@ the standard check-in only. Expect 15–30 minutes of work and a report of 1,500
    reviews. Use these figures; never estimate numbers in prose.
 2. Previous review reports (`reviews/<date>` documents in the store), at least the last one,
    including its change plan.
-3. The log for the period: read the period's session documents into local files
-   (`progress_review.md` §1, step 2), one file per session. Read them in batches of about six; the
+3. The log for the period, read and noted as `progress_review.md` §1, step 2 says. The
    `transcript` field holds the case, questions, answers and feedback, `closing` the
    reflection, discussion, grade changes and coded analysis. Skim the feedback unless a point
-   needs it; it is long and you wrote it. After each batch, append structured notes (patterns,
-   quotations, session IDs) to a scratch `review_notes.md` and rely on those notes rather than
-   memory.
+   needs it; it is long and you wrote it.
 4. **Whole history.** At the learner's first deep review, or whenever they ask, read every
    entry, not just this period, in the same batched way. Otherwise the earlier periods come
    in through the all-time figures and the earlier review reports.
@@ -165,12 +162,7 @@ relationship, explore reactions, explore content, coach for change.
 
 1. **Relationship.** Open with one or two lines: what the analysis is based on (n sessions,
    the period) and that it is candid by design.
-2. **Reaction.** Present the headline and the key figures. Then ask: "Does this match your
-   sense of how it's going? Anything surprising, or that seems unfair?" Wait for the answer.
-3. **Content.**
-   - Send the full report: as a file, and in chat if it fits in one screen.
-   - Discuss any part the learner wants.
-   - If they give context that changes a finding, correct the report before saving it.
+2. **Reaction** and 3. **Content**: as `progress_review.md` §2 says.
 4. **Coaching.**
    - Agree two or three goals and how to support them.
    - Turn them into `drill_targets`, `domain_emphasis` and `config_changes` in the review
@@ -181,11 +173,8 @@ relationship, explore reactions, explore content, coach for change.
 
 ### 2.5 Save
 
-- Save the report as the store document `reviews/<YYYY-MM-DD>` (template below;
-  `progress_review.md` §3).
-- Record the review with `cme.py review --work <work> --review REVIEW.json` and publish its
-  `files`; the review JSON includes `doc`, `deep_analysis: true`, `headline`, `key_figures`, `change_plan`,
-  `drill_targets` and `teaching_point_checks`. Never write to the session log during a review.
+As `progress_review.md` §3 says: the report, then the review JSON. Never write to the session
+log during a review.
 
 ### 2.6 Report template
 

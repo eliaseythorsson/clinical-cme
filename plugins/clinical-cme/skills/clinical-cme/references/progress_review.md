@@ -38,8 +38,7 @@ once the learner has chosen the deep analysis: `analysis_framework.md`, and `cod
    tool with up to the allowed number of paths per call; a folder: copy) — no transcript enters the conversation unread. Read them in batches of about six
    (`transcript` and `closing` fields), take notes per batch in `<work>/review_notes.md`
    (patterns, quotations, session IDs) and rely on those notes rather than memory. Large periods
-   (> 15 sessions) with parallel helper agents available: one batch per subagent with
-   `analysis_framework.md` and the instruction to return findings under the §2.2 headings.
+   (> 15 sessions): `analysis_framework.md` §2.1, step 5.
 3. Run the guideline-change check (`review_guideline_check.md`) on `teaching_points_unchecked`.
    The blueprint's guideline tags were checked ahead: the default blueprint's centrally, shipped
    with the plugin, the learner's own while a round was prepared (`preparing.md` §1;
