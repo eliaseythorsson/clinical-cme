@@ -1987,7 +1987,10 @@ def card_request(E, args, ph, message):
 #                      while the questions' checker starts on what is written (issue #387)
 #   prepare_checking   written; an evidence file still missing (a checker per sealed file, the tag checkers)
 #   prepare_finishing  written and checked (or no checker runs): `finish-prepare` runs, or its error is fixed
-#   prepare_revising   sent back once (the one pass back): `finish-prepare --revised` runs
+#   prepare_revising   sent back once (the one pass back): `finish-prepare --revised` runs; claims first
+#                      with helpers (issue #423), first the re-check of each part (checks_recheck: the
+#                      item checker again, the claims checker on claims added or changed in the
+#                      revision, the solver only on stems that changed), waited for
 #   prepare_sweep      stashed; the review sweep's results to file (`tag-checks --results`)
 #   prepared           stashed, the sweep filed or none: nothing left
 #
@@ -2151,7 +2154,7 @@ def early_checker(E, folder, sealed, flags, wait):
 def unchecked(E, work, plan, revised=False):
     """The sealed files written whose evidence file is missing or empty; claims first (issue
     #404), whose three checks' files are not all whole (the evidence file is the engine's; after
-    the one revision, `revised`, a claim added in it is not waited for: it is kept not verified)."""
+    the one revision, `revised`, the re-check's files, issue #423)."""
     folder = os.path.join(work, E.NEXT_DIR)
     if plan.get("claims_first") is True:
         return [
@@ -2290,6 +2293,10 @@ def prep_step(E, args, ph, flags):
         return prep_writing(E, args.work, flags, no_evidence=args.no_evidence)
     if ph == PREP_CHECKING and not args.no_evidence:
         return prep_checking(E, args.work, flags)
+    if ph == PREP_REVISING and not args.no_evidence and flags["helpers"]:
+        plan = prep_plan(E, args.work) or {}
+        if plan.get("claims_first") is True:
+            return rechecking(E, args, flags, plan)
     if ph in (PREP_CHECKING, PREP_FINISHING, PREP_REVISING):
         return finishing(E, args, flags, revised=ph == PREP_REVISING)
     if ph == PREP_SWEEP:
@@ -2572,6 +2579,29 @@ def claims_checkers(E, folder, sealed, flags, which):
     return helpers
 
 
+def rechecking(E, args, flags, plan):
+    """Claims first, after the one revision (issue #423): each written part's re-check begun
+    (checks_recheck), its helpers started until their files are whole, then `finish-prepare
+    --revised`, which shows only what is still found. Never a second send-back."""
+    folder = next_folder(E, args.work)
+    helpers = []
+    for sealed in prep_sealed(E, plan)[0]:
+        if not filled(os.path.join(folder, sealed)):
+            continue
+        E.checks_recheck(folder, sealed)
+        helpers += claims_checkers(E, folder, sealed, flags, E.checks_missing(folder, sealed, True))
+    if not helpers:
+        return finishing(E, args, flags, revised=True)
+    return {
+        "helpers": helpers,
+        "fix": [
+            "the round is checked once more after its revision: wait for the helpers marked `wait` "
+            "(the item checker after the solver of its part, if one is listed), then run "
+            "`turn --prepare`, which keeps what is still found; the round is not sent back again"
+        ],
+    }
+
+
 def prep_checking(E, work, flags):
     """The round is written: a checker per sealed file without its evidence file, and a tag checker
     per list, all together. The checkers and the round's tag checkers are waited for; the review
@@ -2679,7 +2709,7 @@ def finishing(E, args, flags, revised=False):
         argv += ["--deck", args.deck]
     code, out = call(E, argv, today=args.today)
     if code:
-        return finish_error(E, work, flags, error_of(out))
+        return finish_error(E, work, flags, error_of(out), revised)
     if out.get("stashed"):
         nxt = {"result": trimmed(out), "publish": publish(E, work, out)}
         if out.get("deck"):
@@ -2726,7 +2756,7 @@ def finishing(E, args, flags, revised=False):
     return nxt
 
 
-def finish_error(E, work, flags, error):
+def finish_error(E, work, flags, error, revised=False):
     """`finish-prepare` stopped, nothing stashed: an evidence file not complete goes back to its
     checker; key headers or kits to the author (Parts headers, the problems in its brief). Told
     apart by how the engine's stops begin (its STOP_* names); any other stop ends the preparation."""
@@ -2734,9 +2764,12 @@ def finish_error(E, work, flags, error):
     if E.STOP_CHECKS in error:  # claims first (issue #404): a check's file not whole
         plan = prep_plan(E, work) or {}
         helpers = []
-        for s in unchecked(E, work, plan):
-            E.checks_inputs(folder, s)
-            helpers += claims_checkers(E, folder, s, flags, E.checks_missing(folder, s))
+        for s in unchecked(E, work, plan, revised):
+            if revised:  # after the one revision: the re-check's files (issue #423)
+                E.checks_recheck(folder, s)
+            else:
+                E.checks_inputs(folder, s)
+            helpers += claims_checkers(E, folder, s, flags, E.checks_missing(folder, s, revised))
         return {
             "helpers": helpers,
             "fix": [error + " — start those helpers once more, then `turn --prepare`"],

@@ -29,7 +29,9 @@ claim the folder already holds. Memory only tells you where to look.
    claim only for what it says it may be used for (`uses`: `key`, `teach`, `card`, and `why`
    not); never one whose standing is contested, withdrawn or lapsed (`set_aside`: ids only). A
    claim of the sub-topic holds for each of its decision points, a claim of a numbered point
-   (`RHEUM-01b#2`) for that point only: `points` lists, per point, the claims that hold for it. No file, or no claims for an item: every fact of it is fetched.
+   (`RHEUM-01b#2`) for that point only: `points` lists, per point, the claims that hold for it.
+   Where the plan leaves the item's decision point open, write it on a point that has claims
+   there, unless none fits the item. No file, or no claims for an item: every fact of it is fetched.
 2. **Fetch only what they lack**: for each fact the item will need and no claim holds, search,
    fetch the page and read it at the place. Prefer tier 1 (a guideline, an EMA or FDA product
    text), then tier 2 (a trial, a systematic review), then tier 3 (a review, an open textbook,
@@ -82,6 +84,12 @@ claim the folder already holds. Memory only tells you where to look.
   (two claims, one `fact`); tier 3 may deepen the teaching.
 
 ## 4. Before you finish
+
+**Check each sentence against its claims first**: read every sentence of a key and of a
+prepared block beside the statements of the claims it cites. Each figure, qualifier, timing and
+word of rank or comparison must stand in one of them; cut or soften what does not, and leave out
+a fact your log lists as not found. After a revision the round is checked again: a teaching
+sentence still beyond its claims is taken out by the engine, a key's is shown to the examiner.
 
 The check of `author.md` §4: `cme.py keys <output folder> --plan <plan>` lints the claim ids too
 (`standards_lint.md`, claims first): a factual sentence of a prepared block without its ids, a

@@ -85,6 +85,9 @@ def checks(folder, verdicts=None, findings=None, solver=None):
         {"qc1": "confirmed", "qc2": "confirmed", "cc1": "confirmed"}, **(verdicts or {})
     )
     findings, solver = findings or {}, solver or {}
+    for sealed in cme.SEALED_FILES:  # the list and the stems, as `turn --prepare` writes them
+        if os.path.isfile(os.path.join(folder, sealed)):
+            cme.checks_inputs(folder, sealed)
     for part, ids, items in (
         ("questions", ("qc1", "qc2"), ("Q1", "Q2", "Q3")),
         ("case", ("cc1",), ("case",)),
@@ -106,6 +109,40 @@ def checks(folder, verdicts=None, findings=None, solver=None):
             "item_check_%s.jsonl" % part,
             jsonl(found + [{"end": True, "findings": len(found)}]),
         )
+
+
+def rechecked(folder, findings=None, verdicts=None, solver=None):
+    """After the author's revision: the re-check begun for every part (issue #423), and its
+    helpers' files written as their briefs ask: a verdict for each claim to read again (confirmed
+    unless `verdicts` says otherwise), the solver's file when the stems changed, the item check
+    with `findings` (per part). Returns {part: what checks_recheck said runs again}."""
+    findings, verdicts, solver = findings or {}, verdicts or {}, solver or {}
+    ran = {}
+    for sealed in cme.SEALED_FILES:
+        if not os.path.isfile(os.path.join(folder, sealed)):
+            continue
+        part = cme.checks_part(sealed)
+        ran[part] = cme.checks_recheck(folder, sealed)
+        listed = cme.checks_lines(os.path.join(folder, "claims_to_check_%s.jsonl" % part))
+        rows = [{"id": c["id"], "verdict": verdicts.get(c["id"], "confirmed")} for c in listed]
+        for r in rows:
+            if r["verdict"] != "confirmed":
+                r["says"] = "the page says widgets are tuned once a year"
+        write(folder, "claims_verdicts_%s.jsonl" % part, jsonl(rows))
+        if ran[part]["solver"]:
+            answers = solver.get(part) or [{"item": "Q1", "answer": "tune the widget"}]
+            write(
+                folder,
+                "solver_%s.jsonl" % part,
+                jsonl(answers + [{"end": True, "items": len(answers)}]),
+            )
+        found = findings.get(part) or []
+        write(
+            folder,
+            "item_check_%s.jsonl" % part,
+            jsonl(found + [{"end": True, "findings": len(found)}]),
+        )
+    return ran
 
 
 @pytest.fixture
@@ -182,12 +219,17 @@ def test_planted_faults_are_each_reported_sent_back_once_then_kept_for_the_exami
         "replacing the widget"
         in cme.checks_flags(read(on.p("next"), "evidence_case.md"))["case model"][0]
     )
-    # the author revised (here: nothing changed); the round is kept, the findings still shown
+    # the author revised: the re-check finds the Q1 sentence gone, the case's second answer still
+    # there; only that is shown, never the first pass's findings (issue #423)
+    rechecked(on.p("next"), findings={"case": FAULTS["findings"]["case"]})
     _, out = on.finish("--revised")
-    assert out["stashed"] is True and out["revised"] is True
-    assert any(w.startswith("accepted after one revision: ") for w in out["warnings"])
+    assert out["stashed"] is True and out["revised"] is True and out["revise"] is False
+    assert out["checks"]["findings"] == {"second_answer": 1}
+    assert any(w.startswith("accepted after one revision") for w in out["warnings"])
     files = on.payload()["files"]
-    assert "sent back once" in files["evidence_questions.md"]
+    assert "sent back once" not in files["evidence_questions.md"]
+    assert "always tuned" not in files["evidence_questions.md"]
+    assert "**Status:** changed" in files["evidence_questions.md"]  # qc2, as the page said
     # the draft offers the flags above the blocks, without the claim ids in the blocks
     nxt = on.p("next")
     blocks, flags, _ = cme._draft_blocks(nxt, True, False, {"Q1", "Q2", "Q3", "case"}, cited=True)
@@ -210,13 +252,129 @@ def test_a_check_not_whole_stops_and_names_only_the_file(on):
     assert not on.stashed()
 
 
-def test_claims_added_in_the_revision_are_not_verified_not_a_stop(on):
-    checks(on.p("next"), **FAULTS)
+def test_claims_added_or_changed_in_the_revision_are_read_at_the_re_check(on):
+    folder = on.p("next")
+    checks(folder, **FAULTS)
     on.finish()
-    write(on.p("next"), "claims_questions.jsonl", jsonl([claim("qc1"), claim("qc2"), claim("qc3")]))
+    changed = claim("qc2", statement="Widgets are tuned once a month.")
+    write(folder, "claims_questions.jsonl", jsonl([claim("qc1"), changed, claim("qc3")]))
+    _, out = on.finish("--revised", ok=False)  # the re-check not begun: nothing kept unchecked
+    assert cme.STOP_CHECKS in out["error"] and "not checked again" in out["error"]
+    assert not on.stashed()
+    sealed = "sealed_questions.md"
+    assert cme.checks_recheck(folder, sealed) == {"claims": 2, "solver": False, "item": True}
+    listed = cme.checks_lines(os.path.join(folder, "claims_to_check_questions.jsonl"))
+    assert [c["id"] for c in listed] == ["qc2", "qc3"]
+    assert cme.checks_missing(folder, sealed, revised=True) == ["claims", "item"]
+    assert cme.checks_recheck(folder, sealed)["claims"] == 2  # called again: nothing moves
+    rechecked(folder)
+    assert cme.checks_missing(folder, sealed, revised=True) == []
     _, out = on.finish("--revised")
-    assert out["stashed"] is True and out["checks"]["claims"]["not verified"] == 1
-    assert "written in the revision" in read(on.p("next"), "evidence_questions.md")
+    assert out["stashed"] is True
+    assert out["checks"]["claims"] == {
+        "confirmed": 4,  # qc1 from the first pass; qc2 and qc3 read again; cc1
+        "changed": 0,
+        "overstated": 0,
+        "not verified": 0,
+    }
+    assert "written in the revision" not in read(folder, "evidence_questions.md")
+    # the first pass's files are kept beside the re-check's, never read as its findings
+    assert os.path.isfile(os.path.join(folder, "item_check_questions.first.jsonl"))
+    assert os.path.isfile(os.path.join(folder, "claims_verdicts_questions.first.jsonl"))
+
+
+def test_the_solver_runs_again_only_on_stems_the_revision_changed(on):
+    folder = on.p("next")
+    checks(folder, **FAULTS)  # with the stems the solver read at the first pass
+    on.finish()
+    text = read(folder, "sealed_case.md")
+    at = re.search(r"<!-- present:[^>]*-->\n", text).end()
+    write(folder, "sealed_case.md", text[:at] + "A widget rattles.\n" + text[at:])
+    assert cme.checks_recheck(folder, "sealed_questions.md")["solver"] is False
+    assert cme.checks_recheck(folder, "sealed_case.md")["solver"] is True
+    assert cme.checks_missing(folder, "sealed_questions.md", revised=True) == ["item"]
+    assert cme.checks_missing(folder, "sealed_case.md", revised=True) == ["solver", "item"]
+    assert os.path.isfile(os.path.join(folder, "solver_questions.jsonl"))
+
+
+# ---------------------------------------------------------------- what is still found (issue #423)
+
+
+TEACHING = (
+    "Widgets hum when cold [qc1]. Widgets are always tuned on Mondays [qc1]. "
+    "A tuned widget is quiet [qc1].\n- Widgets never rattle [qc1]."
+)
+
+
+def taught(folder, body=TEACHING, kind="missed"):
+    """The kit's Q1 `<kind>` block holding `body`."""
+    text = read(folder, "kit_questions.md")
+    text, n = re.subn(
+        r"(<!-- block: Q1 %s -->\n)(.*?)(\n?<!-- /block -->)" % kind,
+        lambda m: m.group(1) + body + m.group(3),
+        text,
+        count=1,
+        flags=re.S,
+    )
+    assert n == 1
+    write(folder, "kit_questions.md", text)
+
+
+def finding(kind, block, sentence):
+    return {
+        "kind": kind,
+        "item": "Q1",
+        "block": block,
+        "sentence": sentence,
+        "claims": ["qc1"],
+        "note": "no claim holds it",
+    }
+
+
+def test_a_teaching_sentence_still_beyond_its_claims_is_taken_out_a_key_is_shown(on):
+    folder = on.p("next")
+    taught(folder)
+    checks(folder, findings={"questions": [finding("overstated", "Q1 missed", "x")]})
+    on.finish()
+    rechecked(
+        folder,
+        findings={
+            "questions": [
+                # as written, ids and all; the other quoted without its ids: both are taken out
+                finding("overstated", "Q1 missed", "Widgets are always tuned on Mondays [qc1]."),
+                finding("unsupported", "Q1 missed", "Widgets never rattle."),
+                finding("unsupported", "Q1 missed", "A sentence the block does not hold."),
+                finding("overstated", "Q1 model", "Tune the widget weekly [qc1]."),
+            ]
+        },
+    )
+    _, out = on.finish("--revised")
+    assert out["stashed"] is True and out["checks"]["cut"] == 2
+    assert out["checks"]["findings"] == {"unsupported": 1, "overstated": 1}
+    assert any("2 teaching sentence(s)" in w for w in out["warnings"])
+    kit = on.payload()["files"]["kit_questions.md"]
+    block = re.search(r"<!-- block: Q1 missed -->\n(.*?)<!-- /block -->", kit, re.S).group(1)
+    assert "always" not in block and "rattle" not in block
+    assert "Widgets hum when cold [qc1]." in block and "A tuned widget is quiet [qc1]." in block
+    # the key's sentence stays, shown to the examiner; so does the one the block does not hold
+    sealed = on.payload()["files"]["sealed_questions.md"]
+    assert "Tune the widget weekly [qc1]." in sealed
+    flags = cme.checks_flags(read(folder, "evidence_questions.md"))
+    assert any("Tune the widget weekly" in f for f in flags["Q1 model"])
+    assert len(flags["Q1 missed"]) == 1 and "does not hold" in flags["Q1 missed"][0]
+
+
+def test_the_only_sentence_of_a_block_is_kept_and_shown(on):
+    folder = on.p("next")
+    taught(folder, "Widgets are always tuned on Mondays [qc1].")
+    checks(folder, verdicts={"qc2": "changed"})
+    on.finish()
+    only = finding("overstated", "Q1 missed", "Widgets are always tuned on Mondays.")
+    rechecked(folder, findings={"questions": [only]})
+    _, out = on.finish("--revised")
+    assert out["checks"]["cut"] == 0 and out["checks"]["findings"] == {"overstated": 1}
+    assert "always tuned" in read(folder, "kit_questions.md")
+    assert cme.checks_flags(read(folder, "evidence_questions.md"))["Q1 missed"]
 
 
 # ---------------------------------------------------------------- the claims, the keys and the cards
@@ -432,8 +590,15 @@ def test_turn_prepare_sends_back_once_then_publishes_with_the_findings(tmp_path)
     assert roles(o["next"]) == [("author", True, None)]
     assert "author_claims.md" in o["next"]["helpers"][0]["brief"]
     assert "Parts: revise" in o["next"]["helpers"][0]["brief"]
+    o = turn(w)  # the author is done: the round is checked again, never sent back again
+    assert o["phase"] == "prepare_revising"
+    assert roles(o["next"]) == [("item checker", True, None)] * 2  # no new claim, same stems
+    assert "not sent back again" in o["next"]["fix"][0]
+    assert turn(w)["phase"] == "prepare_revising"  # not done yet: the same helpers again
+    rechecked(w.p("next"))
     o = turn(w)
     assert o["phase"] == "prepared" and o["next"]["result"]["stashed"] is True
+    assert o["next"]["result"]["checks"]["findings"] == {}  # the first pass's are not shown
     assert "widget" not in json.dumps(o).lower()
 
 
@@ -453,11 +618,18 @@ def test_a_claim_added_in_the_revision_does_not_lose_the_checks_at_turn(tmp_path
     checks(w.p("next"), **FAULTS)
     assert turn(w)["phase"] == "prepare_revising"
     write(w.p("next"), "claims_questions.jsonl", jsonl([claim("qc1"), claim("qc2"), claim("qc3")]))
+    o = turn(w)  # the re-check: the claims checker on qc3, the item checkers
+    assert roles(o["next"]) == [
+        ("claims checker", True, None),
+        ("item checker", True, None),
+        ("item checker", True, None),
+    ]
+    rechecked(w.p("next"))
     o = turn(w)  # finish-prepare --revised, with the three checks' files (never --no-evidence)
     result = o["next"]["result"]
     assert o["phase"] == "prepared" and result["stashed"] is True
     assert result["evidence"] != "not checked"
-    assert result["checks"]["claims"]["not verified"] == 1
+    assert result["checks"]["claims"]["not verified"] == 0
 
 
 def test_the_draft_reads_an_evidence_file_the_checker_wrote_at_the_session_in_its_shape(on):
@@ -486,5 +658,6 @@ def test_an_overstated_claim_sends_the_round_back_once(on):
     checks(on.p("next"), verdicts={"qc2": "overstated"})
     _, out = on.finish()
     assert out["revise"] is True and out["checks"]["claims"]["overstated"] == 1
+    rechecked(on.p("next"))
     _, out = on.finish("--revised")
     assert out["stashed"] is True

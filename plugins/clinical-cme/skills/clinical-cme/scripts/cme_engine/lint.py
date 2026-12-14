@@ -18,7 +18,15 @@ from .cards import (
     round_cards,
     suggestion_problems,
 )
-from .keys import RUBRIC_MARKS, RUBRIC_TYPES, check_key_headers, parse_key_headers, parse_rubrics
+from .keys import (
+    KEY_RE,
+    RUBRIC_MARKS,
+    RUBRIC_RE,
+    RUBRIC_TYPES,
+    check_key_headers,
+    parse_key_headers,
+    parse_rubrics,
+)
 from .round_text import BANK_RE, figure_line_flaws, key_id, present_blocks
 from .usage import KIT_BASIS
 from .utilities import die, load_json, read_text
@@ -223,6 +231,138 @@ def uncited_sentences(text):
     return n
 
 
+def line_sentences(line):
+    """A line of a prepared block as the claims-first lint reads it: (the line with each claim
+    marker that follows a full stop moved before it, [(start, end)] of its sentences in that
+    line, a list's own mark left out, the space after a sentence kept with it)."""
+    mark = CITATION_LIST_MARK_RE.match(line)
+    head = mark.end() if mark else 0
+    line = line[:head] + re.sub(
+        r"([.!?]+)(%s)" % CITATION_MARK_RE.pattern,
+        lambda m: m.group(2) + m.group(1),
+        line[head:],
+    )
+    spans, at = [], head
+    for m in CITATION_SPLIT_RE.finditer(line, head):
+        spans.append((at, m.end()))
+        at = m.end()
+    spans.append((at, len(line)))
+    return line, [(a, b) for a, b in spans if line[a:b].strip()]
+
+
+def block_sentences(text):
+    """The sentences of a prepared block or a key's prose, in order, as `line_sentences` splits
+    them; headings and source lines left out."""
+    out = []
+    for line in (text or "").splitlines():
+        if not line.strip() or HEADING_RE.match(line) or CITATION_SOURCE_LINE_RE.match(line):
+            continue
+        line, spans = line_sentences(line)
+        out += [line[a:b].strip() for a, b in spans]
+    return out
+
+
+def key_prose(sealed_text):
+    """{key id: its prose} in a sealed file: the text after its key header and rubric, before the
+    next key, the text to present or the results bank."""
+    text = sealed_text or ""
+    starts = list(re.finditer(r"<!--[ \t]*key:[ \t]*([A-Za-z0-9_]+)[ \t]*-->", text))
+    out = {}
+    for i, m in enumerate(starts):
+        seg = text[m.start() : starts[i + 1].start() if i + 1 < len(starts) else len(text)]
+        stop = re.compile(r"<!--[ \t]*(?:present:|bank\b)").search(seg, m.end() - m.start())
+        out[key_id(m.group(1))] = RUBRIC_RE.sub(
+            "", KEY_RE.sub("", seg[: stop.start()] if stop else seg)
+        )
+    return out
+
+
+# A word of rank or comparison (issue #423): with `claims_first`, a sentence that cites claims
+# and holds one of these words when none of its cited claims' statements does says more than its
+# claims (author_claims.md §3). "at least" and "at most" are bounds, not ranks: not counted.
+RANK_WORD_RE = re.compile(
+    r"(?<!\bat )\b(main(?:ly)?|only|first[- ]line|second[- ]line|strongest|preferred"
+    r"|equal(?:ly)?|best|most|least|always|never)\b",
+    re.I,
+)
+
+
+def rank_family(word):
+    """A rank word as one family: "mainly" is "main", "first line" "first-line"."""
+    w = re.sub(r"[ ]", "-", word.lower())
+    return {"mainly": "main", "equally": "equal"}.get(w, w)
+
+
+def rank_words(text):
+    """The families of the rank words a text holds (RANK_WORD_RE), in order, each once."""
+    out = []
+    for m in RANK_WORD_RE.finditer(text or ""):
+        w = rank_family(m.group(1))
+        if w not in out:
+            out.append(w)
+    return out
+
+
+def rank_beyond(sentence, statements):
+    """The rank words of a cited sentence that none of its cited claims' statements holds
+    (`statements`: {claim id: statement}); a sentence that cites no known claim: none."""
+    ids = [cid for cid in citation_ids(sentence) if cid in statements]
+    if not ids:
+        return []
+    held = set()
+    for cid in ids:
+        held.update(rank_words(str(statements.get(cid) or "")))
+    bare = strip_citations(CITATION_LINK_RE.sub(" ", sentence))
+    return [w for w in rank_words(bare) if w not in held]
+
+
+def rank_problems(files, plan=None, statements=None):
+    """Claims first (issue #423): a word of rank or comparison (RANK_WORD_RE) in a sentence whose
+    cited claims hold none of it. In a key's prose it is blocking (the key is what the learner is
+    graded against, and the author's own `keys` check finds it before handing in); in a prepared
+    block a note (a warning: the item check reads the teaching, and after the revision the engine
+    removes a teaching sentence it still finds beyond its claims). Returns (blocking, notes):
+    file names, key and block ids, the words and counts only."""
+    if not (plan or {}).get("claims_first") or not isinstance(statements, dict):
+        return [], []
+    blocking, notes = [], []
+
+    def found(text):
+        words, n = [], 0
+        for sentence in block_sentences(text):
+            extra = rank_beyond(sentence, statements)
+            if extra:
+                n += 1
+                words += [w for w in extra if w not in words]
+        return n, words
+
+    for sealed in SEALED_FILES:
+        for kid, prose in key_prose(files.get(sealed) or "").items():
+            n, words = found(prose)
+            if n:
+                blocking.append(
+                    "%s, key %s: %d sentence%s with a word of rank or comparison (%s) that no "
+                    "claim it cites holds: say no more than the claims, or cite the claim that "
+                    "holds it (references/standards_lint.md, claims first)"
+                    % (sealed, kid, n, "" if n == 1 else "s", ", ".join(words))
+                )
+    for kit in KIT_FOR.values():
+        text = files.get(kit)
+        if not text:
+            continue
+        for bid, body in parse_blocks(CARD_RE.sub("", text), kit)[0].items():
+            if bid.rsplit(" ", 1)[-1] in CITATION_UNCHECKED_KINDS:
+                continue
+            n, words = found(body)
+            if n:
+                notes.append(
+                    "%s, block %s: %d sentence%s with a word of rank or comparison (%s) that no "
+                    "claim it cites holds (references/standards_lint.md, claims first)"
+                    % (kit, bid, n, "" if n == 1 else "s", ", ".join(words))
+                )
+    return blocking, notes
+
+
 def citation_problems(files, plan=None, known=None):
     """Claims first (issue #402): with the plan's `claims_first` true, every factual sentence of a
     prepared block (but a reveal) ends with its claim ids, every card has a `claims:` line, no
@@ -279,12 +419,19 @@ def folder_claim_ids(folder):
     """The claim ids of a folder's claims files: the plan's claims (CLAIMS_PLAN_FILE, any object
     with an `id` and a `statement` inside it) and the author's (`claims_<part>.jsonl`, one claim
     per line). None when the folder holds neither. A line that is not JSON is skipped here."""
-    found, any_file = set(), False
+    found = folder_claim_statements(folder)
+    return None if found is None else set(found)
+
+
+def folder_claim_statements(folder):
+    """{claim id: statement} of a folder's claims files (as `folder_claim_ids` reads them); None
+    when the folder holds neither file."""
+    found, any_file = {}, False
 
     def walk(x):
         if isinstance(x, dict):
             if isinstance(x.get("id"), str) and "statement" in x:
-                found.add(x["id"])
+                found.setdefault(x["id"], str(x.get("statement") or ""))
             for v in x.values():
                 walk(v)
         elif isinstance(x, list):
@@ -1040,7 +1187,8 @@ def lint_round(files, plan=None, kits_required=True, standards=None, candidates=
     `candidates`: the checker has run, so the figures under the "Figures" sections' finding
     lines are looked at too. `figures`: what the Figures sections'
     check found (ADR 0016), warnings that never block and never send the author back. `claims`:
-    the claim ids of the folder's claims files (folder_claim_ids), for the plan's `claims_first`."""
+    the folder's claims files, for the plan's `claims_first`: their ids (folder_claim_ids), or
+    {id: statement} (folder_claim_statements), which also lets the rank words be checked."""
     lint = {
         "blocking": kit_problems(files, plan, kits_required),
         "review": [],
@@ -1074,6 +1222,9 @@ def lint_round(files, plan=None, kits_required=True, standards=None, candidates=
         )
     lint["review"] += known_fact_overlaps(files, plan)
     lint["blocking"] += citation_problems(files, plan, claims)  # claims first (issue #402)
+    blocking, notes = rank_problems(files, plan, claims)  # claims first (issue #423)
+    lint["blocking"] += blocking
+    lint["notes"] += notes
     return lint
 
 
@@ -1269,7 +1420,7 @@ def cmd_keys(args):
             if os.path.isfile(os.path.join(folder, kit)):
                 files[kit] = read_text(os.path.join(folder, kit))
     # a kit not written yet (Parts: questions) is no problem here; finish-prepare requires it
-    claims = folder_claim_ids(folder) if folder else None
+    claims = folder_claim_statements(folder) if folder else None
     lint = lint_round(files, plan, kits_required=False, claims=claims)
     problems = problems + lint["blocking"]
     out = {"ok": not problems, "keys": by_file, "problems": problems, "review": lint_lines(lint)}

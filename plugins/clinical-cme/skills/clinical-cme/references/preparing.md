@@ -70,7 +70,8 @@ is `done`:
 - **Claims first** (`claims_first` on): in place of a checker per part, `helpers` lists three:
   a claims checker (the part's new claims, each against its own page), a solver (only the text
   to present) and an item checker (no web), started after the solver. Start them as given; the
-  engine writes the evidence files from their files.
+  engine writes the evidence files from their files. After the author's one revision they are
+  started again, only those `helpers` lists (the round is not sent back a second time).
 - **`fetch`** (with `claims_first` on, before the author): run its `run` in the shell; it
   brings the claims bank's files for the next round into the work folder (a file the bank lacks,
   or a shell that cannot reach it: go on). Never open them: they name the next round's topics,

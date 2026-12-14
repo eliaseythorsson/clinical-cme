@@ -13,7 +13,7 @@ import sys
 import pytest
 
 from examples import cme
-from test_claims_checks import checks, cited_round, claim, jsonl, read, write
+from test_claims_checks import checks, cited_round, claim, jsonl, read, rechecked, write
 from test_finish_prepare import Next
 
 DAY = "2026-11-02"
@@ -77,19 +77,20 @@ def test_only_the_claims_the_checker_confirmed_are_written_with_standing_checked
         ],
     )
     verdicts(folder, "case", [{"id": "cc1", "verdict": "confirmed"}])
-    # qc5 has no verdict: the check is not whole, so the first finish stops; the author's
-    # revision (claims added in it are kept as not verified) then goes through
+    # qc5 has no verdict: the check is not whole, so the first finish stops
     _, out = on.finish(ok=False)
     assert cme.STOP_CHECKS in out["error"] and written(on) is None
-    # in the revision the author also rewords cc1, after the checker confirmed what it read
+    # in a revision the author rewords cc1, after the checker confirmed what it read; the re-check
+    # reads it again (issue #423) and finds it changed on its page
     case = [wid("cc1", statement="A stuck widget is replaced first.")]
     write(folder, "claims_case.jsonl", jsonl(case))
+    rechecked(folder, verdicts={"cc1": "changed"})
     r, out = on.finish("--revised")
     assert out["stashed"] is True
     rel = "data/claims/%s.jsonl" % on.read_ledger()["next_id"]
     assert out["claims_out"] == {
         "written": 2,
-        "not_confirmed": 5,  # qc2 changed, qc3 overstated, qc4 unreachable, qc5 none, cc1 reworded
+        "not_confirmed": 5,  # qc2 changed, qc3 overstated, qc4 unreachable, qc5 none, cc1 changed
         "out_of_form": 0,
         "file": rel,
         "kept": 0,
@@ -165,6 +166,7 @@ def test_a_file_of_the_same_round_already_written_keeps_its_claims(on):
     verdicts(folder, "case", [{"id": "cc1", "verdict": "changed", "says": "monthly"}])
     _, out = on.finish()
     assert out["stashed"] is False and written(on).count("\n") == 2  # cc1 changed: sent back
+    rechecked(folder)
     _, out = on.finish("--revised")
     assert out["claims_out"]["written"] == 2 and out["claims_out"]["kept"] == 1
     lines = [json.loads(x) for x in written(on).splitlines()]
