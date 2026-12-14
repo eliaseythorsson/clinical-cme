@@ -51,7 +51,8 @@ def make_library(tmp_path, docs, cards):
         header_docs.append({"tag": tag, "file": name, "year": year, "pages": len(pages)})
         for p, text in enumerate(pages, 1):
             loc = "p. %d" % p + (" · " + heads[p] if p in heads else "")
-            lines.append([n, loc, text or "-"])
+            if text.strip():  # a page with no text has no passage, as in the real index
+                lines.append([n, loc, text])
     ei.write_db(
         str(folder / "_index" / "library.db"),
         ei.header_of("personal", "2031-01-01", header_docs),
@@ -555,3 +556,91 @@ def test_the_decision_and_the_page_fold_a_word_alike_in_either_number():
     page = pc.page_stems("Repeat widget cultures are part of the routine care of widgets.")
     assert set(terms) <= page
     assert set(pc.part_terms("Failure scores")) <= pc.page_stems("failures and score")
+
+
+# ---------------------------------------------------------------- #456: pages from the index
+
+
+def two_documents():
+    decision = "Sprocket therapy dose in widget deficiency [WS widgets 2031; XY gizmos 2030]"
+    ws = ["Title page."] + [filler(i) for i in range(1, 7)]
+    ws[1] = SPROCKET_ROW + " " + filler(2)
+    ws[2] = ""  # a page with no text: no passage in the index
+    ws[3] = SPROCKET_BODY + filler(3)
+    xy = ["Cover."] + [filler(i + 4) for i in range(5)]
+    xy[3] = "Sprocket therapy dose is 10 mg in gizmo carriers. " + filler(7)
+    docs = [("WS widgets 2031", 2031, ws, {4: "Dosing"}), ("XY gizmos 2030", 2030, xy, {})]
+    cards = [("WID-01a#1", decision, "WS widgets 2031", [row("r1", 2, SPROCKET_ROW)])]
+    return docs, cards
+
+
+def test_gather_from_the_index_gives_the_inputs_the_text_files_give(tmp_path):
+    docs, cards = two_documents()
+    folder = make_library(tmp_path, docs, cards)
+    outs = {}
+    for name, lib in (
+        ("files", pc.Library(folder)),
+        ("index", pc.Library(os.path.join(folder, "_index"), from_index=True)),
+    ):
+        out = tmp_path / name
+        pc.gather(lib, ["WID-01a#1"], str(out))
+        outs[name] = out
+    for rel in ("in/WID-01a#1.txt", "meta.json", "gaps.json", "gaps.md"):
+        assert (outs["files"] / rel).read_text(encoding="utf-8") == (outs["index"] / rel).read_text(
+            encoding="utf-8"
+        ), rel
+    gaps = json.loads((outs["index"] / "gaps.json").read_text(encoding="utf-8"))
+    assert 3 in [e["page"] for e in gaps[0]["empty_pages"]]
+
+
+def test_a_page_of_several_passages_is_rebuilt_in_order_and_empty_pages_keep_the_numbers(tmp_path):
+    path = str(tmp_path / "library.db")
+    header = ei.header_of("personal", "2031-01-01", [{"tag": "WS widgets 2031", "pages": 5}])
+    lines = [  # ids follow the order here; page 2 has none, page 4 and 5 none
+        [0, "p. 1", "First widget passage."],
+        [0, "p. 3 · Dosing", "Second page-three passage."],
+        [0, "p. 3 · Dosing", "Third page-three passage."],
+    ]
+    ei.write_db(path, header, lines)
+    lib = pc.Library(str(tmp_path), from_index=True)
+    assert lib.pages(0) == [
+        "First widget passage.",
+        "",
+        "Second page-three passage.\n\nThird page-three passage.",
+        "",
+        "",
+    ]
+    assert lib.headings(0) == {3: {"Dosing"}}
+
+
+def test_the_command_line_reads_the_index_and_refuses_ocr_with_it(tmp_path, capsys):
+    docs, cards = two_documents()
+    folder = make_library(tmp_path, docs, cards)
+    index = os.path.join(folder, "_index")
+    bank = tmp_path / "bank"
+    bank.mkdir()
+    points = tmp_path / "points.json"
+    assert pc.main(["select", "-", "--bank", str(bank), "--from-index", index]) == 0
+    assert capsys.readouterr().out.startswith("1 points")
+    points.write_text(json.dumps(["WID-01a#1"]), encoding="utf-8")
+    args = ["gather", str(points), "--from-index", index]  # no library folder: left out
+    assert pc.main(args + ["--out", str(tmp_path / "b1"), "--bank", str(bank)]) == 0
+    assert (tmp_path / "b1" / "in" / "WID-01a#1.txt").is_file()
+    capsys.readouterr()
+    assert pc.main(args + ["--out", str(tmp_path / "b2"), "--ocr"]) == 2
+    assert "--ocr" in capsys.readouterr().out and not (tmp_path / "b2").exists()
+    with pytest.raises(ValueError):
+        pc.Library(index, ocr=lambda path, page: "", from_index=True)
+    assert pc.main(["gather", str(points), "--out", str(tmp_path / "b3")]) == 2
+    assert "--from-index" in capsys.readouterr().out and not (tmp_path / "b3").exists()
+
+
+def test_a_glossary_or_contents_page_is_known_with_its_lines_joined_as_the_index_holds_it():
+    # the index joins a page's lines into passages: a heading without a number runs on into
+    # the first entry, and a table of contents is one line of dotted leaders
+    glossary = "Glossary Widget: a small part. Sprocket: a toothed wheel of a widget."
+    contents = " ".join("%d Widget section %d .......... %d" % (i, i, i + 2) for i in range(1, 9))
+    assert pc.is_glossary(glossary) and pc.is_glossary(contents)
+    assert pc.is_glossary("Glossary\nWidget: a small part.")  # as the PDF's lines give it
+    assert not pc.is_glossary("Glossary terms for widgets are agreed in the widget panel.")
+    assert not pc.is_glossary("Widget therapy is dosed by weight. " + "Sprockets turn. " * 20)
