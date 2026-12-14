@@ -111,6 +111,9 @@ side and the library built (`personal-library.md`):
    answer (`problems`, by line number, never wording).
 4. Re-rate a sample of cards against their pages (the 15 of #271's comment first), and correct a
    wrong answer by a line written by hand for the same key (a later line wins), then step 3.
+   A correction written for a pair's own candidates whose note still says part is missing asks
+   its wider candidates again: an answer to them older than the correction no longer stands, and
+   the correction's card is carried (`awaiting`) until `card-todo`'s pair is answered (issue #448).
 
 Survey (2026-12-11, a trial build at dac7c83: 11,028 rows, the default blueprint): 1,172 pairs,
 402 of them with rows that hold the point's words; those 402 (123 guidelines) are asked, with
