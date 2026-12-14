@@ -233,6 +233,7 @@ ROUND_CHECK = (
     "item_check.md",
     "standards_region.md",
     "standards_kits.md",
+    "standards_kits_claims.md",
     "standards_lint.md",
 )
 # (role and turn, the files it reads, its ceiling in characters)
@@ -247,43 +248,43 @@ READING_LOAD = (
     (
         "Author, nothing optional on",
         ("author.md",) + AUTHOR_ALWAYS + DESIGN + ("feedback_guide.md",),
-        99000,
+        98500,
     ),
     (
         "Author, Parts: questions (or questions+kit), nothing optional on",
         ("author.md",) + AUTHOR_ALWAYS + DESIGN_QUESTIONS + ("feedback_guide.md",),
-        96000,
+        95000,
     ),
     (
         "Author, Parts: case (the questions' kit already written), nothing optional on",
         ("author.md",) + AUTHOR_ALWAYS + DESIGN_CASE + ("feedback_guide.md",),
-        92000,
+        91500,
     ),
     (
         "Author, every option on (listening, positions, basis question, topic cards, card rewrites)",
         ("author.md",) + AUTHOR_ALWAYS + AUTHOR_OPTIONAL + DESIGN + ("feedback_guide.md",),
-        118000,
+        117000,
     ),
     (
         "Author, claims first (author_claims.md beside author.md), every option on",
-        ("author.md", "author_claims.md")
+        ("author.md", "author_claims.md", "standards_kits_claims.md")
         + AUTHOR_ALWAYS
         + AUTHOR_OPTIONAL
         + DESIGN
         + ("feedback_guide.md",),
-        126500,
+        127000,
     ),
-    ("Evidence checker (each)", ("evidence_check.md", "checker_rules.md") + STANDARDS_PARTS, 66500),
+    ("Evidence checker (each)", ("evidence_check.md", "checker_rules.md") + STANDARDS_PARTS, 45000),
     (
         "Evidence checker, every option on (figures, a position note's line, a library's rows, Scope keys or cards)",
         ("evidence_check.md", "checker_rules.md") + CHECKER_OPTIONAL + STANDARDS_PARTS,
-        70500,
+        64000,
     ),
-    ("Round checker, claims first (one a round)", ROUND_CHECK, 33000),
+    ("Round checker, claims first (one a round)", ROUND_CHECK, 33500),
     (
         "Round checker with a tag list (tag_check.md reads checker_rules.md)",
         ROUND_CHECK + ("tag_check.md", "checker_rules.md"),
-        41000,
+        41500,
     ),
     ("Tag checker", ("checker_rules.md", "tag_check.md", "standards_region.md"), 12000),
     # the old state_schema.md, one file per section: a round opens one when SKILL.md's row says

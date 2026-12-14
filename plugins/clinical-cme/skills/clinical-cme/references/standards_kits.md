@@ -27,16 +27,8 @@ You gave vitamin K but not the reason it is enough here: …
 | Case | `reveal`; `model` (the final diagnosis and the model answer in one paragraph); `differential` (the table of how the differential separates, complete, with the incidental findings and why they are noise); `pearls` (one to three pearls or pitfalls); and for every element of its rubric, `n missed`, `n partial` and `n hit` |
 | Any item the plan gives a `depth` | `deeper` (below) |
 
-With `claims_first` in the plan (issue #452), no finished text is written for every mark: every
-element of a rubric gets one **teaching block**, `n teach`, and an MCQ one `teach` block in place
-of `hit` and `missed`. A teaching block holds the facts the feedback on that element rests on (the
-rule, why, the decisive figure or threshold, the source line), at most 90 words, each sentence
-ending with its claim ids, in plain sentences, not polished for the learner. Once the answer is
-marked, the examiner writes the feedback on the mark from it (`feedback_guide.md`: the full
-briefing for a miss, what was lacking for a partial, two lines for a hit), adding no figure, dose
-or source the block, the key or the answer does not hold. Rules 1 and 2 below then apply to the
-examiner's text; rule 3 (checked) applies to the teaching block. The `reveal`, `model`,
-`distractors`, `decisive`, `differential` and `pearls` blocks are written as before.
+With `claims_first` in the plan, teaching blocks (`n teach`, `teach`) take the place of the
+blocks by the mark: `standards_kits_claims.md`.
 
 How they are written:
 
@@ -49,7 +41,7 @@ How they are written:
 2. **By the mark**: `missed`, the full briefing on that element (§3: the rule, why, the
    evidence, the source line; 120–300 words, about 120 with `feedback_depth: standard`);
    `partial`, what a part-answer usually lacks and the rule that completes it (60–120 words;
-   none with `claims_first`, above);
+   none with `claims_first`);
    `hit`, two or three lines confirming why it is right, with the source. A missed testing
    element of the case is written for the test not ordered (`feedback_guide.md` §6.2).
 3. **Checked**: every figure, recommendation and source a block states is on the verification
