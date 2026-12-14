@@ -124,8 +124,8 @@ def split():
 def test_rows_that_repeat_a_lead_in_the_page_prints_once_are_disputed_parts():
     rows, report = er.mark_parts(split(), pages(PAGE))
     assert [r.get("disputed") for r in rows] == [["parts"], ["parts"], None]
-    assert rows[0]["context"] == rows[1]["context"] == WHOLE
-    assert "context" not in rows[2]
+    assert rows[0]["whole"] == rows[1]["whole"] == WHOLE
+    assert "whole" not in rows[2]
     assert report == {"groups": 1, "rows": 2, "context": 2, "pages": [1]}
 
 
@@ -147,7 +147,7 @@ def test_parts_whose_ends_are_not_on_the_page_are_disputed_without_a_context():
     rows[1]["text"] = LEAD + ", except in adults whom no page names at all here"
     rows, report = er.mark_parts(rows, pages(PAGE))
     assert [r.get("disputed") for r in rows[:2]] == [["parts"], ["parts"]]
-    assert not any("context" in r for r in rows)
+    assert not any("whole" in r for r in rows)
     assert report["context"] == 0
 
 
@@ -156,8 +156,23 @@ def test_the_whole_statement_is_no_reading_of_the_documents_sub_headings():
     rows[2]["heading"] = "Widgets in adults"
     for i, r in enumerate(rows):
         r["id"] = "r%d" % i
+        r.pop("disputed", None)  # as the library's build gives apply_context its rows
     out, report = er.apply_context(rows)
     assert out[2]["context"] == "Widgets in adults" and report["without_pass"]
+    assert out[0]["context"] == WHOLE and "whole" not in out[0]
+    assert report["by"] == {"parts": 2, "rule": 1} and not report["differ"]
+
+
+def test_the_whole_statement_comes_after_a_rows_sub_heading_not_in_its_place():
+    rows, _ = er.mark_parts(split(), pages(PAGE))
+    rows[0]["context"] = "Widgets in adults"
+    rows[1]["context"] = LEAD  # a sub-heading the whole statement holds: once
+    for i, r in enumerate(rows):
+        r["id"] = "r%d" % i
+    out, report = er.apply_context(rows)
+    assert out[0]["context"] == "Widgets in adults: " + WHOLE
+    assert out[1]["context"] == WHOLE
+    assert report["by"] == {"ai": 2}
 
 
 # ---------------------------------------------------------------- the library's build

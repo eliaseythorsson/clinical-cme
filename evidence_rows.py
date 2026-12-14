@@ -66,7 +66,9 @@ Written by the library's build (issue #324), where they apply:
     unexplained  [short], those no source explained
     context      str, ESC: the sub-heading(s) of the table the row stands under (`apply_context`);
                  graded: for a separately graded part of a statement, the statement, and for a
-                 statement that refers back ("This ..."), the sentence before it (issue #336)
+                 statement that refers back ("This ..."), the sentence before it (issue #336);
+                 a row read in parts (`mark_parts`, issue #424): the whole statement as
+                 printed, after any sub-heading
 
 Families (each a pure function over the pages' text, `<family>_rows(pages)`; its reader over a
 file, `<family>_reader(path, reading)`, which PARSERS names, issue #266; and its rule's reading
@@ -1830,23 +1832,21 @@ def apply_context(rows, answers=None):
     context does not have (empty or unlike) puts the row's page in `differ`, to be read on the
     page. Where nothing of the document was read for its context (no model row with one, no
     answer), the rule's heading is the row's context (`rule`: the first row of a group only,
-    nothing carried) and `without_pass` is set.
+    nothing carried) and `without_pass` is set. A row read in parts (`whole`, from `mark_parts`)
+    has the whole statement after that context, or as its context where it has none (`parts`);
+    it is no reading of the document's sub-headings.
 
-    report: {rows, by: {pass, ai, rule}, differ: [pages], without_pass}."""
+    report: {rows, by: {pass, ai, rule, parts}, differ: [pages], without_pass}."""
     answers = as_answers(answers, "context")
     current = {}
     for row in rows:
         status, got = answers.for_row(row)
         if status == CURRENT:
             current[row.get("id")] = " ".join(got["context"].split())
-    # the whole statement `mark_parts` gives a row read in parts is no reading of the
-    # document's sub-headings
-    read = bool(current) or any(
-        "context" in r and "parts" not in (r.get("disputed") or ()) for r in rows
-    )
+    read = bool(current) or any("context" in r for r in rows)
     out, by, differ = [], collections.Counter(), []
     for row in rows:
-        new = {k: v for k, v in row.items() if k not in ("heading", "context")}
+        new = {k: v for k, v in row.items() if k not in ("heading", "context", "whole")}
         heading = row.get("heading") or ""
         if row.get("id") in current:
             context, origin = current[row["id"]], "pass"
@@ -1859,6 +1859,14 @@ def apply_context(rows, answers=None):
         unlike = heading and read and (not context or not same_long(heading, context))
         if unlike and row.get("page") not in differ:
             differ.append(row.get("page"))
+        # the whole statement of a row read in parts (`mark_parts`, issue #424): after the
+        # sub-heading, which it does not take the place of
+        whole = row.get("whole") or ""
+        if whole and not (context and bare(context) in bare(whole)):
+            joint = ": " if context and not re.search(r"[.:;]$", context) else " "
+            context, origin = (context + joint + whole).strip(), origin or "parts"
+        elif whole:
+            context = whole
         if context:
             new["context"] = context
             by[origin] += 1
@@ -5606,7 +5614,8 @@ def mark_twins(rows, family=None):
 # PARTS_SHARE of the shorter one, the tails unlike by PARTS_TAIL), where the pages print that
 # opening fewer times than the rows hold it (a guideline that repeats its own opening prints
 # it each time). Each is disputed PARTS_KIND, so that a checker reads the page, with the
-# whole statement as printed as its `context`, where the opening and every part's end are
+# whole statement as printed as its `whole` (after its sub-heading in its `context`,
+# `apply_context`), where the opening and every part's end are
 # found on the pages; nothing else of a row changes, and no row is left out.
 PARTS_KIND = "parts"
 PARTS_OPENING = 60
@@ -5724,7 +5733,8 @@ def _parts_statement(rows, ids, key, text):
 def mark_parts(rows, pages):
     """(rows, report) of a guideline's rows and its pages' text (pdftotext without -layout, one
     string per page): each group of rows that is one recommendation read in parts (see above)
-    disputed PARTS_KIND, with the whole statement as its `context` where it is found. report:
+    disputed PARTS_KIND, with the whole statement as its `whole` where it is found (put into its
+    `context` after any sub-heading by `apply_context`). report:
     {groups, rows, context, pages: [the groups' first pages]}, counts and pages only; {} when
     there is none."""
     rows, pages = list(rows), list(pages or [])
@@ -5747,7 +5757,7 @@ def mark_parts(rows, pages):
             kinds = list(row.get("disputed") or [])
             row["disputed"] = kinds + ([] if PARTS_KIND in kinds else [PARTS_KIND])
             if whole:
-                row["context"] = whole
+                row["whole"] = whole
         marked["groups"] += 1
         marked["rows"] += len(ids)
         marked["context"] += len(ids) if whole else 0
@@ -6541,7 +6551,7 @@ def _abbreviated(path, pairs, kept, reading):
     rows = []
     for r, line in pairs:
         one = {"id": line[3]["id"], "page": line[3]["page"], "text": line[2]}
-        for k in ("heading", "context"):
+        for k in ("heading", "context", "whole"):
             if k in r:
                 one[k] = r[k]
         rows.append(one)
