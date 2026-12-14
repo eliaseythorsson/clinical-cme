@@ -1,0 +1,532 @@
+# SPDX-License-Identifier: MIT
+"""Issue #442: the passage-claims pass (`passage_claims.py`), the tool that builds each decision
+point's input from the owner's library and checks the claims written from it. One test (or more)
+per fault the pilot (#435) and batch 2 (#440) found in the inputs. Every text here is generated
+in a guideline's shape ("widgets", "sprockets", "gizmos"); none is a guideline's."""
+
+import json
+
+import pytest
+
+from conftest import load_script
+from test_evidence import ei
+
+pc = load_script("passage_claims")
+
+pytestmark = pytest.mark.skipif(not ei.has_fts5(), reason="this Python's sqlite3 has no FTS5")
+
+FILLERS = [
+    "Ratchet maintenance follows the yearly audit of lever stock and pulley wear.",
+    "Pulley wear is graded by the depth of grooves along the outer rim.",
+    "Lever stock is ordered in spring after the inventory of the store room.",
+    "Spanner storage needs dry shelving away from the boiler and its pipes.",
+    "Boiler pipes are lagged with felt before the first frost of the season.",
+    "Felt lagging is replaced whenever it shows damp patches or mould.",
+    "Store room keys are held by the duty officer and signed out daily.",
+    "Duty officers rotate every quarter and hand over a written log.",
+]
+
+
+def filler(n, words=60):
+    """A page of generated text on nothing the points ask about, about `words` words."""
+    out, k = [], n
+    while len(" ".join(out).split()) < words:
+        out.append(FILLERS[k % len(FILLERS)])
+        k += 3
+    return " ".join(out)
+
+
+def make_library(tmp_path, docs, cards):
+    """A library folder as the owner keeps it: each document a text file whose pages are split
+    by form feeds (`docs`: [(tag, year, [page text], {page: heading})]), `_index/library.db`
+    with a passage per page under its heading, `_index/cards.jsonl` with `cards`
+    ([(point id, decision, tag, [rows])])."""
+    folder = tmp_path / "library"
+    (folder / "_index").mkdir(parents=True)
+    header_docs, lines = [], []
+    for n, (tag, year, pages, heads) in enumerate(docs):
+        name = tag + ".txt"
+        (folder / name).write_text("\f".join(pages) + "\f", encoding="utf-8")
+        header_docs.append({"tag": tag, "file": name, "year": year, "pages": len(pages)})
+        for p, text in enumerate(pages, 1):
+            loc = "p. %d" % p + (" · " + heads[p] if p in heads else "")
+            lines.append([n, loc, text or "-"])
+    ei.write_db(
+        str(folder / "_index" / "library.db"),
+        ei.header_of("personal", "2031-01-01", header_docs),
+        lines,
+    )
+    with open(folder / "_index" / "cards.jsonl", "w", encoding="utf-8") as fh:
+        fh.write(json.dumps({"v": 2, "kind": "topic_cards"}) + "\n")
+        for point, decision, tag, rows in cards:
+            sid, n = point.split("#")
+            card = {
+                "subtopic": sid,
+                "point": int(n),
+                "decision": decision,
+                "tag": tag,
+                "rows": rows,
+            }
+            fh.write(json.dumps(card) + "\n")
+    return str(folder)
+
+
+def row(rid, page, text, number=None):
+    return {"id": rid, "page": page, "text": text, "number": number}
+
+
+def run(tmp_path, docs, cards, point, **kw):
+    lib = pc.Library(make_library(tmp_path, docs, cards), ocr=kw.pop("ocr_fn", None))
+    out = str(tmp_path / "batch")
+    (gaps,) = pc.gather(lib, [point], out, **kw)
+    with open(tmp_path / "batch" / "in" / (point + ".txt"), encoding="utf-8") as fh:
+        text = fh.read()
+    with open(tmp_path / "batch" / "meta.json", encoding="utf-8") as fh:
+        meta = json.load(fh)[point]
+    return lib, gaps, text, meta
+
+
+def pages_of(meta, tag):
+    return next(d["pages"] for d in meta["docs"] if d["tag"] == tag)
+
+
+SPROCKET_ROW = "Offer sprocket therapy to adults with widget deficiency."
+SPROCKET_BODY = (
+    "Sprocket therapy in widget deficiency is given as 5 mg daily for adults, and the dose of "
+    "sprocket therapy is halved when kidney function is reduced. "
+)
+
+
+# ---------------------------------------------------------------- fault 1
+
+
+def test_every_named_source_is_gathered_and_one_not_in_the_library_is_listed(tmp_path):
+    decision = (
+        "Sprocket therapy dose in widget deficiency [WS widgets 2031; XY gizmos 2030; Missing 2020]"
+    )
+    ws = ["Title page."] + [filler(i) for i in range(1, 6)]
+    ws[2] = SPROCKET_ROW + " " + filler(2)
+    ws[3] = SPROCKET_BODY + filler(3)
+    xy = ["Gizmo guideline."] + [filler(i) for i in range(1, 8)]
+    xy[5] = (
+        "In widget deficiency the sprocket therapy dose is titrated weekly. "
+        + SPROCKET_BODY
+        + filler(5)
+    )
+    lib, gaps, text, meta = run(
+        tmp_path,
+        [("WS widgets 2031", 2031, ws, {}), ("XY gizmos 2030", 2030, xy, {})],
+        [("WID-01a#1", decision, "WS widgets 2031", [row("r1", 3, SPROCKET_ROW)])],
+        "WID-01a#1",
+    )
+    # the guideline with no card rows on the point is gathered by the decision's words
+    assert [d["tag"] for d in meta["docs"]] == ["WS widgets 2031", "XY gizmos 2030"]
+    assert 6 in pages_of(meta, "XY gizmos 2030")
+    assert "==== GUIDELINE XY gizmos 2030" in text
+    assert gaps["no_card_rows"] == ["XY gizmos 2030"]
+    # the named source the library lacks is listed by name, never dropped in silence
+    assert gaps["missing_sources"] == ["Missing 2020"]
+    assert "named source not in the library: Missing 2020" in text
+
+
+# ---------------------------------------------------------------- fault 2
+
+
+def test_a_source_that_gives_only_its_card_rows_and_glossary_is_flagged(tmp_path):
+    decision = "Sprocket therapy dose in widget deficiency [WS widgets 2031]"
+    ws = ["Title page."] + [filler(i) for i in range(1, 7)]
+    ws[2] = SPROCKET_ROW + " " + filler(2)
+    ws[4] = (
+        "Terms used in this guideline\nSprocket therapy: a widget treatment. Widget deficiency: a lack. "
+        + filler(4)
+    )
+    cards = [("WID-01a#1", decision, "WS widgets 2031", [row("r1", 3, SPROCKET_ROW)])]
+    _, gaps, _, _ = run(tmp_path, [("WS widgets 2031", 2031, ws, {})], cards, "WID-01a#1")
+    assert gaps["no_body"] == ["WS widgets 2031"]
+    # with a page of body text on the decision, it is not
+    ws[6] = SPROCKET_BODY * 4 + filler(6)
+    _, gaps, _, meta = run(
+        tmp_path / "again", [("WS widgets 2031", 2031, ws, {})], cards, "WID-01a#1"
+    )
+    assert gaps["no_body"] == [] and 7 in pages_of(meta, "WS widgets 2031")
+
+
+# ---------------------------------------------------------------- fault 3
+
+
+def nice_pages():
+    pages = ["Title page."] + [filler(i, 120) for i in range(1, 30)]
+    pages[4] = "1.2.1 " + SPROCKET_ROW + " [2031]\n" + filler(4)
+    pages[19] = "Rationale and impact\nWhy the committee made the recommendations\n" + filler(19)
+    pages[22] = "Recommendations 1.1.1 to 1.1.4\n" + filler(22)
+    pages[25] = (
+        "Gizmo checks\nRecommendations 1.2.1 to 1.2.3\nWhy the committee made the recommendations\n"
+        + filler(25)
+    )
+    return pages
+
+
+def test_the_rationale_a_nice_guideline_keeps_at_its_end_is_gathered_by_the_number(tmp_path):
+    decision = "Whether sprocket therapy suits widget deficiency [NICE NG999 2031]"
+    cards = [("WID-01a#1", decision, "NICE NG999 2031", [row("r1", 5, SPROCKET_ROW, "1.2.1")])]
+    _, gaps, text, meta = run(
+        tmp_path, [("NICE NG999 2031", 2031, nice_pages(), {})], cards, "WID-01a#1"
+    )
+    pages = pages_of(meta, "NICE NG999 2031")
+    assert 26 in pages and 27 in pages  # the linked rationale and the page it runs on to
+    assert 23 not in pages  # another recommendation's rationale
+    assert "---- PDF p. 26 | why: rationale for 1.2.1" in text
+    assert gaps["cut_pages"] == []
+
+
+def test_a_recommendation_number_is_inside_a_range_of_the_same_depth():
+    assert pc.in_range("1.2.2", "1.2.1", "1.2.3") and pc.in_range("1.2.1", "1.2.1")
+    assert not pc.in_range("1.2.4", "1.2.1", "1.2.3") and not pc.in_range("1.2", "1.2.1", "1.2.3")
+    assert not pc.in_range("1.12.1", "1.1.1", "1.1.9")
+
+
+# ---------------------------------------------------------------- fault 4
+
+
+def step_down_doc():
+    pages = ["Title page."] + [filler(i, 150) for i in range(1, 40)]
+    heads = {p: "5 Widget imaging" for p in range(8, 13)}
+    pages[9] = "Widget echo imaging should be repeated before discharge. " + filler(9, 150)
+    # the oral step-down criteria stand in a figure, far from the card row
+    pages[33] = (
+        "Figure 7 Criteria for oral step-down: stable widget counts, no abscess, oral route. "
+        + filler(33, 40)
+    )
+    pages[34] = "Figure 7 (continued): widget counts stable for 10 days. " + filler(34, 40)
+    # a table of contents names the same words, and is no discussion of them
+    pages[2] = "\n".join(
+        "%d Oral step-down and widget part %d ........ %d" % (k, k, 3 * k) for k in range(1, 14)
+    )
+    return pages, heads
+
+
+def test_the_card_rows_whole_section_and_a_far_page_that_matches_the_decision_are_gathered(
+    tmp_path,
+):
+    pages, heads = step_down_doc()
+    decision = "Criteria for oral step-down [ESC widgets 2031]"
+    cards = [
+        (
+            "WID-02a#1",
+            decision,
+            "ESC widgets 2031",
+            [row("r1", 10, "Widget echo imaging is recommended.")],
+        )
+    ]
+    _, gaps, _, meta = run(tmp_path, [("ESC widgets 2031", 2031, pages, heads)], cards, "WID-02a#1")
+    got = pages_of(meta, "ESC widgets 2031")
+    assert set(range(8, 13)) <= set(got)  # the whole section, not a window ranked by words
+    assert 34 in got and 35 in got  # the figure's page and the page it runs on to
+    assert 3 not in got  # the contents
+    assert gaps["uncovered_parts"] == [] and gaps["cut_pages"] == []
+
+
+def test_the_pages_the_word_cap_cuts_are_reported_and_the_card_row_is_never_cut(tmp_path):
+    pages, heads = step_down_doc()
+    decision = "Criteria for oral step-down [ESC widgets 2031]"
+    cards = [
+        (
+            "WID-02a#1",
+            decision,
+            "ESC widgets 2031",
+            [row("r1", 10, "Widget echo imaging is recommended.")],
+        )
+    ]
+    _, gaps, text, meta = run(
+        tmp_path, [("ESC widgets 2031", 2031, pages, heads)], cards, "WID-02a#1", cap=200
+    )
+    got = pages_of(meta, "ESC widgets 2031")
+    assert 10 in got
+    cut = {e["page"] for e in gaps["cut_pages"]}
+    assert cut and not cut & set(got) and 10 not in cut
+    assert "pages left out by the word cap" in text
+
+
+# ---------------------------------------------------------------- fault 5
+
+
+def test_a_page_with_no_text_layer_is_flagged_and_read_by_ocr_when_asked(tmp_path):
+    decision = "Who gets primary sprocket prophylaxis [AB widgets 2031]"
+    pages = ["Title page."] + [filler(i) for i in range(1, 8)]
+    pages[4] = "  \n 19 \n"  # a scanned page: pdftotext gives nothing but its number
+    cards = [
+        ("WID-03a#4", decision, "AB widgets 2031", [row("r1", 5, "Give sprocket prophylaxis.")])
+    ]
+    docs = [("AB widgets 2031", 2031, pages, {})]
+    _, gaps, _, _ = run(tmp_path, docs, cards, "WID-03a#4")
+    assert [(e["page"], e["ocr"]) for e in gaps["empty_pages"]] == [(5, "not run")]
+    read = "Primary sprocket prophylaxis is given to widget carriers with low counts. " * 4
+    _, gaps, text, _ = run(
+        tmp_path / "ocr", docs, cards, "WID-03a#4", ocr=True, ocr_fn=lambda path, page: read
+    )
+    assert [(e["page"], e["ocr"]) for e in gaps["empty_pages"]] == [(5, "done")]
+    assert "[text read by OCR from the page image]" in text and read.strip() in text
+
+
+# ---------------------------------------------------------------- fault 6
+
+
+def test_a_two_part_decision_is_split_and_a_short_lead_stays_with_its_part():
+    two = pc.decision_parts(
+        "Whether repeat widget cultures and a gizmo consultation are required [X 2031]"
+    )
+    assert two == ["Whether repeat widget cultures", "a gizmo consultation are required"]
+    assert (
+        len(
+            pc.decision_parts("Timing and need of follow-up flange imaging after recovery [X 2031]")
+        )
+        == 1
+    )
+    assert (
+        len(
+            pc.decision_parts(
+                "Whether the widget count means sprocket failure, and the gizmo dose [X]"
+            )
+        )
+        == 2
+    )
+
+
+def test_each_part_of_the_decision_is_gathered_and_a_part_no_page_holds_is_flagged(tmp_path):
+    decision = (
+        "Whether repeat widget cultures and a gizmo consultation are required [AB widgets 2031]"
+    )
+    pages = ["Title page."] + [filler(i, 120) for i in range(1, 30)]
+    pages[9] = "Repeat widget cultures are drawn every two days until clear. " + filler(9)
+    pages[24] = "A gizmo consultation within 48 hours lowers widget mortality. " + filler(24)
+    cards = [("WID-05a#4", decision, "AB widgets 2031", [row("r1", 10, "Repeat widget cultures.")])]
+    _, gaps, _, meta = run(tmp_path, [("AB widgets 2031", 2031, pages, {})], cards, "WID-05a#4")
+    assert 25 in pages_of(meta, "AB widgets 2031") and gaps["uncovered_parts"] == []
+    pages[24] = filler(24, 120)
+    _, gaps, text, _ = run(
+        tmp_path / "b", [("AB widgets 2031", 2031, pages, {})], cards, "WID-05a#4"
+    )
+    assert gaps["uncovered_parts"] == ["a gizmo consultation are required"]
+    assert "no page found for this part of the decision" in text
+
+
+# ---------------------------------------------------------------- fault 7
+
+
+def test_statements_carried_over_from_an_earlier_edition_are_flagged(tmp_path):
+    decision = "Whether sprocket therapy suits widget deficiency [NICE NG999 2031]"
+    pages = nice_pages()
+    pages[5] = (
+        "This statement on sprocket therapy was carried over, see the 2019 widget guideline for rationale. "
+        + filler(5)
+    )
+    rows = [
+        row("r1", 5, SPROCKET_ROW, "1.2.1"),
+        row("r2", 5, "Offer widget sprocket review yearly [2019].", "1.2.2"),
+    ]
+    cards = [("WID-01a#1", decision, "NICE NG999 2031", rows)]
+    _, gaps, text, _ = run(tmp_path, [("NICE NG999 2031", 2031, pages, {})], cards, "WID-01a#1")
+    assert {"tag": "NICE NG999 2031", "page": 6} in gaps["carried_over"]
+    assert {"tag": "NICE NG999 2031", "row": "r2"} in gaps["carried_over"]
+    assert "NOTE: carried over from an earlier edition" in text
+
+
+# ---------------------------------------------------------------- fault 8
+
+
+def claim(point, statement, page, src, url, kind="dose"):
+    return {
+        "id": pc.claim_id(point, statement),
+        "point": point,
+        "statement": statement,
+        "kind": kind,
+        "tier": 1,
+        "source": src,
+        "url": url,
+        "locator": "p. %d" % page,
+        "standing": "checked",
+        "origin": "library",
+        "checked": "2031-01-02",
+    }
+
+
+def test_the_copy_test_reads_every_page_of_the_source_not_only_the_points_input(tmp_path):
+    decision = "Sprocket therapy dose in widget deficiency [WS widgets 2031]"
+    ws = ["Title page."] + [filler(i, 120) for i in range(1, 30)]
+    ws[2] = SPROCKET_ROW + " " + filler(2)
+    ws[3] = SPROCKET_BODY + filler(3)
+    far = "Gizmo levels in the store are counted twice a year by the warden on duty."
+    ws[27] = far + " " + filler(27)
+    cards = [("WID-01a#1", decision, "WS widgets 2031", [row("r1", 3, SPROCKET_ROW)])]
+    lib, _, text, meta = run(tmp_path, [("WS widgets 2031", 2031, ws, {})], cards, "WID-01a#1")
+    assert 28 not in pages_of(meta, "WS widgets 2031")
+    src, url = meta["docs"][0]["source"], meta["docs"][0]["url"]
+    p = "WID-01a#1"
+    claims = [
+        claim(p, "Adults lacking widgets take 5 mg of sprocket therapy each day.", 4, src, url),
+        claim(
+            p, "The warden counts store gizmo levels twice a year.", 28, src, url, "epidemiology"
+        ),
+        claim(p, far, 28, src, url, "epidemiology"),  # copied from a page outside the input
+        claim(
+            p, "A made-up figure on a page the source does not have.", 99, src, url, "epidemiology"
+        ),
+    ]
+    got = {cid: (f, n) for cid, f, n in pc.copytest_point(lib, p, meta, text, claims, "2031-01-02")}
+    ok, outside, copied, beyond = (got[c["id"]] for c in claims)
+    assert ok == ([], [])
+    assert outside[0] == [] and "outside the input" in outside[1][0]  # filed where it belongs
+    assert any("eight-word overlap" in f for f in copied[0])
+    assert any("not a page of the source" in f for f in beyond[0])
+
+
+def test_the_copy_test_checks_the_fields_and_the_id(tmp_path):
+    decision = "Sprocket therapy dose in widget deficiency [WS widgets 2031]"
+    ws = ["Title page.", SPROCKET_ROW + " " + filler(2), SPROCKET_BODY + filler(3), filler(4)]
+    cards = [("WID-01a#1", decision, "WS widgets 2031", [row("r1", 2, SPROCKET_ROW)])]
+    lib, _, text, meta = run(tmp_path, [("WS widgets 2031", 2031, ws, {})], cards, "WID-01a#1")
+    c = claim(
+        "WID-01a#1",
+        "Sprockets are halved in poor kidneys.",
+        3,
+        meta["docs"][0]["source"],
+        "https://x.example",
+    )
+    c["id"] = "pas-0000"
+    ((_, faults, _),) = pc.copytest_point(lib, "WID-01a#1", meta, text, [c])
+    assert any(f.startswith("id should be") for f in faults) and any(
+        f.startswith("url must be") for f in faults
+    )
+
+
+# ---------------------------------------------------------------- fault 9
+
+
+def test_duplicates_are_found_across_the_whole_batch_and_against_the_bank():
+    src = {"title": "WS widgets 2031", "body": "WS", "year": 2031}
+    other = {"title": "XY gizmos 2030", "body": "XY", "year": 2030}
+    a = claim(
+        "WID-01a#1", "Adults lacking widgets take 5 mg of sprocket therapy daily.", 4, src, "u1"
+    )
+    b = claim(
+        "WID-02b#3", "Adults lacking widgets take 5 mg of sprocket therapy each day.", 9, src, "u1"
+    )
+    c = claim("WID-03a#1", "Gizmo levels are counted twice a year by the warden.", 2, other, "u2")
+    bank = [claim("WID-09a#1", "Twice a year the warden has gizmo levels counted.", 2, other, "u2")]
+    bank[0]["id"] = "bank-1"
+    d = claim(
+        "WID-04a#1", "Adults lacking widgets take 5 mg of sprocket therapy daily.", 4, other, "u2"
+    )
+    found = pc.find_dups([a, b, c, d], bank)
+    pairs = {(x[2]["id"], x[3]["id"]): (x[1], x[4]) for x in found}
+    assert pairs[(a["id"], b["id"])] == ("DUP", "other point")  # two readers, one fact
+    assert pairs[(c["id"], "bank-1")][0] == "DUP"
+    # the same words from another guideline are another claim
+    assert (a["id"], d["id"]) not in pairs and (d["id"], a["id"]) not in pairs
+
+
+# ---------------------------------------------------------------- fault 10 and select
+
+
+def test_the_report_names_the_points_over_the_cap(tmp_path):
+    folder = tmp_path / "batch"
+    (folder / "out").mkdir(parents=True)
+    src = {"title": "WS widgets 2031", "body": "WS", "year": 2031}
+    for point, n in (("WID-01a#1", 11), ("WID-01a#2", 1), ("WID-01a#3", 4)):
+        with open(folder / "out" / (point + ".jsonl"), "w", encoding="utf-8") as fh:
+            for k in range(n):
+                fh.write(json.dumps(claim(point, "Widget fact number %d." % k, 2, src, "u")) + "\n")
+    meta = {p: {"docs": []} for p in ("WID-01a#1", "WID-01a#2", "WID-01a#3", "WID-01a#4")}
+    (folder / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
+    rep = pc.report(str(folder))
+    assert rep["over_cap"] == ["WID-01a#1"] and rep["under_two"] == ["WID-01a#2"]
+    assert rep["no_claims_file"] == ["WID-01a#4"] and rep["claims"] == 16
+    assert pc.main(["report", str(folder)]) == 1
+
+
+def test_select_skips_points_with_passage_claims_and_takes_the_preferred_domains_first():
+    points = {
+        p: "x"
+        for p in ("ID-01a#1", "ID-01a#2", "PULM-01a#1", "CARD-01a#1", "CARD-01a#2", "GI-01a#1")
+    }
+    bank = [{"id": "pas-1", "point": "ID-01a#1"}, {"id": "lib-1", "point": "ID-01a#2"}]
+    got = pc.select(points, bank, 3, prefer={"ID", "PULM"}, exclude={"GI-01a#1"})
+    assert "ID-01a#1" not in got and {"ID-01a#2", "PULM-01a#1"} <= set(got) and len(got) == 3
+    assert "GI-01a#1" not in pc.select(points, bank, 9, exclude={"GI-01a#1"})
+
+
+def test_nothing_the_tool_prints_for_gather_holds_the_pages_wording(tmp_path, capsys):
+    decision = "Sprocket therapy dose in widget deficiency [WS widgets 2031]"
+    ws = ["Title page.", SPROCKET_ROW + " " + filler(2), SPROCKET_BODY + filler(3), filler(4)]
+    folder = make_library(
+        tmp_path,
+        [("WS widgets 2031", 2031, ws, {})],
+        [("WID-01a#1", decision, "WS widgets 2031", [row("r1", 2, SPROCKET_ROW)])],
+    )
+    points = tmp_path / "points.json"
+    points.write_text(json.dumps(["WID-01a#1"]), encoding="utf-8")
+    assert pc.main(["gather", folder, str(points), "--out", str(tmp_path / "b")]) == 0
+    printed = capsys.readouterr().out
+    md = (tmp_path / "b" / "gaps.md").read_text(encoding="utf-8")
+    for text in (SPROCKET_ROW, SPROCKET_BODY.strip(), FILLERS[0]):
+        assert text not in printed and text not in md
+
+
+def test_the_source_is_the_banks_by_tag_or_by_url_and_else_derived_with_the_owners_url():
+    bank_src = {"title": "2031 WS Guidelines on widgets", "body": "WS", "year": 2031}
+    bank = [claim("WID-09a#1", "A widget fact.", 2, bank_src, "https://doi.org/10.9999/ws.1")]
+    doc = {"year": 2031}
+    first = "Widget guideline. doi: 10.9999/ws.1 Published 2031."
+    # the bank files this guideline under another title, by the same DOI
+    assert pc.source_for(["WS widgets 2031"], doc, bank, None, first) == (
+        bank_src,
+        "https://doi.org/10.9999/ws.1",
+        False,
+    )
+    src, url, derived = pc.source_for(
+        ["AB/CD widgets 2031"],
+        doc,
+        bank,
+        {"AB/CD widgets 2031": {"url": "https://ab.example/w", "body": "AB"}},
+    )
+    assert derived and url == "https://ab.example/w"
+    assert src == {"title": "AB/CD widgets 2031", "body": "AB", "year": 2031}
+
+
+# ---------------------------------------------------------------- claims filed under a sibling
+
+
+def test_the_input_lists_the_neighbouring_points_and_the_report_flags_a_misfiled_claim(tmp_path):
+    decisions = {
+        "WID-01a#1": "Sprocket therapy dose in widget deficiency [WS widgets 2031]",
+        "WID-01a#2": "Whether flange imaging is repeated after gizmo surgery [WS widgets 2031]",
+        "WID-07c#1": "How long sprocket therapy runs in widget deficiency [AB widgets 2031]",
+        "WID-08a#1": "Zebra stripes in the paddock [WS widgets 2031]",
+    }
+    ws = ["Title page.", SPROCKET_ROW + " " + filler(2), SPROCKET_BODY + filler(3), filler(4)]
+    folder = make_library(
+        tmp_path,
+        [("WS widgets 2031", 2031, ws, {})],
+        [("WID-01a#1", decisions["WID-01a#1"], "WS widgets 2031", [row("r1", 2, SPROCKET_ROW)])],
+    )
+    out = tmp_path / "batch"
+    pc.gather(pc.Library(folder), ["WID-01a#1"], str(out), decisions=decisions)
+    text = (out / "in" / "WID-01a#1.txt").read_text(encoding="utf-8")
+    meta = json.loads((out / "meta.json").read_text(encoding="utf-8"))["WID-01a#1"]
+    # its sub-topic's other point, and a point elsewhere that asks about the same thing
+    assert sorted(meta["neighbours"]) == ["WID-01a#2", "WID-07c#1"]
+    assert "OTHER DECISION POINTS NEAR THIS ONE" in text and "- WID-01a#2: Whether flange" in text
+    src, url = meta["docs"][0]["source"], meta["docs"][0]["url"]
+    (out / "out").mkdir()
+    claims = [
+        claim(
+            "WID-01a#1", "Adults lacking widgets take 5 mg of sprocket therapy daily.", 3, src, url
+        ),
+        claim(
+            "WID-01a#1", "Flange imaging is done again two days after gizmo surgery.", 3, src, url
+        ),
+    ]
+    with open(out / "out" / "WID-01a#1.jsonl", "w", encoding="utf-8") as fh:
+        fh.write("\n".join(json.dumps(c) for c in claims) + "\n")
+    rep = pc.report(str(out))
+    assert rep["misfiled"] == [{"id": claims[1]["id"], "point": "WID-01a#1", "better": "WID-01a#2"}]
