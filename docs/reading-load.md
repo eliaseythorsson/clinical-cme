@@ -33,15 +33,16 @@ role is cut. After changing a reference, paste the command's output here.
 | Evidence checker (each) | `evidence_check.md`, `checker_rules.md`, `standards_region.md`, `standards_kits.md`, `standards_cards.md` | 44,687 | 45,000 |
 | Evidence checker, every option on (figures, a position note's line, a library's rows, Scope keys or cards) | `evidence_check.md`, `checker_rules.md`, `evidence_figures.md`, `standards_positions.md`, `evidence_rows.md`, `standards_evidence.md`, `evidence_scope.md`, `standards_region.md`, `standards_kits.md`, `standards_cards.md` | 63,669 | 64,000 |
 | Round checker, claims first (one a round) | `round_check.md`, `solver.md`, `claims_check.md`, `item_check.md`, `standards_region.md`, `standards_kits.md`, `standards_kits_claims.md`, `standards_lint.md` | 33,241 | 33,500 |
-| Round checker with a tag list (tag_check.md reads checker_rules.md) | `round_check.md`, `solver.md`, `claims_check.md`, `item_check.md`, `standards_region.md`, `standards_kits.md`, `standards_kits_claims.md`, `standards_lint.md`, `tag_check.md`, `checker_rules.md` | 41,088 | 41,500 |
-| Tag checker | `checker_rules.md`, `tag_check.md`, `standards_region.md` | 10,061 | 12,000 |
-| Lookup: a command (commands.md, its table generated) | `commands.md` | 63,426 | 64,000 |
+| Round checker with a tag list (tag_check.md reads checker_rules.md) | `round_check.md`, `solver.md`, `claims_check.md`, `item_check.md`, `standards_region.md`, `standards_kits.md`, `standards_kits_claims.md`, `standards_lint.md`, `tag_check.md`, `checker_rules.md` | 41,087 | 41,500 |
+| Tag checker | `checker_rules.md`, `tag_check.md`, `standards_region.md` | 10,060 | 12,000 |
+| Lookup: a command (commands.md, its table generated) | `commands.md` | 63,742 | 64,000 |
 | Lookup: the work folder or the round's clock | `work_folder.md` | 15,102 | 15,500 |
 | Lookup: spacing, blocks or the theme | `spacing.md` | 29,328 | 30,000 |
 | Lookup: the grading or reflection form | `round_forms.md` | 21,200 | 21,500 |
 | Lookup: a field of the ledger | `state_layout.md` | 39,620 | 40,000 |
 | Prepare-only session | `prepare_only.md`, `preparing.md`, `publishing.md` | 17,223 | 17,500 |
-| Progress review | `progress_review.md`, `analysis_framework.md`, `coding.md`, `publishing.md` | 38,010 | 38,500 |
+| Progress review, check-in only | `progress_review.md`, `review_guideline_check.md`, `publishing.md` | 16,254 | 16,500 |
+| Progress review with the deep analysis | `progress_review.md`, `review_guideline_check.md`, `analysis_framework.md`, `coding.md`, `publishing.md` | 35,998 | 36,500 |
 <!-- /reading-load-table -->
 
 Only when needed, on top of the rows above: the examiner's `evidence_depth.md` (a `depth` above
@@ -79,3 +80,15 @@ round. `state_schema.md` is an index: its sections are files of their own
 a time when `SKILL.md`'s table says, and the forms `cme.py` prints say what a step needs. `tests/test_skill_docs.py` checks that every
 "`file.md` §N" pointer into the split files names a section that exists, and
 `tests/test_standards.py` that every rule a brief cites is in a file its role reads.
+
+A progress review reads in two steps (#485): `progress_review.md`, `publishing.md` and
+`review_guideline_check.md` (the guideline-change check, which every review runs) for the
+check-in; `analysis_framework.md` and `coding.md` only once the learner has chosen the deep
+analysis. `analysis_sources.md` (the framework's references) is read by no role unless the
+learner asks for a reference. The deep analysis's larger load is not in this table: the period's
+session documents. `cme.py review-files` writes each without the feedback as sent (1,200–2,000
+words a round, `feedback_live.md`), which goes to a file opened only when a point needs it; the
+command prints the characters of both, so a review's own output says what was set aside.
+Measured and not done: `coding.md` §4–§5 (1,690 characters the review does not need) to a file
+of their own, because every round's turn 2 would pay about 150 characters for a saving a review
+collects once in 30–90 days.

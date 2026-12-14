@@ -7,6 +7,14 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 
 ## Unreleased
 
+- **A progress review reads less** (#485). A check-in alone reads 16k characters of reference
+  text instead of 38k: the deep review's framework (`analysis_framework.md`, with `coding.md`) is
+  opened only once the learner has chosen the deep analysis, and the guideline-change check that
+  every review runs is a file of its own (`review_guideline_check.md`). The deep review reads 36k:
+  the framework's references moved to `analysis_sources.md`, and steps the two review files both
+  described are written once. New command `review-files`: the deep analysis reads each session of
+  the period without the feedback as sent, which is kept beside it in a file opened only when a
+  point needs it.
 - **The author reads about 9.5k characters less, the evidence checker about 4k less** (#482).
   Text a role read on every run but needed only sometimes moved to files read when the round
   calls for them: a card's rewrites, suggestions and changed guideline

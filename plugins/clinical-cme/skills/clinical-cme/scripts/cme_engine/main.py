@@ -66,7 +66,7 @@ from .init import cmd_blueprint_export, cmd_init, cmd_validate
 from .layout import STATE_PATH
 from .lint import cmd_keys
 from .listen import cmd_listen_match
-from .logs import cmd_addendum, cmd_import, cmd_rebuild_page, cmd_review_doc
+from .logs import cmd_addendum, cmd_import, cmd_rebuild_page, cmd_review_doc, cmd_review_files
 from .plan import PLAN_OPTIONS
 from .prepared import cmd_finish_prepare, cmd_prepare, cmd_present
 from .record import cmd_override
@@ -581,6 +581,8 @@ def build_parser():
     s.add_argument("--date")
     s.add_argument("--title")
     s.add_argument("--headline")
+    s = command("review-files", cmd_review_files)
+    s.add_argument("--dir")
     s = command("position", cmd_position)
     s.add_argument("--drop")
     s.add_argument("--reopened")

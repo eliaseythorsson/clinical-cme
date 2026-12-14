@@ -35,8 +35,10 @@ once the learner has chosen the deep analysis: `analysis_framework.md`, and `cod
    state; never estimate numbers in prose. It lists the period's session IDs.
 2. With the deep analysis on: take the period's session IDs from `stats` (or the page file), and
    read those session documents into local files in `<work>/period` (the page: the read-files
-   tool with up to the allowed number of paths per call; a folder: copy) — no transcript enters the conversation unread. Read them in batches of about six
-   (`transcript` and `closing` fields), take notes per batch in `<work>/review_notes.md`
+   tool with up to the allowed number of paths per call; a folder: copy) — no transcript enters the conversation unread. Then
+   `python3 cme.py review-files --work <work>`: it writes each as `period/read/<id>.md` (the case,
+   questions and answers as they were, then the closing; the feedback as sent goes to
+   `period/feedback/<id>.md`). Read the `read` files in batches of about six, take notes per batch in `<work>/review_notes.md`
    (patterns, quotations, session IDs) and rely on those notes rather than memory. Large periods
    (> 15 sessions): `analysis_framework.md` §2.1, step 5.
 3. Run the guideline-change check (`review_guideline_check.md`) on `teaching_points_unchecked`.

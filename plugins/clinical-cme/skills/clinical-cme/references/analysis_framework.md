@@ -78,10 +78,10 @@ the standard check-in only. Expect 15–30 minutes of work and a report of 1,500
    reviews. Use these figures; never estimate numbers in prose.
 2. Previous review reports (`reviews/<date>` documents in the store), at least the last one,
    including its change plan.
-3. The log for the period, read and noted as `progress_review.md` §1, step 2 says. The
-   `transcript` field holds the case, questions, answers and feedback, `closing` the
-   reflection, discussion, grade changes and coded analysis. Skim the feedback unless a point
-   needs it; it is long and you wrote it.
+3. The log for the period, read and noted as `progress_review.md` §1, step 2 says. A reading
+   file holds the case, questions and answers, then the closing: the reflection, discussion,
+   grade changes and coded analysis. Open a session's feedback file only when a point needs it;
+   it is long and you wrote it.
 4. **Whole history.** At the learner's first deep review, or whenever they ask, read every
    entry, not just this period, in the same batched way. Otherwise the earlier periods come
    in through the all-time figures and the earlier review reports.

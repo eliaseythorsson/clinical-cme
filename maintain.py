@@ -311,7 +311,7 @@ READING_LOAD = (
     (
         "Progress review, check-in only",
         ("progress_review.md", "review_guideline_check.md", "publishing.md"),
-        99999,
+        16500,
     ),
     (
         "Progress review with the deep analysis",
@@ -322,7 +322,7 @@ READING_LOAD = (
             "coding.md",
             "publishing.md",
         ),
-        99999,
+        36500,
     ),
 )
 # the helper briefs the engine starts (scripts/turn.py): each must be in a role above
