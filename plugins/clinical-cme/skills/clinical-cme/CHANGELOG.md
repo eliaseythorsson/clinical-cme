@@ -7,6 +7,23 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 
 ## Unreleased
 
+- **Readings, corroboration by any later round, signing by any physician and reading claims
+  again (#421, part of #420; ADR 0033).** The claim format (`claims_format.py`, which the claims
+  bank's `check.py` copies) gains a reading: a claim's id and point, the round as an anonymous
+  hash (never a name), the date, `agree` or `disagree`, and what it read when it disagrees, kept
+  beside the claims in `readings/<DOMAIN>/<sub-topic>.jsonl`. A claim may carry `fulltext_url`
+  (an open full-text copy), `round` (the round that wrote it) and `signed` (its latest
+  signature's date). Every url is https and names no private, loopback or link-local address; a
+  submission over 1 MB, or past 300 claims and readings from one submitter in a day, is refused.
+  The rules: any round that did not write a claim corroborates it, once a round, and the bank
+  counts agreeing and disagreeing readings; a claim not signed read differently is contested at
+  once (its readings are counted, never settle it); any physician signs any claim; a weekly
+  `demote` takes a signed claim to contested when at least three later rounds read it differently
+  and outnumber those that agree, and until signed again it may do what a corroborated claim may.
+  `claim_uses` follows ADR 0033 (checked: teach only; corroborated: a key; a dose or threshold:
+  a key or card only when signed; contested: nothing until read again) and counts the asking
+  round's own reading; `claim_reread_rate` (50%, 10%, 2.5%, 100%) and the seeded `claim_reread`
+  say whether a round reads a claim again. Nothing a learner sees changes yet.
 - **A round's checked claims, written out (#405, part of #394).** With `claims_first` on, when
   `finish-prepare` stashes the round, the round's own claims that the claims checker confirmed
   (as it read them) go into the publish set as `data/claims/<round id>.jsonl`: one claim a line in

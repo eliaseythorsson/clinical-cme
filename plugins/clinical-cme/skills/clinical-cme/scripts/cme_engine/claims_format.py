@@ -1,25 +1,31 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Elias Eythorsson. The skill's content (SKILL.md, references, templates)
 # is CC BY-NC 4.0: LICENSE.md.
-"""The claims bank's format, held once (issue #400, ADR 0032; spec #394): a claim's fields and
-the rules every claim keeps, the bank's file for a sub-topic, the reader of a bank file or a
-submission, the standing transitions (`claims_reduce`) and what a round may do with a claim
-(`claim_uses`). The transitions and `claim_uses` are ported from the prototype's reducer and
-`uses` (`claims-bank-prototype.html`, branch `prototype/claims-pipeline`), with the standings
-named as the glossary names them (candidate → checked, verified → corroborated, reviewed →
-signed).
+"""The claims bank's format, held once (issue #400, ADR 0032; spec #394; readings, corroboration,
+signing and reading again: issue #421, ADR 0033, spec #420): a claim's fields and the rules every
+claim keeps, the bank's file for a sub-topic, a reading and its file, a submission's guards, the
+reader of a bank file, a readings file or a submission, the standing transitions
+(`claims_reduce`), what a round may do with a claim (`claim_uses`) and how often a round reads a
+bank claim again (`claim_reread_rate`, `claim_reread`). The transitions and `claim_uses` were
+ported from the prototype's reducer and `uses` (`claims-bank-prototype.html`, branch
+`prototype/claims-pipeline`), with the standings named as the glossary names them (candidate →
+checked, verified → corroborated, reviewed → signed), and changed to ADR 0033's rules (#421).
 
 This module is the source of truth for the shared rules. The claims repository's `check.py`
-(github.com/eliaseythorsson/clinical-cme-claims) holds a copy of the constants and the entry
-check, marked there, and its tests compare the copy with this module.
+(github.com/eliaseythorsson/clinical-cme-claims) holds a copy of its sections from "a claim's
+fields" up to "standing" (the format, the entry check, the bank's files, readings and a
+submission's guards), marked there, and its tests compare the copy with this module.
 
 Standard library only, and it imports nothing from the engine: it comes first in the module map
 with `library_format.py`. Its names start with `claim`, `claims` or `bank`, so that none shadows
 another module's in the engine's namespace. Claims and the bank are plain dicts."""
 
 import copy
+import hashlib
+import ipaddress
 import json
 import re
+from urllib.parse import urlsplit
 
 # ---------------------------------------------------------------- a claim's fields
 #
@@ -30,8 +36,13 @@ import re
 # field of CLAIM_FIELDS is required, except `anchor` for a claim from the library (issue #406: the
 # anchor would be the publisher's wording). CLAIM_OPTIONAL fields may be left out: `fact` is a
 # short label of the fact, the same on two claims that state it from different sources (the
-# prototype's `fact`; `claim_uses` finds a second independent source by it). No other field is
-# allowed, so nothing about a learner reaches a bank file.
+# prototype's `fact`; `claim_uses` finds a second independent source by it); `fulltext_url` an
+# open full-text copy of the source (https, no private address; issue #421); `round` the round
+# that wrote it, as an anonymous hash of the learner's store and round id (never a name), so that
+# a reading from that round does not count; `signed` the date of its latest signature, which the
+# weekly demote rule counts readings from (ADR 0033), kept on a signed claim and on one demoted
+# from signed to contested. No other field is allowed, so nothing about a learner reaches a bank
+# file.
 
 CLAIM_FIELDS = (
     "id",
@@ -47,7 +58,7 @@ CLAIM_FIELDS = (
     "origin",
     "checked",
 )
-CLAIM_OPTIONAL = ("fact",)
+CLAIM_OPTIONAL = ("fact", "fulltext_url", "round", "signed")
 CLAIM_SOURCE_FIELDS = ("title", "body", "year")  # year: an integer, or null when the page has none
 CLAIM_KINDS = (
     "recommendation",
@@ -71,6 +82,7 @@ CLAIM_ANCHOR_MAX_WORDS = 12
 CLAIM_FACT_MAX = 80  # characters
 CLAIM_TEXT_MAX = 300  # characters, for the locator and the source's title and body
 CLAIM_NEEDS_SIGNATURE = ("dose", "threshold")  # facts a physician acts on by number
+CLAIM_SIGNED_STANDINGS = ("signed", "contested")  # may hold `signed`: signed, or demoted
 # what makes a claim lapse: a new edition of its source, a change in its product text, or never
 CLAIM_LAPSES = {
     "recommendation": "edition",
@@ -87,13 +99,17 @@ CLAIM_LAPSES = {
 # What every claim must keep, in a bank file and in a submission: a source and a url; a
 # statement of one fact, plain text, at most 500 characters; no markup and no link in any of its
 # text; nothing that reads as an instruction to a model; a known sub-topic and, when the point
-# names one, a decision point it has; and, in a
-# submission, no standing above checked. The claims repository's `check.py` runs the same check.
+# names one, a decision point it has; a url (and a full-text url) on https that names no private,
+# loopback or link-local address; and, in a submission, no standing above checked and no
+# signature. The claims repository's `check.py` runs the same check.
 
 CLAIM_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 CLAIM_POINT_RE = re.compile(r"^([A-Z][A-Z0-9]*-[0-9]+[a-z]*)(?:#([1-9][0-9]*))?$")
 CLAIM_DATE_RE = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
-CLAIM_URL_RE = re.compile(r"^https?://[^\s<>\"]+$")
+CLAIM_URL_RE = re.compile(r"^https://[^\s<>\"]+$")
+CLAIM_ROUND_RE = re.compile(r"^[0-9a-f]{16,64}$")  # an anonymous hash, never a name
+CLAIM_HOST_RE = re.compile(r"^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$")
+CLAIM_PRIVATE_HOSTS = ("localhost", "local", "internal", "intranet", "lan", "home", "arpa", "test")
 CLAIM_MARKUP_RE = re.compile(
     r"<\s*/?\s*[A-Za-z!?][^<>]*>"  # an HTML tag or comment
     r"|&(?:[A-Za-z]+|#[0-9]+);"  # an HTML entity
@@ -123,6 +139,34 @@ def _claim_text_problems(name, text):
 
 def _claim_string(value):
     return isinstance(value, str) and value.strip() != ""
+
+
+def claim_url_problems(name, url):
+    """What is wrong with a claim's url or full-text url: it is an https address of a public
+    host, named or as a public IP address; never a private, loopback, link-local or reserved
+    address, a host of a local name (localhost, .local, .internal …) or one with a user name.
+    Offline: a name is not looked up."""
+    if not (isinstance(url, str) and CLAIM_URL_RE.match(url)):
+        return ["%s: an https address" % name]
+    try:
+        parts = urlsplit(url)
+        host = (parts.hostname or "").rstrip(".").lower()
+        parts.port  # noqa: B018 -- a port that is not a number raises here
+    except ValueError:
+        return ["%s: not a well-formed address" % name]
+    if parts.username is not None or parts.password is not None:
+        return ["%s: no user name or password in the address" % name]
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError:
+        address = None
+    if address is not None:
+        if not address.is_global or address.is_multicast:
+            return ["%s: a private, loopback or link-local address is not a source" % name]
+        return []
+    if not CLAIM_HOST_RE.match(host) or host.rsplit(".", 1)[-1] in CLAIM_PRIVATE_HOSTS:
+        return ["%s: a public host name; a private or local address is not a source" % name]
+    return []
 
 
 def claim_problems(claim, points=None, submission=False):
@@ -199,8 +243,17 @@ def claim_problems(claim, points=None, submission=False):
                         out.append("source: %s over %d characters" % (name, CLAIM_TEXT_MAX))
                     out.extend(_claim_text_problems("source " + name, text))
 
-    if "url" in claim and not (isinstance(claim["url"], str) and CLAIM_URL_RE.match(claim["url"])):
-        out.append("url: the page it was read on, http or https; a claim needs a url")
+    if "url" in claim:
+        found = claim_url_problems("url", claim["url"])
+        if found == ["url: an https address"]:
+            found = ["url: the page it was read on, an https address; a claim needs a url"]
+        out.extend(found)
+    if "fulltext_url" in claim:
+        out.extend(claim_url_problems("fulltext_url", claim["fulltext_url"]))
+    if "round" in claim and not (
+        isinstance(claim["round"], str) and CLAIM_ROUND_RE.match(claim["round"])
+    ):
+        out.append("round: an anonymous hash, 16 to 64 hex digits, never a name")
 
     if "locator" in claim:
         locator = claim["locator"]
@@ -245,6 +298,13 @@ def claim_problems(claim, points=None, submission=False):
         isinstance(claim["checked"], str) and CLAIM_DATE_RE.match(claim["checked"])
     ):
         out.append("checked: the date it was checked, YYYY-MM-DD")
+    if "signed" in claim:
+        if not (isinstance(claim["signed"], str) and CLAIM_DATE_RE.match(claim["signed"])):
+            out.append("signed: the date of its signature, YYYY-MM-DD")
+        elif submission:
+            out.append("signed: a submission is not signed; a physician signs in the bank")
+        elif claim.get("standing") not in CLAIM_SIGNED_STANDINGS:
+            out.append("signed: only on a signed claim, or one demoted from signed to contested")
     return out
 
 
@@ -319,32 +379,246 @@ def read_bank_file(text, points=None, point=None, submission=False):
     return claims, problems
 
 
+# ---------------------------------------------------------------- readings
+#
+# A reading is one round's reading of a bank claim against its source, fetched afresh (ADR 0033):
+# the claim's id and point, the round (an anonymous hash of the learner's store and round id,
+# never a name), the date, the verdict (agree or disagree) and, only when it disagrees, what the
+# reader read there, in its own words (`says`). The bank holds them beside the claims, one file
+# per sub-topic: readings/<DOMAIN>/<sub-topic>.jsonl, one reading a line, each of a claim in the
+# sub-topic's claims file. A round reads a claim once; the round that wrote a claim does not
+# read it.
+
+CLAIM_READING_FIELDS = ("claim", "point", "round", "date", "verdict")
+CLAIM_READING_OPTIONAL = ("says",)
+CLAIM_VERDICTS = ("agree", "disagree")
+BANK_READINGS_FOLDER = "readings"
+
+
+def bank_readings_path(point):
+    """The readings file of a point's sub-topic, relative to the repository:
+    readings/RHEUM/RHEUM-01b.jsonl for RHEUM-01b or RHEUM-01b#2."""
+    return BANK_READINGS_FOLDER + bank_path(point)[len(BANK_FOLDER) :]
+
+
+def claim_reading_problems(reading, points=None, claim=None):
+    """What is wrong with one reading, as a list of lines (empty when nothing is). `points` as in
+    `claim_problems`; `claim`: the claim it reads, when known (its id and sub-topic must match,
+    and the round that wrote it does not read it)."""
+    if not isinstance(reading, dict):
+        return ["a reading is a JSON object"]
+    out = []
+    unknown = sorted(set(reading) - set(CLAIM_READING_FIELDS) - set(CLAIM_READING_OPTIONAL))
+    if unknown:
+        out.append("fields not in the format: %s" % ", ".join(unknown))
+    missing = [f for f in CLAIM_READING_FIELDS if f not in reading]
+    if missing:
+        out.append("missing: %s" % ", ".join(missing))
+    if "claim" in reading and not (
+        isinstance(reading["claim"], str) and CLAIM_ID_RE.match(reading["claim"])
+    ):
+        out.append("claim: the id of the claim it reads")
+    if "point" in reading:
+        point = reading["point"]
+        match = CLAIM_POINT_RE.match(point) if isinstance(point, str) else None
+        if not match:
+            out.append("point: the claim's point, such as RHEUM-01b or RHEUM-01b#2")
+        elif points is not None and match.group(1) not in points:
+            out.append("point %s is not a sub-topic of the blueprint" % match.group(1))
+    if "round" in reading and not (
+        isinstance(reading["round"], str) and CLAIM_ROUND_RE.match(reading["round"])
+    ):
+        out.append("round: an anonymous hash, 16 to 64 hex digits, never a name")
+    if "date" in reading and not (
+        isinstance(reading["date"], str) and CLAIM_DATE_RE.match(reading["date"])
+    ):
+        out.append("date: the date it was read, YYYY-MM-DD")
+    verdict = reading.get("verdict")
+    if "verdict" in reading and verdict not in CLAIM_VERDICTS:
+        out.append("verdict: agree or disagree")
+    says = reading.get("says")
+    if verdict == "disagree" and "says" not in reading:
+        out.append("says: a reading that disagrees says what it read, in its own words")
+    if "says" in reading:
+        if verdict == "agree":
+            out.append("says: only a reading that disagrees says what it read")
+        elif not _claim_string(says):
+            out.append("says: what it read, as text")
+        else:
+            if len(says) > CLAIM_STATEMENT_MAX:
+                out.append("says is %d characters: at most %d" % (len(says), CLAIM_STATEMENT_MAX))
+            out.extend(_claim_text_problems("says", says))
+    if isinstance(claim, dict):
+        if claim.get("id") != reading.get("claim"):
+            out.append("claim %s is not the claim it names" % reading.get("claim"))
+        elif claim_subtopic(str(claim.get("point"))) != claim_subtopic(str(reading.get("point"))):
+            out.append(
+                "point %s is not the point of claim %s" % (reading.get("point"), claim["id"])
+            )
+        if claim.get("round") is not None and claim.get("round") == reading.get("round"):
+            out.append("the round that wrote claim %s does not read it" % claim.get("id"))
+    return out
+
+
+def claim_reading_line(reading):
+    """A reading as its line in a readings file: its fields in the format's order."""
+    keys = [k for k in CLAIM_READING_FIELDS + CLAIM_READING_OPTIONAL if k in reading]
+    return json.dumps({k: reading[k] for k in keys}, ensure_ascii=False)
+
+
+def read_readings_file(text, points=None, point=None, claims=None):
+    """(readings, problems) of a readings file's or a submission's text. `point`: the file's own
+    sub-topic, which every reading's point must name; `points` as in `claim_problems`; `claims`:
+    {id: claim} of the claims the readings may read (the sub-topic's claims file), or None to skip
+    that check. Each problem is a line "line N: …"; a reading with any problem is left out."""
+    readings, problems, seen = [], [], set()
+    for n, line in enumerate(text.splitlines(), 1):
+        if not line.strip():
+            continue
+        try:
+            reading = json.loads(line)
+        except ValueError as e:
+            problems.append("line %d: not JSON (%s)" % (n, e))
+            continue
+        found = claim_reading_problems(reading, points=points)
+        if isinstance(reading, dict) and not found:
+            mine, cid = reading["point"], reading["claim"]
+            if point is not None and claim_subtopic(mine) != point:
+                found.append("point %s in the file of %s" % (mine, point))
+            if claims is not None:
+                if cid not in claims:
+                    found.append(
+                        "claim %s is not in the bank file of %s" % (cid, claim_subtopic(mine))
+                    )
+                else:
+                    found.extend(claim_reading_problems(reading, claim=claims[cid]))
+            key = (claim_subtopic(mine), cid, reading["round"])
+            if key in seen:
+                found.append("round %s reads claim %s twice" % (reading["round"], cid))
+            seen.add(key)
+        problems.extend("line %d: %s" % (n, p) for p in found)
+        if not found:
+            readings.append(reading)
+    return readings, problems
+
+
+# ---------------------------------------------------------------- a submission
+#
+# A submission is what one submitter (an invited learner's rounds, through the inbox page) sends
+# for the nightly merge: claims of any points, standing checked, and readings of bank claims. The
+# guards of ADR 0033: at most BANK_DAY_MAX claims and readings a submitter a day; a submission of
+# more than BANK_SUBMISSION_MAX_BYTES is refused whole.
+
+BANK_DAY_MAX = 300  # claims and readings one submitter may submit in a day
+BANK_SUBMISSION_MAX_BYTES = 1000000  # 1 MB
+
+
+def bank_submission_problems(size, count, today=0):
+    """What refuses a whole submission: `size` its bytes, `count` the claims and readings in it,
+    `today` how many its submitter has submitted already today."""
+    out = []
+    if size > BANK_SUBMISSION_MAX_BYTES:
+        out.append(
+            "the submission is %d bytes: at most %d (1 MB)" % (size, BANK_SUBMISSION_MAX_BYTES)
+        )
+    if today + count > BANK_DAY_MAX:
+        out.append(
+            "%d claims and readings from one submitter today (%d before this one): at most %d a day"
+            % (today + count, today, BANK_DAY_MAX)
+        )
+    return out
+
+
 # ---------------------------------------------------------------- standing
 #
 # The bank as the job that files submissions holds it: {"claims": [record…], "log": [{"kind":
 # "done" or "refused", "text"}…] newest first, "changed": [ids the last action changed], "n":
-# submissions so far}. A record is a claim with the private fields CLAIM_PRIVATE: who wrote it,
-# who corroborated it, the different readings, an open dispute, and whether a signed claim is
-# marked for a second look. They never go into a bank file (`claim_line` drops them).
+# submissions so far}. A record is a claim with the private fields CLAIM_PRIVATE: the round that
+# wrote it (`by`), the rounds whose readings agree (`corroborated_by`), every reading counted
+# ({"who", "verdict", "says" when it disagrees, "date" when given}, in order), an open dispute,
+# whether a signed claim is marked for a second look, how many readings came before its latest
+# signature (`signed_at`) and whether it was demoted from signed. They never go into a bank file
+# (`claim_line` drops them).
 #
-# The actions, each a dict with "type" (and "who", the account acting): submit (claim),
-# corroborate (id), contradict (id, says), review (id, agree; only a physician of `clinicians`),
-# dispute (id), new_edition (source: the source's title). `claims_reduce` never raises on a
-# refused action: the bank is returned unchanged but for the log.
+# The rules of ADR 0033: a reading counts when its round is not the one that wrote the claim, and
+# once a round; one agreeing reading makes a checked claim corroborated; a reading that disagrees
+# makes it contested at once, both readings kept (a signed claim stays signed, marked for a second
+# look, until the weekly demote rule takes it); readings of a contested claim are counted and
+# shown to the physician who settles it, never settle it; any physician of `clinicians` signs any
+# claim, the one whose session wrote it included; the weekly demote action makes a signed claim
+# contested (demoted) when at least CLAIM_DEMOTE_READERS rounds since its signature read it
+# differently and the disagreeing readings outnumber the agreeing ones.
+#
+# The actions, each a dict with "type" (and "who": the round acting, or the physician signing):
+# submit (claim), read (reading: a reading record, as in a readings file), corroborate (id;
+# "date" optional), contradict (id, says; "date" optional), review (id, agree; "date" optional),
+# dispute (id), new_edition (source: the source's title), demote (the weekly job; "date"
+# optional). `claims_reduce` never raises on a refused action: the bank is returned unchanged but
+# for the log.
 
-CLAIM_PRIVATE = ("by", "corroborated_by", "readings", "dispute", "reread")
-CLAIMS_LIVE = ("corroborated", "signed")  # read on two accounts at least
+CLAIM_PRIVATE = (
+    "by",
+    "corroborated_by",
+    "readings",
+    "dispute",
+    "reread",
+    "signed_at",
+    "demoted",
+)
+CLAIMS_LIVE = ("corroborated", "signed")  # read again by a later round at least
+CLAIM_DEMOTE_READERS = 3  # later rounds that read a signed claim differently, at least
 
 
-def claim_record(claim, by):
-    """A claim as the bank holds it: its fields, then the private ones, fresh."""
+def claim_record(claim, by=None):
+    """A claim as the bank holds it: its fields, then the private ones, fresh. `by`: the round
+    that wrote it (its `round` when not given)."""
     record = {"standing": "checked", **copy.deepcopy(claim)}
-    record.update(by=by, corroborated_by=[], readings=[], dispute=None, reread=False)
+    record.update(
+        by=by if by is not None else claim.get("round"),
+        corroborated_by=[],
+        readings=[],
+        dispute=None,
+        reread=False,
+        signed_at=0,
+        demoted=record["standing"] == "contested" and "signed" in record,
+    )
     return record
 
 
 def new_bank(records=()):
     return {"claims": [copy.deepcopy(r) for r in records], "log": [], "changed": [], "n": 0}
+
+
+def bank_from_files(claims, readings=()):
+    """The bank of claims as read from bank files, with the readings of readings files counted on
+    them (in date order; a reading of no claim here, from the round that wrote its claim or a
+    second from one round is left out). Standings stay as the files hold them: the nightly merge
+    has applied the readings already. `signed_at` counts the readings dated on or before the
+    claim's `signed` date."""
+    records = [claim_record(c) for c in claims]
+    index = {(claim_subtopic(str(r.get("point"))), r["id"]): r for r in records}
+    for reading in sorted(readings, key=lambda x: str(x.get("date"))):
+        r = index.get((claim_subtopic(str(reading.get("point"))), reading.get("claim")))
+        who = reading.get("round")
+        if r is None or (r["by"] is not None and who == r["by"]):
+            continue
+        if any(x["who"] == who for x in r["readings"]):
+            continue
+        r["readings"].append(_claim_reading_entry(who, reading))
+        if reading.get("verdict") == "agree":
+            r["corroborated_by"].append(who)
+        if r.get("signed") and str(reading.get("date")) <= r["signed"]:
+            r["signed_at"] = len(r["readings"])
+    return new_bank(records)
+
+
+def _claim_reading_entry(who, reading):
+    entry = {"who": who, "verdict": reading.get("verdict")}
+    if reading.get("verdict") == "disagree":
+        entry["says"] = reading.get("says")
+    if reading.get("date"):
+        entry["date"] = reading["date"]
+    return entry
 
 
 def _bank_find(bank, cid):
@@ -392,11 +666,90 @@ def _claim_twins(bank, claim):
     ]
 
 
+def _claim_read_refusal(c, who):
+    """Why a round's reading of claim `c` does not count, or None."""
+    if c.get("by") is not None and c["by"] == who:
+        return "the round that wrote a claim cannot corroborate it or read it differently."
+    if any(x["who"] == who for x in c["readings"]):
+        return "round %s has read %s already; a round's reading counts once." % (who, c["id"])
+    if c["standing"] in ("withdrawn", "lapsed"):
+        return "%s is %s; it needs a new claim from the current source." % (c["id"], c["standing"])
+    return None
+
+
+def _claims_read(bank, c, who, verdict, says=None, date=None):
+    why = _claim_read_refusal(c, who)
+    if why:
+        return _bank_refuse(bank, why)
+    reading = {"verdict": verdict, "says": says}
+    if date:
+        reading["date"] = date
+    readings = c["readings"] + [_claim_reading_entry(who, reading)]
+    if verdict == "agree":
+        agreed = c["corroborated_by"] + [who]
+        text = "%s fetched the source afresh and agrees with %s" % (who, c["id"])
+        if c["standing"] == "contested":
+            bank = _bank_put(bank, c["id"], readings=readings, corroborated_by=agreed)
+            return _bank_done(
+                bank,
+                [c["id"]],
+                text + ". It stays contested: the reading is counted and shown to the physician "
+                "who settles it.",
+            )
+        standing = "corroborated" if c["standing"] == "checked" else c["standing"]
+        bank = _bank_put(
+            bank, c["id"], readings=readings, corroborated_by=agreed, standing=standing
+        )
+        return _bank_done(
+            bank,
+            [c["id"]],
+            text + (": now corroborated." if standing != c["standing"] else " (%d)." % len(agreed)),
+        )
+    if c["standing"] == "signed":
+        bank = _bank_put(bank, c["id"], readings=readings, reread=True)
+        return _bank_done(
+            bank,
+            [c["id"]],
+            "%s read the source differently from %s. A physician has signed it, so it stays "
+            "in use, marked for a second look, until the weekly demote rule takes it."
+            % (who, c["id"]),
+        )
+    bank = _bank_put(bank, c["id"], readings=readings, standing="contested")
+    return _bank_done(
+        bank,
+        [c["id"]],
+        "%s read the source differently from %s: contested. Nothing was overwritten; both "
+        "readings are kept." % (who, c["id"]),
+    )
+
+
+def claim_demote_due(record):
+    """Whether the weekly demote rule takes a signed claim: at least CLAIM_DEMOTE_READERS rounds
+    read it differently since its latest signature, and the disagreeing readings since then
+    outnumber the agreeing ones."""
+    if record.get("standing") != "signed":
+        return False
+    since = record.get("readings", [])[record.get("signed_at") or 0 :]
+    disagree = len({x["who"] for x in since if x.get("verdict") == "disagree"})
+    agree = len({x["who"] for x in since if x.get("verdict") == "agree"})
+    return disagree >= CLAIM_DEMOTE_READERS and disagree > agree
+
+
 def claims_reduce(bank, action, clinicians=(), points=None):
-    """The bank after one action (a new dict; `bank` is not changed). `clinicians`: the accounts
-    of the physicians who may sign; `points` as in `claim_problems`, for a submission."""
+    """The bank after one action (a new dict; `bank` is not changed). `clinicians`: the
+    physicians who may sign; `points` as in `claim_problems`, for a submission."""
     who = action.get("who")
     kind = action.get("type")
+    if kind == "read":
+        reading = action.get("reading") or {}
+        why = claim_reading_problems(reading, points=points)
+        if why:
+            return _bank_refuse(bank, "; ".join(why) + ".")
+        kind, who = (
+            "corroborate" if reading["verdict"] == "agree" else "contradict",
+            reading["round"],
+        )
+        action = {"id": reading["claim"], "says": reading.get("says"), "date": reading["date"]}
     c = _bank_find(bank, action["id"]) if action.get("id") else None
     if kind in ("corroborate", "contradict", "review", "dispute") and c is None:
         return _bank_refuse(bank, "no claim %s in the bank." % action.get("id"))
@@ -413,73 +766,34 @@ def claims_reduce(bank, action, clinicians=(), points=None):
         return _bank_done(bank, [claim["id"]], "%s submitted %s: checked." % (who, claim["id"]))
 
     if kind == "corroborate":
-        if c["by"] == who:
-            return _bank_refuse(bank, "the session that wrote a claim cannot corroborate it.")
-        if who in c["corroborated_by"]:
-            return _bank_refuse(
-                bank,
-                "%s has corroborated %s already; a second reading must come from another "
-                "account." % (who, c["id"]),
-            )
-        if c["standing"] == "contested":
-            return _bank_refuse(
-                bank,
-                "%s is contested: only a physician settles it, however many sessions agree."
-                % c["id"],
-            )
-        if c["standing"] in ("withdrawn", "lapsed"):
-            return _bank_refuse(
-                bank,
-                "%s is %s; it needs a new claim from the current source."
-                % (c["id"], c["standing"]),
-            )
-        standing = "corroborated" if c["standing"] == "checked" else c["standing"]
-        bank = _bank_put(
-            bank, c["id"], corroborated_by=c["corroborated_by"] + [who], standing=standing
-        )
-        text = "%s fetched the source afresh and agrees with %s" % (who, c["id"])
-        return _bank_done(
-            bank, [c["id"]], text + (": now corroborated." if standing != c["standing"] else ".")
-        )
+        return _claims_read(bank, c, who, "agree", date=action.get("date"))
 
     if kind == "contradict":
-        if c["standing"] == "withdrawn":
-            return _bank_refuse(bank, "%s is already withdrawn." % c["id"])
-        readings = c["readings"] + [{"who": who, "says": action.get("says")}]
-        if c["standing"] == "signed":
-            bank = _bank_put(bank, c["id"], readings=readings, reread=True)
-            return _bank_done(
-                bank,
-                [c["id"]],
-                "%s read the source differently from %s. A physician has signed it, so it stays "
-                "in use, marked for a second look." % (who, c["id"]),
-            )
-        bank = _bank_put(bank, c["id"], readings=readings, standing="contested")
-        return _bank_done(
-            bank,
-            [c["id"]],
-            "%s read the source differently from %s: contested. Nothing was overwritten; both "
-            "readings are kept." % (who, c["id"]),
-        )
+        return _claims_read(bank, c, who, "disagree", action.get("says"), action.get("date"))
 
     if kind == "review":
         if who not in clinicians:
             return _bank_refuse(bank, "only a reviewing physician signs a claim.")
-        if who == c["by"]:
-            return _bank_refuse(
-                bank, "a physician other than the one whose session wrote %s signs it." % c["id"]
-            )
         if c["standing"] == "lapsed":
             return _bank_refuse(
                 bank,
                 "%s has lapsed with its source; review the claim from the new edition." % c["id"],
             )
         if action.get("agree"):
-            bank = _bank_put(bank, c["id"], standing="signed", reread=False, dispute=None)
+            patch = dict(
+                standing="signed",
+                reread=False,
+                dispute=None,
+                demoted=False,
+                signed_at=len(c["readings"]),
+            )
+            if action.get("date"):
+                patch["signed"] = action["date"]
+            bank = _bank_put(bank, c["id"], **patch)
             return _bank_done(
                 bank, [c["id"]], "%s read %s against its source and signed it." % (who, c["id"])
             )
-        bank = _bank_put(bank, c["id"], standing="withdrawn", reread=False)
+        bank = _bank_put(bank, c["id"], standing="withdrawn", reread=False, demoted=False)
         return _bank_done(
             bank,
             [c["id"]],
@@ -524,43 +838,84 @@ def claims_reduce(bank, action, clinicians=(), points=None):
             "would have stayed." % (action["source"], ", ".join(hit)),
         )
 
+    if kind == "demote":
+        hit = [x["id"] for x in bank["claims"] if claim_demote_due(x)]
+        for cid in hit:
+            bank = _bank_put(bank, cid, standing="contested", demoted=True, reread=False)
+        if not hit:
+            return _bank_done(bank, [], "The weekly demote rule took no signed claim.")
+        return _bank_done(
+            bank,
+            hit,
+            "The weekly demote rule took %s: later rounds read the source differently, more "
+            "often than they agreed, since the signature. Demoted to contested and back on the "
+            "signing page; until signed again it may do only what a corroborated claim may."
+            % ", ".join(hit),
+        )
+
     return _bank_refuse(bank, "no action %s." % kind)
 
 
 # ---------------------------------------------------------------- what a round may do
 #
-# A colleague's round may teach from a claim, rest a key on it, or put it on a card. Checked:
-# teach only (ADR 0032: any round may teach from it; a key needs another account's reading).
-# Corroborated or signed: a key rests on tier 1 or 2; a dose or threshold is keyed and carded
-# only when signed; a tier 3 dose or threshold is taught only with a second independent source
-# (`fact`); a tier 3 claim carries a key only with that second source and a signature (expert
-# opinion). An open dispute suspends keys and cards; teaching goes on.
+# A round may teach from a claim, rest a key on it, or put it on a card (ADR 0033). Checked: teach
+# only. Corroborated or signed: a key rests on tier 1 or 2; a dose or threshold carries a key or a
+# card only when signed; a tier 3 dose or threshold is taught only with a second independent
+# source (`fact`); a tier 3 claim carries a key only with that second source and a signature
+# (expert opinion). Contested: nothing until it is read again; demoted (contested after a
+# signature): what a corroborated claim may, until it is signed again. A round that read the claim
+# again and agrees (`round`) may do with it what a corroborated claim may, contested or not; one
+# that read it differently may do nothing with it. An open dispute suspends keys and cards;
+# teaching goes on.
 
 
-def claim_uses(bank, cid):
-    """{"key", "teach", "card": bool, "why": [reasons it may not]} for claim `cid` now."""
+def claim_uses(bank, cid, round=None):
+    """{"key", "teach", "card": bool, "why": [reasons it may not]} for claim `cid` now. `round`:
+    the round asking, whose own reading of the claim (in the record's readings) counts for it."""
     c = _bank_find(bank, cid)
     out = {"key": False, "teach": False, "card": False, "why": []}
-    if c["standing"] not in ("checked",) + CLAIMS_LIVE:
+    if c["standing"] not in ("checked", "contested") + CLAIMS_LIVE:
         out["why"].append("is " + c["standing"])
         return out
+    mine = next((x for x in c.get("readings") or [] if round and x.get("who") == round), None)
+    if mine and mine.get("verdict") == "disagree":
+        out["why"].append("this round read the source differently")
+        return out
+    level = c["standing"]
+    if level == "contested":
+        if mine:
+            level = "corroborated"
+        elif c.get("demoted"):
+            level = "corroborated"
+            out["why"].append(
+                "demoted from signed: only what a corroborated claim may, until signed again"
+            )
+        else:
+            out["why"].append(
+                "contested: read differently by a later round; read it again before any use"
+            )
+            return out
+    elif level == "checked" and mine:
+        level = "corroborated"
     twin = True
     if c["kind"] in CLAIM_NEEDS_SIGNATURE and c["tier"] == 3:
         twin = bool(_claim_twins(bank, c))
         if not twin:
             out["why"].append("a dose from a review article needs a second, independent source")
     out["teach"] = twin
-    if c["standing"] == "checked":
+    if level == "checked":
         out["why"].insert(
-            0, "checked in one session only: no key or card until another account corroborates it"
+            0,
+            "checked in one session only: no key or card until a later round reads it again "
+            "and agrees",
         )
         return out
-    signed = c["kind"] not in CLAIM_NEEDS_SIGNATURE or c["standing"] == "signed"
+    signed = c["kind"] not in CLAIM_NEEDS_SIGNATURE or level == "signed"
     if not signed:
         out["why"].append(
             "a dose or threshold is keyed and carded only once a physician has signed it"
         )
-    expert = c["tier"] == 3 and c["standing"] == "signed" and bool(_claim_twins(bank, c))
+    expert = c["tier"] == 3 and level == "signed" and bool(_claim_twins(bank, c))
     if c["tier"] == 3 and not expert:
         out["why"].append(
             "a key rests on a tier 3 claim only with a second independent source and a "
@@ -573,3 +928,35 @@ def claim_uses(bank, cid):
     if c["reread"]:
         out["why"].append("marked for a second look")
     return out
+
+
+# ---------------------------------------------------------------- reading again
+#
+# A round reads a bank claim again by chance, less often the more it is corroborated (ADR 0033):
+# checked 50%, corroborated once 10%, corroborated twice or more or signed 2.5%, contested 100%
+# (demoted included); withdrawn and lapsed are not read. The draw is seeded by claim and round
+# (SHA-256 of the claim's id, a line break and the round, its first 16 hex digits over 16**16), so
+# the same round draws the same for the same claim, and a test can name the outcome.
+
+CLAIM_REREAD_RATES = {"checked": 0.5, "corroborated": 0.10, "signed": 0.025, "contested": 1.0}
+CLAIM_REREAD_RATE_MANY = 0.025  # corroborated twice or more
+
+
+def claim_reread_rate(claim):
+    """The chance that a round reads `claim` (a record, or a claim as a bank file holds it) again
+    before using it."""
+    standing = claim.get("standing")
+    if standing == "corroborated" and len(claim.get("corroborated_by") or ()) >= 2:
+        return CLAIM_REREAD_RATE_MANY
+    return CLAIM_REREAD_RATES.get(standing, 0.0)
+
+
+def claim_reread_draw(cid, round):
+    """The seeded draw in [0, 1) for claim `cid` and `round`."""
+    digest = hashlib.sha256(("%s\n%s" % (cid, round)).encode("utf-8")).hexdigest()
+    return int(digest[:16], 16) / float(16**16)
+
+
+def claim_reread(claim, round):
+    """Whether `round` reads `claim` again: its draw falls under the claim's rate."""
+    return claim_reread_draw(claim["id"], round) < claim_reread_rate(claim)
