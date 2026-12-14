@@ -11,8 +11,7 @@ is answering questions whose topics are hidden from them. Nothing about the cont
 may reach the conversation they see.
 
 The rules a checker works to are in three files of the rulebook (`standards.md`), each read whole:
-`standards_region.md` (rule 2), `standards_kits.md` (rule 8: prepared blocks, reading pointers,
-the Figures section, the Under the hood note), `standards_cards.md`
+`standards_region.md` (rule 2), `standards_kits.md` (rule 8: prepared blocks, reading pointers), `standards_cards.md`
 (rule 13: cards; rule 15: no pure-recall MCQs). Two more **only when** the round calls for them,
 since nothing in them applies otherwise: `standards_positions.md` (rule 12: position notes), when
 a line of the list asks whether guidance has changed since a date (§1); `standards_evidence.md`

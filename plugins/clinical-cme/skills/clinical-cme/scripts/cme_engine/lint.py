@@ -88,7 +88,7 @@ KIT_CASE_SECTIONS = (
 KIT_READING = "Reading"
 KIT_LISTENING = "Listening"
 # Both kits also have "Figures" unless the learner turned figures off (ADR 0016; rule 8's Figures
-# section in standards_kits.md): one line per visual finding that is a rubric element or the
+# section in standards_kits_figures.md): one line per visual finding that is a rubric element or the
 # decisive datum of a short question, written by the author, and under it the figure the checker
 # verified, or "none found":
 #   case.2 | must show: <what the image must show>
@@ -117,7 +117,7 @@ BLOCK_ITEM_KINDS = {
 }
 BLOCK_DEEPER = "deeper"
 KIT_DEEPER = BLOCK_DEEPER
-# The Under the hood note (rule 8, standards_kits.md; ADR 0017): one per round, in the kit of the
+# The Under the hood note (rule 8, standards_kits_hood.md; ADR 0017): one per round, in the kit of the
 # round's last part (kit_case.md when the round has a case), under "## Under the hood", as the
 # block `<id> hood` (the key id of the item whose decision it serves), or a line "none: why".
 KIT_HOOD = "Under the hood"
@@ -976,7 +976,7 @@ def hood_problems(files, plan=None):
     if body is None:
         return problems + [
             "%s: section 'Under the hood' missing (a heading '## %s', then the note as one block "
-            "'<!-- block: Q1 hood -->' or a line 'none: why'; references/standards_kits.md rule 8)"
+            "'<!-- block: Q1 hood -->' or a line 'none: why'; references/standards_kits_hood.md rule 8)"
             % (last, KIT_HOOD)
         ]
     # the note's blocks are read from the whole kit, so that one with a heading inside (which ends
@@ -1013,7 +1013,8 @@ def hood_problems(files, plan=None):
         flaws = hood_flaws(text)
         if flaws:
             problems.append(
-                "%s: %s: %s (references/standards_kits.md rule 8)" % (last, bid, "; ".join(flaws))
+                "%s: %s: %s (references/standards_kits_hood.md rule 8)"
+                % (last, bid, "; ".join(flaws))
             )
     return problems
 
@@ -1340,7 +1341,7 @@ def lint_lines(lint):
             n = sum(1 for r in mine if r["by"] == by and not r["where"].startswith("Cards"))
             if n:
                 lines.append(
-                    "%s: %d place%s in the Figures section %s (references/standards_kits.md, rule 8; "
+                    "%s: %d place%s in the Figures section %s (references/standards_kits_figures.md, rule 8; "
                     "a warning only)"
                     % (
                         name,

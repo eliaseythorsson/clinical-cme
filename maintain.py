@@ -199,6 +199,7 @@ STANDARDS_PARTS = (
 # (Economy) and `cards` (cards alone) when the brief names one
 CHECKER_OPTIONAL = (
     "evidence_figures.md",
+    "standards_kits_figures.md",
     "standards_positions.md",
     "evidence_rows.md",
     "standards_evidence.md",
@@ -209,6 +210,8 @@ AUTHOR_ALWAYS = (
     "standards.md",
     "standards_region.md",
     "standards_kits.md",
+    "standards_kits_hood.md",  # on by default: the plan's `under_the_hood`
+    "standards_kits_figures.md",  # on by default: the plan's `figures.on`
     "standards_cards.md",
     "standards_cards_writing.md",
 )
@@ -262,22 +265,22 @@ READING_LOAD = (
     (
         "Author, nothing optional on",
         ("author.md",) + AUTHOR_ALWAYS + DESIGN + ("feedback_guide.md",),
-        97500,
+        98000,
     ),
     (
         "Author, Parts: questions (or questions+kit), nothing optional on",
         ("author.md",) + AUTHOR_ALWAYS + DESIGN_QUESTIONS + ("feedback_guide.md",),
-        94000,
+        94500,
     ),
     (
         "Author, Parts: case (the questions' kit already written), nothing optional on",
         ("author.md",) + AUTHOR_ALWAYS + DESIGN_CASE + ("feedback_guide.md",),
-        90500,
+        91000,
     ),
     (
         "Author, every option on (listening, positions, basis question, topic cards, card rewrites)",
         ("author.md",) + AUTHOR_ALWAYS + AUTHOR_OPTIONAL + DESIGN + ("feedback_guide.md",),
-        116000,
+        116500,
     ),
     (
         "Author, claims first (author_claims.md beside author.md), every option on",
@@ -286,19 +289,19 @@ READING_LOAD = (
         + AUTHOR_OPTIONAL
         + DESIGN
         + ("feedback_guide.md",),
-        126000,
+        126500,
     ),
-    ("Evidence checker (each)", ("evidence_check.md", "checker_rules.md") + STANDARDS_PARTS, 45000),
+    ("Evidence checker (each)", ("evidence_check.md", "checker_rules.md") + STANDARDS_PARTS, 41500),
     (
         "Evidence checker, every option on (figures, a position note's line, a library's rows, Scope keys or cards)",
         ("evidence_check.md", "checker_rules.md") + CHECKER_OPTIONAL + STANDARDS_PARTS,
-        64000,
+        62500,
     ),
-    ("Round checker, claims first (one a round)", ROUND_CHECK, 28000),
+    ("Round checker, claims first (one a round)", ROUND_CHECK, 24500),
     (
         "Round checker with a tag list (tag_check.md reads checker_rules.md)",
         ROUND_CHECK + ("tag_check.md", "checker_rules.md"),
-        36000,
+        32500,
     ),
     ("Tag checker", ("checker_rules.md", "tag_check.md", "standards_region.md"), 12000),
     # the old state_schema.md, one file per section: a round opens one when SKILL.md's row says

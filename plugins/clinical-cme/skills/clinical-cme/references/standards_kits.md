@@ -74,63 +74,13 @@ not a block. Up to two for the round, in the form of `feedback_guide.md` §2 E (
 section, why it fits, a reading time) with the document's link and the key id of the topic it
 serves, each marked `(verify)` until the checker has confirmed that the section exists.
 
-**Under the hood** (`## Under the hood`, in `kit_case.md`, or in `kit_questions.md` when the
-round has no case; only when the plan has `under_the_hood` true, or its basis question is
-skipped, `standards.md` rule 14): **one note per round** on the
-underlying knowledge behind a decision the round tested — how a test is measured, how a dose
-was derived, how a breakpoint is set, how an analyser classifies cells — for the item whose
-mechanism most changes what the learner does. It is the block `<id> hood`, where `<id>` is that
-item's key id (`<!-- block: Q2 hood -->`, `<!-- block: case hood -->`), and it is written like
-every block (points 1 and 3 above), with these limits:
-
-1. **Its first line is its heading**, `**Under the hood: <what it explains>**`; no Markdown
-   heading (`#`) inside it.
-2. **At most 150 words**, the heading included: the mechanism, only as far as the decision needs
-   it, in the profile's pitch (rule 4).
-3. **It ends with a paragraph that starts `**How this changes what you do:**`**: the bedside
-   decision the mechanism changes, in one to three sentences.
-4. **Checked**: its mechanism and the practice it ends with are on the verification list of the
-   sealed file beside that kit, the line ending with `[Q2 hood]`, so the checker confirms them
-   like any other claim.
-5. **Skipped** with one line in the section, `none: <why>`, when no mechanism behind a decision
-   of the round really changes one; never a note for its own sake. It never becomes a card
-   (ADR 0017).
-
-The note is sealed with the kit; the final feedback gives it last, before the reflection prompt
-(`feedback_live.md` §2 E3), and the learner's page lists it under "Reading, listening & figures".
+**Under the hood** (`## Under the hood`, only when the plan asks for the note; the block
+`<id> hood`): `standards_kits_hood.md`.
 
 **Listening** (`## Listening`, the last section of both kits; left out only when the plan
 has `listening` false): the keywords by which the round's podcast episodes, up to three, are
 found once it is graded. What the section holds and the form of a topic line:
 `standards_listening.md`.
 
-**Figures** (`## Figures`, in both kits; left out only when the plan has `figures.on` false):
-links to real figures of the visual findings the feedback teaches, so the learner sees what
-they read about (ADR 0016). **Links only**: never an image in an item (an ECG, a rash or a
-radiograph is still described in words, rule 1.1 holds), never one copied into the feedback.
-
-1. **What qualifies**: a visual finding (an ECG, a skin or other clinical sign, a radiograph,
-   CT or MRI, a smear or a fundus) that is a **rubric element** of a focused question or the
-   case, or the **decisive datum** of a short question. A finding the text conveys well enough
-   (a laboratory value, a creatinine kinase, a blood pressure) never qualifies.
-2. **The cap** is the plan's `figures.prepared`: up to 3 findings in a round with Full usage, 1
-   in all with Economy, shared with the cards' `visual:` lines (rule 13, a finding first). More than qualify → the findings the teaching turns on most.
-3. **Two hands.** The **author** writes one line per finding, headed with the rubric element's
-   id (`Q4.2`, `case.3`, numbered as the blocks are) or the short question's key id and
-   `decisive` (`Q1 decisive`), then `must show:` and what the image must show for the finding to
-   be seen. Or, when no finding qualifies, the one line `none: <why>`. The author searches for
-   nothing (rule 1.3). The **checker** finds and verifies the figure (`evidence_figures.md`)
-   and writes it under the finding line, three fields separated by ` | `: the page's http(s)
-   link, the source (`(sign-in)` at its end when the page needs one) and `look:` with one line on
-   what to look at; or `- none found`.
-
-```
-## Figures
-case.2 | must show: a CT slice with ground glass ringed by consolidation
-- https://radiopaedia.org/articles/<page> | Radiopaedia | look: the reversed halo: ground glass inside a complete ring of consolidation
-Q1 decisive | must show: an ECG with the pattern in the stem
-- none found
-```
-
-The lint checks the form and the cap and only **warns**: a Figures section out of form never
-stops a round prepared ahead (`standards_lint.md`).
+**Figures** (`## Figures`, in both kits unless the plan has `figures.on` false):
+`standards_kits_figures.md`.

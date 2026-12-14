@@ -8,7 +8,7 @@ applies and visual cards get no figure. The rules of `evidence_check.md` and
 Do this after the output file is written. It applies when the
 kit beside the list file has a `## Figures` section with finding lines; a section that says
 `none:` (no finding qualifies), or no such section, leaves nothing to do. What the section holds,
-what qualifies and the form of a figure line is rule 8's Figures section (`standards_kits.md`);
+what qualifies and the form of a figure line is rule 8's Figures section (`standards_kits_figures.md`, read with this file);
 this is how the figures are found. Figures are **links only**: nothing is downloaded, copied or
 embedded, and the items never show an image (ADR 0016).
 

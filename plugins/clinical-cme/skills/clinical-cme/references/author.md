@@ -29,7 +29,7 @@ the conversation, and the keys must be good enough for another clinician to grad
 ## 1. Read first
 
 1. `standards.md` (same folder as this file), all of it, with the parts kept in their own
-   files: `standards_region.md` (rule 2), `standards_kits.md` (rule 8) and `standards_cards.md`
+   files: `standards_region.md` (rule 2), `standards_kits.md` (rule 8, with the two files it names when the plan has the note or figures) and `standards_cards.md`
    with `standards_cards_writing.md` (rule 13, the cards, and rule 15, no pure-recall MCQs): the numbered rules every item, key
    and kit must meet. This brief and `case_design.md` cite them as "rule N". Read these too,
    **only when the plan turns them on** (nothing in them applies otherwise):
@@ -212,7 +212,7 @@ write each listed card again as it says (rule 13).
 Unless the plan's `figures.on` is false, each kit ends with `## Figures`, written once the rubric
 is numbered. What qualifies, the form of a finding line (or `none: <why>`), the cap (the plan's
 `figures.prepared`, for the whole round across both kits) and the checker's part: rule 8's Figures
-section (`standards_kits.md`; ADR 0016). Write "must show" precisely enough for someone else to
+section (`standards_kits_figures.md`; ADR 0016). Write "must show" precisely enough for someone else to
 judge a figure by it ("an ECG with ST elevation in aVR and widespread ST depression", not "the
 ECG"). The item itself still describes the finding in words.
 

@@ -273,7 +273,9 @@ def test_the_kit_sections_of_the_rulebook_are_the_ones_the_lint_requires():
     assert "Listening" not in cme.KIT_CASE_SECTIONS and "slot: issue #50" not in rule
     # "Under the hood" is the last kit's section, required when the plan asks for the note (#111)
     assert "**Under the hood** (`## Under the hood`" in rule and cme.KIT_HOOD == "Under the hood"
-    assert "`**How this changes what you do:**`" in rule and "At most 150 words" in rule
+    hood = read(os.path.join(REFERENCES, "standards_kits_hood.md"))  # its own file (#486)
+    assert "`standards_kits_hood.md`" in rule and "**Under the hood** (`## Under the hood`" in hood
+    assert "`**How this changes what you do:**`" in hood and "At most 150 words" in hood
     assert cme.HOOD_MAX_WORDS == 150 and cme.KIT_HOOD not in cme.KIT_CASE_SECTIONS
 
 

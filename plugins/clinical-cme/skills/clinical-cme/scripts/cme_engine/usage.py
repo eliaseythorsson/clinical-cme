@@ -496,7 +496,7 @@ def card_figure_room(st, given):
 
 def under_the_hood_this_round(st, items, basis=None):
     """Is an Under the hood note expected in the round being planned (ADR 0017; rule 8,
-    standards_kits.md)? The one place that decides it: the plan carries the answer as
+    standards_kits_hood.md)? The one place that decides it: the plan carries the answer as
     `under_the_hood`, and the lint and the draft go by the plan. `items` are the round's chosen
     items, `basis` the round's basis question (basis_question_this_round). Every round expects
     one (the author may still skip it with a `none:` line when no mechanism changes a decision)

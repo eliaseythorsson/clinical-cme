@@ -1,6 +1,6 @@
 """Issue #111 (ADR 0017): the Under the hood note. One short note per round on the mechanism behind
 a decision the round tested, written by the author at preparation in the kit of the round's last
-part as the block `<key id> hood` (rule 8, standards_kits.md), source-checked with the round and
+part as the block `<key id> hood` (rule 8, standards_kits_hood.md), source-checked with the round and
 sealed with it; skipped with a `none:` line when no mechanism changes a decision. The lint checks
 its place and form; the final draft offers it last before the reflection prompt; `save` keeps it
 in the session document as `under_the_hood`; the page file lists it in the library beside reading

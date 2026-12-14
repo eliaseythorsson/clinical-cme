@@ -78,6 +78,8 @@ references/guideline_records.md  §10, guideline tags and their check records
 references/standards.md       the rulebook: numbered rules for items, keys and kits; what the lint checks
 references/standards_region.md     rule 2, guideline region (read by the checkers too)
 references/standards_kits.md  rule 8, what a kit contains (read by the checkers too)
+references/standards_kits_hood.md     rule 8's Under the hood note (the author)
+references/standards_kits_figures.md  rule 8's Figures section (the author; a checker with finding lines)
 references/standards_listening.md  rule 8's Listening section (read by the examiner too)
 references/standards_positions.md  rule 12, the learner's position notes (read by the checkers too)
 references/standards_basis.md      rule 14, basis questions (the author, when the plan has one)

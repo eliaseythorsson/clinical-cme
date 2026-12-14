@@ -300,7 +300,7 @@ in it. Both settings change what a kit holds (`prepared_round.md` §8).
 
 Figures (issue #95, ADR 0016): `config.figures` (true by default, also in a ledger that has no
 such key; `settings` refuses anything but true or false) puts a `## Figures` section into the
-kits (`standards_kits.md` rule 8): links to real figures of the visual findings that are a rubric
+kits (`standards_kits_figures.md` rule 8): links to real figures of the visual findings that are a rubric
 element or a short question's decisive datum, never an image inside an item. No usage preset
 turns it off, but it is one of the settings `set_by_learner` records, so the learner's own value
 wins over any preset. The usage mode sets the caps (`FIGURE_CAPS`): `prepared`, the findings the
@@ -311,7 +311,7 @@ Economy 1, prepared and found together). `start` and `settings` print `figures`:
 takes effect. Turning it on or off changes what a kit holds (`prepared_round.md` §8).
 
 Under the hood (ADR 0017): the plan carries `under_the_hood`, true when the round's last kit is
-to hold an Under the hood note (`standards_kits.md` rule 8). One function of the engine
+to hold an Under the hood note (`standards_kits_hood.md` rule 8). One function of the engine
 (`under_the_hood_this_round`, `cme_engine/usage.py`) decides it: true for every round except one with a basis question.
 A round whose author skips its basis question (the `none:` line of rule 14) has no basis question
 after all and expects the note too: the lint and the draft read the skip in `kit_questions.md`
