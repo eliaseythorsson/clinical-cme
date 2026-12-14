@@ -45,8 +45,9 @@ evidence-based feedback, reflection-informed spaced repetition and periodic reas
     the small blueprints `one_level/` and `two_level/`
 - `sim/` — simulation harness (`simulate.py`, personas, saved reports); run with `/simulate`,
   procedure in `sim/README.md`. Run folders (`sim/runs/`) are never committed
-- `docs/` — `maintaining-guidelines.md` (the monthly guideline job; the scheduled task points at
-  this path), `default-blueprint.md`, measurements, `adr/` (architecture decision records) and
+- `docs/` — `tasks/` (the scheduled tasks: `README.md` is the one table, one file per task, each
+  scheduled prompt points at its file), `maintaining-guidelines.md` (the monthly guideline job; the
+  monthly-watch task runs it), `default-blueprint.md`, measurements, `adr/` (architecture decision records) and
   `agents/` (config read by the engineering skills, see below); `docs/README.md` lists them.
   Superseded plans are not kept: git history has them
 
