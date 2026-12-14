@@ -543,7 +543,7 @@ drafts an equivalent blueprint in the same format for you to check.
   - ID-12b  Treatment and latent infection  (aspects: management high, prevention high)
     - Standard regimen and when a shorter four-month regimen is eligible [WHO TB module 4 2025]
     - How drug-induced liver injury during treatment is managed and drugs reintroduced [WHO TB module 4 2025]
-    - Who should be tested and treated for latent infection before biological therapy or transplant [EULAR infections 2022]
+    - Who should be tested and treated for latent infection before biological therapy or transplant [EULAR infection screening points to consider 2022]
 - ID-13  Abdominal and hepatobiliary infection
   - ID-13a  Intra-abdominal infection and abscess  (aspects: management high, disposition medium)
     - Whether a short fixed course suffices after source control [SIS cIAI 2024]
@@ -568,8 +568,8 @@ drafts an equivalent blueprint in the same format for you to check.
     - Whether live vaccines are contraindicated on a given immunosuppressant [EULAR vaccination AIIRD 2026]
     - Revaccination schedule after haematopoietic stem cell transplant [ECIL-7 vaccination 2019]
   - ID-15b  Infection on immunosuppressants and after transplant  (aspects: prevention high, diagnosis high, management medium)
-    - At which steroid dose and duration Pneumocystis prophylaxis is started [EULAR infections 2022]
-    - Which screening is done before biological therapy [EULAR infections 2022]
+    - At which steroid dose and duration Pneumocystis prophylaxis is started [EULAR infection screening points to consider 2022]
+    - Which screening is done before biological therapy [EULAR infection screening points to consider 2022]
 
 ## D. Pulmonary & Critical Care  (weight: 0.64)
 - PULM-01  Pneumonia
