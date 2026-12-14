@@ -5,9 +5,11 @@
 explanatory text of the owner's guideline library, one batch of decision points at a time. The
 procedure, the reader and checker briefs and the faults this tool prevents are in
 `docs/passage-claims-pass.md`. Nothing here ships with the plugin, and nothing it reads or writes
-is ever committed to this repository: the inputs it builds hold guideline text, so they stay in
-the library folder on the owner's computer, and the claims stay there until a domain's pull
-request to the bank. What it prints holds ids, pages and counts, never a guideline's wording.
+is ever committed to this repository: the inputs it builds hold guideline text. Guideline wording
+and PDFs live only on the owner's Mac and in the private `cme-library`; never in a public
+repository, an issue, a pull request, a comment or a doc. The inputs are built in a work folder
+outside any repository, and the claims stay there until a domain's pull request to the bank.
+What it prints holds ids, pages and counts, never a guideline's wording.
 
     python3 passage_claims.py select LIBRARY --bank BANK -n 100 [--prefer ID,PULM] [--only ...]
                               [--exclude points.json ...] [--seed 4420] [--out points.json]
@@ -28,6 +30,13 @@ request to the bank. What it prints holds ids, pages and counts, never a guideli
         over from an earlier edition, and the pages the word cap cut. LIBRARY is the library
         folder (its `_index/library.db` and `_index/cards.jsonl`; the PDFs in it).
 
+    `select`, `gather` and `copytest` take `--from-index DIR` (then LIBRARY is not read: give `-`):
+    DIR holds `library.db` (unpacked from `library.db.gz`) and `cards.jsonl`, as published on the
+    `index` branch of the private `cme-library`. A page is the page's passages in order; a page
+    with no passage is an empty page, flagged as one with no text layer. `--ocr` is refused with
+    it. The index was built from pages whose running heads and feet were already taken out, so
+    `strip_running_lines` does not run again.
+
     python3 passage_claims.py copytest LIBRARY FOLDER [--points ID ...] [--checked YYYY-MM-DD]
         Each claim of `FOLDER/out/<point>.jsonl`: its fields as the bank wants them, its id, its
         source one of the point's, its page inside that source, and no run of eight words shared
@@ -37,7 +46,7 @@ request to the bank. What it prints holds ids, pages and counts, never a guideli
         Every claim of the batch (`FOLDER/out/*.jsonl`) against every other claim of the batch
         and every claim of the bank (a fresh checkout of its main) of the same source, scored
         against the shorter statement. Exit 1 on a DUP. `--show` prints the statements (claims
-        are our own words, but keep them on the computer).
+        are our own words, but keep them in the work folder).
 
     python3 passage_claims.py report FOLDER [--cap 10]
         Counts per point, kind and domain, the points over the cap or under two claims, the gaps
@@ -248,22 +257,31 @@ def decision_parts(decision):
 class Library:
     """The owner's library folder: its database and topic cards under `_index/`, the documents
     in it. `reader(path)` gives a document's pages (by default `pdftotext`, or a `.txt` file's
-    pages split at form feeds); `ocr(path, page)` the text of one page read from its image."""
+    pages split at form feeds); `ocr(path, page)` the text of one page read from its image.
+    With `from_index`, `folder` is a folder holding `library.db` and `cards.jsonl` (the private
+    index, unpacked) and the pages are rebuilt from the database's passages, not read from files."""
 
-    def __init__(self, folder, reader=None, ocr=None):
+    def __init__(self, folder, reader=None, ocr=None, from_index=False):
         self.folder = folder
-        self.db_path = os.path.join(folder, "_index", "library.db")
-        self.cards_path = os.path.join(folder, "_index", "cards.jsonl")
+        self.from_index = from_index
+        if from_index and ocr:
+            raise ValueError("OCR reads page images, and a library read from the index has none")
+        base = folder if from_index else os.path.join(folder, "_index")
+        self.db_path = os.path.join(base, "library.db")
+        self.cards_path = os.path.join(base, "cards.jsonl")
         self.reader = reader or read_pages
         self.ocr = ocr
         db = sqlite3.connect(self.db_path)
         try:
             self.docs = {i: json.loads(j) for i, j in db.execute("select id, json from documents")}
             self._headings = collections.defaultdict(lambda: collections.defaultdict(set))
-            for doc, loc in db.execute("select doc, locator from passages"):
+            self._passages = collections.defaultdict(lambda: collections.defaultdict(list))
+            for doc, loc, text in db.execute("select doc, locator, text from passages order by id"):
                 m = re.match(r"p\. (\d+)(?: · (.*))?$", loc or "")
                 if m and m.group(2):
                     self._headings[doc][int(m.group(1))].add(m.group(2).strip())
+                if m and from_index:
+                    self._passages[doc][int(m.group(1))].append(text or "")
             cols = [r[1] for r in db.execute("pragma table_info(rows)")]
             self.rows = {}
             if "id" in cols:
@@ -289,9 +307,18 @@ class Library:
         return os.path.join(self.folder, self.docs[doc]["file"])
 
     def pages(self, doc):
-        """[page text] of a document, from page 1, running heads and feet taken out."""
+        """[page text] of a document, from page 1, running heads and feet taken out. From the
+        index: the page's passages in order, joined by a blank line; a page with no passage is
+        an empty text, so the page numbers stay right. The index was built from pages whose
+        running lines were already taken out (`document_blocks`), and its passages hold
+        paragraphs, not lines, so `strip_running_lines` does not run on them again."""
         if doc not in self._pages:
-            self._pages[doc] = ei().strip_running_lines(self.reader(self.path(doc)))
+            if self.from_index:
+                found = self._passages.get(doc) or {}
+                last = max(list(found) + [self.docs[doc].get("pages") or 0])
+                self._pages[doc] = ["\n\n".join(found.get(n, [])) for n in range(1, last + 1)]
+            else:
+                self._pages[doc] = ei().strip_running_lines(self.reader(self.path(doc)))
         return self._pages[doc]
 
     def headings(self, doc):
@@ -1168,6 +1195,20 @@ def select(points, bank, n, prefer=(), only=(), exclude=(), seed=4420):
 # ---------------------------------------------------------------- command line
 
 
+FROM_INDEX = (
+    "read the pages from DIR/library.db and DIR/cards.jsonl (the private index, unpacked) "
+    "instead of the PDFs; the `library` argument is then not read (give `-`)"
+)
+
+
+def open_library(a, ocr=None):
+    """The library of a command's arguments: the index folder with `--from-index`, else the
+    library folder."""
+    if a.from_index:
+        return Library(a.from_index, from_index=True)
+    return Library(a.library, ocr=ocr)
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -1180,6 +1221,7 @@ def main(argv=None):
     s.add_argument("--exclude", nargs="*", default=[])
     s.add_argument("--seed", type=int, default=4420)
     s.add_argument("--out")
+    s.add_argument("--from-index", metavar="DIR", help=FROM_INDEX)
     g = sub.add_parser("gather")
     g.add_argument("library")
     g.add_argument("points")
@@ -1190,11 +1232,13 @@ def main(argv=None):
     g.add_argument("--urls")
     g.add_argument("--points", dest="only", nargs="*")
     g.add_argument("--blueprint", help="blueprint.json, for the neighbours of points without cards")
+    g.add_argument("--from-index", metavar="DIR", help=FROM_INDEX)
     c = sub.add_parser("copytest")
     c.add_argument("library")
     c.add_argument("folder")
     c.add_argument("--points", nargs="*")
     c.add_argument("--checked")
+    c.add_argument("--from-index", metavar="DIR", help=FROM_INDEX)
     d = sub.add_parser("dups")
     d.add_argument("folder")
     d.add_argument("--bank", required=True)
@@ -1204,8 +1248,11 @@ def main(argv=None):
     r.add_argument("--cap", type=int, default=CLAIMS_CAP)
     a = ap.parse_args(argv)
 
+    if a.cmd == "gather" and a.from_index and a.ocr:
+        print("--ocr reads page images, and --from-index has none: use one or the other")
+        return 2
     if a.cmd == "select":
-        lib = Library(a.library)
+        lib = open_library(a)
         decisions = {
             p: t
             for p, t in lib.decisions().items()
@@ -1231,7 +1278,7 @@ def main(argv=None):
             # the inputs hold guideline text: never inside this repository
             print("--out must be outside the repository (the inputs hold guideline text)")
             return 2
-        lib = Library(a.library, ocr=ocr_page if a.ocr and ocr_available() else None)
+        lib = open_library(a, ocr_page if a.ocr and ocr_available() else None)
         if a.ocr and not lib.ocr:
             print(
                 "OCR asked for, but pdftoppm or tesseract is missing: empty pages are only flagged"
@@ -1267,7 +1314,7 @@ def main(argv=None):
         print("gaps report: %s" % os.path.join(a.out, "gaps.md"))
         return 0
     if a.cmd == "copytest":
-        lib = Library(a.library)
+        lib = open_library(a)
         meta = _read_json(os.path.join(a.folder, "meta.json"), {})
         bad = total = 0
         for point in a.points or sorted(meta):
