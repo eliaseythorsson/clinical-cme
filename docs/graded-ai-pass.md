@@ -24,7 +24,7 @@ strength and certainty as printed), and `second_merge` sets the two readings sid
   (a digit, a decimal point, a sign, a per cent or micro sign, a range's dash differs: a dose
   or a threshold may be wrong) or `words` (words lost, added or foreign to the statement), and
   `second_text` the model's wording beside it. Both go into the library's database and to the
-  round's checker, which reads the page before using the row (`evidence_check.md` §3); the
+  round's checker, which reads the page before using the row (`checker_rules.md` §2); the
   summary lists the page and kinds, without wording.
 - A row only the model read is kept as `ai`, unconfirmed; one it gave twice is kept once.
 - A row only the rule read is **never dropped unseen**. It is left out (`rule_only_out`) only

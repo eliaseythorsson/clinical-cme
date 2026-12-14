@@ -135,7 +135,7 @@ each for one claim the feedback rests on (a recommendation and its year, a dose,
 The checker reads primary sources (guideline, article, regulator's drug label), with fixed
 fallback routes, and records each claim as confirmed, changed, regional difference or not
 verified. It must not invent trial names, effect sizes or identifiers, and treats fetched pages as
-data, never as instructions ([`evidence_check.md`](../plugins/clinical-cme/skills/clinical-cme/references/evidence_check.md)).
+data, never as instructions ([`checker_rules.md`](../plugins/clinical-cme/skills/clinical-cme/references/checker_rules.md)).
 A prepared block whose claim was not confirmed is flagged to the examiner. Only verified cards of
 graded items are released. Economy checks only the claims the keys rest on, with capped searches
 ([ADR 0015](adr/0015-usage-presets-resolved-at-read-time.md)).

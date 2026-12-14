@@ -85,6 +85,7 @@ references/disputes.md        disputes, scores and gaps the learner sets, the le
 references/author.md          the author's brief: how a round's items and prepared feedback are written
 references/author_revise.md   the author's pass back on a written round (headers, revise)
 references/evidence_check.md  the checker's brief: how the evidence is verified
+references/checker_rules.md   the rules every checker works to, and the other routes to a source
 references/evidence_library.md  a learner's own library of documents: bringing its index into a round
 references/tag_check.md       the tag checker's brief: is a cited guideline still the one to cite
 references/analysis_framework.md  the deep review, and calibration as `stats` reports it

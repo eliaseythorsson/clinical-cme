@@ -7,6 +7,12 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 
 ## Unreleased
 
+- **The tag checker reads 10k characters, not 41k.** The rules every checker works to and the
+  other routes to a source not reached moved out of `evidence_check.md` into a small
+  `checker_rules.md`, read whole by the evidence checker beside its brief and by the tag checker
+  in its place. The round checker with a tag list drops from about 73k characters of reference
+  text to about 42k; the evidence checker reads the same text as before. `evidence_check.md`
+  keeps its section numbers (§3 now points to the new file). No change to what is checked.
 - **Opus for every helper, with Full and with Economy (#468, ADR 0035).** Economy's author and
   checker now run on Opus (were: the conversation's model and Sonnet), and both presets are meant
   for Claude Opus 5.5 or above, so a round started in Sonnet is warned about with Economy too.
