@@ -6,7 +6,7 @@ themed block shares out its rounds, read from the learner's settings, with the e
 as the defaults. Planning, scheduling and the themed blocks read these numbers here and nowhere
 else, so that a simulation and the learner's presets (#200) can vary them.
 
-Where each number comes from (references/state_schema.md §4.3), each layer over the one before:
+Where each number comes from (references/spacing.md §4.3), each layer over the one before:
 
 - the engine's constants (`spacing_defaults`), the base under every preset;
 - the learner's preset (config.spacing_preset, issue #200, ADR 0026): `focused`, `balanced` or
@@ -23,7 +23,7 @@ Where each number comes from (references/state_schema.md §4.3), each layer over
 A new switch of the policy (fact-miss routing #196, card pull-back #197, nearness weights #198)
 is added in three places: a field of SpacingPolicy, its default in
 `spacing_defaults` (a constant in constants.py where the number is the engine's), and its row in
-SPACING_SETTINGS (how config.spacing gives it); then a row in state_schema.md §4.3. A preset that
+SPACING_SETTINGS (how config.spacing gives it); then a row in spacing.md §4.3. A preset that
 should set it names it in SPACING_PRESETS (and the simulation strategy it equals, too).
 """
 

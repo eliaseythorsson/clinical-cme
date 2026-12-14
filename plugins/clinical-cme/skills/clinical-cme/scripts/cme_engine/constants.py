@@ -133,7 +133,7 @@ PARAGRAPH_MAX = 4000  # characters kept of a paragraph
 # Settings that cannot change what a round contains (its plan, its items, its keys, its feedback
 # notes): changing only these keeps the round prepared ahead. Every other setting, including one
 # this list has never heard of, sets it aside. `round_set_at` is here because it only dates the
-# mix: the mix itself (mcqs, focused, case) is not. See state_schema.md §8. `flashcards` is here
+# mix: the mix itself (mcqs, focused, case) is not. See prepared_round.md §8. `flashcards` is here
 # because a round's cards only add to it: a round prepared with them keeps them sealed when the
 # learner turns them off (`save` releases none), and one prepared without them has none (issue #113).
 # `cards_per_round` likewise: `save` releases no more than the budget in effect (issue #203).

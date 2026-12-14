@@ -16,7 +16,7 @@ is a developer tool: it lives here, never in the plugin, and writes only into it
 
 A **strategy** is a JSON file (sim/strategies/): {"name", "label", "note", "config"}. `config` is
 laid over the ledger's settings before the first round: `intervals_days`, `spacing` (the spacing
-policy's fields, cme_engine/spacing.py, state_schema.md §4.3) or any other setting. A strategy names
+policy's fields, cme_engine/spacing.py, spacing.md §4.3) or any other setting. A strategy names
 what differs from the engine's base spacing (the constants, every ledger's spacing until the presets
 of #200), which `apply_strategy` lays down first as the learner's own; S0, the base, has an empty
 config. The learner's presets are three of them: Focused is S7, Balanced S4, Wide S6

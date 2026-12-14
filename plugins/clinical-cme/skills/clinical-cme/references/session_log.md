@@ -38,7 +38,7 @@ Markdown, headings exactly as below (a short qualifier after them is fine):
 Sections follow the order of the round: the short questions, their answers and their feedback,
 then the case, its answers and the final feedback (with `case_first`, the case sections come
 first and there is one feedback section). `cme.py save` assembles it from the files in the work
-folder (`state_schema.md` §6.1): the sealed `present` blocks, `stage2.md`, the answers added
+folder (`work_folder.md` §6.1): the sealed `present` blocks, `stage2.md`, the answers added
 with `cme.py answer`, `feedback_questions.md` and `feedback.md`. The
 "Questions" sections hold the MCQs and the focused questions together, as they were presented
 and answered; a round without a case has no case sections. Write "None." under a section with
@@ -47,7 +47,7 @@ tags, topics, score, format, drill), the reading pointers as the document's `rea
 when the round had a Listening section the picks as its `listening` list, and, with figures on,
 the figure links the feedback gave as its `figures` list, and, when the final feedback as sent
 carries the round's Under the hood note, the note as its `under_the_hood` (`{"item", "topic",
-"title", "text"}`, the prepared text) (`state_schema.md` §2; the page shows all four under
+"title", "text"}`, the prepared text) (`round_forms.md` §2; the page shows all four under
 "Reading, listening & figures"). Each figure is listed with its item and rubric
 element, the finding, the link, the source (`sign_in` when its page needs one), what to look at,
 and whether it was prepared with the round (`found: kit`) or found after the answers (`search`);
@@ -61,7 +61,7 @@ record of how far the feedback was adapted to the answer; it is never written in
 and the ledger does not keep it.
 
 When the kits hold cards (`standards_cards.md` rule 13), `save` also releases the cards of the
-items graded that the source check verified into the document's `cards` list (`state_schema.md`
+items graded that the source check verified into the document's `cards` list (`round_forms.md`
 §2), with the source and date the checker recorded; a card it dropped, or that has no verdict,
 is never released, and an item never reached keeps its cards sealed. `close` writes them as an
 Anki file and, for a page store, as the round's file for the learner's flashcard deck (`deck.md`).
@@ -120,7 +120,7 @@ An erratum corrects an earlier teaching point. Two sources:
   `review` stores it as a pending erratum; `status` reports `pending_errata_count`; the next
   session sets `"pending_errata_logged": "all"`.
   A guideline tag found changed or superseded while a round was prepared makes no erratum by
-  itself: the teaching that rested on it is queued for this check (`state_schema.md` §10).
+  itself: the teaching that rested on it is queued for this check (`guideline_records.md` §10).
 
 `record`/`reflect` assign IDs and print `errata_to_log`. Write each into part B:
 

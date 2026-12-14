@@ -8,13 +8,13 @@ scripts/cme.py and the engine's package beside it, cme_engine/). The commands th
 maintainer live here, at the repo root, and import the engine by path:
 
   key-table       the key-header table of standards.md rule 9, from the engine's KEY_* definitions
-  command-table   the command tables of state_schema.md §6, from the engine's COMMANDS rows
-  file-table      the work-folder file table of state_schema.md §6.1, from the engine's WORK_FILES
+  command-table   the command tables of commands.md §6, from the engine's COMMANDS rows
+  file-table      the work-folder file table of work_folder.md §6.1, from the engine's WORK_FILES
   reading-load    the reference text each role reads in a round, against its ceiling
                   (docs/reading-load.md)
   blueprint-md    convert a Markdown blueprint into the JSON the engine reads
   central-checks  the monthly job on templates/guideline_checks.json (docs/maintaining-guidelines.md)
-  apply-mapping   move a ledger with history onto a two-level blueprint, once (state_schema.md §9)
+  apply-mapping   move a ledger with history onto a two-level blueprint, once (ledger_mapping.md §9)
   monthly-papers  the monthly job's papers newer than the cited guideline (issue #278; Part C of
                   docs/maintaining-guidelines.md)
   episode-index   the podcast episode index the weekly job publishes (episode_index.py, issue #238)
@@ -113,7 +113,7 @@ def cmd_key_table(args):
     sys.stdout.write("%s\n%s\n%s\n" % (KEY_TABLE_OPEN, key_header_table(), KEY_TABLE_CLOSE))
 
 
-# ---------------------------------------------------------------- command and file tables (state_schema.md §6, §6.1)
+# ------------------------------------------- command and file tables (commands.md §6, work_folder.md §6.1)
 #
 # Printed from the engine's own rows (COMMANDS, MAINTENANCE_COMMANDS, WORK_FILES in
 # cme_engine/tables.py), between their markers; tests/test_tables.py fails when the pasted copy
@@ -135,7 +135,7 @@ def markdown_table(head, rows):
 
 
 def command_table():
-    """The command tables of state_schema.md §6, as Markdown: the protocol's, then the maintenance tools'."""
+    """The command tables of commands.md §6, as Markdown: the protocol's, then the maintenance tools'."""
     return "\n".join(
         [
             markdown_table(("Command", "Use"), cme.COMMANDS),
@@ -148,7 +148,7 @@ def command_table():
 
 
 def file_table():
-    """The work-folder file table of state_schema.md §6.1, as Markdown."""
+    """The work-folder file table of work_folder.md §6.1, as Markdown."""
     return markdown_table(("File", "Written by", "Read by"), cme.WORK_FILES)
 
 
@@ -163,12 +163,12 @@ def command_names():
 
 
 def cmd_command_table(args):
-    """Print the command tables for references/state_schema.md §6 (between their two markers)."""
+    """Print the command tables for references/commands.md §6 (between their two markers)."""
     sys.stdout.write("%s\n%s\n%s\n" % (COMMAND_TABLE_OPEN, command_table(), COMMAND_TABLE_CLOSE))
 
 
 def cmd_file_table(args):
-    """Print the work-folder file table for references/state_schema.md §6.1 (between its two markers)."""
+    """Print the work-folder file table for references/work_folder.md §6.1 (between its two markers)."""
     sys.stdout.write("%s\n%s\n%s\n" % (FILE_TABLE_OPEN, file_table(), FILE_TABLE_CLOSE))
 
 
@@ -268,6 +268,12 @@ READING_LOAD = (
         42000,
     ),
     ("Tag checker", ("checker_rules.md", "tag_check.md", "standards_region.md"), 12000),
+    # the old state_schema.md, one file per section: a round opens one when SKILL.md's row says
+    ("Lookup: a command (commands.md, its table generated)", ("commands.md",), 64000),
+    ("Lookup: the work folder or the round's clock", ("work_folder.md",), 15500),
+    ("Lookup: spacing, blocks or the theme", ("spacing.md",), 30000),
+    ("Lookup: the grading or reflection form", ("round_forms.md",), 21500),
+    ("Lookup: a field of the ledger", ("state_layout.md",), 40000),
     ("Prepare-only session", ("prepare_only.md", "preparing.md", "publishing.md"), 20000),
     (
         "Progress review",
@@ -637,14 +643,14 @@ def cmd_central_checks(args):
 # so since issue #135 it is a maintenance command: it runs on a work folder the engine opened
 # (`cme.py open`), writes the publish set through the engine's commit step, and the engine's
 # `publish` then writes it. It is not a step of the job: a rebase does not apply it again, so
-# publish the job at once after it (state_schema.md §9).
+# publish the job at once after it (ledger_mapping.md §9).
 
 MAPPING_TYPES = {"mcq": "mcq", "focused": "focused", "case": "case", "essay": "case"}
 
 
 def read_mapping(path):
     """The mapping file as {"name", "items": [...], "gaps": [...], "topics": [...], "text"}: JSON
-    (state_schema.md §9) or a markdown table with the columns Session, Item, Recorded under and
+    (ledger_mapping.md §9) or a markdown table with the columns Session, Item, Recorded under and
     Goes to (a row whose Session is "gap" maps the open gap on its topic; "topic" retires the
     topic into the one it goes to; a Session cell may list several sessions; the first id in
     Goes to is the target, so "CARD-02d (touches CARD-10b)" and "stays GEN-10" read as meant)."""
@@ -794,7 +800,7 @@ def apply_mapping(st, mapping, today):
     _retire_records(st, retire, bpt, affected)
     new_records = _records_from_items(st, sources, history, topics_before)
     # the rounds the mapping changed, or that were the latest on a topic it changed, can no longer
-    # be applied again: their undo records no longer fit the ledger (state_schema.md §9)
+    # be applied again: their undo records no longer fit the ledger (ledger_mapping.md §9)
     affected.discard(None)
     frozen = _freeze_rounds(st, changed_sessions, affected, date)
     for g in st["gaps"]:

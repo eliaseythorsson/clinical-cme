@@ -70,7 +70,8 @@ def test_a_ledger_without_a_region_gets_the_default():
 
 def test_no_iceland_default_in_the_shipped_plugin():
     # issue #56: Iceland/Europe is named only as a region the central tag checks are for (and its
-    # alias in the schema), and in the changelog; the upgrade step that kept it went with #135
+    # alias in guideline_records.md, once state_schema.md §10), and in the changelog; the upgrade
+    # step that kept it went with #135
     import glob
     import os
 
@@ -85,7 +86,7 @@ def test_no_iceland_default_in_the_shipped_plugin():
             assert "Icelandic" not in text, path
             if "Iceland" in text:
                 naming.add(os.path.basename(path))
-    assert naming <= {"state_schema.md", "guideline_checks.json", "CHANGELOG.md"}
+    assert naming <= {"guideline_records.md", "guideline_checks.json", "CHANGELOG.md"}
     assert cme.DEFAULT_CONFIG["guideline_region"] == "International"
 
 

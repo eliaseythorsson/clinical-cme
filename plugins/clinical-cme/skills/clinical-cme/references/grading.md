@@ -169,7 +169,7 @@ Use this wording, adapted to the round's topics:
 > A short reply like "3, 4, 2, 5, 3 · 3 · solid on X, shaky on Y" is plenty. Reply **skip** to
 > save without a reflection.
 
-How the reply is used (the reflection form; `state_schema.md` §3–4):
+How the reply is used (the reflection form; `round_forms.md` §3, `spacing.md` §4):
 - Comfort per topic is compared with the graded mastery. Feeling secure while scoring
   low (comfort ≥ mastery + 2) marks the topic **overconfident**: it is not advanced and
   returns after three days. Scoring well while feeling unsure marks it

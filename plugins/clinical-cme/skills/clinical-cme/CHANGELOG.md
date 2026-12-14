@@ -7,6 +7,13 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 
 ## Unreleased
 
+- **The ledger and command reference is one file per section.** `state_schema.md` (199k
+  characters) is now an index; its sections are files of their own, numbering kept:
+  `state_layout.md` (§1), `round_forms.md` (§2–3), `spacing.md` (§4–5), `commands.md` (§6),
+  `work_folder.md` (§6.1–6.2), `page_state.md` (§7), `prepared_round.md` (§8),
+  `ledger_mapping.md` (§9) and `guideline_records.md` (§10). A lookup opens one whole file
+  (15k–63k) instead of a line range of a 199k file, and pointers name the file. No change to
+  what any section says.
 - **An author writing one part reads only that part's design.** `case_design.md` keeps what
   every item needs; the MCQs and focused questions (§6, §11) moved to `question_design.md` and
   the case formats (§5) to `case_formats.md`, section numbers kept. An author started for the

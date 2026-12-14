@@ -14,7 +14,7 @@ round that was not prepared (in `unprepared.md`)
   written in full — short questions, case Stage 1 with its results bank, and the finished text
   of both feedbacks (the kits' prepared blocks, `standards_kits.md` rule 8) — its evidence is
   checked, and all of it is kept, packed, in the store
-  (`state_schema.md` §8). The next session reads the store and presents; it writes and looks
+  (`prepared_round.md` §8). The next session reads the store and presents; it writes and looks
   up nothing before the learner starts, before the case appears, or before either feedback.
 - **Evidence is never looked up while the learner waits.** Searches would show the topic, so
   the examiner may run them only after a part's answers are in. Checkers run them out of the
@@ -31,7 +31,7 @@ round that was not prepared (in `unprepared.md`)
 - **Guideline tags are re-checked here too** (ADR 0011, ADR 0013): the guideline each decision
   point of the blueprint cites is a baseline. The default blueprint's tags are checked
   centrally, in the plugin's own repo, and arrive with plugin updates (the central records,
-  `state_schema.md` §10); `prepare` reads them with the learner's own records, the newer per
+  `guideline_records.md` §10); `prepare` reads them with the learner's own records, the newer per
   tag. Each preparation checks the tags the next round's items rest on when their newest record
   is older than 90 days, and sweeps only the tags the central records do not cover (the
   learner's own areas, another specialty's blueprint; every region reads a central set, one

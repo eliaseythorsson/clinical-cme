@@ -152,7 +152,7 @@ at the next progress review ([ADR 0011](adr/0011-guideline-tags-overlaid-not-rew
 ## Scheduling
 
 The schedule is computed by the engine from the ledger, under unit test
-([`state_schema.md` §4](../plugins/clinical-cme/skills/clinical-cme/references/state_schema.md#4-spacing-rules-applied-by-save-and-close)).
+([`spacing.md` §4](../plugins/clinical-cme/skills/clinical-cme/references/spacing.md#4-spacing-rules-applied-by-save-and-close)).
 
 **Answers and confidence.** Each topic sits on a ladder of intervals (1, 3, 7, 16, 35, 90 days by
 default). Mastery 4 or above advances a step, 2.5–3.5 holds, 2 or below resets. A correct MCQ

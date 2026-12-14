@@ -4,7 +4,7 @@
 and `blueprint.json`, with the decision points and aspect importance per sub-topic; weights
 there are the shares below scaled so that the largest, 14%, is 1.0. The retired ids stay listed,
 marked `(retired)`, so that old ledgers keep resolving them. An existing learner moves onto it
-through `settings --blueprint` and a mapping (`references/state_schema.md` §9).
+through `settings --blueprint` and a mapping (`references/ledger_mapping.md` §9).
 
 144 diseases and 347 sub-topics in 16 areas, for the two-level blueprint of #81: **the
 disease returns on schedule; the sub-topic rotates and is recorded.**

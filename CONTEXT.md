@@ -4,7 +4,7 @@ Blinded clinical self-assessment for practising physicians: short rounds of ques
 graded against current evidence, with a schedule that brings weak topics back.
 
 This is a glossary: what each term means and which words to avoid. Mechanics (fields, numbers,
-commands) live where the pointer says: `state_schema.md` and the other files in the skill's
+commands) live where the pointer says: the files `state_schema.md` indexes, the other files in the skill's
 `references/`, and `docs/adr/`.
 
 ## Rounds and items
@@ -390,10 +390,10 @@ A topic whose spacing date has come, or a gap ready for its retest.
 A short question on an untested topic outside the theme, so breadth is not lost.
 
 **Drill-down**:
-Successive rounds coming back to one topic after wrong answers; limited, with a **pause** of at least a week (`state_schema.md` §4.3).
+Successive rounds coming back to one topic after wrong answers; limited, with a **pause** of at least a week (`spacing.md` §4.3).
 
 **Spacing policy**:
-Every number that decides when a topic returns and how a block shares its rounds, read from the learner's settings over their preset over the **base** (`spacing.py`, `state_schema.md` §4.3).
+Every number that decides when a topic returns and how a block shares its rounds, read from the learner's settings over their preset over the **base** (`spacing.py`, `spacing.md` §4.3).
 _Avoid_: spacing constants, schedule config
 
 **Spacing preset**:
@@ -543,7 +543,7 @@ _Avoid_: evidence ladder (that is `config.evidence_ladder`), verdict cascade
 
 **Maintenance script**:
 `maintain.py` at the repo root: the maintainer's commands; never ships (ADR 0019).
-_Avoid_: maintenance tools (in `state_schema.md` §6 that names the engine's own), dev script
+_Avoid_: maintenance tools (in `commands.md` §6 that names the engine's own), dev script
 
 **Module map**:
 The comment in `cme_engine/__init__.py` naming the engine's modules in import order and what each holds (ADR 0024).

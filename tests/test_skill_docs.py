@@ -101,6 +101,15 @@ def test_section_pointers_into_the_split_references_exist():
         "evidence_check.md",
         "analysis_framework.md",
         "session_log.md",
+        "state_layout.md",
+        "round_forms.md",
+        "spacing.md",
+        "commands.md",
+        "work_folder.md",
+        "page_state.md",
+        "prepared_round.md",
+        "ledger_mapping.md",
+        "guideline_records.md",
     )
     sections = {
         name: set(
@@ -125,7 +134,7 @@ def test_section_pointers_into_the_split_references_exist():
                     "%s points at %s §%s" % (os.path.basename(path), name, n)
                 )
                 found += 1
-    assert found > 40
+    assert found > 80
 
 
 def test_listening_is_described_where_each_reader_looks_for_it():
@@ -159,7 +168,7 @@ def test_listening_is_described_where_each_reader_looks_for_it():
     # reading pointers as data, for the page's Reading & listening view (issue #51)
     assert "`round.json` as `reading`" in guide and "`reading`" in doc("session_log.md")
     assert "`round.json` as `listening`" in listening
-    assert "- `reading`:" in doc("state_schema.md") and "- `library`:" in doc("state_schema.md")
+    assert "- `reading`:" in doc("round_forms.md") and "- `library`:" in doc("page_state.md")
     skill = read(SKILL_MD)
     assert "`listening.on`" in skill and "`podcast_sources`" in skill
     assert "`reading`, `listening` and `figures` only" in skill
@@ -181,7 +190,7 @@ def test_evidence_depth_is_described_where_each_reader_looks_for_it():
     )  # its own file (#92)
     depth = doc("evidence_depth.md")
     assert "# Evidence depth" in depth and "Missed today → the first depth, in full" in depth
-    schema = doc("state_schema.md")
+    schema = doc("spacing.md")
     assert "### 4.2 Evidence depth" in schema
     for n, (name, need) in enumerate(cme.EVIDENCE_DEPTHS, 1):
         assert "| %d `%s` | %d" % (n, name, need) in depth, (
@@ -196,7 +205,7 @@ def test_evidence_depth_is_described_where_each_reader_looks_for_it():
         "onboarding.md"
     )
     assert "**Evidence depth**" in read(os.path.join(ROOT, "CONTEXT.md"))
-    assert "`depth`" in doc("state_schema.md") and "`given`" in depth
+    assert "`depth`" in doc("spacing.md") and "`given`" in depth
 
 
 def test_the_examiner_reads_one_brief_before_grading():

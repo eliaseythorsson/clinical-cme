@@ -1094,7 +1094,7 @@ def check_listening(rnd):
         problems.append("no session document to check")
     elif not isinstance(picks, list):
         problems.append(
-            "the session document has no `listening` list (round.json `listening`, state_schema.md §2)"
+            "the session document has no `listening` list (round.json `listening`, round_forms.md §2)"
         )
     feedback = rnd.a.get("feedback") or ""
     if rnd.doc is not None and not LISTENING_HEAD_RE.search(feedback):

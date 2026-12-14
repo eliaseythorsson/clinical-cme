@@ -20,9 +20,10 @@ whatever the set lists; it is cumulative, so a failed publish is covered by the 
 
 A job is one work folder. The commands, what each takes and prints, and the files of the work
 folder are tabled once, in COMMANDS, MAINTENANCE_COMMANDS and WORK_FILES (tables.py): the repo's
-`maintain.py command-table` and `maintain.py file-table` print them as references/state_schema.md
-(§6, §6.1) holds them. A round in short: start → present → answer (which writes the grading form,
-round.json) → save → answer --part reflection (the reflection form) → close.
+`maintain.py command-table` and `maintain.py file-table` print them as references/commands.md
+(§6) and references/work_folder.md (§6.1) hold them. A round in short: start → present → answer
+(which writes the grading form, round.json) → save → answer --part reflection (the reflection
+form) → close.
 
 The learner's date: `open`, `start` and `init` fix the job's date, from `--today YYYY-MM-DD`
 (before the command; the learner's local date), else profile.utc_offset, else UTC, and note it in

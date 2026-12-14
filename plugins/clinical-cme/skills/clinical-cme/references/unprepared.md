@@ -5,7 +5,7 @@ ahead, and why, is `preparing.md` §1. `turn` gives the helpers to start (`next.
 says what is missing (`next.fix`); this file is what you do when you write it yourself.
 
 `prepared.used` is false in the `start` output (a first round, a changed mix, a setting that
-changes the round (`state_schema.md` §8), a one-off option, or a preparation that did not finish): the round is written at the session
+changes the round (`prepared_round.md` §8), a one-off option, or a preparation that did not finish): the round is written at the session
 from `<work>/plan.json`, the first part before the opening message and the rest while the
 learner answers. If `prepared.ready` lists some files, only what is missing is written.
 
