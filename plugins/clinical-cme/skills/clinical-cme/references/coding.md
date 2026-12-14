@@ -38,7 +38,7 @@ it to the Stage 1 answer. Score content, not prose: terse notes can score full m
 | `E` | Explanation of the lead diagnosis | 0–2 | Supporting and opposing data explained for the lead diagnosis |
 | `A` | Alternative diagnoses explained | 0–2 | Reasons given for each alternative's place in the ranking |
 
-The case prompt asks for a one-sentence problem summary (`case_design.md` §5), so `I` and
+The case prompt asks for a one-sentence problem summary (`case_formats.md` §5), so `I` and
 `PR` always have something to score.
 
 ## 3. Errors

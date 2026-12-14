@@ -202,6 +202,10 @@ AUTHOR_ALWAYS = (
     "standards_kits.md",
     "standards_cards.md",
 )
+# case design: the common file and each part's own (author.md §1, step 2)
+DESIGN = ("case_design.md", "question_design.md", "case_formats.md")
+DESIGN_QUESTIONS = ("case_design.md", "question_design.md")
+DESIGN_CASE = ("case_design.md", "case_formats.md")
 # ... and these only when the plan turns them on: listening, positions, a basis question, topic cards
 AUTHOR_OPTIONAL = (
     "standards_listening.md",
@@ -229,21 +233,32 @@ READING_LOAD = (
     ("Examiner, turn 5 and the close", ("session_log.md", "preparing.md"), 20000),
     (
         "Author, nothing optional on",
-        ("author.md",) + AUTHOR_ALWAYS + ("case_design.md", "feedback_guide.md"),
-        107500,
+        ("author.md",) + AUTHOR_ALWAYS + DESIGN + ("feedback_guide.md",),
+        108500,
+    ),
+    (
+        "Author, Parts: questions (or questions+kit), nothing optional on",
+        ("author.md",) + AUTHOR_ALWAYS + DESIGN_QUESTIONS + ("feedback_guide.md",),
+        105000,
+    ),
+    (
+        "Author, Parts: case (the questions' kit already written), nothing optional on",
+        ("author.md",) + AUTHOR_ALWAYS + DESIGN_CASE + ("feedback_guide.md",),
+        101500,
     ),
     (
         "Author, every option on (listening, positions, basis question, topic cards)",
-        ("author.md",) + AUTHOR_ALWAYS + AUTHOR_OPTIONAL + ("case_design.md", "feedback_guide.md"),
-        120000,
+        ("author.md",) + AUTHOR_ALWAYS + AUTHOR_OPTIONAL + DESIGN + ("feedback_guide.md",),
+        121000,
     ),
     (
         "Author, claims first (author_claims.md beside author.md), every option on",
         ("author.md", "author_claims.md")
         + AUTHOR_ALWAYS
         + AUTHOR_OPTIONAL
-        + ("case_design.md", "feedback_guide.md"),
-        129000,
+        + DESIGN
+        + ("feedback_guide.md",),
+        130000,
     ),
     ("Evidence checker (each)", ("evidence_check.md", "checker_rules.md") + STANDARDS_PARTS, 75000),
     ("Round checker, claims first (one a round)", ROUND_CHECK, 34000),

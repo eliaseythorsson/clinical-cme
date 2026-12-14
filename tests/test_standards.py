@@ -693,7 +693,7 @@ def test_rule_15_no_pure_recall_mcqs_is_written_once_and_the_checker_flags_it():
     assert "MCQs flagged pure recall (§1.2)" in check
     revise = flat(read(os.path.join(REFERENCES, "author_revise.md")))
     assert '"Pure recall (rule 15)"' in revise
-    assert "rule 15" in flat(read(os.path.join(REFERENCES, "case_design.md")))
+    assert "rule 15" in flat(read(os.path.join(REFERENCES, "question_design.md")))
 
 
 def test_ecg_terms_and_societies_need_no_spelling_out():
@@ -747,6 +747,8 @@ ROLE_READS = {
         "standards_cards.md",
         "standards_evidence.md",
         "case_design.md",
+        "question_design.md",
+        "case_formats.md",
         "feedback_guide.md",
     ],
     "evidence_check.md": [

@@ -197,7 +197,7 @@ these findings mean. The fact may still be needed to answer; it is never all the
    function, an allergy, a result that changes the drug, the dose or the next step), it is not.
 2. **What to write instead.** Keep the topic, the sub-topic and the reason the plan gives; put the
    patient's features to work, so that the keyed option is right for this patient and a
-   distractor is right for a neighbouring one (`case_design.md` §6). Give the fact its card
+   distractor is right for a neighbouring one (`question_design.md` §6). Give the fact its card
    unless the plan's `card_facts` already has it; it counts against the MCQ's cap, and with
    flashcards off it gets none. The rule holds all the same.
 3. **The example.** "A man with neutropenic fever has a reversed halo sign on CT: which organism

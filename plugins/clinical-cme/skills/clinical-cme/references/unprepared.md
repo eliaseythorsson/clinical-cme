@@ -13,7 +13,7 @@ learner answers. If `prepared.ready` lists some files, only what is missing is w
   `<work>/plan.json`, Write into `<work>`, Parts `questions`; `case` if the round has no short
   questions), wait, then run `turn`: its `next.present` is the text to send, after the `say`
   lines the start gave. Without an author: read
-  `author.md`, what its §1 lists (the rulebook's files, `case_design.md`) and `plan.json`
+  `author.md`, what its §1 lists (the rulebook's files, `case_design.md` and the part's own design file) and `plan.json`
   (never paste it) and write
   `<work>/sealed_questions.md` yourself (`author.md` §3), in the file and not in your
   reasoning; its `present` block is the text.

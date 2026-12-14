@@ -1,6 +1,6 @@
 # Drills: provoking a known thinking pattern
 
-Read by the author when the plan attaches a `drill` to an item (`case_design.md` §11.5 for a
+Read by the author when the plan attaches a `drill` to an item (`question_design.md` §11.5 for a
 focused question), and by the examiner for the reveal of a drilled item (`feedback_guide.md` §2 A).
 
 When `plan` attaches a `drill` to the case, the last progress review found a recurring

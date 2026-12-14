@@ -3,7 +3,7 @@
 The author's brief for a round prepared ahead when the learner's setting `claims_first` is on
 (the plan says `"claims_first": true`; ADR 0031). Everything of `author.md` (same folder) holds,
 read whole with what its §1 lists: the rulebook (`standards.md` and its files, among them
-`standards_kits.md` for rule 8 and `standards_cards.md` for rule 13), `case_design.md`, the
+`standards_kits.md` for rule 8 and `standards_cards.md` for rule 13), `case_design.md` with its part files, the
 plan, the parts and their order, the sealed files with their key headers and rubric blocks
 (rule 9), the text to present, the kits and their prepared blocks (rule 8), the cards and the
 check of its §4. This brief changes only where the facts come from and how each is cited.

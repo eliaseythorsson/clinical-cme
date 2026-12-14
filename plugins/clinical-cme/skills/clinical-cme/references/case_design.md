@@ -15,7 +15,7 @@ is designed so that its content does not give it away either.
 
 ## 2. Short questions first, and on other topics
 
-The short questions — the MCQs and any focused questions (§11), in that order, in one message —
+The short questions — the MCQs and any focused questions (`question_design.md` §11), in that order, in one message —
 are presented, answered **and given their feedback before** the case is shown
 (`config.item_order` `mcqs_first`). The case therefore cannot help with them. To stop them, and
 the teaching in their feedback, from cueing the case, they must be about something else
@@ -105,7 +105,7 @@ ACTH level or a cardiac MRI announces the diagnosis.
 - Specialised results (urine electrolytes and osmolality, autoantibodies, hormone
   levels and dynamic tests, genetic tests, specialised imaging, biopsy or cytology,
   CSF beyond basic studies) are not handed over up front. The learner has to ask for
-  them (see §5). The decisive test least of all: rule 7.
+  them (`case_formats.md` §5). The decisive test least of all: rule 7.
 - When a key clue must be present at the start (an exposure, a medication, a family
   history), write it at the same level of detail as the surrounding unremarkable items
   and place it among them. It must never be the only unusual detail in the vignette.
@@ -123,82 +123,11 @@ alternatives as well.
 
 ## 5. Case formats
 
-The setting `case_format` chooses the format (`unfolding`, `discriminate`, or `alternate`);
-`plan` applies it (`case_format` in `plan.json`) and drops to `discriminate` for very short
-sessions.
-
-### Discriminate (one step)
-Give the presentation and the standard workup only. Ask:
-
-0. A one-sentence summary of the problem, as you would open a case presentation (problem
-   representation).
-1. Your differential diagnosis, ranked, with the main argument for and against each of
-   the top three.
-2. The next two to four investigations you would order to separate them, and for each,
-   the result that would move you toward or away from each leading diagnosis.
-3. What you would do while awaiting results (immediate management, monitoring,
-   disposition).
-
-Grade the quality of the reasoning and the discriminating strategy. The feedback reveals
-the final diagnosis and shows the actual results of the decisive tests.
-
-### Unfolding (two steps)
-**Stage 1** is the Discriminate prompt above. After the learner answers Stage 1, present
-**Stage 2** without any grading or comment yet. So that Stage 2 can go out at once, the sealed
-case holds a **results bank**, written with the case: the result of every investigation a
-competent clinician might reasonably order here (typically ten to fifteen: the decisive ones,
-the tempting low-yield ones and the specialised ones), each as it would be reported, plus the
-clinical course and the Stage 2 questions. The bank sits between `<!-- bank -->` and
-`<!-- /bank -->` and holds no diagnosis or key: it is all the assistant running the round reads
-before the final answers. Stage 2 is assembled from it once the learner has answered Stage 1:
-
-- Give the results of every test the learner ordered, written realistically (normal,
-  non-specific and abnormal results alike). A test that is not in the bank gets a realistic
-  result consistent with the case, written on the spot.
-- If they did not order the decisive test, add it as "Results also available (ordered by
-  the admitting team / consultant)", together with one or two other reasonable tests,
-  so that the decisive one is not singled out.
-- Advance the clinical course if useful (response to initial treatment, a new finding).
-- Ask for the final diagnosis, the specific management plan (drugs, doses where they
-  matter, targets, monitoring) and disposition or follow-up.
-
-Do not let Stage 2 grade or hint at Stage 1. Keep both stages in the final feedback. After
-sending Stage 2, write its text exactly as sent to `stage2.md` in the work folder: the log
-copies it from there, and the sealed case stays closed.
-
-### Answer format prompt
-Close the presentation with a short instruction such as:
-
-> Answer each part in your own words; brief notes are fine. For each answer you may add
-> how sure you are (sure / unsure / guess) and anything specific you are unsure about.
-> The feedback will concentrate on those points.
-
-Confidence and stated uncertainty are optional, but when given they drive both the
-depth of feedback and the spacing of the topic.
+In `case_formats.md`, for the case.
 
 ## 6. MCQs (single best answer)
 
-- Clinical stem (patient, setting, findings) followed by a single, focused lead-in
-  question ("What is the most appropriate next step?"). The lead-in must be answerable
-  before reading the options.
-- It tests a decision or an interpretation, never a fact recalled for its own sake: that fact
-  becomes a card (rule 15, `standards_cards.md`).
-- Four or five options, homogeneous in kind (all diagnoses, all tests or all
-  management steps), similar in length and specificity. The correct option must not be
-  the longest, the most hedged or the only one using guideline language.
-- Distractors must be plausible to a competent clinician: the right action in a
-  neighbouring scenario, an outdated recommendation, the correct drug at the wrong time.
-- Vary the position of the correct answer between items and between rounds.
-- Apply the same rarity budget: the stem carries data that bear on several options, not
-  only on the correct one.
-- When re-testing an open gap (the plan's `retest_gap`), put the same decision point in a new
-  clinical context; the aim is to test transfer, not recall of the earlier vignette. The key
-  header names the gap (`retests: G0007`, rule 9).
-- MCQs are presented first, on their own. Each stem must stand alone: no "the patient above",
-  and no reference to the case.
-- Write the key before the stem (in the sealed file: the correct answer and its one-line
-  reason, then a few words per distractor on the scenario in which it would be right). A
-  distractor without such a scenario is not plausible; replace it.
+In `question_design.md`, for the short questions.
 
 ## 7. Difficulty and conventions
 
@@ -236,9 +165,9 @@ work through the list in your thinking: there it would expose the content it che
 9. If this round has a drill, is the trap fair, avoidable from the data given, and invisible
    as a trap (`drills.md`)?
 10. Does each focused question ask for exactly one decision, open-ended (no options), with the
-    reasoning required in the lead-in (§11.2)?
+    reasoning required in the lead-in (`question_design.md` §11.2)?
 11. Does it have one best answer under the learner's guidelines, with the acceptable
-    alternatives and the unacceptable answers written in the key before it is sent (§11.3)?
+    alternatives and the unacceptable answers written in the key before it is sent (`question_design.md` §11.3)?
 12. Can it be answered from the vignette in a few lines and about three or four minutes, without
     any datum that is there only because it is the answer (§4)?
 13. Is each focused question different from every `already_used` stem for its topic, and from
@@ -253,14 +182,14 @@ Fix anything that fails before presenting the round.
 
 ## 9. Drills: provoking a known thinking pattern
 
-Only when the plan attaches a `drill`: how the case (or a focused question, §11.5) is built
+Only when the plan attaches a `drill`: how the case (or a focused question, `question_design.md` §11.5) is built
 around it, the drill codes and what the feedback and the round JSON record: `drills.md`.
 
 ## 10. Novelty: never reuse a vignette
 
 `plan` lists, for each chosen topic, the cases and MCQ stems already used (`already_used`),
 plus the most recent cases on any topic. A re-test of the same topic must use a different
-patient, setting, presentation and twist; the decision point may be the same (§6). Where the
+patient, setting, presentation and twist; the decision point may be the same (`question_design.md` §6). Where the
 blueprint has two levels, the plan names the sub-topic (`subtopic`) and its decision points:
 the item is written to that sub-topic, so the disease returns on schedule while what is asked
 of it rotates; `already_used` carries each earlier stem's sub-topic. The key
@@ -269,83 +198,4 @@ question's `stem_summary` and each focused question's `aspect` (rule 9).
 
 ## 11. Focused questions (mini-case, one free-text decision)
 
-A focused question sits between the MCQ and the case. Like an MCQ it is short and on one topic;
-like the case it is answered in the learner's own words and graded on the reasoning. It tests
-one decision point and shows *why* the learner chose what they chose, which an MCQ cannot.
-`plan` gives each one a topic, a reason and an `aspect_hint` (the aspect tested least
-recently). Use the hint unless the item re-tests an open gap: then ask about the gap's decision
-point, in a new clinical context (§6, transfer). If the hint fits the topic badly (a prognosis
-question on a topic where nothing about prognosis changes care), take the next-best aspect.
-
-### 11.1 The vignette (about 100–200 words)
-
-- Patient (age, sex), setting, presenting problem with its timeline.
-- Relevant history in one or two lines: past history (including one item that does not
-  matter), medications with doses where they matter, allergies; social history when it could
-  matter.
-- Vital signs, and the results a clinician would actually have **at this decision point**: the
-  routine set for the setting (§3), abbreviated to what bears on the question and on its
-  plausible alternatives. Units as in rule 3.
-- One realistic but non-contributory finding.
-- The rarity budget (§4) and rule 7 hold. One exception: for an `interpretation` question the
-  result to interpret is given — that is the question — but it must be one a team would
-  plausibly have, and the vignette must still fit two or three alternatives.
-
-### 11.2 The lead-in: one decision, open, reasoned
-
-End with a single question that asks the learner to commit and to justify. Patterns by aspect:
-
-| Aspect | Lead-in pattern |
-|---|---|
-| `diagnosis` | What is the most likely diagnosis, and which findings favour it over the main alternative? |
-| `interpretation` | How do you interpret these results, and what do they mean for this patient now? |
-| `testing` | What single investigation would you do next, and how would its result change what you do? |
-| `management` | What would you do now? Be specific (drug, dose, route or target where it matters) and say why. |
-| `disposition` | Where should this patient be managed (or can they go home), and why? What would change that? |
-| `prevention` | What would you recommend to prevent this or its recurrence, and why for this patient? |
-| `prognosis` | What would you tell the patient about the likely course, and what drives that estimate? |
-
-- Exactly one decision. No "list", "name three" or "discuss"; no two-part questions on different
-  decisions. Asking for the reason, or for what would change the decision, is part of the one
-  decision.
-- The question must be answerable without options (there are none) and in a few lines.
-- Test what changes care — a threshold, a choice of drug, a next step, a red flag — not trivia
-  (eponyms, percentages, history) unless that number drives the decision.
-- The lead-in must not name the diagnosis when the aspect is not `diagnosis` unless a
-  clinician would already know it at that point (then the vignette says so, as a referral
-  would: "admitted with confirmed …").
-
-### 11.3 The key (sealed, written before sending)
-
-In `sealed_questions.md`, for each focused question:
-
-- **Best answer** in two to four sentences, with the guideline or evidence it rests on (to be
-  verified before grading; put the searches on the verification list).
-- **Rubric**, in the key's rubric block (`standards.md` rule 9), which the examiner marks in the
-  grading form: two to four elements, each one line — usually (1) the decision; (2) the decisive
-  reason or discriminating finding; (3) the safety element, threshold or dose that matters;
-  (4) optionally, what should change the decision.
-- **Acceptable alternatives** (defensible under current guidance or regional variation, and
-  how they score) and **unacceptable answers** (unsafe, outdated) — decided now, not after
-  reading the learner's answer.
-- `aspect` and `stem_summary` (in the key header), and the separation check against the case
-  and the other questions.
-
-### 11.4 Presentation
-
-Focused questions follow the MCQs in the same message, numbered on ("Question 4 — focused").
-End the message with one answer prompt covering both kinds, for example:
-
-> For Questions 1–3 reply with a letter; for Question 4 answer in a few lines — your decision and
-> why. For each you may add sure / unsure / guess and anything specific you are unsure about.
-> Feedback on these comes as soon as you answer, then the case.
-
-Without a case in the round, end with "Feedback comes as soon as you answer."; without MCQs,
-ask only for the free-text answers.
-
-### 11.5 Drills
-
-When the round has no case, `plan` may attach a drill to the first focused question (never the
-patterns that need two stages or a full differential: anchoring, search satisficing, problem
-representation, differential). Build one tempting wrong turn into the vignette, as in `drills.md`, and
-keep it fair and invisible.
+In `question_design.md`, for the short questions.

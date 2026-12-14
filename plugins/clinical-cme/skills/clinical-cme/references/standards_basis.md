@@ -12,7 +12,7 @@ now?"; ADR 0017). It **replaces** that item, never adds one, so the round's mix 
    drill and no gap to retest), the one whose decision rests most on how something works: how
    a test is measured, how a dose was derived, how a breakpoint is set, how an analyser
    classifies cells. Its topic, sub-topic and aspect stay the plan's.
-2. **The stem** is a focused question like any other (`case_design.md` §11): a vignette and one
+2. **The stem** is a focused question like any other (`question_design.md` §11): a vignette and one
    free-text decision, whose answer needs the mechanism ("what is it measuring, and what do you
    do now?"). Never a textbook question cut loose from a patient, and **unannounced**: nothing
    the learner reads names the kind of question (rule 11).
