@@ -35,16 +35,17 @@ role is cut. After changing a reference, paste the command's output here.
 | Round checker, claims first (one a round) | `round_check.md`, `solver.md`, `claims_check.md`, `item_check.md`, `standards_region.md`, `standards_kits.md`, `standards_kits_claims.md`, `standards_lint_claims.md` | 24,342 | 24,500 |
 | Round checker with a tag list (tag_check.md reads checker_rules.md) | `round_check.md`, `solver.md`, `claims_check.md`, `item_check.md`, `standards_region.md`, `standards_kits.md`, `standards_kits_claims.md`, `standards_lint_claims.md`, `tag_check.md`, `checker_rules.md` | 31,067 | 31,500 |
 | Tag checker | `checker_rules.md`, `tag_check.md`, `standards_region.md` | 8,939 | 9,500 |
-| Lookup: a command (commands.md, its table generated) | `commands.md` | 63,825 | 64,000 |
-| Lookup: the work folder | `work_folder.md` | 11,651 | 12,000 |
+| Lookup: a command's options (commands.md, its list generated) | `commands.md` | 4,375 | 4,500 |
+| Lookup: one command (the largest of the generated files, one per command) | `commands/finish-prepare.md` | 8,528 | 9,000 |
+| Lookup: the work folder | `work_folder.md` | 11,681 | 12,000 |
 | Lookup: the round's clock | `round_clock.md` | 3,742 | 4,000 |
 | Lookup: spacing rules | `spacing.md` | 17,167 | 17,500 |
 | Lookup: a block or the theme | `spacing_theme.md` | 6,188 | 6,500 |
 | Lookup: a spacing setting | `spacing_policy.md` | 6,824 | 7,000 |
-| Lookup: the grading form | `round_forms.md` | 15,996 | 16,500 |
+| Lookup: the grading form | `round_forms.md` | 15,998 | 16,500 |
 | Lookup: the reflection form | `reflection_form.md` | 5,607 | 6,000 |
 | Lookup: a field of the ledger | `state_layout.md` | 16,888 | 17,000 |
-| Lookup: a setting or the profile | `state_settings.md` | 18,039 | 18,500 |
+| Lookup: a setting or the profile | `state_settings.md` | 18,049 | 18,500 |
 | Lookup: a session entry | `state_session.md` | 5,674 | 6,000 |
 | Prepare-only session | `prepare_only.md`, `preparing.md`, `publishing.md` | 17,227 | 17,500 |
 | Progress review, check-in only | `progress_review.md`, `review_guideline_check.md`, `publishing.md` | 16,254 | 16,500 |
@@ -96,6 +97,11 @@ round. `state_schema.md` is an index: its sections are files of their own
 a time when `SKILL.md`'s table says, and the forms `cme.py` prints say what a step needs. `tests/test_skill_docs.py` checks that every
 "`file.md` §N" pointer into the split files names a section that exists, and
 `tests/test_standards.py` that every rule a brief cites is in a file its role reads.
+
+A command is looked up in its own file, `commands/<command>.md`, one generated file per command
+(#477, ADR 0036): 170 to 8,528 characters, where the single table was 63,825. `commands.md` keeps
+every command's options (4,375). `tests/test_tables.py` compares each file with the engine's row
+and holds every one under 9,000 characters; the table's second row shows the largest.
 
 `tag_check.md` no longer says how the tag lists are made or what the engine does with the
 results (1,121 characters, cut, not moved: `guideline_records.md` §10 holds both; #486), so each

@@ -74,7 +74,8 @@ references/reflection_form.md §3, the reflection form, applying a round again
 references/spacing.md         §4–5, spacing rules, evidence depth, the caps
 references/spacing_theme.md   §4.1, blocks and themes
 references/spacing_policy.md  §4.3, the spacing policy and its settings
-references/commands.md        §6, every command (generated table)
+references/commands.md        §6, every command's options (generated list)
+references/commands/          one file per command: what it reads, writes and prints (generated)
 references/work_folder.md     §6.1, the work folder's files (generated table)
 references/round_clock.md     §6.2, the round's clock, the learner's pace and the hint
 references/page_state.md      §7, the page file and the page settings

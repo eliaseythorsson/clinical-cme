@@ -352,7 +352,12 @@ READING_LOAD = (
     ),
     ("Tag checker", ("checker_rules.md", "tag_check.md", "standards_region.md"), 9500),
     # the old state_schema.md, one file per section: a round opens one when SKILL.md's row says
-    ("Lookup: a command (commands.md, its table generated)", ("commands.md",), 64000),
+    ("Lookup: a command's options (commands.md, its list generated)", ("commands.md",), 4500),
+    (
+        "Lookup: one command (the largest of the generated files, one per command)",
+        ("commands/finish-prepare.md",),
+        COMMAND_FILE_CEILING,
+    ),
     ("Lookup: the work folder", ("work_folder.md",), 12000),
     ("Lookup: the round's clock", ("round_clock.md",), 4000),
     ("Lookup: spacing rules", ("spacing.md",), 17500),

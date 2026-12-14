@@ -17,7 +17,7 @@ round: the forms `cme.py` prints say what a step needs, and `SKILL.md` says whic
 | 4–5 | `spacing.md` | Spacing rules: the ladder, evidence depth (§4.2), the caps (§5) | How a topic's level and due date move |
 | 4.1 | `spacing_theme.md` | Blocks and themes | A block or the theme |
 | 4.3 | `spacing_policy.md` | The spacing policy and its settings | A spacing setting or preset |
-| 6 | `commands.md` | Every command, what it reads, writes and prints (generated table) | A command's options or output |
+| 6 | `commands.md`, `commands/<command>.md` | Every command's options (generated list); what one command reads, writes and prints, a file each (generated) | A command's options; one command |
 | 6.1 | `work_folder.md` | The work folder's files (generated table) | A work file |
 | 6.2 | `round_clock.md` | The round's clock, the learner's pace and the hint | The round's clock |
 | 7 | `page_state.md` | The page file (`data/page.json`) and the page settings (`cme/prefs`, §7.1) | The page or its settings |
@@ -48,7 +48,7 @@ In `spacing.md` §5.
 
 ## 6. Commands
 
-In `commands.md` §6; the work folder in `work_folder.md` §6.1, the round's clock in `round_clock.md` §6.2.
+The options in `commands.md` §6, each command in `commands/<command>.md`; the work folder in `work_folder.md` §6.1, the round's clock in `round_clock.md` §6.2.
 
 ## 7. The page
 

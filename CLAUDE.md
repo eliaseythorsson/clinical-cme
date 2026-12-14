@@ -45,7 +45,8 @@ All must pass before committing; GitHub Actions runs tests and lint on every pul
     (ADR 0020)
   - `references/` — small files, each read whole by the role and turn that needs it (SKILL.md's
     table; `docs/reading-load.md`): split a file rather than point into part of a large one;
-    `state_schema.md` is only an index of the ledger and command files
+    `state_schema.md` is only an index of the ledger and command files;
+    `references/commands/` holds one generated file per command (ADR 0036)
   - `templates/` — `page.html`, `deck.html` (ADR 0018), default blueprint, resource library,
     `podcast_shows.json`, `episode_snapshot.jsonl` (ADR 0027; cut with `maintain.py
     episode-snapshot` at a release), `guideline_checks.json` (kept current by `maintain.py
@@ -93,8 +94,9 @@ is a new plugin version — do not add one.
   `standards_*.md` files); briefs cite its number and send their role to the file that holds it.
 - After changing `KEY_*` (`cme_engine/keys.py`): paste `python3 maintain.py key-table` into
   rule 9. After changing `COMMANDS`, `MAINTENANCE_COMMANDS` or `WORK_FILES`
-  (`cme_engine/tables.py`): paste `command-table` and `file-table` into `commands.md` §6
-  and `work_folder.md` §6.1. Tests compare all three. After changing a file in `references/`: paste
+  (`cme_engine/tables.py`): run `command-table --write` (the index in `commands.md` §6 and
+  `references/commands/<name>.md`, one generated file per command) and paste `file-table` into
+  `work_folder.md` §6.1. Tests compare all three. After changing a file in `references/`: paste
   `maintain.py reading-load` into `docs/reading-load.md`; a role over its ceiling fails a test.
 - A new command's handler goes in its section and the module map names it; a new module goes
   into the map in import order (tests fail on an upward import or a cycle). A plugin file over

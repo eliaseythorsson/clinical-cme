@@ -21,7 +21,8 @@ whatever the set lists; it is cumulative, so a failed publish is covered by the 
 A job is one work folder. The commands, what each takes and prints, and the files of the work
 folder are tabled once, in COMMANDS, MAINTENANCE_COMMANDS and WORK_FILES (tables.py): the repo's
 `maintain.py command-table` and `maintain.py file-table` print them as references/commands.md
-(§6) and references/work_folder.md (§6.1) hold them. A round in short: start → present → answer
+(§6, with a file per command in references/commands/) and references/work_folder.md (§6.1) hold
+them. A round in short: start → present → answer
 (which writes the grading form, round.json) → save → answer --part reflection (the reflection
 form) → close.
 
