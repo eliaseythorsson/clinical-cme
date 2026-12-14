@@ -66,7 +66,9 @@ scripts/turn.py               a round's steps: `cme.py turn` reads the phase and
 references/store.md           the store: documents, tools, kinds of store, setup, recovery, export
 references/publishing.md      reading the store and publishing what a job wrote (every job)
 references/state_schema.md    the index of the ledger and command files below, by section
-references/state_layout.md    §1, the ledger's layout
+references/state_layout.md    §1, the ledger's layout and top-level fields
+references/state_settings.md  §1.1, the fields of config and profile
+references/state_session.md   §1.2, a session entry
 references/round_forms.md     §2, the grading form and the round record
 references/reflection_form.md §3, the reflection form, applying a round again
 references/spacing.md         §4–5, spacing rules, evidence depth, the caps

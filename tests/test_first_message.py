@@ -318,6 +318,8 @@ def test_turn_1_sends_the_questions_before_any_reference_reading():
         "reflection_form.md",
         "round_clock.md",
         "state_layout.md",
+        "state_settings.md",
+        "state_session.md",
     ):
         assert name not in text, name
     assert "`turn --sent`" in after and "behind the scenes" in after

@@ -103,6 +103,8 @@ def test_section_pointers_into_the_split_references_exist():
         "analysis_framework.md",
         "session_log.md",
         "state_layout.md",
+        "state_settings.md",
+        "state_session.md",
         "round_forms.md",
         "reflection_form.md",
         "spacing.md",

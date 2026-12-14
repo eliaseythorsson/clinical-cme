@@ -35,7 +35,7 @@ role is cut. After changing a reference, paste the command's output here.
 | Round checker, claims first (one a round) | `round_check.md`, `solver.md`, `claims_check.md`, `item_check.md`, `standards_region.md`, `standards_kits.md`, `standards_kits_claims.md`, `standards_lint_claims.md` | 24,342 | 24,500 |
 | Round checker with a tag list (tag_check.md reads checker_rules.md) | `round_check.md`, `solver.md`, `claims_check.md`, `item_check.md`, `standards_region.md`, `standards_kits.md`, `standards_kits_claims.md`, `standards_lint_claims.md`, `tag_check.md`, `checker_rules.md` | 32,188 | 32,500 |
 | Tag checker | `checker_rules.md`, `tag_check.md`, `standards_region.md` | 10,060 | 12,000 |
-| Lookup: a command (commands.md, its table generated) | `commands.md` | 63,813 | 64,000 |
+| Lookup: a command (commands.md, its table generated) | `commands.md` | 63,825 | 64,000 |
 | Lookup: the work folder | `work_folder.md` | 11,651 | 12,000 |
 | Lookup: the round's clock | `round_clock.md` | 3,742 | 4,000 |
 | Lookup: spacing rules | `spacing.md` | 17,167 | 17,500 |
@@ -43,8 +43,10 @@ role is cut. After changing a reference, paste the command's output here.
 | Lookup: a spacing setting | `spacing_policy.md` | 6,824 | 7,000 |
 | Lookup: the grading form | `round_forms.md` | 15,996 | 16,500 |
 | Lookup: the reflection form | `reflection_form.md` | 5,607 | 6,000 |
-| Lookup: a field of the ledger | `state_layout.md` | 39,651 | 40,000 |
-| Prepare-only session | `prepare_only.md`, `preparing.md`, `publishing.md` | 17,223 | 17,500 |
+| Lookup: a field of the ledger | `state_layout.md` | 16,888 | 17,000 |
+| Lookup: a setting or the profile | `state_settings.md` | 18,039 | 18,500 |
+| Lookup: a session entry | `state_session.md` | 5,674 | 6,000 |
+| Prepare-only session | `prepare_only.md`, `preparing.md`, `publishing.md` | 17,227 | 17,500 |
 | Progress review, check-in only | `progress_review.md`, `review_guideline_check.md`, `publishing.md` | 16,254 | 16,500 |
 | Progress review with the deep analysis | `progress_review.md`, `review_guideline_check.md`, `analysis_framework.md`, `coding.md`, `publishing.md` | 35,998 | 36,500 |
 <!-- /reading-load-table -->
@@ -89,7 +91,7 @@ on); `evidence_self_check.md` is the examiner's, when no checker ran. An author 
 `case_formats.md`); one writing both parts, at once or one after the other, reads both. A round
 written at the session (`unprepared.md`) has the same author and checkers, started during the
 round. `state_schema.md` is an index: its sections are files of their own
-(`state_layout.md`, `round_forms.md`, `reflection_form.md`, `spacing.md`, `spacing_theme.md`,
+(`state_layout.md`, `state_settings.md`, `state_session.md`, `round_forms.md`, `reflection_form.md`, `spacing.md`, `spacing_theme.md`,
 `spacing_policy.md`, `commands.md`, `work_folder.md`, `round_clock.md`, `page_state.md`, `prepared_round.md`, `ledger_mapping.md`, `guideline_records.md`), opened one at
 a time when `SKILL.md`'s table says, and the forms `cme.py` prints say what a step needs. `tests/test_skill_docs.py` checks that every
 "`file.md` §N" pointer into the split files names a section that exists, and
@@ -98,7 +100,9 @@ a time when `SKILL.md`'s table says, and the forms `cme.py` prints say what a st
 Three lookups were split again where their sections are looked up apart (#486): the reflection
 form (§3, 5.6k) out of `round_forms.md` (21.2k → 16.0k), the round's clock (§6.2, 3.7k) out of
 `work_folder.md` (15.1k → 11.7k), and the theme (§4.1, 6.2k) and the spacing policy (§4.3, 6.8k)
-out of `spacing.md` (29.3k → 17.2k). Section numbers are kept. A lookup saves only when it
+out of `spacing.md` (29.3k → 17.2k). `state_layout.md` (39.6k, one section) keeps the skeleton and the top-level fields (16.9k); the
+fields of `config` and `profile` are `state_settings.md` §1.1 (18.0k) and a session entry
+`state_session.md` §1.2 (5.7k), each pointer repointed to the file that holds its field. Section numbers are kept. A lookup saves only when it
 happens: how often is for #461's measured runs.
 
 A progress review reads in two steps (#485): `progress_review.md`, `publishing.md` and

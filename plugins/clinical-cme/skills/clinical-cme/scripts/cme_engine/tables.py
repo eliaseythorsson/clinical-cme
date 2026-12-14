@@ -84,7 +84,7 @@ COMMANDS = (
         "when it changed the mix or brought a new paragraph (which `start` writes to the ledger at "
         "once, into the publish set; `page_state.md` §7.1), `pitch` holds the learner's two "
         "paragraphs for the "
-        "examiner and `labels_needed` the display labels still to derive (`state_layout.md` §1), "
+        "examiner and `labels_needed` the display labels still to derive (`state_settings.md` §1.1), "
         "and `round_mix` says "
         "when a prepared round was written for another mix than the one in force "
         "(`prepared_round.md` §8). The prepared "
@@ -1084,7 +1084,7 @@ COMMANDS = (
         '`time_hint` (`round_clock.md` §6.2). `--profile \'{"journey": "…"}\'` or `\'{"aim": "…"}\'` stores a new '
         "paragraph in the learner's words, dates it and clears its label unless the same change "
         'gives one; `\'{"journey_label": "…", "aim_tags": […]}\'` sets the display labels (from their '
-        "fixed lists, `state_layout.md` §1) and keeps the prepared round. With a paragraph or a "
+        "fixed lists, `state_settings.md` §1.1) and keeps the prepared round. With a paragraph or a "
         "label in the change it"
         " prints `profile` (the two paragraphs and their labels), and `labels_needed` while a "
         "label "
@@ -1116,7 +1116,7 @@ COMMANDS = (
         "`labels_needed`"
         " when a paragraph came without its label, and `spacing` (`spacing_policy.md` §4.3). A profile "
         "given in the old fields (`role`, "
-        "`goals`, `notes`) is folded into the paragraphs (`state_layout.md` §1). `W` needs no "
+        "`goals`, `notes`) is folded into the paragraphs (`state_settings.md` §1.1). `W` needs no "
         "store yet. In a work "
         "folder opened on a store that already holds a ledger it stops unless `--start-over` is "
         "given.",

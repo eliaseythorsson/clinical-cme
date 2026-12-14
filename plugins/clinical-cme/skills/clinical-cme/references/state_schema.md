@@ -9,7 +9,9 @@ round: the forms `cme.py` prints say what a step needs, and `SKILL.md` says whic
 
 | § | File | What it holds | Read when |
 |---|---|---|---|
-| 1 | `state_layout.md` | The ledger's layout, field by field (schema 4) | A field of the ledger is unclear |
+| 1 | `state_layout.md` | The ledger's layout (schema 4) and its top-level fields | A field of the ledger is unclear |
+| 1.1 | `state_settings.md` | The fields of `config` and `profile` | A setting or the profile |
+| 1.2 | `state_session.md` | A session entry | A field of a session |
 | 2 | `round_forms.md` | The grading form (`round.json`) and the round record | The grading form `cme.py` printed is unclear |
 | 3 | `reflection_form.md` | The reflection form (`reflection.json`), applying a round again (§3.1) | The reflection form is unclear |
 | 4–5 | `spacing.md` | Spacing rules: the ladder, evidence depth (§4.2), the caps (§5) | How a topic's level and due date move |
@@ -25,7 +27,8 @@ round: the forms `cme.py` prints say what a step needs, and `SKILL.md` says whic
 
 ## 1. State layout
 
-In `state_layout.md` §1.
+In `state_layout.md` §1; settings and the profile in `state_settings.md` §1.1, a session entry in
+`state_session.md` §1.2.
 
 ## 2. The grading form and the round record
 
