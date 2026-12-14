@@ -1,0 +1,34 @@
+# Task: monthly watch
+
+The 3rd of each month, 02:17 (Atlantic/Reykjavik). One session, one report: Part A (the central
+guideline checks) then Part C (papers newer than the guideline) of `docs/maintaining-guidelines.md`.
+Model: Sonnet. Budget: at most one Sonnet helper per list in Part A (that part's own rule), none in
+Part C; at most 2 hours. No Mac.
+
+The hard rule: guideline wording and PDFs live only on the owner's Mac and in the private
+`cme-library`; never in a public repository, an issue, a PR, a comment or a doc. Part A and Part C
+write ids, tags, years and links only.
+
+## Access
+
+- `clinical-cme`: public. Clone read-only with `git clone --depth 1`; **do not attach it**. Part A
+  must have no write access to it.
+- `cme-library` (the ledger's `profile.library`): attached with push, used only by Part C step 7,
+  and only to write `suggested.jsonl`.
+- Connector: Claude_Docs (Part A's doc). The learner's store (the artifact page "Clinical CME") is
+  read only, `data/state.json`.
+
+## Steps
+
+1. **Preflight** (`docs/tasks/README.md`): `git ls-remote https://github.com/eliaseythorsson/clinical-cme HEAD`;
+   `gh api repos/eliaseythorsson/cme-library --jq .permissions.push`; Claude_Docs answers a `guide`
+   call; `data/state.json` of the store reads (`mkdir -p /tmp/papers`, then into
+   `/tmp/papers/state.json`, which Part C step 2 then uses as it is). First failure: one line, stop.
+2. **Part A.** Follow `docs/maintaining-guidelines.md`, "Part A: the check", whole, including its
+   one Claude Doc. Keep the doc's link and its summary.
+3. **Part C.** Follow "Part C: papers newer than the guideline", steps 1 to 8. A failure in Part A
+   does not stop Part C, and the other way round; report both. The two parts' own "Finish" replies
+   go into the report below.
+4. **Report** as your final reply, 5 lines or fewer: Part A (the doc's link, counts by status, tags superseded or
+   changed by name), Part C (the step 8 line: papers named, `over_cap`, `refused`), token use. A
+   result of Part A is filed later in a session with the owner (Part B), not here.
