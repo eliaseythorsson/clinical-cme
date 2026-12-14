@@ -20,4 +20,4 @@ Where a file exists, its list is not run again: search only for what the answers
 (`grading.md` §1).
 
 Figures follow the same rule: the examiner searches for a figure only once the part's answers are
-in, by the routes and the verification of `evidence_check.md` §7 (`feedback_live.md` §2, Figures).
+in, by the routes and the verification of `evidence_figures.md` (`feedback_live.md` §2, Figures).

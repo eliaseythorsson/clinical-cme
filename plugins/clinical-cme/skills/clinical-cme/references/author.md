@@ -246,7 +246,7 @@ kit ends with it, written once the rubric is numbered:
 - **The cap** is the plan's `figures.prepared`, for the whole round across both kits: 3 with
   Full usage, 1 with Economy. More qualify → keep those the teaching turns on most.
 - **You search for nothing** and write no link (rule 1.3): the checker finds and verifies the
-  figure and writes it under your line (`evidence_check.md` §7). The lint checks the form and
+  figure and writes it under your line (`evidence_figures.md`). The lint checks the form and
   the cap and only warns (`standards_lint.md`).
 
 ## 4. Before you finish

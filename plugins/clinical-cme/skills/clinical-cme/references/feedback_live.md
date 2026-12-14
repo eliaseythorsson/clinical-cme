@@ -57,7 +57,7 @@ a section of its own: each link sits **inline, beside what it belongs to**.
 - **Your own search**, once the part's answers are in: when an answer exposed a gap on a
   visual finding the author did not foresee (the learner misread or did not know a sign that
   the text describes), search for a figure of it by the routes and the verification of
-  `evidence_check.md` §7: kept only if its page was reached and its text or caption states the
+  `evidence_figures.md`: kept only if its page was reached and its text or caption states the
   finding; never a guessed link. Nothing verified → no link, and nothing said about it.
 - **The cap** is `figures.round` in the `start` output. Full (`round` null): the kit's prepared
   figures (up to 3), and those you find for a gap **on top**. Economy (`round` 1): **one figure

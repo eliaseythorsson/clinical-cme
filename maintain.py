@@ -260,7 +260,12 @@ READING_LOAD = (
         + ("feedback_guide.md",),
         130000,
     ),
-    ("Evidence checker (each)", ("evidence_check.md", "checker_rules.md") + STANDARDS_PARTS, 75000),
+    ("Evidence checker (each)", ("evidence_check.md", "checker_rules.md") + STANDARDS_PARTS, 70500),
+    (
+        "Evidence checker, figures on (evidence_figures.md: a kit with finding lines)",
+        ("evidence_check.md", "checker_rules.md", "evidence_figures.md") + STANDARDS_PARTS,
+        75000,
+    ),
     ("Round checker, claims first (one a round)", ROUND_CHECK, 34000),
     (
         "Round checker with a tag list (tag_check.md reads checker_rules.md)",

@@ -136,7 +136,7 @@ radiograph is still described in words, rule 1.1 holds), never one copied into t
    id (`Q4.2`, `case.3`, numbered as the blocks are) or the short question's key id and
    `decisive` (`Q1 decisive`), then `must show:` and what the image must show for the finding to
    be seen. Or, when no finding qualifies, the one line `none: <why>`. The author searches for
-   nothing (rule 1.3). The **checker** finds and verifies the figure (`evidence_check.md` §7)
+   nothing (rule 1.3). The **checker** finds and verifies the figure (`evidence_figures.md`)
    and writes it under the finding line, three fields separated by ` | `: the page's http(s)
    link, the source (`(sign-in)` at its end when the page needs one) and `look:` with one line on
    what to look at; or `- none found`.

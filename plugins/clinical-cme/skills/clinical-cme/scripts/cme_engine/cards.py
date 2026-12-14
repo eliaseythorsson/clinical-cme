@@ -116,7 +116,7 @@ CARD_OPTIONAL = (
     "figure",  # the checker's: the figure it verified for a visual card, or "none found" (#206)
     "claims",  # claims first (#402): the ids of the claims the card rests on; never released
 )
-# A visual card (#206; rule 13, evidence_check.md §7): the author marks a card whose fact is seen
+# A visual card (#206; rule 13, evidence_figures.md): the author marks a card whose fact is seen
 # (an imaging sign, an ECG pattern, a rash) with `visual: <what the image must show>`; the
 # checker, which searches, adds `figure: <link> | <source>[ (sign-in)] | look: <what to look at>`
 # by the rule for feedback figures, or `figure: none found`. A released card carries the figure
