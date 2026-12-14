@@ -543,7 +543,7 @@ The public, shared set of claims every learner's rounds read from and add to, on
 _Avoid_: shared library, knowledge base, central repository (in speech with a learner)
 
 **Standing (of a claim)**:
-How far a claim has been read against its source, which decides what a round may do with it. **Checked**: written by an author and read against its source by a separate checker in one learner's session; any round may teach from it. **Corroborated**: a session on another learner's account read the source afresh and agrees; a key may rest on it. **Signed**: a physician other than the one whose session wrote it read it against the source; needed before a dose or threshold carries a key or a card.
+How far a claim has been read against its source, which decides what a round may do with it. **Checked**: written by an author and read against its source by a separate checker in one session; any round may teach from it, and a key may rest on it only in a round that read it again. **Corroborated**: a later session (any account, any model) read the source afresh and agrees; a key may rest on it. A claim counts its corroborations; the more it has, the less often a round reads it again. **Signed**: a physician read it against its source; it weighs most and at once lets a dose or threshold carry a key or a card for every learner, but it is not final: when later sessions keep reading the source differently, a signed claim is **demoted** and goes back to review. **Contested**: two readings disagree; both are kept, every round that uses it reads it again, and the readings wait for a physician to settle it.
 _Avoid_: verified (that is a **card verdict**), confirmed (that is a **confirmed row**), approved
 
 **Expanded wording**:

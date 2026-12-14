@@ -1,5 +1,7 @@
 # A public claims bank that every learner's rounds add to
 
+_Parts of this record are replaced by ADR 0033 (2026-12-14): who may corroborate and sign, whether a signature is final, and what a learner may turn off._
+
 Each round's checker verified its claims and the result served one learner, once. The evidence library (ADR 0028, 0029) keeps what was read, but it holds publishers' wording, so it is one learner's and private; on 2026-12-08 the owner kept even its paraphrased layer private until the publishers were asked.
 
 ## Decision
