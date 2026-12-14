@@ -199,7 +199,7 @@ def claims_due(records, rnd, taken, n=CLAIMS_EXTRA_REREADS):
     for r in records:
         if r["id"] in taken or r["standing"] not in ("checked",) + CLAIMS_LIVE:
             continue
-        if any(x.get("who") == rnd for x in r.get("readings") or []):
+        if r.get("by") == rnd or any(x.get("who") == rnd for x in r.get("readings") or []):
             continue
         if r["standing"] == "signed" and (
             claim_reread_draw(r["id"], "due:" + rnd) >= CLAIMS_SIGNED_SAMPLE
@@ -213,10 +213,11 @@ def claims_due(records, rnd, taken, n=CLAIMS_EXTRA_REREADS):
 def claims_rereads(bank, rnd, extra=True):
     """{claim id: why} of the bank's claims this round reads again: `contested` (always), `drawn`
     (claim_reread) and, with `extra`, `due` (claims_due). A claim this round has read already, or
-    one withdrawn or lapsed, is not read again."""
+    one withdrawn or lapsed, or one this round wrote (its `round`: a round prepared again), is not
+    read again."""
     out = {}
     for r in bank["claims"]:
-        if any(x.get("who") == rnd for x in r.get("readings") or []):
+        if r.get("by") == rnd or any(x.get("who") == rnd for x in r.get("readings") or []):
             continue
         if r["standing"] == "contested":
             out[r["id"]] = "contested"

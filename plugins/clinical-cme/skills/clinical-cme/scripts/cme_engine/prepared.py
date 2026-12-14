@@ -861,7 +861,8 @@ def _write_claims_out(work, info, st, today):
     (readings_path; checks_readings), kept likewise. Returns counts and the store paths only."""
     folder = os.path.join(work, NEXT_DIR)
     rel = claims_path(st.get("next_id"))
-    claims, counts = checks_submission(folder, today)
+    rnd = claims_round(claims_secret(st, info), st.get("next_id"))
+    claims, counts = checks_submission(folder, today, rnd=rnd)
     out = dict(counts, file=None, kept=0)
     if claims:
         path = store_file(work, info, rel)
@@ -870,7 +871,6 @@ def _write_claims_out(work, info, st, today):
         kept = [c for c in kept if c.get("id") not in ids]
         publish_text(work, rel, "".join(claim_line(c) + "\n" for c in kept + claims))
         out.update(file=rel, kept=len(kept))
-    rnd = claims_round(claims_secret(st, info), st.get("next_id"))
     readings, read = checks_readings(folder, today, rnd)
     read.update(file=None, kept=0)
     if readings:

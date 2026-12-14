@@ -81,6 +81,17 @@ def test_the_draw_is_seeded_by_claim_and_round_and_follows_the_rates():
     assert cme.claims_rereads(gone, RND) == {}
 
 
+def test_a_claim_this_round_wrote_is_never_read_again_by_it():
+    """A round prepared again finds its own claims in the bank (its `round`): never drawn or due,
+    so it cannot corroborate them."""
+    rows = [claim("own%d" % i, POINT, "checked", round=RND) for i in range(20)]
+    rows += [claim("x", POINT, "contested", round=RND)]
+    bank = record_bank(rows)
+    assert cme.claims_rereads(bank, RND) == {}
+    other = cme.claims_round(SECRET, "S0043")
+    assert cme.claims_rereads(bank, other)  # another round reads them
+
+
 def test_three_due_claims_unsigned_doses_first_then_least_recently_read():
     rows = [
         claim("a", POINT, "corroborated", checked="2026-01-01"),
@@ -320,6 +331,10 @@ def test_each_bank_claim_read_becomes_a_reading_the_bank_takes(on):
         },
     ]
     assert secret not in read(os.path.dirname(path), os.path.basename(path))
+    # the round's own claims carry its name, so the bank never counts its reading of them
+    mine = on.p("publish", "data", "claims", "%s.jsonl" % sid)
+    own = [json.loads(x) for x in read(os.path.dirname(mine), os.path.basename(mine)).splitlines()]
+    assert own and {c["round"] for c in own} == {rnd}
     # the readings are in the bank's format
     text = read(os.path.dirname(path), os.path.basename(path))
     found, problems = cme.read_readings_file(

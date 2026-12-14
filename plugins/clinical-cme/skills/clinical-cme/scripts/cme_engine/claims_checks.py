@@ -914,12 +914,14 @@ def checks_bank_points():
     return bank_points(cached_json(DEFAULT_BLUEPRINT_PATH))
 
 
-def checks_submission(folder, today, points=None):
+def checks_submission(folder, today, points=None, rnd=None):
     """(claims, counts) of a round's checked claims, written out (the comment above): the claims
     in the bank's format, in the order the author wrote them, each once; and `written` with, by
     why, those left out (`not_confirmed`: another verdict, none, or changed after it was read;
     `out_of_form`: the entry check refused it). `points`: as `claim_problems` takes them
-    (default: the default blueprint's)."""
+    (default: the default blueprint's). `rnd`: the round's name in the bank (claims.claims_round),
+    kept as each claim's `round`, so that the bank never counts a reading of it by the round that
+    wrote it (a round prepared again, issue #422)."""
     points = checks_bank_points() if points is None else points
     out, seen = [], set()
     counts = {"written": 0, "not_confirmed": 0, "out_of_form": 0}
@@ -944,6 +946,8 @@ def checks_submission(folder, today, points=None):
                 origin="round",
                 checked=iso(today),
             )
+            if rnd:
+                claim["round"] = rnd
             if claim_problems(claim, points=points, submission=True):
                 counts["out_of_form"] += 1
                 continue
