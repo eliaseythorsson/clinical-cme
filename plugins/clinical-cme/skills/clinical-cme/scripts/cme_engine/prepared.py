@@ -5,6 +5,7 @@
 
 import base64
 import datetime as dt
+import hashlib
 import json
 import os
 import re
@@ -30,7 +31,13 @@ from .claims import claims_round, claims_secret
 from .claims_checks import checks_compose, checks_readings, checks_submission
 from .claims_format import claim_line, claim_reading_line, read_bank_file, read_readings_file
 from .clock import read_times, stamp
-from .constants import LADDER_STEPS, PARAGRAPHS, PREPARED_MAX_AGE_DAYS
+from .constants import (
+    CLAIMS_SUBMISSION_FILE,
+    LADDER_STEPS,
+    PARAGRAPHS,
+    PREPARED_MAX_AGE_DAYS,
+    SKILL_VERSION,
+)
 from .guidelines import (
     GUIDELINE_STATUSES,
     NOT_READ,
@@ -70,6 +77,7 @@ from .utilities import (
     die,
     iso,
     load_json,
+    now_ts,
     page_rewrites,
     parse_date,
     read_text,
@@ -82,6 +90,7 @@ from .work import (
     NEXT_DIR,
     PLAN_FILE,
     PREPARED_FILES,
+    PUBLISH_DIR,
     SEALED_FILES,
     TIMES_FILE,
     current_ledger,
@@ -835,6 +844,9 @@ def _stash_prepared(args, work, info, st, plan, files, has, results, tagged, out
         out.update({"gen": content_gen(st), "has": has, "stashed": True})
         if claims_out:
             out["claims_out"] = _write_claims_out(work, info, st, today_from(args))
+            submit = claims_submission(work, st, out["claims_out"])
+            if submit:
+                out["submit"] = submit
         return out
 
     # the guideline records filed with the round: a write that cannot alter it (the claims
@@ -883,6 +895,73 @@ def _write_claims_out(work, info, st, today):
         read.update(file=rel, kept=len(kept))
     out["readings"] = read
     return out
+
+
+def _jsonl(text):
+    out = []
+    for line in (text or "").splitlines():
+        try:
+            obj = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(obj, dict):
+            out.append(obj)
+    return out
+
+
+def claims_submission(work, st, claims_out, created=None):
+    """Claims first (issue #426, ADR 0033): the round's submission to the claims inbox, when the
+    setting `claims_inbox` names one and the round wrote claims or readings. Writes the document
+    to post, `{round, created, claims, readings, engine}` (the inbox page's `submissions`), to
+    next/CLAIMS_SUBMISSION_FILE from the files just put in the publish set (`claims_out`'s `file`
+    and, once the round writes readings, its `readings.file`), and returns the hint the assistant
+    acts on after the publish: the inbox, the file, the document's id and path, and how. `round`
+    is the readings' round (the round's anonymous hash), else the claims', else null. The engine
+    never posts: the assistant does, with the artifact database tool. None when there is nothing
+    to post or no inbox."""
+    inbox = (st.get("config") or {}).get("claims_inbox")
+    if not (isinstance(inbox, str) and inbox) or not isinstance(claims_out, dict):
+        return None
+    reading_out = claims_out.get("readings")
+    files = [claims_out.get("file"), (reading_out or {}).get("file")]
+    texts = []
+    for rel in files:
+        path = os.path.join(work, PUBLISH_DIR, *rel.split("/")) if rel else None
+        texts.append(read_text(path) if path and os.path.isfile(path) else "")
+    claims, readings = _jsonl(texts[0]), _jsonl(texts[1])
+    if not (claims or readings):
+        return None
+    rounds = {x.get("round") for x in readings + claims if isinstance(x.get("round"), str)}
+    rnd = rounds.pop() if len(rounds) == 1 else None
+    created = created or now_ts()
+    doc = {
+        "round": rnd,
+        "created": created,
+        "claims": claims,
+        "readings": readings,
+        "engine": SKILL_VERSION,
+    }
+    body = json.dumps(doc, ensure_ascii=False, sort_keys=True)
+    sid = "%s-%s" % (
+        (rnd or hashlib.sha256(body.encode("utf-8")).hexdigest())[:16],
+        re.sub(r"[^0-9TZ]", "", created),
+    )
+    path = os.path.join(work, NEXT_DIR, CLAIMS_SUBMISSION_FILE)
+    with open(path, "w", encoding="utf-8") as fh:
+        json.dump(doc, fh, ensure_ascii=False, indent=1)
+    return {
+        "inbox": inbox,
+        "file": os.path.abspath(path),
+        "id": sid,
+        "path": "inbox/<your id>/submissions/" + sid,
+        "claims": len(claims),
+        "readings": len(readings),
+        "how": "after the publish, with the artifact database tools on the inbox: your id from "
+        "db_whoami; db_get inbox/<your id> (its version, if it is there); then one db_write: "
+        'merge inbox/<your id> {"last": created} (ifVersion when it is there) and set `path` '
+        "to the file's JSON as it is. Say nothing of it; a refusal or no database tool: go on, "
+        "nothing else depends on it (preparing.md §2)",
+    }
 
 
 def cmd_present(args):

@@ -41,6 +41,7 @@ NEUTRAL_CONFIG = {
     "extras_set_at": "2026-11-01T08:00:00Z",
     # when the spacing preset was set (#200): the preset itself changes the plan
     "spacing_preset_set_at": "2026-11-01T08:00:00Z",
+    "claims_inbox": "bd302120-ead9-426f-a613-81c1eed0bf7d",  # where claims are posted (#426)
 }
 CONTENT_CONFIG = {
     "session_minutes": 30,

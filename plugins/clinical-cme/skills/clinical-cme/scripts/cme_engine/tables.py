@@ -210,7 +210,9 @@ COMMANDS = (
         "`prepare_sweep` (stashed: the review sweep's results filed with `tag-checks --results`) and "
         "`prepared`. Prints `phase` and `next` (`helpers`, `read`, `fix`, `fetch` (`run`: the shell "
         "line that brings in the claims bank's files, `files`: how many), `publish`, `say`, `send`, `result`: "
-        "counts and file names only, `then`: `turn --prepare`, with `--deck '<json>'` while a round that rewrites "
+        "counts and file names only, `submit`: once stashed, with `claims_first` and an inbox, the "
+        "round's submission to post to the claims inbox after the publish (issue #426), `then`: "
+        "`turn --prepare`, with `--deck '<json>'` while a round that rewrites "
         "cards for a page's deck is not stashed, or `done`). Run again once all is done, it prints the publish "
         "set as it stands. Its one mark: `W/next/turn_prepare.json`, tied to the plan by its checksum.",
     ),
@@ -459,6 +461,11 @@ COMMANDS = (
         "content-neutral write), never by its id; a reading the entry check refuses is left out; a "
         "file of the same round already in the store keeps its readings. `claims_out.readings` "
         "(`written`, `agree`, `disagree`, `unreachable`, `out_of_form`, `kept`, `file`). "
+        "With the setting `claims_inbox` set and claims or readings written (issue #426), the round's "
+        "submission to the claims inbox page (`{round, created, claims, readings, engine}`) is written "
+        "to `W/next/claims_submission.json` and `submit` printed (`inbox`, `file`, `id`, `path`, "
+        "`claims`, `readings`, `how`): the assistant posts it after the publish (`preparing.md` §2); "
+        "the engine never does. "
         "With released cards citing a guideline (ledger `cards.cites`, issue #108), it then suspends every "
         "one whose guideline the records (the ones filed, or the store's read now, with the central "
         "records) say is superseded, or changed after the card was checked, and lifts a suspension whose "
@@ -930,7 +937,9 @@ WORK_FILES = (
         "`solver_<part>.jsonl`; after the revision the first pass's set aside as "
         "`<name>.first.jsonl` for the re-check, issue #423), `finish-prepare` with them "
         "(`evidence_<part>.md`; a teaching sentence the re-check still finds taken out of the kit, "
-        "noted in `cut_<part>.jsonl`)",
+        "noted in `cut_<part>.jsonl`; with "
+        "`claims_inbox` set, `claims_submission.json`, the round's submission to the claims inbox, "
+        "issue #426)",
         "`finish-prepare` (`tag_results_<n>.md`), `tag-checks --results` (`review_results_<n>.md`); the "
         "author for `lint.md`, the tag results and `claims_plan.json`; `keys` (the claim ids of "
         "`claims_plan.json`); a tag checker for its list; the claims checker its list, the solver "

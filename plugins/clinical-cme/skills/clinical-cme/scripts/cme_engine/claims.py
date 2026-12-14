@@ -239,7 +239,8 @@ def claims_if_confirmed(bank, cid, rnd, today):
 
 
 def claims_entry(claim, applies, uses):
-    out = {k: claim[k] for k in CLAIM_FIELDS + CLAIM_OPTIONAL if k in claim}
+    keep = [k for k in CLAIM_FIELDS + CLAIM_OPTIONAL if k not in ("history", "comments")]
+    out = {k: claim[k] for k in keep if k in claim}  # never a physician's history or comments
     out["applies"] = applies
     out["uses"] = uses
     return out

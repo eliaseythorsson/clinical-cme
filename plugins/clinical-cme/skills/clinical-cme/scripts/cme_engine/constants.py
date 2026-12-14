@@ -25,6 +25,9 @@ DEFAULT_CONFIG = {
     "feedback_depth": "detailed",  # standard | detailed
     "evidence_ladder": True,  # feedback goes further behind the recommendation the more often a
     # topic is answered well (EVIDENCE_DEPTHS)
+    "claims_inbox": None,  # the claims inbox page's slug (issue #426, ADR 0033): with claims_first,
+    # each preparation's claims and readings are posted there (prepared.claims_submission); null:
+    # none, nothing is posted
     "claims_first": False,  # items are written from checked claims first (spec #394); not shown
     # to the learner yet; read through usage.claims_first
     "claims_reread": True,  # with claims_first, each preparation reads CLAIMS_EXTRA_REREADS due
@@ -146,6 +149,7 @@ CONTENT_NEUTRAL_CONFIG = (
     "cards_per_round",
     "extras_set_at",
     "spacing_preset_set_at",
+    "claims_inbox",
 )
 # The labels are display only (never used to write an item), and the `_set_at` stamps only date
 # the paragraphs: the paragraphs themselves are not here.
@@ -277,6 +281,11 @@ CLAIMS_FETCH_FILE = "claims_fetch.sh"
 # when its own draw falls under CLAIMS_SIGNED_SAMPLE
 CLAIMS_EXTRA_REREADS = 3
 CLAIMS_SIGNED_SAMPLE = 0.1
+# The claims inbox (issue #426): an artifact's slug or its claude.ai link
+CLAIMS_INBOX_RE = re.compile(
+    r"^(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|https://claude\.ai/[^\s<>\"']+)$"
+)
+CLAIMS_SUBMISSION_FILE = "claims_submission.json"  # in the work folder's next/, for the inbox
 LISTEN_LINK_RE = re.compile(r"^https?://[^\s<>\"']+$")
 # A feed's URL: http(s), and none of the characters that end or open a quoted shell word (' " ` $
 # \), so the checker can put it in single quotes for curl (evidence_check.md §6).

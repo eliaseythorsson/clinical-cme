@@ -10,6 +10,7 @@ import json
 from .blueprint import migrate_domains, read_blueprint
 from .constants import (
     CARDS_PER_ROUND_LIMITS,
+    CLAIMS_INBOX_RE,
     CONTENT_NEUTRAL_CONFIG,
     CONTENT_NEUTRAL_PROFILE,
     EXTRAS,
@@ -322,6 +323,9 @@ def check_setting_changes(changes):
     ):
         if k in changes and not isinstance(changes[k], bool):
             die("config.%s must be true or false" % k)
+    inbox = changes.get("claims_inbox")
+    if inbox is not None and not (isinstance(inbox, str) and CLAIMS_INBOX_RE.match(inbox)):
+        die("config.claims_inbox must be the inbox page's slug or claude.ai link, or null")
     if "guideline_sweeps" in changes and changes["guideline_sweeps"] not in GUIDELINE_SWEEPS:
         die("config.guideline_sweeps must be one of %s" % ", ".join(GUIDELINE_SWEEPS))
     if "usage" in changes and changes["usage"] not in USAGE_MODES:
