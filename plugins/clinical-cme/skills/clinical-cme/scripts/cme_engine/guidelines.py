@@ -622,7 +622,7 @@ def file_tag_results(st, doc, results, today, base=None):
 
 
 def guideline_recheck(st, doc):
-    """The review's queue for its guideline-change check (analysis_framework.md §2.3), derived from the
+    """The review's queue for its guideline-change check (review_guideline_check.md), derived from the
     records and the rounds, never stored: for each tag found changed or superseded, the rounds held
     before that finding (`since`) with items on a sub-topic citing it (as the blueprint cites it, or
     down a chain of supersessions), and their teaching points not checked since. A round of an earlier

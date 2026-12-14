@@ -78,13 +78,10 @@ the standard check-in only. Expect 15–30 minutes of work and a report of 1,500
    reviews. Use these figures; never estimate numbers in prose.
 2. Previous review reports (`reviews/<date>` documents in the store), at least the last one,
    including its change plan.
-3. The log for the period: read the period's session documents into local files
-   (`progress_review.md` §1, step 2), one file per session. Read them in batches of about six; the
-   `transcript` field holds the case, questions, answers and feedback, `closing` the
-   reflection, discussion, grade changes and coded analysis. Skim the feedback unless a point
-   needs it; it is long and you wrote it. After each batch, append structured notes (patterns,
-   quotations, session IDs) to a scratch `review_notes.md` and rely on those notes rather than
-   memory.
+3. The log for the period, read and noted as `progress_review.md` §1, step 2 says. A reading
+   file holds the case, questions and answers, then the closing: the reflection, discussion,
+   grade changes and coded analysis. Open a session's feedback file only when a point needs it;
+   it is long and you wrote it.
 4. **Whole history.** At the learner's first deep review, or whenever they ask, read every
    entry, not just this period, in the same batched way. Otherwise the earlier periods come
    in through the all-time figures and the earlier review reports.
@@ -155,24 +152,7 @@ Sections, in this order:
 
 ### 2.3 Guideline-change check
 
-1. `stats` lists `teaching_points_unchecked` (this period's key-learning lines not yet
-   checked, as `<session>.<n>`).
-   Check first the points `stats` lists under `guidelines.teaching_to_recheck`: per guideline
-   tag found changed or superseded while rounds were prepared, the rounds held before that
-   finding on a sub-topic citing it, with their points (`points` null: a round of an earlier
-   period; its session document holds them). Each still gets its own verdict: a newer edition
-   is an erratum only where what was taught actually differs.
-2. Verify the ones most likely to have changed against current primary sources: thresholds,
-   drug choices, doses, recommendation classes, screening intervals. Typically 10–15 per
-   review, more if the learner wants.
-3. Classify each point:
-   - `current`
-   - `changed` (the substance holds but a detail moved)
-   - `superseded`
-   - `uncertain` (could not verify)
-4. Record the results in the review JSON (`teaching_point_checks`). Each `changed` or
-   `superseded` point becomes a pending erratum. The next session writes it into the log
-   (`session_log.md` §5), so the log is only ever written during sessions.
+In `review_guideline_check.md`, which every review reads (`progress_review.md` §1, step 3).
 
 ### 2.4 Delivering it: R2C2, adapted to chat
 
@@ -182,12 +162,7 @@ relationship, explore reactions, explore content, coach for change.
 
 1. **Relationship.** Open with one or two lines: what the analysis is based on (n sessions,
    the period) and that it is candid by design.
-2. **Reaction.** Present the headline and the key figures. Then ask: "Does this match your
-   sense of how it's going? Anything surprising, or that seems unfair?" Wait for the answer.
-3. **Content.**
-   - Send the full report: as a file, and in chat if it fits in one screen.
-   - Discuss any part the learner wants.
-   - If they give context that changes a finding, correct the report before saving it.
+2. **Reaction** and 3. **Content**: as `progress_review.md` §2 says.
 4. **Coaching.**
    - Agree two or three goals and how to support them.
    - Turn them into `drill_targets`, `domain_emphasis` and `config_changes` in the review
@@ -198,11 +173,8 @@ relationship, explore reactions, explore content, coach for change.
 
 ### 2.5 Save
 
-- Save the report as the store document `reviews/<YYYY-MM-DD>` (template below;
-  `progress_review.md` §3).
-- Record the review with `cme.py review --work <work> --review REVIEW.json` and publish its
-  `files`; the review JSON includes `doc`, `deep_analysis: true`, `headline`, `key_figures`, `change_plan`,
-  `drill_targets` and `teaching_point_checks`. Never write to the session log during a review.
+As `progress_review.md` §3 says: the report, then the review JSON. Never write to the session
+log during a review.
 
 ### 2.6 Report template
 
@@ -228,27 +200,4 @@ Period: <start> – <end> · <n> sessions · <minutes> min · sessions <S00xx–
 
 ## 3. Sources
 
-- Thammasitboon S, et al. (SIDM Education Committee). The Assessment of Reasoning Tool (ART):
-  structuring the conversation between teachers and learners. *Diagnosis (Berl)* 2018.
-  doi:10.1515/dx-2018-0052. Its use for feedback: Cohen AL, et al. *Diagnosis (Berl)*
-  2022;9(4):476–484. doi:10.1515/dx-2022-0020.
-- Graber ML, Franklin N, Gordon R. Diagnostic error in internal medicine. *Arch Intern Med*
-  2005;165(13):1493–1499. Cognitive factors in 74% of cases; faulty synthesis, especially
-  premature closure, was the commonest cognitive problem, and faulty knowledge was uncommon.
-- Reason J. *Human Error*. Cambridge University Press, 1990 (slips and lapses vs mistakes).
-- Croskerry P. The importance of cognitive errors in diagnosis and strategies to minimize
-  them. *Acad Med* 2003;78(8):775–780.
-- Schaye V, et al. Development of a clinical reasoning documentation assessment tool for
-  resident and fellow admission notes: a shared mental model for feedback. *J Gen Intern
-  Med* 2022;37:507–512 (Revised-IDEA; ICC 0.84; ≥ 6 high quality).
-- Davis DA, et al. Accuracy of physician self-assessment compared with observed measures of
-  competence: a systematic review. *JAMA* 2006;296(9):1094–1102.
-- Meyer AND, et al. Physicians' diagnostic accuracy, confidence, and resource requests: a
-  vignette study. *JAMA Intern Med* 2013;173(21):1952–1958.
-- Brier GW. Verification of forecasts expressed in terms of probability. *Mon Weather Rev*
-  1950;78:1–3.
-- Butterfield B, Metcalfe J. Errors committed with high confidence are hypercorrected.
-  *J Exp Psychol Learn Mem Cogn* 2001;27(6):1491–1494.
-- Sargeant J, et al. Facilitated reflective performance feedback: developing an
-  evidence- and theory-based model that builds relationship, explores reactions and
-  content, and coaches for performance change (R2C2). *Acad Med* 2015;90(12):1698–1706.
+In `analysis_sources.md`, read only when the learner asks for a reference.

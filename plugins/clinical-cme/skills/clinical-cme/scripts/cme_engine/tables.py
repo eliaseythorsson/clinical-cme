@@ -1055,6 +1055,13 @@ COMMANDS = (
         "A review report as `data/reviews/<date>.json`, listed in the page file.",
     ),
     (
+        "`review-files --work W [--dir DIR]`",
+        "The deep review's reading files: each session document in DIR (default `W/period`) as "
+        "`read/<id>.md`, its transcript without the feedback as sent, then its closing and "
+        "addendum; the feedback as `feedback/<id>.md`. Prints the characters of each. Writes "
+        "nothing to the store.",
+    ),
+    (
         "`position --work W [--drop ID \\| --reopened ID]`",
         "The learner's position notes (`state_layout.md` §1). Alone: the notes in force (`id`, "
         "`point`, `text`, `set`,"

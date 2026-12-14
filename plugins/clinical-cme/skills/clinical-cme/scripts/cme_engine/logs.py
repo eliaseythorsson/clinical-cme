@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Elias Eythorsson. The skill's content (SKILL.md, references, templates)
 # is CC BY-NC 4.0: LICENSE.md.
-"""Logs: addendum, review-doc; rebuild-page, import."""
+"""Logs: addendum, review-doc; rebuild-page, import; the review's reading files."""
 
 import copy
 import json
@@ -147,3 +147,73 @@ def cmd_review_doc(args):
         "report": text,
     }
     commit(work, info, {"ok": True, "doc": "reviews/%s" % date}, st, review=doc)
+
+
+# ---------------------------------------------------------------- the review's reading files
+
+
+def without_feedback(transcript):
+    """(a transcript without its feedback sections, those sections): a section runs from one
+    `### ` heading to the next, and is feedback when its heading starts with "Feedback". Text
+    without such headings (an older session, a summary) is kept whole."""
+    kept, feedback, to = [], [], None
+    for line in str(transcript or "").splitlines():
+        if line.startswith("### "):
+            to = feedback if line[4:].strip().lower().startswith("feedback") else kept
+        (kept if to is None else to).append(line)
+    return "\n".join(kept).strip(), "\n".join(feedback).strip()
+
+
+def cmd_review_files(args):
+    """The deep review's reading files (#485): each session document in --dir (default
+    <work>/period) as read/<id>.md, its transcript without the feedback as sent, then its closing
+    and addendum; the feedback goes to feedback/<id>.md, opened only when a point needs it.
+    Writes nothing to the store."""
+    work, _ = job(args)
+    folder = args.dir or os.path.join(work, "period")
+    if not os.path.isdir(folder):
+        die("folder not found: %s (read the period's session documents into it first)" % folder)
+    files, skipped, total = [], [], {"read": 0, "feedback": 0}
+    for name in sorted(os.listdir(folder)):
+        path = os.path.join(folder, name)
+        if not os.path.isfile(path):
+            continue
+        try:
+            doc = load_json(path)
+        except (ValueError, OSError):
+            doc = None
+        if not (isinstance(doc, dict) and doc.get("id") and "transcript" in doc):
+            skipped.append(name)
+            continue
+        sid = os.path.basename(str(doc["id"]))
+        kept, feedback = without_feedback(doc.get("transcript"))
+        parts = [
+            "# %s" % " · ".join(str(x) for x in (sid, doc.get("date"), doc.get("title")) if x),
+            kept or "None.",
+            "## Closing\n\n%s" % (str(doc.get("closing") or "").strip() or "None."),
+        ]
+        if doc.get("addendum"):
+            parts.append("## Addendum\n\n%s" % str(doc["addendum"]).strip())
+        entry = {"id": sid, "read": os.path.join("read", "%s.md" % sid), "feedback": None}
+        if feedback:
+            entry["feedback"] = os.path.join("feedback", "%s.md" % sid)
+            parts.append(
+                "Feedback as sent: `%s` (%d characters); open it only when a point needs it."
+                % (entry["feedback"], len(feedback))
+            )
+        for rel, text in ((entry["read"], "\n\n".join(parts)), (entry["feedback"], feedback)):
+            if rel:
+                os.makedirs(os.path.dirname(os.path.join(folder, rel)), exist_ok=True)
+                with open(os.path.join(folder, rel), "w", encoding="utf-8") as fh:
+                    fh.write(text + "\n")
+        entry["chars"] = {"read": len("\n\n".join(parts)), "feedback": len(feedback)}
+        for k in total:
+            total[k] += entry["chars"][k]
+        files.append(entry)
+    print(
+        json.dumps(
+            {"ok": True, "dir": folder, "sessions": files, "chars": total, "skipped": skipped},
+            indent=1,
+            ensure_ascii=False,
+        )
+    )

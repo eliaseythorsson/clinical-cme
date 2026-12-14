@@ -309,9 +309,20 @@ READING_LOAD = (
     ("Lookup: a field of the ledger", ("state_layout.md",), 40000),
     ("Prepare-only session", ("prepare_only.md", "preparing.md", "publishing.md"), 17500),
     (
-        "Progress review",
-        ("progress_review.md", "analysis_framework.md", "coding.md", "publishing.md"),
-        38500,
+        "Progress review, check-in only",
+        ("progress_review.md", "review_guideline_check.md", "publishing.md"),
+        16500,
+    ),
+    (
+        "Progress review with the deep analysis",
+        (
+            "progress_review.md",
+            "review_guideline_check.md",
+            "analysis_framework.md",
+            "coding.md",
+            "publishing.md",
+        ),
+        36500,
     ),
 )
 # the helper briefs the engine starts (scripts/turn.py): each must be in a role above

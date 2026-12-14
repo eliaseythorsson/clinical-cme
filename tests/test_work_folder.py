@@ -202,6 +202,7 @@ def test_commands_need_an_open_work_folder(tmp_path):
         ("review", "--review", "{}"),
         ("addendum", "--md", "x.md"),
         ("review-doc", "--md", "x.md"),
+        ("review-files",),
         ("testing-note", "--feedback", "{}"),
         ("verify", "--store", w.path),
     ):
@@ -927,3 +928,58 @@ def test_verify_compares_the_publish_set_with_a_fresh_read_of_the_store(rnd):
     assert rnd.run_json("verify", "--work", rnd.path, "--store", check)["missing"] == [
         "data/sessions/S0001.json"
     ]
+
+
+def test_review_files_set_the_feedback_aside_and_keep_everything_else(work):
+    """#485: the deep review reads each session without the feedback as sent; the feedback is in a
+    file of its own, and a document without `### ` headings is kept whole."""
+    rnd = Round(work.path)
+    rnd.setup()
+    rnd.open(today="2026-11-20")
+    period = os.path.join(rnd.path, "period")
+    os.makedirs(period)
+    transcript = (
+        "### Questions — as presented\n\nQ1 stem\n\n### Your answers — questions (verbatim)\n\nB\n\n"
+        "### Feedback — questions (as sent)\n\nEARLY FEEDBACK\n\n### Case — as presented\n\nThe case\n\n"
+        "### Your final answers (verbatim)\n\nMy plan\n\n### Feedback (as sent)\n\nLONG FEEDBACK\nline two\n"
+    )
+    docs = {
+        "S0001.json": {
+            "id": "S0001",
+            "date": "2026-11-01",
+            "title": "Hyponatraemia",
+            "transcript": transcript,
+            "closing": "### Coded analysis\n\nDG 1.",
+            "addendum": "Later talk",
+        },
+        "S0002.json": {"id": "S0002", "transcript": "A summary, no headings", "closing": None},
+        "notes.json": {"something": "else"},
+    }
+    for name, doc in docs.items():
+        with open(os.path.join(period, name), "w", encoding="utf-8") as fh:
+            json.dump(doc, fh)
+    out = rnd.run_json("review-files", "--work", rnd.path)
+    assert [s["id"] for s in out["sessions"]] == ["S0001", "S0002"] and out["skipped"] == [
+        "notes.json"
+    ]
+    assert not os.path.exists(rnd.pub())  # writes nothing to the store
+
+    def text(rel):
+        with open(os.path.join(period, rel), encoding="utf-8") as fh:
+            return fh.read()
+
+    read, feedback = text("read/S0001.md"), text("feedback/S0001.md")
+    assert read.startswith("# S0001 · 2026-11-01 · Hyponatraemia\n")
+    assert "FEEDBACK" not in read and "line two" not in read
+    for kept in ("Q1 stem", "\nB\n", "The case", "My plan", "DG 1.", "## Addendum\n\nLater talk"):
+        assert kept in read, kept
+    assert "`feedback/S0001.md`" in read.replace(os.sep, "/")
+    assert "EARLY FEEDBACK" in feedback and "LONG FEEDBACK\nline two" in feedback
+    # nothing lost: every line of the transcript is in one file or the other
+    for line in transcript.splitlines():
+        assert line in read or line in feedback, line
+    first, second = out["sessions"]
+    assert first["chars"]["feedback"] == len(feedback.strip()) and second["feedback"] is None
+    assert "A summary, no headings" in text("read/S0002.md")
+    assert not os.path.exists(os.path.join(period, "feedback", "S0002.md"))
+    assert out["chars"]["feedback"] == first["chars"]["feedback"]

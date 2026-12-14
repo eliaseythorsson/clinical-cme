@@ -147,6 +147,7 @@ work.json; every later command of the job reads it there (a `--today` given to i
 #     the round's commands: answer, save, close -> answer, save, close
 #   logs.py
 #     logs: addendum, review-doc; rebuild-page, import -> addendum, rebuild-page, import, review-doc
+#     the review's reading files -> review-files
 #   main.py
 #     open and publish, which run steps again (issue #57) -> open, publish
 #     the round's turns (scripts/turn.py) -> turn
