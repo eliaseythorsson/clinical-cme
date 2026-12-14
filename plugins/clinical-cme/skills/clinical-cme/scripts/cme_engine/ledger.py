@@ -270,6 +270,7 @@ LEDGER_CARRIED = {
 # The types of the settings and the profile, read off their defaults; a null default declares
 # the type the value has once set.
 CONFIG_NULLABLE = {
+    "claims_inbox": str,
     "round_set_at": str,
     "usage_set_at": str,
     "extras_set_at": str,

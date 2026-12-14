@@ -41,6 +41,24 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
   a figure is not counted). `author_claims.md`: a check of each sentence against its claims before handing
   in, and a decision point the bank covers preferred where the plan leaves it open. With the
   setting off nothing changes.
+- **A round's claims and readings, submitted to the claims inbox (#426, part of #420; ADR
+  0033).** A new setting, `claims_inbox` (null by default; the slug or claude.ai link of the inbox
+  page the bank's owner shares by name with invited learners), content-neutral. With
+  `claims_first` on and an inbox set, a stashed preparation that wrote claims or readings writes
+  the round's submission (`{round, created, claims, readings, engine}`) to
+  `next/claims_submission.json` and prints `submit` (`turn --prepare` passes it on): after the
+  publish, the assistant posts it to the inbox page's database under its own id
+  (`preparing.md` §2). The engine never goes to the network; a refusal holds nothing up. The
+  owner's nightly job merges what passes the bank's check into the claims bank.
+  Nothing a learner sees changes.
+- **A physician edits or comments on a claim (#426; the owner's decision of 2026-12-14).** The
+  claim format gains `history` (earlier versions, each `{at, statement, source, locator, url,
+  fulltext_url}` as it was) and `comments` (`{at, note}`), the bank's own fields, checked like a
+  claim's text and never in a submission. `claims_reduce` gains `edit` (a physician's new
+  statement, source, locator or links: the claim keeps its id, its earlier version goes on its
+  history, the edit must pass the entry check; with `sign` it is signed on the edit's date,
+  without it reads as checked until read again or signed) and `comment`. The demote rule counts
+  only readings after the latest signature, as before.
 - **Readings, corroboration by any later round, signing by any physician and reading claims
   again (#421, part of #420; ADR 0033).** The claim format (`claims_format.py`, which the claims
   bank's `check.py` copies) gains a reading: a claim's id and point, the round as an anonymous

@@ -78,6 +78,7 @@
   "spacing_preset": "wide",
   "spacing_preset_set_at": null,
   "guideline_sweeps": "custom",
+  "claims_inbox": null,
   "figures": true,
   "flashcards": true,
   "cards_per_round": 16,

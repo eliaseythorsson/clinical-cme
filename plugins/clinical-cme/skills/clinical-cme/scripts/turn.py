@@ -2724,6 +2724,11 @@ def finishing(E, args, flags, revised=False):
             nxt["publish"]["deck"] = out["deck"].get("files") or []
             nxt["read"] = [ref("deck.md", "the rewrites go to the deck now", "§2 step 4")]
         nxt.setdefault("read", []).extend(publishing_reads(out))
+        if nxt["result"].get("submit"):  # claims first with an inbox (issue #426)
+            nxt["submit"] = nxt["result"].pop("submit")
+            nxt["read"].append(
+                ref("preparing.md", "after the publish, post the round's claims to the inbox", "§2")
+            )
         if not nxt["read"]:
             del nxt["read"]
         if out.get("warnings"):

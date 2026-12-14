@@ -21,7 +21,7 @@ memory: one JSON document, read to a file and written from a file (`publishing.m
               "library": null},
   "config": {"session_minutes": 35, "mcqs": 0, "focused": 1, "case": true, "case_format": "unfolding",
              "round_set_at": "2026-10-08T09:12:00Z",
-             "feedback_depth": "detailed", "evidence_ladder": true, "claims_first": false, "claims_reread": true, "target_sessions_per_week": 3, "review_interval_days": 42,
+             "feedback_depth": "detailed", "evidence_ladder": true, "claims_inbox": null, "claims_first": false, "claims_reread": true, "target_sessions_per_week": 3, "review_interval_days": 42,
              "intervals_days": [1, 3, 7, 16, 35, 90], "spacing_preset": "wide", "spacing_preset_set_at": null,
              "new_topics_per_round": 1,
              "lab_units": "SI", "blood_gas_units": "mmHg", "guideline_region": "International",
@@ -233,6 +233,11 @@ whatever the preset, and the mix counts as one (one of its three set makes it al
 filled by the load step (upgrade step `set_by_learner`): its mix, chosen at setup, and each of
 the others whose value differs from the default. `usage_set_at` is when the usage was last set
 (setup, a chat, the page: §7.1).
+
+`claims_inbox` (issue #426, ADR 0033) is the slug or claude.ai link of the claims inbox page the
+bank's owner shared with the learner, or null (none, the default): with `claims_first` on, each
+preparation's claims and readings are posted there (`preparing.md` §2, `submit`). Settable only to
+a slug, a `https://claude.ai/` link or null.
 
 `spacing_preset` is the learner's spacing, `focused`, `balanced` or `wide` (the default; §4.3,
 issue #200), and `spacing_preset_set_at` when it was last set (setup, a chat, the page: §7.1).
