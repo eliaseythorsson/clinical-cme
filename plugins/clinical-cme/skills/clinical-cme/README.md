@@ -71,6 +71,7 @@ references/standards_region.md     rule 2, guideline region (read by the checker
 references/standards_kits.md  rule 8, what a kit contains (read by the checkers too)
 references/standards_listening.md  rule 8's Listening section (read by the examiner too)
 references/standards_positions.md  rule 12, the learner's position notes (read by the checkers too)
+references/standards_basis.md      rule 14, basis questions (the author, when the plan has one)
 references/standards_lint.md  what the lint checks, and its heuristics
 references/case_design.md     how cases and MCQs are designed (realism, formats, pre-flight)
 references/drills.md          building an item around a drill (a thinking pattern to practise against)
