@@ -755,7 +755,6 @@ ROLE_READS = {
         "checker_rules.md",
         "standards_region.md",
         "standards_kits.md",
-        "standards_listening.md",
         "standards_positions.md",
         "standards_cards.md",
         "standards_evidence.md",

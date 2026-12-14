@@ -10,10 +10,9 @@ The check runs either when a round is prepared ahead (nobody is waiting) or whil
 is answering questions whose topics are hidden from them. Nothing about the content
 may reach the conversation they see.
 
-The rules a checker works to are in six files of the rulebook (`standards.md`), each read whole:
+The rules a checker works to are in five files of the rulebook (`standards.md`), each read whole:
 `standards_region.md` (rule 2), `standards_kits.md` (rule 8: prepared blocks, reading pointers,
-the Figures section, the Under the hood note), `standards_listening.md` (rule 8's
-Listening section), `standards_positions.md` (rule 12: position notes), `standards_cards.md`
+the Figures section, the Under the hood note), `standards_positions.md` (rule 12: position notes), `standards_cards.md`
 (rule 13: cards; rule 15: no pure-recall MCQs) and `standards_evidence.md` (rule 16: rows the
 author cites from a topic card).
 
@@ -295,7 +294,8 @@ In `evidence_self_check.md`: the examiner without a checker, after each part's a
 
 ## 6. Listening: nothing to check
 
-The kits' `## Listening` sections hold keywords only (`standards_listening.md`): the episodes
+The kits' `## Listening` sections hold keywords only (the author's rule for them,
+`standards_listening.md`, is not yours to read): the episodes
 are matched after grading, from the episode index (`listening.md`). A checker searches for no
 episode and writes nothing into those sections.
 

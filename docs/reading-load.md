@@ -29,8 +29,8 @@ role is cut. After changing a reference, paste the command's output here.
 | Author, Parts: case (the questions' kit already written), nothing optional on | `author.md`, `standards.md`, `standards_region.md`, `standards_kits.md`, `standards_cards.md`, `case_design.md`, `case_formats.md`, `feedback_guide.md` | 91,610 | 92,000 |
 | Author, every option on (listening, positions, basis question, topic cards, card rewrites) | `author.md`, `standards.md`, `standards_region.md`, `standards_kits.md`, `standards_cards.md`, `standards_listening.md`, `standards_positions.md`, `standards_basis.md`, `standards_evidence.md`, `author_library.md`, `standards_cards_rewrite.md`, `case_design.md`, `question_design.md`, `case_formats.md`, `feedback_guide.md` | 117,190 | 117,500 |
 | Author, claims first (author_claims.md beside author.md), every option on | `author.md`, `author_claims.md`, `standards.md`, `standards_region.md`, `standards_kits.md`, `standards_cards.md`, `standards_listening.md`, `standards_positions.md`, `standards_basis.md`, `standards_evidence.md`, `author_library.md`, `standards_cards_rewrite.md`, `case_design.md`, `question_design.md`, `case_formats.md`, `feedback_guide.md` | 125,915 | 126,000 |
-| Evidence checker (each) | `evidence_check.md`, `checker_rules.md`, `standards_region.md`, `standards_kits.md`, `standards_listening.md`, `standards_positions.md`, `standards_cards.md`, `standards_evidence.md` | 66,036 | 66,500 |
-| Evidence checker, figures on (evidence_figures.md: a kit with finding lines) | `evidence_check.md`, `checker_rules.md`, `evidence_figures.md`, `standards_region.md`, `standards_kits.md`, `standards_listening.md`, `standards_positions.md`, `standards_cards.md`, `standards_evidence.md` | 70,226 | 70,500 |
+| Evidence checker (each) | `evidence_check.md`, `checker_rules.md`, `standards_region.md`, `standards_kits.md`, `standards_positions.md`, `standards_cards.md`, `standards_evidence.md` | 63,426 | 66,500 |
+| Evidence checker, figures on (evidence_figures.md: a kit with finding lines) | `evidence_check.md`, `checker_rules.md`, `evidence_figures.md`, `standards_region.md`, `standards_kits.md`, `standards_positions.md`, `standards_cards.md`, `standards_evidence.md` | 67,616 | 70,500 |
 | Round checker, claims first (one a round) | `round_check.md`, `solver.md`, `claims_check.md`, `item_check.md`, `standards_region.md`, `standards_kits.md`, `standards_lint.md` | 32,897 | 33,000 |
 | Round checker with a tag list (tag_check.md reads checker_rules.md) | `round_check.md`, `solver.md`, `claims_check.md`, `item_check.md`, `standards_region.md`, `standards_kits.md`, `standards_lint.md`, `tag_check.md`, `checker_rules.md` | 40,744 | 41,000 |
 | Tag checker | `checker_rules.md`, `tag_check.md`, `standards_region.md` | 10,061 | 12,000 |
@@ -50,7 +50,8 @@ Only when needed, on top of the rows above: the examiner's `evidence_depth.md` (
 author's optional files (listening, positions, a basis question, topic cards with
 `author_library.md`, and `standards_cards_rewrite.md` for cards to rewrite) are read
 only when the plan turns each on, so a round costs between the author's least and most rows.
-The evidence checker opens `standards_cards_rewrite.md` only when a kit holds a card marked
+The evidence checker does not read `standards_listening.md` (it has nothing to check in a kit's
+Listening section, #483). It opens `standards_cards_rewrite.md` only when a kit holds a card marked
 `rewrite` or a `suggestion` block. `standards_checks.md` (which rule `cme.py` checks) is read by
 no role in a round.
 The evidence checker opens `evidence_figures.md` only when its kit has finding lines (figures
