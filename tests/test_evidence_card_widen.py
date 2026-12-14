@@ -221,3 +221,34 @@ def test_a_wider_answer_stands_when_its_wider_candidates_change_until_asked_agai
     assert report["pass"]["widened"] == 1 and report["pass"]["emptied"] == 1
     assert 2 not in todo(db, answers, blueprint=more)
     assert all(c["point"] != 2 for c in lines[1:])
+
+
+def test_a_later_correction_of_the_own_candidates_is_carried_and_asks_the_wider_ones_again(db):
+    # issue #448: a line written later for the pair's own candidates (a correction, as
+    # docs/card-pass.md's step 4 writes it) whose note still wants more widens the pair again;
+    # the older answer to the wider candidates was to an earlier question and does not stand
+    repair = own(db)[2]
+    answers = {repair["key"]: said(repair["key"], 2)}
+    wider = todo(db, answers)[2]
+    gz, mine = row_id(db, GZ), repair["rows"][0]["id"]
+    answers[wider["key"]] = said(wider["key"], 2, (gz, "Zap them."))
+    lines, _ = ei.build_cards(db, BLUEPRINT, "2032-01-02", 3, 8, answers)
+    assert ids(next(c for c in lines[1:] if c["point"] == 2)["rows"]) == [gz]
+    fix = said(repair["key"], 2, (mine, "Mend the flange."), note="the rest is not among them")
+    fix["keep"][0]["row_sha"] = sha_of(db, mine)
+    answers.pop(repair["key"])  # a later line for a key stands last (read_card_answers)
+    answers[repair["key"]] = fix
+    lines, report = ei.build_cards(db, BLUEPRINT, "2032-01-02", 3, 8, answers)
+    card = next(c for c in lines[1:] if c["point"] == 2)
+    assert card["awaiting"] is True
+    assert [(r["id"], r["paraphrase"]) for r in card["rows"]] == [(mine, "Mend the flange.")]
+    assert report["pass"]["reopened"] == 1 and report["pass"]["widened"] == 0
+    again = todo(db, answers)[2]
+    assert again["key"] == wider["key"] and {mine, gz} <= set(ids(again["candidates"]))
+    # answered after the correction: that answer stands, and the pair is not asked again
+    answers.pop(wider["key"])
+    answers[wider["key"]] = said(wider["key"], 2, (mine, "Mend it."), (gz, "Zap them."))
+    lines, report = ei.build_cards(db, BLUEPRINT, "2032-01-02", 3, 8, answers)
+    card = next(c for c in lines[1:] if c["point"] == 2)
+    assert "awaiting" not in card and ids(card["rows"]) == [mine, gz]
+    assert report["pass"]["widened"] == 1 and 2 not in todo(db, answers)

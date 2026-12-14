@@ -1224,8 +1224,10 @@ def settle_pair(base, answers, earlier, joined, previous=None, widen=None):
     With `widen(rows, answer, seed=None)` (issue #364), an answer that stands but found no
     governing row or only part (`card_answer_wants`) has its candidates widened (`widen` gives
     the (rows, key), or None when there is nothing to add): the answer to the wider candidates
-    stands when there is one (or to them with the rows a later answer for the pair kept joined,
-    `widen(..., seed)`, as `standing` does); else the pair is asked again with them, the latest
+    stands when there is one written after the answer that wanted more (or to them with the
+    rows a later answer for the pair kept joined, `widen(..., seed)`, as `standing` does; an
+    answer to them older than the one that wanted more does not stand, issue #448); else the
+    pair is asked again with them, the latest
     later answer whose kept rows are still in the guideline the `seed` meanwhile (an answer to
     wider candidates that have changed since, as when a point beside it changed: its card
     stands and its rows join), or else the answer that wanted more. The fifth item says so:
@@ -1257,7 +1259,14 @@ def settle_pair(base, answers, earlier, joined, previous=None, widen=None):
             for seed in [None] + later:
                 rows, key = wider if seed is None else widen(found[1], found[0], seed)
                 answer = answers.get(key)
-                if card_answer_fits(answer, rows) and (best is None or order[key] > order[best[2]]):
+                # only an answer written after the one that asked to widen: an older one was
+                # to an earlier question (a later line for the pair's own candidates, as a
+                # correction is written, asks the wider ones again)
+                if (
+                    card_answer_fits(answer, rows)
+                    and order[key] > order[found[2]]
+                    and (best is None or order[key] > order[best[2]])
+                ):
                     best = (answer, rows, key)
                 ids = {r["id"] for r in rows}
                 if seed is not None and (
