@@ -7,6 +7,11 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 
 ## Unreleased
 
+- **D-dimer is always given in FEU** (#466). Rule 3.4: no item gives a D-dimer in DDU, and no
+  key turns on converting between assay units, which tests a lab's reporting convention rather
+  than a decision. The lint blocks a DDU label in any file of a round and sends a D-dimer value
+  without "FEU" back to the author once; "FEU" joins rule 5's list of abbreviations that need no
+  spelling out.
 - **A progress review reads less** (#485). A check-in alone reads 16k characters of reference
   text instead of 38k: the deep review's framework (`analysis_framework.md`, with `coding.md`) is
   opened only once the learner has chosen the deep analysis, and the guideline-change check that
