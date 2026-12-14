@@ -3,7 +3,7 @@
 What the feedback on a round says and how it is written: whose guidance, what each section
 says, the evidence briefing, how it scales to the answer, the rules it keeps, and what is
 prepared ahead and what written live. The parts only the examiner writes, live (the order of
-the messages, the gap summary, the figure links, the sibling line, the length), are in
+the messages, the scores, the gap summary, the figure links, the sibling line, the length), are in
 `feedback_live.md`, which the examiner reads beside this file. Two readers of this file:
 the **examiner**, with its grading brief (`grading.md`), and the **author**: the kits hold the
 feedback's finished text, written when the round is prepared (rule 8 of `standards_kits.md`), and it
@@ -53,8 +53,7 @@ verdict. Then why the correct option is right (the decisive data point in the st
 tempting distractor is wrong, in one line each — what scenario it would be correct for; and an
 evidence briefing scaled to the answer (§4), with a granular source.
 
-Mastery for an MCQ: 4–5 correct with sound reasoning (or a letter given sure), 3 correct with
-flawed reasoning, 1–2 wrong.
+The mastery score: `feedback_live.md` §2 B.
 
 ### B2. Focused questions
 In the order answered. Grade the reasoning against the key, not how well it is written:
@@ -67,19 +66,8 @@ In the order answered. Grade the reasoning against the key, not how well it is w
    turn — what scenario it would be right for.
 5. **Teaching per element**, by its mark (§4), with a granular source.
 
-| Score | When |
-|---|---|
-| 5 | Right decision, decisive reason given, the safety element or threshold right; nothing unsafe |
-| 4 | Right decision and sound reasoning, one minor omission or imprecision |
-| 3 | Right decision with thin, partly wrong or absent reasoning; or an acceptable alternative from the key, well argued |
-| 2 | Wrong decision with partly relevant reasoning; or the right decision with an important unsafe element |
-| 1 | Wrong or unsafe decision, reasoning off target |
-| 0 | Not attempted |
-
-A correct decision without any reasoning scores at most 3: the question asked for the why.
-An answer outside the key that is defensible on current evidence is credited, and the key is
-corrected in the feedback ("your answer is also acceptable because …"); never grade down
-an answer only for not matching the wording of the key.
+The mastery score, 0–5, and when an answer outside the key is credited: `feedback_live.md`
+§2 B2.
 
 ### C. Case
 1. **The rubric, every time**, by stage, as for a focused question: Stage 1 reasoning
@@ -104,9 +92,7 @@ for surgery) and its surgery table — about 8 minutes". Use verified sources (t
 `resource_preferences`, e.g. free only, apply; flag paid sources). The draft carries the kit's
 pointers; `templates/resource_library.md` lists dependable starting points by domain.
 
-The same pointers also go into `round.json` as `reading`, one entry each (its shape is in the
-form): `save` writes them into the session document and the learner's page lists them under
-"Reading, listening & figures", where they can be marked as done. No pointer → an empty list.
+What of them goes into the grading form: `feedback_live.md` §2 E.
 
 ### E2. Listening (when `listening.on` is true in the `start` output)
 Up to three podcast episodes for the round, straight after Further reading: how each is found,

@@ -48,7 +48,7 @@ round that was not prepared (in `unprepared.md`)
 Behind the scenes, once the close message is out (`turn --sent` with it prints `then: turn
 --prepare`) and the files `close` printed are published, in the same work folder: the next round
 is planned from the ledger as `close` left it. Skip it for a store of files the learner carries
-(`publishing.md` §3). If a progress review follows the round now, run the review first
+(`publishing_stores.md` §3). If a progress review follows the round now, run the review first
 (`progress_review.md`, "After the review is saved"); `turn --prepare` then plans from the ledger
 the review wrote.
 

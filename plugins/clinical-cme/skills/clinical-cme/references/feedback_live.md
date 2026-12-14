@@ -1,9 +1,9 @@
 # The feedback: what the examiner writes live
 
 The parts of the feedback that only the examiner writes, once the answers are in: the order of
-the messages, the gap summary, the figure links, the sibling line, and the feedback's length.
-Read whole by the examiner, beside `feedback_guide.md`, which holds what the feedback says and
-which the author reads too. Section numbers and the letters A–F are those of `feedback_guide.md`,
+the messages, the scores, the gap summary, the figure links, the sibling line, and the
+feedback's length. Read whole by the examiner, beside `feedback_guide.md`, which holds what the
+feedback says and which the author reads too. Section numbers and the letters A–F are those of `feedback_guide.md`,
 where each part moved here leaves a pointer; a letter or § without a file name is a section there.
 
 ## 2. Structure of the feedback
@@ -22,6 +22,27 @@ A round without a case has one message: A, B, B2, D, E, E2, E3, F. With `case_fi
 at the end: A, C, B, B2, D, E, E2, E3, F (`draft --part all`). Either starts with its glossary
 line. Leave out any section the round did not have. The draft (`grading.md` §2.2) is already in this order.
 
+### B. MCQs: the score
+
+Mastery for an MCQ: 4–5 correct with sound reasoning (or a letter given sure), 3 correct with
+flawed reasoning, 1–2 wrong.
+
+### B2. Focused questions: the score
+
+| Score | When |
+|---|---|
+| 5 | Right decision, decisive reason given, the safety element or threshold right; nothing unsafe |
+| 4 | Right decision and sound reasoning, one minor omission or imprecision |
+| 3 | Right decision with thin, partly wrong or absent reasoning; or an acceptable alternative from the key, well argued |
+| 2 | Wrong decision with partly relevant reasoning; or the right decision with an important unsafe element |
+| 1 | Wrong or unsafe decision, reasoning off target |
+| 0 | Not attempted |
+
+A correct decision without any reasoning scores at most 3: the question asked for the why.
+An answer outside the key that is defensible on current evidence is credited, and the key is
+corrected in the feedback ("your answer is also acceptable because …"); never grade down
+an answer only for not matching the wording of the key.
+
 ### D. Gap summary
 - New gaps, written precisely enough to re-test: the decision point, the correct rule,
   and what the learner did instead.
@@ -39,6 +60,12 @@ line. Leave out any section the round did not have. The draft (`grading.md` §2.
 - **Errata**: if this round showed that something taught in an earlier session was wrong or
   has since changed, say so here in one line ("Correction to S0012: …"); it is logged as an
   erratum.
+
+### E. Further reading: the form
+
+The same pointers also go into `round.json` as `reading`, one entry each (its shape is in the
+form): `save` writes them into the session document and the learner's page lists them under
+"Reading, listening & figures", where they can be marked as done. No pointer → an empty list.
 
 ### Figures (when `figures.on` is true in the `start` output)
 

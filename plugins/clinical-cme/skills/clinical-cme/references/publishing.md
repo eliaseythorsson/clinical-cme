@@ -46,25 +46,11 @@ late reflection closed first): `--today <date> start --work <work> --utc-offset 
 
 ## 2. A folder
 
-`--store <the folder>`, never `--version`: the version is what makes a store a page (`open`
-prints `store_kind`). **Publish**: `python3 cme.py publish --work <work>`. The
-engine writes the publish set into the folder in order and checks that no other device wrote
-the ledger meanwhile; if one did, it applies the job again on the folder and writes then
-(`rebased.say`: as for the page). An error → `store.md` §6. A new learner's first files: `publish --work
-<work> --to <folder>`.
+In `publishing_stores.md` §2, read only when the store is a folder (`open` prints `store_kind`).
 
 ## 3. Files carried by the learner, and carry-over
 
-- **Read**: the attached `state.json` (and `page.json` if attached; `cme.py` rebuilds what is
-  missing from the ledger). Copy them into `<work>/store/` and open the work folder on it. No
-  round is prepared ahead in a carried store: leave `data/prepared.json` out of what you hand
-  back.
-- **Write**: hand back `state.json`, `page.json` and the new session file from `files` as
-  downloads, with one line: "Keep these three files together, replacing the old ones; attach
-  `state.json` and `page.json` next time."
-- **Carry-over into the page or a folder**: when attached files have a higher `gen` than the
-  store, check with the learner, then save them into the store as a normal write (§1–2), plus any
-  session files they attach.
+In `publishing_stores.md` §3, read only when the learner carries their files.
 
 ## 4. Rules for every store
 
@@ -81,19 +67,6 @@ the ledger meanwhile; if one did, it applies the job again on the folder and wri
 
 ## 5. Updating the page (once per skill version)
 
-Every command that writes the ledger compares the learner's `index.html` (in the store copy)
-with this skill's template and, when it is older, adds the new `index.html` to the publish
-set (`page_upgraded` in its output). Before the first publish that carries it:
-
-1. Check what the page has declared it uses. It needs `db` and `user` (for the round-mix
-   switches) and `downloads` (for Export): `{"db": {}, "user": {}, "downloads": {}}`. If one is
-   missing, declare the full set first, keeping anything else declared; that makes a new
-   version, so pin the publish to it. If the session cannot declare them, publish anyway: the
-   page then shows the mix and says to change it in a chat.
-2. Publish `index.html` with the other files in the same call, as usual.
-3. Tell the learner in one line after the close: "Your Clinical CME page was updated: it
-   shows your sessions, scores and progress as before, never what a coming round will test,
-   and its time estimates are now realistic (about 5 minutes per MCQ, 10 per focused question,
-   25 for a case)."
-
-A folder: `publish` writes `index.html` with the rest. Carried files: no page; skip.
+When a command's output has `page_upgraded` (the learner's `index.html` was older than this
+skill's template, so the new one is in the publish set), read `publishing_page_update.md`
+before the first publish that carries it.

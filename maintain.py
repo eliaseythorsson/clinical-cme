@@ -241,29 +241,43 @@ READING_LOAD = (
     (
         "Examiner, turn 1",
         ("grading.md", "feedback_guide.md", "feedback_live.md", "publishing.md"),
-        43500,
+        40000,
+    ),
+    (
+        "Examiner, turn 1 and what it may add (a folder or carried files, the page updated, a part "
+        "without an evidence file)",
+        (
+            "grading.md",
+            "feedback_guide.md",
+            "feedback_live.md",
+            "publishing.md",
+            "publishing_stores.md",
+            "publishing_page_update.md",
+            "grading_verify.md",
+        ),
+        44500,
     ),
     ("Examiner, turn 2 (listening on)", ("coding.md", "listening.md"), 15000),
     ("Examiner, turn 5 and the close", ("session_log.md", "preparing.md"), 20000),
     (
         "Author, nothing optional on",
         ("author.md",) + AUTHOR_ALWAYS + DESIGN + ("feedback_guide.md",),
-        98500,
+        97500,
     ),
     (
         "Author, Parts: questions (or questions+kit), nothing optional on",
         ("author.md",) + AUTHOR_ALWAYS + DESIGN_QUESTIONS + ("feedback_guide.md",),
-        95000,
+        94000,
     ),
     (
         "Author, Parts: case (the questions' kit already written), nothing optional on",
         ("author.md",) + AUTHOR_ALWAYS + DESIGN_CASE + ("feedback_guide.md",),
-        91500,
+        90500,
     ),
     (
         "Author, every option on (listening, positions, basis question, topic cards, card rewrites)",
         ("author.md",) + AUTHOR_ALWAYS + AUTHOR_OPTIONAL + DESIGN + ("feedback_guide.md",),
-        117000,
+        116000,
     ),
     (
         "Author, claims first (author_claims.md beside author.md), every option on",
@@ -272,7 +286,7 @@ READING_LOAD = (
         + AUTHOR_OPTIONAL
         + DESIGN
         + ("feedback_guide.md",),
-        127000,
+        126000,
     ),
     ("Evidence checker (each)", ("evidence_check.md", "checker_rules.md") + STANDARDS_PARTS, 45000),
     (
@@ -293,11 +307,11 @@ READING_LOAD = (
     ("Lookup: spacing, blocks or the theme", ("spacing.md",), 30000),
     ("Lookup: the grading or reflection form", ("round_forms.md",), 21500),
     ("Lookup: a field of the ledger", ("state_layout.md",), 40000),
-    ("Prepare-only session", ("prepare_only.md", "preparing.md", "publishing.md"), 20000),
+    ("Prepare-only session", ("prepare_only.md", "preparing.md", "publishing.md"), 17500),
     (
         "Progress review",
         ("progress_review.md", "analysis_framework.md", "coding.md", "publishing.md"),
-        40000,
+        38500,
     ),
 )
 # the helper briefs the engine starts (scripts/turn.py): each must be in a role above

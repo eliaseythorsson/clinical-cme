@@ -18,7 +18,7 @@ Open this file before that message only when a step there fails or the store is 
 | Ledger (`state_layout.md` §1), ≤ ~100 KB | `data/state.json` | `cme.py save`, `close`, `settings`, `theme`, `review`, `init` |
 | Page file: exactly what the page may show, already blinded (`page_state.md` §7) | `data/page.json` | every command that writes the ledger; `review-doc`; `rebuild-page` |
 | One round: metadata, `transcript` (part A), `closing` (part B), `addendum` | `data/sessions/S0042.json` | `save`, `close`, `addendum` |
-| The page itself | `index.html` | `init`; any command that writes the ledger, when the page is out of date (`publishing.md` §5) |
+| The page itself | `index.html` | `init`; any command that writes the ledger, when the page is out of date (`publishing_page_update.md`) |
 | A progress-review report | `data/reviews/2026-11-20.json` | `review-doc` |
 | The next round, written ahead and packed: questions, case, feedback notes (`prepared_round.md` §8) | `data/prepared.json` | `finish-prepare`; who empties it: `prepared_round.md` §8 |
 | A round's checked claims, written out for a later step to submit to the claims bank (ADR 0032): one claim a line in the bank's format, standing `checked`; nothing is sent. Only with the setting `claims_first` | `data/claims/S0043.jsonl` (the round's id) | `finish-prepare` |
@@ -62,7 +62,7 @@ everything below that the session will need, and load it together.
 A tool that only reads a document *into the conversation*, or only writes from text you type
 into the call, does **not** count. Reading the ledger into the conversation shows the learner's
 schedule before the round (it breaks blinding), and retyping it corrupts it. If that is all the
-session has for the page, run the round from a folder or from carried files (`publishing.md` §3).
+session has for the page, run the round from a folder or from carried files (`publishing_stores.md` §3).
 
 ## 3. The kinds of store
 
@@ -94,7 +94,7 @@ Pick the first one the session can do **and** that holds this learner's data.
 one or two plain sentences: what this session cannot do, and where the round can be run and
 saved (the app where they ran the last session). Offer a carried-over round instead: run the
 round now from an exported or attached ledger, hand back the files, and save them into the
-store next time (`publishing.md` §3, "Carry-over"). Never write a second copy somewhere else on your own.
+store next time (`publishing_stores.md` §3, "Carry-over"). Never write a second copy somewhere else on your own.
 
 ## 4. Reading and writing
 
@@ -131,7 +131,7 @@ its store and continue, or start a fresh ledger in it only if the learner asks t
 - **A save was refused twice, a rebase stopped, or the store tool failed**: say so plainly, do not report the
   round as saved, and hand the learner the files of the publish set (`files`: state, page file,
   session file) as downloads. At the next session, save them as a carry-over
-  (`publishing.md` §3) after checking their `gen` is higher than the store's.
+  (`publishing_stores.md` §3) after checking their `gen` is higher than the store's.
 - **A record saved by a newer version** (`open` reports `newer_version`, or a command stops with
   "update the plugin to continue"): another device saved the ledger with a version of the skill
   whose ledger format is newer than this one's (a release on its own does not stop this: only a

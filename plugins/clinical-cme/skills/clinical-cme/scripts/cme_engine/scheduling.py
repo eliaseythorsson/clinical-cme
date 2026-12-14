@@ -75,7 +75,7 @@ def schedule_topic(
 def _decision_right(item):
     """Was the item's main decision right? An MCQ: its `correct`. A focused question or the case:
     the examiner's score is 3 or more, which the grading tables give only to the right decision
-    (feedback_guide.md §B2: 2 and below is a wrong decision, or a right one with an important
+    (feedback_live.md §2 B2: 2 and below is a wrong decision, or a right one with an important
     unsafe element). The examiner's score where the learner set their own (`graded`)."""
     if item.get("type") == "mcq":
         return item.get("correct") is True
