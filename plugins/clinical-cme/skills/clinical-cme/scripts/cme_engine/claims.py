@@ -26,6 +26,7 @@ from .claims_format import (
     read_bank_file,
     read_readings_file,
 )
+from .claims_signing import claims_private_passages, claims_signed_fetch, claims_signed_read
 from .constants import (
     CLAIMS_BANK_DIR,
     CLAIMS_BANK_URL,
@@ -33,7 +34,6 @@ from .constants import (
     CLAIMS_FETCH_FILE,
     CLAIMS_SIGNED_SAMPLE,
 )
-from .claims_signing import claims_private_passages, claims_signed_fetch, claims_signed_read
 from .lint import CLAIMS_PLAN_FILE
 from .usage import claims_first, claims_reread
 from .utilities import WORK_FILE, die, iso, load_json, save_json, today_from
