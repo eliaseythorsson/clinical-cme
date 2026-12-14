@@ -19,3 +19,22 @@ learner_ledger.json
 
 # Simulation run folders (transcripts, scratch stores); only sim/reports/ is kept
 sim/runs/
+
+# Never committed: guideline text (CLAUDE.md, Boundaries). The library, its rows and answers, the
+# tester export and the passage-claims inputs live only on the owner's Mac and in the private
+# cme-library repo. tests/test_no_library_text.py checks that no tracked file matches these.
+*.pdf
+*.db
+*.db.gz
+*.sqlite
+*.sqlite3
+library.jsonl
+library.jsonl.gz
+cards.jsonl
+confirmed.jsonl
+paraphrases*.jsonl
+card-todo-*.jsonl
+*_settled.jsonl
+*.ai.jsonl
+_rows/
+_index/
