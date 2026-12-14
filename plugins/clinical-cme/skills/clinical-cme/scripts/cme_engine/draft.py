@@ -147,7 +147,7 @@ PARTIAL_FROM_MISSED = (
 
 
 def draft_item(it, blocks, flags, used, claims_first=False):
-    """The draft of one item's feedback, in the order of feedback_guide.md §2. With the plan's
+    """The draft of one item's feedback, in the order of feedback_live.md §2. With the plan's
     `claims_first`, a partial mark without its own block gets the `missed` block to cut (rule 8)."""
     kid, typ = it.get("key"), it.get("type")
     out = []
@@ -478,7 +478,7 @@ def _draft_feedback(work, rnd, plan, part, items_shown, blocks, flags, used):
                 lines.append(
                     live(
                         "figures for %s: each verified link above beside the rubric row or briefing it "
-                        "belongs to, within the round's cap (feedback_guide.md section 2, Figures); "
+                        "belongs to, within the round's cap (feedback_live.md section 2, Figures); "
                         "list each one given in round.json `figures`" % it["key"]
                     )
                 )

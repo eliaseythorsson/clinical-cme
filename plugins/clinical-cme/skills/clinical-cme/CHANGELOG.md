@@ -7,6 +7,13 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 
 ## Unreleased
 
+- **The author reads 5k characters less.** The parts of the feedback only the examiner writes,
+  live (the order of the messages, the gap summary, the figure links, the sibling line and the
+  feedback's length), moved out of `feedback_guide.md` into a small `feedback_live.md`, which
+  the examiner reads beside it. The author's reading drops from about 124k characters to about
+  119k (claims first: 133k to 128k); the examiner reads the same text as before, with about 1.5k
+  characters of pointers and headings added. `feedback_guide.md` keeps its section numbers: each
+  part that moved points to the new file. No change to what the feedback says.
 - **The tag checker reads 10k characters, not 41k.** The rules every checker works to and the
   other routes to a source not reached moved out of `evidence_check.md` into a small
   `checker_rules.md`, read whole by the evidence checker beside its brief and by the tag checker

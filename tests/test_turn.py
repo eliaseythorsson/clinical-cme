@@ -268,7 +268,12 @@ def test_a_running_round_is_not_started_again_and_no_round_is_not_carried_on(t):
 def test_next_read_lists_the_references_whose_triggers_hold(t):
     o = play(t)
     assert files(o["start"]["next"]) == ["unprepared.md"]
-    assert files(o["sent_first"]["next"]) == ["grading.md", "feedback_guide.md", "publishing.md"]
+    assert files(o["sent_first"]["next"]) == [
+        "grading.md",
+        "feedback_guide.md",
+        "feedback_live.md",
+        "publishing.md",
+    ]
     # no case follows: coding before the final feedback; listening is on for this learner
     assert files(o["answer"]["next"]) == ["coding.md", "listening.md"]
     assert files(o["reflection"]["next"]) == ["session_log.md"]

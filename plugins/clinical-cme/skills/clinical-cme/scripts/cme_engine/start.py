@@ -126,7 +126,7 @@ def status_dict(st, path, today):
         # the examiner brings it into the work folder before the evidence is checked)
         "library": st["profile"].get("library"),
         # links to figures of the visual findings the feedback teaches: on or off, and the caps
-        # of the usage mode (feedback_guide.md section 2, Figures)
+        # of the usage mode (feedback_live.md section 2, Figures)
         "figures": figures_status(st),
         "prepare_task": bool(cfg["prepare_task"]),
         "reminders": cfg["reminders"],

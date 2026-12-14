@@ -77,7 +77,7 @@ def grading_guide(listening, figures=False):
         "`given` is what grading uses and nobody edits: `depth`, how far behind the recommendation the "
         "feedback goes (evidence_depth.md), `positions`, the learner's position notes "
         "on the topic (standards_positions.md rule 12), and `sibling`, the other sub-topic of the disease answered "
-        "last time, for the sibling line (feedback_guide.md section 4.2).",
+        "last time, for the sibling line (feedback_live.md section 4.2).",
         "Coding (coding.md): `art` for the case and a focused question (a focused "
         "question scores only the domains it tested: leave the others null), `idea` for the case only, "
         "and one entry in `errors` for every rubric element marked missed or partial and for a wrong MCQ.",
@@ -90,7 +90,7 @@ def grading_guide(listening, figures=False):
         "`reading`: the Further reading pointers of the feedback, at most two; `listening` (when "
         "present): the Listening picks given, up to three a round, each its item's `key` and `why` "
         "(listening.md); `figures` (when present): the figure links the "
-        "feedback gave, each with `found` kit or search (feedback_guide.md section 2, Figures). Empty "
+        "feedback gave, each with `found` kit or search (feedback_live.md section 2, Figures). Empty "
         "lists when the feedback gave none.",
         "Leave out `reflection` and every time: `save` fills title, summary, tags, the compact case, "
         "the selection reasons and the round's times.",

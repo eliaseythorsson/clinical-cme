@@ -227,7 +227,7 @@ def answer_depth(work, part, today=None, keys=None):
 def answer_siblings(keys):
     """For each item whose answers a part completes and that names a sub-topic: the sibling
     sub-topic of its topic answered last time ({"Q1": {"subtopic", "label", "date", "session",
-    "mastery"}}), for the feedback's sibling line (feedback_guide.md §4.2); None when none has one."""
+    "mastery"}}), for the feedback's sibling line (feedback_live.md §4.2); None when none has one."""
     if not keys:
         return None
     headers, _, st = keys

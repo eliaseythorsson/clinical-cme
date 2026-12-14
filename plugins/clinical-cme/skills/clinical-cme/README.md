@@ -76,8 +76,10 @@ references/case_design.md     how cases and MCQs are designed (realism, formats,
 references/drills.md          building an item around a drill (a thinking pattern to practise against)
 references/grading.md         the examiner's brief: verifying, marks before text, the draft,
                               live text, reflection prompt, the log
-references/feedback_guide.md  what the feedback says (examiner and author): guidance, structure,
-                              evidence briefing, scaling, length, the rules it keeps
+references/feedback_guide.md  what the feedback says (examiner and author): guidance, each
+                              section, evidence briefing, scaling, the rules it keeps
+references/feedback_live.md   what the examiner writes live: the messages' order, gap summary,
+                              figure links, sibling line, length
 references/evidence_depth.md  how far behind the recommendation feedback goes on a topic known well
 references/listening.md       the final feedback's Listening section: up to three episodes a round
 references/coding.md          coding a round at grading time (ART, Revised-IDEA, errors)

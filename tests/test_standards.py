@@ -184,8 +184,10 @@ def test_the_glossary_line_opens_every_feedback_message():
     assert '"Abbreviations:"' in rule(5)
     assert "feedback_guide.md` §6.1" in rule(5)  # written once, in the examiner's brief (#77)
     brief = read(os.path.join(REFERENCES, "feedback_guide.md"))
-    guide = flat(brief.split("## 2. Structure")[1].split("### A.")[0])
-    assert "each opening with the glossary line (§6.1)" in guide
+    # the order of the messages moved to feedback_live.md, which the examiner reads beside it
+    live = read(os.path.join(REFERENCES, "feedback_live.md"))
+    guide = flat(live.split("## 2. Structure")[1].split("### D.")[0])
+    assert "each opening with the glossary line (`feedback_guide.md` §6.1)" in guide
     assert guide.count("glossary line, A") == 2
     glossary = flat(brief.split("### 6.1 The glossary line (rule 5.3)")[1].split("### 6.2")[0])
     assert (
