@@ -56,9 +56,12 @@ it), then the end line, which is written even when there is no finding:
 {"end": true, "findings": 2}
 ```
 
-`block` is the prepared block the finding is in (`Q1 model`, `Q4.2 missed`, `case pearls`), `Q1
+`sentence` is copied word for word as it stands, claim ids included: after the author's one
+revision you are started again on the revised part, and a teaching sentence you then quote as
+`unsupported` or `overstated` is taken out of the kit by the engine where it reads as you quote
+it. `block` is the prepared block the finding is in (`Q1 model`, `Q4.2 missed`, `case pearls`), `Q1
 model` for a key's prose or an item-level finding, `card <fact key>` for a card. The engine
 reads the file: a finding of the first four kinds, `solver_disagrees` or `second_answer` (like a
-claim the claims checker found changed or overstated) sends the round back to the author once; after that, and
+claim the claims checker found changed or overstated) sends the round back to the author once; after the re-check (never a second send-back), and
 for `teach_only_key`, `give_away` and `too_narrow` at once, each finding is shown to the examiner
-beside the block it names. Never to the learner.
+beside the block it names, but a teaching sentence the engine took out. Never to the learner.

@@ -7,6 +7,21 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 
 ## Unreleased
 
+- **Checked again after the revision; only what is still found is shown (#423, part of #420).**
+  With `claims_first` on, after the author's one revision `turn --prepare` checks the round once
+  more before it is kept: the item checker again (no web), the claims checker on the claims the
+  revision added or changed, and the solver only where a stem changed; the first pass's files are
+  set aside (`<name>.first.jsonl`), and `finish-prepare --revised` shows only what the re-check
+  still finds (no more findings from before the revision). A sentence of a teaching block (`hit`,
+  `partial`, `missed`, `decisive`, `differential`, `pearls`, `deeper`) still found unsupported or
+  overstated is taken out of the kit by the engine (not the block's only sentence); a key's
+  sentence is never taken out but shown to the examiner. `checks.cut` counts them. Never a second
+  send-back. A new lint: a word of rank or comparison (main, only, first-line, best, always …) in
+  a sentence whose cited claims do not hold it is blocking in a key's prose and a warning in a
+  prepared block; after the revision a key's is shown to the examiner, never a stop ("only" before
+  a figure is not counted). `author_claims.md`: a check of each sentence against its claims before handing
+  in, and a decision point the bank covers preferred where the plan leaves it open. With the
+  setting off nothing changes.
 - **Readings, corroboration by any later round, signing by any physician and reading claims
   again (#421, part of #420; ADR 0033).** The claim format (`claims_format.py`, which the claims
   bank's `check.py` copies) gains a reading: a claim's id and point, the round as an anonymous

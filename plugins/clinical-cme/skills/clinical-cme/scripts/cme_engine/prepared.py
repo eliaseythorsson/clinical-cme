@@ -42,7 +42,13 @@ from .guidelines import (
 )
 from .keys import check_key_headers
 from .layout import PREPARED_PATH, claims_path
-from .lint import folder_claim_ids, lint_lines, lint_round, lint_summary, write_lint_details
+from .lint import (
+    folder_claim_statements,
+    lint_lines,
+    lint_round,
+    lint_summary,
+    write_lint_details,
+)
 from .plan import plan_options_given, plan_round, plan_summary
 from .round_text import BANK_RE, PRESENT_RE, blocks, key_id, present_blocks
 from .store import NEUTRAL, ROUND, commit, published, store_kind, write_ledger
@@ -486,7 +492,8 @@ def cmd_finish_prepare(args):
         plan,
         kits_required=True,
         candidates=not args.no_evidence,
-        claims=folder_claim_ids(folder),
+        claims=folder_claim_statements(folder),
+        revised=args.revised,
     )
     _stop_on_incomplete(folder, key_problems, lint)
     out = {"ok": True}
@@ -611,6 +618,7 @@ def _checks_counts(checks, files, out):
                 "bank": checks["bank"],
                 "findings": checks["findings"],
                 "keys_not_signed": checks["keys_not_signed"],
+                "cut": checks["cut"],
             },
         }
     )
@@ -626,6 +634,11 @@ def _checks_warnings(args, checks):
             "marked for the examiner as expert opinion, not yet signed; their cards are not "
             "released" % checks["keys_not_signed"]
         )
+    if checks["cut"]:
+        out.append(
+            "accepted after one revision: %d teaching sentence(s) still beyond their claims at "
+            "the re-check, taken out of the kits" % checks["cut"]
+        )
     shown = sum(n for k, n in checks["findings"].items() if k != "teach_only_key")
     shown += checks["claims"]["changed"] + checks["claims"]["overstated"]
     shown += checks["claims"]["not verified"]
@@ -633,7 +646,12 @@ def _checks_warnings(args, checks):
         out.append(
             "%s%d finding(s) of the claims check, the item check and the solver: shown to the "
             "examiner in the draft"
-            % ("accepted after one revision: " if args.revised else "", shown)
+            % (
+                "accepted after one revision, still found at the re-check: "
+                if args.revised
+                else "",
+                shown,
+            )
         )
     return out
 
