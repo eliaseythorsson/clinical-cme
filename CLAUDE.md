@@ -52,7 +52,7 @@ All must pass before committing; GitHub Actions runs tests and lint on every pul
     central-checks`, `docs/maintaining-guidelines.md`)
   - `blueprints/` — checked blueprints for other specialties (`blueprints/README.md`)
 - Maintainer tools at the root, none ships:
-  - `maintain.py` — `key-table`, `command-table`, `file-table`, `blueprint-md`,
+  - `maintain.py` — `key-table`, `command-table`, `file-table`, `reading-load`, `blueprint-md`,
     `central-checks`, `apply-mapping` (#135), `monthly-papers` (#278), `episode-index` (#238)
   - `episode_index.py` — the podcast episode index; `.github/workflows/episode-index.yml`
     publishes it to the `episode-index` branch, never `main`
@@ -94,7 +94,8 @@ is a new plugin version — do not add one.
 - After changing `KEY_*` (`cme_engine/keys.py`): paste `python3 maintain.py key-table` into
   rule 9. After changing `COMMANDS`, `MAINTENANCE_COMMANDS` or `WORK_FILES`
   (`cme_engine/tables.py`): paste `command-table` and `file-table` into `state_schema.md` §6
-  and §6.1. Tests compare all three.
+  and §6.1. Tests compare all three. After changing a file in `references/`: paste
+  `maintain.py reading-load` into `docs/reading-load.md`; a role over its ceiling fails a test.
 - A new command's handler goes in its section and the module map names it; a new module goes
   into the map in import order (tests fail on an upward import or a cycle). A plugin file over
   256 KiB is held for the directory's review (`tests/test_plugin_layout.py`): split it first.

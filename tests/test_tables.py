@@ -90,6 +90,7 @@ NEVER_IN_ENGINE = (
     "episode-index",
     "episode-snapshot",
     "monthly-papers",  # issue #278
+    "reading-load",  # docs/reading-load.md
 )  # the maintainer's from the start (issue #238)
 
 
