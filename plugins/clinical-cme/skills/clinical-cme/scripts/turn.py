@@ -788,6 +788,13 @@ def writing(E, work, first, helpers, model):
     return nxt
 
 
+# The plugin's own agent types (plugins/clinical-cme/agents/, issue #452): each carries only the
+# tools its job needs, so it starts at a fraction of a general-purpose helper's cost (most of which
+# is the session's whole tool list). A session without them starts a general-purpose helper.
+AGENT_AUTHOR = "clinical-cme:cme-author"
+AGENT_CHECKER = "clinical-cme:cme-checker"
+
+
 def author_brief(flags):
     """The author's brief for preparing ahead: `author_claims.md` with the setting `claims_first`
     on (spec #394), `author.md` otherwise. A round written at the session keeps `author.md`."""
@@ -805,6 +812,7 @@ def author(work, parts, model, wait, brief="author.md"):
     )
     return {
         "role": "author",
+        "agent": AGENT_AUTHOR,
         "description": "Prepare the round",
         "model": model or "examiner",
         "background": not wait,
@@ -824,6 +832,7 @@ def checker(E, work, sealed, scope, model=None):
     folder = os.path.abspath(work)
     return {
         "role": "checker",
+        "agent": AGENT_CHECKER,
         "description": "Check sources",
         "model": model or "opus",
         "background": True,
@@ -911,6 +920,7 @@ def card_check(E, work, nxt):
             nxt.setdefault("helpers", []).append(
                 {
                     "role": "checker",
+                    "agent": AGENT_CHECKER,
                     "description": "Check sources",
                     "model": ledger_flags(E, work)["checker"] or "opus",
                     "background": True,
@@ -2518,6 +2528,7 @@ def prep_writing(E, work, flags, first=False, no_evidence=False):
 def tag_checker(E, entry, model):
     return {
         "role": "tag checker",
+        "agent": AGENT_CHECKER,
         "description": "Check guideline tags",
         "model": model or "opus",
         "background": True,
@@ -2573,6 +2584,7 @@ def round_checker(parts, flags, tags=None):
     return [
         {
             "role": "checker",
+            "agent": AGENT_CHECKER,
             "description": "Check the round",
             "model": flags["checker"] or "opus",
             "background": True,

@@ -721,3 +721,20 @@ def test_a_cut_leaves_no_empty_list_mark_and_counts_once_when_run_again(on):
     _, out = on.finish("--revised")
     assert out["stashed"] is True and out["checks"]["cut"] == 2
     assert out["checks"]["findings"] == {}
+
+
+def test_every_helper_names_the_plugin_s_own_agent_type(tmp_path):
+    """Issue #452: a helper is started as the plugin's own agent type, which carries only the tools
+    its job needs (a general-purpose helper's start-up is mostly the session's whole tool list)."""
+    w = drafted(tmp_path)
+    o = turn(w)
+    assert {h["agent"] for h in o["next"]["helpers"]} == {"clinical-cme:cme-checker"}
+    here = os.path.dirname(os.path.abspath(__file__))
+    agents = os.path.join(here, "..", "plugins", "clinical-cme", "agents")
+    for name, tools in (
+        ("cme-author", "Read, Write, Edit, Bash"),
+        ("cme-checker", "Read, Write, Edit, Bash, WebFetch, WebSearch"),
+    ):
+        with open(os.path.join(agents, name + ".md"), encoding="utf-8") as fh:
+            head = fh.read().split("---")[1]
+        assert "name: %s\n" % name in head and "tools: %s\n" % tools in head

@@ -18,6 +18,11 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
   so a round looks the bank up rather than re-checking half of it. With Full, the **author runs
   on Opus**, not on the conversation's model (a conversation on Fable made the author its most
   costly helper). Today's path (setting off) is unchanged but for the author's model.
+- **Helpers start as the plugin's own agent types (#452).** The plugin ships `cme-author` (Read,
+  Write, Edit, Bash) and `cme-checker` (those and web search and fetch); `next.helpers` names
+  them as `agent`. A general-purpose helper inherits the session's whole tool list, about 60k
+  tokens before it reads anything; an agent type with two tools measured about 13k. A session
+  without them starts a general-purpose helper, as before.
 
 - **Default blueprint: one tag for the 2022 EULAR infection screening recommendations (#445).**
   Three points (ID-12b#3, ID-15b#1, ID-15b#2) cited the document as `EULAR infections 2022`, two

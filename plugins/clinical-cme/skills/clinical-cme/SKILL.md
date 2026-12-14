@@ -75,7 +75,7 @@ With `helpers` true (`next.keep`) and a session that can start helper agents:
 
 | Role | Who | Model | Does |
 |---|---|---|---|
-| **Author** | a helper agent | your own model | writes the round: sealed questions, sealed case with its results bank, the kits with the feedback's prepared text (`author.md`) |
+| **Author** | a helper agent | `usage.author`: Opus with Full, your own model with Economy | writes the round: sealed questions, sealed case with its results bank, the kits with the feedback's prepared text (`author.md`) |
 | **Examiner** | you, in this conversation | the model the learner runs the round with | presents, marks against the evidence, writes and adapts all feedback, codes, records |
 | **Checker** | a helper agent | `usage.checker`: Opus with Full, Sonnet with Economy | verifies the evidence on the verification lists, from the evidence indexes first (`evidence_check.md`) |
 
@@ -89,12 +89,15 @@ With `helpers` true (`next.keep`) and a session that can start helper agents:
   (`next.bank`, what `present --block bank` prints). Until then you send what `next.present`
   gives, which never contains a key. What you have not read, you cannot leak.
 - **The learner chooses the model** (ADR 0023): they start the conversation in the model they
-  want; you and the author run on it (`model: examiner`: start the author with no model of its
-  own). Only the checker has a set model, the one its preset names; a session that cannot start
-  that model runs it on yours. Mechanical steps (running `cme.py`, filing, saving) stay with you.
+  want, and you run on it; with Economy the author does too (`model: examiner`: start it with no
+  model of its own). The checker, and with Full the author (Opus), have the model their preset
+  names; a session that cannot start that model runs it on yours. Mechanical steps (running `cme.py`, filing, saving) stay with you.
 
-Starting a helper: `next.helpers` gives each one's role, model, description and brief (paths
-only); start it as given, in the background or waited for as it says, and one with `after` once
+Starting a helper: `next.helpers` gives each one's role, model, description, brief (paths
+only) and `agent`, the agent type to start it as: this plugin's own (`clinical-cme:cme-author`,
+`clinical-cme:cme-checker`), which carries only the tools its job needs and so starts at a
+fraction of a general-purpose helper's cost; where the session has no such type, start a
+general-purpose one. Start it as given, in the background or waited for as it says, and one with `after` once
 that helper is done; one with `go_on` is already at work: send an author its brief, wait for a
 checker; start it anew only if it cannot be reached or stopped without its file; preparing the next round runs the same way (`turn --prepare`,
 `preparing.md` §2).
