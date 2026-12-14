@@ -67,10 +67,14 @@ references/store.md           the store: documents, tools, kinds of store, setup
 references/publishing.md      reading the store and publishing what a job wrote (every job)
 references/state_schema.md    the index of the ledger and command files below, by section
 references/state_layout.md    §1, the ledger's layout
-references/round_forms.md     §2–3, the grading form, the round record and the reflection form
-references/spacing.md         §4–5, spacing rules, blocks and themes, evidence depth, the caps
+references/round_forms.md     §2, the grading form and the round record
+references/reflection_form.md §3, the reflection form, applying a round again
+references/spacing.md         §4–5, spacing rules, evidence depth, the caps
+references/spacing_theme.md   §4.1, blocks and themes
+references/spacing_policy.md  §4.3, the spacing policy and its settings
 references/commands.md        §6, every command (generated table)
-references/work_folder.md     §6.1–6.2, the work folder's files (generated table), the round's clock
+references/work_folder.md     §6.1, the work folder's files (generated table)
+references/round_clock.md     §6.2, the round's clock, the learner's pace and the hint
 references/page_state.md      §7, the page file and the page settings
 references/prepared_round.md  §8, the prepared round
 references/ledger_mapping.md  §9, moving a ledger to a two-level blueprint

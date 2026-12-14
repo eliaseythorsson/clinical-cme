@@ -242,14 +242,14 @@ bank's owner shared with the learner, or null (none, the default): with `claims_
 preparation's claims and readings are posted there (`preparing.md` §2, `submit`). Settable only to
 a slug, a `https://claude.ai/` link or null.
 
-`spacing_preset` is the learner's spacing, `focused`, `balanced` or `wide` (the default; `spacing.md` §4.3,
+`spacing_preset` is the learner's spacing, `focused`, `balanced` or `wide` (the default; `spacing_policy.md` §4.3,
 issue #200), and `spacing_preset_set_at` when it was last set (setup, a chat, the page: `page_state.md` §7.1).
 `intervals_days` holds its stored default, the ladder from before the presets (1, 3, 7, 16, 35,
 90), unless the learner set a ladder of their own: the stored default (or null) reads as the
 preset's ladder, any other as the learner's. So a ledger from before the presets needs no upgrade
 step (and no ledger-format bump, ADR 0026): its old default reads as the preset's, a ladder its
 learner changed stays theirs, and the load step gives it the default preset. A learner who wants
-that very ladder as their own names it in `config.spacing.intervals_days` (`spacing.md` §4.3). What the preset changes beyond the settings, who writes the items
+that very ladder as their own names it in `config.spacing.intervals_days` (`spacing_policy.md` §4.3). What the preset changes beyond the settings, who writes the items
 (`author`: the author's model, `opus`; `checker`: the checker's model, `opus`; `min_model`: the
 lowest model the preset is meant for, tier and version (`Claude Opus 5.5`), below which the
 examiner warns first; ADR 0023, ADR 0035: Opus for every helper in both presets) and how far the evidence check
@@ -431,14 +431,14 @@ A session entry:
 ```
 
 `minutes` is the round's **active time** and `timing` its parts, in minutes, measured by the
-engine (`work_folder.md` §6.2): the learner `answering`, `waiting` for the examiner and `reading` feedback; a
+engine (`round_clock.md` §6.2): the learner `answering`, `waiting` for the examiner and `reading` feedback; a
 stretch of more than 15 minutes without a step counts as 15 and the rest is `idle_cut`. A
 session without `timing` is from an older version, whose `minutes` were the time from start to
 end capped at 180 (sessions left open show exactly 180): it counts in no median and no estimate.
 `reading_minutes` is something else: the further reading the learner reports in the reflection.
 
 `undo` is the round's **undo record**: only what the round changed, so that it can be taken
-out and applied again (`round_forms.md` §3.1). Per topic on which the round is still the latest: the values it
+out and applied again (`reflection_form.md` §3.1). Per topic on which the round is still the latest: the values it
 changed (`was`), `new` when it created the topic, `row` when it added a history row (`cut`: the
 rows the cap dropped), `gap` when it changed the topic's open gap (the gap before it with its
 place in the list, or `null` for none), `resolved` (how many resolved entries it added), and its

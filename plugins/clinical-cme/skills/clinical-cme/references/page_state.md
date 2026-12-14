@@ -62,7 +62,7 @@ and review documents the learner opens, and the ledger when the learner exports.
   (`minutes_per`, the case at the format the next round's case takes) and the limits of the
   steppers. The estimates are `MINUTES_PER` in `cme_engine/constants.py`: 5 minutes per MCQ, 10 per focused
   question, 25 for an unfolding case and 15 for a one-step one, feedback included, moved to
-  the learner's own pace as their rounds are timed (`work_folder.md` §6.2): `timed_rounds` says how many the
+  the learner's own pace as their rounds are timed (`round_clock.md` §6.2): `timed_rounds` says how many the
   figures rest on (the page then adds "based on your last N rounds"), and `time_hint` is the
   sentence on their measured time against their budget, from five timed rounds. The page
   has no figures of its own.

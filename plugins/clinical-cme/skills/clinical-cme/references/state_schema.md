@@ -10,10 +10,14 @@ round: the forms `cme.py` prints say what a step needs, and `SKILL.md` says whic
 | § | File | What it holds | Read when |
 |---|---|---|---|
 | 1 | `state_layout.md` | The ledger's layout, field by field (schema 4) | A field of the ledger is unclear |
-| 2–3 | `round_forms.md` | The grading form (`round.json`), the round record, the reflection form (`reflection.json`), applying a round again (§3.1) | A form `cme.py` printed is unclear |
-| 4–5 | `spacing.md` | Spacing rules: the ladder, blocks and themes (§4.1), evidence depth (§4.2), the spacing policy (§4.3), the caps (§5) | Spacing, blocks or the theme |
+| 2 | `round_forms.md` | The grading form (`round.json`) and the round record | The grading form `cme.py` printed is unclear |
+| 3 | `reflection_form.md` | The reflection form (`reflection.json`), applying a round again (§3.1) | The reflection form is unclear |
+| 4–5 | `spacing.md` | Spacing rules: the ladder, evidence depth (§4.2), the caps (§5) | How a topic's level and due date move |
+| 4.1 | `spacing_theme.md` | Blocks and themes | A block or the theme |
+| 4.3 | `spacing_policy.md` | The spacing policy and its settings | A spacing setting or preset |
 | 6 | `commands.md` | Every command, what it reads, writes and prints (generated table) | A command's options or output |
-| 6.1–6.2 | `work_folder.md` | The work folder's files (generated table); the round's clock, pace and hint | A work file or the round's clock |
+| 6.1 | `work_folder.md` | The work folder's files (generated table) | A work file |
+| 6.2 | `round_clock.md` | The round's clock, the learner's pace and the hint | The round's clock |
 | 7 | `page_state.md` | The page file (`data/page.json`) and the page settings (`cme/prefs`, §7.1) | The page or its settings |
 | 8 | `prepared_round.md` | The prepared round (`data/prepared.json`) | Whether a prepared round stands |
 | 9 | `ledger_mapping.md` | Moving a ledger to a two-level blueprint: the mapping file | Only for that move (maintainer) |
@@ -29,7 +33,7 @@ In `round_forms.md` §2.
 
 ## 3. The reflection form
 
-In `round_forms.md` §3.
+In `reflection_form.md` §3.
 
 ## 4. Spacing rules
 
@@ -41,7 +45,7 @@ In `spacing.md` §5.
 
 ## 6. Commands
 
-In `commands.md` §6; the work folder (§6.1) and the round's clock (§6.2) in `work_folder.md`.
+In `commands.md` §6; the work folder in `work_folder.md` §6.1, the round's clock in `round_clock.md` §6.2.
 
 ## 7. The page
 

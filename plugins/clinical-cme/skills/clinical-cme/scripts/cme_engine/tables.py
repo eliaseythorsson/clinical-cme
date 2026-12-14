@@ -68,17 +68,17 @@ COMMANDS = (
         "`--store`, `--today` or an offset, the open job's date). The plan is written to "
         "`W/plan.json`. Prints the neutral "
         "status with the plan's counts (MCQs, focused, case, `estimated_minutes`, and "
-        "`estimate_rounds` when the estimate is at the learner's own pace, `work_folder.md` §6.2) "
+        "`estimate_rounds` when the estimate is at the learner's own pace, `round_clock.md` §6.2) "
         "under `plan`, plus "
         "`helpers`, `prepare_ahead`, `speed_settings_new`, `spacing` and `spacing_new` "
-        "(`spacing.md` §4.3). "
+        "(`spacing_policy.md` §4.3). "
         "No topic names. With a plan it also "
         "prints what the first message needs, so that nothing else is run or read before it: "
         '`opening` (the opening line, word for word: the mix, the minutes, "(based on your last N '
         "rounds)\" once rounds are timed, the block's line, with its reason when a block starts, "
         "and "
         "the last saved session) and `started_at` (when the round's clock started, "
-        "`work_folder.md` §6.2; nothing to "
+        "`round_clock.md` §6.2; nothing to "
         "copy). `--prefs` is the page's `cme/prefs` document (`page_state.md` §7.1); "
         "`page_settings_applied` says "
         "when it changed the mix or brought a new paragraph (which `start` writes to the ledger at "
@@ -107,7 +107,7 @@ COMMANDS = (
         "`present --work W --block questions\\|case\\|bank`",
         "Print only the text the learner is to see from the sealed files in `W` (one `present` "
         "block, or the case's results bank), so it can be sent without opening the keys. For the "
-        "first part of a round written now it also notes that the part went out (`work_folder.md` "
+        "first part of a round written now it also notes that the part went out (`round_clock.md` "
         "§6.2). A card "
         "(rule 13) is never printed: a block holding a card marker that is not a whole card is "
         "refused.",
@@ -130,12 +130,12 @@ COMMANDS = (
         "also writes "
         "the **grading form** into `W/round.json` (`round_forms.md` §2), and with `reflection` the "
         "**reflection form** "
-        "into `W/reflection.json` (`round_forms.md` §3), and prints `form` (the file, the key ids "
+        "into `W/reflection.json` (`reflection_form.md` §3), and prints `form` (the file, the key ids "
         "`added`, "
         "`draft`, the part to give `draft` once the form is marked, `rubric_missing` for a focused "
         "question or case whose key has no rubric block); a form never "
         "overwrites what was filled in. It also notes when it ran, as "
-        "the time the learner's message arrived (`work_folder.md` §6.2): run it first when a "
+        "the time the learner's message arrived (`round_clock.md` §6.2): run it first when a "
         "message arrives.",
     ),
     (
@@ -170,7 +170,7 @@ COMMANDS = (
         "[--at "
         "T]`",
         "Not part of a normal round. Notes when a message went out, where the engine cannot tell "
-        "(`work_folder.md` §6.2): no file was written as sent, or it was written late. Its stamp "
+        "(`round_clock.md` §6.2): no file was written as sent, or it was written late. Its stamp "
         "carries `by: sent` (said "
         "to be out, not only printed), which `turn` reads, whoever ran it.",
     ),
@@ -361,9 +361,9 @@ COMMANDS = (
         "learner's"
         " `index.html` is older than the skill's template, the new one joins the publish set "
         "(`page_upgraded`). Run again in the same job, it undoes the round and records it again "
-        "(`round_forms.md` §3.1), so it gives the same result (a settings change made earlier in "
+        "(`reflection_form.md` §3.1), so it gives the same result (a settings change made earlier in "
         "the same job is "
-        "kept). Records the time measured so far (`minutes`, `timing`; `work_folder.md` §6.2) and, "
+        "kept). Records the time measured so far (`minutes`, `timing`; `round_clock.md` §6.2) and, "
         "when a draft was "
         "made, which of its prepared blocks reached the feedback as sent as prepared, changed or "
         "not "
@@ -424,12 +424,12 @@ COMMANDS = (
         "from the store copy (`data/sessions/<id>.json`), and the command stops if it was not "
         "read. "
         "The reflection JSON is `W/reflection.json` (the reflection form as filled in, "
-        "`round_forms.md` §3) unless "
+        "`reflection_form.md` §3) unless "
         "given inline. Can be run again after a "
-        "correction to `B.md` or to the reflection (`round_forms.md` §3.1), until `override` "
+        "correction to `B.md` or to the reflection (`reflection_form.md` §3.1), until `override` "
         "changes the round. "
         "Completes the round's measured time (the reading of the final feedback, up to the "
-        "reflection) and prints `time_hint` once five rounds are timed (`work_folder.md` §6.2): "
+        "reflection) and prints `time_hint` once five rounds are timed (`round_clock.md` §6.2): "
         "one line of the "
         "closing message. The first close after the fact-gap pass (#205, `backfill --gaps`) prints "
         "`fact_gaps_closed` (`gaps`: `id`, `topic`, `label`, `gap` of each gap it closed; `say`), "
@@ -466,7 +466,7 @@ COMMANDS = (
         "reviews back (`deck.md` §5): a struggling card (STRUGGLING_LAPSES lapses) opens a "
         "candidate gap "
         "on its topic (and, with `config.spacing.card_pullback_days`, brings its due date forward, "
-        "`spacing.md` §4.3), suspended cards go on the list the next plan gives as "
+        "`spacing_policy.md` §4.3), suspended cards go on the list the next plan gives as "
         "`cards_rewrite`, and the page "
         "file gets the struggling count and recall by topic; prints counts only "
         "(`deck.struggling`, "
@@ -510,7 +510,7 @@ COMMANDS = (
         "request"
         " and a stop with its position note (the entries of `learner_scores`, "
         "`learner_closed_gaps` "
-        "and `learner_stops`, `round_forms.md` §3). Writes the ledger, the session document "
+        "and `learner_stops`, `reflection_form.md` §3). Writes the ledger, the session document "
         "(`learner_changes`, a "
         '"Set by the learner" addendum) and the page file into the publish set. Refused while the '
         "round is unreflected (use the reflection JSON) and, for scores, for a round from before "
@@ -1081,7 +1081,7 @@ COMMANDS = (
         "`mcqs`, `focused` or `case` is checked (at least one item) and supersedes any older page "
         "setting; a refused change writes nothing. Prints `round`: the mix in force in words, its "
         '`estimated_minutes`, and once rounds are timed `basis` ("based on your last N rounds") and '
-        '`time_hint` (`work_folder.md` §6.2). `--profile \'{"journey": "…"}\'` or `\'{"aim": "…"}\'` stores a new '
+        '`time_hint` (`round_clock.md` §6.2). `--profile \'{"journey": "…"}\'` or `\'{"aim": "…"}\'` stores a new '
         "paragraph in the learner's words, dates it and clears its label unless the same change "
         'gives one; `\'{"journey_label": "…", "aim_tags": […]}\'` sets the display labels (from their '
         "fixed lists, `state_layout.md` §1) and keeps the prepared round. With a paragraph or a "
@@ -1089,11 +1089,11 @@ COMMANDS = (
         " prints `profile` (the two paragraphs and their labels), and `labels_needed` while a "
         "label "
         "is still to derive. Prints `spacing` (the preset in force and the learner's own spacing "
-        "settings, `spacing.md` §4.3).",
+        "settings, `spacing_policy.md` §4.3).",
     ),
     (
         "`theme --work W [--set DOMAIN \\| --another]`",
-        "The learner changes the theme of the block (`spacing.md` §4.1): `--set` a domain by id or "
+        "The learner changes the theme of the block (`spacing_theme.md` §4.1): `--set` a domain by id or "
         "name, "
         "`--another` the next proposal. Prints `block`, `was`, `say` and, like `settings`, the "
         "`files` to publish. Alone: the block, the proposal and the domains to choose from; writes "
@@ -1114,7 +1114,7 @@ COMMANDS = (
         "Setup: the first ledger, its page file and the page, into the publish set. Prints `round` "
         "(the mix in words and its `estimated_minutes`) to confirm the mix with, and "
         "`labels_needed`"
-        " when a paragraph came without its label, and `spacing` (`spacing.md` §4.3). A profile "
+        " when a paragraph came without its label, and `spacing` (`spacing_policy.md` §4.3). A profile "
         "given in the old fields (`role`, "
         "`goals`, `notes`) is folded into the paragraphs (`state_layout.md` §1). `W` needs no "
         "store yet. In a work "
@@ -1298,7 +1298,7 @@ WORK_FILES = (
         "the simulation's checks; anyone who wants to see what was recorded",
     ),
     (
-        "`reflection.json` (`round_forms.md` §3), `B.md` (`session_log.md` §3)",
+        "`reflection.json` (`reflection_form.md` §3), `B.md` (`session_log.md` §3)",
         "`answer --part reflection`: the reflection form, which the examiner fills in; `B.md`: the "
         "examiner",
         "`close`",
@@ -1379,7 +1379,7 @@ WORK_FILES = (
         "`close_from.json`",
         "`close`: the round as it stood before its reflection, and its entry as `close` left it, "
         "so "
-        "that `close` can be run again (`round_forms.md` §3.1)",
+        "that `close` can be run again (`reflection_form.md` §3.1)",
         "`close`",
     ),
     (

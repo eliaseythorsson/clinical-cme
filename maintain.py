@@ -306,9 +306,13 @@ READING_LOAD = (
     ("Tag checker", ("checker_rules.md", "tag_check.md", "standards_region.md"), 12000),
     # the old state_schema.md, one file per section: a round opens one when SKILL.md's row says
     ("Lookup: a command (commands.md, its table generated)", ("commands.md",), 64000),
-    ("Lookup: the work folder or the round's clock", ("work_folder.md",), 15500),
-    ("Lookup: spacing, blocks or the theme", ("spacing.md",), 30000),
-    ("Lookup: the grading or reflection form", ("round_forms.md",), 21500),
+    ("Lookup: the work folder", ("work_folder.md",), 12000),
+    ("Lookup: the round's clock", ("round_clock.md",), 4000),
+    ("Lookup: spacing rules", ("spacing.md",), 17500),
+    ("Lookup: a block or the theme", ("spacing_theme.md",), 6500),
+    ("Lookup: a spacing setting", ("spacing_policy.md",), 7000),
+    ("Lookup: the grading form", ("round_forms.md",), 16500),
+    ("Lookup: the reflection form", ("reflection_form.md",), 6000),
     ("Lookup: a field of the ledger", ("state_layout.md",), 40000),
     ("Prepare-only session", ("prepare_only.md", "preparing.md", "publishing.md"), 17500),
     (

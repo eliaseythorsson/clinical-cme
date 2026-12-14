@@ -390,10 +390,10 @@ A topic whose spacing date has come, or a gap ready for its retest.
 A short question on an untested topic outside the theme, so breadth is not lost.
 
 **Drill-down**:
-Successive rounds coming back to one topic after wrong answers; limited, with a **pause** of at least a week (`spacing.md` §4.3).
+Successive rounds coming back to one topic after wrong answers; limited, with a **pause** of at least a week (`spacing_policy.md` §4.3).
 
 **Spacing policy**:
-Every number that decides when a topic returns and how a block shares its rounds, read from the learner's settings over their preset over the **base** (`spacing.py`, `spacing.md` §4.3).
+Every number that decides when a topic returns and how a block shares its rounds, read from the learner's settings over their preset over the **base** (`spacing.py`, `spacing_policy.md` §4.3).
 _Avoid_: spacing constants, schedule config
 
 **Spacing preset**:
