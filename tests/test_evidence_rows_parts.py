@@ -185,3 +185,11 @@ def test_the_library_disputes_the_parts_a_models_reading_split(tmp_path):
     assert len(parted) >= 2 and all(r["context"] == WHOLE for r in parted)
     assert report["rows_parts"]["groups"] >= 1
     assert list(report).index("rows_parts") < list(report).index("rows")
+
+
+def test_no_context_where_the_span_holds_far_more_than_the_parts():
+    filler = ["The widget panel met in a workshop on each of the following days to talk."] * 12
+    body = PAGE[:3] + filler + PAGE[3:]
+    rows, report = er.mark_parts(split(), pages(body))
+    assert [r.get("disputed") for r in rows[:2]] == [["parts"], ["parts"]]
+    assert report["context"] == 0

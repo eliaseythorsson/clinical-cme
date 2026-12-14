@@ -5616,6 +5616,8 @@ PARTS_KEY = 30  # the least of an opening's letters and figures that a page is s
 PARTS_END = 25  # the letters of a part's end searched for after the opening
 PARTS_END_SHORT = 15  # and, where those are not found, its last letters
 PARTS_REACH = 4000  # how far after the opening (letters) a part's end may be
+PARTS_FIT = 0.9  # a part's end is this share of its row's letters after the opening, at least
+PARTS_FIT_ALL = 1.2  # and the whole statement no more than this share of all the rows' letters
 
 
 def _parts_text(text):
@@ -5682,7 +5684,8 @@ def _letters(text, figures=True):
 def _parts_statement(rows, ids, key, text):
     """The whole statement as printed in `text` (the group's pages), from the opening's place
     to the end of the part that ends last, with a marker straight after it; None where the
-    opening or a part's end is not found. Letters alone are matched (a reference number or a
+    opening or a part's end is not found where it can stand (PARTS_FIT), or where the
+    statement would hold far more than its parts (PARTS_FIT_ALL). Letters alone are matched (a reference number or a
     footnote's figure among the page's words is passed over), and a part's end by its last
     PARTS_END letters, else its last PARTS_END_SHORT (a word the reading put right at its
     end)."""
@@ -5697,7 +5700,9 @@ def _parts_statement(rows, ids, key, text):
         for mine in ends:
             for n in (PARTS_END, PARTS_END_SHORT):
                 tail = mine[-n:]
-                found = letters.find(tail, start + len(key), start + PARTS_REACH)
+                # a part's end stands at least about as far from the opening as its row is long
+                at_least = start + max(len(key), int(PARTS_FIT * len(mine)) - len(tail))
+                found = letters.find(tail, at_least, start + PARTS_REACH)
                 if found >= 0:
                     end = max(end, found + len(tail))
                     break
@@ -5706,8 +5711,8 @@ def _parts_statement(rows, ids, key, text):
         else:
             best = (start, end)
             break
-    if best is None or not key:
-        return None
+    if best is None or not key or best[1] - best[0] > PARTS_FIT_ALL * sum(map(len, ends)):
+        return None  # not found, or the span holds far more than the parts
     lo, hi = at[best[0]], at[best[1] - 1] + 1
     after = re.match(r"[\s.,;]*", text[hi:])
     marker = GRADED_MARK.match(text, hi + after.end())
