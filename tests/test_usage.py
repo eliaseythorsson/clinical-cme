@@ -62,9 +62,9 @@ def test_economy_resolves_to_its_preset_without_writing_it_into_the_config():
     )  # the learner's values stay in the config
     assert cme.usage_status(st) == {
         "mode": "economy",
-        "author": "examiner",
-        "checker": "sonnet",
-        "min_model": "Claude Sonnet 5.5",
+        "author": "opus",
+        "checker": "opus",
+        "min_model": "Claude Opus 5.5",
         "evidence": "keys",
         "evidence_ladder": False,
         "listening": True,
@@ -156,7 +156,7 @@ def test_the_case_comes_every_other_round_by_whether_the_last_round_had_one():
         plan = cme.plan_round(st, examples.plan_options(), today)
         counts.append(plan["counts"])
         assert plan["counts"] == cme.plan_counts(st)
-        assert plan["usage"] == {"mode": "economy", "author": "examiner", "evidence": "keys"}
+        assert plan["usage"] == {"mode": "economy", "author": "opus", "evidence": "keys"}
         assert plan["listening"] is True and plan["evidence_ladder"] is False
         cme.record_round(st, examples.round_for(st, plan), today)
         today += dt.timedelta(days=2)
@@ -220,7 +220,7 @@ def test_onboarding_init_with_economy_lets_the_preset_decide_and_says_who_writes
         "--profile",
         "{}",
     )
-    assert out["usage"]["mode"] == "economy" and out["usage"]["author"] == "examiner"
+    assert out["usage"]["mode"] == "economy" and out["usage"]["author"] == "opus"
     assert out["round"]["mix"] == "2 MCQs + 1 focused question + the case every other round"
     st = w.read_json("publish", "data", "state.json")
     assert st["config"]["usage"] == "economy" and st["config"]["set_by_learner"] == []

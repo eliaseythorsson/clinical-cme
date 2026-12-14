@@ -247,10 +247,9 @@ preset's ladder, any other as the learner's. So a ledger from before the presets
 step (and no ledger-format bump, ADR 0026): its old default reads as the preset's, a ladder its
 learner changed stays theirs, and the load step gives it the default preset. A learner who wants
 that very ladder as their own names it in `config.spacing.intervals_days` (§4.3). What the preset changes beyond the settings, who writes the items
-(`author`: always `examiner`, the examiner's own model, the one the learner started the
-conversation in; `checker`: the checker's model, `opus` or `sonnet`; `min_model`: the lowest
-model the preset is meant for, tier and version (`Claude Opus 5.5`, `Claude Sonnet 5.5`), below
-which the examiner warns first; ADR 0023) and how far the evidence check
+(`author`: the author's model, `opus`; `checker`: the checker's model, `opus`; `min_model`: the
+lowest model the preset is meant for, tier and version (`Claude Opus 5.5`), below which the
+examiner warns first; ADR 0023, ADR 0035: Opus for every helper in both presets) and how far the evidence check
 goes (`evidence`: `full`, or `keys`, `evidence_check.md` §1.1), is printed as `usage` by `start`,
 `open`, `settings` and `init`, with the preset's settings as they take effect, `case_every` and
 `kept` (the ones the learner set: `mix` for the mix); the plan has `usage` (`mode`, `author`,

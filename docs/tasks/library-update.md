@@ -3,7 +3,7 @@
 Not scheduled. The owner says "update the library" in a chat on his Mac, with the library folder
 added to the chat. It rebuilds the index from the folder and pushes it to the private
 `eliaseythorsson/cme-library`, branch `index`. It replaces the weekly "library rebuild" task. Steps
-are mechanical (Haiku-sized). Budget: none beyond the build.
+are mechanical, run by the session on Opus like every task (ADR 0035). Budget: none beyond the build.
 
 The hard rule: guideline wording and PDFs live only on the owner's Mac and in the private
 `cme-library`; never in a public repository, an issue, a PR, a comment or a doc. The report below

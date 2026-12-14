@@ -92,9 +92,9 @@ Where the session can start helper agents, a round has three roles
 
 | Role | Who | Does |
 |---|---|---|
-| **Author** | helper agent, on the conversation's model | writes the round ahead: sealed items, keys, rubrics, the results bank, prepared feedback text, flashcards ([`author.md`](../plugins/clinical-cme/skills/clinical-cme/references/author.md)) |
+| **Author** | helper agent, on Opus ([ADR 0035](adr/0035-opus-for-every-helper-and-task.md)) | writes the round ahead: sealed items, keys, rubrics, the results bank, prepared feedback text, flashcards ([`author.md`](../plugins/clinical-cme/skills/clinical-cme/references/author.md)) |
 | **Examiner** | the conversation the learner sees | presents, grades against the evidence, writes and adapts the feedback, codes, records |
-| **Checker** | helper agent, on Opus (Full preset) or Sonnet (Economy) | verifies the claims the feedback rests on, and every flashcard, against sources |
+| **Checker** | helper agent, on Opus, with either preset | verifies the claims the feedback rests on, and every flashcard, against sources |
 
 **Why the grader did not write the key.** The examiner is a second opinion on the author's key,
 not its defender: it asks whether it would have answered the same from the vignette alone and

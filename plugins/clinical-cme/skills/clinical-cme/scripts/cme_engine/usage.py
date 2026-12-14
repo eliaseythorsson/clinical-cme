@@ -241,10 +241,9 @@ PRESET_KEYS = (
     "under_the_hood",
     "basis_questions",
 )
-# per preset (ADR 0023; Full's author issue #452): who writes the items (`examiner`: the examiner's
-# own model, the one the learner started the conversation in; or a tier), which model checks the
-# sources (`checker`, measured
-# 2026-12-02: Sonnet safe but less complete, Opus catches nearly all), the lowest model tier the
+# per preset (ADR 0023; Full's author issue #452; ADR 0035: Opus for every helper in both
+# presets, issue #468): who writes the items (a tier; `examiner`, the examiner's own model, is no
+# longer used by a preset), which model checks the sources (`checker`), the lowest model tier the
 # preset is meant for (`min_model`, tier and version: a round started below it is warned about
 # first, SKILL.md; `checker` names a tier, the session starts its newest model of it) and
 # what the evidence check covers (`full`: the whole verification list, evidence_check.md; `keys`:
@@ -260,9 +259,11 @@ USAGE_WORK = {
         "evidence": "full",
     },
     "economy": {
-        "author": "examiner",
-        "checker": "sonnet",
-        "min_model": "Claude Sonnet 5.5",
+        # Opus too (ADR 0035): below Opus the checks miss what Opus catches; Economy saves on
+        # what is checked and how much a round holds, never on the model
+        "author": "opus",
+        "checker": "opus",
+        "min_model": "Claude Opus 5.5",
         "evidence": "keys",
     },
 }

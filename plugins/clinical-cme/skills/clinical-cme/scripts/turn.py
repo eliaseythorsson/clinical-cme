@@ -814,7 +814,7 @@ def author(work, parts, model, wait, brief="author.md"):
         "role": "author",
         "agent": AGENT_AUTHOR,
         "description": "Prepare the round",
-        "model": model or "examiner",
+        "model": model or "opus",  # ADR 0035: never below Opus
         "background": not wait,
         "wait": wait,
         "brief": 'Follow %s. Plan: %s.%s Write into: %s. Parts: %s. Reply only "done".'

@@ -616,8 +616,8 @@ def checker_models(t):
 
 def test_the_checker_runs_on_the_usage_preset_s_model_and_the_author_on_opus(t):
     """ADR 0023, issue #452: with Full the author is Opus (Full's floor; a conversation on a higher
-    tier no longer makes it the most costly helper); the checker is Opus with Full and Sonnet
-    with Economy; `next.keep.usage.min_model` is the lowest model (tier and version) the preset is meant for, and the
+    tier no longer makes it the most costly helper); the checker is Opus with either preset (ADR
+    0035); `next.keep.usage.min_model` is the lowest model (tier and version) the preset is meant for, and the
     examiner warns before a round started below it."""
     floor, checkers, authors = checker_models(t)
     assert (
@@ -628,9 +628,22 @@ def test_the_checker_runs_on_the_usage_preset_s_model_and_the_author_on_opus(t):
     )
 
 
-def test_economy_checks_on_sonnet_and_is_meant_for_sonnet_or_above(tmp_path):
-    floor, checkers, _ = checker_models(Turns(tmp_path).setup(config={"usage": "economy"}))
-    assert floor == "Claude Sonnet 5.5" and checkers and set(checkers) == {"sonnet"}
+def test_economy_runs_every_helper_on_opus_and_is_meant_for_opus_or_above(tmp_path):
+    """ADR 0035 (issue #468): nothing below Opus, in either preset."""
+    floor, checkers, authors = checker_models(Turns(tmp_path).setup(config={"usage": "economy"}))
+    assert (
+        floor == "Claude Opus 5.5"
+        and checkers
+        and set(checkers) == {"opus"}
+        and set(authors) <= {"opus"}
+    )
+
+
+def test_no_preset_names_a_model_below_opus():
+    """ADR 0035: every preset's author and checker is Opus, and its floor an Opus model."""
+    for name, work in cme.USAGE_WORK.items():
+        assert work["author"] == "opus" and work["checker"] == "opus", name
+        assert work["min_model"].startswith("Claude Opus"), name
 
 
 def test_a_learner_who_keeps_a_library_is_sent_to_bring_in_its_small_files(t):

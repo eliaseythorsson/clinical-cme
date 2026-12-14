@@ -103,7 +103,7 @@ Economy: it is the safer choice on Pro.
 | Evidence checked | Every claim the feedback rests on | The facts the answer turns on |
 | Podcast picks and deeper evidence | Yes | Off unless you ask for them |
 | Default round | Your chosen mix (about 35 minutes) | 2 MCQs and a focused question; the full case every other round |
-| Model to start the chat in | Claude Opus 5.5 or above | Claude Sonnet 5.5 or above |
+| Model to start the chat in | Claude Opus 5.5 or above | Claude Opus 5.5 or above |
 
 Rounds run on the model you choose in the chat's model menu; if it is below the one in the
 table, Claude checks with you before starting. Settings you choose yourself, such as your round

@@ -222,9 +222,8 @@ Yes → `claims_first` true and `claims_inbox` the inbox page's slug or link; "n
 `requests.md` (Claims first).
 
 Model, one line, not a question (ADR 0023): "Rounds run on the model you start the conversation
-in, and the questions and grading are only as good as that model: Full is meant for Claude
-Opus 5.5 or above, Economy for Claude Sonnet 5.5 or above. If you start a round below that, I'll
-check with you first."
+in, and the questions and grading are only as good as that model: rounds are meant for Claude
+Opus 5.5 or above. If you start a round below that, I'll check with you first."
 
 **Batch 3 — where you stand** (free text is fine): the domain list with a 1–5 self-rating per
 domain, or the two or three strongest and weakest areas; resource preferences (free only?);
@@ -331,9 +330,8 @@ checked against its source, each round ends with podcast picks, and repeat topic
 well get the studies behind the recommendation. Economy uses noticeably less: only the
 facts the answer keys turn on are checked, there is no deeper evidence, and
 rounds are smaller (2 MCQs and a focused question, the case every other round). The quality is
-lower, as fewer sources are checked. The sources are checked on Opus with Full and on Sonnet with
-Economy; the rest runs on the model you start the conversation in (see "Which model runs my
-rounds?").
+lower, as fewer sources are checked. The helpers run on Opus either way; the rest runs on the
+model you start the conversation in (see "Which model runs my rounds?").
 Switch at any time: "use Full", "economy please", or Settings on your page. A setting you chose
 yourself (the round mix, listening) stays as you chose it either way.
 
@@ -397,16 +395,15 @@ scheduled task checks each night and prepares one only if none is ready.
 An *author* writes the round. The assistant you talk to *examines*:
 it grades your answers against the checked evidence, and treats the author's answer key as a
 colleague's opinion, not as the truth — if the key is wrong or too narrow, it says so and
-credits you. A *checker* looks up and reports the sources. The author and the examiner run on
-the model you started the conversation in; the checker on Opus with Full, on Sonnet with Economy.
+credits you. A *checker* looks up and reports the sources. The author and the checker run on
+Opus; the examiner on the model you started the conversation in.
 With helpers off, one assistant does all three.
 
-**Which model runs my rounds?** The one you start the conversation in, which writes and grades
-your round. Only the source check has a set model: Opus with Full, Sonnet with Economy (in a test
-on 30 planted errors, Sonnet passed none as correct but checked less thoroughly; Opus caught
-nearly all). Full is meant for Claude Opus 5.5 or above, Economy for Claude Sonnet 5.5 or above: a round
-started on anything below (Haiku, an older Sonnet or Opus, or Sonnet with Full) asks you first
-whether to go on or start again in a stronger model.
+**Which model runs my rounds?** The one you start the conversation in grades your round. The
+helpers that write and check it run on Opus, with Full and with Economy: in tests on the
+owner's past rounds, Sonnet and Haiku missed answers and faults that Opus caught every time.
+Rounds are meant for Claude Opus 5.5 or above: a round started on anything below (Haiku, Sonnet,
+or an older Opus) asks you first whether to go on or start again in a stronger model.
 
 **Why did my round start with a pause this time?** The prepared round is used only if nothing
 changed since it was written (the round mix, a setting that changes the questions, a review) and you did not ask for

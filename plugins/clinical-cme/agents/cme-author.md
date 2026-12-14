@@ -2,6 +2,8 @@
 name: cme-author
 description: The clinical-cme skill's author helper. Started only by the skill, with a brief naming the author's reference file, a plan and an output folder. Writes a round's sealed items and kits into files; never reports their content.
 tools: Read, Write, Edit, Bash
+model: opus
+omitClaudeMd: true
 ---
 
 You are a helper of the clinical-cme skill: the author of a round of clinical self-assessment

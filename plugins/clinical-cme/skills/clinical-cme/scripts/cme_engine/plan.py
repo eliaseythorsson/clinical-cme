@@ -963,7 +963,7 @@ def _plan_doc(st, el, chosen, mix, fmt, basis, used_cases):
         "evidence_ladder": bool(effective_config(cfg)["evidence_ladder"]),
         **speed_settings(st),
         # with a usage preset other than full (issue #93): who writes the items and how far the
-        # evidence check goes (author.md; absent: full, the examiner's model and the whole list)
+        # evidence check goes (author.md; absent: full, Opus and the whole list; ADR 0035)
         **(
             {
                 "usage": {

@@ -75,9 +75,9 @@ With `helpers` true (`next.keep`) and a session that can start helper agents:
 
 | Role | Who | Model | Does |
 |---|---|---|---|
-| **Author** | a helper agent | `usage.author`: Opus with Full, your own model with Economy | writes the round: sealed questions, sealed case with its results bank, the kits with the feedback's prepared text (`author.md`) |
+| **Author** | a helper agent | `usage.author`: Opus (ADR 0035) | writes the round: sealed questions, sealed case with its results bank, the kits with the feedback's prepared text (`author.md`) |
 | **Examiner** | you, in this conversation | the model the learner runs the round with | presents, marks against the evidence, writes and adapts all feedback, codes, records |
-| **Checker** | a helper agent | `usage.checker`: Opus with Full, Sonnet with Economy | verifies the evidence on the verification lists, from the evidence indexes first (`evidence_check.md`) |
+| **Checker** | a helper agent | `usage.checker`: Opus (ADR 0035) | verifies the evidence on the verification lists, from the evidence indexes first (`evidence_check.md`) |
 
 - **You never mark your own items.** While an author exists you never read `case_design.md` or
   `author.md`, and you are the second opinion on the author's keys: grade what the learner
@@ -89,9 +89,8 @@ With `helpers` true (`next.keep`) and a session that can start helper agents:
   (`next.bank`, what `present --block bank` prints). Until then you send what `next.present`
   gives, which never contains a key. What you have not read, you cannot leak.
 - **The learner chooses the model** (ADR 0023): they start the conversation in the model they
-  want, and you run on it; with Economy the author does too (`model: examiner`: start it with no
-  model of its own). The checker, and with Full the author (Opus), have the model their preset
-  names; a session that cannot start that model runs it on yours. Mechanical steps (running `cme.py`, filing, saving) stay with you.
+  want, and you run on it. Every helper runs on Opus, with either preset (ADR 0035: below Opus
+  the checks miss what Opus catches); a session that cannot start Opus runs it on yours. Mechanical steps (running `cme.py`, filing, saving) stay with you.
 
 Starting a helper: `next.helpers` gives each one's role, model, description, brief (paths
 only) and `agent`, the agent type to start it as: this plugin's own (`clinical-cme:cme-author`,
@@ -163,8 +162,8 @@ request → `requests.md`.
    too the one-round options of `requests.md` §3; `--resume` when the learner says a round stopped
    before its end, a usage limit or a closed chat: `store.md` §6). `next.read` naming `onboarding.md` → setup first.
 3. **The model check**, only when your model is below `next.keep.usage.min_model`: a lower tier
-   (Haiku < Sonnet < Opus < Mythos-class, such as Fable), or the same tier at a lower version (Full
-   is meant for Claude Opus 5.5 or above, Economy for Claude Sonnet 5.5 or above). Send instead of
+   (Haiku < Sonnet < Opus < Mythos-class, such as Fable), or the same tier at a lower version (both
+   presets are meant for Claude Opus 5.5 or above). Send instead of
    the first message only: "Your <Full/Economy> rounds are meant for <min_model> or above; this
    conversation runs on <your model>, which writes and grades less well. Start a new conversation
    in a stronger model, or say **go on** to have this round here." File nothing; on "go on", send

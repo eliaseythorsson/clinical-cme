@@ -1,7 +1,9 @@
 # The learner chooses the round's model; each preset sets its checker and its lowest model
 
 Status: accepted (2026-12-02, version 8.1.0). Supersedes the author's and checker's model in
-ADR 0015.
+ADR 0015. **The helpers' models are superseded by ADR 0035** (2026-12-14): every helper runs on
+Opus with both presets, and both are meant for Claude Opus 5.5 or above. The learner still
+chooses the examiner's model.
 
 Until 8.1.0, SKILL.md asked for the author on "the most capable model the session offers" with
 Full usage and the checker on "a mid-tier model". A learner who started a conversation in one
