@@ -209,25 +209,12 @@ write each listed card again as it says (rule 13).
 
 ### The kits' `## Figures` section
 
-The kit section that brings the learner a link to a real figure of a visual finding (rule 8's
-Figures section in `standards_kits.md`; ADR 0016). Unless the plan's `figures.on` is false, each
-kit ends with it, written once the rubric is numbered:
-
-- **What qualifies**: a visual finding (an ECG, a skin or other clinical sign, a radiograph, CT
-  or MRI) that is a rubric element of a focused question or the case, or the decisive datum of
-  a short question. A finding the text conveys well enough (a laboratory value, a creatinine
-  kinase) never qualifies. The item itself still describes the finding in words: a figure is
-  never shown inside an item.
-- **The form**: one line per finding, `<element id> | must show: <what the image must show>`,
-  the element id as the blocks number it (`Q4.2`, `case.3`), or `Q1 decisive` for a short
-  question's decisive datum; `none: <why>` alone when no finding in that kit qualifies. Write
-  "must show" precisely enough for someone else to judge a figure by it ("an ECG with ST
-  elevation in aVR and widespread ST depression", not "the ECG").
-- **The cap** is the plan's `figures.prepared`, for the whole round across both kits: 3 with
-  Full usage, 1 with Economy. More qualify → keep those the teaching turns on most.
-- **You search for nothing** and write no link (rule 1.3): the checker finds and verifies the
-  figure and writes it under your line (`evidence_figures.md`). The lint checks the form and
-  the cap and only warns (`standards_lint.md`).
+Unless the plan's `figures.on` is false, each kit ends with `## Figures`, written once the rubric
+is numbered. What qualifies, the form of a finding line (or `none: <why>`), the cap (the plan's
+`figures.prepared`, for the whole round across both kits) and the checker's part: rule 8's Figures
+section (`standards_kits.md`; ADR 0016). Write "must show" precisely enough for someone else to
+judge a figure by it ("an ECG with ST elevation in aVR and widespread ST depression", not "the
+ECG"). The item itself still describes the finding in words.
 
 ## 4. Before you finish
 
