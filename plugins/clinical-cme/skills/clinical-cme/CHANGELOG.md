@@ -7,6 +7,10 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 
 ## Unreleased
 
+- **Looking up a command reads one small file** (#477, ADR 0036). Each command is described in
+  a file of its own, `references/commands/<command>.md` (170 to 8,500 characters), where the one
+  table was 64k; `commands.md` keeps every command's options (4.4k). `cme.py <command> --help`
+  names the command's file. All of it is generated from the engine's rows and compared by tests.
 - **D-dimer is always given in FEU** (#466). Rule 3.4: no item gives a D-dimer in DDU, and no
   key turns on converting between assay units, which tests a lab's reporting convention rather
   than a decision. The lint blocks a DDU label in any file of a round and sends a D-dimer value
