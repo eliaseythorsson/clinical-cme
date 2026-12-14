@@ -661,3 +661,33 @@ def test_an_overstated_claim_sends_the_round_back_once(on):
     rechecked(on.p("next"))
     _, out = on.finish("--revised")
     assert out["stashed"] is True
+
+
+def test_a_cut_leaves_no_empty_list_mark_and_counts_once_when_run_again(on):
+    folder = on.p("next")
+    taught(
+        folder, "Widgets hum when cold [qc1].\n- Widgets never rattle [qc1].\n1. Oil is best [qc1]."
+    )
+    checks(folder, verdicts={"qc2": "changed"})
+    on.finish()
+    rechecked(
+        folder,
+        findings={
+            "questions": [
+                finding("unsupported", "Q1 missed", "Widgets never rattle [qc1]."),
+                finding("overstated", "Q1 missed", "Oil is best."),
+            ]
+        },
+    )
+    sealed = "sealed_questions.md"
+    cut, kept = cme.checks_cut(folder, sealed)
+    assert len(cut) == 2 and kept == 0
+    block = re.search(
+        r"<!-- block: Q1 missed -->\n(.*?)<!-- /block -->", read(folder, "kit_questions.md"), re.S
+    ).group(1)
+    assert block.strip() == "Widgets hum when cold [qc1]."  # no "-" or "1." left behind
+    # a second run (a `finish-prepare --revised` stopped after the cut): the same two, still cut
+    assert cme.checks_cut(folder, sealed) == (cut, 0)
+    _, out = on.finish("--revised")
+    assert out["stashed"] is True and out["checks"]["cut"] == 2
+    assert out["checks"]["findings"] == {}

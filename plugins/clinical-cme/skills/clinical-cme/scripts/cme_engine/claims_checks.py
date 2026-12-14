@@ -23,10 +23,13 @@ from .claims_format import (
 from .guidelines import DEFAULT_BLUEPRINT_PATH, cached_json
 from .lint import (
     BLOCK_RE,
+    CITATION_LIST_MARK_RE,
     CLAIMS_PLAN_FILE,
     block_id,
     citation_ids,
+    folder_claim_statements,
     key_prose,
+    key_rank_sentences,
     line_sentences,
     parse_blocks,
     strip_citations,
@@ -86,6 +89,7 @@ CHECKS_ITEM = "item_check_%s.jsonl"
 CHECKS_SOLVER = "solver_%s.jsonl"
 CHECKS_STEMS = "stems_%s.md"
 CHECKS_LOG = "claims_log_%s.md"  # the author's (author_claims.md §2): the item checker reads it
+CHECKS_CUT = "cut_%s.jsonl"  # the teaching sentences the re-check took out (checks_cut), kept
 FIRST = ".first"  # a first pass's file set aside for the re-check: item_check_questions.first.jsonl
 # the prepared blocks that teach (rule 8): a sentence in one still beyond its claims after the
 # re-check is taken out; never a key's prose, the `model` block, the distractors (why an option is
@@ -517,7 +521,9 @@ def _cut_sentence(body, sentence):
             if _sentence_key(moved[a:b]) != want:
                 continue
             rest = (moved[:a] + moved[b:]).rstrip()
-            kept = lines[:i] + ([rest] if _sentence_key(rest) else []) + lines[i + 1 :]
+            mark = CITATION_LIST_MARK_RE.match(rest + " ")
+            words = rest[mark.end() :] if mark else rest  # "- " or "1." alone is no sentence
+            kept = lines[:i] + ([rest] if _sentence_key(words) else []) + lines[i + 1 :]
             out = "\n".join(kept)
             if not re.search(r"[A-Za-z0-9]", strip_citations(out)):
                 return None  # the block's only sentence: kept, and shown to the examiner
@@ -535,12 +541,20 @@ def checks_cut(folder, sealed):
     if not os.path.isfile(kit):
         return set(), 0
     text = read_text(kit)
-    cut, kept = set(), 0
+    record = checks_file(folder, CHECKS_CUT, sealed)
+    # taken out by an earlier run of `finish-prepare --revised` (one stopped after it): still cut
+    done_before = {tuple(x["cut"]) for x in checks_lines(record) if isinstance(x.get("cut"), list)}
+    cut, kept, new = set(), 0, []
     for x in checks_lines(checks_file(folder, CHECKS_ITEM, sealed)):
         block = " ".join(str(x.get("block") or "").split())
         if x.get("kind") not in ("unsupported", "overstated") or not x.get("sentence"):
             continue
         if block.rsplit(" ", 1)[-1].lower() not in TEACH_KINDS:
+            continue
+        item = key_id(x.get("item")) if x.get("item") else None
+        settled = (x["kind"], item, checks_text(block), x.get("sentence"))
+        if settled in done_before:
+            cut.add(settled)
             continue
         done = False
         for m in BLOCK_RE.finditer(text):
@@ -555,13 +569,15 @@ def checks_cut(folder, sealed):
                 done = True
             break
         if done:
-            item = key_id(x.get("item")) if x.get("item") else None
-            cut.add((x["kind"], item, checks_text(block), x.get("sentence")))
+            cut.add(settled)
+            new.append(settled)
         else:
             kept += 1
-    if cut:
+    if new:
         with open(kit, "w", encoding="utf-8") as fh:
             fh.write(text)
+        with open(record, "a", encoding="utf-8") as fh:
+            fh.write("".join(json.dumps({"cut": list(t)}, ensure_ascii=False) + "\n" for t in new))
     return cut, kept
 
 
@@ -616,7 +632,7 @@ def _compose_part(folder, sealed, plan, bank, new, claims, verdicts, uses, today
         if blocks:
             lines.append("**Blocks:** %s" % ", ".join(blocks))
         lines += ["**Settled by:** %s" % by, ""]
-    findings = _findings(folder, sealed, claims, uses, status, cited)
+    findings = _findings(folder, sealed, claims, uses, status, cited, revised)
     contradicted = set()
     for kid, ids in checks_key_claims(read_text(os.path.join(folder, sealed))).items():
         if any(status.get(cid, ("",))[0] == "changed" for cid in ids):
@@ -667,9 +683,11 @@ def _compose_part(folder, sealed, plan, bank, new, claims, verdicts, uses, today
     return "\n".join(lines)
 
 
-def _findings(folder, sealed, claims, uses, status, cited):
+def _findings(folder, sealed, claims, uses, status, cited, revised=False):
     """The part's findings: the item checker's lines, then what the engine finds itself (a key on
-    a claim a round may not key on; a claim id where the learner reads), each once."""
+    a claim a round may not key on; a claim id where the learner reads; after the one revision, a
+    key's sentence with a word of rank or comparison its claims do not hold, which the lint no
+    longer stops on, issue #423), each once."""
     found, seen = [], set()
 
     def add(f):
@@ -708,6 +726,18 @@ def _findings(folder, sealed, claims, uses, status, cited):
                     }
                 )
                 break
+    if revised:
+        for kid, sentence, words in key_rank_sentences(text, folder_claim_statements(folder) or {}):
+            add(
+                {
+                    "kind": "overstated",
+                    "item": kid,
+                    "block": "%s model" % kid,
+                    "sentence": sentence,
+                    "note": "a word of rank or comparison (%s) that no claim it cites holds"
+                    % ", ".join(words),
+                }
+            )
     known = [cid for cid in claims if re.search(r"[A-Za-z]", cid) and re.search(r"[0-9]", cid)]
     if known:
         rx = re.compile(

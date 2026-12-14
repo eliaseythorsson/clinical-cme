@@ -493,6 +493,7 @@ def cmd_finish_prepare(args):
         kits_required=True,
         candidates=not args.no_evidence,
         claims=folder_claim_statements(folder),
+        revised=args.revised,
     )
     _stop_on_incomplete(folder, key_problems, lint)
     out = {"ok": True}

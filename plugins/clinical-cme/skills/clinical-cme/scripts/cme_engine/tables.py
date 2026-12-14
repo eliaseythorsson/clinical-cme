@@ -436,7 +436,8 @@ COMMANDS = (
         "(`recheck` empty); with `--revised` the round is kept: a sentence of a teaching block (`hit`, "
         "`partial`, `missed`, `decisive`, `differential`, `pearls`, `deeper`) the re-check still finds "
         "unsupported or overstated is taken out of the kit where it reads as quoted (`cut`; not the "
-        "block's only sentence), every other finding is shown to the examiner in the draft (warnings, "
+        "block's only sentence), every other finding is shown to the examiner in the draft, a key's "
+        "word of rank or comparison its claims do not hold among them, never a stop (warnings, "
         "counts only). When the round is stashed (issue #405), the round's own "
         "claims (`origin` `round`) that the claims checker confirmed as it read them are written out, "
         "standing `checked`, on the job's date, ids `rnd-<16 hex>` from their point, statement and url, "
@@ -902,7 +903,8 @@ WORK_FILES = (
         "issue #404), the three checks (`claims_verdicts_<part>.jsonl`, `item_check_<part>.jsonl`, "
         "`solver_<part>.jsonl`; after the revision the first pass's set aside as "
         "`<name>.first.jsonl` for the re-check, issue #423), `finish-prepare` with them "
-        "(`evidence_<part>.md`; a teaching sentence the re-check still finds taken out of the kit)",
+        "(`evidence_<part>.md`; a teaching sentence the re-check still finds taken out of the kit, "
+        "noted in `cut_<part>.jsonl`)",
         "`finish-prepare` (`tag_results_<n>.md`), `tag-checks --results` (`review_results_<n>.md`); the "
         "author for `lint.md`, the tag results and `claims_plan.json`; `keys` (the claim ids of "
         "`claims_plan.json`); a tag checker for its list; the claims checker its list, the solver "

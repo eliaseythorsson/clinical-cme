@@ -73,8 +73,10 @@ never given an id it does not rest on.
 or comparison (**main**, **only**, **first-line**, **second-line**, **strongest**, **preferred**,
 **equal**, **best**, **most**, **least**, **always**, **never**; "mainly", "equally", "first
 line" the same; "at least" and "at most" are bounds, not ranks) that none of its cited claims'
-statements holds. In a key's prose it is **blocking** (the key is what the learner is graded
-against, and `keys` finds it before the round is handed in); in a prepared block a **warning**
+statements holds ("only" before a figure, "only 38%", is not counted). In a key's prose it is
+**blocking** (the key is what the learner is graded against, and `keys` finds it before the round
+is handed in), but after the one revision it never stops the round: the sentence is shown to the
+examiner in the draft; in a prepared block a **warning**
 (the item check reads the teaching, and after the revision a teaching sentence it still finds
 beyond its claims is taken out). Off, none of this is checked, and the draft leaves brackets
 alone; on, the draft takes the ids out of the blocks it offers the examiner.

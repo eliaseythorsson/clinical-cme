@@ -279,9 +279,10 @@ def key_prose(sealed_text):
 
 # A word of rank or comparison (issue #423): with `claims_first`, a sentence that cites claims
 # and holds one of these words when none of its cited claims' statements does says more than its
-# claims (author_claims.md §3). "at least" and "at most" are bounds, not ranks: not counted.
+# claims (author_claims.md §3). "at least" and "at most" are bounds, not ranks: not counted; nor
+# "only" before a figure ("only 38% responded"), which bounds a number the claim must hold anyway.
 RANK_WORD_RE = re.compile(
-    r"(?<!\bat )\b(main(?:ly)?|only|first[- ]line|second[- ]line|strongest|preferred"
+    r"(?<!\bat )\b(main(?:ly)?|only(?![ \t]+[0-9])|first[- ]line|second[- ]line|strongest|preferred"
     r"|equal(?:ly)?|best|most|least|always|never)\b",
     re.I,
 )
@@ -316,10 +317,24 @@ def rank_beyond(sentence, statements):
     return [w for w in rank_words(bare) if w not in held]
 
 
-def rank_problems(files, plan=None, statements=None):
+def key_rank_sentences(sealed_text, statements):
+    """[(key id, sentence, [rank words])] of a sealed file: each sentence of a key's prose with a
+    word of rank or comparison that none of its cited claims holds (rank_beyond)."""
+    out = []
+    for kid, prose in key_prose(sealed_text).items():
+        for sentence in block_sentences(prose):
+            extra = rank_beyond(sentence, statements)
+            if extra:
+                out.append((kid, sentence, extra))
+    return out
+
+
+def rank_problems(files, plan=None, statements=None, revised=False):
     """Claims first (issue #423): a word of rank or comparison (RANK_WORD_RE) in a sentence whose
     cited claims hold none of it. In a key's prose it is blocking (the key is what the learner is
-    graded against, and the author's own `keys` check finds it before handing in); in a prepared
+    graded against, and the author's own `keys` check finds it before handing in), but after the
+    one revision (`revised`) a note: the round is never stopped or sent back again for it, and the
+    evidence file shows the sentence to the examiner (claims_checks `_findings`). In a prepared
     block a note (a warning: the item check reads the teaching, and after the revision the engine
     removes a teaching sentence it still finds beyond its claims). Returns (blocking, notes):
     file names, key and block ids, the words and counts only."""
@@ -337,14 +352,24 @@ def rank_problems(files, plan=None, statements=None):
         return n, words
 
     for sealed in SEALED_FILES:
-        for kid, prose in key_prose(files.get(sealed) or "").items():
-            n, words = found(prose)
-            if n:
+        per_key = {}
+        for kid, _, extra in key_rank_sentences(files.get(sealed) or "", statements):
+            n, words = per_key.get(kid, (0, []))
+            per_key[kid] = (n + 1, words + [w for w in extra if w not in words])
+        for kid, (n, words) in per_key.items():
+            line = "%s, key %s: %d sentence%s with a word of rank or comparison (%s) that no " % (
+                sealed,
+                kid,
+                n,
+                "" if n == 1 else "s",
+                ", ".join(words),
+            )
+            if revised:
+                notes.append(line + "claim it cites holds: shown to the examiner")
+            else:
                 blocking.append(
-                    "%s, key %s: %d sentence%s with a word of rank or comparison (%s) that no "
-                    "claim it cites holds: say no more than the claims, or cite the claim that "
-                    "holds it (references/standards_lint.md, claims first)"
-                    % (sealed, kid, n, "" if n == 1 else "s", ", ".join(words))
+                    line + "claim it cites holds: say no more than the claims, or cite the claim "
+                    "that holds it (references/standards_lint.md, claims first)"
                 )
     for kit in KIT_FOR.values():
         text = files.get(kit)
@@ -1181,14 +1206,23 @@ def mixed_time_anchors(blocks_in_order):
     return found
 
 
-def lint_round(files, plan=None, kits_required=True, standards=None, candidates=False, claims=None):
+def lint_round(
+    files,
+    plan=None,
+    kits_required=True,
+    standards=None,
+    candidates=False,
+    claims=None,
+    revised=False,
+):
     """Lint a written round ({file name: text}) against the rulebook: {"blocking": [...],
     "review": [...], "notes": [...]}. Key headers are checked separately (check_key_headers).
     `candidates`: the checker has run, so the figures under the "Figures" sections' finding
     lines are looked at too. `figures`: what the Figures sections'
     check found (ADR 0016), warnings that never block and never send the author back. `claims`:
     the folder's claims files, for the plan's `claims_first`: their ids (folder_claim_ids), or
-    {id: statement} (folder_claim_statements), which also lets the rank words be checked."""
+    {id: statement} (folder_claim_statements), which also lets the rank words be checked.
+    `revised`: after the one revision, a key's rank word is a note, never a stop (rank_problems)."""
     lint = {
         "blocking": kit_problems(files, plan, kits_required),
         "review": [],
@@ -1222,7 +1256,7 @@ def lint_round(files, plan=None, kits_required=True, standards=None, candidates=
         )
     lint["review"] += known_fact_overlaps(files, plan)
     lint["blocking"] += citation_problems(files, plan, claims)  # claims first (issue #402)
-    blocking, notes = rank_problems(files, plan, claims)  # claims first (issue #423)
+    blocking, notes = rank_problems(files, plan, claims, revised)  # claims first (#423)
     lint["blocking"] += blocking
     lint["notes"] += notes
     return lint

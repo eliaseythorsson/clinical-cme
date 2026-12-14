@@ -18,7 +18,8 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
   sentence is never taken out but shown to the examiner. `checks.cut` counts them. Never a second
   send-back. A new lint: a word of rank or comparison (main, only, first-line, best, always …) in
   a sentence whose cited claims do not hold it is blocking in a key's prose and a warning in a
-  prepared block. `author_claims.md`: a check of each sentence against its claims before handing
+  prepared block; after the revision a key's is shown to the examiner, never a stop ("only" before
+  a figure is not counted). `author_claims.md`: a check of each sentence against its claims before handing
   in, and a decision point the bank covers preferred where the plan leaves it open. With the
   setting off nothing changes.
 - **Readings, corroboration by any later round, signing by any physician and reading claims

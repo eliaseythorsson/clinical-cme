@@ -85,3 +85,42 @@ def test_finish_prepare_stops_on_a_key_and_warns_on_teaching(tmp_path):
     _, out = nxt2.finish(ok=False)
     assert cme.STOP_KITS in out["error"] and "key Q1" in out["error"] and "(only)" in out["error"]
     assert not os.path.isfile(nxt2.pub("data", "prepared.json"))
+
+
+def test_only_before_a_figure_is_no_rank():
+    assert cme.rank_beyond("Only 38% of widgets hum [qc1].", STATEMENTS) == []
+    assert cme.rank_beyond("Tune only the widget [qc1].", STATEMENTS) == ["only"]
+
+
+def test_after_the_revision_a_key_rank_word_is_shown_to_the_examiner_never_a_stop(tmp_path):
+    """One send-back at most: a key's rank word found at `finish-prepare --revised` is a note and
+    a finding of the evidence file (a check line above the key's block), never a stop that would
+    send the round back to the author a second time."""
+    from test_claims_checks import FAULTS, rechecked
+
+    nxt = Next(tmp_path).setup(config=ON)
+    folder = nxt.p("next")
+    cited_round(folder)
+    checks(folder, **FAULTS)
+    _, out = nxt.finish()
+    assert out["revise"] is True and out["stashed"] is False  # sent back once
+    sealed = read(folder, "sealed_questions.md").replace(
+        "Tune the widget weekly [qc1].", "Only tune the widget weekly [qc1]."
+    )
+    write(folder, "sealed_questions.md", sealed)
+    assert any(
+        "(only)" in p
+        for p in cme.lint_round(
+            {"sealed_questions.md": sealed},
+            ON,
+            kits_required=False,
+            claims=cme.folder_claim_statements(folder),
+        )["blocking"]
+    )
+    rechecked(folder)
+    _, out = nxt.finish("--revised")
+    assert out["stashed"] is True and out["revise"] is False
+    assert out["checks"]["findings"].get("overstated") == 1
+    assert any("key Q1" in w and "shown to the examiner" in w for w in out["warnings"])
+    flags = cme.checks_flags(read(folder, "evidence_questions.md"))
+    assert any("Only tune the widget weekly" in f and "(only)" in f for f in flags["Q1 model"])
