@@ -177,7 +177,7 @@ as read and adds nothing.
 - **This card is wrong.** On the back of a card the learner can flag it (a second tap confirms).
   The card is **suspended** (`suspended: "flagged"`), out of review, until it is rewritten. The
   close puts it on the list to rewrite; the next plan names it in `cards_rewrite` (at most 6 a
-  round); the author writes it again (`standards_cards.md`, Rewrites), the checker verifies it
+  round); the author writes it again (`standards_cards_rewrite.md`, Rewrites), the checker verifies it
   like any card, `save` releases it as an update (§3, one fact, one card), and the deck page puts it in
   place of the suspended card, restarted as new. A suspended card whose rewrite
   was sent is not asked for again while the deck has not taken it in.
@@ -187,7 +187,7 @@ as read and adds nothing.
   (`deck.suggested`; `deck.suggestions`: how many wait); the next plan hands it to the author on
   the card's `cards_rewrite` entry (`suggestion`; reason `suggested` when nothing else asked for a
   rewrite; after flagged cards, within the 6). The author rewrites the card with it when a
-  source supports it (`standards_cards.md`, Suggestions); the rewrite, merged by the deck page,
+  source supports it (`standards_cards_rewrite.md`, Suggestions); the rewrite, merged by the deck page,
   settles it. Otherwise the author declines it with a one-line reason (or the checker did not
   verify the rewrite), and the deck page shows the answer on that card the next time its answer
   is shown ("Not added: …"), once. **Both go to the deck when that round is prepared**

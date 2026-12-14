@@ -206,12 +206,14 @@ AUTHOR_ALWAYS = (
 DESIGN = ("case_design.md", "question_design.md", "case_formats.md")
 DESIGN_QUESTIONS = ("case_design.md", "question_design.md")
 DESIGN_CASE = ("case_design.md", "case_formats.md")
-# ... and these only when the plan turns them on: listening, positions, a basis question, topic cards
+# ... and these only when the plan turns them on: listening, positions, a basis question, topic
+# cards, cards to rewrite
 AUTHOR_OPTIONAL = (
     "standards_listening.md",
     "standards_positions.md",
     "standards_basis.md",
     "standards_evidence.md",
+    "standards_cards_rewrite.md",
 )
 ROUND_CHECK = (
     "round_check.md",
@@ -247,7 +249,7 @@ READING_LOAD = (
         101500,
     ),
     (
-        "Author, every option on (listening, positions, basis question, topic cards)",
+        "Author, every option on (listening, positions, basis question, topic cards, card rewrites)",
         ("author.md",) + AUTHOR_ALWAYS + AUTHOR_OPTIONAL + DESIGN + ("feedback_guide.md",),
         121000,
     ),

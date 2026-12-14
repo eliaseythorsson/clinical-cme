@@ -316,7 +316,8 @@ status (the lint refuses one), and `cme.py save` releases a card only when your 
 1. **Read the cards.** A card marked `rewrite` replaces one the learner flagged wrong, whose
    guideline changed, or that the learner suggested more for (the plan's `cards_rewrite`,
    `suggestion`): check it as strictly as any other, against the guideline in force; what the
-   suggestion added is checked like the rest of the sentence. Each has its fact key (`fact:`), the cloze sentence with its one blank,
+   suggestion added is checked like the rest of the sentence (their rules: `standards_cards_rewrite.md`,
+   read when a card is marked `rewrite` or the section holds a `suggestion` block). Each has its fact key (`fact:`), the cloze sentence with its one blank,
    the clinical context, and the source and date the author cites. What you check is the
    sentence **as it reads with the blank filled in**: the dose and its maximum, the rate, the
    threshold, the organisms, in the setting the sentence gives.
