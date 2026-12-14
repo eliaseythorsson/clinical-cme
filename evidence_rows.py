@@ -66,7 +66,9 @@ Written by the library's build (issue #324), where they apply:
     unexplained  [short], those no source explained
     context      str, ESC: the sub-heading(s) of the table the row stands under (`apply_context`);
                  graded: for a separately graded part of a statement, the statement, and for a
-                 statement that refers back ("This ..."), the sentence before it (issue #336)
+                 statement that refers back ("This ..."), the sentence before it (issue #336);
+                 a row read in parts (`mark_parts`, issue #424): the whole statement as
+                 printed, after any sub-heading
 
 Families (each a pure function over the pages' text, `<family>_rows(pages)`; its reader over a
 file, `<family>_reader(path, reading)`, which PARSERS names, issue #266; and its rule's reading
@@ -144,6 +146,7 @@ Module map, the sections in their order. A family's section reads only from the 
     a guideline no rule reads                 `generic_rows`, `with_generic`
     graded and BTS: the second reading        `second_merge`
     twins (issue #348)                        `mark_twins`
+    parts (issue #424)                        `mark_parts`
     settled from the page (issue #358)        `apply_settled`
     the families                              PARSERS, FAMILY_FILES, FALLBACK, `rule_rows`, `nice`, ...
     kept model answers (issue #373)           KINDS, `answers`, `Answers`, `kept_answers`, the hashes
@@ -1829,9 +1832,11 @@ def apply_context(rows, answers=None):
     context does not have (empty or unlike) puts the row's page in `differ`, to be read on the
     page. Where nothing of the document was read for its context (no model row with one, no
     answer), the rule's heading is the row's context (`rule`: the first row of a group only,
-    nothing carried) and `without_pass` is set.
+    nothing carried) and `without_pass` is set. A row read in parts (`whole`, from `mark_parts`)
+    has the whole statement after that context, or as its context where it has none (`parts`);
+    it is no reading of the document's sub-headings.
 
-    report: {rows, by: {pass, ai, rule}, differ: [pages], without_pass}."""
+    report: {rows, by: {pass, ai, rule, parts}, differ: [pages], without_pass}."""
     answers = as_answers(answers, "context")
     current = {}
     for row in rows:
@@ -1841,7 +1846,7 @@ def apply_context(rows, answers=None):
     read = bool(current) or any("context" in r for r in rows)
     out, by, differ = [], collections.Counter(), []
     for row in rows:
-        new = {k: v for k, v in row.items() if k not in ("heading", "context")}
+        new = {k: v for k, v in row.items() if k not in ("heading", "context", "whole")}
         heading = row.get("heading") or ""
         if row.get("id") in current:
             context, origin = current[row["id"]], "pass"
@@ -1854,6 +1859,14 @@ def apply_context(rows, answers=None):
         unlike = heading and read and (not context or not same_long(heading, context))
         if unlike and row.get("page") not in differ:
             differ.append(row.get("page"))
+        # the whole statement of a row read in parts (`mark_parts`, issue #424): after the
+        # sub-heading, which it does not take the place of
+        whole = row.get("whole") or ""
+        if whole and not (context and bare(context) in bare(whole)):
+            joint = ": " if context and not re.search(r"[.:;]$", context) else " "
+            context, origin = (context + joint + whole).strip(), origin or "parts"
+        elif whole:
+            context = whole
         if context:
             new["context"] = context
             by[origin] += 1
@@ -2793,6 +2806,30 @@ GRADED_SHORT_LINE = 0.6  # a line shorter than this share of the widest near it 
 GRADED_CAPITAL_WORD = re.compile(r"[A-Z](?:[a-z]|\s[a-z])")  # "In", "A widget"
 
 
+# what joins an exception or an alternative to the clause before it, where a list's label
+# follows (issue #424): ", except", ", unless", "; or" (a colon after it perhaps, and a blank
+# line where the list is set apart), then the item's label: "1.", "2)", "(a)", "(ii)"
+GRADED_JOINS = re.compile(
+    r"\s*[,;]?\s*(?:except|unless|or)\b(?:\s+(?:for|in|if|when|where))?[ \t]*:?\s*"
+)
+GRADED_ITEM_LABEL = re.compile(r"(?:\(?\d{1,2}[.)]|\(?[a-h][.)]|\(?[ivx]{1,4}\))(?=\s)")
+
+
+def _graded_joined_item(between):
+    """Where `between` (from a marker to the next one) is a word that makes what follows an
+    exception or an alternative of the statement before ("except", "unless", "or"), then a
+    list's label (GRADED_ITEM_LABEL) and that item's words, with no other label: where the
+    item starts (past its label), so that it extends the statement as a second marker does
+    (issue #424); else 0."""
+    m = GRADED_JOINS.match(between)
+    label = m and GRADED_ITEM_LABEL.match(between, m.end())
+    if not label:
+        return 0
+    if any(x.start() != m.end() for x in GRADED_LABEL.finditer(between)):
+        return 0
+    return label.end()
+
+
 def _goes_on_across(between):
     """Whether each blank line in `between` (from a marker to the clause that goes on from it)
     is a column or page break inside the sentence: the line before goes on ("... in"), or
@@ -2926,14 +2963,17 @@ def graded_rows(pages, bar_signs=False, headings=False, repeats=None):
         listed = prev_end > 0 and bool(re.match(r"[ \t]*:", text[prev_end:])) and not bulleted
         between = text[prev_end : m.start()]
         grade = graded_grade(m)
+        # an exception or an alternative labelled as a list's item ("... (1B), except\n1) In
+        # ... (2C), or\n2) ..."): its label is no statement's start (issue #424)
+        joined = _graded_joined_item(between)
         if (
             prev is not False
             and lo == prev_end
             and len(between) < 400
-            and _goes_on_across(between)
-            and not GRADED_LABEL.search(between)
+            and _goes_on_across(between[joined:])
+            and (joined or not GRADED_LABEL.search(between))
             and re.match(r"\s*(?:[a-z,;]|or\b|and\b)", between)
-            and not GRADED_SENTENCE.search(between)
+            and not GRADED_SENTENCE.search(between[joined:])
         ):
             tail = m.group(0).endswith((")", "]")) and GRADED_TAIL.match(text, m.end())
             if prev:  # not when that row was left out (a statement that came again)
@@ -5213,6 +5253,24 @@ def _covered(text, others, family, least=SECOND_PIECE):
     return bool(mine)
 
 
+# what makes the words after a statement's marker an exception or an alternative of it
+SECOND_EXCEPTION = re.compile(
+    r"^\W*(?:except|unless|or|other\s+than|apart\s+from|excluding|but\s+not)\b", re.I
+)
+
+
+def _goes_on_with_exception(rule_text, ai_text):
+    """Whether the model's wording goes on past the rule's (`ai_wording` "end") with an
+    exception or an alternative ("..., except ...", "..., or ...", "unless ..."; issue #424):
+    a part of the statement the rule closed at its marker and did not read, not the rest of a
+    statement the rule cut (a lead-in's list after its colon)."""
+    i, j = _aligned(_tokens(rule_text), _tokens(ai_text))
+    ends = [m.end() for m in re.finditer(r"[a-z0-9]+", ai_text.lower())]
+    if not j or j > len(ends):
+        return False
+    return bool(SECOND_EXCEPTION.match(ai_text[ends[j - 1] :]))
+
+
 def second_merge(rule, ai, family, rule_only=True):
     """(rows, report) of a graded or BTS guideline's rule rows and a model's rows under the
     generic brief (`generic_rows`), as `merge` gives them for ESC.
@@ -5224,7 +5282,10 @@ def second_merge(rule, ai, family, rule_only=True):
     grade (`second_grade`) and one wording (`wording_differs`) is the rule's row, "rule+ai"
     (an agreed reading), and so is a statement of several grades whose markers both readings give alike,
     in order (`second_marks`); with one grade and the rule's wording cut, the model's wording
-    with the rule's marker ("rule+ai"; `ai_wording` counts them). Any other pair is
+    with the rule's marker ("rule+ai"; `ai_wording` counts them), unless what the model reads
+    on past that marker is an exception or an alternative of the statement the marker closed
+    (`_goes_on_with_exception`: a part the rule did not read; disputed, `ai_past_marker`
+    counts them; issue #424). Any other pair is
     the rule's row as it was ("rule", unconfirmed) and **disputed**: `disputed` holds its kinds
     (SECOND_KINDS) and `second_text` the model's wording (its grade as SECOND_GRADE, for
     `apply_settled`), so that a checker reads the page
@@ -5243,7 +5304,7 @@ def second_merge(rule, ai, family, rule_only=True):
 
     report: {family, rule, ai, agree, disagree: [{page, kinds, text, rule: [strength,
     certainty], ai: [...]}], rule_only, rule_only_out, ai_only, ai_repeats, ai_unsure,
-    ai_wording}."""
+    ai_wording, ai_past_marker}."""
     bodies = [second_body(r["text"], family) for r in rule]
     grades = [second_grade(r, family) for r in rule]
     theirs = [second_grade(a, family) for a in ai]
@@ -5261,7 +5322,7 @@ def second_merge(rule, ai, family, rule_only=True):
         if i not in of_ai and j not in of_rule:
             of_ai[i], of_rule[j] = j, i
     read = {a["page"] for a in ai}
-    out, disagree, wording = [], [], 0
+    out, disagree, wording, past_marker = [], [], 0, 0
 
     def dispute(row, j, kinds, other, grade, said=None):
         row["disputed"] = kinds
@@ -5297,7 +5358,13 @@ def second_merge(rule, ai, family, rule_only=True):
         if not kinds:
             why = ai_wording(body, a["text"])
             differs = wording_differs(body, a["text"], family)
-            if differs and why:
+            if differs and why == "end" and marker and _goes_on_with_exception(body, a["text"]):
+                # what the model reads on lies past the rule's marker, which closed the
+                # statement: an exception or a part the rule did not read is no agreement
+                # (issue #424); the page decides
+                kinds.append(differs)
+                past_marker += 1
+            elif differs and why:
                 row["text"] = (a["text"] + " " + marker).strip()
                 wording += 1
             elif differs:
@@ -5362,6 +5429,7 @@ def second_merge(rule, ai, family, rule_only=True):
         "rule_only": len(rule) - len(of_rule),
         "rule_only_out": left_out,
         "ai_wording": wording,
+        "ai_past_marker": past_marker,
         "ai_only": count["ai"],
         "ai_repeats": repeats,
         "ai_unsure": sum(1 for a in ai if a.get("unsure")),
@@ -5534,6 +5602,167 @@ def mark_twins(rows, family=None):
                     row["second_strength"], row["second_level"] = said
     found.sort(key=lambda t: (t["pages"][0] or 0, t["pages"][1] or 0))
     return rows, found
+
+
+# ---------------------------------------------------------------- parts (issue #424)
+#
+# One recommendation the page prints once, read as two or more rows that each repeat its
+# lead-in with one of its parts ("... except 1) ..." and "... except 2) ..."): each such row
+# reads as the whole recommendation, with one exception or one alternative only. What the
+# brief, the rule and the merge still leave so is found here: rows of one document on the
+# same or the next page whose wording opens alike (PARTS_OPENING characters at least, a share
+# PARTS_SHARE of the shorter one, the tails unlike by PARTS_TAIL), where the pages print that
+# opening fewer times than the rows hold it (a guideline that repeats its own opening prints
+# it each time). Each is disputed PARTS_KIND, so that a checker reads the page, with the
+# whole statement as printed as its `whole` (after its sub-heading in its `context`,
+# `apply_context`), where the opening and every part's end are
+# found on the pages; nothing else of a row changes, and no row is left out.
+PARTS_KIND = "parts"
+PARTS_OPENING = 60
+PARTS_SHARE = 0.4
+PARTS_TAIL = 15
+PARTS_KEY = 30  # the least of an opening's letters and figures that a page is searched for
+PARTS_END = 25  # the letters of a part's end searched for after the opening
+PARTS_END_SHORT = 15  # and, where those are not found, its last letters
+PARTS_REACH = 4000  # how far after the opening (letters) a part's end may be
+PARTS_FIT = 0.9  # a part's end is this share of its row's letters after the opening, at least
+PARTS_FIT_ALL = 1.2  # and the whole statement no more than this share of all the rows' letters
+
+
+def _parts_text(text):
+    return " ".join(_nfkc(text).lower().split())
+
+
+def _shared_opening(a, b):
+    """How many characters two rows' wordings (`_parts_text`) share from the start, back to the
+    start of the word they part in."""
+    n = 0
+    for x, y in zip(a, b):
+        if x != y:
+            break
+        n += 1
+    while n and n < min(len(a), len(b)) and a[n - 1].isalnum():
+        n -= 1
+    return n
+
+
+def _parts_groups(rows):
+    """[(row indices, opening)] of the rows that open alike (PARTS_OPENING, PARTS_SHARE,
+    PARTS_TAIL), on the same or the next page, linked into groups; opening: the shortest
+    opening shared within the group."""
+    texts = [_parts_text(r.get("text")) for r in rows]
+    parent, opening = {}, {}
+
+    def find(x):
+        while parent.setdefault(x, x) != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+
+    for i in range(len(rows)):
+        for j in range(i + 1, len(rows)):
+            a, b = texts[i], texts[j]
+            if abs((rows[i].get("page") or 0) - (rows[j].get("page") or 0)) > 1:
+                continue
+            if not a or not b or a == b:
+                continue
+            n, short = _shared_opening(a, b), min(len(a), len(b))
+            if n >= PARTS_OPENING and n >= PARTS_SHARE * short and n < short - PARTS_TAIL:
+                parent[find(i)] = find(j)
+                for k in (i, j):
+                    opening[k] = min(opening.get(k, n), n)
+    groups = collections.defaultdict(list)
+    for k in opening:
+        groups[find(k)].append(k)
+    return [(sorted(ids), min(opening[k] for k in ids)) for ids in sorted(groups.values(), key=min)]
+
+
+def _letters(text, figures=True):
+    """(letters, places, text): the lower-case letters (and figures, with `figures`) of a
+    page's text (`flat`, NFKC), joined, where each stands in that text, and the text."""
+    text = flat(_nfkc(text))
+    out, at = [], []
+    for i, c in enumerate(text):
+        c = c.lower()
+        if len(c) == 1 and ("a" <= c <= "z" or (figures and "0" <= c <= "9")):
+            out.append(c)
+            at.append(i)
+    return "".join(out), at, text
+
+
+def _parts_statement(rows, ids, key, text):
+    """The whole statement as printed in `text` (the group's pages), from the opening's place
+    to the end of the part that ends last, with a marker straight after it; None where the
+    opening or a part's end is not found where it can stand (PARTS_FIT), or where the
+    statement would hold far more than its parts (PARTS_FIT_ALL). Letters alone are matched (a reference number or a
+    footnote's figure among the page's words is passed over), and a part's end by its last
+    PARTS_END letters, else its last PARTS_END_SHORT (a word the reading put right at its
+    end)."""
+    letters, at, text = _letters(text, figures=False)
+    key = re.sub(r"[^a-z]+", "", key)
+    ends = [
+        re.sub(r"[^a-z]+", "", bare(GRADED_MARK.sub(" ", _nfkc(rows[i].get("text"))))) for i in ids
+    ]
+    best = None
+    for start in [m.start() for m in re.finditer(re.escape(key), letters)]:
+        end = start + len(key)
+        for mine in ends:
+            for n in (PARTS_END, PARTS_END_SHORT):
+                tail = mine[-n:]
+                # a part's end stands at least about as far from the opening as its row is long
+                at_least = start + max(len(key), int(PARTS_FIT * len(mine)) - len(tail))
+                found = letters.find(tail, at_least, start + PARTS_REACH)
+                if found >= 0:
+                    end = max(end, found + len(tail))
+                    break
+            else:
+                break
+        else:
+            best = (start, end)
+            break
+    if best is None or not key or best[1] - best[0] > PARTS_FIT_ALL * sum(map(len, ends)):
+        return None  # not found, or the span holds far more than the parts
+    lo, hi = at[best[0]], at[best[1] - 1] + 1
+    after = re.match(r"[\s.,;]*", text[hi:])
+    marker = GRADED_MARK.match(text, hi + after.end())
+    if marker and after.end() <= 3:
+        hi = marker.end()
+    return " ".join(text[lo:hi].split())
+
+
+def mark_parts(rows, pages):
+    """(rows, report) of a guideline's rows and its pages' text (pdftotext without -layout, one
+    string per page): each group of rows that is one recommendation read in parts (see above)
+    disputed PARTS_KIND, with the whole statement as its `whole` where it is found (put into its
+    `context` after any sub-heading by `apply_context`). report:
+    {groups, rows, context, pages: [the groups' first pages]}, counts and pages only; {} when
+    there is none."""
+    rows, pages = list(rows), list(pages or [])
+    flats = {}
+    marked = {"groups": 0, "rows": 0, "context": 0, "pages": []}
+    for ids, n in _parts_groups(rows):
+        key = bare(_parts_text(rows[ids[0]].get("text"))[:n])[:PARTS_OPENING]
+        if len(key) < PARTS_KEY:
+            continue
+        on = sorted({rows[i].get("page") or 0 for i in ids})
+        span = [q for q in range(max(1, on[0] - 1), on[-1] + 2) if q <= len(pages)]
+        for q in span:
+            if q not in flats:
+                flats[q] = _letters(pages[q - 1])
+        if sum(flats[q][0].count(key) for q in span) >= len(ids):
+            continue  # the guideline prints the opening each time: rows of their own
+        whole = _parts_statement(rows, ids, key, "\n".join(flats[q][2] for q in span))
+        for i in ids:
+            row = rows[i] = dict(rows[i])
+            kinds = list(row.get("disputed") or [])
+            row["disputed"] = kinds + ([] if PARTS_KIND in kinds else [PARTS_KIND])
+            if whole:
+                row["whole"] = whole
+        marked["groups"] += 1
+        marked["rows"] += len(ids)
+        marked["context"] += len(ids) if whole else 0
+        marked["pages"].append(on[0])
+    return rows, (marked if marked["groups"] else {})
 
 
 # ---------------------------------------------------------------- settled from the page (issue #358)
@@ -6322,7 +6551,7 @@ def _abbreviated(path, pairs, kept, reading):
     rows = []
     for r, line in pairs:
         one = {"id": line[3]["id"], "page": line[3]["page"], "text": line[2]}
-        for k in ("heading", "context"):
+        for k in ("heading", "context", "whole"):
             if k in r:
                 one[k] = r[k]
         rows.append(one)
@@ -6356,7 +6585,8 @@ def read_guideline(path, tag, kept=None, reading=None, sha=None, document=0):
     3. tidy (`tidy`, and the family's AFTER_TIDY),
     4. the model's reading merged (`with_ai`, from the document's `ai_file` in the library
        folder): ESC's tables, a generic answer alone (family "ai"), or a graded or BTS
-       guideline's second reading,
+       guideline's second reading, then the rows read in parts disputed (`mark_parts`,
+       issue #424),
     5. twins (`mark_twins`),
     6. the disputes settled on their page (`settle`, the answers of `_settled.jsonl`; before the
        abbreviations, which are written for the settled wording),
@@ -6368,8 +6598,8 @@ def read_guideline(path, tag, kept=None, reading=None, sha=None, document=0):
     default the file's, `file_sha`); `document`: its place in the index's header.
 
     report: what the library's header says of the document's rows, in its order (`rows_error`,
-    `rows_ai`, `rows_twins`, `rows_settled`, `rows`, `rows_family`, `abbrev`, `abbrev_error`,
-    `rows_abbrev`, `rows_context`, each where it applies), and `abbreviations`: the
+    `rows_ai`, `rows_parts`, `rows_twins`, `rows_settled`, `rows`, `rows_family`, `abbrev`,
+    `abbrev_error`, `rows_abbrev`, `rows_context`, each where it applies), and `abbreviations`: the
     database's entries of what the document says its abbreviations stand for, [(document,
     page, source, short, long)]."""
     kept = kept or {}
@@ -6402,7 +6632,7 @@ def read_guideline(path, tag, kept=None, reading=None, sha=None, document=0):
         family = family or "ai"
         said = {k: merged[k] for k in ("ai", "agree", "rule_only", "ai_only", "problems")}
         # issue #282: a generic answer held, arrows to check; issue #344: the second reading
-        for k in ("held", "arrows", "ai_wording", "rule_only_out", "ai_repeats"):
+        for k in ("held", "arrows", "ai_wording", "ai_past_marker", "rule_only_out", "ai_repeats"):
             if merged.get(k):
                 said[k] = merged[k]
         # where rule and model read a different class or level (the second reading: a
@@ -6411,6 +6641,15 @@ def read_guideline(path, tag, kept=None, reading=None, sha=None, document=0):
             {k: d[k] for k in ("page", "kinds", "rule", "ai") if k in d} for d in merged["disagree"]
         ]
         report["rows_ai"] = said
+    # 4b. parts (issue #424): one recommendation printed once and read as rows that each repeat
+    # its lead-in with one part: disputed, the whole statement their context
+    if rows and name.lower().endswith(".pdf"):
+        try:
+            rows, parts = mark_parts(rows, pdf_pages(path, reading=reading))
+        except OSError:
+            parts = {}
+        if parts:
+            report["rows_parts"] = parts
     # 5. twins (issue #348): one recommendation printed twice, its copies different: disputed
     if rows:
         rows, twins = mark_twins(rows, family)

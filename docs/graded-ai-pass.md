@@ -41,6 +41,17 @@ strength and certainty as printed), and `second_merge` sets the two readings sid
   check, where one dropped costs a recommendation (the owner's rule). ESC leaves out every
   rule-only row once the model answered (#321), as its pass reads every table; here the
   pages are chosen by marks.
+- Where the model's wording is the rule's and goes on past the rule's marker with an
+  exception or an alternative ("..., except ...", "..., or ...", "unless ..."), the two are
+  not called agreed: the rule closed the statement at its marker and did not read the part,
+  so the row is disputed (`ai_past_marker` counts them; issue #424).
+- Rows of one guideline, on the same or the next page, that repeat an opening the pages print
+  fewer times than the rows hold it (one recommendation read in parts, each row its lead-in
+  and one part: in any family) are disputed `parts`, with the whole statement as printed as
+  their `context` where the build finds it on the page (`mark_parts`, `rows_parts` in the
+  summary; issue #424). A `parts` answer says whether a row as it stands is a
+  recommendation of its own (`text`), or what the page prints for it (`neither`, with the
+  whole statement in `correct`).
 
 An answer under the generic brief for a document of another family (NICE, ESC) is still held,
 not merged (#331).
@@ -112,12 +123,21 @@ Add this to the generic brief for a graded or BTS guideline:
 - **`"grade"` is the whole marker as printed**, with its brackets' content and nothing else:
   the merge reads the grade from it. "Strong consensus" and "97% agreement" are the panel's
   agreement, not a strength: they stay in `"grade"` and out of `"strength"`.
-- **A statement in parts.** A lead-in whose parts each carry a grade: one row per part, its
-  text the lead-in, a colon and that part; its `"strength"`, `"certainty"` and `"grade"` are
-  that part's own marker, never the lead-in's: a grade the lead-in itself carries ("(1D):"
-  before parts graded "(2D)") is named in `"note"` only. A lead-in with one grade (before its colon or after its last part) and ungraded
-  parts: one row, the lead-in and every part. One sentence with two or more grades inside it:
-  one row, the markers left in its text where they stand, all of them in `"grade"`.
+- **One sentence with two or more grades inside it: one row**, the markers left in its text
+  where they stand, all of them in `"grade"`. This rule wins over the next one (issue #424):
+  a part that is an exception, a condition or an alternative of the clause before it
+  ("... (1B), except 1) ... (2C) or 2) ... (2C)", "unless ...", "either ... or ...", "A or
+  B") is never a row of its own, nor the lead-in with one such part: each would read as the
+  whole recommendation, with one exception or one alternative only. Its row is the whole
+  sentence, every connecting word ("except", "unless", "or") and every label kept.
+- **A statement in parts.** Only where the parts are coordinate recommendations that each
+  stand alone (the items of a list after a colon, each with its own grade): one row per part,
+  its text the lead-in, a colon and that part; its `"strength"`, `"certainty"` and `"grade"`
+  are that part's own marker, never the lead-in's: a grade the lead-in itself carries ("(1D):"
+  before parts graded "(2D)") is named in `"note"` only. The whole statement as printed (the
+  lead-in and every part) is each part's `"context"`. A lead-in with one grade (before its
+  colon or after its last part) and ungraded parts: one row, the lead-in and every part. In
+  doubt whether a part stands alone: one row.
 - **A row's wording comes from the page it names.** Where the statement is printed twice (a
   summary and the body's box), `"page"`, `"number"` and `"text"` are all of one place: never
   the body's page and number with the summary's wording, or the summary's first line before

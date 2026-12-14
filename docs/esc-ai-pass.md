@@ -127,6 +127,12 @@ them):
 - A row with two or more class and level cells (a lead-in, then bullets or clauses that each have
   their own class and level): one row per cell, its text the lead-in and that cell's part ("In
   patients with ..., X is recommended" and "In patients with ..., Y should be considered").
+  Where the parts are one sentence whose later part is an exception, a condition or an
+  alternative of the first ("..., or ...", "unless ...", "except ..."), the cells still give
+  one row each (a row has one class and one level), but each part's text keeps its connecting
+  word as printed, and `"note"` says "part N of M" and whether it is an alternative, an
+  exception or a condition, so that the parts are read together (issue #424; the library's
+  build marks such rows disputed, with the whole statement as their context).
 - A sub-heading over a group of rows ("Patients with ...", "5) Patients requiring pacing ..."):
   it is not part of the next row's text: it goes into `"context"` of every row under it.
 - Recommendations without a full stop (ESC/ERS PH 2022): a row ends where its class and level
