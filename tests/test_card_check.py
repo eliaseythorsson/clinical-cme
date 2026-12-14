@@ -347,5 +347,7 @@ def test_the_checker_brief_covers_cards_in_both_scopes():
     ):
         assert words in section, words
     scope = text.split("### 1.1 Scope")[1].split("## 2.")[0]
-    assert "Cards stay too" in scope
+    assert "`evidence_scope.md`" in scope  # the `keys` scope is a file of its own (issue #483)
+    keys = Path(os.path.join(SKILL, "references", "evidence_scope.md")).read_text(encoding="utf-8")
+    assert "Cards stay too" in keys.split("## 2.")[0]
     assert "`standards_cards.md`" in text

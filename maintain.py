@@ -195,12 +195,14 @@ STANDARDS_PARTS = (
 )
 # ... and these only when the round calls for them (evidence_check.md's opening): the figures of
 # a kit with finding lines, rule 12 for a list line on a position note, and the rows of a
-# learner's library with rule 16 when `evidence-match` prints `read`
+# learner's library with rule 16 when `evidence-match` prints `read`, and the scopes `keys`
+# (Economy) and `cards` (cards alone) when the brief names one
 CHECKER_OPTIONAL = (
     "evidence_figures.md",
     "standards_positions.md",
     "evidence_rows.md",
     "standards_evidence.md",
+    "evidence_scope.md",
 )
 # the author reads these always (author.md §1) ...
 AUTHOR_ALWAYS = (
@@ -273,7 +275,7 @@ READING_LOAD = (
     ),
     ("Evidence checker (each)", ("evidence_check.md", "checker_rules.md") + STANDARDS_PARTS, 66500),
     (
-        "Evidence checker, every option on (figures, a position note's line, a library's rows)",
+        "Evidence checker, every option on (figures, a position note's line, a library's rows, Scope keys or cards)",
         ("evidence_check.md", "checker_rules.md") + CHECKER_OPTIONAL + STANDARDS_PARTS,
         70500,
     ),

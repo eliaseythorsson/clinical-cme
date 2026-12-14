@@ -29,8 +29,8 @@ role is cut. After changing a reference, paste the command's output here.
 | Author, Parts: case (the questions' kit already written), nothing optional on | `author.md`, `standards.md`, `standards_region.md`, `standards_kits.md`, `standards_cards.md`, `standards_cards_writing.md`, `case_design.md`, `case_formats.md`, `feedback_guide.md` | 91,938 | 92,000 |
 | Author, every option on (listening, positions, basis question, topic cards, card rewrites) | `author.md`, `standards.md`, `standards_region.md`, `standards_kits.md`, `standards_cards.md`, `standards_cards_writing.md`, `standards_listening.md`, `standards_positions.md`, `standards_basis.md`, `standards_evidence.md`, `author_library.md`, `standards_cards_rewrite.md`, `case_design.md`, `question_design.md`, `case_formats.md`, `feedback_guide.md` | 117,516 | 118,000 |
 | Author, claims first (author_claims.md beside author.md), every option on | `author.md`, `author_claims.md`, `standards.md`, `standards_region.md`, `standards_kits.md`, `standards_cards.md`, `standards_cards_writing.md`, `standards_listening.md`, `standards_positions.md`, `standards_basis.md`, `standards_evidence.md`, `author_library.md`, `standards_cards_rewrite.md`, `case_design.md`, `question_design.md`, `case_formats.md`, `feedback_guide.md` | 126,241 | 126,500 |
-| Evidence checker (each) | `evidence_check.md`, `checker_rules.md`, `standards_region.md`, `standards_kits.md`, `standards_cards.md` | 47,658 | 66,500 |
-| Evidence checker, every option on (figures, a position note's line, a library's rows) | `evidence_check.md`, `checker_rules.md`, `evidence_figures.md`, `standards_positions.md`, `evidence_rows.md`, `standards_evidence.md`, `standards_region.md`, `standards_kits.md`, `standards_cards.md` | 64,083 | 70,500 |
+| Evidence checker (each) | `evidence_check.md`, `checker_rules.md`, `standards_region.md`, `standards_kits.md`, `standards_cards.md` | 45,497 | 66,500 |
+| Evidence checker, every option on (figures, a position note's line, a library's rows, Scope keys or cards) | `evidence_check.md`, `checker_rules.md`, `evidence_figures.md`, `standards_positions.md`, `evidence_rows.md`, `standards_evidence.md`, `evidence_scope.md`, `standards_region.md`, `standards_kits.md`, `standards_cards.md` | 64,479 | 70,500 |
 | Round checker, claims first (one a round) | `round_check.md`, `solver.md`, `claims_check.md`, `item_check.md`, `standards_region.md`, `standards_kits.md`, `standards_lint.md` | 32,897 | 33,000 |
 | Round checker with a tag list (tag_check.md reads checker_rules.md) | `round_check.md`, `solver.md`, `claims_check.md`, `item_check.md`, `standards_region.md`, `standards_kits.md`, `standards_lint.md`, `tag_check.md`, `checker_rules.md` | 40,744 | 41,000 |
 | Tag checker | `checker_rules.md`, `tag_check.md`, `standards_region.md` | 10,061 | 12,000 |
@@ -58,7 +58,9 @@ The evidence checker does not read `standards_listening.md` (it has nothing to c
 Listening section, #483), and reads `standards_positions.md` only when a line of its list asks
 whether guidance changed since a date (a position note), and `evidence_rows.md` with
 `standards_evidence.md` (rule 16) only when `evidence-match` prints a `read` line: an index with
-recommendation rows, a row the author cites, or a library the learner keeps. It opens `standards_cards_rewrite.md` only when a kit holds a card marked
+recommendation rows, a row the author cites, or a library the learner keeps; and `evidence_scope.md` only when its
+brief names `Scope: keys` (Economy) or `Scope: cards` (a requested card, cards from past rounds).
+It opens `standards_cards_rewrite.md` only when a kit holds a card marked
 `rewrite` or a `suggestion` block. `standards_checks.md` (which rule `cme.py` checks) is read by
 no role in a round.
 The evidence checker opens `evidence_figures.md` only when its kit has finding lines (figures
