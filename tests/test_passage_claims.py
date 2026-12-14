@@ -5,6 +5,7 @@ per fault the pilot (#435) and batch 2 (#440) found in the inputs. Every text he
 in a guideline's shape ("widgets", "sprockets", "gizmos"); none is a guideline's."""
 
 import json
+import os
 
 import pytest
 
@@ -308,6 +309,14 @@ def test_each_part_of_the_decision_is_gathered_and_a_part_no_page_holds_is_flagg
     )
     assert gaps["uncovered_parts"] == ["a gizmo consultation are required"]
     assert "no page found for this part of the decision" in text
+    # a reference list in the card row's section that names the part's words does not cover it
+    pages[10] = "References\n" + "Widget A, et al. Gizmo consultation and widgets. doi 10.1/x\n" * 9
+    heads = {10: "4 Widget cultures", 11: "4 Widget cultures"}
+    _, gaps, _, meta = run(
+        tmp_path / "c", [("AB widgets 2031", 2031, pages, heads)], cards, "WID-05a#4"
+    )
+    assert 11 in pages_of(meta, "AB widgets 2031")
+    assert gaps["uncovered_parts"] == ["a gizmo consultation are required"]
 
 
 # ---------------------------------------------------------------- fault 7
@@ -467,6 +476,11 @@ def test_nothing_the_tool_prints_for_gather_holds_the_pages_wording(tmp_path, ca
     points.write_text(json.dumps(["WID-01a#1"]), encoding="utf-8")
     assert pc.main(["gather", folder, str(points), "--out", str(tmp_path / "b")]) == 0
     printed = capsys.readouterr().out
+    # the inputs hold guideline text: gather refuses a folder inside the repository
+    inside = os.path.join(os.path.dirname(pc.__file__), "_passage_test_never_written")
+    assert pc.main(["gather", folder, str(points), "--out", inside]) == 2
+    assert not os.path.exists(inside)
+    capsys.readouterr()
     md = (tmp_path / "b" / "gaps.md").read_text(encoding="utf-8")
     for text in (SPROCKET_ROW, SPROCKET_BODY.strip(), FILLERS[0]):
         assert text not in printed and text not in md
@@ -525,8 +539,19 @@ def test_the_input_lists_the_neighbouring_points_and_the_report_flags_a_misfiled
         claim(
             "WID-01a#1", "Flange imaging is done again two days after gizmo surgery.", 3, src, url
         ),
+        # closer in words to WID-07c#1, but that point does not name this claim's guideline
+        claim("WID-01a#1", "Sprocket therapy runs six weeks in widget deficiency.", 3, src, url),
     ]
     with open(out / "out" / "WID-01a#1.jsonl", "w", encoding="utf-8") as fh:
         fh.write("\n".join(json.dumps(c) for c in claims) + "\n")
     rep = pc.report(str(out))
     assert rep["misfiled"] == [{"id": claims[1]["id"], "point": "WID-01a#1", "better": "WID-01a#2"}]
+
+
+def test_the_decision_and_the_page_fold_a_word_alike_in_either_number():
+    # folding turns "culture" into "cultuer" but not "cultures", and "care" into "caer", which a
+    # second fold made "cer": a decision's word must still find the page's
+    terms = pc.part_terms("Whether repeat widget culture and routine care")
+    page = pc.page_stems("Repeat widget cultures are part of the routine care of widgets.")
+    assert set(terms) <= page
+    assert set(pc.part_terms("Failure scores")) <= pc.page_stems("failures and score")

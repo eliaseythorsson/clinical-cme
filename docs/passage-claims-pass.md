@@ -50,7 +50,7 @@ Each device call has at most 180 s; gather in chunks of points (`--points`) if a
    headings hold a part's words; the pages next to a card row. The word cap (`--cap`, 12,000)
    never cuts a card-row or rationale page, and every page it cuts is reported. A page with no
    text layer is flagged and, with `--ocr` where `pdftoppm` and `tesseract` are installed, read
-   from its image (marked in the input).
+   from its image (marked in the input). `gather` refuses an `--out` inside the repository.
 4. **Review and fix the gaps report** (`$B/gaps.md`), before any reader starts:
    - *named source not in the library*: add the document to the library and rebuild it, or
      accept that the point gets no claims from it (say so in the batch issue);
@@ -80,9 +80,9 @@ Each device call has at most 180 s; gather in chunks of points (`--points`) if a
      what the other lacks, every NEAR read (`--show` prints the statements, on the Mac);
    - `python3 tools/passage_claims.py report $B`: the points over the 10-claim cap (cut to the
      ten a clinician needs most), the points under two claims (each with its reason in the log),
-     the points with no claims file, and the claims whose words match a neighbouring point's
-     decision better than their own (`misfiled`: move each to the point whose decision it
-     answers, or drop it if no point asks it).
+     the points with no claims file, and the claims whose words match better the decision of a
+     neighbouring point that names the claim's guideline (`misfiled`, a list for review: move
+     each to the point whose decision it answers, or drop it if no point asks it).
 8. **Independent check** by a separate session under the checker brief below: a stratified
    sample of at least 70 claims, read against the PDFs; the **stop rule**: if any kind's fault
    rate in the sample is over 5%, draw at least 10 more of that kind; if it stays over 5%, stop,

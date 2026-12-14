@@ -186,15 +186,19 @@ def grams(words, n=8):
 
 
 def stem(word):
-    """A word as the page and the decision are matched by: folded as the library folds text,
-    then cut to its first six letters ("cultures", "culture" alike)."""
-    w = ei().lf.fold_text(word).strip()
-    w = re.sub(r"(?:ies|es|s)$", "", w) if len(w) > 4 else w
-    return w[:6]
+    """A word as the page and the decision are matched by: its plural ending taken off, folded
+    once as the library folds text (British and American spelling alike), then cut to its first
+    six letters ("cultures", "culture" alike). The plural goes first and the fold only once:
+    folding turns "culture" into "cultuer" but leaves "cultures", and folds "care" to "caer" and
+    that again to "cer"."""
+    w = word.casefold().strip()
+    if len(w) > 4:
+        w = w[:-3] + "y" if w.endswith("ies") else w[:-1] if re.search(r"[^s]s$", w) else w
+    return ei().lf.fold_text(w).strip()[:6]
 
 
 def page_stems(text):
-    return {stem(w) for w in re.findall(r"[^\W_]+", ei().lf.fold_text(text or "")) if len(w) > 2}
+    return {stem(w) for w in re.findall(r"[^\W_]+", text or "") if len(w) > 2}
 
 
 def n_words(text):
@@ -622,17 +626,25 @@ def neighbours(point, decision, decisions, top=NEIGHBOURS):
     return out
 
 
-def misfiled(claims, decisions):
+def misfiled(claims, decisions, docs=()):
     """[(claim id, its point, the point whose decision it matches better)]: a claim whose
     statement shares more of another point's decision words (of the decisions given: the
-    point's own and its neighbours') than of its own, and at least two."""
+    point's own and its neighbours') than of its own, and at least two. With `docs` (the point's
+    meta "docs"), only the points whose decision names the guideline the claim is from: a claim
+    can be filed only under a point that names its source (the copy test's rule), so a claim
+    of one guideline is not sent to a point of another that shares its words."""
     terms = {p: set(part_terms(decision_text(t))) for p, t in decisions.items()}
+    named = {p: {ei().tag_key(x) for x in named_sources(t)} for p, t in decisions.items()}
     out = []
     for c in claims:
         own = c.get("point")
         st = page_stems(c.get("statement"))
         score = {p: len(t & st) for p, t in terms.items()}
         mine = score.get(own, 0)
+        src = [d for d in docs if d.get("source") == c.get("source")]
+        if src:
+            keys = {ei().tag_key(src[0].get(k)) for k in ("tag", "named") if src[0].get(k)}
+            score = {p: n for p, n in score.items() if p == own or named[p] & keys}
         best = max((p for p in score if p != own), key=lambda p: (score[p], p), default=None)
         if best and score[best] >= 2 and score[best] > mine:
             out.append((c.get("id"), own, best))
@@ -705,11 +717,18 @@ def gather_point(lib, point, decision, claims=(), cap=CAP, urls=None, ocr=False,
         kept.add((doc, p))
         texts[(doc, p)] = text
         used += w
-    # fault 6: every part of the decision matched by a kept page
+    # fault 6: every part of the decision matched by a kept page (a reference list or glossary
+    # that names a part's words does not cover it)
     for n in sorted(
         set.intersection(
             *[
-                set(covered(weighed_all[d], stems_by_page, [x for x in kept if x[0] == d]))
+                set(
+                    covered(
+                        weighed_all[d],
+                        stems_by_page,
+                        [x for x in kept if x[0] == d and not is_glossary(texts[x])],
+                    )
+                )
                 for _, d in found
             ]
         )
@@ -1110,7 +1129,7 @@ def report(folder, cap=CLAIMS_CAP):
         if point in meta and meta[point].get("decision"):
             near = dict(meta[point].get("neighbours") or {})
             near[point] = meta[point]["decision"]
-            wrong += misfiled(claims, near)
+            wrong += misfiled(claims, near, meta[point].get("docs") or ())
         for c in claims:
             kinds[c.get("kind")] += 1
             domains[point.split("-")[0]] += 1
@@ -1207,6 +1226,11 @@ def main(argv=None):
         )
         return 0
     if a.cmd == "gather":
+        here = os.path.dirname(os.path.realpath(__file__))
+        if os.path.realpath(a.out).startswith(here + os.sep) or os.path.realpath(a.out) == here:
+            # the inputs hold guideline text: never inside this repository
+            print("--out must be outside the repository (the inputs hold guideline text)")
+            return 2
         lib = Library(a.library, ocr=ocr_page if a.ocr and ocr_available() else None)
         if a.ocr and not lib.ocr:
             print(
