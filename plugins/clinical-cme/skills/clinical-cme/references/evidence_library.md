@@ -65,7 +65,7 @@ A tester's export (the derived layer of someone else's library) has rows and no 
 row's text is a paraphrase of the recommendation, marked `"wording": "paraphrase"`. Cite such a
 row as the guideline (its page, number, strength and level), never quote it as the guideline's
 words; one not yet confirmed is checked against the guideline by the web routes
-(`evidence_check.md` §2, §3), since there is no passage to read it against, and then confirmed.
+(`evidence_check.md` §2, `checker_rules.md` §2), since there is no passage to read it against, and then confirmed.
 
 When the library's build wrote **topic cards** (`cards.jsonl`, beside the index: for each
 decision point of the blueprint, the few rows of the guideline it cites that its words matched),

@@ -762,7 +762,7 @@ def _finish_warnings(args, out, warnings, lint, checked, flagged, carded, rechec
             if line not in figure_lines
         ]
         warnings = warnings + [
-            "accepted after one retry: %s (references/evidence_check.md §3); state these "
+            "accepted after one retry: %s (references/checker_rules.md §2); state these "
             "claims qualitatively or leave them out" % not_verified_line(name, checked[name])
             for name in flagged
         ]
@@ -796,7 +796,8 @@ def _send_back_steps(out, recheck, flagged, claims_first=False):
             "start the checker once more for %s (same prompt; it finds its own file and retries "
             "only what is not verified, the cards without a verdict or dropped for a source not "
             "reached, and the figures not in form, "
-            "references/evidence_check.md §3, §7 and §8) and wait for it" % " and ".join(recheck)
+            "references/checker_rules.md §2, evidence_check.md §7 and §8) and wait for it"
+            % " and ".join(recheck)
         )
     if out["revise"] or flagged:
         steps.append(

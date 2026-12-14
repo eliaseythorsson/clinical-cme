@@ -741,6 +741,7 @@ ROLE_READS = {
         "feedback_guide.md",
     ],
     "evidence_check.md": [
+        "checker_rules.md",
         "standards_region.md",
         "standards_kits.md",
         "standards_listening.md",
@@ -748,7 +749,7 @@ ROLE_READS = {
         "standards_cards.md",
         "standards_evidence.md",
     ],
-    "tag_check.md": ["evidence_check.md", "standards_region.md"],
+    "tag_check.md": ["checker_rules.md", "standards_region.md"],
     "author_backfill.md": ["standards.md", "standards_region.md", "standards_cards.md"],
     "author_claims.md": [
         "author.md",

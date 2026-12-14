@@ -9,7 +9,7 @@ id (`row`), page, number, strength and level, and, where the library's build wro
 (the sub-heading of the table it stands under: the population or setting the row is for),
 `expanded` (its wording with the abbreviations written out) and `unexplained` (abbreviations left
 as they are), `disputed` (two readings of the row, or two copies of it in the guideline, `twin`, disagreed,
-by kind, with the other's wording in `second_text`: written from only after its page is read, `evidence_check.md` §3), and a `status`: `confirmed` (read against its page, in
+by kind, with the other's wording in `second_text`: written from only after its page is read, `checker_rules.md` §2), and a `status`: `confirmed` (read against its page, in
 this file of the guideline), `agreed` (an agreed reading: the rule and a model read it alike when
 the library was built, and no one has read it against its page), `unconfirmed` or `stale` (not
 read against this file, or confirmed or agreed for an older edition). The rows were matched to the point **by its words** when

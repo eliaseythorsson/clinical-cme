@@ -364,12 +364,14 @@ def test_the_threshold_is_more_than_a_third(claims, not_verified, back):
 
 
 def test_the_checker_brief_requires_other_routes_before_not_verified():
-    """The acceptance criterion of issue #44 that is about the brief."""
-    with open(
-        os.path.join(os.path.dirname(cme.__file__), "..", "references", "evidence_check.md"),
-        encoding="utf-8",
-    ) as fh:
+    """The acceptance criterion of issue #44 that is about the brief: the routes are in
+    checker_rules.md, which the brief sends its checker to read whole."""
+    refs = os.path.join(os.path.dirname(cme.__file__), "..", "references")
+    with open(os.path.join(refs, "evidence_check.md"), encoding="utf-8") as fh:
         brief = fh.read()
+    with open(os.path.join(refs, "checker_rules.md"), encoding="utf-8") as fh:
+        rules = fh.read()
+    assert "Read `checker_rules.md` first and whole" in brief
     for route in (
         "pubmed.ncbi.nlm.nih.gov",
         "europepmc.org",
@@ -379,8 +381,9 @@ def test_the_checker_brief_requires_other_routes_before_not_verified():
         "EMA",
         "DailyMed",
     ):
-        assert route in brief, route
-    assert "**Tried:**" in brief and "not reached" in brief and "browser check" in brief
+        assert route in rules, route
+    assert "not reached" in rules and "browser check" in rules
+    assert "**Tried:**" in brief and "not reached" in brief
     assert "Checked: <date>, <n> claims, <n> not verified\nKeys contradicted: <n>" in brief
 
 

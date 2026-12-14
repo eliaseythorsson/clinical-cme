@@ -860,7 +860,7 @@ def cmd_evidence_match(args):
             "claims": [],
             "open_index": EVIDENCE_URL,
             "note": "no evidence index in the work folder: check the claims by the "
-            "routes of evidence_check.md §2 and §3",
+            "routes of evidence_check.md §2 and checker_rules.md §2",
         }
         place = learner_library(args.work)
         if place:  # the learner keeps one: on a miss it is brought in (the ladder, issue #273)

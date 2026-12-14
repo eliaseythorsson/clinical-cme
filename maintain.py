@@ -185,7 +185,8 @@ READING_LOAD_OPEN = (
 )
 READING_LOAD_CLOSE = "<!-- /reading-load-table -->"
 # the rulebook's own files that the author (author.md §1) and the evidence checker
-# (evidence_check.md, its opening) are each told to read whole
+# (evidence_check.md, its opening) are each told to read whole; checker_rules.md is read whole
+# by every checker (the evidence checker beside evidence_check.md, the tag checker in its place)
 STANDARDS_PARTS = (
     "standards_region.md",
     "standards_kits.md",
@@ -220,14 +221,14 @@ READING_LOAD = (
         + ("case_design.md", "feedback_guide.md"),
         133000,
     ),
-    ("Evidence checker (each)", ("evidence_check.md",) + STANDARDS_PARTS, 75000),
+    ("Evidence checker (each)", ("evidence_check.md", "checker_rules.md") + STANDARDS_PARTS, 75000),
     ("Round checker, claims first (one a round)", ROUND_CHECK, 34000),
     (
-        "Round checker with a tag list (tag_check.md reads evidence_check.md)",
-        ROUND_CHECK + ("tag_check.md", "evidence_check.md"),
-        74000,
+        "Round checker with a tag list (tag_check.md reads checker_rules.md)",
+        ROUND_CHECK + ("tag_check.md", "checker_rules.md"),
+        42000,
     ),
-    ("Tag checker", ("evidence_check.md", "tag_check.md", "standards_region.md"), 42000),
+    ("Tag checker", ("checker_rules.md", "tag_check.md", "standards_region.md"), 12000),
     ("Prepare-only session", ("prepare_only.md", "preparing.md", "publishing.md"), 20000),
     (
         "Progress review",
