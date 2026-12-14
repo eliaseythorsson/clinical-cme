@@ -7,6 +7,13 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 
 ## Unreleased
 
+- **Setup says what claims first shares (#428, part of #420; ADR 0033).** Onboarding (§2, only
+  for a learner the bank's owner invited) and the settings flow (`requests.md`, Claims first) show
+  two short paragraphs: with claims first on, every round's checked claims, in our own words with
+  their sources, always go to the public claims bank through the inbox page; nothing about the
+  learner goes in; the owner sees who submitted what; and each preparation also reads up to three
+  bank claims again (about a minute; on by default, `claims_reread` false turns it off). Asked
+  for without an inbox page, claims first runs locally and nothing is sent. Text only.
 - **The owner's own rounds read his signatures at once (#427, part of #420; ADR 0033).** A new
   setting, `claims_signing` (the slug of the owner's private signing page; null, the default: no
   page), which keeps a round prepared ahead. With it, `claims` also prints `signed`: where to save
