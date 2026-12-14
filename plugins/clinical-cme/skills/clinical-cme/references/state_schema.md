@@ -620,7 +620,7 @@ The round record, as `save` writes it to `record.json`. A
   leaves out a pick that is not complete, a fourth one or the same episode twice, with a
   warning naming what to correct. A session of an older version holds a Spotify episode link
   as its `link`.
-- `figures`: the figure links the feedback gave (`feedback_guide.md` §2, Figures), one entry
+- `figures`: the figure links the feedback gave (`feedback_live.md` §2, Figures), one entry
   each: the blueprint ID of the topic (one of this round's), `item` (`Q2`, `case`), `element`
   (`Q2.1`, `case.3` or `decisive`), the `finding` in a few words, the page's own http(s)
   `link`, the `source` (ending "(sign-in)" when the page needs one), `look` (one line on what to
@@ -929,7 +929,7 @@ sub-topic it names, else that of the round's items on its topic when they share 
 confident error: the sub-topic of the item it was made on); a gap written again keeps it unless
 the new one names another. The feedback links the sibling: `answer` and the grading form give
 each item the other sub-topic of its disease answered last time (`sibling`,
-`feedback_guide.md` §4.2).
+`feedback_live.md` §4.2).
 
 ### 4.1 Changing the theme
 

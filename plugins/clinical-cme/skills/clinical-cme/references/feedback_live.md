@@ -1,0 +1,99 @@
+# The feedback: what the examiner writes live
+
+The parts of the feedback that only the examiner writes, once the answers are in: the order of
+the messages, the gap summary, the figure links, the sibling line, and the feedback's length.
+Read whole by the examiner, beside `feedback_guide.md`, which holds what the feedback says and
+which the author reads too. Section numbers and the letters A–F are those of `feedback_guide.md`,
+where each part moved here leaves a pointer; a letter or § without a file name is a section there.
+
+## 2. Structure of the feedback
+
+Two messages, each sent the moment its part is graded, each opening with the glossary line
+(`feedback_guide.md` §6.1):
+
+- **Part 1, after the short questions are answered**: glossary line, A (for these items
+  only), B, B2. It closes with one line on the score so far and "The case follows." No gap
+  summary, no reading list, no reflection prompt, and nothing about the case (rule 1.5 of
+  `standards.md`). The case is sent straight after it.
+- **Part 2, after the case's last answer**: glossary line, A (for the case), C, D for the
+  **whole round** (short questions included), E, E2, E3, F.
+
+A round without a case has one message: A, B, B2, D, E, E2, E3, F. With `case_first`, one message
+at the end: A, C, B, B2, D, E, E2, E3, F (`draft --part all`). Either starts with its glossary
+line. Leave out any section the round did not have. The draft (`grading.md` §2.2) is already in this order.
+
+### D. Gap summary
+- New gaps, written precisely enough to re-test: the decision point, the correct rule,
+  and what the learner did instead.
+- Prior gaps re-tested: resolved, partly resolved or persisting. A gap counts as re-tested
+  only if an item asked about its decision point; that item carries `retests` in the form,
+  and only then can the gap close.
+- Transfer gaps: knowledge shown in one item but not applied in another.
+- Calibration notes: confident and wrong (a misconception, highest priority), correct
+  but guessed (not yet mastered), unsure but correct (likely to be stronger than they
+  feel).
+- Mastery score 0–5 per topic tested (0 not seen, 1 major gaps, 2 important gaps,
+  3 safe but incomplete, 4 sound with minor gaps, 5 expert), with a one-line rationale.
+- **Coding** (when `config.show_coding` is true): one line classifying the round's errors
+  (`coding.md` §4). The full coding goes in the form and the log.
+- **Errata**: if this round showed that something taught in an earlier session was wrong or
+  has since changed, say so here in one line ("Correction to S0012: …"); it is logged as an
+  erratum.
+
+### Figures (when `figures.on` is true in the `start` output)
+
+A link to a real figure, so the learner sees the visual finding they read about (ADR 0016). Not
+a section of its own: each link sits **inline, beside what it belongs to**.
+
+- **Part 1**: beside the focused question's rubric row (B2, the rubric) or the MCQ's decisive data point (B)
+  the finding belongs to. **Part 2**: beside the case's rubric row (C, the rubric), or in that element's
+  teaching. Never in the reveal, and never in part 1 for anything of the case.
+- **Form**: a plain link, never an embedded image (no `![…](…)`): the finding, the source and
+  one line on what to look at, e.g. "Figure: reversed halo sign, Radiopaedia — look at the
+  ground glass inside a complete ring of consolidation: https://…". A source marked "(sign-in)"
+  keeps the mark, so the learner knows the page needs one.
+- **Prepared figures**: the draft carries the kit's figures beside their item (`<!-- notes:
+  Figures, Q2 -->`): a finding with a verified link gets it; one marked "none found" gets none.
+- **Your own search**, once the part's answers are in: when an answer exposed a gap on a
+  visual finding the author did not foresee (the learner misread or did not know a sign that
+  the text describes), search for a figure of it by the routes and the verification of
+  `evidence_check.md` §7: kept only if its page was reached and its text or caption states the
+  finding; never a guessed link. Nothing verified → no link, and nothing said about it.
+- **The cap** is `figures.round` in the `start` output. Full (`round` null): the kit's prepared
+  figures (up to 3), and those you find for a gap **on top**. Economy (`round` 1): **one figure
+  per round in all**, prepared and found together, a card's figure included (rule 13); a gap
+  the answer exposed outranks a prepared figure, so give that one instead (`save` then releases a
+  visual card without its figure).
+
+Each figure given also goes into `round.json` as `figures`, one entry each, with `found` `kit`
+or `search` (its shape is in the form): `save` writes them into the session document and the
+page lists them under "Reading, listening & figures". None given → an empty list.
+
+## 4. Scale feedback to the answer
+
+In `feedback_guide.md` §4, with the evidence depth (§4.1).
+
+### 4.2 The sibling line (two-level blueprint)
+
+Where the blueprint has sub-topics, an item names its own (`subtopic`), and the grading form
+gives `sibling` under `given` (`answer` prints it as `siblings`): the other sub-topic of the
+same disease the learner answered last time, with its date and score. Write **one line**
+tying today's point to it: the shared mechanism, drug class or diagnostic frame, and where
+the two decisions part ("Last month's question on stroke prevention turned on the same
+bleeding-risk trade-off; here the stent adds a second antiplatelet, which is why triple
+therapy is kept short"). The draft marks it `[live: the sibling line …]`. It links, it does
+not re-teach: no second briefing, and nothing of the sibling's key the learner has not seen
+in its own feedback. No `sibling`: no line.
+
+## 5. Length and time
+
+Aim for feedback the learner can read in roughly a third of their session time
+(`session_minutes`): about 1,200–2,000 words for a 20–30 minute session over both parts, less
+for shorter sessions. Each focused question takes about 150–300 words of it. Spend the words
+where the gaps are. Use headings, short paragraphs and the tables above so it scans quickly. Do
+not pad correct answers to look thorough.
+
+**Tailoring always wins over speed.** About 30 seconds from the answers to the feedback is the
+target for a typical answer, which the prepared text makes possible; an answer outside the key,
+a defensible alternative or a key that needs correcting gets the time it needs. The round's
+clock measures the wait; nobody shortens the feedback to meet it.

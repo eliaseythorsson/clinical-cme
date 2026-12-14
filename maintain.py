@@ -206,20 +206,24 @@ ROUND_CHECK = (
 )
 # (role and turn, the files it reads, its ceiling in characters)
 READING_LOAD = (
-    ("Examiner, turn 1", ("grading.md", "feedback_guide.md", "publishing.md"), 42000),
+    (
+        "Examiner, turn 1",
+        ("grading.md", "feedback_guide.md", "feedback_live.md", "publishing.md"),
+        43500,
+    ),
     ("Examiner, turn 2 (listening on)", ("coding.md", "listening.md"), 15000),
     ("Examiner, turn 5 and the close", ("session_log.md", "preparing.md"), 20000),
     (
         "Author",
         ("author.md", "standards.md") + STANDARDS_PARTS + ("case_design.md", "feedback_guide.md"),
-        124000,
+        119000,
     ),
     (
         "Author, claims first (author_claims.md beside author.md)",
         ("author.md", "author_claims.md", "standards.md")
         + STANDARDS_PARTS
         + ("case_design.md", "feedback_guide.md"),
-        133000,
+        128000,
     ),
     ("Evidence checker (each)", ("evidence_check.md", "checker_rules.md") + STANDARDS_PARTS, 75000),
     ("Round checker, claims first (one a round)", ROUND_CHECK, 34000),

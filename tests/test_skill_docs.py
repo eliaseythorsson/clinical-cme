@@ -92,6 +92,7 @@ def test_section_pointers_into_the_split_references_exist():
     a section that exists in that file, so a pointer never sends a reader to the wrong place."""
     names = (
         "feedback_guide.md",
+        "feedback_live.md",
         "grading.md",
         "coding.md",
         "disputes.md",
@@ -238,9 +239,19 @@ def test_the_examiner_reads_one_brief_before_grading():
         "### 6.1 The glossary line (rule 5.3)",
         "### 6.2 Results the learner did not see (rule 10)",
         "### 6.3 Text for the learner speaks plainly (rule 11)",
-        "**Tailoring always wins over speed.**",
     ):
         assert heading in guide, heading
+    # what only the examiner writes live: its own file, so the author does not read it (reading load)
+    live = read(os.path.join(REFERENCES, "feedback_live.md"))
+    for heading in (
+        "## 2. Structure of the feedback",
+        "### D. Gap summary",
+        "### Figures",
+        "### 4.2 The sibling line",
+        "**Tailoring always wins over speed.**",
+    ):
+        assert heading in live, heading
+    assert "feedback_live.md" not in read(os.path.join(REFERENCES, "author.md"))
     coding = read(os.path.join(REFERENCES, "coding.md"))
     for heading in ("# Coding a round", "## 3. Errors", "## 5. Focused questions"):
         assert heading in coding, heading

@@ -47,7 +47,7 @@ How it is applied:
 - **The pitch sets the language, the depth sets how far** (`feedback_guide.md` §1): an early-stage learner
   at depth 3 gets the same appraisal with its terms explained ("non-inferiority: the trial
   only set out to show the new drug is not much worse").
-- **It replaces words, it does not add a section to read** (`feedback_guide.md` §5): the words come out of the
+- **It replaces words, it does not add a section to read** (`feedback_live.md` §5): the words come out of the
   round's budget, gaps first. Over budget, shorten the deeper text before a briefing.
 - **Say it in a clause, in plain words** (`feedback_guide.md` §6.3), where the deeper text starts: "You've
   answered this well three times running, so a closer look at the trial behind it:". No

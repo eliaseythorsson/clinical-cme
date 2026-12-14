@@ -979,7 +979,7 @@ def drafted(E, work, part="questions"):
             "the final feedback without the case, written from the draft: its [live: …] parts written, "
             'without the draft\'s comment lines: %sone line: "%s" (never "sealed": rule 11), the gap '
             "summary, reading, Listening for the topics answered, the Under the hood note if the draft has "
-            "one, the reflection prompt (feedback_guide.md §2)"
+            "one, the reflection prompt (feedback_live.md §2)"
             % (
                 "the questions' feedback went out already, so nothing of it again; "
                 if told
@@ -991,7 +991,7 @@ def drafted(E, work, part="questions"):
         nxt["send"] = (
             "the final feedback, written from the draft: its [live: …] parts written, any block the "
             "answers call for rewritten or dropped, without the draft's comment lines; the gap summary "
-            "for the whole round and the reflection prompt included (feedback_guide.md §2%s)"
+            "for the whole round and the reflection prompt included (feedback_live.md §2%s)"
             % (" part 2" if part != "questions" else "")
         )
     else:  # a case follows: the questions' feedback, then the case in the same message
@@ -1003,7 +1003,7 @@ def drafted(E, work, part="questions"):
         nxt["send"] = (
             "the questions' feedback, written from the draft (its [live: …] parts written, without the "
             'draft\'s comment lines; nothing that touches the case; it ends "The case follows."; '
-            "feedback_guide.md §2), then `present` exactly as printed, in one message"
+            "feedback_live.md §2), then `present` exactly as printed, in one message"
         )
     if out.get("cards_unverified"):
         nxt.setdefault("fix", []).append(
@@ -1712,6 +1712,7 @@ def first_sent(E, work, args, ph, message):
     read = [
         ref("grading.md", "the examiner's brief, before grading"),
         ref("feedback_guide.md", "what the feedback says"),
+        ref("feedback_live.md", "what the examiner writes live"),
         ref("publishing.md", "publishing the save"),
     ]
     if flags["labels"]:

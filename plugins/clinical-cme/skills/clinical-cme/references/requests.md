@@ -87,7 +87,7 @@ On while the skill is being tested (`config.testing`; `testing` true in the `sta
 
 - **Case first** (`item_order` `case_first` in the `start` output): present the case first, the
   short questions after its Stage 1, Stage 2 last, and all feedback in one final message
-  (`feedback.md` only, from `draft --part all`; `feedback_guide.md` §2). The coding and the
+  (`feedback.md` only, from `draft --part all`; `feedback_live.md` §2). The coding and the
   Listening section come only in that message: read `coding.md` (and `listening.md`) before it.
 - **No short questions**: the case is the first part; the first message sends it, and Stage 2,
   the final answers, the feedback and the reflection follow (`turn` reads the shape).

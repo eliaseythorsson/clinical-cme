@@ -305,7 +305,7 @@ lacks a card's verdict (the checker ran before the kit was written), add the mis
 what the answers raise (`grading.md` §1).
 
 Figures follow the same rule: the examiner searches for a figure only once the part's answers
-are in, by the routes and the verification of §7 (`feedback_guide.md` §2, Figures).
+are in, by the routes and the verification of §7 (`feedback_live.md` §2, Figures).
 
 ## 6. Listening: nothing to check
 

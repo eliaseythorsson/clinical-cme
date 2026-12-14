@@ -89,7 +89,7 @@ _Avoid_: user, student
 Whoever writes a round's items, keys and the prepared blocks of their feedback.
 
 **Examiner**:
-The assistant in the conversation: presents, marks against the evidence and writes the feedback; never the author of the items it grades. Its brief is `feedback_guide.md`.
+The assistant in the conversation: presents, marks against the evidence and writes the feedback; never the author of the items it grades. Its briefs are `grading.md`, `feedback_guide.md` and `feedback_live.md`.
 _Avoid_: judge, grader
 
 **Checker**:

@@ -2,7 +2,8 @@
 
 How the examiner grades a part once its answers are in: verifying, the marks, the draft and what
 is written live, the reflection prompt and the log. What the feedback says is in
-`feedback_guide.md`. Read both before grading (`next.read` names them once the first message is
+`feedback_guide.md`, and what only the examiner writes live in `feedback_live.md`. Read all three
+before grading (`next.read` names them once the first message is
 out), with the grading form the answers' filing writes (`round.json`, its `_form` says how to fill
 it); of the round's own files, the sealed file, the evidence file and the draft, as `next` names
 them (`open`, `draft`). In a round `turn` names each file below in `next.read` when its trigger
@@ -29,7 +30,7 @@ them.
    marked (`next.draft` names the file), puts the prepared text your marks call for into the
    feedback's order (§2.2).
 4. **Write the live parts and adapt the rest** (§2.3), then send. Score and code in the form
-   (`feedback_guide.md` §2, `coding.md`).
+   (`feedback_live.md` §2, `coding.md`).
 
 ## 1. Before writing feedback: verify
 
@@ -109,7 +110,7 @@ Mastery and the coding may wait until after the draft, but not the marks.
 message with everything, as with `case_first`; in a round `turn` runs it, with the right part)
 refuses while a mark is blank (`next.fix`). Then it writes
 `draft_questions.md` (the questions' feedback, with a case still to come) or `draft.md` (the
-final feedback), and prints counts only. The draft holds, in the order of `feedback_guide.md` §2:
+final feedback), and prints counts only. The draft holds, in the order of `feedback_live.md` §2:
 
 - the reveal blocks;
 - per item: the **rubric as marked**, each element with ✓ ◐ ✗ and the learner's words, ready to
@@ -118,7 +119,7 @@ final feedback), and prints counts only. The draft holds, in the order of `feedb
   case, the model block, the decisive point or the differential, one block per element chosen
   by its mark, and the pearls; the `deeper` block only for an item answered well (`evidence_depth.md`);
 - the kit's reading pointers and listening keywords as notes, for the final message, and,
-  beside each item that has them, its figures (`<!-- notes: Figures, Q2 -->`; `feedback_guide.md`
+  beside each item that has them, its figures (`<!-- notes: Figures, Q2 -->`; `feedback_live.md`
   §2, Figures);
 - its Under the hood note as a block (`<!-- block: Q2 hood -->`), last in the final message before the
   reflection prompt (`feedback_guide.md` §2 E3);
