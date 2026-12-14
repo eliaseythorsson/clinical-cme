@@ -62,6 +62,7 @@ from .utilities import (
     parse_date,
     set_paragraphs,
     today_from,
+    tools_profile,
     utc_offset,
 )
 from .work import current_ledger, job
@@ -396,6 +397,8 @@ def cmd_settings(args):
         utc_offset(prof_changes["utc_offset"])
     if "library" in (prof_changes or {}):
         prof_changes["library"] = library_place(prof_changes["library"])
+    if "tools" in (prof_changes or {}):  # a whole value: it replaces the one before (#439)
+        st["profile"]["tools"] = tools_profile(prof_changes.pop("tools"))
     deep_merge(st["profile"], prof_changes or {})
     fill_defaults(st)  # a null given reads as it does in a stored ledger
     set_paragraphs(st["profile"], was["profile"] or {}, prof_changes or {})

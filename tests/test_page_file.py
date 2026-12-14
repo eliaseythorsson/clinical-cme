@@ -197,7 +197,9 @@ def test_page_file_has_the_documented_shape_and_empty_slots_for_what_is_to_come(
         "library",
         "positions",
         "settings",
+        "tools",
     ]
+    assert page["tools"] is None  # nothing set up beyond rounds: no Your tools tab (#439)
     assert page["deck"] is None  # no deck until a close sends it cards (#104)
     assert (
         page["schema"] == cme.PAGE_SCHEMA

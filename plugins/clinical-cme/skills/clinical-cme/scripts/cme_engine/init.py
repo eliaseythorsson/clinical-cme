@@ -9,7 +9,7 @@ import os
 import re
 
 from .blueprint import bp_live_topics, migrate_domains, read_blueprint
-from .constants import DEFAULT_CONFIG, EXTRAS, PARAGRAPHS, SKILL_VERSION
+from .constants import DEFAULT_CONFIG, EXTRAS, PARAGRAPHS, SKILL_REPO, SKILL_VERSION
 from .layout import PAGE_PATH, STATE_PATH
 from .ledger import (
     blank,
@@ -43,6 +43,7 @@ from .utilities import (
     read_text,
     save_json,
     today_from,
+    tools_profile,
     utc_offset,
 )
 from .work import (
@@ -85,6 +86,7 @@ def cmd_init(args):
         refuse_newer(current_ledger(work, info)[0])  # never a way around the refusal
     st = new_state(today)
     deep_merge(st["profile"], profile)
+    st["profile"]["tools"] = tools_profile(st["profile"]["tools"])
     cfg_changes = load_json_arg(args.config) or {}
     check_setting_changes(cfg_changes)
     deep_merge(st["config"], cfg_changes)
@@ -162,7 +164,7 @@ def cmd_init(args):
     commit(work, info, report, st, today, ROUND, fresh_page=bool(args.start_over), then=then)
 
 
-BLUEPRINT_REPO = "https://github.com/eliaseythorsson/clinical-cme"
+BLUEPRINT_REPO = SKILL_REPO
 
 
 def blueprint_slug(text):

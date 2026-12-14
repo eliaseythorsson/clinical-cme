@@ -9,11 +9,14 @@ import os
 
 from .blueprint import bp_subtopics, subtopics_of
 from .constants import (
+    CLAIMS_BANK_REPO,
+    CLAIMS_INBOX_RE,
     EXTRAS,
     MINUTES_PER,
     PAGE_VERSION,
     POSITION_LAPSE_DAYS,
     ROUND_LIMITS,
+    SKILL_REPO,
 )
 from .layout import PAGE_SCHEMA
 from .scheduling import subtopic_status
@@ -29,12 +32,15 @@ from .themed_blocks import (
 )
 from .usage import (
     cards_per_round_setting,
+    claims_first,
+    claims_reread,
+    effective_config,
     extras_status,
     guideline_context,
     mix_in_force,
     usage_mode,
 )
-from .utilities import id_num, parse_date
+from .utilities import LIBRARY_REPO_RE, id_num, parse_date
 
 # ---------------------------------------------------------------- the page file
 #
@@ -281,6 +287,9 @@ def page_doc(st, lists=None):
             or position_lapses(p) >= (parse_date(st.get("updated")) or position_lapses(p))
         ],
         "settings": _page_settings(st, context),
+        # the learner's pages, repositories, settings that bear on them, scheduled tasks and what
+        # to say in chat (issue #439); null for a learner who has set none of them up
+        "tools": page_tools(st),
     }
 
 
@@ -454,4 +463,157 @@ def _page_settings(st, context):
         "self_ratings": ratings,
         "level": level,
         "aim": aim,  # {"label", "text"} and {"tags", "text"}
+    }
+
+
+# ---- your tools (issue #439)
+#
+# The page's "Your tools" tab, shown only to a learner who has set up something beyond rounds: a
+# claims inbox or signing page, claims first, a library of their own, or scheduled tasks listed in
+# the profile (profile.tools.tasks: the page cannot see tasks). Rows written here, in the page's
+# words, so the page names no setting of the ledger. Links are https only.
+
+ARTIFACT_LINK = "https://claude.ai/artifact/%s"
+
+TOOLS_SAY = (
+    ("quiz me", "a round"),
+    ("prepare my next round", "the next round written now, ready when you are"),
+    ("prepare my rounds overnight", "a scheduled task keeps a round ready (and off again)"),
+    ("how am I doing?", "your progress review"),
+    ("find my cases on sepsis", "past sessions on a topic or a word"),
+    ("give me my data", "everything exported, as a backup"),
+    ("make sessions 30 minutes", "any setting, in your own words"),
+    ("helpers off", "or \u201cdon\u2019t prepare ahead\u201d, and back on"),
+)
+TOOLS_SAY_CLAIMS = (
+    ("no re-reading", "each preparation stops reading bank claims again (and back on)"),
+    ("claims first off", "rounds written as before, nothing sent to the bank"),
+)
+TOOLS_SAY_LIBRARY = (("forget my library", "rounds stop looking in your library first"),)
+TOOLS_SAY_SIGNING = (
+    ("process my comments", "your private comments on the signing page become suggested edits"),
+)
+
+
+def _artifact_link(v):
+    """A claude.ai page's link: the link as set, or the link made of its slug; None for neither."""
+    if not isinstance(v, str) or not v.strip():
+        return None
+    v = v.strip()
+    if not CLAIMS_INBOX_RE.match(v):  # a slug or a claude.ai link
+        return None
+    return v if v.startswith("https://") else ARTIFACT_LINK % v
+
+
+def _page_tasks(prof):
+    """profile.tools.tasks as the page shows them; a hand-edited entry out of form is left out."""
+    tools = prof.get("tools")
+    tasks = tools.get("tasks") if isinstance(tools, dict) else None
+    out = []
+    for t in tasks if isinstance(tasks, list) else []:
+        if isinstance(t, dict) and isinstance(t.get("name"), str) and t["name"].strip():
+            out.append(
+                {
+                    "name": t["name"],
+                    "when": t.get("when") if isinstance(t.get("when"), str) else "",
+                    "what": t.get("what") if isinstance(t.get("what"), str) else "",
+                    "mac": t.get("needs_mac") is True,
+                }
+            )
+    return out
+
+
+def page_tools(st):
+    """What the page's "Your tools" tab shows, or None when the learner has none of them."""
+    cfg, prof = st["config"], st["profile"]
+    eff = effective_config(cfg)
+    first = claims_first(st)
+    signing = _artifact_link(cfg.get("claims_signing"))
+    inbox = _artifact_link(cfg.get("claims_inbox"))
+    library = prof.get("library") if isinstance(prof.get("library"), str) else None
+    tasks = _page_tasks(prof)
+    if not (first or signing or inbox or library or tasks):
+        return None
+    pages = [
+        {
+            "name": "This page",
+            "what": "Your store: the ledger, every session and review, and this page. Rounds read "
+            "and save it; Export gives a full backup.",
+            "link": None,
+        }
+    ]
+    if signing:
+        pages.append(
+            {
+                "name": "Signing page",
+                "what": "Sign, edit or comment on the claims bank\u2019s claims; your next "
+                "preparation reads what you signed there, and \u201cprocess my comments\u201d "
+                "turns your comments into suggested edits.",
+                "link": signing,
+            }
+        )
+    if inbox:
+        pages.append(
+            {
+                "name": "Claims inbox",
+                "what": "Where each preparation posts its checked claims and readings for the "
+                "claims bank.",
+                "link": inbox,
+            }
+        )
+    repos = []
+    if library:
+        repo = LIBRARY_REPO_RE.match(library)
+        repos.append(
+            {
+                "name": "Your library",
+                "what": "Your own guidelines and papers, looked up first when claims are checked. "
+                "Private: keep it so.",
+                "where": library,
+                "link": "https://github.com/" + library if repo else None,
+            }
+        )
+    repos.append(
+        {
+            "name": "Claims bank",
+            "what": "The public bank of checked claims that rounds written claims first draw on.",
+            "where": CLAIMS_BANK_REPO.replace("https://github.com/", ""),
+            "link": CLAIMS_BANK_REPO,
+        }
+    )
+    repos.append(
+        {
+            "name": "The skill\u2019s source",
+            "what": "The code, the rulebook and the changelog of these rounds.",
+            "where": SKILL_REPO.replace("https://github.com/", ""),
+            "link": SKILL_REPO,
+        }
+    )
+
+    def on(v):
+        return "On" if v else "Off"
+
+    settings = [
+        {"name": "Claims first", "value": on(first)},
+        {"name": "Reading bank claims again", "value": on(claims_reread(st))},
+        {"name": "Claims inbox", "value": "Set" if inbox else "Not set"},
+        {"name": "Signing page", "value": "Set" if signing else "Not set"},
+        {"name": "Preparing ahead", "value": on(eff.get("prepare_ahead"))},
+        {"name": "Helpers", "value": on(eff.get("helpers"))},
+        {"name": "Evidence depth", "value": on(eff.get("evidence_ladder"))},
+        {"name": "Library", "value": library or "None"},
+    ]
+    say = list(TOOLS_SAY)
+    if first:
+        say += TOOLS_SAY_CLAIMS
+    if signing:
+        say += TOOLS_SAY_SIGNING
+    if library:
+        say += TOOLS_SAY_LIBRARY
+    return {
+        "pages": pages,
+        "repos": repos,
+        "settings": settings,
+        "tasks": tasks,
+        "say": [{"phrase": p, "what": w} for p, w in say],
     }

@@ -28,7 +28,8 @@
   "onboarded_at": "2026-01-05",
   "podcast_sources": null,
   "utc_offset": null,
-  "library": null
+  "library": null,
+  "tools": null
  },
  "config": {
   "session_minutes": 35,
@@ -73,13 +74,13 @@
    "focused",
    "case"
   ],
+  "claims_inbox": null,
   "claims_first": false,
   "claims_reread": true,
   "claims_signing": null,
   "spacing_preset": "wide",
   "spacing_preset_set_at": null,
   "guideline_sweeps": "custom",
-  "claims_inbox": null,
   "figures": true,
   "flashcards": true,
   "cards_per_round": 16,

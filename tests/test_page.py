@@ -598,3 +598,53 @@ def test_a_sessions_document_link_opens_only_a_web_address(tmp_path):
         )
         shown = render(store, "--click", "s-row-S0001")["ids"]["s-detail"]
         assert ("open the document" in shown) == linked and "javascript" not in shown
+
+
+# ---- your tools (issue #439) ------------------------------------------------------------------
+
+
+def test_the_tools_tab_is_hidden_for_a_learner_with_none_of_them(rendered):
+    assert rendered["hidden"]["tab-tools"] is True and rendered["hidden"]["v-tools"] is True
+    assert rendered["ids"].get("tl-pages", "") == ""
+
+
+def test_the_tools_tab_shows_pages_repositories_tasks_and_phrases(tmp_path):
+    slug = "0b4e1a2c-1111-2222-3333-444455556666"
+    st = copy.deepcopy(STATE)
+    st["config"].update(claims_first=True, claims_signing=slug)
+    st["profile"].update(
+        library="learner/cme-library",
+        tools={
+            "tasks": [{"name": "Overnight <b>prep</b>", "when": "daily 03:10", "needs_mac": True}]
+        },
+    )
+    out = render(store_with(tmp_path, st))
+    assert out["hidden"]["tab-tools"] is False
+    pages, repos = out["ids"]["tl-pages"], out["ids"]["tl-repos"]
+    assert 'href="https://claude.ai/artifact/%s"' % slug in pages and "This page" in pages
+    assert 'href="https://github.com/learner/cme-library"' in repos
+    assert 'href="https://github.com/eliaseythorsson/clinical-cme-claims"' in repos
+    assert "Claims first</dt><dd>On" in out["ids"]["tl-settings"]
+    tasks = out["ids"]["tl-tasks"]
+    assert "Overnight &lt;b&gt;prep&lt;/b&gt;" in tasks and "<b>prep" not in tasks
+    assert "daily 03:10" in tasks and "Needs your computer on" in tasks
+    assert "quiz me" in out["ids"]["tl-say"] and "no re-reading" in out["ids"]["tl-say"]
+
+
+def test_the_tools_tab_links_only_https(tmp_path):
+    doc = load_cme().page_doc(load_cme().make_current(copy.deepcopy(STATE)))
+    doc["tools"] = {
+        "pages": [{"name": "Bad", "what": "x", "link": "javascript:alert(1)", "where": "w"}],
+        "repos": [], "settings": [], "tasks": [], "say": [],
+    }  # fmt: skip
+    out = render(store_with(tmp_path, page=doc))
+    assert out["hidden"]["tab-tools"] is False
+    assert "javascript:" not in out["ids"]["tl-pages"] and "None noted" in out["ids"]["tl-tasks"]
+
+
+def test_every_tab_listens_for_clicks_a_hidden_one_too():
+    # the Your tools tab is hidden when the listeners are attached and shown once the page file
+    # is read: listeners on the shown tabs alone left it deaf to a click (review of #441)
+    with open(PAGE, encoding="utf-8") as fh:
+        html = fh.read()
+    assert "allTabs().forEach((b) => {" in html and "i = list.indexOf(b)" in html

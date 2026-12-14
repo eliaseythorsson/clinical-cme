@@ -11,7 +11,7 @@ from .library_format import CARDS_FILE, CONFIRMED_FILE, DB_FILE, FOLD_VERSION, L
 
 SCHEMA = 4
 SKILL_VERSION = "8.13.0"
-PAGE_VERSION = "5.11.1"  # page.html carries <meta name="cme-page-version" content="5.11.1">
+PAGE_VERSION = "5.12.0"  # page.html carries <meta name="cme-page-version" content="5.12.0">
 
 DEFAULT_CONFIG = {
     # The mix a new learner starts with: one focused question and the case, about 35 minutes
@@ -102,6 +102,10 @@ DEFAULT_PROFILE = {
     # theirs ("owner/name", its `index` branch) or a folder on their computer (an absolute
     # path); None: none. The examiner fetches it into the work folder (evidence_library.md)
     "library": None,
+    # what the learner's page lists under "Your tools" that the page cannot see for itself
+    # (issue #439): {"tasks": [{"name", "when", "what", "needs_mac"}]}, the learner's scheduled
+    # tasks; None: none. Set with `settings --profile '{"tools": …}'` (utilities.tools_profile)
+    "tools": None,
 }
 # The two open questions, word for word the same at setup (onboarding.md §2) and on the page.
 JOURNEY_QUESTION = (
@@ -165,6 +169,7 @@ CONTENT_NEUTRAL_PROFILE = (
     "aim_set_at",
     "utc_offset",
     "library",
+    "tools",
 )
 # Listening (issues #50, #209, #238; references/listening.md): up to LISTEN_PICKS episodes a round,
 # one per item, the learner's biggest problems first; an episode is 5 to 120 minutes long (or of
@@ -277,6 +282,12 @@ EVIDENCE_URL = (
 # claims_format.bank_path has it) into the work folder's CLAIMS_BANK_DIR, by the shell lines that
 # `claims` writes into CLAIMS_FETCH_FILE beside the plan; the engine never goes to the network
 CLAIMS_BANK_URL = "https://raw.githubusercontent.com/eliaseythorsson/clinical-cme-claims/main/"
+# the bank's repository and the skill's source, as the page's "Your tools" links them (#439)
+CLAIMS_BANK_REPO = "https://github.com/eliaseythorsson/clinical-cme-claims"
+SKILL_REPO = "https://github.com/eliaseythorsson/clinical-cme"
+# `profile.tools.tasks` (issue #439): at most this many, each field's text at most this long
+TOOLS_TASKS_MAX = 20
+TOOLS_TEXT_MAX = {"name": 80, "when": 80, "what": 300}
 CLAIMS_BANK_DIR = "claims_bank"
 CLAIMS_FETCH_FILE = "claims_fetch.sh"
 # Reading the bank again (issue #422, ADR 0033): with `claims_reread` on, each preparation reads

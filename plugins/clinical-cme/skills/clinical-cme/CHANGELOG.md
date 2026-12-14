@@ -189,6 +189,17 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 - **Testing mode's store check no longer flags the page as unsaved (#390)** when the page is
   served inside the app's own wrapper.
 
+## Page update 5.12.0
+
+- **A Your tools tab (#439)**, shown only to a learner who has set up something beyond rounds
+  (claims first, a claims inbox or signing page, a library of their own, or scheduled tasks
+  noted in the profile); everyone else sees the page as before. It lists your pages (this page,
+  the signing page, the claims inbox) and your repositories (your library, the claims bank, the
+  skill's source) with a line on what each is for, the settings that bear on them, your scheduled
+  tasks, and the things you can say in a chat. The page cannot see scheduled tasks: the assistant
+  notes them in a new profile field, `tools.tasks` (`settings --profile '{"tools": {"tasks":
+  [{"name", "when", "what", "needs_mac"}]}}'`), which keeps a prepared round.
+
 ## What is new in version 8.13.0
 
 The evidence library rebuilt so that each part of it is held in one place (#366). For you as a
