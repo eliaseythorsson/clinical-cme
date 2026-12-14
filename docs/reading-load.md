@@ -24,8 +24,9 @@ role is cut. After changing a reference, paste the command's output here.
 | Examiner, turn 1 | `grading.md`, `feedback_guide.md`, `feedback_live.md`, `publishing.md` | 43,208 | 43,500 |
 | Examiner, turn 2 (listening on) | `coding.md`, `listening.md` | 14,428 | 15,000 |
 | Examiner, turn 5 and the close | `session_log.md`, `preparing.md` | 19,315 | 20,000 |
-| Author | `author.md`, `standards.md`, `standards_region.md`, `standards_kits.md`, `standards_listening.md`, `standards_positions.md`, `standards_cards.md`, `standards_evidence.md`, `case_design.md`, `feedback_guide.md` | 118,860 | 119,000 |
-| Author, claims first (author_claims.md beside author.md) | `author.md`, `author_claims.md`, `standards.md`, `standards_region.md`, `standards_kits.md`, `standards_listening.md`, `standards_positions.md`, `standards_cards.md`, `standards_evidence.md`, `case_design.md`, `feedback_guide.md` | 127,565 | 128,000 |
+| Author, nothing optional on | `author.md`, `standards.md`, `standards_region.md`, `standards_kits.md`, `standards_cards.md`, `case_design.md`, `feedback_guide.md` | 107,158 | 107,500 |
+| Author, every option on (listening, positions, basis question, topic cards) | `author.md`, `standards.md`, `standards_region.md`, `standards_kits.md`, `standards_cards.md`, `standards_listening.md`, `standards_positions.md`, `standards_basis.md`, `standards_evidence.md`, `case_design.md`, `feedback_guide.md` | 119,805 | 120,000 |
+| Author, claims first (author_claims.md beside author.md), every option on | `author.md`, `author_claims.md`, `standards.md`, `standards_region.md`, `standards_kits.md`, `standards_cards.md`, `standards_listening.md`, `standards_positions.md`, `standards_basis.md`, `standards_evidence.md`, `case_design.md`, `feedback_guide.md` | 128,510 | 129,000 |
 | Evidence checker (each) | `evidence_check.md`, `checker_rules.md`, `standards_region.md`, `standards_kits.md`, `standards_listening.md`, `standards_positions.md`, `standards_cards.md`, `standards_evidence.md` | 74,987 | 75,000 |
 | Round checker, claims first (one a round) | `round_check.md`, `solver.md`, `claims_check.md`, `item_check.md`, `standards_region.md`, `standards_kits.md`, `standards_lint.md` | 33,702 | 34,000 |
 | Round checker with a tag list (tag_check.md reads checker_rules.md) | `round_check.md`, `solver.md`, `claims_check.md`, `item_check.md`, `standards_region.md`, `standards_kits.md`, `standards_lint.md`, `tag_check.md`, `checker_rules.md` | 41,549 | 42,000 |
@@ -36,7 +37,9 @@ role is cut. After changing a reference, paste the command's output here.
 
 Only when needed, on top of the rows above: the examiner's `evidence_depth.md` (a `depth` above
 1) and `disputes.md` (a dispute, a learner-set score, a stop); the author's `drills.md`,
-`standards_lint.md` (when `keys` finds something) and `author_revise.md` (a pass back). A round
+`standards_lint.md` (when `keys` finds something) and `author_revise.md` (a pass back). The
+author's four optional rule files (listening, positions, a basis question, topic cards) are read
+only when the plan turns each on, so a round costs between the author's two rows. A round
 written at the session (`unprepared.md`) has the same author and checkers, started during the
 round. `state_schema.md` is never read whole in a round: `SKILL.md` names the section, and the
 forms `cme.py` prints say what a step needs. `tests/test_skill_docs.py` checks that every

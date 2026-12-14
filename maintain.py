@@ -195,6 +195,20 @@ STANDARDS_PARTS = (
     "standards_cards.md",
     "standards_evidence.md",
 )
+# the author reads these always (author.md §1) ...
+AUTHOR_ALWAYS = (
+    "standards.md",
+    "standards_region.md",
+    "standards_kits.md",
+    "standards_cards.md",
+)
+# ... and these only when the plan turns them on: listening, positions, a basis question, topic cards
+AUTHOR_OPTIONAL = (
+    "standards_listening.md",
+    "standards_positions.md",
+    "standards_basis.md",
+    "standards_evidence.md",
+)
 ROUND_CHECK = (
     "round_check.md",
     "solver.md",
@@ -214,16 +228,22 @@ READING_LOAD = (
     ("Examiner, turn 2 (listening on)", ("coding.md", "listening.md"), 15000),
     ("Examiner, turn 5 and the close", ("session_log.md", "preparing.md"), 20000),
     (
-        "Author",
-        ("author.md", "standards.md") + STANDARDS_PARTS + ("case_design.md", "feedback_guide.md"),
-        119000,
+        "Author, nothing optional on",
+        ("author.md",) + AUTHOR_ALWAYS + ("case_design.md", "feedback_guide.md"),
+        107500,
     ),
     (
-        "Author, claims first (author_claims.md beside author.md)",
-        ("author.md", "author_claims.md", "standards.md")
-        + STANDARDS_PARTS
+        "Author, every option on (listening, positions, basis question, topic cards)",
+        ("author.md",) + AUTHOR_ALWAYS + AUTHOR_OPTIONAL + ("case_design.md", "feedback_guide.md"),
+        120000,
+    ),
+    (
+        "Author, claims first (author_claims.md beside author.md), every option on",
+        ("author.md", "author_claims.md")
+        + AUTHOR_ALWAYS
+        + AUTHOR_OPTIONAL
         + ("case_design.md", "feedback_guide.md"),
-        128000,
+        129000,
     ),
     ("Evidence checker (each)", ("evidence_check.md", "checker_rules.md") + STANDARDS_PARTS, 75000),
     ("Round checker, claims first (one a round)", ROUND_CHECK, 34000),

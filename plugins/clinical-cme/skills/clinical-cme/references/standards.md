@@ -9,8 +9,10 @@ SKILL.md) cite it by number ("rule 5") and do not restate it.
 Who reads what: the **author** all of it, with the parts a checker needs kept in their own
 files so that it reads them alone: rule 2 (`standards_region.md`), rule 8 (`standards_kits.md`,
 its Listening section in `standards_listening.md`), rule 12 (`standards_positions.md`), rules 13
-and 15 (`standards_cards.md`) and rule 16 (`standards_evidence.md`); the
-**checker** those files only; the **examiner** none of it
+and 15 (`standards_cards.md`) and rule 16 (`standards_evidence.md`); and rule 14
+(`standards_basis.md`). Of these the author reads the Listening section, rules 12, 14 and 16
+only when the plan turns them on (`author.md` §1). The
+**checker** reads the files of rules 2, 8, 12, 13, 15 and 16; the **examiner** none of it
 before grading, and all of it when it writes items itself. What binds the feedback is in
 `feedback_guide.md`: rules 5.3, 10 and 11 are written there, and the author reads them there for
 the kits' prepared blocks (rule 8). This file holds no content of any round, so anyone may read
@@ -315,35 +317,9 @@ sealed until their item is graded.
 
 ## Rule 14. Basis questions
 
-About one round in five, the plan's `basis_question` turns one focused question into a **basis
-question**: the decision is asked together with what it rests on, inside its clinical setting
-("the auto-diff flags atypical lymphocytes: what is the machine measuring, and what do you do
-now?"; ADR 0017). It **replaces** that item, never adds one, so the round's mix and time stay.
-
-1. **Which item**: one of those the plan marks `basis_candidate` (a focused question with no
-   drill and no gap to retest), the one whose decision rests most on how something works: how
-   a test is measured, how a dose was derived, how a breakpoint is set, how an analyser
-   classifies cells. Its topic, sub-topic and aspect stay the plan's.
-2. **The stem** is a focused question like any other (`case_design.md` §11): a vignette and one
-   free-text decision, whose answer needs the mechanism ("what is it measuring, and what do you
-   do now?"). Never a textbook question cut loose from a patient, and **unannounced**: nothing
-   the learner reads names the kind of question (rule 11).
-3. **The rubric** (rule 9) has two to four elements, at least one for the **basis** (what the
-   test measures, what the dose was derived from, in the words a clinician would use) and at
-   least one for the **decision** it changes; each element can be marked against an answer.
-   The kit's blocks are those of a focused question (rule 8); the round has **no Under the
-   hood note** (the plan's `under_the_hood` is false).
-4. **The key header** carries `basis: yes` (rule 9); no other item does.
-5. **Skipped** only when no candidate has a mechanism that changes its decision: then
-   `kit_questions.md` gets a section `## Basis question` with the one line `none: <why>`, and no
-   header carries `basis`. The engine owes the round's share and makes it up: the next round
-   that can have one has one for certain (`make_up`), still never in two rounds in a row. A
-   round that skips it has no basis question, so it has its Under the hood note as any round
-   does (rule 8; a `none:` line there too when no mechanism changes a decision).
-
-Graded like any focused question (`grading.md` §2.1); a miss is a **gap on the item's own
-topic**, the clinical tag, not on a topic of lab methods or pharmacology: `save` opens it when the
-examiner wrote none there.
+Written in `standards_basis.md`, which the author reads only when the plan has a
+`basis_question`: about one round in five, one focused question asks the decision together with
+what it rests on, in place of that item, and is never announced.
 
 ## Rule 15. No pure-recall MCQs
 

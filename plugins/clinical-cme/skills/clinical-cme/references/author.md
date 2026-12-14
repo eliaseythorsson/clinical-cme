@@ -29,12 +29,16 @@ the conversation, and the keys must be good enough for another clinician to grad
 ## 1. Read first
 
 1. `standards.md` (same folder as this file), all of it, with the parts kept in their own
-   files: `standards_region.md` (rule 2), `standards_kits.md` (rule 8), `standards_listening.md`
-   (rule 8's Listening section), `standards_positions.md` (rule 12), `standards_cards.md`
-   (rule 13, the cards, and rule 15, no pure-recall MCQs) and `standards_evidence.md` (rule 16,
-   topic cards): the numbered rules every
-   item, key and kit must meet. This brief and
-   `case_design.md` cite them as "rule N".
+   files: `standards_region.md` (rule 2), `standards_kits.md` (rule 8) and `standards_cards.md`
+   (rule 13, the cards, and rule 15, no pure-recall MCQs): the numbered rules every item, key
+   and kit must meet. This brief and `case_design.md` cite them as "rule N". Read these too,
+   **only when the plan turns them on** (nothing in them applies otherwise):
+   - `standards_listening.md` (rule 8's Listening section), unless the plan's `listening` is
+     false;
+   - `standards_positions.md` (rule 12), when an item in the plan has `positions`;
+   - `standards_basis.md` (rule 14, basis questions), when the plan has a `basis_question`;
+   - `standards_evidence.md` (rule 16, topic cards), when `cards.jsonl` is in the output folder
+     (step 5).
 2. `case_design.md`, all of it: how items are designed.
 3. `feedback_guide.md`, all of it: the feedback the kits' prepared blocks (rule 8) are written
    as, the rules it keeps (sources: §3) and which parts the examiner writes live (§7); and

@@ -7,6 +7,11 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 
 ## Unreleased
 
+- **The author reads the optional rules only when the round uses them.** Listening (rule 8's
+  section), position notes (rule 12), basis questions (rule 14, now in its own
+  `standards_basis.md`) and topic cards (rule 16) are read only when the plan turns each on. A
+  round with none of them reads about 107k characters instead of about 119k; one with all of
+  them reads the same as before, plus a few lines of pointers. No change to the rules.
 - **The author reads 5k characters less.** The parts of the feedback only the examiner writes,
   live (the order of the messages, the gap summary, the figure links, the sibling line and the
   feedback's length), moved out of `feedback_guide.md` into a small `feedback_live.md`, which

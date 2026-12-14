@@ -123,6 +123,11 @@ def test_rules_kept_in_their_own_files_keep_their_heading_in_the_rulebook():
     assert read(os.path.join(REFERENCES, "standards_positions.md")).startswith(
         "# Rule 12. The learner's position notes"
     )
+    # rule 14 in its own file, which the author reads only when the plan has a basis question
+    assert "`standards_basis.md`" in rule(14) and len(rule(14).split()) < 80
+    assert read(os.path.join(REFERENCES, "standards_basis.md")).startswith(
+        "# Rule 14. Basis questions"
+    )
     assert "`standards_listening.md`" in read(os.path.join(REFERENCES, "standards_kits.md"))
     assert "## Rule" not in read(os.path.join(REFERENCES, "standards_region.md")).split("\n", 1)[1]
     assert "## Rule" not in read(os.path.join(REFERENCES, "standards_listening.md"))
@@ -726,6 +731,7 @@ RULE_HOMES = {
     11: "feedback_guide.md",
     12: "standards_positions.md",
     13: "standards_cards.md",
+    14: "standards_basis.md",
     15: "standards_cards.md",
     16: "standards_evidence.md",
 }
@@ -737,6 +743,7 @@ ROLE_READS = {
         "standards_kits.md",
         "standards_listening.md",
         "standards_positions.md",
+        "standards_basis.md",
         "standards_cards.md",
         "standards_evidence.md",
         "case_design.md",
