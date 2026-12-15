@@ -940,6 +940,27 @@ def test_the_banks_claims_of_a_neighbour_find_a_claim_its_decision_words_miss(tm
     assert pc.report(str(folder), bank=pc.bank_claims(str(tmp_path / "bank")))["misfiled"] == want
 
 
+def test_a_claim_only_a_little_more_like_a_neighbour_stays_with_its_own_point():
+    # #558 item 5: a neighbour must match better by MISFILED_MARGIN (0.10, measured in #511),
+    # not by any amount. Here the three claims on gizmo surgery in widget deficiency are about
+    # 0.05 more like the flange point than their own; the flange imaging claim about 0.42.
+    decisions = {
+        "WID-03a#1": "Sprocket dose in widget deficiency [WS widgets 2031]",
+        "WID-03a#2": "Flange imaging after gizmo surgery [WS widgets 2031]",
+    }
+    statements = [
+        "Sprocket dose for widget deficiency is 5 mg daily.",
+        "Flange imaging after gizmo surgery is done at two days.",
+        "After gizmo surgery in widget deficiency, flange swelling is rechecked.",
+        "After gizmo surgery, widget deficiency needs flange care.",
+        "Gizmo surgery in widget deficiency is followed by a flange scan.",
+    ]
+    claims = [
+        {"id": "c%d" % i, "point": "WID-03a#1", "statement": s} for i, s in enumerate(statements)
+    ]
+    assert pc.misfiled(claims, decisions) == [("c1", "WID-03a#1", "WID-03a#2")]
+
+
 def test_the_decision_and_the_page_fold_a_word_alike_in_either_number():
     # folding turns "culture" into "cultuer" but not "cultures", and "care" into "caer", which a
     # second fold made "cer": a decision's word must still find the page's
@@ -1259,6 +1280,40 @@ def test_a_replaced_tag_reads_the_newest_edition_or_nothing(tmp_path):
     # a chain that loops back replaces nothing
     lib.follow({"ws widgets 2031": NEW_WS, "ws widgets 2036": OLD_WS})
     assert lib.doc_of(OLD_WS) == old
+
+
+def test_successors_that_loop_replace_nothing(tmp_path):
+    # #558 item 3: A replaced by B and B by A on record (say an owner's row in successors.json
+    # that runs against the checks). Neither is a new edition: no tag is replaced, a lapsed
+    # claim of either does not make its point due again, and its input names no new edition.
+    docs = [(OLD_WS, 2031, ws_pages(), {}), (NEW_WS, 2036, ws_pages(), {})]
+    cards = [("WID-01a#1", WS_DECISION, OLD_WS, [])]
+    lib = pc.Library(make_library(tmp_path, docs, cards))
+    lib.follow({"ws widgets 2031": NEW_WS, "ws widgets 2036": OLD_WS})
+    assert (lib.replaced, lib.newest(OLD_WS), lib.newest(NEW_WS)) == ({}, None, None)
+    assert pc.due_again(lib, lapsed_bank()) == set()
+    pc.gather(lib, ["WID-01a#1"], str(tmp_path / "batch"), lapsed_bank())
+    text = (tmp_path / "batch" / "in" / "WID-01a#1.txt").read_text(encoding="utf-8")
+    assert "NEW EDITION" not in text
+
+
+def test_a_withdrawn_claim_of_a_replaced_edition_is_not_counted_as_about_to_lapse(tmp_path):
+    # #558 item 4: the lapse never touches a withdrawn claim (claims_format), so the input's
+    # count of claims that lapse with the old edition leaves it out
+    folder = make_library(
+        tmp_path,
+        [(NEW_WS, 2036, ws_pages(), {})],
+        [("WID-01a#1", WS_DECISION, OLD_WS, [])],
+    )
+    lib = pc.Library(folder)
+    lib.follow({"ws widgets 2031": NEW_WS})
+    soon = claim("WID-01a#1", "Sprockets are the first choice.", 2, OLD_SRC, "u1", "threshold")
+    out = claim("WID-01a#1", "Sprockets are offered at once.", 2, OLD_SRC, "u1", "recommendation")
+    out["standing"] = "withdrawn"
+    pc.gather(lib, ["WID-01a#1"], str(tmp_path / "batch"), lapsed_bank() + [soon, out])
+    text = (tmp_path / "batch" / "in" / "WID-01a#1.txt").read_text(encoding="utf-8")
+    # the lapsed recommendation and the threshold about to lapse; not the withdrawn one
+    assert "NEW EDITION: %s is now read from %s. 2 claim(s)" % (OLD_WS, NEW_WS) in text
 
 
 def test_a_point_is_gathered_from_the_new_edition_and_its_lapsed_claims_are_not_listed(tmp_path):
