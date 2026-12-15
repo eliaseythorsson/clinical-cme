@@ -430,6 +430,209 @@ def test_a_figure_under_an_ungated_kind_needs_a_signature_as_a_threshold_does():
     assert cme.claim_needs_signature(trial) is False
 
 
+def needs(statement, kind="recommendation"):
+    return cme.claim_needs_signature(claim("X1", kind=kind, statement=statement))
+
+
+@pytest.mark.parametrize(
+    "statement",
+    [
+        "Offer vitamin D 2000 units daily to adults at risk of deficiency.",
+        "Use a dose of 2000.",
+        "Platelets should be kept above 2000 per microlitre.",
+        "Give 10units of insulin.",
+        "Reassess within fifteen minutes.",
+        "Reassess within sixty minutes.",
+        "Reassess within ninety minutes.",
+    ],
+)
+def test_the_statements_of_issue_557_each_hold_a_figure(statement):
+    """#557: each of these was read as holding no figure, so it could be keyed unsigned."""
+    assert needs(statement) is True
+    assert needs(statement, "mechanism") is True
+
+
+@pytest.mark.parametrize(
+    "statement",
+    [
+        # no name beside the number: a dose, a count, a target
+        "Use a dose of 2000.",
+        "Keep the widget count above 1950.",
+        "Sprocket therapy is capped at 2000 in adults.",
+        "Raise the gizmo setting to 2050 after a second failure.",
+        # a capital letter that only opens the sentence, or one letter, is not a name
+        "Give 2000 to adults lacking widgets.",
+        "Refit the flange. Give 2000 afterwards.",
+        "Offer sprocket factor D 2000 to adults lacking widgets.",
+        # `the` and its like make a year only when a name follows
+        "Aim for the 2000 target in widget carriers.",
+        "Refit the flange (2000 is the usual setting).",
+        "Use the 2000 D setting of the gizmo.",
+        # a name after the number makes a year only after `the` and its like
+        "Raise the gizmo setting to 2050 Widget points.",
+    ],
+)
+def test_a_number_from_1900_to_2099_with_no_name_beside_it_is_a_figure(statement):
+    """#557: such a number is taken out as an edition's year only beside a name."""
+    assert needs(statement) is True
+
+
+@pytest.mark.parametrize(
+    "statement",
+    [
+        # after a name: an acronym, a capitalised word inside a sentence, `guideline`
+        "WS 2023 recommends sprocket therapy for a first widget failure.",
+        "For a cracked flange, WS/GS 2023 advises a refit (WS-GS-FS 2017).",
+        "In its flange section, SfW 2011 prefers a refit to a new gizmo.",
+        "The Widget Society 2023 consensus strongly recommends a refit.",
+        "The World Widget Guidelines 2022 recommend closer checks of the flange.",
+        "Sprocket therapy lost its licence for widget wear in March 2019.",
+        "For a cracked flange, Widgetshire 2018 prefers a refit.",
+        "In carriers of the gizmo, the W3 flange guideline 2024 says to stop the sprocket.",
+        "Widget makers follow the flange guidelines 2024 for a refit.",
+        "A refit is preferred in the widget consensus 2021 and in the gizmo statement 2022.",
+        "The sprocket update 2025 and the flange standards 2026 both prefer a refit.",
+        # before a name, after `the`, `a`, `its`, `own` or a bracket
+        "The 2021 WS guideline recommends a refit for a cracked flange.",
+        "According to the 2025 global widget guideline, a refit comes first.",
+        "A refit is not advised (2020 European widget guideline).",
+        "WS 2021 carries over from its 2014 guideline the advice to refit.",
+        "That is in line with its own 2016 position on sprockets.",
+        "A refit is justified, since a 2025 systematic review found fewer cracks.",
+        "For mild wear, the 2024 international widget consensus names a refit.",
+        "An 2019 update and their 2018 statement agree on the refit.",
+        "The 2017 standards and the 2019 consensus both prefer a refit.",
+    ],
+)
+def test_an_editions_year_beside_a_name_is_not_a_figure(statement):
+    assert needs(statement) is False
+
+
+@pytest.mark.parametrize(
+    "after",
+    [
+        "units daily",
+        "Units daily",
+        "unit doses",
+        "IU daily",
+        "mg daily",
+        "per microlitre",
+        "/microlitre",
+        "% of the usual setting",
+        "× the usual setting",
+        "x the usual setting",
+        "daily",
+        "international units",
+        "micrograms",
+        "milligrams",
+        "nanograms",
+        "gram packs",
+        "grams",
+        "litres",
+        "liters",
+        "cells",
+        "copies",
+        "doses",
+        "tablets",
+        "capsules",
+        "kcal",
+        "calories",
+        "or more",
+        "or less",
+        "or fewer",
+        "or above",
+        "or below",
+        "or higher",
+        "or lower",
+        "or greater",
+    ],
+)
+def test_a_unit_or_quantity_word_after_the_number_makes_it_a_figure_beside_any_name(after):
+    """#557: `WS 2000 units` and `the 2000 Widget ...` are quantities when a unit or a quantity
+    word follows, whatever stands before."""
+    assert needs("Offer adults Sprocketol 2000 %s." % after) is True
+    assert needs("Keep the widget count at WS 2000 %s." % after) is True
+    assert needs("The gizmo guideline 2000 %s." % after) is True
+    assert needs("Aim for the 2000 %s Widget target." % after) is True
+    # the same sentences without the quantity word hold a year
+    assert needs("Offer adults Sprocketol 2000.") is False
+    assert needs("Aim for the 2000 Widget target.") is False
+
+
+SPELLED = [
+    "one",
+    "two",
+    "three",
+    "four",
+    "five",
+    "six",
+    "seven",
+    "eight",
+    "nine",
+    "ten",
+    "eleven",
+    "twelve",
+    "thirteen",
+    "fourteen",
+    "fifteen",
+    "sixteen",
+    "seventeen",
+    "eighteen",
+    "nineteen",
+    "twenty",
+    "thirty",
+    "forty",
+    "fifty",
+    "sixty",
+    "seventy",
+    "eighty",
+    "ninety",
+]
+
+
+@pytest.mark.parametrize("word", SPELLED + ["forty-eight", "seventy-two", "twenty-four", "a few"])
+def test_a_spelled_out_duration_is_a_figure_for_every_number_word(word):
+    """#557: thirteen and fifteen to nineteen, and fifty to ninety, were missing."""
+    assert needs("Reassess the flange within %s minutes." % word) is True
+    assert needs("Refit the gizmo every %s to %s weeks." % (word, word)) is True
+    assert needs("Reassess the flange within %s widgets." % word) is False
+
+
+def test_a_tier_3_figure_under_another_kind_is_taught_only_with_a_second_source():
+    """#558 item 1 (ADR 0033 amendment, #513): a tier 3 recommendation with a figure and no second
+    independent source is not taught, as a tier 3 dose is not; one without a figure is."""
+    cut = "Sprocket therapy is avoided when the widget count is below 30."
+    plain = "Sprocket therapy is avoided in carriers of a cracked flange."
+
+    def rec(cid, statement, fact, url):
+        fields = dict(kind="recommendation", tier=3, statement=statement, fact=fact, url=url)
+        return cme.claim_record(claim(cid, **fields), "anna")
+
+    bank = cme.new_bank(
+        [
+            rec("T1", cut, "the count below which it is avoided", "https://example.org/a"),
+            rec("T2", plain, "avoided with a cracked flange", "https://example.org/b"),
+        ]
+    )
+    uses = cme.claim_uses(bank, "T1")
+    assert uses["teach"] is False
+    assert "a dose from a review article needs a second, independent source" in uses["why"]
+    assert cme.claim_uses(bank, "T2")["teach"] is True
+    # a second, independent source stating the same fact, corroborated: now it is taught
+    twin = claim(
+        "T3",
+        kind="recommendation",
+        tier=1,
+        statement=cut,
+        fact="the count below which it is avoided",
+        url="https://example.com/other",
+        source={"title": "Another made-up text", "body": "Another body", "year": 2024},
+    )
+    bank = cme.new_bank(bank["claims"] + [cme.claim_record(twin, "anna")])
+    bank = cme.claims_reduce(bank, corroborate("bjorn", "T3"))
+    assert cme.claim_uses(bank, "T1")["teach"] is True
+
+
 def test_any_physician_signs_any_claim_the_writer_included():
     """ADR 0033: the claims are written by models, so the physician whose session wrote a claim
     may sign it; only a physician signs."""
