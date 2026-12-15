@@ -27,8 +27,10 @@ What it prints holds ids, pages and counts, never a guideline's wording.
         no wording), `gaps.json` and `gaps.md`: the named sources not in the library, the sources
         with no https url for claims (the bank refuses a claim without one; give it in `--urls`
         and gather again), the sources that give no body text, the parts of a decision no page
-        matches, the pages with no text layer (OCRed with `--ocr` where `pdftoppm` and
-        `tesseract` are), the statements carried over from an earlier edition, and the pages the
+        matches (looked for by the words the source itself uses; a part matched by one such
+        word only is listed apart, with the words the source lacks), the pages with no text
+        layer (OCRed with `--ocr` where `pdftoppm` and `tesseract` are), the statements carried
+        over from an earlier edition, and the pages the
         word cap cut. LIBRARY is the library folder (its `_index/library.db` and
         `_index/cards.jsonl`; the PDFs in it).
 
@@ -240,6 +242,14 @@ def page_stems(text):
     return {stem(w) for w in re.findall(r"[^\W_]+", text or "") if len(w) > 2}
 
 
+def page_terms(text):
+    """The stems a part of a decision is looked for on a page by: the page's stems and its short
+    words in capitals ("CT", "PE"), which a decision's words keep and `page_stems` leaves out
+    (#512)."""
+    short = {w.casefold() for w in re.findall(r"[^\W_]+", text or "") if len(w) < 3 and w.isupper()}
+    return page_stems(text) | short
+
+
 def n_words(text):
     return len((text or "").split())
 
@@ -261,6 +271,22 @@ def named_sources(decision):
 def part_terms(part):
     """{stem: word} of a part of a decision: its own words, without the question's frame."""
     return {stem(w): w for w in ei().point_words(part).values()}
+
+
+def weighed_terms(terms, df, total):
+    """(the stems a part is looked for by in one document, its words the document does not
+    hold). Only a word the document holds can tell its pages apart, so a word on no page is not
+    asked for (#512: a decision's "counsel", a word its guideline never uses, left the part
+    unmatchable whatever page was gathered). A word on more than half the pages is the document's subject
+    and tells little: the two least common of those are used only when fewer than two rarer
+    words are left (a guideline on a part's own subject otherwise leaves it nothing, or one
+    chance word)."""
+    held = sorted((s for s in terms if df[s]), key=lambda s: (df[s], s))
+    limit = max(2, total * 0.5)
+    rare = [s for s in held if df[s] <= limit]
+    common = [s for s in held if df[s] > limit]
+    weighed = rare if len(rare) >= 2 else rare + common[:2]
+    return weighed, sorted(terms[s] for s in terms if not df[s])
 
 
 def decision_parts(decision):
@@ -568,9 +594,10 @@ def choose_pages(pages, headings, rows, parts, numbers=()):
     (0), the rationale linked to their numbers (1), the pages that best match each part of the
     decision (2), the rest of the card rows' sections (3), the pages whose section headings hold
     a part's words (4), and the pages next to a card row (5); with
-    {"parts": [the weighed words of each part], "idf"}."""
+    {"parts": [the weighed words of each part], "absent": [each part's words the document does
+    not hold], "idf", "stems"}."""
     total = len(pages)
-    stems = [page_stems(t) for t in pages]
+    stems = [page_terms(t) for t in pages]
     head_stems = [page_stems(" ".join(sorted(headings.get(i + 1, ())))) for i in range(total)]
     df = collections.Counter(s for st in stems for s in st)
     idf = {s: math.log((total + 1) / (df[s] + 0.5)) for s in df}
@@ -595,10 +622,12 @@ def choose_pages(pages, headings, rows, parts, numbers=()):
         rationale_pages(pages, list(numbers), after=max(row_pages or [0])).items()
     ):
         add(p, 1, "rationale for " + ", ".join(sorted(nums)))
-    weighed = []
+    weighed, absent = [], []
     for n, part in enumerate(parts, 1):
-        terms = {s for s in part_terms(part) if df[s] <= max(2, total * 0.5)}
+        found, lacking = weighed_terms(part_terms(part), df, total)
+        terms = set(found)
         weighed.append(sorted(terms))
+        absent.append(lacking)
         need = min(2, len(terms))
         if not need:
             continue
@@ -634,7 +663,7 @@ def choose_pages(pages, headings, rows, parts, numbers=()):
         for q in (p - 1, p + 1):
             if 1 <= q <= total and not is_glossary(pages[q - 1]):
                 add(q, 5, "next to card row")
-    return out, {"parts": weighed, "idf": idf, "stems": stems}
+    return out, {"parts": weighed, "absent": absent, "idf": idf, "stems": stems}
 
 
 def matches(parts_terms, stems):
@@ -643,16 +672,24 @@ def matches(parts_terms, stems):
     return any(terms and len(set(terms) & stems) >= min(2, len(terms)) for terms in parts_terms)
 
 
-def covered(parts_terms, stems_by_page, kept):
-    """The parts (by place, from 1) that no kept page matches: a page matches a part when it
-    holds two of its weighed words (its one, when it has only one)."""
-    out = []
+def covered(parts_terms, stems_by_page, kept, absent=()):
+    """How the kept pages of one document match each part of the decision, {place from 1:
+    "no", "one" or "yes"}: a page matches a part when it holds two of its weighed words. A part
+    with one weighed word is matched by it: "yes" when that is its only word, "one" when the
+    document lacks its others (`absent`: each part's words the document does not hold), since
+    one word is thin ground. A part none of whose words the document holds is "no"; a part with
+    no word of its own is left out."""
+    out = {}
     for n, terms in enumerate(parts_terms, 1):
+        lacking = absent[n - 1] if n <= len(absent) else []
         need = min(2, len(terms))
         if not need:
-            continue
-        if not any(len(set(terms) & stems_by_page[doc][p - 1]) >= need for doc, p in kept):
-            out.append(n)
+            if lacking:
+                out[n] = "no"
+        elif not any(len(set(terms) & stems_by_page[doc][p - 1]) >= need for doc, p in kept):
+            out[n] = "no"
+        else:
+            out[n] = "one" if need == 1 and lacking else "yes"
     return out
 
 
@@ -766,6 +803,8 @@ def gather_point(lib, point, decision, claims=(), cap=CAP, urls=None, ocr=False,
         "no_card_rows": [],
         "no_body": [],
         "uncovered_parts": [],
+        "weak_parts": [],
+        "lacking_words": [],
         "empty_pages": [],
         "carried_over": [],
         "cut_pages": [],
@@ -780,7 +819,7 @@ def gather_point(lib, point, decision, claims=(), cap=CAP, urls=None, ocr=False,
             gaps["missing_sources"].append(tag)  # fault 1: named, not in the library
         elif doc not in [d for _, d in found]:
             found.append((tag, doc))
-    chosen, stems_by_page, weighed_all, rows_of = {}, {}, {}, {}
+    chosen, stems_by_page, weighed_all, absent_all, rows_of = {}, {}, {}, {}, {}
     for tag, doc in found:
         pages = lib.pages(doc)
         rows = lib.card_rows(point, tag)
@@ -790,6 +829,7 @@ def gather_point(lib, point, decision, claims=(), cap=CAP, urls=None, ocr=False,
         numbers = sorted({r.get("number") for r in rows if r.get("number")}, key=number_key)
         picked, info = choose_pages(pages, lib.headings(doc), rows, parts, numbers)
         chosen[doc], stems_by_page[doc], weighed_all[doc] = picked, info["stems"], info["parts"]
+        absent_all[doc] = info["absent"]
     # the word cap: card rows and their rationale are always kept; the rest by priority, the
     # documents taking turns, and every page left out is reported (fault 4)
     kept, used = set(), 0
@@ -822,24 +862,27 @@ def gather_point(lib, point, decision, claims=(), cap=CAP, urls=None, ocr=False,
         texts[(doc, p)] = text
         used += w
     # fault 6: every part of the decision matched by a kept page (a reference list or glossary
-    # that names a part's words does not cover it)
-    for n in sorted(
-        set.intersection(
-            *[
-                set(
-                    covered(
-                        weighed_all[d],
-                        stems_by_page,
-                        [x for x in kept if x[0] == d and not is_glossary(texts[x])],
-                    )
-                )
-                for _, d in found
-            ]
+    # that names a part's words does not cover it); the best match of any source counts
+    cover = [
+        covered(
+            weighed_all[d],
+            stems_by_page,
+            [x for x in kept if x[0] == d and not is_glossary(texts[x])],
+            absent_all[d],
         )
-        if found
-        else range(1, len(parts) + 1)
-    ):
-        gaps["uncovered_parts"].append(parts[n - 1])
+        for _, d in found
+    ]
+    for n, part in enumerate(parts, 1):
+        got = {c[n] for c in cover if n in c}
+        lacking = sorted(
+            set.intersection(*[set(absent_all[d][n - 1]) for _, d in found] or [set()])
+        )
+        if not found or (got and got == {"no"}):
+            gaps["uncovered_parts"].append(part)
+            if lacking:
+                gaps["lacking_words"].append({"part": part, "words": lacking})
+        elif got and "yes" not in got:
+            gaps["weak_parts"].append({"part": part, "source lacks": lacking})
     head = [
         "POINT %s" % point,
         "DECISION: %s" % decision,
@@ -1017,6 +1060,8 @@ GAP_KINDS = (
     ("missing_sources", "named source not in the library"),
     ("no_body", "source gives no body text beyond card rows"),
     ("uncovered_parts", "part of the decision no page matches"),
+    ("lacking_words", "words of an unmatched part the source does not use"),
+    ("weak_parts", "part matched by one word only (its other words are not in the source)"),
     ("empty_pages", "page with no text layer"),
     ("carried_over", "statement carried over from an earlier edition"),
     ("cut_pages", "page cut by the word cap"),
@@ -1601,14 +1646,15 @@ def main(argv=None):
                 print("%s: %s" % (gp["point"], gp["error"]))
                 continue
             print(
-                "%s: missing %d, no url %d, no body %d, uncovered parts %d, empty pages %d, "
-                "carried %d, cut %d"
+                "%s: missing %d, no url %d, no body %d, uncovered parts %d, weak parts %d, "
+                "empty pages %d, carried %d, cut %d"
                 % (
                     gp["point"],
                     len(gp["missing_sources"]),
                     len(gp["no_url"]),
                     len(gp["no_body"]),
                     len(gp["uncovered_parts"]),
+                    len(gp["weak_parts"]),
                     len(gp["empty_pages"]),
                     len(gp["carried_over"]),
                     len(gp["cut_pages"]),

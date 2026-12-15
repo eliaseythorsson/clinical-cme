@@ -345,6 +345,91 @@ def test_each_part_of_the_decision_is_gathered_and_a_part_no_page_holds_is_flagg
     assert gaps["uncovered_parts"] == ["a gizmo consultation are required"]
 
 
+def part_doc(line, every="", n=30):
+    """A document of `n` pages, `every` at the head of each, `line` on page 16; and its card."""
+    pages = ["Title page."] + [every + filler(i, 120) for i in range(1, n)]
+    pages[15] = every + line + " " + filler(15)
+    return [("AB widgets 2031", 2031, pages, {})]
+
+
+def part_cards(decision):
+    return [("WID-06a#1", decision, "AB widgets 2031", [row("r1", 3, "Lever stock.")])]
+
+
+def test_a_word_the_source_does_not_use_is_not_asked_of_its_pages(tmp_path):
+    # #512: the decision says "counsel", the document never does; "widget" is on every page, so
+    # it was not weighed, and the part needed two words of which one was on no page at all.
+    decision = "How to counsel on widget hazard, and the gizmo dose [AB widgets 2031]"
+    docs = part_doc(
+        "Discuss the widget hazard with each carrier. The gizmo dose is 5 mg.", "Widget care. "
+    )
+    _, gaps, text, meta = run(tmp_path, docs, part_cards(decision), "WID-06a#1")
+    assert gaps["uncovered_parts"] == [] and gaps["weak_parts"] == []
+    assert 16 in pages_of(meta, "AB widgets 2031")
+    assert "PDF p. 16 | why: part 1 words" in text and "no page found" not in text
+
+
+def test_a_part_on_the_documents_own_subject_is_matched_by_its_common_words(tmp_path):
+    # #512: "widget" and "dose" are on most pages (the guideline is about them) and "ceiling"
+    # on none: the part was left with the one word no page holds.
+    decision = "Widget dose ceiling, and the sprocket target [AB widgets 2031]"
+    docs = part_doc("The sprocket target is 10 units.", "Widget dose notes. ")
+    _, gaps, _, _ = run(tmp_path, docs, part_cards(decision), "WID-06a#1")
+    assert gaps["uncovered_parts"] == [] and gaps["weak_parts"] == []
+
+
+def test_a_part_matched_by_its_one_word_in_the_source_is_listed_apart(tmp_path):
+    decision = "Flange cover beforehand, and the gizmo dose [AB widgets 2031]"
+    docs = part_doc("A flange is fitted on day two. The gizmo dose is 5 mg.")
+    _, gaps, text, _ = run(tmp_path, docs, part_cards(decision), "WID-06a#1")
+    assert gaps["uncovered_parts"] == []
+    assert gaps["weak_parts"] == [
+        {"part": "Flange cover beforehand", "source lacks": ["beforehand", "cover"]}
+    ]
+    # for the reviewer of the gaps report, not for the reader
+    assert "no page found" not in text and "one word" not in text
+    assert "part matched by one word only" in pc.gaps_markdown([gaps])
+    # none of its words in the source: no page can match it, and the report says which words
+    docs = part_doc("The gizmo dose is 5 mg.")
+    _, gaps, text, _ = run(tmp_path / "b", docs, part_cards(decision), "WID-06a#1")
+    assert gaps["uncovered_parts"] == ["Flange cover beforehand"] and gaps["weak_parts"] == []
+    assert gaps["lacking_words"] == [
+        {"part": "Flange cover beforehand", "words": ["beforehand", "cover", "flange"]}
+    ]
+    assert "no page found for this part of the decision: Flange cover beforehand" in text
+
+
+def test_a_short_word_in_capitals_is_found_on_the_page(tmp_path):
+    # #512: the decision's words keep "CT"; the page's stems dropped every word under three
+    # letters, so a part that asks about CT could never match
+    decision = "Whether a CT scan, and the gizmo dose [AB widgets 2031]"
+    docs = part_doc("A CT scan of the widget is taken on day two. The gizmo dose is 5 mg.")
+    _, gaps, _, _ = run(tmp_path, docs, part_cards(decision), "WID-06a#1")
+    assert gaps["uncovered_parts"] == [] and gaps["weak_parts"] == []
+    assert "ct" in pc.page_terms("A CT scan") and "ct" not in pc.page_terms("the octet")
+    assert "of" not in pc.page_terms("depth of grooves")
+
+
+def test_weighed_words_are_the_rare_ones_the_document_holds():
+    terms = {"a": "alpha", "b": "beta", "c": "gamma", "d": "delta", "e": "epsilon"}
+    df = {"a": 0, "b": 3, "c": 4, "d": 90, "e": 60}
+    get = pc.collections.Counter(df)
+    assert pc.weighed_terms(terms, get, 100) == (["b", "c"], ["alpha"])
+    # one rare word left: the two least common of the document's own words join it
+    get = pc.collections.Counter({"a": 0, "b": 3, "c": 70, "d": 90, "e": 60})
+    assert pc.weighed_terms(terms, get, 100) == (["b", "e", "c"], ["alpha"])
+    get = pc.collections.Counter({"d": 90})
+    assert pc.weighed_terms(terms, get, 100) == (["d"], ["alpha", "beta", "epsilon", "gamma"])
+
+
+def test_a_gaps_json_from_before_the_weak_parts_kind_still_makes_a_report():
+    old = {k: [] for k, _ in pc.GAP_KINDS if k not in ("weak_parts", "lacking_words")}
+    old.update(point="WID-01a#1", parts=2, uncovered_parts=["the gizmo dose"])
+    md = pc.gaps_markdown([old])
+    assert "part of the decision no page matches: the gizmo dose" in md
+    assert "| part matched by one word only (its other words are not in the source) | 0 | 0 |" in md
+
+
 # ---------------------------------------------------------------- fault 7
 
 
