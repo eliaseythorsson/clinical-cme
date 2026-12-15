@@ -16,6 +16,9 @@ import hashlib
 import json
 import os
 import shutil
+import subprocess
+import sys
+from pathlib import Path
 
 import pytest
 
@@ -450,6 +453,48 @@ def test_the_checksum_moves_with_one_character_and_not_with_layout():
     none = dict(VECTOR, round=None, readings=[])
     dropped = {k: v for k, v in none.items() if k not in ("round", "readings")}
     assert cme.submission_checksum(dropped) == cme.submission_checksum(none)
+
+
+def test_the_banks_merge_takes_the_submission_and_refuses_it_with_one_character_changed(
+    tmp_path,
+):
+    """End to end against a checkout of the claims repository (CLINICAL_CME_CLAIMS; skipped
+    without one): the document `save` wrote passes the bank's merge, checksum and entry checks,
+    and the same document with one character changed is refused whole."""
+    root = os.environ.get("CLINICAL_CME_CLAIMS")
+    merge = os.path.join(root or "", "tools", "merge_inbox.py")
+    if not root or "checksum" not in Path(merge).read_text(encoding="utf-8"):
+        pytest.skip("CLINICAL_CME_CLAIMS is not a claims checkout whose merge reads a checksum")
+    (tmp_path / "w").mkdir()
+    nxt, _ = prepared(tmp_path / "w")
+    new_session(nxt)
+    save(nxt)
+    doc, _ = submission(nxt)
+    slipped = json.loads(json.dumps(doc))
+    slipped["claims"][0]["statement"] = slipped["claims"][0]["statement"].replace("week", "weak")
+    summaries = []
+    for n, data in enumerate((doc, slipped)):
+        bank = tmp_path / ("bank%d" % n)
+        (bank / "claims").mkdir(parents=True)
+        dump = tmp_path / ("dump%d.json" % n)
+        path = "inbox/u_test/submissions/%s" % nxt.read_json("record.json")["log_id"]
+        dump.write_text(json.dumps({"submissions": [{"path": path, "data": data}]}))
+        refusals = tmp_path / ("refusals%d.json" % n)
+        run = subprocess.run(
+            [sys.executable, merge, str(dump), "--root", str(bank), "--no-resolve"]
+            + ["--refusals", str(refusals)],
+            capture_output=True,
+            text=True,
+        )
+        assert run.returncode == 0, run.stdout + run.stderr
+        summaries.append((json.loads(run.stdout), json.loads(refusals.read_text())))
+    (took, took_refusals), (refused, why) = summaries
+    assert took["claims"] == 3 and took["unchecked"] == 0
+    assert not any("checksum" in r["reason"] for r in took_refusals)
+    # the three readings are of bank claims this empty bank does not hold: refused one by one
+    assert len(took_refusals) == 3 and all("not in the bank" in r["reason"] for r in took_refusals)
+    assert refused["claims"] == 0 and refused["written"] == []
+    assert len(why) == 1 and "refused whole: checksum" in why[0]["reason"]
 
 
 # ---------------------------------------------------------------- through `turn`
