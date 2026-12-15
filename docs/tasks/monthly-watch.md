@@ -14,8 +14,9 @@ write ids, tags, years and links only.
 - `clinical-cme`: public. Clone read-only with `git clone --depth 1`; **do not attach it**. Part A
   must have no write access to it. The task's environment may attach it anyway (#501): the
   preflight's first check stops the run if the session can push to it.
-- `cme-library` (the ledger's `profile.library`): attached with push, used only by Part C step 7,
-  and only to write `suggested.jsonl`.
+- `cme-library` (the ledger's `profile.library`): push access, used only by Part C step 7, and
+  only to write `suggested.jsonl`. The preflight's check decides; it is attached with `add_repo`
+  only if that check fails (README "Preflight", #516).
 - Connector: Claude_Docs (Part A's doc). The learner's store (the artifact page "Clinical CME") is
   read only, `data/state.json`.
 
@@ -23,7 +24,8 @@ write ids, tags, years and links only.
 
 1. **Preflight** (`docs/tasks/README.md`): first, `gh api repos/eliaseythorsson/clinical-cme --jq .permissions.push`
    must not print `true` (#501; the line to print is in the README); then `git ls-remote https://github.com/eliaseythorsson/clinical-cme HEAD`;
-   `gh api repos/eliaseythorsson/cme-library --jq .permissions.push`; Claude_Docs answers a `guide`
+   `gh api repos/eliaseythorsson/cme-library --jq .permissions.push` prints `true` (on failure, attach
+   it with `add_repo` for push if the tool is there and check once more); Claude_Docs answers a `guide`
    call; `data/state.json` of the store reads (`mkdir -p /tmp/papers`, then into
    `/tmp/papers/state.json`, which Part C step 2 then uses as it is). First failure: one line, stop.
 2. **Part A.** Follow `docs/maintaining-guidelines.md`, "Part A: the check", whole, including its
@@ -32,5 +34,5 @@ write ids, tags, years and links only.
    does not stop Part C, and the other way round; report both. The two parts' own "Finish" replies
    go into the report below.
 4. **Report** as your final reply, 5 lines or fewer: Part A (the doc's link, counts by status, tags superseded or
-   changed by name), Part C (the step 8 line: papers named, `over_cap`, `refused`), token use. A
+   changed by name), Part C (the step 8 line: papers named, `over_cap`, `refused`), token use with `repos: scope` or `repos: attached <names>` (README "Preflight"). A
    result of Part A is filed later in a session with the owner (Part B), not here.

@@ -18,13 +18,13 @@ procedure and the briefs.
 
 ## The procedure
 
-The pass runs in a cloud session (a scheduled task or a chat), from the text in the private repository, not from the PDFs. The session needs two repositories attached with `add_repo`: the private `eliaseythorsson/cme-library` (read) and the bank `eliaseythorsson/clinical-cme-claims` (push). If one is missing, say which in one line and stop.
+The pass runs in a cloud session (a scheduled task or a chat), from the text in the private repository, not from the PDFs. The session needs two repositories: the private `eliaseythorsson/cme-library` (read) and the bank `eliaseythorsson/clinical-cme-claims` (push). Check them as `docs/tasks/README.md`, "Preflight" does (#516): `git ls-remote https://github.com/eliaseythorsson/cme-library index` prints a hash, and `gh api repos/eliaseythorsson/clinical-cme-claims --jq .permissions.push` prints `true`. A check that passes needs no `add_repo`: the session's scope may already hold the repo. A check that fails is retried once after attaching that repo with `add_repo`, if the tool is there. If one is still missing, say which in one line and stop.
 
 Setup, once per session. `W` is the workspace folder, `B=$W/_passage_<batch>` the batch folder (never inside a clone):
 
 - Clone `cme-library` branch `index` into `$W/cme-library` and unpack the database:
   `git clone --depth 1 -b index https://github.com/eliaseythorsson/cme-library $W/cme-library`
-  (or the clone command `add_repo` returns, with `-b index`), then
+  (or, if `add_repo` was called, the clone command it returned, with `-b index`), then
   `gzip -dk $W/cme-library/library.db.gz`. `$W/cme-library` now holds `library.db` and
   `cards.jsonl`; call it `X`. Do not commit or push anything from it.
 - From `main` of `clinical-cme`, copy into `$B/tools/`: `passage_claims.py` and
