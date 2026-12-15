@@ -485,45 +485,94 @@ def library_fetch(work, place):
             "where `start` printed `library` (evidence_library.md)" % work
         )
     if LIBRARY_REPO_RE.match(place):
-        # gh first; when it fails (not signed in, an expired token), git fetches the one file
-        # (issue #386). Written to a .part file and renamed only when a route succeeded, so a
-        # failed fetch never leaves an error page where the database should be. git works in a
-        # folder of its own in the work folder, named in full (no shell variable: some shells
-        # refuse a removal by one, issue #392), removed either way, so no copy of the learner's
-        # library is left behind.
-        name = EVIDENCE_DB + ".gz"
-        part = shlex.quote(os.path.join(work, name + ".part"))
-        git = shlex.quote(os.path.join(work, ".library-fetch"))
-        return (
-            "{ gh api 'repos/%s/contents/%s?ref=index' -H 'Accept: application/vnd.github.raw' > %s "
-            "|| { rm -rf %s; git init -q %s && git -C %s remote add origin https://github.com/%s "
-            "&& git -C %s fetch -q --depth 1 --filter=blob:none origin index "
-            "&& git -C %s show FETCH_HEAD:%s > %s; r=$?; rm -rf %s; [ $r -eq 0 ]; }; } "
-            "&& mv %s %s || { rm -f %s; false; }"
-            % (
-                place,
-                name,
-                part,
-                git,
-                git,
-                git,
-                place,
-                git,
-                git,
-                name,
-                part,
-                git,
-                part,
-                shlex.quote(os.path.join(work, name)),
-                part,
-            )
-        )
+        return library_fetch_file(work, place, EVIDENCE_DB + ".gz", "index")
     return "copy %s (else %s) from the folder %s into %s" % (
         EVIDENCE_DB + ".gz",
         EVIDENCE_FILES["personal"],
         place,
         work,
     )
+
+
+def library_fetch_file(work, place, name, branch):
+    """The shell line that brings one file, `name` on `branch`, of the library repository `place`
+    ("owner/name") into the work folder. gh first; when it fails (not signed in, an expired
+    token), git fetches the one file (issue #386). Written to a .part file and renamed only when a
+    route succeeded, so a failed fetch never leaves an error page where the file should be. git
+    works in a folder of its own in the work folder, named in full (no shell variable: some shells
+    refuse a removal by one, issue #392), removed either way, so no copy of the learner's library
+    is left behind. git never asks for a password (GIT_TERMINAL_PROMPT=0): an unattended run would
+    wait on it."""
+    part = shlex.quote(os.path.join(work, name + ".part"))
+    git = shlex.quote(os.path.join(work, ".library-fetch"))
+    return (
+        "{ gh api 'repos/%s/contents/%s?ref=%s' -H 'Accept: application/vnd.github.raw' > %s "
+        "|| { rm -rf %s; git init -q %s && git -C %s remote add origin https://github.com/%s "
+        "&& GIT_TERMINAL_PROMPT=0 git -C %s fetch -q --depth 1 --filter=blob:none origin %s "
+        "&& git -C %s show FETCH_HEAD:%s > %s; r=$?; rm -rf %s; [ $r -eq 0 ]; }; } "
+        "&& mv %s %s || { rm -f %s; false; }"
+        % (
+            place,
+            name,
+            branch,
+            part,
+            git,
+            git,
+            git,
+            place,
+            git,
+            branch,
+            git,
+            name,
+            part,
+            git,
+            part,
+            shlex.quote(os.path.join(work, name)),
+            part,
+        )
+    )
+
+
+# A preparation ahead (issue #497) brings in a library repository's two small files by one shell
+# line `turn` hands over, and learns from LIBRARY_REACH whether the repository answered at all, so
+# that a preparation made without the library says so in its one line. A file the repository lacks
+# is no error (a library not built yet); a repository the session cannot read is.
+LIBRARY_REACH = "library_reach.txt"
+LIBRARY_REACHED = "reached"
+LIBRARY_UNREACHABLE = "unreachable"
+
+
+def library_small_fetch(folder, place):
+    """The one shell line that brings the topic cards (`index` branch) and the confirmed rows (the
+    default branch) of the library repository `place` into `folder`, then writes LIBRARY_REACH:
+    LIBRARY_REACHED when the repository answered (by gh, else by git), else LIBRARY_UNREACHABLE.
+    It always ends well: what came is in the folder. None for a library that is not a repository."""
+    if not (place and LIBRARY_REPO_RE.match(place)):
+        return None
+    reach = shlex.quote(os.path.join(folder, LIBRARY_REACH))
+    probe = (
+        "{ gh api 'repos/%s' --silent >/dev/null 2>&1 || GIT_TERMINAL_PROMPT=0 git ls-remote -q "
+        "https://github.com/%s HEAD >/dev/null 2>&1; }" % (place, place)
+    )
+    return "; ".join(
+        [
+            "( %s )" % library_fetch_file(folder, place, EVIDENCE_CARDS, "index"),
+            "( %s )" % library_fetch_file(folder, place, EVIDENCE_CONFIRMED, "HEAD"),
+            "if %s; then echo %s > %s; else echo %s > %s; fi"
+            % (probe, LIBRARY_REACHED, reach, LIBRARY_UNREACHABLE, reach),
+        ]
+    )
+
+
+def library_reach(folder):
+    """What the last `library_small_fetch` line found (LIBRARY_REACHED, LIBRARY_UNREACHABLE), or
+    None when it was not run in `folder`."""
+    path = os.path.join(folder, LIBRARY_REACH)
+    if not os.path.isfile(path):
+        return None
+    with open(path, encoding="utf-8") as fh:
+        got = fh.read().strip()
+    return got if got in (LIBRARY_REACHED, LIBRARY_UNREACHABLE) else None
 
 
 def ladder_misses(work, indexes, claims, confirmed):

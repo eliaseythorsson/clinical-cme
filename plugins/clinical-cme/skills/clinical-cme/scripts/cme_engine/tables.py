@@ -279,7 +279,11 @@ COMMANDS = (
         "prepare-only job `--if-needed`, except with `--replace`, which plans a new round over the "
         "one "
         "prepared, issue #390), "
-        "`prepare_writing` (the author, Parts `all`; with helpers, short questions and a case not "
+        "`prepare_writing` (when the learner's library is a repository, first its fetch "
+        "(`fetch`: its topic cards and confirmed rows into `next/`), and the next call notes in "
+        "`next/library_reach.txt` whether it answered, so that a prepare-only `say` names a "
+        "library not reached or not fetched, issue #497; then the author, Parts `all`; with "
+        "helpers, short questions and a case not "
         "first, Parts "
         "`questions+kit`, then Parts `case` while the questions' checker runs, issue #387; with "
         "`claims_first` on, first `claims`: its fetch to run (`fetch`), then `claims --fetched` "
@@ -316,7 +320,8 @@ COMMANDS = (
         "and "
         "`prepared`. Prints `phase` and `next` (`helpers`, `read`, `fix`, `fetch` (`run`: the "
         "shell "
-        "line that brings in the claims bank's files, `files`: how many, `signed`: with "
+        "line that brings in the claims bank's files, or the library's two small files, `files`: "
+        "how many, `signed`: with "
         "`claims_signing`, "
         "where to save the signing page's signatures and private passages, as `claims` prints it), "
         "`publish`, `say`, `send`, `result`: "
@@ -1207,6 +1212,13 @@ WORK_FILES = (
         "brought in only on a miss): the library's topic cards, copied from beside its index "
         "(`evidence_library.md`; issues #271, #273). Never published",
         "`topic-cards`, `evidence-match` (its rows, until the index is in the folder)",
+    ),
+    (
+        "`next/library_reach.txt`",
+        "the line `turn --prepare` hands over (`fetch`) to bring in a library repository's small "
+        "files: `reached` when the repository answered, else `unreachable` (issue #497). No "
+        "library text. Never published",
+        "`turn --prepare` (the prepare-only line)",
     ),
     (
         "`topic_cards.json`",

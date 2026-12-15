@@ -8,7 +8,7 @@ Times are Atlantic/Reykjavik (no daylight saving, equal to UTC).
 
 | Task | Schedule | Model | Needs the Mac | Repos and access | Connectors | Inputs | Outputs | Budget | Last measured tokens |
 |---|---|---|---|---|---|---|---|---|---|
-| [overnight-prep](overnight-prep.md) | nightly 02:32 | as the skill sets its helpers (#453) | no | none (never push to `clinical-cme`) | the learner's store (artifact page "Clinical CME") | the store | the next round, prepared in the store | the skill's own | not measured yet |
+| [overnight-prep](overnight-prep.md) | nightly 02:32 | as the skill sets its helpers (#453) | no | the ledger's library repo `cme-library` (read, attached by the task file, #497); never push to `clinical-cme` | the learner's store (artifact page "Clinical CME") | the store | the next round, prepared in the store | the skill's own | not measured yet |
 | [claims-weekly](claims-weekly.md) | Sunday 22:41 | Opus (session, 4 readers, checker, audit reader) | no | `clinical-cme-claims` (push), `cme-library` branch `index` (read), `clinical-cme` (read, public, never push) | none; the artifact database tools of the inbox page and the signing page | the bank, the claims inbox, the signing page, the text in `cme-library` | PRs to the bank with auto-merge on, suggestions on the signing page, readings | at most 6 helpers, 3 hours | not measured yet |
 | [monthly-watch](monthly-watch.md) | the 3rd of the month, 02:17 | Opus | no | `clinical-cme` (read, public, not attached, never push), the ledger's library repo `cme-library` (push, only `suggested.jsonl`) | Claude_Docs | the web, the ledger (read only), `suggested.jsonl` | one Claude Doc of guideline checks, new lines in `suggested.jsonl` | at most one helper a list of Part A, none in Part C, 2 hours | not measured yet |
 | [library-update](library-update.md) | on demand: "update the library" | Opus | **yes** | `cme-library` (push, branch `index`), `clinical-cme` (read) | none | the library folder on the Mac | the four index files on `cme-library` branch `index`, a report | none | not measured yet |
@@ -84,8 +84,9 @@ Reply with your report in 5 lines or fewer, with your token use; never guideline
 ```
 
 The overnight prompt keeps its two original sentences, which are what starts the skill's
-prepare-only mode, and adds the third line. That task asks for no repo; what its environment
-attaches anyway is checked by the preflight's first line.
+prepare-only mode, and adds the third line. Its prompt asks for no repo: the task file attaches
+the learner's library for reading (#497), and what its environment attaches anyway is checked
+by the preflight's first line.
 
 ## Reports
 
