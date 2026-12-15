@@ -16,6 +16,9 @@ What it prints holds ids, pages and counts, never a guideline's wording.
         N decision points that have no passage claim in the bank yet (no claim whose id begins
         `pas-`) and at least one named source in the library: the domains of `--prefer` first,
         then the rest, each in an order drawn by the seed. A `nbr-` claim does not count.
+        A point with claims that lapsed with their guideline (the passage pass's or the row
+        pass's, `lib-`) is taken again, first, once the library holds the new edition and the
+        point has no passage claim from it yet (#546).
 
     python3 passage_claims.py gather LIBRARY POINTS.json --out FOLDER [--bank BANK]
                               [--cap 12000] [--ocr] [--urls urls.json] [--points ID ...]
@@ -80,6 +83,17 @@ What it prints holds ids, pages and counts, never a guideline's wording.
         under any later tag (renamed, or removed). A source already in the bank's
         `successors.json` is left out. It only lists: a pair lapses nothing until the owner
         confirms it (the bank's FORMAT.md, "The weekly audit"). Takes `--from-index DIR` too.
+
+A decision names its guideline by the blueprint's tag, which is never rewritten. `select` and
+`gather` therefore follow the successors on record (#546): the central checks' tags that every
+set calls superseded (`guideline_checks.json` beside this file, else the repository's), and
+over them the owner's rows in the bank's `successors.json` (`--bank`), the same two sources by
+the same rule as the bank's `audit.py lapse`. A replaced tag reads the newest edition's
+document, or none when the library does not hold it (the successor is then the missing source:
+nothing more is written from an edition whose claims lapse). Its claims take the new
+document's source; the old edition's card rows are not used; lapsed claims are not listed
+among those to avoid, since they are what is written again. `dups` faults a claim that takes a
+lapsed claim's id (the same point and words): reword it.
 
 Each input also lists the point's neighbours: the other points of its sub-topic and those whose
 decision shares two words with it (the blueprint's, `--blueprint` or as evidence_index finds it,
@@ -350,6 +364,7 @@ class Library:
                 if m and from_index:
                     self._passages[doc][int(m.group(1))].append(text or "")
             cols = [r[1] for r in db.execute("pragma table_info(rows)")]
+            self.replaced = {}
             self.rows = {}
             if "id" in cols:
                 for rid, doc, page, number in db.execute("select id, doc, page, number from rows"):
@@ -367,8 +382,24 @@ class Library:
                 self.cards = [json.loads(x) for x in fh if x.strip()][1:]
         self._pages = {}
 
+    def follow(self, found):
+        """Take the successors on record ({tag key: successor tag}, `successors`): a replaced
+        tag then answers with the document of the newest edition down the chain."""
+        self.replaced = {}
+        for key in found:
+            new, seen = found[key], {key}
+            while ei().tag_key(new) in found and ei().tag_key(new) not in seen:
+                seen.add(ei().tag_key(new))
+                new = found[ei().tag_key(new)]
+            if ei().tag_key(new) not in seen:  # a chain that loops back replaces nothing
+                self.replaced[key] = new
+
+    def newest(self, tag):
+        """The tag that replaced `tag` (the newest down the chain), or None."""
+        return self.replaced.get(ei().tag_key(tag))
+
     def doc_of(self, tag):
-        return self.by_tag.get(ei().tag_key(tag))
+        return self.by_tag.get(ei().tag_key(self.newest(tag) or tag))
 
     def path(self, doc):
         return os.path.join(self.folder, self.docs[doc]["file"])
@@ -402,7 +433,12 @@ class Library:
                 and str(card.get("point")) == n
                 and ei().tag_key(card.get("tag")) == key
             ):
-                return list(card.get("rows") or [])
+                rows = list(card.get("rows") or [])
+                if key in self.replaced:
+                    # a card made for the old edition: its rows are that document's, not this
+                    doc = self.doc_of(tag)
+                    rows = [r for r in rows if self.rows.get(r.get("id"), (None,))[0] == doc]
+                return rows
         return []
 
     def decisions(self):
@@ -827,7 +863,8 @@ def gather_point(lib, point, decision, claims=(), cap=CAP, urls=None, ocr=False,
     for tag in tags:
         doc = lib.doc_of(tag)
         if doc is None:
-            gaps["missing_sources"].append(tag)  # fault 1: named, not in the library
+            # fault 1: named, not in the library; of a replaced tag, its newest edition (#546)
+            gaps["missing_sources"].append(lib.newest(tag) or tag)
         elif doc not in [d for _, d in found]:
             found.append((tag, doc))
     chosen, stems_by_page, weighed_all, absent_all, rows_of = {}, {}, {}, {}, {}
@@ -905,8 +942,14 @@ def gather_point(lib, point, decision, claims=(), cap=CAP, urls=None, ocr=False,
         pages = lib.pages(doc)
         mine = sorted(p for x, p in kept if x == doc)
         firsts = "\n".join(pages[:2])
+        # a replaced tag is not this document's: its claims take the new edition's source
         src, url, derived = source_for(
-            [tag, d.get("tag")] + list(d.get("also") or []), d, claims, urls, firsts
+            ([] if lib.newest(tag) else [tag]) + [d.get("tag")] + list(d.get("also") or []),
+            d,
+            # nor is a replaced edition's source taken by its url, which an amended guideline keeps
+            [c for c in claims if not lib.newest((c.get("source") or {}).get("title"))],
+            urls,
+            firsts,
         )
         if derived:
             gaps["derived_sources"].append(tag)
@@ -1011,6 +1054,27 @@ def gather_point(lib, point, decision, claims=(), cap=CAP, urls=None, ocr=False,
                 % ", ".join("%s p. %d" % (e["tag"], e["page"]) for e in gaps["cut_pages"])
             )
     sid = point.split("#")[0]
+
+    # a lapsed claim is not one to avoid: its fact is what the new edition's pages give again
+    # (nor is one about to lapse: the lapse runs after the pass in the weekly session)
+    def gone(c):
+        return c.get("standing") == "lapsed" or (
+            cf().CLAIM_LAPSES.get(c.get("kind")) == "edition"
+            and c.get("standing") != "withdrawn"
+            and bool(lib.newest((c.get("source") or {}).get("title")))
+        )
+
+    lapsed = sum(1 for c in claims if c.get("point") == point and gone(c))
+    claims = [c for c in claims if not gone(c)]
+    again = [(t, lib.docs[d].get("tag")) for t, d in found if lib.newest(t)]
+    if again:
+        meta["replaced"] = [{"named": t, "tag": new} for t, new in again]
+        head.append(
+            "\nNEW EDITION: %s. %d claim(s) of this point lapse with the old edition and are "
+            "not listed below: write the point's claims from these pages as for a point with "
+            "none; a claim in a lapsed claim's exact words is refused, so word each afresh."
+            % ("; ".join("%s is now read from %s" % x for x in again), lapsed)
+        )
     mine_claims = [c for c in claims if c.get("point") == point]
     sub_claims = [
         c for c in claims if c.get("point", "").split("#")[0] == sid and c.get("point") != point
@@ -1172,9 +1236,13 @@ def is_neighbour(claim):
 
 
 def passage_count(claims):
-    """{point: how many claims of the passage pass (`pas-` or `nbr-`) it holds}."""
+    """{point: how many claims of the passage pass (`pas-` or `nbr-`) it holds}; a lapsed or
+    withdrawn claim holds no room (#546)."""
     return collections.Counter(
-        c.get("point") for c in claims if str(c.get("id", "")).startswith((PASSAGE, NEIGHBOUR))
+        c.get("point")
+        for c in claims
+        if str(c.get("id", "")).startswith((PASSAGE, NEIGHBOUR))
+        and c.get("standing") not in ("withdrawn", "lapsed")
     )
 
 
@@ -1375,6 +1443,13 @@ def find_dups(new, bank):
         for k in _src_keys(c):
             by_src[k].append(("batch", c))
     done = set()
+    # a claim written again in a lapsed claim's words takes its id, which one file cannot hold
+    # twice (#546); a batch claim already merged meets itself here and is no fault
+    gone = {(c.get("point"), c["id"]): c for c in bank if c.get("standing") == "lapsed"}
+    for c in new:
+        o = gone.get((c.get("point"), c["id"]))
+        if o is not None:
+            out.append((1.0, "DUP", c, o, "bank, lapsed, same id: reword"))
     for c in new:
         for k in _src_keys(c):
             for where, o in by_src[k]:
@@ -1473,23 +1548,78 @@ def report(folder, cap=CLAIMS_CAP, bank=()):
     }
 
 
-def select(points, bank, n, prefer=(), only=(), exclude=(), seed=4420):
+CHECKS_FILE = "guideline_checks.json"
+REPO_CHECKS = os.path.join(
+    "plugins", "clinical-cme", "skills", "clinical-cme", "templates", CHECKS_FILE
+)
+SUCCESSORS_FILE = "successors.json"  # at the bank's root: the editions the owner confirmed
+
+
+def successors(bank=None, checks=None):
+    """{tag key: successor tag}, the successors on record, from the two sources of the bank's
+    `audit.py lapse` by its rule: a tag the central checks call `superseded` in every set that
+    holds it (`checks`, else `guideline_checks.json` beside this file, else the repository's),
+    and over them the owner's rows in the bank's `successors.json`."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    found = {}
+    for path in (checks, os.path.join(here, CHECKS_FILE), os.path.join(here, REPO_CHECKS)):
+        if path and os.path.isfile(path):
+            seen = collections.defaultdict(list)
+            for group in (_read_json(path, {}).get("sets") or {}).values():
+                for r in group.get("records") or []:
+                    new = r.get("superseded_by") if r.get("status") == "superseded" else None
+                    seen[ei().tag_key(r.get("tag"))].append(new if isinstance(new, str) else None)
+            found = {k: v[0] for k, v in seen.items() if all(v) and ei().tag_key(v[0]) != k}
+            break
+    rows = _read_json(os.path.join(bank, SUCCESSORS_FILE), []) if bank else []
+    for r in rows if isinstance(rows, list) else []:
+        if isinstance(r, dict) and r.get("tag") and r.get("successor"):
+            found[ei().tag_key(r["tag"])] = r["successor"]
+    return found
+
+
+def due_again(lib, bank):
+    """The points to write again (#546): each holds a lapsed claim of a guideline whose newest
+    edition the library holds, and no passage claim (`pas-`) from that edition yet. The lapsed
+    claim may be the row pass's (`lib-`), which no task writes any more: the passage pass is
+    what writes its point again. A point the new edition gave no claim comes back each time:
+    the report names it (`no_claims_file`)."""
+    title = lambda c: ei().tag_key((c.get("source") or {}).get("title"))  # noqa: E731 - a key
+    have = collections.defaultdict(set)
+    for c in bank:
+        if str(c.get("id", "")).startswith(PASSAGE):
+            have[c.get("point")].add(title(c))
+    out = set()
+    for c in bank:
+        old = (c.get("source") or {}).get("title") if c.get("standing") == "lapsed" else None
+        doc = lib.doc_of(old) if old and lib.newest(old) else None
+        if doc is not None:
+            names = [lib.docs[doc].get("tag")] + list(lib.docs[doc].get("also") or [])
+            if not have[c.get("point")] & {ei().tag_key(t) for t in names if t}:
+                out.add(c.get("point"))
+    return out
+
+
+def select(points, bank, n, prefer=(), only=(), exclude=(), seed=4420, again=()):
     """N point ids from `points` ({id: decision}) with no passage claim in the bank (`pas-`),
     not excluded: the preferred domains first, each group in the seed's order. A `nbr-` claim
     (written for the point from a neighbour's pages, #514) does not count: the point has not
-    had its own pass."""
-    done = {c["point"] for c in bank if str(c.get("id", "")).startswith(PASSAGE)}
+    had its own pass. The points of `again` (`due_again`) are taken first, whatever they hold."""
+    done = {c["point"] for c in bank if str(c.get("id", "")).startswith(PASSAGE)} - set(again)
     pool = sorted(
         p
         for p in points
         if p not in done and p not in exclude and (not only or p.split("-")[0] in only)
     )
     rng = random.Random(seed)
-    first = [p for p in pool if p.split("-")[0] in prefer]
-    rest = [p for p in pool if p.split("-")[0] not in prefer]
-    rng.shuffle(first)
-    rng.shuffle(rest)
-    return sorted((first + rest)[:n])
+    groups = [
+        [p for p in pool if p in again],
+        [p for p in pool if p not in again and p.split("-")[0] in prefer],
+        [p for p in pool if p not in again and p.split("-")[0] not in prefer],
+    ]
+    for g in groups:
+        rng.shuffle(g)
+    return sorted(sum(groups, [])[:n])
 
 
 # ---------------------------------------------------------------- command line
@@ -1692,17 +1822,26 @@ def main(argv=None):
         return 0
     if a.cmd == "select":
         lib = open_library(a)
+        lib.follow(successors(a.bank))
+        bank = bank_claims(a.bank)
+        # a point whose guideline was replaced may have lost its topic card with the old file:
+        # the blueprint still holds it
+        points = dict(lib.decisions())
+        for p, t in all_decisions(lib).items():
+            if p not in points and any(lib.newest(x) for x in named_sources(t)):
+                points[p] = t
         decisions = {
             p: t
-            for p, t in lib.decisions().items()
+            for p, t in points.items()
             if any(lib.doc_of(x) is not None for x in named_sources(t))
         }
+        again = due_again(lib, bank) & set(decisions)
         exclude = set()
         for f in a.exclude:
             exclude |= set(_read_json(f, []))
         split = lambda x: {y.strip() for y in x.split(",") if y.strip()}  # noqa: E731 - a key
         chosen = select(
-            decisions, bank_claims(a.bank), a.n, split(a.prefer), split(a.only), exclude, a.seed
+            decisions, bank, a.n, split(a.prefer), split(a.only), exclude, a.seed, again
         )
         if a.out:
             _write_json(a.out, chosen)
@@ -1710,6 +1849,11 @@ def main(argv=None):
             "%d points (%s)"
             % (len(chosen), dict(collections.Counter(p.split("-")[0] for p in chosen)))
         )
+        if again:
+            print(
+                "%d written again after a lapse: %s"
+                % (len(again & set(chosen)), " ".join(sorted(again & set(chosen))))
+            )
         return 0
     if a.cmd == "gather":
         here = os.path.dirname(os.path.realpath(__file__))
@@ -1722,6 +1866,7 @@ def main(argv=None):
             print(
                 "OCR asked for, but pdftoppm or tesseract is missing: empty pages are only flagged"
             )
+        lib.follow(successors(a.bank))
         points = point_ids(a.only) or _read_json(a.points, [])
         urls = _read_json(a.urls, {}) if a.urls else None
         got = gather(

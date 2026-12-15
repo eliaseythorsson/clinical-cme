@@ -1204,3 +1204,163 @@ def test_the_editions_command_reads_the_library_and_the_banks_record(tmp_path, c
     )
     assert pc.main(["editions", "--from-index", index, "--bank", str(bank)]) == 0
     assert json.loads(capsys.readouterr().out)["to_confirm"] == []
+
+
+# ---------------------------------------------------------------- after a lapse (#546)
+
+OLD_WS, NEW_WS = "WS widgets 2031", "WS widgets 2036"
+WS_DECISION = "Sprocket therapy dose in widget deficiency [%s]" % OLD_WS
+OLD_SRC = {"title": OLD_WS, "body": "WS", "year": 2031}
+NEW_SRC = {"title": NEW_WS, "body": "WS", "year": 2036}
+
+
+def ws_pages():
+    return ["Title page.", SPROCKET_ROW + " " + filler(1), SPROCKET_BODY + filler(2)]
+
+
+def lapsed_bank():
+    """The bank after the 2031 edition's recommendation lapsed; its mechanism stays."""
+    rec = claim("WID-01a#1", "Sprocket therapy is offered for widget deficiency.", 2, OLD_SRC, "u1")
+    rec.update(kind="recommendation", standing="lapsed")
+    kept = claim("WID-01a#1", "Sprockets slow the wear of widgets.", 3, OLD_SRC, "u1", "mechanism")
+    return [rec, kept]
+
+
+def test_the_successors_on_record_are_the_checks_every_set_and_the_owners_rows(tmp_path):
+    record = lambda tag, new: {  # noqa: E731 - a record
+        "tag": tag,
+        "status": "superseded" if new else "current",
+        "superseded_by": new,
+    }
+    checks = tmp_path / "guideline_checks.json"
+    sets = {
+        "International": {"records": [record("WS/widgets 2031", NEW_WS), record("XY 2030", None)]},
+        "Europe": {"records": [record("WS/widgets 2031", NEW_WS), record("XY 2030", "EU 2033")]},
+    }
+    checks.write_text(json.dumps({"sets": sets}), encoding="utf-8")
+    bank = tmp_path / "bank"
+    bank.mkdir()
+    # superseded in one set only: a guideline for that region, not a new edition
+    assert pc.successors(str(bank), str(checks)) == {"ws widgets 2031": NEW_WS}
+    rows = [{"tag": "XY 2030", "successor": "XY 2034", "confirmed": "2031-02-01"}]
+    (bank / "successors.json").write_text(json.dumps(rows), encoding="utf-8")
+    assert pc.successors(str(bank), str(checks))["xy 2030"] == "XY 2034"
+
+
+def test_a_replaced_tag_reads_the_newest_edition_or_nothing(tmp_path):
+    docs = [(OLD_WS, 2031, ws_pages(), {}), (NEW_WS, 2036, ws_pages(), {})]
+    lib = pc.Library(make_library(tmp_path, docs, []))
+    old = lib.doc_of(OLD_WS)
+    lib.follow({"ws widgets 2031": "WS widgets 2034", "ws widgets 2034": NEW_WS})
+    assert lib.newest(OLD_WS) == NEW_WS and lib.doc_of(OLD_WS) == lib.doc_of(NEW_WS) != old
+    # the library holds the old file but not its successor: nothing is read for the tag
+    lib.follow({"ws widgets 2031": "WS widgets 2040"})
+    assert lib.doc_of(OLD_WS) is None
+    # a chain that loops back replaces nothing
+    lib.follow({"ws widgets 2031": NEW_WS, "ws widgets 2036": OLD_WS})
+    assert lib.doc_of(OLD_WS) == old
+
+
+def test_a_point_is_gathered_from_the_new_edition_and_its_lapsed_claims_are_not_listed(tmp_path):
+    # the old file is gone; the card was made for it and its rows are another document's
+    folder = make_library(
+        tmp_path,
+        [(NEW_WS, 2036, ws_pages(), {})],
+        [("WID-01a#1", WS_DECISION, OLD_WS, [row("gone-1", 9, SPROCKET_ROW)])],
+    )
+    lib = pc.Library(folder)
+    lib.follow({"ws widgets 2031": NEW_WS})
+    # an amended guideline keeps its address: the old claims share the new document's url
+    bank = [dict(c, url="https://library.example/WS-widgets-2036") for c in lapsed_bank()]
+    # the weekly lapse runs after the pass: a recommendation of the old edition still `checked`
+    soon = claim("WID-01a#1", "Sprockets are the first choice.", 2, OLD_SRC, "u1", "threshold")
+    bank.append(soon)
+    (gaps,) = pc.gather(lib, ["WID-01a#1"], str(tmp_path / "batch"), bank)
+    text = (tmp_path / "batch" / "in" / "WID-01a#1.txt").read_text(encoding="utf-8")
+    meta = json.loads((tmp_path / "batch" / "meta.json").read_text())["WID-01a#1"]
+    assert gaps["missing_sources"] == []
+    (doc,) = meta["docs"]
+    # the claims take the new edition's source, never the lapsed claims' own
+    assert (doc["named"], doc["tag"], doc["source"]["title"]) == (OLD_WS, NEW_WS, NEW_WS)
+    assert doc["rows"] == [] and meta["replaced"] == [{"named": OLD_WS, "tag": NEW_WS}]
+    assert "NEW EDITION: %s is now read from %s. 2 claim(s)" % (OLD_WS, NEW_WS) in text
+    assert "Sprockets are the first choice" not in text
+    assert "Sprocket therapy is offered" not in text  # lapsed: to be written again
+    assert "Sprockets slow the wear" in text  # still in use: not to be duplicated
+    # a claim written from it passes the copy test under the new source
+    new = claim(
+        "WID-01a#1",
+        "Widget deficiency in adults is treated with sprockets.",
+        2,
+        NEW_SRC,
+        doc["url"],
+    )
+    (tmp_path / "batch" / "out" / "WID-01a#1.jsonl").write_text(json.dumps(new) + "\n")
+    assert pc.run_copytest(lib, str(tmp_path / "batch"), [], None) == 0
+
+
+def test_a_successor_the_library_lacks_is_the_missing_source(tmp_path):
+    cards = [("WID-01a#1", WS_DECISION, OLD_WS, [])]
+    lib = pc.Library(make_library(tmp_path, [(OLD_WS, 2031, ws_pages(), {})], cards))
+    lib.follow({"ws widgets 2031": NEW_WS})
+    (gaps,) = pc.gather(lib, ["WID-01a#1"], str(tmp_path / "batch"))
+    assert gaps["missing_sources"] == [NEW_WS]
+
+
+def test_a_lapsed_point_is_due_again_until_it_has_a_claim_of_the_new_edition(tmp_path):
+    docs = [(NEW_WS, 2036, ws_pages(), {})]
+    lib = pc.Library(make_library(tmp_path, docs, []))
+    bank = lapsed_bank()
+    assert pc.due_again(lib, bank) == set()  # no successor on record: never guessed
+    lib.follow({"ws widgets 2031": NEW_WS})
+    assert pc.due_again(lib, bank) == {"WID-01a#1"}
+    points = {"WID-01a#1": WS_DECISION, "WID-02a#1": "x", "WID-03a#1": "y"}
+    assert pc.select(points, bank, 9) == ["WID-02a#1", "WID-03a#1"]
+    assert pc.select(points, bank, 1, again={"WID-01a#1"}) == ["WID-01a#1"]  # taken first
+    # a lapsed claim of the row pass (`lib-`), on a point whose passage claims never lapse
+    rows = [dict(lapsed_bank()[0], id="lib-1-0123456789abcdef", point="WID-04a#1")]
+    rows.append(claim("WID-04a#1", "Sprockets slow wear.", 3, OLD_SRC, "u1", "mechanism"))
+    assert pc.due_again(lib, rows) == {"WID-04a#1"}
+    bank.append(claim("WID-01a#1", "Sprockets are offered to adults.", 2, NEW_SRC, "u2"))
+    assert pc.due_again(lib, bank) == set()
+    # the successor is not in the library: nothing to write from
+    lib.follow({"ws widgets 2031": "WS widgets 2040"})
+    assert pc.due_again(lib, lapsed_bank()) == set()
+
+
+def test_select_takes_a_lapsed_point_whose_card_went_with_the_old_file(tmp_path, capsys):
+    lib = make_library(tmp_path, [(NEW_WS, 2036, ws_pages(), {})], [])
+    blueprint = {
+        "WID": {"subtopics": {"t": {"WID-01a": {"label": "Widgets", "points": [WS_DECISION]}}}}
+    }
+    bank = tmp_path / "bank"
+    (bank / "claims" / "WID").mkdir(parents=True)
+    (bank / "claims" / "WID" / "WID-01a.jsonl").write_text(
+        "".join(json.dumps(c) + "\n" for c in lapsed_bank()), encoding="utf-8"
+    )
+    rows = [{"tag": OLD_WS, "successor": NEW_WS, "confirmed": "2031-02-01"}]
+    (bank / "successors.json").write_text(json.dumps(rows), encoding="utf-8")
+    out = tmp_path / "points.json"
+    real = pc.ei().blueprint_path
+    pc.ei().blueprint_path = lambda given=None: str(tmp_path / "blueprint.json")
+    (tmp_path / "blueprint.json").write_text(json.dumps(blueprint), encoding="utf-8")
+    try:
+        assert pc.main(["select", lib, "--bank", str(bank), "--out", str(out)]) == 0
+    finally:
+        pc.ei().blueprint_path = real
+    assert json.loads(out.read_text()) == ["WID-01a#1"]
+    assert "1 written again after a lapse: WID-01a#1" in capsys.readouterr().out
+
+
+def test_a_claim_in_a_lapsed_claims_words_is_a_duplicate_and_a_merged_one_is_not():
+    rec, kept = lapsed_bank()
+    again = claim("WID-01a#1", rec["statement"], 2, NEW_SRC, "u2")
+    assert again["id"] == rec["id"]
+    found = pc.find_dups([again], [rec, kept])
+    assert [(x[1], x[4]) for x in found] == [("DUP", "bank, lapsed, same id: reword")]
+    # a batch claim the bank already merged meets itself: no fault
+    assert pc.find_dups([dict(kept)], [rec, kept]) == []
+
+
+def test_lapsed_claims_hold_no_room_under_the_cap():
+    assert pc.passage_count(lapsed_bank()) == {"WID-01a#1": 1}

@@ -30,7 +30,8 @@ Setup, once per session. `W` is the workspace folder, `B=$W/_passage_<batch>` th
 - From `main` of `clinical-cme`, copy into `$B/tools/`: `passage_claims.py` and
   `evidence_index.py` (repository root), `library_format.py` (the plugin's
   `skills/clinical-cme/scripts/cme_engine/`) and the default `blueprint.json` (the skill's
-  `templates/`), so that points without a topic card are known too.
+  `templates/`), so that points without a topic card are known too, and `guideline_checks.json`
+  (the same `templates/`), so that a superseded tag reads its new edition (#546).
 - Every command below takes `--from-index $X` in place of the library folder (leave the folder
   out). Pages are the passages of the database, in order; a page with no passage is an empty page
   (a scan, a figure, a blank page, or a reference list, which the index leaves out). `--ocr` is
@@ -52,6 +53,15 @@ Setup, once per session. `W` is the workspace folder, `B=$W/_passage_<batch>` th
    the library, the `--prefer` domains first, in the order the seed (`--seed`) draws. A `nbr-`
    claim (written for the point from a neighbour's pages, below) does not count: the point has
    not had its own pass.
+   **After a lapse** (#546): `select` and `gather` follow the successors on record (the
+   checks' tags superseded in every set, `guideline_checks.json` in `$B/tools/`, and the
+   owner's rows in the bank's `successors.json`). A decision still names the old tag; its
+   point reads the new edition's document, or nothing when the library lacks it (the
+   successor is then the missing source, for the owner's list). A point holding a lapsed
+   claim (`pas-` or `lib-`) whose new edition the library holds, and no `pas-` claim from it
+   yet, is taken again, first; `select` prints them ("written again after a lapse"), and the
+   batch report names them. Its input says `NEW EDITION`, leaves the lapsed claims out of the
+   claims to avoid, and gives the new document's source.
 3. **Gather** the inputs:
    `python3 $B/tools/passage_claims.py gather $B/points.json --from-index $X --out $B --bank
    $B/bank/clinical-cme-claims-main [--urls $B/urls.json]`.
@@ -110,7 +120,8 @@ Setup, once per session. `W` is the workspace folder, `B=$W/_passage_<batch>` th
    - `python3 $B/tools/passage_claims.py copytest $B --from-index $X --checked <date>`: 0 failing;
    - `python3 $B/tools/passage_claims.py dups $B --bank $B/bank/clinical-cme-claims-main`: the whole
      batch against itself and the bank at once; every DUP is dropped or rewritten to carry only
-     what the other lacks, every NEAR read (`--show` prints the statements, into the work folder's session only);
+     what the other lacks (one marked "lapsed, same id" took a lapsed claim's exact words: it
+     is reworded and kept, never dropped), every NEAR read (`--show` prints the statements, into the work folder's session only);
    - `python3 $B/tools/passage_claims.py report $B --bank $B/bank/clinical-cme-claims-main`: the
      points over the 10-claim cap (cut to the ten a clinician needs most; a point of another
      batch that is over it only by this batch's neighbour claims loses those, the bank already
