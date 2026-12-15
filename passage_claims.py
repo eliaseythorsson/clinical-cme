@@ -1044,88 +1044,43 @@ def claim_id(point, statement):
 
 # ---------------------------------------------------------------- the kind screen (#513)
 #
-# Signing is gated on `dose` and `threshold` (the engine's CLAIM_NEEDS_SIGNATURE), so a dose or a
-# cut-off filed as a recommendation, a mechanism or epidemiology is taught and keyed unsigned.
-# The screen lists those claims for the reader (a copytest note) and the checker (`report`'s
-# `kind_check`). It tests for a figure, not for units: in the bank of 2026-12-15 (3,394 claims) a
-# figure is found in 95% of dose and of threshold claims and in 2% of recommendation and
-# mechanism claims, where unit and comparison patterns found 73% and 62%. Epidemiology is all
-# rates and shares, so only a comparison next to a figure that is not a share flags it (6%).
-# trial_result and test_accuracy come before dose in the reader brief's tests: never flagged.
+# Signing is gated on `dose` and `threshold`, and on a figure under another kind (the engine's
+# `claim_needs_signature` in claims_format.py, the one copy of the screen; the bank's check.py
+# holds it word for word). The pass flags such claims for the reader (a copytest note) and the
+# checker (`report`'s `kind_check`), so the label is right where it is written: a dose lapses
+# on its product text and a threshold with its edition, and the signing page orders by kind.
 
-SCREENED = ("recommendation", "mechanism", "epidemiology")
-_UNIT = r"(?:mg|mcg|µg|μg|g|kg|ng|mL|ml|L|l|h|hr|hrs|min|d|mmol|mEq|IU|U|mmHg|bpm|cm|mm|m)\b"
-_NUM = r"\d+(?:[.,]\d+)?"
-_SHARE = (
-    r"(?:patients|people|persons|cases|those|adults|children|women|men|tests|episodes|procedures"
-    r"|participants|screened)"
-)
-# a number that is part of a name, a grade, a reference or a count, not a figure
-NOT_FIGURE = [
-    re.compile(r"(?<=[A-Za-zα-ωΑ-Ω])-?\d+(?:[.,/]\d+)*[A-Za-z]*"),  # P2Y12, IL-17A, NG12, PCV20
-    re.compile(r"\b\d+(?!\s*" + _UNIT + r")[A-Za-z]+\w*"),  # 4AT, 1D, 18F
-    re.compile(r"\b(?:19|20)\d\d\b(?!\s*" + _UNIT + r")"),  # an edition's year
-    re.compile(r"\b\d+(?:\.\d+){2,}\b"),  # a section, 1.7.4
-    re.compile(r"\(\s*\d\s*,\s*[A-D]\s*\)|\(\s*[IVX]+\s*,\s*\d\s*\)"),  # a grade, (1, C), (III, 1)
-    re.compile(
-        r"\b(?:grades?|stages?|type|class(?:es)?|tables?|fig\.?|figure|level|LoE|phase|step|tier"
-        r"|statement|section|recommendation|chapter|part|NYHA|CKD|toxin|serogroups?|genotypes?"
-        r"|factor|trisomy|chromosome|lead)\s+\d+(?:[.,/-]\d+)*",
-        re.I,
-    ),
-    re.compile(  # a share of a population, '20% of patients'
-        r"\b%s\s*%%(?:\s*(?:-|–|to)\s*%s\s*%%)?\s+of\s+(?:all\s+|the\s+)?%s\b"
-        % (_NUM, _NUM, _SHARE),
-        re.I,
-    ),
-    re.compile(r"\b%s\s+(?:%s|studies|trials|reports|series)\b" % (_NUM, _SHARE), re.I),  # a count
-]
-_WORD_NUM = (
-    r"(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fourteen|twenty|thirty"
-    r"|forty|forty-eight|seventy-two|a few|several)"
-)
-SPELLED_FIGURE = re.compile(
-    r"\b%s(?:\s+(?:to|or)\s+%s)?\s+(?:minutes?|hours?|days?|weeks?|months?|years?)\b"
-    % (_WORD_NUM, _WORD_NUM)
-    + r"|\b(?:once|twice|thrice|three times|four times)(?:\s+(?:a|per|each))?"
-    r"\s+(?:day|daily|week|weekly|month)\b"
-    r"|\b(?:once|twice|thrice)-?\s*(?:daily|weekly)"
-    r"|\b(?:yearly|annually|monthly|fortnightly|every day|each day|every other day|alternate-day)\b"
-    r"|\bday[- ]\d+\b",
-    re.I,
-)
-COMPARED = re.compile(
-    r"(?:[≥≤<>]|>=|<=)\s*" + _NUM + r"|\b(?:at least|more than|less than|fewer than|greater than"
-    r"|above|below|over|under|exceed(?:s|ing)?|no more than|at most|lower than|higher than"
-    r"|or more|or less|or above|or below|or higher|or lower)\s+" + _NUM,
-    re.I,
-)
-# after a compared figure, what makes it a rate, an age band or a count rather than a cut-off
-NOT_CUT = re.compile(
-    r"\s*(?:%|years?\b|patients\b|people\b|cases\b|reported\b|studies\b|in\b|of\b|per\b)"
+CLAIMS_FORMAT = "claims_format.py"
+REPO_CLAIMS_FORMAT = os.path.join(
+    "plugins", "clinical-cme", "skills", "clinical-cme", "scripts", "cme_engine", CLAIMS_FORMAT
 )
 
 
-def figures(statement):
-    """How many figures `statement` holds: numbers that are not part of a name, grade, reference
-    or count, and spelled-out durations and intervals. A count, never the words (they are ours,
-    but they stay in the work folder)."""
-    s = statement
-    for rx in NOT_FIGURE:
-        s = rx.sub(" ", s)
-    return len(re.findall(r"\d+(?:[.,]\d+)?", s)) + len(SPELLED_FIGURE.findall(statement))
+def cf():
+    """claims_format.py from beside this file (the claims-weekly run copies it into its tools
+    folder), else from the plugin of the repository this file is in."""
+    if "cf" not in _MODULES:
+        here = os.path.dirname(os.path.abspath(__file__))
+        for path in (os.path.join(here, CLAIMS_FORMAT), os.path.join(here, REPO_CLAIMS_FORMAT)):
+            if os.path.isfile(path):
+                spec = importlib.util.spec_from_file_location("claims_format", path)
+                module = importlib.util.module_from_spec(spec)
+                keep, sys.dont_write_bytecode = sys.dont_write_bytecode, True
+                try:
+                    spec.loader.exec_module(module)
+                finally:
+                    sys.dont_write_bytecode = keep
+                _MODULES["cf"] = module
+                break
+        else:
+            raise SystemExit("claims_format.py is neither beside passage_claims.py nor in its repo")
+    return _MODULES["cf"]
 
 
 def kind_flag(claim):
-    """True when a claim of a kind signing does not gate holds what may be a dose or a cut-off:
-    a figure in a recommendation or mechanism, a compared figure that is not a share, age or count
-    in epidemiology. A flag asks for the reader brief's kind tests again, nothing more."""
-    kind, st = claim.get("kind"), claim.get("statement") or ""
-    if kind in ("recommendation", "mechanism"):
-        return figures(st) > 0
-    if kind == "epidemiology":
-        return any(not NOT_CUT.match(st, m.end()) for m in COMPARED.finditer(st))
-    return False
+    """True when a claim of a kind signing does not gate holds what may be a dose or a cut-off
+    (a recommendation or mechanism with a figure, epidemiology with a compared figure)."""
+    return cf().claim_figure_flag(claim)
 
 
 KIND_NOTE = (

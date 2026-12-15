@@ -645,7 +645,7 @@ def _checks_warnings(args, checks):
     out = []
     if checks["keys_not_signed"]:
         out.append(
-            "%d key(s) rest on a claim not yet signed (a dose or threshold, or tier 3): kept, "
+            "%d key(s) rest on a claim not yet signed (a dose, threshold or figure, or tier 3): kept, "
             "marked for the examiner as expert opinion, not yet signed; their cards are not "
             "released" % checks["keys_not_signed"]
         )

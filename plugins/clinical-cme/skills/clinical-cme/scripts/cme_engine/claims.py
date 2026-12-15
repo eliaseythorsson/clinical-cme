@@ -13,12 +13,12 @@ import shlex
 
 from .claims_format import (
     CLAIM_FIELDS,
-    CLAIM_NEEDS_SIGNATURE,
     CLAIM_OPTIONAL,
     CLAIMS_LIVE,
     bank_from_files,
     bank_path,
     bank_readings_path,
+    claim_needs_signature,
     claim_reread,
     claim_reread_draw,
     claim_uses,
@@ -206,7 +206,7 @@ def claims_due(records, rnd, taken, n=CLAIMS_EXTRA_REREADS):
             claim_reread_draw(r["id"], "due:" + rnd) >= CLAIMS_SIGNED_SAMPLE
         ):
             continue
-        unsigned = r["kind"] in CLAIM_NEEDS_SIGNATURE and r["standing"] != "signed"
+        unsigned = claim_needs_signature(r) and r["standing"] != "signed"
         pool.append((not unsigned, claims_last_read(r), r["id"]))
     return [cid for _, _, cid in sorted(pool)[:n]]
 

@@ -400,6 +400,36 @@ def test_why_a_claim_may_not_carry_a_key():
     ]
 
 
+def test_a_figure_under_an_ungated_kind_needs_a_signature_as_a_threshold_does():
+    """#513: a cut-off filed as a recommendation is keyed only once signed, whatever its label;
+    the screen is the one check.py copies (claim_needs_signature)."""
+    cut = "Colchicine is avoided for a gout flare when creatinine clearance is below 30 mL/min."
+    plain = "Colchicine should not be given for a gout flare with a strong CYP3A4 inhibitor."
+    for cid, st in (("F1", cut), ("F2", plain)):
+        c = claim(cid, kind="recommendation", statement=st, fact=cid)
+        assert cme.claim_needs_signature(c) is (cid == "F1")
+    bank = cme.new_bank(
+        [
+            cme.claim_record(claim(cid, kind="recommendation", statement=st, fact=cid), "anna")
+            for cid, st in (("F1", cut), ("F2", plain))
+        ]
+    )
+    for cid in ("F1", "F2"):
+        bank = cme.claims_reduce(bank, corroborate("bjorn", cid))
+    assert cme.claim_uses(bank, "F2")["key"] is True
+    uses = cme.claim_uses(bank, "F1")
+    assert uses["key"] is False and uses["teach"] is True
+    assert uses["why"] == [
+        "a figure in a recommendation claim (a possible dose or cut-off) is keyed and carded "
+        "only once a physician has signed it"
+    ]
+    bank = cme.claims_reduce(bank, review("F1"), clinicians=CLINICIANS)
+    assert cme.claim_uses(bank, "F1")["key"] is True
+    # trial results and test accuracy hold figures by nature and are not gated by them
+    trial = claim("F3", kind="trial_result", statement=cut, fact="F3")
+    assert cme.claim_needs_signature(trial) is False
+
+
 def test_any_physician_signs_any_claim_the_writer_included():
     """ADR 0033: the claims are written by models, so the physician whose session wrote a claim
     may sign it; only a physician signs."""
