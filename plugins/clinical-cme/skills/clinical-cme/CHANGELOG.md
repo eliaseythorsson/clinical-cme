@@ -7,6 +7,12 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 
 ## Unreleased
 
+- **A guideline check's note says only what kind of change** (#506). The tag checker's one-line
+  note names the edition, date and kind of change ("amended in place, safety links, 2021–2025",
+  "new edition 2024"), never what a recommendation says: no dose, threshold, regimen or
+  eligibility. The central notes ship in `templates/guideline_checks.json`, so a recommendation's
+  content stays out of the public file; at the filing, the maintainer's `central-checks
+  --results` lists for review any note that names a number with a unit, or a dose.
 - **Looking up a command reads one small file** (#477, ADR 0036). Each command is described in
   a file of its own, `references/commands/<command>.md` (170 to 8,500 characters), where the one
   table was 64k; `commands.md` keeps every command's options (4.4k). `cme.py <command> --help`

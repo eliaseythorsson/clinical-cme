@@ -455,6 +455,40 @@ def test_central_checks_files_results_into_the_set_and_validates(copy_):
     assert central(copy_)["sets"]["Europe"]["superseded"] == [tags[0]]
 
 
+def test_central_checks_lists_notes_that_name_a_number_with_a_unit_or_a_dose(copy_):
+    # #506: a note names the edition, date and kind of change; one that names a dose, a threshold
+    # or a regimen is listed for the owner's review (Part B step 5). Filing still goes ahead.
+    out = central(copy_, "--list", str(copy_ / "lists"), "--region", "Europe")
+    lst = out["checkers"][0]
+    with open(lst["list"]) as fh:
+        tags = [line[2:].split(" — ")[0] for line in fh if line.startswith("- ")]
+    notes = [
+        "amended in place, safety links, 2021-2025",  # kind of change: fine
+        "Circulation 2025;151(13):e771-e862 (doi 10.1161/CIR.0000000000001309), online 30 Nov 2023",
+        "threshold lowered to 50 mg a day",  # a number with a unit
+        "kept the 7-day regimen",  # a number with a unit, joined by a hyphen
+        "below 2 mmol/L now",
+        "the dose for children changed",  # a dose, no number
+        "target 90%",
+    ]
+    lines = [
+        "Tag: %s | changed | - | https://example.org | %s" % (t, n) for t, n in zip(tags, notes)
+    ]
+    with open(lst["results"], "w") as fh:
+        fh.write("\n".join(lines) + "\n")
+    filed = central(copy_, "--results", lst["results"])
+    assert filed["filed"]["Europe"]["changed"] == len(notes)
+    assert filed["notes_to_check"] == {"Europe": sorted(tags[2:7])}
+    # a clean run lists none
+    out = central(copy_, "--list", str(copy_ / "l2"), "--region", "International")
+    lst = out["checkers"][0]
+    with open(lst["list"]) as fh:
+        t = [line[2:].split(" — ")[0] for line in fh if line.startswith("- ")][0]
+    with open(lst["results"], "w") as fh:
+        fh.write("Tag: %s | current | - | https://example.org | new edition 2024\n" % t)
+    assert central(copy_, "--results", lst["results"])["notes_to_check"] == {}
+
+
 def test_central_checks_refuses_results_that_would_not_validate_and_a_broken_file(copy_):
     out = central(copy_, "--list", str(copy_ / "lists"), "--region", "International")
     res = out["checkers"][0]["results"]

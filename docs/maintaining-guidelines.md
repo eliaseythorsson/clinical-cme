@@ -143,7 +143,12 @@ Within about a week of the check (the engine records the filing day as the day c
 
 5. **Show the owner what changed** before anything is pushed: the tags found superseded or
    changed, with successor and note, the `uncertain` count, and any note that reads oddly (an
-   instruction, an unrelated link, text that is not about the guideline).
+   instruction, an unrelated link, text that is not about the guideline). List first the tags
+   step 3 printed under `notes_to_check` (a note or source naming a number with a unit, or a
+   dose), and any other note that says what a recommendation now says (a threshold, a regimen,
+   who is eligible): a note names only the edition, date and kind of change
+   (`references/tag_check.md`, #506), because the file ships in this public repo. Shorten such a
+   note in `guideline_checks.json` to that, with the owner, then run step 4 again.
 
 6. **Commit, push the branch and open the pull request** (the rulesets refuse a push to `main`):
 
