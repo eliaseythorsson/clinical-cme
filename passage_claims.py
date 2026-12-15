@@ -25,10 +25,12 @@ What it prints holds ids, pages and counts, never a guideline's wording.
         each part of the decision, the card row's whole section, the neighbouring pages), whole
         PDF pages under `---- PDF p. N` headers. Beside them `meta.json` (pages, sources, urls;
         no wording), `gaps.json` and `gaps.md`: the named sources not in the library, the sources
-        that give no body text, the parts of a decision no page matches, the pages with no text
-        layer (OCRed with `--ocr` where `pdftoppm` and `tesseract` are), the statements carried
-        over from an earlier edition, and the pages the word cap cut. LIBRARY is the library
-        folder (its `_index/library.db` and `_index/cards.jsonl`; the PDFs in it).
+        with no https url for claims (the bank refuses a claim without one; give it in `--urls`
+        and gather again), the sources that give no body text, the parts of a decision no page
+        matches, the pages with no text layer (OCRed with `--ocr` where `pdftoppm` and
+        `tesseract` are), the statements carried over from an earlier edition, and the pages the
+        word cap cut. LIBRARY is the library folder (its `_index/library.db` and
+        `_index/cards.jsonl`; the PDFs in it).
 
     `select`, `gather` and `copytest` take `--from-index DIR` in place of LIBRARY (left out). DIR
     holds `library.db` (unpacked from `library.db.gz`) and `cards.jsonl`, as published on the
@@ -86,6 +88,9 @@ SECTION_SPAN = 6  # pages either side of a card row its section is taken from, a
 TOP_PER_PART = 3  # pages per part of the decision, by its words
 HEADING_PER_PART = 4  # pages per part whose section heading holds its words
 BODY_WORDS = 120  # words of body text a named source must give
+# the url a claim needs, as the bank's `check.py` takes it (#509): a source without one gives
+# claims that copytest would pass and the bank would refuse
+URL_RE = re.compile(r"^https://[^\s<>\"]+$")
 DUP, NEAR = 0.85, 0.70
 KINDS = {
     "recommendation",
@@ -705,6 +710,7 @@ def gather_point(lib, point, decision, claims=(), cap=CAP, urls=None, ocr=False,
         "carried_over": [],
         "cut_pages": [],
         "derived_sources": [],
+        "no_url": [],
     }
     meta = {"point": point, "docs": []}
     found = []
@@ -790,6 +796,8 @@ def gather_point(lib, point, decision, claims=(), cap=CAP, urls=None, ocr=False,
         )
         if derived:
             gaps["derived_sources"].append(tag)
+        if not URL_RE.match(url or ""):
+            gaps["no_url"].append(tag)
         carried = sorted(p for p in mine if CARRIED_RE.search(texts[(doc, p)]))
         crow = carried_rows(rows_of[doc], d.get("year"))
         for p in carried:
@@ -860,11 +868,23 @@ def gather_point(lib, point, decision, claims=(), cap=CAP, urls=None, ocr=False,
         )
     if any(
         gaps[k]
-        for k in ("missing_sources", "no_body", "uncovered_parts", "empty_pages", "cut_pages")
+        for k in (
+            "missing_sources",
+            "no_url",
+            "no_body",
+            "uncovered_parts",
+            "empty_pages",
+            "cut_pages",
+        )
     ):
         head.append("GAPS (read before writing; the gaps report has them too):")
         for tag in gaps["missing_sources"]:
             head.append("- named source not in the library: %s (no claims from it)" % tag)
+        for tag in gaps["no_url"]:
+            head.append(
+                "- %s: no https url for claims, so the bank refuses its claims: write none from "
+                "it (the session gives the url in urls.json and gathers the point again)" % tag
+            )
         for tag in gaps["no_body"]:
             head.append("- %s: no body text found beyond its card rows" % tag)
         for part in gaps["uncovered_parts"]:
@@ -933,6 +953,7 @@ GAP_KINDS = (
     ("carried_over", "statement carried over from an earlier edition"),
     ("cut_pages", "page cut by the word cap"),
     ("no_card_rows", "named source without card rows (gathered by the decision's words)"),
+    ("no_url", "source with no https url for claims (give it in urls.json, gather again)"),
     ("derived_sources", "source with no bank claim yet (check title, body, year, url)"),
 )
 
@@ -944,13 +965,13 @@ def gaps_markdown(all_gaps):
     out.append("| Gap | Points | Items |")
     out.append("|---|---|---|")
     for key, label in GAP_KINDS:
-        pts = [g for g in all_gaps if g[key]]
+        pts = [g for g in all_gaps if g.get(key)]
         out.append("| %s | %d | %d |" % (label, len(pts), sum(len(g[key]) for g in pts)))
     out.append("")
     for g in all_gaps:
         lines = []
         for key, label in GAP_KINDS:
-            for item in g[key]:
+            for item in g.get(key, []):  # a gaps.json from before a kind was added
                 if isinstance(item, dict):
                     item = ", ".join("%s %s" % (k, v) for k, v in item.items())
                 lines.append("- %s: %s" % (label, item))
@@ -1068,6 +1089,11 @@ def copytest_point(lib, point, meta, input_text, claims, checked=None):
         docs = [d for d in meta["docs"] if same(d)]
         if not docs:
             faults.append("source must be one of the point's SOURCE FOR CLAIMS lines")
+        elif not URL_RE.match(docs[0]["url"] or ""):
+            faults.append(
+                "the source has no https url for claims, so the bank refuses it: the session "
+                "gives one in urls.json and gathers the point again"
+            )
         elif c.get("url") != docs[0]["url"]:
             faults.append("url must be %s" % docs[0]["url"])
         m = re.fullmatch(r"p\. (\d+)", c.get("locator") or "")
@@ -1370,10 +1396,12 @@ def main(argv=None):
                 print("%s: %s" % (gp["point"], gp["error"]))
                 continue
             print(
-                "%s: missing %d, no body %d, uncovered parts %d, empty pages %d, carried %d, cut %d"
+                "%s: missing %d, no url %d, no body %d, uncovered parts %d, empty pages %d, "
+                "carried %d, cut %d"
                 % (
                     gp["point"],
                     len(gp["missing_sources"]),
+                    len(gp["no_url"]),
                     len(gp["no_body"]),
                     len(gp["uncovered_parts"]),
                     len(gp["empty_pages"]),
