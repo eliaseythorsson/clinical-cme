@@ -450,6 +450,10 @@ def cmd_blueprint_md(args):
 #
 # The default blueprint's central tag records; the procedure: docs/maintaining-guidelines.md.
 
+# A turn's web searches are one budget for the session and every helper (#500): `--list --searches
+# N` lists only the checks N covers, at one search a tag and a second for every other tag, and
+# gives each list its part. The 2026-12-15 run's 170 checks used up 200 with some left unsearched.
+CENTRAL_SEARCHES_PER_TAG = 1.5
 CENTRAL_FILE_RE = re.compile(r"^([a-z0-9-]+)_(checks|results)_(\d+)\.md$")
 # A note names the edition, date and kind of change, never what a recommendation says (#506,
 # tag_check.md): a number with a unit, or a dose, is listed for the owner's review (Part B step 5).
@@ -555,10 +559,10 @@ def central_problems(doc, today, bp_path=None):
     return out
 
 
-def central_due(s, tags, today, days, share=None):
+def central_due(s, tags, today, days, share=None, most=None):
     """The tags of one set to check: the default blueprint's tags as cited now (down the set's chain),
     not checked within `days`, never-checked first, then the oldest; at most ceil(len(tags) / share)
-    when `share` is given."""
+    when `share` is given, and at most `most` of those."""
     idx = cme.guideline_records(s)
     now = sorted({cme.current_tag(t, idx) for t in tags})
     due = sorted(
@@ -567,6 +571,8 @@ def central_due(s, tags, today, days, share=None):
     )
     if share:
         due = due[: int(math.ceil(len(now) / float(share)))]
+    if most is not None:
+        due = due[:most]
     return now, sorted(due)
 
 
@@ -595,7 +601,18 @@ def central_summary(doc, tags, today, days):
     return out
 
 
-def write_central_list(path, name, s, tags, today):
+def central_searches_line(searches):
+    """A list's part of the turn's web searches, as the checker reads it (#500)."""
+    return (
+        "Searches: at most %d web searches for this whole list (the run's searches are one budget, "
+        "shared with every other checker). First one a tag, tags of one body sharing a search of "
+        "that body's guideline list; then a second only where the first did not settle it. A tag "
+        "you had no search left for, or whose search was refused, gets **no line**: it comes due "
+        "again. Never write `current` or `uncertain` for a tag you did not search." % searches
+    )
+
+
+def write_central_list(path, name, s, tags, today, searches=None):
     idx = cme.guideline_records(s)
     lines = [
         "# Guideline tags to check (central records, set %s)" % name,
@@ -608,8 +625,10 @@ def write_central_list(path, name, s, tags, today):
         ),
         "Brief: references/tag_check.md. Write one line per tag into the output file:",
         "`Tag: <tag> | current|changed|superseded|uncertain | <the newer guideline, or -> | <source link> | <note>`",
-        "",
     ]
+    if searches is not None:
+        lines.append(central_searches_line(searches))
+    lines.append("")
     for t in sorted(tags):
         r = idx.get(t) or {}
         lines.append(
@@ -630,7 +649,10 @@ def cmd_central_checks(args):
     (templates/guideline_checks.json; --file for another copy). Alone: per set, what they say.
     --list DIR: per set (or --region), the tags due (not checked within --days, 90; never-checked
     first, then the oldest; at most ceil(N / --share) per set when given, else all due) written into
-    DIR as <set>_checks_<n>.md lists of at most 40, each beside its <set>_results_<n>.md.
+    DIR as <set>_checks_<n>.md lists of at most 40, each beside its <set>_results_<n>.md. With
+    --searches N (the web searches the run has for these checks, #500): only the checks N covers
+    (N / CENTRAL_SEARCHES_PER_TAG, split evenly over the sets), each list naming its part of N;
+    `held_back` counts the due tags left for the next run.
     --results F (repeatable): the checkers' `Tag:` lines filed into the set the file's name (or
     --region) names, each checked today; the file is then validated and written; notes_to_check
     lists, per set, the tags whose note names a number with a unit or a dose (#506), for the
@@ -668,28 +690,40 @@ def cmd_central_checks(args):
         for name in os.listdir(args.list):
             if CENTRAL_FILE_RE.match(name):
                 os.remove(os.path.join(args.list, name))
-        checkers, counts = [], {}
-        for name, s in sets.items():
-            if args.region and name != args.region:
-                continue
-            _, due = central_due(s, tags, today, args.days, args.share)
-            counts[name] = len(due)
+        if args.searches is not None and args.searches < 1:
+            cme.die("--searches is the web searches the run has for these checks, at least 1")
+        names = [n for n in sets if not args.region or n == args.region]
+        most = [None] * len(names)
+        if args.searches is not None:
+            each, extra = divmod(int(args.searches / CENTRAL_SEARCHES_PER_TAG), len(names))
+            most = [each + (1 if i < extra else 0) for i in range(len(names))]
+        chunks, counts, held = [], {}, {}
+        for name, cap in zip(names, most):
+            _, wanted = central_due(sets[name], tags, today, args.days, args.share)
+            _, due = central_due(sets[name], tags, today, args.days, args.share, cap)
+            counts[name], held[name] = len(due), len(wanted) - len(due)
             for n, chunk in enumerate(cme.tag_chunks(due), 1):
-                stem = os.path.join(args.list, "%s_%%s_%d.md" % (central_slug(name), n))
-                write_central_list(stem % "checks", name, s, chunk, today)
-                checkers.append(
-                    {
-                        "set": name,
-                        "list": os.path.abspath(stem % "checks"),
-                        "results": os.path.abspath(stem % "results"),
-                    }
-                )
-        print(
-            json.dumps(
-                {"ok": True, "count": sum(counts.values()), "due": counts, "checkers": checkers},
-                ensure_ascii=False,
-            )
-        )
+                chunks.append((name, n, chunk))
+        total = sum(counts.values())
+        checkers = []
+        for name, n, chunk in chunks:
+            stem = os.path.join(args.list, "%s_%%s_%d.md" % (central_slug(name), n))
+            # each list's part of the searches, by its tags (rounded down: the rest stays spare)
+            part = None if args.searches is None else args.searches * len(chunk) // max(total, 1)
+            write_central_list(stem % "checks", name, sets[name], chunk, today, part)
+            checker = {
+                "set": name,
+                "list": os.path.abspath(stem % "checks"),
+                "results": os.path.abspath(stem % "results"),
+                "tags": len(chunk),
+            }
+            if part is not None:
+                checker["searches"] = part
+            checkers.append(checker)
+        out = {"ok": True, "count": total, "due": counts, "checkers": checkers}
+        if args.searches is not None:
+            out.update(searches=args.searches, held_back=held)
+        print(json.dumps(out, ensure_ascii=False))
         return
     by_slug = {central_slug(n): n for n in sets}
     filed, missing, bad_total, not_listed, notes_to_check = {}, [], 0, [], {}
@@ -1258,7 +1292,10 @@ def cmd_apply_mapping(args):
 #                                 history, read only), its decision points with the guidelines cited
 #                                 now and their years, the leading journals of its area, and how many
 #                                 the cap still allows this month (with --papers)
-#   --found FILE --targets FILE   the papers a session found: each checked (an id, a kind, newer than
+#   --found FILE --targets FILE --searched N [--refused N]
+#                                 how the search went (the targets whose searches were answered,
+#                                 the web searches refused: `searched_line`, #500), and
+#                                 the papers a session found: each checked (an id, a kind, newer than
 #                                 a guideline its target cites, the criterion it names holds), the
 #                                 first the cap allows marked named this month, all merged into
 #                                 --papers (`--dry-run`: printed, nothing written)
@@ -1268,6 +1305,7 @@ def cmd_apply_mapping(args):
 # holds ids, names and dates only, each made one line of plain text: never a paper's text.
 
 MONTHLY_DAYS = 31  # the last month of the ledger's history
+MONTHLY_TARGETS = 12  # the targets a run searches, the weakest first (Part C step 5)
 MONTHLY_SHOWN_IN = "monthly-%s"  # `shown_in` of a paper the monthly job named, by month (YYYY-MM)
 MONTHLY_CRITERIA = (1, 2, 3)  # #245's criteria a search can meet (4 counts rounds)
 MONTHLY_TEXT_MAX = 120  # characters of a name field
@@ -1483,6 +1521,21 @@ def read_found(path):
     return out
 
 
+def searched_line(searched, of, refused):
+    """How the search went, in words: a run whose searches were refused found nothing because it
+    did not look, which a count of papers cannot say (#500)."""
+    if not of:
+        return "no target to search"
+    if searched <= 0:
+        return (
+            "not searched: every web search was refused (%d)" % refused
+            if refused
+            else "not searched"
+        )
+    line = "searched %d of %d targets" % (searched, of)
+    return line + (", %d web searches refused" % refused if refused else "")
+
+
 def cmd_monthly_papers(args):
     """The monthly job's papers (issue #278; docs/maintaining-guidelines.md, Part C)."""
     today = cme.today_from(args)
@@ -1509,6 +1562,7 @@ def cmd_monthly_papers(args):
                     "file": args.targets,
                     "since": doc["since"],
                     "left": doc["left"],
+                    "search": min(MONTHLY_TARGETS, len(doc["targets"])),
                     "library": doc["library"],
                     "then": "nothing to search: the cap is reached this month"
                     if not doc["left"]
@@ -1524,6 +1578,12 @@ def cmd_monthly_papers(args):
             cme.die("file not found: %s" % p)
     with open(args.targets, encoding="utf-8") as fh:
         targets = json.load(fh).get("targets") or []
+    of = min(MONTHLY_TARGETS, len(targets))
+    if args.searched is None or not 0 <= args.searched <= of or args.refused < 0:
+        cme.die(
+            "say how the search went: --searched N (the targets whose searches were answered, 0 to "
+            "%d) and --refused N (the web searches refused, 0 when none)" % of
+        )
     after, named, refused, over = add_monthly(records, read_found(args.found), targets, today)
     changed = after != records
     if changed and not args.dry_run:
@@ -1541,6 +1601,10 @@ def cmd_monthly_papers(args):
                 "changed": changed,
                 "file": args.papers,
                 "line": cme.papers_line([cme._paper_record(r) for r in named]),
+                "searched": args.searched,
+                "of": of,
+                "searches_refused": args.refused,
+                "searched_line": searched_line(args.searched, of, args.refused),
             },
             ensure_ascii=False,
         )
@@ -1603,6 +1667,7 @@ def build_parser():
     s.add_argument("--list")
     s.add_argument("--results", action="append")
     s.add_argument("--share", type=int)
+    s.add_argument("--searches", type=int)
     s.add_argument("--days", type=int, default=cme.TAG_FRESH_DAYS)
     s.add_argument("--validate", action="store_true")
     s = command("apply-mapping", cmd_apply_mapping)
@@ -1615,6 +1680,8 @@ def build_parser():
     s.add_argument("--days", type=int, default=MONTHLY_DAYS)
     s.add_argument("--targets")
     s.add_argument("--found")
+    s.add_argument("--searched", type=int)
+    s.add_argument("--refused", type=int, default=0)
     s.add_argument("--papers")
     s.add_argument("--dry-run", action="store_true")
     s = command("episode-index", cmd_episode_index)

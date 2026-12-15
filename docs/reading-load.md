@@ -33,8 +33,8 @@ role is cut. After changing a reference, paste the command's output here.
 | Evidence checker (each) | `evidence_check.md`, `checker_rules.md`, `standards_region.md`, `standards_kits.md`, `standards_cards.md` | 41,048 | 41,500 |
 | Evidence checker, every option on (figures, a position note's line, a library's rows, Scope keys or cards) | `evidence_check.md`, `checker_rules.md`, `evidence_figures.md`, `standards_kits_figures.md`, `standards_positions.md`, `evidence_rows.md`, `standards_evidence.md`, `evidence_scope.md`, `standards_region.md`, `standards_kits.md`, `standards_cards.md` | 62,315 | 62,500 |
 | Round checker, claims first (one a round) | `round_check.md`, `solver.md`, `claims_check.md`, `item_check.md`, `standards_region.md`, `standards_kits.md`, `standards_kits_claims.md`, `standards_lint_claims.md` | 24,342 | 24,500 |
-| Round checker with a tag list (tag_check.md reads checker_rules.md) | `round_check.md`, `solver.md`, `claims_check.md`, `item_check.md`, `standards_region.md`, `standards_kits.md`, `standards_kits_claims.md`, `standards_lint_claims.md`, `tag_check.md`, `checker_rules.md` | 31,314 | 31,500 |
-| Tag checker | `checker_rules.md`, `tag_check.md`, `standards_region.md` | 9,186 | 9,500 |
+| Round checker with a tag list (tag_check.md reads checker_rules.md) | `round_check.md`, `solver.md`, `claims_check.md`, `item_check.md`, `standards_region.md`, `standards_kits.md`, `standards_kits_claims.md`, `standards_lint_claims.md`, `tag_check.md`, `checker_rules.md` | 31,360 | 31,500 |
+| Tag checker | `checker_rules.md`, `tag_check.md`, `standards_region.md` | 9,232 | 9,500 |
 | Lookup: a command's options (commands.md, its list generated) | `commands.md` | 4,375 | 4,500 |
 | Lookup: one command (the largest of the generated files, one per command) | `commands/finish-prepare.md` | 8,861 | 9,000 |
 | Lookup: the work folder | `work_folder.md` | 11,956 | 12,000 |

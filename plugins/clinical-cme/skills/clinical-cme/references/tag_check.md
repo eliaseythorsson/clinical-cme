@@ -17,7 +17,7 @@ guideline for the learner's region and specialty (rule 2, `standards_region.md`)
 tagged?** "More appropriate" means the body rule 2.1 names first for the region, never simply
 a newer guideline from another region.
 
-1. **Search**, all tags in one parallel batch: the society's or body's own guideline list page
+1. **Search** (a `Searches:` line in your list comes first), all tags in one parallel batch: the society's or body's own guideline list page
    (the route of `checker_rules.md` §2 for a guideline recommendation), then PubMed for the guideline's title and
    "update" or "focused update".
 2. **Fetch** only where a search result does not settle it, all in one batch.

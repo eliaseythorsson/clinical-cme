@@ -1,9 +1,23 @@
 # Task: monthly watch
 
-The 3rd of each month, 02:17 (Atlantic/Reykjavik). One session, one report: Part A (the central
-guideline checks) then Part C (papers newer than the guideline) of `docs/maintaining-guidelines.md`.
+The 3rd of each month, 02:17 (Atlantic/Reykjavik). One session, one report: Part C (papers newer
+than the guideline) **then** Part A (the central guideline checks) of `docs/maintaining-guidelines.md`.
 Model: Opus, the session and its helpers (ADR 0035). Budget: at most one helper per list in Part A (that part's own rule), none in
 Part C; at most 2 hours. No Mac.
+
+**Web searches are one budget.** A run is one turn, and a turn allows 200 web searches, counted
+together for the session and every helper (seen 2026-12-15, #500: Part A's checkers used all 200
+and every search of Part C was refused). So the run splits them, and the order is the guard:
+
+| Part | Searches | How it is kept |
+|---|---|---|
+| C, first | at most 40 | the session's own, made before any helper starts; it counts them |
+| A, second | 150 | `central-checks --list --searches 150` lists only the checks 150 covers and writes each list's part into the list |
+| spare | 10 | |
+
+A refused search is never tried again and never read as "nothing found": Part C reports it
+(`--refused`), a checker leaves the tag without a line. If the limit changes, change the three
+numbers here and nowhere else.
 
 The hard rule: guideline wording and PDFs live only on the owner's Mac and in the private
 `cme-library`; never in a public repository, an issue, a PR, a comment or a doc. Part A and Part C
@@ -28,11 +42,15 @@ write ids, tags, years and links only.
    it with `add_repo` for push if the tool is there and check once more); Claude_Docs answers a `guide`
    call; `data/state.json` of the store reads (`mkdir -p /tmp/papers`, then into
    `/tmp/papers/state.json`, which Part C step 2 then uses as it is). First failure: one line, stop.
-2. **Part A.** Follow `docs/maintaining-guidelines.md`, "Part A: the check", whole, including its
-   one Claude Doc. Keep the doc's link and its summary.
-3. **Part C.** Follow "Part C: papers newer than the guideline", steps 1 to 8. A failure in Part A
-   does not stop Part C, and the other way round; report both. The two parts' own "Finish" replies
-   go into the report below.
-4. **Report** as your final reply, 5 lines or fewer: Part A (the doc's link, counts by status, tags superseded or
-   changed by name), Part C (the step 8 line: papers named, `over_cap`, `refused`), token use with `repos: scope` or `repos: attached <names>` (README "Preflight"). A
+2. **Part C, first.** Follow `docs/maintaining-guidelines.md`, "Part C: papers newer than the
+   guideline", steps 1 to 8, with at most 40 web searches (step 5 counts them). No helper is
+   started before Part C's step 5 has ended.
+3. **Part A.** Follow "Part A: the check", whole, including its one Claude Doc, with `--searches 150`
+   in its step 2. Keep the doc's link and its summary. A failure in Part C does not stop Part A,
+   and the other way round; report both. The two parts' own "Finish" replies go into the report
+   below.
+4. **Report** as your final reply, 5 lines or fewer: Part C (the step 8 line: papers named, how
+   the search went in `searched_line`'s words, `over_cap`, `refused`), Part A (the doc's link,
+   counts by status, tags superseded or changed by name, tags listed that got no line, tags held
+   back), token use with `repos: scope` or `repos: attached <names>` (README "Preflight"). A
    result of Part A is filed later in a session with the owner (Part B), not here.
