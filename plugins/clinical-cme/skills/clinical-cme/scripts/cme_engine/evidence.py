@@ -960,7 +960,7 @@ def cmd_evidence_match(args):
         out["say"] = newer[0]
     misses = ladder_misses(args.work, indexes, claims, confirmed)
     rows_held = any(index.row_count for index in indexes)
-    if cites or rows_held or misses or learner_library(args.work):
+    if cites or rows_held or misses:
         out["read"] = ROWS_READ
     if misses:
         out["library"] = "not brought in"
