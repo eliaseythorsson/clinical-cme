@@ -45,7 +45,9 @@ What it prints holds ids, pages and counts, never a guideline's wording.
         with the point's input or with ANY page of the point's named sources. Exit 1 on a fault,
         on a named point with no claims, and when no claim was read at all; exit 2 on a folder
         with no `meta.json` or an id not in it. `--points` (here and in `gather`) takes ids
-        separated by spaces or commas, and may be repeated.
+        separated by spaces or commas, and may be repeated. A `note: kind` (never a fault) names a
+        recommendation or mechanism with a figure, or epidemiology with a compared figure: a dose
+        or cut-off there escapes signing, which is gated on `dose` and `threshold` (#513).
 
     python3 passage_claims.py dups FOLDER --bank BANK [--show]
         Every claim of the batch (`FOLDER/out/*.jsonl`) against every other claim of the batch
@@ -56,7 +58,8 @@ What it prints holds ids, pages and counts, never a guideline's wording.
     python3 passage_claims.py report FOLDER [--cap 10]
         Counts per point, kind and domain, the points over the cap or under two claims, the gaps
         report's totals, the points with no claims file, and the claims whose words match a
-        neighbouring point's decision better than their own (`misfiled`). Exit 1 over the cap.
+        neighbouring point's decision better than their own (`misfiled`), and the claims the kind
+        screen flags (`kind_check`: id, point, kind). Exit 1 over the cap.
 
 Each input also lists the point's neighbours: the other points of its sub-topic and those whose
 decision shares two words with it (the blueprint's, `--blueprint` or as evidence_index finds it,
@@ -1039,6 +1042,99 @@ def claim_id(point, statement):
     return "pas-" + hashlib.sha256(("%s|%s" % (point, statement)).encode()).hexdigest()[:16]
 
 
+# ---------------------------------------------------------------- the kind screen (#513)
+#
+# Signing is gated on `dose` and `threshold` (the engine's CLAIM_NEEDS_SIGNATURE), so a dose or a
+# cut-off filed as a recommendation, a mechanism or epidemiology is taught and keyed unsigned.
+# The screen lists those claims for the reader (a copytest note) and the checker (`report`'s
+# `kind_check`). It tests for a figure, not for units: in the bank of 2026-12-15 (3,394 claims) a
+# figure is found in 95% of dose and of threshold claims and in 2% of recommendation and
+# mechanism claims, where unit and comparison patterns found 73% and 62%. Epidemiology is all
+# rates and shares, so only a comparison next to a figure that is not a share flags it (6%).
+# trial_result and test_accuracy come before dose in the reader brief's tests: never flagged.
+
+SCREENED = ("recommendation", "mechanism", "epidemiology")
+_UNIT = r"(?:mg|mcg|µg|μg|g|kg|ng|mL|ml|L|l|h|hr|hrs|min|d|mmol|mEq|IU|U|mmHg|bpm|cm|mm|m)\b"
+_NUM = r"\d+(?:[.,]\d+)?"
+_SHARE = (
+    r"(?:patients|people|persons|cases|those|adults|children|women|men|tests|episodes|procedures"
+    r"|participants|screened)"
+)
+# a number that is part of a name, a grade, a reference or a count, not a figure
+NOT_FIGURE = [
+    re.compile(r"(?<=[A-Za-zα-ωΑ-Ω])-?\d+(?:[.,/]\d+)*[A-Za-z]*"),  # P2Y12, IL-17A, NG12, PCV20
+    re.compile(r"\b\d+(?!\s*" + _UNIT + r")[A-Za-z]+\w*"),  # 4AT, 1D, 18F
+    re.compile(r"\b(?:19|20)\d\d\b(?!\s*" + _UNIT + r")"),  # an edition's year
+    re.compile(r"\b\d+(?:\.\d+){2,}\b"),  # a section, 1.7.4
+    re.compile(r"\(\s*\d\s*,\s*[A-D]\s*\)|\(\s*[IVX]+\s*,\s*\d\s*\)"),  # a grade, (1, C), (III, 1)
+    re.compile(
+        r"\b(?:grades?|stages?|type|class(?:es)?|tables?|fig\.?|figure|level|LoE|phase|step|tier"
+        r"|statement|section|recommendation|chapter|part|NYHA|CKD|toxin|serogroups?|genotypes?"
+        r"|factor|trisomy|chromosome|lead)\s+\d+(?:[.,/-]\d+)*",
+        re.I,
+    ),
+    re.compile(  # a share of a population, '20% of patients'
+        r"\b%s\s*%%(?:\s*(?:-|–|to)\s*%s\s*%%)?\s+of\s+(?:all\s+|the\s+)?%s\b"
+        % (_NUM, _NUM, _SHARE),
+        re.I,
+    ),
+    re.compile(r"\b%s\s+(?:%s|studies|trials|reports|series)\b" % (_NUM, _SHARE), re.I),  # a count
+]
+_WORD_NUM = (
+    r"(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fourteen|twenty|thirty"
+    r"|forty|forty-eight|seventy-two|a few|several)"
+)
+SPELLED_FIGURE = re.compile(
+    r"\b%s(?:\s+(?:to|or)\s+%s)?\s+(?:minutes?|hours?|days?|weeks?|months?|years?)\b"
+    % (_WORD_NUM, _WORD_NUM)
+    + r"|\b(?:once|twice|thrice|three times|four times)(?:\s+(?:a|per|each))?"
+    r"\s+(?:day|daily|week|weekly|month)\b"
+    r"|\b(?:once|twice|thrice)-?\s*(?:daily|weekly)"
+    r"|\b(?:yearly|annually|monthly|fortnightly|every day|each day|every other day|alternate-day)\b"
+    r"|\bday[- ]\d+\b",
+    re.I,
+)
+COMPARED = re.compile(
+    r"(?:[≥≤<>]|>=|<=)\s*" + _NUM + r"|\b(?:at least|more than|less than|fewer than|greater than"
+    r"|above|below|over|under|exceed(?:s|ing)?|no more than|at most|lower than|higher than"
+    r"|or more|or less|or above|or below|or higher|or lower)\s+" + _NUM,
+    re.I,
+)
+# after a compared figure, what makes it a rate, an age band or a count rather than a cut-off
+NOT_CUT = re.compile(
+    r"\s*(?:%|years?\b|patients\b|people\b|cases\b|reported\b|studies\b|in\b|of\b|per\b)"
+)
+
+
+def figures(statement):
+    """How many figures `statement` holds: numbers that are not part of a name, grade, reference
+    or count, and spelled-out durations and intervals. A count, never the words (they are ours,
+    but they stay in the work folder)."""
+    s = statement
+    for rx in NOT_FIGURE:
+        s = rx.sub(" ", s)
+    return len(re.findall(r"\d+(?:[.,]\d+)?", s)) + len(SPELLED_FIGURE.findall(statement))
+
+
+def kind_flag(claim):
+    """True when a claim of a kind signing does not gate holds what may be a dose or a cut-off:
+    a figure in a recommendation or mechanism, a compared figure that is not a share, age or count
+    in epidemiology. A flag asks for the reader brief's kind tests again, nothing more."""
+    kind, st = claim.get("kind"), claim.get("statement") or ""
+    if kind in ("recommendation", "mechanism"):
+        return figures(st) > 0
+    if kind == "epidemiology":
+        return any(not NOT_CUT.match(st, m.end()) for m in COMPARED.finditer(st))
+    return False
+
+
+KIND_NOTE = (
+    "kind: a %s with a figure: by the kind tests in order, a dose (any amount, frequency or "
+    "duration of a drug) is `dose` and a cut-off, target, time window or interval that changes "
+    "what is done is `threshold`; otherwise it stays (signing is gated on those two kinds)"
+)
+
+
 def copytest_point(lib, point, meta, input_text, claims, checked=None):
     """[(claim id, [faults], [notes])] of a point's claims. The eight-word test compares a
     statement with the point's input and with EVERY page of the point's named sources (fault
@@ -1115,6 +1211,8 @@ def copytest_point(lib, point, meta, input_text, claims, checked=None):
             words = eight_words(st)
             pos = sorted({i + 1 for i in range(len(words) - 7) if tuple(words[i : i + 8]) in hit})
             faults.append("eight-word overlap starting at word(s) %s of the statement" % pos)
+        if kind_flag(c):
+            notes.append(KIND_NOTE % c["kind"])
         out.append((c.get("id"), faults, notes))
     return out
 
@@ -1187,7 +1285,7 @@ def find_dups(new, bank):
 def report(folder, cap=CLAIMS_CAP):
     meta = _read_json(os.path.join(folder, "meta.json"), {})
     gaps = _read_json(os.path.join(folder, "gaps.json"), [])
-    per, wrong = {}, []
+    per, wrong, kind_check = {}, [], []
     kinds, domains = collections.Counter(), collections.Counter()
     for f in sorted(glob.glob(os.path.join(folder, "out", "*.jsonl"))):
         point = os.path.basename(f)[: -len(".jsonl")]
@@ -1200,6 +1298,8 @@ def report(folder, cap=CLAIMS_CAP):
         for c in claims:
             kinds[c.get("kind")] += 1
             domains[point.split("-")[0]] += 1
+            if kind_flag(c):
+                kind_check.append({"id": c.get("id"), "point": point, "kind": c.get("kind")})
     return {
         "points": len(meta),
         "claims": sum(per.values()),
@@ -1209,6 +1309,8 @@ def report(folder, cap=CLAIMS_CAP):
         "no_claims_file": sorted(p for p in meta if p not in per),
         # claims whose words match a neighbouring point's decision better than their own
         "misfiled": [{"id": i, "point": p, "better": b} for i, p, b in wrong],
+        # claims of a kind signing does not gate that may hold a dose or a cut-off (#513)
+        "kind_check": kind_check,
         "kinds": dict(kinds),
         "domains": dict(domains),
         "gaps": {k: sum(len(g.get(k, [])) for g in gaps) for k, _ in GAP_KINDS},

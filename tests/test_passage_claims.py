@@ -793,3 +793,85 @@ def test_a_glossary_or_contents_page_is_known_with_its_lines_joined_as_the_index
     assert pc.is_glossary("Glossary\nWidget: a small part.")  # as the PDF's lines give it
     assert not pc.is_glossary("Glossary terms for widgets are agreed in the widget panel.")
     assert not pc.is_glossary("Widget therapy is dosed by weight. " + "Sprockets turn. " * 20)
+
+
+# ---------------------------------------------------------------- #513: the kind screen
+
+
+def test_the_kind_screen_flags_a_figure_in_a_kind_that_signing_does_not_gate():
+    def flag(statement, kind="recommendation"):
+        return pc.kind_flag({"statement": statement, "kind": kind})
+
+    # a cut-off, a target, a dose, a time window or an interval, in digits or spelled out
+    for st in (
+        "Refit the flange when the widget count is below 30.",
+        "Raise the sprocket target to 3-4 after a second failure.",
+        "Give 5 mg of sprocket therapy to adults lacking widgets.",
+        "Oil the gizmo within 72 hours of fitting.",
+        "Keep sprocket therapy going for seven days after the flange is refitted.",
+        "Count gizmo levels yearly in widget carriers.",
+        "Sprocket therapy taken twice-weekly fails more often than daily dosing.",
+    ):
+        assert flag(st), st
+    assert flag("Widget wear speeds up once the flange is under 1.5 mm deep.", "mechanism")
+    # numbers that are part of a name, a grade, a reference, a share or a count are not figures
+    for st in (
+        "WS 2031 (1, C) suggests P2Y12 sprockets for grade 2 widget wear, as table 4.1 says.",
+        "Under NG12, the 4AT is used first (1D), and PCV20 is preferred over PPV23.",
+        "Gizmo checks are advised because flange cracks occur in up to 20% of patients.",
+        "A series of 7 patients took sprocket therapy for widget deficiency (statement 3.2.1).",
+    ):
+        assert not flag(st), st
+    # epidemiology: a compared figure that is not a share, an age or a count
+    assert flag("Widget failure is likeliest when the pulley gap is above 20 mm.", "epidemiology")
+    for st in (
+        "Flange cracks occur in up to 60% of widgets and in over 75% after sprocket surgery.",
+        "In carriers aged over 65 years, about 15% develop gizmo wear within 2 years.",
+    ):
+        assert not flag(st, "epidemiology"), st
+    # dose and threshold are already gated; trial results and test accuracy come before dose
+    for kind in ("dose", "threshold", "trial_result", "test_accuracy"):
+        assert not flag("Give 5 mg of sprocket therapy when the count is below 30.", kind)
+
+
+def test_copytest_notes_and_the_report_lists_a_flagged_claim_without_failing_it(tmp_path, capsys):
+    folder, batch = two_point_batch(tmp_path)
+    meta = json.loads((batch / "meta.json").read_text(encoding="utf-8"))["WID-01a#1"]
+    src, url = meta["docs"][0]["source"], meta["docs"][0]["url"]
+    claims = [
+        claim(
+            "WID-01a#1",
+            "Adults lacking widgets take 5 mg of sprocket therapy each day.",
+            3,
+            src,
+            url,
+        ),
+        claim(
+            "WID-01a#1",
+            "Sprocket therapy is held when the widget count falls below 30.",
+            3,
+            src,
+            url,
+            kind="recommendation",
+        ),
+        claim(
+            "WID-01a#1",
+            "Sprocket therapy is chosen by the widget's colour.",
+            3,
+            src,
+            url,
+            kind="recommendation",
+        ),
+    ]
+    out = batch / "out" / "WID-01a#1.jsonl"
+    out.write_text("".join(json.dumps(c) + "\n" for c in claims), encoding="utf-8")
+    # a note for the reader, never a fault: a reader must be able to keep a right label
+    assert pc.main(["copytest", folder, str(batch), "--points", "WID-01a#1"]) == 0
+    lines = capsys.readouterr().out.splitlines()
+    noted = [i for i, line in enumerate(lines) if "note: kind: a recommendation" in line]
+    assert len(noted) == 1 and claims[1]["id"] in lines[noted[0] - 1]
+    assert lines[-1] == "3 claims, 0 failing"
+    # the checker's list: ids, points and kinds only, never the words
+    assert pc.report(str(batch))["kind_check"] == [
+        {"id": claims[1]["id"], "point": "WID-01a#1", "kind": "recommendation"}
+    ]

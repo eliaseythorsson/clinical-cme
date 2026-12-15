@@ -160,7 +160,9 @@ instructions may name for temporary files, `/tmp` and every other temporary fold
    with N your claim count (`--points` takes several ids, spaced or comma-separated; `nothing was
    tested` or `FAIL: no claims file` means a wrong id or folder, never a pass); then the
    bank's `check.py --submission "$B/out/<POINT>.jsonl"` must say `0 problems`. A `note` that a
-   page is outside the input is no fault: the checker reads that page.
+   page is outside the input is no fault: the checker reads that page. A `note: kind` names a
+   claim of an ungated kind with a figure in it: apply the `kind` tests below again and relabel
+   it if it is a dose or a cut-off; if it is neither, keep the label (the note is no fault).
 5. `date -u +%FT%TZ >> "$B/log/<POINT>.txt"` and, on a third line, the claim count (and a few
    words if fewer than 2, or if you flagged a claim for another point).
 
@@ -199,7 +201,9 @@ ratio, also at a stated cut-off); `dose` (any amount, ratio, frequency, duration
 dose-adjustment rule of a drug or product, a course length too); `threshold` (any numeric
 cut-off, target, time window or monitoring interval that changes what is done); otherwise
 `recommendation`, `mechanism` or `epidemiology`. A recommendation with a dose figure is `dose`,
-with a cut-off or time window `threshold`.
+with a cut-off or time window `threshold`. Signing is gated on `dose` and `threshold` only, so a
+dose or cut-off under another kind is taught and keyed unsigned; when a figure might be either,
+choose `dose` or `threshold`.
 
 Fields, exactly: `id`, `point`, `statement`, `kind`, `tier` (1), `source` (the `SOURCE FOR
 CLAIMS` object of the guideline it came from), `url` (its `URL FOR CLAIMS`), `locator` (`p. N`,
@@ -240,8 +244,9 @@ ids, verdicts, pages and counts, never guideline wording.
    `select` picks it again and it is written afresh; nothing of it is kept, so nothing has to be
    stored outside the batch folder. Never send part of a point: `select` skips a point with any
    claim in the bank, so the held part would never come back. Kind mislabels count apart:
-   relabel them all (every dose and threshold claim, and every claim of another kind with a
-   dose- or threshold-like figure), since signing is gated on those kinds.
+   relabel them all (every dose and threshold claim, and every claim `report` lists under
+   `kind_check`: a recommendation or mechanism with a figure, an epidemiology claim with a
+   compared figure), since signing is gated on those kinds.
 
    Why a full read and not a stop: with seven kinds, each sampled in a dozen or two, some kind
    goes over 5% by chance in a third to a half of batches even when the true fault rate is 2%
