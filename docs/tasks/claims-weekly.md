@@ -67,7 +67,7 @@ task and the audit's round are named from `RUN`, never from `TODAY`, so a second
   them in the report. Nothing of theirs is in `main`, so this run does their work again: the inbox
   merge from `state/merged`, `select` picks their points, the audit's sample can draw their claims
   (the 8-week exclusion sees only readings in `main`).
-- Batch folder `B=$W/_passage_w$TODAY`. Put `passage_claims.py`, `evidence_index.py` (repo root), `library_format.py` and `claims_format.py` (both `plugins/clinical-cme/skills/clinical-cme/scripts/cme_engine/`) from `$W/cme` into `$B/tools/`, and the default `blueprint.json` (`plugins/clinical-cme/skills/clinical-cme/templates/`) beside them.
+- Batch folder `B=$W/_passage_w$TODAY`. Put `passage_claims.py`, `evidence_index.py` (repo root), `library_format.py` and `claims_format.py` (both `plugins/clinical-cme/skills/clinical-cme/scripts/cme_engine/`) from `$W/cme` into `$B/tools/`, and the default `blueprint.json` and `guideline_checks.json` (both `plugins/clinical-cme/skills/clinical-cme/templates/`) beside them.
 
 ### 3. Housekeeping
 
@@ -170,7 +170,8 @@ In a fresh clone of the bank's `main` (after the PRs above have merged, or as it
    `successors.json`: a row is added only in a session with the owner (the bank's `FORMAT.md`,
    "Confirming an edition"). `lapsed` empty: no branch. Otherwise the same command without
    `--dry-run` on branch `lapse/$RUN`, `check.py` and tests, a PR "Lapse superseded guidelines
-   $TODAY (clinical-cme#454)" with ids only, auto-merge on.
+   $TODAY (clinical-cme#454)" with ids only, auto-merge on. Next week's passage pass writes the
+   lapsed points again from the new edition, once the library holds it (#546).
 5. **Editions to confirm.** `python3 $B/tools/passage_claims.py editions --from-index $X --bank
    <that clone>` sets the bank's sources against the library's tags. The report's line 3 names
    each pair of `to_confirm` (`old → new`, its claims), each tag of `not_in_library`, and each tag
@@ -192,7 +193,7 @@ report is counts.
   is not null (or the PR is merged).
 - Remove `$W/_passage_w$TODAY` and `$W/cme-library`.
 - Reply with the report, **5 lines or fewer**, and name `RUN` in line 5: (1) inbox: claims, readings, signatures merged, refused;
-  demoted; (2) passage pass: points selected, claims written (and how many of them for neighbouring
+  demoted; (2) passage pass: points selected (and how many written again after a lapse), claims written (and how many of them for neighbouring
   points), claims sampled and faults by kind, kinds read in full (claims read, faults), points
   held back, pages that answer no point (point, tag, page), PRs;
   (3) audit: readings, disagreements, lapsed, editions to confirm (`old → new`), PR; (4) comments: read, suggestions written, notes; (5)
