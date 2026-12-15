@@ -8,9 +8,9 @@ Times are Atlantic/Reykjavik (no daylight saving, equal to UTC).
 
 | Task | Schedule | Model | Needs the Mac | Repos and access | Connectors | Inputs | Outputs | Budget | Last measured tokens |
 |---|---|---|---|---|---|---|---|---|---|
-| [overnight-prep](overnight-prep.md) | nightly 02:32 | as the skill sets its helpers (#453) | no | none | the learner's store (artifact page "Clinical CME") | the store | the next round, prepared in the store | the skill's own | not measured yet |
-| [claims-weekly](claims-weekly.md) | Sunday 22:41 | Opus (session, 4 readers, checker, audit reader) | no | `clinical-cme-claims` (push), `cme-library` branch `index` (read), `clinical-cme` (read, public) | none; the artifact database tools of the inbox page and the signing page | the bank, the claims inbox, the signing page, the text in `cme-library` | PRs to the bank with auto-merge on, suggestions on the signing page, readings | at most 6 helpers, 3 hours | not measured yet |
-| [monthly-watch](monthly-watch.md) | the 3rd of the month, 02:17 | Opus | no | `clinical-cme` (read, public, not attached), the ledger's library repo `cme-library` (push, only `suggested.jsonl`) | Claude_Docs | the web, the ledger (read only), `suggested.jsonl` | one Claude Doc of guideline checks, new lines in `suggested.jsonl` | at most one helper a list of Part A, none in Part C, 2 hours | not measured yet |
+| [overnight-prep](overnight-prep.md) | nightly 02:32 | as the skill sets its helpers (#453) | no | none (never push to `clinical-cme`) | the learner's store (artifact page "Clinical CME") | the store | the next round, prepared in the store | the skill's own | not measured yet |
+| [claims-weekly](claims-weekly.md) | Sunday 22:41 | Opus (session, 4 readers, checker, audit reader) | no | `clinical-cme-claims` (push), `cme-library` branch `index` (read), `clinical-cme` (read, public, never push) | none; the artifact database tools of the inbox page and the signing page | the bank, the claims inbox, the signing page, the text in `cme-library` | PRs to the bank with auto-merge on, suggestions on the signing page, readings | at most 6 helpers, 3 hours | not measured yet |
+| [monthly-watch](monthly-watch.md) | the 3rd of the month, 02:17 | Opus | no | `clinical-cme` (read, public, not attached, never push), the ledger's library repo `cme-library` (push, only `suggested.jsonl`) | Claude_Docs | the web, the ledger (read only), `suggested.jsonl` | one Claude Doc of guideline checks, new lines in `suggested.jsonl` | at most one helper a list of Part A, none in Part C, 2 hours | not measured yet |
 | [library-update](library-update.md) | on demand: "update the library" | Opus | **yes** | `cme-library` (push, branch `index`), `clinical-cme` (read) | none | the library folder on the Mac | the four index files on `cme-library` branch `index`, a report | none | not measured yet |
 
 `library-update` is not scheduled. The other three are scheduled tasks in the owner's account.
@@ -31,8 +31,18 @@ Times are Atlantic/Reykjavik (no daylight saving, equal to UTC).
 One command per repo, then one check per connector. Run them in this order; the first failure
 prints one line and the task stops. `<o>/<r>` is the owner and name.
 
+- **First, every scheduled task: no push to `clinical-cme`.** `gh api repos/eliaseythorsson/clinical-cme --jq .permissions.push`
+  must not print `true` (`false`, `null`, empty or an error all pass). Each scheduled task reads
+  untrusted text (web pages, submissions, bank files), and a session that reads it must not be
+  able to change the skill (#501, #520). The task's environment can attach and clone
+  `clinical-cme` whatever the prompt says, so this checks what the session got, not what it was
+  asked for. On `true`: `preflight failed: push access to clinical-cme; remove clinical-cme from
+  this task's repositories: see clinical-cme#455`. `library-update` is exempt: it runs in the
+  owner's chat on the Mac, reads no web page, and pushes only to `cme-library`.
 - A repo the task reads (public): `git ls-remote https://github.com/<o>/<r> HEAD` prints a hash.
-  A private repo (`cme-library`): attach it first with `add_repo`, then `git ls-remote <url the tool gives> index` prints a hash.
+  A private repo (`cme-library`): the environment may have attached it already, and `add_repo`
+  may be absent. If `add_repo` is among the tools and the repo is not attached, attach it; then
+  `git ls-remote <url add_repo gave, else https://github.com/<o>/<r>> index` prints a hash.
 - A repo the task pushes to: `gh api repos/<o>/<r> --jq .permissions.push` prints `true`.
 - A connector or the artifact pages: one cheap read (Claude_Docs: `guide` or a `read`; a page: `db_get` of one document).
 
@@ -41,7 +51,7 @@ The line to print, one line only, in this form:
 > `preflight failed: <what is missing> on <repo or connector>; <the fix>: see clinical-cme#455`
 
 For example: `preflight failed: Claude GitHub App not installed on cme-library, or the repo not attached: see clinical-cme#455`.
-Other causes: `no push access to clinical-cme-claims`; `"Allow auto-merge" is off on clinical-cme-claims`;
+Other causes: `push access to clinical-cme` (the first check); `no push access to clinical-cme-claims`; `"Allow auto-merge" is off on clinical-cme-claims`;
 `Claude_Docs connector not connected`. #455 is the owner's settings ticket.
 
 ## The prompts
@@ -73,7 +83,8 @@ Reply with your report in 5 lines or fewer, with your token use; never guideline
 ```
 
 The overnight prompt keeps its two original sentences, which are what starts the skill's
-prepare-only mode, and adds the third line. That task attaches no repo.
+prepare-only mode, and adds the third line. That task asks for no repo; what its environment
+attaches anyway is checked by the preflight's first line.
 
 ## Reports
 
