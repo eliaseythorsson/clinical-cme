@@ -73,9 +73,16 @@ Setup, once per session. `W` is the workspace folder, `B=$W/_passage_<batch>` th
      accept that the point gets no claims from it (say so in the batch issue);
    - *source gives no body text beyond card rows*: search the document's pages in the index for the discussion, and if the
      gather missed it, fix the cause (a new heading pattern, a page rule) and gather again;
-   - *part of the decision no page matches*: check whether the sources truly lack it (then a
-     reader writes nothing for it) or the words differ (gather again with the page added, or
-     file an issue for the rule);
+   - *part of the decision no page matches*: a part is looked for by the words its source
+     itself uses, so a word of the decision that is on none of the source's pages cannot cause
+     this gap (#512); the report names such words beside the part. Check whether the sources
+     truly lack the part (then a reader writes nothing for it) or say it in other words (gather
+     again with the page added, or file an issue for the rule);
+   - *part matched by one word only*: the source holds one of the part's words and a kept page
+     has it; the report names the words the source lacks. Not in the reader's input. Read the
+     lacking words: a word of the question's frame ("give", "look") is nothing; a word that
+     names the part's subject means the source most likely lacks the part, and a reader will
+     write nothing for it;
    - *page with no text layer*: the index holds no passage for the page (a scan, a
      figure, a blank page or a reference list): note it for the checker, who cannot read it either;
    - *carried over*: nothing to fix; the input tells the reader not to hunt for absent reasons;
@@ -310,7 +317,20 @@ Each fault is now prevented or reported by `passage_claims.py`, with a test in
 5. **A page without a text layer** came through empty. Now near-empty pages are flagged (and, in a PDF run, read
    by OCR where the tools exist).
 6. **Only one part of a two-part decision covered.** Now the decision is split into its parts,
-   pages are gathered for each, and a part no page matches is reported.
+   pages are gathered for each, and a part no page matches is reported. A part is looked for
+   by the words its source holds (#512): two thirds of these reports (102 of 155 over the whole
+   blueprint) could not have come out otherwise, whatever page was gathered, because the part
+   was asked for a word on no page of the source (a word of the decision's own, or any word of
+   one or two letters such as "CT"), or was left with too few words once those on more than
+   half the pages were set aside (a guideline on the part's own subject). Synonyms would not
+   have mended either. Now a word on no page is not asked for, short words in capitals are
+   read from the page, and the two least common of the source's frequent words are used when
+   fewer than two rarer ones are left. Over the blueprint: 155 such reports become 57, none
+   new; 35 parts matched by the one word their source holds are listed apart; the newly matched
+   parts have a bank claim citing a matching page as often as the parts that always matched
+   (16 of 19 against 208 of 246), and the parts still reported never do (0 of 9). The same
+   words choose each part's pages and decide whether a source gave body text, so inputs grow
+   by about 5% (5,535 to 5,803 words a point) and "no body text" reports fall from 120 to 61.
 7. **Statements carried over from an earlier edition** without their reasons sent readers hunting.
    Now such pages, and NICE rows dated before the edition, are flagged in the input.
 8. **The copy test's page rule pushed claims onto the point whose input held the page.** Now the
