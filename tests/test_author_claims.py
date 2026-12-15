@@ -196,11 +196,16 @@ def test_a_card_names_its_claims():
 def test_preparing_ahead_sends_the_author_to_the_claims_brief_only_with_the_setting_on(tmp_path):
     on = Learner(tmp_path / "on").setup(tmp_path / "on", config={"claims_first": True})
     assert "fetch" in turn(on, "--store", on.store())["next"]  # the bank's files first (#401)
-    brief = turn(on)["next"]["helpers"][0]["brief"]
+    helper = turn(on)["next"]["helpers"][0]
+    brief = helper["brief"]
     assert "author_claims.md" in brief and "author.md" not in brief.replace("author_claims", "")
+    # issue #496: only the claims-first author is started as the type that can fetch
+    assert helper["agent"] == "clinical-cme:cme-author-claims"
     off = Learner(tmp_path / "off").setup(tmp_path / "off")
-    brief = turn(off, "--store", off.store())["next"]["helpers"][0]["brief"]
+    helper = turn(off, "--store", off.store())["next"]["helpers"][0]
+    brief = helper["brief"]
     assert "references/author.md" in brief and "author_claims.md" not in brief
+    assert helper["agent"] == "clinical-cme:cme-author"
 
 
 def test_without_helpers_you_read_the_claims_brief(tmp_path):

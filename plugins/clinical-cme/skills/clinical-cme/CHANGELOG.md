@@ -7,6 +7,11 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 
 ## Unreleased
 
+- **A claims-first author can fetch its pages** (#496). With `claims_first` on, the author is
+  started as a new agent type, `cme-author-claims`, which carries the fetch and search tools its
+  brief (`author_claims.md`) needs; the default author keeps `cme-author`, with no outside source,
+  as its brief requires. A claims-first preparation no longer fails its first author and starts
+  it again as a general-purpose helper (about 122k tokens and two minutes a preparation).
 - **A guideline check's note says only what kind of change** (#506). The tag checker's one-line
   note names the edition, date and kind of change ("amended in place, safety links, 2021–2025",
   "new edition 2024"), never what a recommendation says: no dose, threshold, regimen or

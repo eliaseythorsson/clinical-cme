@@ -618,6 +618,8 @@ def test_turn_prepare_sends_back_once_then_publishes_with_the_findings(tmp_path)
     assert roles(o["next"]) == [("author", True, None)]
     assert "author_claims.md" in o["next"]["helpers"][0]["brief"]
     assert "Parts: revise" in o["next"]["helpers"][0]["brief"]
+    # issue #496: the claims-first author fetches its pages, so it starts as the type that can
+    assert o["next"]["helpers"][0]["agent"] == "clinical-cme:cme-author-claims"
     o = turn(w)  # the author is done: the round is checked again, never sent back again
     assert o["phase"] == "prepare_revising"
     assert roles(o["next"]) == [("checker", True, None)]  # no new claim, same stems: items only
@@ -733,6 +735,7 @@ def test_every_helper_names_the_plugin_s_own_agent_type(tmp_path):
     agents = os.path.join(here, "..", "plugins", "clinical-cme", "agents")
     for name, tools in (
         ("cme-author", "Read, Write, Edit, Bash"),
+        ("cme-author-claims", "Read, Write, Edit, Bash, WebFetch, WebSearch"),
         ("cme-checker", "Read, Write, Edit, Bash, WebFetch, WebSearch"),
     ):
         with open(os.path.join(agents, name + ".md"), encoding="utf-8") as fh:
