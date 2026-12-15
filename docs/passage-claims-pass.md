@@ -79,6 +79,12 @@ Setup, once per session. `W` is the workspace folder, `B=$W/_passage_<batch>` th
    - *carried over*: nothing to fix; the input tells the reader not to hunt for absent reasons;
    - *page cut by the word cap*: read the list; if a cut page matters, raise `--cap` for that
      point and gather it again (`--points`);
+   - *no https url for claims* (#509): the bank's `check.py` refuses every claim of the source,
+     and the reader's input says to write none from it. Find the url as for a derived source
+     (below) and gather the point again; the input, `meta.json` and `copytest` then all carry it.
+     Once a claim of that guideline is in the bank, later batches take its url from there, so a
+     url is needed once. A point whose only source still has none is held out of the readers'
+     lists and named in the batch report;
    - *derived source*: no claim of this guideline in the bank yet. Check title, body, year and
      url against the document's first pages in the index; never a DOI from memory. Give a url or a corrected body
      in `$B/urls.json` (`{"<tag>": "<url>"}` or `{"<tag>": {"url": ..., "body": ...}}`) and gather
@@ -136,8 +142,9 @@ instructions may name for temporary files, `/tmp` and every other temporary fold
 
 1. `date -u +%FT%TZ > "$B/log/<POINT>.txt"`.
 2. Read `"$B/in/<POINT>.txt"` whole (in pieces with `sed -n 'a,bp'` if long). It holds the
-   `DECISION` and its `PARTS`; `GAPS` (a named source not in the library, a part no page matches,
-   a page without text, pages the cap cut: do not hunt for what the gaps say is absent);
+   `DECISION` and its `PARTS`; `GAPS` (a named source not in the library, a source with no https
+   url, a part no page matches, a page without text, pages the cap cut: do not hunt for what the
+   gaps say is absent, and write no claim from a source with no https url);
    `OTHER DECISION POINTS NEAR THIS ONE`; the bank's claims, which you must not repeat even
    reworded or in part; then per guideline its `SOURCE FOR CLAIMS` and `URL FOR CLAIMS` (copy both
    exactly into every claim from it), a `NOTE` on statements carried over from an earlier

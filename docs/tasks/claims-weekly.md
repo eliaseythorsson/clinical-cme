@@ -104,7 +104,10 @@ and `report` take neither. The doc's step 1 clone of the bank is `$W/bank` (alre
   after the inbox merge.
 - Gather, then review the gaps report (the doc's step 4) yourself; a point whose named source is
   not in the library goes on in the report as a list of tags for the owner to add (he updates the
-  library on demand: `docs/tasks/library-update.md`).
+  library on demand: `docs/tasks/library-update.md`). A source with no https url: find it in the
+  document's pages in the index (never from memory), put it in `$B/urls.json` and gather those
+  points again (`--points`) before the readers start; a point whose only source still has none
+  is left out of the readers' lists, and its tag goes on the same list for the owner.
 - **Readers:** 4 Opus helpers (`clinical-cme:cme-author`), the 60 points split in four lists
   of about 15 by position in `points.json`, each with the reader brief. They run at the same time.
 - Batch checks (the doc's step 7) by the session, with the bank refreshed.

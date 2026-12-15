@@ -6,6 +6,7 @@ in a guideline's shape ("widgets", "sprockets", "gizmos"); none is a guideline's
 
 import json
 import os
+import re
 
 import pytest
 
@@ -39,16 +40,19 @@ def filler(n, words=60):
 
 def make_library(tmp_path, docs, cards):
     """A library folder as the owner keeps it: each document a text file whose pages are split
-    by form feeds (`docs`: [(tag, year, [page text], {page: heading})]), `_index/library.db`
-    with a passage per page under its heading, `_index/cards.jsonl` with `cards`
-    ([(point id, decision, tag, [rows])])."""
+    by form feeds (`docs`: [(tag, year, [page text], {page: heading}[, url])]),
+    `_index/library.db` with a passage per page under its heading, `_index/cards.jsonl` with
+    `cards` ([(point id, decision, tag, [rows])]). A document's record has an https url unless
+    a fifth item gives another (None: the library knows none, #509)."""
     folder = tmp_path / "library"
     (folder / "_index").mkdir(parents=True)
     header_docs, lines = [], []
-    for n, (tag, year, pages, heads) in enumerate(docs):
+    for n, (tag, year, pages, heads, *url) in enumerate(docs):
         name = tag + ".txt"
         (folder / name).write_text("\f".join(pages) + "\f", encoding="utf-8")
-        header_docs.append({"tag": tag, "file": name, "year": year, "pages": len(pages)})
+        record = {"tag": tag, "file": name, "year": year, "pages": len(pages)}
+        record["url"] = url[0] if url else "https://library.example/" + re.sub(r"\W+", "-", tag)
+        header_docs.append(record)
         for p, text in enumerate(pages, 1):
             loc = "p. %d" % p + (" · " + heads[p] if p in heads else "")
             if text.strip():  # a page with no text has no passage, as in the real index
@@ -599,6 +603,58 @@ def test_the_source_is_the_banks_by_tag_or_by_url_and_else_derived_with_the_owne
     )
     assert derived and url == "https://ab.example/w"
     assert src == {"title": "AB/CD widgets 2031", "body": "AB", "year": 2031}
+
+
+def test_a_source_with_no_https_url_is_a_gap_before_any_reader_and_a_copytest_fault(tmp_path):
+    # #509: a derived source with no url gave claims that copytest passed and the bank's
+    # check.py refused, found only after the readers had written them
+    p = "WID-01a#1"
+    decision = "Sprocket therapy dose in widget deficiency [WS widgets 2031]"
+    ws = ["Title page.", SPROCKET_ROW + " " + filler(2), SPROCKET_BODY + filler(3), filler(4)]
+    cards = [(p, decision, "WS widgets 2031", [row("r1", 2, SPROCKET_ROW)])]
+    for url in (None, "http://ws.example/widgets"):  # none, or one the bank refuses
+        folder = make_library(
+            tmp_path / str(bool(url)), [("WS widgets 2031", 2031, ws, {}, url)], cards
+        )
+        batch = tmp_path / str(bool(url)) / "batch"
+        lib = pc.Library(folder)
+        (gaps,) = pc.gather(lib, [p], str(batch))
+        assert gaps["no_url"] == ["WS widgets 2031"]
+        text = (batch / "in" / (p + ".txt")).read_text(encoding="utf-8")
+        assert "WS widgets 2031: no https url for claims" in text.split("==== GUIDELINE")[0]
+        assert "source with no https url for claims" in (batch / "gaps.md").read_text("utf-8")
+        meta = json.loads((batch / "meta.json").read_text(encoding="utf-8"))[p]
+        good = "Adults lacking widgets take 5 mg of sprocket therapy each day."
+        c = claim(p, good, 3, meta["docs"][0]["source"], meta["docs"][0]["url"])
+        ((_, faults, _),) = pc.copytest_point(lib, p, meta, text, [c])
+        assert any("no https url for claims" in f for f in faults)
+    # the session gives the url and gathers the point again: input, meta and copytest agree
+    urls = tmp_path / "urls.json"
+    urls.write_text(json.dumps({"WS widgets 2031": "https://ws.example/widgets"}), "utf-8")
+    assert (
+        pc.main(["gather", folder, "[]", "--out", str(batch), "--points", p, "--urls", str(urls)])
+        == 0
+    )
+    (gaps,) = json.loads((batch / "gaps.json").read_text(encoding="utf-8"))
+    assert gaps["no_url"] == []
+    text = (batch / "in" / (p + ".txt")).read_text(encoding="utf-8")
+    assert "URL FOR CLAIMS: https://ws.example/widgets" in text
+    meta = json.loads((batch / "meta.json").read_text(encoding="utf-8"))[p]
+    c = claim(p, good, 3, meta["docs"][0]["source"], "https://ws.example/widgets")
+    assert pc.copytest_point(lib, p, meta, text, [c]) == [(c["id"], [], [])]
+    # once that claim is in the bank, a later week finds the url there with no urls.json
+    (gaps,) = pc.gather(lib, [p], str(tmp_path / "later"), [c])
+    assert gaps["no_url"] == [] and gaps["derived_sources"] == []
+
+
+def test_a_gaps_json_from_before_the_no_url_kind_still_makes_a_report(tmp_path):
+    old = {k: [] for k, _ in pc.GAP_KINDS if k != "no_url"}
+    old.update(point="WID-01a#1", parts=1, missing_sources=["XY gizmos 2030"])
+    md = pc.gaps_markdown([old])
+    assert (
+        "| source with no https url for claims (give it in urls.json, gather again) | 0 | 0 |" in md
+    )
+    assert "named source not in the library: XY gizmos 2030" in md
 
 
 # ---------------------------------------------------------------- claims filed under a sibling
