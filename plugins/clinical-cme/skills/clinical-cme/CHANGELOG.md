@@ -7,6 +7,13 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 
 ## Unreleased
 
+- **A figure is keyed only once signed, whatever the claim's kind** (#513). A dose or a cut-off
+  written down as a recommendation, a mechanism or epidemiology used to escape the rule that a
+  dose or threshold carries a key or a card only once a physician has signed it. Now a
+  recommendation or mechanism with a figure, and an epidemiology claim with a compared figure
+  that is not a share, an age or a count, waits for a signature too, and is read again first
+  like an unsigned dose. On the bank today that is 48 more claims (1.4%), about a third of them
+  true doses or cut-offs; trial results and test accuracy are not affected.
 - **A claim of a point's guideline is titled by its tag** (#447). With `claims_first` on, the
   author's brief now says that a guideline a decision point names in brackets is the claim's
   source title, as written (`ESC endocarditis 2023`, not the publisher's long title), so the

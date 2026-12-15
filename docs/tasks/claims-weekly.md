@@ -67,7 +67,7 @@ task and the audit's round are named from `RUN`, never from `TODAY`, so a second
   them in the report. Nothing of theirs is in `main`, so this run does their work again: the inbox
   merge from `state/merged`, `select` picks their points, the audit's sample can draw their claims
   (the 8-week exclusion sees only readings in `main`).
-- Batch folder `B=$W/_passage_w$TODAY`. Put `passage_claims.py`, `evidence_index.py` (repo root) and `library_format.py` (`plugins/clinical-cme/skills/clinical-cme/scripts/cme_engine/`) from `$W/cme` into `$B/tools/`, and the default `blueprint.json` (`plugins/clinical-cme/skills/clinical-cme/templates/`) beside them.
+- Batch folder `B=$W/_passage_w$TODAY`. Put `passage_claims.py`, `evidence_index.py` (repo root), `library_format.py` and `claims_format.py` (both `plugins/clinical-cme/skills/clinical-cme/scripts/cme_engine/`) from `$W/cme` into `$B/tools/`, and the default `blueprint.json` (`plugins/clinical-cme/skills/clinical-cme/templates/`) beside them.
 
 ### 3. Housekeeping
 

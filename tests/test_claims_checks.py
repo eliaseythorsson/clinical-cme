@@ -24,7 +24,7 @@ def claim(cid, **fields):
     out = {
         "id": cid,
         "point": "WID-01a",
-        "statement": "Widgets are tuned once a week.",
+        "statement": "Widgets are tuned by hand.",
         "kind": "recommendation",
         "tier": 1,
         "source": {"title": "Widget handbook", "body": "Widget society", "year": 2025},

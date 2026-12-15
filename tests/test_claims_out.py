@@ -182,7 +182,7 @@ def test_a_file_of_the_same_round_already_written_keeps_its_claims(on):
     lines = [json.loads(x) for x in written(on).splitlines()]
     assert [(c["statement"], c["checked"]) for c in lines] == [
         ("Widgets are stored cold.", "2026-11-01"),
-        ("Widgets are tuned once a week.", DAY),
+        ("Widgets are tuned by hand.", DAY),
         ("Widgets are stored dry.", DAY),
     ]
 
