@@ -2,12 +2,16 @@
 
 Nightly 02:32 (Atlantic/Reykjavik). The skill in prepare-only mode: the next round is made ready
 while the learner sleeps. Behaviour is unchanged; this file only adds the preflight and the report.
-Model: as the skill sets its helpers (#453). Budget: the skill's own; nothing added here. No repo
-is attached and the Mac is not needed.
+Model: as the skill sets its helpers (#453). Budget: the skill's own; nothing added here. The task
+asks for no repo and the Mac is not needed. Its environment may still attach and clone
+`clinical-cme` (#520); the preflight stops the run if the session can push to it, since the
+preparation's checker helpers read web pages.
 
 ## Steps
 
-1. **Preflight** (`docs/tasks/README.md`, "Preflight"). Connector: the learner's store, the private
+1. **Preflight** (`docs/tasks/README.md`, "Preflight"). First,
+   `gh api repos/eliaseythorsson/clinical-cme --jq .permissions.push` must not print `true`; on
+   `true`, print the README's line for it and stop. Then the connector: the learner's store, the private
    artifact page "Clinical CME". Read `data/state.json` from it. If it cannot be read, print one
    line (`preflight failed: the Clinical CME artifact page cannot be read; open the app once and
    check the connector: see clinical-cme#455`) and stop.

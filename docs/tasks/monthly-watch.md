@@ -12,7 +12,8 @@ write ids, tags, years and links only.
 ## Access
 
 - `clinical-cme`: public. Clone read-only with `git clone --depth 1`; **do not attach it**. Part A
-  must have no write access to it.
+  must have no write access to it. The task's environment may attach it anyway (#501): the
+  preflight's first check stops the run if the session can push to it.
 - `cme-library` (the ledger's `profile.library`): attached with push, used only by Part C step 7,
   and only to write `suggested.jsonl`.
 - Connector: Claude_Docs (Part A's doc). The learner's store (the artifact page "Clinical CME") is
@@ -20,7 +21,8 @@ write ids, tags, years and links only.
 
 ## Steps
 
-1. **Preflight** (`docs/tasks/README.md`): `git ls-remote https://github.com/eliaseythorsson/clinical-cme HEAD`;
+1. **Preflight** (`docs/tasks/README.md`): first, `gh api repos/eliaseythorsson/clinical-cme --jq .permissions.push`
+   must not print `true` (#501; the line to print is in the README); then `git ls-remote https://github.com/eliaseythorsson/clinical-cme HEAD`;
    `gh api repos/eliaseythorsson/cme-library --jq .permissions.push`; Claude_Docs answers a `guide`
    call; `data/state.json` of the store reads (`mkdir -p /tmp/papers`, then into
    `/tmp/papers/state.json`, which Part C step 2 then uses as it is). First failure: one line, stop.
