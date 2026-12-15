@@ -1117,3 +1117,90 @@ def test_copytest_notes_and_the_report_lists_a_flagged_claim_without_failing_it(
     assert pc.report(str(batch))["kind_check"] == [
         {"id": claims[1]["id"], "point": "WID-01a#1", "kind": "recommendation"}
     ]
+
+
+# ---------------------------------------------------------------- newer editions (#517)
+
+
+def bank_claim(cid, title, kind="recommendation", standing="checked"):
+    return {"id": cid, "point": "ID-01a#1", "kind": kind, "standing": standing, "source": title}
+
+
+def test_a_family_is_the_tag_without_its_years_and_update_words():
+    assert pc.tag_family("Widget Society gears 2019") == ("widget society gears", 2019)
+    assert pc.tag_family("Widget-Society gears 2019, focused update 2025") == (
+        "widget society gears",
+        2025,
+    )
+    assert pc.tag_family("WS NG12 2015, updated 2026") == ("ws ng12", 2026)
+    assert pc.tag_family("WS NG42") == ("ws ng42", None)
+
+
+def test_a_bank_source_with_a_later_edition_in_the_library_is_listed_to_confirm():
+    tags = [
+        "Widget Society gears 2025",  # replaced the 2019 file
+        "Widget Society levers 2020",
+        "Widget Society levers 2024",  # both editions kept
+        "Widget Society pulleys 2021",  # current, no other edition
+        "Widget Society springs 2018",  # older than the bank's: never a successor
+        "WS NG42 2026",
+    ]
+    claims = [
+        bank_claim("a", "Widget Society gears 2019"),
+        bank_claim("b", "widget society GEARS 2019", kind="threshold"),
+        bank_claim("c", "Widget Society gears 2019", kind="trial_result"),  # never lapses
+        bank_claim("d", "Widget Society levers 2020"),
+        bank_claim("e", "Widget Society pulleys 2021"),
+        bank_claim("f", "Widget Society springs 2022"),
+        bank_claim("g", "WS NG42"),
+        bank_claim("h", {"title": "Widget Society cogs 2020"}, standing="lapsed"),
+    ]
+    got = pc.editions(tags, claims)
+    assert got["to_confirm"] == [
+        {
+            "tag": "Widget Society gears 2019",
+            "successor": "Widget Society gears 2025",
+            "claims": 2,
+            "held": False,
+        },
+        {
+            "tag": "Widget Society levers 2020",
+            "successor": "Widget Society levers 2024",
+            "claims": 1,
+            "held": True,
+        },
+        {"tag": "WS NG42", "successor": "WS NG42 2026", "claims": 1, "held": False},
+    ]
+    # gone from the library with no later tag of its family: renamed or removed, never guessed
+    assert got["not_in_library"] == [{"tag": "Widget Society springs 2022", "claims": 1}]
+    # a source with a successor on record is not asked about again
+    again = pc.editions(tags, claims, recorded=["widget society gears 2019"])
+    assert [x["tag"] for x in again["to_confirm"]] == ["Widget Society levers 2020", "WS NG42"]
+
+
+def test_an_undated_tag_the_library_still_holds_is_not_listed():
+    got = pc.editions(["WS NG42", "WS NG42 2026"], [bank_claim("g", "WS NG42")])
+    assert got == {"to_confirm": [], "not_in_library": []}
+
+
+def test_the_editions_command_reads_the_library_and_the_banks_record(tmp_path, capsys):
+    docs = [("Widget Society gears 2025", 2025, [filler(1)], {})]
+    lib = make_library(tmp_path, docs, [])
+    bank = tmp_path / "bank"
+    (bank / "claims" / "ID").mkdir(parents=True)
+    rows = [bank_claim("a", "Widget Society gears 2019")]
+    (bank / "claims" / "ID" / "ID-01a.jsonl").write_text(
+        "".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8"
+    )
+    assert pc.main(["editions", lib, "--bank", str(bank)]) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert [(x["tag"], x["successor"]) for x in out["to_confirm"]] == [
+        ("Widget Society gears 2019", "Widget Society gears 2025")
+    ]
+    assert (out["library_tags"], out["bank_claims"]) == (1, 1)
+    index = os.path.join(lib, "_index")
+    (bank / "successors.json").write_text(
+        json.dumps([{"tag": "Widget Society gears 2019", "successor": "Widget Society gears 2025"}])
+    )
+    assert pc.main(["editions", "--from-index", index, "--bank", str(bank)]) == 0
+    assert json.loads(capsys.readouterr().out)["to_confirm"] == []

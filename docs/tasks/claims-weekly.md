@@ -162,14 +162,19 @@ In a fresh clone of the bank's `main` (after the PRs above have merged, or as it
    one branch `audit/$RUN`; `python3 check.py` and the unit tests pass; PR titled "Weekly audit
    $TODAY: N readings (clinical-cme#454)", body counts only; turn on auto-merge. The usual rules raise or
    contest standings later; do not edit a standing by hand.
-4. **Lapse.** Build a successors file `$W/successors.json`, `[{"tag": ..., "successor": ...}]`,
-   from two sources only: the `superseded_by` of every record with status `superseded` in
-   `$W/cme/plugins/clinical-cme/skills/clinical-cme/templates/guideline_checks.json`, and newer
-   editions the owner has confirmed (he confirms them in a `library-update` chat; unconfirmed
-   ones are not used). None: skip the lapse. Otherwise `python3 tools/audit.py lapse --successors
-   $W/successors.json --date $TODAY --dry-run`, then for real on branch `lapse/$RUN`, `check.py`
-   and tests, a PR "Lapse superseded guidelines $TODAY (clinical-cme#454)" with ids only,
-   auto-merge on.
+4. **Lapse.** In the same clone: `python3 tools/audit.py lapse --checks
+   $W/cme/plugins/clinical-cme/skills/clinical-cme/templates/guideline_checks.json --date $TODAY
+   --dry-run`. The command reads its two sources itself (#517): the bank's own `successors.json`
+   (the newer editions the owner has confirmed, the one place they are recorded) and the checks'
+   tags that every set calls `superseded`. Build no successors file, and add no row to
+   `successors.json`: a row is added only in a session with the owner (the bank's `FORMAT.md`,
+   "Confirming an edition"). `lapsed` empty: no branch. Otherwise the same command without
+   `--dry-run` on branch `lapse/$RUN`, `check.py` and tests, a PR "Lapse superseded guidelines
+   $TODAY (clinical-cme#454)" with ids only, auto-merge on.
+5. **Editions to confirm.** `python3 $B/tools/passage_claims.py editions --from-index $X --bank
+   <that clone>` sets the bank's sources against the library's tags. The report's line 3 names
+   each pair of `to_confirm` (`old → new`, its claims), each tag of `not_in_library`, and each tag
+   of the lapse's `one_set_only`. They wait for the owner; nothing lapses from them in this run.
 
 ### 6. Comment review
 
@@ -190,7 +195,7 @@ report is counts.
   demoted; (2) passage pass: points selected, claims written (and how many of them for neighbouring
   points), claims sampled and faults by kind, kinds read in full (claims read, faults), points
   held back, pages that answer no point (point, tag, page), PRs;
-  (3) audit: readings, disagreements, lapsed, PR; (4) comments: read, suggestions written, notes; (5)
+  (3) audit: readings, disagreements, lapsed, editions to confirm (`old → new`), PR; (4) comments: read, suggestions written, notes; (5)
   token use (session and helpers), how the repos were reached (`repos: scope` or `repos: attached <names>`,
   README "Preflight"), time taken, open PRs, anything refused or skipped, and tags the owner
   should add to the library. Never guideline wording or claim text.

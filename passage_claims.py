@@ -34,7 +34,7 @@ What it prints holds ids, pages and counts, never a guideline's wording.
         word cap cut. LIBRARY is the library folder (its `_index/library.db` and
         `_index/cards.jsonl`; the PDFs in it).
 
-    `select`, `gather` and `copytest` take `--from-index DIR` in place of LIBRARY (left out). DIR
+    `select`, `gather`, `copytest` and `editions` take `--from-index DIR` in place of LIBRARY (left out). DIR
     holds `library.db` (unpacked from `library.db.gz`) and `cards.jsonl`, as published on the
     `index` branch of the private `cme-library`. A page is the page's passages in order; a page
     with no passage is an empty page, flagged as one with no text layer. `--ocr` is refused with
@@ -69,6 +69,17 @@ What it prints holds ids, pages and counts, never a guideline's wording.
         point than like their own (`misfiled`: compared with each point's decision and its other
         claims, the batch's and, with `--bank`, the bank's), and the claims the kind screen flags
         (`kind_check`: id, point, kind). Exit 1 over the cap.
+
+    python3 passage_claims.py editions LIBRARY --bank BANK
+        The bank's sources that the library holds a newer edition of (#517), for the owner to
+        confirm: `to_confirm`, one entry a source of the bank that still has claims an edition
+        lapses (recommendation, threshold): `tag`, `successor` (the library's tag of the same
+        family with the latest later year), `claims`, and `held` (whether the library still
+        holds the old one). A family is the tag without its years and the words "update(d)",
+        "focused", "expedited". `not_in_library` lists such sources the library no longer holds
+        under any later tag (renamed, or removed). A source already in the bank's
+        `successors.json` is left out. It only lists: a pair lapses nothing until the owner
+        confirms it (the bank's FORMAT.md, "The weekly audit"). Takes `--from-index DIR` too.
 
 Each input also lists the point's neighbours: the other points of its sub-topic and those whose
 decision shares two words with it (the blueprint's, `--blueprint` or as evidence_index finds it,
@@ -1543,6 +1554,70 @@ def run_copytest(lib, folder, named, checked):
     return 1 if bad else 0
 
 
+# ---------------------------------------------------------------- newer editions (#517)
+
+YEAR_RE = re.compile(r"\b(?:19|20)\d\d\b")
+EDITION_WORDS = frozenset(("update", "updated", "focused", "expedited", "and"))
+
+
+def tag_family(tag):
+    """(family, year) of a guideline tag: the tag folded as the bank compares titles, without
+    its years and the words an update adds; the latest year in it, or None."""
+    years = [int(y) for y in YEAR_RE.findall(str(tag or ""))]
+    words = cf()._claim_title({"source": YEAR_RE.sub(" ", str(tag or ""))}).split()
+    family = " ".join(w for w in words if w not in EDITION_WORDS)
+    return family, (max(years) if years else None)
+
+
+def library_tags(db_path):
+    """The tags of the library's documents, from its database alone (no passage is read)."""
+    db = sqlite3.connect(db_path)
+    try:
+        docs = [json.loads(j) for (j,) in db.execute("select json from documents")]
+    finally:
+        db.close()
+    return sorted({d["tag"] for d in docs if d.get("tag")})
+
+
+def editions(tags, claims, recorded=()):
+    """{"to_confirm": [...], "not_in_library": [...]}: the bank's sources with claims that lapse
+    with an edition, set against the library's tags. `recorded` holds the tags that already
+    have a successor on record. Tags and counts only."""
+    key = lambda t: cf()._claim_title({"source": t})  # noqa: E731 - a key
+    held = {key(t) for t in tags}
+    families = collections.defaultdict(list)
+    for t in tags:
+        family, year = tag_family(t)
+        if year:
+            families[family].append((year, t))
+    done = {key(t) for t in recorded}
+    live, name = collections.Counter(), {}
+    for c in claims:
+        source = c.get("source")
+        title = source.get("title") if isinstance(source, dict) else source
+        if (
+            title
+            and cf().CLAIM_LAPSES.get(c.get("kind")) == "edition"
+            and c.get("standing") not in ("withdrawn", "lapsed")
+        ):
+            live[key(title)] += 1
+            name.setdefault(key(title), str(title))
+    to_confirm, gone = [], []
+    for k in sorted(live):
+        if k in done:
+            continue
+        family, year = tag_family(name[k])
+        # a tag with no year can only be told from its family's dated tag once it is gone
+        later = [(y, t) for y, t in families[family] if key(t) != k and y > (year or 0)]
+        if later and (year or k not in held):
+            to_confirm.append(
+                {"tag": name[k], "successor": max(later)[1], "claims": live[k], "held": k in held}
+            )
+        elif k not in held:
+            gone.append({"tag": name[k], "claims": live[k]})
+    return {"to_confirm": to_confirm, "not_in_library": gone}
+
+
 def open_library(a, ocr=None):
     """The library of a command's arguments: the index folder with `--from-index`, else the
     library folder."""
@@ -1589,14 +1664,32 @@ def main(argv=None):
     r.add_argument("folder")
     r.add_argument("--cap", type=int, default=CLAIMS_CAP)
     r.add_argument("--bank", help="a checkout of the bank: misfiled compares with its claims")
+    e = sub.add_parser("editions")
+    e.add_argument("library", nargs="?")
+    e.add_argument("--bank", required=True)
+    e.add_argument("--from-index", metavar="DIR", help=FROM_INDEX)
     a = ap.parse_args(argv)
 
-    if a.cmd in ("select", "gather", "copytest") and not (a.library or a.from_index):
+    if a.cmd in ("select", "gather", "copytest", "editions") and not (a.library or a.from_index):
         print("give the library folder, or --from-index DIR")
         return 2
     if a.cmd == "gather" and a.from_index and a.ocr:
         print("--ocr reads page images, and --from-index has none: use one or the other")
         return 2
+    if a.cmd == "editions":
+        base = a.from_index or os.path.join(a.library, "_index")
+        tags = library_tags(os.path.join(base, "library.db"))
+        recorded = [
+            r.get("tag")
+            for r in _read_json(os.path.join(a.bank, "successors.json"), [])
+            if isinstance(r, dict)
+        ]
+        claims = bank_claims(a.bank)
+        out = editions(tags, claims, recorded)
+        out["library_tags"] = len(tags)
+        out["bank_claims"] = len(claims)
+        print(json.dumps(out, ensure_ascii=False, indent=1))
+        return 0
     if a.cmd == "select":
         lib = open_library(a)
         decisions = {
