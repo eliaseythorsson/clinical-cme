@@ -50,11 +50,23 @@ if the tool is there. In this order, stopping at the first failure with one line
 
 ### 2. Set up
 
-`W` is the session's work folder, outside every clone. Note `TODAY` (UTC date) and `RUN_AT`.
+`W` is the session's work folder, outside every clone. Note the time once: `RUN_AT` (UTC, ISO,
+e.g. `2026-12-20T22:41:07Z`; the inbox prompt's step 1 uses this one), `TODAY` its date, and
+`RUN` the same time without colons (`2026-12-20T224107Z`), the run's name. Every branch of this
+task and the audit's round are named from `RUN`, never from `TODAY`, so a second run on one day
+(a trial, a run fired again) never meets the first's (#518). Dates in files and commands
+(`--date`, `--seed`, a reading's `date`) stay `TODAY`.
 
 - Clone the bank into `$W/bank`: with the clone command `add_repo` gave if it was called, else `git clone https://github.com/eliaseythorsson/clinical-cme-claims $W/bank`.
 - Clone `cme-library` branch `index` into `$W/cme-library` (`--depth 1`); `gzip -dk $W/cme-library/library.db.gz`. Call that folder `X`. Commit nothing to it.
 - Clone `clinical-cme` read-only (`--depth 1`) into `$W/cme`. Do not attach it.
+- **PRs left by an earlier run.** Before this run makes any branch, list the bank's open PRs
+  (`gh api repos/eliaseythorsson/clinical-cme-claims/pulls --jq '.[] | "\(.number) \(.head.ref)"'`).
+  Close each whose branch starts with `inbox/`, `demote/`, `passage-`, `audit/` or `lapse/`, with
+  a one-line comment ("not merged by auto-merge; this work is done again by run $RUN"), and name
+  them in the report. Nothing of theirs is in `main`, so this run does their work again: the inbox
+  merge from `state/merged`, `select` picks their points, the audit's sample can draw their claims
+  (the 8-week exclusion sees only readings in `main`).
 - Batch folder `B=$W/_passage_w$TODAY`. Put `passage_claims.py`, `evidence_index.py` (repo root) and `library_format.py` (`plugins/clinical-cme/skills/clinical-cme/scripts/cme_engine/`) from `$W/cme` into `$B/tools/`, and the default `blueprint.json` (`plugins/clinical-cme/skills/clinical-cme/templates/`) beside them.
 
 ### 3. Housekeeping
@@ -64,11 +76,11 @@ things only", "no other repository") hold for their own steps; their reports go 
 report (step 7, line 1).
 
 1. **Inbox:** `tools/nightly_prompt.md`, steps 1 to 9. Where it clones the bank (step 5), use
-   `$W/bank` instead: `git -C $W/bank checkout main && git -C $W/bank pull`, then its branch; its
-   `../` files are then in `$W`. In step 9, do not wait for the checks and never call the merge
+   `$W/bank` instead: `git -C $W/bank checkout main && git -C $W/bank pull`, then its branch,
+   named `inbox/$RUN`; its `../` files are then in `$W`. In step 9, do not wait for the checks and never call the merge
    endpoint: turn on auto-merge for the PR (below).
 2. **Demotion:** `tools/weekly_prompt.md`, steps 1 to 5, in the same clone (`$W/bank`, fresh
-   `main`, then its branch `demote/$TODAY`). In step 5, auto-merge as above, no waiting. Its
+   `main`, then its branch `demote/$RUN`; its `<today>` is `$TODAY`). In step 5, auto-merge as above, no waiting. Its
    step 6 is done by the inbox's step 12 below.
 3. **Wait** for the PRs of 1 and 2, at most 30 minutes, polling once a minute
    (`gh api repos/eliaseythorsson/clinical-cme-claims/pulls/<n> --jq .merged`).
@@ -96,11 +108,7 @@ Follow `docs/passage-claims-pass.md` (its procedure, reader brief and checker br
 settings. `select`, `gather` and `copytest` take `--from-index $X` and no library folder; `dups`
 and `report` take neither. The doc's step 1 clone of the bank is `$W/bank` (already there).
 
-- **Before selecting:** list open PRs of the bank whose branch starts with `passage-`
-  (`gh api repos/eliaseythorsson/clinical-cme-claims/pulls --jq '.[].head.ref'`). Any open from an
-  earlier week: close each with a one-line comment ("not merged by auto-merge; its points are
-  selected again"), name them in the report, and carry on: their points have no claims in `main`,
-  so `select` picks them again.
+- Open `passage-` PRs of an earlier run were closed in step 2; their points are selected again.
 - Batch name `w$TODAY`. **Select `-n 60`**, no `--prefer`. The bank is a fresh archive of `main`
   after the inbox merge.
 - Gather, then review the gaps report (the doc's step 4) yourself; a point whose named source is
@@ -122,7 +130,7 @@ and `report` take neither. The doc's step 1 clone of the bank is `$W/bank` (alre
   (it appends to the same report). Claims still unread after that, or when the 3 hours would be
   passed: hold back every point holding one, whole (the brief's step 3), and send the rest.
   Never send part of a point.
-- **One PR per domain**, branch `passage-w$TODAY/<DOMAIN>`, titled "Passage claims w$TODAY: <DOMAIN>
+- **One PR per domain**, branch `passage-$RUN/<DOMAIN>`, titled "Passage claims w$TODAY: <DOMAIN>
   (clinical-cme#454)", the bank's `python3 check.py` and `python3 -m unittest discover -s tests`
   passing on each branch. Then turn on auto-merge for each. **No separate PR reviewer** (it is
   not step 10 of the doc here): the independent check is the checker's sample and the bank's
@@ -133,17 +141,19 @@ and `report` take neither. The doc's step 1 clone of the bank is `$W/bank` (alre
 In a fresh clone of the bank's `main` (after the PRs above have merged, or as it is):
 
 1. `python3 tools/audit.py sample --n 50 --seed $TODAY --out $B/audit_sample.json --date $TODAY`.
-   It prints ids and counts only.
+   It prints ids and counts only. The file is that printed object with one key more, `claims`: one
+   entry a claim (`id`, `point`, `kind`, `source`, `url`, `locator`), in the order of `ids`. The
+   brief names `claims` (bank#65; a bank older than that writes the bare list).
 2. One Opus helper (`clinical-cme:cme-checker`) reads each of the 50 against the **index text**
    of its locator page (the passages of `library.db` in order, found by the claim's source
    tag, the pages either side too; the way `tools/comment_review_prompt.md`, "Reading the guideline
    text", does it). It writes its readings as ordinary readings (`FORMAT.md`, "Readings") into
    `$B/audit_readings.jsonl`: `claim`, `point`, `round` (the first 16 hex digits of the sha256 of
-   `audit-$TODAY`), `date`, `verdict` (`agree` or `disagree`), and, only for `disagree`, `says` in
+   `audit-$RUN`: one round a run), `date` (`$TODAY`), `verdict` (`agree` or `disagree`), and, only for `disagree`, `says` in
    its own words (at most 500 characters, no quotation). A claim whose page it cannot find in the
    index gets no reading. Replies `done`.
 3. Put the readings into `readings/<DOMAIN>/<sub-topic>.jsonl`, the sub-topic of each claim's file,
-   one branch `audit/$TODAY`; `python3 check.py` and the unit tests pass; PR titled "Weekly audit
+   one branch `audit/$RUN`; `python3 check.py` and the unit tests pass; PR titled "Weekly audit
    $TODAY: N readings (clinical-cme#454)", body counts only; turn on auto-merge. The usual rules raise or
    contest standings later; do not edit a standing by hand.
 4. **Lapse.** Build a successors file `$W/successors.json`, `[{"tag": ..., "successor": ...}]`,
@@ -151,7 +161,7 @@ In a fresh clone of the bank's `main` (after the PRs above have merged, or as it
    `$W/cme/plugins/clinical-cme/skills/clinical-cme/templates/guideline_checks.json`, and newer
    editions the owner has confirmed (he confirms them in a `library-update` chat; unconfirmed
    ones are not used). None: skip the lapse. Otherwise `python3 tools/audit.py lapse --successors
-   $W/successors.json --date $TODAY --dry-run`, then for real on branch `lapse/$TODAY`, `check.py`
+   $W/successors.json --date $TODAY --dry-run`, then for real on branch `lapse/$RUN`, `check.py`
    and tests, a PR "Lapse superseded guidelines $TODAY (clinical-cme#454)" with ids only,
    auto-merge on.
 
@@ -170,7 +180,7 @@ report is counts.
 - Check each PR's auto-merge is on: `gh api repos/eliaseythorsson/clinical-cme-claims/pulls/<n> --jq .auto_merge`
   is not null (or the PR is merged).
 - Remove `$W/_passage_w$TODAY` and `$W/cme-library`.
-- Reply with the report, **5 lines or fewer**: (1) inbox: claims, readings, signatures merged, refused;
+- Reply with the report, **5 lines or fewer**, and name `RUN` in line 5: (1) inbox: claims, readings, signatures merged, refused;
   demoted; (2) passage pass: points selected, claims written, claims sampled and faults by kind, kinds read
   in full (claims read, faults), points held back, PRs;
   (3) audit: readings, disagreements, lapsed, PR; (4) comments: read, suggestions written, notes; (5)
