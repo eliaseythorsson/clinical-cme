@@ -15,7 +15,8 @@ holds file names, counts and tags only.
    repos/eliaseythorsson/cme-library --jq .permissions.push` prints `true`. `pdftotext` exists.
    Else one line naming the missing thing (README's form) and stop.
 2. **Fetch the scripts from `main`** of `eliaseythorsson/clinical-cme` into one folder `T` outside
-   the library folder: `evidence_index.py`, `evidence_rows.py` (repo root), `library_format.py`
+   the library folder: `evidence_index.py`, `evidence_rows.py`, `passage_claims.py` (repo root),
+   `library_format.py` and `claims_format.py`
    (`plugins/clinical-cme/skills/clinical-cme/scripts/cme_engine/`) and `blueprint.json`
    (`plugins/clinical-cme/skills/clinical-cme/templates/`; without it beside the script the build
    makes no topic cards).
@@ -31,6 +32,16 @@ holds file names, counts and tags only.
    `git push --force https://github.com/eliaseythorsson/cme-library HEAD:index`. Do not touch `main`.
 6. **Report** (counts and names, never wording): documents indexed; the summary's `check` (files
    that read as an erratum or a summary, or are short, to replace with the full document);
-   `not_indexed`; newer editions of a tag family found in the library. Say that newer editions
-   go into the weekly claims audit's successors file only after the owner confirms each one
-   here. Do not write that file now.
+   `not_indexed`; and the bank's sources this library holds a newer edition of: clone the bank
+   outside the library folder (`git clone --depth 1
+   https://github.com/eliaseythorsson/clinical-cme-claims $T/bank`), then `python3
+   $T/passage_claims.py editions <library folder> --bank $T/bank`, and name each pair of
+   `to_confirm` (`old → new`, its claims) and each tag of `not_in_library`. On "library unchanged"
+   (step 3) this still runs.
+7. **Confirm editions, only if the owner says so here.** A pair lapses nothing until he confirms
+   it, and a confirmation is recorded in one place, the bank's `successors.json` (#517): for
+   each pair he confirms, follow the bank's `FORMAT.md`, "Confirming an edition" (a row with
+   today's date, the bank's tests, a pull request with auto-merge on). It needs push access to
+   the bank (`gh api repos/eliaseythorsson/clinical-cme-claims --jq .permissions.push`); without
+   it, say the pairs wait and that he can confirm them in any chat with the bank attached. The
+   next claims weekly lapses the claims. Pairs he does not confirm are listed again each Sunday.
