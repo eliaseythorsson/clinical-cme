@@ -207,12 +207,13 @@ def test_command_writes_the_list_the_engine_reads(tmp_path):
     )
     out = json.loads(r.stdout)
     assert out["targets"] == 2 and out["left"] == 5 and out["then"] == "search"
+    assert out["search"] == 2
     assert out["library"] == "someone/their-library"
     found = os.path.join(work, "found.jsonl")
     with open(found, "w") as fh:
         fh.write("\n".join(json.dumps(paper(i)) for i in range(1, 7)) + "\nnot json\n")
     args = ["monthly-papers", "--found", found, "--targets", tfile, "--papers", papers]
-    args += ["--today", TODAY.isoformat()]
+    args += ["--today", TODAY.isoformat(), "--searched", "2"]
     r = run_script(MAINTAIN, args + ["--dry-run"])
     out = json.loads(r.stdout)
     assert out["dry_run"] and out["changed"] and not os.path.exists(papers)
@@ -227,6 +228,7 @@ def test_command_writes_the_list_the_engine_reads(tmp_path):
         "save_as": "Widgetson NEJM 2024 WIDGET-1.pdf",
     }
     assert out["line"].startswith("5 papers worth adding: Widgetson et al., NEJM 2024 (WIDGET-1)")
+    assert out["searched_line"] == "searched 2 of 2 targets" and out["searches_refused"] == 0
     records = cme.read_papers(papers)
     assert len(records) == 6 and sum(1 for r in records if r["shown"] == MONTH) == 5
     # run again, nothing changes: the papers were named
@@ -239,6 +241,48 @@ def test_command_writes_the_list_the_engine_reads(tmp_path):
     )
     out = json.loads(r.stdout)
     assert out["left"] == 0 and out["then"].startswith("nothing to search")
+
+
+def test_a_search_that_was_refused_is_not_a_search_that_found_nothing(tmp_path):
+    """#500: when the turn's web searches were used up, Part C found nothing because it did not
+    look. The command is told how the search went and says so in words; without that it refuses."""
+    work = str(tmp_path)
+    state, papers = os.path.join(work, "state.json"), os.path.join(work, "suggested.jsonl")
+    tfile, found = os.path.join(work, "targets.json"), os.path.join(work, "found.jsonl")
+    with open(state, "w") as fh:
+        json.dump(ledger(), fh)
+    run_script(
+        MAINTAIN,
+        ["monthly-papers", "--ledger", state, "--papers", papers, "--targets", tfile]
+        + ["--today", TODAY.isoformat()],
+    )
+    open(found, "w").close()
+    args = ["monthly-papers", "--found", found, "--targets", tfile, "--papers", papers]
+    args += ["--today", TODAY.isoformat()]
+
+    def line(*more):
+        out = json.loads(run_script(MAINTAIN, args + list(more)).stdout)
+        assert out["named"] == [] and out["line"] is None and not out["changed"]
+        return out["searched_line"]
+
+    assert line("--searched", "0", "--refused", "3") == (
+        "not searched: every web search was refused (3)"
+    )
+    assert line("--searched", "0") == "not searched"
+    assert line("--searched", "1", "--refused", "2") == (
+        "searched 1 of 2 targets, 2 web searches refused"
+    )
+    assert line("--searched", "2") == "searched 2 of 2 targets"
+    for bad in (
+        [],
+        ["--searched", "3"],
+        ["--searched", "-1"],
+        ["--searched", "1", "--refused", "-1"],
+    ):
+        r = run_script(MAINTAIN, args + bad)
+        assert r.returncode == 2 and "--searched" in json.loads(r.stdout)["error"]
+    assert not os.path.exists(papers)
+    assert maintain.searched_line(0, 0, 0) == "no target to search"
 
 
 def test_command_refuses_without_its_files(tmp_path):

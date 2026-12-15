@@ -415,6 +415,66 @@ def test_central_checks_lists_the_due_tags_never_checked_first_in_lists_of_forty
     assert json.loads(later.stdout)["due"] == {"International": N_TAGS}
 
 
+def test_central_checks_lists_only_the_checks_the_searches_cover(copy_):
+    """#500: a turn's web searches are one budget for the session and every helper. `--searches N`
+    lists N / 1.5 checks, split evenly over the sets, the oldest first as `--share` does, and each
+    list names its part of N; the due tags left out are counted and stay due."""
+    due = N_TAGS - 300
+    assert due > 20
+    out = central(copy_, "--list", str(copy_ / "lists"), "--searches", "60")
+    assert out["due"] == {"International": 20, "Europe": 20} and out["count"] == 40
+    assert out["searches"] == 60
+    assert out["held_back"] == {"International": due - 20, "Europe": due - 20}
+    assert [(c["tags"], c["searches"]) for c in out["checkers"]] == [(20, 30), (20, 30)]
+    text = Path(out["checkers"][0]["list"]).read_text()
+    assert "Searches: at most 30 web searches for this whole list" in text
+    assert "gets **no line**" in text and text.count("\n- ") == 20
+    # an odd number of checks: the first set takes the one more; the parts never add up to over N
+    out = central(copy_, "--list", str(copy_ / "lists"), "--searches", "31")
+    assert out["due"] == {"International": 10, "Europe": 10}
+    out = central(copy_, "--list", str(copy_ / "lists"), "--searches", "32")
+    assert out["due"] == {"International": 11, "Europe": 10}
+    assert sum(c["searches"] for c in out["checkers"]) <= 32
+    # more searches than the due tags need: every due tag, none held back; the share still binds
+    out = central(copy_, "--list", str(copy_ / "lists"), "--searches", "5000")
+    assert out["due"] == {"International": due, "Europe": due}
+    assert out["held_back"] == {"International": 0, "Europe": 0}
+    assert sum(c["searches"] for c in out["checkers"]) <= 5000
+    share = -(-N_TAGS // 12)
+    out = central(copy_, "--list", str(copy_ / "lists"), "--share", "12", "--searches", "15")
+    assert out["due"] == {"International": 5, "Europe": 5}
+    assert out["held_back"] == {"International": share - 5, "Europe": share - 5}
+    # without --searches the list says nothing of searches, as before
+    out = central(copy_, "--list", str(copy_ / "lists"))
+    assert "searches" not in out and "searches" not in out["checkers"][0]
+    assert "Searches:" not in Path(out["checkers"][0]["list"]).read_text()
+    r = central(copy_, "--list", str(copy_ / "lists"), "--searches", "0", ok=False)
+    assert r.returncode == 2 and "--searches" in json.loads(r.stdout)["error"]
+
+
+def test_a_tag_left_without_a_line_stays_due(copy_):
+    """#500: a checker out of searches writes no line for the tag, so it is listed again."""
+    out = central(copy_, "--list", str(copy_ / "lists"), "--region", "Europe", "--searches", "6")
+    lst = out["checkers"][0]
+    tags = [
+        line[2:].split(" — ")[0]
+        for line in Path(lst["list"]).read_text().split("\n")
+        if line.startswith("- ")
+    ]
+    assert len(tags) == 4
+    Path(lst["results"]).write_text(
+        "".join(
+            "Tag: %s | current | - | https://example.org/w | Latest edition.\n" % t
+            for t in tags[:3]
+        )
+    )
+    central(copy_, "--results", lst["results"])
+    again = central(copy_, "--list", str(copy_ / "l2"), "--region", "Europe", "--searches", "6")
+    listed = Path(again["checkers"][0]["list"]).read_text()
+    assert "- %s — never checked" % tags[3] in listed
+    assert not any("- %s — " % t in listed for t in tags[:3])
+
+
 def test_central_checks_files_results_into_the_set_and_validates(copy_):
     out = central(copy_, "--list", str(copy_ / "lists"), "--region", "Europe")
     lst = out["checkers"][0]
