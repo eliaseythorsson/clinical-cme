@@ -154,7 +154,8 @@ request → `requests.md`.
    `data/page.json`, `data/prepared.json` and `index.html` as saved local files, never into
    the conversation, noting the version read; and the page's settings document `cme/prefs`.
    All but the ledger may be missing. No store → ask once (`store.md` §3) or `onboarding.md`.
-2. **One shell call**: copy the saved files (any names) into `<work>/store/` and run `python3
+2. **One shell call**: copy the saved files once, as saved (a `data/` folder stays one; any
+   names), into an empty `<work>/store/` and run `python3
    cme.py --today D turn --work <work> --store <work>/store --version <version read> --utc-offset
    H` (D, H: the learner's local date and UTC offset in hours from the app's message timestamp,
    never asked, each left out without it; plus `--prefs '<cme/prefs JSON>'` if any, and here
