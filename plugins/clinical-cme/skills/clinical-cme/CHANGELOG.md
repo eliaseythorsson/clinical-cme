@@ -7,6 +7,12 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 
 ## Unreleased
 
+- **A claim of a point's guideline is titled by its tag** (#447). With `claims_first` on, the
+  author's brief now says that a guideline a decision point names in brackets is the claim's
+  source title, as written (`ESC endocarditis 2023`, not the publisher's long title), so the
+  round's claims join the bank under the name the bank and the guideline checks use. The bank's
+  merge also gives a submitted claim the bank's title when its page is a document the bank holds
+  (clinical-cme-claims#67).
 - **A new edition finds its claims whatever the punctuation** (#447). The claims bank holds a
   guideline under the library's tag (`ACC AHA ACS 2025`: a file name has no slash), while the
   guideline checks name it `ACC/AHA ACS 2025`. A claim's source title is now compared as a tag
