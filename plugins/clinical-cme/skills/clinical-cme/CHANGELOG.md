@@ -7,6 +7,11 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 
 ## Unreleased
 
+- **The store is copied once, into an empty folder** (#521). The start of a round now says to
+  copy what the store read saved into an empty `<work>/store/` once, as saved, its `data/`
+  folder kept as a folder. A session had copied the files both under `data/` and flattened
+  beside it; harmless that time (the engine takes `data/state.json`), but a folder left with an
+  earlier read could have handed the engine a stale ledger.
 - **A round prepared again keeps its earlier claims and readings** (#522). With `claims_first`
   on, the prepared round (`data/prepared.json`) now carries the round's claims and bank-claim
   readings, packed like the rest of it, and an emptied prepared round keeps them. A preparation

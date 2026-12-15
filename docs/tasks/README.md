@@ -45,7 +45,10 @@ prints one line and the task stops. `<o>/<r>` is the owner and name.
   may be absent. If `add_repo` is among the tools and the repo is not attached, attach it; then
   `git ls-remote <url add_repo gave, else https://github.com/<o>/<r>> index` prints a hash.
 - A repo the task pushes to: `gh api repos/<o>/<r> --jq .permissions.push` prints `true`.
-- A connector or the artifact pages: one cheap read (Claude_Docs: `guide` or a `read`; a page: `db_get` of one document).
+- A connector or the artifact pages: one cheap read (Claude_Docs: `guide` or a `read`; a page's
+  database, the claims inbox or the signing page: `db_get` of one document). The learner's store
+  is a page of files: its check is reading `data/state.json` with `read_file`, as part of the
+  one read the preparation needs anyway (`overnight-prep.md` step 1), never a second read.
 
 The line to print, one line only, in this form:
 
