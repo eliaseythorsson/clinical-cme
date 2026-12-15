@@ -67,6 +67,7 @@ from .work import (
     publish_page,
     publish_set,
     refuse_newer,
+    store_file,
     work_info,
 )
 
@@ -104,7 +105,7 @@ def publish_ledger(
     path = publish_json(work, STATE_PATH, st)
     publish_page(work, info, st, session=session, review=review, fresh=fresh_page)
     if empty_prepared:
-        publish_json(work, PREPARED_PATH, {"v": 1, "empty": True})
+        publish_json(work, PREPARED_PATH, emptied_prepared(work, info))
     warnings = []
     up = page_upgrade(work, info, warnings)
     if up:
@@ -115,6 +116,22 @@ def publish_ledger(
 
 
 NEUTRAL, ROUND = "neutral", "round"
+
+
+def emptied_prepared(work, info):
+    """The empty prepared round, `{"v": 1, "empty": true}`, keeping the packed `claims` of the one
+    it replaces (issue #522): the claims and readings of a round's preparation set aside, which a
+    later preparation of the same round id merges into its own (prepared.carried_claims)."""
+    doc = {"v": 1, "empty": True}
+    path = store_file(work, info, PREPARED_PATH)
+    try:
+        with open(path, encoding="utf-8") as fh:
+            old = json.load(fh)
+    except (TypeError, ValueError, OSError):  # none, or not JSON: nothing to keep
+        old = None
+    if isinstance(old, dict) and isinstance(old.get("claims"), str):
+        doc["claims"] = old["claims"]
+    return doc
 
 
 def count_write(st, today, alters, log=False):

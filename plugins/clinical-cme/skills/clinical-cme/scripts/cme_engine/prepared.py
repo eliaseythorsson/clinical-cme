@@ -255,9 +255,10 @@ def plan_for_prepared(st, plan_path):
     return plan
 
 
-def prepared_doc(st, plan, files, has):
-    """The prepared round as it is kept in the store (data/prepared.json), packed."""
-    return {
+def prepared_doc(st, plan, files, has, claims=None):
+    """The prepared round as it is kept in the store (data/prepared.json), packed. `claims`: the
+    round's claims and readings written out (_write_claims_out's carry), packed beside it."""
+    doc = {
         "v": 2,
         "gen": content_gen(st),
         "made": (plan.get("prepared") or {}).get("made"),
@@ -266,6 +267,9 @@ def prepared_doc(st, plan, files, has):
         "has": has,
         "payload": pack({"plan": plan, "files": files}),
     }
+    if claims:
+        doc["claims"] = pack(claims)
+    return doc
 
 
 # The last two lines of an evidence file, as references/evidence_check.md §4 prescribes them.
@@ -841,10 +845,12 @@ def _stash_prepared(args, work, info, st, plan, files, has, results, tagged, out
             secret = None  # already in the ledger: no write for it
 
     def stashed(out, _):
-        publish_json(work, PREPARED_PATH, prepared_doc(st, plan, files, has))
+        carry = None
+        if claims_out:  # before the prepared round is replaced: it may carry earlier claims
+            out["claims_out"], carry = _write_claims_out(work, info, st, today_from(args))
+        publish_json(work, PREPARED_PATH, prepared_doc(st, plan, files, has, carry))
         out.update({"gen": content_gen(st), "has": has, "stashed": True})
         if claims_out:
-            out["claims_out"] = _write_claims_out(work, info, st, today_from(args))
             submit = claims_submission(work, st, out["claims_out"])
             if submit:
                 out["submit"] = submit
@@ -865,37 +871,80 @@ def _stash_prepared(args, work, info, st, plan, files, has, results, tagged, out
     )
 
 
+def carried_claims(work, info, sid):
+    """{"claims": text, "readings": text} that the store's prepared round (data/prepared.json, or
+    the empty one that replaced it) carries for the round `sid` (issue #522): the claims and
+    readings an earlier preparation of the same round id wrote out. The session reads that file
+    at every start; it never reads data/claims/. Empty texts when there are none."""
+    none = {"claims": "", "readings": ""}
+    path = store_file(work, info, PREPARED_PATH)
+    try:
+        with open(path, encoding="utf-8") as fh:
+            carry = unpack(json.load(fh)["claims"])
+    except (TypeError, KeyError, ValueError, OSError, zlib.error):
+        return none  # none carried, or not in form: nothing to keep
+    if not isinstance(carry, dict) or carry.get("round") != sid:
+        return none
+    return {k: carry[k] if isinstance(carry.get(k), str) else "" for k in none}
+
+
+def _kept_lines(work, info, rel, carried, read, key, new):
+    """The earlier lines of a claims or readings file to keep: the file's own (the publish set's,
+    or the store copy's when the session brought it), then those the prepared round carries, each
+    `key` once, none that the new lines write again."""
+    path = store_file(work, info, rel)
+    seen, kept = {x[key] for x in new}, []
+    for line in read(read_text(path) if path else "")[0] + read(carried)[0]:
+        if line.get(key) not in seen:
+            seen.add(line.get(key))
+            kept.append(line)
+    return kept
+
+
 def _write_claims_out(work, info, st, today):
     """Claims first (issue #405): the round's claims the claims checker confirmed, written out
     with standing checked into the publish set (claims_path, with the round's id), for a later
-    step to submit to the claims bank; nothing is sent. A file of the same round already in the
-    store (the round prepared again) keeps its claims, a claim of the same id written anew.
-    Beside it (issue #422), the round's readings of the bank claims it read again
-    (readings_path; checks_readings), kept likewise. Returns counts and the store paths only."""
+    step to submit to the claims bank; nothing is sent. Beside it (issue #422), the round's
+    readings of the bank claims it read again (readings_path; checks_readings).
+
+    The round prepared again under the same id (`--replace`, or a prepared round set aside and
+    prepared anew; issue #522): the earlier preparation's claims and readings are kept, a claim of
+    the same id or a reading of the same claim written anew (the bank keeps one reading of a claim
+    a round). They come from the files when this job has them, else from the copy the store's
+    prepared round carries (carried_claims), which is how they reach a preparation at all: no step
+    reads data/claims/. Returns (counts and the store paths only, the carry: every line written,
+    for prepared_doc to pack beside the round)."""
     folder = os.path.join(work, NEXT_DIR)
-    rel = claims_path(st.get("next_id"))
-    rnd = claims_round(claims_secret(st, info), st.get("next_id"))
+    sid = st.get("next_id")
+    rnd = claims_round(claims_secret(st, info), sid)
+    carried = carried_claims(work, info, sid)
     claims, counts = checks_submission(folder, today, rnd=rnd)
-    out = dict(counts, file=None, kept=0)
-    if claims:
-        path = store_file(work, info, rel)
-        kept = read_bank_file(read_text(path), submission=True)[0] if path else []
-        ids = {c["id"] for c in claims}
-        kept = [c for c in kept if c.get("id") not in ids]
-        publish_text(work, rel, "".join(claim_line(c) + "\n" for c in kept + claims))
-        out.update(file=rel, kept=len(kept))
+    rel = claims_path(sid)
+    kept = _kept_lines(
+        work,
+        info,
+        rel,
+        carried["claims"],
+        lambda t: read_bank_file(t, submission=True),
+        "id",
+        claims,
+    )
+    out = dict(counts, file=None, kept=len(kept))
+    carry = {"round": sid, "claims": "", "readings": ""}
+    if kept or claims:
+        carry["claims"] = "".join(claim_line(c) + "\n" for c in kept + claims)
+        publish_text(work, rel, carry["claims"])
+        out["file"] = rel
     readings, read = checks_readings(folder, today, rnd)
-    read.update(file=None, kept=0)
-    if readings:
-        rel = readings_path(st.get("next_id"))
-        path = store_file(work, info, rel)
-        kept = read_readings_file(read_text(path))[0] if path else []
-        ids = {r["claim"] for r in readings}
-        kept = [r for r in kept if r.get("claim") not in ids]
-        publish_text(work, rel, "".join(claim_reading_line(r) + "\n" for r in kept + readings))
-        read.update(file=rel, kept=len(kept))
+    rel = readings_path(sid)
+    kept = _kept_lines(work, info, rel, carried["readings"], read_readings_file, "claim", readings)
+    read.update(file=None, kept=len(kept))
+    if kept or readings:
+        carry["readings"] = "".join(claim_reading_line(r) + "\n" for r in kept + readings)
+        publish_text(work, rel, carry["readings"])
+        read["file"] = rel
     out["readings"] = read
-    return out
+    return out, carry if carry["claims"] or carry["readings"] else None
 
 
 def _jsonl(text):

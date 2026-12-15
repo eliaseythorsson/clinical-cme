@@ -17,7 +17,9 @@ written for it: the sealed short questions and the sealed case (keys, results ba
 verification lists, `present` blocks), the two feedback kits and the two evidence files from
 the check, packed so that nobody reads
 them by accident: they are in the learner's own store. `{"v": 1, "empty": true}` means
-there is none, and the file always exists. This section is the one place that says when a
+there is none, and the file always exists. With `claims_first`, `claims` packs the round's claims
+and readings as written to `data/claims/` (`store.md` §1); an emptied round keeps it, so a
+preparation of the same round id keeps them (issue #522). This section is the one place that says when a
 prepared round is kept and when it is set aside; other files point here.
 
 **Who empties it.** Every command that changes what the next round would contain writes the

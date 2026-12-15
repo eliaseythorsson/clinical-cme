@@ -7,6 +7,14 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 
 ## Unreleased
 
+- **A round prepared again keeps its earlier claims and readings** (#522). With `claims_first`
+  on, the prepared round (`data/prepared.json`) now carries the round's claims and bank-claim
+  readings, packed like the rest of it, and an emptied prepared round keeps them. A preparation
+  under the same round id (`--replace`, or a prepared round set aside by a settings change and
+  prepared again overnight) merges them into its own, a claim or reading it writes anew
+  replacing the earlier one. Before, the engine looked for the earlier `data/claims/` files,
+  which no step reads into a session, so a replaced preparation's readings (a `disagree` among
+  them) were lost without a word.
 - **A preparation says when it had no library** (#497). Preparing ahead for a learner whose
   library is a repository, `turn --prepare` hands over one shell line that brings in its topic
   cards and confirmed rows and records whether the repository answered. When it could not be

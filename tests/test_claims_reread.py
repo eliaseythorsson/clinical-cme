@@ -451,3 +451,134 @@ def test_settings_turns_it_off_and_the_prepared_round_stands(tmp_path):
     assert w.read_json("publish", "data", "state.json")["config"]["claims_reread"] is False
     r = w.run("settings", "--work", w.path, "--config", '{"claims_reread": "no"}', ok=False)
     assert "config.claims_reread must be true or false" in r.stdout
+
+
+# ---------------------------------------------------------------- the round prepared again (#522)
+
+
+def _prepare_again(on, rows, questions, settings=None):
+    """The round published, then prepared again under the same id in a new job that, like every
+    session, reads the store's prepared round and never data/claims/ (issue #522). `settings`: a
+    change in a job between them that sets the prepared round aside (emptied)."""
+    on.publish()
+    claims_dir = on.store("data", "claims")
+    assert sorted(os.listdir(claims_dir))  # the first preparation wrote its files
+    for name in os.listdir(claims_dir):  # the session does not read them
+        os.remove(os.path.join(claims_dir, name))
+    if settings:
+        on.forget_job()
+        on.open(today=DAY)
+        on.run("--today", DAY, "settings", "--work", on.path, "--config", json.dumps(settings))
+        on.publish()
+        for name in os.listdir(claims_dir):
+            os.remove(os.path.join(claims_dir, name))
+    on.forget_job()
+    on.open(today=DAY)
+    on.run("--today", DAY, "prepare", "--work", on.path)
+    folder = on.p("next")
+    st, plan = on.read_ledger(), on.read_json("next", "plan.json")
+    for name, text in examples.sealed_files(st, plan).items():
+        on.write(os.path.join("next", name), text)
+    cited_round(folder)
+    checks(folder)
+    with_rereads(folder, rows)
+    given(folder, questions, [wid("cc1")])
+    return folder
+
+
+def _first_preparation(on):
+    folder = on.p("next")
+    rows = [bank_claim("lib-1-%016x" % i) for i in range(3)]
+    with_rereads(folder, rows)
+    given(folder, [wid("qc1"), wid("qc2")], [wid("cc1")])
+    a, b, c3 = (r["id"] for r in rows)
+    verdicts(
+        folder,
+        "questions",
+        [
+            {"id": "qc1", "verdict": "confirmed"},
+            {"id": "qc2", "verdict": "confirmed"},
+            {"id": a, "verdict": "confirmed"},
+            {"id": b, "verdict": "overstated", "says": "most widgets"},
+            {"id": c3, "verdict": "unreachable", "tried": "the page"},
+        ],
+    )
+    verdicts(on.p("next"), "case", [{"id": "cc1", "verdict": "confirmed"}])
+    _, out = on.finish()
+    assert out["stashed"] is True and out["claims_out"]["readings"]["written"] == 2
+    return rows
+
+
+def _second_preparation(on, rows, folder):
+    a, b = rows[0]["id"], rows[1]["id"]
+    verdicts(
+        folder,
+        "questions",
+        [
+            {"id": "qc1", "verdict": "confirmed"},
+            {"id": "qc2", "verdict": "confirmed"},
+            {"id": b, "verdict": "confirmed"},  # read again: the new reading replaces the first
+            {"id": rows[3]["id"], "verdict": "confirmed"},
+        ],
+    )
+    verdicts(folder, "case", [{"id": "cc1", "verdict": "confirmed"}])
+    _, out = on.finish()
+    assert out["stashed"] is True, out
+    sid = on.read_json("publish", "data", "state.json")["next_id"]
+    lines = {}
+    for kind in ("jsonl", "readings.jsonl"):
+        path = on.p("publish", "data", "claims", "%s.%s" % (sid, kind))
+        lines[kind] = [
+            json.loads(x) for x in read(os.path.dirname(path), "%s.%s" % (sid, kind)).splitlines()
+        ]
+    readings = {r["claim"]: r["verdict"] for r in lines["readings.jsonl"]}
+    assert readings == {a: "agree", b: "agree", rows[3]["id"]: "agree"}
+    assert out["claims_out"]["readings"]["kept"] == 1  # a; b written anew
+    assert out["claims_out"]["kept"] == 1  # qc2's claim, which this preparation did not write
+    assert len(lines["jsonl"]) == 4  # qc1 (once), the first qc2 kept, the new qc2, cc1
+    return out
+
+
+def test_a_round_prepared_again_keeps_the_earlier_claims_and_readings(on):
+    """`--replace` (issue #522): the session reads data/prepared.json and never data/claims/; the
+    prepared round carries the claims and readings packed, so the new preparation keeps those it
+    does not write anew."""
+    rows = _first_preparation(on)
+    doc = on.read_json("publish", "data", "prepared.json")
+    carry = cme.unpack(doc["claims"])
+    assert carry["round"] == on.read_ledger()["next_id"] and carry["readings"].count("\n") == 2
+    assert "agree" not in json.dumps(doc)  # packed, as the round is: not readable at a glance
+    rows.append(bank_claim("lib-1-%016x" % 7))
+    folder = _prepare_again(
+        on, [rows[1], rows[3]], [wid("qc1"), wid("qc2", statement="Widgets are kept in pairs.")]
+    )
+    _second_preparation(on, rows, folder)
+
+
+def test_a_prepared_round_set_aside_keeps_its_claims_for_the_next_preparation(on):
+    """A setting that sets the prepared round aside empties it; the empty one keeps the packed
+    claims, so the round prepared anew under the same id still keeps them (issue #522)."""
+    rows = _first_preparation(on)
+    rows.append(bank_claim("lib-1-%016x" % 7))
+    folder = _prepare_again(
+        on,
+        [rows[1], rows[3]],
+        [wid("qc1"), wid("qc2", statement="Widgets are kept in pairs.")],
+        settings={"session_minutes": 25},
+    )
+    _second_preparation(on, rows, folder)
+
+
+def test_claims_carried_for_another_round_are_not_kept(tmp_path):
+    doc = {
+        "v": 1,
+        "empty": True,
+        "claims": cme.pack({"round": "S0007", "claims": "x", "readings": "y"}),
+    }
+    path = tmp_path / "prepared.json"
+    path.write_text(json.dumps(doc))
+    info = {"found": {cme.PREPARED_PATH: str(path)}}
+    assert cme.carried_claims(str(tmp_path), info, "S0008") == {"claims": "", "readings": ""}
+    assert cme.carried_claims(str(tmp_path), info, "S0007") == {"claims": "x", "readings": "y"}
+    path.write_text('{"v": 1, "empty": true, "claims": "not packed"}')
+    assert cme.carried_claims(str(tmp_path), info, "S0007") == {"claims": "", "readings": ""}
