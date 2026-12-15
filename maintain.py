@@ -451,6 +451,19 @@ def cmd_blueprint_md(args):
 # The default blueprint's central tag records; the procedure: docs/maintaining-guidelines.md.
 
 CENTRAL_FILE_RE = re.compile(r"^([a-z0-9-]+)_(checks|results)_(\d+)\.md$")
+# A note names the edition, date and kind of change, never what a recommendation says (#506,
+# tag_check.md): a number with a unit, or a dose, is listed for the owner's review (Part B step 5).
+NOTE_CONTENT_RE = re.compile(
+    r"\d(?:[.,]\d+)?\s*-?\s*(?:%|(?:mg|mcg|[µμu]g|ng|g|kg|ml|l|mmol|[µμu]mol|nmol|pmol|meq|iu|"
+    r"units?|mmhg|bpm|h|hrs?|hours?|d|days?|wks?|weeks?)(?![a-z]))"
+    r"|\bdos(?:e|es|ing|age)\b",
+    re.I,
+)
+
+
+def central_note_problem(result):
+    """True when a results line's note or source names a number with a unit, or a dose (#506)."""
+    return any(NOTE_CONTENT_RE.search(result.get(k) or "") for k in ("note", "source"))
 
 
 def central_slug(name):
@@ -619,8 +632,9 @@ def cmd_central_checks(args):
     first, then the oldest; at most ceil(N / --share) per set when given, else all due) written into
     DIR as <set>_checks_<n>.md lists of at most 40, each beside its <set>_results_<n>.md.
     --results F (repeatable): the checkers' `Tag:` lines filed into the set the file's name (or
-    --region) names, each checked today; the file is then validated and written. --validate: the
-    file's problems (refused when any)."""
+    --region) names, each checked today; the file is then validated and written; notes_to_check
+    lists, per set, the tags whose note names a number with a unit or a dose (#506), for the
+    owner's review. --validate: the file's problems (refused when any)."""
     today = cme.given_today(args) or dt.date.today()
     path = args.file or cme.GUIDELINE_SEED
     doc = cme.load_json(path)
@@ -678,7 +692,7 @@ def cmd_central_checks(args):
         )
         return
     by_slug = {central_slug(n): n for n in sets}
-    filed, missing, bad_total, not_listed = {}, [], 0, []
+    filed, missing, bad_total, not_listed, notes_to_check = {}, [], 0, [], {}
     for f in args.results:
         m = CENTRAL_FILE_RE.match(os.path.basename(f))
         name = args.region or (by_slug.get(m.group(1)) if m else None)
@@ -706,6 +720,9 @@ def cmd_central_checks(args):
         for t in sorted(set(results) - asked):
             not_listed.append(t)
             del results[t]
+        to_check = sorted(t for t, r in results.items() if central_note_problem(r))
+        if to_check:
+            notes_to_check.setdefault(name, []).extend(to_check)
         counts = cme.file_tag_results(None, s, results, today)
         s["updated"] = cme.iso(today)
         acc = filed.setdefault(name, {s_: 0 for s_ in cme.GUIDELINE_STATUSES})
@@ -729,6 +746,7 @@ def cmd_central_checks(args):
                 "filed": filed,
                 "unreadable": bad_total,
                 "not_listed": not_listed,
+                "notes_to_check": {k: sorted(v) for k, v in notes_to_check.items()},
                 "files_missing": missing,
                 "sets": central_summary(doc, tags, today, args.days),
             },
