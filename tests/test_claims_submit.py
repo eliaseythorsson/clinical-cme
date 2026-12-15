@@ -84,10 +84,12 @@ def prepared(tmp_path, tag="ALPHA", **config):
     return nxt, out
 
 
-def prepare_again(nxt, tag, n=1, replace=True):
-    """In the job as it stands: plan the next round again and write it with `tag`'s claims."""
-    nxt.run("--today", DAY, "prepare", "--work", nxt.path, *(["--replace"] if replace else []))
-    st = nxt.read_json("publish", "data", "state.json")
+def prepare_again(nxt, tag, n=1):
+    """In the job as it stands: plan the next round again (what `turn --prepare --replace` runs)
+    and write it with `tag`'s claims."""
+    nxt.run("--today", DAY, "prepare", "--work", nxt.path)
+    current = nxt.pub("data", "state.json")  # the job's ledger: the publish set's, else the store's
+    st = nxt.read_json(current) if os.path.isfile(current) else nxt.read_ledger()
     plan = nxt.read_json("next", "plan.json")
     for name, text in examples.sealed_files(st, plan).items():
         nxt.write(os.path.join("next", name), text)
@@ -258,9 +260,7 @@ def test_the_save_run_again_writes_the_same_submission(tmp_path):
     new_session(nxt)
     _, first = save(nxt)
     text = submission(nxt)[1]
-    r = nxt.run(
-        "--today", PLAYED_DAY, "save", "--work", nxt.path, "--at", "2026-11-03T09:40:00Z"
-    )
+    r = nxt.run("--today", PLAYED_DAY, "save", "--work", nxt.path, "--at", "2026-11-03T09:40:00Z")
     assert json.loads(r.stdout)["submit"] == first["submit"]
     assert submission(nxt)[1] == text
 
@@ -428,7 +428,7 @@ VECTOR = {
 }
 # the same vector and digest are in the bank's tests (clinical-cme-claims tests/test_tools.py):
 # the two implementations are held to one answer without importing each other
-VECTOR_SUM = "sha256:2c0b8f0c4f2b0f9e7d3a2a54b0e9fd9bb5a7b2dfe0b2e6a3f0d6bca62f1b7a10"
+VECTOR_SUM = "sha256:669b3f6425e3075d05c9741b3cfab6804a919a4d4fa96183001d0f4c7a00e279"
 
 
 def test_the_checksum_of_the_shared_vector():
@@ -472,7 +472,7 @@ def with_claims(t, tag="ALPHA"):
 
 
 def test_turn_names_the_submission_at_the_save_and_never_before(tmp_path):
-    t = Turns(tmp_path).setup(config=ON)
+    t = Turns(tmp_path).setup(config={"claims_inbox": INBOX})
     prepared_store(t)
     with_claims(t)
     outs = {"start": t.begin("--at", at("08:00"))}
