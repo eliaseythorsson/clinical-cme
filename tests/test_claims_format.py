@@ -671,6 +671,15 @@ def test_a_unit_or_quantity_word_after_the_number_makes_it_a_figure_beside_any_n
         ("Use the 2000 Hz tone for the gizmo.", True),
         ("A 2000 Calorie widget diet is offered.", True),
         ("Refit the flange (2000 Sprocketol units).", True),
+        # ... and only then: a unit as main reads it stays a unit before a document word,
+        # and the exception takes capitals only, two or more
+        ("Give adults Sprocketol 2000 IU guideline doses.", True),
+        ("Follow the 2000 IU guideline dose.", True),
+        ("Aim for the 2000 IU international standard.", True),
+        ("Give adults Sprocketol 2000 IU/L global cap.", True),
+        ("Give adults Sprocketol 2000 IU-L position.", True),
+        ("Give adults Sprocketol 2000 pg guideline doses.", True),
+        ("Give adults Sprocketol 2000 J guideline shocks.", True),
         # acronyms joined by a slash are a name, not a unit
         ("The 2022 WS/GS guideline recommends a refit.", False),
         ("In the 2017 WS/GS/FS panel view a refit comes first.", False),
