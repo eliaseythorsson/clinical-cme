@@ -7,6 +7,7 @@ the bank's sources the library holds a newer edition of (`editions`). The rest o
 meets this through `Library.follow` and `Library.newest`, and the command line."""
 
 import collections
+import datetime
 import json
 import os
 import re
@@ -30,7 +31,10 @@ def successors(bank=None, checks=None):
     """{tag key: successor tag}, the successors on record, from the two sources of the bank's
     `audit.py lapse` by its rule: a tag the central checks call `superseded` in every set that
     holds it (`checks`, else `guideline_checks.json` beside this file, else the repository's),
-    and over them the owner's rows in the bank's `successors.json`."""
+    and over them the owner's rows in the bank's `successors.json` (`successor_rows`).
+    ValueError when `checks` names no file, or the owner's rows are refused."""
+    if checks and not os.path.isfile(checks):
+        raise ValueError("no checks file %s" % checks)
     here = os.path.dirname(os.path.abspath(__file__))
     found = {}
     for path in (checks, os.path.join(here, CHECKS_FILE), os.path.join(here, REPO_CHECKS)):
@@ -39,14 +43,57 @@ def successors(bank=None, checks=None):
             for group in (read_json(path, {}).get("sets") or {}).values():
                 for r in group.get("records") or []:
                     new = r.get("superseded_by") if r.get("status") == "superseded" else None
-                    seen[ei().tag_key(r.get("tag"))].append(new if isinstance(new, str) else None)
+                    # a blank successor names none, as audit.py reads the checks (#561)
+                    new = new if isinstance(new, str) and new.strip() else None
+                    seen[ei().tag_key(r.get("tag"))].append(new)
             found = {k: v[0] for k, v in seen.items() if all(v) and ei().tag_key(v[0]) != k}
             break
-    rows = read_json(os.path.join(bank, SUCCESSORS_FILE), []) if bank else []
-    for r in rows if isinstance(rows, list) else []:
-        if isinstance(r, dict) and r.get("tag") and r.get("successor"):
-            found[ei().tag_key(r["tag"])] = r["successor"]
+    for tag, new in successor_rows(bank):
+        found[ei().tag_key(tag)] = new
     return found
+
+
+ROW_KEYS = {"tag", "successor", "confirmed"}
+
+
+def successor_rows(bank):
+    """[(tag, successor)] of the owner's rows, the bank's `successors.json` ([] when there is
+    no bank or no file). ValueError for a file the bank's `audit.py lapse` refuses (its
+    `read_successors`), so that the pass never follows an edition the lapse of the same run did
+    not apply (#561): not a list of {"tag", "successor"[, "confirmed": YYYY-MM-DD]} with
+    non-empty tags, a tag its own successor, or a tag with two successors."""
+    path = os.path.join(bank, SUCCESSORS_FILE) if bank else None
+    if not path or not os.path.isfile(path):
+        return []
+    try:
+        rows = read_json(path, [])
+    except ValueError as e:
+        raise ValueError("cannot read %s: %s" % (path, type(e).__name__)) from e
+    if not isinstance(rows, list):
+        raise ValueError("%s is not a list" % path)
+    out, found = [], {}
+    for n, row in enumerate(rows, 1):
+        if not isinstance(row, dict) or not {"tag", "successor"} <= set(row) <= ROW_KEYS:
+            raise ValueError('%s: entry %d is not {"tag", "successor"[, "confirmed"]}' % (path, n))
+        tag, new = row["tag"], row["successor"]
+        if not all(isinstance(x, str) and x.strip() for x in (tag, new)):
+            raise ValueError("%s: entry %d: tag and successor must be non-empty text" % (path, n))
+        if "confirmed" in row:
+            try:
+                datetime.datetime.strptime(str(row["confirmed"]), "%Y-%m-%d")
+            except ValueError:
+                raise ValueError(
+                    "%s: entry %d: confirmed: %r is not a date YYYY-MM-DD"
+                    % (path, n, row["confirmed"])
+                ) from None
+        key, new_key = ei().tag_key(tag), ei().tag_key(new)
+        if key == new_key:
+            raise ValueError("%s: entry %d: a tag is its own successor" % (path, n))
+        if key in found and ei().tag_key(found[key]) != new_key:
+            raise ValueError("%s: entry %d: %r has two successors" % (path, n, tag))
+        found[key] = new
+        out.append((tag, new))
+    return out
 
 
 def due_again(lib, bank):
@@ -95,7 +142,7 @@ def tag_family(tag):
     """(family, year) of a guideline tag: the tag folded as the bank compares titles, without
     its years and the words an update adds; the latest year in it, or None."""
     years = [int(y) for y in YEAR_RE.findall(str(tag or ""))]
-    words = cf()._claim_title({"source": YEAR_RE.sub(" ", str(tag or ""))}).split()
+    words = ei().tag_key(YEAR_RE.sub(" ", str(tag or ""))).split()
     family = " ".join(w for w in words if w not in EDITION_WORDS)
     return family, (max(years) if years else None)
 
@@ -114,7 +161,7 @@ def editions(tags, claims, recorded=()):
     """{"to_confirm": [...], "not_in_library": [...]}: the bank's sources with claims that lapse
     with an edition, set against the library's tags. `recorded` holds the tags that already
     have a successor on record. Tags and counts only."""
-    key = lambda t: cf()._claim_title({"source": t})  # noqa: E731 - a key
+    key = ei().tag_key  # the fold of claims_format's _claim_title, which the lapse compares by
     held = {key(t) for t in tags}
     families = collections.defaultdict(list)
     for t in tags:

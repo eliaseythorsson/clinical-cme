@@ -88,10 +88,11 @@ A decision names its guideline by the blueprint's tag, which is never rewritten.
 `gather` therefore follow the successors on record (#546): the central checks' tags that every
 set calls superseded (`guideline_checks.json` beside this file, else the repository's), and
 over them the owner's rows in the bank's `successors.json` (`--bank`), the same two sources by
-the same rule as the bank's `audit.py lapse`. A replaced tag reads the newest edition's
-document, or none when the library does not hold it (the successor is then the missing source:
-nothing more is written from an edition whose claims lapse). Its claims take the new
-document's source; the old edition's card rows are not used; lapsed claims are not listed
+the same rule as the bank's `audit.py lapse` (a `successors.json` it refuses is refused here
+too, exit 2; a test runs both readers on the same cases). A replaced tag reads the newest
+edition's document, or none when the library does not hold it (the successor is then the
+missing source: nothing more is written from an edition whose claims lapse). Its claims take
+the new document's source; the old edition's card rows are not used; lapsed claims are not listed
 among those to avoid, since they are what is written again. `dups` faults a claim that takes a
 lapsed claim's id (the same point and words): reword it.
 
@@ -145,6 +146,7 @@ from passage_editions import (  # noqa: E402
     editions,
     library_tags,
     newest_editions,
+    successor_rows,
     successors,
 )
 from passage_misfiled import misfiled, word_weights  # noqa: E402
@@ -921,11 +923,11 @@ def copytest_point(lib, point, meta, input_text, claims, checked=None):
     out, seen = [], set()
     for c in claims:
         faults, notes = [], []
-        keys = set(c)
-        if FIELDS - keys:
-            faults.append("missing " + ",".join(sorted(FIELDS - keys)))
-        if keys - FIELDS - OPTIONAL:
-            faults.append("extra " + ",".join(sorted(keys - FIELDS - OPTIONAL)))
+        fields = set(c)
+        if FIELDS - fields:
+            faults.append("missing " + ",".join(sorted(FIELDS - fields)))
+        if fields - FIELDS - OPTIONAL:
+            faults.append("extra " + ",".join(sorted(fields - FIELDS - OPTIONAL)))
         st = c.get("statement") or ""
         home = c.get("point")
         other = home != point and home in near
@@ -1221,7 +1223,8 @@ def run_copytest(lib, folder, named, checked):
                 "%s %s"
                 % (point, "FAIL: no claims file" if not os.path.isfile(path) else "FAIL: no claims")
                 if named
-                else "%s: no claims file" % point
+                else "%s: %s"
+                % (point, "no claims file" if not os.path.isfile(path) else "no claims")
             )
             continue
         with open(os.path.join(folder, "in", point + ".txt"), encoding="utf-8") as fh:
@@ -1240,6 +1243,10 @@ def run_copytest(lib, folder, named, checked):
     tail = "; %d points with no claims: %s" % (len(empty), ", ".join(empty)) if empty else ""
     print("%d claims, %d failing%s" % (total, bad, tail))
     return 1 if bad else 0
+
+
+# as audit.py lapse refuses the same file: nothing is followed, nothing written (#561)
+SUCCESSORS_REFUSED = "the successors on record are refused, as the bank's lapse refuses them: %s"
 
 
 def open_library(a, ocr=None):
@@ -1303,11 +1310,11 @@ def main(argv=None):
     if a.cmd == "editions":
         base = a.from_index or os.path.join(a.library, "_index")
         tags = library_tags(os.path.join(base, "library.db"))
-        recorded = [
-            r.get("tag")
-            for r in read_json(os.path.join(a.bank, "successors.json"), [])
-            if isinstance(r, dict)
-        ]
+        try:
+            recorded = [tag for tag, _ in successor_rows(a.bank)]
+        except ValueError as e:
+            print(SUCCESSORS_REFUSED % e)
+            return 2
         claims = bank_claims(a.bank)
         out = editions(tags, claims, recorded)
         out["library_tags"] = len(tags)
@@ -1316,7 +1323,11 @@ def main(argv=None):
         return 0
     if a.cmd == "select":
         lib = open_library(a)
-        lib.follow(successors(a.bank))
+        try:
+            lib.follow(successors(a.bank))
+        except ValueError as e:
+            print(SUCCESSORS_REFUSED % e)
+            return 2
         bank = bank_claims(a.bank)
         # a point whose guideline was replaced may have lost its topic card with the old file:
         # the blueprint still holds it
@@ -1360,7 +1371,11 @@ def main(argv=None):
             print(
                 "OCR asked for, but pdftoppm or tesseract is missing: empty pages are only flagged"
             )
-        lib.follow(successors(a.bank))
+        try:
+            lib.follow(successors(a.bank))
+        except ValueError as e:
+            print(SUCCESSORS_REFUSED % e)
+            return 2
         points = point_ids(a.only) or read_json(a.points, [])
         urls = read_json(a.urls, {}) if a.urls else None
         got = gather(

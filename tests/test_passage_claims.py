@@ -543,6 +543,16 @@ def test_copytest_takes_a_comma_list_and_never_passes_a_run_that_tested_nothing(
     assert code == 1 and "nothing was tested" in line
 
 
+def test_copytest_of_the_whole_batch_tells_an_empty_claims_file_from_none(tmp_path, capsys):
+    # #561: a point whose file exists and is empty was listed as having "no claims file"
+    folder, batch = two_point_batch(tmp_path)
+    assert pc.main(["copytest", folder, str(batch)]) == 0
+    assert "WID-01a#2: no claims file" in capsys.readouterr().out.splitlines()
+    (batch / "out" / "WID-01a#2.jsonl").write_text("", encoding="utf-8")
+    assert pc.main(["copytest", folder, str(batch)]) == 0
+    assert "WID-01a#2: no claims" in capsys.readouterr().out.splitlines()
+
+
 def test_point_ids_split_on_commas_and_spaces(tmp_path):
     assert pc.point_ids(None) == []
     assert pc.point_ids(["A#1,B#2", " C#3 ", "D#4, E#5,"]) == ["A#1", "B#2", "C#3", "D#4", "E#5"]

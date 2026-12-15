@@ -57,7 +57,9 @@ Setup, once per session. `W` is the workspace folder, `B=$W/_passage_<batch>` th
    not had its own pass.
    **After a lapse** (#546): `select` and `gather` follow the successors on record (the
    checks' tags superseded in every set, `guideline_checks.json` in `$B/tools/`, and the
-   owner's rows in the bank's `successors.json`). A decision still names the old tag; its
+   owner's rows in the bank's `successors.json`, read as the bank's `audit.py lapse` reads
+   them: a file the lapse refuses stops `select`, `gather` and `editions` too, exit 2, #561).
+   A decision still names the old tag; its
    point reads the new edition's document, or nothing when the library lacks it (the
    successor is then the missing source, for the owner's list). A point holding a lapsed
    claim (`pas-` or `lib-`) whose new edition the library holds, and no `pas-` claim from it
