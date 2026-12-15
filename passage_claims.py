@@ -15,7 +15,7 @@ What it prints holds ids, pages and counts, never a guideline's wording.
                               [--exclude points.json ...] [--seed 4420] [--out points.json]
         N decision points that have no passage claim in the bank yet (no claim whose id begins
         `pas-`) and at least one named source in the library: the domains of `--prefer` first,
-        then the rest, each in an order drawn by the seed.
+        then the rest, each in an order drawn by the seed. A `nbr-` claim does not count.
 
     python3 passage_claims.py gather LIBRARY POINTS.json --out FOLDER [--bank BANK]
                               [--cap 12000] [--ocr] [--urls urls.json] [--points ID ...]
@@ -42,9 +42,12 @@ What it prints holds ids, pages and counts, never a guideline's wording.
     python3 passage_claims.py copytest LIBRARY FOLDER [--points ID ...] [--checked YYYY-MM-DD]
         Each claim of `FOLDER/out/<point>.jsonl`: its fields as the bank wants them, its id, its
         source one of the point's, its page inside that source, and no run of eight words shared
-        with the point's input or with ANY page of the point's named sources. Exit 1 on a fault,
-        on a named point with no claims, and when no claim was read at all; exit 2 on a folder
-        with no `meta.json` or an id not in it. `--points` (here and in `gather`) takes ids
+        with the point's input or with ANY page of the point's named sources. A claim whose
+        `point` is a neighbour the input lists is a neighbour claim (#514: a fact for that point,
+        written from this point's pages instead of being flagged and lost): its id begins `nbr-`,
+        the neighbour's decision must name its guideline, and a file holds three at most. Exit 1
+        on a fault, on a named point with no claims, and when no claim was read at all; exit 2
+        on a folder with no `meta.json` or an id not in it. `--points` (here and in `gather`) takes ids
         separated by spaces or commas, and may be repeated. A `note: kind` (never a fault) names a
         recommendation or mechanism with a figure, or epidemiology with a compared figure: a dose
         or cut-off there escapes signing, which is gated on `dose` and `threshold` (#513).
@@ -57,7 +60,10 @@ What it prints holds ids, pages and counts, never a guideline's wording.
 
     python3 passage_claims.py report FOLDER [--bank BANK] [--cap 10]
         Counts per point, kind and domain, the points over the cap or under two claims, the gaps
-        report's totals, the points with no claims file, the claims more like a neighbouring
+        report's totals, the points with no claims file, the neighbour claims (`neighbour`: id,
+        the file's point, the point it is filed under; each counted under that point, with the
+        passage claims the bank holds for it), the logs' third lines that are more than a count
+        (`log_notes`), the claims more like a neighbouring
         point than like their own (`misfiled`: compared with each point's decision and its other
         claims, the batch's and, with `--bank`, the bank's), and the claims the kind screen flags
         (`kind_check`: id, point, kind). Exit 1 over the cap.
@@ -87,6 +93,11 @@ import unicodedata
 
 CAP = 12000  # words of passages a point's input holds at most (batch 2 had 6,000)
 CLAIMS_CAP = 10  # claims a point holds at most
+# A claim a reader writes for a neighbouring point, from the pages of the point it was reading
+# for (#514). Its id begins `nbr-`, not `pas-`, so `select` still takes the neighbour for its
+# own pass: the claim is kept the day it is found and no list of flags has to outlive the batch.
+PASSAGE, NEIGHBOUR = "pas-", "nbr-"
+NEIGHBOUR_CAP = 3  # claims for neighbouring points a point's file holds at most
 EMPTY = 25  # a page with fewer words than this has, in effect, no text layer
 SECTION_SPAN = 6  # pages either side of a card row its section is taken from, at most
 TOP_PER_PART = 3  # pages per part of the decision, by its words
@@ -965,11 +976,19 @@ def gather_point(lib, point, decision, claims=(), cap=CAP, urls=None, ocr=False,
     meta["neighbours"] = near
     if near:
         head.append(
-            "\nOTHER DECISION POINTS NEAR THIS ONE (file a claim under the point whose decision it "
-            "answers; one that answers none of them is not written, or is flagged in the log):"
+            "\nOTHER DECISION POINTS NEAR THIS ONE (a fact that answers one of these and not "
+            "this point is written as a claim of that point, at most %d such claims; one that "
+            "answers none is not written):" % NEIGHBOUR_CAP
         )
         for other, text in sorted(near.items()):
             head.append("- %s: %s" % (other, text))
+    meta["held"] = sum(1 for c in mine_claims if is_neighbour(c))
+    if meta["held"]:
+        head.append(
+            "\nROOM: the bank already holds %d passage claim(s) of this point, written from "
+            "other points' pages (below): write at most %d here."
+            % (meta["held"], max(CLAIMS_CAP - meta["held"], 0))
+        )
     head.append(
         "\nEXISTING BANK CLAIMS FOR THIS POINT AND ITS SUB-TOPIC %s (%d); do not duplicate:"
         % (sid, len(mine_claims) + len(sub_claims))
@@ -1084,8 +1103,23 @@ def _write_json(path, data):
 # ---------------------------------------------------------------- copytest
 
 
-def claim_id(point, statement):
-    return "pas-" + hashlib.sha256(("%s|%s" % (point, statement)).encode()).hexdigest()[:16]
+def claim_id(point, statement, neighbour=False):
+    """The id of a claim of `point`: `pas-` and a hash for a claim of the point's own pass,
+    `nbr-` for one written from a neighbouring point's pages (`point` is then the neighbour the
+    claim is filed under, not the point whose file holds it)."""
+    digest = hashlib.sha256(("%s|%s" % (point, statement)).encode()).hexdigest()[:16]
+    return (NEIGHBOUR if neighbour else PASSAGE) + digest
+
+
+def is_neighbour(claim):
+    return str(claim.get("id", "")).startswith(NEIGHBOUR)
+
+
+def passage_count(claims):
+    """{point: how many claims of the passage pass (`pas-` or `nbr-`) it holds}."""
+    return collections.Counter(
+        c.get("point") for c in claims if str(c.get("id", "")).startswith((PASSAGE, NEIGHBOUR))
+    )
 
 
 # ---------------------------------------------------------------- the kind screen (#513)
@@ -1137,9 +1171,14 @@ KIND_NOTE = (
 
 
 def copytest_point(lib, point, meta, input_text, claims, checked=None):
-    """[(claim id, [faults], [notes])] of a point's claims. The eight-word test compares a
-    statement with the point's input and with EVERY page of the point's named sources (fault
-    8: a fact may be filed under the point it belongs to, whatever input held its page)."""
+    """[(claim id, [faults], [notes])] of the claims in a point's file. The eight-word test
+    compares a statement with the point's input and with EVERY page of the point's named sources
+    (fault 8: a fact may be filed under the point it belongs to, whatever input held its page).
+    A claim whose `point` is a neighbour the input lists is a neighbour claim (#514): its id is
+    `nbr-` over that point, its source is still one of this point's (the pages it was read on),
+    the neighbour's decision must name that guideline, and a file holds NEIGHBOUR_CAP at most."""
+    near = meta.get("neighbours") or {}
+    others = 0
     cut = input_text.find("\n==== GUIDELINE")
     base = grams(eight_words(input_text[cut:] if cut >= 0 else ""))
     whole = {}
@@ -1154,13 +1193,23 @@ def copytest_point(lib, point, meta, input_text, claims, checked=None):
         if keys - FIELDS - OPTIONAL:
             faults.append("extra " + ",".join(sorted(keys - FIELDS - OPTIONAL)))
         st = c.get("statement") or ""
-        if c.get("id") != claim_id(point, st):
-            faults.append("id should be " + claim_id(point, st))
+        home = c.get("point")
+        other = home != point and home in near
+        want = claim_id(home if other else point, st, neighbour=other)
+        if c.get("id") != want:
+            faults.append("id should be " + want)
         if c.get("id") in seen:
             faults.append("duplicate id")
         seen.add(c.get("id"))
-        if c.get("point") != point:
-            faults.append("point must be " + point)
+        if home != point and not other:
+            faults.append("point must be %s, or a neighbouring point its input lists" % point)
+        if other:
+            others += 1
+            if others > NEIGHBOUR_CAP:
+                faults.append(
+                    "more than %d claims for neighbouring points: keep the %d they need most"
+                    % (NEIGHBOUR_CAP, NEIGHBOUR_CAP)
+                )
         if not st or len(st) > 500:
             faults.append("statement length %d" % len(st))
         if MARKUP_RE.search(st) or LINK_RE.search(st):
@@ -1193,6 +1242,13 @@ def copytest_point(lib, point, meta, input_text, claims, checked=None):
             )
         elif c.get("url") != docs[0]["url"]:
             faults.append("url must be %s" % docs[0]["url"])
+        if other and docs:
+            keys = {ei().tag_key(docs[0].get(k)) for k in ("tag", "named") if docs[0].get(k)}
+            if not keys & {ei().tag_key(tag) for tag in named_sources(near[home])}:
+                faults.append(
+                    "%s does not name this guideline: a claim is filed only under a point that "
+                    "names its source" % home
+                )
         m = re.fullmatch(r"p\. (\d+)", c.get("locator") or "")
         if not m:
             faults.append("locator must be 'p. N'")
@@ -1283,6 +1339,19 @@ def find_dups(new, bank):
 # ---------------------------------------------------------------- report, select
 
 
+def log_notes(folder):
+    """{point: the third line of its log and what follows}, where that is more than a bare claim
+    count: a reader's words on a point that went wrong, or on a page that answers no point
+    listed. The batch folder is removed at the end of a run, so `report` carries them out."""
+    out = {}
+    for f in sorted(glob.glob(os.path.join(folder, "log", "*.txt"))):
+        with open(f, encoding="utf-8", errors="replace") as fh:
+            rest = " ".join(" ".join(fh.read().splitlines()[2:]).split())
+        if rest and not rest.isdigit():
+            out[os.path.basename(f)[: -len(".txt")]] = rest[:300]
+    return out
+
+
 def report(folder, cap=CLAIMS_CAP, bank=()):
     """The batch's counts and lists (see the module's docstring). `bank`: the bank's claims, by
     which `misfiled` knows the neighbouring points (without them, only by the batch's claims and
@@ -1296,32 +1365,48 @@ def report(folder, cap=CLAIMS_CAP, bank=()):
         batch[os.path.basename(f)[: -len(".jsonl")]] = load_jsonl([f])
     ids = {c.get("id") for cs in batch.values() for c in cs}
     others = collections.defaultdict(list)
-    for c in bank:
-        if c.get("id") not in ids:  # a batch claim already in the bank counts once
-            others[c.get("point")].append(c)
+    kept = [c for c in bank if c.get("id") not in ids]  # a batch claim in the bank counts once
+    for c in kept:
+        others[c.get("point")].append(c)
+    held = passage_count(kept)  # the passage claims each point already holds in the bank
+    # a neighbour claim (#514) belongs to the point it names, not to the file it is in
+    batch = {
+        point: [c if is_neighbour(c) and c.get("point") else dict(c, point=point) for c in claims]
+        for point, claims in batch.items()
+    }
+    total, neighbour = collections.Counter(), []
     for point, claims in batch.items():
-        others[point] += [dict(c, point=point) for c in claims]
+        for c in claims:
+            others[c["point"]].append(c)
+            total[c["point"]] += 1
+            if is_neighbour(c):
+                neighbour.append({"id": c.get("id"), "from": point, "point": c["point"]})
     texts = [c.get("statement") or "" for cs in others.values() for c in cs]
     texts += [decision_text(m.get("decision")) for m in meta.values() if m.get("decision")]
     weights = _weights(texts)
     for point, claims in batch.items():
-        per[point] = len(claims)
+        per[point] = sum(1 for c in claims if not is_neighbour(c))
         if point in meta and meta[point].get("decision"):
             near = dict(meta[point].get("neighbours") or {})
             near[point] = meta[point]["decision"]
             wrong += misfiled(claims, near, meta[point].get("docs") or (), others, weights)
         for c in claims:
             kinds[c.get("kind")] += 1
-            domains[point.split("-")[0]] += 1
+            domains[c["point"].split("-")[0]] += 1
             if kind_flag(c):
-                kind_check.append({"id": c.get("id"), "point": point, "kind": c.get("kind")})
+                kind_check.append({"id": c.get("id"), "point": c["point"], "kind": c.get("kind")})
     return {
         "points": len(meta),
-        "claims": sum(per.values()),
+        "claims": sum(total.values()),
         "per_point": per,
-        "over_cap": sorted(p for p, n in per.items() if n > cap),  # fault 10
+        # fault 10; with the neighbour claims filed under the point, the batch's and the bank's
+        "over_cap": sorted(p for p, n in total.items() if n + held[p] > cap),
         "under_two": sorted(p for p, n in per.items() if n < 2),
         "no_claims_file": sorted(p for p in meta if p not in per),
+        # claims written for a neighbouring point from this point's pages (#514)
+        "neighbour": neighbour,
+        # what the readers wrote on their logs' third lines beyond a count
+        "log_notes": log_notes(folder),
         # claims more like a neighbouring point (its decision and claims) than like their own
         "misfiled": [{"id": i, "point": p, "better": b} for i, p, b in wrong],
         # claims of a kind signing does not gate that may hold a dose or a cut-off (#513)
@@ -1334,8 +1419,10 @@ def report(folder, cap=CLAIMS_CAP, bank=()):
 
 def select(points, bank, n, prefer=(), only=(), exclude=(), seed=4420):
     """N point ids from `points` ({id: decision}) with no passage claim in the bank (`pas-`),
-    not excluded: the preferred domains first, each group in the seed's order."""
-    done = {c["point"] for c in bank if str(c.get("id", "")).startswith("pas-")}
+    not excluded: the preferred domains first, each group in the seed's order. A `nbr-` claim
+    (written for the point from a neighbour's pages, #514) does not count: the point has not
+    had its own pass."""
+    done = {c["point"] for c in bank if str(c.get("id", "")).startswith(PASSAGE)}
     pool = sorted(
         p
         for p in points

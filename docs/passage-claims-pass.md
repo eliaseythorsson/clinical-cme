@@ -49,7 +49,9 @@ Setup, once per session. `W` is the workspace folder, `B=$W/_passage_<batch>` th
    $B/bank/clinical-cme-claims-main -n 100 --prefer ID,PULM --exclude <earlier batches'
    points.json> --out $B/points.json`.
    It takes points with no passage claim (`pas-`) in the bank and at least one named source in
-   the library, the `--prefer` domains first, in the order the seed (`--seed`) draws.
+   the library, the `--prefer` domains first, in the order the seed (`--seed`) draws. A `nbr-`
+   claim (written for the point from a neighbour's pages, below) does not count: the point has
+   not had its own pass.
 3. **Gather** the inputs:
    `python3 $B/tools/passage_claims.py gather $B/points.json --from-index $X --out $B --bank
    $B/bank/clinical-cme-claims-main [--urls $B/urls.json]`.
@@ -94,15 +96,21 @@ Setup, once per session. `W` is the workspace folder, `B=$W/_passage_<batch>` th
    (and reruns them after any change).
 7. **Batch checks**, by the orchestrator once every reader is done, with the bank refreshed to
    current `main`:
-   - the third line of every `$B/log/<POINT>.txt` (`cat`, never the inputs): the readers reply
-     only `done`, so a claim flagged for another point or a point that went wrong is found here;
+   - the readers reply only `done`, so a point that went wrong, or a page that answers no
+     point listed, is found on its log's third line: `report` prints every third line that is
+     more than a count (`log_notes`), and the batch report names those points, since the folder
+     is removed at the end;
    - `python3 $B/tools/passage_claims.py copytest $B --from-index $X --checked <date>`: 0 failing;
    - `python3 $B/tools/passage_claims.py dups $B --bank $B/bank/clinical-cme-claims-main`: the whole
      batch against itself and the bank at once; every DUP is dropped or rewritten to carry only
      what the other lacks, every NEAR read (`--show` prints the statements, into the work folder's session only);
    - `python3 $B/tools/passage_claims.py report $B --bank $B/bank/clinical-cme-claims-main`: the
-     points over the 10-claim cap (cut to the ten a clinician needs most), the points under two
-     claims (each with its reason in the log), the points with no claims file, and the claims
+     points over the 10-claim cap (cut to the ten a clinician needs most; a point of another
+     batch that is over it only by this batch's neighbour claims loses those, the bank already
+     holding its ten), the points under two claims of their own (each with its reason in the
+     log), the points with no claims file, the claims written for a neighbouring point
+     (`neighbour`: id, the point whose pages it came from, the point it is filed under; counted
+     under that point everywhere in the report), and the claims
      more like a neighbouring point that names the claim's guideline than like their own
      (`misfiled`, a list for review: move each to the point whose decision it answers, drop it
      if no point asks it, or keep it). A point is known by its decision line and its other
@@ -114,8 +122,11 @@ Setup, once per session. `W` is the workspace folder, `B=$W/_passage_<batch>` th
    rate in the sample is over 5%, draw at least 10 more of that kind; if it stays over 5%, every
    claim of that kind in the batch is read (the checker brief, step 3) and fixed, and the batch
    goes on to the PRs. Points whose claims of that kind could not all be read are left out of
-   every PR, whole.
-9. **One pull request per domain** to the bank, branch `passage-<batch>/<DOMAIN>` from current
+   every PR, whole. A `nbr-` claim left unread is left out alone: it holds no point back, and is
+   not held with the point whose file it is in.
+9. **One pull request per domain** to the bank, each claim in the file of its own `point` (a
+   `nbr-` claim goes to its neighbour's sub-topic and domain, not to those of the file it was
+   written in), branch `passage-<batch>/<DOMAIN>` from current
    `main`, title "Passage claims <batch>: <DOMAIN> (clinical-cme#<issue>)", the bank's
    `check.py` and tests passing on each branch. The body: counts by kind, the sample's verdicts
    by id, the gaps left open. No guideline wording.
@@ -158,25 +169,33 @@ instructions may name for temporary files, `/tmp` and every other temporary fold
    you cannot read with certainty there.
 3. Write 2 to 10 claims to `"$B/out/<POINT>.jsonl"` with a small script saved as
    `"$B/work/<POINT>.py"` and run in the session, so the id is computed (sha256 of
-   `<POINT>|<statement>`, first 16 hex, after `pas-`).
+   `<POINT>|<statement>`, first 16 hex, after `pas-`). A claim for a neighbouring point (below)
+   goes in the same file: its `point` is the neighbour's id and its id is `nbr-` and the same
+   hash over `<NEIGHBOUR>|<statement>`.
 4. Run `python3 "$B/tools/passage_claims.py" copytest "$B" --from-index "$X" --points "<POINT>" --checked <date>`
    and fix every FAIL by rephrasing (never by dropping one word), until it ends `N claims, 0 failing`
-   with N your claim count (`--points` takes several ids, spaced or comma-separated; `nothing was
+   with N your claim count, neighbour claims included (`--points` takes several ids, spaced or comma-separated; `nothing was
    tested` or `FAIL: no claims file` means a wrong id or folder, never a pass); then the
    bank's `check.py --submission "$B/out/<POINT>.jsonl"` must say `0 problems`. A `note` that a
    page is outside the input is no fault: the checker reads that page. A `note: kind` names a
    claim of an ungated kind with a figure in it: apply the `kind` tests below again and relabel
    it if it is a dose or a cut-off; if it is neither, keep the label (the note is no fault).
 5. `date -u +%FT%TZ >> "$B/log/<POINT>.txt"` and, on a third line, the claim count (and a few
-   words if fewer than 2, or if you flagged a claim for another point).
+   words if fewer than 2 of the point's own, or if a page holds facts that answer no point
+   listed: the guideline's tag and the page, never the facts).
 
 **Which point a claim belongs to.** File each claim under the point whose decision it answers,
-which need not be the point whose input showed you the page. If it answers a neighbouring point
-listed in the input, leave it out of this point and write its id, page and the other point in
-your log's third line, for the orchestrator; if it answers none of the points listed, do not
-write it.
+which need not be the point whose input showed you the page. A fact that answers a neighbouring
+point listed in the input, and not this point, is not lost and not left for later (#514): write
+it now as a claim of that neighbour, in this point's file, by every rule below, with `point` the
+neighbour's id and a `nbr-` id (step 3). You have read its page; the neighbour's own reader may
+never see it. At most 3 such claims a file, only for a neighbour whose decision line names the
+guideline the fact is from, and never one the bank's claims listed in the input already hold.
+They do not count towards this point's 2 to 10. If a fact answers none of the points listed, do
+not write it.
 
-**What to write.** At most 10 claims a point, those a clinician facing the decision needs most.
+**What to write.** At most 10 claims a point (fewer where the input's `ROOM` line says the bank
+already holds some of the point's), those a clinician facing the decision needs most.
 Aim for supporting facts that are not already a recommendation claim: dose schedules and
 regimens, route, timing and duration, monitoring, test accuracy, mechanism, epidemiology and
 natural history, trial results (trial name or design, population, effect). A new recommendation
@@ -235,7 +254,8 @@ ids, verdicts, pages and counts, never guideline wording.
    locator page from the index (`library.db`: its passages in order; the pages either side too;
    a page flagged as empty cannot be read, so note it). Verdicts: confirmed; not in source (wholly or partly: a figure, a trial name
    or a population not on the pages); wrong (figure, sign, strength, population or condition);
-   kind wrong (by the reader brief's tests in order); filed under the wrong point; locator off by
+   kind wrong (by the reader brief's tests in order); filed under the wrong point (a `nbr-`
+   claim is judged against the decision of the point it names); locator off by
    a page (a note, not a fault, when the fact spans two pages).
 3. **The stop rule.** A kind whose faults in the sample are over 5%: draw at least 10 more of
    that kind (new seed). Still over 5%: **read every claim of that kind** in the batch not yet
@@ -247,7 +267,8 @@ ids, verdicts, pages and counts, never guideline wording.
    the batch and its PRs, listed by point id). A held point has no claim in the bank, so a later
    `select` picks it again and it is written afresh; nothing of it is kept, so nothing has to be
    stored outside the batch folder. Never send part of a point: `select` skips a point with any
-   claim in the bank, so the held part would never come back. Kind mislabels count apart:
+   `pas-` claim in the bank, so the held part would never come back. A `nbr-` claim is apart:
+   unread, it alone is left out, whatever happens to the point whose file holds it. Kind mislabels count apart:
    relabel them all (every dose and threshold claim, and every claim `report` lists under
    `kind_check`: a recommendation or mechanism with a figure, an epidemiology claim with a
    compared figure), since signing is gated on those kinds.
@@ -258,8 +279,9 @@ ids, verdicts, pages and counts, never guideline wording.
    faults in one kind; reading that kind in full costs about 1,800 tokens a claim (#461's small
    batch: 96 claims read for 170k) and finds every fault the sample only estimated.
 4. **Full scans** over every claim: `copytest` (0 failing), `dups` against current bank `main` (0
-   DUP), `report` with `--bank` (no point over the cap; every `misfiled` claim read and moved,
-   dropped or kept), and a figure screen (every number of each statement found on its locator page
+   DUP; of a neighbour claim and a claim of the point's own pass, the neighbour claim is the
+   one dropped), `report` with `--bank` (no point over the cap; every `misfiled` claim read and
+   moved, dropped or kept; every `neighbour` claim read against the decision of its point), and a figure screen (every number of each statement found on its locator page
    or the next; the others read by hand).
 5. **Fixes** go into a fixed copy of the claims, with ids recomputed for any rewritten statement;
    nothing is dropped silently (a list of dropped ids with reasons).
@@ -301,6 +323,16 @@ Each fault is now prevented or reported by `passage_claims.py`, with a test in
     another point of its sub-topic or a related one). Now each input lists the neighbouring
     decision points, the reader files a claim under the point whose decision it answers, and
     `report` flags claims whose words match a neighbour's decision better than their own.
+12. **A fact found for a neighbouring point was left out, and its flag lost** (#514: the reader
+    named its page on the log's third line, and the run removes the batch folder; 16 such flags
+    in one batch of 60 points). A list of flags for a later `select` would not have served: of the
+    27 flagged pages, 16 are outside the input the neighbour's own gather builds; a page number
+    does not say which fact was meant; and `select` never takes a point again once it has had
+    its pass (3 of the 16 neighbours had, and after about nine more weeks all will have). Now
+    the reader writes the fact as a claim of the neighbour at once (`nbr-`, at most 3 a file):
+    it goes through the same copy test, checker and pull request, `select` does not count it as
+    the neighbour's pass, the neighbour's own input lists it with its room under the cap, and
+    `report` carries the logs' other notes out of the folder.
 
 Not gaps: a guideline that truly lacks the topic. The gaps report says a part is uncovered; the
 reviewer of the gaps report decides whether the source lacks it or the gather missed it.
