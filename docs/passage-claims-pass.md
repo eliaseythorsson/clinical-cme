@@ -99,9 +99,10 @@ Setup, once per session. `W` is the workspace folder, `B=$W/_passage_<batch>` th
      each to the point whose decision it answers, or drop it if no point asks it).
 8. **Independent check** by a separate session under the checker brief below: a stratified
    sample of at least 70 claims, read against the index text of the locator pages; the **stop rule**: if any kind's fault
-   rate in the sample is over 5%, draw at least 10 more of that kind; if it stays over 5%, stop,
-   open no PR, and fix that kind across the batch (re-read every claim of it), then sample it
-   again.
+   rate in the sample is over 5%, draw at least 10 more of that kind; if it stays over 5%, every
+   claim of that kind in the batch is read (the checker brief, step 3) and fixed, and the batch
+   goes on to the PRs. Points whose claims of that kind could not all be read are left out of
+   every PR, whole.
 9. **One pull request per domain** to the bank, branch `passage-<batch>/<DOMAIN>` from current
    `main`, title "Passage claims <batch>: <DOMAIN> (clinical-cme#<issue>)", the bank's
    `check.py` and tests passing on each branch. The body: counts by kind, the sample's verdicts
@@ -111,7 +112,9 @@ Setup, once per session. `W` is the workspace folder, `B=$W/_passage_<batch>` th
     PR with `gh api -X PUT repos/eliaseythorsson/clinical-cme-claims/pulls/<n>/ccr/auto_merge`;
     GitHub merges it when every required check passes. Never call the merge endpoint.
     `docs/tasks/claims-weekly.md` runs this step.
-11. **After merging**, the batch's `points.json` joins the `--exclude` list of the next batch.
+11. **After merging**, the batch's `points.json`, less any point held back (step 8), joins the
+    `--exclude` list of the next batch. (`select` already skips a point with a claim in the bank;
+    claims weekly passes no `--exclude`.)
 
 ## The reader brief
 
@@ -210,10 +213,24 @@ ids, verdicts, pages and counts, never guideline wording.
    kind wrong (by the reader brief's tests in order); filed under the wrong point; locator off by
    a page (a note, not a fault, when the fact spans two pages).
 3. **The stop rule.** A kind whose faults in the sample are over 5%: draw at least 10 more of
-   that kind (new seed). Still over 5%: stop, open no PR, report, and the batch is fixed (that
-   kind re-read in full) and sampled again. Kind mislabels count apart: relabel them all (every
-   dose and threshold claim, and every claim of another kind with a dose- or threshold-like
-   figure), since signing is gated on those kinds.
+   that kind (new seed). Still over 5%: **read every claim of that kind** in the batch not yet
+   read, with the same verdicts, and write each verdict into the report as you go (so a run cut
+   short keeps what it read). The full read replaces the sample for that kind: its faults are
+   fixed like the sample's (step 5) and the kind goes into the PRs; give the kind's fault rate
+   over the full read in the report. If the full read cannot be finished, list the claims left
+   unread: every point holding one is **held back whole** (all its claims, of every kind, leave
+   the batch and its PRs, listed by point id). A held point has no claim in the bank, so a later
+   `select` picks it again and it is written afresh; nothing of it is kept, so nothing has to be
+   stored outside the batch folder. Never send part of a point: `select` skips a point with any
+   claim in the bank, so the held part would never come back. Kind mislabels count apart:
+   relabel them all (every dose and threshold claim, and every claim of another kind with a
+   dose- or threshold-like figure), since signing is gated on those kinds.
+
+   Why a full read and not a stop: with seven kinds, each sampled in a dozen or two, some kind
+   goes over 5% by chance in a third to a half of batches even when the true fault rate is 2%
+   (#508). Stopping then throws away the whole batch (1.5M tokens of readers on 2026-12-15) for
+   faults in one kind; reading that kind in full costs about 1,800 tokens a claim (#461's small
+   batch: 96 claims read for 170k) and finds every fault the sample only estimated.
 4. **Full scans** over every claim: `copytest` (0 failing), `dups` against current bank `main`
    (0 DUP), `report` (no point over the cap; every `misfiled` claim moved or dropped), and a
    figure screen (every number of each statement found on its locator page or the next; the
