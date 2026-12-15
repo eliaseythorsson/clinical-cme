@@ -149,7 +149,9 @@ instructions may name for temporary files, `/tmp` and every other temporary fold
    `"$B/work/<POINT>.py"` and run in the session, so the id is computed (sha256 of
    `<POINT>|<statement>`, first 16 hex, after `pas-`).
 4. Run `python3 "$B/tools/passage_claims.py" copytest "$B" --from-index "$X" --points "<POINT>" --checked <date>`
-   and fix every FAIL by rephrasing (never by dropping one word), until `0 failing`; then the
+   and fix every FAIL by rephrasing (never by dropping one word), until it ends `N claims, 0 failing`
+   with N your claim count (`--points` takes several ids, spaced or comma-separated; `nothing was
+   tested` or `FAIL: no claims file` means a wrong id or folder, never a pass); then the
    bank's `check.py --submission "$B/out/<POINT>.jsonl"` must say `0 problems`. A `note` that a
    page is outside the input is no fault: the checker reads that page.
 5. `date -u +%FT%TZ >> "$B/log/<POINT>.txt"` and, on a third line, the claim count (and a few

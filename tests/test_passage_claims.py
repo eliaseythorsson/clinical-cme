@@ -430,6 +430,78 @@ def test_the_copy_test_checks_the_fields_and_the_id(tmp_path):
     )
 
 
+def two_point_batch(tmp_path):
+    """A library of one guideline with two points gathered, and one good claim for the first."""
+    ws = ["Title page.", SPROCKET_ROW + " " + filler(2), SPROCKET_BODY + filler(3), filler(4)]
+    cards = [
+        ("WID-01a#1", "Sprocket therapy dose in widget deficiency [WS widgets 2031]",
+         "WS widgets 2031", [row("r1", 2, SPROCKET_ROW)]),
+        ("WID-01a#2", "Sprocket therapy in poor kidney function [WS widgets 2031]",
+         "WS widgets 2031", [row("r2", 2, SPROCKET_ROW)]),
+    ]  # fmt: skip
+    folder = make_library(tmp_path, [("WS widgets 2031", 2031, ws, {})], cards)
+    batch = tmp_path / "batch"
+    pc.gather(pc.Library(folder), ["WID-01a#1", "WID-01a#2"], str(batch))
+    meta = json.loads((batch / "meta.json").read_text(encoding="utf-8"))["WID-01a#1"]
+    c = claim(
+        "WID-01a#1",
+        "Adults lacking widgets take 5 mg of sprocket therapy each day.",
+        3,
+        meta["docs"][0]["source"],
+        meta["docs"][0]["url"],
+    )
+    (batch / "out").mkdir(exist_ok=True)
+    (batch / "out" / "WID-01a#1.jsonl").write_text(json.dumps(c) + "\n", encoding="utf-8")
+    return folder, batch
+
+
+def test_copytest_takes_a_comma_list_and_never_passes_a_run_that_tested_nothing(tmp_path, capsys):
+    # #510: `--points A,B` was read as one id with no claims file, and the run printed
+    # "0 claims, 0 failing" with exit 0, which reads as a pass.
+    folder, batch = two_point_batch(tmp_path)
+    ct = ["copytest", folder, str(batch)]
+
+    def last_line(args):
+        code = pc.main(ct + args)
+        return code, capsys.readouterr().out.strip().splitlines()[-1]
+
+    assert last_line(["--points", "WID-01a#1"]) == (0, "1 claims, 0 failing")
+    # a named point with no claims fails, whether the ids come as a comma list, spaced or repeated
+    for args in (
+        ["--points", "WID-01a#1,WID-01a#2"],
+        ["--points", "WID-01a#1", "WID-01a#2"],
+        ["--points", "WID-01a#1", "--points", "WID-01a#2"],
+    ):
+        code, line = last_line(args)
+        assert code == 1 and line == "1 claims, 1 failing; 1 points with no claims: WID-01a#2"
+    # an empty claims file is no claims either
+    (batch / "out" / "WID-01a#2.jsonl").write_text("", encoding="utf-8")
+    code, line = last_line(["--points", "WID-01a#2"])
+    assert code == 1 and "nothing was tested" in line and "0 failing" not in line
+    # the whole batch: a point without claims is only listed (report names it); 1 claim passes
+    assert last_line([]) == (0, "1 claims, 0 failing; 1 points with no claims: WID-01a#2")
+    # an id that is not in the batch, and a folder that is not a batch, are refused
+    code, line = last_line(["--points", "WID-01a#1,WID-01a#9"])
+    assert code == 2 and "WID-01a#9" in line and "nothing was tested" in line
+    assert pc.main(["copytest", folder, str(tmp_path)]) == 2
+    assert "nothing was tested" in capsys.readouterr().out
+    # no claim in the whole batch: a fail, never "0 claims, 0 failing"
+    os.remove(batch / "out" / "WID-01a#1.jsonl")
+    code, line = last_line([])
+    assert code == 1 and "nothing was tested" in line
+
+
+def test_point_ids_split_on_commas_and_spaces(tmp_path):
+    assert pc.point_ids(None) == []
+    assert pc.point_ids(["A#1,B#2", " C#3 ", "D#4, E#5,"]) == ["A#1", "B#2", "C#3", "D#4", "E#5"]
+    # gather reads the same lists
+    folder, _ = two_point_batch(tmp_path)
+    out = tmp_path / "again"
+    args = ["gather", folder, "unused.json", "--out", str(out), "--points", "WID-01a#1,WID-01a#2"]
+    assert pc.main(args) == 0
+    assert sorted(os.listdir(out / "in")) == ["WID-01a#1.txt", "WID-01a#2.txt"]
+
+
 # ---------------------------------------------------------------- fault 9
 
 
