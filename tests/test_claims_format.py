@@ -366,6 +366,25 @@ def test_the_reducer_leaves_its_input_as_it_was():
     assert bank == kept
 
 
+def test_a_new_edition_finds_the_tag_with_its_punctuation_folded():
+    """The checks name a guideline `ACC/AHA ACS 2025`; the bank holds the library's tag,
+    `ACC AHA ACS 2025` (a file name has no slash). Both are one source (clinical-cme#447)."""
+    bank = seed()
+    for c in bank["claims"]:
+        if c["source"]["title"] == "EULAR gout 2016":
+            c["source"]["title"] = "EULAR  gout-2016"
+    bank = cme.claims_reduce(bank, {"type": "new_edition", "source": "eular/GOUT 2016"})
+    assert "G1, G2 lapsed" in bank["log"][0]["text"]
+    lapsed = {c["id"] for c in bank["claims"] if c["standing"] == "lapsed"}
+    assert lapsed == {"G1", "G2"}
+
+
+def test_a_title_differing_in_more_than_punctuation_is_another_source():
+    bank = seed()
+    bank = cme.claims_reduce(bank, {"type": "new_edition", "source": "EULAR gout 2017"})
+    assert "No claim depended on it" in bank["log"][0]["text"]
+
+
 def test_why_a_claim_may_not_carry_a_key():
     bank = seed()
     assert cme.claim_uses(bank, "G2")["why"] == [

@@ -7,6 +7,12 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 
 ## Unreleased
 
+- **A new edition finds its claims whatever the punctuation** (#447). The claims bank holds a
+  guideline under the library's tag (`ACC AHA ACS 2025`: a file name has no slash), while the
+  guideline checks name it `ACC/AHA ACS 2025`. A claim's source title is now compared as a tag
+  is, with punctuation folded as well as case and spaces, so a new edition lapses its claims and
+  two claims of one guideline count as one source. Before, 444 of the bank's claims (39
+  guidelines) would not have lapsed when their guideline was replaced.
 - **The store is copied once, into an empty folder** (#521). The start of a round now says to
   copy what the store read saved into an empty `<work>/store/` once, as saved, its `data/`
   folder kept as a folder. A session had copied the files both under `data/` and flattened
