@@ -73,6 +73,11 @@ Decided with the learner on 2026-11-27 (issue #91), before the public marketplac
   every three months (the 90-day rule then holds within a month's slack). It is a command of `cme.py` rather than a repo script, so it reuses the parser,
   the filing and the validation the learner's install uses (one implementation); it needs no
   work folder and touches no ledger.
+  *Amended 2026-12-16 (#502):* the two sets' checkers gave contradictory verdicts on the same
+  edition and doubled the searches. The edition is now asked once a tag and filed into every set
+  citing it; the region (rule 2.1) is asked apart, per set and rarely, and filed into that set
+  only. A regional `superseded` never leaves a tag superseded in every set, the bank's signal
+  that its claims lapse (#517): such a line is held for the owner.
 
 Considered: shipping a "last swept" date and letting installs sweep only when it is old
 (rejected: still per learner, and stale only if the job stops, which `custom` covers through the

@@ -10,11 +10,12 @@ import datetime as dt
 import json
 import math
 import os
+import statistics
 from pathlib import Path
 
 import pytest
 
-from conftest import DEFAULT_BLUEPRINT, MAINTAIN, Work, run_script
+from conftest import DEFAULT_BLUEPRINT, MAINTAIN, Work, load_script, run_script
 from examples import cme, maintain
 
 DAY = "2026-11-27"
@@ -369,20 +370,32 @@ def test_central_checks_alone_summarises_and_validates(copy_):
     assert central(copy_, "--validate")["valid"]
 
 
+def listed(path):
+    """The tags of a list, in its order."""
+    return [
+        line[2:].split(" — ")[0]
+        for line in Path(path).read_text().split("\n")
+        if line.startswith("- ")
+    ]
+
+
 def test_central_checks_lists_the_due_tags_never_checked_first_in_lists_of_forty(copy_):
+    """#502: the edition is asked once a tag, for every set (the sets' records of a tag answer the
+    same question); the lists are `editions_checks_<n>.md`."""
     out = central(copy_, "--list", str(copy_ / "lists"))
     due = N_TAGS - 300
-    assert out["due"] == {"International": due, "Europe": due} and out["count"] == 2 * due
-    assert len(out["checkers"]) == 2 * -(-due // 40) and {c["set"] for c in out["checkers"]} == {
-        "International",
-        "Europe",
-    }
+    assert out["editions"] == due and out["count"] == due
+    assert out["regional"] == {"International": 0, "Europe": 0}  # never edition-checked: not yet
+    assert len(out["checkers"]) == -(-due // 40)
+    assert {(c["kind"], c["set"]) for c in out["checkers"]} == {("editions", None)}
     first = out["checkers"][0]
-    assert os.path.basename(first["list"]) == "international_checks_1.md"
-    assert os.path.basename(first["results"]) == "international_results_1.md"
+    assert os.path.basename(first["list"]) == "editions_checks_1.md"
+    assert os.path.basename(first["results"]) == "editions_results_1.md"
     with open(first["list"]) as fh:
         text = fh.read()
-    assert "Region: International" in text and "never checked" in text
+    assert "Question: the edition only" in text and "never checked" in text
+    every = [t for c in out["checkers"] for t in listed(c["list"])]
+    assert sorted(every) == sorted(set(every)) and len(every) == due  # each tag once
     assert all(
         sum(1 for line in Path(c["list"]).read_text().split("\n") if line.startswith("- ")) <= 40
         for c in out["checkers"]
@@ -417,39 +430,38 @@ def test_central_checks_lists_the_due_tags_never_checked_first_in_lists_of_forty
 
 def test_central_checks_lists_only_the_checks_the_searches_cover(copy_):
     """#500: a turn's web searches are one budget for the session and every helper. `--searches N`
-    lists N / 1.5 checks, split evenly over the sets, the oldest first as `--share` does, and each
-    list names its part of N; the due tags left out are counted and stay due."""
+    lists N / 1.5 checks, the oldest first as `--share` does, and each list names its part of N;
+    the due tags left out are counted and stay due. Since #502 a check is one tag's edition for
+    every set, so N covers twice the tags it covered when each set was checked on its own."""
     due = N_TAGS - 300
-    assert due > 20
+    assert due > 40
     out = central(copy_, "--list", str(copy_ / "lists"), "--searches", "60")
-    assert out["due"] == {"International": 20, "Europe": 20} and out["count"] == 40
-    assert out["searches"] == 60
-    assert out["held_back"] == {"International": due - 20, "Europe": due - 20}
-    assert [(c["tags"], c["searches"]) for c in out["checkers"]] == [(20, 30), (20, 30)]
+    assert out["editions"] == 40 and out["count"] == 40 and out["searches"] == 60
+    assert out["held_back"] == {"editions": due - 40, "regional": 0}
+    assert [(c["tags"], c["searches"]) for c in out["checkers"]] == [(40, 60)]
     text = Path(out["checkers"][0]["list"]).read_text()
-    assert "Searches: at most 30 web searches for this whole list" in text
-    assert "gets **no line**" in text and text.count("\n- ") == 20
-    # an odd number of checks: the first set takes the one more; the parts never add up to over N
+    assert "Searches: at most 60 web searches for this whole list" in text
+    assert "gets **no line**" in text and text.count("\n- ") == 40
     out = central(copy_, "--list", str(copy_ / "lists"), "--searches", "31")
-    assert out["due"] == {"International": 10, "Europe": 10}
-    out = central(copy_, "--list", str(copy_ / "lists"), "--searches", "32")
-    assert out["due"] == {"International": 11, "Europe": 10}
-    assert sum(c["searches"] for c in out["checkers"]) <= 32
-    # more searches than the due tags need: every due tag, none held back; the share still binds
+    assert out["editions"] == 20
+    # more searches than the due tags need: every due tag, none held back; the parts never add
+    # up to over N
     out = central(copy_, "--list", str(copy_ / "lists"), "--searches", "5000")
-    assert out["due"] == {"International": due, "Europe": due}
-    assert out["held_back"] == {"International": 0, "Europe": 0}
+    assert out["editions"] == due and out["held_back"] == {"editions": 0, "regional": 0}
     assert sum(c["searches"] for c in out["checkers"]) <= 5000
     share = -(-N_TAGS // 12)
     out = central(copy_, "--list", str(copy_ / "lists"), "--share", "12", "--searches", "15")
-    assert out["due"] == {"International": 5, "Europe": 5}
-    assert out["held_back"] == {"International": share - 5, "Europe": share - 5}
+    assert out["editions"] == 10 and out["held_back"]["editions"] == share - 10
     # without --searches the list says nothing of searches, as before
     out = central(copy_, "--list", str(copy_ / "lists"))
     assert "searches" not in out and "searches" not in out["checkers"][0]
     assert "Searches:" not in Path(out["checkers"][0]["list"]).read_text()
     r = central(copy_, "--list", str(copy_ / "lists"), "--searches", "0", ok=False)
     assert r.returncode == 2 and "--searches" in json.loads(r.stdout)["error"]
+    # one set on its own (--region): both questions for that set, as before #502
+    out = central(copy_, "--list", str(copy_ / "lists"), "--region", "Europe", "--searches", "30")
+    assert out["due"] == {"Europe": 20} and out["checkers"][0]["set"] == "Europe"
+    assert os.path.basename(out["checkers"][0]["list"]) == "europe_checks_1.md"
 
 
 def test_a_tag_left_without_a_line_stays_due(copy_):
@@ -613,3 +625,328 @@ def test_central_checks_keep_what_the_web_brought_back_plain(copy_):
         json.dump(doc, fh)
     err = json.loads(central(copy_, "--validate", ok=False).stdout)["error"]
     assert "note holds markup" in err and "superseded_by is not a plain tag name" in err
+
+
+# ---------------------------------------------------------------- #502: each tag's edition once, the region apart
+
+
+def edit_records(path, change):
+    """Apply change(set name, {tag: record}) to the records file at `path`."""
+    doc = json.loads(Path(path).read_text())
+    for name, s in doc["sets"].items():
+        idx = cme.guideline_records(s)
+        change(name, idx)
+        s["records"] = [idx[t] for t in sorted(idx)]
+    Path(path).write_text(json.dumps(doc))
+
+
+def records(path, name):
+    return cme.guideline_records(json.loads(Path(path).read_text())["sets"][name])
+
+
+pc = load_script("passage_claims")
+
+
+def lapses(path):
+    """What the claims pass and the bank's `audit.py lapse` read from the records file: the tags
+    whose claims lapse (superseded in every set that holds them), by their key."""
+    return pc.successors(None, str(path))
+
+
+def test_an_edition_line_is_filed_once_into_every_set_that_cites_the_tag(copy_):
+    """#502: the two sets once gave contradictory verdicts on the same edition. The edition is now
+    asked once a tag and its line filed into every set that cites the tag, so the sets cannot
+    disagree on it; what a set knew of the region is kept."""
+    gc = copy_ / "gc.json"
+    out = central(copy_, "--list", str(copy_ / "lists"))
+    a, b, c = listed(out["checkers"][0]["list"])[:3]
+    Path(out["checkers"][0]["results"]).write_text(
+        "Tag: %s | superseded | %s NEW | https://example.org/a | new edition 2026\n"
+        "Tag: %s | changed | - | https://example.org/b | amended in place, 2026\n"
+        "Tag: %s | current | - | https://example.org/c | latest edition\n" % (a, a, b, c)
+    )
+    filed = central(copy_, "--results", out["checkers"][0]["results"])
+    assert filed["filed"] == {
+        "editions": {"current": 1, "changed": 1, "superseded": 1, "uncertain": 0}
+    }
+    intl, eu = records(gc, "International"), records(gc, "Europe")
+    for t in (a, b, c, a + " NEW"):
+        strip = lambda r: {k: v for k, v in r.items()}  # noqa: E731 - a copy
+        assert strip(intl[t]) == strip(eu[t])  # the same record in both sets
+    assert intl[a]["why"] == "edition" and intl[a]["since"] == DAY
+    assert intl[b]["region_checked"] is None  # never asked of the region: it stays so
+    assert intl[a + " NEW"]["region_checked"] is None  # a new edition: the region's answer carries
+    # a new edition replaces the document everywhere: its claims lapse (the positive control)
+    assert lapses(gc) == {pc.ei().tag_key(a): a + " NEW"}
+    assert central(copy_, "--validate")["valid"]
+    # a tag checked before #502 was asked both questions then: its region date is kept
+    old = sorted(cme.guideline_records(json.loads(gc.read_text())["sets"]["Europe"]))[0]
+    later = central_on("2027-03-07", copy_, "--list", str(copy_ / "l2"))
+    lst = next(ch for ch in later["checkers"] if old in listed(ch["list"]))
+    Path(lst["results"]).write_text("Tag: %s | current | - | https://example.org | latest\n" % old)
+    central_on("2027-03-07", copy_, "--results", lst["results"])
+    for name in ("International", "Europe"):
+        r = records(gc, name)[old]
+        assert r["last_checked"] == "2027-03-07" and r["region_checked"] == DAY
+
+
+def central_on(day, tmp_path, *args):
+    r = run_script(
+        MAINTAIN,
+        ["--today", day, "central-checks", "--file", str(tmp_path / "gc.json")] + list(args),
+        cwd=str(tmp_path),
+    )
+    assert r.returncode == 0, r.stdout + r.stderr
+    return json.loads(r.stdout)
+
+
+def never_asked(path, tags):
+    """The region question never asked of `tags` in either set (as after their first edition check)."""
+
+    def change(name, idx):
+        for t in tags:
+            idx[t]["region_checked"] = None
+
+    edit_records(path, change)
+
+
+def test_a_regional_alternative_never_lapses_claims(copy_):
+    """The trap of #502. A tag lapses claims only when every set says `superseded` (#517): a
+    guideline that suits one region better is not a new edition and waits for the owner. So the
+    region is asked per set, on lists of its own, its verdict is filed into that set alone, and a
+    line that would leave a tag superseded in every set with a regional answer among them is held
+    for the owner, never filed."""
+    gc = copy_ / "gc.json"
+    tags = sorted(cme.guideline_records(json.loads(gc.read_text())["sets"]["Europe"]))
+    a, b, c = tags[:3]
+    never_asked(gc, [a, b, c])
+    out = central(copy_, "--list", str(copy_ / "lists"))
+    assert out["regional"] == {"International": 3, "Europe": 3}
+    eu = next(ch for ch in out["checkers"] if ch["set"] == "Europe")
+    assert eu["kind"] == "regional" and os.path.basename(eu["list"]) == "region-europe_checks_1.md"
+    text = Path(eu["list"]).read_text()
+    assert "Question: the region only" in text and listed(eu["list"]) == [a, b, c]
+    assert "region never asked" in text
+    Path(eu["results"]).write_text(
+        "Tag: %s | superseded | EUBODY Widgets 2026 | https://example.org/a | the region's body\n"
+        "Tag: %s | current | - | https://example.org/b | no better guideline for the region\n"
+        "Tag: %s | changed | - | https://example.org/c | amended\n" % (a, b, c)
+    )
+    filed = central(copy_, "--results", eu["results"])
+    assert filed["regional_filed"] == {"Europe": {"current": 1, "superseded": 1, "uncertain": 0}}
+    assert filed["not_filed"] == [{"set": "Europe", "tag": c, "why": "changed is the edition's"}]
+    e, i = records(gc, "Europe"), records(gc, "International")
+    assert e[a]["status"] == "superseded" and e[a]["why"] == "region"
+    assert e[a]["superseded_by"] == "EUBODY Widgets 2026" and e[a]["region_checked"] == DAY
+    assert i[a]["status"] == "current" and "EUBODY Widgets 2026" not in i  # never copied over
+    assert e[b]["status"] == "current" and e[b]["region_status"] == "current"
+    assert e[c]["region_checked"] is None and e[c]["status"] == "current"  # nothing filed
+    assert lapses(gc) == {}  # one set only: nothing lapses
+    assert central(copy_, "--validate")["valid"]
+    # the other set's region says the same: filing it would pass the every-set guard, so it is held
+    intl = next(ch for ch in out["checkers"] if ch["set"] == "International")
+    Path(intl["results"]).write_text(
+        "Tag: %s | superseded | USBODY Widgets 2026 | https://example.org/u | the region's body\n"
+        % a
+    )
+    filed = central(copy_, "--results", intl["results"])
+    assert filed["held"] == [
+        {"set": "International", "tag": a, "why": "superseded in every set, by a region"}
+    ]
+    assert records(gc, "International")[a]["status"] == "current" and lapses(gc) == {}
+    # nor does a new edition found later complete it: the owner settles it (successors.json)
+    # (a results file without its list: every tag cited now may have a line)
+    Path(copy_ / "editions_results_1.md").write_text(
+        "Tag: %s | superseded | %s NEW | https://example.org | new edition 2027\n" % (a, a)
+    )
+    filed = central(copy_, "--results", str(copy_ / "editions_results_1.md"))
+    assert filed["held"] == [{"set": None, "tag": a, "why": "superseded in every set, by a region"}]
+    assert lapses(gc) == {} and central(copy_, "--validate")["valid"]
+    # a file edited by hand into that shape cannot ship
+    edit_records(
+        gc,
+        lambda name, idx: idx[a].update(status="superseded", superseded_by="X 2026", why="region"),
+    )
+    err = json.loads(central(copy_, "--validate", ok=False).stdout)["error"]
+    assert "superseded in every set" in err
+
+
+def test_a_region_answer_keeps_its_own_status(copy_):
+    """The region's answer does not overwrite the edition's, nor the other way round."""
+    gc = copy_ / "gc.json"
+    a = sorted(records(gc, "Europe"))[0]
+    edit_records(gc, lambda name, idx: idx[a].update(status="changed", since=DAY))
+    never_asked(gc, [a])
+    out = central(copy_, "--list", str(copy_ / "lists"), "--region-checks", "1")
+    assert out["regional"] == {"International": 1, "Europe": 0}  # the cap, oldest set first
+    lst = out["checkers"][-1]
+    Path(lst["results"]).write_text("Tag: %s | uncertain | - | https://example.org | pending\n" % a)
+    central(copy_, "--results", lst["results"])
+    r = records(gc, "International")[a]
+    assert r["status"] == "changed" and r["since"] == DAY  # the edition's, as it was
+    assert r["region_status"] == "uncertain" and r["region_note"] == "pending"
+    assert r["region_checked"] == DAY
+    # the region is asked again only after REGION_DAYS, or when it never was
+    assert maintain.REGION_DAYS >= 365
+    year = (TODAY + dt.timedelta(days=maintain.REGION_DAYS)).isoformat()
+    assert central_on(year, copy_, "--list", str(copy_ / "l3"))["regional"]["Europe"] == 1
+    after = (TODAY + dt.timedelta(days=maintain.REGION_DAYS + 1)).isoformat()
+    assert sum(central_on(after, copy_, "--list", str(copy_ / "l3"))["regional"].values()) == 10
+    out = central(copy_, "--list", str(copy_ / "l2"))
+    assert out["regional"] == {"International": 0, "Europe": 1}
+    # an edition line keeps the region's answer
+    Path(copy_ / "editions_results_1.md").write_text(
+        "Tag: %s | current | - | https://example.org | latest\n" % a
+    )
+    central(copy_, "--results", str(copy_ / "editions_results_1.md"))
+    r = records(gc, "International")[a]
+    assert r["status"] == "current" and r["region_status"] == "uncertain"
+    assert r["region_checked"] == DAY and r["region_note"] == "pending"
+    # a record whose edition was never checked is not asked its region
+    edit_records(gc, lambda name, idx: idx[a].update(last_checked=None))
+    assert central(copy_, "--list", str(copy_ / "l4"))["regional"] == {
+        "International": 0,
+        "Europe": 0,
+    }
+
+
+def test_the_searches_go_to_the_edition_first_and_a_few_region_checks(copy_):
+    """The region is asked rarely: at most --region-checks a run (REGION_CHECKS by default), taken
+    from the searches before the editions so that they are never all crowded out."""
+    gc = copy_ / "gc.json"
+    tags = sorted(records(gc, "Europe"))[:30]
+    never_asked(gc, tags)
+    out = central(copy_, "--list", str(copy_ / "lists"), "--searches", "30")
+    n = maintain.REGION_CHECKS
+    assert sum(out["regional"].values()) == n and out["editions"] == 20 - n
+    assert out["held_back"] == {"editions": N_TAGS - 300 - (20 - n), "regional": 60 - n}
+    assert sum(c["searches"] for c in out["checkers"]) <= 30
+    out = central(copy_, "--list", str(copy_ / "lists"), "--region-checks", "0")
+    assert out["regional"] == {"International": 0, "Europe": 0}
+
+
+def test_a_set_cannot_take_the_name_of_a_kind_of_list(copy_):
+    doc = json.loads((copy_ / "gc.json").read_text())
+    doc["sets"]["Editions"] = dict(doc["sets"]["Europe"], regions=["Elsewhere"])
+    doc["sets"]["Region Nordic"] = dict(doc["sets"]["Europe"], regions=["Nordic"])
+    (copy_ / "gc.json").write_text(json.dumps(doc))
+    err = json.loads(central(copy_, "--validate", ok=False).stdout)["error"]
+    assert "Editions: its file prefix" in err and "Region Nordic: its file prefix" in err
+
+
+def test_results_of_the_sets_checked_apart_name_the_tags_they_disagree_on(copy_):
+    """A run made before #502 (one list per set) is still filed as it was, into its own set;
+    the tags the sets' lines disagree on are named for the owner."""
+    out = central(copy_, "--list", str(copy_ / "lists"), "--region", "Europe")
+    a, b = listed(out["checkers"][0]["list"])[:2]
+    central(copy_, "--list", str(copy_ / "l2"), "--region", "International")
+    Path(copy_ / "lists" / "europe_results_1.md").write_text(
+        "Tag: %s | current | - | x | y\nTag: %s | current | - | x | y\n" % (a, b)
+    )
+    Path(copy_ / "l2" / "international_results_1.md").write_text(
+        "Tag: %s | changed | - | x | y\nTag: %s | current | - | x | y\n" % (a, b)
+    )
+    filed = central(
+        copy_,
+        "--results",
+        str(copy_ / "lists" / "europe_results_1.md"),
+        "--results",
+        str(copy_ / "l2" / "international_results_1.md"),
+    )
+    assert filed["differs"] == [a]
+    assert records(copy_ / "gc.json", "Europe")[a]["status"] == "current"
+
+
+def simulate(tmp_path, months, per_run):
+    """Monthly runs from 2026-12-03 on the copy_ records, every line `current`: per tag, the days
+    between the runs that checked its edition, from the fifth month on. `per_run(day, lists)` lists
+    the checks and returns the checkers."""
+    seen, gaps = {}, []
+    for m in range(months):
+        day = dt.date(2026 + (11 + m) // 12, (11 + m) % 12 + 1, 3)
+        checkers = per_run(day.isoformat(), str(tmp_path / ("l%d" % m)))
+        checked = set()
+        for ch in checkers:
+            tags = listed(ch["list"])
+            Path(ch["results"]).write_text(
+                "".join("Tag: %s | current | - | https://example.org | latest\n" % t for t in tags)
+            )
+            if ch["kind"] != "regional":
+                checked |= set(tags)
+        files = [x for ch in checkers for x in ("--results", ch["results"])]
+        central_on(day.isoformat(), tmp_path, *files)
+        for t in checked:
+            if t in seen and m >= 4:
+                gaps.append((day - seen[t]).days)
+            seen[t] = day
+    return gaps
+
+
+def test_the_cadence_per_tag_at_150_searches_a_month(copy_, tmp_path):
+    """The measurement of #502 (with #500's numbers): at 150 searches a month and `--share 3`, a
+    tag's edition was checked about every 8 months when each set was checked on its own (50 tags a
+    set, the same 50 in both), and about every 4 months since it is checked once for both (90 tags,
+    and 10 region checks)."""
+    import shutil
+
+    before = tmp_path / "before"
+    shutil.copytree(str(copy_), str(before))
+
+    def apart(day, lists):
+        out = []
+        for name in ("International", "Europe"):
+            out += central_on(
+                day,
+                before,
+                "--list",
+                lists + name,
+                "--region",
+                name,
+                "--share",
+                "3",
+                "--searches",
+                "75",
+            )["checkers"]
+        return out
+
+    def once(day, lists):
+        return central_on(day, copy_, "--list", lists, "--share", "3", "--searches", "150")[
+            "checkers"
+        ]
+
+    old, new = simulate(before, 12, apart), simulate(copy_, 12, once)
+    assert old and new
+    assert statistics.median(old) >= 7 * 30 and statistics.median(new) <= 4.5 * 30
+
+
+def test_the_region_fields_of_a_file_edited_by_hand_are_checked(copy_):
+    gc = copy_ / "gc.json"
+    a, b, c, d = sorted(records(gc, "Europe"))[:4]
+
+    def change(name, idx):
+        if name == "Europe":
+            idx[a]["why"] = "edition"  # on a current record
+            idx[b]["region_status"] = "changed"  # the edition's word
+            idx[c]["region_checked"] = "2099-01-01"
+            idx[d]["region_note"] = "see <a href='x'>"
+
+    edit_records(gc, change)
+    err = json.loads(central(copy_, "--validate", ok=False).stdout)["error"]
+    assert "why 'edition' on a record that is current" in err
+    assert "region_status 'changed'" in err and "region_checked '2099-01-01'" in err
+    assert "region_note holds markup" in err
+
+
+def test_a_region_line_for_a_tag_whose_edition_was_never_checked_is_not_filed(copy_):
+    """The region is asked of a tag once its edition has been checked in that set."""
+    never = sorted(
+        set(cme.blueprint_tags(default_state())) - set(records(copy_ / "gc.json", "Europe"))
+    )
+    Path(copy_ / "region-europe_results_1.md").write_text(
+        "Tag: %s | current | - | https://example.org | none better\n" % never[0]
+    )
+    filed = central(copy_, "--results", str(copy_ / "region-europe_results_1.md"))
+    assert filed["not_filed"] == [
+        {"set": "Europe", "tag": never[0], "why": "its edition was never checked"}
+    ]
+    assert never[0] not in records(copy_ / "gc.json", "Europe")
