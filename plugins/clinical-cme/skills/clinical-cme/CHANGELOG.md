@@ -7,6 +7,12 @@ at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 
 ## Unreleased
 
+- **A preparation says when it had no library** (#497). Preparing ahead for a learner whose
+  library is a repository, `turn --prepare` hands over one shell line that brings in its topic
+  cards and confirmed rows and records whether the repository answered. When it could not be
+  reached, or the line was never run, the prepare-only reply says so ("Next round prepared,
+  without your library: …"), so an overnight round prepared without the library no longer passes
+  unremarked. git never waits for a password in these fetches.
 - **A claims-first author can fetch its pages** (#496). With `claims_first` on, the author is
   started as a new agent type, `cme-author-claims`, which carries the fetch and search tools its
   brief (`author_claims.md`) needs; the default author keeps `cme-author`, with no outside source,

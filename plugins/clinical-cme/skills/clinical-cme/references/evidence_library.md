@@ -24,6 +24,10 @@ command that fetches the database from where `library` says; whoever runs the ch
 or the assistant checking for itself) runs it once, and asks again for those claims
 (`evidence_check.md` §0). A round whose claims all rest on confirmed rows never fetches it.
 
+Preparing ahead from a repository, `turn --prepare` gives the line that fetches both small files
+(`next.fetch.run`) and notes whether the repository answered; a prepare-only reply then says the
+round was prepared without the library (issue #497).
+
 How each file is fetched, into the work folder (`<work>`; when preparing ahead, `<work>/next`):
 
 - **a repository of theirs that this session can read**: `gh api

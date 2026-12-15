@@ -11,6 +11,7 @@ and the store read again; the deck's summary asked for while a round that rewrit
 import json
 import os
 import shutil
+import subprocess
 
 import pytest
 
@@ -685,3 +686,111 @@ def test_replace_sets_the_prepared_round_aside(learner):
     learner.draft(lines(learner.listed()))
     o = turn(learner)
     assert o["phase"] == "prepared" and o["next"]["result"]["stashed"] is True
+
+
+# ---------------------------------------------------------------- a library repository (issue #497)
+
+
+def library_env(tmp_path, cards=None, confirmed=None):
+    """A shell where gh fails and git reaches a bare repository standing in for GitHub's
+    `someone/their-library` (with `cards` on its `index` branch and `confirmed` on its default
+    branch, when given); with neither, the repository does not exist."""
+    github = tmp_path / "github"
+    origin = github / "someone" / "their-library"
+    git = ["git", "-c", "user.name=t", "-c", "user.email=t@example.org"]
+    if cards is not None or confirmed is not None:
+        subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(origin)], check=True)
+        subprocess.run(
+            ["git", "-C", str(origin), "config", "uploadpack.allowFilter", "true"], check=True
+        )
+        for branch, name, text in (
+            ("main", "confirmed.jsonl", confirmed),
+            ("index", "cards.jsonl", cards),
+        ):
+            seed = tmp_path / ("seed-" + branch)
+            subprocess.run(["git", "init", "-q", "-b", branch, str(seed)], check=True)
+            if text is not None:
+                (seed / name).write_text(text)
+            (seed / "README").write_text(branch)
+            subprocess.run(git + ["-C", str(seed), "add", "."], check=True)
+            subprocess.run(git + ["-C", str(seed), "commit", "-q", "-m", branch], check=True)
+            subprocess.run(["git", "-C", str(seed), "push", "-q", str(origin), branch], check=True)
+    stub = tmp_path / "bin"
+    stub.mkdir()
+    (stub / "gh").write_text("#!/bin/sh\necho 'HTTP 403' >&2\nexit 1\n")
+    (stub / "gh").chmod(0o755)
+    return dict(
+        os.environ,
+        PATH="%s%s%s" % (stub, os.pathsep, os.environ.get("PATH", "")),
+        GIT_CONFIG_COUNT="1",
+        GIT_CONFIG_KEY_0="url.%s/.insteadOf" % github.as_uri(),
+        GIT_CONFIG_VALUE_0="https://github.com/",
+        GIT_ALLOW_PROTOCOL="file",
+    )
+
+
+def prepare_with_library(learner, env):
+    """Prepare-only for a learner whose library is a repository, the fetch run in `env` (None: the
+    session never ran it), to the end: the last `next`, and the outputs along the way."""
+    learner.open(today=DAY)
+    learner.run(
+        "settings",
+        "--work",
+        learner.path,
+        "--profile",
+        json.dumps({"library": "someone/their-library"}),
+    )
+    learner.publish()
+    learner.forget_job()
+    outs = [turn(learner, "--store", learner.store())]
+    o = outs[0]
+    assert o["phase"] == "prepare_writing" and "helpers" not in o["next"]
+    assert o["next"]["fetch"]["files"] == 2 and "read" not in o["next"]
+    assert "add someone/their-library for reading" in o["next"]["fix"][0]
+    if env is not None:
+        subprocess.run(["sh", "-c", o["next"]["fetch"]["run"]], env=env, check=True)
+    outs.append(turn(learner))
+    assert roles(outs[-1]["next"]) == [("author", True, None)]  # the fetch is not asked again
+    learner.draft(lines(learner.listed()))
+    outs.append(turn(learner))
+    assert outs[-1]["phase"] == "prepared"
+    assert_blind(outs)
+    return outs[-1]["next"]
+
+
+@pytest.mark.skipif(not shutil.which("git"), reason="no git")
+def test_a_library_repository_out_of_reach_is_named_in_the_one_line(learner, tmp_path):
+    """The overnight prep of 2026-12-15 could not read the library (403) and said nothing: the
+    one line now says the round was prepared without it."""
+    nxt = prepare_with_library(learner, library_env(tmp_path))
+    assert nxt["say"][0]["line"] == (
+        "Next round prepared, without your library: it could not be reached."
+    )
+    assert not os.path.exists(learner.p("next", "cards.jsonl"))
+    assert not [n for n in os.listdir(learner.p("next")) if n.endswith(".part")]
+
+
+@pytest.mark.skipif(not shutil.which("git"), reason="no git")
+def test_a_library_repository_reached_brings_its_small_files(learner, tmp_path):
+    env = library_env(tmp_path, cards="CARDS\n", confirmed="CONFIRMED\n")
+    nxt = prepare_with_library(learner, env)
+    assert nxt["say"][0]["line"] == "Next round prepared."
+    with open(learner.p("next", "cards.jsonl")) as fh:
+        assert fh.read() == "CARDS\n"
+    with open(learner.p("next", "confirmed.jsonl")) as fh:
+        assert fh.read() == "CONFIRMED\n"
+    assert not [n for n in os.listdir(learner.p("next")) if n.startswith(".library")]
+
+
+@pytest.mark.skipif(not shutil.which("git"), reason="no git")
+def test_a_library_repository_without_cards_yet_is_no_error(learner, tmp_path):
+    nxt = prepare_with_library(learner, library_env(tmp_path, confirmed="CONFIRMED\n"))
+    assert nxt["say"][0]["line"] == "Next round prepared."
+    assert not os.path.exists(learner.p("next", "cards.jsonl"))
+
+
+def test_a_fetch_never_run_is_named_in_the_one_line(learner):
+    nxt = prepare_with_library(learner, None)
+    assert nxt["say"][0]["line"] == (
+        "Next round prepared, without your library: its files were not brought in."
+    )
