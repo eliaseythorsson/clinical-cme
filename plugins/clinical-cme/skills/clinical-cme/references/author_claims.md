@@ -62,7 +62,8 @@ claim the folder already holds. Memory only tells you where to look.
    ```
 
    `point` is the decision point (the sub-topic id of the plan, or one of its numbered points,
-   `RHEUM-01b#2`). The statement is one fact, short (the claim format's limit), plain text,
+   `RHEUM-01b#2`). A guideline a point names in brackets is titled by that tag, as written. The
+   statement is one fact, short (the claim format's limit), plain text,
    paraphrased: the anchor is the only copied text. A claim
    from the library has `origin` `library`, the row's id as its `locator` and no `anchor`.
    **Never write a `standing` or a `checked` date**: the checker writes them once it has read
