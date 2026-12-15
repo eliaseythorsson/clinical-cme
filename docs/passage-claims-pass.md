@@ -100,11 +100,15 @@ Setup, once per session. `W` is the workspace folder, `B=$W/_passage_<batch>` th
    - `python3 $B/tools/passage_claims.py dups $B --bank $B/bank/clinical-cme-claims-main`: the whole
      batch against itself and the bank at once; every DUP is dropped or rewritten to carry only
      what the other lacks, every NEAR read (`--show` prints the statements, into the work folder's session only);
-   - `python3 $B/tools/passage_claims.py report $B`: the points over the 10-claim cap (cut to the
-     ten a clinician needs most), the points under two claims (each with its reason in the log),
-     the points with no claims file, and the claims whose words match better the decision of a
-     neighbouring point that names the claim's guideline (`misfiled`, a list for review: move
-     each to the point whose decision it answers, or drop it if no point asks it).
+   - `python3 $B/tools/passage_claims.py report $B --bank $B/bank/clinical-cme-claims-main`: the
+     points over the 10-claim cap (cut to the ten a clinician needs most), the points under two
+     claims (each with its reason in the log), the points with no claims file, and the claims
+     more like a neighbouring point that names the claim's guideline than like their own
+     (`misfiled`, a list for review: move each to the point whose decision it answers, drop it
+     if no point asks it, or keep it). A point is known by its decision line and its other
+     claims, the batch's and the bank's, so give `--bank`: without it only the batch's claims
+     count, and a claim about a neighbour with claims only in the bank goes unflagged. By
+     decision words alone, 95% of flags were false (#511).
 8. **Independent check** by a separate session under the checker brief below: a stratified
    sample of at least 70 claims, read against the index text of the locator pages; the **stop rule**: if any kind's fault
    rate in the sample is over 5%, draw at least 10 more of that kind; if it stays over 5%, every
@@ -253,10 +257,10 @@ ids, verdicts, pages and counts, never guideline wording.
    (#508). Stopping then throws away the whole batch (1.5M tokens of readers on 2026-12-15) for
    faults in one kind; reading that kind in full costs about 1,800 tokens a claim (#461's small
    batch: 96 claims read for 170k) and finds every fault the sample only estimated.
-4. **Full scans** over every claim: `copytest` (0 failing), `dups` against current bank `main`
-   (0 DUP), `report` (no point over the cap; every `misfiled` claim moved or dropped), and a
-   figure screen (every number of each statement found on its locator page or the next; the
-   others read by hand).
+4. **Full scans** over every claim: `copytest` (0 failing), `dups` against current bank `main` (0
+   DUP), `report` with `--bank` (no point over the cap; every `misfiled` claim read and moved,
+   dropped or kept), and a figure screen (every number of each statement found on its locator page
+   or the next; the others read by hand).
 5. **Fixes** go into a fixed copy of the claims, with ids recomputed for any rewritten statement;
    nothing is dropped silently (a list of dropped ids with reasons).
 6. **Pull requests**: one per domain from current `main` (procedure step 9), the bank's
