@@ -65,7 +65,8 @@ MAINTAIN="python3 maintain.py"
   (`docs/tasks/monthly-watch.md` holds the numbers, #500). `--searches N` lists only the checks N
   covers, at one search a tag and a second for every other tag (N / 1.5 checks: the region's
   first, up to its cap, then the editions, the never-checked and then the oldest first), and
-  writes each list's part of N into the list. The checks it leaves out are printed as `held_back`
+  writes each list's part of N into the list: its share by its tags, and never more than 1.5 a
+  tag (a short list, #559); what is left stays spare. The checks it leaves out are printed as `held_back`
   and are listed next month. A tag a checker had no search for gets no line and stays due: a line
   is filed as checked, so `current` or `uncertain` without a search would rest the tag for 90
   days unread. At 150 searches that is 90 editions and 10 region checks a run: each tag's edition

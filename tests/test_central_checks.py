@@ -1120,3 +1120,39 @@ def test_the_order_of_the_checks_due():
     # an edition list does not show a set's record of a tag it has superseded
     sets["S2"]["records"][1].update(status="superseded", superseded_by="B 2027")
     assert maintain.edition_said(sets, "B 2020") == "last checked 2027-01-10: current"
+
+
+def test_a_short_list_gets_at_most_one_and_a_half_searches_a_tag(copy_):
+    """#559: when fewer checks are due than the searches cover, each list still reads one search a
+    tag and a second for every other tag (ceil(1.5 n)); what is left stays spare. It holds for the
+    edition lists and the region lists alike (a run with only region checks due once handed 150
+    searches to 10 checks)."""
+    gc = copy_ / "gc.json"
+    every = sorted(cme.blueprint_tags(default_state()))
+
+    def all_but(n):
+        def change(name, idx):
+            for t in every[:-n] if n else every:
+                idx[t] = rec(t, DAY)
+            for t in every[len(every) - n :] if n else []:
+                idx.pop(t, None)
+
+        edit_records(gc, change)
+
+    all_but(8)  # 8 tags never checked: one short edition list
+    out = central(copy_, "--list", str(copy_ / "lists"), "--searches", "150")
+    assert out["editions"] == 8 and [c["searches"] for c in out["checkers"]] == [12]
+    assert "at most 12 web searches" in Path(out["checkers"][0]["list"]).read_text()
+    all_but(0)  # every edition fresh; the region never asked of 5 tags in Europe
+    edit_records(
+        gc,
+        lambda name, idx: (
+            [idx[t].update(region_checked=None) for t in every[:5]] if name == "Europe" else None
+        ),
+    )
+    out = central(copy_, "--list", str(copy_ / "l2"), "--searches", "150")
+    assert out["editions"] == 0 and out["regional"] == {"International": 0, "Europe": 5}
+    assert [(c["kind"], c["tags"], c["searches"]) for c in out["checkers"]] == [("regional", 5, 8)]
+    # where the searches are short, a list keeps its share of N: the cap never raises a part
+    out = central(copy_, "--list", str(copy_ / "l3"), "--searches", "5", "--region-checks", "5")
+    assert [(c["tags"], c["searches"]) for c in out["checkers"]] == [(3, 5)]
