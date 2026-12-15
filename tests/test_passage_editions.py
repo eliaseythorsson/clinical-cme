@@ -13,6 +13,7 @@ import sys
 import pytest
 
 from conftest import load_script
+from test_evidence import ei
 from test_passage_claims import (  # noqa: F401 - pytestmark: the same skip
     NEW_SRC,
     NEW_WS,
@@ -310,6 +311,12 @@ PARITY = [
 ]
 BANK = os.environ.get("CLAIMS_BANK", "")
 AUDIT = os.path.join(BANK, "tools", "audit.py")
+# A run that names a bank is the parity job: there, a skip would pass it unseen (#568's review)
+if BANK and not (os.path.isfile(AUDIT) and ei.has_fts5()):
+    raise RuntimeError(
+        "CLAIMS_BANK is set, but %s is missing or this sqlite3 has no FTS5: "
+        "the parity tests would all be skipped" % AUDIT
+    )
 READ = """import json, sys
 sys.path.insert(0, sys.argv[1])
 import audit
@@ -321,15 +328,12 @@ except ValueError as e:
 """
 
 
-@pytest.mark.skipif(not os.path.isfile(AUDIT), reason="CLAIMS_BANK names no checkout of the bank")
-@pytest.mark.parametrize("first,second,rows", PARITY + [([], [], [("C 2020", "c/2020")])])
-def test_the_pass_follows_the_successors_the_banks_lapse_reads(tmp_path, first, second, rows):
-    # #561: the rule "superseded in every set" is held here and in the bank's tools/audit.py
-    # (`lapse`); CLAIMS_BANK names a checkout of the bank (the parity job sets it)
+def both_readers(tmp_path, first, second, text):
+    """(the pass's successors, the bank's lapse's) of one bank whose successors.json is `text`,
+    each {tag key: successor} or {"refused": why}."""
     bank = tmp_path / "bank"
     bank.mkdir()
-    rows = [{"tag": t, "successor": s} for t, s in rows]
-    (bank / "successors.json").write_text(json.dumps(rows), encoding="utf-8")
+    (bank / "successors.json").write_text(text, encoding="utf-8")
     checks = checks_file(tmp_path, first, second)
     got = subprocess.run(
         [sys.executable, "-c", READ, os.path.dirname(AUDIT), str(bank), str(checks)],
@@ -342,6 +346,34 @@ def test_the_pass_follows_the_successors_the_banks_lapse_reads(tmp_path, first, 
         mine = pe.successors(str(bank), str(checks))
     except ValueError as e:
         mine = {"refused": str(e)}
+    return mine, theirs
+
+
+@pytest.mark.skipif(not os.path.isfile(AUDIT), reason="CLAIMS_BANK names no checkout of the bank")
+@pytest.mark.parametrize("first,second,rows", PARITY + [([], [], [("C 2020", "c/2020")])])
+def test_the_pass_follows_the_successors_the_banks_lapse_reads(tmp_path, first, second, rows):
+    # #561: the rule "superseded in every set" is held here and in the bank's tools/audit.py
+    # (`lapse`); CLAIMS_BANK names a checkout of the bank (the parity job sets it)
+    text = json.dumps([{"tag": t, "successor": s} for t, s in rows])
+    mine, theirs = both_readers(tmp_path, first, second, text)
     assert ("refused" in mine) == ("refused" in theirs), (mine, theirs)
     if "refused" not in theirs:
         assert mine == theirs
+
+
+@pytest.mark.skipif(not os.path.isfile(AUDIT), reason="CLAIMS_BANK names no checkout of the bank")
+@pytest.mark.parametrize("text", [json.dumps(rows) for rows, _ in MALFORMED] + ["[{", "{}"])
+def test_a_successors_file_the_banks_lapse_refuses_the_pass_refuses(tmp_path, text):
+    # #568's review: MALFORMED above is a hand copy of audit.read_successors's rules; here each
+    # case, and a file that is not JSON, goes through both readers
+    mine, theirs = both_readers(tmp_path, [("A 2030", "A 2034")], [], text)
+    assert "refused" in mine and "refused" in theirs, (mine, theirs)
+
+
+def test_a_successors_file_that_is_not_json_is_refused_by_its_name(tmp_path):
+    # the refusal names the file, as every refusal of the record does (#568's review)
+    bank = tmp_path / "bank"
+    bank.mkdir()
+    (bank / "successors.json").write_text("[{", encoding="utf-8")
+    with pytest.raises(ValueError, match=r"cannot read .*successors\.json: JSONDecodeError"):
+        pe.successor_rows(str(bank))
