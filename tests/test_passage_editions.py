@@ -267,7 +267,12 @@ def test_a_blank_successor_in_the_checks_replaces_nothing(tmp_path):
 def test_a_title_is_folded_as_the_engine_folds_it():
     # tag_family and editions fold a tag with evidence_index's tag_key, not the private
     # claims_format._claim_title: the two must stay the same fold
-    for tag in ("AB/CD widgets 2025", "  Widget-Society  gears 2019, focused update 2025 ", "", None):
+    for tag in (
+        "AB/CD widgets 2025",
+        "  Widget-Society  gears 2019, focused update 2025 ",
+        "",
+        None,
+    ):
         assert pc.ei().tag_key(tag) == pc.cf()._claim_title({"source": tag})
 
 
