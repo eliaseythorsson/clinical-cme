@@ -40,7 +40,10 @@ What it prints holds ids, pages and counts, never a guideline's wording.
     python3 passage_claims.py copytest LIBRARY FOLDER [--points ID ...] [--checked YYYY-MM-DD]
         Each claim of `FOLDER/out/<point>.jsonl`: its fields as the bank wants them, its id, its
         source one of the point's, its page inside that source, and no run of eight words shared
-        with the point's input or with ANY page of the point's named sources. Exit 1 on a fault.
+        with the point's input or with ANY page of the point's named sources. Exit 1 on a fault,
+        on a named point with no claims, and when no claim was read at all; exit 2 on a folder
+        with no `meta.json` or an id not in it. `--points` (here and in `gather`) takes ids
+        separated by spaces or commas, and may be repeated.
 
     python3 passage_claims.py dups FOLDER --bank BANK [--show]
         Every claim of the batch (`FOLDER/out/*.jsonl`) against every other claim of the batch
@@ -1210,6 +1213,59 @@ FROM_INDEX = (
     "read the pages from DIR/library.db and DIR/cards.jsonl (the private index, unpacked) "
     "instead of the PDFs of a library folder; leave the `library` argument out"
 )
+POINTS = "point ids, separated by spaces or commas; the option may be repeated"
+
+
+def point_ids(values):
+    """The point ids of a `--points` option, given once or repeated, each value one id or
+    several separated by commas or spaces (#510: a comma list was read as one id)."""
+    return [p for v in values or [] for p in re.split(r"[,\s]+", v) if p]
+
+
+def run_copytest(lib, folder, named, checked):
+    """`copytest` of the command line: its exit code. A named point that is not in the batch is
+    a usage error (2); a named point with no claims, or a run that read no claim at all (a wrong
+    folder, files not written yet), fails (1), so that no empty run can read as a pass (#510).
+    With no point named, a point with no claims file is only listed: `report` names those."""
+    meta_path = os.path.join(folder, "meta.json")
+    if not os.path.isfile(meta_path):
+        print("%s: no meta.json, so not a gathered batch folder: nothing was tested" % folder)
+        return 2
+    meta = _read_json(meta_path, {})
+    unknown = [p for p in named if p not in meta]
+    if unknown:
+        print("not points of this batch (meta.json): %s: nothing was tested" % ", ".join(unknown))
+        return 2
+    bad = total = 0
+    empty = []
+    for point in named or sorted(meta):
+        path = os.path.join(folder, "out", point + ".jsonl")
+        claims = load_jsonl([path]) if os.path.isfile(path) else []
+        if not claims:
+            empty.append(point)
+            print(
+                "%s %s"
+                % (point, "FAIL: no claims file" if not os.path.isfile(path) else "FAIL: no claims")
+                if named
+                else "%s: no claims file" % point
+            )
+            continue
+        with open(os.path.join(folder, "in", point + ".txt"), encoding="utf-8") as fh:
+            text = fh.read()
+        for cid, faults, notes in copytest_point(lib, point, meta[point], text, claims, checked):
+            total += 1
+            bad += bool(faults)
+            print("%s %s %s" % (point, cid, "OK" if not faults else "FAIL: " + "; ".join(faults)))
+            for note in notes:
+                print("    note: " + note)
+    if not total:
+        print("no claims read in %s: nothing was tested" % ", ".join(empty or ["the batch"]))
+        return 1
+    if named:
+        bad += len(empty)  # a point asked for and not tested is a failing point, not a pass
+    tail = "; %d points with no claims: %s" % (len(empty), ", ".join(empty)) if empty else ""
+    print("%d claims, %d failing%s" % (total, bad, tail))
+    return 1 if bad else 0
 
 
 def open_library(a, ocr=None):
@@ -1241,13 +1297,13 @@ def main(argv=None):
     g.add_argument("--cap", type=int, default=CAP)
     g.add_argument("--ocr", action="store_true")
     g.add_argument("--urls")
-    g.add_argument("--points", dest="only", nargs="*")
+    g.add_argument("--points", dest="only", nargs="*", action="extend", help=POINTS)
     g.add_argument("--blueprint", help="blueprint.json, for the neighbours of points without cards")
     g.add_argument("--from-index", metavar="DIR", help=FROM_INDEX)
     c = sub.add_parser("copytest")
     c.add_argument("library", nargs="?")
     c.add_argument("folder")
-    c.add_argument("--points", nargs="*")
+    c.add_argument("--points", nargs="*", action="extend", help=POINTS)
     c.add_argument("--checked")
     c.add_argument("--from-index", metavar="DIR", help=FROM_INDEX)
     d = sub.add_parser("dups")
@@ -1297,7 +1353,7 @@ def main(argv=None):
             print(
                 "OCR asked for, but pdftoppm or tesseract is missing: empty pages are only flagged"
             )
-        points = a.only or _read_json(a.points, [])
+        points = point_ids(a.only) or _read_json(a.points, [])
         urls = _read_json(a.urls, {}) if a.urls else None
         got = gather(
             lib,
@@ -1328,28 +1384,7 @@ def main(argv=None):
         print("gaps report: %s" % os.path.join(a.out, "gaps.md"))
         return 0
     if a.cmd == "copytest":
-        lib = open_library(a)
-        meta = _read_json(os.path.join(a.folder, "meta.json"), {})
-        bad = total = 0
-        for point in a.points or sorted(meta):
-            path = os.path.join(a.folder, "out", point + ".jsonl")
-            if not os.path.isfile(path):
-                print("%s: no claims file" % point)
-                continue
-            with open(os.path.join(a.folder, "in", point + ".txt"), encoding="utf-8") as fh:
-                text = fh.read()
-            for cid, faults, notes in copytest_point(
-                lib, point, meta[point], text, load_jsonl([path]), a.checked
-            ):
-                total += 1
-                bad += bool(faults)
-                print(
-                    "%s %s %s" % (point, cid, "OK" if not faults else "FAIL: " + "; ".join(faults))
-                )
-                for note in notes:
-                    print("    note: " + note)
-        print("%d claims, %d failing" % (total, bad))
-        return 1 if bad else 0
+        return run_copytest(open_library(a), a.folder, point_ids(a.points), a.checked)
     if a.cmd == "dups":
         new = load_jsonl(sorted(glob.glob(os.path.join(a.folder, "out", "*.jsonl"))))
         bank = bank_claims(a.bank)
