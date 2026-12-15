@@ -121,7 +121,11 @@ the bank's claims of the neighbouring points, #511). The doc's step 1 clone of t
   is left out of the readers' lists, and its tag goes on the same list for the owner.
 - **Readers:** 4 Opus helpers (`clinical-cme:cme-author`), the 60 points split in four lists
   of about 15 by position in `points.json`, each with the reader brief. They run at the same time.
-- Batch checks (the doc's step 7) by the session, with the bank refreshed.
+- Batch checks (the doc's step 7) by the session, with the bank refreshed. Claims the readers
+  wrote for neighbouring points (`nbr-`, `report`'s `neighbour`, #514) go into the PR of the
+  point they name. `report`'s `log_notes` are the only copy of what the readers noted once the
+  folder is removed: name in the report (step 7) each point whose note says a page answers no
+  point listed, with the tag and page.
 - **Checker:** one Opus helper (`clinical-cme:cme-checker`) under the checker brief: at least 70
   claims in a stratified sample, the 5% stop rule. It writes its verdicts by id into
   `$B/check_report.md` and replies `done`. It does the brief's steps 1 to 4; the session does
@@ -183,8 +187,9 @@ report is counts.
   is not null (or the PR is merged).
 - Remove `$W/_passage_w$TODAY` and `$W/cme-library`.
 - Reply with the report, **5 lines or fewer**, and name `RUN` in line 5: (1) inbox: claims, readings, signatures merged, refused;
-  demoted; (2) passage pass: points selected, claims written, claims sampled and faults by kind, kinds read
-  in full (claims read, faults), points held back, PRs;
+  demoted; (2) passage pass: points selected, claims written (and how many of them for neighbouring
+  points), claims sampled and faults by kind, kinds read in full (claims read, faults), points
+  held back, pages that answer no point (point, tag, page), PRs;
   (3) audit: readings, disagreements, lapsed, PR; (4) comments: read, suggestions written, notes; (5)
   token use (session and helpers), how the repos were reached (`repos: scope` or `repos: attached <names>`,
   README "Preflight"), time taken, open PRs, anything refused or skipped, and tags the owner

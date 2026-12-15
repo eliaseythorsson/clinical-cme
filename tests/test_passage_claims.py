@@ -660,6 +660,85 @@ def test_a_gaps_json_from_before_the_no_url_kind_still_makes_a_report(tmp_path):
 # ---------------------------------------------------------------- claims filed under a sibling
 
 
+def neighbour(point, statement, page, src, url, kind="dose"):
+    """A claim for `point` written from another point's pages (#514)."""
+    return dict(
+        claim(point, statement, page, src, url, kind),
+        id=pc.claim_id(point, statement, neighbour=True),
+    )
+
+
+def test_a_fact_for_a_neighbouring_point_is_written_as_its_claim_and_not_lost(tmp_path):
+    # #514: the reader left such a fact out and named its page in a log that the run removed.
+    # Now it is a claim of the neighbour, written from the pages it was found on.
+    decisions = {
+        "WID-01a#1": "Sprocket therapy dose in widget deficiency [WS widgets 2031]",
+        "WID-01a#2": "Whether flange imaging is repeated after gizmo surgery [WS widgets 2031]",
+        "WID-01a#3": "Zebra stripes in the paddock [AB zebras 2031]",
+        "WID-09z#1": "Lighthouse lamps on the northern rocks [WS widgets 2031]",
+    }
+    ws = ["Title page.", SPROCKET_ROW + " " + filler(2), SPROCKET_BODY + filler(3), filler(4)]
+    folder = make_library(
+        tmp_path,
+        [("WS widgets 2031", 2031, ws, {})],
+        [("WID-01a#1", decisions["WID-01a#1"], "WS widgets 2031", [row("r1", 2, SPROCKET_ROW)])],
+    )
+    out = tmp_path / "batch"
+    lib = pc.Library(folder)
+    pc.gather(lib, ["WID-01a#1"], str(out), decisions=decisions)
+    text = (out / "in" / "WID-01a#1.txt").read_text(encoding="utf-8")
+    meta = json.loads((out / "meta.json").read_text(encoding="utf-8"))["WID-01a#1"]
+    assert "is written as a claim of that point, at most 3" in text and "ROOM:" not in text
+    src, url = meta["docs"][0]["source"], meta["docs"][0]["url"]
+    p, q = "WID-01a#1", "WID-01a#2"
+    flange = "Flange imaging is done again two days after gizmo surgery."
+    good = neighbour(q, flange, 3, src, url, "recommendation")
+    assert good["id"].startswith("nbr-") and good["id"][4:] == pc.claim_id(q, flange)[4:]
+    claims = [
+        claim(p, "Adults lacking widgets take 5 mg of sprocket therapy each day.", 3, src, url),
+        good,
+        claim(q, "Flanges are imaged with the gizmo in place.", 3, src, url),  # a `pas-` id
+        neighbour("WID-01a#3", "Zebras keep their stripes all year.", 3, src, url, "mechanism"),
+        neighbour("WID-09z#1", "The lamps are lit at dusk.", 3, src, url, "mechanism"),
+    ]
+    got = [f for _, f, _ in pc.copytest_point(lib, p, meta, text, claims, "2031-01-02")]
+    assert got[0] == [] and got[1] == []
+    assert got[2] == ["id should be " + pc.claim_id(q, claims[2]["statement"], neighbour=True)]
+    # a claim is filed only under a point that names its guideline
+    assert any("WID-01a#3 does not name this guideline" in f for f in got[3])
+    # not a point the input lists: the id of an own claim is asked for, and the point refused
+    assert any(f.startswith("point must be WID-01a#1, or a neighbouring point") for f in got[4])
+    many = [neighbour(q, "Flange fact number %d." % k, 3, src, url, "mechanism") for k in range(4)]
+    faults = [f for _, f, _ in pc.copytest_point(lib, p, meta, text, many)]
+    assert faults[:3] == [[], [], []] and "more than 3 claims" in faults[3][0]
+
+    # the report counts it under the point it names, and it never passes for a claim of its file
+    (out / "out").mkdir(exist_ok=True)
+    (out / "log").mkdir(exist_ok=True)
+    (out / "out" / (p + ".jsonl")).write_text(
+        "".join(json.dumps(c) + "\n" for c in claims[:2]), encoding="utf-8"
+    )
+    (out / "log" / (p + ".txt")).write_text("t0\nt1\n2 (1 for WID-01a#2)\n", encoding="utf-8")
+    (out / "log" / "WID-01a#2.txt").write_text("t0\nt1\n4\n", encoding="utf-8")
+    rep = pc.report(str(out))
+    assert rep["claims"] == 2 and rep["per_point"] == {p: 1} and rep["under_two"] == [p]
+    assert rep["neighbour"] == [{"id": good["id"], "from": p, "point": q}]
+    assert rep["misfiled"] == [] and rep["over_cap"] == []
+    assert rep["log_notes"] == {p: "2 (1 for WID-01a#2)"}  # a bare count is no note
+    # the neighbour already holds ten passage claims in the bank: one more is over the cap
+    bank = [claim(q, "Flange fact number %d." % k, 3, src, url) for k in range(10)]
+    assert pc.report(str(out), bank=bank)["over_cap"] == [q]
+    assert pc.report(str(out), bank=bank[:9] + [dict(good)])["over_cap"] == []
+
+    # in the bank, it does not pass for the neighbour's own pass, and that pass is told the room
+    assert pc.select(decisions, [good], 9) == sorted(decisions)
+    assert q not in pc.select(decisions, [bank[0]], 9)
+    pc.gather(lib, [q], str(out), claims=[good], decisions=decisions)
+    text = (out / "in" / (q + ".txt")).read_text(encoding="utf-8")
+    assert "ROOM: the bank already holds 1 passage claim(s)" in text and "at most 9 here" in text
+    assert flange in text  # among the bank's claims of the point, not to be written again
+
+
 def test_the_input_lists_the_neighbouring_points_and_the_report_flags_a_misfiled_claim(tmp_path):
     decisions = {
         "WID-01a#1": "Sprocket therapy dose in widget deficiency [WS widgets 2031]",
