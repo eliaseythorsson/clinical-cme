@@ -1,0 +1,17 @@
+{
+  "description": "clinical-cme fetch gate (issue #555): for WebFetch calls of the plugin's own helpers, allow the listed source hosts and refuse the rest without a prompt; silent for every other call.",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "WebFetch",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I \"${CLAUDE_PLUGIN_ROOT}/hooks/fetch_gate.py\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

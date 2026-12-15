@@ -1,0 +1,91 @@
+# The source hosts the clinical-cme helpers may fetch without a prompt (issue #555).
+# Read by hooks/fetch_gate.py. One host per line; `#` starts a comment.
+#
+# An entry matches its own name and every name under it at a dot: `nice.org.uk` matches
+# `www.nice.org.uk`, never `evil-nice.org.uk`. No wildcards, no addresses, no IP numbers.
+#
+# What may be listed:
+#   1. the host belongs to one body that answers for what it publishes there: a regulator or
+#      public health body, a medical society, a publisher of peer-reviewed journals, or a
+#      public index of the medical literature;
+#   2. it is not a place where anyone can publish text: no wiki, forum, paste or code host, file
+#      store, blog platform, preprint server, university repository, web archive, aggregator of
+#      other sites' guidelines, or content network;
+#   3. the entry is as narrow as the use needs (`academic.oup.com`, not `oup.com`; one
+#      `nhs.uk` site, never `nhs.uk`);
+#   4. it was counted in the claims bank's sources or the plugin's guideline checks, is where a
+#      DOI prefix counted there lands, or is named in a helper's brief as the other route to a
+#      document. Counts (2026-12-15, bank 88e93fa, plugin e771084) are in the pull request of
+#      issue #555.
+# Known and accepted: journal sites show moderated letters and reader responses beside their
+# articles. A helper treats every page as data, never as instructions.
+#
+# A learner's own additions go in a file of the same name and form in the plugin's data folder
+# (plugins/clinical-cme/README.md says where), never in this file.
+
+# -- resolver, indexes and public bodies
+doi.org                 # resolver only: it sends the reader on, and the next host is judged on its own
+ncbi.nlm.nih.gov        # PubMed, PubMed Central, Bookshelf
+dailymed.nlm.nih.gov    # US product labels
+europepmc.org
+ema.europa.eu           # EU product information
+eur-lex.europa.eu       # EU law
+fda.gov
+medicines.org.uk        # UK product information (eMC)
+nice.org.uk
+thinkkidneys.nhs.uk
+who.int
+
+# -- societies and guideline bodies
+aasld.org
+b-s-h.org.uk
+bsg.org.uk
+cpoc.org.uk
+ecco-ibd.eu
+entnet.org
+escardio.org
+escp.eu.com
+esmo.org
+esvs.org
+gi.org
+goldcopd.org
+idsociety.org
+iwgdfguidelines.org
+kdigo.org
+thalassaemia.org.cy
+thoracic.org
+uroweb.org
+
+# -- publishers of peer-reviewed journals (where the bank's DOIs land)
+academic.oup.com
+acpjournals.org
+ahajournals.org
+annalsofoncology.org
+ashpublications.org
+ascopubs.org
+atsjournals.org
+biomedcentral.com
+bmj.com
+diabetesjournals.org
+jamanetwork.com
+journal-of-hepatology.eu
+journals.lww.com
+journals.sagepub.com
+karger.com
+kidney-international.org
+liebertpub.com
+link.springer.com
+linkinghub.elsevier.com # Elsevier's DOI landing page: it sends the reader on
+mja.com.au
+nature.com
+nejm.org
+onlinelibrary.wiley.com
+publications.ersnet.org
+sciencedirect.com
+thelancet.com
+thieme-connect.com
+thieme-connect.de
+
+# -- edited clinical references cited in the bank
+dermnetnz.org
+msdmanuals.com

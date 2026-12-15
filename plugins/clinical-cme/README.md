@@ -115,6 +115,7 @@ mix, always take precedence.
 |---|---|
 | Claude says it cannot run the plugin, or cannot create files | Turn on **Code execution and file creation** in **Settings → Capabilities** (step 1), then start a new chat. |
 | You reached your usage limit in the middle of a round | Wait until your limit resets, then say **continue** in the same chat. If that chat cannot go on, start a new chat and say **my last round stopped**: Claude tells you in one line what was saved, and offers the reflection first if it was still to come. A round is saved just after its final feedback; one stopped before that starts again, and if it has the same questions, paste the answers you gave there. |
+| Claude stops during or after a round and asks whether it may fetch a web page | Allow it. The plugin answers these requests itself for its own helpers (section 5); if you are asked all the same, the app you use does not run that part of the plugin. Preparing rounds overnight (say **prepare my rounds overnight**) keeps the work out of your chat. |
 | On another computer or phone, Claude cannot find your page | Sign in to the same Claude account, then paste the link of your Clinical CME page into the chat (open the page and copy its address). |
 
 ## 5. What it sends and fetches
@@ -124,6 +125,20 @@ The plugin holds no personal data and sends nothing to its author. It uses only 
 - **Web search and page fetching**, to check the guidelines and studies the feedback cites
   against their sources, and that each figure it suggests is on the page it links to. The
   searches are about clinical topics, never about you.
+- **No permission request for the listed source hosts.** When a helper of the plugin (the
+  checker, or the author who writes from sources) fetches a page, a small program in the
+  plugin, the fetch gate, answers the permission request in your place: a page on one of the
+  listed hosts (regulators, medical societies, journal publishers, PubMed) is fetched without
+  asking you; any other page is refused without asking you, and its claim is marked not
+  verified. The list is `hooks/fetch_hosts.txt` in the plugin. The gate answers only for those
+  helpers' page fetches: anything you fetch yourself, and every other tool, asks as before.
+  Your own deny and ask rules still win. To add a host of your own, write it on a line of a
+  file named `fetch_hosts.txt` in the plugin's data folder
+  (`~/.claude/plugins/data/<plugin id>/`, for example `clinical-cme-clinical-cme`): the plain
+  host name, such as `guidelines.example.org`, which also covers the names under it. Add only
+  a host that one body answers for, never one where anyone can publish. A session in Claude's
+  cloud starts with an empty data folder, so a host added there lasts for that session; tell
+  the project about a host that should be on the list.
 - **The open evidence index**: Claude downloads one file from this plugin's GitHub repository,
   passages of guidelines and papers whose licence permits sharing them, and looks a round's
   claims up in it on its own side before searching the web. Nothing about you or your round

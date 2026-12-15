@@ -34,6 +34,11 @@ All must pass before committing; GitHub Actions runs tests and lint on every pul
 - `plugins/clinical-cme/` — the plugin, the only part that ships (manifest in
   `.claude-plugin/plugin.json`, `README.md`, `LICENSE.md`). Keep it free of personal/learner
   data and of anything for developers (tests, sim, docs stay at the repo root).
+- `plugins/clinical-cme/hooks/` — the fetch gate (ADR 0037): `hooks.json` registers
+  `fetch_gate.py` (standard library, no import from the engine) for `WebFetch`; it answers only
+  for the helpers in `agents/` that can fetch, from `fetch_hosts.txt`. A host joins that list by
+  its header's four conditions; `tests/test_fetch_gate.py` pins the gate, and
+  `tests/fetch_gate_inversions.py` inverts each of its conditions.
 - `plugins/clinical-cme/skills/clinical-cme/` — the skill folder (without plugins: copy it into a
   skills directory or zip it; it carries its own `LICENSE.md`).
   - `SKILL.md` — the round protocol, about 250 lines, only what needs judgement; procedure
