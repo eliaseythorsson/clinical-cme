@@ -1,0 +1,149 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Elias Eythorsson.
+"""Editions and successors (#517, #546, #561): the successors on record that the pass follows
+(`successors`, `newest_editions`), the points to write again after a lapse (`due_again`), and
+the bank's sources the library holds a newer edition of (`editions`). The rest of the pass
+meets this through `Library.follow` and `Library.newest`, and the command line."""
+
+import collections
+import json
+import os
+import re
+import sqlite3
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+if HERE not in sys.path:  # the tools folder of a run is no package; a test loads this by path
+    sys.path.append(HERE)
+
+from passage_common import PASSAGE, cf, ei, read_json  # noqa: E402
+
+CHECKS_FILE = "guideline_checks.json"
+REPO_CHECKS = os.path.join(
+    "plugins", "clinical-cme", "skills", "clinical-cme", "templates", CHECKS_FILE
+)
+SUCCESSORS_FILE = "successors.json"  # at the bank's root: the editions the owner confirmed
+
+
+def successors(bank=None, checks=None):
+    """{tag key: successor tag}, the successors on record, from the two sources of the bank's
+    `audit.py lapse` by its rule: a tag the central checks call `superseded` in every set that
+    holds it (`checks`, else `guideline_checks.json` beside this file, else the repository's),
+    and over them the owner's rows in the bank's `successors.json`."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    found = {}
+    for path in (checks, os.path.join(here, CHECKS_FILE), os.path.join(here, REPO_CHECKS)):
+        if path and os.path.isfile(path):
+            seen = collections.defaultdict(list)
+            for group in (read_json(path, {}).get("sets") or {}).values():
+                for r in group.get("records") or []:
+                    new = r.get("superseded_by") if r.get("status") == "superseded" else None
+                    seen[ei().tag_key(r.get("tag"))].append(new if isinstance(new, str) else None)
+            found = {k: v[0] for k, v in seen.items() if all(v) and ei().tag_key(v[0]) != k}
+            break
+    rows = read_json(os.path.join(bank, SUCCESSORS_FILE), []) if bank else []
+    for r in rows if isinstance(rows, list) else []:
+        if isinstance(r, dict) and r.get("tag") and r.get("successor"):
+            found[ei().tag_key(r["tag"])] = r["successor"]
+    return found
+
+
+def due_again(lib, bank):
+    """The points to write again (#546): each holds a lapsed claim of a guideline whose newest
+    edition the library holds, and no passage claim (`pas-`) from that edition yet. The lapsed
+    claim may be the row pass's (`lib-`), which no task writes any more: the passage pass is
+    what writes its point again. A point the new edition gave no claim comes back each time:
+    the report names it (`no_claims_file`)."""
+    title = lambda c: ei().tag_key((c.get("source") or {}).get("title"))  # noqa: E731 - a key
+    have = collections.defaultdict(set)
+    for c in bank:
+        if str(c.get("id", "")).startswith(PASSAGE):
+            have[c.get("point")].add(title(c))
+    out = set()
+    for c in bank:
+        old = (c.get("source") or {}).get("title") if c.get("standing") == "lapsed" else None
+        doc = lib.doc_of(old) if old and lib.newest(old) else None
+        if doc is not None:
+            names = [lib.docs[doc].get("tag")] + list(lib.docs[doc].get("also") or [])
+            if not have[c.get("point")] & {ei().tag_key(t) for t in names if t}:
+                out.add(c.get("point"))
+    return out
+
+
+def newest_editions(found):
+    """{tag key: the newest tag down the chain of the successors on record} (`found`: {tag key:
+    successor tag}, `successors`): a replaced tag answers with the newest edition's document."""
+    replaced = {}
+    for key in found:
+        new, seen = found[key], {key}
+        while ei().tag_key(new) in found and ei().tag_key(new) not in seen:
+            seen.add(ei().tag_key(new))
+            new = found[ei().tag_key(new)]
+        if ei().tag_key(new) not in seen:  # a chain that loops back replaces nothing
+            replaced[key] = new
+    return replaced
+
+
+# ---------------------------------------------------------------- newer editions (#517)
+
+YEAR_RE = re.compile(r"\b(?:19|20)\d\d\b")
+EDITION_WORDS = frozenset(("update", "updated", "focused", "expedited", "and"))
+
+
+def tag_family(tag):
+    """(family, year) of a guideline tag: the tag folded as the bank compares titles, without
+    its years and the words an update adds; the latest year in it, or None."""
+    years = [int(y) for y in YEAR_RE.findall(str(tag or ""))]
+    words = cf()._claim_title({"source": YEAR_RE.sub(" ", str(tag or ""))}).split()
+    family = " ".join(w for w in words if w not in EDITION_WORDS)
+    return family, (max(years) if years else None)
+
+
+def library_tags(db_path):
+    """The tags of the library's documents, from its database alone (no passage is read)."""
+    db = sqlite3.connect(db_path)
+    try:
+        docs = [json.loads(j) for (j,) in db.execute("select json from documents")]
+    finally:
+        db.close()
+    return sorted({d["tag"] for d in docs if d.get("tag")})
+
+
+def editions(tags, claims, recorded=()):
+    """{"to_confirm": [...], "not_in_library": [...]}: the bank's sources with claims that lapse
+    with an edition, set against the library's tags. `recorded` holds the tags that already
+    have a successor on record. Tags and counts only."""
+    key = lambda t: cf()._claim_title({"source": t})  # noqa: E731 - a key
+    held = {key(t) for t in tags}
+    families = collections.defaultdict(list)
+    for t in tags:
+        family, year = tag_family(t)
+        if year:
+            families[family].append((year, t))
+    done = {key(t) for t in recorded}
+    live, name = collections.Counter(), {}
+    for c in claims:
+        source = c.get("source")
+        title = source.get("title") if isinstance(source, dict) else source
+        if (
+            title
+            and cf().CLAIM_LAPSES.get(c.get("kind")) == "edition"
+            and c.get("standing") not in ("withdrawn", "lapsed")
+        ):
+            live[key(title)] += 1
+            name.setdefault(key(title), str(title))
+    to_confirm, gone = [], []
+    for k in sorted(live):
+        if k in done:
+            continue
+        family, year = tag_family(name[k])
+        # a tag with no year can only be told from its family's dated tag once it is gone
+        later = [(y, t) for y, t in families[family] if key(t) != k and y > (year or 0)]
+        if later and (year or k not in held):
+            to_confirm.append(
+                {"tag": name[k], "successor": max(later)[1], "claims": live[k], "held": k in held}
+            )
+        elif k not in held:
+            gone.append({"tag": name[k], "claims": live[k]})
+    return {"to_confirm": to_confirm, "not_in_library": gone}

@@ -63,7 +63,8 @@ All must pass before committing; GitHub Actions runs tests and lint on every pul
     docstring; the model passes are in `docs/*-pass.md`
   - `evidence_export.py` — the tester export (`docs/tester-export.md`)
   - `passage_claims.py` — the passage-claims pass for the claims bank
-    (`docs/passage-claims-pass.md`)
+    (`docs/passage-claims-pass.md`); it loads `passage_common.py`, `passage_pages.py`,
+    `passage_misfiled.py` and `passage_editions.py` from beside it, so a run copies all five
 - `tests/` — pytest suite (`conftest.py` runs `cme.py` as the assistant does; `tests/fixtures/`:
   synthetic ledgers and blueprints; `tests/examples.py` says how to accept a deliberate change)
 - `sim/` — simulation harness, run with `/simulate` (`sim/README.md`)
