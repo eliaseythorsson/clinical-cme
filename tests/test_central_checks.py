@@ -7,6 +7,7 @@ maintainer's command `central-checks` (the repo's maintain.py, issue #134) lists
 the checkers' results into the template and validates it."""
 
 import datetime as dt
+import hashlib
 import json
 import math
 import os
@@ -336,7 +337,23 @@ def test_a_learner_on_any_other_region_reads_international_and_sweeps_only_with_
 # ---------------------------------------------------------------- the maintainer's job
 
 
-def central(tmp_path, *args, ok=True):
+def seal_results(tmp_path, args, day=DAY):
+    """As Part A does once its checkers are done (#505): seal the folder of each results file
+    named with --results, so that Part B files them as they were written."""
+    for d in sorted({os.path.dirname(v) for k, v in zip(args, args[1:]) if k == "--results"}):
+        if os.path.isdir(d):
+            r = run_script(
+                MAINTAIN,
+                ["--today", day, "central-checks", "--file", str(Path(tmp_path) / "gc.json")]
+                + ["--seal", d],
+                cwd=str(tmp_path),
+            )
+            assert r.returncode == 0, r.stdout + r.stderr
+
+
+def central(tmp_path, *args, ok=True, seal=True):
+    if seal:
+        seal_results(tmp_path, args)
     r = run_script(
         MAINTAIN,
         ["--today", DAY, "central-checks", "--file", os.path.join(str(tmp_path), "gc.json")]
@@ -696,6 +713,7 @@ def test_an_edition_line_is_filed_once_into_every_set_that_cites_the_tag(copy_):
 
 
 def central_on(day, tmp_path, *args):
+    seal_results(tmp_path, args, day)
     r = run_script(
         MAINTAIN,
         ["--today", day, "central-checks", "--file", str(tmp_path / "gc.json")] + list(args),
@@ -1156,3 +1174,118 @@ def test_a_short_list_gets_at_most_one_and_a_half_searches_a_tag(copy_):
     # where the searches are short, a list keeps its share of N: the cap never raises a part
     out = central(copy_, "--list", str(copy_ / "l3"), "--searches", "5", "--region-checks", "5")
     assert [(c["tags"], c["searches"]) for c in out["checkers"]] == [(3, 5)]
+
+
+# ---------------------------------------------------------------- #505: Part B files what Part A wrote
+
+
+TAG_A = "Tag: WS Widgets 2031 | current | - | https://example.org/ws | latest edition"
+TAG_B = "Tag: XY Sprockets 2030 | changed | - | https://example.org/xy | amended in place, 2031"
+
+
+def test_the_digest_of_a_results_file_is_its_read_lines_in_a_canonical_form():
+    """#505: the hash Part A records and Part B checks, over a form anyone can recompute: the file's
+    name, then the lines the parser reads (`Tag:` lines), as UTF-8 without a BOM, LF line endings,
+    each without the white space around it, sorted by code point, each ending in LF; SHA-256, hex."""
+    text = "Results\n%s\n%s\n" % (TAG_B, TAG_A)
+    canonical = "editions_results_1.md\n%s\n%s\n" % (TAG_A, TAG_B)
+    want = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+    digest = maintain.results_digest
+    assert digest("editions_results_1.md", text.encode("utf-8")) == want
+    same = [
+        "%s\n%s\n" % (TAG_A, TAG_B),  # reordered, the heading dropped: the same lines are filed
+        "\ufeff%s\r\n%s\r\n" % (TAG_B, TAG_A),  # a BOM before a read line, and CRLF
+        "Results\r%s  \r\t%s" % (TAG_B, TAG_A),  # CR, white space around, no final newline
+        "Results\n%s\nsome remark of the checker's\n\n%s\n" % (TAG_B, TAG_A),
+    ]
+    assert {digest("editions_results_1.md", t.encode("utf-8")) for t in same} == {want}
+    changed = [
+        text.replace("2031 |", "2032 |", 1),  # one character of a tag
+        text.replace("latest", "Latest"),  # one character of a note
+        "Results\n%s\n" % TAG_B,  # a line dropped
+        text + TAG_A + "\n",  # a line twice
+    ]
+    assert want not in {digest("editions_results_1.md", t.encode("utf-8")) for t in changed}
+    assert digest("region-europe_results_1.md", text.encode("utf-8")) != want  # another set
+    with pytest.raises(maintain.cme.CmeError):
+        digest("editions_results_1.md", b"Tag: \xff | current")  # not UTF-8
+
+
+def sealed_run(copy_):
+    """An edition list, its results written and sealed as Part A leaves them."""
+    out = central(copy_, "--list", str(copy_ / "lists"))
+    ch = out["checkers"][0]
+    a, b = listed(ch["list"])[:2]
+    Path(ch["results"]).write_text(
+        "Tag: %s | current | - | https://example.org/a | latest edition\n"
+        "Tag: %s | changed | - | https://example.org/b | amended in place, 2026\n" % (a, b)
+    )
+    sealed = central(copy_, "--seal", str(copy_ / "lists"))
+    return ch["results"], sealed, a, b
+
+
+def test_part_a_seals_its_results_and_part_b_files_only_what_was_sealed(copy_):
+    res, sealed, a, b = sealed_run(copy_)
+    name = os.path.basename(res)
+    digest = maintain.results_digest(name, Path(res).read_bytes())
+    assert sealed["files"] == {name: {"sha256": digest, "lines": 2}}
+    manifest = copy_ / "lists" / "results.digest"
+    assert manifest.read_text() == "%s  %s\n" % (digest, name)
+    gc = copy_ / "gc.json"
+    before = gc.read_text()
+    # Part B recreates the file: CRLF and another order file as they are
+    Path(res).write_bytes(Path(res).read_text().replace("\n", "\r\n").encode("utf-8"))
+    # one character retyped wrong: refused, nothing written
+    good = Path(res).read_text()
+    Path(res).write_text(good.replace("amended in place", "amended in plase"))
+    r = central(copy_, "--results", res, ok=False, seal=False)
+    err = json.loads(r.stdout)["error"]
+    assert r.returncode == 2 and name in err and "does not match" in err
+    assert gc.read_text() == before
+    # a line dropped: refused too
+    Path(res).write_text(good.splitlines()[0] + "\n")
+    assert central(copy_, "--results", res, ok=False, seal=False).returncode == 2
+    # a BOM before the first line: the same lines, sealed and filed
+    Path(res).write_bytes(("\ufeff" + good).encode("utf-8"))
+    assert central(copy_, "--results", res, "--unverified", seal=False)["filed"]["editions"] == {
+        "current": 1,
+        "changed": 1,
+        "superseded": 0,
+        "uncertain": 0,
+    }
+    gc.write_text(before)
+    # as written, reordered: filed, and said so
+    lines = good.splitlines()
+    Path(res).write_text("\n".join(reversed(lines)) + "\n")
+    filed = central(copy_, "--results", res, seal=False)
+    assert filed["verified"] == {name: digest} and filed["filed"]["editions"]["changed"] == 1
+
+
+def test_a_results_file_without_its_hash_is_refused_unless_the_owner_says_unverified(copy_):
+    """A run made before #505 (the 2026-12-15 doc) has no hash: it is filed only with --unverified,
+    which the output says, after the owner has compared the lines with the doc."""
+    res, _, a, b = sealed_run(copy_)
+    manifest = copy_ / "lists" / "results.digest"
+    # a file the seal does not name (another set's, or added after the seal)
+    other = copy_ / "lists" / "region-europe_results_1.md"
+    other.write_text("Tag: %s | current | - | https://example.org | none better\n" % a)
+    r = central(copy_, "--results", str(other), ok=False, seal=False)
+    err = json.loads(r.stdout)["error"]
+    assert r.returncode == 2 and "region-europe_results_1.md" in err and "not sealed" in err
+    # the same lines under another name: the name is part of the hash
+    renamed = copy_ / "lists" / "editions_results_2.md"
+    renamed.write_bytes(Path(res).read_bytes())
+    m = manifest.read_text().replace("editions_results_1.md", "editions_results_2.md")
+    manifest.write_text(m)
+    assert central(copy_, "--results", str(renamed), ok=False, seal=False).returncode == 2
+    manifest.unlink()
+    r = central(copy_, "--results", res, ok=False, seal=False)
+    err = json.loads(r.stdout)["error"]
+    assert r.returncode == 2 and "results.digest" in err and "--unverified" in err
+    filed = central(copy_, "--results", res, "--unverified", seal=False)
+    assert filed["verified"] is False and filed["filed"]["editions"]["current"] == 1
+    # a manifest named elsewhere (--digest), as Part B keeps it beside the recreated files
+    central(copy_, "--seal", str(copy_ / "lists"))
+    (copy_ / "lists" / "results.digest").rename(copy_ / "kept.digest")
+    out = central(copy_, "--results", res, "--digest", str(copy_ / "kept.digest"), seal=False)
+    assert list(out["verified"]) == [os.path.basename(res)]
