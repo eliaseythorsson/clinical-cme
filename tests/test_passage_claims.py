@@ -5,6 +5,7 @@ per fault the pilot (#435) and batch 2 (#440) found in the inputs. Every text he
 in a guideline's shape ("widgets", "sprockets", "gizmos"); none is a guideline's."""
 
 import glob
+import hashlib
 import json
 import os
 import re
@@ -53,6 +54,8 @@ def make_library(tmp_path, docs, cards):
         name = tag + ".txt"
         (folder / name).write_text("\f".join(pages) + "\f", encoding="utf-8")
         record = {"tag": tag, "file": name, "year": year, "pages": len(pages)}
+        # the file's hash, as the index holds it (#549 tells a changed document by it)
+        record["sha"] = hashlib.sha256(("\f".join(pages) + "\f").encode()).hexdigest()[:16]
         record["url"] = url[0] if url else "https://library.example/" + re.sub(r"\W+", "-", tag)
         header_docs.append(record)
         for p, text in enumerate(pages, 1):

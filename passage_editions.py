@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Elias Eythorsson.
-"""Editions and successors (#517, #546, #561): the successors on record that the pass follows
-(`successors`, `newest_editions`), the points to write again after a lapse (`due_again`), and
-the bank's sources the library holds a newer edition of (`editions`). The rest of the pass
-meets this through `Library.follow` and `Library.newest`, and the command line."""
+"""When a point is read again (#517, #546, #549, #561): the successors on record that the pass
+follows (`successors`, `newest_editions`), the points to write again after a lapse
+(`due_again`), the bank's sources the library holds a newer edition of (`editions`), and the
+points a pass left empty, which `select` leaves for a time (`held`, the bank's record of them).
+The rest of the pass meets this through `Library.follow`, `Library.newest` and the command
+line."""
 
 import collections
 import datetime
+import glob
 import json
 import os
 import re
@@ -18,7 +21,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:  # the tools folder of a run is no package; a test loads this by path
     sys.path.append(HERE)
 
-from passage_common import PASSAGE, cf, ei, read_json  # noqa: E402
+from passage_common import NEIGHBOUR, PASSAGE, cf, ei, named_sources, read_json  # noqa: E402
 
 CHECKS_FILE = "guideline_checks.json"
 REPO_CHECKS = os.path.join(
@@ -194,3 +197,143 @@ def editions(tags, claims, recorded=()):
         elif k not in held:
             gone.append({"tag": name[k], "claims": live[k]})
     return {"to_confirm": to_confirm, "not_in_library": gone}
+
+
+# ---------------------------------------------------------------- points left empty (#549)
+#
+# A point whose reader finished and wrote no claim of its own (the pages hold nothing for the
+# decision, every fact was already in the bank, or the source carries the statement over without
+# reasons) has no passage claim, so `select` would take it again every week and get nothing
+# back: about 21,500 reader tokens a time (#454: the full batch of 2026-12-15, 1,287,294 tokens
+# for 60 points). The passage PR records it in the bank, ids, tags and hashes only, one file a
+# sub-topic beside its claims: empty/<DOMAIN>/<sub-topic>.jsonl, a line a point,
+# {"point", "date", "tries", "sources": {named tag: the hash of the library's file for it, or
+# null}}. `select` leaves such a point for HOLD_WEEKS, or until a document of its sources
+# changes: a file replaced (another hash), a source the library lacked now held, a new edition
+# on record (the tag reads another file), or a decision that names other sources. Not the
+# gathered pages: they also move with the word cap, the gather's rules and the bank's claims,
+# none of which gives the reader new text. A point left empty a second time goes on the
+# owner's list in the report (`report`'s `empty_again`).
+
+EMPTY_FOLDER = "empty"
+EMPTY_FIELDS = ("point", "date", "tries", "sources")
+HOLD_WEEKS = 8
+
+
+def empty_path(point):
+    """The record's file of a point's sub-topic: empty/RHEUM/RHEUM-01b.jsonl for RHEUM-01b#2."""
+    sid = point.split("#", 1)[0]
+    return "%s/%s/%s.jsonl" % (EMPTY_FOLDER, sid.split("-", 1)[0], sid)
+
+
+def empty_record(bank):
+    """{point: entry} of the bank's record of points left empty ({} without a bank or one)."""
+    out = {}
+    for path in sorted(glob.glob(os.path.join(bank or "", EMPTY_FOLDER, "*", "*.jsonl"))):
+        with open(path, encoding="utf-8") as fh:
+            for line in fh:
+                e = json.loads(line) if line.strip() else None
+                if isinstance(e, dict) and isinstance(e.get("point"), str):
+                    out[e["point"]] = e
+    return out if bank else {}
+
+
+def fingerprint(lib, decision):
+    """{tag the decision names: the hash of the file the library reads for it (the newest
+    edition's on record), or None when it holds none}, in the decision's order."""
+    out = {}
+    for tag in named_sources(decision):
+        doc = lib.doc_of(tag)
+        out[tag] = lib.docs[doc].get("sha") if doc is not None else None
+    return out
+
+
+def _day(value):
+    return value if isinstance(value, datetime.date) else datetime.date.fromisoformat(str(value))
+
+
+def held(lib, decisions, record, today):
+    """The points of `decisions` ({point: decision line}) that `select` leaves: the record holds
+    them, from less than HOLD_WEEKS before `today`, with the same sources' files as now."""
+    out = set()
+    for point, decision in decisions.items():
+        e = record.get(point)
+        if not e:
+            continue
+        try:
+            age = (_day(today) - _day(e.get("date"))).days
+        except ValueError:
+            continue  # an entry the bank's check refuses holds nothing back
+        if age < HOLD_WEEKS * 7 and e.get("sources") == fingerprint(lib, decision):
+            out.add(point)
+    return out
+
+
+def batch_empty(folder, meta):
+    """The points of a batch a reader finished (its log has its start and end lines) with no
+    claim of their own in its file (a claim for a neighbour, `nbr-`, is not the point's own). A
+    point the reader did not finish, or never had, is not empty: it was not read."""
+    out = []
+    for point in sorted(meta):
+        log = os.path.join(folder, "log", point + ".txt")
+        if not os.path.isfile(log):
+            continue
+        with open(log, encoding="utf-8", errors="replace") as fh:
+            if len([x for x in fh.read().splitlines() if x.strip()]) < 2:
+                continue
+        path = os.path.join(folder, "out", point + ".jsonl")
+        own = []
+        if os.path.isfile(path):
+            with open(path, encoding="utf-8") as fh:
+                own = [
+                    x
+                    for x in fh
+                    if x.strip() and not str(json.loads(x).get("id", "")).startswith(NEIGHBOUR)
+                ]
+        if not own:
+            out.append(point)
+    return out
+
+
+def _point_key(point):
+    sid, _, n = point.partition("#")
+    return (sid, int(n) if n.isdigit() else 0, point)
+
+
+def update_record(record, empty, done, prints, today):
+    """(the new record, {"recorded", "again", "removed"}): each point of `empty` recorded with
+    `today`, its sources' files (`prints`: {point: fingerprint}) and one more try; each point of
+    `done` (it has a claim of its own now) taken out; the rest as it was."""
+    new = dict(record)
+    removed = sorted((p for p in new if p in done), key=_point_key)
+    for p in removed:
+        del new[p]
+    for p in empty:
+        tries = record[p].get("tries", 0) if p in record else 0
+        new[p] = {"point": p, "date": str(today), "tries": tries + 1, "sources": prints[p]}
+    said = {
+        "recorded": sorted(empty, key=_point_key),
+        "again": sorted((p for p in empty if new[p]["tries"] >= 2), key=_point_key),
+        "removed": removed,
+    }
+    return new, said
+
+
+def write_record(root, record, points):
+    """Writes the record's files of the sub-topics of `points` under `root` (a clone of the
+    bank), a line an entry in the points' order, fields in EMPTY_FIELDS' order; a file left with
+    no entry is removed. Returns the files' paths, relative to `root`."""
+    files = sorted({empty_path(p) for p in points})
+    for rel in files:
+        path = os.path.join(root, *rel.split("/"))
+        mine = sorted((p for p in record if empty_path(p) == rel), key=_point_key)
+        if not mine:
+            if os.path.isfile(path):
+                os.remove(path)
+            continue
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as fh:
+            for p in mine:
+                e = record[p]
+                fh.write(json.dumps({k: e[k] for k in EMPTY_FIELDS}, ensure_ascii=False) + "\n")
+    return files
