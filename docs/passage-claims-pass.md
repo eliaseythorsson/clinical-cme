@@ -88,6 +88,8 @@ Setup, once per session. `W` is the workspace folder, `B=$W/_passage_<batch>` th
    (and reruns them after any change).
 7. **Batch checks**, by the orchestrator once every reader is done, with the bank refreshed to
    current `main`:
+   - the third line of every `$B/log/<POINT>.txt` (`cat`, never the inputs): the readers reply
+     only `done`, so a claim flagged for another point or a point that went wrong is found here;
    - `python3 $B/tools/passage_claims.py copytest $B --from-index $X --checked <date>`: 0 failing;
    - `python3 $B/tools/passage_claims.py dups $B --bank $B/bank/clinical-cme-claims-main`: the whole
      batch against itself and the bank at once; every DUP is dropped or rewritten to carry only
@@ -124,7 +126,7 @@ a time, end to end.
 
 **The hard rule.** The inputs hold guideline text. Read them only in the work
 folder. Never copy guideline text into a repository, an issue, a comment, a file
-outside the batch folder, or into your reply. Your reply carries ids, counts, page numbers and
+outside the batch folder, or into your reply. Your logs carry ids, counts, page numbers and
 times only. Work only under `$B`; never `rm`; quote point ids (they hold `#`). Scripts and
 temporary files go in `$B/work/`, the rest where the steps say. The scratchpad folder your own
 instructions may name for temporary files, `/tmp` and every other temporary folder are outside
@@ -199,8 +201,9 @@ claim of the point if wrong (noted in the log); title, year and url stay as give
 
 **Before you hand back**, for each point: the out file exists, `copytest` says `0 failing`,
 `check.py` says `0 problems`, and the log has start, end and count. Write only your own points'
-files. Reply with one line per point, `<POINT> <claims> <start> <end>`, and anything that went
-wrong. No guideline text and no statements in the reply.
+files. Anything that went wrong with a point goes on its log's third line, in a few words. Your
+whole reply is `done` (or `failed: <a reason without clinical content>`): the orchestrator reads
+the logs, not the reply.
 
 ## The checker brief
 
