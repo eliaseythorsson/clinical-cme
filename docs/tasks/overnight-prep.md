@@ -22,10 +22,12 @@ to it, since the preparation's checker helpers read web pages.
    settings document `cme/prefs`. All but `data/state.json` may be missing. If it cannot be read,
    print one line (`preflight failed: the Clinical CME artifact page cannot be read; open the
    app once and check the connector: see clinical-cme#455`) and stop.
-   Then the library: when the ledger's `profile.library` is a repository (`owner/name`), attach
-   it **for reading** with `add_repo` (a deferred tool: load it with ToolSearch first; the task
-   carries the Claude_Code_Remote connector that provides it), never for push. This is no stop:
-   if it cannot be attached, or `add_repo` is absent, go on; the preparation's line says the round
+   Then the library: when the ledger's `profile.library` is a repository (`owner/name`), check
+   `git ls-remote https://github.com/<owner/name> index`. If it prints a hash, the environment's
+   scope already reaches it: no attach (README "Preflight", #516). If not, attach it **for
+   reading** with `add_repo` (a deferred tool: load it with ToolSearch first; the task carries
+   the Claude_Code_Remote connector that provides it), never for push. This is no stop: if it
+   still cannot be reached, or `add_repo` is absent, go on; the preparation's line says the round
    was prepared without the library (step 3).
 2. **Prepare, with the installed skill.** Load the skill with the Skill tool
    (`clinical-cme:clinical-cme`): the prompt names it, and the helpers' agent types come with
