@@ -106,7 +106,9 @@ the PR's number.
 
 Follow `docs/passage-claims-pass.md` (its procedure, reader brief and checker brief), with these
 settings. `select`, `gather` and `copytest` take `--from-index $X` and no library folder; `dups`
-and `report` take neither. The doc's step 1 clone of the bank is `$W/bank` (already there).
+and `report` take neither, and both take `--bank` (`report`'s `misfiled` compares each claim with
+the bank's claims of the neighbouring points, #511). The doc's step 1 clone of the bank is
+`$W/bank` (already there).
 
 - Open `passage-` PRs of an earlier run were closed in step 2; their points are selected again.
 - Batch name `w$TODAY`. **Select `-n 60`**, no `--prefer`. The bank is a fresh archive of `main`
