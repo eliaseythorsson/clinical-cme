@@ -792,8 +792,11 @@ def writing(E, work, first, helpers, model):
 
 # The plugin's own agent types (plugins/clinical-cme/agents/, issue #452): each carries only the
 # tools its job needs, so it starts at a fraction of a general-purpose helper's cost (most of which
-# is the session's whole tool list). A session without them starts a general-purpose helper.
+# is the session's whole tool list). A session without them starts a general-purpose helper. The
+# claims-first author fetches its pages (`author_claims.md` §1), so it has a type of its own with
+# the fetch tools; the default author has none, as its brief allows no outside source (#496).
 AGENT_AUTHOR = "clinical-cme:cme-author"
+AGENT_AUTHOR_CLAIMS = "clinical-cme:cme-author-claims"
 AGENT_CHECKER = "clinical-cme:cme-checker"
 
 
@@ -805,7 +808,8 @@ def author_brief(flags):
 
 def author(work, parts, model, wait, brief="author.md"):
     """The author's helper; with `author_claims.md` its brief names the bank's claims for the plan,
-    `claims_plan.json` in the folder it writes into (issue #422)."""
+    `claims_plan.json` in the folder it writes into (issue #422), and it is started as the agent
+    type that can fetch (issue #496)."""
     folder = os.path.abspath(work)
     claims = (
         " Claims: %s." % os.path.join(folder, "claims_plan.json")
@@ -814,7 +818,7 @@ def author(work, parts, model, wait, brief="author.md"):
     )
     return {
         "role": "author",
-        "agent": AGENT_AUTHOR,
+        "agent": AGENT_AUTHOR_CLAIMS if brief == "author_claims.md" else AGENT_AUTHOR,
         "description": "Prepare the round",
         "model": model or "opus",  # ADR 0035: never below Opus
         "background": not wait,

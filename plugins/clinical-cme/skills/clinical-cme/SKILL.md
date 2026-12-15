@@ -93,7 +93,7 @@ With `helpers` true (`next.keep`) and a session that can start helper agents:
 
 Starting a helper: `next.helpers` gives each one's role, model, description, brief (paths
 only) and `agent`, the agent type to start it as: this plugin's own (`clinical-cme:cme-author`,
-`clinical-cme:cme-checker`), which carries only the tools its job needs and so starts at a
+`clinical-cme:cme-author-claims`, `clinical-cme:cme-checker`), which carries only the tools its job needs and so starts at a
 fraction of a general-purpose helper's cost; where the session has no such type, start a
 general-purpose one. Start it as given, in the background or waited for as it says, and one with `after` once
 that helper is done; one with `go_on` is already at work: send an author its brief, wait for a
