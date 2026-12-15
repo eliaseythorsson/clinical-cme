@@ -125,7 +125,10 @@ a time, end to end.
 **The hard rule.** The inputs hold guideline text. Read them only in the work
 folder. Never copy guideline text into a repository, an issue, a comment, a file
 outside the batch folder, or into your reply. Your reply carries ids, counts, page numbers and
-times only. Work only under `$B`; never `rm`; quote point ids (they hold `#`).
+times only. Work only under `$B`; never `rm`; quote point ids (they hold `#`). Scripts and
+temporary files go in `$B/work/`, the rest where the steps say. The scratchpad folder your own
+instructions may name for temporary files, `/tmp` and every other temporary folder are outside
+`$B`: for this work do not use them, not even for a short-lived copy.
 
 **Per point.**
 
@@ -201,7 +204,9 @@ wrong. No guideline text and no statements in the reply.
 
 ## The checker brief
 
-You are a separate session; you wrote none of the claims. Work in the work folder only; your report holds
+You are a separate session; you wrote none of the claims. Work in the work folder only: scripts
+and temporary files go in `$B/work/`, never in the scratchpad folder your own instructions may
+name, `/tmp` or any other temporary folder. Your report holds
 ids, verdicts, pages and counts, never guideline wording.
 
 1. **Totals** by kind, by domain and by point (`report`), and the gaps report's open items.

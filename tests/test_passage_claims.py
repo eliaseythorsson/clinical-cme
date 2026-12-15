@@ -99,6 +99,27 @@ SPROCKET_BODY = (
 )
 
 
+def test_gather_makes_the_readers_folders_inside_the_batch_folder(tmp_path):
+    # #515: scripts and temporary files have their place under the batch folder from the start,
+    # so no reader reaches for a scratchpad or /tmp outside it.
+    ws = ["Title page.", SPROCKET_ROW + " " + filler(1), SPROCKET_BODY + filler(2)]
+    run(
+        tmp_path,
+        [("WS widgets 2031", 2031, ws, {})],
+        [
+            (
+                "WID-01a#1",
+                "Sprocket therapy in widget deficiency",
+                "WS widgets 2031",
+                [row("r1", 2, SPROCKET_ROW)],
+            )
+        ],
+        "WID-01a#1",
+    )
+    for sub in ("in", "out", "log", "work"):
+        assert (tmp_path / "batch" / sub).is_dir(), sub
+
+
 # ---------------------------------------------------------------- fault 1
 
 
@@ -532,7 +553,7 @@ def test_the_input_lists_the_neighbouring_points_and_the_report_flags_a_misfiled
     assert sorted(meta["neighbours"]) == ["WID-01a#2", "WID-07c#1"]
     assert "OTHER DECISION POINTS NEAR THIS ONE" in text and "- WID-01a#2: Whether flange" in text
     src, url = meta["docs"][0]["source"], meta["docs"][0]["url"]
-    (out / "out").mkdir()
+    (out / "out").mkdir(exist_ok=True)
     claims = [
         claim(
             "WID-01a#1", "Adults lacking widgets take 5 mg of sprocket therapy daily.", 3, src, url

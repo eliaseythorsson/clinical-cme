@@ -958,8 +958,11 @@ def gaps_markdown(all_gaps):
 
 def gather(lib, points, out, claims=(), cap=CAP, urls=None, ocr=False, decisions=None):
     """Writes `out/in/<point>.txt`, `out/meta.json`, `out/gaps.json` and `out/gaps.md`; a point
-    already in meta.json is kept unless it is gathered again. Returns the gaps."""
-    os.makedirs(os.path.join(out, "in"), exist_ok=True)
+    already in meta.json is kept unless it is gathered again. Also makes the readers' `out/`,
+    `log/` and `work/` folders, so a scratch file has its place in the batch folder (#515).
+    Returns the gaps."""
+    for sub in ("in", "out", "log", "work"):
+        os.makedirs(os.path.join(out, sub), exist_ok=True)
     decisions = decisions or lib.decisions()
     meta = _read_json(os.path.join(out, "meta.json"), {})
     gaps = {g["point"]: g for g in _read_json(os.path.join(out, "gaps.json"), [])}
