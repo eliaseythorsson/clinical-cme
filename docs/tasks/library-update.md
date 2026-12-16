@@ -15,7 +15,8 @@ holds file names, counts and tags only.
    repos/eliaseythorsson/cme-library --jq .permissions.push` prints `true`. `pdftotext` exists.
    Else one line naming the missing thing (README's form) and stop.
 2. **Fetch the scripts from `main`** of `eliaseythorsson/clinical-cme` into one folder `T` outside
-   the library folder: `evidence_index.py`, `evidence_rows.py`, `passage_claims.py` (repo root),
+   the library folder: `evidence_index.py`, `evidence_rows.py`, `passage_claims.py`,
+   `passage_common.py`, `passage_pages.py`, `passage_misfiled.py`, `passage_editions.py` (repo root),
    `library_format.py` and `claims_format.py`
    (`plugins/clinical-cme/skills/clinical-cme/scripts/cme_engine/`) and `blueprint.json`
    (`plugins/clinical-cme/skills/clinical-cme/templates/`; without it beside the script the build

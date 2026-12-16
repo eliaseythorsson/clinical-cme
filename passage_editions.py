@@ -1,0 +1,367 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Elias Eythorsson.
+"""When a point is read again (#517, #546, #549, #561): the successors on record that the pass
+follows (`successors`, `newest_editions`), the points to write again after a lapse
+(`due_again`), the bank's sources the library holds a newer edition of (`editions`), and the
+points a pass left empty, which `select` leaves for a time (`held`, the bank's record of them).
+The rest of the pass meets this through `Library.follow`, `Library.newest` and the command
+line."""
+
+import collections
+import datetime
+import glob
+import json
+import os
+import re
+import sqlite3
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+if HERE not in sys.path:  # the tools folder of a run is no package; a test loads this by path
+    sys.path.append(HERE)
+
+from passage_common import NEIGHBOUR, PASSAGE, cf, ei, named_sources, read_json  # noqa: E402
+
+CHECKS_FILE = "guideline_checks.json"
+REPO_CHECKS = os.path.join(
+    "plugins", "clinical-cme", "skills", "clinical-cme", "templates", CHECKS_FILE
+)
+SUCCESSORS_FILE = "successors.json"  # at the bank's root: the editions the owner confirmed
+
+
+def successors(bank=None, checks=None):
+    """{tag key: successor tag}, the successors on record, from the two sources of the bank's
+    `audit.py lapse` by its rule: a tag the central checks call `superseded` in every set that
+    holds it (`checks`, else `guideline_checks.json` beside this file, else the repository's),
+    and over them the owner's rows in the bank's `successors.json` (`successor_rows`).
+    ValueError when `checks` names no file, or the owner's rows are refused."""
+    if checks and not os.path.isfile(checks):
+        raise ValueError("no checks file %s" % checks)
+    here = os.path.dirname(os.path.abspath(__file__))
+    found = {}
+    for path in (checks, os.path.join(here, CHECKS_FILE), os.path.join(here, REPO_CHECKS)):
+        if path and os.path.isfile(path):
+            seen = collections.defaultdict(list)
+            for group in (read_json(path, {}).get("sets") or {}).values():
+                for r in group.get("records") or []:
+                    new = r.get("superseded_by") if r.get("status") == "superseded" else None
+                    # a blank successor names none, as audit.py reads the checks (#561)
+                    new = new if isinstance(new, str) and new.strip() else None
+                    seen[ei().tag_key(r.get("tag"))].append(new)
+            found = {k: v[0] for k, v in seen.items() if all(v) and ei().tag_key(v[0]) != k}
+            break
+    for tag, new in successor_rows(bank):
+        found[ei().tag_key(tag)] = new
+    return found
+
+
+ROW_KEYS = {"tag", "successor", "confirmed"}
+
+
+def successor_rows(bank):
+    """[(tag, successor)] of the owner's rows, the bank's `successors.json` ([] when there is
+    no bank or no file). ValueError for a file the bank's `audit.py lapse` refuses (its
+    `read_successors`), so that the pass never follows an edition the lapse of the same run did
+    not apply (#561): not a list of {"tag", "successor"[, "confirmed": YYYY-MM-DD]} with
+    non-empty tags, a tag its own successor, or a tag with two successors."""
+    path = os.path.join(bank, SUCCESSORS_FILE) if bank else None
+    if not path or not os.path.isfile(path):
+        return []
+    try:
+        rows = read_json(path, [])
+    except ValueError as e:
+        raise ValueError("cannot read %s: %s" % (path, type(e).__name__)) from e
+    if not isinstance(rows, list):
+        raise ValueError("%s is not a list" % path)
+    out, found = [], {}
+    for n, row in enumerate(rows, 1):
+        if not isinstance(row, dict) or not {"tag", "successor"} <= set(row) <= ROW_KEYS:
+            raise ValueError('%s: entry %d is not {"tag", "successor"[, "confirmed"]}' % (path, n))
+        tag, new = row["tag"], row["successor"]
+        if not all(isinstance(x, str) and x.strip() for x in (tag, new)):
+            raise ValueError("%s: entry %d: tag and successor must be non-empty text" % (path, n))
+        if "confirmed" in row:
+            try:
+                datetime.datetime.strptime(str(row["confirmed"]), "%Y-%m-%d")
+            except ValueError:
+                raise ValueError(
+                    "%s: entry %d: confirmed: %r is not a date YYYY-MM-DD"
+                    % (path, n, row["confirmed"])
+                ) from None
+        key, new_key = ei().tag_key(tag), ei().tag_key(new)
+        if key == new_key:
+            raise ValueError("%s: entry %d: a tag is its own successor" % (path, n))
+        if key in found and ei().tag_key(found[key]) != new_key:
+            raise ValueError("%s: entry %d: %r has two successors" % (path, n, tag))
+        found[key] = new
+        out.append((tag, new))
+    return out
+
+
+def due_again(lib, bank):
+    """The points to write again (#546): each holds a lapsed claim of a guideline whose newest
+    edition the library holds, and no passage claim (`pas-`) from that edition yet. The lapsed
+    claim may be the row pass's (`lib-`), which no task writes any more: the passage pass is
+    what writes its point again. A point the new edition gave no claim comes back each time:
+    the report names it (`no_claims_file`)."""
+    title = lambda c: ei().tag_key((c.get("source") or {}).get("title"))  # noqa: E731 - a key
+    have = collections.defaultdict(set)
+    for c in bank:
+        if str(c.get("id", "")).startswith(PASSAGE):
+            have[c.get("point")].add(title(c))
+    out = set()
+    for c in bank:
+        old = (c.get("source") or {}).get("title") if c.get("standing") == "lapsed" else None
+        doc = lib.doc_of(old) if old and lib.newest(old) else None
+        if doc is not None:
+            names = [lib.docs[doc].get("tag")] + list(lib.docs[doc].get("also") or [])
+            if not have[c.get("point")] & {ei().tag_key(t) for t in names if t}:
+                out.add(c.get("point"))
+    return out
+
+
+def newest_editions(found):
+    """{tag key: the newest tag down the chain of the successors on record} (`found`: {tag key:
+    successor tag}, `successors`): a replaced tag answers with the newest edition's document."""
+    replaced = {}
+    for key in found:
+        new, seen = found[key], {key}
+        while ei().tag_key(new) in found and ei().tag_key(new) not in seen:
+            seen.add(ei().tag_key(new))
+            new = found[ei().tag_key(new)]
+        if ei().tag_key(new) not in seen:  # a chain that loops back replaces nothing
+            replaced[key] = new
+    return replaced
+
+
+# ---------------------------------------------------------------- newer editions (#517)
+
+YEAR_RE = re.compile(r"\b(?:19|20)\d\d\b")
+EDITION_WORDS = frozenset(("update", "updated", "focused", "expedited", "and"))
+
+
+def tag_family(tag):
+    """(family, year) of a guideline tag: the tag folded as the bank compares titles, without
+    its years and the words an update adds; the latest year in it, or None."""
+    years = [int(y) for y in YEAR_RE.findall(str(tag or ""))]
+    words = ei().tag_key(YEAR_RE.sub(" ", str(tag or ""))).split()
+    family = " ".join(w for w in words if w not in EDITION_WORDS)
+    return family, (max(years) if years else None)
+
+
+def library_tags(db_path):
+    """The tags of the library's documents, from its database alone (no passage is read)."""
+    db = sqlite3.connect(db_path)
+    try:
+        docs = [json.loads(j) for (j,) in db.execute("select json from documents")]
+    finally:
+        db.close()
+    return sorted({d["tag"] for d in docs if d.get("tag")})
+
+
+def editions(tags, claims, recorded=()):
+    """{"to_confirm": [...], "not_in_library": [...]}: the bank's sources with claims that lapse
+    with an edition, set against the library's tags. `recorded` holds the tags that already
+    have a successor on record. Tags and counts only."""
+    key = ei().tag_key  # the fold of claims_format's _claim_title, which the lapse compares by
+    held = {key(t) for t in tags}
+    families = collections.defaultdict(list)
+    for t in tags:
+        family, year = tag_family(t)
+        if year:
+            families[family].append((year, t))
+    done = {key(t) for t in recorded}
+    live, name = collections.Counter(), {}
+    for c in claims:
+        source = c.get("source")
+        title = source.get("title") if isinstance(source, dict) else source
+        if (
+            title
+            and cf().CLAIM_LAPSES.get(c.get("kind")) == "edition"
+            and c.get("standing") not in ("withdrawn", "lapsed")
+        ):
+            live[key(title)] += 1
+            name.setdefault(key(title), str(title))
+    to_confirm, gone = [], []
+    for k in sorted(live):
+        if k in done:
+            continue
+        family, year = tag_family(name[k])
+        # a tag with no year can only be told from its family's dated tag once it is gone
+        later = [(y, t) for y, t in families[family] if key(t) != k and y > (year or 0)]
+        if later and (year or k not in held):
+            to_confirm.append(
+                {"tag": name[k], "successor": max(later)[1], "claims": live[k], "held": k in held}
+            )
+        elif k not in held:
+            gone.append({"tag": name[k], "claims": live[k]})
+    return {"to_confirm": to_confirm, "not_in_library": gone}
+
+
+# ---------------------------------------------------------------- points left empty (#549)
+#
+# A point whose reader finished and wrote no claim of its own (the pages hold nothing for the
+# decision, every fact was already in the bank, or the source carries the statement over without
+# reasons) has no passage claim, so `select` would take it again every week and get nothing
+# back: about 21,500 reader tokens a time (#454: the full batch of 2026-12-15, 1,287,294 tokens
+# for 60 points). The passage PR records it in the bank, ids, tags and hashes only, one file a
+# sub-topic beside its claims: empty/<DOMAIN>/<sub-topic>.jsonl, a line a point,
+# {"point", "date", "tries", "sources": {named tag: the hash of the library's file for it, or
+# null}}. `select` leaves such a point for HOLD_WEEKS, or until a document of its sources
+# changes: a file replaced (another hash), a source the library lacked now held, a new edition
+# on record (the tag reads another file), or a decision that names other sources. Not the
+# gathered pages: they also move with the word cap, the gather's rules and the bank's claims,
+# none of which gives the reader new text. A point left empty a second time goes on the
+# owner's list in the report (`report`'s `empty_again`).
+
+EMPTY_FOLDER = "empty"
+EMPTY_FIELDS = ("point", "date", "tries", "sources")
+HOLD_WEEKS = 8
+
+
+def empty_path(point):
+    """The record's file of a point's sub-topic: empty/RHEUM/RHEUM-01b.jsonl for RHEUM-01b#2."""
+    sid = point.split("#", 1)[0]
+    return "%s/%s/%s.jsonl" % (EMPTY_FOLDER, sid.split("-", 1)[0], sid)
+
+
+def empty_record(bank):
+    """{point: entry} of the bank's record of points left empty ({} without a bank or one)."""
+    out = {}
+    if not bank:
+        return out  # never the working folder's
+    for path in sorted(glob.glob(os.path.join(bank, EMPTY_FOLDER, "*", "*.jsonl"))):
+        with open(path, encoding="utf-8") as fh:
+            for n, line in enumerate(fh, 1):
+                try:
+                    e = json.loads(line) if line.strip() else None
+                except ValueError:
+                    raise ValueError("%s: line %d is not JSON" % (path, n)) from None
+                if isinstance(e, dict) and isinstance(e.get("point"), str):
+                    out[e["point"]] = e
+    return out
+
+
+def fingerprint(lib, decision):
+    """{tag the decision names: the hash of the file the library reads for it (the newest
+    edition's on record), or None when it holds none}, in the decision's order."""
+    out = {}
+    for tag in named_sources(decision):
+        doc = lib.doc_of(tag)
+        out[tag] = lib.docs[doc].get("sha") if doc is not None else None
+    return out
+
+
+DAY_RE = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
+
+
+def run_day(value):
+    """A day as the record and the bank's check write it, YYYY-MM-DD and nothing else (#575's
+    review: `date.fromisoformat` reads `20310302` on Python 3.11+ and not on 3.8). ValueError
+    otherwise; argparse reports it and exits 2."""
+    text = str(value)
+    if not DAY_RE.match(text):
+        raise ValueError("%r is not a day YYYY-MM-DD" % text)
+    return datetime.datetime.strptime(text, "%Y-%m-%d").date()
+
+
+def _age(today, entry):
+    """Days from an entry's date to `today` (a date), or None when the entry's date is no day."""
+    try:
+        return (today - run_day(entry.get("date"))).days
+    except ValueError:
+        return None  # an entry the bank's check refuses holds nothing back
+
+
+def held(lib, decisions, record, today):
+    """The points of `decisions` ({point: decision line}) that `select` leaves: the record holds
+    them, from `today` or less than HOLD_WEEKS before it, with the same sources' files as now.
+    An entry dated after `today` holds nothing (`dated_after` names it): it would hold its point
+    with nothing to stop it."""
+    today = run_day(today) if not isinstance(today, datetime.date) else today
+    out = set()
+    for point, decision in decisions.items():
+        e = record.get(point)
+        age = _age(today, e) if e else None
+        if age is None or not 0 <= age < HOLD_WEEKS * 7:
+            continue
+        if e.get("sources") == fingerprint(lib, decision):
+            out.add(point)
+    return out
+
+
+def dated_after(decisions, record, today):
+    """The points of `decisions` whose entry in the record is dated after `today`."""
+    today = run_day(today) if not isinstance(today, datetime.date) else today
+    return sorted(p for p in decisions if p in record and (_age(today, record[p]) or 0) < 0)
+
+
+def batch_empty(folder, meta):
+    """The points of a batch a reader finished (its log has its start and end lines) with no
+    claim of their own in its file (a claim for a neighbour, `nbr-`, is not the point's own). A
+    point the reader did not finish, or never had, is not empty: it was not read."""
+    out = []
+    for point in sorted(meta):
+        log = os.path.join(folder, "log", point + ".txt")
+        if not os.path.isfile(log):
+            continue
+        with open(log, encoding="utf-8", errors="replace") as fh:
+            if len([x for x in fh.read().splitlines() if x.strip()]) < 2:
+                continue
+        path = os.path.join(folder, "out", point + ".jsonl")
+        own = []
+        if os.path.isfile(path):
+            with open(path, encoding="utf-8") as fh:
+                own = [
+                    x
+                    for x in fh
+                    if x.strip() and not str(json.loads(x).get("id", "")).startswith(NEIGHBOUR)
+                ]
+        if not own:
+            out.append(point)
+    return out
+
+
+def _point_key(point):
+    sid, _, n = point.partition("#")
+    return (sid, int(n) if n.isdigit() else 0, point)
+
+
+def update_record(record, empty, done, prints, today):
+    """(the new record, {"recorded", "again", "removed"}): each point of `empty` recorded with
+    `today`, its sources' files (`prints`: {point: fingerprint}) and one more try; each point of
+    `done` (it has a claim of its own now) taken out; the rest as it was."""
+    new = dict(record)
+    removed = sorted((p for p in new if p in done), key=_point_key)
+    for p in removed:
+        del new[p]
+    for p in empty:
+        tries = record[p].get("tries", 0) if p in record else 0
+        new[p] = {"point": p, "date": str(today), "tries": tries + 1, "sources": prints[p]}
+    said = {
+        "recorded": sorted(empty, key=_point_key),
+        "again": sorted((p for p in empty if new[p]["tries"] >= 2), key=_point_key),
+        "removed": removed,
+    }
+    return new, said
+
+
+def write_record(root, record, points):
+    """Writes the record's files of the sub-topics of `points` under `root` (a clone of the
+    bank), a line an entry in the points' order, fields in EMPTY_FIELDS' order; a file left with
+    no entry is removed. Returns the files' paths, relative to `root`."""
+    files = sorted({empty_path(p) for p in points})
+    for rel in files:
+        path = os.path.join(root, *rel.split("/"))
+        mine = sorted((p for p in record if empty_path(p) == rel), key=_point_key)
+        if not mine:
+            if os.path.isfile(path):
+                os.remove(path)
+            continue
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as fh:
+            for p in mine:
+                e = record[p]
+                fh.write(json.dumps({k: e[k] for k in EMPTY_FIELDS}, ensure_ascii=False) + "\n")
+    return files

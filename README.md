@@ -9,7 +9,7 @@ full clinical case, graded against current guidelines with cited sources. A one-
 reflection drives spaced repetition, every round is logged in full, and a periodic progress
 review looks for patterns in clinical reasoning.
 
-Current version: **8.13.0** · [Changelog](plugins/clinical-cme/skills/clinical-cme/CHANGELOG.md) ·
+Current version: **8.14.0** · [Changelog](plugins/clinical-cme/skills/clinical-cme/CHANGELOG.md) ·
 [Skill documentation](plugins/clinical-cme/skills/clinical-cme/README.md)
 
 ## Features
@@ -53,6 +53,8 @@ first run creates their own private store. New versions arrive as plugin updates
 ```
 plugins/clinical-cme/          the plugin (the only part that ships)
   .claude-plugin/plugin.json   plugin manifest
+  agents/                      the helpers: author, claims-first author, checker
+  hooks/                       the fetch gate (ADR 0037): hooks.json, fetch_gate.py, fetch_hosts.txt
   skills/clinical-cme/         the skill: SKILL.md, scripts/ (cme.py and its package cme_engine/),
                                references/, templates/, blueprints/
 .claude-plugin/                marketplace manifest
