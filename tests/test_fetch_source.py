@@ -96,10 +96,17 @@ def test_a_redirect_to_an_unlisted_host_is_refused_before_it_is_requested():
     assert web.asked == ["https://doi.org/10.1/x"]
 
 
-def test_a_redirect_to_plain_http_is_refused():
-    web = Web({"https://doi.org/10.1/x": (302, {"Location": "http://www.nejm.org/x"}, b"")})
-    assert read("https://doi.org/10.1/x", web)[0] == fs.EXIT_REFUSED
-    assert len(web.asked) == 1
+def test_a_redirect_to_plain_http_is_asked_as_https_and_judged_as_any_other():
+    web = Web(
+        {
+            "https://doi.org/10.1/x": (302, {"Location": "http://www.nejm.org/x"}, b""),
+            "https://www.nejm.org/x": (200, HTML, b"<p>ok</p>"),
+            "https://doi.org/10.1/y": (302, {"Location": "http://evil-nejm.org/x"}, b""),
+        }
+    )
+    assert read("https://doi.org/10.1/x", web)[0] == fs.EXIT_READ
+    assert "http://www.nejm.org/x" not in web.asked
+    assert read("https://doi.org/10.1/y", web)[:2] == (fs.EXIT_REFUSED, "refused: evil-nejm.org")
 
 
 def test_redirects_end():

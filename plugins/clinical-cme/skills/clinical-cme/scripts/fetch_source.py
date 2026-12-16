@@ -190,6 +190,8 @@ def read(url, gate, hosts, own=None, opener=get):
             if not target:
                 return EXIT_NOT_REACHED, "not reached: %s redirect without an address" % host, ""
             url = urllib.parse.urljoin(url, target.strip())
+            if url[:7].lower() == "http://":  # resolvers still hand out plain http: asked as https
+                url = "https://" + url[7:]
             continue
         if status != 200:
             return EXIT_NOT_REACHED, "not reached: %s status %d" % (host, status), ""
