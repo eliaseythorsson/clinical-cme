@@ -30,6 +30,8 @@
 #     also serves public collections its account holders name;
 #   - DailyMed holds labels as their manufacturers submitted them, and `accessdata.fda.gov`
 #     also serves reports sent in to the agency;
+#   - `www.ebi.ac.uk` is all of EMBL-EBI, not only Europe PMC's API (route 2 of checker_rules.md):
+#     it also serves datasets their submitters describe in free text;
 #   - `thalassaemia.org.cy` is a patients' federation that publishes the guideline the bank
 #     cites; `thinkkidneys.nhs.uk` was named in issue #555 and is a closed programme's site.
 #
@@ -43,7 +45,8 @@ pubmed.ncbi.nlm.nih.gov
 pmc.ncbi.nlm.nih.gov
 ncbi.nlm.nih.gov          # with www: Bookshelf and the older PubMed and PMC addresses (bank, guideline checks)
 dailymed.nlm.nih.gov      # US product labels
-europepmc.org             # route 2 of checker_rules.md
+europepmc.org             # Europe PMC's site (it needs JavaScript, so WebFetch reads little there)
+ebi.ac.uk                 # with www: Europe PMC's API, route 2 of checker_rules.md
 ema.europa.eu             # EU product information
 eur-lex.europa.eu         # EU law
 fda.gov
@@ -89,6 +92,7 @@ jnnp.bmj.com
 thorax.bmj.com
 diabetesjournals.org
 jamanetwork.com
+jama.jamanetwork.com      # where doi.org sent 10.1001/jama.2016.0287 (owner's check, 2026-12-16)
 journal-of-hepatology.eu
 journals.lww.com
 journals.sagepub.com
