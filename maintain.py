@@ -504,6 +504,22 @@ BLOCKED_NEVER = (
     "Never a cached copy, a web archive, a mirror, a proxy or another way round a bot check or a "
     "login: a page none of these reach is `blocked: <link>`, and the tag `uncertain`."
 )
+# Tags no check can settle (#503): a law in force, a living database, or no document at all. They
+# are marked once for every set in the records file's `not_checkable` ([{"tag", "why"}]: the mark
+# is the tag's, not a region's); `--list` never lists them and a line for one is not filed. A tag
+# that names a document ambiguously is renamed in the blueprint (the owner's), never marked.
+NOT_CHECKABLE_WHY = ("law", "living", "no document")
+
+
+def not_checkable(doc):
+    """The tags the records file marks not checkable (well-formed entries only)."""
+    return {
+        m["tag"]
+        for m in (doc or {}).get("not_checkable") or []
+        if isinstance(m, dict) and isinstance(m.get("tag"), str)
+    }
+
+
 NICE_CODE_RE = re.compile(r"\b(NG|CG|QS|TA|PH|NM|DG|IPG|MTG|HTG)(\d+)\b", re.I)
 
 
@@ -695,6 +711,23 @@ def central_problems(doc, today, bp_path=None):
                     break
                 seen.add(t)
                 t = idx[t]["superseded_by"]
+    marks = doc.get("not_checkable", [])
+    if not isinstance(marks, list):
+        out.append("not_checkable must be a list")
+        marks = []
+    cited = {t for _, t in cme.default_pairs(bp_path)}
+    seen_marks = set()
+    for i, m in enumerate(marks, 1):
+        if not isinstance(m, dict) or not isinstance(m.get("tag"), str):
+            out.append('not_checkable: entry %d is not {"tag", "why"}' % i)
+            continue
+        if m["tag"] in seen_marks:
+            out.append("not_checkable: %s is marked twice" % m["tag"])
+        seen_marks.add(m["tag"])
+        if m["tag"] not in cited:
+            out.append("not_checkable: %s is no tag of the default blueprint" % m["tag"])
+        if m.get("why") not in NOT_CHECKABLE_WHY:
+            out.append("not_checkable: %s: why %r" % (m["tag"], m.get("why")))
     good = {
         n: s for n, s in sets.items() if isinstance(s, dict) and isinstance(s.get("records"), list)
     }
@@ -1102,7 +1135,7 @@ def region_keep(r):
     return out
 
 
-def file_central(args, doc, path, sets, tags, today):
+def file_central(args, doc, path, sets, tags, today, marked=frozenset()):
     """--results: the checkers' lines filed (cmd_central_checks)."""
     verified = verify_results(args)
     filed, regional_filed, missing, bad_total, not_listed, notes_to_check = {}, {}, [], 0, [], {}
@@ -1128,6 +1161,9 @@ def file_central(args, doc, path, sets, tags, today):
             }
         else:
             asked = set().union(*now.values()) if kind == "editions" else now[name]
+        for t in sorted(set(results) & marked):
+            not_filed.append({"set": name, "tag": t, "why": "not checkable"})
+            del results[t]
         for t in sorted(set(results) - asked):
             not_listed.append(t)
             del results[t]
@@ -1267,7 +1303,8 @@ def cmd_central_checks(args):
     path = args.file or cme.GUIDELINE_SEED
     doc = cme.load_json(path)
     st = {"blueprint": cme.read_blueprint(args.blueprint or cme.DEFAULT_BLUEPRINT_PATH)}
-    tags = sorted(cme.blueprint_tags(st))
+    marked = not_checkable(doc)
+    tags = sorted(set(cme.blueprint_tags(st)) - marked)  # a tag marked not checkable: never listed
     sets = cme.central_sets(doc)
     if args.region and args.region not in sets:
         cme.die("no set %r in %s (sets: %s)" % (args.region, path, ", ".join(sorted(sets))))
@@ -1284,6 +1321,7 @@ def cmd_central_checks(args):
                     "problems": problems,
                     "blueprint_tags": len(tags),
                     "editions_due": len(edition_due(sets, tags, today, args.days)[1]),
+                    "not_checkable": len(marked),
                     "sets": central_summary(doc, tags, today, args.days),
                 },
                 ensure_ascii=False,
@@ -1294,7 +1332,7 @@ def cmd_central_checks(args):
         return seal_central(args)
     if args.list:
         return list_central(args, sets, tags, today)
-    return file_central(args, doc, path, sets, tags, today)
+    return file_central(args, doc, path, sets, tags, today, marked)
 
 
 # ---------------------------------------------------------------- apply-mapping (issue #81; out of the engine by #135)
@@ -2058,6 +2096,14 @@ def cmd_monthly_papers(args):
         doc["left"] = papers_left(records, month)
         doc["named_this_month"] = cme.PAPERS_PER_MONTH - doc["left"]
         doc["library"] = (st.get("profile") or {}).get("library")
+        # a cited guideline with no year leaves Part C no year to search after (#503): named
+        no_year = [
+            {"subtopic": t["subtopic"], "tag": tag}
+            for t in doc["targets"][:MONTHLY_TARGETS]
+            for tag in dict.fromkeys(
+                g["tag"] for p in t["points"] for g in p["guidelines"] if g["year"] is None
+            )
+        ]
         os.makedirs(os.path.dirname(os.path.abspath(args.targets)), exist_ok=True)
         with open(args.targets, "w", encoding="utf-8") as fh:
             json.dump(doc, fh, ensure_ascii=False, indent=1)
@@ -2071,6 +2117,7 @@ def cmd_monthly_papers(args):
                     "since": doc["since"],
                     "left": doc["left"],
                     "search": min(MONTHLY_TARGETS, len(doc["targets"])),
+                    "no_year": no_year,
                     "library": doc["library"],
                     "then": "nothing to search: the cap is reached this month"
                     if not doc["left"]
