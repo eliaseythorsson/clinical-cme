@@ -172,3 +172,33 @@ def test_loading_the_gate_leaves_nothing_in_its_folder():
     loaded = fs.load_gate()
     assert loaded.judge("https://nice.org.uk/x", shipped_hosts())[0]
     assert sorted(os.listdir(os.path.dirname(loaded.__file__))) == before
+
+
+def test_a_quote_in_a_query_is_sent_percent_encoded(monkeypatch):
+    sent = []
+
+    class Opener:
+        def open(self, request, timeout):
+            sent.append(request.full_url)
+            raise OSError("stop here")
+
+    monkeypatch.setattr(fs.urllib.request, "build_opener", lambda *handlers: Opener())
+    with pytest.raises(OSError):
+        fs.get('https://www.ebi.ac.uk/s?query=DOI:"10.1/x[y]"&a=b%20c')
+    assert sent == ["https://www.ebi.ac.uk/s?query=DOI:%2210.1/x%5By%5D%22&a=b%20c"]
+
+
+def test_a_dropped_line_is_tried_once_more_and_a_refusal_by_the_account_is_not():
+    answers = [OSError("timed out"), (200, HTML, b"<p>ok</p>")]
+
+    def flaky(url):
+        answer = answers.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    assert fs.read("https://www.who.int/x", gate, shipped_hosts(), None, flaky)[0] == fs.EXIT_READ
+    web = Web({"https://www.who.int/x": OSError("Tunnel connection failed: 403 Forbidden")})
+    assert read("https://www.who.int/x", web)[0] == fs.EXIT_NOT_ALLOWED and len(web.asked) == 1
+    web = Web({"https://www.who.int/x": OSError("timed out")})
+    assert read("https://www.who.int/x", web)[0] == fs.EXIT_NOT_REACHED and len(web.asked) == 2

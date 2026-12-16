@@ -42,10 +42,12 @@ MAX_HOPS = 5
 MAX_BYTES = 3 * 1024 * 1024
 MAX_CHARS = 120000
 TIMEOUT = 30
+TRIES = 2
 AGENT = "clinical-cme-fetch (+https://github.com/eliaseythorsson/clinical-cme)"
 
 EXIT_READ, EXIT_USAGE, EXIT_REFUSED, EXIT_NOT_ALLOWED, EXIT_NOT_REACHED = 0, 2, 3, 4, 5
 
+_SAFE = "%/:=&?~#+!$,;'@()*-._"
 _SKIP = frozenset(["script", "style", "noscript", "template", "svg", "head"])
 _BLOCK = frozenset(
     [
@@ -155,6 +157,8 @@ def get(url):
     """(status, headers, bytes) for one GET, no redirect followed. Raises OSError when the
     request could not be made. The default `opener` of `read`."""
     opener = urllib.request.build_opener(_NoRedirect)
+    # the gate reads printable ASCII; a quote or bracket in a query is sent percent-encoded
+    url = urllib.parse.quote(url, safe=_SAFE)
     request = urllib.request.Request(url, headers={"User-Agent": AGENT, "Accept": "*/*"})
     try:
         with opener.open(request, timeout=TIMEOUT) as answer:
@@ -170,12 +174,17 @@ def read(url, gate, hosts, own=None, opener=get):
         allowed, code, host = gate.judge(url, hosts, own)
         if not allowed:
             return EXIT_REFUSED, "refused: %s" % (host or code), ""
-        try:
-            status, headers, raw = opener(url)
-        except OSError as error:
-            if re.search(r"\b(403|407)\b", str(error)) and "unnel" in str(error):
-                return EXIT_NOT_ALLOWED, "not allowed: %s" % host, ""
+        answer = None
+        for _attempt in range(TRIES):  # a dropped line is tried once more; a refusal is not
+            try:
+                answer = opener(url)
+                break
+            except OSError as error:
+                if re.search(r"\b(403|407)\b", str(error)) and "unnel" in str(error):
+                    return EXIT_NOT_ALLOWED, "not allowed: %s" % host, ""
+        if answer is None:
             return EXIT_NOT_REACHED, "not reached: %s no answer" % host, ""
+        status, headers, raw = answer
         if status in (301, 302, 303, 307, 308):
             target = headers.get("Location") if headers is not None else None
             if not target:
