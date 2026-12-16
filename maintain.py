@@ -286,6 +286,8 @@ ROUND_CHECK = (
     "standards_kits_claims.md",
     "standards_lint_claims.md",
 )
+# in a role's files: whichever of references/commands/ is the largest now (largest_command_file)
+LARGEST_COMMAND_FILE = "commands/<the largest>.md"
 # (role and turn, the files it reads, its ceiling in characters)
 READING_LOAD = (
     (
@@ -355,7 +357,7 @@ READING_LOAD = (
     ("Lookup: a command's options (commands.md, its list generated)", ("commands.md",), 4500),
     (
         "Lookup: one command (the largest of the generated files, one per command)",
-        ("commands/finish-prepare.md",),
+        (LARGEST_COMMAND_FILE,),
         COMMAND_FILE_CEILING,
     ),
     ("Lookup: the work folder", ("work_folder.md",), 12000),
@@ -404,12 +406,24 @@ def reference_chars(name):
         return len(fh.read())
 
 
+def largest_command_file():
+    """The largest of references/commands/ as the files are now, the first by name of two as
+    large: read, never named by hand (after #498 `finish-prepare.md` fell below `turn.md`)."""
+    folder = os.path.join(
+        ROOT, "plugins", "clinical-cme", "skills", "clinical-cme", "references", "commands"
+    )
+    names = ["commands/" + n for n in os.listdir(folder) if n.endswith(".md")]
+    return min(names, key=lambda name: (-reference_chars(name), name))
+
+
 def reading_load():
-    """[(role, files, chars, ceiling)] for every role of READING_LOAD."""
-    return [
-        (role, files, sum(reference_chars(f) for f in files), ceiling)
-        for role, files, ceiling in READING_LOAD
-    ]
+    """[(role, files, chars, ceiling)] for every role of READING_LOAD, LARGEST_COMMAND_FILE
+    replaced by the file it stands for."""
+    out = []
+    for role, files, ceiling in READING_LOAD:
+        files = tuple(largest_command_file() if f == LARGEST_COMMAND_FILE else f for f in files)
+        out.append((role, files, sum(reference_chars(f) for f in files), ceiling))
+    return out
 
 
 def reading_load_table():

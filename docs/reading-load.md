@@ -36,7 +36,7 @@ role is cut. After changing a reference, paste the command's output here.
 | Round checker with a tag list (tag_check.md reads checker_rules.md) | `round_check.md`, `solver.md`, `claims_check.md`, `item_check.md`, `standards_region.md`, `standards_kits.md`, `standards_kits_claims.md`, `standards_lint_claims.md`, `tag_check.md`, `checker_rules.md` | 31,360 | 31,500 |
 | Tag checker | `checker_rules.md`, `tag_check.md`, `standards_region.md` | 9,232 | 9,500 |
 | Lookup: a command's options (commands.md, its list generated) | `commands.md` | 4,375 | 4,500 |
-| Lookup: one command (the largest of the generated files, one per command) | `commands/finish-prepare.md` | 8,689 | 9,000 |
+| Lookup: one command (the largest of the generated files, one per command) | `commands/turn.md` | 8,707 | 9,000 |
 | Lookup: the work folder | `work_folder.md` | 12,000 | 12,000 |
 | Lookup: the round's clock | `round_clock.md` | 3,742 | 4,000 |
 | Lookup: spacing rules | `spacing.md` | 17,167 | 17,500 |
@@ -101,9 +101,10 @@ a time when `SKILL.md`'s table says, and the forms `cme.py` prints say what a st
 `tests/test_standards.py` that every rule a brief cites is in a file its role reads.
 
 A command is looked up in its own file, `commands/<command>.md`, one generated file per command
-(#477, ADR 0036): 170 to 8,528 characters, where the single table was 63,825. `commands.md` keeps
+(#477, ADR 0036): 170 to 8,707 characters, where the single table was 63,825. `commands.md` keeps
 every command's options (4,375). `tests/test_tables.py` compares each file with the engine's row
-and holds every one under 9,000 characters; the table's second row shows the largest.
+and holds every one under 9,000 characters; the table's second row shows the largest, whichever
+it is when the table is printed (`turn.md` since #498; a test compares).
 
 `tag_check.md` no longer says how the tag lists are made or what the engine does with the
 results (1,121 characters, cut, not moved: `guideline_records.md` §10 holds both; #486), so each
