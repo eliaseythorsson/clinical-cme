@@ -199,8 +199,8 @@ report is counts.
 - Reply with the report, **5 lines or fewer**, and name `RUN` in line 5: (1) inbox: claims, readings, signatures merged, refused;
   demoted; (2) passage pass: points selected (and how many written again after a lapse), claims written (and how many of them for neighbouring
   points), claims sampled and faults by kind, kinds read in full (claims read, faults), points
-  held back, points left empty (recorded; held back by `select`; left empty twice, by id: the
-  owner's list), pages that answer no point (point, tag, page), PRs;
+  held back, points left empty (recorded, of them short of a source; held back by `select`; taken again
+  for a source with no claim; left empty twice, by id: the owner's list), pages that answer no point (point, tag, page), PRs;
   (3) audit: readings, disagreements, lapsed, editions to confirm (`old → new`), PR; (4) comments: read, suggestions written, notes; (5)
   token use (session and helpers), how the repos were reached (`repos: scope` or `repos: attached <names>`,
   README "Preflight"), time taken, open PRs, anything refused or skipped, and tags the owner
