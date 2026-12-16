@@ -491,6 +491,72 @@ REGION_KEYS = ("region_checked", "region_status", "region_note")
 WHY = ("edition", "region", "set")
 MAY_BE_REGIONAL = ("region", "set")
 EVERY_SET_BY_REGION = "superseded in every set, by a region"
+# A `current` rests a tag for 90 days, so it rests on a page the checker read (#504). A line whose
+# source is missing, marked `search:` (seen in a search result only) or `blocked:` (fetched, but
+# refused, a login or a bot check), or whose note says the page was not read, is filed `uncertain`
+# and marked `not_read`: listed again at the next run, right after the never-checked tags. A
+# `changed` or `superseded` is a finding the owner reads in Part B: never downgraded.
+SOURCE_MARK_RE = re.compile(r"^\s*(search|blocked)\s*:\s*", re.I)
+SOURCE_NOT_READ = {"search": "the source was a search result", "blocked": "the page was blocked"}
+NOTE_NOT_READ_RE = re.compile(
+    r"\bnot (?:been )?(?:fetched|read|reached|opened|accessible)\b"
+    r"|\bcould not (?:be )?(?:fetch|read|open|reach|access)"
+    r"|\b(?:bot|browser|captcha|robot|human) (?:check|verification)"
+    r"|\bblocked\b|\baccess denied\b|\bsearch (?:was )?not completed\b"
+    r"|\bsearch (?:result|snippet|extract)s? only\b",
+    re.I,
+)
+# A page not reached: the routes a checker takes, in order, written into every list (#504; the
+# routes of checker_rules.md §2 for a guideline, and for a NICE guidance its own history page).
+BLOCKED_ROUTES = (
+    "1. the body's own page on the guidance's history or updates (for NICE, beside the tag)",
+    "2. the PubMed record of the guideline paper (pubmed.ncbi.nlm.nih.gov)",
+    "3. Europe PMC (europepmc.org), by title or PMID",
+    "4. the body's or a journal's published summary of the guideline",
+)
+BLOCKED_NEVER = (
+    "Never a cached copy, a web archive, a mirror, a proxy or another way round a bot check or a "
+    "login: a page none of these reach is `blocked: <link>`, and the tag `uncertain`."
+)
+NICE_CODE_RE = re.compile(r"\b(NG|CG|QS|TA|PH|NM|DG|IPG|MTG|HTG)(\d+)\b", re.I)
+
+
+def blocked_route(tag):
+    """The first route for a tag's page when it is blocked, where one can be named from the tag:
+    a NICE guidance's history page (None for any other)."""
+    m = NICE_CODE_RE.search(tag) if re.search(r"\bNICE\b", tag) else None
+    if not m:
+        return None
+    return "https://www.nice.org.uk/guidance/%s%s/history" % (m.group(1).lower(), m.group(2))
+
+
+def not_read(result):
+    """Why a `current` line rests on no page read (#504), or None."""
+    if result["status"] != "current":
+        return None
+    source = result.get("source") or ""
+    m = SOURCE_MARK_RE.match(source)
+    if m:
+        return SOURCE_NOT_READ[m.group(1).lower()]
+    if not re.match(r"https?://", source):
+        return "no source"
+    if NOTE_NOT_READ_RE.search(result.get("note") or ""):
+        return "the note says the page was not read"
+    return None
+
+
+def central_stale(r, today, days):
+    """Due for its edition: not checked within `days`, or filed `not_read` (#504)."""
+    return bool((r or {}).get("not_read")) or cme.tag_stale(r, today, days)
+
+
+def central_age(r, t):
+    """Oldest first: never checked, then `not_read` (#504), then by the day last checked, then name."""
+    r = r or {}
+    d = r.get("last_checked")
+    return (0 if d is None else 1 if r.get("not_read") else 2, d or "", t)
+
+
 EDITION_QUESTION = (
     "Question: the edition only, the same for every set: is there a newer edition of this same "
     "document, or was it amended in place since the date below? A guideline of another body is "
@@ -612,6 +678,10 @@ def central_problems(doc, today, bp_path=None):
                 r.get("why") not in WHY or r.get("status") != "superseded"
             ):
                 out.append("%s: why %r on a record that is %s" % (where, r["why"], r.get("status")))
+            if r.get("not_read") is not None and (
+                r["not_read"] is not True or r.get("status") != "uncertain"
+            ):
+                out.append("%s: not_read on a record that is %s" % (where, r.get("status")))
             if r.get("region_status") is not None and r["region_status"] not in REGION_STATUSES:
                 out.append("%s: region_status %r" % (where, r["region_status"]))
             if r.get("since") is not None and cme.parse_date(r["since"]) is None:
@@ -669,8 +739,8 @@ def central_due(s, tags, today, days, share=None, most=None):
     idx = cme.guideline_records(s)
     now = central_now(s, tags)
     due = sorted(
-        (t for t in now if cme.tag_stale(idx.get(t), today, days)),
-        key=lambda t: cme.tag_age(idx, t),
+        (t for t in now if central_stale(idx.get(t), today, days)),
+        key=lambda t: central_age(idx.get(t), t),
     )
     if share:
         due = due[: int(math.ceil(len(now) / float(share)))]
@@ -691,11 +761,10 @@ def edition_due(sets, tags, today, days, share=None):
         return [idxs[n].get(t) for n in sets if t in now[n]]
 
     def age(t):
-        days_ = [(r or {}).get("last_checked") for r in citing(t)]
-        return (False, "", t) if None in days_ else (True, min(days_), t)
+        return min(central_age(r, t) for r in citing(t))
 
     due = sorted(
-        (t for t in pool if any(cme.tag_stale(r, today, days) for r in citing(t))), key=age
+        (t for t in pool if any(central_stale(r, today, days) for r in citing(t))), key=age
     )
     if share:
         due = due[: int(math.ceil(len(pool) / float(share)))]
@@ -771,10 +840,16 @@ def write_central_list(path, title, region, items, today, searches=None, questio
     ]
     if question:
         lines.append(question)
+    lines.append(
+        "Blocked: if a page is not reached, %s. %s" % ("; ".join(BLOCKED_ROUTES), BLOCKED_NEVER)
+    )
     if searches is not None:
         lines.append(central_searches_line(searches))
     lines.append("")
-    lines += ["- %s — %s" % (t, said) for t, said in items]
+    lines += [
+        "- %s — %s%s" % (t, said, "; if blocked: %s" % blocked_route(t) if blocked_route(t) else "")
+        for t, said in items
+    ]
     with open(path, "w", encoding="utf-8") as fh:
         fh.write("\n".join(lines) + "\n")
 
@@ -1045,13 +1120,14 @@ def file_central(args, doc, path, sets, tags, today):
     """--results: the checkers' lines filed (cmd_central_checks)."""
     verified = verify_results(args)
     filed, regional_filed, missing, bad_total, not_listed, notes_to_check = {}, {}, [], 0, [], {}
-    held, not_filed, by_set, read = [], [], {}, 0
+    held, not_filed, by_set, read, not_read_all = [], [], {}, 0, []
     for f in args.results:
         kind, name = results_kind(f, sets, args.region)
         if not os.path.isfile(f):
             missing.append(f)
             continue
         read += 1
+        downgraded = []
         # a BOM is dropped, as results_digest drops it, so the lines filed are the lines sealed
         results, bad = cme.parse_tag_results(cme.read_text(f).lstrip("\ufeff"))
         bad_total += bad
@@ -1086,6 +1162,13 @@ def file_central(args, doc, path, sets, tags, today):
             ):
                 not_filed.append({"set": name, "tag": t, "why": "its edition was never checked"})
                 del results[t]
+            elif kind != "regional" and not_read(r):
+                why = not_read(r)
+                note = "Not read (%s)%s" % (why, ": " + r["note"] if r["note"] else ".")
+                results[t] = dict(
+                    r, status="uncertain", note=cme.plain_line(note, cme.TAG_NOTE_MAX)
+                )
+                downgraded.append({"set": name, "tag": t, "why": why})
             elif r["status"] == "superseded":
                 why = {"editions": "edition", "regional": "region", "set": "set"}[kind]
                 if region_lapse(sets, t, {n: ("superseded", why) for n in targets[t]}):
@@ -1130,7 +1213,11 @@ def file_central(args, doc, path, sets, tags, today):
                 file_lines(s, mine, today, why="set")
                 for t, r in mine.items():
                     by_set.setdefault(t, {})[n] = (r["status"], r["superseded_by"])
+            for d in downgraded:
+                if d["tag"] in mine and kind != "regional":
+                    cme.guideline_records(s)[d["tag"]]["not_read"] = True
             s["updated"] = cme.iso(today)
+        not_read_all += downgraded
         statuses = REGION_STATUSES if kind == "regional" else cme.GUIDELINE_STATUSES
         acc = (regional_filed if kind == "regional" else filed).setdefault(
             name or EDITIONS, {k: 0 for k in statuses}
@@ -1157,6 +1244,8 @@ def file_central(args, doc, path, sets, tags, today):
         "unreadable": bad_total,
         "not_listed": not_listed,
         "not_filed": not_filed,
+        # `current` lines filed `uncertain`: no page read (#504); listed again next run
+        "not_read": not_read_all,
         # lines not filed: they would make a region's guideline lapse claims (#502); the owner's
         "held": held,
         # tags the sets' own lines (one list per set) disagree on, for the owner (#502)
