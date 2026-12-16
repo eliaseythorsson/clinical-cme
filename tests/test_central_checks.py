@@ -777,7 +777,9 @@ def test_a_regional_alternative_never_lapses_claims(copy_):
     guideline that suits one region better is not a new edition and waits for the owner. So the
     region is asked per set, on lists of its own, its verdict is filed into that set alone, and a
     line that would leave a tag superseded in every set with a regional answer among them is held
-    for the owner, never filed."""
+    for the owner? No: since #583 the readers leave a region's supersession out of the every-set
+    vote, so such a line is filed and lapses nothing, and an edition line is filed whatever a
+    region said."""
     gc = copy_ / "gc.json"
     tags = sorted(cme.guideline_records(json.loads(gc.read_text())["sets"]["Europe"]))
     a, b, c = tags[:3]
@@ -807,32 +809,48 @@ def test_a_regional_alternative_never_lapses_claims(copy_):
     assert e[c]["region_checked"] is None and e[c]["status"] == "current"  # nothing filed
     assert lapses(gc) == {}  # one set only: nothing lapses
     assert central(copy_, "--validate")["valid"]
-    # the other set's region says the same: filing it would pass the every-set guard, so it is held
+    # the other set's region says the same: filed, and still nothing lapses (#583: the readers
+    # leave a region's supersession out of the every-set vote); listed for the owner
     intl = next(ch for ch in out["checkers"] if ch["set"] == "International")
     Path(intl["results"]).write_text(
         "Tag: %s | superseded | USBODY Widgets 2026 | https://example.org/u | the region's body\n"
         % a
     )
     filed = central(copy_, "--results", intl["results"])
-    assert filed["held"] == [
-        {"set": "International", "tag": a, "why": "superseded in every set, by a region"}
-    ]
-    assert records(gc, "International")[a]["status"] == "current" and lapses(gc) == {}
-    # nor does a new edition found later complete it: the owner settles it (successors.json)
-    # (a results file without its list: every tag cited now may have a line)
+    assert "held" not in filed and records(gc, "International")[a]["why"] == "region"
+    assert lapses(gc) == {} and bank_read_checks(gc) == ({}, [a])
+    assert central(copy_, "--validate")["valid"]
+
+
+def test_an_edition_found_after_a_regions_supersession_is_filed_and_lapses(copy_):
+    """#583 (#571 review F2): one set's region replaced T first, then a new edition of T is found.
+    The edition line was held every month, T stayed `current` elsewhere and headed the edition
+    list each run. Now it is filed into the sets citing T, and the readers take the edition's
+    successor (never the region's), from the edition's answer alone."""
+    gc = copy_ / "gc.json"
+    a = sorted(records(gc, "Europe"))[0]
+    never_asked(gc, [a])
+    out = central(copy_, "--list", str(copy_ / "lists"))
+    eu = next(ch for ch in out["checkers"] if ch["set"] == "Europe")
+    Path(eu["results"]).write_text(
+        "Tag: %s | superseded | EUBODY Widgets 2026 | https://example.org/a | the region's body\n"
+        % a
+    )
+    central(copy_, "--results", eu["results"])
+    assert lapses(gc) == {} and bank_read_checks(gc) == ({}, [a])
     Path(copy_ / "editions_results_1.md").write_text(
         "Tag: %s | superseded | %s NEW | https://example.org | new edition 2027\n" % (a, a)
     )
     filed = central(copy_, "--results", str(copy_ / "editions_results_1.md"))
-    assert filed["held"] == [{"set": None, "tag": a, "why": "superseded in every set, by a region"}]
-    assert lapses(gc) == {} and central(copy_, "--validate")["valid"]
-    # a file edited by hand into that shape cannot ship
-    edit_records(
-        gc,
-        lambda name, idx: idx[a].update(status="superseded", superseded_by="X 2026", why="region"),
-    )
-    err = json.loads(central(copy_, "--validate", ok=False).stdout)["error"]
-    assert "superseded in every set" in err
+    assert filed["filed"]["editions"]["superseded"] == 1 and "held" not in filed
+    e, i = records(gc, "Europe"), records(gc, "International")
+    assert i[a]["status"] == "superseded" and i[a]["why"] == "edition"
+    assert i[a]["superseded_by"] == a + " NEW"
+    assert e[a]["superseded_by"] == "EUBODY Widgets 2026" and e[a]["why"] == "region"
+    key = pc.ei().tag_key(a)
+    assert lapses(gc) == {key: a + " NEW"}
+    assert bank_read_checks(gc) == ({key: (a, a + " NEW")}, [])
+    assert central(copy_, "--validate")["valid"]
 
 
 def test_a_region_answer_keeps_its_own_status(copy_):
@@ -1042,11 +1060,12 @@ def bank_read_checks(path):
     return load_script("passage_editions").read_checks(path)
 
 
-def test_one_sets_own_line_for_a_tag_no_other_set_holds_is_held(copy_):
+def test_one_sets_own_line_for_a_tag_no_other_set_holds_lapses_nothing(copy_):
     """#571 review F1, the shape of the 2026-12-15 run: one set's own list (both questions on one
-    line) says `superseded` for a never-checked tag that the other set holds no record of. Filed,
-    the bank would read every set holding the tag as superseded and lapse its claims by what may be
-    a region's guideline. It is held for the owner; the readers see nothing to lapse."""
+    line) says `superseded` for a never-checked tag that the other set holds no record of. Read as
+    every set, the bank would lapse its claims by what may be a region's guideline. Since #583 the
+    readers leave a set's own line (`why: set`) out of the every-set vote: it is filed, lapses
+    nothing and is listed for the owner; an edition line found later lapses it (F2)."""
     gc = copy_ / "gc.json"
     out = central(copy_, "--list", str(copy_ / "lists"), "--region", "Europe")
     a, b = listed(out["checkers"][0]["list"])[:2]
@@ -1055,64 +1074,38 @@ def test_one_sets_own_line_for_a_tag_no_other_set_holds_is_held(copy_):
         "Tag: %s | current | - | https://example.org/b | latest edition\n" % (a, b)
     )
     filed = central(copy_, "--results", out["checkers"][0]["results"])
-    assert filed["held"] == [
-        {"set": "Europe", "tag": a, "why": "superseded in every set, by a region"}
-    ]
-    assert filed["filed"]["Europe"]["current"] == 1 and a not in records(gc, "Europe")
-    assert lapses(gc) == {} and bank_read_checks(gc) == ({}, [])
-    # with the other set's own line `current` in the same run: filed, one set only (the owner's)
+    assert "held" not in filed and filed["filed"]["Europe"]["superseded"] == 1
+    assert records(gc, "Europe")[a]["why"] == "set" and a not in records(gc, "International")
+    assert lapses(gc) == {} and bank_read_checks(gc) == ({}, [a])
+    # with the other set's own line `current`: one set only (the owner's)
     central(copy_, "--list", str(copy_ / "l2"), "--region", "International")
     Path(copy_ / "l2" / "international_results_1.md").write_text(
         "Tag: %s | current | - | https://example.org/a | latest edition\n" % a
     )
-    filed = central(
-        copy_,
-        "--results",
-        str(copy_ / "l2" / "international_results_1.md"),
-        "--results",
-        out["checkers"][0]["results"],
-    )
-    assert filed["held"] == [] and records(gc, "Europe")[a]["why"] == "set"
+    central(copy_, "--results", str(copy_ / "l2" / "international_results_1.md"))
     assert lapses(gc) == {} and bank_read_checks(gc) == ({}, [a])
-    # then an edition line for the same tag cannot complete it: held (F2: the owner settles it)
+    # then an edition line for the same tag is filed where the tag is cited, and lapses it by the
+    # edition's successor, not the set's line's (F2)
     Path(copy_ / "editions_results_1.md").write_text(
         "Tag: %s | superseded | %s NEW | https://example.org | new edition 2027\n" % (a, a)
     )
     filed = central(copy_, "--results", str(copy_ / "editions_results_1.md"))
-    assert [h["tag"] for h in filed["held"]] == [a]
-    assert lapses(gc) == {} and bank_read_checks(gc) == ({}, [a])
+    assert filed["filed"]["editions"]["superseded"] == 1
+    key = pc.ei().tag_key(a)
+    assert lapses(gc) == {key: a + " NEW"} and bank_read_checks(gc) == ({key: (a, a + " NEW")}, [])
+    assert records(gc, "Europe")[a]["superseded_by"] == "EUBODY Widgets 2026"
     # an edition line on a tag both sets hold lapses, as the readers should (positive control)
     Path(copy_ / "editions_results_1.md").write_text(
         "Tag: %s | superseded | %s NEW | https://example.org | new edition 2027\n" % (b, b)
     )
     central(copy_, "--results", str(copy_ / "editions_results_1.md"))
-    key = pc.ei().tag_key(b)
-    assert lapses(gc) == {key: b + " NEW"} and bank_read_checks(gc)[0] == {key: (b, b + " NEW")}
-
-
-def test_region_lapse_counts_the_line_about_to_be_written():
-    sets = {
-        "A": {
-            "records": [
-                {
-                    "tag": "T 2020",
-                    "status": "superseded",
-                    "superseded_by": "R 2021",
-                    "why": "region",
-                }
-            ]
-        },
-        "B": {"records": [{"tag": "T 2020", "status": "current"}]},
-    }
-    assert not maintain.region_lapse(sets, "T 2020")
-    assert maintain.region_lapse(sets, "T 2020", {"B": ("superseded", "edition")})
-    assert not maintain.region_lapse(sets, "T 2020", {"A": ("current", None)})
-    assert maintain.region_lapse({"B": sets["B"]}, "T 2020", {"B": ("superseded", "set")})
-    assert not maintain.region_lapse({"B": sets["B"]}, "T 2020", {"B": ("superseded", "edition")})
+    key_b = pc.ei().tag_key(b)
+    assert lapses(gc) == {key: a + " NEW", key_b: b + " NEW"}
+    assert central(copy_, "--validate")["valid"]
 
 
 def test_an_unknown_why_cannot_ship(copy_):
-    """A mistyped `why` ("regional") would not count as a region in the guard: refused."""
+    """A mistyped `why` ("regional") is no kind the readers know: refused."""
     gc = copy_ / "gc.json"
     a = sorted(records(gc, "Europe"))[0]
     edit_records(
