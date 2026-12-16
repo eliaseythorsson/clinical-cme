@@ -209,7 +209,11 @@ def test_select_takes_a_lapsed_point_whose_card_went_with_the_old_file(tmp_path,
     finally:
         pc.ei().blueprint_path = real
     assert json.loads(out.read_text()) == ["WID-01a#1"]
-    assert "1 written again after a lapse: WID-01a#1" in capsys.readouterr().out
+    said = capsys.readouterr().out
+    assert "1 written again after a lapse: WID-01a#1" in said
+    # its old edition's claims leave the new one without a claim too: it is named once, as
+    # lapsed (#581)
+    assert "taken again for a named source" not in said
 
 
 # ---------------------------------------------------------------- #561: the pass and the lapse agree
@@ -560,6 +564,7 @@ def test_the_empty_command_writes_the_banks_record_for_the_domains_prs(tmp_path,
         "recorded": ["WID-01a#2", "WID-01a#3"],
         "again": ["WID-01a#3"],
         "removed": ["WID-01a#1", "WID-01a#5"],
+        "short": [],
         "files": ["empty/WID/WID-01a.jsonl"],
     }
     lines = (root / "empty" / "WID" / "WID-01a.jsonl").read_text(encoding="utf-8").splitlines()
@@ -655,3 +660,280 @@ def test_the_record_is_in_the_points_order():
     prints = {"WID-01a#10": {}, "WID-01a#2": {}}
     new, said = pe.update_record({}, ["WID-01a#10", "WID-01a#2"], set(), prints, DAY)
     assert said["recorded"] == ["WID-01a#2", "WID-01a#10"]
+
+
+# ---------------------------------------------------------------- a named source left unread (#581)
+#
+# `select` took only points with no passage claim, so a point whose pass (or a claim added by
+# hand under a `pas-` id) drew claims from one named source and none from another was never
+# taken again for the other.
+
+GIZMO = "XY gizmos 2030"
+TWO_DECISION = "Sprocket therapy dose in widget deficiency [%s; %s]" % (OLD_WS, GIZMO)
+GIZMO_SRC = {"title": GIZMO, "body": "XY", "year": 2030}
+
+
+def gizmo_pages():
+    return ["Gizmo title page.", "Gizmos are checked weekly in widget deficiency. " + filler(4)]
+
+
+def two_source_library(tmp_path, gizmo=True):
+    docs = [(OLD_WS, 2031, ws_pages(), {})] + ([(GIZMO, 2030, gizmo_pages(), {})] if gizmo else [])
+    return make_library(tmp_path, docs, [("WID-01a#1", TWO_DECISION, OLD_WS, [])])
+
+
+def ws_claim(point="WID-01a#1", text="Sprockets slow the wear of widgets.", src=OLD_SRC):
+    return claim(point, text, 2, src, "u1", "mechanism")
+
+
+def test_a_named_source_the_library_holds_and_no_passage_claim_came_from_is_uncovered(tmp_path):
+    lib = pc.Library(two_source_library(tmp_path))
+    tags = [OLD_WS, GIZMO]
+    mine = ws_claim()
+    assert pe.uncovered(lib, "WID-01a#1", tags, [mine]) == [GIZMO]
+    # a claim of another point, a row-pass claim, a neighbour's claim, a withdrawn or lapsed
+    # passage claim: none is a claim of this point's own pass from the source
+    gizmo = ws_claim(text="Gizmos are checked weekly.", src=GIZMO_SRC)
+    others = [
+        dict(gizmo, point="WID-01a#2"),
+        dict(gizmo, id="lib-1-0123456789abcdef"),
+        dict(gizmo, id=pc.claim_id("WID-01a#1", gizmo["statement"], neighbour=True)),
+        dict(gizmo, standing="withdrawn"),
+        dict(gizmo, standing="lapsed"),
+    ]
+    assert pe.uncovered(lib, "WID-01a#1", tags, [mine] + others) == [GIZMO]
+    assert pe.uncovered(lib, "WID-01a#1", tags, [mine, gizmo]) == []
+    # the title folded as the bank compares titles; a bare string source too
+    assert pe.uncovered(lib, "WID-01a#1", tags, [mine, dict(gizmo, source="xy-gizmos 2030")]) == []
+    # a source the library does not hold is the gaps report's, not this list's
+    lib = pc.Library(two_source_library(tmp_path / "one", gizmo=False))
+    assert pe.uncovered(lib, "WID-01a#1", tags, [mine]) == []
+
+
+def bank_of(tmp_path, claims, entries=()):
+    return bank_with_record(tmp_path, list(entries), claims)
+
+
+def test_select_takes_a_passed_point_again_for_a_named_source_that_gave_it_no_claim(
+    tmp_path, capsys
+):
+    folder = two_source_library(tmp_path)
+    out = tmp_path / "points.json"
+    bank = bank_of(tmp_path, [ws_claim()])
+    args = ["select", folder, "--bank", str(bank), "--out", str(out), "--date", DAY]
+    assert pc.main(args) == 0
+    assert json.loads(out.read_text()) == ["WID-01a#1"]
+    said = capsys.readouterr().out
+    assert "1 taken again for a named source with no claim: WID-01a#1 (%s)" % GIZMO in said
+    # once the source gave a claim, the point is done
+    gizmo = ws_claim(text="Gizmos are checked weekly.", src=GIZMO_SRC)
+    bank = bank_of(tmp_path / "b2", [ws_claim(), gizmo])
+    args[3] = str(bank)
+    assert pc.main(args) == 0
+    assert json.loads(out.read_text()) == []
+    assert "taken again" not in capsys.readouterr().out
+    # a source the library lacks gives no reason to take it again
+    folder = two_source_library(tmp_path / "one", gizmo=False)
+    args[1], args[3] = folder, str(bank_of(tmp_path / "b3", [ws_claim()]))
+    assert pc.main(args) == 0
+    assert json.loads(out.read_text()) == []
+
+
+def test_select_leaves_a_point_a_pass_left_short_of_a_source_for_eight_weeks(tmp_path, capsys):
+    folder = two_source_library(tmp_path)
+    lib = pc.Library(folder)
+    record = [entry(lib, point="WID-01a#1", decision=TWO_DECISION)]
+    bank = bank_of(tmp_path, [ws_claim()], record)
+    out = tmp_path / "points.json"
+    args = ["select", folder, "--bank", str(bank), "--out", str(out)]
+    assert pc.main(args + ["--date", DAY]) == 0
+    assert json.loads(out.read_text()) == []
+    said = capsys.readouterr().out
+    assert "1 held back, left empty by a pass: WID-01a#1" in said and "taken again" not in said
+    assert pc.main(args + ["--date", "2031-04-27"]) == 0
+    assert json.loads(out.read_text()) == ["WID-01a#1"]
+
+
+def test_the_input_of_a_point_taken_again_names_the_source_to_read_and_its_room(tmp_path):
+    lib = pc.Library(two_source_library(tmp_path))
+    out = tmp_path / "batch"
+    have = [ws_claim(text="Sprocket fact number %d." % k) for k in range(3)]
+    pc.gather(lib, ["WID-01a#1"], str(out), claims=have, decisions={"WID-01a#1": TWO_DECISION})
+    text = (out / "in" / "WID-01a#1.txt").read_text(encoding="utf-8")
+    assert "SOURCES WITHOUT A CLAIM: %s" % GIZMO in text
+    assert "ROOM: the bank already holds 3 passage claim(s)" in text and "at most 7 here" in text
+    meta = json.loads((out / "meta.json").read_text())["WID-01a#1"]
+    assert meta["uncovered"] == [GIZMO]
+    assert [d["names"] for d in meta["docs"]] == [[OLD_WS], [GIZMO]]
+    # a point with no passage claim yet: every source is to be read, nothing to say
+    pc.gather(lib, ["WID-01a#1"], str(out), claims=[], decisions={"WID-01a#1": TWO_DECISION})
+    text = (out / "in" / "WID-01a#1.txt").read_text(encoding="utf-8")
+    assert "SOURCES WITHOUT A CLAIM" not in text and "ROOM:" not in text
+
+
+DOCS = [
+    {"tag": OLD_WS, "named": OLD_WS, "names": [OLD_WS]},
+    {"tag": GIZMO, "named": GIZMO, "names": [GIZMO]},
+]
+
+
+def short_batch(tmp_path, claims, log="t0\nt1\n1\n", docs=DOCS):
+    """A batch of one point, WID-01a#1 (two named sources), with `claims` written; finished
+    unless `log` holds only its start line."""
+    folder = tmp_path / "batch"
+    for sub in ("out", "log"):
+        (folder / sub).mkdir(parents=True)
+    meta = {"WID-01a#1": {"point": "WID-01a#1", "decision": TWO_DECISION, "docs": docs}}
+    (folder / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
+    (folder / "out" / "WID-01a#1.jsonl").write_text(
+        "".join(json.dumps(c) + "\n" for c in claims), encoding="utf-8"
+    )
+    (folder / "log" / "WID-01a#1.txt").write_text(log, encoding="utf-8")
+    return folder
+
+
+def test_a_pass_that_left_a_source_without_a_claim_is_reported_and_recorded(tmp_path, capsys):
+    folder = two_source_library(tmp_path)
+    lib = pc.Library(folder)
+    batch = short_batch(tmp_path, [ws_claim()])
+    rep = pc.report(str(batch))
+    assert rep["short"] == {"WID-01a#1": [GIZMO]} and rep["empty"] == []
+    # the bank's claim from the other source covers it
+    gizmo = ws_claim(text="Gizmos are checked weekly.", src=GIZMO_SRC)
+    assert pc.report(str(batch), bank=[gizmo])["short"] == {}
+    bank = bank_of(tmp_path, [])
+    root = tmp_path / "clone"
+    args = ["empty", folder, str(batch), "--bank", str(bank), "--date", DAY, "--write", str(root)]
+    assert pc.main(args) == 0
+    said = json.loads(capsys.readouterr().out)
+    assert said["recorded"] == ["WID-01a#1"] and said["short"] == ["WID-01a#1"]
+    got = json.loads((root / "empty" / "WID" / "WID-01a.jsonl").read_text(encoding="utf-8"))
+    assert got == entry(lib, point="WID-01a#1", decision=TWO_DECISION)
+    # a later pass of the record's point (or another way in) gives the source a claim: it is
+    # taken out; a passage claim from the first source alone does not take it out
+    bank = bank_of(tmp_path / "b2", [ws_claim()], [got])
+    batch2 = tmp_path / "b2" / "batch"
+    batch2.mkdir()
+    (batch2 / "meta.json").write_text("{}", encoding="utf-8")
+    args[2], args[4] = str(batch2), str(bank)
+    assert pc.main(args) == 0
+    assert json.loads(capsys.readouterr().out)["removed"] == []
+    bank = bank_of(tmp_path / "b3", [ws_claim(), gizmo], [got])
+    args[4] = str(bank)
+    assert pc.main(args) == 0
+    assert json.loads(capsys.readouterr().out)["removed"] == ["WID-01a#1"]
+
+
+def test_lapsed_points_come_first_then_points_short_of_a_source_then_the_preferred():
+    # #617's review: lapsed (#546) and short (#581) points were shuffled in one group, so with a
+    # small -n a lapsed point could lose its place
+    decisions = {p: "x" for p in ("WID-01a#1", "WID-01a#2", "ID-01a#1", "WID-02a#1")}
+    bank = [ws_claim(p) for p in ("WID-01a#1", "WID-01a#2")]
+    for seed in range(20):
+        pick = lambda n, seed=seed: pc.select(  # noqa: E731 - a probe
+            decisions, bank, n, {"ID"}, seed=seed, again={"WID-01a#1"}, short={"WID-01a#2"}
+        )
+        assert pick(1) == ["WID-01a#1"]
+        assert pick(2) == ["WID-01a#1", "WID-01a#2"]
+        assert pick(3) == ["ID-01a#1", "WID-01a#1", "WID-01a#2"]
+    # a point both lapsed and short is taken once; a passed point neither is not taken
+    both = pc.select(decisions, bank, 4, again={"WID-01a#2"}, short={"WID-01a#2"})
+    assert both == ["ID-01a#1", "WID-01a#2", "WID-02a#1"]
+
+
+def test_a_point_never_passed_is_not_short_and_stays_behind_the_preferred(tmp_path, capsys):
+    # #617's review: without the rule that a short point has had a pass, every unread point
+    # would join the short group, ahead of --prefer
+    cards = [
+        ("WID-01a#1", TWO_DECISION, OLD_WS, []),
+        ("WID-01a#2", TWO_DECISION, OLD_WS, []),
+        ("ID-01a#1", TWO_DECISION, OLD_WS, []),
+    ]
+    docs = [(OLD_WS, 2031, ws_pages(), {}), (GIZMO, 2030, gizmo_pages(), {})]
+    folder = make_library(tmp_path, docs, cards)
+    out = tmp_path / "points.json"
+    bank = bank_of(tmp_path, [ws_claim()])
+    for seed in ("1", "2", "3", "4"):
+        args = ["select", folder, "--bank", str(bank), "--out", str(out), "-n", "2"]
+        assert pc.main(args + ["--prefer", "ID", "--seed", seed, "--date", DAY]) == 0
+        assert json.loads(out.read_text()) == ["ID-01a#1", "WID-01a#1"]
+        said = capsys.readouterr().out
+        assert "1 taken again for a named source with no claim: WID-01a#1 (%s)" % GIZMO in said
+
+
+def test_a_point_the_reader_did_not_finish_is_not_short(tmp_path, capsys):
+    folder = two_source_library(tmp_path)
+    batch = short_batch(tmp_path, [ws_claim()], log="t0\n")
+    assert pc.report(str(batch))["short"] == {}
+    bank = bank_of(tmp_path, [])
+    root = tmp_path / "clone"
+    args = ["empty", folder, str(batch), "--bank", str(bank), "--date", DAY, "--write", str(root)]
+    assert pc.main(args) == 0
+    said = json.loads(capsys.readouterr().out)
+    assert said["recorded"] == said["short"] == [] and said["files"] == []
+
+
+def test_short_is_known_by_the_library_in_empty_and_by_the_gathered_sources_in_report(
+    tmp_path, capsys
+):
+    # a meta.json from before #581 has no `names`: the tag and the named tag stand for them
+    old_docs = [{k: d[k] for k in ("tag", "named")} for d in DOCS]
+    batch = short_batch(tmp_path, [ws_claim()], docs=old_docs)
+    assert pc.report(str(batch))["short"] == {"WID-01a#1": [GIZMO]}
+    # `empty` reads the sources from the library, not from what the batch gathered
+    batch = short_batch(tmp_path / "b", [ws_claim()], docs=[])
+    assert pc.report(str(batch))["short"] == {}
+    folder = two_source_library(tmp_path)
+    bank = bank_of(tmp_path, [])
+    root = tmp_path / "clone"
+    args = ["empty", folder, str(batch), "--bank", str(bank), "--date", DAY, "--write", str(root)]
+    assert pc.main(args) == 0
+    assert json.loads(capsys.readouterr().out)["short"] == ["WID-01a#1"]
+
+
+def test_one_document_named_twice_is_one_source_without_a_claim(tmp_path):
+    lib = pc.Library(two_source_library(tmp_path))
+    doc = lib.doc_of(GIZMO)
+    lib.docs[doc]["also"] = ["XY gizmo guide 2030"]
+    lib.by_tag[pc.ei().tag_key("XY gizmo guide 2030")] = doc
+    tags = [OLD_WS, GIZMO, "XY gizmo guide 2030"]
+    assert pe.library_names(lib, tags) == {OLD_WS: [OLD_WS], GIZMO: [GIZMO, "XY gizmo guide 2030"]}
+    assert pe.uncovered(lib, "WID-01a#1", tags, [ws_claim()]) == [GIZMO]
+    alias = ws_claim(text="Gizmos are checked weekly.", src=dict(GIZMO_SRC, title=tags[2]))
+    assert pe.uncovered(lib, "WID-01a#1", tags, [ws_claim(), alias]) == []
+
+
+def test_a_point_with_only_a_neighbours_claim_is_told_no_source_to_read_first(tmp_path):
+    lib = pc.Library(two_source_library(tmp_path))
+    out = tmp_path / "batch"
+    nbr = ws_claim()
+    nbr["id"] = pc.claim_id("WID-01a#1", nbr["statement"], neighbour=True)
+    pc.gather(lib, ["WID-01a#1"], str(out), claims=[nbr], decisions={"WID-01a#1": TWO_DECISION})
+    text = (out / "in" / "WID-01a#1.txt").read_text(encoding="utf-8")
+    assert "SOURCES WITHOUT A CLAIM" not in text and "ROOM: the bank already holds 1" in text
+    assert json.loads((out / "meta.json").read_text())["WID-01a#1"]["uncovered"] == []
+
+
+def test_the_record_keeps_a_point_left_empty_again_and_one_whose_sources_are_gone(tmp_path, capsys):
+    folder = two_source_library(tmp_path)
+    lib = pc.Library(folder)
+    gizmo = ws_claim(text="Gizmos are checked weekly.", src=GIZMO_SRC)
+    # a point of the record read again, its reader writing nothing although the bank holds a
+    # claim from each source: recorded once more (one more try), not also taken out
+    mine = entry(lib, point="WID-01a#1", decision=TWO_DECISION, date="2031-01-04")
+    # a point of the record whose named source the library no longer holds and that has no
+    # claim: nothing covers it, so it stays
+    gone = {"point": "WID-01a#7", "date": "2031-01-04", "tries": 1, "sources": {"ZZ 2020": None}}
+    bank = bank_of(tmp_path, [ws_claim(), gizmo], [mine, gone])
+    batch = short_batch(tmp_path, [])
+    root = tmp_path / "clone"
+    args = ["empty", folder, str(batch), "--bank", str(bank), "--date", DAY, "--write", str(root)]
+    assert pc.main(args) == 0
+    said = json.loads(capsys.readouterr().out)
+    assert said["recorded"] == ["WID-01a#1"] and said["removed"] == []
+    got = [
+        json.loads(x)
+        for x in (root / "empty" / "WID" / "WID-01a.jsonl").read_text().split("\n")
+        if x
+    ]
+    assert [(e["point"], e["tries"]) for e in got] == [("WID-01a#1", 2), ("WID-01a#7", 1)]

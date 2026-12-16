@@ -6,6 +6,7 @@ their blueprint shares with the default blueprint are not swept per learner unle
 maintainer's command `central-checks` (the repo's maintain.py, issue #134) lists the tags due, files
 the checkers' results into the template and validates it."""
 
+import ast
 import datetime as dt
 import hashlib
 import json
@@ -981,6 +982,19 @@ def test_a_region_line_for_a_tag_whose_edition_was_never_checked_is_not_filed(co
     assert never[0] not in records(copy_ / "gc.json", "Europe")
 
 
+def test_a_region_line_is_never_downgraded_for_a_page_not_read(copy_):
+    """#504's downgrade is the edition's (a `current` rests the tag 90 days); a region answer
+    with no page read is filed as written, in the region's fields (#613: pinned by the filers)."""
+    a = sorted(records(copy_ / "gc.json", "Europe"))[0]
+    Path(copy_ / "region-europe_results_1.md").write_text(
+        "Tag: %s | current | - | search: https://example.org | none better\n" % a
+    )
+    filed = central(copy_, "--results", str(copy_ / "region-europe_results_1.md"))
+    assert filed["not_read"] == [] and filed["regional_filed"]["Europe"]["current"] == 1
+    r = records(copy_ / "gc.json", "Europe")[a]
+    assert r["region_status"] == "current" and "not_read" not in r
+
+
 # ---------------------------------------------------------------- #571 review: the readers' view
 
 
@@ -1301,6 +1315,37 @@ def test_a_results_file_without_its_hash_is_refused_unless_the_owner_says_unveri
 # ---------------------------------------------------------------- #504: a page not read is no `current`
 
 
+def test_a_results_file_that_names_a_tag_twice_is_refused_at_the_seal_and_at_filing(copy_):
+    """#609: the hash is over the lines sorted and the parser keeps a tag's last line, so two lines
+    for one tag in another order passed the seal and filed the other status. A tag is named once."""
+    res, sealed, a, b = sealed_run(copy_)
+    name = os.path.basename(res)
+    one = "Tag: %s | current | - | https://example.org/a | latest edition\n" % a
+    two = "Tag: `%s` | superseded | XY Sprockets 2031 | https://example.org/b | new edition\n" % a
+    digest = maintain.results_digest
+    assert digest(name, (one + two).encode()) == digest(name, (two + one).encode())
+    assert maintain.tags_named_twice(one + two) == [a]
+    assert maintain.tags_named_twice("\ufeff" + two.replace("\n", "\r") + one) == [a]
+    # a line that cannot be read files nothing, in any order: counted in `unreadable`, as before
+    assert maintain.tags_named_twice(one + "Tag: %s | no such status\n" % a) == []
+    gc, manifest = copy_ / "gc.json", copy_ / "lists" / "results.digest"
+    before, sealed_before = gc.read_text(), manifest.read_text()
+    for text in (one + two, two + one):
+        Path(res).write_text(text)
+        r = central(copy_, "--seal", str(copy_ / "lists"), ok=False)
+        err = json.loads(r.stdout)["error"]
+        assert r.returncode == 2 and name in err and a in err and "twice" in err
+        assert manifest.read_text() == sealed_before  # no new seal
+        # sealed by an earlier engine, or filed without the seal: refused all the same
+        manifest.write_text("%s  %s\n" % (digest(name, text.encode()), name))
+        for more in ([], ["--unverified"]):
+            r = central(copy_, "--results", res, *more, ok=False, seal=False)
+            err = json.loads(r.stdout)["error"]
+            assert r.returncode == 2 and name in err and a in err and "twice" in err
+            assert gc.read_text() == before
+        manifest.write_text(sealed_before)
+
+
 def test_a_current_line_without_a_page_read_is_filed_uncertain_and_comes_due_again(copy_):
     """#504: `current` rests a tag for 90 days, so it needs a page the checker read. A line whose
     source is missing, marked `search:` (seen in a search result only) or `blocked:` (fetched, but
@@ -1461,3 +1506,46 @@ def test_the_shipped_marks_are_the_tags_that_name_no_document_or_edition():
         "no guideline": "no document",
     }
     assert maintain.central_problems(shipped(), dt.date.today()) == []
+
+
+CENTRAL_MODULES = ["maintain_engine", "central_records", "central_seal", "central_lists"]
+CENTRAL_MODULES += ["central_filing", "maintain"]
+
+
+def test_the_modules_of_central_checks_import_only_from_those_above_them():
+    # #613: the engine, then the records, then the seal and the lists (neither loads the other),
+    # then the filing; maintain.py loads them all. A module of the job is named in maintain.py.
+    root = os.path.dirname(os.path.abspath(MAINTAIN))
+    above = {
+        "maintain_engine": set(),
+        "central_records": {"maintain_engine"},
+        "central_seal": {"maintain_engine", "central_records"},
+        "central_lists": {"maintain_engine", "central_records"},
+        "central_filing": {"maintain_engine", "central_records", "central_seal"},
+        "maintain": set(CENTRAL_MODULES[:-1]),
+    }
+    for name in CENTRAL_MODULES:
+        with open(os.path.join(root, name + ".py"), encoding="utf-8") as fh:
+            tree = ast.parse(fh.read())
+        loads = {
+            x.module
+            for x in ast.walk(tree)
+            if isinstance(x, ast.ImportFrom) and x.module in CENTRAL_MODULES
+        }
+        assert loads <= above[name], name
+    assert sorted(f for f in os.listdir(root) if f.startswith("central_")) == sorted(
+        x + ".py" for x in CENTRAL_MODULES if x.startswith("central_")
+    )
+    assert tuple(CENTRAL_MODULES[:-1]) == maintain.SIBLINGS
+
+
+def test_every_file_maintain_loads_is_named_where_a_run_compiles_or_copies_it():
+    # a run that compiles or copies maintain.py without its modules fails at its first command
+    root = os.path.dirname(os.path.abspath(MAINTAIN))
+    for doc in ("docs/maintaining-guidelines.md", "CLAUDE.md"):
+        with open(os.path.join(root, doc), encoding="utf-8") as fh:
+            text = fh.read()
+        assert [m for m in CENTRAL_MODULES if "`%s.py`" % m not in text] == [], doc
+    with open(os.path.join(root, ".github", "workflows", "tests.yml"), encoding="utf-8") as fh:
+        ci = fh.read()
+    assert "maintain.py maintain_engine.py central_*.py" in ci

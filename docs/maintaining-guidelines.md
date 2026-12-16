@@ -28,8 +28,10 @@ before it lands (security review 2026-11-28).
 
 All paths below are relative to the repo root. The job's commands are the **maintenance
 script**, `maintain.py` at the repo root (not the shipped engine `cme.py`, which no longer has
-`central-checks`; issue #134). `$MAINTAIN` stands for it; set it in every shell you run commands in
-(a fresh shell does not keep it):
+`central-checks`; issue #134). It loads the job's parts from beside it (#613): `maintain_engine.py`,
+`central_records.py`, `central_seal.py`, `central_lists.py` and `central_filing.py`; a run that
+works outside the clone copies all six. `$MAINTAIN` stands for it; set it in every shell you run
+commands in (a fresh shell does not keep it):
 
 ```
 MAINTAIN="python3 maintain.py"
@@ -82,7 +84,7 @@ MAINTAIN="python3 maintain.py"
   check), or whose note says the page was not read, is filed `uncertain`, marked `not_read`, and
   listed again at the next run, right after the never-checked tags. `changed` and `superseded`
   are findings and are never downgraded. Every list carries a `Blocked:` line, the routes for a
-  page not reached in order (`BLOCKED_ROUTES` in `maintain.py`; for a NICE guidance its own
+  page not reached in order (`BLOCKED_ROUTES` in `central_lists.py`; for a NICE guidance its own
   history page beside the tag), and none goes round a bot check: no cached copy, web archive,
   mirror or proxy.
 - **Tags no check can settle** (#503): a law in force, a living database, or a tag that names no
@@ -101,7 +103,8 @@ MAINTAIN="python3 maintain.py"
 
    ```
    git clone --depth 1 https://github.com/eliaseythorsson/clinical-cme /tmp/cme-repo && cd /tmp/cme-repo
-   python3 -m py_compile plugins/clinical-cme/skills/clinical-cme/scripts/cme.py maintain.py
+   python3 -m py_compile plugins/clinical-cme/skills/clinical-cme/scripts/cme.py maintain.py \
+     maintain_engine.py central_*.py
    MAINTAIN="python3 maintain.py"
    $MAINTAIN central-checks --validate
    ```
@@ -154,8 +157,10 @@ MAINTAIN="python3 maintain.py"
    so a line changed, added or dropped on the way is refused, never filed. The hash is SHA-256 (hex)
    of a canonical form: the file's name, then each `Tag:` line the script reads, read as UTF-8 (a
    BOM dropped), CRLF and CR as LF, each line without the white space around it, sorted by code
-   point, each ending in LF (`results_digest` in `maintain.py`). A checker's remarks and the
-   order of its lines do not count; one character of a `Tag:` line does.
+   point, each ending in LF (`results_digest` in `central_seal.py`). A checker's remarks and the
+   order of its lines do not count; one character of a `Tag:` line does. A results file that
+   gives one tag two results is refused here, and by `--results` (#609: their order would
+   decide which is filed): have the checker leave one line for the tag, then seal again.
 
 5. **Hand the results over in one Claude Doc**, titled `Clinical CME guideline checks YYYY-MM-DD`
    (the run's date). First a heading `results.digest` with that file's text in a fenced code
@@ -278,7 +283,7 @@ makes each one line of plain text before it is written.
 
    ```
    git clone --depth 1 https://github.com/eliaseythorsson/clinical-cme /tmp/cme-repo && cd /tmp/cme-repo
-   python3 -m py_compile maintain.py
+   python3 -m py_compile maintain.py maintain_engine.py central_*.py
    MAINTAIN="python3 maintain.py"
    mkdir -p /tmp/papers
    ```

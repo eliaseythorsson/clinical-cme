@@ -5,6 +5,8 @@
 follows (`successors`, `newest_editions`), the points to write again after a lapse
 (`due_again`), the bank's sources the library holds a newer edition of (`editions`), and the
 points a pass left empty, which `select` leaves for a time (`held`, the bank's record of them).
+A point short of a named source (#581) is taken again too (`uncovered`), and recorded with
+the points left empty when its pass still leaves the source without a claim (`batch_short`).
 The rest of the pass meets this through `Library.follow`, `Library.newest` and the command
 line."""
 
@@ -297,29 +299,109 @@ def dated_after(decisions, record, today):
     return sorted(p for p in decisions if p in record and (_age(today, record[p]) or 0) < 0)
 
 
+def finished(folder, point):
+    """True when the reader finished the point: its log has its start and end lines."""
+    log = os.path.join(folder, "log", point + ".txt")
+    if not os.path.isfile(log):
+        return False
+    with open(log, encoding="utf-8", errors="replace") as fh:
+        return len([x for x in fh.read().splitlines() if x.strip()]) >= 2
+
+
+def batch_own(folder, point):
+    """The claims of the point's own pass in its file of the batch (not those for a neighbour,
+    `nbr-`), each with the point's id."""
+    path = os.path.join(folder, "out", point + ".jsonl")
+    if not os.path.isfile(path):
+        return []
+    with open(path, encoding="utf-8") as fh:
+        found = [json.loads(x) for x in fh if x.strip()]
+    return [dict(c, point=point) for c in found if not str(c.get("id", "")).startswith(NEIGHBOUR)]
+
+
 def batch_empty(folder, meta):
     """The points of a batch a reader finished (its log has its start and end lines) with no
     claim of their own in its file (a claim for a neighbour, `nbr-`, is not the point's own). A
     point the reader did not finish, or never had, is not empty: it was not read."""
-    out = []
+    return [p for p in sorted(meta) if finished(folder, p) and not batch_own(folder, p)]
+
+
+# ---------------------------------------------------------------- a named source left unread (#581)
+#
+# `select` takes a point with no passage claim; once it holds one, it is out of the pool. A
+# point whose pass drew claims from one named source and none from another, or whose only
+# `pas-` claim was added by hand from one source (bank#56), was never taken again for the
+# other, and nothing else tracked the source left unread. Such a point is now taken again
+# (`select`), its input names the source (`gather`), and a pass that still leaves the source
+# without a claim is recorded with the points left empty (`report`'s `short`, `empty`), so it
+# is held for eight weeks, as they are, and not taken every week for nothing.
+
+
+def _title(claim):
+    source = claim.get("source")
+    return source.get("title") if isinstance(source, dict) else source
+
+
+def own_titles(point, claims):
+    """The folded source titles of the point's live claims of its own pass (`pas-`: not the
+    row pass's `lib-`, nor one written from a neighbour's pages, `nbr-`; not withdrawn or
+    lapsed)."""
+    return {
+        ei().tag_key(_title(c))
+        for c in claims
+        if c.get("point") == point
+        and str(c.get("id", "")).startswith(PASSAGE)
+        and c.get("standing") not in ("withdrawn", "lapsed")
+        and _title(c)
+    }
+
+
+def library_names(lib, tags):
+    """{named tag: the tags of the library's document for it (its tag and `also`)}, for the
+    tags the library holds (the newest edition's on record), one tag a document."""
+    out, seen = {}, set()
+    for tag in tags:
+        doc = lib.doc_of(tag)
+        if doc is not None and doc not in seen:
+            seen.add(doc)
+            d = lib.docs[doc]
+            out[tag] = [t for t in [d.get("tag")] + list(d.get("also") or []) if t]
+    return out
+
+
+def short_of(point, names, claims):
+    """The tags of `names` ({named tag: its document's tags}) that gave the point no live claim
+    of its own pass among `claims`."""
+    have = own_titles(point, claims)
+    return [t for t, ns in names.items() if not have & {ei().tag_key(n) for n in ns}]
+
+
+def uncovered(lib, point, tags, claims):
+    """The named tags (`tags`) whose document the library holds and that gave the point no live
+    claim of its own pass (`short_of`). A tag the library lacks is the gaps report's."""
+    return short_of(point, library_names(lib, tags), claims)
+
+
+def batch_short(folder, meta, claims, names=None):
+    """{point: [tags]} of the batch's points a reader finished with claims of its own, short of
+    a named source the library holds: no live claim of the point's own pass from it, in the
+    batch (`folder`) or in `claims` (the bank's). `names` ({point: {tag: its document's
+    tags}}, `library_names`) defaults to the sources `meta` gathered."""
+    out = {}
     for point in sorted(meta):
-        log = os.path.join(folder, "log", point + ".txt")
-        if not os.path.isfile(log):
+        mine = batch_own(folder, point)
+        if not mine or not finished(folder, point):
             continue
-        with open(log, encoding="utf-8", errors="replace") as fh:
-            if len([x for x in fh.read().splitlines() if x.strip()]) < 2:
-                continue
-        path = os.path.join(folder, "out", point + ".jsonl")
-        own = []
-        if os.path.isfile(path):
-            with open(path, encoding="utf-8") as fh:
-                own = [
-                    x
-                    for x in fh
-                    if x.strip() and not str(json.loads(x).get("id", "")).startswith(NEIGHBOUR)
-                ]
-        if not own:
-            out.append(point)
+        if names is not None:
+            got = names.get(point) or {}
+        else:
+            got = {
+                d.get("named") or d.get("tag"): d.get("names") or [d.get("tag"), d.get("named")]
+                for d in meta[point].get("docs") or []
+            }
+        tags = short_of(point, got, list(claims) + mine)
+        if tags:
+            out[point] = tags
     return out
 
 

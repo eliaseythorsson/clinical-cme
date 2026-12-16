@@ -24,7 +24,7 @@ import pytest
 
 import examples
 from examples import cme
-from test_claims_checks import checks, cited_round, jsonl, write
+from test_claims_checks import checks, cited_round, jsonl, read, write
 from test_claims_out import given, verdicts, wid
 from test_claims_reread import bank_claim
 from test_finish_prepare import DAY, Next
@@ -406,6 +406,121 @@ def test_a_case_set_aside_keeps_its_claims_and_readings_out(tmp_path):
     assert out["submit"]["claims"] == 2 and out["submit"]["readings"] == 2
 
 
+@pytest.mark.parametrize("writes", cme.SEALED_FILES)
+def test_a_part_with_claims_and_no_readings_and_one_with_readings_and_no_claims_both_submit(
+    tmp_path, writes
+):
+    """#610: a part is packed for the save if it holds claims **or** readings. One part (`writes`)
+    wrote new claims and read no bank claim again (a learner's early rounds); the other wrote
+    none and read a bank claim again. Prepared, started and saved, the submission holds both."""
+    nxt = Next(tmp_path).setup(config=ON)
+    folder = nxt.p("next")
+    cited_round(folder)
+    checks(folder)
+    reads = next(s for s in cme.SEALED_FILES if s != writes)
+    ids = {cme.SEALED_FILES[0]: ("qc1", "qc2"), cme.SEALED_FILES[1]: ("cc1",)}
+    for name in ("kit_%s.md" % cme.checks_part(reads), reads):  # it cites the bank claim alone
+        text = read(folder, name)
+        for cid in ids[reads]:
+            text = text.replace("[%s]" % cid, "[%s]" % BANK_Q)
+        write(folder, name, text)
+    item, kind = {cme.SEALED_FILES[0]: (1, "mcq"), cme.SEALED_FILES[1]: (4, "case")}[reads]
+    claims = [bank_claim(BANK_Q)]
+    plan = {"kind": "claims_plan", "items": [{"item": item, "slot": kind, "claims": claims}]}
+    write(folder, "claims_plan.json", json.dumps(plan))
+    new = [wid(cid, statement="ALPHA widgets are tuned %s." % cid) for cid in ids[writes]]
+    given(folder, *([new, []] if writes == cme.SEALED_FILES[0] else [[], new]))
+    confirmed = [{"id": cid, "verdict": "confirmed"} for cid in ids[writes]]
+    verdicts(folder, cme.checks_part(writes), confirmed)
+    verdicts(folder, cme.checks_part(reads), [{"id": BANK_Q, "verdict": "confirmed"}])
+    _, out = nxt.finish()
+    assert out["stashed"] is True, out
+    own = cme.unpack(nxt.read_json("publish", "data", "prepared.json")["payload"])["claims"]
+    assert set(own["parts"]) == set(cme.SEALED_FILES)
+    n = len(ids[writes])
+    assert [len(x) for x in own["parts"][writes].values()] == [n, 0]
+    assert [len(x) for x in own["parts"][reads].values()] == [0, 1]
+    new_session(nxt)
+    r, out = save(nxt)
+    doc = assert_holds_only(nxt, r, "ALPHA", claims=n, readings=1)
+    assert doc["readings"][0]["claim"] == BANK_Q and doc["readings"][0]["verdict"] == "agree"
+    assert out["submit"]["claims"] == n and out["submit"]["readings"] == 1
+
+
+def both_read(folder):
+    """The case's claims checker is given BANK_Q too, which the questions' checker reads."""
+    questions, case = cme.SEALED_FILES
+    bank = [c for c in cme.checks_to_read(folder, questions) if c["id"] == BANK_Q]
+    assert bank and BANK_Q not in [c["id"] for c in cme.checks_to_read(folder, case)]
+    cme.checks_inputs(folder, case, claims=cme.checks_to_read(folder, case) + bank)
+
+
+def test_a_bank_claim_both_parts_read_is_listed_in_both_and_submitted_with_the_second_alone(
+    tmp_path,
+):
+    """#610 (review): both parts' checkers read the same bank claim. Its reading is written once,
+    under the part that read it first, and the other part lists it too, so it reaches the
+    submission when only that part is answered. (The plan gives a bank claim to the first part
+    that holds it, checks_rereads; the case's checker is given it on its own list here.)"""
+    questions, case = cme.SEALED_FILES
+    nxt = Next(tmp_path).setup(config=ON)
+    folder = nxt.p("next")
+    cited_round(folder)
+    checks(folder)
+    plan = {
+        "kind": "claims_plan",
+        "items": [
+            {"item": 1, "slot": "mcq", "claims": [bank_claim(BANK_Q)]},
+            {"item": 4, "slot": "case", "claims": [bank_claim(BANK_Q)]},
+        ],
+    }
+    write(folder, "claims_plan.json", json.dumps(plan))
+    given(
+        folder,
+        [wid(i, statement="ALPHA widgets are tuned %s." % i) for i in ("qc1", "qc2")],
+        [wid("cc1", statement="ALPHA CASE widgets are retuned after a fall.")],
+    )
+    both_read(folder)
+    for sealed, ids in ((questions, ("qc1", "qc2")), (case, ("cc1",))):
+        rows = [{"id": i, "verdict": "confirmed"} for i in ids + (BANK_Q,)]
+        verdicts(folder, cme.checks_part(sealed), rows)
+    _, out = nxt.finish()
+    assert out["stashed"] is True and out["claims_out"]["readings"]["written"] == 1, out
+    own = cme.unpack(nxt.read_json("publish", "data", "prepared.json")["payload"])["claims"]
+    for sealed in (questions, case):
+        assert [x["claim"] for x in own["parts"][sealed]["readings"]] == [BANK_Q], sealed
+    new_session(nxt)
+    r, out = save(nxt, parts=("case",))
+    doc = assert_holds_only(nxt, r, "ALPHA", claims=1, readings=1)
+    assert doc["readings"][0]["claim"] == BANK_Q and "CASE" in doc["claims"][0]["statement"]
+
+
+def test_checks_readings_lists_a_claim_once_in_a_part_that_already_lists_it(tmp_path):
+    """The other half of the condition that adds a second part's id: a part whose list already
+    holds the claim does not get it twice."""
+    questions, case = cme.SEALED_FILES
+    nxt = Next(tmp_path).setup(config=ON)
+    folder = nxt.p("next")
+    cited_round(folder)
+    checks(folder)
+    plan = {
+        "kind": "claims_plan",
+        "items": [
+            {"item": 1, "slot": "mcq", "claims": [bank_claim(BANK_Q)]},
+            {"item": 4, "slot": "case", "claims": [bank_claim(BANK_Q)]},
+        ],
+    }
+    write(folder, "claims_plan.json", json.dumps(plan))
+    given(folder, [wid("qc1"), wid("qc2")], [wid("cc1")])
+    both_read(folder)
+    for sealed in (questions, case):
+        verdicts(folder, cme.checks_part(sealed), [{"id": BANK_Q, "verdict": "confirmed"}])
+    parts = {case: [BANK_Q]}
+    readings, _ = cme.checks_readings(folder, cme.parse_date(DAY), "ab" * 32, parts=parts)
+    assert [x["claim"] for x in readings] == [BANK_Q]
+    assert parts == {questions: [BANK_Q], case: [BANK_Q]}
+
+
 @pytest.mark.parametrize("types", [("mcq",), ("focused",), ("mcq", "focused")])
 def test_a_focused_item_is_of_the_questions_and_never_opens_the_case(tmp_path, types):
     """A focused question is answered with the MCQs, so it is graded from the questions' file
@@ -431,6 +546,82 @@ def test_a_submission_left_by_an_earlier_save_is_removed_when_nothing_is_submitt
     nxt.write(cme.ROUND_CLAIMS_FILE, dict(held, key="0" * 64))
     r = nxt.run("--today", PLAYED_DAY, "save", "--work", nxt.path)
     assert "submit" not in json.loads(r.stdout) and submission(nxt)[0] is None
+
+
+def damage(nxt, how):
+    """The round's claims file in the work folder, damaged by `how(parts)` (#612)."""
+    held = nxt.read_json(cme.ROUND_CLAIMS_FILE)
+    how(held["parts"])
+    nxt.write(cme.ROUND_CLAIMS_FILE, held)
+
+
+def strip_keys(parts):
+    questions = parts[cme.SEALED_FILES[0]]
+    for c in questions["claims"]:
+        c.pop("id")
+    questions["claims"].append("x")  # a line that is not an object
+    questions["readings"][0].pop("claim")
+
+
+def not_a_part(parts):
+    parts[cme.SEALED_FILES[0]] = ["not", "a", "part"]
+
+
+@pytest.mark.parametrize(
+    "how, readings, counts", [(strip_keys, 2, (0, 3, 1)), (not_a_part, 1, (1, 0, 0))]
+)
+def test_damaged_lines_are_left_out_and_the_rest_is_submitted(tmp_path, how, readings, counts):
+    """#612: only a damaged file holds a claim without its id, a reading without its claim, or a
+    part that is not an object. A claim without its id was appended, and the next line raised
+    KeyError, failing the save. Such lines are left out; the round's other lines are
+    submitted."""
+    nxt, _ = prepared(tmp_path)
+    new_session(nxt)
+    damage(nxt, how)
+    r, out = save(nxt)
+    doc = assert_holds_only(nxt, r, "ALPHA", claims=1, readings=readings)
+    assert all("CASE" in c["statement"] for c in doc["claims"])
+    assert out["submit"]["claims"] == 1 and out["submit"]["readings"] == readings
+    # the lines left out make a sound: their count, never their ids or text
+    said = [w for w in out.get("warnings") or [] if "claims submission" in w]
+    assert said == [
+        "left out of the claims submission, from a damaged %s: %d part(s) not an object, "
+        "%d claim line(s) without an id, %d reading line(s) without a claim"
+        % ((cme.ROUND_CLAIMS_FILE,) + counts)
+    ]
+
+
+def test_a_fault_in_the_submission_never_stops_the_save(tmp_path):
+    """#612: nothing else waits on the submission (claims_submit.md), so a fault in writing it
+    (here its path is taken by a folder) ends as no `submit` and a warning, never as a failed
+    save."""
+    nxt, _ = prepared(tmp_path)
+    new_session(nxt)
+    os.mkdir(nxt.p(cme.CLAIMS_SUBMISSION_FILE))
+    r, out = save(nxt)
+    assert "submit" not in out
+    assert any("claims submission" in w for w in out.get("warnings") or []), out.get("warnings")
+    for word in MARKERS:
+        assert word not in r.stdout
+
+
+def test_a_submission_that_fails_halfway_is_removed_and_the_save_goes_on(tmp_path):
+    """#612: an earlier save left a submission; this save's fails while the file is written (a
+    lone surrogate cannot be written as UTF-8, after the file is opened). The partly written
+    file is removed: no half document is left for the assistant to post."""
+    nxt, _ = prepared(tmp_path)
+    new_session(nxt)
+    save(nxt)
+    assert submission(nxt)[0] is not None
+    held = nxt.read_json(cme.ROUND_CLAIMS_FILE)
+    held["parts"][cme.SEALED_FILES[1]]["claims"][0]["statement"] += " \ud800"
+    with open(nxt.p(cme.ROUND_CLAIMS_FILE), "w", encoding="utf-8") as fh:
+        fh.write(json.dumps(held))  # ASCII: the surrogate travels escaped
+    r = nxt.run("--today", PLAYED_DAY, "save", "--work", nxt.path, "--at", "2026-11-03T09:40:00Z")
+    out = json.loads(r.stdout)
+    assert "submit" not in out
+    assert not os.path.exists(nxt.p(cme.CLAIMS_SUBMISSION_FILE))
+    assert any("UnicodeEncodeError" in w for w in out["warnings"]), out["warnings"]
 
 
 # ---------------------------------------------------------------- the checksum
