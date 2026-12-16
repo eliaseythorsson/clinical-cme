@@ -21,7 +21,8 @@ evidence-based feedback, reflection-informed spaced repetition and periodic reas
 
 ```bash
 python3 -m py_compile plugins/clinical-cme/skills/clinical-cme/scripts/{cme,turn}.py \
-  plugins/clinical-cme/skills/clinical-cme/scripts/cme_engine/*.py maintain.py
+  plugins/clinical-cme/skills/clinical-cme/scripts/cme_engine/*.py maintain.py maintain_engine.py \
+  central_*.py
 python3 -m pytest -q -n auto tests   # CI also runs CME_TEST_SUBPROCESS=1 on main
 ruff format . && ruff check .        # CI's lint job; version pinned in the workflow
 claude plugin validate . && claude plugin validate plugins/clinical-cme   # after manifest/layout changes
@@ -65,6 +66,11 @@ All must pass before committing; GitHub Actions runs tests and lint on every pul
 - Maintainer tools at the root, none ships:
   - `maintain.py` — `key-table`, `command-table`, `file-table`, `reading-load`, `blueprint-md`,
     `central-checks`, `apply-mapping` (#135), `monthly-papers` (#278), `episode-index` (#238)
+    - `central-checks` loads its parts from beside it (#613): `maintain_engine.py` (the engine,
+      one load shared with `maintain.py`), then `central_records.py` (the records' problems,
+      what is due), `central_seal.py` (`--seal`, the hash checked at `--results`),
+      `central_lists.py` (`--list`) and `central_filing.py` (`--results`); each imports only
+      from those above it, so a run copies all six
   - `episode_index.py` — the podcast episode index; `.github/workflows/episode-index.yml`
     publishes it to the `episode-index` branch, never `main`
   - `evidence_index.py` — evidence indexes (ADR 0028): `open` (redistributable sources only,
