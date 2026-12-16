@@ -686,14 +686,14 @@ SOURCE_INVERSIONS = [
         "",
     ),
     (
-        "reader: a head without its end swallows the page",
-        "        if self.head and tag not in _HEAD:\n            self.head = False  # the end tag of a head is optional: its content has ended\n",
-        "",
+        "reader: a body does not end what was skipped",
+        "            self.skip, self.head = 0, False\n",
+        "            self.head = False\n",
     ),
     (
-        "reader: a body does not end what was skipped",
-        '        if tag == "body":\n            self.skip = 0\n',
-        "",
+        "reader: a title in the body is taken for the page's title",
+        '        self.in_title = self.head and tag == "title"',
+        '        self.in_title = tag == "title"',
     ),
     (
         "reader: scripts are text",

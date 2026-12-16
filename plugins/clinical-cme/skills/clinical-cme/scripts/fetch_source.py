@@ -121,8 +121,6 @@ MARKERS = (
 
 _SAFE = "%/:=&?~#+!$,;'@()*-._"
 _SKIP = frozenset(["script", "style", "noscript", "template", "svg"])
-# what an HTML head may hold: any other element ends a head whose end tag was left out
-_HEAD = frozenset(["title", "meta", "link", "base", "script", "style", "noscript", "template"])
 _BLOCK = frozenset(
     [
         "p",
@@ -190,10 +188,8 @@ class _Text(html.parser.HTMLParser):
         if tag == "head":
             self.head = True
             return
-        if self.head and tag not in _HEAD:
-            self.head = False  # the end tag of a head is optional: its content has ended
-        if tag == "body":
-            self.skip = 0
+        if tag == "body":  # the end tag of a head is optional: a body ends what came before
+            self.skip, self.head = 0, False
         self.in_title = self.head and tag == "title"
         if tag in _SKIP:
             self.skip += 1
