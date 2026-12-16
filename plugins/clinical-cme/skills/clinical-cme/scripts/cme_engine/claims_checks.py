@@ -939,7 +939,7 @@ def checks_bank_points():
     return bank_points(cached_json(DEFAULT_BLUEPRINT_PATH))
 
 
-def checks_submission(folder, today, points=None, rnd=None, parts=None):
+def checks_submission(folder, today, parts, points=None, rnd=None):
     """(claims, counts) of a round's checked claims, written out (the comment above): the claims
     in the bank's format, in the order the author wrote them, each once; and `written` with, by
     why, those left out (`not_confirmed`: another verdict, none, or changed after it was read;
@@ -978,7 +978,7 @@ def checks_submission(folder, today, points=None, rnd=None, parts=None):
             if claim_problems(claim, points=points, submission=True):
                 counts["out_of_form"] += 1
                 continue
-            if parts is not None and claim["id"] not in parts.setdefault(sealed, []):
+            if claim["id"] not in parts.setdefault(sealed, []):
                 parts[sealed].append(claim["id"])
             if claim["id"] not in seen:
                 seen.add(claim["id"])
@@ -1001,7 +1001,7 @@ def checks_submission(folder, today, points=None, rnd=None, parts=None):
 # round that wrote the claim) is left out and counted.
 
 
-def checks_readings(folder, today, rnd, points=None, parts=None):
+def checks_readings(folder, today, rnd, parts, points=None):
     """(readings, counts) of the bank claims this round read again: the readings in the bank's
     format, each claim once (the part that read it first), and `written`, `agree`, `disagree`,
     `unreachable` (no reading) and `out_of_form`. `points`: as `claim_problems` takes them
@@ -1018,7 +1018,7 @@ def checks_readings(folder, today, rnd, points=None, parts=None):
             if cid in new or cid not in bank:
                 continue
             if cid in seen:  # written for the part that read it first; this part read it too
-                if parts is not None and cid not in parts.setdefault(sealed, []):
+                if cid not in parts.setdefault(sealed, []):
                     parts[sealed].append(cid)
                 continue
             v = verdicts.get(cid) or {}
@@ -1041,8 +1041,7 @@ def checks_readings(folder, today, rnd, points=None, parts=None):
                 counts["out_of_form"] += 1
                 continue
             seen.add(cid)
-            if parts is not None:
-                parts.setdefault(sealed, []).append(cid)
+            parts.setdefault(sealed, []).append(cid)
             counts[reading["verdict"]] += 1
             out.append(json.loads(claim_reading_line(reading)))
     counts["written"] = len(out)

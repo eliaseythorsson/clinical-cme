@@ -24,7 +24,7 @@ import pytest
 
 import examples
 from examples import cme
-from test_claims_checks import checks, cited_round, jsonl, write
+from test_claims_checks import checks, cited_round, jsonl, read, write
 from test_claims_out import given, verdicts, wid
 from test_claims_reread import bank_claim
 from test_finish_prepare import DAY, Next
@@ -404,6 +404,47 @@ def test_a_case_set_aside_keeps_its_claims_and_readings_out(tmp_path):
     assert "CASE" not in submission(nxt)[1]
     assert BANK_C not in [x["claim"] for x in doc["readings"]]
     assert out["submit"]["claims"] == 2 and out["submit"]["readings"] == 2
+
+
+@pytest.mark.parametrize("writes", cme.SEALED_FILES)
+def test_a_part_with_claims_and_no_readings_and_one_with_readings_and_no_claims_both_submit(
+    tmp_path, writes
+):
+    """#610: a part is packed for the save if it holds claims **or** readings. One part (`writes`)
+    wrote new claims and read no bank claim again (a learner's early rounds); the other wrote
+    none and read a bank claim again. Prepared, started and saved, the submission holds both."""
+    nxt = Next(tmp_path).setup(config=ON)
+    folder = nxt.p("next")
+    cited_round(folder)
+    checks(folder)
+    reads = next(s for s in cme.SEALED_FILES if s != writes)
+    ids = {cme.SEALED_FILES[0]: ("qc1", "qc2"), cme.SEALED_FILES[1]: ("cc1",)}
+    for name in ("kit_%s.md" % cme.checks_part(reads), reads):  # it cites the bank claim alone
+        text = read(folder, name)
+        for cid in ids[reads]:
+            text = text.replace("[%s]" % cid, "[%s]" % BANK_Q)
+        write(folder, name, text)
+    item, kind = {cme.SEALED_FILES[0]: (1, "mcq"), cme.SEALED_FILES[1]: (4, "case")}[reads]
+    claims = [bank_claim(BANK_Q)]
+    plan = {"kind": "claims_plan", "items": [{"item": item, "slot": kind, "claims": claims}]}
+    write(folder, "claims_plan.json", json.dumps(plan))
+    new = [wid(cid, statement="ALPHA widgets are tuned %s." % cid) for cid in ids[writes]]
+    given(folder, *([new, []] if writes == cme.SEALED_FILES[0] else [[], new]))
+    confirmed = [{"id": cid, "verdict": "confirmed"} for cid in ids[writes]]
+    verdicts(folder, cme.checks_part(writes), confirmed)
+    verdicts(folder, cme.checks_part(reads), [{"id": BANK_Q, "verdict": "confirmed"}])
+    _, out = nxt.finish()
+    assert out["stashed"] is True, out
+    own = cme.unpack(nxt.read_json("publish", "data", "prepared.json")["payload"])["claims"]
+    assert set(own["parts"]) == set(cme.SEALED_FILES)
+    n = len(ids[writes])
+    assert [len(x) for x in own["parts"][writes].values()] == [n, 0]
+    assert [len(x) for x in own["parts"][reads].values()] == [0, 1]
+    new_session(nxt)
+    r, out = save(nxt)
+    doc = assert_holds_only(nxt, r, "ALPHA", claims=n, readings=1)
+    assert doc["readings"][0]["claim"] == BANK_Q and doc["readings"][0]["verdict"] == "agree"
+    assert out["submit"]["claims"] == n and out["submit"]["readings"] == 1
 
 
 @pytest.mark.parametrize("types", [("mcq",), ("focused",), ("mcq", "focused")])
