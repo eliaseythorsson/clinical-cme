@@ -98,7 +98,9 @@ COMMANDS = (
         "written"
         " into the work folder, with `prepared.unchecked` naming the sealed files that came "
         "without "
-        "an evidence file (start a checker for each); otherwise `prepared.why` says why not and "
+        "an evidence file (start a checker for each), and the round's own claims, when it "
+        "carries any, as `round_claims.json` (never opened before the save, issue #498); "
+        "otherwise `prepared.why` says why not and "
         "the "
         "round is planned as usual. Plan options, for this round only: `--mcqs N`, `--focused N`, "
         "`--no-case`, `--case` (the case also on a round without it, such as Economy's every other "
@@ -254,8 +256,9 @@ COMMANDS = (
         "gap in the "
         "form, a refused draft, a save's warnings), `helpers` (role, model, brief, `after` for one "
         "that waits on another), `publish` (`files`, "
-        "`store`, `run` for a folder), `result` (the step's own output, once its part is "
-        "answered), "
+        "`store`, `run` for a folder), `submit` (the save's, with `claims_inbox`: the round's "
+        "submission to post to the claims inbox after the publish, `claims_submit.md`), "
+        "`result` (the step's own output, once its part is answered), "
         "`keep`, `end` (the turn's last line), `then` (`turn`, `turn --sent`, `wait` with "
         "`expect`: the "
         "labels the next message may carry, `done`). Before a part's answers are filed, nothing in "
@@ -325,8 +328,8 @@ COMMANDS = (
         "`claims_signing`, "
         "where to save the signing page's signatures and private passages, as `claims` prints it), "
         "`publish`, `say`, `send`, `result`: "
-        "counts and file names only, `submit`: once stashed, with `claims_first` and an inbox, the "
-        "round's submission to post to the claims inbox after the publish (issue #426), `then`: "
+        "counts and file names only (never `submit`: a round's claims are posted at its save, "
+        "issue #498), `then`: "
         "`turn --prepare`, with `--deck '<json>'` while a round that rewrites "
         "cards for a page's deck is not stashed, or `done`). Run again once all is done, it prints "
         "the publish "
@@ -417,7 +420,18 @@ COMMANDS = (
         "`cards`, `due`, "
         "`as_of`, the feedback counts); the round is then not owed, so its cards reach the deck "
         "even if the "
-        "reflection never comes.",
+        "reflection never comes. With the setting `claims_inbox` and a prepared round that "
+        "carried claims or readings of its own (`W/round_claims.json`, which `start` wrote with "
+        "the round; issues #426 and #498), the round's submission to the claims inbox page "
+        "(`{round, created, claims, readings, engine, checksum}`) is written to "
+        "`W/claims_submission.json` and `submit` printed (`inbox`, `file`, `id`, `path`, "
+        "`claims`, `readings`, `checksum`, `how`: counts and ids only): the assistant posts it "
+        "after the publish (`claims_submit.md`); the engine never does. It holds the lines of the "
+        "parts in the round as recorded and of no other round or preparation (a case set aside "
+        "keeps its own; never read from the store, the publish set or `W/next`); `created` is "
+        "the first save's time, so a save run again writes the same document; `checksum` is "
+        "`sha256:` and the SHA-256 of the other five fields as JSON with sorted keys, no spaces "
+        "and non-ASCII escaped, which the bank's merge verifies.",
     ),
     (
         "`close --work W [--reflection J] [--session ID] [--deck J]`",
@@ -707,14 +721,9 @@ COMMANDS = (
         "an earlier preparation's readings are kept likewise, a reading of the same claim written "
         "anew (one reading of a claim a round). `claims_out.readings` "
         "(`written`, `agree`, `disagree`, `unreachable`, `out_of_form`, `kept`, `file`). "
-        "With the setting `claims_inbox` set and claims or readings written (issue #426), the "
-        "round's "
-        "submission to the claims inbox page (`{round, created, claims, readings, engine}`) is "
-        "written "
-        "to `W/next/claims_submission.json` and `submit` printed (`inbox`, `file`, `id`, `path`, "
-        "`claims`, `readings`, `how`): the assistant posts it after the publish (`preparing.md` "
-        "§2); "
-        "the engine never does. "
+        "Nothing is submitted here (issue #498): this preparation's own claims and readings, by "
+        "part, none kept from an earlier one, are packed inside the prepared round, and the "
+        "round's `save` writes its submission from them. "
         "With released cards citing a guideline (ledger `cards.cites`, issue #108), it then "
         "suspends every "
         "one whose guideline the records (the ones filed, or the store's read now, with the "
@@ -1274,6 +1283,11 @@ WORK_FILES = (
         "`save` (it completes the round's `listening` entries from it)",
     ),
     (
+        "`round_claims.json`, `claims_submission.json`",
+        "`start`: a prepared round's claims; `save`: the inbox submission",
+        "`save`; the examiner once saved",
+    ),
+    (
         "`sealed_questions.md`, `sealed_case.md`, `kit_*.md`, `evidence_*.md`",
         "the author and the checker, or `start` from a prepared round",
         "`present`, the examiner once a part is answered, `save` (the `present` blocks; the cards "
@@ -1339,9 +1353,7 @@ WORK_FILES = (
         "`solver_<part>.jsonl`; after the revision the first pass's set aside as "
         "`<name>.first.jsonl` for the re-check, issue #423), `finish-prepare` with them "
         "(`evidence_<part>.md`; a teaching sentence the re-check still finds taken out of the kit, "
-        "noted in `cut_<part>.jsonl`; with "
-        "`claims_inbox` set, `claims_submission.json`, the round's submission to the claims inbox, "
-        "issue #426)",
+        "noted in `cut_<part>.jsonl`)",
         "`finish-prepare` (`tag_results_<n>.md`), `tag-checks --results` "
         "(`review_results_<n>.md`); the "
         "author for `lint.md`, the tag results and `claims_plan.json`; `keys` (the claim ids of "

@@ -24,7 +24,7 @@ role is cut. After changing a reference, paste the command's output here.
 | Examiner, turn 1 | `grading.md`, `feedback_guide.md`, `feedback_live.md`, `publishing.md` | 39,539 | 40,000 |
 | Examiner, turn 1 and what it may add (a folder or carried files, the page updated, a part without an evidence file) | `grading.md`, `feedback_guide.md`, `feedback_live.md`, `publishing.md`, `publishing_stores.md`, `publishing_page_update.md`, `grading_verify.md` | 44,199 | 44,500 |
 | Examiner, turn 2 (listening on) | `coding.md`, `listening.md` | 14,429 | 15,000 |
-| Examiner, turn 5 and the close | `session_log.md`, `preparing.md` | 19,477 | 20,000 |
+| Examiner, turn 5 and the close | `session_log.md`, `preparing.md` | 18,670 | 20,000 |
 | Author, nothing optional on | `author.md`, `standards.md`, `standards_region.md`, `standards_kits.md`, `standards_kits_hood.md`, `standards_kits_figures.md`, `standards_cards.md`, `standards_cards_writing.md`, `case_design.md`, `question_design.md`, `case_formats.md`, `feedback_guide.md` | 97,655 | 98,000 |
 | Author, Parts: questions (or questions+kit), nothing optional on | `author.md`, `standards.md`, `standards_region.md`, `standards_kits.md`, `standards_kits_hood.md`, `standards_kits_figures.md`, `standards_cards.md`, `standards_cards_writing.md`, `case_design.md`, `question_design.md`, `feedback_guide.md` | 94,491 | 94,500 |
 | Author, Parts: case (the questions' kit already written), nothing optional on | `author.md`, `standards.md`, `standards_region.md`, `standards_kits.md`, `standards_kits_hood.md`, `standards_kits_figures.md`, `standards_cards.md`, `standards_cards_writing.md`, `case_design.md`, `case_formats.md`, `feedback_guide.md` | 90,798 | 91,000 |
@@ -36,8 +36,8 @@ role is cut. After changing a reference, paste the command's output here.
 | Round checker with a tag list (tag_check.md reads checker_rules.md) | `round_check.md`, `solver.md`, `claims_check.md`, `item_check.md`, `standards_region.md`, `standards_kits.md`, `standards_kits_claims.md`, `standards_lint_claims.md`, `tag_check.md`, `checker_rules.md` | 31,465 | 31,500 |
 | Tag checker | `checker_rules.md`, `tag_check.md`, `standards_region.md` | 9,285 | 9,500 |
 | Lookup: a command's options (commands.md, its list generated) | `commands.md` | 4,375 | 4,500 |
-| Lookup: one command (the largest of the generated files, one per command) | `commands/finish-prepare.md` | 8,963 | 9,000 |
-| Lookup: the work folder | `work_folder.md` | 11,956 | 12,000 |
+| Lookup: one command (the largest of the generated files, one per command) | `commands/finish-prepare.md` | 8,791 | 9,000 |
+| Lookup: the work folder | `work_folder.md` | 12,000 | 12,000 |
 | Lookup: the round's clock | `round_clock.md` | 3,742 | 4,000 |
 | Lookup: spacing rules | `spacing.md` | 17,167 | 17,500 |
 | Lookup: a block or the theme | `spacing_theme.md` | 6,188 | 6,500 |
@@ -45,15 +45,17 @@ role is cut. After changing a reference, paste the command's output here.
 | Lookup: the grading form | `round_forms.md` | 15,998 | 16,500 |
 | Lookup: the reflection form | `reflection_form.md` | 5,607 | 6,000 |
 | Lookup: a field of the ledger | `state_layout.md` | 16,888 | 17,000 |
-| Lookup: a setting or the profile | `state_settings.md` | 18,049 | 18,500 |
+| Lookup: a setting or the profile | `state_settings.md` | 18,060 | 18,500 |
 | Lookup: a session entry | `state_session.md` | 5,674 | 6,000 |
-| Prepare-only session | `prepare_only.md`, `preparing.md`, `publishing.md` | 17,437 | 17,500 |
+| Prepare-only session | `prepare_only.md`, `preparing.md`, `publishing.md` | 16,630 | 17,500 |
 | Progress review, check-in only | `progress_review.md`, `review_guideline_check.md`, `publishing.md` | 16,254 | 16,500 |
 | Progress review with the deep analysis | `progress_review.md`, `review_guideline_check.md`, `analysis_framework.md`, `coding.md`, `publishing.md` | 35,998 | 36,500 |
 <!-- /reading-load-table -->
 
 Only when needed, on top of the rows above: the examiner's `evidence_depth.md` (a `depth` above
-1) and `disputes.md` (a dispute, a learner-set score, a stop); its `publishing_stores.md` (the
+1) and `disputes.md` (a dispute, a learner-set score, a stop); its `claims_submit.md` (1,659
+characters, at a save that prints `submit`: claims first with a claims inbox, #498; the step left
+`preparing.md`, whose two rows fell by 940); its `publishing_stores.md` (the
 store is a folder or carried files), `publishing_page_update.md` (`index.html` is in the publish
 set) and `grading_verify.md` (a part has no evidence file once its answers are in), which its
 second row counts together (#484); the author's `drills.md`,
@@ -99,9 +101,10 @@ a time when `SKILL.md`'s table says, and the forms `cme.py` prints say what a st
 `tests/test_standards.py` that every rule a brief cites is in a file its role reads.
 
 A command is looked up in its own file, `commands/<command>.md`, one generated file per command
-(#477, ADR 0036): 170 to 8,528 characters, where the single table was 63,825. `commands.md` keeps
+(#477, ADR 0036): 170 to 8,707 characters, where the single table was 63,825. `commands.md` keeps
 every command's options (4,375). `tests/test_tables.py` compares each file with the engine's row
-and holds every one under 9,000 characters; the table's second row shows the largest.
+and holds every one under 9,000 characters; the table's second row shows the largest, whichever
+it is when the table is printed (`turn.md` since #498; a test compares).
 
 `tag_check.md` no longer says how the tag lists are made or what the engine does with the
 results (1,121 characters, cut, not moved: `guideline_records.md` §10 holds both; #486), so each
