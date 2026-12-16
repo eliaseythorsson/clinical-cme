@@ -841,17 +841,208 @@ def test_a_value_after_a_label_word_is_a_figure(statement):
         "Add a sprocket at Step 2 of the widget ladder.",
         "In stage 4 wear with factor 10 loss, refit (class 1, LoE 2).",
         "In widget wear with factor 13 loss, offer a refit.",
-        "Read lead 2 of the gizmo trace, as Table 14 and section 4.3 set out.",
+        "Read the gizmo trace as Table 14 and section 4.3 set out.",
         "Refit the flange as part 2 of the widget pathway (level 1-2).",
         "Offer a refit in trisomy 21 and in serogroup 19 carriers.",
-        "Follow recommendation 112 and statement 2000 of the widget text.",
+        "Follow recommendation 112 and statement 999 of the widget text.",
+        # each size a label word allows, at its bound (#627)
+        "Refit in grade 13 wear, stage 13 wear and class 13 wear.",
+        "Refit in phase 13, tier 13, NYHA 4 and CKD 5 wear (LoE 13).",
+        "Refit in toxin 2 wear and in type 99 widget failure.",
+        "Refit in serogroups 99, genotype 99 and chromosome 22 carriers.",
+        "Read Tables 999, fig. 999, figure 999, section 999 and chapter 999.",
+        "Refit at step 13 of the count, as part 13 of the pathway.",
+        # level and factor: a label only beside a word that says so (#627)
+        "Refit the flange (level 13).",
+        "Refit the flange (recommendation level 2, certainty level 3).",
+        "Refit the flange on quality level 2 and strength level 1 grounds.",
+        "Level 3 evidence supports a refit; so does a level 2 recommendation.",
+        "A level 1-2 certainty rating supports a refit.",
+        "Refit in clotting factor 8 wear and in coagulation factor 9 wear.",
+        "Refit in factor 5 Leiden wear, factor 8 deficiency and factor 8 inhibitor wear.",
+        "Refit with factor 8 concentrate when factor 8 activity or factor 9 levels fall.",
+        "Refit after a factor 8 assay, factor 9 replacement or a factor 2 mutation.",
+        "Refit when factor 8 antibodies or a factor 8 antibody is found.",
     ],
 )
 def test_a_label_after_its_word_is_no_figure(statement):
-    """A type, grade, stage, class or table keeps any number; level, factor, step, lead and part
-    keep a whole number up to 13."""
+    """A grade, stage, class, phase or tier keeps a number up to 13, a type or serogroup two
+    digits, a table, section or statement three; step and part keep a whole number up to 13;
+    level and factor only beside a word that makes the number a label."""
     assert needs(statement) is False
     assert by_form(statement) is False
+
+
+@pytest.mark.parametrize(
+    "statement",
+    [
+        "Refit in toxin 500 wear.",
+        "Refit in tier 500 wear.",
+        "Refit in class 400 wear.",
+        "Refit in phase 30 wear.",
+        "Refit in CKD 30 wear.",
+        "Refit in type 2000 wear.",
+        "Follow statement 1000 of the widget text.",
+        # one past each bound
+        "Refit in grade 14 wear.",
+        "Refit in stage 14 wear.",
+        "Refit in NYHA 14 wear (LoE 14).",
+        "Refit in type 100 wear.",
+        "Offer a refit to serogroup 100 carriers.",
+        "Offer a refit to genotype 100 carriers.",
+        "Offer a refit in trisomy 100.",
+        "Offer a refit in chromosome 100 loss.",
+        "Read Table 1000 of the widget text.",
+        "Read fig. 1000 of the widget text.",
+        "Read figure 1000 of the widget text.",
+        "Read section 1000 of the widget text.",
+        "Follow recommendation 1000 of the widget text.",
+        "Read chapter 1000 of the widget text.",
+    ],
+)
+def test_a_number_too_large_for_its_label_word_is_a_figure(statement):
+    """#627 item 6: on main each label word kept any number."""
+    assert needs(statement) is True
+    assert by_form(statement) is True
+
+
+@pytest.mark.parametrize(
+    "statement",
+    [
+        # #627 item 2: a value up to 13 straight after level, factor or lead
+        "Refit when the widget level 9 is reached.",
+        "Keep the sprocket factor 5.",
+        "Hold the widget level 4-6.",
+        "Keep the widget level 3 through the refit.",
+        "Refit (when the widget level 9 is reached).",
+        "Keep the sprocket factor 13 through the refit.",
+        "Read lead 2 of the gizmo trace.",
+        "Keep the lead 9 from the flange.",
+        # #627 items 3 and 5: a digit with k or x is a number
+        "Offer adults 2k units of sprocketol.",
+        "Offer adults 10k IU daily.",
+        "Offer adults 2K IU of sprocketol.",
+        "Refit when the widget level 3x is reached.",
+        "Refit when the widget count is 3X the limit.",
+    ],
+)
+def test_a_small_value_after_level_or_factor_and_a_digit_with_k_or_x_are_figures(statement):
+    assert needs(statement) is True
+    assert needs(statement, "mechanism") is True
+    assert by_form(statement) is True
+
+
+@pytest.mark.parametrize(
+    "statement",
+    ["Give the 4AT to adults.", "Offer 18F imaging.", "Read the 1D trace.", "Use 2xy tape."],
+)
+def test_a_digit_that_opens_a_name_is_still_no_figure(statement):
+    assert needs(statement) is False
+
+
+@pytest.mark.parametrize(
+    "statement",
+    [
+        # #627 item 4: spelled amounts, each unit added to the list
+        "Offer adults five millimoles of sprocketol.",
+        "Keep the widget count under ten micromoles per litre.",
+        "Offer adults five nanograms of sprocketol.",
+        "Offer adults five picomoles of sprocketol.",
+        "Offer adults five moles of sprocketol.",
+        "Offer adults five milliequivalents of sprocketol.",
+        "Offer adults three doses of sprocketol.",
+        "Offer adults two sprays of sprocketol.",
+        "Offer adults one ampoule of sprocketol.",
+        "Offer adults two vials of sprocketol.",
+        "Offer adults two sachets of sprocketol.",
+        "Offer adults two pills of sprocketol.",
+        "Offer adults two injections of sprocketol.",
+        "Offer adults two inhalations of sprocketol.",
+        "Offer adults one suppository of sprocketol.",
+        "Offer adults two suppositories of sprocketol.",
+        "Offer adults two patches of sprocketol.",
+        "Offer adults two boluses of sprocketol.",
+        "Refit at three times the widget limit.",
+        # one word between the number and its unit
+        "Offer adults one single pill of sprocketol.",
+        "Offer adults five international units of sprocketol.",
+        # half and quarter
+        "Offer adults half a tablet of sprocketol.",
+        "Offer adults half the dose of sprocketol.",
+        "Offer adults half of a tablet of sprocketol.",
+        "Offer adults a quarter tablet of sprocketol.",
+        "Offer adults a half dose of sprocketol.",
+        # hundred, thousand, million, whatever follows
+        "Refit the gizmo after two hundred turns.",
+        "Refit the gizmo after a thousand turns.",
+        "Refit the gizmo above a million widgets.",
+        # #627 item 7: a time after `a` or `an` with a word of order after it
+        "Reassess the flange an hour later.",
+        "Reassess the flange a day earlier.",
+        "Refit the gizmos a week apart.",
+        "Oil the flange a minute before the refit.",
+        "Reassess the flange a month after the refit.",
+        "Reassess the flange a year prior to the count.",
+    ],
+)
+def test_the_spelled_amounts_of_issue_627_are_figures(statement):
+    assert needs(statement) is True
+    assert needs(statement, "mechanism") is True
+    assert by_form(statement) is True
+
+
+@pytest.mark.parametrize(
+    "statement",
+    [
+        "Offer a refit for a second time.",  # an ordinal, on purpose
+        "Count the widget turns per hour.",  # no number
+        "Check the flange through a day of use.",
+        "Weigh the sprocket's half-life before a refit.",
+        "Offer one of the sprocket doses the text names.",  # two words between
+    ],
+)
+def test_what_the_spelled_forms_of_issue_627_leave_alone(statement):
+    assert needs(statement) is False
+
+
+@pytest.mark.parametrize(
+    "statement",
+    [
+        # #627 item 1: the source's year after a second, other name
+        "WS 2023 recommends Sprocketol 2023 once.",
+        "In adults Sprocketol 2023 once is advised (WS 2023).",
+        "WS 2023 advises a refit when the AST 2023 threshold is crossed.",
+        "WS 2023 and GS 2023 both prefer a refit.",  # two societies of one year: the safe side
+    ],
+)
+def test_the_sources_year_after_a_second_name_is_a_figure(statement):
+    assert by_form(statement) is False
+    assert needs(statement, year=2023) is True
+    assert needs(statement, "mechanism", year=2023) is True
+
+
+@pytest.mark.parametrize(
+    "statement",
+    [
+        "WS 2023 prefers a refit; WS 2023 also prefers a recount.",  # one name, twice
+        "WS 2023 (LoE 2) and the 2023 Widget Society text both prefer a refit.",  # before a name
+    ],
+)
+def test_the_sources_year_twice_beside_one_name_is_no_figure(statement):
+    assert needs(statement, year=2023) is False
+
+
+def test_a_statements_number_is_a_year_only_when_it_is_the_sources_year():
+    """`statement 2000` was a label whatever the source; now it is read as `consensus 2000` is."""
+    assert needs("Follow statement 2000 of the widget text.") is True
+    assert needs("Follow statement 2000 of the widget text.", year=2000) is False
+    assert needs("Follow the gizmo statement 2022.", year=2022) is False
+
+
+def test_the_sources_year_alone_after_a_name_is_still_not_covered():
+    """The limit #627 leaves: one number after a name that equals the source's year."""
+    assert needs("Give Sprocketol 2000 once.", year=2000) is False
+    assert needs("Give Sprocketol 2000 once.", year=2001) is True
 
 
 @pytest.mark.parametrize(
