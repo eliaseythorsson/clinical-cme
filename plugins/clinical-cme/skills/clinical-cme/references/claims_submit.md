@@ -14,13 +14,18 @@ private page the bank's owner shared with the learner):
 
 1. `db_whoami`: your id.
 2. `db_get` of `inbox/<your id>`: its version, if it is there.
-3. One `db_write`: `merge` `inbox/<your id>` with `{"last": <the file's created>}` (`ifVersion`
-   when it is there), and `set` `submit.path` (your id in place of `<your id>`) to the JSON of
-   `submit.file` exactly as it is.
+3. `db_write`: `merge` `inbox/<your id>` with `{"last": <submit.created>}` (`ifVersion` when it
+   is there).
+4. `set` `submit.path` (your id in place of `<your id>`) from `submit.file`: by its path with
+   `db_write_files` where that tool is offered, so the file never passes through you (it takes
+   only a page its user owns: the bank's owner's own rounds; issue #588). A refusal of it, or no
+   such tool, falls back to one `db_write` with the JSON of `submit.file` exactly as it is.
 
-Copy the file; never shorten, reword, reorder or correct it, and never post it to anything but
-that page. The bank's merge recomputes the checksum and refuses the whole document when one
-character differs, so a slip costs the round's submission; `submit.checksum` is the file's.
-A refusal, or no database tool: go on and say nothing; nothing else waits on it. If the learner's
-reflection arrives first, answer it, and post after the close message. The bank's owner merges
-the inbox in a job of his own.
+In that fallback, copy the file; never shorten, reword, reorder or correct it, and never post it
+to anything but that page. The bank's merge recomputes the checksum and refuses the whole
+document when one character differs, so a slip costs the round's submission; `submit.checksum`
+is the file's.
+
+A refusal of the `db_write`, or no database tool: go on and say nothing; nothing else waits on
+it. If the learner's reflection arrives first, answer it, and post after the close message. The
+bank's owner merges the inbox in a job of his own.
