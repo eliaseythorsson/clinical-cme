@@ -46,7 +46,7 @@ from .guidelines import (
     file_tag_results,
     load_guidelines,
     prepare_tag_checks,
-    read_tag_results,
+    read_tag_results_twice,
     round_tag_results,
 )
 from .keys import check_key_headers
@@ -557,6 +557,8 @@ def cmd_finish_prepare(args):
     warnings = _finish_warnings(args, out, warnings, lint, checked, flagged, carded, recheck)
     if checks is not None:
         warnings = warnings + _checks_warnings(args, checks)
+    if (tagged or {}).get("named_twice"):
+        warnings = warnings + [named_twice_line(tagged["named_twice"])]
     if warnings:
         out["warnings"] = warnings
     if out["revise"] or recheck:
@@ -716,7 +718,7 @@ def _tag_check_counts(folder, plan, out):
     asked = plan.get("tag_checks") or {}
     results, tagged = {}, None
     if asked.get("lists"):
-        results, bad, missing = read_tag_results(round_tag_results(folder, asked))
+        results, bad, missing, twice = read_tag_results_twice(round_tag_results(folder, asked))
         tagged = {
             "asked": asked.get("count") or 0,
             "answered": len(results),
@@ -724,12 +726,15 @@ def _tag_check_counts(folder, plan, out):
             "by_status": {
                 s: sum(1 for r in results.values() if r["status"] == s) for s in GUIDELINE_STATUSES
             },
+            # an item's tag named twice is not known to be current: back once, as a change (#629)
             "items_changed": sum(
                 1
                 for t in asked.get("items") or []
-                if (results.get(t) or {}).get("status") in ("changed", "superseded")
+                if t in twice or (results.get(t) or {}).get("status") in ("changed", "superseded")
             ),
         }
+        if twice:  # not filed, so due again at the next preparation (#629)
+            tagged["named_twice"] = twice
         if missing:
             tagged["results_missing"] = (
                 "%d of %d: those tags come due again at the next preparation"
@@ -789,6 +794,14 @@ def _sent_back(args, folder, out, lint, total, tagged, flagged, carded, checks=N
     if not args.no_evidence:
         out["recheck"] = recheck
     return recheck
+
+
+def named_twice_line(tags):
+    """The warning for tags the tag checkers named on more than one line (#629): ids only."""
+    return (
+        "tag results: %d tag(s) named on more than one line, not filed (due again at the next "
+        "preparation; an item citing one goes back once): %s" % (len(tags), ", ".join(tags))
+    )
 
 
 def _finish_warnings(args, out, warnings, lint, checked, flagged, carded, recheck):
