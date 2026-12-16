@@ -16,6 +16,7 @@ import hashlib
 import json
 import os
 import re
+import unicodedata
 import zlib
 
 # ---------------------------------------------------------------- the library's files
@@ -72,6 +73,205 @@ def fold_text(text):
     t = re.sub(r"is(?=[aei])", "iz", t)
     t = re.sub(r"our\b", "or", t)
     return re.sub(r"re\b", "er", t)
+
+
+# ---------------------------------------------------------------- the full-text index's words
+#
+# The database's full-text indexes (FTS5) read folded text with FTS_TOKENIZE: SQLite's unicode61
+# splits it into words (letters and digits; the common Latin accents dropped) and porter stems
+# each. A Python whose sqlite3 has no FTS5 reads the JSON lines instead (ADR 0028), and asks them
+# by `fts_words`: the same words, so that both readers find the same passages and rows (issue
+# #379). Checked against SQLite's own words (fts5vocab) for every code point and for 280,000
+# generated words: the same, but for 3,345 of the 1,111,936 code points, symbols and marks of
+# other scripts that SQLite's Unicode tables and Python's read apart (the first is U+058D).
+
+FTS_TOKENIZE = "porter unicode61"
+# the combining marks unicode61 drops inside a word; any other is a space
+FTS_DIACRITICS = frozenset(
+    list(range(0x300, 0x305))
+    + list(range(0x306, 0x30D))
+    + [0x30F, 0x311, 0x31B]
+    + list(range(0x323, 0x329))
+    + [0x32D, 0x32E, 0x330, 0x331]
+)
+
+
+class _FtsChars(dict):
+    """A character's part in a word as unicode61 reads it (for `str.translate`): itself (a
+    letter, a digit or a private-use character), its letter without an accent unicode61 drops,
+    nothing (such an accent alone) or a space."""
+
+    def __missing__(self, cp):
+        ch = chr(cp)
+        kind = unicodedata.category(ch)
+        if kind[0] in "LN" or kind in ("Co", "Cn"):  # unassigned: a letter, as in SQLite
+            d = unicodedata.normalize("NFD", ch)
+            plain = len(d) == 2 and d[0] < "\x80" and ord(d[1]) in FTS_DIACRITICS
+            out = d[0] if plain else ch
+        else:
+            out = "" if cp in FTS_DIACRITICS else " "
+        self[cp] = out
+        return out
+
+
+_FTS_CHARS = _FtsChars()
+_FTS_STEMS = {}
+_STEP2 = (
+    ("ational", "ate"),
+    ("tional", "tion"),
+    ("enci", "ence"),
+    ("anci", "ance"),
+    ("izer", "ize"),
+    ("bli", "ble"),
+    ("alli", "al"),
+    ("entli", "ent"),
+    ("eli", "e"),
+    ("ousli", "ous"),
+    ("ization", "ize"),
+    ("ation", "ate"),
+    ("ator", "ate"),
+    ("alism", "al"),
+    ("iveness", "ive"),
+    ("fulness", "ful"),
+    ("ousness", "ous"),
+    ("aliti", "al"),
+    ("iviti", "ive"),
+    ("biliti", "ble"),
+    ("logi", "log"),
+)
+_STEP3 = (
+    ("icate", "ic"),
+    ("ative", ""),
+    ("alize", "al"),
+    ("iciti", "ic"),
+    ("ical", "ic"),
+    ("ful", ""),
+    ("ness", ""),
+)
+_STEP4 = [
+    "al",
+    "ance",
+    "ence",
+    "er",
+    "ic",
+    "able",
+    "ible",
+    "ant",
+    "ement",
+    "ment",
+    "ent",
+    "ion",
+    "ou",
+    "ism",
+    "ate",
+    "iti",
+    "ous",
+    "ive",
+    "ize",
+]
+
+
+def _consonant(w, i):
+    if w[i] in "aeiou":
+        return False
+    return w[i] != "y" or i == 0 or not _consonant(w, i - 1)
+
+
+def _measure(w):
+    """Porter's m: the vowel-consonant sequences of `w`."""
+    n, i, k = 0, 0, len(w)
+    while i < k and _consonant(w, i):
+        i += 1
+    while i < k:
+        while i < k and not _consonant(w, i):
+            i += 1
+        if i == k:
+            break
+        while i < k and _consonant(w, i):
+            i += 1
+        n += 1
+    return n
+
+
+def _has_vowel(w):
+    return any(not _consonant(w, i) for i in range(len(w)))
+
+
+def _cvc(w):
+    k = len(w)
+    return (
+        k >= 3
+        and _consonant(w, k - 1)
+        and not _consonant(w, k - 2)
+        and _consonant(w, k - 3)
+        and w[-1] not in "wxy"
+    )
+
+
+def _ends(w, end):
+    return len(w) > len(end) and w.endswith(end)
+
+
+def _longest(w, ends):
+    found = [e for e in ends if _ends(w, e[0] if isinstance(e, tuple) else e)]
+    return max(found, key=lambda e: len(e[0] if isinstance(e, tuple) else e), default=None)
+
+
+def _porter(w):
+    """A word's stem by Porter's algorithm as SQLite's porter tokenizer has it (its bytes as
+    Latin-1, so that a letter outside ASCII is a consonant, as there)."""
+    if _ends(w, "sses") or _ends(w, "ies"):
+        w = w[:-2]
+    elif not _ends(w, "ss") and _ends(w, "s"):
+        w = w[:-1]
+    cut = False
+    if _ends(w, "eed"):
+        w = w[:-1] if _measure(w[:-3]) > 0 else w
+    elif _ends(w, "ed") and _has_vowel(w[:-2]):
+        w, cut = w[:-2], True
+    elif _ends(w, "ing") and _has_vowel(w[:-3]):
+        w, cut = w[:-3], True
+    if cut:
+        if _ends(w, "at") or _ends(w, "bl") or _ends(w, "iz"):
+            w += "e"
+        elif len(w) > 1 and w[-1] == w[-2] and w[-1] not in "aeioulsz":
+            w = w[:-1]
+        elif _measure(w) == 1 and _cvc(w):
+            w += "e"
+    if _ends(w, "y") and _has_vowel(w[:-1]):
+        w = w[:-1] + "i"
+    for table in (_STEP2, _STEP3):
+        found = _longest(w, table)
+        if found and _measure(w[: -len(found[0])]) > 0:
+            w = w[: -len(found[0])] + found[1]
+    found = _longest(w, _STEP4)
+    if found:
+        stem = w[: -len(found)]
+        if _measure(stem) > 1 and (found != "ion" or stem.endswith(("s", "t"))):
+            w = stem
+    if _ends(w, "e"):
+        stem = w[:-1]
+        if _measure(stem) > 1 or (_measure(stem) == 1 and not _cvc(stem)):
+            w = stem
+    if _ends(w, "ll") and _measure(w[:-1]) > 1:
+        w = w[:-1]
+    return w
+
+
+def _fts_stem(word):
+    stem = _FTS_STEMS.get(word)
+    if stem is None:
+        raw = word.encode("utf-8")
+        stem = word
+        if 3 <= len(raw) <= 64:  # as SQLite: a shorter or longer word is left as it is
+            stem = _porter(raw.decode("latin-1")).encode("latin-1").decode("utf-8", "replace")
+        _FTS_STEMS[word] = stem
+    return stem
+
+
+def fts_words(folded):
+    """The words of folded text (`fold_text`) as the database's full-text index holds them."""
+    return [_fts_stem(w) for w in folded.translate(_FTS_CHARS).split()]
 
 
 # ---------------------------------------------------------------- a row
