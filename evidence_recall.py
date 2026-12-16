@@ -14,7 +14,11 @@ kept in the statement's order), passed as `evidence-match` reads a `--find` (the
 for a row or passage of the cited document's cited page: recall, its rank, and what else came
 back. `--style semi` passes "a; b; c; d" (as the briefs say), `space` "a b c d" (one `--find`
 without `;`). `--engine` is the scripts folder of the engine to measure, so that two commits can
-be compared on the same library and bank.
+be compared on the same library and bank (each engine is loaded under a name of its own). A
+hit counts anywhere in the answer at `--top N`: up to N rows and then N passages, so a rank can
+exceed N. The counts name what was measured (`library`: the index's build dates and documents;
+`bank_claims`). The keywords are single words, so a phrase's forms are not measured here. No
+index, no claim or no engine: a message and exit 2, never counts of zero.
 
 `compare BEFORE AFTER`: two `--out` files, claim by claim: gained, lost, ranked better or worse,
 and for those ranked worse or lost, what now stands before the cited page.
@@ -30,6 +34,8 @@ and for those ranked worse or lost, what now stands before the cited page.
 import argparse
 import collections
 import glob
+import importlib.util
+import itertools
 import json
 import os
 import re
@@ -46,6 +52,11 @@ STOP = frozenset(  # words no keyword is made of
         would could patients patient people adults adult children person""",
     )
 )
+
+
+class RecallError(Exception):
+    """A measurement that cannot be made (no index, no claim, no engine): `main` says why and
+    exits 2, never with counts of zero."""
 
 
 def words_of(text):
@@ -79,15 +90,38 @@ def bank_claims(bank):
     return out
 
 
-def run(engine, work, bank, style="semi", top=5, limit=0):
-    """(counts, per-claim {"rank": {id: rank or None}, "items": {id: [[kind, doc, page]]}})."""
-    sys.path.insert(0, engine)
-    from cme_engine import evidence
+_loaded = itertools.count(1)
 
+
+def load_evidence(engine):
+    """The `evidence` module of the engine in a scripts folder, loaded under a package name of
+    its own: two engines can be measured in one process, and an engine imported before (by
+    name, or by the tests) is never the one measured."""
+    init = os.path.join(engine, "cme_engine", "__init__.py")
+    if not os.path.isfile(init):
+        raise RecallError("no cme_engine package in %s" % engine)
+    name = "_recall_engine_%d" % next(_loaded)
+    spec = importlib.util.spec_from_file_location(
+        name, init, submodule_search_locations=[os.path.dirname(init)]
+    )
+    package = importlib.util.module_from_spec(spec)
+    sys.modules[name] = package
+    spec.loader.exec_module(package)
+    return importlib.import_module(name + ".evidence")
+
+
+def run(engine, work, bank, style="semi", top=3, limit=0):
+    """(counts, per-claim {"rank": {id: rank or None}, "items": {id: [[kind, doc, page]]}}).
+    Raises RecallError when no index is read or no claim of the bank can be measured."""
+    evidence = load_evidence(engine)
     parse = getattr(evidence, "claim_words", None) or evidence.split_words
-    claims = bank_claims(bank)
-    df = collections.Counter(w for c in claims for w in set(words_of(c["statement"])))
     indexes = evidence.round_evidence(work)
+    if not indexes:
+        raise RecallError("no evidence index in %s (library.db or its JSON lines)" % work)
+    claims = bank_claims(bank)
+    if not claims:
+        raise RecallError("no claim under %s" % os.path.join(bank, "claims"))
+    df = collections.Counter(w for c in claims for w in set(words_of(c["statement"])))
     held = {evidence._tag_key(d.get("tag")) for ix in indexes for d in ix.header["documents"]}
     todo = sorted(
         (
@@ -99,6 +133,10 @@ def run(engine, work, bank, style="semi", top=5, limit=0):
         ),
         key=lambda c: c["id"],
     )
+    if not todo:
+        raise RecallError(
+            "no claim of the bank cites a page (origin library) of a document the index holds"
+        )
     todo = todo[:limit] if limit else todo
     n, ranks, per = collections.Counter(), collections.Counter(), {"rank": {}, "items": {}}
     for c in todo:
@@ -140,6 +178,12 @@ def run(engine, work, bank, style="semi", top=5, limit=0):
         "empty": n["empty"],
         "items_per_claim": round(n["items"] / claims_n, 3),
         "other_document_items": n["other_document_items"],
+        # what was measured: the index's build dates and documents, the bank's claims
+        "library": {
+            "built": [ix.header.get("built") for ix in indexes],
+            "documents": sum(len(ix.header["documents"]) for ix in indexes),
+        },
+        "bank_claims": len(claims),
     }
     return counts, per
 
@@ -147,6 +191,8 @@ def run(engine, work, bank, style="semi", top=5, limit=0):
 def compare(before, after):
     """Claim by claim, two `run` results: the moves, and what now stands before a claim's page
     where it ranks worse or is lost (by kind, document and page, never by text)."""
+    if not (before.get("rank") and after.get("rank")):
+        raise RecallError("a result without claims: two --out files of `run` are compared")
     moves, ahead = collections.Counter(), collections.Counter()
     for cid, was in before["rank"].items():
         now = after["rank"].get(cid)
@@ -191,18 +237,26 @@ def main(argv=None):
     c.add_argument("before")
     c.add_argument("after")
     a = ap.parse_args(argv)
-    if a.command == "run":
-        counts, per = run(a.engine, a.work, a.bank, a.style, a.top, a.limit)
-        if a.out:
-            with open(a.out, "w", encoding="utf-8") as fh:
-                json.dump(per, fh)
-        print(json.dumps(counts))
-    else:
-        with open(a.before, encoding="utf-8") as fh:
-            before = json.load(fh)
-        with open(a.after, encoding="utf-8") as fh:
-            after = json.load(fh)
-        print(json.dumps(compare(before, after)))
+    try:
+        if a.command == "run":
+            counts, per = run(a.engine, a.work, a.bank, a.style, a.top, a.limit)
+            if a.out:
+                with open(a.out, "w", encoding="utf-8") as fh:
+                    json.dump(per, fh)
+            print(json.dumps(counts))
+        else:
+            print(json.dumps(compare(read_result(a.before), read_result(a.after))))
+    except RecallError as e:
+        sys.stderr.write("evidence_recall: %s\n" % e)
+        sys.exit(2)
+
+
+def read_result(path):
+    try:
+        with open(path, encoding="utf-8") as fh:
+            return json.load(fh)
+    except (OSError, ValueError) as e:
+        raise RecallError("%s cannot be read as a result of `run`: %s" % (path, e)) from e
 
 
 if __name__ == "__main__":
