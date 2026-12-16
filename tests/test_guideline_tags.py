@@ -215,7 +215,12 @@ def test_filing_dates_the_records_gives_the_successor_one_and_writes_no_erratum(
     doc = {"kind": cme.GUIDELINES_KIND, "records": [rec("G00", 200), rec("G20", 200)]}
     results = {
         "G00": {"status": "superseded", "superseded_by": "G00 2026", "source": "s", "note": "n"},
-        "G20": {"status": "current", "superseded_by": None, "source": "s", "note": None},
+        "G20": {
+            "status": "current",
+            "superseded_by": None,
+            "source": "https://example.org/G20",
+            "note": None,
+        },
         "G40": {
             "status": "changed",
             "superseded_by": None,
@@ -235,6 +240,60 @@ def test_filing_dates_the_records_gives_the_successor_one_and_writes_no_erratum(
     cme.file_tag_results(st, doc, results, later)
     idx = cme.guideline_records(doc)
     assert idx["G00"]["since"] == DAY and idx["G00"]["last_checked"] == cme.iso(later)
+
+
+def test_a_current_without_a_page_read_is_filed_uncertain_and_comes_due_again():
+    """#579: the learner's filing shares the central rule (#504): a `current` whose source is
+    missing, `search:` or `blocked:`, or whose note says the page was not read, is filed `uncertain`,
+    marked `not_read`, and due again at the next prepare, right after the never-checked tags."""
+    st = state()
+    doc = {"kind": cme.GUIDELINES_KIND, "records": []}
+
+    def cur(source, note=None):
+        return {"status": "current", "superseded_by": None, "source": source, "note": note}
+
+    results = {
+        "G00": cur("https://example.org/a", "latest edition"),
+        "G01": cur("search: https://example.org/b", "latest edition"),
+        "G02": cur("blocked: https://example.org/c"),
+        "G10": cur(None, "latest edition"),
+        "G11": cur("https://example.org/e", "not fetched in this check"),
+        "G12": {"status": "changed", "superseded_by": None, "source": None, "note": "update"},
+    }
+    counts = cme.file_tag_results(st, doc, results, TODAY)
+    assert counts == {"current": 1, "changed": 1, "superseded": 0, "uncertain": 4}
+    idx = cme.guideline_records(doc)
+    assert idx["G00"]["status"] == "current" and "not_read" not in idx["G00"]
+    assert idx["G12"]["status"] == "changed" and "not_read" not in idx["G12"]  # never downgraded
+    for t in ("G01", "G02", "G10", "G11"):
+        assert idx[t]["status"] == "uncertain" and idx[t]["not_read"] is True
+    assert idx["G01"]["note"] == "Not read (the source was a search result): latest edition"
+    assert idx["G02"]["note"] == "Not read (the page was blocked)."
+    assert idx["G10"]["note"].startswith("Not read (no source): ")
+    assert idx["G11"]["note"].startswith("Not read (the note says the page was not read): ")
+    # checked today, yet due again: an item's tag, and in the sweep after the never-checked ones
+    assert cme.due_tags(st, idx, TODAY, ["G00", "G01"], "rolling", 12)[0] == ["G01"]
+    for t in ALL_TAGS:
+        idx.setdefault(t, rec(t, 200))
+    idx["G20"] = rec("G20", None)  # never checked
+    assert {"G01", "G02", "G10", "G11"} <= set(cme.due_tags(st, idx, TODAY, (), "review", 12)[1])
+    sweep = cme.due_tags(st, idx, TODAY, (), "rolling", 12)[1]
+    assert sorted(sweep) == sweep and set(sweep) == {"G20", "G01", "G02"}
+    # read on a later check: filed current, the mark gone
+    cme.file_tag_results(st, doc, {"G01": cur("https://example.org/b")}, TODAY)
+    r = cme.guideline_records(doc)["G01"]
+    assert r["status"] == "current" and "not_read" not in r
+
+
+def test_tag_checks_reports_the_lines_filed_uncertain_for_no_page_read(learner):
+    learner.open(today=DAY)
+    learner.write(
+        "res.md",
+        lines(["G00"]) + "Tag: G01 | current | - | search: https://example.org/b | latest\n",
+    )
+    out = learner.run_json("tag-checks", "--work", learner.path, "--results", learner.p("res.md"))
+    assert out["by_status"]["current"] == 1 and out["by_status"]["uncertain"] == 1
+    assert out["not_read"] == ["G01"]
 
 
 def test_a_successor_already_on_record_keeps_its_own_record():

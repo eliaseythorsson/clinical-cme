@@ -35,36 +35,11 @@ from maintain_engine import cme  # noqa: E402
 
 REGION_KEYS = ("region_checked", "region_status", "region_note")
 
-# A `current` rests a tag for 90 days, so it rests on a page the checker read (#504). A line whose
-# source is missing, marked `search:` (seen in a search result only) or `blocked:` (fetched, but
-# refused, a login or a bot check), or whose note says the page was not read, is filed `uncertain`
-# and marked `not_read`: listed again at the next run, right after the never-checked tags. A
-# `changed` or `superseded` is a finding the owner reads in Part B: never downgraded.
-SOURCE_MARK_RE = re.compile(r"^\s*(search|blocked)\s*:\s*", re.I)
-SOURCE_NOT_READ = {"search": "the source was a search result", "blocked": "the page was blocked"}
-NOTE_NOT_READ_RE = re.compile(
-    r"\bnot (?:been )?(?:fetched|read|reached|opened|accessible)\b"
-    r"|\bcould not (?:be )?(?:fetch|read|open|reach|access)"
-    r"|\b(?:bot|browser|captcha|robot|human) (?:check|verification)"
-    r"|\bblocked\b|\baccess denied\b|\bsearch (?:was )?not completed\b"
-    r"|\bsearch (?:result|snippet|extract)s? only\b",
-    re.I,
-)
-
-
-def not_read(result):
-    """Why a `current` line rests on no page read (#504), or None."""
-    if result["status"] != "current":
-        return None
-    source = result.get("source") or ""
-    m = SOURCE_MARK_RE.match(source)
-    if m:
-        return SOURCE_NOT_READ[m.group(1).lower()]
-    if not re.match(r"https?://", source):
-        return "no source"
-    if NOTE_NOT_READ_RE.search(result.get("note") or ""):
-        return "the note says the page was not read"
-    return None
+# A `current` rests a tag for 90 days, so it rests on a page the checker read (#504): the rule is
+# the engine's (cme.tag_not_read, cme.downgrade_not_read), shared with the learner's filing (#579).
+# A line it downgrades is filed `uncertain` and marked `not_read`: listed again at the next run,
+# right after the never-checked tags. A region line is never downgraded (RegionLines).
+not_read = cme.tag_not_read
 
 
 # A note names the edition, date and kind of change, never what a recommendation says (#506,
@@ -293,11 +268,7 @@ def file_central(args, doc, path, sets, tags, today, marked=frozenset()):
                 not_filed.append({"set": name, "tag": t, "why": refused})
                 del results[t]
             elif filer.downgrades and not_read(r):
-                why = not_read(r)
-                note = "Not read (%s)%s" % (why, ": " + r["note"] if r["note"] else ".")
-                results[t] = dict(
-                    r, status="uncertain", note=cme.plain_line(note, cme.TAG_NOTE_MAX)
-                )
+                results[t], why = cme.downgrade_not_read(r)
                 downgraded.append({"set": name, "tag": t, "why": why})
         to_check = sorted(t for t, r in results.items() if central_note_problem(r))
         if to_check:

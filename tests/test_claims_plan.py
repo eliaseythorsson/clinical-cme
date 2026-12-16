@@ -208,9 +208,13 @@ def test_turn_prepare_hands_the_author_its_claims_only_with_the_setting_on(tmp_p
     nxt = turn(w)["next"]  # the fetch done: the claims written, then the author
     assert nxt["helpers"][0]["role"] == "author"
     doc = w.read_json("next", "claims_plan.json")
-    assert [c["id"] for i in doc["items"] for c in i["claims"]] == ["c1"] * sum(
-        1 for i in doc["items"] if i["subtopic"] == sid
-    )
+    n = sum(1 for i in doc["items"] if i["subtopic"] == sid)
+    assert [c["id"] for i in doc["items"] for c in i["claims"]] == ["c1"] * n
+    # issue #523: the claims offered, counted by use as `claims` counts them; counts only
+    want = {"offered": n, "usable": {"key": n, "teach": n, "card": n}}
+    assert nxt["result"]["bank_claims"] == want
+    assert "c1" not in json.dumps(nxt) and sid not in json.dumps(nxt["result"])
+    assert "result" not in turn(w)["next"]  # said once, at the step that wrote the file
 
 
 def test_turn_prepare_goes_on_without_a_refused_bank_file_and_never_names_it(tmp_path):
@@ -224,3 +228,61 @@ def test_turn_prepare_goes_on_without_a_refused_bank_file_and_never_names_it(tmp
     assert not os.path.exists(cme.claims_bank_file(w.path, sid))
     doc = w.read_json("next", "claims_plan.json")
     assert all(not i["claims"] for i in doc["items"])
+    # issue #523: the counts come back after the refused file too (none offered)
+    zero = {"offered": 0, "usable": {"key": 0, "teach": 0, "card": 0}}
+    assert out["next"]["result"]["bank_claims"] == zero
+
+
+def test_turn_prepare_keeps_the_plans_result_beside_the_claims_counts(tmp_path):
+    """Issue #523: with no sub-topic to fetch, the claims are written at the planning call itself;
+    its `result` keeps the plan's counts beside `bank_claims`."""
+    bp = tmp_path / "bp.json"
+    bp.write_text(
+        json.dumps(
+            {
+                "CARD": {
+                    "name": "Cardiology",
+                    "weight": 1.0,
+                    "topics": {"card_a": "A", "card_b": "B"},
+                }
+            }
+        )
+    )
+    w = Learner(tmp_path / "w")
+    cfg = {"mcqs": 1, "focused": 1, "case": True, "claims_first": True}
+    w.run(
+        "--today",
+        DAY,
+        "init",
+        "--work",
+        w.path,
+        "--blueprint",
+        str(bp),
+        "--config",
+        json.dumps(cfg),
+    )
+    w.publish()
+    w.forget_job()
+    nxt = turn(w, "--store", w.store())["next"]
+    assert "fetch" not in nxt and nxt["helpers"][0]["role"] == "author"
+    res = nxt["result"]
+    assert res["bank_claims"] == {"offered": 0, "usable": {"key": 0, "teach": 0, "card": 0}}
+    assert {"items", "mcqs", "session_id"} <= set(res) and res["items"] and res["session_id"]
+
+
+def test_the_counts_by_use_pass_over_what_is_not_a_claim(tmp_path):
+    """Issue #523: `checks_bank_offered` counts claims with an id, a `uses` that is no dict as
+    none, and a claims_plan.json that is not JSON as nothing offered."""
+    folder = str(tmp_path)
+    path = os.path.join(folder, "claims_plan.json")
+    items = [
+        {"claims": [{"id": "a", "uses": {"key": True, "teach": True, "card": False}}]},
+        {"claims": [{"id": "b", "uses": "all"}, {"uses": {"key": True}}, "c"]},
+    ]
+    with open(path, "w") as fh:
+        json.dump({"items": items}, fh)
+    want = {"offered": 2, "usable": {"key": 1, "teach": 1, "card": 0}}
+    assert cme.checks_bank_offered(folder) == want
+    with open(path, "w") as fh:
+        fh.write("<html>")
+    assert cme.checks_bank_offered(folder)["offered"] == 0

@@ -631,6 +631,8 @@ def test_only_the_bank_claims_drawn_to_be_read_again_are_read(tmp_path):
         "disputed": 0,
         "unreachable": 0,
         "extra": 1,
+        "offered": 4,  # issue #523: the claims offered, by use (`uses` in claims_plan.json)
+        "usable": {"key": 2, "teach": 4, "card": 2},
     }
     assert "**Settled by:** bank" in read(folder, "evidence_questions.md")
     # the checked claim not read again teaches only: a key on it is marked for the examiner
