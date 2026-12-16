@@ -843,6 +843,8 @@ def test_the_reference_posts_by_path_where_it_can_and_falls_back_to_db_write():
     for phrase in ("`db_write_files`", "`submit.file`", "submit.created", "falls back"):
         assert phrase in text, phrase
     assert text.index('{"last"') < text.index("`db_write_files`")
+    # the submission never goes under an inbox/<id> the refused merge did not create
+    assert "Only once step 3 has succeeded (a refusal of it ends the post)" in text
 
 
 # ---------------------------------------------------------------- the setting
