@@ -12,6 +12,7 @@ import hashlib
 import json
 import math
 import os
+import re
 import shutil
 import statistics
 import subprocess
@@ -1615,6 +1616,70 @@ def test_lists_carry_the_routes_for_a_blocked_page(copy_):
     nice = [t for c in out["checkers"] for t in listed(c["list"]) if t.startswith("NICE ")]
     for t in nice:
         assert "if blocked: %s" % maintain.blocked_route(t) in text
+
+
+# A host as §2 and BLOCKED_ROUTES write it: dotted, ending in a letter label; a file name is none.
+HOST_RE = re.compile(r"(?<![\w.@/])((?:[a-z0-9-]+\.)+[a-z]{2,})(?![\w.])", re.I)
+FILE_SUFFIXES = (".md", ".py", ".json", ".txt", ".html", ".pdf")
+
+
+def hosts_in(text):
+    return {h.lower() for h in HOST_RE.findall(text) if not h.lower().endswith(FILE_SUFFIXES)}
+
+
+def guideline_route_hosts(rules):
+    """The hosts checker_rules.md §2 gives for a guideline: its row's own, and those of the routes
+    it sends the reader to in the row above ("routes 2–4 above"). Fails when §2 has no such row,
+    so a rewrite of §2 (#601) is met here, not missed."""
+    m = re.search(r"^## 2\..*?(?=^## |\Z)", rules, re.M | re.S)
+    assert m, "checker_rules.md has no §2"
+    rows = [r for r in m.group(0).splitlines() if r.startswith("|") and not r.startswith("|---")]
+    cells = [[c.strip() for c in r.strip().strip("|").split("|")] for r in rows]
+    at = [i for i, c in enumerate(cells) if c[0].lower().startswith("a guideline")]
+    assert len(at) == 1, "checker_rules.md §2 has no single row for a guideline recommendation"
+    row = cells[at[0]][1]
+    hosts = hosts_in(row)
+    for first, last in re.findall(r"routes? (\d+)(?:\s*[–-]\s*(\d+))? above", row):
+        above = cells[at[0] - 1][1]
+        routes = dict(re.findall(r"(?:^|·)\s*(\d+)\.\s+(.*?)(?=\s*·\s*\d+\.\s|$)", above))
+        for n in range(int(first), int(last or first) + 1):
+            assert str(n) in routes, "§2 sends a guideline to route %d above, which it lacks" % n
+            hosts |= hosts_in(routes[str(n)])
+    return hosts
+
+
+def test_blocked_routes_name_the_hosts_of_checker_rules_section_2():
+    """#608: a tag checker's blocked routes are the routes checker_rules.md §2 gives for a
+    guideline, so the two name the same hosts: a host §2 drops (europepmc.org, #590) or adds
+    fails here until BLOCKED_ROUTES follows."""
+    rules = (Path(cme.__file__).parent.parent / "references" / "checker_rules.md").read_text()
+    section = guideline_route_hosts(rules)
+    assert section, "checker_rules.md §2 names no host for a guideline"
+    listed = hosts_in(" ".join(maintain.BLOCKED_ROUTES))
+    assert listed == section, "only in BLOCKED_ROUTES: %s; only in §2: %s" % (
+        sorted(listed - section),
+        sorted(section - listed),
+    )
+
+
+def test_route_hosts_are_read_from_the_row_and_the_routes_it_names():
+    """The reader above, on made-up rules: the row's own host and routes 2–3 of the row above,
+    never route 1 nor a file the row names."""
+    rules = (
+        "## 2. Routes\n\n| On | Routes |\n|---|---|\n"
+        "| A paper | 1. `one.example.org/x` · 2. the API (`api.example.net/q?x=1`) · "
+        "3. `three.example.com/<id>`, then `doi.example/<DOI>` · 4. `four.example.org` |\n"
+        "| A guideline recommendation | 1. `body.example.org` (rule 2, `standards_x.md`) · "
+        "2. the record, then routes 2–3 above |\n\n## 3. Next\n| A guideline | `no.example.org` |\n"
+    )
+    assert guideline_route_hosts(rules) == {
+        "body.example.org",
+        "api.example.net",
+        "three.example.com",
+        "doi.example",
+    }
+    with pytest.raises(AssertionError):
+        guideline_route_hosts(rules.replace("A guideline recommendation", "A society's advice"))
 
 
 # ---------------------------------------------------------------- #503: tags no check can settle
