@@ -345,6 +345,56 @@ def test_a_kind_that_is_not_a_name_is_counted_without_its_text(on, kind):
     assert "widget" not in r.stdout
 
 
+@pytest.mark.parametrize("field", ["sentence", "note", "item", "block"])
+@pytest.mark.parametrize("kind", ["weird", "give_away"])
+@pytest.mark.parametrize("value", [["a widget", "b"], {"widget": 1}, 7, True])
+def test_a_field_that_is_not_text_is_dropped_the_finding_kept(on, field, kind, value):
+    """Issue #611: a finding's sentence, note, item or block that is not text (a list, an object,
+    a number) is dropped, as `block` already was; the finding itself is kept and counted, the
+    composition never stops with a TypeError, and the value is never shown."""
+    odd = {"kind": kind, "item": "Q2", "block": "Q2 model", "sentence": "Tune it.", "note": "n"}
+    odd[field] = value
+    checks(on.p("next"), findings={"questions": [odd]})
+    r, out = on.finish()
+    assert out["stashed"] is True
+    counted = out["checks"]["unknown_kinds"] if kind == "weird" else out["checks"]["findings"]
+    assert counted == {kind: 1}
+    evidence = on.payload()["files"]["evidence_questions.md"]
+    shown = evidence.lower()
+    assert "widget" not in r.stdout and "'widget'" not in shown and "'a widget'" not in shown
+    assert "**Note:** " in evidence
+    if field == "item":
+        assert re.search(r"^### \d+\. Item check: the part$", evidence, re.M)
+
+
+@pytest.mark.parametrize("value", [["Widgets never rattle."], {"s": "Widgets never rattle."}, 7])
+def test_a_sentence_to_take_out_that_is_not_text_takes_nothing_out(on, value):
+    """Issue #611: at the re-check, an `unsupported` finding on a teaching block whose sentence is
+    not text cuts nothing and stops nothing: the finding is kept and shown, without the value."""
+    folder = on.p("next")
+    taught(folder)
+    checks(folder, findings={"questions": [finding("overstated", "Q1 teach", "x")]})
+    on.finish()
+    rechecked(folder, findings={"questions": [finding("unsupported", "Q1 teach", value)]})
+    _, out = on.finish("--revised")
+    assert out["stashed"] is True and out["checks"]["cut"] == 0
+    assert out["checks"]["findings"] == {"unsupported": 1}
+    kit = on.payload()["files"]["kit_questions.md"]
+    assert "Widgets never rattle [qc1]." in kit
+
+
+def test_a_line_without_a_kind_is_still_a_finding(on):
+    """Issue #611: a line of the item check without `end` is a finding even without a kind (a
+    solver-shaped line written to the wrong file): never a silent drop. It is counted as "(not a
+    name)", shown to the examiner and never sends the round back."""
+    checks(on.p("next"), findings={"questions": [{"item": "Q1", "answer": "B"}]})
+    _, out = on.finish()
+    assert out["revise"] is False and out["stashed"] is True
+    assert out["checks"]["unknown_kinds"] == {"(not a name)": 1}
+    evidence = on.payload()["files"]["evidence_questions.md"]
+    assert re.search(r"^### \d+\. Item check: Q1$", evidence, re.M)
+
+
 def test_a_check_not_whole_stops_and_names_only_the_file(on):
     checks(on.p("next"))
     os.remove(on.p("next", "solver_case.jsonl"))
