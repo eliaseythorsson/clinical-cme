@@ -46,7 +46,8 @@ write ids, tags, years and links only.
    guideline", steps 1 to 8, with at most 40 web searches (step 5 counts them). No helper is
    started before Part C's step 5 has ended.
 3. **Part A.** Follow "Part A: the check", whole, including its one Claude Doc, with `--searches 150`
-   in its step 2. Keep the doc's link and its summary. A failure in Part C does not stop Part A,
+   in its step 2 and `--seal` in its step 4: the doc's first block is `results.digest`, without
+   which Part B refuses the results (#505). Keep the doc's link and its summary. A failure in Part C does not stop Part A,
    and the other way round; report both. The two parts' own "Finish" replies go into the report
    below.
 4. **Report** as your final reply, 5 lines or fewer: Part C (the step 8 line: papers named, how
