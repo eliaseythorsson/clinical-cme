@@ -2506,7 +2506,8 @@ def prep_claims(E, work):
         out = step(E, argv + ["--fetched"])
     if not isinstance(out, dict) or not isinstance(out.get("usable"), dict):
         return None
-    return {"result": {"bank_claims": {"offered": out.get("claims", 0), "usable": out["usable"]}}}
+    usable = {k: out["usable"].get(k, 0) for k in ("key", "teach", "card")}  # by name: counts only
+    return {"result": {"bank_claims": {"offered": out.get("claims", 0), "usable": usable}}}
 
 
 def prep_claims_refuse(E, work):
