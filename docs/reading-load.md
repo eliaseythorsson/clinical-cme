@@ -82,7 +82,9 @@ The evidence checker does not read `standards_listening.md` (it has nothing to c
 Listening section, #483), and reads `standards_positions.md` only when a line of its list asks
 whether guidance changed since a date (a position note), and `evidence_rows.md` with
 `standards_evidence.md` (rule 16) only when `evidence-match` prints a `read` line: an index with
-recommendation rows, a row the author cites, or a library the learner keeps; and `evidence_scope.md` only when its
+recommendation rows, a row the author cites, a claim the small files leave to the learner's library
+(`misses`), or no index yet with a library the learner keeps to bring in (a library brought in
+without rows gives none, #567); and `evidence_scope.md` only when its
 brief names `Scope: keys` (Economy) or `Scope: cards` (a requested card, cards from past rounds).
 It opens `standards_cards_rewrite.md` only when a kit holds a card marked
 `rewrite` or a `suggestion` block. `standards_checks.md` (which rule `cme.py` checks) is read by
