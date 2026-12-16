@@ -686,6 +686,9 @@ def test_a_unit_or_quantity_word_after_the_number_makes_it_a_figure_beside_any_n
         ("Titrate at step WS 2023 30.", True),
         ("Keep the level Widget 2023 30 or lower.", True),
         ("Use factor WS 2023 5 for the flange.", True),
+        ("Count 30 at level 1950 cases of wear.", True),
+        # ... but a name's own number leaves only a space, so a unit still follows its number
+        ("Offer adults Sprocketol 2000 4AT mg.", True),
         # acronyms joined by a slash are a name, not a unit
         ("The 2022 WS/GS guideline recommends a refit.", False),
         ("In the 2017 WS/GS/FS panel view a refit comes first.", False),
