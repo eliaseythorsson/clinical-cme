@@ -4,9 +4,11 @@ blueprint's decision point cites that govern it, matched ahead by `evidence_inde
 Every text here is generated in a guideline's shape; none is a guideline's."""
 
 import json
+import os
 
 import pytest
 
+from conftest import load_script
 from test_evidence import ei
 
 pytestmark = pytest.mark.skipif(not ei.has_fts5(), reason="this Python's sqlite3 has no FTS5")
@@ -187,3 +189,139 @@ def test_the_repositorys_default_blueprint_is_found_from_a_copy_of_the_repositor
     with open(path, encoding="utf-8") as f:
         points = ei.blueprint_points(json.load(f))
     assert len(points) > 500 and all(tags for _, _, _, tags in points)
+
+
+# ---- issue #548: a successor's document gets the cards of the points that cite the old tag
+
+OLD_GADGET, NEW_GADGET = "ESC/EACTS Gadget 2030", "ESC EACTS Gadget 2035"
+
+
+def replaced_index():
+    """The index with the gadget guideline's file replaced by its newer edition: the old tag
+    is gone from the library, the blueprint still cites it (ADR 0011)."""
+    header, lines = index()
+    gadget = header["documents"][1]
+    gadget.pop("also")
+    gadget.update(tag=NEW_GADGET, file="g2035.pdf")
+    return header, lines
+
+
+@pytest.fixture
+def replaced(tmp_path):
+    header, lines = replaced_index()
+    path = str(tmp_path / "_index" / "library.db")
+    os.makedirs(os.path.dirname(path))
+    ei.write_db(path, header, lines)
+    return path
+
+
+def gadget_card(lines):
+    return next((c for c in lines[1:] if c["point"] == 3 and c["tag"] == OLD_GADGET), None)
+
+
+def test_a_pair_whose_tag_was_replaced_takes_the_newest_editions_rows(replaced):
+    lines, report = ei.build_cards(replaced, BLUEPRINT, "2031-01-02")
+    assert gadget_card(lines) is None and report["no_document"] == 2
+    assert "followed" not in report  # nothing followed, the report as before
+    chain = {ei.tag_key(OLD_GADGET): NEW_GADGET}
+    lines, report = ei.build_cards(replaced, BLUEPRINT, "2031-01-02", editions=chain)
+    card = gadget_card(lines)
+    # the blueprint's tag, the edition its rows are read from, and that edition's rows
+    assert (card["tag"], card["edition"]) == (OLD_GADGET, NEW_GADGET)
+    assert card["rows"][0]["text"].startswith("Gadget work-up")
+    assert all(r["id"].startswith("b" * 16 + ":") for r in card["rows"])
+    assert (report["followed"], report["no_document"]) == (1, 1)
+    assert all("edition" not in c for c in lines[1:] if c is not card)
+    # a successor the library does not hold: no card, the newest tag is the one missing
+    chain = {ei.tag_key(OLD_GADGET): "Gadget 2040"}
+    lines, report = ei.build_cards(replaced, BLUEPRINT, "2031-01-02", editions=chain)
+    assert gadget_card(lines) is None and report["followed"] == 0
+    assert report["missing_tags"] == {"Gadget 2040": 1, "Missing 2020": 1}
+
+
+def test_the_card_pass_asks_a_replaced_pair_under_the_blueprints_tag(replaced):
+    chain = {ei.tag_key(OLD_GADGET): NEW_GADGET}
+    todo = ei.card_todo(replaced, BLUEPRINT, {}, editions=chain)
+    (pair,) = [x for x in todo if x["point"] == 3]
+    assert pair["tag"] == OLD_GADGET and pair["candidates"][0]["text"].startswith("Gadget work")
+
+
+def bank_with(tmp_path, rows):
+    bank = tmp_path / "bank"
+    bank.mkdir(exist_ok=True)
+    (bank / "successors.json").write_text(json.dumps(rows))
+    return str(bank)
+
+
+def test_the_build_follows_the_central_checks_and_the_owners_rows_down_the_chain(tmp_path):
+    assert ei.followed_editions()[1] is None  # passage_editions.py is beside it
+    bank = bank_with(
+        tmp_path,
+        [
+            {"tag": OLD_GADGET, "successor": "Gadget 2033", "confirmed": "2031-01-01"},
+            {"tag": "Gadget 2033", "successor": NEW_GADGET},
+        ],
+    )
+    found, note = ei.followed_editions(bank)
+    assert found[ei.tag_key(OLD_GADGET)] == NEW_GADGET and note is None
+    bank_with(tmp_path, [{"tag": OLD_GADGET, "successor": OLD_GADGET}])
+    with pytest.raises(ValueError, match="its own successor"):
+        ei.followed_editions(bank)
+
+
+def test_the_cards_command_follows_the_banks_rows_and_refuses_what_the_lapse_refuses(
+    replaced, tmp_path, capsys
+):
+    blueprint = tmp_path / "bp.json"
+    blueprint.write_text(json.dumps(BLUEPRINT))
+    out = tmp_path / "cards.jsonl"
+    argv = ["cards", replaced, "--blueprint", str(blueprint), "--out", str(out)]
+    bank = bank_with(tmp_path, [{"tag": OLD_GADGET, "successor": NEW_GADGET}])
+    assert ei.main(argv + ["--bank", bank, "--today", "2031-01-02"]) == 0
+    said = json.loads(capsys.readouterr().out)
+    assert said["followed"] == 1
+    cards = [json.loads(x) for x in out.read_text().splitlines()[1:]]
+    assert gadget_card([None] + cards)["edition"] == NEW_GADGET
+    bank_with(tmp_path, [{"tag": OLD_GADGET}])
+    assert ei.main(argv + ["--bank", bank]) == 1
+    said = json.loads(capsys.readouterr().out)
+    assert said["ok"] is False and "refused" in said["error"]
+
+
+def test_a_newly_followed_edition_rebuilds_an_unchanged_library(tmp_path, capsys):
+    folder = tmp_path / "lib"
+    folder.mkdir()
+    (folder / "WS widgets 2031.txt").write_text("Widgets\n\nWidget counts are done on Mondays.\n")
+    blueprint = tmp_path / "bp.json"
+    blueprint.write_text(json.dumps(BLUEPRINT))
+    out = tmp_path / "idx" / "library.jsonl.gz"
+    out.parent.mkdir()
+    bank = bank_with(tmp_path, [])
+    argv = ["library", str(folder), "--out", str(out), "--blueprint", str(blueprint)]
+    argv += ["--bank", bank, "--if-changed", "--jobs", "1"]
+    assert ei.main(argv) == 0
+    capsys.readouterr()
+    assert ei.main(argv) == 0
+    assert json.loads(capsys.readouterr().out)["unchanged"] is True
+    bank_with(tmp_path, [{"tag": OLD_GADGET, "successor": NEW_GADGET}])
+    assert ei.main(argv) == 0
+    said = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
+    assert "unchanged" not in said and said["cards"]["followed"] == 0
+    assert ei.main(argv) == 0
+    assert json.loads(capsys.readouterr().out)["unchanged"] is True
+    # a refused file stops the build before anything is read
+    bank_with(tmp_path, [{"tag": OLD_GADGET, "successor": NEW_GADGET}, {"tag": OLD_GADGET}])
+    assert ei.main(argv) == 1
+    assert json.loads(capsys.readouterr().out)["ok"] is False
+
+
+def test_the_passage_pass_reads_the_followed_card_under_the_blueprints_tag(replaced):
+    pc = load_script("passage_claims")
+    chain = {ei.tag_key(OLD_GADGET): NEW_GADGET}
+    lines, _ = ei.build_cards(replaced, BLUEPRINT, "2031-01-02", editions=chain)
+    folder = os.path.dirname(os.path.dirname(replaced))
+    ei.write_cards(os.path.join(folder, "_index", "cards.jsonl"), lines)
+    lib = pc.Library(folder)
+    lib.follow(chain)
+    rows = lib.card_rows("WID-01a#3", OLD_GADGET)
+    assert rows and rows[0]["text"].startswith("Gadget work-up")

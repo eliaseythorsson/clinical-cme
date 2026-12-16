@@ -18,12 +18,15 @@ holds file names, counts and tags only.
    the library folder: `evidence_index.py`, `evidence_rows.py`, `passage_claims.py`,
    `passage_common.py`, `passage_pages.py`, `passage_misfiled.py`, `passage_editions.py` (repo root),
    `library_format.py` and `claims_format.py`
-   (`plugins/clinical-cme/skills/clinical-cme/scripts/cme_engine/`) and `blueprint.json`
-   (`plugins/clinical-cme/skills/clinical-cme/templates/`; without it beside the script the build
-   makes no topic cards).
+   (`plugins/clinical-cme/skills/clinical-cme/scripts/cme_engine/`), `blueprint.json` and
+   `guideline_checks.json` (`plugins/clinical-cme/skills/clinical-cme/templates/`; without the
+   blueprint beside the script the build makes no topic cards). Clone the bank outside the
+   library folder (`git clone --depth 1 https://github.com/eliaseythorsson/clinical-cme-claims
+   $T/bank`): the build reads the owner's confirmed editions from its `successors.json` (#548).
 3. **Build:** `python3 $T/evidence_index.py library <library folder> --out <library folder>/_index/library.jsonl.gz
-   --if-changed > $T/summary.json` (`docs/personal-library.md`, "Keeping it current"). It prints
+   --bank $T/bank --if-changed > $T/summary.json` (`docs/personal-library.md`, "Keeping it current"). It prints
    one JSON line, the summary. `"unchanged": true` in it: report "library unchanged" and stop.
+   `"ok": false` (a `successors.json` the bank's lapse refuses): report its `error` and stop.
 4. **Stage the four files** in `T`: `summary.json` (step 3), and from `<library folder>/_index/`
    `library.jsonl.gz`, `cards.jsonl`, and `library.db` packed as `library.db.gz`
    (`gzip -c library.db > $T/library.db.gz`). Nothing else.
@@ -33,10 +36,9 @@ holds file names, counts and tags only.
    `git push --force https://github.com/eliaseythorsson/cme-library HEAD:index`. Do not touch `main`.
 6. **Report** (counts and names, never wording): documents indexed; the summary's `check` (files
    that read as an erratum or a summary, or are short, to replace with the full document);
-   `not_indexed`; and the bank's sources this library holds a newer edition of: clone the bank
-   outside the library folder (`git clone --depth 1
-   https://github.com/eliaseythorsson/clinical-cme-claims $T/bank`), then `python3
-   $T/passage_claims.py editions <library folder> --bank $T/bank`, and name each pair of
+   `not_indexed`; the summary's `cards.followed` (topic cards read from a newer edition's
+   document, #548); and the bank's sources this library holds a newer edition of: `python3
+   $T/passage_claims.py editions <library folder> --bank $T/bank` (the clone of step 2), and name each pair of
    `to_confirm` (`old → new`, its claims) and each tag of `not_in_library`. On "library unchanged"
    (step 3) this still runs.
 7. **Confirm editions, only if the owner says so here.** A pair lapses nothing until he confirms

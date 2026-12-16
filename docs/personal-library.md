@@ -161,6 +161,19 @@ The blueprint is `blueprint.json` beside `evidence_index.py` (copy it from
 rebuilds with `--if-changed`. Cards are your documents' text: they stay where the index is
 (publish `cards.jsonl` to the `index` branch with the rest).
 
+The blueprint is never rewritten (ADR 0011), so when a guideline's file is replaced by a newer
+edition under a new tag, the points that cite the old tag would find no document. The build
+follows the successors on record (issue #548), as the passage pass does: the central checks'
+tags superseded in every set (`guideline_checks.json` beside `evidence_index.py`, else the
+repository's) and, with `--bank` a clone of the claims bank, the owner's confirmed rows in its
+`successors.json`, down the chain to the newest edition. Such a pair is matched in the newest
+edition's document; its card keeps the blueprint's tag and names that edition `edition`, so a
+round's author gets it whether the plan's point still cites the old tag or the central records
+have overlaid the new one. The summary's `cards.followed` counts these cards. This needs
+`passage_editions.py` and `passage_common.py` beside `evidence_index.py` (without them nothing
+is followed and `cards.editions_note` says so); a `successors.json` the bank's lapse refuses
+stops the build. A newly followed edition rebuilds with `--if-changed`.
+
 In a round (issue #272) the assistant brings `cards.jsonl` in at the start, and the author
 gets the cards of its items' sub-topics, each row with its status (`cme.py topic-cards`). The
 author writes from a row only when its text answers the decision asked, and cites it by id; the

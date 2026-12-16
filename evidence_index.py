@@ -53,11 +53,18 @@ looks for anything on the web. Nothing here ships with the plugin. Two builders:
         `_rows/_cards.ai.jsonl` says which of them govern the point, each with a one-line
         paraphrase, or that none does (no card); a pair it has not answered keeps the rows the
         rank keeps (`--card-rows`). The summary's `cards.pass` counts them.
+        The blueprint is never rewritten (ADR 0011), so a pair whose tag a newer edition has
+        replaced takes its rows from that edition's document (issue #548): the successors on
+        record, read as the passage pass reads them (`followed_editions`: the central checks'
+        tags superseded in every set, and with `--bank` a clone of the claims bank, the owner's
+        rows in its `successors.json`), down the chain to the newest. Its card keeps the
+        blueprint's `tag` and names that edition `edition`; the summary's `cards.followed`
+        counts them. A changed list of successors counts as a change for `--if-changed`.
 
-    python3 evidence_index.py card-todo LIBRARY.db [--blueprint B] [--chunk N --out-dir DIR]
+    python3 evidence_index.py card-todo LIBRARY.db [--blueprint B] [--bank BANK] [--chunk N --out-dir DIR]
         The pairs of point and tag the card pass has no current answer for, with their
         candidate rows, as JSON lines; how many and about how many tokens to stderr.
-    python3 evidence_index.py cards LIBRARY.db [--blueprint B] [--out cards.jsonl]
+    python3 evidence_index.py cards LIBRARY.db [--blueprint B] [--bank BANK] [--out cards.jsonl]
         The topic cards written again from a built database and the pass's answers, without
         building the library.
 
@@ -494,6 +501,40 @@ def rows_module():
     return _ROWS[path]
 
 
+EDITIONS_FILE = "passage_editions.py"  # the successors on record, as the passage pass reads them
+_EDITIONS = {}
+
+
+def followed_editions(bank=None):
+    """({tag key: the newest tag down the chain of the successors on record}, note) for the
+    topic cards (issue #548), by `passage_editions.py` beside this file, so that the build and
+    the passage pass follow the same editions: the central checks' tags superseded in every set,
+    and over them, with `bank` (a clone of the claims bank), the owner's rows in its
+    `successors.json`. Without that file beside this one nothing is followed and `note` says
+    so. ValueError when `bank` is given without it, or the owner's rows are refused."""
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), EDITIONS_FILE)
+    if not os.path.isfile(path):
+        if bank:
+            raise ValueError("--bank needs %s beside evidence_index.py" % EDITIONS_FILE)
+        return {}, "%s is not beside evidence_index.py: no successor followed" % EDITIONS_FILE
+    if path not in _EDITIONS:
+        spec = importlib.util.spec_from_file_location("passage_editions", path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        _EDITIONS[path] = module
+    module = _EDITIONS[path]
+    return module.newest_editions(module.successors(bank)), None
+
+
+def editions_mark(editions):
+    """The part of the fingerprint the followed editions make (empty when there are none, so
+    that a library that follows nothing keeps the fingerprint it had)."""
+    if not editions:
+        return ""
+    text = json.dumps(sorted(editions.items()), ensure_ascii=False)
+    return " editions:%s" % hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
+
+
 # ---------------------------------------------------------------- writing
 
 
@@ -844,7 +885,9 @@ def card_candidates(db, documents, words, top=CARD_CANDIDATES):
     return [(r, rank, [w for w, _ in got]) for _, rank, _, r, got in found[:top]]
 
 
-def build_cards(db_path, blueprint, today, top=CARD_ROWS, candidates=0, answers=None, todo=False):
+def build_cards(
+    db_path, blueprint, today, top=CARD_ROWS, candidates=0, answers=None, todo=False, editions=None
+):
     """(lines, report) of the topic cards for a blueprint from a library's database: a header
     line, then one card per decision point and tag whose guideline has rows that hold the
     point's words: {"subtopic", "point" (its place in the sub-topic, from 1), "decision" (the
@@ -863,7 +906,13 @@ def build_cards(db_path, blueprint, today, top=CARD_ROWS, candidates=0, answers=
     answer found none or part has its candidates widened and is asked again (`widened`,
     issue #364). `report["pass"]` counts them. With `answers` None the cards are the candidates themselves,
     each with its `key`; with `todo`, those of the pairs without a current answer, each with
-    the candidates to ask and their `key` (`card-todo`)."""
+    the candidates to ask and their `key` (`card-todo`).
+
+    `editions` ({tag key: newest tag}, `followed_editions`; issue #548): a pair whose tag a newer
+    edition replaced is matched in that edition's document (none: `no_document`, the newest tag
+    counted as missing), its card keeping the blueprint's `tag` and naming the edition
+    (`edition`); `report["followed"]` counts those cards."""
+    editions = editions or {}
     db = sqlite3.connect(db_path)
     try:
         by_tag = {}
@@ -876,6 +925,7 @@ def build_cards(db_path, blueprint, today, top=CARD_ROWS, candidates=0, answers=
         columns = row_columns(db)
         cards, points, missing = [], set(), {}
         report = {"pairs": 0, "cards": 0, "no_document": 0, "no_rows": 0, "no_match": 0}
+        followed = 0
         told = dict.fromkeys(CARD_PASS_COUNTS, 0) if candidates and answers is not None else None
         by_pair = answers_by_pair(answers) if candidates and answers else {}
 
@@ -996,10 +1046,11 @@ def build_cards(db_path, blueprint, today, top=CARD_ROWS, candidates=0, answers=
         for sid, n, point, tags in listed:
             for tag in tags:
                 report["pairs"] += 1
-                documents = by_tag.get(tag_key(tag))
+                newest = editions.get(tag_key(tag))  # a replaced tag: its newest edition (#548)
+                documents = by_tag.get(tag_key(newest or tag))
                 if not documents:
                     report["no_document"] += 1
-                    missing[tag] = missing.get(tag, 0) + 1
+                    missing[newest or tag] = missing.get(newest or tag, 0) + 1
                     continue
                 documents = [d for d in documents if d in with_rows]
                 if not documents:
@@ -1016,6 +1067,9 @@ def build_cards(db_path, blueprint, today, top=CARD_ROWS, candidates=0, answers=
                     continue
                 rows = card_lines(found, words)
                 card = {"subtopic": sid, "point": n, "decision": point, "tag": tag, "rows": rows}
+                if newest:
+                    card = {k: v for k, v in card.items() if k != "rows"}
+                    card.update(edition=newest, rows=rows)
                 if candidates:
                     card["key"] = card_key(point, tag, rows)
                     if answers is not None:
@@ -1056,12 +1110,15 @@ def build_cards(db_path, blueprint, today, top=CARD_ROWS, candidates=0, answers=
                         if card is None:
                             continue
                 report["cards"] += 1
+                followed += 1 if newest else 0
                 points.add((sid, n))
                 cards.append(card)
     finally:
         db.close()
     if told is not None:
         report["pass"] = told
+    if editions:
+        report["followed"] = followed
     report["points"] = len({(sid, n) for sid, n, _, _ in listed})
     report["points_with_card"] = len(points)
     report["rows"] = sum(len(c["rows"]) for c in cards)
@@ -1338,14 +1395,22 @@ def choose_card(card, settled, top, told, faulty=False, ranked=None):
     return dict(card, rows=[r for r in rows if r["rank"] >= CARD_SHARE * best][:top])
 
 
-def card_todo(db_path, blueprint, answers, candidates=CARD_CANDIDATES, tags=(), limit=None):
+def card_todo(
+    db_path, blueprint, answers, candidates=CARD_CANDIDATES, tags=(), limit=None, editions=None
+):
     """The pairs of the card pass that have no current answer (`docs/card-pass.md`), the pairs
     of a guideline together: [{"key", "subtopic", "point", "decision", "tag", "candidates":
     [{"row", "row_sha", "page", "section", "context", "strength", "level", "text"}]}] (a field only where
     the row has it; `text` is the row's `expanded` wording where the build wrote one, which
     holds the whole wording with the abbreviations written out beside it)."""
     lines, _ = build_cards(
-        db_path, blueprint, "", candidates=candidates, answers=answers, todo=True
+        db_path,
+        blueprint,
+        "",
+        candidates=candidates,
+        answers=answers,
+        todo=True,
+        editions=editions,
     )
     want = {tag_key(t) for t in tags or ()}
     wording_sha = kept_answers_of().wording_sha
@@ -2040,6 +2105,13 @@ def report(header):
     return "\n".join(lines) + "\n"
 
 
+SUCCESSORS_REFUSED = "the successors on record are refused, as the bank's lapse refuses them: %s"
+BANK_HELP = (
+    "a clone of the claims bank: the topic cards follow the owner's rows in its successors.json "
+    "too (issue #548)"
+)
+
+
 def main_card_pass(args):
     """`cards`: the topic cards written again from a built database with the card pass's
     answers, without building the library (its summary as the build's `cards`). `card-todo`: the
@@ -2058,6 +2130,11 @@ def main_card_pass(args):
     if not bp:
         print(json.dumps({"ok": False, "error": "no blueprint: give --blueprint"}))
         return 1
+    try:
+        editions, editions_note = followed_editions(args.bank)
+    except ValueError as e:
+        print(json.dumps({"ok": False, "error": SUCCESSORS_REFUSED % e}))
+        return 1
     with open(bp, encoding="utf-8") as f:
         blueprint = json.load(f)
     folder = os.path.dirname(os.path.dirname(os.path.abspath(args.db)))
@@ -2067,8 +2144,17 @@ def main_card_pass(args):
     if args.command == "cards":
         today = args.today or dt.date.today().isoformat()
         lines, said = build_cards(
-            args.db, blueprint, today, args.card_rows, args.card_candidates, answers
+            args.db,
+            blueprint,
+            today,
+            args.card_rows,
+            args.card_candidates,
+            answers,
+            False,
+            editions,
         )
+        if editions_note:
+            said["editions_note"] = editions_note
         lines[0]["blueprint"] = file_sha(bp)
         out = args.out or os.path.join(os.path.dirname(args.db) or ".", lf.CARDS_FILE)
         said["out"], said["bytes"] = out, write_cards(out, lines)
@@ -2076,7 +2162,9 @@ def main_card_pass(args):
             said["pass"].update(answers=len(answers), problems=problems[:20])
         print(json.dumps(dict({"ok": True}, **said), ensure_ascii=False))
         return 0
-    found = card_todo(args.db, blueprint, answers, args.card_candidates, args.tag, args.limit)
+    found = card_todo(
+        args.db, blueprint, answers, args.card_candidates, args.tag, args.limit, editions
+    )
     texts = [json.dumps(x, ensure_ascii=False) + "\n" for x in found]
     files = []
     if args.chunk:
@@ -2125,6 +2213,7 @@ def main(argv=None):
     )
     s.add_argument("--cards", help="where the topic cards go (default: cards.jsonl beside OUT)")
     s.add_argument("--no-cards", action="store_true")
+    s.add_argument("--bank", help=BANK_HELP)
     s.add_argument(
         "--card-rows", type=int, default=CARD_ROWS, help="rows a topic card keeps at most"
     )
@@ -2160,6 +2249,7 @@ def main(argv=None):
         )
         s.add_argument("--card-rows", type=int, default=CARD_ROWS)
         s.add_argument("--card-candidates", type=int, default=CARD_CANDIDATES)
+        s.add_argument("--bank", help=BANK_HELP)
     s.add_argument("--tag", action="append", default=[], help="only this guideline (repeatable)")
     s.add_argument("--limit", type=int)
     s.add_argument("--chunk", type=int, help="pairs a file, into --out-dir")
@@ -2176,8 +2266,15 @@ def main(argv=None):
             return 1
         mark, now = args.out + ".fingerprint", library_fingerprint(args.folder)
         bp = None if args.no_cards or args.no_db else blueprint_path(args.blueprint)
+        editions, editions_note = {}, None
         if bp:  # a changed blueprint makes new cards, so it rebuilds too
             now += " cards:%s" % file_sha(bp)
+            try:  # and so does a newly followed edition (#548)
+                editions, editions_note = followed_editions(args.bank)
+            except ValueError as e:
+                print(json.dumps({"ok": False, "error": SUCCESSORS_REFUSED % e}))
+                return 1
+            now += editions_mark(editions)
         if args.if_changed and os.path.exists(args.out) and os.path.exists(mark):
             with open(mark, encoding="utf-8") as f:
                 if f.read().strip() == now:
@@ -2232,8 +2329,16 @@ def main(argv=None):
                 answers = kept_answers_of().answers(args.folder, "cards")
                 problems = answers.problems
                 lines, said["cards"] = build_cards(
-                    db, blueprint, today, args.card_rows, args.card_candidates, answers
+                    db,
+                    blueprint,
+                    today,
+                    args.card_rows,
+                    args.card_candidates,
+                    answers,
+                    editions=editions,
                 )
+                if editions_note:
+                    said["cards"]["editions_note"] = editions_note
                 if args.card_candidates:
                     said["cards"]["pass"].update(answers=len(answers), problems=problems[:20])
                 lines[0]["blueprint"] = file_sha(bp)
