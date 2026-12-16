@@ -852,6 +852,7 @@ def test_a_value_after_a_label_word_is_a_figure(statement):
         "Refit in serogroups 99, genotype 99 and chromosome 22 carriers.",
         "Read Tables 999, fig. 999, figure 999, section 999 and chapter 999.",
         "Refit at step 13 of the count, as part 13 of the pathway.",
+        "Read Table 3.14 and section 4.12; refit in NYHA 3-4 wear (statement 3.2.1).",
         # level and factor: a label only beside a word that says so (#627)
         "Refit the flange (level 13).",
         "Refit the flange (recommendation level 2, certainty level 3).",
@@ -898,6 +899,16 @@ def test_a_label_after_its_word_is_no_figure(statement):
         "Read section 1000 of the widget text.",
         "Follow recommendation 1000 of the widget text.",
         "Read chapter 1000 of the widget text.",
+        # a part of a label's number has one or two digits: one statement per separator
+        "Give sprocket toxin 2,500 once.",
+        "Refit when the tier 1,000 is passed.",
+        "Refit at LoE 2,500.",
+        "Refit at type 2,000 and above it.",
+        "Follow statement 2,000 of the widget text.",
+        "Keep the class 1/2000 ratio.",
+        "Refit at grade 3-4000.",
+        "Refit at section 4.5000.",
+        "Refit at section 4.500.",
     ],
 )
 def test_a_number_too_large_for_its_label_word_is_a_figure(statement):
@@ -955,6 +966,8 @@ def test_a_digit_that_opens_a_name_is_still_no_figure(statement):
         "Offer adults three doses of sprocketol.",
         "Offer adults two sprays of sprocketol.",
         "Offer adults one ampoule of sprocketol.",
+        "Offer adults two ampoules of sprocketol.",
+        "Offer adults half an ampoule of sprocketol.",
         "Offer adults two vials of sprocketol.",
         "Offer adults two sachets of sprocketol.",
         "Offer adults two pills of sprocketol.",
@@ -1039,6 +1052,22 @@ def test_a_statements_number_is_a_year_only_when_it_is_the_sources_year():
     assert needs("Follow statement 2000 of the widget text.") is True
     assert needs("Follow statement 2000 of the widget text.", year=2000) is False
     assert needs("Follow the gizmo statement 2022.", year=2022) is False
+
+
+@pytest.mark.parametrize(
+    "statement",
+    [
+        "Keep the widget (level 5) steady.",
+        "Hold the quality level 9 for the flange.",
+        "Raise by a factor 10 loss of the flange.",
+        "Give sprocket toxin 2.5 at the first refit.",
+        "Hold when CKD 12.5 is reached.",
+        "Refit at step 9 of the count.",
+    ],
+)
+def test_a_value_that_reads_as_a_label_is_still_not_covered(statement):
+    """The limits #627 leaves, stated in ADR 0033: each is a label by its form."""
+    assert needs(statement) is False
 
 
 def test_the_sources_year_alone_after_a_name_is_still_not_covered():
