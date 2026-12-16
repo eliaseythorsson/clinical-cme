@@ -10,7 +10,7 @@ from .library_format import CARDS_FILE, CONFIRMED_FILE, DB_FILE, FOLD_VERSION, L
 # ---------------------------------------------------------------- the defaults and the constants
 
 SCHEMA = 4
-SKILL_VERSION = "8.13.0"
+SKILL_VERSION = "8.14.0"
 PAGE_VERSION = "5.12.0"  # page.html carries <meta name="cme-page-version" content="5.12.0">
 
 DEFAULT_CONFIG = {
@@ -26,7 +26,8 @@ DEFAULT_CONFIG = {
     "evidence_ladder": True,  # feedback goes further behind the recommendation the more often a
     # topic is answered well (EVIDENCE_DEPTHS)
     "claims_inbox": None,  # the claims inbox page's slug (issue #426, ADR 0033): with claims_first,
-    # each preparation's claims and readings are posted there (prepared.claims_submission); null:
+    # each round's claims and readings are posted there once it is saved (issue #498,
+    # prepared.round_submission); null:
     # none, nothing is posted
     "claims_first": False,  # items are written from checked claims first (spec #394); not shown
     # to the learner yet; read through usage.claims_first
@@ -299,7 +300,11 @@ CLAIMS_SIGNED_SAMPLE = 0.1
 CLAIMS_INBOX_RE = re.compile(
     r"^(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|https://claude\.ai/[^\s<>\"']+)$"
 )
-CLAIMS_SUBMISSION_FILE = "claims_submission.json"  # in the work folder's next/, for the inbox
+# In the work folder, never in next/ (issue #498): the claims and readings a prepared round
+# carries for itself, brought with the round by `start` and opened by nobody before the save; and
+# the round's submission to the inbox, which `save` writes from them once the answers are in.
+ROUND_CLAIMS_FILE = "round_claims.json"
+CLAIMS_SUBMISSION_FILE = "claims_submission.json"
 LISTEN_LINK_RE = re.compile(r"^https?://[^\s<>\"']+$")
 # A feed's URL: http(s), and none of the characters that end or open a quoted shell word (' " ` $
 # \), so the checker can put it in single quotes for curl (evidence_check.md §6).

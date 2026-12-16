@@ -4,7 +4,7 @@ description: "Blinded clinical self-assessment rounds for physicians: MCQs, focu
 license: "CC BY-NC 4.0 for the content; MIT for the engine in scripts/. See LICENSE.md"
 ---
 
-# Clinical CME — continuous clinical self-evaluation (version 8.13.0)
+# Clinical CME — continuous clinical self-evaluation (version 8.14.0)
 
 Each session is one short round, in the mix the learner chose (`config.mcqs`, `config.focused`,
 `config.case`): the **short questions** on unrelated topics (MCQs, and **focused questions**:
@@ -57,7 +57,7 @@ as a round's start has them, and later commands take only `--work <work>`. No le
 
 | Reference | Read when |
 |---|---|
-| `references/grading.md`, `references/feedback_guide.md`, `references/feedback_live.md`, `references/publishing.md`, `references/publishing_stores.md`, `references/publishing_page_update.md`, `references/grading_verify.md`, `references/coding.md`, `references/listening.md`, `references/evidence_depth.md`, `references/session_log.md`, `references/deck.md`, `references/preparing.md`, `references/unprepared.md` | In a round, only when `next.read` names one (its `why` is the trigger; with a `section`, only that), never before the first message, and nothing else before grading. Outside a round: publishing for every job's save (`publishing_stores.md` only when the store is a folder or carried files, `publishing_page_update.md` only with `page_upgraded`); `session_log.md` for errata, addendum, search, teaching export |
+| `references/grading.md`, `references/feedback_guide.md`, `references/feedback_live.md`, `references/publishing.md`, `references/publishing_stores.md`, `references/publishing_page_update.md`, `references/grading_verify.md`, `references/coding.md`, `references/listening.md`, `references/evidence_depth.md`, `references/session_log.md`, `references/deck.md`, `references/preparing.md`, `references/unprepared.md`, `references/claims_submit.md` | In a round, only when `next.read` names one (its `why` is the trigger; with a `section`, only that), never before the first message, and nothing else before grading. Outside a round: publishing for every job's save (`publishing_stores.md` only when the store is a folder or carried files, `publishing_page_update.md` only with `page_upgraded`); `session_log.md` for errata, addendum, search, teaching export |
 | `references/disputes.md` | The learner's words: a disputed grade or teaching point, a score or a gap the learner sets, a **stop** of a topic ("I know this, stop bringing it back"; never the learner ending the round). Label the message; `turn` names the section |
 | `references/requests.md` | "Make a card for …" in a round (§4: label it `card-request`); any request that is not a round (§1); testing mode (§2); case first, a topic or a mix for one round (§3) |
 | `references/store.md` | Before the first message only when a step of "Starting a round" fails or the store is not the page; setup, a failed save, recovery, export |

@@ -27,9 +27,11 @@ Setup, once per session. `W` is the workspace folder, `B=$W/_passage_<batch>` th
   (or, if `add_repo` was called, the clone command it returned, with `-b index`), then
   `gzip -dk $W/cme-library/library.db.gz`. `$W/cme-library` now holds `library.db` and
   `cards.jsonl`; call it `X`. Do not commit or push anything from it.
-- From `main` of `clinical-cme`, copy into `$B/tools/`: `passage_claims.py` and
-  `evidence_index.py` (repository root), `library_format.py` (the plugin's
-  `skills/clinical-cme/scripts/cme_engine/`) and the default `blueprint.json` (the skill's
+- From `main` of `clinical-cme`, copy into `$B/tools/`: `passage_claims.py` and the modules it
+  loads from beside it (`passage_common.py`, `passage_pages.py`, `passage_misfiled.py`,
+  `passage_editions.py`) and `evidence_index.py` (repository root), `library_format.py` and
+  `claims_format.py` (the plugin's `skills/clinical-cme/scripts/cme_engine/`) and the default
+  `blueprint.json` (the skill's
   `templates/`), so that points without a topic card are known too, and `guideline_checks.json`
   (the same `templates/`), so that a superseded tag reads its new edition (#546).
 - Every command below takes `--from-index $X` in place of the library folder (leave the folder
@@ -55,13 +57,22 @@ Setup, once per session. `W` is the workspace folder, `B=$W/_passage_<batch>` th
    not had its own pass.
    **After a lapse** (#546): `select` and `gather` follow the successors on record (the
    checks' tags superseded in every set, `guideline_checks.json` in `$B/tools/`, and the
-   owner's rows in the bank's `successors.json`). A decision still names the old tag; its
+   owner's rows in the bank's `successors.json`, read as the bank's `audit.py lapse` reads
+   them: a file the lapse refuses stops `select`, `gather` and `editions` too, exit 2, #561).
+   A decision still names the old tag; its
    point reads the new edition's document, or nothing when the library lacks it (the
    successor is then the missing source, for the owner's list). A point holding a lapsed
    claim (`pas-` or `lib-`) whose new edition the library holds, and no `pas-` claim from it
    yet, is taken again, first; `select` prints them ("written again after a lapse"), and the
    batch report names them. Its input says `NEW EDITION`, leaves the lapsed claims out of the
    claims to avoid, and gives the new document's source.
+   **A point left empty** (#549): a point whose reader finished and wrote no claim of its own is
+   recorded in the bank (`empty/`, step 9), and `select --date <today>` leaves it for eight
+   weeks after that pass, or until a document of its sources changes (the library's file for a
+   named tag has another hash, a source the library lacked is added, a new edition is on
+   record, or the decision names other sources). `select` prints them ("held back, left empty
+   by a pass"). Without the record, such a point came back every week for nothing (about
+   21,500 reader tokens a time, #454).
 3. **Gather** the inputs:
    `python3 $B/tools/passage_claims.py gather $B/points.json --from-index $X --out $B --bank
    $B/bank/clinical-cme-claims-main [--urls $B/urls.json]`.
@@ -148,6 +159,16 @@ Setup, once per session. `W` is the workspace folder, `B=$W/_passage_<batch>` th
    `main`, title "Passage claims <batch>: <DOMAIN> (clinical-cme#<issue>)", the bank's
    `check.py` and tests passing on each branch. The body: counts by kind, the sample's verdicts
    by id, the gaps left open. No guideline wording.
+
+   **The points left empty** (#549): `report`'s `empty` lists the points a reader finished with
+   no claim of its own, `empty_again` those the bank's record already holds. On a branch
+   `passage-<batch>/empty` of a clone of the bank's `main`, run `python3 $B/tools/passage_claims.py
+   empty --from-index $X $B --bank $B/bank/clinical-cme-claims-main --write <the clone> --date
+   <today>`, then `git add -A empty` and one PR, "Passage claims <batch>: points left empty
+   (clinical-cme#549)", beside the domain PRs (ids, tags and hashes only). `--date` takes
+   YYYY-MM-DD only. Points it prints
+   under `again` (left empty twice) go on the owner's list in the batch report: the library may
+   lack the right document, or the point may need another source.
 10. **Auto-merge, no separate reviewer** (spec #454): the independent checker's sample (step 8),
     `copytest`, `dups` and the bank's checks on every PR are the gate. Turn on auto-merge for each
     PR with `gh api -X PUT repos/eliaseythorsson/clinical-cme-claims/pulls/<n>/ccr/auto_merge`;
@@ -308,8 +329,8 @@ ids, verdicts, pages and counts, never guideline wording.
 
 ## Lessons: how the inputs missed text in #435 and #440
 
-Each fault is now prevented or reported by `passage_claims.py`, with a test in
-`tests/test_passage_claims.py` on generated text.
+Each fault is now prevented or reported by `passage_claims.py` (or a module it loads), with a
+test in `tests/test_passage_*.py` on generated text.
 
 1. **A named guideline left out.** The gatherer built an input only from guidelines with card rows
    on the point, so a guideline the decision line named was missing. Now every named source is

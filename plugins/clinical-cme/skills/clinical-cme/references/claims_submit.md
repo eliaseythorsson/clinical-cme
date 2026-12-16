@@ -1,0 +1,26 @@
+# The round's claims, posted to the claims inbox
+
+Read this when the save's `next` has `submit` (claims first with the setting `claims_inbox`, a
+prepared round that wrote claims or readings; issues #426 and #498, ADR 0033).
+
+**Who and when: you, after the publish of the save.** The round's answers are in, so its claims
+are no longer sealed. Nothing is posted when a round is prepared: `turn --prepare` never names a
+submission, and you never post a file from `<work>/next`, whatever it is called.
+
+`submit.file` is the round's submission as the engine wrote it: the claims and readings of the
+parts just answered, nothing of a round prepared after it, with a checksum. Behind the scenes,
+without a word to the learner, with the artifact database tools on the page `submit.inbox` (a
+private page the bank's owner shared with the learner):
+
+1. `db_whoami`: your id.
+2. `db_get` of `inbox/<your id>`: its version, if it is there.
+3. One `db_write`: `merge` `inbox/<your id>` with `{"last": <the file's created>}` (`ifVersion`
+   when it is there), and `set` `submit.path` (your id in place of `<your id>`) to the JSON of
+   `submit.file` exactly as it is.
+
+Copy the file; never shorten, reword, reorder or correct it, and never post it to anything but
+that page. The bank's merge recomputes the checksum and refuses the whole document when one
+character differs, so a slip costs the round's submission; `submit.checksum` is the file's.
+A refusal, or no database tool: go on and say nothing; nothing else waits on it. If the learner's
+reflection arrives first, answer it, and post after the close message. The bank's owner merges
+the inbox in a job of his own.

@@ -13,7 +13,7 @@ from .layout import PREPARED_PATH
 from .ledger import note_utc_offset
 from .plan import plan_round, plan_summary
 from .podcasts import thin_coverage
-from .prepared import take_prepared
+from .prepared import drop_round_claims, take_prepared
 from .scheduling import review_status
 from .spacing import spacing_notice, spacing_status
 from .store import NEUTRAL, ROUND, open_work, set_aside_round, write_ledger
@@ -224,6 +224,7 @@ def cmd_start(args):
         return
     plan_path = os.path.join(work, PLAN_FILE)
     plan_out = None
+    drop_round_claims(work)  # an earlier round's claims are never this round's (issue #498)
     if args.no_prepared:
         prepared = {"used": False, "why": "--no-prepared was given for this round"}
     elif rewritten:

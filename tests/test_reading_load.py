@@ -37,9 +37,28 @@ def test_the_table_in_the_doc_is_the_one_maintain_py_prints():
 
 
 def test_every_file_a_role_reads_exists():
-    for role, files, _ in maintain.READING_LOAD:
+    for role, files, _, _ in maintain.reading_load():
         for f in files:
             assert os.path.isfile(os.path.join(SKILL, "references", f)), (role, f)
+
+
+def test_the_one_command_row_names_the_largest_command_file():
+    """The row stands for any one command's file, so it shows the largest of them as they are
+    now (the first by name of two as large), never a file named by hand: after #498
+    `finish-prepare.md` shrank below `turn.md` and the row still showed the smaller."""
+    folder = os.path.join(SKILL, "references", "commands")
+    sizes = {}
+    for name in os.listdir(folder):
+        with open(os.path.join(folder, name), encoding="utf-8") as fh:
+            sizes[name] = len(fh.read())
+    largest = min(sizes, key=lambda name: (-sizes[name], name))
+    rows = [
+        (files, n, ceiling)
+        for role, files, n, ceiling in maintain.reading_load()
+        if role.startswith("Lookup: one command")
+    ]
+    assert rows == [(("commands/" + largest,), sizes[largest], maintain.COMMAND_FILE_CEILING)]
+    assert all(n <= sizes[largest] for n in sizes.values()) and len(sizes) > 10
 
 
 def helper_briefs():
