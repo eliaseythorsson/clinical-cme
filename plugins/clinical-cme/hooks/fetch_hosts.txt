@@ -30,6 +30,8 @@
 #     also serves public collections its account holders name;
 #   - DailyMed holds labels as their manufacturers submitted them, and `accessdata.fda.gov`
 #     also serves reports sent in to the agency;
+#   - `www.ebi.ac.uk` is all of EMBL-EBI, not only Europe PMC's API (route 2 of checker_rules.md):
+#     it also serves datasets their submitters describe in free text;
 #   - `thalassaemia.org.cy` is a patients' federation that publishes the guideline the bank
 #     cites; `thinkkidneys.nhs.uk` was named in issue #555 and is a closed programme's site.
 #

@@ -135,13 +135,13 @@ line for `doi.org`, then one for the publisher's host.
 ## Measured in the app (2026-12-16)
 
 The owner's check, then a sweep of 82 DOIs (one for each prefix and journal of the bank at
-1321b56), by `clinical-cme:cme-checker` and `clinical-cme:cme-author-claims` in a cloud session
-started from the Claude app:
+1321b56; the counts are in PR #590), by `clinical-cme:cme-checker` and
+`clinical-cme:cme-author-claims` in a cloud session started from the Claude app:
 
 - **The gate works.** The input names the helper by its plugin-scoped name; every listed host was
   `allow`, every other address `deny` with its reason, no `bare-name` line. The parser was also
-  compared with the WHATWG URL parser on about 600,000 addresses built round the host's
-  boundary: no address it allows names another host.
+  compared with the WHATWG URL parser on addresses built round the host's boundary (PR #590):
+  none of the 30,779 it allows names another host.
 - **The app asks all the same.** The learner was asked to approve each new site a helper fetched,
   including sites the gate had allowed, and also when the address was written in the helper's
   brief. The prompt offers "Allow once", "Always for this site" and "Deny"; once the learner had
