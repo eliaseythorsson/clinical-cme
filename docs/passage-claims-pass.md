@@ -73,8 +73,8 @@ Setup, once per session. `W` is the workspace folder, `B=$W/_passage_<batch>` th
    record, or the decision names other sources). `select` prints them ("held back, left empty
    by a pass"). Without the record, such a point came back every week for nothing (about
    21,500 reader tokens a time, #454).
-   **A point short of a source** (#581): a point with a `pas-` claim is taken again, first,
-   when a named source the library holds gave it no live `pas-` claim (its pass drew on one
+   **A point short of a source** (#581): a point with a `pas-` claim is taken again, after the
+   points due after a lapse and before the rest, when a named source the library holds gave it no live `pas-` claim (its pass drew on one
    of two guidelines only; or its one `pas-` claim was added by hand, as in bank#56, and it
    never had a pass of its own). `select` prints them ("taken again for a named source with
    no claim", with the tags). Its input names the sources under `SOURCES WITHOUT A CLAIM`, and

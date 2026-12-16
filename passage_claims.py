@@ -22,9 +22,9 @@ What it prints holds ids, pages and counts, never a guideline's wording.
         point has no passage claim from it yet (#546). A point the bank's record says a pass
         left empty (`empty/`, below) is left for eight weeks after that pass (`--date`, default
         today), or until a document of its sources changes (#549). A point with a passage claim
-        is taken again, first, when a named source the library holds gave it no live `pas-`
-        claim (#581: its pass drew on one source only, or its one `pas-` claim was added by
-        hand), unless the record holds it.
+        is taken again, after the lapsed ones and before the rest, when a named source the
+        library holds gave it no live `pas-` claim (#581: its pass drew on one source only, or
+        its one `pas-` claim was added by hand), unless the record holds it.
 
     python3 passage_claims.py gather LIBRARY POINTS.json --out FOLDER [--bank BANK]
                               [--cap 12000] [--ocr] [--urls urls.json] [--points ID ...]
@@ -1211,12 +1211,14 @@ def report(folder, cap=CLAIMS_CAP, bank=(), record=None):
     }
 
 
-def select(points, bank, n, prefer=(), only=(), exclude=(), seed=4420, again=()):
+def select(points, bank, n, prefer=(), only=(), exclude=(), seed=4420, again=(), short=()):
     """N point ids from `points` ({id: decision}) with no passage claim in the bank (`pas-`),
     not excluded: the preferred domains first, each group in the seed's order. A `nbr-` claim
     (written for the point from a neighbour's pages, #514) does not count: the point has not
-    had its own pass. The points of `again` (`due_again`) are taken first, whatever they hold."""
-    done = {c["point"] for c in bank if str(c.get("id", "")).startswith(PASSAGE)} - set(again)
+    had its own pass. The points of `again` (`due_again`) are taken first, whatever they hold,
+    then those of `short` (short of a named source, #581), then the rest."""
+    again, short = set(again), set(short) - set(again)
+    done = {c["point"] for c in bank if str(c.get("id", "")).startswith(PASSAGE)} - again - short
     pool = sorted(
         p
         for p in points
@@ -1225,8 +1227,9 @@ def select(points, bank, n, prefer=(), only=(), exclude=(), seed=4420, again=())
     rng = random.Random(seed)
     groups = [
         [p for p in pool if p in again],
-        [p for p in pool if p not in again and p.split("-")[0] in prefer],
-        [p for p in pool if p not in again and p.split("-")[0] not in prefer],
+        [p for p in pool if p in short],
+        [p for p in pool if p not in again | short and p.split("-")[0] in prefer],
+        [p for p in pool if p not in again | short and p.split("-")[0] not in prefer],
     ]
     for g in groups:
         rng.shuffle(g)
@@ -1438,7 +1441,8 @@ def main(argv=None):
             split(a.only),
             exclude,
             a.seed,
-            again | set(short),
+            again,
+            set(short),
         )
         if a.out:
             write_json(a.out, chosen)
