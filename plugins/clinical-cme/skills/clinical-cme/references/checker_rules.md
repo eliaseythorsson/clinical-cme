@@ -1,9 +1,9 @@
 # Checker rules: for every checker
 
-The rules every checker agent works to, and the routes it tries before it calls a source not
+The rules every checker works to, and the routes it tries before it calls a source not
 reached. Read whole by the **evidence checker** (`evidence_check.md`) and the **tag checker**
-(`tag_check.md`), each with its own brief, which says what else applies; and by the assistant
-running a round, when it checks evidence itself and a page was not reached (§2).
+(`tag_check.md`), each with its own brief; and by the assistant running a round that checks
+evidence itself, for §2.
 
 ## 1. Rules for every checker
 
@@ -24,11 +24,13 @@ running a round, when it checks evidence itself and a page was not reached (§2)
 
 ## 2. Before "not verified": other routes
 
-A page that shows a browser check ("verify you are human", reCAPTCHA; usual on PubMed Central,
+A page that shows a browser check ("verify you are human"; usual on PubMed Central,
 `pmc.ncbi.nlm.nih.gov`, and NCBI Bookshelf), a login, an error, or a guideline landing page or
 PDF without the recommendation's text was **not reached**. It is never evidence, and never a
-reason to stop: do not fetch that address again, take the next route. A claim is "not
-verified" only after every route for its kind of source was tried, in this order:
+reason to stop: do not fetch that address again, take the next route. A **refused** fetch is a
+route tried, written `refused: <host>`: never go round it by a mirror, a cached copy or a shell
+fetch. A claim is "not verified" only after every route for its kind of source was tried, in
+this order:
 
 | The claim rests on | Routes, in order |
 |---|---|

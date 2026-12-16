@@ -95,15 +95,6 @@ is `done`:
 - **`publish`**: every file, as in a round (`deck` to the deck, `deck.md` §2 step 4). When
   `then` asks for `--deck`, give the deck's summary as at the close (`deck.md` §2 steps 1–2;
   the summary read at this round's save or close will do).
-- **`submit`** (with `claims_first` on and the setting `claims_inbox` set, when the round wrote
-  claims or readings; issue #426, ADR 0033): once the publish is done, post the round's
-  submission to the claims inbox page (`inbox`, a private page the bank's owner shared with you)
-  with the artifact database tools: your id from `db_whoami`; `db_get` of `inbox/<your id>` for
-  its version if it is there; then one `db_write`: `merge` `inbox/<your id>` with `{"last":
-  <created>}` (`ifVersion` when it is there) and `set` its `path` (your id in place of `<your
-  id>`) to the JSON of `file` exactly as it is. Never open it to change it, and never post it to
-  anything but that page. A refusal, or no database tool: go on and say nothing; nothing else
-  waits on it. The bank's owner merges it overnight.
 - **`then`**: `turn --prepare` again once what `next` asked is done; `done` ends it.
 
 The phases, read from `<work>/next` and the publish set: `prepare` (nothing planned: it plans),
