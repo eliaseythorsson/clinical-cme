@@ -610,6 +610,35 @@ def test_missing_results_hold_nothing_up(learner):
     assert GUIDE not in [f["as"] for f in out["files"]] and "warnings" not in out
 
 
+def test_finish_prepare_counts_a_current_on_no_page_read_as_filed_and_names_it(learner):
+    # #639: a `current` whose source is neither empty nor a URL (`s`) rests on no page read; the
+    # counts are those filed (after the downgrade), and the tags are named, ids only
+    learner.prepare()
+    listed = learner.listed()
+    s_tag, search_tag, rest = listed[0], listed[1], listed[2:]
+    learner.draft(
+        "Tag: %s | current | - | s | checked\n" % s_tag
+        + "Tag: %s | current | - | search: https://example.org/b | checked\n" % search_tag
+        + lines(rest)
+    )
+    out = learner.finish()
+    tc = out["tag_checks"]
+    assert out["stashed"] is True and tc["filed"] == len(listed)
+    assert tc["by_status"]["current"] == len(rest) and tc["by_status"]["uncertain"] == 2
+    assert tc["not_read"] == sorted([s_tag, search_tag])
+    idx = cme.guideline_records(learner.read_json("publish", *GUIDE.split("/")))
+    assert idx[s_tag]["status"] == "uncertain" and idx[s_tag]["not_read"] is True
+    assert idx[s_tag]["note"].startswith("Not read (no source): ")
+    assert all(idx[t]["status"] == "current" and "not_read" not in idx[t] for t in rest)
+    assert sum(r["status"] == "uncertain" for r in idx.values()) == tc["by_status"]["uncertain"]
+
+
+def test_finish_prepare_names_no_tag_not_read_when_every_page_was_read(learner):
+    learner.prepare()
+    learner.draft(lines(learner.listed()))
+    assert learner.finish()["tag_checks"]["not_read"] == []
+
+
 def test_an_items_tag_found_superseded_sends_the_author_back_once(learner):
     learner.prepare()
     plan = learner.read_json("next", "plan.json")

@@ -25,7 +25,11 @@ their own, so that the ledger does not grow (ADR 0011):
 - `status`: `current`, `changed` (revised in place), `superseded` (by `superseded_by`) or
   `uncertain`; `since` (changed or superseded only): the day that finding was first filed. `last_checked` is the job's date when the result was filed; null or no record:
   never checked. `sweep`: the rolling sweep's share, 1/12 to 1/16 (`tag-checks --sweep`).
-  `region`: the guideline region the records were checked for; after the learner changes it,
+  `not_read` (true, only on an `uncertain` record): the checker wrote `current` with no page
+  read (no source, a source that is not a URL such as `s`, `search:` or `blocked:`, or a note
+  saying the page was not read), so it was filed `uncertain`, its note saying why; such a tag is
+  due again at the next check, right after the never-checked tags, and a later `current` read
+  from a page drops the mark (issue #579). `region`: the guideline region the records were checked for; after the learner changes it,
   every record counts as never checked (its supersessions stay).
 - **Overlay, never rewrite.** A superseded tag stays in the learner's copy of the blueprint;
   wherever the engine hands decision points to the author (the plan `prepare` writes) the
@@ -60,7 +64,9 @@ their own, so that the ledger does not grow (ADR 0011):
   sweep: 30 to 40 each), one checker each.
 - **Filing** (`finish-prepare` when the round is stashed, or `tag-checks --results`): each
   result's record is dated with the job's date; a superseded tag's successor gets a record of its
-  own (current) unless the results say otherwise. The ledger is written with it (`guidelines_gen`
+  own (current) unless the results say otherwise; a `current` on no page read is filed
+  `uncertain` and marked `not_read` (both commands print those tags as `not_read` and count
+  them as `uncertain` in `by_status`). The ledger is written with it (`guidelines_gen`
   only) as a content-neutral write: the prepared round stays. No erratum is written.
 - **The review's queue** (`stats` and `tag-checks`: `guidelines.teaching_to_recheck`): per tag
   whose record (central or the learner's, the newer) is changed or superseded, the rounds held before its `since` with items on a
