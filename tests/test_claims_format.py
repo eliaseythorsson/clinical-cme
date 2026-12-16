@@ -924,6 +924,8 @@ def test_a_number_too_large_for_its_label_word_is_a_figure(statement):
         "Offer adults 2K IU of sprocketol.",
         "Refit when the widget level 3x is reached.",
         "Refit when the widget count is 3X the limit.",
+        "Refit in phase 2k Sprocketol 2099 wear.",  # the random check: `2k` kept the name apart
+        "Refit in grade 3x wear.",
     ],
 )
 def test_a_small_value_after_level_or_factor_and_a_digit_with_k_or_x_are_figures(statement):
