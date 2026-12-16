@@ -132,43 +132,56 @@ def _phrase(word):
 
 
 def claim_words(text):
-    """A claim's keywords as `--find` gives them (issue #552): separated by `;`, each word or
-    phrase as written; without a `;`, each word a keyword ("a b c" is three, not one phrase
-    that a passage would have to hold word for word)."""
-    words = split_words(text)
-    return text.split() if len(words) == 1 else words
+    """A claim's keywords as `--find` gives them (issue #552): with a `;` (or a new line, as
+    `split_words` reads), each keyword or phrase as written, empty ones dropped ("a b; c" is a
+    phrase and a word; "a b;" one exact phrase, the way to ask for a single one); without, each
+    word a keyword ("a b c" is three, not one phrase a passage would have to hold word for
+    word)."""
+    text = text or ""
+    return split_words(text) if re.search(r"[;\n]", text) else text.split()
 
 
 # An inflection the matching looks past (issue #552), the longest first. The database's index
 # stems its words, so it finds "widget" for "widgets"; the check after it reads the keyword at the
-# start of a word, and would drop the passage. A keyword's last word is read by its root instead,
+# start of a word, and would drop the passage. A keyword's last word is read by its forms instead,
 # so that the two agree on the forms a checker writes most (a plural, -ing, -ed).
 INFLECTIONS = ("ies", "ing", "ed", "es", "s")
 NOT_INFLECTED = ("ss", "us", "is")  # "fibrosis", "plexus", "abscess": the word itself
+BRITISH_RE = re.compile(r"[^aeiou]r$")  # "centr-es", "titr-ed": the e is the word's own
 
 
-def keyword_root(word):
-    """A keyword as the matching looks for it: its last word without the first INFLECTIONS
-    ending whose removal leaves more than SHORT_WORD letters ("widgets" → "widget", "glimmering"
-    → "glimmer"), so that it counts at the start of any form of the word; as written (in the
-    form `Rung` reads) when the word has none, ends in NOT_INFLECTED, or would be left short. A
-    root that would end in -is- or -iz- ("randomis-ed") stops before its s or z: the matching
-    reads either spelling there only before a vowel, which the ending was."""
+def keyword_forms(word):
+    """The forms a keyword is looked for by (each at the start of a word, as `Rung` reads it):
+    its last word without the first INFLECTIONS ending whose removal leaves more than SHORT_WORD
+    letters ("widgets" → "widget", "glimmering" → "glimmer"); as written when the word has none,
+    ends in NOT_INFLECTED, or would be left short.
+    - -ies leaves its i ("studies" → "studi", which finds "studied"), and the -y form counts too
+      ("study"; a whole word when short: "bodies" → "body").
+    - -es or -ed after a consonant and r loses only its s or d ("centres" → "centre"), so that
+      the British -re still reads as -er too.
+    - A root that would end in -is- or -iz- ("randomis-ed") stops before its s or z: the
+      matching reads either spelling there only before a vowel, which the ending was.
+    A form can be broader than the index's own stem (a root shorter than it, the spelling
+    fold): in the database it then counts only in a passage another keyword fetched (#379)."""
     head, _, last = _plain(word).rpartition(" ")
+    forms = [last]
     if not last.endswith(NOT_INFLECTED):
         for end in INFLECTIONS:
             if last.endswith(end):
-                root = last[: -len(end)]
+                root = last[: -len(end)] + ("i" if end == "ies" else "")
+                root += "e" if end in ("es", "ed") and BRITISH_RE.search(root) else ""
                 root = root[:-1] if root.endswith(("is", "iz")) else root
                 if len(root) > SHORT_WORD:
-                    last = root
+                    forms = [root]
                     break
-    return (head + " " + last).strip()
+        if last.endswith("ies") and len(last) > 5:
+            forms.append(last[:-3] + "y")
+    return [(head + " " + f).strip() for f in forms]
 
 
 def _rungs(words):
-    """(keyword as written, its `Rung` by its root) for each of a claim's keywords."""
-    return [(w, Rung([keyword_root(w)])) for w in words]
+    """(keyword as written, its `Rung` by its forms) for each of a claim's keywords."""
+    return [(w, Rung(keyword_forms(w))) for w in words]
 
 
 def open_db(work):
