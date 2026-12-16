@@ -1393,16 +1393,53 @@ def test_a_tag_answered_by_two_files_of_one_kind_is_refused_in_either_order(copy
 
 def test_an_edition_and_a_region_file_naming_one_tag_are_two_questions(copy_):
     """#620, #502: an edition file and a region file answer two questions of one tag: both filed,
-    in either order; the same file named twice is one file."""
+    and the records are the same in either order. A file named twice with --results is checked
+    once for the refusal (it cannot contradict itself), though filed twice."""
     a = sorted(records(copy_ / "gc.json", "Europe"))[0]
+    gc = copy_ / "gc.json"
+    before = gc.read_text()
     ed, rg = copy_ / "editions_results_1.md", copy_ / "region-europe_results_1.md"
-    ed.write_text("Tag: %s | current | - | https://example.org/a | latest edition\n" % a)
-    rg.write_text("Tag: %s | current | - | https://example.org/b | none better\n" % a)
+    ed.write_text("Tag: %s | changed | - | https://example.org/a | amended in place, 2026\n" % a)
+    rg.write_text("Tag: %s | uncertain | - | https://example.org/b | no page said\n" % a)
+    after = []
+    for order in ((ed, rg), (rg, ed)):
+        gc.write_text(before)
+        filed = central(copy_, *[v for f in order for v in ("--results", str(f))])
+        assert filed["filed"]["editions"]["changed"] == 1
+        assert filed["regional_filed"]["Europe"]["uncertain"] == 1
+        r = records(gc, "Europe")[a]
+        assert r["status"] == "changed" and r["region_status"] == "uncertain"
+        after.append(json.loads(gc.read_text())["sets"])
+    assert after[0] == after[1]
+    gc.write_text(before)
     filed = central(copy_, "--results", str(ed), "--results", str(rg), "--results", str(ed))
-    assert filed["filed"]["editions"]["current"] == 2  # filed twice, the same line
-    assert filed["regional_filed"]["Europe"]["current"] == 1
-    filed = central(copy_, "--results", str(rg), "--results", str(ed))
-    assert filed["regional_filed"]["Europe"]["current"] == 1
+    assert filed["filed"]["editions"]["changed"] == 2  # filed twice, the same line
+
+
+def test_only_readable_lines_count_and_a_bom_does_not_hide_one(copy_):
+    """#620: a line the parser cannot read files nothing, so it answers nothing: two files where one
+    line for the tag is unreadable are sealed and filed. A file starting with a BOM is read as
+    filed (the BOM dropped), so its first line counts at --seal too."""
+    a = sorted(records(copy_ / "gc.json", "Europe"))[0]
+    one = "Tag: %s | current | - | https://example.org/a | latest edition\n" % a
+    d = copy_ / "unreadable"
+    d.mkdir()
+    (d / "editions_results_1.md").write_text(one)
+    (d / "editions_results_2.md").write_text("Tag: %s | no such status | - | x | y\n" % a)
+    central(copy_, "--seal", str(d))
+    args = ["--results", str(d / "editions_results_1.md"), "--results"]
+    filed = central(copy_, *args, str(d / "editions_results_2.md"), seal=False)
+    assert filed["unreadable"] == 1 and filed["filed"]["editions"]["current"] == 1
+    d = copy_ / "bom"
+    d.mkdir()
+    (d / "editions_results_1.md").write_text(one)
+    (d / "editions_results_2.md").write_bytes(
+        ("\ufeff" + one.replace("current", "changed")).encode()
+    )
+    r = central(copy_, "--seal", str(d), ok=False)
+    err = json.loads(r.stdout)["error"]
+    assert r.returncode == 2 and a in err and "editions_results_2.md" in err
+    assert not (d / "results.digest").exists()
 
 
 def test_a_current_line_without_a_page_read_is_filed_uncertain_and_comes_due_again(copy_):

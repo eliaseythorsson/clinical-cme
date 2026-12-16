@@ -242,7 +242,7 @@ def file_central(args, doc, path, sets, tags, today, marked=frozenset()):
     texts, seen = [], set()
     for f in args.results:  # with --unverified too, and before anything is filed (#609, #620)
         if os.path.isfile(f) and os.path.realpath(f) not in seen:
-            seen.add(os.path.realpath(f))  # one file named twice is one file
+            seen.add(os.path.realpath(f))  # checked once: it cannot contradict itself (filed twice)
             refuse_twice(os.path.basename(f), cme.read_text(f))
             kind, name = results_kind(f, sets, args.region)
             questions = file_questions(kind, central_slug(name) if name else None)
