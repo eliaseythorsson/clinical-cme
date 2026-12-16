@@ -288,3 +288,25 @@ def test_a_search_that_was_refused_is_not_a_search_that_found_nothing(tmp_path):
 def test_command_refuses_without_its_files(tmp_path):
     r = run_script(MAINTAIN, ["monthly-papers", "--found", str(tmp_path / "f.jsonl")])
     assert r.returncode == 2 and json.loads(r.stdout)["ok"] is False
+
+
+def test_a_target_whose_guideline_has_no_year_is_named(tmp_path):
+    """#503: a cited guideline without a year (a product text, a law) leaves Part C no year to
+    search after: the targets output names it, among the targets the run searches."""
+    st = ledger()
+    st["blueprint"]["WID"]["subtopics"]["WID-02"]["WID-02a"]["points"] = [
+        "Glue or screws for a cracked widget [WRS mending text]"
+    ]
+    state = tmp_path / "state.json"
+    state.write_text(json.dumps(st))
+    args = ["monthly-papers", "--ledger", str(state), "--papers", str(tmp_path / "s.jsonl")]
+    args += ["--targets", str(tmp_path / "t.json"), "--today", TODAY.isoformat()]
+    out = json.loads(run_script(MAINTAIN, args).stdout)
+    assert out["no_year"] == [{"subtopic": "WID-02a", "tag": "WRS mending text"}]
+    doc = json.loads((tmp_path / "t.json").read_text())
+    assert doc["targets"][1]["points"][0]["guidelines"] == [
+        {"tag": "WRS mending text", "year": None}
+    ]
+    # a ledger whose guidelines all have years names none
+    state.write_text(json.dumps(ledger()))
+    assert json.loads(run_script(MAINTAIN, args).stdout)["no_year"] == []

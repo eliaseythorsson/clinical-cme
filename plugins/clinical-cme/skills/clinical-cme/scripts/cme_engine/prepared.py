@@ -36,6 +36,7 @@ from .constants import (
     LADDER_STEPS,
     PARAGRAPHS,
     PREPARED_MAX_AGE_DAYS,
+    ROUND_CLAIMS_FILE,
     SKILL_VERSION,
 )
 from .guidelines import (
@@ -71,13 +72,13 @@ from .usage import (
     speed_settings,
 )
 from .utilities import (
+    CmeError,
     apply_paragraphs,
     bump_gen,
     content_gen,
     die,
     iso,
     load_json,
-    now_ts,
     page_rewrites,
     parse_date,
     read_text,
@@ -90,7 +91,6 @@ from .work import (
     NEXT_DIR,
     PLAN_FILE,
     PREPARED_FILES,
-    PUBLISH_DIR,
     SEALED_FILES,
     TIMES_FILE,
     current_ledger,
@@ -255,9 +255,12 @@ def plan_for_prepared(st, plan_path):
     return plan
 
 
-def prepared_doc(st, plan, files, has, claims=None):
+def prepared_doc(st, plan, files, has, claims=None, own=None):
     """The prepared round as it is kept in the store (data/prepared.json), packed. `claims`: the
-    round's claims and readings written out (_write_claims_out's carry), packed beside it."""
+    round's claims and readings written out (_write_claims_out's carry), packed beside it, for the
+    learner's store and a later preparation of the same round id. `own`: this preparation's own
+    claims and readings by part (_write_claims_out's), packed inside the round itself, so that
+    they go where its sealed files go and with nothing of another preparation (issue #498)."""
     doc = {
         "v": 2,
         "gen": content_gen(st),
@@ -265,7 +268,7 @@ def prepared_doc(st, plan, files, has, claims=None):
         "session_id": st.get("next_id"),
         "counts": plan.get("counts") or {},
         "has": has,
-        "payload": pack({"plan": plan, "files": files}),
+        "payload": pack(dict({"plan": plan, "files": files}, **({"claims": own} if own else {}))),
     }
     if claims:
         doc["claims"] = pack(claims)
@@ -284,6 +287,28 @@ TRIED_RE = re.compile(r"^[ \t>*_`-]*Tried[ \t*_`]*:[ \t*_`]*\S", re.M | re.I)
 CONTRADICTED_RE = re.compile(
     r"^[ \t>*_`-]*Keys contradicted[ \t*_`]*:[ \t*_`]*(\d+)[ \t*_`.]*$", re.M | re.I
 )
+# A fetch that was refused (issue #555: the plugin's fetch gate, or a permission denied), as the
+# checkers write it among the routes tried (checker_rules.md §2): `refused: <host>` on a `Tried:`
+# line or in a card's `tried:` part. Only a plain host name is read, never an address.
+TRIED_LINE_RE = re.compile(r"^.*\btried[ \t*_`]*:.*$", re.M | re.I)
+REFUSED_RE = re.compile(r"\brefused:[ \t]*`?([A-Za-z0-9.-]{1,253})")
+REFUSED_HOST_RE = re.compile(r"(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}\Z")
+FETCH_REFUSED_HOSTS_MAX = 20  # the hosts finish-prepare names; the count is of every refusal
+
+
+def fetch_refused(texts):
+    """{"count", "hosts"} of the fetches a round's evidence files record as refused: every
+    `refused: <host>` among the routes tried, and the host names (lower case, sorted, at most
+    FETCH_REFUSED_HOSTS_MAX). Host names only: what follows `refused:` and is not one is skipped."""
+    count, hosts = 0, set()
+    for text in texts:
+        for line in TRIED_LINE_RE.findall(text or ""):
+            for raw in REFUSED_RE.findall(line):
+                host = raw.lower().rstrip(".")
+                if REFUSED_HOST_RE.match(host):
+                    count += 1
+                    hosts.add(host)
+    return {"count": count, "hosts": sorted(hosts)[:FETCH_REFUSED_HOSTS_MAX]}
 
 
 SETTLED_RE = re.compile(r"^[ \t>*_`-]*Settled by[ \t*_`]*:[ \t*_`]*(.*)$", re.M | re.I)
@@ -522,6 +547,9 @@ def cmd_finish_prepare(args):
         total, checked = _checks_counts(checks, files, out)
     else:
         total, checked = _evidence_counts(folder, files, out)
+    refused = fetch_refused(files.get(name) for name in EVIDENCE_FOR.values())
+    if refused["count"]:  # issue #555: for tuning the fetch gate's list of hosts
+        out["fetch_refused"] = refused
     results, tagged = _tag_check_counts(folder, plan, out)
     flagged = [name for name, counts in checked.items() if needs_recheck(counts)]
     carded = {} if args.no_evidence else _card_checks(files, plan, out)
@@ -854,15 +882,13 @@ def _stash_prepared(args, work, info, st, plan, files, has, results, tagged, out
             secret = None  # already in the ledger: no write for it
 
     def stashed(out, _):
-        carry = None
+        carry = own = None
         if claims_out:  # before the prepared round is replaced: it may carry earlier claims
-            out["claims_out"], carry = _write_claims_out(work, info, st, today_from(args))
-        publish_json(work, PREPARED_PATH, prepared_doc(st, plan, files, has, carry))
+            out["claims_out"], carry, own = _write_claims_out(work, info, st, today_from(args))
+        # nothing is submitted here (issue #498): the round is sealed until it is answered, so its
+        # own claims travel inside it and `save` writes the submission (round_submission)
+        publish_json(work, PREPARED_PATH, prepared_doc(st, plan, files, has, carry, own))
         out.update({"gen": content_gen(st), "has": has, "stashed": True})
-        if claims_out:
-            submit = claims_submission(work, st, out["claims_out"])
-            if submit:
-                out["submit"] = submit
         return out
 
     # the guideline records filed with the round: a write that cannot alter it (the claims
@@ -921,13 +947,16 @@ def _write_claims_out(work, info, st, today):
     the same id or a reading of the same claim written anew (the bank keeps one reading of a claim
     a round). They come from the files when this job has them, else from the copy the store's
     prepared round carries (carried_claims), which is how they reach a preparation at all: no step
-    reads data/claims/. Returns (counts and the store paths only, the carry: every line written,
-    for prepared_doc to pack beside the round)."""
+    reads data/claims/. Returns (counts and the store paths only; the carry: every line written,
+    for prepared_doc to pack beside the round; and this preparation's own lines by part,
+    `{"v": 1, "parts": {sealed file: {"claims": [...], "readings": [...]}}}`, none of them kept
+    from an earlier preparation, for prepared_doc to pack inside the round: issue #498)."""
     folder = os.path.join(work, NEXT_DIR)
     sid = st.get("next_id")
     rnd = claims_round(claims_secret(st, info), sid)
     carried = carried_claims(work, info, sid)
-    claims, counts = checks_submission(folder, today, rnd=rnd)
+    of_claims, of_readings = {}, {}
+    claims, counts = checks_submission(folder, today, rnd=rnd, parts=of_claims)
     rel = claims_path(sid)
     kept = _kept_lines(
         work,
@@ -944,7 +973,7 @@ def _write_claims_out(work, info, st, today):
         carry["claims"] = "".join(claim_line(c) + "\n" for c in kept + claims)
         publish_text(work, rel, carry["claims"])
         out["file"] = rel
-    readings, read = checks_readings(folder, today, rnd)
+    readings, read = checks_readings(folder, today, rnd, parts=of_readings)
     rel = readings_path(sid)
     kept = _kept_lines(work, info, rel, carried["readings"], read_readings_file, "claim", readings)
     read.update(file=None, kept=len(kept))
@@ -953,59 +982,129 @@ def _write_claims_out(work, info, st, today):
         publish_text(work, rel, carry["readings"])
         read["file"] = rel
     out["readings"] = read
-    return out, carry if carry["claims"] or carry["readings"] else None
+    own = {"v": 1, "parts": {}}
+    for sealed in SEALED_FILES:
+        part = {
+            "claims": [c for c in claims if c["id"] in of_claims.get(sealed, ())],
+            "readings": [r for r in readings if r["claim"] in of_readings.get(sealed, ())],
+        }
+        if part["claims"] or part["readings"]:
+            own["parts"][sealed] = part
+    return (
+        out,
+        carry if carry["claims"] or carry["readings"] else None,
+        own if own["parts"] else None,
+    )
 
 
-def _jsonl(text):
-    out = []
-    for line in (text or "").splitlines():
-        try:
-            obj = json.loads(line)
-        except ValueError:
-            continue
-        if isinstance(obj, dict):
-            out.append(obj)
-    return out
+# ---- the round's submission to the claims inbox, written at the save (issues #426, #498)
+#
+# Blinding decides when and from what. A round's claims name its topics and keyed facts, and a
+# learner can post the document only by passing it through the assistant's own tool call (the
+# write from a file's path, `db_write_files`, works only on a page its user owns, and the inbox is
+# the bank owner's: ADR 0033, issue #588), so nothing is
+# written or named before the round's answers are in: `finish-prepare` packs the preparation's own
+# claims and readings, by part, inside the prepared round (prepared_doc's `own`); `start` puts them
+# in the work folder with the round's other files, tied to the plan by the prepared round's key
+# (take_prepared); `save` writes the submission from that file alone (round_submission). It never
+# reads the store's prepared round, the publish set or next/, which may by then hold another
+# round under the same round id (the next id moves on only with the save; `--replace`), and it
+# takes a part's lines only when that part is in the round as recorded, so a case set aside keeps
+# its claims sealed. A round written at the session, or prepared by an engine before this one,
+# carries no such file and submits nothing.
+
+SUBMISSION_SUMMED = ("round", "created", "claims", "readings", "engine")
 
 
-def claims_submission(work, st, claims_out, created=None):
-    """Claims first (issue #426, ADR 0033): the round's submission to the claims inbox, when the
-    setting `claims_inbox` names one and the round wrote claims or readings. Writes the document
-    to post, `{round, created, claims, readings, engine}` (the inbox page's `submissions`), to
-    next/CLAIMS_SUBMISSION_FILE from the files just put in the publish set (`claims_out`'s `file`
-    and, once the round writes readings, its `readings.file`), and returns the hint the assistant
-    acts on after the publish: the inbox, the file, the document's id and path, and how. `round`
-    is the readings' round (the round's anonymous hash), else the claims', else null. The engine
-    never posts: the assistant does, with the artifact database tool. None when there is nothing
-    to post or no inbox."""
-    inbox = (st.get("config") or {}).get("claims_inbox")
-    if not (isinstance(inbox, str) and inbox) or not isinstance(claims_out, dict):
+def submission_checksum(doc):
+    """The checksum of a submission (issue #498, after #505): the document reaches the inbox by
+    being retyped into a tool call (`db_write`; the comment above says why not from the file),
+    so the bank's merge verifies that it arrived as written.
+    `sha256:` and the SHA-256, in hex, of the JSON of SUBMISSION_SUMMED's fields, keys sorted, no
+    spaces, non-ASCII escaped (Python's `json.dumps(..., sort_keys=True, separators=(",", ":"),
+    ensure_ascii=True)`); a field left out reads as null, `claims` and `readings` as empty. The
+    bank's tools/bank.py computes the same; both repositories' tests hold one shared vector. It
+    guards against a slip in transit, not against a submitter who means to deceive."""
+    body = {k: doc.get(k) for k in SUBMISSION_SUMMED}
+    body["claims"], body["readings"] = body["claims"] or [], body["readings"] or []
+    text = json.dumps(body, ensure_ascii=True, sort_keys=True, separators=(",", ":"))
+    return "sha256:" + hashlib.sha256(text.encode("ascii")).hexdigest()
+
+
+def _round_claims(work):
+    """The claims the round in the work folder carries (ROUND_CLAIMS_FILE's `parts`), when they
+    are the plan's: brought by the `start` that took this plan from a prepared round, whose key
+    both hold. None otherwise."""
+    try:
+        held = load_json(os.path.join(work, ROUND_CLAIMS_FILE))
+        taken = load_json(os.path.join(work, PLAN_FILE)).get("prepared") or {}
+    except (CmeError, OSError, AttributeError):
         return None
-    reading_out = claims_out.get("readings")
-    files = [claims_out.get("file"), (reading_out or {}).get("file")]
-    texts = []
-    for rel in files:
-        path = os.path.join(work, PUBLISH_DIR, *rel.split("/")) if rel else None
-        texts.append(read_text(path) if path and os.path.isfile(path) else "")
-    claims, readings = _jsonl(texts[0]), _jsonl(texts[1])
+    if not isinstance(held, dict) or held.get("v") != 1 or not isinstance(held.get("parts"), dict):
+        return None
+    key = taken.get("claims")
+    if taken.get("used") is not True or not (
+        isinstance(key, str) and key and key == held.get("key")
+    ):
+        return None
+    return held["parts"]
+
+
+def drop_round_claims(work):
+    """A round begins: nothing of an earlier round's claims or submission stays in the folder."""
+    for name in (ROUND_CLAIMS_FILE, CLAIMS_SUBMISSION_FILE):
+        path = os.path.join(work, name)
+        if os.path.isfile(path):
+            os.remove(path)
+
+
+SUBMISSION_PARTS = {"mcq": SEALED_FILES[0], "focused": SEALED_FILES[0], "case": SEALED_FILES[1]}
+
+
+def round_submission(work, st, rnd, created):
+    """Claims first (issues #426 and #498, ADR 0033): the submission of the round just saved to
+    the claims inbox, when the setting `claims_inbox` names one and the round carries claims or
+    readings of its own (the comment above). `rnd`: the round as recorded; only the parts with an
+    item in it are taken. `created`: the round's first save, so that a save run again writes the
+    same document. Writes `{round, created, claims, readings, engine, checksum}` to
+    CLAIMS_SUBMISSION_FILE in the work folder and returns the hint the assistant acts on after
+    the publish: counts, ids and paths, never a line. `round` is the lines' round (the round's
+    anonymous hash), else null. The engine never posts. With nothing to submit: None, and no
+    file is left."""
+    path = os.path.join(work, CLAIMS_SUBMISSION_FILE)
+    if os.path.isfile(path):
+        os.remove(path)
+    inbox = (st.get("config") or {}).get("claims_inbox")
+    parts = _round_claims(work) if isinstance(inbox, str) and inbox else None
+    if not parts:
+        return None
+    graded = {
+        SUBMISSION_PARTS.get(it.get("type"))
+        for it in rnd.get("items") or []
+        if isinstance(it, dict)
+    }
+    claims, readings = [], []
+    for sealed in SEALED_FILES:  # a part not in the record keeps its lines sealed
+        part = parts.get(sealed) if sealed in graded else None
+        for kind, key, into in (("claims", "id", claims), ("readings", "claim", readings)):
+            for line in (part or {}).get(kind) or []:
+                if isinstance(line, dict) and line.get(key) not in [x[key] for x in into]:
+                    into.append(line)
     if not (claims or readings):
         return None
     rounds = {x.get("round") for x in readings + claims if isinstance(x.get("round"), str)}
-    rnd = rounds.pop() if len(rounds) == 1 else None
-    created = created or now_ts()
     doc = {
-        "round": rnd,
+        "round": rounds.pop() if len(rounds) == 1 else None,
         "created": created,
         "claims": claims,
         "readings": readings,
         "engine": SKILL_VERSION,
     }
-    body = json.dumps(doc, ensure_ascii=False, sort_keys=True)
+    doc["checksum"] = submission_checksum(doc)
     sid = "%s-%s" % (
-        (rnd or hashlib.sha256(body.encode("utf-8")).hexdigest())[:16],
+        (doc["round"] or doc["checksum"].split(":")[1])[:16],
         re.sub(r"[^0-9TZ]", "", created),
     )
-    path = os.path.join(work, NEXT_DIR, CLAIMS_SUBMISSION_FILE)
     with open(path, "w", encoding="utf-8") as fh:
         json.dump(doc, fh, ensure_ascii=False, indent=1)
     return {
@@ -1015,11 +1114,13 @@ def claims_submission(work, st, claims_out, created=None):
         "path": "inbox/<your id>/submissions/" + sid,
         "claims": len(claims),
         "readings": len(readings),
+        "checksum": doc["checksum"],
         "how": "after the publish, with the artifact database tools on the inbox: your id from "
         "db_whoami; db_get inbox/<your id> (its version, if it is there); then one db_write: "
         'merge inbox/<your id> {"last": created} (ifVersion when it is there) and set `path` '
-        "to the file's JSON as it is. Say nothing of it; a refusal or no database tool: go on, "
-        "nothing else depends on it (preparing.md §2)",
+        "to the file's JSON exactly as it is, its checksum included: the bank refuses a document "
+        "that does not match it. Say nothing of it; a refusal or no database tool: go on, "
+        "nothing else depends on it (claims_submit.md)",
     }
 
 
@@ -1134,6 +1235,15 @@ def take_prepared(args, st, today, path, work, plan_path):
     # settings that do not change the round may have changed since: the plan carries today's
     plan.update(show_coding=st["config"]["show_coding"], **speed_settings(st))
     plan["prepared"] = dict(plan.get("prepared") or {}, used=True)
+    plan["prepared"].pop("claims", None)
+    own = inner.get("claims")
+    if isinstance(own, dict) and own.get("v") == 1 and isinstance(own.get("parts"), dict):
+        # the round's own claims come with it (issue #498), tied to this plan by the key of the
+        # prepared round they were packed in; nothing of them is printed, and nobody opens the
+        # file before `save` writes the submission from it
+        key = hashlib.sha256(doc["payload"].encode("utf-8")).hexdigest()
+        plan["prepared"]["claims"] = key
+        save_json(dict(own, key=key), os.path.join(work, ROUND_CLAIMS_FILE))
     save_json(plan, plan_path)
     written = []
     for name in PREPARED_FILES:

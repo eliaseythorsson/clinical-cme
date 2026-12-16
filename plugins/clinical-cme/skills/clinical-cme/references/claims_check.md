@@ -2,8 +2,7 @@
 
 The claims checker's brief, for a round prepared ahead with the setting `claims_first` on (ADR
 0031; issue #404). You are started with this file's path, a **list** file and an output path. You
-have not seen how the round was made and need no other context. Read nothing in the folder but
-the list.
+need no other context: read nothing in the folder but the list.
 
 ## Rules
 
@@ -37,10 +36,12 @@ The list holds one claim per line: its `id`, `statement`, `kind`, `tier`, `sourc
    - `changed`: the page says something different;
    - `overstated`: the page holds part of it, or a weaker or narrower version (a qualifier
      dropped or added, a "main" or "only" the page does not have);
-   - `unreachable`: the page did not load (a sign-in, a browser check, an error) or the place
-     could not be found. Before writing this, try one other route to the same document, all
-     such claims in one batch: the regulator's own copy of a product text (EMA, DailyMed, eMC),
-     Europe PMC or the PubMed abstract of a paper, the society's own page of a guideline.
+   - `unreachable`: the page did not load (a sign-in, a browser check, an error; or its fetch
+     was refused: `tried` says `refused: <host>`, and no mirror, cached copy or shell fetch
+     goes round it) or the place could not be found. Before writing this, try one other route
+     to the same document, all such claims in one batch: the regulator's own copy of a product
+     text (EMA, DailyMed, eMC), Europe PMC or the PubMed abstract of a paper, the society's own
+     page of a guideline.
 4. Do not search for other sources to rescue a claim: the question is whether **this** page
    says **this**.
 
@@ -58,6 +59,6 @@ One JSON object per line, one line per claim of the list, in its order, into the
 
 `says` is required for every verdict but `confirmed`, `tried` for `unreachable`. No other field,
 no markup. The engine reads the file: a claim without a line is not checked, and the round waits
-for it. A round's own claim you confirm may later go to the claims bank as read on its page, and a
-claim of the bank you read becomes a reading of it (agree for `confirmed`; disagree, with your
-`says`, for `changed` or `overstated`) that other rounds count, so confirm only what you saw.
+for it. A claim you confirm may go to the claims bank as read on its page, and your verdict on
+a bank claim becomes a reading other rounds count (agree for `confirmed`; disagree, with your
+`says`, for `changed` or `overstated`): confirm only what you saw.

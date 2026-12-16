@@ -286,6 +286,8 @@ ROUND_CHECK = (
     "standards_kits_claims.md",
     "standards_lint_claims.md",
 )
+# in a role's files: whichever of references/commands/ is the largest now (largest_command_file)
+LARGEST_COMMAND_FILE = "commands/<the largest>.md"
 # (role and turn, the files it reads, its ceiling in characters)
 READING_LOAD = (
     (
@@ -355,7 +357,7 @@ READING_LOAD = (
     ("Lookup: a command's options (commands.md, its list generated)", ("commands.md",), 4500),
     (
         "Lookup: one command (the largest of the generated files, one per command)",
-        ("commands/finish-prepare.md",),
+        (LARGEST_COMMAND_FILE,),
         COMMAND_FILE_CEILING,
     ),
     ("Lookup: the work folder", ("work_folder.md",), 12000),
@@ -404,12 +406,24 @@ def reference_chars(name):
         return len(fh.read())
 
 
+def largest_command_file():
+    """The largest of references/commands/ as the files are now, the first by name of two as
+    large: read, never named by hand (after #498 `finish-prepare.md` fell below `turn.md`)."""
+    folder = os.path.join(
+        ROOT, "plugins", "clinical-cme", "skills", "clinical-cme", "references", "commands"
+    )
+    names = ["commands/" + n for n in os.listdir(folder) if n.endswith(".md")]
+    return min(names, key=lambda name: (-reference_chars(name), name))
+
+
 def reading_load():
-    """[(role, files, chars, ceiling)] for every role of READING_LOAD."""
-    return [
-        (role, files, sum(reference_chars(f) for f in files), ceiling)
-        for role, files, ceiling in READING_LOAD
-    ]
+    """[(role, files, chars, ceiling)] for every role of READING_LOAD, LARGEST_COMMAND_FILE
+    replaced by the file it stands for."""
+    out = []
+    for role, files, ceiling in READING_LOAD:
+        files = tuple(largest_command_file() if f == LARGEST_COMMAND_FILE else f for f in files)
+        out.append((role, files, sum(reference_chars(f) for f in files), ceiling))
+    return out
 
 
 def reading_load_table():
@@ -455,6 +469,120 @@ def cmd_blueprint_md(args):
 # gives each list its part. The 2026-12-15 run's 170 checks used up 200 with some left unsearched.
 CENTRAL_SEARCHES_PER_TAG = 1.5
 CENTRAL_FILE_RE = re.compile(r"^([a-z0-9-]+)_(checks|results)_(\d+)\.md$")
+# Two questions, asked apart (#502). Whether a cited document has a newer edition is one answer for
+# every set: it is asked once a tag (`editions_checks_<n>.md`) and its line filed into every set that
+# cites the tag. Whether another guideline suits a set's region better (rule 2.1) is that set's own:
+# it is asked on lists of its own (`region-<set>_checks_<n>.md`), filed into that set alone, and kept
+# in the record's `region_*` fields beside the edition's. A tag lapses claims only when every set
+# holding it says `superseded` (the bank's `audit.py lapse`, passage_claims.successors, #517): a
+# regional answer never completes that (EVERY_SET_BY_REGION), so a line that would is held for the
+# owner and a file holding one cannot ship. A record without `region_checked` was checked before
+# #502, when one line answered both questions: its region was asked on its `last_checked`.
+EDITIONS = "editions"  # the file prefix of the edition lists
+REGION_PREFIX = "region-"  # region-<set slug>_checks_<n>.md
+REGION_DAYS = 365  # the region is asked again after this, or when it never was
+REGION_CHECKS = 10  # at most this many region checks a run (--region-checks), before the editions
+REGION_STATUSES = ("current", "superseded", "uncertain")
+REGION_KEYS = ("region_checked", "region_status", "region_note")
+# A superseded record's `why`: a new edition, the region's guideline, or "set": a line that asked
+# both questions at once (one set's own list, as before #502), which may be either. A region or a
+# set's own line never completes "superseded in every set" (#571 review: one set's old-style line
+# for a tag no other set holds a record of lapsed its claims, the shape of the 2026-12-15 run).
+WHY = ("edition", "region", "set")
+MAY_BE_REGIONAL = ("region", "set")
+EVERY_SET_BY_REGION = "superseded in every set, by a region"
+# A `current` rests a tag for 90 days, so it rests on a page the checker read (#504). A line whose
+# source is missing, marked `search:` (seen in a search result only) or `blocked:` (fetched, but
+# refused, a login or a bot check), or whose note says the page was not read, is filed `uncertain`
+# and marked `not_read`: listed again at the next run, right after the never-checked tags. A
+# `changed` or `superseded` is a finding the owner reads in Part B: never downgraded.
+SOURCE_MARK_RE = re.compile(r"^\s*(search|blocked)\s*:\s*", re.I)
+SOURCE_NOT_READ = {"search": "the source was a search result", "blocked": "the page was blocked"}
+NOTE_NOT_READ_RE = re.compile(
+    r"\bnot (?:been )?(?:fetched|read|reached|opened|accessible)\b"
+    r"|\bcould not (?:be )?(?:fetch|read|open|reach|access)"
+    r"|\b(?:bot|browser|captcha|robot|human) (?:check|verification)"
+    r"|\bblocked\b|\baccess denied\b|\bsearch (?:was )?not completed\b"
+    r"|\bsearch (?:result|snippet|extract)s? only\b",
+    re.I,
+)
+# A page not reached: the routes a checker takes, in order, written into every list (#504; the
+# routes of checker_rules.md §2 for a guideline, and for a NICE guidance its own history page).
+BLOCKED_ROUTES = (
+    "1. the body's own page on the guidance's history or updates (for NICE, beside the tag)",
+    "2. the PubMed record of the guideline paper (pubmed.ncbi.nlm.nih.gov)",
+    "3. Europe PMC (europepmc.org), by title or PMID",
+    "4. the body's or a journal's published summary of the guideline",
+)
+BLOCKED_NEVER = (
+    "Never a cached copy, a web archive, a mirror, a proxy or another way round a bot check or a "
+    "login: a page none of these reach is `blocked: <link>`, and the tag `uncertain`."
+)
+# Tags no check can settle (#503): a law in force, a living database, or no document at all. They
+# are marked once for every set in the records file's `not_checkable` ([{"tag", "why"}]: the mark
+# is the tag's, not a region's); `--list` never lists them and a line for one is not filed. A tag
+# that names a document ambiguously is renamed in the blueprint (the owner's), never marked.
+NOT_CHECKABLE_WHY = ("law", "living", "no document")
+
+
+def not_checkable(doc):
+    """The tags the records file marks not checkable (well-formed entries only)."""
+    return {
+        m["tag"]
+        for m in (doc or {}).get("not_checkable") or []
+        if isinstance(m, dict) and isinstance(m.get("tag"), str)
+    }
+
+
+NICE_CODE_RE = re.compile(r"\b(NG|CG|QS|TA|PH|NM|DG|IPG|MTG|HTG)(\d+)\b", re.I)
+
+
+def blocked_route(tag):
+    """The first route for a tag's page when it is blocked, where one can be named from the tag:
+    a NICE guidance's history page (None for any other)."""
+    m = NICE_CODE_RE.search(tag) if re.search(r"\bNICE\b", tag) else None
+    if not m:
+        return None
+    return "https://www.nice.org.uk/guidance/%s%s/history" % (m.group(1).lower(), m.group(2))
+
+
+def not_read(result):
+    """Why a `current` line rests on no page read (#504), or None."""
+    if result["status"] != "current":
+        return None
+    source = result.get("source") or ""
+    m = SOURCE_MARK_RE.match(source)
+    if m:
+        return SOURCE_NOT_READ[m.group(1).lower()]
+    if not re.match(r"https?://", source):
+        return "no source"
+    if NOTE_NOT_READ_RE.search(result.get("note") or ""):
+        return "the note says the page was not read"
+    return None
+
+
+def central_stale(r, today, days):
+    """Due for its edition: not checked within `days`, or filed `not_read` (#504)."""
+    return bool((r or {}).get("not_read")) or cme.tag_stale(r, today, days)
+
+
+def central_age(r, t):
+    """Oldest first: never checked, then `not_read` (#504), then by the day last checked, then name."""
+    r = r or {}
+    d = r.get("last_checked")
+    return (0 if d is None else 1 if r.get("not_read") else 2, d or "", t)
+
+
+EDITION_QUESTION = (
+    "Question: the edition only, the same for every set: is there a newer edition of this same "
+    "document, or was it amended in place since the date below? A guideline of another body is "
+    "never `superseded` here: the region is asked on lists of its own."
+)
+REGION_QUESTION = (
+    "Question: the region only (rule 2.1, `standards_region.md`): is there a guideline more "
+    "appropriate for this region than this tag's document? `superseded` names it, `current` when "
+    "there is none, else `uncertain`; never `changed`: the edition is asked on lists of its own."
+)
 # A note names the edition, date and kind of change, never what a recommendation says (#506,
 # tag_check.md): a number with a unit, or a dose, is listed for the owner's review (Part B step 5).
 NOTE_CONTENT_RE = re.compile(
@@ -472,6 +600,35 @@ def central_note_problem(result):
 
 def central_slug(name):
     return re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-") or "set"
+
+
+def region_date(r):
+    """The day the region question was last answered for a record (None: never): `region_checked`,
+    or for a record checked before #502 (no such key) its `last_checked`."""
+    if not r:
+        return None
+    return r["region_checked"] if "region_checked" in r else r.get("last_checked")
+
+
+def region_lapse(sets, tag, new=None):
+    """True when `tag` is (or, with `new` {set name: (status, why)} written, would be) superseded in
+    every set holding a record of it, with a region or a set's own line (MAY_BE_REGIONAL) among the
+    reasons: the bank would lapse its claims for what may not be a new edition (#502). A set without
+    a record is not counted, as the bank's audit.read_checks does not count it."""
+    new = new or {}
+    states = []
+    for name, s in sets.items():
+        r = cme.guideline_records(s).get(tag)
+        if name in new:
+            states.append(new[name])
+        elif r is not None:
+            ok = r.get("status") == "superseded" and r.get("superseded_by")
+            states.append(("superseded" if ok else r.get("status"), r.get("why")))
+    return (
+        bool(states)
+        and all(st == "superseded" for st, _ in states)
+        and any(why in MAY_BE_REGIONAL for _, why in states)
+    )
 
 
 def central_problems(doc, today, bp_path=None):
@@ -492,6 +649,8 @@ def central_problems(doc, today, bp_path=None):
                 "%s: its file prefix %s is %s's too"
                 % (name, central_slug(name), slugs[central_slug(name)])
             )
+        if central_slug(name) == EDITIONS or central_slug(name).startswith(REGION_PREFIX):
+            out.append("%s: its file prefix %s is a kind of list's" % (name, central_slug(name)))
         slugs[central_slug(name)] = name
         regions = s.get("regions")
         if (
@@ -521,15 +680,26 @@ def central_problems(doc, today, bp_path=None):
             tags.add(r["tag"])
             if r.get("status") not in cme.GUIDELINE_STATUSES:
                 out.append("%s: status %r" % (where, r.get("status")))
-            d = r.get("last_checked")
-            if d is not None and (cme.parse_date(d) is None or cme.parse_date(d) > today):
-                out.append("%s: last_checked %r is not a date up to today" % (where, d))
+            for field in ("last_checked", "region_checked"):
+                d = r.get(field)
+                if d is not None and (cme.parse_date(d) is None or cme.parse_date(d) > today):
+                    out.append("%s: %s %r is not a date up to today" % (where, field, d))
             if r.get("status") == "superseded" and (
                 not r.get("superseded_by") or r["superseded_by"] == r["tag"]
             ):
                 out.append("%s: superseded without its successor" % where)
             if r.get("status") != "superseded" and r.get("superseded_by"):
                 out.append("%s: superseded_by on a record that is %s" % (where, r.get("status")))
+            if r.get("why") is not None and (
+                r.get("why") not in WHY or r.get("status") != "superseded"
+            ):
+                out.append("%s: why %r on a record that is %s" % (where, r["why"], r.get("status")))
+            if r.get("not_read") is not None and (
+                r["not_read"] is not True or r.get("status") != "uncertain"
+            ):
+                out.append("%s: not_read on a record that is %s" % (where, r.get("status")))
+            if r.get("region_status") is not None and r["region_status"] not in REGION_STATUSES:
+                out.append("%s: region_status %r" % (where, r["region_status"]))
             if r.get("since") is not None and cme.parse_date(r["since"]) is None:
                 out.append("%s: since %r is not a date" % (where, r["since"]))
             if not cme.TAG_NAME_RE.match(r["tag"]):
@@ -538,7 +708,11 @@ def central_problems(doc, today, bp_path=None):
                 isinstance(r["superseded_by"], str) and cme.TAG_NAME_RE.match(r["superseded_by"])
             ):
                 out.append("%s: superseded_by is not a plain tag name" % where)
-            for field, n in (("source", cme.TAG_SOURCE_MAX), ("note", cme.TAG_NOTE_MAX)):
+            for field, n in (
+                ("source", cme.TAG_SOURCE_MAX),
+                ("note", cme.TAG_NOTE_MAX),
+                ("region_note", cme.TAG_NOTE_MAX),
+            ):
                 why = cme.tag_text_problem(r.get(field), n)
                 if why:
                     out.append("%s: %s %s" % (where, field, why))
@@ -551,6 +725,32 @@ def central_problems(doc, today, bp_path=None):
                     break
                 seen.add(t)
                 t = idx[t]["superseded_by"]
+    marks = doc.get("not_checkable", [])
+    if not isinstance(marks, list):
+        out.append("not_checkable must be a list")
+        marks = []
+    cited = {t for _, t in cme.default_pairs(bp_path)}
+    seen_marks = set()
+    for i, m in enumerate(marks, 1):
+        if not isinstance(m, dict) or not isinstance(m.get("tag"), str):
+            out.append('not_checkable: entry %d is not {"tag", "why"}' % i)
+            continue
+        if m["tag"] in seen_marks:
+            out.append("not_checkable: %s is marked twice" % m["tag"])
+        seen_marks.add(m["tag"])
+        if m["tag"] not in cited:
+            out.append("not_checkable: %s is no tag of the default blueprint" % m["tag"])
+        if m.get("why") not in NOT_CHECKABLE_WHY:
+            out.append("not_checkable: %s: why %r" % (m["tag"], m.get("why")))
+    good = {
+        n: s for n, s in sets.items() if isinstance(s, dict) and isinstance(s.get("records"), list)
+    }
+    for tag in sorted({t for s in good.values() for t in cme.guideline_records(s)}):
+        if region_lapse(good, tag):
+            out.append(
+                "%s: %s, so its claims would lapse; only the owner confirms that (#502)"
+                % (tag, EVERY_SET_BY_REGION)
+            )
     if not cme.default_pairs(bp_path):
         out.append(
             "the default blueprint (%s) has no tagged decision points"
@@ -559,15 +759,21 @@ def central_problems(doc, today, bp_path=None):
     return out
 
 
+def central_now(s, tags):
+    """The default blueprint's tags as one set cites them now (down its chain of supersessions)."""
+    idx = cme.guideline_records(s)
+    return sorted({cme.current_tag(t, idx) for t in tags})
+
+
 def central_due(s, tags, today, days, share=None, most=None):
     """The tags of one set to check: the default blueprint's tags as cited now (down the set's chain),
     not checked within `days`, never-checked first, then the oldest; at most ceil(len(tags) / share)
     when `share` is given, and at most `most` of those."""
     idx = cme.guideline_records(s)
-    now = sorted({cme.current_tag(t, idx) for t in tags})
+    now = central_now(s, tags)
     due = sorted(
-        (t for t in now if cme.tag_stale(idx.get(t), today, days)),
-        key=lambda t: cme.tag_age(idx, t),
+        (t for t in now if central_stale(idx.get(t), today, days)),
+        key=lambda t: central_age(idx.get(t), t),
     )
     if share:
         due = due[: int(math.ceil(len(now) / float(share)))]
@@ -576,9 +782,50 @@ def central_due(s, tags, today, days, share=None, most=None):
     return now, sorted(due)
 
 
+def edition_due(sets, tags, today, days, share=None):
+    """(every tag some set cites now, the tags whose edition is due, the oldest first): a tag is due
+    when a set citing it has not checked it within `days`; its age is its oldest record among those
+    sets (never-checked first); at most ceil(N / share) when `share` is given (#502)."""
+    now = {n: set(central_now(s, tags)) for n, s in sets.items()}
+    idxs = {n: cme.guideline_records(s) for n, s in sets.items()}
+    pool = sorted(set().union(*now.values())) if now else []
+
+    def citing(t):
+        return [idxs[n].get(t) for n in sets if t in now[n]]
+
+    def age(t):
+        return min(central_age(r, t) for r in citing(t))
+
+    due = sorted(
+        (t for t in pool if any(central_stale(r, today, days) for r in citing(t))), key=age
+    )
+    if share:
+        due = due[: int(math.ceil(len(pool) / float(share)))]
+    return pool, due
+
+
+def region_due(sets, tags, today):
+    """[(set, tag)] whose region question is due, in order: a tag the set cites now whose edition it
+    has checked, its region never asked or not within REGION_DAYS; never asked first, then the
+    oldest, then by the sets' order and the tag."""
+    out = []
+    for i, (name, s) in enumerate(sets.items()):
+        idx = cme.guideline_records(s)
+        for t in central_now(s, tags):
+            r = idx.get(t)
+            if not r or not r.get("last_checked"):
+                continue
+            d = cme.parse_date(region_date(r))
+            if d is None or (today - d).days > REGION_DAYS:
+                out.append(((d is not None, cme.iso(d) if d else ""), i, t, name))
+    return [(name, t) for _, _, t, name in sorted(out)]
+
+
 def central_summary(doc, tags, today, days):
     out = {}
-    for name, s in cme.central_sets(doc).items():
+    sets = cme.central_sets(doc)
+    regional = region_due(sets, tags, today)
+    for name, s in sets.items():
         idx = cme.guideline_records(s)
         now, due = central_due(s, tags, today, days)
         out[name] = {
@@ -588,6 +835,7 @@ def central_summary(doc, tags, today, days):
             "records": len(idx),
             "never_checked": sum(1 for t in now if not (idx.get(t) or {}).get("last_checked")),
             "due": len(due),
+            "region_due": sum(1 for n, _ in regional if n == name),
             "by_status": {
                 k: sum(
                     1
@@ -612,60 +860,469 @@ def central_searches_line(searches):
     )
 
 
-def write_central_list(path, name, s, tags, today, searches=None):
-    idx = cme.guideline_records(s)
+def write_central_list(path, title, region, items, today, searches=None, question=None):
+    """One checker's list: its title, region and specialty, the result line, its question (#502)
+    and searches (#500), then one `- <tag> — <what is known>` line per tag."""
     lines = [
-        "# Guideline tags to check (central records, set %s)" % name,
+        "# Guideline tags to check (central records, %s)" % title,
         "",
         "Region: %s · Specialty: %s (the default blueprint) · Date: %s"
-        % (
-            " / ".join(s.get("regions") or [name]),
-            cme.DEFAULT_PROFILE["specialty"],
-            cme.iso(today),
-        ),
+        % (region, cme.DEFAULT_PROFILE["specialty"], cme.iso(today)),
         "Brief: references/tag_check.md. Write one line per tag into the output file:",
         "`Tag: <tag> | current|changed|superseded|uncertain | <the newer guideline, or -> | <source link> | <note>`",
     ]
+    if question:
+        lines.append(question)
+    lines.append(
+        "Blocked: if a page is not reached, %s. %s" % ("; ".join(BLOCKED_ROUTES), BLOCKED_NEVER)
+    )
     if searches is not None:
         lines.append(central_searches_line(searches))
     lines.append("")
-    for t in sorted(tags):
-        r = idx.get(t) or {}
-        lines.append(
-            "- %s — %s"
-            % (
-                t,
-                "last checked %s: %s" % (r["last_checked"], r.get("status"))
-                if r.get("last_checked")
-                else "never checked",
-            )
-        )
+    lines += [
+        "- %s — %s%s" % (t, said, "; if blocked: %s" % blocked_route(t) if blocked_route(t) else "")
+        for t, said in items
+    ]
     with open(path, "w", encoding="utf-8") as fh:
         fh.write("\n".join(lines) + "\n")
+
+
+def last_said(r):
+    return (
+        "last checked %s: %s" % (r["last_checked"], r.get("status"))
+        if r.get("last_checked")
+        else "never checked"
+    )
+
+
+def edition_said(sets, t):
+    """What the sets citing `t` know of its edition, for its line on an edition list."""
+    said = {}
+    for name, s in sets.items():
+        r = cme.guideline_records(s).get(t) or {}
+        if r.get("status") != "superseded":
+            said[name] = last_said(r)
+    if len(set(said.values())) <= 1:
+        return next(iter(said.values()), "never checked")
+    return "; ".join("%s %s" % (n, v) for n, v in said.items())
+
+
+def list_central(args, sets, tags, today):
+    """--list: the checkers' lists (cmd_central_checks)."""
+    if args.share is not None and args.share < 1:
+        cme.die("--share is N in ceil(tags / N), N at least 1")
+    if args.searches is not None and args.searches < 1:
+        cme.die("--searches is the web searches the run has for these checks, at least 1")
+    os.makedirs(args.list, exist_ok=True)
+    for name in os.listdir(args.list):
+        if CENTRAL_FILE_RE.match(name):
+            os.remove(os.path.join(args.list, name))
+    checks = None if args.searches is None else int(args.searches / CENTRAL_SEARCHES_PER_TAG)
+    lists, out = [], {"ok": True}
+
+    def add(kind, name, prefix, title, question, items):
+        region = "every set" if name is None else " / ".join(sets[name].get("regions") or [name])
+        for chunk in cme.tag_chunks(t for t, _ in items):
+            said = dict(items)
+            lists.append(
+                dict(
+                    kind=kind,
+                    set=name,
+                    prefix=prefix,
+                    title=title,
+                    region=region,
+                    question=question,
+                    items=[(t, said[t]) for t in chunk],
+                )
+            )
+
+    if args.region:
+        # one set on its own, both questions on one line, as before #502 (a new set, a one-off)
+        s = sets[args.region]
+        _, wanted = central_due(s, tags, today, args.days, args.share)
+        _, due = central_due(s, tags, today, args.days, args.share, checks)
+        idx = cme.guideline_records(s)
+        items = [(t, last_said(idx.get(t) or {})) for t in due]
+        add("set", args.region, central_slug(args.region), "set %s" % args.region, None, items)
+        out.update(due={args.region: len(due)})
+        held = {args.region: len(wanted) - len(due)}
+    else:
+        _, wanted = edition_due(sets, tags, today, args.days, args.share)
+        asked = region_due(sets, tags, today)
+        cap = REGION_CHECKS if args.region_checks is None else max(0, args.region_checks)
+        regional = asked[: min(cap, len(asked), cap if checks is None else checks)]
+        editions = wanted if checks is None else wanted[: checks - len(regional)]
+        items = [(t, edition_said(sets, t)) for t in editions]
+        add("editions", None, EDITIONS, "the edition, for every set", EDITION_QUESTION, items)
+        for name, s in sets.items():
+            idx = cme.guideline_records(s)
+            items = [
+                (
+                    t,
+                    "region last asked %s" % region_date(idx[t])
+                    if region_date(idx[t])
+                    else "region never asked",
+                )
+                for n, t in regional
+                if n == name
+            ]
+            title = "set %s: the region" % name
+            add("regional", name, REGION_PREFIX + central_slug(name), title, REGION_QUESTION, items)
+        out.update(
+            editions=len(editions),
+            regional={n: sum(1 for m, _ in regional if m == n) for n in sets},
+        )
+        held = {"editions": len(wanted) - len(editions), "regional": len(asked) - len(regional)}
+    total = sum(len(x["items"]) for x in lists)
+    checkers, numbers = [], {}
+    for x in lists:
+        numbers[x["prefix"]] = n = numbers.get(x["prefix"], 0) + 1
+        stem = os.path.join(args.list, "%s_%%s_%d.md" % (x["prefix"], n))
+        # each list's part of the searches, by its tags (rounded down), and never more than one a
+        # tag and a second for every other tag (#559: a short list); the rest stays spare
+        part = None
+        if args.searches is not None:
+            part = min(
+                args.searches * len(x["items"]) // max(total, 1),
+                int(math.ceil(CENTRAL_SEARCHES_PER_TAG * len(x["items"]))),
+            )
+        write_central_list(
+            stem % "checks", x["title"], x["region"], x["items"], today, part, x["question"]
+        )
+        checker = {
+            "kind": x["kind"],
+            "set": x["set"],
+            "list": os.path.abspath(stem % "checks"),
+            "results": os.path.abspath(stem % "results"),
+            "tags": len(x["items"]),
+        }
+        if part is not None:
+            checker["searches"] = part
+        checkers.append(checker)
+    out.update(count=total, checkers=checkers)
+    if args.searches is not None:
+        out.update(searches=args.searches, held_back=held)
+    print(json.dumps(out, ensure_ascii=False))
+
+
+# Part A's results reach Part B through a hand-over (#505): Part A seals them (`--seal DIR`: one
+# hash a results file, in DIR/results.digest), and Part B's `--results` files a file only when its
+# hash is the one sealed, so a line changed, added or dropped on the way is refused, not filed. The
+# hash is over a canonical form anyone can recompute (results_digest); a run sealed nothing before
+# #505, so its files are filed only with --unverified, which the output says.
+DIGEST_FILE = "results.digest"
+DIGEST_LINE_RE = re.compile(r"^([0-9a-f]{64})  (\S+)$")
+
+
+def results_digest(name, data):
+    """The SHA-256 (hex) of a results file in its canonical form: its file name (the base name),
+    then each line the parser reads (a `Tag:` line, cme.TAG_LINE_RE), the bytes read as UTF-8 (a
+    BOM at the start dropped; other bytes refused), CRLF and CR read as LF, each line without the
+    white space around it, sorted by code point (the order of the lines files nothing), every
+    line ending in LF, encoded as UTF-8. A remark or blank line of the checker's is not read and
+    does not count; one character of a read line does."""
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError:
+        cme.die("%s is not UTF-8 text" % name)
+    text = text[1:] if text.startswith("\ufeff") else text
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
+    lines = sorted(m.group(0).strip() for m in cme.TAG_LINE_RE.finditer(text))
+    canonical = "".join(x + "\n" for x in [os.path.basename(name)] + lines)
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def seal_central(args):
+    """--seal DIR: the hash of each results file in DIR, written to DIR/results.digest as
+    `<sha256>  <file name>` lines, sorted by name (#505)."""
+    if not os.path.isdir(args.seal):
+        cme.die("--seal names a folder of results files: %s" % args.seal)
+    files = {}
+    for name in sorted(os.listdir(args.seal)):
+        m = CENTRAL_FILE_RE.match(name)
+        if m and m.group(2) == "results":
+            with open(os.path.join(args.seal, name), "rb") as fh:
+                data = fh.read()
+            lines = len(cme.TAG_LINE_RE.findall(data.decode("utf-8", "replace")))
+            files[name] = {"sha256": results_digest(name, data), "lines": lines}
+    path = os.path.join(args.seal, DIGEST_FILE)
+    with open(path, "w", encoding="utf-8", newline="\n") as fh:
+        fh.write("".join("%s  %s\n" % (v["sha256"], n) for n, v in files.items()))
+    print(json.dumps({"ok": True, "digest": os.path.abspath(path), "files": files}))
+
+
+def read_digest(path):
+    """{file name: sha256} of a results.digest (a line of another form is refused)."""
+    out = {}
+    for line in cme.read_text(path).splitlines():
+        if line.strip():
+            m = DIGEST_LINE_RE.match(line.strip())
+            if not m:
+                cme.die("%s: not a line of a results digest: %r" % (path, line[:80]))
+            out[m.group(2)] = m.group(1)
+    return out
+
+
+def verify_results(args):
+    """{file name: sha256} of the results files named, each matching the hash Part A sealed; False
+    with --unverified. Dies, before anything is filed, at the first file that does not match."""
+    if args.unverified:
+        return False
+    out = {}
+    for f in args.results:
+        if not os.path.isfile(f):
+            continue
+        manifest = args.digest or os.path.join(os.path.dirname(f), DIGEST_FILE)
+        name = os.path.basename(f)
+        if not os.path.isfile(manifest):
+            cme.die(
+                "no %s for %s: Part A seals its results (central-checks --seal), and Part B keeps "
+                "that file beside the results files (or names it with --digest). Results made before "
+                "#505 have none: file them with --unverified only after comparing each line with "
+                "the doc" % (DIGEST_FILE, name)
+            )
+        sealed = read_digest(manifest).get(name)
+        if sealed is None:
+            cme.die("%s is not sealed in %s: it was not among Part A's results" % (name, manifest))
+        with open(f, "rb") as fh:
+            got = results_digest(name, fh.read())
+        if got != sealed:
+            cme.die(
+                "%s does not match the hash Part A sealed (%s): a line was changed, added or "
+                "dropped after the check; recreate the file from Part A's own, never by editing it "
+                "(nothing filed)" % (name, manifest)
+            )
+        out[name] = got
+    return out
+
+
+def results_kind(f, sets, region):
+    """(kind, set name) of a results file: "editions" (every set), "regional" or "set" (one set:
+    both questions, as before #502), from --region or the file's name; dies when neither names one."""
+    by_slug = {central_slug(n): n for n in sets}
+    m = CENTRAL_FILE_RE.match(os.path.basename(f))
+    prefix = m.group(1) if m else None
+    if region:
+        if prefix == EDITIONS or (prefix or "").startswith(REGION_PREFIX):
+            cme.die(
+                "%s: --region files a set's own list (both questions); an edition or a region "
+                "file is filed by its name, without --region" % f
+            )
+        return "set", region
+    if prefix == EDITIONS:
+        return "editions", None
+    if prefix and prefix.startswith(REGION_PREFIX) and prefix[len(REGION_PREFIX) :] in by_slug:
+        return "regional", by_slug[prefix[len(REGION_PREFIX) :]]
+    if prefix in by_slug:
+        return "set", by_slug[prefix]
+    cme.die(
+        "%s: name the set with --region, or keep the results file's name (<set>_results_<n>.md, "
+        "editions_results_<n>.md, region-<set>_results_<n>.md)" % f
+    )
+
+
+def file_lines(s, results, today, keep=None, why=None):
+    """File `results` ({tag: result}) into one set as the engine files a checker's lines (one batch:
+    a successor on the same file keeps its own line), then put back each record's region fields
+    (`keep`: {tag: {field: value}}), which a successor inherits, and mark a superseded one `why`."""
+    if not results:
+        return
+    cme.file_tag_results(None, s, results, today)
+    idx = cme.guideline_records(s)
+    for t, r in results.items():
+        for k in REGION_KEYS + ("why",):
+            idx[t].pop(k, None)
+        idx[t].update((keep or {}).get(t) or {})
+        if r["status"] == "superseded":
+            if why:
+                idx[t]["why"] = why
+            by = r["superseded_by"]
+            if by not in results:
+                idx[by].update((keep or {}).get(t) or {})
+
+
+def region_keep(r):
+    """A record's region fields as they stand, `region_checked` made explicit (#502)."""
+    r = r or {}
+    out = {k: r[k] for k in REGION_KEYS if k in r}
+    out["region_checked"] = region_date(r)
+    return out
+
+
+def file_central(args, doc, path, sets, tags, today, marked=frozenset()):
+    """--results: the checkers' lines filed (cmd_central_checks)."""
+    verified = verify_results(args)
+    filed, regional_filed, missing, bad_total, not_listed, notes_to_check = {}, {}, [], 0, [], {}
+    held, not_filed, by_set, read, not_read_all = [], [], {}, 0, []
+    for f in args.results:
+        kind, name = results_kind(f, sets, args.region)
+        if not os.path.isfile(f):
+            missing.append(f)
+            continue
+        read += 1
+        downgraded = []
+        # a BOM is dropped, as results_digest drops it, so the lines filed are the lines sealed
+        results, bad = cme.parse_tag_results(cme.read_text(f).lstrip("\ufeff"))
+        bad_total += bad
+        now = {n: set(central_now(s, tags)) for n, s in sets.items()}
+        # only the tags asked: those on the paired list when it is there, else the tags cited now
+        lst = os.path.join(os.path.dirname(f), os.path.basename(f).replace("_results_", "_checks_"))
+        if CENTRAL_FILE_RE.match(os.path.basename(f)) and os.path.isfile(lst):
+            asked = {
+                line[2:].split(" — ")[0].strip()
+                for line in cme.read_text(lst).splitlines()
+                if line.startswith("- ")
+            }
+        else:
+            asked = set().union(*now.values()) if kind == "editions" else now[name]
+        for t in sorted(set(results) & marked):
+            not_filed.append({"set": name, "tag": t, "why": "not checkable"})
+            del results[t]
+        for t in sorted(set(results) - asked):
+            not_listed.append(t)
+            del results[t]
+        if kind == "editions":
+            targets = {t: [n for n in sets if t in now[n]] for t in results}
+        else:
+            targets = {t: [name] for t in results}
+        for t in sorted(results):
+            r = results[t]
+            if not targets[t]:
+                not_listed.append(t)
+                del results[t]
+            elif kind == "regional" and r["status"] == "changed":
+                not_filed.append({"set": name, "tag": t, "why": "changed is the edition's"})
+                del results[t]
+            elif kind == "regional" and not (cme.guideline_records(sets[name]).get(t) or {}).get(
+                "last_checked"
+            ):
+                not_filed.append({"set": name, "tag": t, "why": "its edition was never checked"})
+                del results[t]
+            elif kind != "regional" and not_read(r):
+                why = not_read(r)
+                note = "Not read (%s)%s" % (why, ": " + r["note"] if r["note"] else ".")
+                results[t] = dict(
+                    r, status="uncertain", note=cme.plain_line(note, cme.TAG_NOTE_MAX)
+                )
+                downgraded.append({"set": name, "tag": t, "why": why})
+            elif r["status"] == "superseded":
+                why = {"editions": "edition", "regional": "region", "set": "set"}[kind]
+                if region_lapse(sets, t, {n: ("superseded", why) for n in targets[t]}):
+                    held.append({"set": name, "tag": t, "why": EVERY_SET_BY_REGION})
+                    del results[t]
+        to_check = sorted(t for t, r in results.items() if central_note_problem(r))
+        if to_check:
+            notes_to_check.setdefault(name or EDITIONS, []).extend(to_check)
+        touched = {n for t in results for n in targets[t]}
+        for n in sets:
+            if n not in touched:
+                continue
+            s = sets[n]
+            idx = cme.guideline_records(s)
+            mine = {t: r for t, r in results.items() if n in targets[t]}
+            if kind == "regional":
+                for t, r in mine.items():
+                    if r["status"] != "superseded":
+                        rec = idx[t]
+                        rec.update(region_checked=cme.iso(today), region_status=r["status"])
+                        rec.pop("region_note", None)
+                        if r["status"] == "uncertain" and r["note"]:
+                            rec["region_note"] = r["note"]
+                sup = {t: r for t, r in mine.items() if r["status"] == "superseded"}
+                file_lines(
+                    s,
+                    sup,
+                    today,
+                    {
+                        t: {"region_checked": cme.iso(today), "region_status": "superseded"}
+                        for t in sup
+                    },
+                    "region",
+                )
+                for r in sup.values():  # the region's own guideline: asked of the region today
+                    cme.guideline_records(s)[r["superseded_by"]].update(
+                        region_checked=cme.iso(today), region_status="current"
+                    )
+            elif kind == "editions":
+                file_lines(s, mine, today, {t: region_keep(idx.get(t)) for t in mine}, "edition")
+            else:  # both questions on one line: the region asked today too
+                file_lines(s, mine, today, why="set")
+                for t, r in mine.items():
+                    by_set.setdefault(t, {})[n] = (r["status"], r["superseded_by"])
+            for d in downgraded:
+                if d["tag"] in mine and kind != "regional":
+                    cme.guideline_records(s)[d["tag"]]["not_read"] = True
+            s["updated"] = cme.iso(today)
+        not_read_all += downgraded
+        statuses = REGION_STATUSES if kind == "regional" else cme.GUIDELINE_STATUSES
+        acc = (regional_filed if kind == "regional" else filed).setdefault(
+            name or EDITIONS, {k: 0 for k in statuses}
+        )
+        for r in results.values():
+            acc[r["status"]] += 1
+    if not read:
+        cme.die("no results file among %s" % ", ".join(args.results))
+    doc["updated"] = cme.iso(today)
+    problems = central_problems(doc, today, args.blueprint)
+    if problems:
+        cme.die(
+            "the results would leave %s unable to ship (nothing written): %s"
+            % (path, "; ".join(problems))
+        )
+    cme.save_json(doc, path)
+    out = {
+        "ok": True,
+        "file": os.path.abspath(path),
+        # the hash each file matched (#505); False: filed with --unverified
+        "verified": verified,
+        "filed": filed,
+        "regional_filed": regional_filed,
+        "unreadable": bad_total,
+        "not_listed": not_listed,
+        "not_filed": not_filed,
+        # `current` lines filed `uncertain`: no page read (#504); listed again next run
+        "not_read": not_read_all,
+        # lines not filed: they would make a region's guideline lapse claims (#502); the owner's
+        "held": held,
+        # tags the sets' own lines (one list per set) disagree on, for the owner (#502)
+        "differs": sorted(t for t, v in by_set.items() if len(set(v.values())) > 1),
+        "notes_to_check": {k: sorted(v) for k, v in notes_to_check.items()},
+        "files_missing": missing,
+        "sets": central_summary(doc, tags, today, args.days),
+    }
+    print(json.dumps(out, ensure_ascii=False))
 
 
 def cmd_central_checks(args):
     """The maintainer's job on the default blueprint's central tag records
     (templates/guideline_checks.json; --file for another copy). Alone: per set, what they say.
-    --list DIR: per set (or --region), the tags due (not checked within --days, 90; never-checked
-    first, then the oldest; at most ceil(N / --share) per set when given, else all due) written into
-    DIR as <set>_checks_<n>.md lists of at most 40, each beside its <set>_results_<n>.md. With
-    --searches N (the web searches the run has for these checks, #500): only the checks N covers
-    (N / CENTRAL_SEARCHES_PER_TAG, split evenly over the sets), each list naming its part of N;
-    `held_back` counts the due tags left for the next run.
-    --results F (repeatable): the checkers' `Tag:` lines filed into the set the file's name (or
-    --region) names, each checked today; the file is then validated and written; notes_to_check
-    lists, per set, the tags whose note names a number with a unit or a dose (#506), for the
-    owner's review. --validate: the file's problems (refused when any)."""
+    --list DIR: the checks due, as lists of at most 40 in DIR, each beside its results file (#502):
+    the edition once a tag for every set (editions_checks_<n>.md: not checked within --days, 90, in a
+    set citing it; never-checked first, then the oldest; at most ceil(N / --share) when given), and
+    the region per set (region-<set>_checks_<n>.md: never asked or not within REGION_DAYS; at most
+    --region-checks, REGION_CHECKS, a run). With --region SET: that set alone, both questions on one
+    line (<set>_checks_<n>.md), as before #502. With --searches N (the web searches the run has for
+    these checks, #500): only the checks N covers (N / CENTRAL_SEARCHES_PER_TAG, the region's first),
+    each list naming its part of N (at most 1.5 a tag, #559); `held_back` counts the checks left for the next run.
+    --results F (repeatable): the checkers' `Tag:` lines filed, each checked today: an edition line
+    into every set citing the tag, a region line into its set (its `region_*` fields; `superseded`
+    there replaces the tag in that set alone), a set's line into that set; a line that would leave a
+    tag superseded in every set by a region is `held` for the owner; the file is then validated and
+    written. notes_to_check lists the tags whose note names a number with a unit or a dose (#506),
+    for the owner's review; each file is first checked against the hash Part A sealed (#505: the
+    results.digest beside it, or --digest; --unverified files a run sealed before #505).
+    --seal DIR: the hash of each results file in DIR, into DIR/results.digest (results_digest).
+    --validate: the file's problems (refused when any)."""
     today = cme.given_today(args) or dt.date.today()
     path = args.file or cme.GUIDELINE_SEED
     doc = cme.load_json(path)
     st = {"blueprint": cme.read_blueprint(args.blueprint or cme.DEFAULT_BLUEPRINT_PATH)}
-    tags = sorted(cme.blueprint_tags(st))
+    marked = not_checkable(doc)
+    tags = sorted(set(cme.blueprint_tags(st)) - marked)  # a tag marked not checkable: never listed
     sets = cme.central_sets(doc)
     if args.region and args.region not in sets:
         cme.die("no set %r in %s (sets: %s)" % (args.region, path, ", ".join(sorted(sets))))
-    if args.validate or not (args.list or args.results):
+    if args.validate or not (args.list or args.results or args.seal):
         problems = central_problems(doc, today, args.blueprint)
         if args.validate and problems:
             cme.die("%s cannot ship: %s" % (path, "; ".join(problems)))
@@ -677,116 +1334,19 @@ def cmd_central_checks(args):
                     "valid": not problems,
                     "problems": problems,
                     "blueprint_tags": len(tags),
+                    "editions_due": len(edition_due(sets, tags, today, args.days)[1]),
+                    "not_checkable": len(marked),
                     "sets": central_summary(doc, tags, today, args.days),
                 },
                 ensure_ascii=False,
             )
         )
         return
+    if args.seal:
+        return seal_central(args)
     if args.list:
-        if args.share is not None and args.share < 1:
-            cme.die("--share is N in ceil(tags / N), N at least 1")
-        os.makedirs(args.list, exist_ok=True)
-        for name in os.listdir(args.list):
-            if CENTRAL_FILE_RE.match(name):
-                os.remove(os.path.join(args.list, name))
-        if args.searches is not None and args.searches < 1:
-            cme.die("--searches is the web searches the run has for these checks, at least 1")
-        names = [n for n in sets if not args.region or n == args.region]
-        most = [None] * len(names)
-        if args.searches is not None:
-            each, extra = divmod(int(args.searches / CENTRAL_SEARCHES_PER_TAG), len(names))
-            most = [each + (1 if i < extra else 0) for i in range(len(names))]
-        chunks, counts, held = [], {}, {}
-        for name, cap in zip(names, most):
-            _, wanted = central_due(sets[name], tags, today, args.days, args.share)
-            _, due = central_due(sets[name], tags, today, args.days, args.share, cap)
-            counts[name], held[name] = len(due), len(wanted) - len(due)
-            for n, chunk in enumerate(cme.tag_chunks(due), 1):
-                chunks.append((name, n, chunk))
-        total = sum(counts.values())
-        checkers = []
-        for name, n, chunk in chunks:
-            stem = os.path.join(args.list, "%s_%%s_%d.md" % (central_slug(name), n))
-            # each list's part of the searches, by its tags (rounded down: the rest stays spare)
-            part = None if args.searches is None else args.searches * len(chunk) // max(total, 1)
-            write_central_list(stem % "checks", name, sets[name], chunk, today, part)
-            checker = {
-                "set": name,
-                "list": os.path.abspath(stem % "checks"),
-                "results": os.path.abspath(stem % "results"),
-                "tags": len(chunk),
-            }
-            if part is not None:
-                checker["searches"] = part
-            checkers.append(checker)
-        out = {"ok": True, "count": total, "due": counts, "checkers": checkers}
-        if args.searches is not None:
-            out.update(searches=args.searches, held_back=held)
-        print(json.dumps(out, ensure_ascii=False))
-        return
-    by_slug = {central_slug(n): n for n in sets}
-    filed, missing, bad_total, not_listed, notes_to_check = {}, [], 0, [], {}
-    for f in args.results:
-        m = CENTRAL_FILE_RE.match(os.path.basename(f))
-        name = args.region or (by_slug.get(m.group(1)) if m else None)
-        if name is None:
-            cme.die(
-                "%s: name the set with --region, or keep the results file's name (<set>_results_<n>.md)"
-                % f
-            )
-        if not os.path.isfile(f):
-            missing.append(f)
-            continue
-        results, bad = cme.parse_tag_results(cme.read_text(f))
-        bad_total += bad
-        s = sets[name]
-        # only the tags asked: those on the paired list when it is there, else the set's tags as cited now
-        lst = os.path.join(os.path.dirname(f), os.path.basename(f).replace("_results_", "_checks_"))
-        if m and os.path.isfile(lst):
-            asked = {
-                line[2:].split(" — ")[0].strip()
-                for line in cme.read_text(lst).splitlines()
-                if line.startswith("- ")
-            }
-        else:
-            asked = set(central_due(s, tags, today, -1)[0])
-        for t in sorted(set(results) - asked):
-            not_listed.append(t)
-            del results[t]
-        to_check = sorted(t for t, r in results.items() if central_note_problem(r))
-        if to_check:
-            notes_to_check.setdefault(name, []).extend(to_check)
-        counts = cme.file_tag_results(None, s, results, today)
-        s["updated"] = cme.iso(today)
-        acc = filed.setdefault(name, {s_: 0 for s_ in cme.GUIDELINE_STATUSES})
-        for k, v in counts.items():
-            acc[k] += v
-    if not filed:
-        cme.die("no results file among %s" % ", ".join(args.results))
-    doc["updated"] = cme.iso(today)
-    problems = central_problems(doc, today, args.blueprint)
-    if problems:
-        cme.die(
-            "the results would leave %s unable to ship (nothing written): %s"
-            % (path, "; ".join(problems))
-        )
-    cme.save_json(doc, path)
-    print(
-        json.dumps(
-            {
-                "ok": True,
-                "file": os.path.abspath(path),
-                "filed": filed,
-                "unreadable": bad_total,
-                "not_listed": not_listed,
-                "notes_to_check": {k: sorted(v) for k, v in notes_to_check.items()},
-                "files_missing": missing,
-                "sets": central_summary(doc, tags, today, args.days),
-            },
-            ensure_ascii=False,
-        )
-    )
+        return list_central(args, sets, tags, today)
+    return file_central(args, doc, path, sets, tags, today, marked)
 
 
 # ---------------------------------------------------------------- apply-mapping (issue #81; out of the engine by #135)
@@ -1550,6 +2110,14 @@ def cmd_monthly_papers(args):
         doc["left"] = papers_left(records, month)
         doc["named_this_month"] = cme.PAPERS_PER_MONTH - doc["left"]
         doc["library"] = (st.get("profile") or {}).get("library")
+        # a cited guideline with no year leaves Part C no year to search after (#503): named
+        no_year = [
+            {"subtopic": t["subtopic"], "tag": tag}
+            for t in doc["targets"][:MONTHLY_TARGETS]
+            for tag in dict.fromkeys(
+                g["tag"] for p in t["points"] for g in p["guidelines"] if g["year"] is None
+            )
+        ]
         os.makedirs(os.path.dirname(os.path.abspath(args.targets)), exist_ok=True)
         with open(args.targets, "w", encoding="utf-8") as fh:
             json.dump(doc, fh, ensure_ascii=False, indent=1)
@@ -1563,6 +2131,7 @@ def cmd_monthly_papers(args):
                     "since": doc["since"],
                     "left": doc["left"],
                     "search": min(MONTHLY_TARGETS, len(doc["targets"])),
+                    "no_year": no_year,
                     "library": doc["library"],
                     "then": "nothing to search: the cap is reached this month"
                     if not doc["left"]
@@ -1668,6 +2237,10 @@ def build_parser():
     s.add_argument("--results", action="append")
     s.add_argument("--share", type=int)
     s.add_argument("--searches", type=int)
+    s.add_argument("--region-checks", type=int)
+    s.add_argument("--seal")
+    s.add_argument("--digest")
+    s.add_argument("--unverified", action="store_true")
     s.add_argument("--days", type=int, default=cme.TAG_FRESH_DAYS)
     s.add_argument("--validate", action="store_true")
     s = command("apply-mapping", cmd_apply_mapping)

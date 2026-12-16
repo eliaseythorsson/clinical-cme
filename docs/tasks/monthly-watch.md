@@ -46,11 +46,12 @@ write ids, tags, years and links only.
    guideline", steps 1 to 8, with at most 40 web searches (step 5 counts them). No helper is
    started before Part C's step 5 has ended.
 3. **Part A.** Follow "Part A: the check", whole, including its one Claude Doc, with `--searches 150`
-   in its step 2. Keep the doc's link and its summary. A failure in Part C does not stop Part A,
+   in its step 2 and `--seal` in its step 4: the doc's first block is `results.digest`, without
+   which Part B refuses the results (#505). Keep the doc's link and its summary. A failure in Part C does not stop Part A,
    and the other way round; report both. The two parts' own "Finish" replies go into the report
    below.
 4. **Report** as your final reply, 5 lines or fewer: Part C (the step 8 line: papers named, how
    the search went in `searched_line`'s words, `over_cap`, `refused`), Part A (the doc's link,
-   counts by status, tags superseded or changed by name, tags listed that got no line, tags held
+   counts by status (the editions, and each set's region), tags superseded or changed by name, tags listed that got no line, tags held
    back), token use with `repos: scope` or `repos: attached <names>` (README "Preflight"). A
    result of Part A is filed later in a session with the owner (Part B), not here.

@@ -7,6 +7,7 @@ import os
 import re
 import shutil
 
+from .constants import CLAIMS_SUBMISSION_FILE, ROUND_CLAIMS_FILE
 from .layout import (
     GUIDELINES_PATH,
     OLD_INDEX_PATH,
@@ -122,6 +123,8 @@ ROUND_FILES = (
         ANKI_DIR,
         REQUEST_FILE,
         REQUEST_EVIDENCE,
+        ROUND_CLAIMS_FILE,
+        CLAIMS_SUBMISSION_FILE,
     )
     + OLD_WORK_FILES
 )

@@ -72,7 +72,7 @@ from .lint import (
     parse_blocks,
     pointers_back,
 )
-from .prepared import round_paper_notes
+from .prepared import round_paper_notes, round_submission
 from .record import learner_changes_md, record_round, reflect_round, report, round_from_entry
 from .round_text import (
     assemble_part_a,
@@ -586,6 +586,12 @@ def cmd_save(args):
             save_json(times, os.path.join(work, TIMES_FILE))
         if block_end(st):
             rec["next_block"] = block_end(st)  # tell the learner its `line` in the closing message
+        # the round's claims go to the inbox now that its answers are in (issue #498): the first
+        # save's time, so that a save run again writes the same document
+        first_save = next(e["at"] for e in times["stamps"] if e.get("what") == "save")
+        submit = round_submission(work, st, rnd, first_save)
+        if submit:
+            rec["submit"] = submit
         rec["warnings"] = list(rec.get("warnings") or []) + warnings
         rec["transcript_chars"] = len(md)
         return rec
