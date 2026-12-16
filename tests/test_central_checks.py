@@ -982,6 +982,19 @@ def test_a_region_line_for_a_tag_whose_edition_was_never_checked_is_not_filed(co
     assert never[0] not in records(copy_ / "gc.json", "Europe")
 
 
+def test_a_region_line_is_never_downgraded_for_a_page_not_read(copy_):
+    """#504's downgrade is the edition's (a `current` rests the tag 90 days); a region answer
+    with no page read is filed as written, in the region's fields (#613: pinned by the filers)."""
+    a = sorted(records(copy_ / "gc.json", "Europe"))[0]
+    Path(copy_ / "region-europe_results_1.md").write_text(
+        "Tag: %s | current | - | search: https://example.org | none better\n" % a
+    )
+    filed = central(copy_, "--results", str(copy_ / "region-europe_results_1.md"))
+    assert filed["not_read"] == [] and filed["regional_filed"]["Europe"]["current"] == 1
+    r = records(copy_ / "gc.json", "Europe")[a]
+    assert r["region_status"] == "current" and "not_read" not in r
+
+
 # ---------------------------------------------------------------- #571 review: the readers' view
 
 

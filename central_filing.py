@@ -132,6 +132,105 @@ def region_keep(r):
     return out
 
 
+# The three kinds of results file (results_kind), each filed by a filer of its own (#613): which
+# tags it may answer when no list is beside it, which sets a line goes into, which lines it refuses,
+# whether a `current` with no page read is downgraded (#504), a superseded record's `why`, how its
+# lines are filed into one set, and which counts they join. file_central reads, verifies, sorts out
+# and reports; the filer answers for its kind alone.
+
+
+class EditionLines:
+    """An edition list's lines (`editions_results_<n>.md`): one answer for every set citing a tag,
+    filed into each with the record's region fields kept (#502)."""
+
+    why = "edition"  # a superseded record's `why`
+    tally, statuses = "filed", cme.GUIDELINE_STATUSES  # the counts its lines join
+    downgrades = True  # a `current` with no page read is filed `uncertain` (#504)
+
+    def asked(self, now, name):
+        return set().union(*now.values())
+
+    def targets(self, t, now, sets, name):
+        return [n for n in sets if t in now[n]]
+
+    def refused(self, sets, name, t, r):
+        return None
+
+    def file(self, s, n, mine, today, by_set):
+        idx = cme.guideline_records(s)
+        file_lines(s, mine, today, {t: region_keep(idx.get(t)) for t in mine}, "edition")
+
+
+class RegionLines:
+    """A set's region list's lines (`region-<set>_results_<n>.md`): that set's `region_*` fields;
+    a `superseded` replaces the tag in that set alone, by the region's own guideline (#502)."""
+
+    why = "region"
+    tally, statuses = "regional_filed", REGION_STATUSES
+    downgrades = False
+
+    def asked(self, now, name):
+        return now[name]
+
+    def targets(self, t, now, sets, name):
+        return [name]
+
+    def refused(self, sets, name, t, r):
+        if r["status"] == "changed":
+            return "changed is the edition's"
+        if not (cme.guideline_records(sets[name]).get(t) or {}).get("last_checked"):
+            return "its edition was never checked"
+        return None
+
+    def file(self, s, n, mine, today, by_set):
+        idx = cme.guideline_records(s)
+        for t, r in mine.items():
+            if r["status"] != "superseded":
+                rec = idx[t]
+                rec.update(region_checked=cme.iso(today), region_status=r["status"])
+                rec.pop("region_note", None)
+                if r["status"] == "uncertain" and r["note"]:
+                    rec["region_note"] = r["note"]
+        sup = {t: r for t, r in mine.items() if r["status"] == "superseded"}
+        file_lines(
+            s,
+            sup,
+            today,
+            {t: {"region_checked": cme.iso(today), "region_status": "superseded"} for t in sup},
+            "region",
+        )
+        for r in sup.values():  # the region's own guideline: asked of the region today
+            cme.guideline_records(s)[r["superseded_by"]].update(
+                region_checked=cme.iso(today), region_status="current"
+            )
+
+
+class SetLines:
+    """A set's own list's lines (`<set>_results_<n>.md`, or --region): both questions on one line,
+    as before #502, so the region is asked today too; the sets' answers are compared (`differs`)."""
+
+    why = "set"
+    tally, statuses = "filed", cme.GUIDELINE_STATUSES
+    downgrades = True
+
+    def asked(self, now, name):
+        return now[name]
+
+    def targets(self, t, now, sets, name):
+        return [name]
+
+    def refused(self, sets, name, t, r):
+        return None
+
+    def file(self, s, n, mine, today, by_set):
+        file_lines(s, mine, today, why="set")
+        for t, r in mine.items():
+            by_set.setdefault(t, {})[n] = (r["status"], r["superseded_by"])
+
+
+FILERS = {"editions": EditionLines(), "regional": RegionLines(), "set": SetLines()}
+
+
 def file_central(args, doc, path, sets, tags, today, marked=frozenset()):
     """--results: the checkers' lines filed (cmd_central_checks)."""
     verified = verify_results(args)
@@ -140,8 +239,10 @@ def file_central(args, doc, path, sets, tags, today, marked=frozenset()):
             refuse_twice(os.path.basename(f), cme.read_text(f))
     filed, regional_filed, missing, bad_total, not_listed, notes_to_check = {}, {}, [], 0, [], {}
     held, not_filed, by_set, read, not_read_all = [], [], {}, 0, []
+    tallies = {"filed": filed, "regional_filed": regional_filed}
     for f in args.results:
         kind, name = results_kind(f, sets, args.region)
+        filer = FILERS[kind]
         if not os.path.isfile(f):
             missing.append(f)
             continue
@@ -160,31 +261,24 @@ def file_central(args, doc, path, sets, tags, today, marked=frozenset()):
                 if line.startswith("- ")
             }
         else:
-            asked = set().union(*now.values()) if kind == "editions" else now[name]
+            asked = filer.asked(now, name)
         for t in sorted(set(results) & marked):
             not_filed.append({"set": name, "tag": t, "why": "not checkable"})
             del results[t]
         for t in sorted(set(results) - asked):
             not_listed.append(t)
             del results[t]
-        if kind == "editions":
-            targets = {t: [n for n in sets if t in now[n]] for t in results}
-        else:
-            targets = {t: [name] for t in results}
+        targets = {t: filer.targets(t, now, sets, name) for t in results}
         for t in sorted(results):
             r = results[t]
+            refused = filer.refused(sets, name, t, r) if targets[t] else None
             if not targets[t]:
                 not_listed.append(t)
                 del results[t]
-            elif kind == "regional" and r["status"] == "changed":
-                not_filed.append({"set": name, "tag": t, "why": "changed is the edition's"})
+            elif refused:
+                not_filed.append({"set": name, "tag": t, "why": refused})
                 del results[t]
-            elif kind == "regional" and not (cme.guideline_records(sets[name]).get(t) or {}).get(
-                "last_checked"
-            ):
-                not_filed.append({"set": name, "tag": t, "why": "its edition was never checked"})
-                del results[t]
-            elif kind != "regional" and not_read(r):
+            elif filer.downgrades and not_read(r):
                 why = not_read(r)
                 note = "Not read (%s)%s" % (why, ": " + r["note"] if r["note"] else ".")
                 results[t] = dict(
@@ -192,8 +286,7 @@ def file_central(args, doc, path, sets, tags, today, marked=frozenset()):
                 )
                 downgraded.append({"set": name, "tag": t, "why": why})
             elif r["status"] == "superseded":
-                why = {"editions": "edition", "regional": "region", "set": "set"}[kind]
-                if region_lapse(sets, t, {n: ("superseded", why) for n in targets[t]}):
+                if region_lapse(sets, t, {n: ("superseded", filer.why) for n in targets[t]}):
                     held.append({"set": name, "tag": t, "why": EVERY_SET_BY_REGION})
                     del results[t]
         to_check = sorted(t for t, r in results.items() if central_note_problem(r))
@@ -204,46 +297,14 @@ def file_central(args, doc, path, sets, tags, today, marked=frozenset()):
             if n not in touched:
                 continue
             s = sets[n]
-            idx = cme.guideline_records(s)
             mine = {t: r for t, r in results.items() if n in targets[t]}
-            if kind == "regional":
-                for t, r in mine.items():
-                    if r["status"] != "superseded":
-                        rec = idx[t]
-                        rec.update(region_checked=cme.iso(today), region_status=r["status"])
-                        rec.pop("region_note", None)
-                        if r["status"] == "uncertain" and r["note"]:
-                            rec["region_note"] = r["note"]
-                sup = {t: r for t, r in mine.items() if r["status"] == "superseded"}
-                file_lines(
-                    s,
-                    sup,
-                    today,
-                    {
-                        t: {"region_checked": cme.iso(today), "region_status": "superseded"}
-                        for t in sup
-                    },
-                    "region",
-                )
-                for r in sup.values():  # the region's own guideline: asked of the region today
-                    cme.guideline_records(s)[r["superseded_by"]].update(
-                        region_checked=cme.iso(today), region_status="current"
-                    )
-            elif kind == "editions":
-                file_lines(s, mine, today, {t: region_keep(idx.get(t)) for t in mine}, "edition")
-            else:  # both questions on one line: the region asked today too
-                file_lines(s, mine, today, why="set")
-                for t, r in mine.items():
-                    by_set.setdefault(t, {})[n] = (r["status"], r["superseded_by"])
-            for d in downgraded:
-                if d["tag"] in mine and kind != "regional":
+            filer.file(s, n, mine, today, by_set)
+            for d in downgraded:  # only a filer that downgrades has any
+                if d["tag"] in mine:
                     cme.guideline_records(s)[d["tag"]]["not_read"] = True
             s["updated"] = cme.iso(today)
         not_read_all += downgraded
-        statuses = REGION_STATUSES if kind == "regional" else cme.GUIDELINE_STATUSES
-        acc = (regional_filed if kind == "regional" else filed).setdefault(
-            name or EDITIONS, {k: 0 for k in statuses}
-        )
+        acc = tallies[filer.tally].setdefault(name or EDITIONS, {k: 0 for k in filer.statuses})
         for r in results.values():
             acc[r["status"]] += 1
     if not read:
