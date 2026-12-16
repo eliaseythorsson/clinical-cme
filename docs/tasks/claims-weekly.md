@@ -67,7 +67,7 @@ task and the audit's round are named from `RUN`, never from `TODAY`, so a second
   them in the report. Nothing of theirs is in `main`, so this run does their work again: the inbox
   merge from `state/merged`, `select` picks their points, the audit's sample can draw their claims
   (the 8-week exclusion sees only readings in `main`).
-- Batch folder `B=$W/_passage_w$TODAY`. Put `passage_claims.py`, `evidence_index.py` (repo root), `library_format.py` and `claims_format.py` (both `plugins/clinical-cme/skills/clinical-cme/scripts/cme_engine/`) from `$W/cme` into `$B/tools/`, and the default `blueprint.json` and `guideline_checks.json` (both `plugins/clinical-cme/skills/clinical-cme/templates/`) beside them.
+- Batch folder `B=$W/_passage_w$TODAY`. Put `passage_claims.py`, `passage_common.py`, `passage_pages.py`, `passage_misfiled.py`, `passage_editions.py`, `evidence_index.py` (repo root), `library_format.py` and `claims_format.py` (both `plugins/clinical-cme/skills/clinical-cme/scripts/cme_engine/`) from `$W/cme` into `$B/tools/`, and the default `blueprint.json` and `guideline_checks.json` (both `plugins/clinical-cme/skills/clinical-cme/templates/`) beside them.
 
 ### 3. Housekeeping
 
@@ -111,7 +111,7 @@ the bank's claims of the neighbouring points, #511). The doc's step 1 clone of t
 `$W/bank` (already there).
 
 - Open `passage-` PRs of an earlier run were closed in step 2; their points are selected again.
-- Batch name `w$TODAY`. **Select `-n 60`**, no `--prefer`. The bank is a fresh archive of `main`
+- Batch name `w$TODAY`. **Select `-n 60 --date $TODAY`**, no `--prefer`. The bank is a fresh archive of `main`
   after the inbox merge.
 - Gather, then review the gaps report (the doc's step 4) yourself; a point whose named source is
   not in the library goes on in the report as a list of tags for the owner to add (he updates the
@@ -136,6 +136,10 @@ the bank's claims of the neighbouring points, #511). The doc's step 1 clone of t
   (it appends to the same report). Claims still unread after that, or when the 3 hours would be
   passed: hold back every point holding one, whole (the brief's step 3), and send the rest.
   Never send part of a point.
+- **Points left empty** (#549, the doc's step 9): `empty ... --write $W/bank --date $TODAY` on
+  branch `passage-$RUN/empty` of `$W/bank`, `git add -A empty`, one PR "Passage claims
+  w$TODAY: points left empty (clinical-cme#549)" when it wrote a file, auto-merge as below. Its
+  `again` points go on report line 2.
 - **One PR per domain**, branch `passage-$RUN/<DOMAIN>`, titled "Passage claims w$TODAY: <DOMAIN>
   (clinical-cme#454)", the bank's `python3 check.py` and `python3 -m unittest discover -s tests`
   passing on each branch. Then turn on auto-merge for each. **No separate PR reviewer** (it is
@@ -195,7 +199,8 @@ report is counts.
 - Reply with the report, **5 lines or fewer**, and name `RUN` in line 5: (1) inbox: claims, readings, signatures merged, refused;
   demoted; (2) passage pass: points selected (and how many written again after a lapse), claims written (and how many of them for neighbouring
   points), claims sampled and faults by kind, kinds read in full (claims read, faults), points
-  held back, pages that answer no point (point, tag, page), PRs;
+  held back, points left empty (recorded; held back by `select`; left empty twice, by id: the
+  owner's list), pages that answer no point (point, tag, page), PRs;
   (3) audit: readings, disagreements, lapsed, editions to confirm (`old → new`), PR; (4) comments: read, suggestions written, notes; (5)
   token use (session and helpers), how the repos were reached (`repos: scope` or `repos: attached <names>`,
   README "Preflight"), time taken, open PRs, anything refused or skipped, and tags the owner

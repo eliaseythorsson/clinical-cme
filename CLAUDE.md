@@ -1,6 +1,6 @@
 # clinical-cme
 
-Source repo for the `clinical-cme` skill (currently version 8.13.0): blinded clinical
+Source repo for the `clinical-cme` skill (currently version 8.14.0): blinded clinical
 self-assessment rounds for physicians — MCQs, focused questions and a full case, with
 evidence-based feedback, reflection-informed spaced repetition and periodic reasoning review.
 
@@ -34,6 +34,12 @@ All must pass before committing; GitHub Actions runs tests and lint on every pul
 - `plugins/clinical-cme/` — the plugin, the only part that ships (manifest in
   `.claude-plugin/plugin.json`, `README.md`, `LICENSE.md`). Keep it free of personal/learner
   data and of anything for developers (tests, sim, docs stay at the repo root).
+- `plugins/clinical-cme/hooks/` — the fetch gate (ADR 0037): `hooks.json` registers
+  `fetch_gate.py` (standard library, no import from the engine); it answers `WebFetch` only
+  for the helpers in `agents/` that can fetch, from `fetch_hosts.txt`, and refuses the plugin's
+  agents a write to its own files. A host joins that list by its header's four conditions, as
+  one host unless marked as a tree; `tests/test_fetch_gate.py` pins the gate, and
+  `tests/fetch_gate_inversions.py` inverts each of its conditions on a temporary copy.
 - `plugins/clinical-cme/skills/clinical-cme/` — the skill folder (without plugins: copy it into a
   skills directory or zip it; it carries its own `LICENSE.md`).
   - `SKILL.md` — the round protocol, about 250 lines, only what needs judgement; procedure
@@ -63,7 +69,8 @@ All must pass before committing; GitHub Actions runs tests and lint on every pul
     docstring; the model passes are in `docs/*-pass.md`
   - `evidence_export.py` — the tester export (`docs/tester-export.md`)
   - `passage_claims.py` — the passage-claims pass for the claims bank
-    (`docs/passage-claims-pass.md`)
+    (`docs/passage-claims-pass.md`); it loads `passage_common.py`, `passage_pages.py`,
+    `passage_misfiled.py` and `passage_editions.py` from beside it, so a run copies all five
   - `evidence_recall.py` — how often `evidence-match` finds the page a bank claim cites, on a
     library of one's own (#552); prints counts only
 - `tests/` — pytest suite (`conftest.py` runs `cme.py` as the assistant does; `tests/fixtures/`:

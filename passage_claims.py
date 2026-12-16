@@ -13,12 +13,15 @@ What it prints holds ids, pages and counts, never a guideline's wording.
 
     python3 passage_claims.py select LIBRARY --bank BANK -n 100 [--prefer ID,PULM] [--only ...]
                               [--exclude points.json ...] [--seed 4420] [--out points.json]
+                              [--date YYYY-MM-DD]
         N decision points that have no passage claim in the bank yet (no claim whose id begins
         `pas-`) and at least one named source in the library: the domains of `--prefer` first,
         then the rest, each in an order drawn by the seed. A `nbr-` claim does not count.
         A point with claims that lapsed with their guideline (the passage pass's or the row
         pass's, `lib-`) is taken again, first, once the library holds the new edition and the
-        point has no passage claim from it yet (#546).
+        point has no passage claim from it yet (#546). A point the bank's record says a pass
+        left empty (`empty/`, below) is left for eight weeks after that pass (`--date`, default
+        today), or until a document of its sources changes (#549).
 
     python3 passage_claims.py gather LIBRARY POINTS.json --out FOLDER [--bank BANK]
                               [--cap 12000] [--ocr] [--urls urls.json] [--points ID ...]
@@ -71,7 +74,18 @@ What it prints holds ids, pages and counts, never a guideline's wording.
         (`log_notes`), the claims more like a neighbouring
         point than like their own (`misfiled`: compared with each point's decision and its other
         claims, the batch's and, with `--bank`, the bank's), and the claims the kind screen flags
-        (`kind_check`: id, point, kind). Exit 1 over the cap.
+        (`kind_check`: id, point, kind), the points a reader finished with no claim of their
+        own (`empty`), and those of them the bank's record already holds (`empty_again`, for
+        the owner's list). Exit 1 over the cap.
+
+    python3 passage_claims.py empty LIBRARY FOLDER --bank BANK --write CLONE [--date YYYY-MM-DD]
+        The bank's record of points left empty (#549), `empty/<DOMAIN>/<sub-topic>.jsonl`, a
+        point a line: {"point", "date", "tries", "sources": {each tag the decision names: the
+        hash of the library's file for it, or null}}. Writes into CLONE (a clone of the bank)
+        the files of the sub-topics it changes: the batch's `empty` points recorded (today, one
+        more try, their sources' files now), the batch's or the bank's points that have a claim
+        of their own now taken out (a file left with none is removed). Prints `recorded`,
+        `again` (left empty twice or more: the owner's list), `removed` and `files`.
 
     python3 passage_claims.py editions LIBRARY --bank BANK
         The bank's sources that the library holds a newer edition of (#517), for the owner to
@@ -88,26 +102,32 @@ A decision names its guideline by the blueprint's tag, which is never rewritten.
 `gather` therefore follow the successors on record (#546): the central checks' tags that every
 set calls superseded (`guideline_checks.json` beside this file, else the repository's), and
 over them the owner's rows in the bank's `successors.json` (`--bank`), the same two sources by
-the same rule as the bank's `audit.py lapse`. A replaced tag reads the newest edition's
-document, or none when the library does not hold it (the successor is then the missing source:
-nothing more is written from an edition whose claims lapse). Its claims take the new
-document's source; the old edition's card rows are not used; lapsed claims are not listed
+the same rule as the bank's `audit.py lapse` (a `successors.json` it refuses is refused here
+too, exit 2; a test runs both readers on the same cases). A replaced tag reads the newest
+edition's document, or none when the library does not hold it (the successor is then the
+missing source: nothing more is written from an edition whose claims lapse). Its claims take
+the new document's source; the old edition's card rows are not used; lapsed claims are not listed
 among those to avoid, since they are what is written again. `dups` faults a claim that takes a
 lapsed claim's id (the same point and words): reword it.
 
 Each input also lists the point's neighbours: the other points of its sub-topic and those whose
 decision shares two words with it (the blueprint's, `--blueprint` or as evidence_index finds it,
 and the topic cards'), so that a reader files a claim under the point whose decision it answers.
+
+Modules (#561), each importing only from those above it: `passage_common.py` (the loaders,
+words, the decision line), `passage_pages.py` (choosing a document's pages for a point),
+`passage_misfiled.py` (a claim more like a neighbour), `passage_editions.py` (successors and
+newer editions), and this file (the library, gather, copytest, dups, report, select and the
+command line). A run copies all five beside each other.
 """
 
 import argparse
 import collections
+import datetime
 import difflib
 import glob
 import hashlib
-import importlib.util
 import json
-import math
 import os
 import random
 import re
@@ -116,19 +136,55 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
-import unicodedata
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+if HERE not in sys.path:  # the tools folder of a run is no package; a test loads this by path
+    sys.path.append(HERE)
+from passage_common import (  # noqa: E402
+    NEIGHBOUR,
+    PASSAGE,
+    STOP,
+    cf,
+    decision_parts,
+    decision_text,
+    ei,
+    eight_words,
+    grams,
+    n_words,
+    named_sources,
+    part_terms,
+    read_json,
+    write_json,
+)
+from passage_editions import (  # noqa: E402
+    batch_empty,
+    dated_after,
+    due_again,
+    editions,
+    empty_record,
+    fingerprint,
+    held,
+    library_tags,
+    newest_editions,
+    run_day,
+    successor_rows,
+    successors,
+    update_record,
+    write_record,
+)
+from passage_misfiled import misfiled, word_weights  # noqa: E402
+from passage_pages import (  # noqa: E402
+    EMPTY,
+    choose_pages,
+    covered,
+    is_glossary,
+    matches,
+    number_key,
+)
 
 CAP = 12000  # words of passages a point's input holds at most (batch 2 had 6,000)
 CLAIMS_CAP = 10  # claims a point holds at most
-# A claim a reader writes for a neighbouring point, from the pages of the point it was reading
-# for (#514). Its id begins `nbr-`, not `pas-`, so `select` still takes the neighbour for its
-# own pass: the claim is kept the day it is found and no list of flags has to outlive the batch.
-PASSAGE, NEIGHBOUR = "pas-", "nbr-"
 NEIGHBOUR_CAP = 3  # claims for neighbouring points a point's file holds at most
-EMPTY = 25  # a page with fewer words than this has, in effect, no text layer
-SECTION_SPAN = 6  # pages either side of a card row its section is taken from, at most
-TOP_PER_PART = 3  # pages per part of the decision, by its words
-HEADING_PER_PART = 4  # pages per part whose section heading holds its words
 BODY_WORDS = 120  # words of body text a named source must give
 # the url a claim needs, as the bank's `check.py` takes it (#509): a source without one gives
 # claims that copytest would pass and the bank would refuse
@@ -171,18 +227,6 @@ INSTRUCTION_RE = re.compile(
     r"|language model)\b",
     re.I,
 )
-# where a guideline keeps the reasons for its recommendations apart from them (NICE's
-# "Rationale and impact", "Why the committee made the recommendations")
-RATIONALE_HEAD_RE = re.compile(
-    r"^\s*(?:rationale(?: and impact)?|why the (?:committee|panel|guideline group) made the "
-    r"recommendations?)\b",
-    re.I | re.M,
-)
-REC_NUMBER = r"\d+(?:\.\d+)+"
-REC_MENTION_RE = re.compile(
-    r"\brecommendations?\s+(%s)(?:\s*(?:to|and|-|–)\s*(%s))?" % (REC_NUMBER, REC_NUMBER),
-    re.I,
-)
 # a statement taken over from an earlier edition, whose reasons the document does not give
 CARRIED_RE = re.compile(
     r"\bcarried (?:over|forward)\b|\bunchanged from\b|\bremains? unchanged\b"
@@ -192,144 +236,6 @@ CARRIED_RE = re.compile(
     re.I,
 )
 NICE_DATE_RE = re.compile(r"\[\s*((?:19|20)\d\d)\b[^\]]{0,40}\]")
-GLOSSARY_RE = re.compile(
-    r"^\s*(?:terms used in this guideline|glossary|abbreviations(?: and acronyms)?|definitions"
-    r"|references|bibliography)\s*$",
-    re.I | re.M,
-)
-# the same heading opening the page and run on into its first entry: a page rebuilt from the
-# index's passages, where a heading line without a number is joined to the text after it
-GLOSSARY_START_RE = re.compile(
-    r"\s*(?:terms used in this guideline|glossary|abbreviations(?: and acronyms)?|definitions"
-    r"|references|bibliography)\s+(?=(?-i:[A-Z0-9(]))",
-    re.I,
-)
-PART_SPLIT_RE = re.compile(
-    r"\s*;\s*|,\s*and\s+|,\s*or\s+|\s+and\s+(?=whether\b|when\b|how\b)|\s+and\s+", re.I
-)
-STOP = frozenset(
-    """a an the of in on at to for and or with without by is are be been was were as from that
-    this than then it its their who which when where if not no may can should after before
-    during per into over under within between about also only all any each other such these
-    those""".split()  # noqa: SIM905 - a word list reads best as text
-)
-
-_MODULES = {}
-
-
-def ei():
-    """evidence_index.py from beside this file (which loads the library format beside it, or
-    from the plugin of the repository it is in)."""
-    if "ei" not in _MODULES:
-        path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "evidence_index.py")
-        spec = importlib.util.spec_from_file_location("evidence_index", path)
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
-        _MODULES["ei"] = module
-    return _MODULES["ei"]
-
-
-# ---------------------------------------------------------------- words
-
-
-def eight_words(text):
-    """The words the eight-word test compares (batch 2's fixed tokenizer): NFKC, dashes as
-    hyphens, line-end hyphens joined, and a word followed by a reference number
-    ("considered.174") split from it; decimals stay whole."""
-    s = unicodedata.normalize("NFKC", text or "").lower()
-    for dash in "‐‑‒–—":
-        s = s.replace(dash, "-")
-    s = re.sub(r"-\s*\n\s*", "", s)
-    out = []
-    for t in re.findall(r"[a-z0-9]+(?:[.,][0-9]+)*", s):
-        m = re.fullmatch(r"([a-z][a-z0-9]*?[a-z])[.,]([0-9][0-9.,]*)", t)
-        out += [m.group(1), m.group(2)] if m else [t]
-    return out
-
-
-def grams(words, n=8):
-    return {tuple(words[i : i + n]) for i in range(len(words) - n + 1)}
-
-
-def stem(word):
-    """A word as the page and the decision are matched by: its plural ending taken off, folded
-    once as the library folds text (British and American spelling alike), then cut to its first
-    six letters ("cultures", "culture" alike). The plural goes first and the fold only once:
-    folding turns "culture" into "cultuer" but leaves "cultures", and folds "care" to "caer" and
-    that again to "cer"."""
-    w = word.casefold().strip()
-    if len(w) > 4:
-        w = w[:-3] + "y" if w.endswith("ies") else w[:-1] if re.search(r"[^s]s$", w) else w
-    return ei().lf.fold_text(w).strip()[:6]
-
-
-def page_stems(text):
-    return {stem(w) for w in re.findall(r"[^\W_]+", text or "") if len(w) > 2}
-
-
-def page_terms(text):
-    """The stems a part of a decision is looked for on a page by: the page's stems and its short
-    words in capitals ("CT", "PE"), which a decision's words keep and `page_stems` leaves out
-    (#512)."""
-    short = {w.casefold() for w in re.findall(r"[^\W_]+", text or "") if len(w) < 3 and w.isupper()}
-    return page_stems(text) | short
-
-
-def n_words(text):
-    return len((text or "").split())
-
-
-# ---------------------------------------------------------------- the decision
-
-
-def decision_text(decision):
-    """The decision without the bracket of the sources it names."""
-    return ei().POINT_TAGS_RE.sub("", decision or "").strip()
-
-
-def named_sources(decision):
-    """The guideline tags the decision line names, in its order."""
-    m = ei().POINT_TAGS_RE.search(decision or "")
-    return [t.strip() for t in m.group(1).split(";") if t.strip()] if m else []
-
-
-def part_terms(part):
-    """{stem: word} of a part of a decision: its own words, without the question's frame."""
-    return {stem(w): w for w in ei().point_words(part).values()}
-
-
-def weighed_terms(terms, df, total):
-    """(the stems a part is looked for by in one document, its words the document does not
-    hold). Only a word the document holds can tell its pages apart, so a word on no page is not
-    asked for (#512: a decision's "counsel", a word its guideline never uses, left the part
-    unmatchable whatever page was gathered). A word on more than half the pages is the document's subject
-    and tells little: the two least common of those are used only when fewer than two rarer
-    words are left (a guideline on a part's own subject otherwise leaves it nothing, or one
-    chance word)."""
-    held = sorted((s for s in terms if df[s]), key=lambda s: (df[s], s))
-    limit = max(2, total * 0.5)
-    rare = [s for s in held if df[s] <= limit]
-    common = [s for s in held if df[s] > limit]
-    weighed = rare if len(rare) >= 2 else rare + common[:2]
-    return weighed, sorted(terms[s] for s in terms if not df[s])
-
-
-def decision_parts(decision):
-    """The parts of a decision that asks two things or more ("Whether repeat cultures and a
-    consultation are needed"): split at `;`, `, and`, `, or` and `and`; a part with fewer than
-    two words of its own is joined to the one before it (or after it), so that "Timing and need
-    of imaging" stays one part."""
-    text = decision_text(decision)
-    pieces = [p.strip(" ,.") for p in PART_SPLIT_RE.split(text) if p and p.strip(" ,.")]
-    parts = []
-    for p in pieces:
-        if parts and len(part_terms(parts[-1])) < 2:
-            parts[-1] = parts[-1] + " and " + p
-        elif parts and len(part_terms(p)) < 2:
-            parts[-1] = parts[-1] + " and " + p
-        else:
-            parts.append(p)
-    return parts or [text]
 
 
 # ---------------------------------------------------------------- the library
@@ -385,14 +291,7 @@ class Library:
     def follow(self, found):
         """Take the successors on record ({tag key: successor tag}, `successors`): a replaced
         tag then answers with the document of the newest edition down the chain."""
-        self.replaced = {}
-        for key in found:
-            new, seen = found[key], {key}
-            while ei().tag_key(new) in found and ei().tag_key(new) not in seen:
-                seen.add(ei().tag_key(new))
-                new = found[ei().tag_key(new)]
-            if ei().tag_key(new) not in seen:  # a chain that loops back replaces nothing
-                self.replaced[key] = new
+        self.replaced = newest_editions(found)
 
     def newest(self, tag):
         """The tag that replaced `tag` (the newest down the chain), or None."""
@@ -574,57 +473,6 @@ def source_for(tags, doc, claims, urls=None, first_pages=""):
 # ---------------------------------------------------------------- choosing the pages
 
 
-def is_glossary(text):
-    """A page of terms, abbreviations, references or contents: it matches the decision's words
-    without discussing it."""
-    head = "\n".join((text or "").splitlines()[:6])
-    if GLOSSARY_RE.search(head) or GLOSSARY_START_RE.match(text or ""):
-        return True
-    if len(re.findall(r"\bdoi\b|\bet al\b", text or "", re.I)) >= 8:
-        return True
-    # a table of contents: dotted leaders (counted, not lines: a page rebuilt from the index's
-    # passages has its lines joined), or most lines ending in a page number
-    lines = [x for x in (text or "").splitlines() if x.strip()]
-    ends = sum(1 for x in lines if re.search(r"\d\s*$", x))
-    dots = len(re.findall(r"\.{4,}|(?:\. ){3,}", text or ""))
-    return dots >= 8 or (ends >= 10 and ends >= 0.4 * len(lines))
-
-
-def number_key(number):
-    return tuple(int(x) for x in re.findall(r"\d+", number or ""))
-
-
-def in_range(number, first, last=None):
-    n, a = number_key(number), number_key(first)
-    if not n or not a:
-        return False
-    if not last:
-        return n == a
-    b = number_key(last)
-    return len(n) == len(a) == len(b) and a <= n <= b
-
-
-def rationale_pages(pages, numbers, after=0):
-    """{page: numbers} of the pages, after page `after`, of the part of a guideline that gives
-    the reasons for its recommendations (from its first rationale heading on) which name one of
-    `numbers` ("Recommendations 1.12.1 to 1.12.3"), with the page after each (the reasons run on);
-    issue #442 fault 3: NICE keeps them at the end, far from the recommendation."""
-    start = next(
-        (i for i, t in enumerate(pages, 1) if i > after and RATIONALE_HEAD_RE.search(t or "")), None
-    )
-    out = {}
-    if not start or not numbers:
-        return out
-    for i in range(start, len(pages) + 1):
-        for m in REC_MENTION_RE.finditer(pages[i - 1] or ""):
-            hit = [n for n in numbers if in_range(n, m.group(1), m.group(2))]
-            if hit:
-                out.setdefault(i, set()).update(hit)
-                if i + 1 <= len(pages):
-                    out.setdefault(i + 1, set()).update(hit)
-    return out
-
-
 def carried_rows(rows, year):
     """The card rows NICE dates before the document's year ("[2019]"): taken over from an
     earlier edition, their reasons are not in this one."""
@@ -633,110 +481,6 @@ def carried_rows(rows, year):
         m = NICE_DATE_RE.search(r.get("text") or "")
         if m and year and int(m.group(1)) < int(year):
             out.append(r.get("id"))
-    return out
-
-
-def choose_pages(pages, headings, rows, parts, numbers=()):
-    """{page: (priority, reasons, score)} of one document for a point: the card rows' pages
-    (0), the rationale linked to their numbers (1), the pages that best match each part of the
-    decision (2), the rest of the card rows' sections (3), the pages whose section headings hold
-    a part's words (4), and the pages next to a card row (5); with
-    {"parts": [the weighed words of each part], "absent": [each part's words the document does
-    not hold], "idf", "stems"}."""
-    total = len(pages)
-    stems = [page_terms(t) for t in pages]
-    head_stems = [page_stems(" ".join(sorted(headings.get(i + 1, ())))) for i in range(total)]
-    df = collections.Counter(s for st in stems for s in st)
-    idf = {s: math.log((total + 1) / (df[s] + 0.5)) for s in df}
-    out = {}
-
-    def add(page, prio, why, score=0.0):
-        if 1 <= page <= total:
-            old = out.get(page)
-            if old is None or prio < old[0]:
-                out[page] = (
-                    prio,
-                    [why] + (old[1] if old else []),
-                    max(score, old[2] if old else 0),
-                )
-            elif why not in old[1]:
-                old[1].append(why)
-
-    row_pages = sorted({int(r["page"]) for r in rows if r.get("page")})
-    for p in row_pages:
-        add(p, 0, "card row")
-    for p, nums in sorted(
-        rationale_pages(pages, list(numbers), after=max(row_pages or [0])).items()
-    ):
-        add(p, 1, "rationale for " + ", ".join(sorted(nums)))
-    weighed, absent = [], []
-    for n, part in enumerate(parts, 1):
-        found, lacking = weighed_terms(part_terms(part), df, total)
-        terms = set(found)
-        weighed.append(sorted(terms))
-        absent.append(lacking)
-        need = min(2, len(terms))
-        if not need:
-            continue
-        scored = []
-        for i in range(total):
-            if is_glossary(pages[i]) or n_words(pages[i]) < EMPTY:
-                continue
-            hits = terms & stems[i]
-            if len(hits) >= need:
-                score = sum(idf[s] for s in hits) + 0.5 * sum(
-                    idf.get(s, 0) for s in terms & head_stems[i]
-                )
-                scored.append((score, -i, i + 1))
-        best = sorted(scored, reverse=True)[:TOP_PER_PART]
-        for score, _, p in best:
-            add(p, 2, "part %d words" % n, score)
-        # a figure or a recommendation panel runs on to the next page (fault 4)
-        for _, _, p in best:
-            if p < total and not is_glossary(pages[p]):
-                add(p + 1, 5, "after a part %d page" % n)
-        heads = [
-            (len(terms & head_stems[i - 1]), -i, i)
-            for i in range(1, total + 1)
-            if len(terms & head_stems[i - 1]) >= need and not is_glossary(pages[i - 1])
-        ]
-        for _, _, p in sorted(heads, reverse=True)[:HEADING_PER_PART]:
-            add(p, 4, "part %d heading" % n)
-    for p in row_pages:
-        own = {h for h in headings.get(p, ())}
-        for q in range(p - SECTION_SPAN, p + SECTION_SPAN + 1):
-            if q != p and own & set(headings.get(q, ())):
-                add(q, 3, "card row's section")
-        for q in (p - 1, p + 1):
-            if 1 <= q <= total and not is_glossary(pages[q - 1]):
-                add(q, 5, "next to card row")
-    return out, {"parts": weighed, "absent": absent, "idf": idf, "stems": stems}
-
-
-def matches(parts_terms, stems):
-    """Whether a page's words match a part of the decision: two of its weighed words (its one,
-    when it has only one)."""
-    return any(terms and len(set(terms) & stems) >= min(2, len(terms)) for terms in parts_terms)
-
-
-def covered(parts_terms, stems_by_page, kept, absent=()):
-    """How the kept pages of one document match each part of the decision, {place from 1:
-    "no", "one" or "yes"}: a page matches a part when it holds two of its weighed words. A part
-    with one weighed word is matched by it: "yes" when that is its only word, "one" when the
-    document lacks its others (`absent`: each part's words the document does not hold), since
-    one word is thin ground. A part none of whose words the document holds is "no"; a part with
-    no word of its own is left out."""
-    out = {}
-    for n, terms in enumerate(parts_terms, 1):
-        lacking = absent[n - 1] if n <= len(absent) else []
-        need = min(2, len(terms))
-        if not need:
-            if lacking:
-                out[n] = "no"
-        elif not any(len(set(terms) & stems_by_page[doc][p - 1]) >= need for doc, p in kept):
-            out[n] = "no"
-        else:
-            out[n] = "one" if need == 1 and lacking else "yes"
     return out
 
 
@@ -765,76 +509,6 @@ def neighbours(point, decision, decisions, top=NEIGHBOURS):
             scored.append((-shared, other))
     for _, other in sorted(scored)[:top]:
         out[other] = decisions[other]
-    return out
-
-
-MISFILED_TOP = 3  # a point's statements most like the claim, averaged
-MISFILED_MARGIN = 0.10  # how much better than its own point a neighbour must match
-
-
-def _weights(texts):
-    """{stem: weight} of a body of statements: a stem in fewer of them weighs more."""
-    df = collections.Counter(w for t in texts for w in page_stems(t) - STOP)
-    n = len(texts)
-    return collections.defaultdict(
-        lambda: math.log(n + 1), {w: math.log((n + 1) / (k + 1)) for w, k in df.items()}
-    )
-
-
-def _vector(text, weights):
-    v = {w: weights[w] for w in page_stems(text) - STOP}
-    return v, math.sqrt(sum(x * x for x in v.values())) or 1.0
-
-
-def _cosine(a, b):
-    (va, na), (vb, nb) = a, b
-    if len(va) > len(vb):
-        va, vb = vb, va
-    return sum(x * vb[w] for w, x in va.items() if w in vb) / (na * nb)
-
-
-def misfiled(claims, decisions, docs=(), others=None, weights=None):
-    """[(claim id, its point, the point it fits better)]: a claim more like another point (of the
-    decisions given: the point's own and its neighbours') than like its own, by
-    MISFILED_MARGIN or more. A point is known by its decision line and by its other claims
-    (`others`: {point: [claim]}, the bank's and the batch's; the claim itself never counts):
-    the mean of the MISFILED_TOP closest, each word weighed by how rare it is among the
-    statements (`weights`, from `_weights`). A decision line alone is a handful of words, and a
-    claim of the sub-topic names its condition, which only one sibling's decision may hold: so
-    95% of the flags by decision words alone were false (#511). With `docs` (the point's meta
-    "docs"), only the points whose decision names the guideline the claim is from: a claim can
-    be filed only under a point that names its source (the copy test's rule), so a claim of one
-    guideline is not sent to a point of another that shares its words."""
-    others = others or {}
-    if weights is None:
-        texts = [decision_text(t) for t in decisions.values()]
-        texts += [c.get("statement") or "" for p in decisions for c in others.get(p, ())]
-        texts += [c.get("statement") or "" for c in claims]
-        weights = _weights(texts)
-    profile = {
-        p: [(None, _vector(decision_text(t), weights))]
-        + [(o.get("id"), _vector(o.get("statement"), weights)) for o in others.get(p, ())]
-        for p, t in decisions.items()
-    }
-    named = {p: {ei().tag_key(x) for x in named_sources(t)} for p, t in decisions.items()}
-    out = []
-    for c in claims:
-        own = c.get("point")
-        if own not in profile:
-            continue
-        v = _vector(c.get("statement"), weights)
-        score = {}
-        for p, vs in profile.items():
-            near = sorted((_cosine(v, x) for i, x in vs if i is None or i != c.get("id")))
-            near = near[-MISFILED_TOP:]
-            score[p] = sum(near) / len(near)
-        src = [d for d in docs if d.get("source") == c.get("source")]
-        if src:
-            keys = {ei().tag_key(src[0].get(k)) for k in ("tag", "named") if src[0].get(k)}
-            score = {p: n for p, n in score.items() if p == own or named[p] & keys}
-        best = max((p for p in score if p != own), key=lambda p: (score[p], p), default=None)
-        if best and score[best] - score[own] >= MISFILED_MARGIN:
-            out.append((c.get("id"), own, best))
     return out
 
 
@@ -1176,8 +850,8 @@ def gather(lib, points, out, claims=(), cap=CAP, urls=None, ocr=False, decisions
     for sub in ("in", "out", "log", "work"):
         os.makedirs(os.path.join(out, sub), exist_ok=True)
     decisions = decisions or lib.decisions()
-    meta = _read_json(os.path.join(out, "meta.json"), {})
-    gaps = {g["point"]: g for g in _read_json(os.path.join(out, "gaps.json"), [])}
+    meta = read_json(os.path.join(out, "meta.json"), {})
+    gaps = {g["point"]: g for g in read_json(os.path.join(out, "gaps.json"), [])}
     for point in points:
         if point not in decisions:
             gaps[point] = dict(point=point, error="no such point in the topic cards or blueprint")
@@ -1186,9 +860,9 @@ def gather(lib, points, out, claims=(), cap=CAP, urls=None, ocr=False, decisions
         with open(os.path.join(out, "in", point + ".txt"), "w", encoding="utf-8") as fh:
             fh.write(text)
         meta[point], gaps[point] = m, g
-    _write_json(os.path.join(out, "meta.json"), meta)
+    write_json(os.path.join(out, "meta.json"), meta)
     ordered = [gaps[p] for p in sorted(gaps) if "error" not in gaps[p]]
-    _write_json(os.path.join(out, "gaps.json"), ordered)
+    write_json(os.path.join(out, "gaps.json"), ordered)
     with open(os.path.join(out, "gaps.md"), "w", encoding="utf-8") as fh:
         fh.write(gaps_markdown(ordered))
     return [gaps[p] for p in points if p in gaps]
@@ -1205,19 +879,6 @@ def all_decisions(lib, blueprint=None):
                 out["%s#%d" % (sid, n)] = text
     out.update(lib.decisions())
     return out
-
-
-def _read_json(path, default):
-    if os.path.isfile(path):
-        with open(path, encoding="utf-8") as fh:
-            return json.load(fh)
-    return default
-
-
-def _write_json(path, data):
-    with open(path, "w", encoding="utf-8") as fh:
-        json.dump(data, fh, indent=1, ensure_ascii=False)
-        fh.write("\n")
 
 
 # ---------------------------------------------------------------- copytest
@@ -1254,32 +915,6 @@ def passage_count(claims):
 # checker (`report`'s `kind_check`), so the label is right where it is written: a dose lapses
 # on its product text and a threshold with its edition, and the signing page orders by kind.
 
-CLAIMS_FORMAT = "claims_format.py"
-REPO_CLAIMS_FORMAT = os.path.join(
-    "plugins", "clinical-cme", "skills", "clinical-cme", "scripts", "cme_engine", CLAIMS_FORMAT
-)
-
-
-def cf():
-    """claims_format.py from beside this file (the claims-weekly run copies it into its tools
-    folder), else from the plugin of the repository this file is in."""
-    if "cf" not in _MODULES:
-        here = os.path.dirname(os.path.abspath(__file__))
-        for path in (os.path.join(here, CLAIMS_FORMAT), os.path.join(here, REPO_CLAIMS_FORMAT)):
-            if os.path.isfile(path):
-                spec = importlib.util.spec_from_file_location("claims_format", path)
-                module = importlib.util.module_from_spec(spec)
-                keep, sys.dont_write_bytecode = sys.dont_write_bytecode, True
-                try:
-                    spec.loader.exec_module(module)
-                finally:
-                    sys.dont_write_bytecode = keep
-                _MODULES["cf"] = module
-                break
-        else:
-            raise SystemExit("claims_format.py is neither beside passage_claims.py nor in its repo")
-    return _MODULES["cf"]
-
 
 def kind_flag(claim):
     """True when a claim of a kind signing does not gate holds what may be a dose or a cut-off
@@ -1311,11 +946,11 @@ def copytest_point(lib, point, meta, input_text, claims, checked=None):
     out, seen = [], set()
     for c in claims:
         faults, notes = [], []
-        keys = set(c)
-        if FIELDS - keys:
-            faults.append("missing " + ",".join(sorted(FIELDS - keys)))
-        if keys - FIELDS - OPTIONAL:
-            faults.append("extra " + ",".join(sorted(keys - FIELDS - OPTIONAL)))
+        fields = set(c)
+        if FIELDS - fields:
+            faults.append("missing " + ",".join(sorted(FIELDS - fields)))
+        if fields - FIELDS - OPTIONAL:
+            faults.append("extra " + ",".join(sorted(fields - FIELDS - OPTIONAL)))
         st = c.get("statement") or ""
         home = c.get("point")
         other = home != point and home in near
@@ -1483,12 +1118,12 @@ def log_notes(folder):
     return out
 
 
-def report(folder, cap=CLAIMS_CAP, bank=()):
+def report(folder, cap=CLAIMS_CAP, bank=(), record=None):
     """The batch's counts and lists (see the module's docstring). `bank`: the bank's claims, by
     which `misfiled` knows the neighbouring points (without them, only by the batch's claims and
-    the decision lines)."""
-    meta = _read_json(os.path.join(folder, "meta.json"), {})
-    gaps = _read_json(os.path.join(folder, "gaps.json"), [])
+    the decision lines). `record`: the bank's record of points left empty (#549)."""
+    meta = read_json(os.path.join(folder, "meta.json"), {})
+    gaps = read_json(os.path.join(folder, "gaps.json"), [])
     per, wrong, kind_check = {}, [], []
     kinds, domains = collections.Counter(), collections.Counter()
     batch = {}
@@ -1514,7 +1149,7 @@ def report(folder, cap=CLAIMS_CAP, bank=()):
                 neighbour.append({"id": c.get("id"), "from": point, "point": c["point"]})
     texts = [c.get("statement") or "" for cs in others.values() for c in cs]
     texts += [decision_text(m.get("decision")) for m in meta.values() if m.get("decision")]
-    weights = _weights(texts)
+    weights = word_weights(texts)
     for point, claims in batch.items():
         per[point] = sum(1 for c in claims if not is_neighbour(c))
         if point in meta and meta[point].get("decision"):
@@ -1545,59 +1180,11 @@ def report(folder, cap=CLAIMS_CAP, bank=()):
         "kinds": dict(kinds),
         "domains": dict(domains),
         "gaps": {k: sum(len(g.get(k, [])) for g in gaps) for k, _ in GAP_KINDS},
+        # the points a reader finished with no claim of their own (#549: `empty` records them),
+        # and those of them the bank's record already holds, for the owner's list
+        "empty": batch_empty(folder, meta),
+        "empty_again": [p for p in batch_empty(folder, meta) if p in (record or {})],
     }
-
-
-CHECKS_FILE = "guideline_checks.json"
-REPO_CHECKS = os.path.join(
-    "plugins", "clinical-cme", "skills", "clinical-cme", "templates", CHECKS_FILE
-)
-SUCCESSORS_FILE = "successors.json"  # at the bank's root: the editions the owner confirmed
-
-
-def successors(bank=None, checks=None):
-    """{tag key: successor tag}, the successors on record, from the two sources of the bank's
-    `audit.py lapse` by its rule: a tag the central checks call `superseded` in every set that
-    holds it (`checks`, else `guideline_checks.json` beside this file, else the repository's),
-    and over them the owner's rows in the bank's `successors.json`."""
-    here = os.path.dirname(os.path.abspath(__file__))
-    found = {}
-    for path in (checks, os.path.join(here, CHECKS_FILE), os.path.join(here, REPO_CHECKS)):
-        if path and os.path.isfile(path):
-            seen = collections.defaultdict(list)
-            for group in (_read_json(path, {}).get("sets") or {}).values():
-                for r in group.get("records") or []:
-                    new = r.get("superseded_by") if r.get("status") == "superseded" else None
-                    seen[ei().tag_key(r.get("tag"))].append(new if isinstance(new, str) else None)
-            found = {k: v[0] for k, v in seen.items() if all(v) and ei().tag_key(v[0]) != k}
-            break
-    rows = _read_json(os.path.join(bank, SUCCESSORS_FILE), []) if bank else []
-    for r in rows if isinstance(rows, list) else []:
-        if isinstance(r, dict) and r.get("tag") and r.get("successor"):
-            found[ei().tag_key(r["tag"])] = r["successor"]
-    return found
-
-
-def due_again(lib, bank):
-    """The points to write again (#546): each holds a lapsed claim of a guideline whose newest
-    edition the library holds, and no passage claim (`pas-`) from that edition yet. The lapsed
-    claim may be the row pass's (`lib-`), which no task writes any more: the passage pass is
-    what writes its point again. A point the new edition gave no claim comes back each time:
-    the report names it (`no_claims_file`)."""
-    title = lambda c: ei().tag_key((c.get("source") or {}).get("title"))  # noqa: E731 - a key
-    have = collections.defaultdict(set)
-    for c in bank:
-        if str(c.get("id", "")).startswith(PASSAGE):
-            have[c.get("point")].add(title(c))
-    out = set()
-    for c in bank:
-        old = (c.get("source") or {}).get("title") if c.get("standing") == "lapsed" else None
-        doc = lib.doc_of(old) if old and lib.newest(old) else None
-        if doc is not None:
-            names = [lib.docs[doc].get("tag")] + list(lib.docs[doc].get("also") or [])
-            if not have[c.get("point")] & {ei().tag_key(t) for t in names if t}:
-                out.add(c.get("point"))
-    return out
 
 
 def select(points, bank, n, prefer=(), only=(), exclude=(), seed=4420, again=()):
@@ -1647,7 +1234,7 @@ def run_copytest(lib, folder, named, checked):
     if not os.path.isfile(meta_path):
         print("%s: no meta.json, so not a gathered batch folder: nothing was tested" % folder)
         return 2
-    meta = _read_json(meta_path, {})
+    meta = read_json(meta_path, {})
     unknown = [p for p in named if p not in meta]
     if unknown:
         print("not points of this batch (meta.json): %s: nothing was tested" % ", ".join(unknown))
@@ -1663,7 +1250,8 @@ def run_copytest(lib, folder, named, checked):
                 "%s %s"
                 % (point, "FAIL: no claims file" if not os.path.isfile(path) else "FAIL: no claims")
                 if named
-                else "%s: no claims file" % point
+                else "%s: %s"
+                % (point, "no claims file" if not os.path.isfile(path) else "no claims")
             )
             continue
         with open(os.path.join(folder, "in", point + ".txt"), encoding="utf-8") as fh:
@@ -1684,68 +1272,23 @@ def run_copytest(lib, folder, named, checked):
     return 1 if bad else 0
 
 
-# ---------------------------------------------------------------- newer editions (#517)
-
-YEAR_RE = re.compile(r"\b(?:19|20)\d\d\b")
-EDITION_WORDS = frozenset(("update", "updated", "focused", "expedited", "and"))
+DATE = "the day of the run, YYYY-MM-DD (default: today, UTC)"
 
 
-def tag_family(tag):
-    """(family, year) of a guideline tag: the tag folded as the bank compares titles, without
-    its years and the words an update adds; the latest year in it, or None."""
-    years = [int(y) for y in YEAR_RE.findall(str(tag or ""))]
-    words = cf()._claim_title({"source": YEAR_RE.sub(" ", str(tag or ""))}).split()
-    family = " ".join(w for w in words if w not in EDITION_WORDS)
-    return family, (max(years) if years else None)
+def today():
+    return datetime.datetime.now(datetime.timezone.utc).date().isoformat()
 
 
-def library_tags(db_path):
-    """The tags of the library's documents, from its database alone (no passage is read)."""
-    db = sqlite3.connect(db_path)
+def day_arg(value):
+    """`--date`: YYYY-MM-DD only (`run_day`); argparse exits 2 with the reason on any other."""
     try:
-        docs = [json.loads(j) for (j,) in db.execute("select json from documents")]
-    finally:
-        db.close()
-    return sorted({d["tag"] for d in docs if d.get("tag")})
+        return run_day(value).isoformat()
+    except ValueError as e:
+        raise argparse.ArgumentTypeError(str(e)) from None
 
 
-def editions(tags, claims, recorded=()):
-    """{"to_confirm": [...], "not_in_library": [...]}: the bank's sources with claims that lapse
-    with an edition, set against the library's tags. `recorded` holds the tags that already
-    have a successor on record. Tags and counts only."""
-    key = lambda t: cf()._claim_title({"source": t})  # noqa: E731 - a key
-    held = {key(t) for t in tags}
-    families = collections.defaultdict(list)
-    for t in tags:
-        family, year = tag_family(t)
-        if year:
-            families[family].append((year, t))
-    done = {key(t) for t in recorded}
-    live, name = collections.Counter(), {}
-    for c in claims:
-        source = c.get("source")
-        title = source.get("title") if isinstance(source, dict) else source
-        if (
-            title
-            and cf().CLAIM_LAPSES.get(c.get("kind")) == "edition"
-            and c.get("standing") not in ("withdrawn", "lapsed")
-        ):
-            live[key(title)] += 1
-            name.setdefault(key(title), str(title))
-    to_confirm, gone = [], []
-    for k in sorted(live):
-        if k in done:
-            continue
-        family, year = tag_family(name[k])
-        # a tag with no year can only be told from its family's dated tag once it is gone
-        later = [(y, t) for y, t in families[family] if key(t) != k and y > (year or 0)]
-        if later and (year or k not in held):
-            to_confirm.append(
-                {"tag": name[k], "successor": max(later)[1], "claims": live[k], "held": k in held}
-            )
-        elif k not in held:
-            gone.append({"tag": name[k], "claims": live[k]})
-    return {"to_confirm": to_confirm, "not_in_library": gone}
+# as audit.py lapse refuses the same file: nothing is followed, nothing written (#561)
+SUCCESSORS_REFUSED = "the successors on record are refused, as the bank's lapse refuses them: %s"
 
 
 def open_library(a, ocr=None):
@@ -1769,6 +1312,7 @@ def main(argv=None):
     s.add_argument("--seed", type=int, default=4420)
     s.add_argument("--out")
     s.add_argument("--from-index", metavar="DIR", help=FROM_INDEX)
+    s.add_argument("--date", type=day_arg, help=DATE)
     g = sub.add_parser("gather")
     g.add_argument("library", nargs="?")
     g.add_argument("points")
@@ -1794,13 +1338,22 @@ def main(argv=None):
     r.add_argument("folder")
     r.add_argument("--cap", type=int, default=CLAIMS_CAP)
     r.add_argument("--bank", help="a checkout of the bank: misfiled compares with its claims")
+    m = sub.add_parser("empty")
+    m.add_argument("library", nargs="?")
+    m.add_argument("folder")
+    m.add_argument("--bank", required=True)
+    m.add_argument("--date", type=day_arg, help=DATE)
+    m.add_argument("--write", required=True, metavar="ROOT", help="a clone of the bank")
+    m.add_argument("--from-index", metavar="DIR", help=FROM_INDEX)
     e = sub.add_parser("editions")
     e.add_argument("library", nargs="?")
     e.add_argument("--bank", required=True)
     e.add_argument("--from-index", metavar="DIR", help=FROM_INDEX)
     a = ap.parse_args(argv)
 
-    if a.cmd in ("select", "gather", "copytest", "editions") and not (a.library or a.from_index):
+    if a.cmd in ("select", "gather", "copytest", "editions", "empty") and not (
+        a.library or a.from_index
+    ):
         print("give the library folder, or --from-index DIR")
         return 2
     if a.cmd == "gather" and a.from_index and a.ocr:
@@ -1809,11 +1362,11 @@ def main(argv=None):
     if a.cmd == "editions":
         base = a.from_index or os.path.join(a.library, "_index")
         tags = library_tags(os.path.join(base, "library.db"))
-        recorded = [
-            r.get("tag")
-            for r in _read_json(os.path.join(a.bank, "successors.json"), [])
-            if isinstance(r, dict)
-        ]
+        try:
+            recorded = [tag for tag, _ in successor_rows(a.bank)]
+        except ValueError as e:
+            print(SUCCESSORS_REFUSED % e)
+            return 2
         claims = bank_claims(a.bank)
         out = editions(tags, claims, recorded)
         out["library_tags"] = len(tags)
@@ -1822,7 +1375,11 @@ def main(argv=None):
         return 0
     if a.cmd == "select":
         lib = open_library(a)
-        lib.follow(successors(a.bank))
+        try:
+            lib.follow(successors(a.bank))
+        except ValueError as e:
+            print(SUCCESSORS_REFUSED % e)
+            return 2
         bank = bank_claims(a.bank)
         # a point whose guideline was replaced may have lost its topic card with the old file:
         # the blueprint still holds it
@@ -1835,20 +1392,32 @@ def main(argv=None):
             for p, t in points.items()
             if any(lib.doc_of(x) is not None for x in named_sources(t))
         }
+        # a point a pass left empty waits, unless a document of its sources changed (#549)
+        record = empty_record(a.bank)
+        hold = held(lib, decisions, record, a.date or today())
+        later = dated_after(decisions, record, a.date or today())
+        decisions = {p: t for p, t in decisions.items() if p not in hold}
         again = due_again(lib, bank) & set(decisions)
         exclude = set()
         for f in a.exclude:
-            exclude |= set(_read_json(f, []))
+            exclude |= set(read_json(f, []))
         split = lambda x: {y.strip() for y in x.split(",") if y.strip()}  # noqa: E731 - a key
         chosen = select(
             decisions, bank, a.n, split(a.prefer), split(a.only), exclude, a.seed, again
         )
         if a.out:
-            _write_json(a.out, chosen)
+            write_json(a.out, chosen)
         print(
             "%d points (%s)"
             % (len(chosen), dict(collections.Counter(p.split("-")[0] for p in chosen)))
         )
+        if hold:
+            print("%d held back, left empty by a pass: %s" % (len(hold), " ".join(sorted(hold))))
+        if later:
+            print(
+                "%d entry of the record dated after %s, not held: %s"
+                % (len(later), a.date or today(), " ".join(later))
+            )
         if again:
             print(
                 "%d written again after a lapse: %s"
@@ -1866,9 +1435,13 @@ def main(argv=None):
             print(
                 "OCR asked for, but pdftoppm or tesseract is missing: empty pages are only flagged"
             )
-        lib.follow(successors(a.bank))
-        points = point_ids(a.only) or _read_json(a.points, [])
-        urls = _read_json(a.urls, {}) if a.urls else None
+        try:
+            lib.follow(successors(a.bank))
+        except ValueError as e:
+            print(SUCCESSORS_REFUSED % e)
+            return 2
+        points = point_ids(a.only) or read_json(a.points, [])
+        urls = read_json(a.urls, {}) if a.urls else None
         got = gather(
             lib,
             points,
@@ -1900,6 +1473,27 @@ def main(argv=None):
             )
         print("gaps report: %s" % os.path.join(a.out, "gaps.md"))
         return 0
+    if a.cmd == "empty":
+        lib = open_library(a)
+        try:
+            lib.follow(successors(a.bank))
+        except ValueError as e:
+            print(SUCCESSORS_REFUSED % e)
+            return 2
+        meta = read_json(os.path.join(a.folder, "meta.json"), {})
+        empty = batch_empty(a.folder, meta)
+        done = {c.get("point") for c in bank_claims(a.bank) if str(c.get("id")).startswith(PASSAGE)}
+        for point in meta:
+            path = os.path.join(a.folder, "out", point + ".jsonl")
+            mine = load_jsonl([path]) if os.path.isfile(path) else []
+            if any(not is_neighbour(c) for c in mine):
+                done.add(point)
+        prints = {p: fingerprint(lib, meta[p].get("decision")) for p in empty}
+        record = empty_record(a.bank)
+        new, said = update_record(record, empty, done, prints, a.date or today())
+        said["files"] = write_record(a.write, new, said["recorded"] + said["removed"])
+        print(json.dumps(said, indent=1))
+        return 0
     if a.cmd == "copytest":
         return run_copytest(open_library(a), a.folder, point_ids(a.points), a.checked)
     if a.cmd == "dups":
@@ -1921,7 +1515,7 @@ def main(argv=None):
         )
         return 1 if n_dup else 0
     if a.cmd == "report":
-        rep = report(a.folder, a.cap, bank_claims(a.bank))
+        rep = report(a.folder, a.cap, bank_claims(a.bank), empty_record(a.bank))
         print(json.dumps(rep, indent=1))
         return 1 if rep["over_cap"] else 0
     return 2
