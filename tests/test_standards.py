@@ -97,6 +97,11 @@ def test_every_brief_cites_the_rulebook():
         ("what a part-answer usually lacks", "standards_kits.md"),  # rule 8
         ("No episode is named in a kit", "standards_listening.md"),  # rule 8, Listening
         ("one `field: value` per line", "standards.md"),  # rule 9
+        # issue #554's four rules, each written once
+        ("where the source does not say, the text says so", "feedback_guide.md"),  # rule 11
+        ("restate, never point back", "feedback_live.md"),  # the examiner's live rules
+        ("a record, a letter or a form", "standards.md"),  # rule 4.1
+        ("and judgement calls", "standards_cards.md"),  # rule 13
     ],
 )
 def test_rule_text_is_written_once(sentence, home):
@@ -720,6 +725,54 @@ def test_internal_terms_found_and_clinical_text_passes():
         )
         == []
     )
+
+
+# Issue #554 item 2: the feedback restates what decides the answer where it uses it, and never
+# points the learner back to another place in the message. Made-up text.
+POINTERS = [
+    ("Switch once the four conditions above are met.", "the four conditions above"),
+    ("Both apply here: see above.", "see above"),
+    ("As noted earlier, the widget count decides.", "As noted earlier"),
+    ("Use the criteria listed above for the switch.", "the criteria listed above"),
+    ("The 3 rules below settle it.", "The 3 rules below"),
+    ("Treat as above.", "as above"),
+    ("The steps given earlier still hold.", "The steps given earlier"),
+]
+CLINICAL = [
+    "Treat when the temperature is above 38.5 °C.",
+    "A widget count above 4 settles it.",
+    "Grade 3 or above needs a second look.",
+    "The rash spread above the knee.",
+    "The two readings above the threshold came first.",
+    "Examplomycin given earlier that day did not help.",
+    "Keep the level below 30 and the dose below the maximum.",
+    "The pain started two days earlier.",
+    "The dermatome above was spared.",
+    "Risk factors such as earlier widget failure count.",  # #554: found on the claims bank
+]
+
+
+@pytest.mark.parametrize("text, found", POINTERS)
+def test_a_pointer_back_in_the_feedback_is_found(text, found):
+    assert cme.pointers_back(text) == [found]
+
+
+@pytest.mark.parametrize("text", CLINICAL)
+def test_clinical_above_below_and_earlier_are_not_pointers(text):
+    assert cme.pointers_back(text) == []
+
+
+def test_save_warns_on_a_pointer_back_in_the_feedback_as_sent(tmp_path):
+    sent = tmp_path / "feedback.md"
+    sent.write_text("Switch to oral once the four conditions above are met.\n", encoding="utf-8")
+    clean = tmp_path / "feedback_questions.md"
+    clean.write_text("Switch when the widget count is above 4.\n", encoding="utf-8")
+    warnings = []
+    cme._sent_text_warnings(str(clean), str(sent), None, warnings)
+    assert warnings == [
+        "the final feedback as sent points back instead of restating (the four conditions "
+        "above): feedback_live.md section 5"
+    ]
 
 
 # ---------------------------------------------------------------- #92: each role can reach the rules it is sent to

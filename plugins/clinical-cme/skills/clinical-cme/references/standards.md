@@ -99,7 +99,8 @@ with the `specialty`, before writing or grading.
    specialty; for a senior learner aiming at specialist-level decisions outside their own
    field, the calls a subspecialist would make. Nothing the learner says they already do
    comfortably is tested for its own sake, and nothing is tested that their stage never
-   decides.
+   decides. A decision is a clinical choice (what to do, give, order or conclude), never how
+   a record, a letter or a form is written.
 2. **How the feedback is written**, and how far behind the recommendation it goes (the
    evidence depth, `evidence_depth.md`): in `feedback_guide.md` §1.
    The kits' prepared blocks (rule 8) are written to it.

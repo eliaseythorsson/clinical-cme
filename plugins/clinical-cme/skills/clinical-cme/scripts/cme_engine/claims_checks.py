@@ -116,6 +116,9 @@ ITEM_FINDINGS = {
     "id_leak": (True, "claim ids in text the learner sees"),
     "solver_disagrees": (True, "the solver's answer differs from the key"),
     "second_answer": (True, "a second defensible answer the key does not accept"),
+    # issue #554: against the rulebook, read by the item checker without it (item_check.md)
+    "undefined_term": (True, "a term the learner would act on, its content not named"),  # rule 11
+    "not_clinical": (True, "the decision is how a document is written, not a clinical choice"),
     "teach_only_key": (False, "key: expert opinion, not yet signed"),
     "give_away": (False, "the stem gives the answer away"),
     "too_narrow": (False, "the key may be too narrow"),

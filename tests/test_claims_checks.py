@@ -13,6 +13,7 @@ import re
 
 import pytest
 
+from conftest import SKILL
 from examples import cme
 from test_author_claims import cite
 from test_finish_prepare import Next
@@ -242,6 +243,48 @@ def test_a_changed_claim_a_key_rests_on_is_a_key_contradicted(on):
     _, out = on.finish()
     assert out["contradicted"] == 1 and out["revise"] is True
     assert "Keys contradicted: 1" in read(on.p("next"), "evidence_questions.md")
+
+
+@pytest.mark.parametrize(
+    "kind, label",
+    [
+        # #554 item 1: a term the learner acts on, its content named nowhere (rule 11)
+        ("undefined_term", "a term the learner would act on, its content not named"),
+        # #554 item 3: a decision on how a document is written, not a clinical choice (rule 4.1)
+        ("not_clinical", "the decision is how a document is written, not a clinical choice"),
+    ],
+)
+def test_the_item_checks_rulebook_findings_send_back_once_then_reach_the_examiner(on, kind, label):
+    """Issue #554: two kinds the item check finds against the rulebook. Each sends the round back to
+    the author once; still found at the re-check, it is shown to the examiner beside its block,
+    never taken out of the kit (only a sentence beyond its claims is)."""
+    found = {
+        "kind": kind,
+        "item": "Q2",
+        "block": "Q2 model",
+        "sentence": "Check the widget panel before tuning.",
+        "note": "made-up finding: what the panel holds is named nowhere",
+    }
+    checks(on.p("next"), findings={"questions": [found]})
+    _, out = on.finish()
+    assert out["revise"] is True and out["checks"]["findings"] == {kind: 1}
+    rechecked(on.p("next"), findings={"questions": [found]})
+    _, out = on.finish("--revised")
+    assert out["stashed"] is True and out["checks"]["findings"] == {kind: 1}
+    evidence = on.payload()["files"]["evidence_questions.md"]
+    assert "**Status:** %s" % label in evidence
+    assert "widget panel" in cme.checks_flags(evidence)["Q2 model"][0]
+
+
+def test_the_item_check_brief_names_every_kind_the_engine_reads():
+    """The brief and ITEM_FINDINGS list the same kinds: a kind the brief names and the engine does
+    not know is dropped without a word (as `undefined_term` and `not_clinical` were before #554)."""
+    path = os.path.join(SKILL, "references", "item_check.md")
+    with open(path, encoding="utf-8") as fh:
+        brief = fh.read()
+    section = brief.split("## What to look for", 1)[1].split("\n## ", 1)[0]
+    listed = set(re.findall(r"`([a-z]+_[a-z_]+|[a-z]+)`", section)) - {"other_answers", "kind"}
+    assert listed == set(cme.ITEM_FINDINGS)
 
 
 def test_a_check_not_whole_stops_and_names_only_the_file(on):

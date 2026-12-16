@@ -63,7 +63,15 @@ from .evidence import (
 from .forms import FORM_KEY, round_from_form, write_grading_form
 from .keys import fill_round_from_keys, key_headers
 from .layout import session_path
-from .lint import KIT_HOOD, VERIFY_MARK_RE, hood_parts, internal_terms, is_hood_block, parse_blocks
+from .lint import (
+    KIT_HOOD,
+    VERIFY_MARK_RE,
+    hood_parts,
+    internal_terms,
+    is_hood_block,
+    parse_blocks,
+    pointers_back,
+)
 from .prepared import round_paper_notes
 from .record import learner_changes_md, record_round, reflect_round, report, round_from_entry
 from .round_text import (
@@ -609,8 +617,9 @@ def _save_target(work, info, cur, rnd):
 
 
 def _sent_text_warnings(feedback_questions, feedback, stage2, warnings):
-    """Warnings on the feedback as sent: the skill's own machinery named, or the draft's comment
-    lines left in. Logged as sent; next time, written for the learner."""
+    """Warnings on the feedback as sent: the skill's own machinery named, a pointer back where
+    the feedback should restate (#554), or the draft's comment lines left in. Logged as sent;
+    next time, written for the learner."""
     for label, path in (
         ("questions' feedback", feedback_questions),
         ("final feedback", feedback),
@@ -621,6 +630,12 @@ def _sent_text_warnings(feedback_questions, feedback, stage2, warnings):
             warnings.append(
                 "the %s as sent names the skill's own machinery (%s): feedback_guide.md "
                 "section 6.3" % (label, ", ".join(found))
+            )
+        back = pointers_back(read_text(path)) if path and label != "Stage 2" else []
+        if back:  # the results bank's Stage 2 is no feedback
+            warnings.append(
+                "the %s as sent points back instead of restating (%s): feedback_live.md "
+                "section 5" % (label, ", ".join(back))
             )
         if path and LEFTOVER_RE.search(read_text(path)):
             warnings.append(

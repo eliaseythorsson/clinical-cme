@@ -129,7 +129,9 @@ Aim for feedback the learner can read in roughly a third of their session time
 (`session_minutes`): about 1,200–2,000 words for a 20–30 minute session over both parts, less
 for shorter sessions. Each focused question takes about 150–300 words of it. Spend the words
 where the gaps are. Use headings, short paragraphs and the tables above so it scans quickly. Do
-not pad correct answers to look thorough.
+not pad correct answers to look thorough. **Restate, never point back**: where a list or a
+condition decides the answer, give it again, briefly, where it decides it, not "the four
+conditions above". `save` warns on such a pointer.
 
 **Tailoring always wins over speed.** About 30 seconds from the answers to the feedback is the
 target for a typical answer, which the prepared text makes possible; an answer outside the key,
