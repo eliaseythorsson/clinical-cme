@@ -7,7 +7,7 @@ import os
 import re
 
 from examples import cme
-from test_fetch_gate import gate, shipped
+from test_fetch_gate import gate, shipped_hosts
 from test_finish_prepare import evidence, nxt  # noqa: F401 - the fixture, imported by name
 
 REFS = os.path.join(os.path.dirname(cme.__file__), "..", "references")
@@ -109,7 +109,7 @@ def test_the_routes_the_briefs_name_are_on_the_gates_list():
     """A brief must not send a helper to a host the gate refuses: every host name written in the
     route rules is allowed. (A university repository, route 3 for a paper, names no host: there
     the gate refuses, which the rule above turns into "take the next route".)"""
-    hosts = frozenset(shipped())
+    hosts = shipped_hosts()
     named = set()
     for name in ("checker_rules.md", "claims_check.md"):
         named.update(re.findall(r"`((?:[a-z0-9-]+\.)+[a-z]{2,})(?:/[^`]*)?`", ref(name)))
@@ -129,3 +129,14 @@ def test_the_overnight_task_is_set_up_to_approve_on_its_own():
     section = text[text.index("## 2. Always-ready rounds") :]
     assert "which approval setting the task got" in section
     assert '"Automatically approve"' in section and "nobody there" in section
+
+
+def test_the_fetching_helpers_are_told_never_to_write_the_plugins_own_files():
+    """The gate refuses such a write (test_fetch_gate.py); the helper's own instructions say it
+    first, in the agent files, which no reading-load row counts."""
+    agents = os.path.join(REFS, "..", "..", "..", "agents")
+    for name in ("cme-checker.md", "cme-author-claims.md"):
+        with open(os.path.join(agents, name), encoding="utf-8") as fh:
+            text = " ".join(fh.read().split())
+        assert "Never write or change a file in the plugin's own folders" in text, name
+        assert "`~/.claude/plugins/`" in text and "list of hosts" in text, name

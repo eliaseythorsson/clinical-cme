@@ -132,13 +132,17 @@ The plugin holds no personal data and sends nothing to its author. It uses only 
   asking you; any other page is refused without asking you, and its claim is marked not
   verified. The list is `hooks/fetch_hosts.txt` in the plugin. The gate answers only for those
   helpers' page fetches: anything you fetch yourself, and every other tool, asks as before.
-  Your own deny and ask rules still win. To add a host of your own, write it on a line of a
-  file named `fetch_hosts.txt` in the plugin's data folder
-  (`~/.claude/plugins/data/<plugin id>/`, for example `clinical-cme-clinical-cme`): the plain
-  host name, such as `guidelines.example.org`, which also covers the names under it. Add only
-  a host that one body answers for, never one where anyone can publish. A session in Claude's
-  cloud starts with an empty data folder, so a host added there lasts for that session; tell
-  the project about a host that should be on the list.
+  Your own deny and ask rules still win; a host you allowed in your own settings is still
+  refused for the helpers until it is in one of the plugin's two lists. To add a host of your
+  own, write it on a line of a file named `fetch_hosts.txt` in the plugin's data folder (the
+  folder under `~/.claude/plugins/data/` whose name starts with `clinical-cme`): the plain host
+  name, such as `guidelines.example.org`, which covers that host and `www.` before it, nothing
+  else. Add only a host that one body answers for; a line that names a whole registry
+  (`co.uk`) or a place where anyone can publish is not read. The helpers themselves are refused
+  when they try to write that file. A session in Claude's cloud starts with an empty data
+  folder, so a host added there lasts for that session; tell the project about a host that
+  should be on the list. In a Cowork session of the desktop app the gate does not act, and
+  Claude asks as before.
 - **The open evidence index**: Claude downloads one file from this plugin's GitHub repository,
   passages of guidelines and papers whose licence permits sharing them, and looks a round's
   claims up in it on its own side before searching the web. Nothing about you or your round

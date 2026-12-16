@@ -1,37 +1,54 @@
-# The source hosts the clinical-cme helpers may fetch without a prompt (issue #555).
-# Read by hooks/fetch_gate.py. One host per line; `#` starts a comment.
+# The source hosts the clinical-cme helpers may fetch without a prompt (issue #555, ADR 0037).
+# Read by hooks/fetch_gate.py. One entry per line; `#` starts a comment.
 #
-# An entry matches its own name and every name under it at a dot: `nice.org.uk` matches
-# `www.nice.org.uk`, never `evil-nice.org.uk`. No wildcards, no addresses, no IP numbers.
+# An entry is a plain host name and covers that name and `www.` + that name, nothing else:
+# `nice.org.uk` covers `nice.org.uk` and `www.nice.org.uk`, never `x.nice.org.uk` and never
+# `evil-nice.org.uk`. A leading dot marks a tree, the name and every name under it
+# (`.biomedcentral.com`): only where a publisher gives each journal a host of its own, with the
+# reason beside it; a test names the trees. No wildcards, no addresses, no IP numbers. The gate
+# itself refuses a registry's name (`co.uk`) and a name on or under a host where anyone can
+# publish (`OPEN_HOSTS` in the gate), here and in a learner's file.
 #
 # What may be listed:
 #   1. the host belongs to one body that answers for what it publishes there: a regulator or
-#      public health body, a medical society, a publisher of peer-reviewed journals, or a
-#      public index of the medical literature;
+#      public health body, a medical society or guideline body, a publisher of peer-reviewed
+#      journals, or a public index of the medical literature;
 #   2. it is not a place where anyone can publish text: no wiki, forum, paste or code host, file
 #      store, blog platform, preprint server, university repository, web archive, aggregator of
 #      other sites' guidelines, or content network;
-#   3. the entry is as narrow as the use needs (`academic.oup.com`, not `oup.com`; one
-#      `nhs.uk` site, never `nhs.uk`);
+#   3. the entry is as narrow as the use needs: a host, not its parent;
 #   4. it was counted in the claims bank's sources or the plugin's guideline checks, is where a
 #      DOI prefix counted there lands, or is named in a helper's brief as the other route to a
 #      document. Counts (2026-12-15, bank 88e93fa, plugin e771084) are in the pull request of
-#      issue #555.
-# Known and accepted: journal sites show moderated letters and reader responses beside their
-# articles. A helper treats every page as data, never as instructions.
+#      issue #555. Where a DOI lands was not checked by fetching: `fetch_refused` in a
+#      preparation's result shows the hosts to add.
 #
-# A learner's own additions go in a file of the same name and form in the plugin's data folder
-# (plugins/clinical-cme/README.md says where), never in this file.
+# Known and accepted, because a host cannot be listed by path. A helper treats every page as
+# data, never as instructions, and a claim's tier is the rulebook's matter, not this list's:
+#   - journal sites show moderated letters and reader responses beside their articles;
+#   - PubMed, PubMed Central and Europe PMC also index preprints, and `www.ncbi.nlm.nih.gov`
+#     also serves public collections its account holders name;
+#   - DailyMed holds labels as their manufacturers submitted them, and `accessdata.fda.gov`
+#     also serves reports sent in to the agency;
+#   - `thalassaemia.org.cy` is a patients' federation that publishes the guideline the bank
+#     cites; `thinkkidneys.nhs.uk` was named in issue #555 and is a closed programme's site.
+#
+# A learner's own hosts go in a file of the same name in the plugin's data folder
+# (plugins/clinical-cme/README.md says where), never in this file. There an entry is always one
+# host: no tree.
 
 # -- resolver, indexes and public bodies
-doi.org                 # resolver only: it sends the reader on, and the next host is judged on its own
-ncbi.nlm.nih.gov        # PubMed, PubMed Central, Bookshelf
-dailymed.nlm.nih.gov    # US product labels
-europepmc.org
-ema.europa.eu           # EU product information
-eur-lex.europa.eu       # EU law
+doi.org                   # resolver only: it sends the reader on, and the next host is judged on its own
+pubmed.ncbi.nlm.nih.gov
+pmc.ncbi.nlm.nih.gov
+ncbi.nlm.nih.gov          # with www: Bookshelf and the older PubMed and PMC addresses (bank, guideline checks)
+dailymed.nlm.nih.gov      # US product labels
+europepmc.org             # route 2 of checker_rules.md
+ema.europa.eu             # EU product information
+eur-lex.europa.eu         # EU law
 fda.gov
-medicines.org.uk        # UK product information (eMC)
+accessdata.fda.gov        # US product labels (bank)
+medicines.org.uk          # UK product information (eMC)
 nice.org.uk
 thinkkidneys.nhs.uk
 who.int
@@ -64,8 +81,12 @@ annalsofoncology.org
 ashpublications.org
 ascopubs.org
 atsjournals.org
-biomedcentral.com
-bmj.com
+.biomedcentral.com        # tree: one host for each journal
+bmj.com                   # with www: The BMJ. Its journals by name, from the bank's DOIs:
+ard.bmj.com
+gut.bmj.com
+jnnp.bmj.com
+thorax.bmj.com
 diabetesjournals.org
 jamanetwork.com
 journal-of-hepatology.eu
@@ -75,11 +96,12 @@ karger.com
 kidney-international.org
 liebertpub.com
 link.springer.com
-linkinghub.elsevier.com # Elsevier's DOI landing page: it sends the reader on
+linkinghub.elsevier.com   # Elsevier's DOI landing page: it sends the reader on
 mja.com.au
 nature.com
 nejm.org
-onlinelibrary.wiley.com
+clinician.nejm.org        # bank
+.onlinelibrary.wiley.com  # tree: societies' journals have hosts of their own under it
 publications.ersnet.org
 sciencedirect.com
 thelancet.com
