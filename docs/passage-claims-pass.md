@@ -73,6 +73,16 @@ Setup, once per session. `W` is the workspace folder, `B=$W/_passage_<batch>` th
    record, or the decision names other sources). `select` prints them ("held back, left empty
    by a pass"). Without the record, such a point came back every week for nothing (about
    21,500 reader tokens a time, #454).
+   **A point short of a source** (#581): a point with a `pas-` claim is taken again, after the
+   points due after a lapse and before the rest, when a named source the library holds gave it no live `pas-` claim (its pass drew on one
+   of two guidelines only; or its one `pas-` claim was added by hand, as in bank#56, and it
+   never had a pass of its own). `select` prints them ("taken again for a named source with
+   no claim", with the tags). Its input names the sources under `SOURCES WITHOUT A CLAIM`, and
+   its `ROOM` line counts the passage claims it holds. A pass that still leaves such a source
+   without a claim is recorded with the points left empty (`report`'s `short`, step 9), so
+   `select` leaves it for eight weeks as above. A claim added by hand outside a pass takes no
+   `pas-` id: such an id takes the point out of `select`'s pool for every source the claim
+   is not from, and for a point of one source, for good (RHEUM-03b#2).
 3. **Gather** the inputs:
    `python3 $B/tools/passage_claims.py gather $B/points.json --from-index $X --out $B --bank
    $B/bank/clinical-cme-claims-main [--urls $B/urls.json]`.
@@ -161,7 +171,9 @@ Setup, once per session. `W` is the workspace folder, `B=$W/_passage_<batch>` th
    by id, the gaps left open. No guideline wording.
 
    **The points left empty** (#549): `report`'s `empty` lists the points a reader finished with
-   no claim of its own, `empty_again` those the bank's record already holds. On a branch
+   no claim of its own, `empty_again` those the bank's record already holds, `short` those
+   with claims of their own but none from a named source they were given (#581; recorded
+   too, and taken out once each source has given a claim). On a branch
    `passage-<batch>/empty` of a clone of the bank's `main`, run `python3 $B/tools/passage_claims.py
    empty --from-index $X $B --bank $B/bank/clinical-cme-claims-main --write <the clone> --date
    <today>`, then `git add -A empty` and one PR, "Passage claims <batch>: points left empty
@@ -196,7 +208,9 @@ instructions may name for temporary files, `/tmp` and every other temporary fold
 
 1. `date -u +%FT%TZ > "$B/log/<POINT>.txt"`.
 2. Read `"$B/in/<POINT>.txt"` whole (in pieces with `sed -n 'a,bp'` if long). It holds the
-   `DECISION` and its `PARTS`; `GAPS` (a named source not in the library, a source with no https
+   `DECISION` and its `PARTS`; `SOURCES WITHOUT A CLAIM` on a point taken again for a source
+   that gave it none (read that source's pages first; the bank's claims of the point, listed
+   below, already cover the others); `GAPS` (a named source not in the library, a source with no https
    url, a part no page matches, a page without text, pages the cap cut: do not hunt for what the
    gaps say is absent, and write no claim from a source with no https url);
    `OTHER DECISION POINTS NEAR THIS ONE`; the bank's claims, which you must not repeat even
@@ -305,8 +319,8 @@ ids, verdicts, pages and counts, never guideline wording.
    unread: every point holding one is **held back whole** (all its claims, of every kind, leave
    the batch and its PRs, listed by point id). A held point has no claim in the bank, so a later
    `select` picks it again and it is written afresh; nothing of it is kept, so nothing has to be
-   stored outside the batch folder. Never send part of a point: `select` skips a point with any
-   `pas-` claim in the bank, so the held part would never come back. A `nbr-` claim is apart:
+   stored outside the batch folder. Never send part of a point: `select` skips a point with a
+   `pas-` claim from each of its sources, so the held part would never come back. A `nbr-` claim is apart:
    unread, it alone is left out, whatever happens to the point whose file holds it. Kind mislabels count apart:
    relabel them all (every dose and threshold claim, and every claim `report` lists under
    `kind_check`: a recommendation or mechanism with a figure, an epidemiology claim with a

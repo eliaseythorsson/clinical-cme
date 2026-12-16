@@ -133,6 +133,62 @@ def test_a_learner_without_a_library_has_no_misses(work):
     assert out["indexes"] == [] and "library" not in out and "then" not in out
 
 
+def test_a_library_brought_in_without_rows_sends_the_checker_to_no_file_about_rows(work):
+    """Issue #567: the learner keeps a library (the ledger names it), its passages are in the
+    work folder but it has no rows, and no row is cited: no row can come back, so no `read`."""
+    from test_evidence import PERSONAL, write
+
+    state = work.p("state_read.json")
+    with open(state, "w", encoding="utf-8") as f:
+        json.dump({"profile": {"library": "someone/their-library"}}, f)
+    work.write("work.json", {"state": state})
+    write(work.p("library.jsonl.gz"), PERSONAL)
+    out = work.run_json(
+        "evidence-match", "--work", work.path,
+        "--find", "1=atrial fibrillation; anticoagulation", "--tag", "1=ESC AF 2024",
+    )  # fmt: skip
+    assert out["indexes"][0]["source"] == "personal" and "rows" not in out["indexes"][0]
+    assert out["claims"][0]["found"] and "rows" not in out["claims"][0]
+    assert "read" not in out and "misses" not in out and "then" not in out
+
+
+# Each cause of the `read` line, alone (issue #567): dropping any one of them turns a test red.
+
+
+def test_a_library_brought_in_with_rows_gives_the_read_line_by_its_rows_alone(work):
+    library(work)  # the database with rows; no ledger names a library, nothing is cited
+    out = match(work, "zebra; paddock")
+    assert out["indexes"][0]["source"] == "personal" and out["indexes"][0]["rows"]
+    assert "misses" not in out
+    assert "evidence_rows.md" in out["read"]
+
+
+def test_misses_alone_give_the_read_line(work):
+    from test_evidence import OPEN, write
+
+    state = work.p("state_read.json")
+    with open(state, "w", encoding="utf-8") as f:
+        json.dump({"profile": {"library": "someone/their-library"}}, f)
+    work.write("work.json", {"state": state})
+    write(work.p("evidence_open.jsonl.gz"), OPEN, plain=True)  # an index without rows
+    out = work.run_json("evidence-match", "--work", work.path, "--find", "1=sepsis; fluids")
+    assert [i["source"] for i in out["indexes"]] == ["open"] and "rows" not in out["indexes"][0]
+    assert out["misses"] == ["1"]
+    assert "evidence_rows.md" in out["read"]
+
+
+def test_a_cited_row_alone_gives_the_read_line(work):
+    from test_evidence import OPEN, write
+
+    write(work.p("evidence_open.jsonl.gz"), OPEN, plain=True)  # no rows, no library kept
+    out = work.run_json(
+        "evidence-match", "--work", work.path, "--find", "1=sepsis; fluids", "--row", "1=r-none"
+    )
+    assert out["claims"][0]["cited"] == [{"row": "r-none", "found": False}]
+    assert "rows" not in out["indexes"][0] and "misses" not in out
+    assert "evidence_rows.md" in out["read"]
+
+
 # ---------------------------------------------------------------- the steps, counted
 
 
