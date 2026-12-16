@@ -246,6 +246,11 @@ FACT_BLANKS = [
     "as needed",
     "within 1 hour",
     "two of three criteria",
+    # the review of #584 (N2): a figure, a comparison or a named trigger makes it a criterion
+    "once clinically stable for 24 hours",
+    "considered positive above 0.5",
+    "as safe as warfarin",
+    "when indicated by culture",
 ]
 
 
@@ -266,7 +271,7 @@ def test_a_blank_that_holds_a_judgement_is_a_judgement_call_for_the_author(tmp_p
     ]
     assert blank in found[0]["detail"]  # the details go to lint.md, for the author only
     assert not [p for p in lint["blocking"] if "card" in p]  # never a block
-    lines = [line for line in cme.lint_lines(lint) if "judgement" in line]
+    lines = [line for line in cme.lint_lines(lint) if "rule 13" in line]  # never known facts
     assert lines == [
         "kit_questions.md: 1 card whose blank is a judgement, not a fact to check: blank a drug, "
         "a figure or a criterion (references/standards_cards.md, rule 13)"

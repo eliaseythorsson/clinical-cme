@@ -634,8 +634,8 @@ def _sent_text_warnings(feedback_questions, feedback, stage2, warnings):
         back = pointers_back(read_text(path)) if path and label != "Stage 2" else []
         if back:  # the results bank's Stage 2 is no feedback
             warnings.append(
-                "the %s as sent points back instead of restating (%s): feedback_live.md "
-                "section 5" % (label, ", ".join(back))
+                "the %s as sent points back instead of restating (%s): feedback_guide.md "
+                "section 6.3 (rule 11)" % (label, ", ".join(back))
             )
         if path and LEFTOVER_RE.search(read_text(path)):
             warnings.append(

@@ -99,7 +99,7 @@ def test_every_brief_cites_the_rulebook():
         ("one `field: value` per line", "standards.md"),  # rule 9
         # issue #554's four rules, each written once
         ("where the source does not say, the text says so", "feedback_guide.md"),  # rule 11
-        ("restate, never point back", "feedback_live.md"),  # the examiner's live rules
+        ("never pointed back to", "feedback_guide.md"),  # rule 11: author and examiner
         ("a record, a letter or a form", "standards.md"),  # rule 4.1
         ("and judgement calls", "standards_cards.md"),  # rule 13
     ],
@@ -737,6 +737,13 @@ POINTERS = [
     ("The 3 rules below settle it.", "The 3 rules below"),
     ("Treat as above.", "as above"),
     ("The steps given earlier still hold.", "The steps given earlier"),
+    # misses the review of #584 found (N2), each now caught
+    ("Use the above criteria for the switch.", "the above criteria"),
+    ("The aforementioned conditions apply.", "The aforementioned conditions"),
+    ("As discussed in the previous section, it decides.", "in the previous section"),
+    ("Switch once the four conditions I gave above are met.", "the four conditions I gave above"),
+    ("As noted before, the widget count decides.", "As noted before"),
+    ("As discussed earlier in this message, it decides.", "As discussed earlier"),
 ]
 CLINICAL = [
     "Treat when the temperature is above 38.5 °C.",
@@ -749,7 +756,35 @@ CLINICAL = [
     "The pain started two days earlier.",
     "The dermatome above was spared.",
     "Risk factors such as earlier widget failure count.",  # #554: found on the claims bank
+    # clinical uses the review of #584 found flagged (N2), and the forms it named as misses that
+    # are clinical more often than not: "continue as before" is the same regimen, "refer back to"
+    # sends the patient, not the reader
+    "The three readings above target came first.",
+    "These factors above all decide the dose.",
+    "Use the criteria given earlier in pregnancy.",
+    "Those features earlier in the course were missed.",
+    "Planned as above-knee amputation.",
+    "Continue examplomycin as before.",
+    "The widget count from before the fall was normal.",
+    "Refer back to the referring team.",
+    # a figure after the pointer word is a value, whatever comes before it (#584 review, N1)
+    "Doses as given above 2 g are rare.",
+    "The criteria listed above 38.5 °C apply to adults.",
+    # a count before "above" is a pointer only when the sentence or clause ends after it
+    "The two readings above ninety came first.",
 ]
+
+
+def test_each_pointer_is_named_once():
+    assert cme.pointers_back("See above. Then see above. See above.") == ["See above", "see above"]
+
+
+def test_the_results_bank_is_no_feedback_and_is_not_warned_on(tmp_path):
+    bank = tmp_path / "stage2.md"
+    bank.write_text("Results as above.\n", encoding="utf-8")
+    warnings = []
+    cme._sent_text_warnings(None, None, str(bank), warnings)
+    assert warnings == []
 
 
 @pytest.mark.parametrize("text, found", POINTERS)
@@ -771,7 +806,7 @@ def test_save_warns_on_a_pointer_back_in_the_feedback_as_sent(tmp_path):
     cme._sent_text_warnings(str(clean), str(sent), None, warnings)
     assert warnings == [
         "the final feedback as sent points back instead of restating (the four conditions "
-        "above): feedback_live.md section 5"
+        "above): feedback_guide.md section 6.3 (rule 11)"
     ]
 
 

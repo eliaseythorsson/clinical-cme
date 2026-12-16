@@ -40,7 +40,8 @@ What the heuristics look at, so that a finding can be judged:
   judgement: "clinically" with appropriate, reasonable, indicated, safe or stable; "when",
   "where", "if", "as" or "once" with appropriate, indicated, reasonable, safe, stable or
   feasible; clinical judgement, discretion, case by case, individualised, consider. Blank the
-  fact the judgement turns on (a drug, a figure, a criterion), or write no card.
+  fact the judgement turns on (rule 13), or write no card. A blank with a figure, "as safe as" or
+  "indicated by" is a criterion and passes.
 
 - **Listening keywords**: each topic line's `names:` and `broad:` fields. A field is in form
   when it holds at least one keyword, in plain words separated by `;` (no link, no markup). A

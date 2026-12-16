@@ -195,6 +195,7 @@ def test_a_round_without_faults_publishes_with_its_evidence_written_from_the_che
         "not verified": 0,
     }
     assert out["checks"]["findings"] == {} and out["contradicted"] == 0
+    assert "unknown_kinds" not in out["checks"]
     assert "Widget" not in r.stdout and "widget" not in r.stdout  # counts only
     evidence = on.payload()["files"]["evidence_questions.md"]
     assert (
@@ -276,15 +277,72 @@ def test_the_item_checks_rulebook_findings_send_back_once_then_reach_the_examine
     assert "widget panel" in cme.checks_flags(evidence)["Q2 model"][0]
 
 
-def test_the_item_check_brief_names_every_kind_the_engine_reads():
-    """The brief and ITEM_FINDINGS list the same kinds: a kind the brief names and the engine does
-    not know is dropped without a word (as `undefined_term` and `not_clinical` were before #554)."""
-    path = os.path.join(SKILL, "references", "item_check.md")
-    with open(path, encoding="utf-8") as fh:
+def item_check_brief():
+    with open(os.path.join(SKILL, "references", "item_check.md"), encoding="utf-8") as fh:
         brief = fh.read()
-    section = brief.split("## What to look for", 1)[1].split("\n## ", 1)[0]
-    listed = set(re.findall(r"`([a-z]+_[a-z_]+|[a-z]+)`", section)) - {"other_answers", "kind"}
-    assert listed == set(cme.ITEM_FINDINGS)
+    return brief.split("## What to look for", 1)[1].split("\n## ", 1)[0], brief
+
+
+def test_the_item_check_brief_names_every_kind_the_engine_reads():
+    """The brief and ITEM_FINDINGS list the same kinds (#554): the kinds of its bullets, and those
+    it reads from the solver's file, in their own line."""
+    section, _ = item_check_brief()
+    bullets = re.findall(r"^- `(\w+)`:", section, re.M)
+    solver = re.search(r"^- from the solver's file.*?(?=^- |\Z)", section, re.M | re.S).group(0)
+    listed = bullets + re.findall(r"`(\w+)` \(|`(\w+)`(?: and|,)", solver)
+    listed = {k for x in listed for k in ((x,) if isinstance(x, str) else x) if k}
+    assert listed == set(cme.ITEM_FINDINGS) and len(bullets) == len(set(bullets))
+
+
+def test_the_brief_says_which_kinds_send_the_round_back_as_the_engine_does():
+    """The brief counts the kinds that send back ("the first six kinds"): the count must follow
+    ITEM_SEND_BACK (#554 review, N4)."""
+    section, brief = item_check_brief()
+    bullets = re.findall(r"^- `(\w+)`:", section, re.M)
+    words = dict(
+        zip(["one", "two", "three", "four", "five", "six", "seven", "eight", "nine"], range(1, 10))
+    )
+    m = re.search(r"the first (\w+) kinds, `(\w+)` or `(\w+)` sends", " ".join(brief.split()))
+    named = set(bullets[: words[m.group(1)]]) | {m.group(2), m.group(3)}
+    assert named == set(cme.ITEM_SEND_BACK)
+
+
+def test_a_finding_of_a_kind_the_engine_does_not_know_is_kept_and_named(on):
+    """Review of #584, M2: a kind the item checker misspells or makes up is never dropped without a
+    word. It is counted by its name, shown to the examiner beside its block, never sends the round
+    back, and `finish-prepare` warns, naming the kind only."""
+    odd = {
+        "kind": "undefined-term",
+        "item": "Q2",
+        "block": "Q2 model",
+        "sentence": "Check the widget panel before tuning.",
+        "note": "made-up finding of a misspelt kind",
+    }
+    checks(on.p("next"), findings={"questions": [odd]})
+    r, out = on.finish()
+    assert out["revise"] is False and out["stashed"] is True
+    assert out["checks"]["findings"] == {}
+    assert out["checks"]["unknown_kinds"] == {"undefined-term": 1}
+    said = [w for w in out["warnings"] if "does not know" in w]
+    assert said == [
+        "the item check wrote 1 finding(s) of a kind the engine does not know (undefined-term): "
+        "shown to the examiner, never sent back; item_check.md lists the kinds"
+    ]
+    assert "widget" not in r.stdout
+    evidence = on.payload()["files"]["evidence_questions.md"]
+    assert "**Status:** a finding of a kind the engine does not know" in evidence
+    assert "widget panel" in cme.checks_flags(evidence)["Q2 model"][0]
+
+
+@pytest.mark.parametrize("kind", ["Not clinical: <b>see the widget</b>", 7, None, "x" * 41])
+def test_a_kind_that_is_not_a_name_is_counted_without_its_text(on, kind):
+    """A kind is printed only when it looks like one (lower-case words joined by _ or -, at most
+    40 characters): anything else may carry content, so it is counted as "(not a name)"."""
+    odd = {"kind": kind, "item": "Q1", "note": "made up"}
+    checks(on.p("next"), findings={"questions": [odd]})
+    r, out = on.finish()
+    assert out["checks"]["unknown_kinds"] == {"(not a name)": 1}
+    assert "widget" not in r.stdout
 
 
 def test_a_check_not_whole_stops_and_names_only_the_file(on):

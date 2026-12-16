@@ -16,7 +16,7 @@ means nothing does, so the rule rests on the author's pre-flight and the checker
 | 8 | What a kit contains | lint, blocking (sections, prepared blocks, the Under the hood note's place and form, the listening keywords' form) |
 | 9 | Key headers | lint, blocking |
 | 10 | Results the learner did not see (in `feedback_guide.md` §6.2) | – (the simulation's quality scorer) |
-| 11 | Text for the learner speaks plainly (in `feedback_guide.md` §6.3) | `save` warns on the skill's machinery; the simulation's standards check fails the run; a term without its content: the item check's `undefined_term` (claims first). Pointing back (`feedback_live.md` §5): `save` warns |
+| 11 | Text for the learner speaks plainly (in `feedback_guide.md` §6.3) | `save` warns on the skill's machinery; the simulation's standards check fails the run; a term without its content: the item check's `undefined_term` (claims first). pointing back: `save` warns |
 | 12 | The learner's position notes | – (nothing a lint can check) |
 | 13 | Cards | lint, blocking (form, caps, fact key, tags, no author-written `status`), and judgement call (a blank that reads as a judgement); every card source-checked (`evidence_check.md` §8, one retry); `present` never prints a card, `save` releases only the graded items' cards the checker verified |
 | 14 | Basis questions | lint, blocking (one per planned round or the skip line, never unplanned, unannounced in the text to present); `save` records it, a miss opens a gap on its topic |

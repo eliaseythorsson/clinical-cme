@@ -106,8 +106,7 @@ the learner replies. One reflection covers the whole round.
 
 ## 3. The evidence briefing
 
-This is the core teaching content, written so the learner does not need to read the
-source to close the gap. For each missed or uncertain point, typically 120–300 words:
+For each missed or uncertain point, typically 120–300 words:
 
 - **The rule**: the decision, threshold or step, stated plainly. ("With unknown duration,
   treat hyponatraemia as chronic: limit the rise to 8 mmol/L in 24 h, and to 6 mmol/L in
@@ -223,7 +222,9 @@ Cite the guideline or paper, not this brief. `save` warns when the feedback as s
 the simulation fails a run for it.
 
 A term the learner would act on (a panel of tests, a work-up, a group of drugs) says what it
-holds where it is used; where the source does not say, the text says so.
+holds where it is used; where the source does not say, the text says so. What decides the
+answer is restated, briefly, where it decides it, never pointed back to ("the four conditions
+above"): each part is read on its own, and `save` warns on such a pointer.
 
 ## 7. Prepared text and live text
 

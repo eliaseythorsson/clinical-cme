@@ -39,7 +39,7 @@ the rules a correction must meet are in the rulebook (`standards.md`).
     the page holds. Where an item check block quotes a sentence, rewrite it to say no more than its
     claims, or cite the claim that holds it. Where the solver's answer differs from the key or a
     second answer is defensible, make the key accept it, or change the stem so that it has one
-    best answer (keeping the `present` block complete). Where a term has no content (`undefined_term`),
+    best answer (keeping the `present` block complete). Where a term has no content (`undefined_term`, rule 11),
     name what it holds from its claims, or say the source does not. Where an item asks how a
     document is written (`not_clinical`), rewrite it on a clinical choice (rule 4.1). A key
     marked "expert opinion, not yet signed" needs nothing: it stays so marked. After your "done" the round is checked once more

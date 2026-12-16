@@ -637,6 +637,8 @@ def _checks_counts(checks, files, out):
             },
         }
     )
+    if checks.get("unknown_kinds"):  # #584 review: never a silent drop
+        out["checks"]["unknown_kinds"] = checks["unknown_kinds"]
     return total, {}
 
 
@@ -653,6 +655,13 @@ def _checks_warnings(args, checks):
         out.append(
             "accepted after one revision: %d teaching sentence(s) still beyond their claims at "
             "the re-check, taken out of the kits" % checks["cut"]
+        )
+    unknown = checks.get("unknown_kinds") or {}
+    if unknown:
+        out.append(
+            "the item check wrote %d finding(s) of a kind the engine does not know (%s): shown to "
+            "the examiner, never sent back; item_check.md lists the kinds"
+            % (sum(unknown.values()), ", ".join(sorted(unknown)))
         )
     shown = sum(n for k, n in checks["findings"].items() if k != "teach_only_key")
     shown += checks["claims"]["changed"] + checks["claims"]["overstated"]
