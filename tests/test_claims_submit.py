@@ -447,6 +447,80 @@ def test_a_part_with_claims_and_no_readings_and_one_with_readings_and_no_claims_
     assert out["submit"]["claims"] == n and out["submit"]["readings"] == 1
 
 
+def both_read(folder):
+    """The case's claims checker is given BANK_Q too, which the questions' checker reads."""
+    questions, case = cme.SEALED_FILES
+    bank = [c for c in cme.checks_to_read(folder, questions) if c["id"] == BANK_Q]
+    assert bank and BANK_Q not in [c["id"] for c in cme.checks_to_read(folder, case)]
+    cme.checks_inputs(folder, case, claims=cme.checks_to_read(folder, case) + bank)
+
+
+def test_a_bank_claim_both_parts_read_is_listed_in_both_and_submitted_with_the_second_alone(
+    tmp_path,
+):
+    """#610 (review): both parts' checkers read the same bank claim. Its reading is written once,
+    under the part that read it first, and the other part lists it too, so it reaches the
+    submission when only that part is answered. (The plan gives a bank claim to the first part
+    that holds it, checks_rereads; the case's checker is given it on its own list here.)"""
+    questions, case = cme.SEALED_FILES
+    nxt = Next(tmp_path).setup(config=ON)
+    folder = nxt.p("next")
+    cited_round(folder)
+    checks(folder)
+    plan = {
+        "kind": "claims_plan",
+        "items": [
+            {"item": 1, "slot": "mcq", "claims": [bank_claim(BANK_Q)]},
+            {"item": 4, "slot": "case", "claims": [bank_claim(BANK_Q)]},
+        ],
+    }
+    write(folder, "claims_plan.json", json.dumps(plan))
+    given(
+        folder,
+        [wid(i, statement="ALPHA widgets are tuned %s." % i) for i in ("qc1", "qc2")],
+        [wid("cc1", statement="ALPHA CASE widgets are retuned after a fall.")],
+    )
+    both_read(folder)
+    for sealed, ids in ((questions, ("qc1", "qc2")), (case, ("cc1",))):
+        rows = [{"id": i, "verdict": "confirmed"} for i in ids + (BANK_Q,)]
+        verdicts(folder, cme.checks_part(sealed), rows)
+    _, out = nxt.finish()
+    assert out["stashed"] is True and out["claims_out"]["readings"]["written"] == 1, out
+    own = cme.unpack(nxt.read_json("publish", "data", "prepared.json")["payload"])["claims"]
+    for sealed in (questions, case):
+        assert [x["claim"] for x in own["parts"][sealed]["readings"]] == [BANK_Q], sealed
+    new_session(nxt)
+    r, out = save(nxt, parts=("case",))
+    doc = assert_holds_only(nxt, r, "ALPHA", claims=1, readings=1)
+    assert doc["readings"][0]["claim"] == BANK_Q and "CASE" in doc["claims"][0]["statement"]
+
+
+def test_checks_readings_lists_a_claim_once_in_a_part_that_already_lists_it(tmp_path):
+    """The other half of the condition that adds a second part's id: a part whose list already
+    holds the claim does not get it twice."""
+    questions, case = cme.SEALED_FILES
+    nxt = Next(tmp_path).setup(config=ON)
+    folder = nxt.p("next")
+    cited_round(folder)
+    checks(folder)
+    plan = {
+        "kind": "claims_plan",
+        "items": [
+            {"item": 1, "slot": "mcq", "claims": [bank_claim(BANK_Q)]},
+            {"item": 4, "slot": "case", "claims": [bank_claim(BANK_Q)]},
+        ],
+    }
+    write(folder, "claims_plan.json", json.dumps(plan))
+    given(folder, [wid("qc1"), wid("qc2")], [wid("cc1")])
+    both_read(folder)
+    for sealed in (questions, case):
+        verdicts(folder, cme.checks_part(sealed), [{"id": BANK_Q, "verdict": "confirmed"}])
+    parts = {case: [BANK_Q]}
+    readings, _ = cme.checks_readings(folder, cme.parse_date(DAY), "ab" * 32, parts=parts)
+    assert [x["claim"] for x in readings] == [BANK_Q]
+    assert parts == {questions: [BANK_Q], case: [BANK_Q]}
+
+
 @pytest.mark.parametrize("types", [("mcq",), ("focused",), ("mcq", "focused")])
 def test_a_focused_item_is_of_the_questions_and_never_opens_the_case(tmp_path, types):
     """A focused question is answered with the MCQs, so it is graded from the questions' file
