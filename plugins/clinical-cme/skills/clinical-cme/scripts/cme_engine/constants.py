@@ -10,7 +10,7 @@ from .library_format import CARDS_FILE, CONFIRMED_FILE, DB_FILE, FOLD_VERSION, L
 # ---------------------------------------------------------------- the defaults and the constants
 
 SCHEMA = 4
-SKILL_VERSION = "8.13.0"
+SKILL_VERSION = "8.14.0"
 PAGE_VERSION = "5.12.0"  # page.html carries <meta name="cme-page-version" content="5.12.0">
 
 DEFAULT_CONFIG = {
