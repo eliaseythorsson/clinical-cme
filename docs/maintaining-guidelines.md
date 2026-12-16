@@ -155,7 +155,9 @@ MAINTAIN="python3 maintain.py"
    of a canonical form: the file's name, then each `Tag:` line the script reads, read as UTF-8 (a
    BOM dropped), CRLF and CR as LF, each line without the white space around it, sorted by code
    point, each ending in LF (`results_digest` in `maintain.py`). A checker's remarks and the
-   order of its lines do not count; one character of a `Tag:` line does.
+   order of its lines do not count; one character of a `Tag:` line does. A results file that
+   gives one tag two results is refused here, and by `--results` (#609: their order would
+   decide which is filed): have the checker leave one line for the tag, then seal again.
 
 5. **Hand the results over in one Claude Doc**, titled `Clinical CME guideline checks YYYY-MM-DD`
    (the run's date). First a heading `results.digest` with that file's text in a fenced code

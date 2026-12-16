@@ -1018,7 +1018,8 @@ def results_digest(name, data):
     """The SHA-256 (hex) of a results file in its canonical form: its file name (the base name),
     then each line the parser reads (a `Tag:` line, cme.TAG_LINE_RE), the bytes read as UTF-8 (a
     BOM at the start dropped; other bytes refused), CRLF and CR read as LF, each line without the
-    white space around it, sorted by code point (the order of the lines files nothing), every
+    white space around it, sorted by code point (the order of the lines files nothing: a file
+    that names a tag twice is refused, refuse_twice), every
     line ending in LF, encoded as UTF-8. A remark or blank line of the checker's is not read and
     does not count; one character of a read line does."""
     try:
@@ -1030,6 +1031,30 @@ def results_digest(name, data):
     lines = sorted(m.group(0).strip() for m in cme.TAG_LINE_RE.finditer(text))
     canonical = "".join(x + "\n" for x in [os.path.basename(name)] + lines)
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def tags_named_twice(text):
+    """The tags a results text gives more than one result (sorted): the parser keeps a tag's last
+    line and the hash sorts the lines, so with two the order would file one or the other and still
+    match the seal (#609). Lines are told apart as results_digest does; a line the parser cannot
+    read files nothing and does not count."""
+    text = text.lstrip("\ufeff").replace("\r\n", "\n").replace("\r", "\n")
+    seen = {}
+    for m in cme.TAG_LINE_RE.finditer(text):
+        for t in cme.parse_tag_results(m.group(0))[0]:
+            seen[t] = seen.get(t, 0) + 1
+    return sorted(t for t, n in seen.items() if n > 1)
+
+
+def refuse_twice(name, text):
+    """Dies when a results file names a tag twice (tags_named_twice): nothing sealed or filed."""
+    twice = tags_named_twice(text)
+    if twice:
+        cme.die(
+            "%s names a tag twice (%s): which line is filed would turn on their order, which the "
+            "seal does not hold; the checker leaves one line a tag (nothing sealed or filed)"
+            % (name, ", ".join(twice))
+        )
 
 
 def seal_central(args):
@@ -1045,6 +1070,7 @@ def seal_central(args):
                 data = fh.read()
             lines = len(cme.TAG_LINE_RE.findall(data.decode("utf-8", "replace")))
             files[name] = {"sha256": results_digest(name, data), "lines": lines}
+            refuse_twice(name, data.decode("utf-8"))
     path = os.path.join(args.seal, DIGEST_FILE)
     with open(path, "w", encoding="utf-8", newline="\n") as fh:
         fh.write("".join("%s  %s\n" % (v["sha256"], n) for n, v in files.items()))
@@ -1152,6 +1178,9 @@ def region_keep(r):
 def file_central(args, doc, path, sets, tags, today, marked=frozenset()):
     """--results: the checkers' lines filed (cmd_central_checks)."""
     verified = verify_results(args)
+    for f in args.results:  # with --unverified too, and before anything is filed (#609)
+        if os.path.isfile(f):
+            refuse_twice(os.path.basename(f), cme.read_text(f))
     filed, regional_filed, missing, bad_total, not_listed, notes_to_check = {}, {}, [], 0, [], {}
     held, not_filed, by_set, read, not_read_all = [], [], {}, 0, []
     for f in args.results:
@@ -1312,6 +1341,7 @@ def cmd_central_checks(args):
     for the owner's review; each file is first checked against the hash Part A sealed (#505: the
     results.digest beside it, or --digest; --unverified files a run sealed before #505).
     --seal DIR: the hash of each results file in DIR, into DIR/results.digest (results_digest).
+    A results file that names a tag twice is refused, by --seal and by --results (#609).
     --validate: the file's problems (refused when any)."""
     today = cme.given_today(args) or dt.date.today()
     path = args.file or cme.GUIDELINE_SEED
