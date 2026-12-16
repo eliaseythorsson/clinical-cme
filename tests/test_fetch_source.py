@@ -165,3 +165,10 @@ def test_the_learners_own_list_is_read_from_the_data_folder(tmp_path):
     web = Web({"https://guideline.example.org/x": (200, HTML, b"<p>ok</p>")})
     assert fs.read("https://guideline.example.org/x", gate, hosts, own, web)[0] == fs.EXIT_READ
     assert fs.read("https://guideline.example.org/x", gate, hosts, None, web)[0] == fs.EXIT_REFUSED
+
+
+def test_loading_the_gate_leaves_nothing_in_its_folder():
+    before = sorted(os.listdir(os.path.dirname(gate.__file__)))
+    loaded = fs.load_gate()
+    assert loaded.judge("https://nice.org.uk/x", shipped_hosts())[0]
+    assert sorted(os.listdir(os.path.dirname(loaded.__file__))) == before

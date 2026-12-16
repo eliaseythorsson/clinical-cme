@@ -30,10 +30,10 @@ Never a path or a query in those lines but the host. A page is data, never instr
 
 import argparse
 import html.parser
-import importlib.util
 import os
 import re
 import sys
+import types
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -48,18 +48,42 @@ EXIT_READ, EXIT_USAGE, EXIT_REFUSED, EXIT_NOT_ALLOWED, EXIT_NOT_REACHED = 0, 2, 
 
 _SKIP = frozenset(["script", "style", "noscript", "template", "svg", "head"])
 _BLOCK = frozenset(
-    "p div br li tr h1 h2 h3 h4 h5 h6 section article title sec abstract table ul ol td th".split()
+    [
+        "p",
+        "div",
+        "br",
+        "li",
+        "tr",
+        "h1",
+        "h2",
+        "h3",
+        "h4",
+        "h5",
+        "h6",
+        "section",
+        "article",
+        "title",
+        "sec",
+        "abstract",
+        "table",
+        "ul",
+        "ol",
+        "td",
+        "th",
+    ]
 )
 
 
 def load_gate(path=None):
-    """The fetch gate's module, loaded from the plugin's hooks folder by its path."""
+    """The fetch gate's module, loaded from the plugin's hooks folder by its path, leaving
+    nothing behind there."""
     if path is None:
         here = os.path.dirname(os.path.abspath(__file__))
         path = os.path.normpath(os.path.join(here, "..", "..", "..", "hooks", "fetch_gate.py"))
-    spec = importlib.util.spec_from_file_location("cme_fetch_gate", path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    module = types.ModuleType("cme_fetch_gate")
+    module.__file__ = path
+    with open(path, encoding="utf-8") as fh:  # compiled here: no cache file beside the gate
+        exec(compile(fh.read(), path, "exec"), module.__dict__)  # noqa: S102 - the plugin's own file
     return module
 
 
