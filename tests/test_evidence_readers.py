@@ -7,6 +7,8 @@ each answers the same: the lines as the database, and the topic cards the same f
 hold, with no passage. Every text here is generated; none is a guideline's."""
 
 import os
+import random
+import sqlite3
 
 import pytest
 
@@ -208,3 +210,138 @@ def test_the_pregnancy_row_is_read_alike_from_its_page_in_the_database_and_the_l
         and said[0]["passage"]["locator"] == "p. 4 · Recommendations for sprockets"
     )
     assert said[2]["text"] == PREGNANCY and "passage" not in said[2]
+
+
+# ---------------------------------------------------------------- the words both readers match
+#
+# Issue #379: the JSON lines are asked as the database's full-text index asks its text (SQLite's
+# unicode61 words, porter stems, a keyword a phrase with its last word a prefix, the best
+# CANDIDATES by bm25), so the two find the same over a vocabulary with hyphens, British and
+# American spellings, inflections, prefixes, short words, digits, accents and Greek letters.
+
+FAMILIES = [
+    "beta-blocker; beta blockers; β-blocker; betablocker",
+    "non-invasive; noninvasive; follow-up; follow up; followed; following",
+    "haemorrhage; hemorrhage; haemorrhagic; anaemia; anemia; oesophageal; esophageal",
+    "randomised; randomized; randomisation; randomly; centre; center; centred; centered",
+    "tumour; tumours; tumoral; sulphate; sulfate; sulphonylurea; titre; titrated; titration",
+    "behaviour; behavioural; organisation; organised; organ; analyse; analysed; analyses",
+    "diabetes; diabetic; cardiac; cardiology; cardiomyopathy; cardiovascular",
+    "valve; valves; valvular; study; studies; studied; refer; referred; referral; reference",
+    "generalise; generalisation; general; generally; monitor; monitoring; monitored",
+    "dose; doses; dosing; dosage; treat; treatment; treating; relate; relation; relative",
+    "fibrosis; fibrillation; fibrin; abscess; abscesses; body; bodies; antibodies; agreed",
+    "AF; INR; CKD; BP; HbA1c; eGFR; ≥65; 2.5 mg; 24-hour; 10 mg/kg; x-ray",
+    "Sjögren; Sjogren; Ménière; naïve; naive; café-au-lait; α-glucosidase; µg; mcg",
+]
+VOCABULARY = [w for family in FAMILIES for w in family.split("; ")]
+FILLER = [
+    "the",
+    "a",
+    "in",
+    "of",
+    "with",
+    "and",
+    "or",
+    "for",
+    "to",
+    "is",
+    "be",
+    "should",
+    "may",
+    "not",
+    "at",
+    "least",
+    "than",
+]
+
+
+def made_up(rng, n):
+    return " ".join(
+        rng.choice(VOCABULARY) if rng.random() < 0.45 else rng.choice(FILLER) for _ in range(n)
+    )
+
+
+def larger_library(seed):
+    """(header, lines) of six made-up documents: passages and rows of the vocabulary."""
+    rng = random.Random(seed)
+    docs = [
+        {"tag": "Made up %d 2030" % d, "file": "m%d.pdf" % d, "sha": "%x" % (d + 10) * 16}
+        for d in range(6)
+    ]
+    lines = [
+        [rng.randrange(6), "p. %d" % rng.randint(1, 30), made_up(rng, rng.randint(4, 30))]
+        for _ in range(150)
+    ] + [[0, "p. 2", "— / —"]]  # a passage without a word
+    for d, doc in enumerate(docs):
+        parsed = [
+            {"page": p, "text": made_up(rng, rng.randint(6, 20)), "section": "S"}
+            for p in range(1, 9)
+        ]
+        recs = ei.rows_module().row_lines(d, doc["sha"], parsed, "graded")
+        doc.update(rows=len(recs), rows_family="graded")
+        doc["passages"] = sum(1 for line in lines if line[0] == d)
+        lines += recs
+    return ei.header_of("personal", "2031-01-01", docs), lines
+
+
+def keyword(rng):
+    w, r = rng.choice(VOCABULARY), rng.random()
+    if r < 0.15 and len(w) > 6:
+        return w[: rng.randint(4, len(w) - 1)]  # the start of a word
+    if r < 0.3:
+        return w.upper() if r < 0.22 else w.capitalize()
+    return w + " " + rng.choice(VOCABULARY) if r < 0.45 else w  # a phrase
+
+
+def fts5_words(texts):
+    """Each text's words as SQLite's own full-text index holds them (fts5vocab)."""
+    db = sqlite3.connect(":memory:")
+    db.execute("create virtual table t using fts5(x, tokenize='%s')" % cme.FTS_TOKENIZE)
+    db.execute("create virtual table v using fts5vocab(t, instance)")
+    db.executemany("insert into t(rowid, x) values(?, ?)", list(enumerate(texts, 1)))
+    out = {n: [] for n in range(1, len(texts) + 1)}
+    for term, doc, _, at in db.execute("select term, doc, col, offset from v"):
+        out[doc].append((at, term))
+    db.close()
+    return [[t for _, t in sorted(out[n])] for n in range(1, len(texts) + 1)]
+
+
+def test_the_words_of_the_lines_are_the_database_words():
+    rng = random.Random(379)
+    texts = [
+        "".join(rng.choice("aeiouyybcdlmnrstwxzgvéö") for _ in range(rng.randint(1, 14)))
+        for _ in range(20000)
+    ]
+    texts += [made_up(rng, 30) for _ in range(300)] + VOCABULARY
+    texts += ["q%sq q%sing" % (chr(c), chr(c)) for c in range(0x80, 0x530)]  # Latin to Cyrillic
+    texts += ["sses ies eed yyed yying ational bli logi"]  # Porter's edge cases as SQLite has them
+    folded = [cme.fold_text(t) for t in texts]
+    assert [cme.fts_words(t) for t in folded] == fts5_words(folded)
+
+
+@pytest.mark.parametrize("seed", [1, 2])
+def test_the_lines_find_what_the_database_finds(tmp_path, monkeypatch, seed):
+    """rows_of, candidates (with their cut at CANDIDATES), and the matching above them."""
+    monkeypatch.setattr(cme, "CANDIDATES", 25)  # so that the cut by rank is met often
+    header, lines = larger_library(seed)
+    for form in ("db", "lines"):
+        (tmp_path / form).mkdir()
+    ei.write_db(str(tmp_path / "db" / "library.db"), header, lines)
+    (tmp_path / "lines" / "library.jsonl.gz").write_bytes(ei.pack(header, lines))
+    (db,), (plain,) = (cme.round_evidence(str(tmp_path / f)) for f in ("db", "lines"))
+    assert (type(db).__name__, type(plain).__name__) == ("DbIndex", "LinesIndex")
+    rng, every, cut = random.Random(seed + 100), set(range(6)), 0
+    for _ in range(150):
+        words = [keyword(rng) for _ in range(rng.randint(1, 4))]
+        rungs = cme._rungs(words)
+        ids = [[r[0]["id"] for r in ix.rows_of(every, rungs)] for ix in (db, plain)]
+        assert ids[0] == ids[1], words
+        (found, held), (want, want_held) = db.candidates(rungs), plain.candidates(rungs)
+        assert held == want_held, words
+        assert sorted(f[1:] for f in found) == sorted(f[1:] for f in want), words
+        cut += len(found) == 25
+        tag = header["documents"][rng.randrange(6)]["tag"]
+        assert cme.match_passages([db], words, tag) == cme.match_passages([plain], words, tag)
+        assert cme.match_rows([db], words, tag) == cme.match_rows([plain], words, tag), words
+    assert cut > 10  # the cut was met

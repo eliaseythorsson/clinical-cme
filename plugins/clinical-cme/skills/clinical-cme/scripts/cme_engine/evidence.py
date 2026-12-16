@@ -47,6 +47,7 @@ from .library_format import (
     db_columns,
     db_version,
     fold_text,
+    fts_words,
     is_row,
     read_cards_file,
     read_confirmed_file,
@@ -129,6 +130,32 @@ def _phrase(word):
     if not tokens:
         return None
     return '"%s"%s' % (" ".join(tokens), " *" if len(_plain(word)) > SHORT_WORD else "")
+
+
+def _spaced_words(text):
+    """A text's words as the database's full-text index holds them (`fts_words`), each with a
+    space before and after: what `_sought` is looked for in by a reader without one."""
+    return " %s " % " ".join(fts_words(fold_text(text)))
+
+
+def _sought(word):
+    """A keyword's `_phrase` as a reader without the full-text index looks for it in
+    `_spaced_words` (issue #379): its words in order, from the start of a word, the last one
+    whole unless the phrase is a prefix; None for one that finds nothing."""
+    phrase = _phrase(word)
+    words = fts_words(phrase[1:].rsplit('"', 1)[0]) if phrase else []
+    if not words:
+        return None
+    return " %s%s" % (" ".join(words), "" if phrase.endswith("*") else " ")
+
+
+def _instances(words, sought):
+    """How many times `_sought` stands in `_spaced_words`, as the full-text index counts a
+    phrase's instances (two may overlap)."""
+    n, at = 0, words.find(sought)
+    while at >= 0:
+        n, at = n + 1, words.find(sought, at + 1)
+    return n
 
 
 def claim_words(text):
@@ -286,14 +313,19 @@ class _RowsInMemory(Index):
         super().__init__(source, header)
         self.recs = recs
         self.row_count = len(recs)
+        self._row_words = None
 
     def rows_of(self, documents, rungs):
+        """As the database's full-text index of the rows finds them (issue #379)."""
         if not documents or not self.row_count:
             return []
+        if self._row_words is None:
+            self._row_words = [_spaced_words(text) for _, text, _ in self.recs]
+        asked = [s for s in (_sought(w) for w, _ in rungs) if s]
         return [
             (row, document, text)
-            for document, text, row in self.recs
-            if document in documents and any(r.where(text.lower(), "") == 0 for _, r in rungs)
+            for (document, text, row), words in zip(self.recs, self._row_words)
+            if document in documents and any(s in words for s in asked)
         ]
 
     def row_by_id(self, rid):
@@ -311,8 +343,8 @@ class LinesIndex(_RowsInMemory):
         recs = [(r[DOCUMENT], r[TEXT], r[3]) for r in lines if is_row(r)]
         super().__init__(source, header, recs)
         self.passages = [r for r in lines if not is_row(r)]
-        self.low = [r[TEXT].lower() for r in self.passages]
         self.count = len(self.passages)
+        self._words = self._sizes = None  # their words, read at the first question (#379)
 
     def page_passages(self, document, page):
         if not isinstance(page, int):
@@ -326,16 +358,34 @@ class LinesIndex(_RowsInMemory):
         ]
 
     def candidates(self, rungs):
-        """Every passage that holds one of the keywords."""
-        out, held = [], {w: 0 for w, _ in rungs}
-        for n, passage in enumerate(self.passages):
-            hit = False
-            for w, r in rungs:
-                if r.where(self.low[n], "") == 0:
-                    held[w] += 1
-                    hit = True
-            if hit:
-                out.append((n, passage[DOCUMENT], passage[LOCATOR], passage[TEXT]))
+        """The passages that hold one of the keywords as the database's full-text index finds
+        them, and its best CANDIDATES of them by the same rank (bm25; issue #379)."""
+        if self._words is None:
+            self._words = [_spaced_words(r[TEXT]) for r in self.passages]
+            self._sizes = [len(t.split()) for t in self._words]
+        asked = [(w, _sought(w)) for w, _ in rungs]
+        held = {w: sum(s in t for t in self._words) if s else 0 for w, s in asked}
+        query = [(s, held[w]) for w, s in asked if s]  # the database's query: a phrase each
+        if not query or not self.count:
+            return [], held
+        total, sizes = self.count, self._sizes
+        average = sum(sizes) / total
+        idf = [max(math.log((total - hits + 0.5) / (hits + 0.5)), 1e-6) for _, hits in query]
+        ranked = []
+        for n, words in enumerate(self._words):
+            freq = [_instances(words, sought) for sought, _ in query]
+            if any(freq):
+                score = 0.0
+                for f, weight in zip(freq, idf):  # as SQLite's bm25(), summed in the same order
+                    score += weight * (
+                        (f * (1.2 + 1.0)) / (f + 1.2 * (1 - 0.75 + 0.75 * sizes[n] / average))
+                    )
+                ranked.append((-1.0 * score, n))
+        ranked.sort()
+        out = []
+        for _, n in ranked[:CANDIDATES]:
+            passage = self.passages[n]
+            out.append((n, passage[DOCUMENT], passage[LOCATOR], passage[TEXT]))
         return out, held
 
 

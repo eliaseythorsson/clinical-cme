@@ -132,3 +132,12 @@ Decided:
   **confirmed row** (ADR 0030).
 - One module, `cme_engine/library_format.py`, owns the format this ADR describes: the row, its
   line and columns, the topic cards' rows, the file names and the versions (ADR 0029).
+
+## Amended by issue #379
+
+- "The same answer" now holds: a Python without FTS5 asks the JSON lines by the database's own
+  words (`library_format.fts_words`: SQLite's unicode61 words and porter stems, a keyword a
+  phrase whose last word is a prefix unless the keyword is short) and keeps the database's best
+  `CANDIDATES` passages by the same bm25 rank. Before, it matched the `Rung` pattern on
+  lower-cased text and found a near set. The builder names the tokenizer once
+  (`FTS_TOKENIZE`); a change to it, or to `fold_text`, changes `fts_words` with it.
