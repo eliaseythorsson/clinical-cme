@@ -500,7 +500,8 @@ def cmd_central_checks(args):
     for the owner's review; each file is first checked against the hash Part A sealed (#505: the
     results.digest beside it, or --digest; --unverified files a run sealed before #505).
     --seal DIR: the hash of each results file in DIR, into DIR/results.digest (results_digest).
-    A results file that names a tag twice is refused, by --seal and by --results (#609).
+    A results file that names a tag twice is refused, by --seal and by --results (#609); so are two
+    files giving one tag a result for one question (#620: two edition files, two of one set).
     --validate: the file's problems (refused when any)."""
     today = cme.given_today(args) or dt.date.today()
     path = args.file or cme.GUIDELINE_SEED

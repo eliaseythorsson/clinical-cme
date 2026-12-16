@@ -160,7 +160,12 @@ MAINTAIN="python3 maintain.py"
    point, each ending in LF (`results_digest` in `central_seal.py`). A checker's remarks and the
    order of its lines do not count; one character of a `Tag:` line does. A results file that
    gives one tag two results is refused here, and by `--results` (#609: their order would
-   decide which is filed): have the checker leave one line for the tag, then seal again.
+   decide which is filed): have the checker leave one line for the tag, then seal again. So is
+   a tag given a result by two files that file into the same place (#620: two edition files, two
+   region files of one set, or a set's own file beside another file of that set), since Part B
+   recreates the files without their lists and would file whichever came last: the checker of
+   the list the tag is not on leaves its line out. An edition and a region file naming one tag
+   answer two questions and are both kept.
 
 5. **Hand the results over in one Claude Doc**, titled `Clinical CME guideline checks YYYY-MM-DD`
    (the run's date). First a heading `results.digest` with that file's text in a fenced code

@@ -686,16 +686,51 @@ def window(text, rungs, size):
     return cut
 
 
-def match_passages(indexes, words, tag=None, top=EVIDENCE_TOP, full=False):
+LOCATOR_PAGE_RE = re.compile(r"p\. (\d+)(?: · |$)")
+
+
+def locator_page(locator):
+    """The page of a passage's locator ("p. N" or "p. N · heading"), or None."""
+    m = LOCATOR_PAGE_RE.match(str(locator or ""))
+    return int(m.group(1)) if m else None
+
+
+def _pages_first(found, given):
+    """(fresh, again): the passages of `found` whose page is not in `given` (nor given by an
+    earlier one of them), then the rest, each in its order; `given` gains their pages (#586)."""
+    fresh, again = [], []
+    for f in found:
+        page = (_tag_key(f[3].get("tag")), locator_page(f[4]))
+        (again if page[1] is not None and page in given else fresh).append(f)
+        given.add(page)
+    return fresh, again
+
+
+def match_claim(indexes, words, tag=None, top=EVIDENCE_TOP, confirmed=None, full=False, shown=()):
+    """(rows, passages, need) for one claim, as `evidence-match` gives them: the tagged
+    document's rows (`match_rows`, None when it has none), then the passages (`match_passages`),
+    a page a row gives (or one in `shown`) giving its passages last."""
+    rows = match_rows(indexes, words, tag, top, confirmed)
+    pages = set(shown) | {(_tag_key(r.get("tag")), r.get("page")) for r in rows or []}
+    passages, need = match_passages(indexes, words, tag, top, full, pages)
+    return rows, passages, need
+
+
+def match_passages(indexes, words, tag=None, top=EVIDENCE_TOP, full=False, shown=()):
     """The passages for one claim's keywords: ([passage, …] best first, up to `top`, the number
     of keywords a passage must hold). A passage counts when it holds at least two of the
     keywords (the one keyword, when only one is given). Best first: the keywords held, each
     weighing more the rarer it is in its index (a word of every abbreviation list weighs
     little); then a document carrying the guideline `tag` the claim cites; then the learner's
     own library before the open index; then the newer document; then the order written. When
-    the tagged document answers, only it does. Not two passages from one place: a document
-    gives at most two. A passage's text is the window round its keywords (EVIDENCE_WINDOW
-    characters), or with `full` the passage (up to EVIDENCE_PASSAGE)."""
+    the tagged document answers, only it does. A document (of one index) gives at most two
+    passages, except the tagged document answering alone, whose further passages fill the
+    places left (issue #586). A page already given (`shown`: (tag key, page) of the rows before
+    the passages, or an earlier passage) gives a passage only after the pages not yet given;
+    among those, a document's first two come before its further ones. Neither rule can put a
+    page later than it stood. A passage's text is the window round
+    its keywords (EVIDENCE_WINDOW characters), or with `full` the passage (up to
+    EVIDENCE_PASSAGE)."""
     rungs = _rungs(words)
     need = min(2, len(rungs))
     want = _tag_key(tag)
@@ -719,15 +754,24 @@ def match_passages(indexes, words, tag=None, top=EVIDENCE_TOP, full=False):
             score = round(sum(weight[w] for w in held), 3)
             key = (-score, not tagged, at, -year, n)
             found.append((key, index.source, document, doc, locator, text, held, tagged))
-    if any(f[7] for f in found):
+    alone = any(f[7] for f in found)
+    if alone:
         found = [f for f in found if f[7]]
     found.sort(key=lambda x: x[0])
-    out, per_doc = [], {}
-    for _, source, document, doc, locator, text, held, _tagged in found:
-        key = (source, document)
-        if per_doc.get(key, 0) >= 2:
-            continue
-        per_doc[key] = per_doc.get(key, 0) + 1
+    taken, within, over = {}, [], []
+    for f in found:
+        place = (f[1], f[2])
+        if taken.get(place, 0) < 2:  # a document gives two before any gives a third
+            taken[place] = taken.get(place, 0) + 1
+            within.append(f)
+        elif alone:  # the tagged document is the only one that answers: it fills the rest
+            over.append(f)
+    given = set(shown)
+    fresh, again = _pages_first(within, given)
+    more, more_again = _pages_first(over, given)
+    order = fresh + more + again + more_again  # a page not yet given before one that is
+    out = []
+    for _, source, _document, doc, locator, text, held, _tagged in order:
         out.append(
             {
                 "source": source,
@@ -994,14 +1038,17 @@ def cmd_evidence_match(args):
         words = claim_words(text)
         if not words:
             die("--find %s has no keyword" % key)
-        rows = match_rows(indexes, words, tags.get(key), top, confirmed)
-        passages, need = match_passages(indexes, words, tags.get(key), top, args.full)
+        cited = [  # the rows the author cites for it (rule 16): read by their id first
+            cited_row(indexes, rid, words, tags.get(key), confirmed)
+            for rid in dict.fromkeys(cites.get(key, ()))
+        ]
+        shown = {(_tag_key(r.get("tag")), r.get("page")) for r in cited}
+        rows, passages, need = match_claim(
+            indexes, words, tags.get(key), top, confirmed, args.full, shown
+        )
         claim = {"key": key, "need": need}
-        if key in cites:  # the rows the author cites for it (rule 16): read by their id first
-            claim["cited"] = [
-                cited_row(indexes, rid, words, tags.get(key), confirmed)
-                for rid in dict.fromkeys(cites[key])
-            ]
+        if key in cites:
+            claim["cited"] = cited
         if rows is not None:  # the tagged document has rows: those first, then the passages
             claim["rows"] = rows
         claim["found"] = passages

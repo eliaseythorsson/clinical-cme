@@ -27,7 +27,12 @@ from central_records import (  # noqa: E402
     region_date,
     region_lapse,
 )
-from central_seal import refuse_twice, verify_results  # noqa: E402
+from central_seal import (  # noqa: E402
+    file_questions,
+    refuse_answered_twice,
+    refuse_twice,
+    verify_results,
+)
 from maintain_engine import cme  # noqa: E402
 
 REGION_KEYS = ("region_checked", "region_status", "region_note")
@@ -239,9 +244,15 @@ FILERS = {"editions": EditionLines(), "regional": RegionLines(), "set": SetLines
 def file_central(args, doc, path, sets, tags, today, marked=frozenset()):
     """--results: the checkers' lines filed (cmd_central_checks)."""
     verified = verify_results(args)
-    for f in args.results:  # with --unverified too, and before anything is filed (#609)
-        if os.path.isfile(f):
+    texts, seen = [], set()
+    for f in args.results:  # with --unverified too, and before anything is filed (#609, #620)
+        if os.path.isfile(f) and os.path.realpath(f) not in seen:
+            seen.add(os.path.realpath(f))  # checked once: it cannot contradict itself (filed twice)
             refuse_twice(os.path.basename(f), cme.read_text(f))
+            kind, name = results_kind(f, sets, args.region)
+            questions = file_questions(kind, central_slug(name) if name else None)
+            texts.append((os.path.basename(f), questions, cme.read_text(f)))
+    refuse_answered_twice(texts)
     filed, regional_filed, missing, bad_total, not_listed, notes_to_check = {}, {}, [], 0, [], {}
     held, not_filed, by_set, read, not_read_all = [], [], {}, 0, []
     tallies = {"filed": filed, "regional_filed": regional_filed}
