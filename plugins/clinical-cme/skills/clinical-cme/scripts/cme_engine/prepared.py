@@ -1086,9 +1086,13 @@ def round_submission(work, st, rnd, created):
     claims, readings = [], []
     for sealed in SEALED_FILES:  # a part not in the record keeps its lines sealed
         part = parts.get(sealed) if sealed in graded else None
+        if not isinstance(part, dict):
+            continue
         for kind, key, into in (("claims", "id", claims), ("readings", "claim", readings)):
-            for line in (part or {}).get(kind) or []:
-                if isinstance(line, dict) and line.get(key) not in [x[key] for x in into]:
+            for line in part.get(kind) or []:
+                # a line without its key is left out: only a damaged file holds one (#612)
+                fit = isinstance(line, dict) and isinstance(line.get(key), str)
+                if fit and line[key] not in [x[key] for x in into]:
                     into.append(line)
     if not (claims or readings):
         return None

@@ -433,6 +433,54 @@ def test_a_submission_left_by_an_earlier_save_is_removed_when_nothing_is_submitt
     assert "submit" not in json.loads(r.stdout) and submission(nxt)[0] is None
 
 
+def damage(nxt, how):
+    """The round's claims file in the work folder, damaged by `how(parts)` (#612)."""
+    held = nxt.read_json(cme.ROUND_CLAIMS_FILE)
+    how(held["parts"])
+    nxt.write(cme.ROUND_CLAIMS_FILE, held)
+
+
+def strip_keys(parts):
+    questions = parts[cme.SEALED_FILES[0]]
+    for c in questions["claims"]:
+        c.pop("id")
+    questions["readings"][0].pop("claim")
+
+
+def not_a_part(parts):
+    parts[cme.SEALED_FILES[0]] = ["not", "a", "part"]
+
+
+@pytest.mark.parametrize("how, readings", [(strip_keys, 2), (not_a_part, 1)])
+def test_damaged_lines_are_left_out_and_the_rest_is_submitted(tmp_path, how, readings):
+    """#612: only a damaged file holds a claim without its id, a reading without its claim, or a
+    part that is not an object. A claim without its id was appended, and the next line raised
+    KeyError, failing the save. Such lines are left out; the round's other lines are
+    submitted."""
+    nxt, _ = prepared(tmp_path)
+    new_session(nxt)
+    damage(nxt, how)
+    r, out = save(nxt)
+    doc = assert_holds_only(nxt, r, "ALPHA", claims=1, readings=readings)
+    assert all("CASE" in c["statement"] for c in doc["claims"])
+    assert out["submit"]["claims"] == 1 and out["submit"]["readings"] == readings
+    assert "warnings" not in out or not any("claims submission" in w for w in out["warnings"])
+
+
+def test_a_fault_in_the_submission_never_stops_the_save(tmp_path):
+    """#612: nothing else waits on the submission (claims_submit.md), so a fault in writing it
+    (here its path is taken by a folder) ends as no `submit` and a warning, never as a failed
+    save."""
+    nxt, _ = prepared(tmp_path)
+    new_session(nxt)
+    os.mkdir(nxt.p(cme.CLAIMS_SUBMISSION_FILE))
+    r, out = save(nxt)
+    assert "submit" not in out
+    assert any("claims submission" in w for w in out.get("warnings") or []), out.get("warnings")
+    for word in MARKERS:
+        assert word not in r.stdout
+
+
 # ---------------------------------------------------------------- the checksum
 
 
