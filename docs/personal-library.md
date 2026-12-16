@@ -164,7 +164,7 @@ rebuilds with `--if-changed`. Cards are your documents' text: they stay where th
 The blueprint is never rewritten (ADR 0011), so when a guideline's file is replaced by a newer
 edition under a new tag, the points that cite the old tag would find no document. The build
 follows the successors on record (issue #548), as the passage pass does: the central checks'
-tags superseded in every set (`guideline_checks.json` beside `evidence_index.py`, else the
+tags superseded in every set's edition answer (`guideline_checks.json` beside `evidence_index.py`, else the
 repository's) and, with `--bank` a clone of the claims bank, the owner's confirmed rows in its
 `successors.json`, down the chain to the newest edition. Such a pair is matched in the newest
 edition's document; its card keeps the blueprint's tag and names that edition `edition`, so a

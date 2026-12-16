@@ -56,10 +56,10 @@ looks for anything on the web. Nothing here ships with the plugin. Two builders:
         The blueprint is never rewritten (ADR 0011), so a pair whose tag a newer edition has
         replaced takes its rows from that edition's document (issue #548): the successors on
         record, read as the passage pass reads them (`followed_editions`: the central checks'
-        tags superseded in every set, and with `--bank` a clone of the claims bank, the owner's
-        rows in its `successors.json`), down the chain to the newest. Its card keeps the
-        blueprint's `tag` and names that edition `edition`; the summary's `cards.followed`
-        counts them. A changed list of successors counts as a change for `--if-changed`.
+        tags superseded in every set's edition answer, and with `--bank` a clone of the claims
+        bank, the owner's rows in its `successors.json`), down the chain to the newest. Its card
+        keeps the blueprint's `tag` and names that edition `edition`; the summary's
+        `cards.followed` counts them. A changed list of successors counts as a change for `--if-changed`.
 
     python3 evidence_index.py card-todo LIBRARY.db [--blueprint B] [--bank BANK] [--chunk N --out-dir DIR]
         The pairs of point and tag the card pass has no current answer for, with their
@@ -509,9 +509,9 @@ _EDITIONS = {}
 def followed_editions(bank=None):
     """({tag key: the newest tag down the chain of the successors on record}, note) for the
     topic cards (issue #548), by `passage_editions.py` beside this file, so that the build and
-    the passage pass follow the same editions: the central checks' tags superseded in every set,
-    and over them, with `bank` (a clone of the claims bank), the owner's rows in its
-    `successors.json`. Without `passage_editions.py` beside this file nothing is followed and
+    the passage pass follow the same editions: the central checks' tags superseded in every set's
+    edition answer, and over them, with `bank` (a clone of the claims bank), the owner's rows in
+    its `successors.json`. Without `passage_editions.py` beside this file nothing is followed and
     `note` says so. ValueError, with the message to print, when `bank` is not a folder or is
     given without `passage_editions.py`, when that file cannot be loaded (`passage_common.py`
     not beside it), or when the owner's rows are refused."""

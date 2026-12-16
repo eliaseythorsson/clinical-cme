@@ -105,7 +105,8 @@ What it prints holds ids, pages and counts, never a guideline's wording.
 
 A decision names its guideline by the blueprint's tag, which is never rewritten. `select` and
 `gather` therefore follow the successors on record (#546): the central checks' tags that every
-set calls superseded (`guideline_checks.json` beside this file, else the repository's), and
+set's edition answer calls superseded (a region's own guideline is left out, #583;
+`guideline_checks.json` beside this file, else the repository's), and
 over them the owner's rows in the bank's `successors.json` (`--bank`), the same two sources by
 the same rule and by the same readers as the bank's `audit.py lapse`, which holds
 `passage_editions.py`'s readers word for word (#569): a `successors.json` or checks file it

@@ -290,6 +290,7 @@ def test_a_regions_supersession_is_left_out_of_the_every_set_vote(tmp_path):
                 rec("V 2030", "V 2034", "set"),  # one set's own line, no other set: maybe regional
                 rec("W 2030", "EUBODY W 2031", "region"),
                 rec("X 2030", "X 2034"),  # filed before #502, no `why`: votes
+                rec("Y/2030", "y 2030", "edition"),  # its own successor by the fold: no lapse
             ]
         },
         "International": {
@@ -298,13 +299,15 @@ def test_a_regions_supersession_is_left_out_of_the_every_set_vote(tmp_path):
                 rec("U 2030"),
                 rec("W 2030", "USBODY W 2031", "region"),  # both regions: still no edition
                 rec("X 2030", "X 2034", "edition"),
+                rec("Y/2030", "y 2030", "edition"),
             ]
         },
     }
     checks.write_text(json.dumps({"sets": sets}), encoding="utf-8")
     found, listed = pe.read_checks(str(checks))
     assert found == {"t 2030": ("T 2030", "T 2034"), "x 2030": ("X 2030", "X 2034")}
-    assert listed == ["U 2030", "V 2030", "W 2030"]  # for the owner: nothing of them lapses
+    # for the owner: nothing of them lapses (a tag that is its own successor is neither)
+    assert listed == ["U 2030", "V 2030", "W 2030"]
     # an edition answer that is not `superseded` still blocks the vote
     sets["International"]["records"][0] = rec("T 2030")
     checks.write_text(json.dumps({"sets": sets}), encoding="utf-8")

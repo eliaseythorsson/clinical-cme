@@ -675,7 +675,7 @@ pc = load_script("passage_claims")
 
 def lapses(path):
     """What the claims pass and the bank's `audit.py lapse` read from the records file: the tags
-    whose claims lapse (superseded in every set that holds them), by their key."""
+    whose claims lapse (superseded in every set's edition answer, #583), by their key."""
     return pc.successors(None, str(path))
 
 
@@ -778,11 +778,9 @@ def never_asked(path, tags):
 def test_a_regional_alternative_never_lapses_claims(copy_):
     """The trap of #502. A tag lapses claims only when every set says `superseded` (#517): a
     guideline that suits one region better is not a new edition and waits for the owner. So the
-    region is asked per set, on lists of its own, its verdict is filed into that set alone, and a
-    line that would leave a tag superseded in every set with a regional answer among them is held
-    for the owner? No: since #583 the readers leave a region's supersession out of the every-set
-    vote, so such a line is filed and lapses nothing, and an edition line is filed whatever a
-    region said."""
+    region is asked per set, on lists of its own, and its verdict is filed into that set alone.
+    Since #583 the readers leave a region's supersession out of the every-set vote, so a regional
+    line is filed even where every set says `superseded`, and lapses nothing."""
     gc = copy_ / "gc.json"
     tags = sorted(cme.guideline_records(json.loads(gc.read_text())["sets"]["Europe"]))
     a, b, c = tags[:3]
@@ -1054,10 +1052,11 @@ def test_a_region_line_is_never_downgraded_for_a_page_not_read(copy_):
     assert r["region_status"] == "current" and "not_read" not in r
 
 
-def test_a_region_line_is_held_when_the_other_set_has_a_new_edition(copy_):
-    """#628 (#624 review): a region's `superseded` that would leave the tag superseded in every
-    set is held for the owner even when the other set's record was superseded by an edition: the
-    region's answer may be a regional alternative, so the claims must not lapse by it."""
+def test_a_region_line_beside_the_other_sets_new_edition_lapses_by_the_edition(copy_):
+    """#628 (#624 review) pinned a region's `superseded` held when the other set's record was
+    superseded by an edition. Since #583 the readers leave the region's answer out of the
+    every-set vote: it is filed into its set alone, and the claims lapse by the edition's
+    successor (the other set's), never by the region's guideline."""
     gc = copy_ / "gc.json"
     a = sorted(records(gc, "Europe"))[0]
 
@@ -1067,17 +1066,17 @@ def test_a_region_line_is_held_when_the_other_set_has_a_new_edition(copy_):
             idx[a + " NEW"] = rec(a + " NEW", DAY)
 
     edit_records(gc, change)
+    assert lapses(gc) == {}  # Europe's edition answer (`current`) still votes against
     Path(copy_ / "region-europe_results_1.md").write_text(
         "Tag: %s | superseded | EUBODY Widgets 2026 | https://example.org/a | the region's body\n"
         % a
     )
     filed = central(copy_, "--results", str(copy_ / "region-europe_results_1.md"))
-    assert filed["held"] == [
-        {"set": "Europe", "tag": a, "why": "superseded in every set, by a region"}
-    ]
-    assert records(gc, "Europe")[a]["status"] == "current"
-    assert "EUBODY Widgets 2026" not in records(gc, "Europe")
-    assert lapses(gc) == {} and central(copy_, "--validate")["valid"]
+    assert "held" not in filed and filed["regional_filed"]["Europe"]["superseded"] == 1
+    e = records(gc, "Europe")
+    assert e[a]["why"] == "region" and e[a]["superseded_by"] == "EUBODY Widgets 2026"
+    assert lapses(gc) == {pc.ei().tag_key(a): a + " NEW"}
+    assert central(copy_, "--validate")["valid"]
 
 
 # ---------------------------------------------------------------- #571 review: the readers' view
