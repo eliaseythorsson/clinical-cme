@@ -1221,6 +1221,9 @@ def cmd_evidence_confirm(args):
 # After the card pass (issue #310) a card marked `"chosen_by": "model"` holds only the rows a
 # model read as governing the point, in its order, each with its one-line `paraphrase`; a card
 # without the mark (and every card built before) is the rank's alone.
+# A card whose tag a newer edition replaced (issue #548) holds that edition's rows and names it
+# `edition`: it keeps the blueprint's tag, so it serves a point that cites either, the plan's
+# point after the central records overlaid it (ADR 0011) as well as before.
 # A rank by words finds candidates, not answers: in the first sample half the rows did not govern
 # their point. So a card settles nothing by itself (rule 16, standards_evidence.md): the author
 # writes from a row only when its text answers the point, and cites it by id on the verification
@@ -1253,8 +1256,9 @@ def card_point(card, points):
     """((its place among the points, from 1, and the plan's decision point a card was built for),
     None), or (None, why it is left out):
     `point_changed` when no point of the sub-topic has the card's words any more (the blueprint
-    changed since the build), `tag_changed` when the point no longer cites the card's guideline
-    (a newer one is cited now: an older edition settles nothing)."""
+    changed since the build), `tag_changed` when the point cites neither the card's guideline
+    nor the edition whose rows it holds (`edition`, issue #548: a newer one is cited now, and
+    an older edition settles nothing)."""
     body = _point_body(card.get("decision"))
     n = card.get("point")
     at = n - 1 if isinstance(n, int) and 0 < n <= len(points) else None
@@ -1262,7 +1266,8 @@ def card_point(card, points):
         at = next((i for i, p in enumerate(points) if _point_body(p) == body), None)
     if at is None:
         return None, "point_changed"
-    if _tag_key(card.get("tag")) not in {_tag_key(t) for t in point_tags(points[at])}:
+    cited = {_tag_key(t) for t in point_tags(points[at])}
+    if not cited & {_tag_key(t) for t in (card.get("tag"), card.get("edition")) if t}:
         return None, "tag_changed"
     return (at + 1, points[at]), None
 
@@ -1302,6 +1307,12 @@ def _card_out(card, place, confirmed, counts):
     rows = card_rows_out(card, confirmed, counts)
     n, point = place
     out = {"point": n, "decision": point, "tag": card.get("tag")}
+    new = card.get("edition")
+    if new:  # the rows are a newer edition's (#548): the tag the point cites, and the edition
+        cited = {_tag_key(t) for t in point_tags(point)}
+        out["tag"] = new if _tag_key(new) in cited else card.get("tag")
+        if _tag_key(new) != _tag_key(out["tag"]):
+            out["edition"] = new
     out["chosen_by"] = "model" if card.get("chosen_by") == "model" else "words"
     out["rows"] = rows
     return out
@@ -1391,7 +1402,7 @@ def cmd_topic_cards(args):
         "or list, else by a model): read it for the meaning, and take `text` as the page's "
         "wording. `context` is the sub-heading of the table the row stands under: the row applies "
         "only within it. `unexplained` names abbreviations nobody could write out: do not guess "
-        "them.",
+        "them. `edition` names the newer edition of the cited guideline that the rows come from.",
         "items": items,
     }
     if asked:
