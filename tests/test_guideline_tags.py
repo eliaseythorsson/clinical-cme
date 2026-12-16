@@ -237,6 +237,29 @@ def test_filing_dates_the_records_gives_the_successor_one_and_writes_no_erratum(
     assert idx["G00"]["since"] == DAY and idx["G00"]["last_checked"] == cme.iso(later)
 
 
+def test_a_successor_already_on_record_keeps_its_own_record():
+    """#570: a tag found superseded by a guideline that already has a record of its own (checked
+    before, here uncertain, or changed with its own `since`) leaves that record as it was; a
+    successor with none, in the learner's file or in the records read before, gets one."""
+    st = state()
+    own = dict(rec("G11", 30, "changed"), since=cme.iso(TODAY - dt.timedelta(days=30)))
+    doc = {"kind": cme.GUIDELINES_KIND, "records": [rec("G00", 200), rec("G01", 200), own]}
+    central = rec("C 2026", 10, "uncertain")
+    base = {"kind": cme.GUIDELINES_KIND, "records": doc["records"] + [central]}
+
+    def sup(by):
+        return {"status": "superseded", "superseded_by": by, "source": "s", "note": None}
+
+    cme.file_tag_results(
+        st, doc, {"G00": sup("G11"), "G01": sup("C 2026"), "G10": sup("G10 NEW")}, TODAY, base
+    )
+    idx = cme.guideline_records(doc)
+    assert idx["G11"] == own  # its own record, status and `since`, kept
+    assert "C 2026" not in idx  # the record read before answers for it: nothing written over it
+    assert idx["G10 NEW"]["status"] == "current" and idx["G10 NEW"]["note"] == "Replaces G10."
+    assert idx["G00"]["superseded_by"] == "G11" and idx["G01"]["status"] == "superseded"
+
+
 def test_the_reviews_queue_is_derived_from_the_records_and_the_rounds():
     """The teaching that rested on a changed or superseded tag goes to the review's guideline-change
     check: rounds held before the finding, on a sub-topic citing the tag, their teaching points not

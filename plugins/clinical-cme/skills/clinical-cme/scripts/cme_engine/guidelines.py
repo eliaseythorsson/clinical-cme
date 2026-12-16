@@ -583,7 +583,8 @@ def file_tag_results(st, doc, results, today, base=None):
     """The checker's results into the records, each checked today. A tag found changed or superseded
     keeps `since`, the day that finding was first made (the review's queue of teaching to re-check
     counts the rounds held before it: guideline_recheck). A superseded tag's successor gets a record
-    of its own (current, checked today) unless the results say otherwise. Nothing is written into the
+    of its own (current, checked today) unless the results say otherwise or it has one already, in
+    `doc` or in `base` (#570: a successor checked before keeps its status and its `since`). Nothing is written into the
     ledger: whether earlier teaching is wrong is decided at the review, point by point. `base`: the
     records read before (the effective ones, with the central records), for the day of a finding
     already made; only `doc` is written. Returns the counts by status."""
@@ -608,7 +609,7 @@ def file_tag_results(st, doc, results, today, base=None):
         idx[tag] = rec
         counts[r["status"]] += 1
         by = rec["superseded_by"]
-        if by and by not in results:
+        if by and by not in results and by not in idx and by not in before:  # its own kept (#570)
             idx[by] = {
                 "tag": by,
                 "last_checked": iso(today),
