@@ -210,12 +210,63 @@ def test_results_are_read_from_tag_lines_and_bad_lines_counted():
     assert res["G00"]["superseded_by"] is None and res["G00"]["note"] == "still the latest"
 
 
+@pytest.mark.parametrize("second", ["current", "changed"])
+def test_a_tag_named_twice_in_one_text_is_not_returned_and_both_lines_count(second):
+    # #629: a checker contradicting itself (or repeating itself) is not settled by line order
+    text = (
+        "Tag: G00 | current | - | https://a.org | checked\n"
+        "Tag: G01 | current | - | https://a.org | checked\n"
+        "Tag: G00 | %s | - | https://a.org | checked\n" % second
+    )
+    res, bad = cme.parse_tag_results(text)
+    assert sorted(res) == ["G01"] and bad == 2
+
+
+def test_a_tag_returned_by_two_files_is_dropped_and_each_line_counts(tmp_path):
+    a, b, c = (str(tmp_path / n) for n in ("a.md", "b.md", "c.md"))
+    with open(a, "w") as fh:
+        fh.write(lines(["G00", "G01"]) + lines(["G02"], "changed"))
+    with open(b, "w") as fh:
+        fh.write(lines(["G01"], "changed") + lines(["G03"]))
+    with open(c, "w") as fh:  # named twice here, once in a: three lines, none filed
+        fh.write(lines(["G02", "G02"]))
+    results, bad, missing = cme.read_tag_results([a, b, c, str(tmp_path / "none.md")])
+    assert sorted(results) == ["G00", "G03"] and bad == 5 and missing == 1
+
+
+def test_tag_checks_results_files_no_tag_given_two_results_and_leaves_it_due(learner):
+    learner.open(today=DAY)
+    learner.write("res_1.md", lines(["G00", "G01"]) + lines(["G01"], "changed"))
+    learner.write("res_2.md", lines(["G02"]) + lines(["G10"]))
+    learner.write("res_3.md", lines(["G02"], "changed"))
+    out = learner.run_json(
+        "tag-checks",
+        "--work",
+        learner.path,
+        "--results",
+        learner.p("res_1.md"),
+        "--results",
+        learner.p("res_2.md"),
+        "--results",
+        learner.p("res_3.md"),
+    )
+    assert out["filed"] == 2 and out["unreadable"] == 4 and out["named_twice"] == ["G01", "G02"]
+    records = {r["tag"] for r in learner.read_json("publish", GUIDE)["records"]}
+    assert {"G00", "G10"} <= records and not {"G01", "G02"} & records
+    assert learner.run_json("tag-checks", "--work", learner.path)["never_checked"] == 23
+
+
 def test_filing_dates_the_records_gives_the_successor_one_and_writes_no_erratum():
     st = state()
     doc = {"kind": cme.GUIDELINES_KIND, "records": [rec("G00", 200), rec("G20", 200)]}
     results = {
         "G00": {"status": "superseded", "superseded_by": "G00 2026", "source": "s", "note": "n"},
-        "G20": {"status": "current", "superseded_by": None, "source": "s", "note": None},
+        "G20": {
+            "status": "current",
+            "superseded_by": None,
+            "source": "https://example.org/G20",
+            "note": None,
+        },
         "G40": {
             "status": "changed",
             "superseded_by": None,
@@ -235,6 +286,60 @@ def test_filing_dates_the_records_gives_the_successor_one_and_writes_no_erratum(
     cme.file_tag_results(st, doc, results, later)
     idx = cme.guideline_records(doc)
     assert idx["G00"]["since"] == DAY and idx["G00"]["last_checked"] == cme.iso(later)
+
+
+def test_a_current_without_a_page_read_is_filed_uncertain_and_comes_due_again():
+    """#579: the learner's filing shares the central rule (#504): a `current` whose source is
+    missing, `search:` or `blocked:`, or whose note says the page was not read, is filed `uncertain`,
+    marked `not_read`, and due again at the next prepare, right after the never-checked tags."""
+    st = state()
+    doc = {"kind": cme.GUIDELINES_KIND, "records": []}
+
+    def cur(source, note=None):
+        return {"status": "current", "superseded_by": None, "source": source, "note": note}
+
+    results = {
+        "G00": cur("https://example.org/a", "latest edition"),
+        "G01": cur("search: https://example.org/b", "latest edition"),
+        "G02": cur("blocked: https://example.org/c"),
+        "G10": cur(None, "latest edition"),
+        "G11": cur("https://example.org/e", "not fetched in this check"),
+        "G12": {"status": "changed", "superseded_by": None, "source": None, "note": "update"},
+    }
+    counts = cme.file_tag_results(st, doc, results, TODAY)
+    assert counts == {"current": 1, "changed": 1, "superseded": 0, "uncertain": 4}
+    idx = cme.guideline_records(doc)
+    assert idx["G00"]["status"] == "current" and "not_read" not in idx["G00"]
+    assert idx["G12"]["status"] == "changed" and "not_read" not in idx["G12"]  # never downgraded
+    for t in ("G01", "G02", "G10", "G11"):
+        assert idx[t]["status"] == "uncertain" and idx[t]["not_read"] is True
+    assert idx["G01"]["note"] == "Not read (the source was a search result): latest edition"
+    assert idx["G02"]["note"] == "Not read (the page was blocked)."
+    assert idx["G10"]["note"].startswith("Not read (no source): ")
+    assert idx["G11"]["note"].startswith("Not read (the note says the page was not read): ")
+    # checked today, yet due again: an item's tag, and in the sweep after the never-checked ones
+    assert cme.due_tags(st, idx, TODAY, ["G00", "G01"], "rolling", 12)[0] == ["G01"]
+    for t in ALL_TAGS:
+        idx.setdefault(t, rec(t, 200))
+    idx["G20"] = rec("G20", None)  # never checked
+    assert {"G01", "G02", "G10", "G11"} <= set(cme.due_tags(st, idx, TODAY, (), "review", 12)[1])
+    sweep = cme.due_tags(st, idx, TODAY, (), "rolling", 12)[1]
+    assert sorted(sweep) == sweep and set(sweep) == {"G20", "G01", "G02"}
+    # read on a later check: filed current, the mark gone
+    cme.file_tag_results(st, doc, {"G01": cur("https://example.org/b")}, TODAY)
+    r = cme.guideline_records(doc)["G01"]
+    assert r["status"] == "current" and "not_read" not in r
+
+
+def test_tag_checks_reports_the_lines_filed_uncertain_for_no_page_read(learner):
+    learner.open(today=DAY)
+    learner.write(
+        "res.md",
+        lines(["G00"]) + "Tag: G01 | current | - | search: https://example.org/b | latest\n",
+    )
+    out = learner.run_json("tag-checks", "--work", learner.path, "--results", learner.p("res.md"))
+    assert out["by_status"]["current"] == 1 and out["by_status"]["uncertain"] == 1
+    assert out["not_read"] == ["G01"]
 
 
 def test_a_successor_already_on_record_keeps_its_own_record():
@@ -531,6 +636,35 @@ def test_an_items_tag_found_superseded_sends_the_author_back_once(learner):
     st = learner.read_ledger()
     assert "[%s]" % item in json.dumps(st["blueprint"]) and "NEW" not in json.dumps(st["blueprint"])
     assert item not in learner.listed() + cme.plan_tags(learner.read_json("next", "plan.json"))
+
+
+def test_a_tag_block_written_twice_sends_the_author_back_once_and_names_the_tags(learner):
+    # #629 review: the checker writes its whole (correct) block twice, the item's tag superseded;
+    # no tag is filed, yet the round must not be stashed blind against a superseded guideline
+    learner.prepare()
+    plan = learner.read_json("next", "plan.json")
+    item = plan["tag_checks"]["items"][0]
+    block = lines([item], "superseded", item + " NEW") + lines(
+        [t for t in learner.listed() if t != item]
+    )
+    learner.draft(block + block)
+    out = learner.finish()
+    tc = out["tag_checks"]
+    assert out["revise"] is True and out["stashed"] is False
+    # every item's tag is in the block, so each counts once (main counted the superseded one)
+    items = plan["tag_checks"]["items"]
+    assert tc["items_changed"] == len(items) >= 1 and tc["answered"] == 0
+    assert tc["unreadable"] == 2 * len(learner.listed())
+    assert tc["named_twice"] == learner.listed()
+    assert any(
+        w.startswith("tag results: %d tag(s) named on more than one line" % len(learner.listed()))
+        and item in w
+        for w in out["warnings"]
+    )
+    done = learner.finish("--revised")
+    assert done["stashed"] is True and done["tag_checks"]["named_twice"] == learner.listed()
+    assert any("named on more than one line" in w for w in done["warnings"])
+    assert not os.path.isfile(learner.pub(*GUIDE.split("/")))  # nothing filed: all stay due
 
 
 def test_the_review_sweep_runs_ahead_apart_from_the_round_and_is_filed_after_the_stash(learner):

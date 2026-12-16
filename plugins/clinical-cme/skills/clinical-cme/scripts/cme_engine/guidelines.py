@@ -361,15 +361,17 @@ def overlay_point(point, idx):
 
 
 def tag_stale(rec, today, days):
-    """Not checked within `days` (never checked counts as stale)."""
+    """Not checked within `days` (never checked counts as stale), or filed `not_read` (#504, #579)."""
     d = parse_date((rec or {}).get("last_checked"))
-    return d is None or (today - d).days > days
+    return d is None or (today - d).days > days or bool((rec or {}).get("not_read"))
 
 
 def tag_age(idx, tag):
-    """Oldest first: never-checked tags, then by the day each was last checked, then by name."""
-    d = (idx.get(tag) or {}).get("last_checked")
-    return (d is not None, d or "", tag)
+    """Oldest first: never-checked tags, then those filed `not_read` (#579), then by the day each was
+    last checked, then by name."""
+    r = idx.get(tag) or {}
+    d = r.get("last_checked")
+    return (0 if d is None else 1 if r.get("not_read") else 2, d or "", tag)
 
 
 def due_tags(st, idx, today, items=(), kind="rolling", sweep=SWEEP_DIVISORS[0], pool=None):
@@ -504,16 +506,24 @@ def clear_tag_lists(folder):
 
 
 def read_tag_results(paths):
-    """The `Tag:` lines of several results files as one ({tag: result}, unreadable lines, files missing)."""
-    results, bad, missing = {}, 0, 0
+    """The `Tag:` lines of several results files as one ({tag: result}, unreadable lines, files missing).
+    A tag given a readable line by more than one file, or twice in one, is not returned and each of
+    its lines counts as unreadable (#629): no record is written, so it stays due."""
+    return read_tag_results_twice(paths)[:3]
+
+
+def read_tag_results_twice(paths):
+    """read_tag_results, and the tags it did not return for being named twice (sorted)."""
+    lines, bad, missing = [], 0, 0
     for path in paths:
         if not os.path.isfile(path):
             missing += 1
             continue
-        res, b = parse_tag_results(read_text(path))
-        results.update(res)
+        found, b = tag_result_lines(read_text(path))
+        lines += found
         bad += b
-    return results, bad, missing
+    results, twice, named = settle_tag_lines(lines)
+    return results, bad + twice, missing, named
 
 
 # The text a checker brings back from the web (source, note) is shipped with the plugin and read by
@@ -551,8 +561,27 @@ def tag_text_problem(value, n):
 def parse_tag_results(text):
     """The checker's `Tag: <tag> | <status> | <superseded_by> | <source> | <note>` lines: ({tag: result},
     the number of lines that could not be read: an unknown status, "superseded" without its successor,
-    or a tag or successor that is not a plain tag name). Source and note are made plain_line."""
-    out, bad = {}, 0
+    or a tag or successor that is not a plain tag name). Source and note are made plain_line. A tag
+    named on more than one readable line, the same result or not, is not returned and each of its
+    lines counts as unreadable (#629): line order does not settle a checker contradicting itself."""
+    found, bad = tag_result_lines(text)
+    out, twice, _ = settle_tag_lines(found)
+    return out, bad + twice
+
+
+def settle_tag_lines(found):
+    """({tag: result} of the tags with one line in `found`, the number of lines of the others, those
+    other tags, sorted)."""
+    n = {}
+    for tag, _ in found:
+        n[tag] = n.get(tag, 0) + 1
+    twice = sorted(t for t, k in n.items() if k > 1)
+    return {t: r for t, r in found if n[t] == 1}, sum(n[t] for t in twice), twice
+
+
+def tag_result_lines(text):
+    """[(tag, result)] of the readable `Tag:` lines of a text, in order, and the unreadable count."""
+    out, bad = [], 0
     for m in TAG_LINE_RE.finditer(text or ""):
         cells = [c.strip().strip("`*_").strip() for c in m.group(1).split("|")]
         cells += [""] * (5 - len(cells))
@@ -568,7 +597,7 @@ def parse_tag_results(text):
         if not TAG_NAME_RE.match(tag) or (status == "superseded" and not TAG_NAME_RE.match(by)):
             bad += 1
             continue
-        out[tag] = {
+        result = {
             "status": status,
             "superseded_by": by if status == "superseded" else None,
             "source": plain_line(
@@ -576,7 +605,50 @@ def parse_tag_results(text):
             ),
             "note": plain_line(" | ".join(c for c in cells[4:] if c) or None, TAG_NOTE_MAX),
         }
+        out.append((tag, result))
     return out, bad
+
+
+# A `current` rests a tag for 90 days, so it rests on a page the checker read (#504; the learner's
+# filing and the central one share this rule, #579). A line whose source is missing, marked `search:`
+# (seen in a search result only) or `blocked:` (fetched, but refused, a login or a bot check), or
+# whose note says the page was not read, is filed `uncertain` and marked `not_read`: due again at the
+# next check, right after the never-checked tags. A `changed` or `superseded` is never downgraded.
+SOURCE_MARK_RE = re.compile(r"^\s*(search|blocked)\s*:\s*", re.I)
+SOURCE_NOT_READ = {"search": "the source was a search result", "blocked": "the page was blocked"}
+NOTE_NOT_READ_RE = re.compile(
+    r"\bnot (?:been )?(?:fetched|read|reached|opened|accessible)\b"
+    r"|\bcould not (?:be )?(?:fetch|read|open|reach|access)"
+    r"|\b(?:bot|browser|captcha|robot|human) (?:check|verification)"
+    r"|\bblocked\b|\baccess denied\b|\bsearch (?:was )?not completed\b"
+    r"|\bsearch (?:result|snippet|extract)s? only\b",
+    re.I,
+)
+
+
+def tag_not_read(result):
+    """Why a `current` line rests on no page read (#504), or None."""
+    if result["status"] != "current":
+        return None
+    source = result.get("source") or ""
+    m = SOURCE_MARK_RE.match(source)
+    if m:
+        return SOURCE_NOT_READ[m.group(1).lower()]
+    if not re.match(r"https?://", source):
+        return "no source"
+    if NOTE_NOT_READ_RE.search(result.get("note") or ""):
+        return "the note says the page was not read"
+    return None
+
+
+def downgrade_not_read(result):
+    """(the line as filed, why): a `current` on no page read filed `uncertain`, its note saying why
+    (#504); any other line as it is, with why None."""
+    why = tag_not_read(result)
+    if not why:
+        return result, None
+    note = "Not read (%s)%s" % (why, ": " + result["note"] if result.get("note") else ".")
+    return dict(result, status="uncertain", note=plain_line(note, TAG_NOTE_MAX)), why
 
 
 def file_tag_results(st, doc, results, today, base=None):
@@ -587,12 +659,13 @@ def file_tag_results(st, doc, results, today, base=None):
     `doc` or in `base` (#570: a successor checked before keeps its status and its `since`). Nothing is written into the
     ledger: whether earlier teaching is wrong is decided at the review, point by point. `base`: the
     records read before (the effective ones, with the central records), for the day of a finding
-    already made; only `doc` is written. Returns the counts by status."""
+    already made; only `doc` is written. A `current` on no page read is filed `uncertain` and marked
+    `not_read` (downgrade_not_read, #579). Returns the counts by status."""
     idx = guideline_records(doc)
     before = guideline_records(base) if base is not None else idx
     counts = {s: 0 for s in GUIDELINE_STATUSES}
     for tag in sorted(results):
-        r, old = results[tag], before.get(tag) or idx.get(tag) or {}
+        (r, why), old = downgrade_not_read(results[tag]), before.get(tag) or idx.get(tag) or {}
         rec = {
             "tag": tag,
             "last_checked": iso(today),
@@ -601,6 +674,8 @@ def file_tag_results(st, doc, results, today, base=None):
             "source": r["source"],
             "note": r["note"],
         }
+        if why:
+            rec["not_read"] = True
         if r["status"] in ("changed", "superseded"):
             same = (
                 old.get("status") == r["status"] and old.get("superseded_by") == r["superseded_by"]

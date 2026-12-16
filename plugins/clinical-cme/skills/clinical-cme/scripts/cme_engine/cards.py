@@ -30,9 +30,10 @@ from .guidelines import (
     load_guidelines,
     plain_line,
     point_tags,
-    read_tag_results,
+    read_tag_results_twice,
     sweep_divisor,
     swept_pool,
+    tag_not_read,
     write_tag_lists,
 )
 from .keys import RUBRIC_MARKS, parse_key_headers
@@ -2522,7 +2523,7 @@ def cmd_tag_checks(args):
         doc["sweep"] = args.sweep
         out["sweep"] = "1/%d" % args.sweep
     if args.results:
-        results, bad, missing = read_tag_results(args.results)
+        results, bad, missing, twice = read_tag_results_twice(args.results)
         if missing == len(args.results):
             die("no results file among %s" % ", ".join(args.results))
         counts = file_tag_results(st, doc, results, today, base)
@@ -2532,8 +2533,12 @@ def cmd_tag_checks(args):
                 "unreadable": bad,
                 "files_missing": missing,
                 "by_status": counts,
+                # `current` lines filed `uncertain`: no page read (#579); due again next check
+                "not_read": sorted(t for t, r in results.items() if tag_not_read(r)),
             }
         )
+        if twice:  # not filed: due again at the next preparation (#629)
+            out["named_twice"] = twice
         suspended = record_card_suspensions(
             st, guideline_records(effective_guidelines(st, doc, central))
         )

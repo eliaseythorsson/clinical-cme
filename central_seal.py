@@ -47,10 +47,10 @@ def results_digest(name, data):
 
 
 def tags_named_twice(text):
-    """The tags a results text gives more than one result (sorted): the parser keeps a tag's last
-    line and the hash sorts the lines, so with two the order would file one or the other and still
-    match the seal (#609). Lines are told apart as results_digest does; a line the parser cannot
-    read files nothing and does not count."""
+    """The tags a results text gives more than one result (sorted): the hash sorts the lines, so a
+    sealed file must not depend on their order (#609); the parser now files no such tag (#629), and
+    the maintainer refuses the file outright. Lines are told apart as results_digest does; a line
+    the parser cannot read files nothing and does not count."""
     text = text.lstrip("\ufeff").replace("\r\n", "\n").replace("\r", "\n")
     seen = {}
     for m in cme.TAG_LINE_RE.finditer(text):
