@@ -1052,6 +1052,9 @@ def test_a_statements_number_is_a_year_only_when_it_is_the_sources_year():
     assert needs("Follow statement 2000 of the widget text.") is True
     assert needs("Follow statement 2000 of the widget text.", year=2000) is False
     assert needs("Follow the gizmo statement 2022.", year=2022) is False
+    # what follows is read in any case of letters, as after a label word (the random check)
+    assert needs("Follow statement 2099 WS/GS pill counts.", year=2099) is True
+    assert by_form("Follow statement 2099 WS/GS pill counts.") is True
 
 
 @pytest.mark.parametrize(
