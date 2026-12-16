@@ -40,6 +40,25 @@ jobs:
       # the job's Python (3.6.x on 3.8)
       - run: python --version
       - run: uv pip install pytest pytest-xdist && python -m pytest -q -n auto tests
+  # the successors on record the passage-claims pass follows, against the bank's own reader in
+  # tools/audit.py (`lapse`): the rule "superseded in every set" is held in both repositories
+  # (#561). The bank's parity job checks this repository the other way round
+  parity:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: eliaseythorsson/clinical-cme-claims
+          path: clinical-cme-claims
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      # a checkout without the reader would skip the test and pass: refuse that first
+      - run: test -f clinical-cme-claims/tools/audit.py
+      - run: pip install pytest && python -m pytest -q -rs tests/test_passage_editions.py -k "banks_lapse or banks_check"
+        env:
+          CLAIMS_BANK: clinical-cme-claims
   # on main: every engine call as a real process, as the assistant runs cme.py (the slow job: about
   # 14 minutes on one core, hence -n auto)
   subprocess:

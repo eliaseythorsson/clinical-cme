@@ -97,6 +97,11 @@ def test_every_brief_cites_the_rulebook():
         ("what a part-answer usually lacks", "standards_kits.md"),  # rule 8
         ("No episode is named in a kit", "standards_listening.md"),  # rule 8, Listening
         ("one `field: value` per line", "standards.md"),  # rule 9
+        # issue #554's four rules, each written once
+        ("where the source does not say, the text says so", "feedback_guide.md"),  # rule 11
+        ("never pointed back to", "feedback_guide.md"),  # rule 11: author and examiner
+        ("a record, a letter or a form", "standards.md"),  # rule 4.1
+        ("and judgement calls", "standards_cards.md"),  # rule 13
     ],
 )
 def test_rule_text_is_written_once(sentence, home):
@@ -720,6 +725,89 @@ def test_internal_terms_found_and_clinical_text_passes():
         )
         == []
     )
+
+
+# Issue #554 item 2: the feedback restates what decides the answer where it uses it, and never
+# points the learner back to another place in the message. Made-up text.
+POINTERS = [
+    ("Switch once the four conditions above are met.", "the four conditions above"),
+    ("Both apply here: see above.", "see above"),
+    ("As noted earlier, the widget count decides.", "As noted earlier"),
+    ("Use the criteria listed above for the switch.", "the criteria listed above"),
+    ("The 3 rules below settle it.", "The 3 rules below"),
+    ("Treat as above.", "as above"),
+    ("The steps given earlier still hold.", "The steps given earlier"),
+    # misses the review of #584 found (N2), each now caught
+    ("Use the above criteria for the switch.", "the above criteria"),
+    ("The aforementioned conditions apply.", "The aforementioned conditions"),
+    ("As discussed in the previous section, it decides.", "in the previous section"),
+    ("Switch once the four conditions I gave above are met.", "the four conditions I gave above"),
+    ("As noted before, the widget count decides.", "As noted before"),
+    ("As discussed earlier in this message, it decides.", "As discussed earlier"),
+]
+CLINICAL = [
+    "Treat when the temperature is above 38.5 °C.",
+    "A widget count above 4 settles it.",
+    "Grade 3 or above needs a second look.",
+    "The rash spread above the knee.",
+    "The two readings above the threshold came first.",
+    "Examplomycin given earlier that day did not help.",
+    "Keep the level below 30 and the dose below the maximum.",
+    "The pain started two days earlier.",
+    "The dermatome above was spared.",
+    "Risk factors such as earlier widget failure count.",  # #554: found on the claims bank
+    # clinical uses the review of #584 found flagged (N2), and the forms it named as misses that
+    # are clinical more often than not: "continue as before" is the same regimen, "refer back to"
+    # sends the patient, not the reader
+    "The three readings above target came first.",
+    "These factors above all decide the dose.",
+    "Use the criteria given earlier in pregnancy.",
+    "Those features earlier in the course were missed.",
+    "Planned as above-knee amputation.",
+    "Continue examplomycin as before.",
+    "The widget count from before the fall was normal.",
+    "Refer back to the referring team.",
+    # a figure after the pointer word is a value, whatever comes before it (#584 review, N1)
+    "Doses as given above 2 g are rare.",
+    "The criteria listed above 38.5 °C apply to adults.",
+    # a count before "above" is a pointer only when the sentence or clause ends after it
+    "The two readings above ninety came first.",
+]
+
+
+def test_each_pointer_is_named_once():
+    assert cme.pointers_back("See above. Then see above. See above.") == ["See above", "see above"]
+
+
+def test_the_results_bank_is_no_feedback_and_is_not_warned_on(tmp_path):
+    bank = tmp_path / "stage2.md"
+    bank.write_text("Results as above.\n", encoding="utf-8")
+    warnings = []
+    cme._sent_text_warnings(None, None, str(bank), warnings)
+    assert warnings == []
+
+
+@pytest.mark.parametrize("text, found", POINTERS)
+def test_a_pointer_back_in_the_feedback_is_found(text, found):
+    assert cme.pointers_back(text) == [found]
+
+
+@pytest.mark.parametrize("text", CLINICAL)
+def test_clinical_above_below_and_earlier_are_not_pointers(text):
+    assert cme.pointers_back(text) == []
+
+
+def test_save_warns_on_a_pointer_back_in_the_feedback_as_sent(tmp_path):
+    sent = tmp_path / "feedback.md"
+    sent.write_text("Switch to oral once the four conditions above are met.\n", encoding="utf-8")
+    clean = tmp_path / "feedback_questions.md"
+    clean.write_text("Switch when the widget count is above 4.\n", encoding="utf-8")
+    warnings = []
+    cme._sent_text_warnings(str(clean), str(sent), None, warnings)
+    assert warnings == [
+        "the final feedback as sent points back instead of restating (the four conditions "
+        "above): feedback_guide.md section 6.3 (rule 11)"
+    ]
 
 
 # ---------------------------------------------------------------- #92: each role can reach the rules it is sent to

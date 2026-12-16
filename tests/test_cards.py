@@ -224,6 +224,79 @@ def test_a_key_nesting_with_a_known_one_is_a_judgement_call_for_the_author(tmp_p
     assert cme.known_fact_overlaps(files, {"card_facts": None}) == []
 
 
+# Issue #554 item 4: a card carries a fact one can check (a drug, a figure, a criterion), never a
+# judgement call. Made-up drug and disease; the blank is what the lint reads.
+JUDGEMENT_BLANKS = [
+    "once clinically reasonable",
+    "when clinically appropriate",
+    "if clinically indicated",
+    "when appropriate",
+    "at the clinician's discretion",
+    "case by case",
+    "on clinical judgement",
+    "individualised",
+    "consider",
+]
+FACT_BLANKS = [
+    "3 mg/kg",
+    "twice daily",
+    "below 30",
+    "examplomycin",
+    "a widget count above 4",
+    "as needed",
+    "within 1 hour",
+    "two of three criteria",
+    # the review of #584 (N2): a figure, a comparison or a named trigger makes it a criterion
+    "once clinically stable for 24 hours",
+    "considered positive above 0.5",
+    "as safe as warfarin",
+    "when indicated by culture",
+]
+
+
+def judged(blank, fact="examplomycin/secretitis/restart"):
+    cloze = "In secretitis, examplomycin is restarted {{c1::%s}}." % blank
+    return {
+        "sealed_questions.md": Q_KEYS,
+        "kit_questions.md": kit_q(card("Q1", fact, cloze=cloze)),
+    }
+
+
+@pytest.mark.parametrize("blank", JUDGEMENT_BLANKS)
+def test_a_blank_that_holds_a_judgement_is_a_judgement_call_for_the_author(tmp_path, blank):
+    lint = cme.lint_round(judged(blank), None, kits_required=False)
+    found = [r for r in lint["review"] if r.get("check") == "judgement"]
+    assert [(r["rule"], r["file"], r["where"]) for r in found] == [
+        (13, "kit_questions.md", "card 1 (Q1)")
+    ]
+    assert blank in found[0]["detail"]  # the details go to lint.md, for the author only
+    assert not [p for p in lint["blocking"] if "card" in p]  # never a block
+    lines = [line for line in cme.lint_lines(lint) if "rule 13" in line]  # never known facts
+    assert lines == [
+        "kit_questions.md: 1 card whose blank is a judgement, not a fact to check: blank a drug, "
+        "a figure or a criterion (references/standards_cards.md, rule 13)"
+    ]
+    summary = cme.lint_summary(lint)
+    assert summary["judgement_cards"] == 1 and "known_facts" not in summary
+    assert "examplomycin" not in json.dumps(summary) and blank not in json.dumps(summary)
+    details = Path(cme.write_lint_details(str(tmp_path), lint)).read_text()
+    assert "## Rule 13: cards whose blank is a judgement" in details and blank in details
+    assert "## Rule 13: cards whose key nests" not in details
+
+
+@pytest.mark.parametrize("blank", FACT_BLANKS)
+def test_a_blank_that_holds_a_fact_is_not_flagged(blank):
+    lint = cme.lint_round(judged(blank), None, kits_required=False)
+    assert [r for r in lint["review"] if r.get("check") == "judgement"] == []
+    assert "judgement_cards" not in cme.lint_summary(lint)
+
+
+def test_a_judgement_outside_the_blanks_is_the_setting_not_the_fact():
+    cloze = "Once clinically reasonable, examplomycin is restarted at {{c1::half the dose}}."
+    files = {"kit_questions.md": kit_q(card("Q1", "examplomycin/secretitis/restart", cloze=cloze))}
+    assert cme.judgement_cards(files) == []
+
+
 def test_a_key_the_learner_has_itself_stays_the_blocking_repeat():
     plan = known_plan("gentamicin/endocarditis")
     files = {"kit_questions.md": kit_q(card("Q1", "gentamicin/endocarditis", cloze=STATEMENT))}

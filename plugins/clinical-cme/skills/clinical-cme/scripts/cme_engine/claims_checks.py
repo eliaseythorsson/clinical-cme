@@ -116,11 +116,29 @@ ITEM_FINDINGS = {
     "id_leak": (True, "claim ids in text the learner sees"),
     "solver_disagrees": (True, "the solver's answer differs from the key"),
     "second_answer": (True, "a second defensible answer the key does not accept"),
+    # issue #554: against the rulebook, read by the item checker without it (item_check.md)
+    "undefined_term": (True, "a term the learner would act on, its content not named"),  # rule 11
+    "not_clinical": (True, "the decision is how a document is written, not a clinical choice"),
     "teach_only_key": (False, "key: expert opinion, not yet signed"),
     "give_away": (False, "the stem gives the answer away"),
     "too_narrow": (False, "the key may be too narrow"),
 }
 ITEM_SEND_BACK = tuple(k for k, (back, _) in ITEM_FINDINGS.items() if back)
+# a kind the item checker wrote that ITEM_FINDINGS does not hold (#584 review): kept, shown to the
+# examiner, never sent back, and counted by its name when it looks like one (else NOT_A_NAME)
+UNKNOWN_KIND_LABEL = "a finding of a kind the engine does not know (%s)"
+KIND_NAME_RE = re.compile(r"^[a-z]+(?:[_-][a-z]+)*$", re.I)
+NOT_A_NAME = "(not a name)"
+
+
+def kind_name(kind):
+    """A finding's kind as the engine may print it: the kind when it looks like a name (letters
+    joined by _ or -, at most 40 characters), otherwise NOT_A_NAME, since it may carry content."""
+    if isinstance(kind, str) and len(kind) <= 40 and KIND_NAME_RE.match(kind):
+        return kind
+    return NOT_A_NAME
+
+
 ADD_IF_RE = re.compile(r"^[ \t]*(?:[-*][ \t]*)?\**add if not ordered\b.*\n?", re.I | re.M)
 CHECKS_NOTE_MAX = 400  # characters of a helper's text shown in the evidence file and the draft
 CHECKS_HEADER = (
@@ -522,6 +540,7 @@ def checks_compose(folder, plan, today, revised=False):
         "bank": 0,
         "bank_claims": checks_bank_counts(folder, parts, bank, verdicts),
         "findings": {},
+        "unknown_kinds": {},
         "keys_not_signed": 0,
         "send_back": False,
         "contradicted": {},
@@ -700,8 +719,13 @@ def _compose_part(folder, sealed, plan, bank, new, claims, verdicts, uses, today
         kind = f["kind"]
         if (kind, f.get("item"), f.get("block"), f.get("sentence")) in cut:
             continue  # taken out of the kit: nothing left to show
-        back, label = ITEM_FINDINGS[kind]
-        out["findings"][kind] = out["findings"].get(kind, 0) + 1
+        if kind in ITEM_FINDINGS:
+            back, label = ITEM_FINDINGS[kind]
+            out["findings"][kind] = out["findings"].get(kind, 0) + 1
+        else:  # kept and named, never a silent drop (#584 review)
+            back, label = False, UNKNOWN_KIND_LABEL % kind_name(kind)
+            name = kind_name(kind)
+            out["unknown_kinds"][name] = out["unknown_kinds"].get(name, 0) + 1
         out["keys_not_signed"] += kind == "teach_only_key"
         out["send_back"] = out["send_back"] or back
         if str(f.get("block") or "").startswith("card "):
@@ -755,11 +779,12 @@ def _findings(folder, sealed, claims, uses, status, cited, revised=False):
             found.append(f)
 
     for x in checks_lines(checks_file(folder, CHECKS_ITEM, sealed)):
-        if x.get("kind") in ITEM_FINDINGS:
+        if "end" not in x:  # every finding, its kind known or not (#584 review)
             block = x.get("block") if isinstance(x.get("block"), str) else None
+            kind = x.get("kind")
             add(
                 {
-                    "kind": x["kind"],
+                    "kind": kind if isinstance(kind, str) or kind is None else NOT_A_NAME,
                     "item": key_id(x.get("item")) if x.get("item") else None,
                     "block": checks_text(block) if block else None,
                     "sentence": x.get("sentence"),
@@ -914,14 +939,16 @@ def checks_bank_points():
     return bank_points(cached_json(DEFAULT_BLUEPRINT_PATH))
 
 
-def checks_submission(folder, today, points=None, rnd=None):
+def checks_submission(folder, today, points=None, rnd=None, parts=None):
     """(claims, counts) of a round's checked claims, written out (the comment above): the claims
     in the bank's format, in the order the author wrote them, each once; and `written` with, by
     why, those left out (`not_confirmed`: another verdict, none, or changed after it was read;
     `out_of_form`: the entry check refused it). `points`: as `claim_problems` takes them
     (default: the default blueprint's). `rnd`: the round's name in the bank (claims.claims_round),
     kept as each claim's `round`, so that the bank never counts a reading of it by the round that
-    wrote it (a round prepared again, issue #422)."""
+    wrote it (a round prepared again, issue #422). `parts`: a dict that is given, per sealed
+    file, the ids of the claims written for that part (issue #498: a part's claims are submitted
+    only once that part is answered); a claim of both parts is in both lists."""
     points = checks_bank_points() if points is None else points
     out, seen = [], set()
     counts = {"written": 0, "not_confirmed": 0, "out_of_form": 0}
@@ -951,6 +978,8 @@ def checks_submission(folder, today, points=None, rnd=None):
             if claim_problems(claim, points=points, submission=True):
                 counts["out_of_form"] += 1
                 continue
+            if parts is not None and claim["id"] not in parts.setdefault(sealed, []):
+                parts[sealed].append(claim["id"])
             if claim["id"] not in seen:
                 seen.add(claim["id"])
                 out.append(json.loads(claim_line(claim)))
@@ -972,11 +1001,12 @@ def checks_submission(folder, today, points=None, rnd=None):
 # round that wrote the claim) is left out and counted.
 
 
-def checks_readings(folder, today, rnd, points=None):
+def checks_readings(folder, today, rnd, points=None, parts=None):
     """(readings, counts) of the bank claims this round read again: the readings in the bank's
     format, each claim once (the part that read it first), and `written`, `agree`, `disagree`,
     `unreachable` (no reading) and `out_of_form`. `points`: as `claim_problems` takes them
-    (default: the default blueprint's)."""
+    (default: the default blueprint's). `parts`: as `checks_submission` takes it, here the ids of
+    the bank claims whose reading is written and that the part's checker had on its list."""
     points = checks_bank_points() if points is None else points
     bank = checks_bank_claims(folder)
     out, seen = [], set()
@@ -985,7 +1015,11 @@ def checks_readings(folder, today, rnd, points=None):
         new = {c["id"] for c in checks_new_claims(folder, sealed)}
         verdicts = checks_verdicts(folder, sealed)
         for cid in checks_listed(folder, sealed):
-            if cid in new or cid not in bank or cid in seen:
+            if cid in new or cid not in bank:
+                continue
+            if cid in seen:  # written for the part that read it first; this part read it too
+                if parts is not None and cid not in parts.setdefault(sealed, []):
+                    parts[sealed].append(cid)
                 continue
             v = verdicts.get(cid) or {}
             if v.get("verdict") not in ("confirmed", "changed", "overstated"):
@@ -1007,6 +1041,8 @@ def checks_readings(folder, today, rnd, points=None):
                 counts["out_of_form"] += 1
                 continue
             seen.add(cid)
+            if parts is not None:
+                parts.setdefault(sealed, []).append(cid)
             counts[reading["verdict"]] += 1
             out.append(json.loads(claim_reading_line(reading)))
     counts["written"] = len(out)

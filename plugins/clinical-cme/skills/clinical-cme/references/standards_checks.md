@@ -9,16 +9,16 @@ means nothing does, so the rule rests on the author's pre-flight and the checker
 | 1 | Blinding | `present` prints only the blocks; the simulation's blinding check |
 | 2 | Guideline region | – |
 | 3 | Units and drug names | 3.4 only: lint, blocking (DDU in any file of the round) and judgement call (a D-dimer value without FEU) |
-| 4 | Pitch | – |
+| 4 | Pitch | – (4.1, a decision on a document's form: the item check's `not_clinical`, claims first) |
 | 5 | Abbreviations | lint, judgement call; the simulation's standards check |
 | 6 | One time anchor per case | lint, judgement call; the simulation's standards check |
 | 7 | Crux tests are requested, not given | – (pre-flight line 16; the simulation's quality scorer) |
 | 8 | What a kit contains | lint, blocking (sections, prepared blocks, the Under the hood note's place and form, the listening keywords' form) |
 | 9 | Key headers | lint, blocking |
 | 10 | Results the learner did not see (in `feedback_guide.md` §6.2) | – (the simulation's quality scorer) |
-| 11 | Text for the learner speaks plainly (in `feedback_guide.md` §6.3) | `save` warns; the simulation's standards check fails the run |
+| 11 | Text for the learner speaks plainly (in `feedback_guide.md` §6.3) | `save` warns on the skill's machinery; the simulation's standards check fails the run; a term without its content: the item check's `undefined_term` (claims first). pointing back: `save` warns |
 | 12 | The learner's position notes | – (nothing a lint can check) |
-| 13 | Cards | lint, blocking (form, caps, fact key, tags, no author-written `status`); every card source-checked (`evidence_check.md` §8, one retry); `present` never prints a card, `save` releases only the graded items' cards the checker verified |
+| 13 | Cards | lint, blocking (form, caps, fact key, tags, no author-written `status`), and judgement call (a blank that reads as a judgement); every card source-checked (`evidence_check.md` §8, one retry); `present` never prints a card, `save` releases only the graded items' cards the checker verified |
 | 14 | Basis questions | lint, blocking (one per planned round or the skip line, never unplanned, unannounced in the text to present); `save` records it, a miss opens a gap on its topic |
 | 15 | No pure-recall MCQs | – (no reliable heuristic); the checker flags a breach (`evidence_check.md` §1.2) and the author rewrites the item once; the simulation's quality scorer |
 | 16 | Topic cards: the author writes from the card, the checker confirms its rows | – (`topic-cards` hands the cards over, each row with its status; the checker reads a cited row by its id, `evidence-match --row`) |

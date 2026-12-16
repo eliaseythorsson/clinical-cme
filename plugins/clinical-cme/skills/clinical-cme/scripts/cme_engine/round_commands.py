@@ -63,8 +63,16 @@ from .evidence import (
 from .forms import FORM_KEY, round_from_form, write_grading_form
 from .keys import fill_round_from_keys, key_headers
 from .layout import session_path
-from .lint import KIT_HOOD, VERIFY_MARK_RE, hood_parts, internal_terms, is_hood_block, parse_blocks
-from .prepared import round_paper_notes
+from .lint import (
+    KIT_HOOD,
+    VERIFY_MARK_RE,
+    hood_parts,
+    internal_terms,
+    is_hood_block,
+    parse_blocks,
+    pointers_back,
+)
+from .prepared import round_paper_notes, round_submission
 from .record import learner_changes_md, record_round, reflect_round, report, round_from_entry
 from .round_text import (
     assemble_part_a,
@@ -578,6 +586,12 @@ def cmd_save(args):
             save_json(times, os.path.join(work, TIMES_FILE))
         if block_end(st):
             rec["next_block"] = block_end(st)  # tell the learner its `line` in the closing message
+        # the round's claims go to the inbox now that its answers are in (issue #498): the first
+        # save's time, so that a save run again writes the same document
+        first_save = next(e["at"] for e in times["stamps"] if e.get("what") == "save")
+        submit = round_submission(work, st, rnd, first_save)
+        if submit:
+            rec["submit"] = submit
         rec["warnings"] = list(rec.get("warnings") or []) + warnings
         rec["transcript_chars"] = len(md)
         return rec
@@ -609,8 +623,9 @@ def _save_target(work, info, cur, rnd):
 
 
 def _sent_text_warnings(feedback_questions, feedback, stage2, warnings):
-    """Warnings on the feedback as sent: the skill's own machinery named, or the draft's comment
-    lines left in. Logged as sent; next time, written for the learner."""
+    """Warnings on the feedback as sent: the skill's own machinery named, a pointer back where
+    the feedback should restate (#554), or the draft's comment lines left in. Logged as sent;
+    next time, written for the learner."""
     for label, path in (
         ("questions' feedback", feedback_questions),
         ("final feedback", feedback),
@@ -621,6 +636,12 @@ def _sent_text_warnings(feedback_questions, feedback, stage2, warnings):
             warnings.append(
                 "the %s as sent names the skill's own machinery (%s): feedback_guide.md "
                 "section 6.3" % (label, ", ".join(found))
+            )
+        back = pointers_back(read_text(path)) if path and label != "Stage 2" else []
+        if back:  # the results bank's Stage 2 is no feedback
+            warnings.append(
+                "the %s as sent points back instead of restating (%s): feedback_guide.md "
+                "section 6.3 (rule 11)" % (label, ", ".join(back))
             )
         if path and LEFTOVER_RE.search(read_text(path)):
             warnings.append(

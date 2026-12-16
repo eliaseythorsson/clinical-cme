@@ -5,8 +5,29 @@ describe the skill; **page update** entries describe the learner's page, which u
 at the next save after a plugin update. Numbers such as #93 are GitHub issues in
 [eliaseythorsson/clinical-cme](https://github.com/eliaseythorsson/clinical-cme/issues).
 
-## Unreleased
+## What is new in version 8.14.0
 
+Your round's claims now reach the shared claims bank when the round is saved, and the screen
+that decides whether a claim with a figure needs a physician's signature reads years and units
+more carefully.
+
+- **Claims inbox: a round's claims are submitted when the round is saved, never when it is
+  prepared (#498, #556).** Posting at the preparation would have shown the examiner the next
+  round's claims, so the step was skipped and nothing reached the bank. A prepared round now
+  carries its own claims and readings; `start` brings them with the round and `save` writes
+  `claims_submission.json` from them alone: only the parts answered, nothing of a round prepared
+  meanwhile or of a preparation never played. The document carries a checksum that the bank's
+  merge verifies, because it still passes through the model on its way to the page.
+  `claims_submit.md` says who posts it and when; `preparing.md` no longer has a submit step. A
+  round prepared by an earlier version submits nothing.
+
+- **A number from 1900 to 2099 is a year only beside a name** (#557). The figure screen read
+  every such number as an edition's year, so a dose or cut-off in that range could be keyed
+  without a signature. Now it is a year only next to a guideline's name, and `units` and more
+  number words are read; the bank's `check.py` holds the same rule.
+- **No web-permission prompt for the helpers' pages** (#555). A hook lets the plugin's own
+  helpers fetch the listed guideline hosts without asking, and a fetch it refuses comes back at
+  once instead of waiting (ADR 0037).
 - **A figure is keyed only once signed, whatever the claim's kind** (#513). A dose or a cut-off
   written down as a recommendation, a mechanism or epidemiology used to escape the rule that a
   dose or threshold carries a key or a card only once a physician has signed it. Now a
