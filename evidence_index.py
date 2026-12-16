@@ -501,6 +501,7 @@ def rows_module():
     return _ROWS[path]
 
 
+SUCCESSORS_REFUSED = "the successors on record are refused, as the bank's lapse refuses them: %s"
 EDITIONS_FILE = "passage_editions.py"  # the successors on record, as the passage pass reads them
 _EDITIONS = {}
 
@@ -510,8 +511,12 @@ def followed_editions(bank=None):
     topic cards (issue #548), by `passage_editions.py` beside this file, so that the build and
     the passage pass follow the same editions: the central checks' tags superseded in every set,
     and over them, with `bank` (a clone of the claims bank), the owner's rows in its
-    `successors.json`. Without that file beside this one nothing is followed and `note` says
-    so. ValueError when `bank` is given without it, or the owner's rows are refused."""
+    `successors.json`. Without `passage_editions.py` beside this file nothing is followed and
+    `note` says so. ValueError, with the message to print, when `bank` is not a folder or is
+    given without `passage_editions.py`, when that file cannot be loaded (`passage_common.py`
+    not beside it), or when the owner's rows are refused."""
+    if bank and not os.path.isdir(bank):
+        raise ValueError("--bank %s is not a folder (a clone of the claims bank)" % bank)
     path = os.path.join(os.path.dirname(os.path.abspath(__file__)), EDITIONS_FILE)
     if not os.path.isfile(path):
         if bank:
@@ -520,10 +525,18 @@ def followed_editions(bank=None):
     if path not in _EDITIONS:
         spec = importlib.util.spec_from_file_location("passage_editions", path)
         module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
+        try:
+            spec.loader.exec_module(module)
+        except ImportError as e:  # passage_common.py, which it loads, is not beside it
+            raise ValueError(
+                "%s cannot be loaded (%s): copy passage_common.py beside it" % (EDITIONS_FILE, e)
+            ) from None
         _EDITIONS[path] = module
     module = _EDITIONS[path]
-    return module.newest_editions(module.successors(bank)), None
+    try:
+        return module.newest_editions(module.successors(bank)), None
+    except ValueError as e:
+        raise ValueError(SUCCESSORS_REFUSED % e) from None
 
 
 def editions_mark(editions):
@@ -2105,7 +2118,6 @@ def report(header):
     return "\n".join(lines) + "\n"
 
 
-SUCCESSORS_REFUSED = "the successors on record are refused, as the bank's lapse refuses them: %s"
 BANK_HELP = (
     "a clone of the claims bank: the topic cards follow the owner's rows in its successors.json "
     "too (issue #548)"
@@ -2133,7 +2145,7 @@ def main_card_pass(args):
     try:
         editions, editions_note = followed_editions(args.bank)
     except ValueError as e:
-        print(json.dumps({"ok": False, "error": SUCCESSORS_REFUSED % e}))
+        print(json.dumps({"ok": False, "error": str(e)}))
         return 1
     with open(bp, encoding="utf-8") as f:
         blueprint = json.load(f)
@@ -2272,7 +2284,7 @@ def main(argv=None):
             try:  # and so does a newly followed edition (#548)
                 editions, editions_note = followed_editions(args.bank)
             except ValueError as e:
-                print(json.dumps({"ok": False, "error": SUCCESSORS_REFUSED % e}))
+                print(json.dumps({"ok": False, "error": str(e)}))
                 return 1
             now += editions_mark(editions)
         if args.if_changed and os.path.exists(args.out) and os.path.exists(mark):

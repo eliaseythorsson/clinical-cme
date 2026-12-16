@@ -12,7 +12,9 @@ holds file names, counts and tags only.
 ## Steps
 
 1. **Preflight.** The library folder is added (`ls` it; it holds the documents). `gh api
-   repos/eliaseythorsson/cme-library --jq .permissions.push` prints `true`. `pdftotext` exists.
+   repos/eliaseythorsson/cme-library --jq .permissions.push` prints `true`. `git ls-remote
+   https://github.com/eliaseythorsson/clinical-cme-claims HEAD` prints a hash (the bank, read:
+   step 2 clones it). `pdftotext` exists.
    Else one line naming the missing thing (README's form) and stop.
 2. **Fetch the scripts from `main`** of `eliaseythorsson/clinical-cme` into one folder `T` outside
    the library folder: `evidence_index.py`, `evidence_rows.py`, `passage_claims.py`,

@@ -325,3 +325,82 @@ def test_the_passage_pass_reads_the_followed_card_under_the_blueprints_tag(repla
     lib.follow(chain)
     rows = lib.card_rows("WID-01a#3", OLD_GADGET)
     assert rows and rows[0]["text"].startswith("Gadget work-up")
+
+
+def test_a_bank_that_is_not_a_folder_or_cannot_be_followed_stops_with_a_message(
+    tmp_path, monkeypatch
+):
+    with pytest.raises(ValueError, match="is not a folder"):
+        ei.followed_editions(str(tmp_path / "no-bank"))
+    bank = bank_with(tmp_path, [])
+    # passage_editions.py not beside the script: with a bank, an error; without, a note
+    monkeypatch.setattr(ei, "EDITIONS_FILE", "no_such_editions_548.py")
+    with pytest.raises(ValueError, match="--bank needs no_such_editions_548.py"):
+        ei.followed_editions(bank)
+    found, note = ei.followed_editions()
+    assert found == {} and "no successor followed" in note
+    # beside it, but what it loads is not (passage_common.py): an error, not a traceback
+    stub = tmp_path / "stub_editions_548.py"
+    stub.write_text("import no_such_module_548  # noqa\n")
+    monkeypatch.setattr(ei, "EDITIONS_FILE", str(stub))
+    with pytest.raises(ValueError, match="copy passage_common.py beside it"):
+        ei.followed_editions()
+
+
+def library_argv(tmp_path, *more):
+    folder = tmp_path / "lib"
+    folder.mkdir(exist_ok=True)
+    (folder / "WS widgets 2031.txt").write_text("Widgets\n\nWidget counts are done on Mondays.\n")
+    blueprint = tmp_path / "bp.json"
+    blueprint.write_text(json.dumps(BLUEPRINT))
+    out = tmp_path / "idx" / "library.jsonl.gz"
+    out.parent.mkdir(exist_ok=True)
+    argv = ["library", str(folder), "--out", str(out), "--blueprint", str(blueprint)]
+    return argv + ["--jobs", "1"] + list(more), folder, blueprint, out
+
+
+def test_the_library_command_stops_on_a_missing_bank_and_keeps_mains_fingerprint(tmp_path, capsys):
+    argv, folder, blueprint, out = library_argv(tmp_path, "--if-changed")
+    assert ei.main(argv + ["--bank", str(tmp_path / "no-bank")]) == 1
+    said = json.loads(capsys.readouterr().out)
+    assert said["ok"] is False and "not a folder" in said["error"] and not out.exists()
+    # nothing followed: the fingerprint is the one a build before #548 wrote
+    assert ei.main(argv + ["--bank", bank_with(tmp_path, [])]) == 0
+    capsys.readouterr()
+    mark = (tmp_path / "idx" / "library.jsonl.gz.fingerprint").read_text().strip()
+    assert mark == ei.library_fingerprint(str(folder)) + " cards:%s" % ei.file_sha(str(blueprint))
+
+
+def test_without_passage_editions_the_summaries_say_nothing_was_followed(
+    tmp_path, capsys, monkeypatch, replaced
+):
+    monkeypatch.setattr(ei, "EDITIONS_FILE", "no_such_editions_548.py")
+    argv, _, blueprint, _ = library_argv(tmp_path)
+    assert ei.main(argv) == 0
+    said = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
+    assert "no successor followed" in said["cards"]["editions_note"]
+    out = tmp_path / "cards.jsonl"
+    assert ei.main(["cards", replaced, "--blueprint", str(blueprint), "--out", str(out)]) == 0
+    said = json.loads(capsys.readouterr().out)
+    assert "no successor followed" in said["editions_note"] and "followed" not in said
+    # and with it there, no note
+    monkeypatch.undo()
+    assert ei.main(["cards", replaced, "--blueprint", str(blueprint), "--out", str(out)]) == 0
+    assert "editions_note" not in json.loads(capsys.readouterr().out)
+
+
+def test_card_todo_asks_a_followed_pair_only_with_the_bank(replaced, tmp_path, capsys):
+    blueprint = tmp_path / "bp.json"
+    blueprint.write_text(json.dumps(BLUEPRINT))
+    argv = ["card-todo", replaced, "--blueprint", str(blueprint)]
+
+    def gadget_pairs(*more):
+        assert ei.main(argv + list(more)) == 0
+        lines = capsys.readouterr().out.splitlines()
+        return [json.loads(x) for x in lines if json.loads(x)["point"] == 3]
+
+    assert gadget_pairs() == []
+    (pair,) = gadget_pairs(
+        "--bank", bank_with(tmp_path, [{"tag": OLD_GADGET, "successor": NEW_GADGET}])
+    )
+    assert pair["tag"] == OLD_GADGET and pair["candidates"][0]["text"].startswith("Gadget work")

@@ -170,9 +170,11 @@ repository's) and, with `--bank` a clone of the claims bank, the owner's confirm
 edition's document; its card keeps the blueprint's tag and names that edition `edition`, so a
 round's author gets it whether the plan's point still cites the old tag or the central records
 have overlaid the new one. The summary's `cards.followed` counts these cards. This needs
-`passage_editions.py` and `passage_common.py` beside `evidence_index.py` (without them nothing
-is followed and `cards.editions_note` says so); a `successors.json` the bank's lapse refuses
-stops the build. A newly followed edition rebuilds with `--if-changed`.
+`passage_editions.py` beside `evidence_index.py`: without it nothing is followed and
+`cards.editions_note` says so (with `--bank`, the build stops). It loads `passage_common.py`
+from beside itself: without that file the build stops with a message naming it. So does a
+`--bank` that is not a folder, and a `successors.json` the bank's lapse refuses. A newly
+followed edition rebuilds with `--if-changed`.
 
 In a round (issue #272) the assistant brings `cards.jsonl` in at the start, and the author
 gets the cards of its items' sub-topics, each row with its status (`cme.py topic-cards`). The
