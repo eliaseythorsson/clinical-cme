@@ -14,6 +14,7 @@ import re
 import shutil
 import subprocess
 import sys
+import threading
 
 import pytest
 
@@ -434,9 +435,22 @@ def test_a_list_must_be_a_regular_file_of_bounded_size(tmp_path):
     with pytest.raises((OSError, ValueError)):
         gate.read_hosts(str(tmp_path))
     if hasattr(os, "mkfifo"):
-        os.mkfifo(str(tmp_path / "pipe"))
-        with pytest.raises(ValueError):
-            gate.read_hosts(str(tmp_path / "pipe"))
+        pipe = str(tmp_path / "pipe")
+        os.mkfifo(pipe)
+
+        def feed():  # a writer, so that a gate that did open the pipe would read a list from it
+            with open(pipe, "wb") as fh:
+                fh.write(b"nice.org.uk\n")
+
+        writer = threading.Thread(target=feed, daemon=True)
+        writer.start()
+        try:
+            with pytest.raises(ValueError):
+                gate.read_hosts(pipe)
+        finally:  # let the writer go: it waits for a reader
+            fd = os.open(pipe, os.O_RDONLY | os.O_NONBLOCK)
+            writer.join(10)
+            os.close(fd)
 
 
 def test_a_one_label_entry_matches_nothing():
