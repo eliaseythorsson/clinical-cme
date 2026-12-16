@@ -147,7 +147,7 @@ def claim_words(text):
 # so that the two agree on the forms a checker writes most (a plural, -ing, -ed).
 INFLECTIONS = ("ies", "ing", "ed", "es", "s")
 NOT_INFLECTED = ("ss", "us", "is")  # "fibrosis", "plexus", "abscess": the word itself
-BRITISH_RE = re.compile(r"[^aeiou]r$")  # "centr-es", "titr-ed": the e is the word's own
+BRITISH_RE = re.compile(r"[^aeiour]r$")  # "centr-es", "titr-ed": the e is the word's own
 
 
 def keyword_forms(word):
@@ -157,8 +157,9 @@ def keyword_forms(word):
     ends in NOT_INFLECTED, or would be left short.
     - -ies leaves its i ("studies" → "studi", which finds "studied"), and the -y form counts too
       ("study"; a whole word when short: "bodies" → "body").
-    - -es or -ed after a consonant and r loses only its s or d ("centres" → "centre"), so that
-      the British -re still reads as -er too.
+    - -es or -ed after a consonant other than r, then r, loses only its s or d ("centres" →
+      "centre"), so that the British -re still reads as -er too; a doubled r is no -re
+      ("referred" → "referr", which finds "referral").
     - A root that would end in -is- or -iz- ("randomis-ed") stops before its s or z: the
       matching reads either spelling there only before a vowel, which the ending was.
     A form can be broader than the index's own stem (a root shorter than it, the spelling

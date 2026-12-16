@@ -85,6 +85,8 @@ def test_a_keyword_in_another_form_finds_the_text_in_every_reader(library, words
         ("zentred", ["zentre"]),  # and only -d
         ("blorkers", ["blorker"]),  # -ers: no British -re, the plain -s
         ("blorkured", ["blorkur"]),  # a vowel before the r: -ed as any other
+        ("zoferred", ["zoferr"]),  # a doubled r is no British -re: -ed as any other ("zoferral")
+        ("zoferres", ["zoferr"]),  # nor before -es: the root, which still finds "zoferre"
         ("cases", ["cases"]),  # "cas", "case": four or fewer left: kept as written
         ("toked", ["toked"]),
         ("zentrosis", ["zentrosis"]),  # -is is no plural: never "zentrosi" (finds "zentrosine")
