@@ -32,7 +32,8 @@ ADR 0038: sources are read from the shell, under this gate's list.
   journal a host; a test names the trees (two).
 - **A learner's additions are one file**, `fetch_hosts.txt` in the plugin's data folder
   (`CLAUDE_PLUGIN_DATA`). Nothing in the hook's input can name a list. (The shell reader of
-  ADR 0038 takes the same variable from its caller's environment: see "What it is not" there.)
+  ADR 0038 reads the shipped list alone: in a shell the caller's environment could name the
+  folder, so a learner's own list waits there for #573.)
 - **No list can hold a registry's name or an open host.** A two-label name under a country
   code whose first label is a general second level (`co.uk`, `org.au`), a private registry
   (`eu.com`), and a name on or under one of the gate's `OPEN_HOSTS` (`github.io`,

@@ -45,7 +45,16 @@ plan (#591 holds the full tables). Three separate controls; only the first matte
 - **The plugin's list stays the guard.** The reader loads the gate itself
   (`hooks/fetch_gate.py`, by its path, compiled in memory so nothing is written beside it) and
   asks `judge` about the first address and about every redirect before requesting it. A host
-  in the learner's "Allowed websites" but not on a list is refused, and never requested.
+  in the learner's "Allowed websites" but not on the plugin's list is refused, and never
+  requested.
+- **A learner's own list is not read by the reader, for now.** The gate takes it from
+  `CLAUDE_PLUGIN_DATA`, which Claude Code sets for a hook; a program run from a shell would
+  take that variable from its caller, and `CLAUDE_PLUGIN_DATA=<a folder>` before the command
+  would then be the one way to a `read:` for a host the plugin never listed (found by the
+  security review of pull request #621; a Bash shell of a cloud session was measured to carry
+  no such variable, so an honest caller never brought a list anyway). It waits for #573, which
+  decides how a learner's own hosts are found in a cloud session; the owner may want it back,
+  and it then comes back with a way to find the folder that the caller cannot name.
 - **Redirects**: at most 5, each judged; one to plain http is asked as https (the gate reads
   https only); the opener follows none itself. A `Refresh` header and a page's meta refresh are
   not followed.
@@ -53,8 +62,15 @@ plan (#591 holds the full tables). Three separate controls; only the first matte
   that names the plugin, never a browser's. A dropped line is tried once more; a refusal by the
   account's proxy is final and not retried. At most 3 MiB are read, and the outcome line says
   when the page was longer.
+- **One run ends within 60 seconds** (`DEADLINE`), every request and the reading of the page
+  together, plus at most one wait of 30 seconds on the line: the answer is read a piece at a
+  time, no request starts after the deadline, and the page is turned into text in one pass,
+  a piece at a time (`not reached: <host> too slow`). The review of #621 had measured a
+  quadratic clean-up: 200,000 non-breaking spaces took 83 seconds, 20,000 unclosed CDATA
+  marks 14; a page as large as the cap now takes under two seconds, and tests bound it.
 - **An honest `read:`**: only status 200, and only text (HTML and XML as their text, JSON and
-  plain text as they came; a PDF is `not text` until #594). An HTML page whose text is short
+  plain text as they came; a PDF is `not text` until #594, and so are packed or binary bytes
+  under any type). An HTML page whose text is short
   (under 600 characters) and holds a known marker is `not reached: <host> browser check`,
   `… sign-in` or `… needs a browser`; a page with no text at all likewise. The markers are data
   in the script (`MARKERS`), each with a test; a long page is never judged by them.
@@ -62,14 +78,17 @@ plan (#591 holds the full tables). Three separate controls; only the first matte
   the page or of a fault; of the server's content type only the characters of a media type, 40
   at most. Every fault ends as one outcome line, never as a traceback.
 - **`--out FILE` lands in the folder the caller names and nowhere else**: the folder must
-  exist, the name must not be a link or anything but a plain file, and the gate's own guard
-  (`guarded`) refuses the gate's files, the plugin's folder and its data folder. It is decided
+  exist, the name must not be a link, a file with a second name (a hard link, by which a list
+  of hosts could be rewritten) or anything but a plain file, and the gate's own guard
+  (`guarded`) refuses the gate's files, the plugin's folder and its data folder; any path
+  through `plugins/data` is refused too, since a shell need not carry the variable that names
+  the data folder. It is decided
   before anything is requested; the file is written without following a link, readable by the
   caller alone.
 - **Without the gate there is no reader.** The skill folder installed without the plugin has no
   `hooks/`: the reader prints `no gate:` and requests nothing. A shipped list that cannot be
   read is the same, never an empty list.
-- **Every condition is inverted** in `tests/fetch_gate_inversions.py` (the reader's 92, beside
+- **Every condition is inverted** in `tests/fetch_gate_inversions.py` (the reader's 108, beside
   the gate's), and each inversion fails a test of `tests/test_fetch_source.py`.
 
 ## Why
@@ -88,12 +107,8 @@ brief will name.
   damage to hosts already allowed there. That setting is account-wide: every shell of every
   conversation can reach those hosts, which is why the gate's four listing conditions decide
   what a learner is asked to enter.
-- **The caller's environment can name a learner's list.** The gate's "nothing in the hook's
-  input can name a list" does not hold for a program run from a shell:
-  `CLAUDE_PLUGIN_DATA=<a folder>` before the command makes that folder's `fetch_hosts.txt` the
-  learner's own list. It is read exactly as the gate reads it (one host an entry, no tree, no
-  registry, no open host), and the same shell could have asked the host without the reader, so
-  for such a host the account's setting is the only wall.
+- **Not a reader of a learner's own hosts**, until #573 (see the decision above). A host a
+  learner added for the gate is `refused:` here.
 - **Not a query filter.** A query string can carry 512 characters to a listed host, as with the
   gate. An address never holds learner data or a round's sealed content.
 - **Not a way round a refusal.** The proxy's refusal is final: no relay, reader service, cache

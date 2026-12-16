@@ -446,18 +446,18 @@ SOURCE_INVERSIONS = [
     ),
     (
         "reader: only the first address is judged",
-        "        allowed, code, host = gate.judge(url, hosts, own)\n        if not allowed:",
-        "        allowed, code, host = gate.judge(url, hosts, own)\n        if not allowed and _hop == 0:",
+        "        allowed, code, host = gate.judge(url, hosts)\n        if not allowed:",
+        "        allowed, code, host = gate.judge(url, hosts)\n        if not allowed and _hop == 0:",
     ),
     (
         "reader: the first address is not judged, only redirects",
-        "        allowed, code, host = gate.judge(url, hosts, own)\n        if not allowed:",
-        "        allowed, code, host = gate.judge(url, hosts, own)\n        if not allowed and _hop > 0:",
+        "        allowed, code, host = gate.judge(url, hosts)\n        if not allowed:",
+        "        allowed, code, host = gate.judge(url, hosts)\n        if not allowed and _hop > 0:",
     ),
     (
         "reader: the judgement inverted",
-        "        allowed, code, host = gate.judge(url, hosts, own)\n        if not allowed:",
-        "        allowed, code, host = gate.judge(url, hosts, own)\n        if allowed:",
+        "        allowed, code, host = gate.judge(url, hosts)\n        if not allowed:",
+        "        allowed, code, host = gate.judge(url, hosts)\n        if allowed:",
     ),
     (
         "reader: the opener follows redirects itself",
@@ -538,16 +538,6 @@ SOURCE_INVERSIONS = [
         "            except OSError as error:",
     ),
     # ---- the caps
-    (
-        "reader: the whole answer is read",
-        "            return answer.status, answer.headers, answer.read(MAX_BYTES + 1)",
-        "            return answer.status, answer.headers, answer.read()",
-    ),
-    (
-        "reader: the opener reads no byte past the cap",
-        "            return answer.status, answer.headers, answer.read(MAX_BYTES + 1)",
-        "            return answer.status, answer.headers, answer.read(MAX_BYTES)",
-    ),
     (
         "reader: bytes past the cap become text",
         "        body = decode(raw[:MAX_BYTES], content_type)",
@@ -653,21 +643,6 @@ SOURCE_INVERSIONS = [
         "reader: any type is text",
         '    if kind.startswith("text/") or "json" in kind or not kind:',
         "    if True:",
-    ),
-    (
-        "reader: bytes with a NUL are text",
-        '        if "\\x00" in body[:2048]:\n            return None\n',
-        "",
-    ),
-    (
-        "reader: markup sent as plain text is not stripped",
-        '        return "html" if body.lstrip()[:1] == "<" else "plain"',
-        '        return "plain"',
-    ),
-    (
-        "reader: every plain text is read as markup",
-        '        return "html" if body.lstrip()[:1] == "<" else "plain"',
-        '        return "html"',
     ),
     (
         "reader: XML is not stripped",
@@ -780,42 +755,12 @@ SOURCE_INVERSIONS = [
     (
         "reader: no gate and the page is asked all the same",
         "        return EXIT_NO_GATE\n    why = out_refusal",
-        "        opener(args.url)\n        return EXIT_NO_GATE\n    why = out_refusal",
+        "        opener(args.url, None)\n        return EXIT_NO_GATE\n    why = out_refusal",
     ),
     (
         "reader: loading the gate leaves a cache file",
         '    module = types.ModuleType("cme_fetch_gate")\n    module.__file__ = path\n    with open(path, encoding="utf-8") as fh:  # compiled here: no cache file beside the gate\n        exec(compile(fh.read(), path, "exec"), module.__dict__)  # noqa: S102 - the plugin\'s own file\n    return module',
         '    import importlib.util\n\n    spec = importlib.util.spec_from_file_location("cme_fetch_gate", path)\n    module = importlib.util.module_from_spec(spec)\n    spec.loader.exec_module(module)\n    return module',
-    ),
-    (
-        "reader: the learner's file read as a shipped list",
-        "            own, _bad = gate.read_hosts(os.path.join(folder, gate.HOSTS_NAME), own=True)",
-        "            own, _bad = gate.read_hosts(os.path.join(folder, gate.HOSTS_NAME))",
-    ),
-    (
-        "reader: the learner's file ignored",
-        "            own, _bad = gate.read_hosts(os.path.join(folder, gate.HOSTS_NAME), own=True)",
-        "            own = None",
-    ),
-    (
-        "reader: the learner's file replaces the shipped list",
-        "            own = None\n    return hosts, own",
-        "            own = None\n    return own or hosts, own",
-    ),
-    (
-        "reader: a fault in the learner's file not caught",
-        "        except (OSError, ValueError):\n            own = None",
-        "        except KeyError:\n            own = None",
-    ),
-    (
-        "reader: the data folder read without the gate's rule",
-        "    own, folder = None, gate.data_folder(env)",
-        '    own, folder = None, env.get("CLAUDE_PLUGIN_DATA")',
-    ),
-    (
-        "reader: the learner's list is not handed to the judge",
-        "        code, line, text = read(args.url, gate, hosts, own, opener)",
-        "        code, line, text = read(args.url, gate, hosts, None, opener)",
     ),
     # ---- `--out`
     (
@@ -825,8 +770,8 @@ SOURCE_INVERSIONS = [
     ),
     (
         "reader: --out is checked after the request",
-        '    if why:\n        stdout.write("not written: %s\\n" % why)\n        return EXIT_USAGE\n    try:\n        code, line, text = read(args.url, gate, hosts, own, opener)',
-        '    try:\n        code, line, text = read(args.url, gate, hosts, own, opener)\n        if why:\n            stdout.write("not written: %s\\n" % why)\n            return EXIT_USAGE',
+        '    if why:\n        stdout.write("not written: %s\\n" % why)\n        return EXIT_USAGE\n    try:\n        code, line, text = read(args.url, gate, hosts, opener)',
+        '    try:\n        code, line, text = read(args.url, gate, hosts, opener)\n        if why:\n            stdout.write("not written: %s\\n" % why)\n            return EXIT_USAGE',
     ),
     (
         "reader: --out into a missing folder is a traceback",
@@ -839,19 +784,9 @@ SOURCE_INVERSIONS = [
         "",
     ),
     (
-        "reader: --out follows a link when it writes",
-        '    flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0)',
-        "    flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC",
-    ),
-    (
         "reader: --out may write the gate's files",
         '    if gate.guarded("Write", {"file_path": full}, (plugin, gate.data_folder(env))):\n        return "--out names one of the gate\'s files or the plugin\'s folders"\n',
         "",
-    ),
-    (
-        "reader: --out may write into the data folder",
-        '    if gate.guarded("Write", {"file_path": full}, (plugin, gate.data_folder(env))):',
-        '    if gate.guarded("Write", {"file_path": full}, (plugin, None)):',
     ),
     (
         "reader: --out may write into the plugin's folder",
@@ -898,6 +833,152 @@ SOURCE_INVERSIONS = [
         "reader: an error status handed back with its page",
         '        return error.code, error.headers, b""',
         "        return error.code, error.headers, error.read()",
+    ),
+    # ---- after the security review of #621
+    (
+        "reader: a learner's own list is read from the caller's environment",
+        "    hosts, _unread = gate.read_hosts(os.path.join(hooks, gate.HOSTS_NAME))\n    return hosts",
+        "    hosts, _unread = gate.read_hosts(os.path.join(hooks, gate.HOSTS_NAME))\n    folder = gate.data_folder(os.environ)\n    if folder:\n        try:\n            own = gate.read_hosts(os.path.join(folder, gate.HOSTS_NAME), own=True)[0]\n            hosts = (hosts[0] | own[0], hosts[1])\n        except (OSError, ValueError):\n            pass\n    return hosts",
+    ),
+    (
+        "reader: the whole answer is read",
+        "            while size <= MAX_BYTES:  # a piece at a time: a line that drips is not waited out",
+        "            while True:",
+    ),
+    (
+        "reader: the opener reads no byte past the cap",
+        "                part = answer.read1(min(CHUNK, MAX_BYTES + 1 - size))",
+        "                part = answer.read1(min(CHUNK, MAX_BYTES - size))",
+    ),
+    (
+        "reader: a line that drips is waited out",
+        "                in_time(end)\n                part = answer.read1(",
+        "                part = answer.read1(",
+    ),
+    (
+        "reader: the answer is read in one wait",
+        "                part = answer.read1(min(CHUNK, MAX_BYTES + 1 - size))",
+        "                part = answer.read(MAX_BYTES + 1 - size)",
+    ),
+    (
+        "reader: no request is refused for time",
+        "                in_time(end)\n                answer = opener(url, end)",
+        "                answer = opener(url, end)",
+    ),
+    (
+        "reader: the page is read without a deadline",
+        "        in_time(end)\n        parser.feed(body[at : at + CHUNK])",
+        "        parser.feed(body[at : at + CHUNK])",
+    ),
+    (
+        "reader: the deadline never passes",
+        "    if left <= 0:\n        raise TooSlow()\n",
+        "",
+    ),
+    (
+        "reader: too slow is a traceback",
+        "    except TooSlow:\n        host = gate.host_of(url)[0]",
+        "    except KeyError:\n        host = gate.host_of(url)[0]",
+    ),
+    (
+        "reader: white space folded by a pattern that looks back",
+        '    lines = (" ".join(line.split()) for line in "".join(parser.parts).split("\\n"))\n    return "\\n".join(line for line in lines if line), " ".join("".join(parser.title).split())',
+        '    text = re.sub(r"[ \\t\\r\\f\\v]+", " ", "".join(parser.parts))\n    return re.sub(r"\\s*\\n\\s*", "\\n", text).strip(), " ".join("".join(parser.title).split())',
+    ),
+    (
+        "reader: CDATA found by a pattern that looks ahead",
+        "        body = cdata_as_text(body)",
+        '        body = re.sub(r"<!\\[CDATA\\[(.*?)\\]\\]>", lambda m: html.escape(m.group(1)), body, flags=re.S)',
+    ),
+    (
+        "reader: packed bytes are text",
+        '    return raw[:2] == b"\\x1f\\x8b" or "\\x00" in start or odd * 10 > len(start)',
+        '    return "\\x00" in start or odd * 10 > len(start)',
+    ),
+    (
+        "reader: bytes with a NUL are text",
+        '    return raw[:2] == b"\\x1f\\x8b" or "\\x00" in start or odd * 10 > len(start)',
+        '    return raw[:2] == b"\\x1f\\x8b" or odd * 10 > len(start)',
+    ),
+    (
+        "reader: bytes that did not decode are text",
+        '    return raw[:2] == b"\\x1f\\x8b" or "\\x00" in start or odd * 10 > len(start)',
+        '    return raw[:2] == b"\\x1f\\x8b" or "\\x00" in start',
+    ),
+    (
+        "reader: binary bytes under an html type are a page",
+        "        kind = None if binary(raw, body) else family(content_type, body)",
+        "        kind = family(content_type, body)",
+    ),
+    (
+        "reader: markup sent as plain text is not stripped",
+        '        return "html" if body.lstrip()[:1] == "<" else "plain"',
+        '        return "plain"',
+    ),
+    (
+        "reader: every plain text is read as markup",
+        '        return "html" if body.lstrip()[:1] == "<" else "plain"',
+        '        return "html"',
+    ),
+    (
+        "reader: --out onto a file with a second name is not refused before the request",
+        '    if os.path.lexists(full) and os.stat(full).st_nlink > 1:  # a second name of another file\n        return "--out names a link or what is not a plain file"\n',
+        "",
+    ),
+    (
+        "reader: --out writes a file with a second name",
+        "        if not stat.S_ISREG(info.st_mode) or info.st_nlink > 1:",
+        "        if not stat.S_ISREG(info.st_mode):",
+    ),
+    (
+        "reader: --out cuts the older file before it is checked",
+        '    flags = os.O_WRONLY | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0)',
+        '    flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0)',
+    ),
+    (
+        "reader: --out keeps the end of a longer older file",
+        "        fh.truncate(0)\n",
+        "",
+    ),
+    (
+        "reader: --out follows a link when it writes",
+        '    flags = os.O_WRONLY | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0)',
+        "    flags = os.O_WRONLY | os.O_CREAT",
+    ),
+    (
+        "reader: --out may write into the data folder the variable names",
+        '    if gate.guarded("Write", {"file_path": full}, (plugin, gate.data_folder(env))):',
+        '    if gate.guarded("Write", {"file_path": full}, (plugin, None)):',
+    ),
+    (
+        "reader: --out may write into a data folder no variable names",
+        '    if "/plugins/data/" in real or "/plugins/data/" in full.replace("\\\\", "/").lower():\n        return "--out names one of the gate\'s files or the plugin\'s folders"\n',
+        "",
+    ),
+    (
+        "reader: a data folder reached by a link is written",
+        '    if "/plugins/data/" in real or "/plugins/data/" in full.replace("\\\\", "/").lower():',
+        '    if "/plugins/data/" in full.replace("\\\\", "/").lower():',
+    ),
+    (
+        "reader: a failed write of --out is a traceback",
+        '        except OSError:\n            stdout.write("not written: --out could not be written\\n")',
+        '        except KeyError:\n            stdout.write("not written: --out could not be written\\n")',
+    ),
+    (
+        "reader: a redirect to HTTP:// in capitals is not asked as https",
+        '            if url[:7].lower() == "http://":',
+        '            if url[:7] == "http://":',
+    ),
+    (
+        "reader: a redirect's address keeps its spaces",
+        "                url = urllib.parse.urljoin(url, target.strip())",
+        "                url = urllib.parse.urljoin(url, target)",
+    ),
+    (
+        "reader: a browser's Accept header",
+        '"Accept": "*/*"',
+        '"Accept": "text/html,application/xhtml+xml"',
     ),
 ]
 
