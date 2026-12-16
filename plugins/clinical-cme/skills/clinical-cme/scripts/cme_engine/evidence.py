@@ -930,7 +930,8 @@ def _finds(values, flag):
 
 # What a checker reads before it settles a claim from a row (issue #483): the steps for rows and
 # rule 16 are files of their own, opened only when rows can come back (an index with rows, a row
-# the author cites, a library the learner keeps): `evidence-match` then says so.
+# the author cites, a claim the small files leave to the library, a library still to be brought
+# in): `evidence-match` then says so.
 ROWS_READ = (
     "rows of the learner's library: read references/evidence_rows.md and "
     "references/standards_evidence.md (rule 16) before settling a claim from a row"
@@ -1014,7 +1015,7 @@ def cmd_evidence_match(args):
         out["say"] = newer[0]
     misses = ladder_misses(args.work, indexes, claims, confirmed)
     rows_held = any(index.row_count for index in indexes)
-    if cites or rows_held or misses or learner_library(args.work):
+    if cites or rows_held or misses:  # a library without rows brings none back (#567)
         out["read"] = ROWS_READ
     if misses:
         out["library"] = "not brought in"
