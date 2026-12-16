@@ -133,6 +133,25 @@ def test_a_learner_without_a_library_has_no_misses(work):
     assert out["indexes"] == [] and "library" not in out and "then" not in out
 
 
+def test_a_library_brought_in_without_rows_sends_the_checker_to_no_file_about_rows(work):
+    """Issue #567: the learner keeps a library (the ledger names it), its passages are in the
+    work folder but it has no rows, and no row is cited: no row can come back, so no `read`."""
+    from test_evidence import PERSONAL, write
+
+    state = work.p("state_read.json")
+    with open(state, "w", encoding="utf-8") as f:
+        json.dump({"profile": {"library": "someone/their-library"}}, f)
+    work.write("work.json", {"state": state})
+    write(work.p("library.jsonl.gz"), PERSONAL)
+    out = work.run_json(
+        "evidence-match", "--work", work.path,
+        "--find", "1=atrial fibrillation; anticoagulation", "--tag", "1=ESC AF 2024",
+    )  # fmt: skip
+    assert out["indexes"][0]["source"] == "personal" and "rows" not in out["indexes"][0]
+    assert out["claims"][0]["found"] and "rows" not in out["claims"][0]
+    assert "read" not in out and "misses" not in out and "then" not in out
+
+
 # ---------------------------------------------------------------- the steps, counted
 
 
