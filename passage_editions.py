@@ -229,13 +229,18 @@ def empty_path(point):
 def empty_record(bank):
     """{point: entry} of the bank's record of points left empty ({} without a bank or one)."""
     out = {}
-    for path in sorted(glob.glob(os.path.join(bank or "", EMPTY_FOLDER, "*", "*.jsonl"))):
+    if not bank:
+        return out  # never the working folder's
+    for path in sorted(glob.glob(os.path.join(bank, EMPTY_FOLDER, "*", "*.jsonl"))):
         with open(path, encoding="utf-8") as fh:
-            for line in fh:
-                e = json.loads(line) if line.strip() else None
+            for n, line in enumerate(fh, 1):
+                try:
+                    e = json.loads(line) if line.strip() else None
+                except ValueError:
+                    raise ValueError("%s: line %d is not JSON" % (path, n)) from None
                 if isinstance(e, dict) and isinstance(e.get("point"), str):
                     out[e["point"]] = e
-    return out if bank else {}
+    return out
 
 
 def fingerprint(lib, decision):
@@ -248,25 +253,48 @@ def fingerprint(lib, decision):
     return out
 
 
-def _day(value):
-    return value if isinstance(value, datetime.date) else datetime.date.fromisoformat(str(value))
+DAY_RE = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
+
+
+def run_day(value):
+    """A day as the record and the bank's check write it, YYYY-MM-DD and nothing else (#575's
+    review: `date.fromisoformat` reads `20310302` on Python 3.11+ and not on 3.8). ValueError
+    otherwise; argparse reports it and exits 2."""
+    text = str(value)
+    if not DAY_RE.match(text):
+        raise ValueError("%r is not a day YYYY-MM-DD" % text)
+    return datetime.datetime.strptime(text, "%Y-%m-%d").date()
+
+
+def _age(today, entry):
+    """Days from an entry's date to `today` (a date), or None when the entry's date is no day."""
+    try:
+        return (today - run_day(entry.get("date"))).days
+    except ValueError:
+        return None  # an entry the bank's check refuses holds nothing back
 
 
 def held(lib, decisions, record, today):
     """The points of `decisions` ({point: decision line}) that `select` leaves: the record holds
-    them, from less than HOLD_WEEKS before `today`, with the same sources' files as now."""
+    them, from `today` or less than HOLD_WEEKS before it, with the same sources' files as now.
+    An entry dated after `today` holds nothing (`dated_after` names it): it would hold its point
+    with nothing to stop it."""
+    today = run_day(today) if not isinstance(today, datetime.date) else today
     out = set()
     for point, decision in decisions.items():
         e = record.get(point)
-        if not e:
+        age = _age(today, e) if e else None
+        if age is None or not 0 <= age < HOLD_WEEKS * 7:
             continue
-        try:
-            age = (_day(today) - _day(e.get("date"))).days
-        except ValueError:
-            continue  # an entry the bank's check refuses holds nothing back
-        if age < HOLD_WEEKS * 7 and e.get("sources") == fingerprint(lib, decision):
+        if e.get("sources") == fingerprint(lib, decision):
             out.add(point)
     return out
+
+
+def dated_after(decisions, record, today):
+    """The points of `decisions` whose entry in the record is dated after `today`."""
+    today = run_day(today) if not isinstance(today, datetime.date) else today
+    return sorted(p for p in decisions if p in record and (_age(today, record[p]) or 0) < 0)
 
 
 def batch_empty(folder, meta):

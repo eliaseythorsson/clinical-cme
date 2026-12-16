@@ -158,6 +158,7 @@ from passage_common import (  # noqa: E402
 )
 from passage_editions import (  # noqa: E402
     batch_empty,
+    dated_after,
     due_again,
     editions,
     empty_record,
@@ -165,6 +166,7 @@ from passage_editions import (  # noqa: E402
     held,
     library_tags,
     newest_editions,
+    run_day,
     successor_rows,
     successors,
     update_record,
@@ -1277,6 +1279,14 @@ def today():
     return datetime.datetime.now(datetime.timezone.utc).date().isoformat()
 
 
+def day_arg(value):
+    """`--date`: YYYY-MM-DD only (`run_day`); argparse exits 2 with the reason on any other."""
+    try:
+        return run_day(value).isoformat()
+    except ValueError as e:
+        raise argparse.ArgumentTypeError(str(e)) from None
+
+
 # as audit.py lapse refuses the same file: nothing is followed, nothing written (#561)
 SUCCESSORS_REFUSED = "the successors on record are refused, as the bank's lapse refuses them: %s"
 
@@ -1302,7 +1312,7 @@ def main(argv=None):
     s.add_argument("--seed", type=int, default=4420)
     s.add_argument("--out")
     s.add_argument("--from-index", metavar="DIR", help=FROM_INDEX)
-    s.add_argument("--date", help=DATE)
+    s.add_argument("--date", type=day_arg, help=DATE)
     g = sub.add_parser("gather")
     g.add_argument("library", nargs="?")
     g.add_argument("points")
@@ -1332,7 +1342,7 @@ def main(argv=None):
     m.add_argument("library", nargs="?")
     m.add_argument("folder")
     m.add_argument("--bank", required=True)
-    m.add_argument("--date", help=DATE)
+    m.add_argument("--date", type=day_arg, help=DATE)
     m.add_argument("--write", required=True, metavar="ROOT", help="a clone of the bank")
     m.add_argument("--from-index", metavar="DIR", help=FROM_INDEX)
     e = sub.add_parser("editions")
@@ -1383,7 +1393,9 @@ def main(argv=None):
             if any(lib.doc_of(x) is not None for x in named_sources(t))
         }
         # a point a pass left empty waits, unless a document of its sources changed (#549)
-        hold = held(lib, decisions, empty_record(a.bank), a.date or today())
+        record = empty_record(a.bank)
+        hold = held(lib, decisions, record, a.date or today())
+        later = dated_after(decisions, record, a.date or today())
         decisions = {p: t for p, t in decisions.items() if p not in hold}
         again = due_again(lib, bank) & set(decisions)
         exclude = set()
@@ -1401,6 +1413,11 @@ def main(argv=None):
         )
         if hold:
             print("%d held back, left empty by a pass: %s" % (len(hold), " ".join(sorted(hold))))
+        if later:
+            print(
+                "%d entry of the record dated after %s, not held: %s"
+                % (len(later), a.date or today(), " ".join(later))
+            )
         if again:
             print(
                 "%d written again after a lapse: %s"

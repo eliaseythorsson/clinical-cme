@@ -153,20 +153,22 @@ Setup, once per session. `W` is the workspace folder, `B=$W/_passage_<batch>` th
    goes on to the PRs. Points whose claims of that kind could not all be read are left out of
    every PR, whole. A `nbr-` claim left unread is left out alone: it holds no point back, and is
    not held with the point whose file it is in.
-9. **The points left empty** (#549): `report`'s `empty` lists the points a reader finished with
-   no claim of its own, `empty_again` those the bank's record already holds. On a branch
-   `passage-<batch>/empty` of a clone of the bank's `main`, run `python3 $B/tools/passage_claims.py
-   empty --from-index $X $B --bank $B/bank/clinical-cme-claims-main --write <the clone> --date
-   <today>`, then `git add -A empty` and one PR, "Passage claims <batch>: points left empty
-   (clinical-cme#549)", beside the domain PRs below (ids, tags and hashes only). Points it prints
-   under `again` (left empty twice) go on the owner's list in the batch report: the library may
-   lack the right document, or the point may need another source.
-   **One pull request per domain** to the bank, each claim in the file of its own `point` (a
+9. **One pull request per domain** to the bank, each claim in the file of its own `point` (a
    `nbr-` claim goes to its neighbour's sub-topic and domain, not to those of the file it was
    written in), branch `passage-<batch>/<DOMAIN>` from current
    `main`, title "Passage claims <batch>: <DOMAIN> (clinical-cme#<issue>)", the bank's
    `check.py` and tests passing on each branch. The body: counts by kind, the sample's verdicts
    by id, the gaps left open. No guideline wording.
+
+   **The points left empty** (#549): `report`'s `empty` lists the points a reader finished with
+   no claim of its own, `empty_again` those the bank's record already holds. On a branch
+   `passage-<batch>/empty` of a clone of the bank's `main`, run `python3 $B/tools/passage_claims.py
+   empty --from-index $X $B --bank $B/bank/clinical-cme-claims-main --write <the clone> --date
+   <today>`, then `git add -A empty` and one PR, "Passage claims <batch>: points left empty
+   (clinical-cme#549)", beside the domain PRs (ids, tags and hashes only). `--date` takes
+   YYYY-MM-DD only. Points it prints
+   under `again` (left empty twice) go on the owner's list in the batch report: the library may
+   lack the right document, or the point may need another source.
 10. **Auto-merge, no separate reviewer** (spec #454): the independent checker's sample (step 8),
     `copytest`, `dups` and the bank's checks on every PR are the gate. Turn on auto-merge for each
     PR with `gh api -X PUT repos/eliaseythorsson/clinical-cme-claims/pulls/<n>/ccr/auto_merge`;

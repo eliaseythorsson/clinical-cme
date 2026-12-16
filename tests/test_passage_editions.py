@@ -419,6 +419,9 @@ def test_a_point_left_empty_is_held_eight_weeks_then_taken_again(tmp_path):
     assert held("2031-03-02") == {"WID-01a#3"}
     assert held("2031-04-26") == {"WID-01a#3"}  # 55 days on
     assert held("2031-04-27") == set()  # 56 days: eight weeks
+    # an entry dated after the run holds nothing: it would hold the point with nothing to stop
+    # it (#575's review; the bank's check refuses one dated after today)
+    assert held("2031-03-01") == set()
     # a point the record does not name, or a decision the record holds no entry for
     assert pe.held(lib, {"WID-01a#1": WS_DECISION}, record, DAY) == set()
 
@@ -537,7 +540,18 @@ def test_the_empty_command_writes_the_banks_record_for_the_domains_prs(tmp_path,
     old = entry(lib, date="2031-01-04")
     gone = entry(lib, date="2031-01-04", point="WID-01a#1", decision=WS_DECISION)
     kept = entry(lib, date="2031-01-04", point="WID-01a#4", decision=WS_DECISION)
-    bank = bank_with_record(tmp_path, [old, gone, kept])
+    # a point of the record that has a passage claim in the bank now (#575's review: the bank's
+    # half of "taken out"), and one that has only a neighbour's claim there (still empty)
+    banked = entry(lib, date="2031-01-04", point="WID-01a#5", decision=WS_DECISION)
+    src = {"title": OLD_WS, "body": "WS", "year": 2031}
+    claims = [
+        claim("WID-01a#5", "Sprockets are stored dry.", 2, src, "u1", "mechanism"),
+        dict(
+            claim("WID-01a#4", "Levers are oiled.", 2, src, "u1", "mechanism"),
+            id=pc.claim_id("WID-01a#4", "Levers are oiled.", neighbour=True),
+        ),
+    ]
+    bank = bank_with_record(tmp_path, [old, gone, kept, banked], claims)
     root = tmp_path / "clone"
     args = ["empty", folder, str(batch), "--bank", str(bank), "--date", DAY, "--write", str(root)]
     assert pc.main(args) == 0
@@ -545,7 +559,7 @@ def test_the_empty_command_writes_the_banks_record_for_the_domains_prs(tmp_path,
     assert said == {
         "recorded": ["WID-01a#2", "WID-01a#3"],
         "again": ["WID-01a#3"],
-        "removed": ["WID-01a#1"],
+        "removed": ["WID-01a#1", "WID-01a#5"],
         "files": ["empty/WID/WID-01a.jsonl"],
     }
     lines = (root / "empty" / "WID" / "WID-01a.jsonl").read_text(encoding="utf-8").splitlines()
@@ -580,7 +594,9 @@ def test_the_record_the_pass_writes_passes_the_banks_check(tmp_path, capsys):
     root.mkdir()
     shutil.copy(CHECK, root / "check.py")
     (root / "decision_points.txt").write_text("WID-01a 4\nWID-02a 1\n", encoding="utf-8")
-    args = ["empty", folder, str(batch), "--bank", str(root), "--date", DAY, "--write", str(root)]
+    # a day the bank's check takes: it refuses a date after today
+    day = "2026-12-14"
+    args = ["empty", folder, str(batch), "--bank", str(root), "--date", day, "--write", str(root)]
     assert pc.main(args) == 0
     capsys.readouterr()
     got = subprocess.run(
@@ -589,4 +605,53 @@ def test_the_record_the_pass_writes_passes_the_banks_check(tmp_path, capsys):
         text=True,
     )
     assert got.returncode == 0 and got.stdout.endswith("; 0 problems\n"), got.stdout
-    assert "2 " in got.stdout.splitlines()[-1]  # both entries were read
+    assert got.stdout.splitlines()[-1].startswith("2 claims")  # both entries were read
+
+
+def test_a_date_not_written_as_yyyy_mm_dd_is_refused(tmp_path, capsys):
+    # #575's review: a malformed --date held nothing back, silently, and `20310302` read
+    # differently on Python 3.8 and 3.11+; one form is taken, as the bank's check takes it
+    folder = empty_library(tmp_path)
+    batch, _ = empty_batch(tmp_path, pc.Library(folder))
+    bank = bank_with_record(tmp_path, [])
+    for day in ("2031-3-2", "20310302", "garbage", "2031-02-30", " 2031-03-02"):
+        for cmd in (
+            ["select", folder, "--bank", str(bank)],
+            ["empty", folder, str(batch), "--bank", str(bank), "--write", str(tmp_path / "w")],
+        ):
+            with pytest.raises(SystemExit) as told:
+                pc.main(cmd + ["--date", day])
+            assert told.value.code == 2
+            assert "--date" in capsys.readouterr().err
+    assert not (tmp_path / "w").exists()
+    assert pc.main(["select", folder, "--bank", str(bank), "--date", DAY]) == 0
+
+
+def test_select_says_which_entries_are_dated_after_the_run(tmp_path, capsys):
+    folder = empty_library(tmp_path)
+    lib = pc.Library(folder)
+    bank = bank_with_record(tmp_path, [entry(lib, date="2031-03-09")])
+    assert pc.main(["select", folder, "--bank", str(bank), "--date", DAY]) == 0
+    said = capsys.readouterr().out
+    assert "held back" not in said
+    assert "1 entry of the record dated after 2031-03-02, not held: WID-01a#3" in said
+
+
+def test_the_record_is_read_only_from_a_bank_and_a_bad_line_names_its_file(tmp_path, monkeypatch):
+    # #575's review: without a bank the record was read from the working folder; a line that
+    # is not JSON raised without naming its file
+    (tmp_path / "empty" / "WID").mkdir(parents=True)
+    bad = tmp_path / "empty" / "WID" / "WID-01a.jsonl"
+    bad.write_text("{\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    assert pe.empty_record(None) == {} and pe.empty_record("") == {}
+    with pytest.raises(ValueError, match=r"WID-01a\.jsonl: line 1 is not JSON"):
+        pe.empty_record(str(tmp_path))
+    bad.write_text('{"date": "2031-03-02"}\n[1]\n', encoding="utf-8")  # no point: not an entry
+    assert pe.empty_record(str(tmp_path)) == {}
+
+
+def test_the_record_is_in_the_points_order():
+    prints = {"WID-01a#10": {}, "WID-01a#2": {}}
+    new, said = pe.update_record({}, ["WID-01a#10", "WID-01a#2"], set(), prints, DAY)
+    assert said["recorded"] == ["WID-01a#2", "WID-01a#10"]
