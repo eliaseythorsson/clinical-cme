@@ -7,6 +7,7 @@ a guideline's."""
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -254,7 +255,7 @@ def test_a_repeated_row_of_the_same_successor_is_no_fault(tmp_path):
     bank.mkdir()
     row = {"tag": "A 2030", "successor": "A 2034", "confirmed": "2031-02-01"}
     (bank / "successors.json").write_text(json.dumps([row, dict(row)]), encoding="utf-8")
-    assert pe.successor_rows(str(bank)) == [("A 2030", "A 2034")] * 2
+    assert pe.successor_rows(str(bank)) == [("A 2030", "A 2034")]  # one a tag, as the lapse
     assert pe.successors(str(bank), str(checks_file(tmp_path, []))) == {"a 2030": "A 2034"}
 
 
@@ -268,6 +269,49 @@ def test_a_blank_successor_in_the_checks_replaces_nothing(tmp_path):
     # as audit.py reads the checks: `superseded` counts only with a successor that is not blank
     checks = checks_file(tmp_path, [("A 2030", " "), ("B 2030", "B 2034")], [("A 2030", " ")])
     assert pe.successors(None, str(checks)) == {"b 2030": "B 2034"}
+
+
+RECORD = {"tag": "A 2030", "status": "superseded", "superseded_by": "A 2034"}
+MALFORMED_CHECKS = [  # (a guideline_checks.json the lapse refuses, the words the refusal names)
+    ("{", "JSONDecodeError"),
+    ("[]", '"sets" object'),
+    ("{}", '"sets" object'),
+    ('{"sets": null}', '"sets" object'),
+    ('{"sets": {"International": {}}}', '"records" list'),
+    ('{"sets": {"International": {"records": null}}}', '"records" list'),
+    ('{"sets": {"I": {"records": {}}}}', '"records" list'),  # the review's inversions (#635)
+    ('{"sets": {"I": {"records": [{"tag": 5}]}}}', "record 1 has no tag"),
+    ('{"sets": {"International": [%s]}}' % json.dumps(RECORD), '"records" list'),
+    ('{"sets": {"International": {"records": ["A 2030"]}}}', "record 1 has no tag"),
+    ('{"sets": {"International": {"records": [{"status": "current"}]}}}', "record 1 has no tag"),
+    ('{"sets": {"I": {"records": [{"tag": " "}]}}}', "record 1 has no tag"),
+    # a good set beside a broken one: the good one's successor was followed, unsaid (#569)
+    ('{"sets": {"I": {"records": [%s]}, "E": {}}}' % json.dumps(RECORD), "set 'E'"),
+]
+
+
+@pytest.mark.parametrize("text,said", MALFORMED_CHECKS + [('{"sets": []}', '"sets" object')])
+def test_a_checks_file_the_lapse_refuses_the_pass_refuses_too(tmp_path, capsys, text, said):
+    # #569: the pass read a malformed checks file as one with fewer records (or stopped on a
+    # traceback), where the bank's lapse refuses it and lapses nothing
+    checks = tmp_path / "checks.json"
+    checks.write_text(text, encoding="utf-8")
+    with pytest.raises(ValueError, match=r"checks\.json.*" + re.escape(said)):
+        pe.successors(None, str(checks))
+
+
+def test_the_pass_stops_on_a_checks_file_it_refuses(tmp_path, capsys, monkeypatch):
+    checks = tmp_path / "checks.json"
+    checks.write_text('{"sets": {"I": {"records": [{"status": "current"}]}}}', encoding="utf-8")
+    lib = make_library(tmp_path, [(NEW_WS, 2036, ws_pages(), {})], [])
+    # select, gather and empty read the successors as one: each stops with the reason
+    monkeypatch.setattr(pc, "successors", lambda bank=None: pe.successors(bank, str(checks)))
+    gather = ["gather", lib, str(tmp_path / "points.json"), "--out", str(tmp_path / "batch")]
+    (tmp_path / "bank").mkdir()
+    for cmd in (["select", lib], gather):
+        assert pc.main(cmd + ["--bank", str(tmp_path / "bank")]) == 2
+        out = capsys.readouterr().out
+        assert "refused" in out and "record 1 has no tag" in out and "Traceback" not in out
 
 
 def test_a_title_is_folded_as_the_engine_folds_it():
@@ -373,6 +417,29 @@ def test_a_successors_file_the_banks_lapse_refuses_the_pass_refuses(tmp_path, te
     # case, and a file that is not JSON, goes through both readers
     mine, theirs = both_readers(tmp_path, [("A 2030", "A 2034")], [], text)
     assert "refused" in mine and "refused" in theirs, (mine, theirs)
+
+
+def copied_section(path, begin, end):
+    with open(path, encoding="utf-8") as fh:
+        text = fh.read()
+    if begin not in text:
+        return None
+    return text[text.index(begin) + len(begin) : text.index(end)].rstrip() + "\n"
+
+
+COPY_HERE = "# ==== COPY to clinical-cme-claims tools/audit.py: %s ===="
+COPY_THERE = "# ==== COPY from clinical-cme passage_editions.py: %s ===="
+
+
+@pytest.mark.skipif(not os.path.isfile(AUDIT), reason="CLAIMS_BANK names no checkout of the bank")
+def test_the_banks_lapse_holds_the_readers_word_for_word():
+    # #569: one text for both readers, as check.py holds claims_format.py's sections; the cases
+    # above run both, this keeps them one
+    there = copied_section(AUDIT, COPY_THERE % "begin" + "\n", COPY_THERE % "end")
+    if there is None:
+        pytest.skip("the bank's audit.py holds no copy of the readers yet")
+    here = copied_section(pe.__file__, COPY_HERE % "begin" + "\n", COPY_HERE % "end")
+    assert here == there, "paste passage_editions.py's section into the bank's tools/audit.py"
 
 
 def test_a_successors_file_that_is_not_json_is_refused_by_its_name(tmp_path):

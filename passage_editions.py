@@ -23,7 +23,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:  # the tools folder of a run is no package; a test loads this by path
     sys.path.append(HERE)
 
-from passage_common import NEIGHBOUR, PASSAGE, cf, ei, named_sources, read_json  # noqa: E402
+from passage_common import NEIGHBOUR, PASSAGE, cf, ei, named_sources  # noqa: E402
 
 CHECKS_FILE = "guideline_checks.json"
 REPO_CHECKS = os.path.join(
@@ -34,51 +34,63 @@ SUCCESSORS_FILE = "successors.json"  # at the bank's root: the editions the owne
 
 def successors(bank=None, checks=None):
     """{tag key: successor tag}, the successors on record, from the two sources of the bank's
-    `audit.py lapse` by its rule: a tag the central checks call `superseded` in every set that
-    holds it (`checks`, else `guideline_checks.json` beside this file, else the repository's),
-    and over them the owner's rows in the bank's `successors.json` (`successor_rows`).
-    ValueError when `checks` names no file, or the owner's rows are refused."""
+    `audit.py lapse` by its rule and its readers (the section below): the central checks' tags
+    (`read_checks`; `checks`, else `guideline_checks.json` beside this file, else the
+    repository's), and over them the owner's rows in the bank's `successors.json`
+    (`successor_rows`). ValueError when `checks` names no file, or either file is refused (#569:
+    a checks file the lapse refuses is refused here too, not read as an empty one)."""
     if checks and not os.path.isfile(checks):
         raise ValueError("no checks file %s" % checks)
     here = os.path.dirname(os.path.abspath(__file__))
     found = {}
     for path in (checks, os.path.join(here, CHECKS_FILE), os.path.join(here, REPO_CHECKS)):
         if path and os.path.isfile(path):
-            seen = collections.defaultdict(list)
-            for group in (read_json(path, {}).get("sets") or {}).values():
-                for r in group.get("records") or []:
-                    new = r.get("superseded_by") if r.get("status") == "superseded" else None
-                    # a blank successor names none, as audit.py reads the checks (#561)
-                    new = new if isinstance(new, str) and new.strip() else None
-                    seen[ei().tag_key(r.get("tag"))].append(new)
-            found = {k: v[0] for k, v in seen.items() if all(v) and ei().tag_key(v[0]) != k}
+            found = {key: new for key, (_tag, new) in read_checks(path)[0].items()}
             break
     for tag, new in successor_rows(bank):
-        found[ei().tag_key(tag)] = new
+        found[_key(tag)] = new
     return found
-
-
-ROW_KEYS = {"tag", "successor", "confirmed"}
 
 
 def successor_rows(bank):
     """[(tag, successor)] of the owner's rows, the bank's `successors.json` ([] when there is
-    no bank or no file). ValueError for a file the bank's `audit.py lapse` refuses (its
-    `read_successors`), so that the pass never follows an edition the lapse of the same run did
-    not apply (#561): not a list of {"tag", "successor"[, "confirmed": YYYY-MM-DD]} with
-    non-empty tags, a tag its own successor, or a tag with two successors."""
+    no bank or no file), one a tag. ValueError for a file the bank's `audit.py lapse` refuses
+    (`read_successors`), so that the pass never follows an edition the lapse of the same run did
+    not apply (#561)."""
     path = os.path.join(bank, SUCCESSORS_FILE) if bank else None
     if not path or not os.path.isfile(path):
         return []
+    return list(read_successors(path).values())
+
+
+def _key(tag):
+    """A tag folded as the bank compares a claim's title (claims_format's `_claim_title`): the
+    one name the section below needs from the file that holds it."""
+    return ei().tag_key(tag)
+
+
+# The two readers of the successors on record (#561, #569) are held word for word in the bank's
+# tools/audit.py, which `lapse` runs: change them here, then paste them there between its COPY
+# lines; the parity jobs of both repositories compare the two. Standard library, Python 3.8;
+# `_key` is each file's own.
+# ==== COPY to clinical-cme-claims tools/audit.py: begin ====
+SUCCESSOR_KEYS = frozenset(("tag", "successor", "confirmed"))
+
+
+def read_successors(path):
+    """{tag key: (tag, successor)} of a successors file, the owner's rows. ValueError, naming
+    the file, when it cannot be read or is not a list of {"tag", "successor"[, "confirmed":
+    YYYY-MM-DD]} with non-empty tags, or a tag is its own successor or has two."""
     try:
-        rows = read_json(path, [])
-    except ValueError as e:
+        with open(path, encoding="utf-8") as fh:
+            rows = json.load(fh)
+    except (OSError, ValueError) as e:
         raise ValueError("cannot read %s: %s" % (path, type(e).__name__)) from e
     if not isinstance(rows, list):
         raise ValueError("%s is not a list" % path)
-    out, found = [], {}
+    found = {}
     for n, row in enumerate(rows, 1):
-        if not isinstance(row, dict) or not {"tag", "successor"} <= set(row) <= ROW_KEYS:
+        if not isinstance(row, dict) or not {"tag", "successor"} <= set(row) <= SUCCESSOR_KEYS:
             raise ValueError('%s: entry %d is not {"tag", "successor"[, "confirmed"]}' % (path, n))
         tag, new = row["tag"], row["successor"]
         if not all(isinstance(x, str) and x.strip() for x in (tag, new)):
@@ -91,14 +103,56 @@ def successor_rows(bank):
                     "%s: entry %d: confirmed: %r is not a date YYYY-MM-DD"
                     % (path, n, row["confirmed"])
                 ) from None
-        key, new_key = ei().tag_key(tag), ei().tag_key(new)
+        key, new_key = _key(tag), _key(new)
         if key == new_key:
             raise ValueError("%s: entry %d: a tag is its own successor" % (path, n))
-        if key in found and ei().tag_key(found[key]) != new_key:
+        if key in found and _key(found[key][1]) != new_key:
             raise ValueError("%s: entry %d: %r has two successors" % (path, n, tag))
-        found[key] = new
-        out.append((tag, new))
-    return out
+        found[key] = (tag, new)
+    return found
+
+
+def read_checks(path):
+    """({tag key: (tag, successor)}, [tags superseded in one set only]) of clinical-cme's
+    `guideline_checks.json`. A tag is taken only when every set holding a record of it says
+    `superseded` and names a successor that is not blank: a new edition is one everywhere, while
+    a guideline more appropriate for one region replaces the tag in that set alone. The
+    successor is the first set's; a tag that is its own successor is not taken. ValueError,
+    naming the file, when it cannot be read or is not that file: an object whose `sets` is an
+    object of sets, each with a list `records` of objects with a non-empty `tag`."""
+    try:
+        with open(path, encoding="utf-8") as fh:
+            data = json.load(fh)
+    except (OSError, ValueError) as e:
+        raise ValueError("cannot read %s: %s" % (path, type(e).__name__)) from e
+    sets = data.get("sets") if isinstance(data, dict) else None
+    if not isinstance(sets, dict):
+        raise ValueError('%s has no "sets" object' % path)
+    seen = {}
+    for name, group in sets.items():
+        records = group.get("records") if isinstance(group, dict) else None
+        if not isinstance(records, list):
+            raise ValueError('%s: set %r has no "records" list' % (path, name))
+        for n, r in enumerate(records, 1):
+            tag = r.get("tag") if isinstance(r, dict) else None
+            if not isinstance(tag, str) or not tag.strip():
+                raise ValueError("%s: set %r, record %d has no tag" % (path, name, n))
+            new = r.get("superseded_by")
+            over = r.get("status") == "superseded" and isinstance(new, str) and bool(new.strip())
+            seen.setdefault(_key(tag), []).append((tag, new if over else None))
+    found, one_set_only = {}, []
+    for key, rows in seen.items():
+        news = [new for _tag, new in rows if new]
+        if not news:
+            continue
+        if len(news) < len(rows):
+            one_set_only.append(rows[0][0])
+        elif _key(news[0]) != key:
+            found[key] = (rows[0][0], news[0])
+    return found, sorted(one_set_only)
+
+
+# ==== COPY to clinical-cme-claims tools/audit.py: end ====
 
 
 def due_again(lib, bank):
