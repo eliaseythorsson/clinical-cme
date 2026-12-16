@@ -24,7 +24,9 @@ What it does, and nothing else:
   (waiting for an answer's first lines, reading it, turning it into text): the work is done
   beside a clock, and when the clock runs out the outcome is `too slow`. Should the work ever
   hold the program so that the clock cannot speak, the system ends it at twice the deadline,
-  without a line (`last_resort`; not on Windows);
+  without a line (`last_resort`; not on Windows, and not under a caller that ignores the
+  alarm). The same alarm ends a run whose printed text is read by its caller more slowly than
+  that: the exit code, not the first line alone, says whether the whole page was printed;
 - a page's bytes are read as text only by a charset of a short fixed set (`CHARSETS`); a
   name outside it, from the header or the page, is passed over for UTF-8;
 - an HTML or XML page is printed as its text, JSON and plain text as they came. Anything else
@@ -55,8 +57,10 @@ folder the caller names and nowhere else: the folder must exist, the name must n
 a file with a second name (a hard link) or anything but a plain file, and it is never one of
 the gate's own files or a place in the plugin's folder or a plugin data folder (the gate's own
 guard, `guarded`, and any path through `plugins/data`). It is decided before anything is
-requested, and the folder is opened then: the file is written into that open folder, so a
-folder put in its place while the page is fetched changes nothing (where the system can open
+requested, and the folder is opened then, step by step from the root through no link, and it
+is that open folder's own path that is judged: the file is written into the folder that was
+judged, so a link or a folder put anywhere in its path, at the check or while the page is
+fetched, changes nothing (where the system can open
 a file inside an open folder: Linux and macOS, not Windows, where the path is used again).
 """
 
@@ -449,15 +453,50 @@ def out_refusal(path, gate, env):
     return None
 
 
-def out_folder(path):
-    """The folder of `--out`, opened (a file descriptor), or None where the system cannot open
-    a file inside an open folder. Opened by its real path and not through a link, when
-    `out_refusal` has just judged that path: whatever is later put at the folder's name, the
-    file is written into the folder that was judged. Raises OSError."""
-    if os.open not in os.supports_dir_fd or not hasattr(os, "O_DIRECTORY"):
-        return None
-    real = os.path.realpath(os.path.dirname(os.path.abspath(path)))
-    return os.open(real, os.O_RDONLY | os.O_DIRECTORY | getattr(os, "O_NOFOLLOW", 0))
+def open_folder(real):
+    """A folder opened (a file descriptor) by an absolute path, one name at a time from the
+    root and never through a link: the folder opened is the one that path names with no link
+    in it, whatever is being changed meanwhile. Raises OSError."""
+    flags = os.O_RDONLY | os.O_DIRECTORY | getattr(os, "O_NOFOLLOW", 0)
+    drive, rest = os.path.splitdrive(real)
+    fd = os.open(drive + os.sep, flags)
+    try:
+        for name in [name for name in rest.split(os.sep) if name]:
+            if name in (".", ".."):
+                raise OSError("not a real path")
+            step = os.open(name, flags, dir_fd=fd)
+            os.close(fd)
+            fd = step
+        return fd
+    except BaseException:
+        os.close(fd)
+        raise
+
+
+def out_check(path, gate, env):
+    """(why `--out` is not written or None, its folder opened or None). The path is judged
+    (`out_refusal`); then the folder is opened by its real path through no link, and it is
+    the path of the folder that was opened, with the file's name, that is judged again: a
+    link flipped between the two changes nothing, since what is judged last is what is
+    written into. Where the system cannot open a file inside an open folder there is no
+    opened folder, and the first judgement stands."""
+    try:
+        why = out_refusal(path, gate, env)
+        if why or os.open not in os.supports_dir_fd or not hasattr(os, "O_DIRECTORY"):
+            return why, None
+        real = os.path.realpath(os.path.dirname(os.path.abspath(path)))
+        folder = open_folder(real)
+    except OSError:  # also a name that went between two looks at it
+        return "the folder of --out does not exist or was changed meanwhile", None
+    try:
+        same = os.path.realpath(real) == real and os.path.samestat(os.stat(real), os.fstat(folder))
+        why = out_refusal(os.path.join(real, os.path.basename(path)), gate, env) if same else None
+        if same and not why:
+            return None, folder
+    except OSError:
+        why = None
+    os.close(folder)
+    return why or "the folder of --out does not exist or was changed meanwhile", None
 
 
 def write_out(path, text, folder=None):
@@ -493,12 +532,7 @@ def main(argv, stdout, env, opener=get):
     except Exception:  # no gate, no list: nothing is requested
         stdout.write("no gate: the reader works only inside the clinical-cme plugin\n")
         return EXIT_NO_GATE
-    why, folder = out_refusal(args.out, gate, env) if args.out else None, None
-    if args.out and not why:
-        try:
-            folder = out_folder(args.out)
-        except OSError:
-            why = "the folder of --out does not exist"
+    why, folder = out_check(args.out, gate, env) if args.out else (None, None)
     if why:
         stdout.write("not written: %s\n" % why)
         return EXIT_USAGE

@@ -1201,7 +1201,8 @@ def test_the_folder_of_out_is_opened_by_its_real_path_and_never_as_a_file(tmp_pa
     real = tmp_path / "real"
     real.mkdir()
     os.symlink(str(real), str(tmp_path / "named"))
-    folder = fs.out_folder(str(tmp_path / "named" / "page.txt"))
+    why, folder = fs.out_check(str(tmp_path / "named" / "page.txt"), gate, {})
+    assert why is None
     try:
         assert os.path.samestat(os.fstat(folder), os.stat(str(real)))
         fs.write_out(str(tmp_path / "elsewhere" / "page.txt"), "made-up", folder)
@@ -1209,8 +1210,7 @@ def test_the_folder_of_out_is_opened_by_its_real_path_and_never_as_a_file(tmp_pa
         os.close(folder)
     assert (real / "page.txt").read_text(encoding="utf-8") == "made-up\n"
     (tmp_path / "file").write_text("x", encoding="utf-8")
-    with pytest.raises(OSError):
-        fs.out_folder(str(tmp_path / "file" / "page.txt"))
+    assert fs.out_check(str(tmp_path / "file" / "page.txt"), gate, {})[1] is None
     out = io.StringIO()
     web = page(NICE, b"<p>made-up</p>")
     assert fs.main([NICE, "--out", str(tmp_path / "file" / "p.txt")], out, {}, web) == 2
@@ -1263,3 +1263,183 @@ def test_bytes_that_do_not_decode_are_not_text():
     assert read(NICE, page(NICE, body))[1] == "not reached: www.nice.org.uk not text"
     few = b"<p>" + b"made-up words, a line of them\x81" * 30 + b"</p>"
     assert read(NICE, page(NICE, few))[0] == fs.EXIT_READ
+
+
+# ---- after the third security review of #621: the folder that is opened is the one judged
+
+
+@needs_dir_fd
+def test_a_link_flipped_between_the_judging_and_the_opening_lands_nothing_in_the_plugin(
+    tmp_path, monkeypatch
+):
+    hooks = os.path.dirname(gate.__file__)
+    before = sorted(os.listdir(hooks))
+    plain, bent = tmp_path / "d1", tmp_path / "d2"
+    (plain / "sub").mkdir(parents=True)
+    bent.mkdir()
+    os.symlink(hooks, str(bent / "sub"))
+    named = tmp_path / "a"
+    os.symlink(str(plain), str(named))
+    target = str(named / "sub" / "planted-by-a-test.txt")
+    real_realpath, calls = os.path.realpath, []
+
+    def flipping(path, *args, **kwargs):
+        # the path has been judged; now the folder's real path is worked out: flip first
+        if os.path.basename(str(path)) == "sub" and not calls:
+            calls.append(path)
+            os.unlink(str(named))
+            os.symlink(str(bent), str(named))
+        return real_realpath(path, *args, **kwargs)
+
+    out = io.StringIO()
+    web = page(NICE, b"<p>made-up words</p>")
+    monkeypatch.setattr(fs.os.path, "realpath", flipping)
+    try:
+        code = fs.main([NICE, "--out", target], out, {}, web)
+    finally:
+        monkeypatch.undo()
+        planted = os.path.join(hooks, "planted-by-a-test.txt")
+        landed = os.path.lexists(planted)
+        if landed:
+            os.unlink(planted)
+    assert calls and not landed and sorted(os.listdir(hooks)) == before
+    assert (code, web.asked) == (fs.EXIT_USAGE, [])
+    assert out.getvalue() == (
+        "not written: --out names one of the gate's files or the plugin's folders\n"
+    )
+    assert os.listdir(str(plain / "sub")) == []
+
+
+@needs_dir_fd
+def test_open_folder_goes_through_no_link_at_any_step(tmp_path):
+    (tmp_path / "real" / "deep").mkdir(parents=True)
+    os.symlink(str(tmp_path / "real"), str(tmp_path / "link"))
+    base = os.path.realpath(str(tmp_path))
+    fd = fs.open_folder(os.path.join(base, "real", "deep"))
+    try:
+        assert os.path.samestat(os.fstat(fd), os.stat(os.path.join(base, "real", "deep")))
+    finally:
+        os.close(fd)
+    for path in ("link/deep", "link", "real/../real/deep", "real/./deep", "none", "real/none"):
+        with pytest.raises(OSError):
+            os.close(fs.open_folder(os.path.join(base, *path.split("/"))))
+    (tmp_path / "file").write_text("x", encoding="utf-8")
+    with pytest.raises(OSError):
+        os.close(fs.open_folder(os.path.join(base, "file")))
+
+
+@needs_dir_fd
+def test_the_opened_folder_is_judged_again_by_its_own_path(tmp_path, monkeypatch):
+    work = tmp_path / "work"
+    work.mkdir()
+    asked = []
+
+    def twice(path, g, env):
+        asked.append(path)
+        return None if len(asked) == 1 else "--out names one of the gate's files"
+
+    monkeypatch.setattr(fs, "out_refusal", twice)
+    seen = []
+    real_close = os.close
+    monkeypatch.setattr(fs.os, "close", lambda fd: (seen.append(fd), real_close(fd))[1])
+    why, folder = fs.out_check(str(work / ".." / "work" / "page.txt"), gate, {})
+    monkeypatch.undo()
+    assert (why, folder) == ("--out names one of the gate's files", None)
+    assert asked[1] == os.path.join(os.path.realpath(str(work)), "page.txt")
+    assert seen and all(_closed(fd) for fd in seen)
+
+
+def _closed(fd):
+    try:
+        os.fstat(fd)
+    except OSError:
+        return True
+    return False
+
+
+@needs_dir_fd
+def test_a_folder_that_is_not_the_one_its_path_names_is_not_written(tmp_path, monkeypatch):
+    work, other = tmp_path / "work", tmp_path / "other"
+    work.mkdir()
+    other.mkdir()
+    opened = []
+    monkeypatch.setattr(
+        fs, "open_folder", lambda real: opened.append(os.open(str(other), os.O_RDONLY)) or opened[0]
+    )
+    why, folder = fs.out_check(str(work / "page.txt"), gate, {})
+    assert folder is None and why.startswith("the folder of --out")
+    assert _closed(opened[0])
+    monkeypatch.undo()
+    real_realpath = os.path.realpath
+    calls = []
+
+    def moving(path, *args, **kwargs):
+        calls.append(path)
+        return real_realpath(path, *args, **kwargs) + ("" if len(calls) < 2 else "-moved")
+
+    monkeypatch.setattr(fs.os.path, "realpath", moving)
+    monkeypatch.setattr(fs, "out_refusal", lambda path, g, env: None)
+    why, folder = fs.out_check(str(work / "page.txt"), gate, {})
+    monkeypatch.undo()
+    assert folder is None and why.startswith("the folder of --out")
+
+
+def test_a_name_that_goes_between_two_looks_is_one_outcome_line(tmp_path, monkeypatch):
+    def gone(path, g, env):
+        raise FileNotFoundError(path)
+
+    monkeypatch.setattr(fs, "out_refusal", gone)
+    out = io.StringIO()
+    web = page(NICE, b"<p>made-up</p>")
+    assert fs.main([NICE, "--out", str(tmp_path / "secret.txt")], out, {}, web) == fs.EXIT_USAGE
+    assert (
+        out.getvalue()
+        == "not written: the folder of --out does not exist or was changed meanwhile\n"
+    )
+    assert web.asked == []
+
+
+@needs_dir_fd
+@pytest.mark.parametrize("body", [b"<p>made-up words</p>", b"<p>please sign in</p>"])
+def test_the_opened_folder_is_closed_when_the_run_ends(tmp_path, monkeypatch, body):
+    held = []
+    real = fs.out_check
+
+    def keeping(path, g, env):
+        answer = real(path, g, env)
+        held.append(answer[1])
+        return answer
+
+    monkeypatch.setattr(fs, "out_check", keeping)
+    fs.main([NICE, "--out", str(tmp_path / "page.txt")], io.StringIO(), {}, page(NICE, body))
+    assert held and held[0] is not None and _closed(held[0])
+
+
+def test_the_worker_does_not_keep_the_program_alive_past_the_deadline():
+    program = (
+        "import importlib.util, sys, time, types\n"
+        "spec = importlib.util.spec_from_file_location('fs', sys.argv[1])\n"
+        "fs = importlib.util.module_from_spec(spec)\n"
+        "spec.loader.exec_module(fs)\n"
+        "fs.DEADLINE = 1\n"
+        "gate = types.SimpleNamespace(judge=lambda u, h: (True, 'listed', 'local.test'),\n"
+        "                             host_of=lambda u: ('local.test', None))\n"
+        "print(fs.read('https://local.test/', gate, None, lambda u, e: time.sleep(25))[1])\n"
+    )
+    started = time.monotonic()
+    done = subprocess.run(
+        [sys.executable, "-B", "-c", program, PATH], capture_output=True, timeout=60
+    )
+    assert time.monotonic() - started < 15
+    assert (done.returncode, done.stdout) == (0, b"not reached: local.test too slow\n")
+
+
+def test_whatever_ends_the_work_is_handed_on_and_never_called_too_slow():
+    class Stop(BaseException):
+        pass
+
+    def stopped(url, end=None):
+        raise Stop()
+
+    with pytest.raises(Stop):
+        fs.read(NICE, gate, shipped_hosts(), stopped)

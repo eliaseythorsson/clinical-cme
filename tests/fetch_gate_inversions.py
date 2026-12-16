@@ -1007,29 +1007,9 @@ SOURCE_INVERSIONS = [
         "        opener(args.url, None)\n        return EXIT_NO_GATE\n    why, folder =",
     ),
     (
-        "reader: --out is not checked",
-        "    why, folder = out_refusal(args.out, gate, env) if args.out else None, None",
-        "    why, folder = None, None",
-    ),
-    (
         "reader: --out is refused only after the request",
         '    if why:\n        stdout.write("not written: %s\\n" % why)\n        return EXIT_USAGE\n    try:\n        return _main(',
         '    try:\n        if why:\n            read(args.url, gate, hosts, opener)\n            stdout.write("not written: %s\\n" % why)\n            return EXIT_USAGE\n        return _main(',
-    ),
-    (
-        "reader: --out into a missing folder is a traceback",
-        '        except OSError:\n            why = "the folder of --out does not exist"',
-        '        except KeyError:\n            why = "the folder of --out does not exist"',
-    ),
-    (
-        "reader: the folder of --out is not opened before the request",
-        "            folder = out_folder(args.out)\n",
-        "            folder = None\n",
-    ),
-    (
-        "reader: the folder of --out is opened as it is named, link and all",
-        '    real = os.path.realpath(os.path.dirname(os.path.abspath(path)))\n    return os.open(real, os.O_RDONLY | os.O_DIRECTORY | getattr(os, "O_NOFOLLOW", 0))',
-        '    real = os.path.dirname(os.path.abspath(path))\n    return os.open(real, os.O_RDONLY | os.O_DIRECTORY | getattr(os, "O_NOFOLLOW", 0))',
     ),
     (
         "reader: --out is written by its path, not into the open folder",
@@ -1060,6 +1040,72 @@ SOURCE_INVERSIONS = [
         "reader: characters that did not decode are not counted",
         'if c == "\\ufffd" or (c < " "',
         'if (c < " "',
+    ),
+    # ---- after the third security review of #621
+    (
+        "reader: the folder that was opened is not judged again",
+        "        why = out_refusal(os.path.join(real, os.path.basename(path)), gate, env) if same else None",
+        "        why = None",
+    ),
+    (
+        "reader: a folder other than the one its path names is written",
+        "        same = os.path.realpath(real) == real and os.path.samestat(os.stat(real), os.fstat(folder))",
+        "        same = os.path.realpath(real) == real",
+    ),
+    (
+        "reader: a folder whose path has changed is written",
+        "        same = os.path.realpath(real) == real and os.path.samestat(os.stat(real), os.fstat(folder))",
+        "        same = os.path.samestat(os.stat(real), os.fstat(folder))",
+    ),
+    (
+        "reader: the folder is opened through links",
+        "            step = os.open(name, flags, dir_fd=fd)",
+        "            step = os.open(name, os.O_RDONLY | os.O_DIRECTORY, dir_fd=fd)",
+    ),
+    (
+        "reader: the folder is opened through dots",
+        '            if name in (".", ".."):\n                raise OSError("not a real path")\n',
+        "",
+    ),
+    (
+        "reader: a name that goes between two looks is a traceback",
+        "    except OSError:  # also a name that went between two looks at it",
+        "    except KeyError:",
+    ),
+    (
+        "reader: a refused folder stays open",
+        '    os.close(folder)\n    return why or "the folder of --out',
+        '    return why or "the folder of --out',
+    ),
+    (
+        "reader: the opened folder is never closed",
+        "        if folder is not None:\n            os.close(folder)\n",
+        "        pass\n",
+    ),
+    (
+        "reader: the worker keeps the program alive",
+        "    worker = threading.Thread(target=work, daemon=True)",
+        "    worker = threading.Thread(target=work)",
+    ),
+    (
+        "reader: what ends the work is called too slow",
+        "        except BaseException as error:  # handed to the caller below",
+        "        except Exception as error:",
+    ),
+    (
+        "reader: --out is not checked",
+        "    why, folder = out_check(args.out, gate, env) if args.out else (None, None)",
+        "    why, folder = None, None",
+    ),
+    (
+        "reader: the folder of --out is not kept open for the request",
+        "        if same and not why:\n            return None, folder",
+        "        if same and not why:\n            os.close(folder)\n            return None, None",
+    ),
+    (
+        "reader: the folder of --out is opened as it is named, link and all",
+        "        real = os.path.realpath(os.path.dirname(os.path.abspath(path)))",
+        "        real = os.path.dirname(os.path.abspath(path))",
     ),
 ]
 

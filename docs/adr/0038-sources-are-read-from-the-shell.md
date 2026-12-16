@@ -92,8 +92,11 @@ plan (#591 holds the full tables). Three separate controls; only the first matte
   of hosts could be rewritten) or anything but a plain file, and the gate's own guard
   (`guarded`) refuses the gate's files, the plugin's folder and its data folder; any path
   through `plugins/data` is refused too, since a shell need not carry the variable that names
-  the data folder. The folder is opened at the check, by its real path, and the file is
-  written into that open folder without waiting for a pipe: a folder, a link or a pipe put
+  the data folder. The folder is opened at the check, by its real path, one name at a
+  time from the root and through no link, and the path of the folder that was opened is
+  judged again with the file's name; the file is then written into that open folder without
+  waiting for a pipe (the third review had landed text in `hooks/` by flipping a link between
+  the judging and the opening; its probe now lands 0 of 6,000): a folder, a link or a pipe put
   in its place while the page is fetched changes nothing (the second review had moved a link
   to `hooks/` there). This needs a file opened inside an open folder (`dir_fd`): Python 3.8
   on Linux and macOS has it; Windows does not, and there the path is used a second time. It is decided
@@ -102,7 +105,7 @@ plan (#591 holds the full tables). Three separate controls; only the first matte
 - **Without the gate there is no reader.** The skill folder installed without the plugin has no
   `hooks/`: the reader prints `no gate:` and requests nothing. A shipped list that cannot be
   read is the same, never an empty list.
-- **Every condition is inverted** in `tests/fetch_gate_inversions.py` (the reader's 124, beside
+- **Every condition is inverted** in `tests/fetch_gate_inversions.py` (the reader's 133, beside
   the gate's), and each inversion fails a test of `tests/test_fetch_source.py`.
 
 ## Why
