@@ -996,6 +996,8 @@ INSIDE_FEEDBACK = (
     "### Reflection prompt",
     "## A part of the feedback",
     "#### A sub-heading",
+    "## Case — as presented",  # a transcript heading's name at another level: still the feedback's
+    "#### Notes",
 )
 
 
@@ -1078,6 +1080,20 @@ def test_a_feedback_section_ends_only_at_the_transcripts_own_headings(tmp_path):
         for variant in (heading, heading.upper(), heading + " (a qualifier)"):
             kept, aside = split("### Feedback (as sent)\n\nFB\n\n%s\n\nAFTER" % variant)
             assert kept == "%s\n\nAFTER" % variant and aside == "### Feedback (as sent)\n\nFB"
+    # spellings of a transcript heading other than save's: more spaces, an en dash or hyphen
+    for variant in (
+        "###  Case — as presented",
+        "### Case – as presented",
+        "### Case - as presented",
+        "### Case —as presented",
+        "### Your  answers — case (verbatim)",
+    ):
+        kept, aside = split("### Feedback (as sent)\n\nFB\n\n%s\n\nAFTER" % variant)
+        assert kept == "%s\n\nAFTER" % variant and aside == "### Feedback (as sent)\n\nFB", variant
+    # no entry is a feedback heading: those start a feedback section and are tested first
+    assert cme.TRANSCRIPT_HEADINGS and not [
+        h for h in cme.TRANSCRIPT_HEADINGS if h.startswith("feedback")
+    ]
     for heading in INSIDE_FEEDBACK:
         kept, aside = split("### Feedback (as sent)\n\nFB\n\n%s\n\nMORE" % heading)
         assert kept == "" and aside.endswith("%s\n\nMORE" % heading), heading

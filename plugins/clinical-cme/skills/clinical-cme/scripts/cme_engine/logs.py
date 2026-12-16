@@ -6,6 +6,7 @@
 import copy
 import json
 import os
+import re
 
 from .layout import OLD_INDEX_PATH, PAGE_PATH, STATE_PATH, review_path, session_path
 from .ledger import make_current
@@ -156,8 +157,11 @@ def cmd_review_doc(args):
 # The transcript's own headings (session_log.md §2 and §3), in lower case: Part A's as `save`
 # writes them, then the closing's, which an older document may hold in its transcript. Only these
 # end a feedback section (#560): the feedback's own `### ` headings ("Case", "Gap summary",
-# "Reflection prompt") stay in it. A qualifier after one is fine (startswith).
-TRANSCRIPT_HEADINGS = tuple(h[4:].lower() for h in PART_A_SECTIONS.values()) + (
+# "Reflection prompt") stay in it. A qualifier after one is fine (startswith). Part A's feedback
+# heading is left out: a heading that starts with "Feedback" starts a feedback section first.
+TRANSCRIPT_HEADINGS = tuple(
+    h[4:].lower() for h in PART_A_SECTIONS.values() if not h[4:].lower().startswith("feedback")
+) + (
     "notes",
     "reflection (verbatim)",
     "discussion (verbatim)",
@@ -165,6 +169,15 @@ TRANSCRIPT_HEADINGS = tuple(h[4:].lower() for h in PART_A_SECTIONS.values()) + (
     "coded analysis",
     "errata",
 )
+HEADING_SPACE_RE = re.compile(r"\s*[—–-]\s*|\s+")  # a dash of any kind, or a run of spaces
+
+
+def heading_name(line):
+    """A `### ` heading's name as TRANSCRIPT_HEADINGS spells it: lower case, a dash of any kind
+    as " — ", runs of spaces as one; "### Case - as presented" is "case — as presented"."""
+    return HEADING_SPACE_RE.sub(
+        lambda m: " — " if m.group().strip() else " ", line[4:].strip().lower()
+    )
 
 
 def without_feedback(transcript):
@@ -175,7 +188,7 @@ def without_feedback(transcript):
     kept, feedback, to = [], [], None
     for line in str(transcript or "").splitlines():
         if line.startswith("### "):
-            name = line[4:].strip().lower()
+            name = heading_name(line)
             if name.startswith("feedback"):
                 to = feedback
             elif name.startswith(TRANSCRIPT_HEADINGS):
