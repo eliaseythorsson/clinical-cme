@@ -53,6 +53,8 @@ first run creates their own private store. New versions arrive as plugin updates
 ```
 plugins/clinical-cme/          the plugin (the only part that ships)
   .claude-plugin/plugin.json   plugin manifest
+  agents/                      the helpers: author, claims-first author, checker
+  hooks/                       the fetch gate (ADR 0037): hooks.json, fetch_gate.py, fetch_hosts.txt
   skills/clinical-cme/         the skill: SKILL.md, scripts/ (cme.py and its package cme_engine/),
                                references/, templates/, blueprints/
 .claude-plugin/                marketplace manifest
