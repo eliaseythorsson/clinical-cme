@@ -189,3 +189,32 @@ def test_the_keywords_are_a_statements_rarest_words_in_its_order():
     ]
     assert rec.words_of("The Q12 and a ZK4 of the gadget") == ["q12", "zk4", "gadget"]
     assert rec.words_of("a flan and its low cog") == ["flan"]  # four letters: a word
+
+
+def test_it_measures_the_answer_as_the_command_gives_it_a_rows_page_last(tmp_path):
+    """#586: the measurement goes through the engine's `match_claim`, so a page a row already
+    gives holds its passage back, as `evidence-match` does; the rows and passages asked apart
+    would put the cited page out of the answer."""
+    if not ei.has_fts5():
+        pytest.skip("this Python's sqlite3 has no FTS5")
+    work, bank = tmp_path / "work", tmp_path / "bank"
+    (bank / "claims" / "ZZ").mkdir(parents=True)
+    work.mkdir()
+    same = "The flange is glimmered before the sprocket."
+    header = dict(LIBRARY[0], documents=[dict(LIBRARY[0]["documents"][0], rows=1)])
+    lines = [
+        [0, "p. 2", same],
+        [0, "p. 3", same],
+        [0, "p. 5", same],  # the cited page
+        [0, "p. 2", "Flanges: glimmer them first.", {"id": "zz:2:1", "page": 2, "number": "1"}],
+    ]
+    ei.write_db(str(work / "library.db"), header, lines)
+    with open(str(bank / "claims" / "ZZ" / "ZZ-01.jsonl"), "w", encoding="utf-8") as fh:
+        fh.write(json.dumps(claim("c1", "Glimmered flanges before sprockets.", 5)) + "\n")
+    counts, per = rec.run(ENGINE, str(work), str(bank), "semi", top=2)
+    assert per["rank"] == {"c1": 3}  # the row (p. 2), the passage of p. 3, then p. 5
+    assert per["items"]["c1"] == [
+        ["row", True, False],
+        ["passage", True, False],
+        ["passage", True, True],
+    ]
