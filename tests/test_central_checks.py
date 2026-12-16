@@ -1099,7 +1099,10 @@ def test_region_names_a_sets_own_file_only(copy_):
         assert r.returncode == 2 and "without --region" in json.loads(r.stdout)["error"]
     a = sorted(records(copy_ / "gc.json", "Europe"))[0]
     Path(copy_ / "mine.md").write_text("Tag: %s | current | - | https://example.org | y\n" % a)
-    filed = central(copy_, "--results", str(copy_ / "mine.md"), "--region", "Europe")
+    # a file of another name is not sealed (--seal reads <set>_results_<n>.md): --unverified
+    filed = central(
+        copy_, "--results", str(copy_ / "mine.md"), "--region", "Europe", "--unverified", seal=False
+    )
     assert filed["filed"]["Europe"]["current"] == 1
 
 
