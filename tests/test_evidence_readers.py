@@ -316,6 +316,11 @@ def test_the_words_of_the_lines_are_the_database_words():
     texts += [made_up(rng, 30) for _ in range(300)] + VOCABULARY
     texts += ["q%sq q%sing" % (chr(c), chr(c)) for c in range(0x80, 0x530)]  # Latin to Cyrillic
     texts += ["sses ies eed yyed yying ational bli logi"]  # Porter's edge cases as SQLite has them
+    # each word below tells one rule apart (#632's review): a private-use letter is a letter; a
+    # word over 64 bytes is not stemmed; bytes outside ASCII are consonants (þ, æ, ö before é);
+    # a doubled vowel stays doubled; -ousli, the measure of 1 with cvc
+    texts += ["seeing callously émyþed suæing x biþé diiéd wtgeöbawiced q\ue000q"]
+    texts += ["ab" * 31 + "ing"]
     folded = [cme.fold_text(t) for t in texts]
     assert [cme.fts_words(t) for t in folded] == fts5_words(folded)
 
@@ -345,3 +350,28 @@ def test_the_lines_find_what_the_database_finds(tmp_path, monkeypatch, seed):
         assert cme.match_passages([db], words, tag) == cme.match_passages([plain], words, tag)
         assert cme.match_rows([db], words, tag) == cme.match_rows([plain], words, tag), words
     assert cut > 10  # the cut was met
+
+
+def test_a_keyword_in_most_passages_weighs_as_little_as_in_the_database(tmp_path, monkeypatch):
+    """bm25's idf has a floor (1e-6) for a keyword in more than half the passages: the best
+    CANDIDATES are then those of the rarer keyword, in the lines as in the database."""
+    monkeypatch.setattr(cme, "CANDIDATES", 5)
+    rng = random.Random(7)
+    lines = []
+    for n in range(40):
+        words = [rng.choice(FILLER) for _ in range(rng.randint(3, 25))]
+        words += ["sprocket"] * (n % 4 != 0) + ["flange"] * (n % 5 == 0) * rng.randint(1, 3)
+        rng.shuffle(words)
+        lines.append([n % 3, "p. %d" % (n + 1), " ".join(words)])
+    docs = [{"tag": "Made up %d 2030" % d, "file": "m%d.pdf" % d, "passages": 1} for d in range(3)]
+    header = ei.header_of("personal", "2031-01-01", docs)
+    for form in ("db", "lines"):
+        (tmp_path / form).mkdir()
+    ei.write_db(str(tmp_path / "db" / "library.db"), header, lines)
+    (tmp_path / "lines" / "library.jsonl.gz").write_bytes(ei.pack(header, lines))
+    (db,), (plain,) = (cme.round_evidence(str(tmp_path / f)) for f in ("db", "lines"))
+    rungs = cme._rungs(["sprocket", "flange"])
+    (found, held), (want, want_held) = db.candidates(rungs), plain.candidates(rungs)
+    assert held == want_held and held["sprocket"] > 20 and len(found) == 5
+    assert sorted(f[1:] for f in found) == sorted(f[1:] for f in want)
+    assert all("flange" in f[3] for f in want)  # the rarer keyword ranks them

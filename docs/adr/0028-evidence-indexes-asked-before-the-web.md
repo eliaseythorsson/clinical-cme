@@ -139,5 +139,9 @@ Decided:
   words (`library_format.fts_words`: SQLite's unicode61 words and porter stems, a keyword a
   phrase whose last word is a prefix unless the keyword is short) and keeps the database's best
   `CANDIDATES` passages by the same bm25 rank. Before, it matched the `Rung` pattern on
-  lower-cased text and found a near set. The builder names the tokenizer once
-  (`FTS_TOKENIZE`); a change to it, or to `fold_text`, changes `fts_words` with it.
+  lower-cased text and found a near set. The open index, always read as JSON lines, is
+  asked the same way, so its answers now agree with a database of the same text.
+- The builder names the tokenizer once (`FTS_TOKENIZE`), but `fts_words` does not follow it:
+  it is written for `porter unicode61`. A change to the tokenizer needs `fts_words` changed
+  with it; `tests/test_evidence_readers.py` (`fts_words` against FTS5's own words) is what
+  catches one that is not.
