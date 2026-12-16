@@ -2418,7 +2418,9 @@ def planning(E, args, flags):
                 "its index only on a miss",
             )
         ]
-    nxt.update(prep_writing(E, work, flags, first=True))
+    more = prep_writing(E, work, flags, first=True)
+    nxt["result"].update(more.pop("result", None) or {})  # the claims' counts, when written now
+    nxt.update(more)
     return nxt
 
 
@@ -2468,7 +2470,8 @@ def prep_claims(E, work):
     the plan's items, before the author starts. The first call has `claims` write the lines that
     fetch the bank's files and hands them over as `fetch` (counts only: the files' names hold the
     sub-topics), noted in the mark; the next reads what came with `claims --fetched` (a file that
-    did not come: no claims). None once the file is there."""
+    did not come: no claims), and returns the claims offered by use as `claims` counts them
+    (`bank_claims`, issue #523: counts only). None once the file is there."""
     folder = next_folder(E, work)
     if filled(os.path.join(folder, E.CLAIMS_PLAN_FILE)):
         return None
@@ -2497,11 +2500,13 @@ def prep_claims(E, work):
                     "on without)"
                 )
             return nxt
-    code, _ = call(E, argv + ["--fetched"])
+    code, out = call(E, argv + ["--fetched"])
     if code:  # a bank file refused: its error names a sub-topic, never shown; go on without it
         set_mark(E, work, claims_refused=prep_claims_refuse(E, work))
-        step(E, argv + ["--fetched"])
-    return None
+        out = step(E, argv + ["--fetched"])
+    if not isinstance(out, dict) or not isinstance(out.get("usable"), dict):
+        return None
+    return {"result": {"bank_claims": {"offered": out.get("claims", 0), "usable": out["usable"]}}}
 
 
 def prep_claims_refuse(E, work):
@@ -2544,11 +2549,12 @@ def prep_writing(E, work, flags, first=False, no_evidence=False):
     fetch = prep_library(E, work)
     if fetch:
         return fetch
+    nxt = {}
     if flags.get("claims_first"):  # the items' claims from the bank before the author starts
         fetch = prep_claims(E, work)
-        if fetch:
+        if fetch and "fetch" in fetch:
             return fetch
-    nxt = {}
+        nxt.update(fetch or {})  # the claims just written: offered, by use (counts only)
     parts = "all"
     if flags["helpers"]:
         plan = prep_plan(E, work) or {}

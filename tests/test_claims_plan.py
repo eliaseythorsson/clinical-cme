@@ -208,9 +208,13 @@ def test_turn_prepare_hands_the_author_its_claims_only_with_the_setting_on(tmp_p
     nxt = turn(w)["next"]  # the fetch done: the claims written, then the author
     assert nxt["helpers"][0]["role"] == "author"
     doc = w.read_json("next", "claims_plan.json")
-    assert [c["id"] for i in doc["items"] for c in i["claims"]] == ["c1"] * sum(
-        1 for i in doc["items"] if i["subtopic"] == sid
-    )
+    n = sum(1 for i in doc["items"] if i["subtopic"] == sid)
+    assert [c["id"] for i in doc["items"] for c in i["claims"]] == ["c1"] * n
+    # issue #523: the claims offered, counted by use as `claims` counts them; counts only
+    want = {"offered": n, "usable": {"key": n, "teach": n, "card": n}}
+    assert nxt["result"]["bank_claims"] == want
+    assert "c1" not in json.dumps(nxt) and sid not in json.dumps(nxt["result"])
+    assert "result" not in turn(w)["next"]  # said once, at the step that wrote the file
 
 
 def test_turn_prepare_goes_on_without_a_refused_bank_file_and_never_names_it(tmp_path):

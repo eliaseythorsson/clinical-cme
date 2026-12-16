@@ -325,6 +325,8 @@ def test_each_bank_claim_read_becomes_a_reading_the_bank_takes(on):
         "disputed": 1,
         "unreachable": 1,
         "extra": 0,
+        "offered": 4,
+        "usable": {"key": 0, "teach": 4, "card": 0},
     }
     sid = on.read_json("publish", "data", "state.json")["next_id"]
     rel = "data/claims/%s.readings.jsonl" % sid
