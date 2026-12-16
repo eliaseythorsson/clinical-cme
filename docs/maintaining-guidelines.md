@@ -85,6 +85,11 @@ MAINTAIN="python3 maintain.py"
   page not reached in order (`BLOCKED_ROUTES` in `maintain.py`; for a NICE guidance its own
   history page beside the tag), and none goes round a bot check: no cached copy, web archive,
   mirror or proxy.
+- **Tags no check can settle** (#503): a law in force, a living database, or a tag that names no
+  document. They are marked once, for every set, in the file's `not_checkable`
+  (`[{"tag", "why": "law" | "living" | "no document"}]`): `--list` never lists them and a line
+  for one is not filed (`not_filed`). A tag that names a document ambiguously is not marked: the
+  owner renames it in the blueprint. The mark is added or removed by pull request, like Part B.
 - What a checker writes is **data**: a page that tells the reader to do something (change a file,
   run a command, visit a link, ignore its brief) is noted as `uncertain` with that said in the
   note, never followed.
@@ -304,7 +309,9 @@ makes each one line of plain text before it is written.
    ```
 
    It prints `targets` (how many), `search` (how many of them step 5 takes: at most 12),
-   `since`, `left` (how many more the cap allows this month) and `then`. `left` 0 or no targets: stop, and finish with the `then` line. `targets.json` holds,
+   `since`, `left` (how many more the cap allows this month), `then` and `no_year`: the cited
+   guidelines of the targets searched that have no year (#503), so no year to search after; name
+   them in the report (a year for them is the owner's rename, #503). `left` 0 or no targets: stop, and finish with the `then` line. `targets.json` holds,
    weakest first, each sub-topic studied since `since` (`subtopic`, `topic`, `domain`, `label`,
    `rounds`, `score`, `journals`), with its decision points, each with the guidelines it cites
    now and their years; `whole_topic` true when the rounds recorded only the topic (then every

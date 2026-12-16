@@ -369,8 +369,10 @@ def central(tmp_path, *args, ok=True, seal=True):
 @pytest.fixture
 def copy_(tmp_path):
     """A copy of the shipped template in a fixed state (what it holds changes with every central run):
-    in each set the first 300 of the default blueprint's tags (N_TAGS) checked on DAY, current."""
+    in each set the first 300 of the default blueprint's tags (N_TAGS) checked on DAY, current;
+    no tag marked not checkable (#503: the tests of the marks set their own)."""
     doc = shipped()
+    doc.pop("not_checkable", None)
     st = default_state()
     tags = sorted(cme.blueprint_tags(st))[:300]
     for s in doc["sets"].values():
@@ -1388,3 +1390,74 @@ def test_lists_carry_the_routes_for_a_blocked_page(copy_):
     nice = [t for c in out["checkers"] for t in listed(c["list"]) if t.startswith("NICE ")]
     for t in nice:
         assert "if blocked: %s" % maintain.blocked_route(t) in text
+
+
+# ---------------------------------------------------------------- #503: tags no check can settle
+
+
+def mark(path, entries):
+    doc = json.loads(Path(path).read_text())
+    doc["not_checkable"] = entries
+    Path(path).write_text(json.dumps(doc))
+
+
+def test_a_tag_marked_not_checkable_is_never_listed(copy_):
+    """#503: a tag that names no edition (a law in force, a living database, no document at all)
+    cannot be settled by a check, yet came due every three months. Marked in the records file's
+    `not_checkable` (one list for every set: the mark is the tag's, not a region's), it is never
+    listed, and a line for it is not filed."""
+    gc = copy_ / "gc.json"
+    new = sorted(set(cme.blueprint_tags(default_state())) - set(records(gc, "Europe")))
+    old = sorted(records(gc, "Europe"))[0]
+    never_asked(gc, [old])  # its region would be due too
+    mark(gc, [{"tag": new[0], "why": "law"}, {"tag": old, "why": "living"}])
+    out = central(copy_, "--list", str(copy_ / "lists"))
+    every = [t for c in out["checkers"] for t in listed(c["list"])]
+    assert new[0] not in every and old not in every and new[1] in every
+    assert out["editions"] == len(new) - 1 and out["regional"] == {"International": 0, "Europe": 0}
+    for name in ("Europe", "International"):
+        legacy = central(copy_, "--list", str(copy_ / name), "--region", name)
+        assert new[0] not in [t for c in legacy["checkers"] for t in listed(c["list"])]
+    summary = central(copy_)
+    assert summary["not_checkable"] == 2 and summary["editions_due"] == len(new) - 1
+    assert summary["sets"]["Europe"]["due"] == len(new) - 1
+    Path(copy_ / "editions_results_1.md").write_text(
+        "Tag: %s | current | - | https://example.org | the law in force\n" % new[0]
+    )
+    filed = central(copy_, "--results", str(copy_ / "editions_results_1.md"))
+    assert filed["not_filed"] == [{"set": None, "tag": new[0], "why": "not checkable"}]
+    assert new[0] not in records(gc, "Europe")
+
+
+def test_the_not_checkable_marks_are_validated(copy_):
+    gc = copy_ / "gc.json"
+    t = sorted(records(gc, "Europe"))[0]
+    mark(
+        gc,
+        [
+            {"tag": t, "why": "law"},
+            {"tag": t, "why": "living"},
+            {"tag": "NOT A BLUEPRINT TAG 2020", "why": "law"},
+            {"tag": sorted(records(gc, "Europe"))[1], "why": "because"},
+            "x",
+        ],
+    )
+    err = json.loads(central(copy_, "--validate", ok=False).stdout)["error"]
+    assert "not_checkable: %s is marked twice" % t in err
+    assert "not_checkable: NOT A BLUEPRINT TAG 2020 is no tag of the default blueprint" in err
+    assert "not_checkable: %s: why 'because'" % sorted(records(gc, "Europe"))[1] in err
+    assert "not_checkable: entry 5 is not" in err
+
+
+def test_the_shipped_marks_are_the_tags_that_name_no_document_or_edition():
+    """The marks shipped (#503): the two laws, a living database, and the two tags that name no
+    document. The ambiguous tags are the owner's to rename, never marked."""
+    marks = {m["tag"]: m["why"] for m in shipped()["not_checkable"]}
+    assert marks == {
+        "national mental capacity law": "law",
+        "national patients' rights law": "law",
+        "UK TOXBASE": "living",
+        "expert review": "no document",
+        "no guideline": "no document",
+    }
+    assert maintain.central_problems(shipped(), dt.date.today()) == []
