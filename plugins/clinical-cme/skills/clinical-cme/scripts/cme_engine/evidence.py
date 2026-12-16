@@ -695,6 +695,17 @@ def locator_page(locator):
     return int(m.group(1)) if m else None
 
 
+def _pages_first(found, given):
+    """(fresh, again): the passages of `found` whose page is not in `given` (nor given by an
+    earlier one of them), then the rest, each in its order; `given` gains their pages (#586)."""
+    fresh, again = [], []
+    for f in found:
+        page = (_tag_key(f[3].get("tag")), locator_page(f[4]))
+        (again if page[1] is not None and page in given else fresh).append(f)
+        given.add(page)
+    return fresh, again
+
+
 def match_claim(indexes, words, tag=None, top=EVIDENCE_TOP, confirmed=None, full=False, shown=()):
     """(rows, passages, need) for one claim, as `evidence-match` gives them: the tagged
     document's rows (`match_rows`, None when it has none), then the passages (`match_passages`),
@@ -712,11 +723,12 @@ def match_passages(indexes, words, tag=None, top=EVIDENCE_TOP, full=False, shown
     weighing more the rarer it is in its index (a word of every abbreviation list weighs
     little); then a document carrying the guideline `tag` the claim cites; then the learner's
     own library before the open index; then the newer document; then the order written. When
-    the tagged document answers, only it does, and it may fill the `top` places; otherwise a
-    document gives at most two. A page already given (`shown`: (tag key, page) of the rows
-    before the passages, or an earlier passage) gives a passage only after every other page has
-    (issue #586): another passage of the same guideline never takes the place of a page not yet
-    given. Neither rule can put a page later than it stood. A passage's text is the window round
+    the tagged document answers, only it does. A document (of one index) gives at most two
+    passages, except the tagged document answering alone, whose further passages fill the
+    places left (issue #586). A page already given (`shown`: (tag key, page) of the rows before
+    the passages, or an earlier passage) gives a passage only after the pages not yet given;
+    among those, a document's first two come before its further ones. Neither rule can put a
+    page later than it stood. A passage's text is the window round
     its keywords (EVIDENCE_WINDOW characters), or with `full` the passage (up to
     EVIDENCE_PASSAGE)."""
     rungs = _rungs(words)
@@ -746,21 +758,20 @@ def match_passages(indexes, words, tag=None, top=EVIDENCE_TOP, full=False, shown
     if alone:
         found = [f for f in found if f[7]]
     found.sort(key=lambda x: x[0])
-    cap = top if alone else 2  # the tagged document is the only one that answers (#586)
-    given, later, chosen, per_doc = set(shown), [], [], {}
+    taken, within, over = {}, [], []
     for f in found:
-        page = (_tag_key(f[3].get("tag")), locator_page(f[4]))
-        if page[1] is not None and page in given:
-            later.append(f)  # its page is in the answer already: after the pages that are not
-            continue
-        given.add(page)
-        chosen.append(f)
+        place = (f[1], f[2])
+        if taken.get(place, 0) < 2:  # a document gives two before any gives a third
+            taken[place] = taken.get(place, 0) + 1
+            within.append(f)
+        elif alone:  # the tagged document is the only one that answers: it fills the rest
+            over.append(f)
+    given = set(shown)
+    fresh, again = _pages_first(within, given)
+    more, more_again = _pages_first(over, given)
+    order = fresh + more + again + more_again  # a page not yet given before one that is
     out = []
-    for _, source, document, doc, locator, text, held, _tagged in chosen + later:
-        key = (source, document)
-        if per_doc.get(key, 0) >= cap:
-            continue
-        per_doc[key] = per_doc.get(key, 0) + 1
+    for _, source, _document, doc, locator, text, held, _tagged in order:
         out.append(
             {
                 "source": source,

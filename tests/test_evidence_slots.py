@@ -9,8 +9,6 @@ than it stood (the property test). Every text here is made up; none is a guideli
 import json
 import random
 
-import pytest
-
 from examples import cme
 from test_evidence import ei
 
@@ -181,42 +179,75 @@ def page_of(locator):
     return int(locator.split(" ")[1])
 
 
-def before_586(lines, words, tag, top, rows):
+SOURCES = (("personal", (DOC, OTHER)), ("open", (DOC,)))  # the tagged guideline in both
+
+
+def indexes_of(libraries, locate=lambda loc: loc):
+    return [
+        cme.LinesIndex(source, header(*docs), [[d, locate(loc), t] for d, loc, t in lines])
+        for (source, docs), lines in zip(SOURCES, libraries)
+    ]
+
+
+def before_586(libraries, words, tag, top, rows):
     """The answer's (tag, page) as `evidence-match` gave it before #586: the rows, then at most
-    two passages a document, best first. The best-first order is the engine's own, read from a
-    twin library whose locators name no page ("q. N"), so that no page is held back."""
-    twin = [[d, "q" + loc[1:], text] for d, loc, text in lines]
-    index = [cme.LinesIndex("personal", header(DOC, OTHER), twin)]
-    found, _ = cme.match_passages(index, words, tag, top=len(twin))
+    two passages a document of an index, best first. The best-first order is the engine's own,
+    read from twin indexes whose locators name no page ("q. N"), so that no page is held back."""
+    twins = indexes_of(libraries, lambda loc: "q" + loc[1:])
+    found, _ = cme.match_passages(twins, words, tag, top=sum(len(x) for x in libraries))
     out, per_doc = [], {}
     for p in found:
-        if per_doc.get(p["tag"], 0) >= 2:
+        key = (p["source"], p["tag"])
+        if per_doc.get(key, 0) >= 2:
             continue
-        per_doc[p["tag"]] = per_doc.get(p["tag"], 0) + 1
+        per_doc[key] = per_doc.get(key, 0) + 1
         out.append((p["tag"], page_of(p["locator"])))
     return rows + out[:top]
 
 
-@pytest.mark.parametrize("seed", range(60))
-def test_no_page_comes_back_later_than_before(seed):
-    """Random libraries of two documents: every page's first place in the answer is the same
-    as before #586 or earlier, and a page that was missed may come back."""
+def later_than_before(seed):
+    """One random library, the tagged guideline in two indexes: the pages that came back before
+    #586 and now come back later or not at all."""
     rng = random.Random(seed)
     vocab = ["flange", "sprocket", "gadget", "quillotine", "zorbulant"]
-    lines = []
-    for doc in (0, 1):
-        for _ in range(rng.randint(3, 9)):
-            held = rng.sample(vocab, rng.randint(1, 4))
-            lines.append([doc, "p. %d" % rng.randint(1, 5), "Of " + " and ".join(held) + "."])
-    index = [cme.LinesIndex("personal", header(DOC, OTHER), lines)]
+    libraries = []
+    for _, docs in SOURCES:
+        lines = []
+        for doc in range(len(docs)):
+            for _ in range(rng.randint(3, 8)):
+                held = rng.sample(vocab, rng.randint(2, 5))
+                lines.append([doc, "p. %d" % rng.randint(1, 5), "Of " + " and ".join(held) + "."])
+        libraries.append(lines)
     words = rng.sample(vocab, 3)
     tag = rng.choice([TAG, None])
     rows = [(TAG, p) for p in rng.sample(range(1, 6), rng.randint(0, 2))] if tag else []
     top = rng.choice([2, 3])
-    old = before_586(lines, words, tag, top, rows)
+    old = before_586(libraries, words, tag, top, rows)
     shown = {(cme._tag_key(t), p) for t, p in rows}
-    found, _ = cme.match_passages(index, words, tag, top, shown=shown)
+    found, _ = cme.match_passages(indexes_of(libraries), words, tag, top, shown=shown)
     new = rows + [(p["tag"], cme.locator_page(p["locator"])) for p in found]
     assert len(new) >= len(old)
-    for want in set(old):
-        assert want in new and new.index(want) <= old.index(want), (want, old, new)
+    return [w for w in set(old) if w not in new or new.index(w) > old.index(w)]
+
+
+def test_no_page_comes_back_later_than_before():
+    """2,000 random libraries (a page lost to the cap across two indexes shows in a few)."""
+    worse = {seed: later_than_before(seed) for seed in range(2000)}
+    assert not {seed: pages for seed, pages in worse.items() if pages}
+
+
+def test_a_page_the_cap_leaves_out_is_not_counted_as_given():
+    """The reviewer's case: the guideline in both indexes, no tag. Personal p. 1, p. 2 and p. 5
+    hold three keywords, open p. 5 and p. 9 two: personal p. 5 is left out by the cap of two,
+    so open p. 5 is the page's passage, not held back behind open p. 9."""
+    three, two = "Of flange, sprocket and gadget.", "Of flange and sprocket."
+    libraries = [
+        [[0, "p. 1", three], [0, "p. 2", three], [0, "p. 5", three]],
+        [[0, "p. 5", two], [0, "p. 9", two]],
+    ]
+    found, _ = cme.match_passages(indexes_of(libraries), ["flange", "sprocket", "gadget"], top=3)
+    assert [(p["source"], p["locator"]) for p in found] == [
+        ("personal", "p. 1"),
+        ("personal", "p. 2"),
+        ("open", "p. 5"),
+    ]
