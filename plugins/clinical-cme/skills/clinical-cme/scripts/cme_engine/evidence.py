@@ -131,6 +131,46 @@ def _phrase(word):
     return '"%s"%s' % (" ".join(tokens), " *" if len(_plain(word)) > SHORT_WORD else "")
 
 
+def claim_words(text):
+    """A claim's keywords as `--find` gives them (issue #552): separated by `;`, each word or
+    phrase as written; without a `;`, each word a keyword ("a b c" is three, not one phrase
+    that a passage would have to hold word for word)."""
+    words = split_words(text)
+    return text.split() if len(words) == 1 else words
+
+
+# An inflection the matching looks past (issue #552), the longest first. The database's index
+# stems its words, so it finds "widget" for "widgets"; the check after it reads the keyword at the
+# start of a word, and would drop the passage. A keyword's last word is read by its root instead,
+# so that the two agree on the forms a checker writes most (a plural, -ing, -ed).
+INFLECTIONS = ("ies", "ing", "ed", "es", "s")
+NOT_INFLECTED = ("ss", "us", "is")  # "fibrosis", "plexus", "abscess": the word itself
+
+
+def keyword_root(word):
+    """A keyword as the matching looks for it: its last word without the first INFLECTIONS
+    ending whose removal leaves more than SHORT_WORD letters ("widgets" → "widget", "glimmering"
+    → "glimmer"), so that it counts at the start of any form of the word; as written (in the
+    form `Rung` reads) when the word has none, ends in NOT_INFLECTED, or would be left short. A
+    root that would end in -is- or -iz- ("randomis-ed") stops before its s or z: the matching
+    reads either spelling there only before a vowel, which the ending was."""
+    head, _, last = _plain(word).rpartition(" ")
+    if not last.endswith(NOT_INFLECTED):
+        for end in INFLECTIONS:
+            if last.endswith(end):
+                root = last[: -len(end)]
+                root = root[:-1] if root.endswith(("is", "iz")) else root
+                if len(root) > SHORT_WORD:
+                    last = root
+                    break
+    return (head + " " + last).strip()
+
+
+def _rungs(words):
+    """(keyword as written, its `Rung` by its root) for each of a claim's keywords."""
+    return [(w, Rung([keyword_root(w)])) for w in words]
+
+
 def open_db(work):
     """The library's database in the work folder as (connection, header), or None when there
     is none or it cannot be asked (a sqlite3 without FTS5, a file that is not one): the JSON
@@ -642,7 +682,7 @@ def match_passages(indexes, words, tag=None, top=EVIDENCE_TOP, full=False):
     the tagged document answers, only it does. Not two passages from one place: a document
     gives at most two. A passage's text is the window round its keywords (EVIDENCE_WINDOW
     characters), or with `full` the passage (up to EVIDENCE_PASSAGE)."""
-    rungs = [(w, Rung([w])) for w in words]
+    rungs = _rungs(words)
     need = min(2, len(rungs))
     want = _tag_key(tag)
     asked = [index.candidates(rungs) for index in indexes]
@@ -701,7 +741,7 @@ def match_rows(indexes, words, tag, top=EVIDENCE_TOP, confirmed=None):
     want = _tag_key(tag)
     if not want:
         return None
-    rungs = [(w, Rung([w])) for w in words]
+    rungs = _rungs(words)
     need = min(2, len(rungs))
     asked, has_rows = [], False
     for index in indexes:
@@ -808,7 +848,7 @@ def cited_row(indexes, rid, words, tag, confirmed):
     page that shares most of its words, to read it against (the part round the claim's keywords
     when it is long). {"row": id, "found": false} when no index holds it (a rebuilt library may
     have given the row another id)."""
-    rungs = [(w, Rung([w])) for w in words]
+    rungs = _rungs(words)
     for index in indexes:
         got = index.row_by_id(rid)
         if not got:
@@ -936,7 +976,7 @@ def cmd_evidence_match(args):
     confirmed = Confirmations(round_confirmed(args.work))
     claims = []
     for key, text in finds:
-        words = split_words(text)
+        words = claim_words(text)
         if not words:
             die("--find %s has no keyword" % key)
         rows = match_rows(indexes, words, tags.get(key), top, confirmed)
