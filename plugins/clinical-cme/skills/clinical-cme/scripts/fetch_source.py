@@ -179,8 +179,8 @@ def load_lists(gate, env):
 
 
 class _Text(html.parser.HTMLParser):
-    """The text of a page: nothing of a head but its title (kept apart), nothing of a script
-    or a style, a line break at a block, `^` before a superscript."""
+    """The text of a page: the title of its head kept apart, nothing of a script or a style,
+    a line break at a block, `^` before a superscript."""
 
     def __init__(self):
         super().__init__(convert_charrefs=True)
@@ -215,7 +215,7 @@ class _Text(html.parser.HTMLParser):
     def handle_data(self, data):
         if self.in_title:
             self.title.append(data)
-        elif not self.skip and not self.head:
+        elif not self.skip:
             self.parts.append(data)
 
 
@@ -269,7 +269,7 @@ def decode(raw, content_type):
     meta = re.search(rb"(?:charset|encoding)\s*=\s*[\"']?([\w-]+)", raw[:2048], re.I)
     if meta:
         names.append(meta.group(1).decode("ascii", "replace"))
-    for name in names + ["utf-8", "cp1252"]:
+    for name in names + ["utf-8"]:
         try:
             return raw.decode(name)
         except (LookupError, UnicodeDecodeError):

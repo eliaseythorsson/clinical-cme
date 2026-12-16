@@ -1,10 +1,12 @@
 # SPDX-License-Identifier: MIT
 # ruff: noqa: E501 - each inversion holds source text exactly as it stands, on one line
-"""The inversion check for the fetch gate (issue #555): every condition the gate and the
-refused-fetch count rest on is inverted or removed, one at a time, and the tests must then fail.
+"""The inversion check for the fetch gate (issue #555) and the shell reader (issue #592): every
+condition the gate, the reader (`scripts/fetch_source.py`) and the refused-fetch count rest on
+is inverted or removed, one at a time, and the tests must then fail.
 
-    python3 tests/fetch_gate_inversions.py            (about seven minutes)
+    python3 tests/fetch_gate_inversions.py            (about ten minutes)
     python3 tests/fetch_gate_inversions.py "the log"  (only the inversions so named)
+    python3 tests/fetch_gate_inversions.py "reader:"  (only the reader's)
 
 It never touches the working tree: the repository's files are copied into a temporary folder
 (without `.git`), each inversion is written into that copy, and the tests run there. Not a test
@@ -19,6 +21,7 @@ import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 GATE = "plugins/clinical-cme/hooks/fetch_gate.py"
+SOURCE = "plugins/clinical-cme/skills/clinical-cme/scripts/fetch_source.py"
 PREPARED = "plugins/clinical-cme/skills/clinical-cme/scripts/cme_engine/prepared.py"
 
 ONLY = sys.argv[1] if len(sys.argv) > 1 else ""  # run only the inversions whose name holds this
@@ -433,6 +436,471 @@ GATE_INVERSIONS = [
     ),
 ]
 
+# The shell reader (issue #592). Each is one condition of `scripts/fetch_source.py`.
+SOURCE_INVERSIONS = [
+    # ---- which address is requested
+    (
+        "reader: an address is requested unjudged",
+        '        if not allowed:\n            return EXIT_REFUSED, "refused: %s" % (host or code), ""\n',
+        "",
+    ),
+    (
+        "reader: only the first address is judged",
+        "        allowed, code, host = gate.judge(url, hosts, own)\n        if not allowed:",
+        "        allowed, code, host = gate.judge(url, hosts, own)\n        if not allowed and _hop == 0:",
+    ),
+    (
+        "reader: the first address is not judged, only redirects",
+        "        allowed, code, host = gate.judge(url, hosts, own)\n        if not allowed:",
+        "        allowed, code, host = gate.judge(url, hosts, own)\n        if not allowed and _hop > 0:",
+    ),
+    (
+        "reader: the judgement inverted",
+        "        allowed, code, host = gate.judge(url, hosts, own)\n        if not allowed:",
+        "        allowed, code, host = gate.judge(url, hosts, own)\n        if allowed:",
+    ),
+    (
+        "reader: the opener follows redirects itself",
+        "    opener = urllib.request.build_opener(_NoRedirect)",
+        "    opener = urllib.request.build_opener()",
+    ),
+    (
+        "reader: the redirect handler hands the next request on",
+        "        return None  # every next address is judged before it is requested",
+        "        return super().redirect_request(req, fp, code, msg, headers, newurl)",
+    ),
+    (
+        "reader: one redirect more than the limit",
+        "    for _hop in range(MAX_HOPS + 1):",
+        "    for _hop in range(MAX_HOPS + 2):",
+    ),
+    (
+        "reader: one redirect fewer than the limit",
+        "    for _hop in range(MAX_HOPS + 1):",
+        "    for _hop in range(MAX_HOPS):",
+    ),
+    (
+        "reader: a redirect to plain http is not asked as https",
+        '            if url[:7].lower() == "http://":  # resolvers still hand out plain http: asked as https\n                url = "https://" + url[7:]\n',
+        "",
+    ),
+    (
+        "reader: a 303 is no redirect",
+        "REDIRECTS = (301, 302, 303, 307, 308)",
+        "REDIRECTS = (301, 302, 307, 308)",
+    ),
+    (
+        "reader: a 300 is a redirect",
+        "REDIRECTS = (301, 302, 303, 307, 308)",
+        "REDIRECTS = (300, 301, 302, 303, 307, 308)",
+    ),
+    (
+        "reader: a redirect relative to nothing",
+        "                url = urllib.parse.urljoin(url, target.strip())",
+        "                url = target.strip()",
+    ),
+    (
+        "reader: a malformed redirect is a traceback",
+        '            except ValueError:\n                return EXIT_NOT_REACHED, "not reached: %s bad redirect" % host, ""',
+        "            except KeyError:\n                raise",
+    ),
+    (
+        "reader: a quote in a query sent as it is",
+        "    url = urllib.parse.quote(url, safe=_SAFE)\n",
+        "",
+    ),
+    # ---- tries
+    (
+        "reader: a refusal by the account is tried again",
+        '                    return EXIT_NOT_ALLOWED, "not allowed: %s" % host, ""',
+        "                    continue",
+    ),
+    (
+        "reader: every failure is the account's refusal",
+        '                if re.search(r"\\b(403|407)\\b", str(error)) and "unnel" in str(error):',
+        "                if True:",
+    ),
+    (
+        "reader: any 403 is the account's refusal",
+        '                if re.search(r"\\b(403|407)\\b", str(error)) and "unnel" in str(error):',
+        '                if re.search(r"\\b(403|407)\\b", str(error)):',
+    ),
+    (
+        "reader: any failed tunnel is the account's refusal",
+        '                if re.search(r"\\b(403|407)\\b", str(error)) and "unnel" in str(error):',
+        '                if "unnel" in str(error):',
+    ),
+    ("reader: a dropped line is not tried again", "TRIES = 2", "TRIES = 1"),
+    ("reader: a dropped line is tried twice more", "TRIES = 2", "TRIES = 3"),
+    (
+        "reader: a line cut in the answer is a traceback",
+        "            except (OSError, http.client.HTTPException) as error:",
+        "            except OSError as error:",
+    ),
+    # ---- the caps
+    (
+        "reader: the whole answer is read",
+        "            return answer.status, answer.headers, answer.read(MAX_BYTES + 1)",
+        "            return answer.status, answer.headers, answer.read()",
+    ),
+    (
+        "reader: the opener reads no byte past the cap",
+        "            return answer.status, answer.headers, answer.read(MAX_BYTES + 1)",
+        "            return answer.status, answer.headers, answer.read(MAX_BYTES)",
+    ),
+    (
+        "reader: bytes past the cap become text",
+        "        body = decode(raw[:MAX_BYTES], content_type)",
+        "        body = decode(raw, content_type)",
+    ),
+    (
+        "reader: the cut at the cap is silent",
+        '        if len(raw) > MAX_BYTES:\n            line += " (first %d bytes)" % MAX_BYTES\n',
+        "",
+    ),
+    (
+        "reader: the cut of characters is silent",
+        '        line += " (cut at %d)" % len(text)\n',
+        "",
+    ),
+    (
+        "reader: --max-chars does not cut",
+        "        text = text[: max(0, args.max_chars)]\n",
+        "",
+    ),
+    (
+        "reader: a negative --max-chars cuts from the end",
+        "        text = text[: max(0, args.max_chars)]\n",
+        "        text = text[: args.max_chars]\n",
+    ),
+    # ---- an honest read
+    (
+        "reader: any status below 400 is a page read",
+        "        if status != 200:  # also 202 (a wait page) and 203 (a browser check)",
+        "        if status >= 400:",
+    ),
+    (
+        "reader: 203 is a page read",
+        "        if status != 200:  # also 202 (a wait page) and 203 (a browser check)",
+        "        if status not in (200, 203):",
+    ),
+    (
+        "reader: an error status is a page read",
+        "        if status != 200:  # also 202 (a wait page) and 203 (a browser check)",
+        "        if status < 200:",
+    ),
+    (
+        "reader: an obstacle is a page read",
+        '        if why:\n            return EXIT_NOT_REACHED, "not reached: %s %s" % (host, why), ""\n',
+        "",
+    ),
+    (
+        "reader: a long page with a marker is an obstacle",
+        '    if kind != "html" or len(text) >= SHORT_TEXT:\n        return None\n',
+        '    if kind != "html":\n        return None\n',
+    ),
+    (
+        "reader: the short text is one character longer",
+        'if kind != "html" or len(text) >= SHORT_TEXT:',
+        'if kind != "html" or len(text) > SHORT_TEXT:',
+    ),
+    (
+        "reader: markers looked for in JSON and XML",
+        '    if kind != "html" or len(text) >= SHORT_TEXT:\n        return None\n',
+        "    if len(text) >= SHORT_TEXT:\n        return None\n",
+    ),
+    (
+        "reader: the title is not looked at",
+        '    seen = " ".join((title + " " + text).lower().split())',
+        '    seen = " ".join(text.lower().split())',
+    ),
+    (
+        "reader: markers compared with their case",
+        '    seen = " ".join((title + " " + text).lower().split())',
+        '    seen = " ".join((title + " " + text).split())',
+    ),
+    (
+        "reader: an empty page is a page read",
+        '    if not text:\n        return "needs a browser" if kind == "html" else "no text"\n',
+        "",
+    ),
+    (
+        "reader: an empty answer of an interface needs a browser",
+        '        return "needs a browser" if kind == "html" else "no text"',
+        '        return "needs a browser"',
+    ),
+    (
+        "reader: the browser check has no markers",
+        '        "browser check",\n        (',
+        '        "browser check",\n        ()\n        and (',
+    ),
+    (
+        "reader: the sign-in has no markers",
+        '        "sign-in",\n        (',
+        '        "sign-in",\n        ()\n        and (',
+    ),
+    (
+        "reader: needs-a-browser has no markers",
+        '        "needs a browser",\n        (',
+        '        "needs a browser",\n        ()\n        and (',
+    ),
+    (
+        "reader: what is not text is printed",
+        '        if kind is None:\n            return EXIT_NOT_REACHED, "not reached: %s not text" % host, ""\n',
+        '        kind = kind or "plain"\n',
+    ),
+    (
+        "reader: any type is text",
+        '    if kind.startswith("text/") or "json" in kind or not kind:',
+        "    if True:",
+    ),
+    (
+        "reader: bytes with a NUL are text",
+        '        if "\\x00" in body[:2048]:\n            return None\n',
+        "",
+    ),
+    (
+        "reader: markup sent as plain text is not stripped",
+        '        return "html" if body.lstrip()[:1] == "<" else "plain"',
+        '        return "plain"',
+    ),
+    (
+        "reader: every plain text is read as markup",
+        '        return "html" if body.lstrip()[:1] == "<" else "plain"',
+        '        return "html"',
+    ),
+    (
+        "reader: XML is not stripped",
+        '    if "xml" in kind:\n        return "xml"\n',
+        '    if "xml" in kind:\n        return "plain"\n',
+    ),
+    (
+        "reader: CDATA is dropped",
+        '    if kind == "xml":  # a CDATA section is text\n',
+        "    if False:\n",
+    ),
+    # ---- the text
+    (
+        "reader: a superscript is the next digit",
+        '        elif tag == "sup":\n            self.parts.append("^")  # 10^9/L, m^2: a raised figure is not the next digit\n',
+        "",
+    ),
+    (
+        "reader: a head without its end swallows the page",
+        "        if self.head and tag not in _HEAD:\n            self.head = False  # the end tag of a head is optional: its content has ended\n",
+        "",
+    ),
+    (
+        "reader: a body does not end what was skipped",
+        '        if tag == "body":\n            self.skip = 0\n',
+        "",
+    ),
+    (
+        "reader: scripts are text",
+        "        if tag in _SKIP:\n            self.skip += 1\n        elif tag in _BLOCK:",
+        "        if tag in _BLOCK:",
+    ),
+    (
+        "reader: the header's charset ignored",
+        '    names = [m.group(1) for m in [re.search(r"charset=\\"?([\\w-]+)", content_type or "", re.I)] if m]',
+        "    names = []",
+    ),
+    (
+        "reader: the page's own charset ignored",
+        '    if meta:\n        names.append(meta.group(1).decode("ascii", "replace"))\n',
+        "",
+    ),
+    (
+        "reader: the page's charset before the header's",
+        '        names.append(meta.group(1).decode("ascii", "replace"))',
+        '        names.insert(0, meta.group(1).decode("ascii", "replace"))',
+    ),
+    (
+        "reader: no windows-1252 as the last resort",
+        '    return raw.decode("cp1252", "replace")',
+        '    return raw.decode("utf-8", "replace")',
+    ),
+    (
+        "reader: an unknown charset is a traceback",
+        "        except (LookupError, UnicodeDecodeError):",
+        "        except UnicodeDecodeError:",
+    ),
+    # ---- the outcome line
+    (
+        "reader: the outcome line holds the address",
+        '        line = "read: %s %s %d" % (host, label or "unknown", len(text))',
+        '        line = "read: %s %s %d" % (url, label or "unknown", len(text))',
+    ),
+    (
+        "reader: a refusal names the address",
+        '            return EXIT_REFUSED, "refused: %s" % (host or code), ""',
+        '            return EXIT_REFUSED, "refused: %s" % url, ""',
+    ),
+    (
+        "reader: the server's type goes into the line as sent",
+        '        label = re.sub(r"[^a-z0-9/+.-]", "", content_type.split(";")[0].strip().lower())[:40]',
+        '        label = content_type.split(";")[0].strip()',
+    ),
+    (
+        "reader: the server's type at any length",
+        '        label = re.sub(r"[^a-z0-9/+.-]", "", content_type.split(";")[0].strip().lower())[:40]',
+        '        label = re.sub(r"[^a-z0-9/+.-]", "", content_type.split(";")[0].strip().lower())',
+    ),
+    (
+        "reader: a fault is a traceback",
+        "    except Exception as error:  # the first line is always an outcome, never a traceback",
+        "    except KeyError as error:",
+    ),
+    (
+        "reader: a fault's own words are printed",
+        'line = "not reached: %s fault %s" % (host, re.sub(r"\\W", "", type(error).__name__)[:40])',
+        'line = "not reached: %s fault %s" % (host, error)',
+    ),
+    (
+        "reader: a fault is a page read",
+        '        code, text = EXIT_NOT_REACHED, ""\n        line = "not reached: %s fault',
+        '        code, text = EXIT_READ, ""\n        line = "not reached: %s fault',
+    ),
+    (
+        "reader: a console that is not UTF-8 is left as it is",
+        '        stream.reconfigure(encoding="utf-8", errors="replace")\n',
+        "        pass\n",
+    ),
+    # ---- the gate and the lists
+    (
+        "reader: no gate is a traceback",
+        "    except Exception:  # no gate, no list: nothing is requested",
+        "    except KeyError:",
+    ),
+    (
+        "reader: a missing shipped list is an empty list",
+        "    hosts, _unread = gate.read_hosts(os.path.join(hooks, gate.HOSTS_NAME))",
+        "    try:\n        hosts, _unread = gate.read_hosts(os.path.join(hooks, gate.HOSTS_NAME))\n    except Exception:\n        hosts = gate.hosts_of([])[0]",
+    ),
+    (
+        "reader: no gate and the page is asked all the same",
+        "        return EXIT_NO_GATE\n    why = out_refusal",
+        "        opener(args.url)\n        return EXIT_NO_GATE\n    why = out_refusal",
+    ),
+    (
+        "reader: loading the gate leaves a cache file",
+        '    module = types.ModuleType("cme_fetch_gate")\n    module.__file__ = path\n    with open(path, encoding="utf-8") as fh:  # compiled here: no cache file beside the gate\n        exec(compile(fh.read(), path, "exec"), module.__dict__)  # noqa: S102 - the plugin\'s own file\n    return module',
+        '    import importlib.util\n\n    spec = importlib.util.spec_from_file_location("cme_fetch_gate", path)\n    module = importlib.util.module_from_spec(spec)\n    spec.loader.exec_module(module)\n    return module',
+    ),
+    (
+        "reader: the learner's file read as a shipped list",
+        "            own, _bad = gate.read_hosts(os.path.join(folder, gate.HOSTS_NAME), own=True)",
+        "            own, _bad = gate.read_hosts(os.path.join(folder, gate.HOSTS_NAME))",
+    ),
+    (
+        "reader: the learner's file ignored",
+        "            own, _bad = gate.read_hosts(os.path.join(folder, gate.HOSTS_NAME), own=True)",
+        "            own = None",
+    ),
+    (
+        "reader: the learner's file replaces the shipped list",
+        "            own = None\n    return hosts, own",
+        "            own = None\n    return own or hosts, own",
+    ),
+    (
+        "reader: a fault in the learner's file not caught",
+        "        except (OSError, ValueError):\n            own = None",
+        "        except KeyError:\n            own = None",
+    ),
+    (
+        "reader: the data folder read without the gate's rule",
+        "    own, folder = None, gate.data_folder(env)",
+        '    own, folder = None, env.get("CLAUDE_PLUGIN_DATA")',
+    ),
+    (
+        "reader: the learner's list is not handed to the judge",
+        "        code, line, text = read(args.url, gate, hosts, own, opener)",
+        "        code, line, text = read(args.url, gate, hosts, None, opener)",
+    ),
+    # ---- `--out`
+    (
+        "reader: --out is not checked",
+        "    why = out_refusal(args.out, gate, env) if args.out else None",
+        "    why = None",
+    ),
+    (
+        "reader: --out is checked after the request",
+        '    if why:\n        stdout.write("not written: %s\\n" % why)\n        return EXIT_USAGE\n    try:\n        code, line, text = read(args.url, gate, hosts, own, opener)',
+        '    try:\n        code, line, text = read(args.url, gate, hosts, own, opener)\n        if why:\n            stdout.write("not written: %s\\n" % why)\n            return EXIT_USAGE',
+    ),
+    (
+        "reader: --out into a missing folder is a traceback",
+        '    if not os.path.isdir(os.path.dirname(full)):\n        return "the folder of --out does not exist"\n',
+        "",
+    ),
+    (
+        "reader: --out through a link is not refused before the request",
+        '    if os.path.islink(full) or (os.path.lexists(full) and not os.path.isfile(full)):\n        return "--out names a link or what is not a plain file"\n',
+        "",
+    ),
+    (
+        "reader: --out follows a link when it writes",
+        '    flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0)',
+        "    flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC",
+    ),
+    (
+        "reader: --out may write the gate's files",
+        '    if gate.guarded("Write", {"file_path": full}, (plugin, gate.data_folder(env))):\n        return "--out names one of the gate\'s files or the plugin\'s folders"\n',
+        "",
+    ),
+    (
+        "reader: --out may write into the data folder",
+        '    if gate.guarded("Write", {"file_path": full}, (plugin, gate.data_folder(env))):',
+        '    if gate.guarded("Write", {"file_path": full}, (plugin, None)):',
+    ),
+    (
+        "reader: --out may write into the plugin's folder",
+        '    if gate.guarded("Write", {"file_path": full}, (plugin, gate.data_folder(env))):',
+        '    if gate.guarded("Write", {"file_path": full}, (None, gate.data_folder(env))):',
+    ),
+    (
+        "reader: --out guards only the hooks folder",
+        "    plugin = os.path.dirname(os.path.dirname(os.path.abspath(gate.__file__)))",
+        "    plugin = os.path.dirname(os.path.abspath(gate.__file__))",
+    ),
+    (
+        "reader: --out readable by others",
+        'with os.fdopen(os.open(os.path.abspath(path), flags, 0o600), "w", encoding="utf-8") as fh:',
+        'with os.fdopen(os.open(os.path.abspath(path), flags, 0o644), "w", encoding="utf-8") as fh:',
+    ),
+    (
+        "reader: --out written for a page not read",
+        "    if code == EXIT_READ and args.out:",
+        "    if args.out:",
+    ),
+    (
+        "reader: the text printed beside --out",
+        "    if code == EXIT_READ and not args.out:",
+        "    if code == EXIT_READ:",
+    ),
+    (
+        "reader: text printed for a page not read",
+        "    if code == EXIT_READ and not args.out:",
+        "    if not args.out:",
+    ),
+    # ---- an honest request
+    (
+        "reader: a browser's User-Agent",
+        'AGENT = "clinical-cme-fetch (+https://github.com/eliaseythorsson/clinical-cme)"',
+        'AGENT = "Mozilla/5.0 (X11; Linux x86_64) clinical-cme-fetch"',
+    ),
+    (
+        "reader: cookies kept and sent back",
+        "    opener = urllib.request.build_opener(_NoRedirect)\n",
+        '    import http.cookiejar\n\n    global _JAR\n    _JAR = globals().get("_JAR") or http.cookiejar.CookieJar()\n    opener = urllib.request.build_opener(_NoRedirect, urllib.request.HTTPCookieProcessor(_JAR))\n',
+    ),
+    (
+        "reader: an error status handed back with its page",
+        '        return error.code, error.headers, b""',
+        "        return error.code, error.headers, error.read()",
+    ),
+]
+
 COUNT_INVERSIONS = [
     (
         "every line is read, not only the routes tried",
@@ -502,8 +970,10 @@ def main():
         copy = pathlib.Path(tmp) / "repo"
         shutil.copytree(str(ROOT), str(copy), ignore=skip)
         open_ = run(copy, GATE, GATE_INVERSIONS, ["tests/test_fetch_gate.py"])
+        open_ += run(copy, SOURCE, SOURCE_INVERSIONS, ["tests/test_fetch_source.py"])
         open_ += run(copy, PREPARED, COUNT_INVERSIONS, ["tests/test_fetch_refused.py"])
-    total = sum(1 for name, _, _ in GATE_INVERSIONS + COUNT_INVERSIONS if ONLY in name)
+    every = GATE_INVERSIONS + SOURCE_INVERSIONS + COUNT_INVERSIONS
+    total = sum(1 for name, _, _ in every if ONLY in name)
     print("%d inversions, %d not caught" % (total, len(open_)))
     return 1 if open_ else 0
 

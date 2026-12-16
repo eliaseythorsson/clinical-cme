@@ -340,6 +340,8 @@ def test_a_charset_named_only_in_the_page_is_read_and_cp1252_is_the_last_resort(
     assert text_of(meta, "text/html") == "5 \u00b5g \u00b1 2"
     assert text_of(micro.encode("cp1252"), "text/html") == "5 \u00b5g \u00b1 2"
     assert text_of(micro.encode("utf-8"), "text/html") == "5 \u00b5g \u00b1 2"
+    greek = '<meta http-equiv="Content-Type" content="text/html; charset=iso-8859-7"><p>\u03b1</p>'
+    assert text_of(greek.encode("iso-8859-7"), "text/html") == "\u03b1"
     xml = b'<?xml version="1.0" encoding="iso-8859-1"?><a><p>' + "5 \u00b5g".encode("latin-1")
     assert text_of(xml + b"</p></a>", "application/xml") == "5 \u00b5g"
 
@@ -349,6 +351,8 @@ def test_the_charset_of_the_header_comes_first():
     assert text_of(body, "text/html; charset=utf-16-le") == "5 \u00b5g"
     greek = '<meta charset="utf-8"><p>\u03b1</p>'.encode("iso-8859-7")
     assert text_of(greek, 'text/html; charset="iso-8859-7"').endswith("\u03b1")
+    wrong = '<meta charset="windows-1252"><p>5 \u00b5g</p>'.encode("utf-8")
+    assert text_of(wrong, "text/html; charset=utf-8") == "5 \u00b5g"
     assert text_of(b"<p>\x81\x8d made-up</p>", "text/html; charset=no-such-set").endswith("made-up")
 
 
@@ -539,13 +543,26 @@ def test_the_skill_folder_alone_answers_no_gate_as_a_program(tmp_path):
     assert done.stdout.startswith(b"no gate: ") and done.stdout.count(b"\n") == 1
 
 
-def test_as_a_program_a_refusal_is_one_line_and_leaves_nothing_beside_the_gate():
-    hooks = os.path.dirname(gate.__file__)
-    before = sorted(os.listdir(hooks))
-    env = {k: v for k, v in os.environ.items() if k != "CLAUDE_PLUGIN_DATA"}
+def test_as_a_program_a_refusal_is_one_line_and_leaves_nothing_beside_the_gate(tmp_path):
+    plugin = os.path.dirname(os.path.dirname(gate.__file__))
+    hooks = tmp_path / "plugin" / "hooks"
+    scripts = tmp_path / "plugin" / "skills" / "clinical-cme" / "scripts"
+    hooks.mkdir(parents=True)
+    scripts.mkdir(parents=True)
+    for name in ("fetch_gate.py", "fetch_hosts.txt"):
+        with open(os.path.join(plugin, "hooks", name), encoding="utf-8") as fh:
+            (hooks / name).write_text(fh.read(), encoding="utf-8")
+    with open(PATH, encoding="utf-8") as fh:
+        (scripts / "fetch_source.py").write_text(fh.read(), encoding="utf-8")
+    drop = ("CLAUDE_PLUGIN_DATA", "PYTHONDONTWRITEBYTECODE", "PYTHONPYCACHEPREFIX")
+    env = {k: v for k, v in os.environ.items() if k not in drop}
     env["PYTHONIOENCODING"] = "ascii"
     done = subprocess.run(
-        [sys.executable, PATH, "https://en.wikipedia.org/wiki/Made_up?q=secret"],
+        [
+            sys.executable,
+            str(scripts / "fetch_source.py"),
+            "https://en.wikipedia.org/wiki/X?q=secret",
+        ],
         capture_output=True,
         timeout=60,
         env=env,
@@ -555,7 +572,8 @@ def test_as_a_program_a_refusal_is_one_line_and_leaves_nothing_beside_the_gate()
         b"refused: en.wikipedia.org\n",
         b"",
     )
-    assert sorted(os.listdir(hooks)) == before
+    assert sorted(os.listdir(str(hooks))) == ["fetch_gate.py", "fetch_hosts.txt"]
+    assert os.listdir(str(scripts)) == ["fetch_source.py"]
 
 
 def test_a_console_that_is_not_utf8_still_prints_the_page():
