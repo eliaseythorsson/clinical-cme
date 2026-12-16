@@ -210,6 +210,52 @@ def test_results_are_read_from_tag_lines_and_bad_lines_counted():
     assert res["G00"]["superseded_by"] is None and res["G00"]["note"] == "still the latest"
 
 
+@pytest.mark.parametrize("second", ["current", "changed"])
+def test_a_tag_named_twice_in_one_text_is_not_returned_and_both_lines_count(second):
+    # #629: a checker contradicting itself (or repeating itself) is not settled by line order
+    text = (
+        "Tag: G00 | current | - | https://a.org | checked\n"
+        "Tag: G01 | current | - | https://a.org | checked\n"
+        "Tag: G00 | %s | - | https://a.org | checked\n" % second
+    )
+    res, bad = cme.parse_tag_results(text)
+    assert sorted(res) == ["G01"] and bad == 2
+
+
+def test_a_tag_returned_by_two_files_is_dropped_and_each_line_counts(tmp_path):
+    a, b, c = (str(tmp_path / n) for n in ("a.md", "b.md", "c.md"))
+    with open(a, "w") as fh:
+        fh.write(lines(["G00", "G01"]) + lines(["G02"], "changed"))
+    with open(b, "w") as fh:
+        fh.write(lines(["G01"], "changed") + lines(["G03"]))
+    with open(c, "w") as fh:  # named twice here, once in a: three lines, none filed
+        fh.write(lines(["G02", "G02"]))
+    results, bad, missing = cme.read_tag_results([a, b, c, str(tmp_path / "none.md")])
+    assert sorted(results) == ["G00", "G03"] and bad == 5 and missing == 1
+
+
+def test_tag_checks_results_files_no_tag_given_two_results_and_leaves_it_due(learner):
+    learner.open(today=DAY)
+    learner.write("res_1.md", lines(["G00", "G01"]) + lines(["G01"], "changed"))
+    learner.write("res_2.md", lines(["G02"]) + lines(["G10"]))
+    learner.write("res_3.md", lines(["G02"], "changed"))
+    out = learner.run_json(
+        "tag-checks",
+        "--work",
+        learner.path,
+        "--results",
+        learner.p("res_1.md"),
+        "--results",
+        learner.p("res_2.md"),
+        "--results",
+        learner.p("res_3.md"),
+    )
+    assert out["filed"] == 2 and out["unreadable"] == 4
+    records = {r["tag"] for r in learner.read_json("publish", GUIDE)["records"]}
+    assert {"G00", "G10"} <= records and not {"G01", "G02"} & records
+    assert learner.run_json("tag-checks", "--work", learner.path)["never_checked"] == 23
+
+
 def test_filing_dates_the_records_gives_the_successor_one_and_writes_no_erratum():
     st = state()
     doc = {"kind": cme.GUIDELINES_KIND, "records": [rec("G00", 200), rec("G20", 200)]}

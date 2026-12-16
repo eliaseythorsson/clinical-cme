@@ -506,16 +506,19 @@ def clear_tag_lists(folder):
 
 
 def read_tag_results(paths):
-    """The `Tag:` lines of several results files as one ({tag: result}, unreadable lines, files missing)."""
-    results, bad, missing = {}, 0, 0
+    """The `Tag:` lines of several results files as one ({tag: result}, unreadable lines, files missing).
+    A tag given a readable line by more than one file, or twice in one, is not returned and each of
+    its lines counts as unreadable (#629): no record is written, so it stays due."""
+    lines, bad, missing = [], 0, 0
     for path in paths:
         if not os.path.isfile(path):
             missing += 1
             continue
-        res, b = parse_tag_results(read_text(path))
-        results.update(res)
+        found, b = tag_result_lines(read_text(path))
+        lines += found
         bad += b
-    return results, bad, missing
+    results, twice = settle_tag_lines(lines)
+    return results, bad + twice, missing
 
 
 # The text a checker brings back from the web (source, note) is shipped with the plugin and read by
@@ -553,8 +556,25 @@ def tag_text_problem(value, n):
 def parse_tag_results(text):
     """The checker's `Tag: <tag> | <status> | <superseded_by> | <source> | <note>` lines: ({tag: result},
     the number of lines that could not be read: an unknown status, "superseded" without its successor,
-    or a tag or successor that is not a plain tag name). Source and note are made plain_line."""
-    out, bad = {}, 0
+    or a tag or successor that is not a plain tag name). Source and note are made plain_line. A tag
+    named on more than one readable line, the same result or not, is not returned and each of its
+    lines counts as unreadable (#629): line order does not settle a checker contradicting itself."""
+    found, bad = tag_result_lines(text)
+    out, twice = settle_tag_lines(found)
+    return out, bad + twice
+
+
+def settle_tag_lines(found):
+    """({tag: result} of the tags with one line in `found`, the number of lines of the others)."""
+    n = {}
+    for tag, _ in found:
+        n[tag] = n.get(tag, 0) + 1
+    return {t: r for t, r in found if n[t] == 1}, sum(k for k in n.values() if k > 1)
+
+
+def tag_result_lines(text):
+    """[(tag, result)] of the readable `Tag:` lines of a text, in order, and the unreadable count."""
+    out, bad = [], 0
     for m in TAG_LINE_RE.finditer(text or ""):
         cells = [c.strip().strip("`*_").strip() for c in m.group(1).split("|")]
         cells += [""] * (5 - len(cells))
@@ -570,7 +590,7 @@ def parse_tag_results(text):
         if not TAG_NAME_RE.match(tag) or (status == "superseded" and not TAG_NAME_RE.match(by)):
             bad += 1
             continue
-        out[tag] = {
+        result = {
             "status": status,
             "superseded_by": by if status == "superseded" else None,
             "source": plain_line(
@@ -578,6 +598,7 @@ def parse_tag_results(text):
             ),
             "note": plain_line(" | ".join(c for c in cells[4:] if c) or None, TAG_NOTE_MAX),
         }
+        out.append((tag, result))
     return out, bad
 
 
