@@ -11,7 +11,8 @@ passage, no row, no keyword.
 claim's own statement (its KEYWORDS words rarest among the bank's statements, ties by order,
 kept in the statement's order), passed as `evidence-match` reads a `--find` (the engine's own
 `claim_words`, or `split_words` before #552) with the claim's tag, and the answer is searched
-for a row or passage of the cited document's cited page: recall, its rank, and what else came
+for a row or passage of the cited document's cited page (`match_claim` where the engine has it,
+#586): recall, its rank, and what else came
 back. `--style semi` passes "a; b; c; d" (as the briefs say), `space` "a b c d" (one `--find`
 without `;`). `--engine` is the scripts folder of the engine to measure, so that two commits can
 be compared on the same library and bank (each engine is loaded under a name of its own). A
@@ -144,8 +145,12 @@ def run(engine, work, bank, style="semi", top=3, limit=0):
         words = parse("; ".join(ws) if style == "semi" else " ".join(ws))
         tag, page = c["source"]["title"], page_of(c["locator"])
         want = evidence._tag_key(tag)
-        rows = evidence.match_rows(indexes, words, tag, top) or []
-        found, _ = evidence.match_passages(indexes, words, tag, top)
+        if hasattr(evidence, "match_claim"):  # rows and passages as the command gives them (#586)
+            rows, found, _ = evidence.match_claim(indexes, words, tag, top)
+        else:
+            rows = evidence.match_rows(indexes, words, tag, top)
+            found, _ = evidence.match_passages(indexes, words, tag, top)
+        rows = rows or []
         items = [("row", evidence._tag_key(r.get("tag")), r.get("page")) for r in rows]
         items += [
             ("passage", evidence._tag_key(p.get("tag")), page_of(p.get("locator"))) for p in found
