@@ -21,7 +21,10 @@ What it prints holds ids, pages and counts, never a guideline's wording.
         pass's, `lib-`) is taken again, first, once the library holds the new edition and the
         point has no passage claim from it yet (#546). A point the bank's record says a pass
         left empty (`empty/`, below) is left for eight weeks after that pass (`--date`, default
-        today), or until a document of its sources changes (#549).
+        today), or until a document of its sources changes (#549). A point with a passage claim
+        is taken again, after the lapsed ones and before the rest, when a named source the
+        library holds gave it no live `pas-` claim (#581: its pass drew on one source only, or
+        its one `pas-` claim was added by hand), unless the record holds it.
 
     python3 passage_claims.py gather LIBRARY POINTS.json --out FOLDER [--bank BANK]
                               [--cap 12000] [--ocr] [--urls urls.json] [--points ID ...]
@@ -76,16 +79,18 @@ What it prints holds ids, pages and counts, never a guideline's wording.
         claims, the batch's and, with `--bank`, the bank's), and the claims the kind screen flags
         (`kind_check`: id, point, kind), the points a reader finished with no claim of their
         own (`empty`), and those of them the bank's record already holds (`empty_again`, for
-        the owner's list). Exit 1 over the cap.
+        the owner's list), and the points a reader finished with claims of their own but none
+        from a named source it was given (`short`: {point: [tags]}, #581). Exit 1 over the cap.
 
     python3 passage_claims.py empty LIBRARY FOLDER --bank BANK --write CLONE [--date YYYY-MM-DD]
         The bank's record of points left empty (#549), `empty/<DOMAIN>/<sub-topic>.jsonl`, a
         point a line: {"point", "date", "tries", "sources": {each tag the decision names: the
         hash of the library's file for it, or null}}. Writes into CLONE (a clone of the bank)
-        the files of the sub-topics it changes: the batch's `empty` points recorded (today, one
-        more try, their sources' files now), the batch's or the bank's points that have a claim
-        of their own now taken out (a file left with none is removed). Prints `recorded`,
-        `again` (left empty twice or more: the owner's list), `removed` and `files`.
+        the files of the sub-topics it changes: the batch's `empty` and `short` points recorded
+        (today, one more try, their sources' files now), the record's points that now have a
+        claim of their own from every named source the library holds taken out (a file left
+        with none is removed). Prints `recorded`, `again` (left empty twice or more: the
+        owner's list), `removed`, `short` (those recorded short of a source, #581) and `files`.
 
     python3 passage_claims.py editions LIBRARY --bank BANK
         The bank's sources that the library holds a newer edition of (#517), for the owner to
@@ -158,17 +163,21 @@ from passage_common import (  # noqa: E402
 )
 from passage_editions import (  # noqa: E402
     batch_empty,
+    batch_own,
+    batch_short,
     dated_after,
     due_again,
     editions,
     empty_record,
     fingerprint,
     held,
+    library_names,
     library_tags,
     newest_editions,
     run_day,
     successor_rows,
     successors,
+    uncovered,
     update_record,
     write_record,
 )
@@ -685,6 +694,8 @@ def gather_point(lib, point, decision, claims=(), cap=CAP, urls=None, ocr=False,
             {
                 "tag": d.get("tag"),
                 "named": tag,
+                # the document's tags, by which `report` knows the point's claims from it (#581)
+                "names": [t for t in [d.get("tag")] + list(d.get("also") or []) if t],
                 "doc": doc,
                 "file": d.get("file"),
                 "pdf_pages": len(pages),
@@ -774,12 +785,22 @@ def gather_point(lib, point, decision, claims=(), cap=CAP, urls=None, ocr=False,
         )
         for other, text in sorted(near.items()):
             head.append("- %s: %s" % (other, text))
-    meta["held"] = sum(1 for c in mine_claims if is_neighbour(c))
+    # the passage claims the point holds already: its own pass's when it is taken again for a
+    # source that gave it none (#581), and those written from other points' pages (#514)
+    meta["held"] = passage_count(mine_claims)[point]
     if meta["held"]:
         head.append(
-            "\nROOM: the bank already holds %d passage claim(s) of this point, written from "
-            "other points' pages (below): write at most %d here."
-            % (meta["held"], max(CLAIMS_CAP - meta["held"], 0))
+            "\nROOM: the bank already holds %d passage claim(s) of this point (below): write at "
+            "most %d here." % (meta["held"], max(CLAIMS_CAP - meta["held"], 0))
+        )
+    # a point taken again for a named source that gave it no claim of its own pass (#581)
+    own = any(c.get("point") == point and c["id"].startswith(PASSAGE) for c in mine_claims)
+    meta["uncovered"] = uncovered(lib, point, tags, claims) if own else []
+    if meta["uncovered"]:
+        head.append(
+            "\nSOURCES WITHOUT A CLAIM: %s. The point holds passage claims from its other "
+            "source(s) (below), none yet from these: read their pages first; from the others "
+            "write only what the claims below lack." % "; ".join(meta["uncovered"])
         )
     head.append(
         "\nEXISTING BANK CLAIMS FOR THIS POINT AND ITS SUB-TOPIC %s (%d); do not duplicate:"
@@ -1184,15 +1205,20 @@ def report(folder, cap=CLAIMS_CAP, bank=(), record=None):
         # and those of them the bank's record already holds, for the owner's list
         "empty": batch_empty(folder, meta),
         "empty_again": [p for p in batch_empty(folder, meta) if p in (record or {})],
+        # the points a reader finished with claims of their own, but none from a named source
+        # the library holds (#581: `empty` records them with the points left empty)
+        "short": batch_short(folder, meta, bank),
     }
 
 
-def select(points, bank, n, prefer=(), only=(), exclude=(), seed=4420, again=()):
+def select(points, bank, n, prefer=(), only=(), exclude=(), seed=4420, again=(), short=()):
     """N point ids from `points` ({id: decision}) with no passage claim in the bank (`pas-`),
     not excluded: the preferred domains first, each group in the seed's order. A `nbr-` claim
     (written for the point from a neighbour's pages, #514) does not count: the point has not
-    had its own pass. The points of `again` (`due_again`) are taken first, whatever they hold."""
-    done = {c["point"] for c in bank if str(c.get("id", "")).startswith(PASSAGE)} - set(again)
+    had its own pass. The points of `again` (`due_again`) are taken first, whatever they hold,
+    then those of `short` (short of a named source, #581), then the rest."""
+    again, short = set(again), set(short) - set(again)
+    done = {c["point"] for c in bank if str(c.get("id", "")).startswith(PASSAGE)} - again - short
     pool = sorted(
         p
         for p in points
@@ -1201,8 +1227,9 @@ def select(points, bank, n, prefer=(), only=(), exclude=(), seed=4420, again=())
     rng = random.Random(seed)
     groups = [
         [p for p in pool if p in again],
-        [p for p in pool if p not in again and p.split("-")[0] in prefer],
-        [p for p in pool if p not in again and p.split("-")[0] not in prefer],
+        [p for p in pool if p in short],
+        [p for p in pool if p not in again | short and p.split("-")[0] in prefer],
+        [p for p in pool if p not in again | short and p.split("-")[0] not in prefer],
     ]
     for g in groups:
         rng.shuffle(g)
@@ -1398,12 +1425,24 @@ def main(argv=None):
         later = dated_after(decisions, record, a.date or today())
         decisions = {p: t for p, t in decisions.items() if p not in hold}
         again = due_again(lib, bank) & set(decisions)
+        # a point with a passage claim, short of a named source the library holds (#581)
+        passed = {c.get("point") for c in bank if str(c.get("id", "")).startswith(PASSAGE)}
+        short = {p: uncovered(lib, p, named_sources(t), bank) for p, t in decisions.items()}
+        short = {p: u for p, u in short.items() if u and p in passed and p not in again}
         exclude = set()
         for f in a.exclude:
             exclude |= set(read_json(f, []))
         split = lambda x: {y.strip() for y in x.split(",") if y.strip()}  # noqa: E731 - a key
         chosen = select(
-            decisions, bank, a.n, split(a.prefer), split(a.only), exclude, a.seed, again
+            decisions,
+            bank,
+            a.n,
+            split(a.prefer),
+            split(a.only),
+            exclude,
+            a.seed,
+            again,
+            set(short),
         )
         if a.out:
             write_json(a.out, chosen)
@@ -1422,6 +1461,12 @@ def main(argv=None):
             print(
                 "%d written again after a lapse: %s"
                 % (len(again & set(chosen)), " ".join(sorted(again & set(chosen))))
+            )
+        taken = [p for p in chosen if p in short]
+        if taken:
+            print(
+                "%d taken again for a named source with no claim: %s"
+                % (len(taken), " ".join("%s (%s)" % (p, "; ".join(short[p])) for p in taken))
             )
         return 0
     if a.cmd == "gather":
@@ -1481,16 +1526,37 @@ def main(argv=None):
             print(SUCCESSORS_REFUSED % e)
             return 2
         meta = read_json(os.path.join(a.folder, "meta.json"), {})
-        empty = batch_empty(a.folder, meta)
-        done = {c.get("point") for c in bank_claims(a.bank) if str(c.get("id")).startswith(PASSAGE)}
-        for point in meta:
-            path = os.path.join(a.folder, "out", point + ".jsonl")
-            mine = load_jsonl([path]) if os.path.isfile(path) else []
-            if any(not is_neighbour(c) for c in mine):
-                done.add(point)
-        prints = {p: fingerprint(lib, meta[p].get("decision")) for p in empty}
+        claims = bank_claims(a.bank)
+        everything = claims + [c for p in meta for c in batch_own(a.folder, p)]
         record = empty_record(a.bank)
+
+        def tags(p):
+            # the sources the decision names now, or, for a point of the record not in this
+            # batch, those its entry holds
+            return (
+                named_sources(meta[p].get("decision"))
+                if p in meta
+                else list(record[p].get("sources") or {})
+            )
+
+        # recorded: the points left empty, and those left short of a named source (#581)
+        names = {p: library_names(lib, tags(p)) for p in meta}
+        short = batch_short(a.folder, meta, claims, names)
+        empty = sorted(set(batch_empty(a.folder, meta)) | set(short))
+        # taken out: a point of the record with a claim of its own pass from each named source
+        # the library holds (#581: one with claims from one source only stays)
+        done = {
+            p
+            for p in record
+            if p not in empty
+            and any(
+                c.get("point") == p and str(c.get("id")).startswith(PASSAGE) for c in everything
+            )
+            and not uncovered(lib, p, tags(p), everything)
+        }
+        prints = {p: fingerprint(lib, meta[p].get("decision")) for p in empty}
         new, said = update_record(record, empty, done, prints, a.date or today())
+        said["short"] = sorted(short)
         said["files"] = write_record(a.write, new, said["recorded"] + said["removed"])
         print(json.dumps(said, indent=1))
         return 0
