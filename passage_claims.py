@@ -107,8 +107,9 @@ A decision names its guideline by the blueprint's tag, which is never rewritten.
 `gather` therefore follow the successors on record (#546): the central checks' tags that every
 set calls superseded (`guideline_checks.json` beside this file, else the repository's), and
 over them the owner's rows in the bank's `successors.json` (`--bank`), the same two sources by
-the same rule as the bank's `audit.py lapse` (a `successors.json` it refuses is refused here
-too, exit 2; a test runs both readers on the same cases). A replaced tag reads the newest
+the same rule and by the same readers as the bank's `audit.py lapse`, which holds
+`passage_editions.py`'s readers word for word (#569): a `successors.json` or checks file it
+refuses is refused here too, exit 2. A replaced tag reads the newest
 edition's document, or none when the library does not hold it (the successor is then the
 missing source: nothing more is written from an edition whose claims lapse). Its claims take
 the new document's source; the old edition's card rows are not used; lapsed claims are not listed
