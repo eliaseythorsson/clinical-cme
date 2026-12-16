@@ -4,6 +4,7 @@ point's input from the owner's library and checks the claims written from it. On
 per fault the pilot (#435) and batch 2 (#440) found in the inputs. Every text here is generated
 in a guideline's shape ("widgets", "sprockets", "gizmos"); none is a guideline's."""
 
+import glob
 import json
 import os
 import re
@@ -14,6 +15,7 @@ from conftest import load_script
 from test_evidence import ei
 
 pc = load_script("passage_claims")
+pp = load_script("passage_pages")
 
 pytestmark = pytest.mark.skipif(not ei.has_fts5(), reason="this Python's sqlite3 has no FTS5")
 
@@ -206,12 +208,6 @@ def test_the_rationale_a_nice_guideline_keeps_at_its_end_is_gathered_by_the_numb
     assert gaps["cut_pages"] == []
 
 
-def test_a_recommendation_number_is_inside_a_range_of_the_same_depth():
-    assert pc.in_range("1.2.2", "1.2.1", "1.2.3") and pc.in_range("1.2.1", "1.2.1")
-    assert not pc.in_range("1.2.4", "1.2.1", "1.2.3") and not pc.in_range("1.2", "1.2.1", "1.2.3")
-    assert not pc.in_range("1.12.1", "1.1.1", "1.1.9")
-
-
 # ---------------------------------------------------------------- fault 4
 
 
@@ -296,27 +292,6 @@ def test_a_page_with_no_text_layer_is_flagged_and_read_by_ocr_when_asked(tmp_pat
 
 
 # ---------------------------------------------------------------- fault 6
-
-
-def test_a_two_part_decision_is_split_and_a_short_lead_stays_with_its_part():
-    two = pc.decision_parts(
-        "Whether repeat widget cultures and a gizmo consultation are required [X 2031]"
-    )
-    assert two == ["Whether repeat widget cultures", "a gizmo consultation are required"]
-    assert (
-        len(
-            pc.decision_parts("Timing and need of follow-up flange imaging after recovery [X 2031]")
-        )
-        == 1
-    )
-    assert (
-        len(
-            pc.decision_parts(
-                "Whether the widget count means sprocket failure, and the gizmo dose [X]"
-            )
-        )
-        == 2
-    )
 
 
 def test_each_part_of_the_decision_is_gathered_and_a_part_no_page_holds_is_flagged(tmp_path):
@@ -406,20 +381,8 @@ def test_a_short_word_in_capitals_is_found_on_the_page(tmp_path):
     docs = part_doc("A CT scan of the widget is taken on day two. The gizmo dose is 5 mg.")
     _, gaps, _, _ = run(tmp_path, docs, part_cards(decision), "WID-06a#1")
     assert gaps["uncovered_parts"] == [] and gaps["weak_parts"] == []
-    assert "ct" in pc.page_terms("A CT scan") and "ct" not in pc.page_terms("the octet")
-    assert "of" not in pc.page_terms("depth of grooves")
-
-
-def test_weighed_words_are_the_rare_ones_the_document_holds():
-    terms = {"a": "alpha", "b": "beta", "c": "gamma", "d": "delta", "e": "epsilon"}
-    df = {"a": 0, "b": 3, "c": 4, "d": 90, "e": 60}
-    get = pc.collections.Counter(df)
-    assert pc.weighed_terms(terms, get, 100) == (["b", "c"], ["alpha"])
-    # one rare word left: the two least common of the document's own words join it
-    get = pc.collections.Counter({"a": 0, "b": 3, "c": 70, "d": 90, "e": 60})
-    assert pc.weighed_terms(terms, get, 100) == (["b", "e", "c"], ["alpha"])
-    get = pc.collections.Counter({"d": 90})
-    assert pc.weighed_terms(terms, get, 100) == (["d"], ["alpha", "beta", "epsilon", "gamma"])
+    assert "ct" in pp.page_terms("A CT scan") and "ct" not in pp.page_terms("the octet")
+    assert "of" not in pp.page_terms("depth of grooves")
 
 
 def test_a_gaps_json_from_before_the_weak_parts_kind_still_makes_a_report():
@@ -578,6 +541,16 @@ def test_copytest_takes_a_comma_list_and_never_passes_a_run_that_tested_nothing(
     os.remove(batch / "out" / "WID-01a#1.jsonl")
     code, line = last_line([])
     assert code == 1 and "nothing was tested" in line
+
+
+def test_copytest_of_the_whole_batch_tells_an_empty_claims_file_from_none(tmp_path, capsys):
+    # #561: a point whose file exists and is empty was listed as having "no claims file"
+    folder, batch = two_point_batch(tmp_path)
+    assert pc.main(["copytest", folder, str(batch)]) == 0
+    assert "WID-01a#2: no claims file" in capsys.readouterr().out.splitlines()
+    (batch / "out" / "WID-01a#2.jsonl").write_text("", encoding="utf-8")
+    assert pc.main(["copytest", folder, str(batch)]) == 0
+    assert "WID-01a#2: no claims" in capsys.readouterr().out.splitlines()
 
 
 def test_point_ids_split_on_commas_and_spaces(tmp_path):
@@ -862,114 +835,6 @@ def test_the_input_lists_the_neighbouring_points_and_the_report_flags_a_misfiled
     assert rep["misfiled"] == [{"id": claims[1]["id"], "point": "WID-01a#1", "better": "WID-01a#2"}]
 
 
-def misfiled_batch(tmp_path, decisions, claims):
-    """A batch folder with the given decisions' points (each the others' neighbour) and claims."""
-    out = tmp_path / "batch"
-    (out / "out").mkdir(parents=True)
-    meta = {
-        p: {
-            "point": p,
-            "decision": d,
-            "docs": [],
-            "neighbours": {q: e for q, e in decisions.items() if q != p},
-        }
-        for p, d in decisions.items()
-    }
-    (out / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
-    for p in decisions:
-        mine = [c for c in claims if c["point"] == p]
-        if mine:
-            (out / "out" / (p + ".jsonl")).write_text(
-                "".join(json.dumps(c) + "\n" for c in mine), encoding="utf-8"
-            )
-    return out
-
-
-PANCREAS = {
-    "WID-02a#1": "Whether the criteria for acute widget pancreatitis are met [WS widgets 2031]",
-    "WID-02a#2": "Rate and type of intravenous fluid [WS widgets 2031]",
-    "WID-02a#3": "When to start oral feeding [WS widgets 2031]",
-}
-
-
-def test_a_claim_naming_its_sub_topics_condition_is_not_sent_to_the_sibling_that_names_it(tmp_path):
-    # #511: the fluid point's claims name acute widget pancreatitis, which only the first
-    # sibling's decision holds; by decision words alone every one went to WID-02a#1
-    src, url = {"title": "WS widgets 2031", "body": "WS", "year": 2031}, "https://ws.example/w"
-    fluid = [
-        "In acute widget pancreatitis, give moderate intravenous fluid rather than aggressive.",
-        "Lactated sprocket solution is the intravenous fluid of choice in acute widget pancreatitis.",
-        "Reassess the fluid rate in acute widget pancreatitis every few hours against urine output.",
-    ]
-    claims = [claim("WID-02a#2", t, 3, src, url, "recommendation") for t in fluid]
-    first = set(pc.part_terms(pc.decision_text(PANCREAS["WID-02a#1"])))
-    own = set(pc.part_terms(pc.decision_text(PANCREAS["WID-02a#2"])))
-    stems = pc.page_stems(fluid[0])
-    assert len(first & stems) > len(own & stems)  # the old rule's trap
-    assert pc.report(str(misfiled_batch(tmp_path, PANCREAS, claims)))["misfiled"] == []
-
-
-def test_the_banks_claims_of_a_neighbour_find_a_claim_its_decision_words_miss(tmp_path):
-    src, url = {"title": "WS widgets 2031", "body": "WS", "year": 2031}, "https://ws.example/w"
-    banked = [
-        claim("WID-02a#3", t, 4, src, url, "recommendation")
-        for t in (
-            "Start a low-fat solid diet within 24 hours once abdominal pain eases.",
-            "A low-fat solid diet is preferred to clear liquids when eating restarts.",
-        )
-    ]
-    batch = [
-        claim("WID-02a#2", t, 3, src, url, "recommendation")
-        for t in (
-            "Give moderate intravenous fluid rather than aggressive resuscitation.",
-            "Reassess the intravenous fluid rate every few hours against urine output.",
-            # about feeding, which the third point's decision words ("oral feeding") never say
-            "A low-fat solid diet can begin within 24 hours as abdominal pain eases.",
-        )
-    ]
-    folder = misfiled_batch(tmp_path, PANCREAS, batch)
-    assert pc.report(str(folder))["misfiled"] == []
-    want = [{"id": batch[2]["id"], "point": "WID-02a#2", "better": "WID-02a#3"}]
-    assert pc.report(str(folder), bank=banked)["misfiled"] == want
-    # the command line takes the bank as a checkout; a batch claim already there counts once
-    bank = tmp_path / "bank" / "claims" / "WID"
-    bank.mkdir(parents=True)
-    (bank / "WID-02a.jsonl").write_text(
-        "".join(json.dumps(c) + "\n" for c in banked + batch), encoding="utf-8"
-    )
-    assert pc.report(str(folder), bank=pc.bank_claims(str(tmp_path / "bank")))["misfiled"] == want
-
-
-def test_a_claim_only_a_little_more_like_a_neighbour_stays_with_its_own_point():
-    # #558 item 5: a neighbour must match better by MISFILED_MARGIN (0.10, measured in #511),
-    # not by any amount. Here the three claims on gizmo surgery in widget deficiency are about
-    # 0.05 more like the flange point than their own; the flange imaging claim about 0.42.
-    decisions = {
-        "WID-03a#1": "Sprocket dose in widget deficiency [WS widgets 2031]",
-        "WID-03a#2": "Flange imaging after gizmo surgery [WS widgets 2031]",
-    }
-    statements = [
-        "Sprocket dose for widget deficiency is 5 mg daily.",
-        "Flange imaging after gizmo surgery is done at two days.",
-        "After gizmo surgery in widget deficiency, flange swelling is rechecked.",
-        "After gizmo surgery, widget deficiency needs flange care.",
-        "Gizmo surgery in widget deficiency is followed by a flange scan.",
-    ]
-    claims = [
-        {"id": "c%d" % i, "point": "WID-03a#1", "statement": s} for i, s in enumerate(statements)
-    ]
-    assert pc.misfiled(claims, decisions) == [("c1", "WID-03a#1", "WID-03a#2")]
-
-
-def test_the_decision_and_the_page_fold_a_word_alike_in_either_number():
-    # folding turns "culture" into "cultuer" but not "cultures", and "care" into "caer", which a
-    # second fold made "cer": a decision's word must still find the page's
-    terms = pc.part_terms("Whether repeat widget culture and routine care")
-    page = pc.page_stems("Repeat widget cultures are part of the routine care of widgets.")
-    assert set(terms) <= page
-    assert set(pc.part_terms("Failure scores")) <= pc.page_stems("failures and score")
-
-
 # ---------------------------------------------------------------- #456: pages from the index
 
 
@@ -1045,17 +910,6 @@ def test_the_command_line_reads_the_index_and_refuses_ocr_with_it(tmp_path, caps
         pc.Library(index, ocr=lambda path, page: "", from_index=True)
     assert pc.main(["gather", str(points), "--out", str(tmp_path / "b3")]) == 2
     assert "--from-index" in capsys.readouterr().out and not (tmp_path / "b3").exists()
-
-
-def test_a_glossary_or_contents_page_is_known_with_its_lines_joined_as_the_index_holds_it():
-    # the index joins a page's lines into passages: a heading without a number runs on into
-    # the first entry, and a table of contents is one line of dotted leaders
-    glossary = "Glossary Widget: a small part. Sprocket: a toothed wheel of a widget."
-    contents = " ".join("%d Widget section %d .......... %d" % (i, i, i + 2) for i in range(1, 9))
-    assert pc.is_glossary(glossary) and pc.is_glossary(contents)
-    assert pc.is_glossary("Glossary\nWidget: a small part.")  # as the PDF's lines give it
-    assert not pc.is_glossary("Glossary terms for widgets are agreed in the widget panel.")
-    assert not pc.is_glossary("Widget therapy is dosed by weight. " + "Sprockets turn. " * 20)
 
 
 # ---------------------------------------------------------------- #513: the kind screen
@@ -1143,90 +997,6 @@ def test_copytest_notes_and_the_report_lists_a_flagged_claim_without_failing_it(
 # ---------------------------------------------------------------- newer editions (#517)
 
 
-def bank_claim(cid, title, kind="recommendation", standing="checked"):
-    return {"id": cid, "point": "ID-01a#1", "kind": kind, "standing": standing, "source": title}
-
-
-def test_a_family_is_the_tag_without_its_years_and_update_words():
-    assert pc.tag_family("Widget Society gears 2019") == ("widget society gears", 2019)
-    assert pc.tag_family("Widget-Society gears 2019, focused update 2025") == (
-        "widget society gears",
-        2025,
-    )
-    assert pc.tag_family("WS NG12 2015, updated 2026") == ("ws ng12", 2026)
-    assert pc.tag_family("WS NG42") == ("ws ng42", None)
-
-
-def test_a_bank_source_with_a_later_edition_in_the_library_is_listed_to_confirm():
-    tags = [
-        "Widget Society gears 2025",  # replaced the 2019 file
-        "Widget Society levers 2020",
-        "Widget Society levers 2024",  # both editions kept
-        "Widget Society pulleys 2021",  # current, no other edition
-        "Widget Society springs 2018",  # older than the bank's: never a successor
-        "WS NG42 2026",
-    ]
-    claims = [
-        bank_claim("a", "Widget Society gears 2019"),
-        bank_claim("b", "widget society GEARS 2019", kind="threshold"),
-        bank_claim("c", "Widget Society gears 2019", kind="trial_result"),  # never lapses
-        bank_claim("d", "Widget Society levers 2020"),
-        bank_claim("e", "Widget Society pulleys 2021"),
-        bank_claim("f", "Widget Society springs 2022"),
-        bank_claim("g", "WS NG42"),
-        bank_claim("h", {"title": "Widget Society cogs 2020"}, standing="lapsed"),
-    ]
-    got = pc.editions(tags, claims)
-    assert got["to_confirm"] == [
-        {
-            "tag": "Widget Society gears 2019",
-            "successor": "Widget Society gears 2025",
-            "claims": 2,
-            "held": False,
-        },
-        {
-            "tag": "Widget Society levers 2020",
-            "successor": "Widget Society levers 2024",
-            "claims": 1,
-            "held": True,
-        },
-        {"tag": "WS NG42", "successor": "WS NG42 2026", "claims": 1, "held": False},
-    ]
-    # gone from the library with no later tag of its family: renamed or removed, never guessed
-    assert got["not_in_library"] == [{"tag": "Widget Society springs 2022", "claims": 1}]
-    # a source with a successor on record is not asked about again
-    again = pc.editions(tags, claims, recorded=["widget society gears 2019"])
-    assert [x["tag"] for x in again["to_confirm"]] == ["Widget Society levers 2020", "WS NG42"]
-
-
-def test_an_undated_tag_the_library_still_holds_is_not_listed():
-    got = pc.editions(["WS NG42", "WS NG42 2026"], [bank_claim("g", "WS NG42")])
-    assert got == {"to_confirm": [], "not_in_library": []}
-
-
-def test_the_editions_command_reads_the_library_and_the_banks_record(tmp_path, capsys):
-    docs = [("Widget Society gears 2025", 2025, [filler(1)], {})]
-    lib = make_library(tmp_path, docs, [])
-    bank = tmp_path / "bank"
-    (bank / "claims" / "ID").mkdir(parents=True)
-    rows = [bank_claim("a", "Widget Society gears 2019")]
-    (bank / "claims" / "ID" / "ID-01a.jsonl").write_text(
-        "".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8"
-    )
-    assert pc.main(["editions", lib, "--bank", str(bank)]) == 0
-    out = json.loads(capsys.readouterr().out)
-    assert [(x["tag"], x["successor"]) for x in out["to_confirm"]] == [
-        ("Widget Society gears 2019", "Widget Society gears 2025")
-    ]
-    assert (out["library_tags"], out["bank_claims"]) == (1, 1)
-    index = os.path.join(lib, "_index")
-    (bank / "successors.json").write_text(
-        json.dumps([{"tag": "Widget Society gears 2019", "successor": "Widget Society gears 2025"}])
-    )
-    assert pc.main(["editions", "--from-index", index, "--bank", str(bank)]) == 0
-    assert json.loads(capsys.readouterr().out)["to_confirm"] == []
-
-
 # ---------------------------------------------------------------- after a lapse (#546)
 
 OLD_WS, NEW_WS = "WS widgets 2031", "WS widgets 2036"
@@ -1245,56 +1015,6 @@ def lapsed_bank():
     rec.update(kind="recommendation", standing="lapsed")
     kept = claim("WID-01a#1", "Sprockets slow the wear of widgets.", 3, OLD_SRC, "u1", "mechanism")
     return [rec, kept]
-
-
-def test_the_successors_on_record_are_the_checks_every_set_and_the_owners_rows(tmp_path):
-    record = lambda tag, new: {  # noqa: E731 - a record
-        "tag": tag,
-        "status": "superseded" if new else "current",
-        "superseded_by": new,
-    }
-    checks = tmp_path / "guideline_checks.json"
-    sets = {
-        "International": {"records": [record("WS/widgets 2031", NEW_WS), record("XY 2030", None)]},
-        "Europe": {"records": [record("WS/widgets 2031", NEW_WS), record("XY 2030", "EU 2033")]},
-    }
-    checks.write_text(json.dumps({"sets": sets}), encoding="utf-8")
-    bank = tmp_path / "bank"
-    bank.mkdir()
-    # superseded in one set only: a guideline for that region, not a new edition
-    assert pc.successors(str(bank), str(checks)) == {"ws widgets 2031": NEW_WS}
-    rows = [{"tag": "XY 2030", "successor": "XY 2034", "confirmed": "2031-02-01"}]
-    (bank / "successors.json").write_text(json.dumps(rows), encoding="utf-8")
-    assert pc.successors(str(bank), str(checks))["xy 2030"] == "XY 2034"
-
-
-def test_a_replaced_tag_reads_the_newest_edition_or_nothing(tmp_path):
-    docs = [(OLD_WS, 2031, ws_pages(), {}), (NEW_WS, 2036, ws_pages(), {})]
-    lib = pc.Library(make_library(tmp_path, docs, []))
-    old = lib.doc_of(OLD_WS)
-    lib.follow({"ws widgets 2031": "WS widgets 2034", "ws widgets 2034": NEW_WS})
-    assert lib.newest(OLD_WS) == NEW_WS and lib.doc_of(OLD_WS) == lib.doc_of(NEW_WS) != old
-    # the library holds the old file but not its successor: nothing is read for the tag
-    lib.follow({"ws widgets 2031": "WS widgets 2040"})
-    assert lib.doc_of(OLD_WS) is None
-    # a chain that loops back replaces nothing
-    lib.follow({"ws widgets 2031": NEW_WS, "ws widgets 2036": OLD_WS})
-    assert lib.doc_of(OLD_WS) == old
-
-
-def test_successors_that_loop_replace_nothing(tmp_path):
-    # #558 item 3: A replaced by B and B by A on record (say an owner's row in successors.json
-    # that runs against the checks). Neither is a new edition: no tag is replaced, a lapsed
-    # claim of either does not make its point due again, and its input names no new edition.
-    docs = [(OLD_WS, 2031, ws_pages(), {}), (NEW_WS, 2036, ws_pages(), {})]
-    cards = [("WID-01a#1", WS_DECISION, OLD_WS, [])]
-    lib = pc.Library(make_library(tmp_path, docs, cards))
-    lib.follow({"ws widgets 2031": NEW_WS, "ws widgets 2036": OLD_WS})
-    assert (lib.replaced, lib.newest(OLD_WS), lib.newest(NEW_WS)) == ({}, None, None)
-    assert pc.due_again(lib, lapsed_bank()) == set()
-    pc.gather(lib, ["WID-01a#1"], str(tmp_path / "batch"), lapsed_bank())
-    text = (tmp_path / "batch" / "in" / "WID-01a#1.txt").read_text(encoding="utf-8")
-    assert "NEW EDITION" not in text
 
 
 def test_a_withdrawn_claim_of_a_replaced_edition_is_not_counted_as_about_to_lapse(tmp_path):
@@ -1362,51 +1082,6 @@ def test_a_successor_the_library_lacks_is_the_missing_source(tmp_path):
     assert gaps["missing_sources"] == [NEW_WS]
 
 
-def test_a_lapsed_point_is_due_again_until_it_has_a_claim_of_the_new_edition(tmp_path):
-    docs = [(NEW_WS, 2036, ws_pages(), {})]
-    lib = pc.Library(make_library(tmp_path, docs, []))
-    bank = lapsed_bank()
-    assert pc.due_again(lib, bank) == set()  # no successor on record: never guessed
-    lib.follow({"ws widgets 2031": NEW_WS})
-    assert pc.due_again(lib, bank) == {"WID-01a#1"}
-    points = {"WID-01a#1": WS_DECISION, "WID-02a#1": "x", "WID-03a#1": "y"}
-    assert pc.select(points, bank, 9) == ["WID-02a#1", "WID-03a#1"]
-    assert pc.select(points, bank, 1, again={"WID-01a#1"}) == ["WID-01a#1"]  # taken first
-    # a lapsed claim of the row pass (`lib-`), on a point whose passage claims never lapse
-    rows = [dict(lapsed_bank()[0], id="lib-1-0123456789abcdef", point="WID-04a#1")]
-    rows.append(claim("WID-04a#1", "Sprockets slow wear.", 3, OLD_SRC, "u1", "mechanism"))
-    assert pc.due_again(lib, rows) == {"WID-04a#1"}
-    bank.append(claim("WID-01a#1", "Sprockets are offered to adults.", 2, NEW_SRC, "u2"))
-    assert pc.due_again(lib, bank) == set()
-    # the successor is not in the library: nothing to write from
-    lib.follow({"ws widgets 2031": "WS widgets 2040"})
-    assert pc.due_again(lib, lapsed_bank()) == set()
-
-
-def test_select_takes_a_lapsed_point_whose_card_went_with_the_old_file(tmp_path, capsys):
-    lib = make_library(tmp_path, [(NEW_WS, 2036, ws_pages(), {})], [])
-    blueprint = {
-        "WID": {"subtopics": {"t": {"WID-01a": {"label": "Widgets", "points": [WS_DECISION]}}}}
-    }
-    bank = tmp_path / "bank"
-    (bank / "claims" / "WID").mkdir(parents=True)
-    (bank / "claims" / "WID" / "WID-01a.jsonl").write_text(
-        "".join(json.dumps(c) + "\n" for c in lapsed_bank()), encoding="utf-8"
-    )
-    rows = [{"tag": OLD_WS, "successor": NEW_WS, "confirmed": "2031-02-01"}]
-    (bank / "successors.json").write_text(json.dumps(rows), encoding="utf-8")
-    out = tmp_path / "points.json"
-    real = pc.ei().blueprint_path
-    pc.ei().blueprint_path = lambda given=None: str(tmp_path / "blueprint.json")
-    (tmp_path / "blueprint.json").write_text(json.dumps(blueprint), encoding="utf-8")
-    try:
-        assert pc.main(["select", lib, "--bank", str(bank), "--out", str(out)]) == 0
-    finally:
-        pc.ei().blueprint_path = real
-    assert json.loads(out.read_text()) == ["WID-01a#1"]
-    assert "1 written again after a lapse: WID-01a#1" in capsys.readouterr().out
-
-
 def test_a_claim_in_a_lapsed_claims_words_is_a_duplicate_and_a_merged_one_is_not():
     rec, kept = lapsed_bank()
     again = claim("WID-01a#1", rec["statement"], 2, NEW_SRC, "u2")
@@ -1419,3 +1094,19 @@ def test_a_claim_in_a_lapsed_claims_words_is_a_duplicate_and_a_merged_one_is_not
 
 def test_lapsed_claims_hold_no_room_under_the_cap():
     assert pc.passage_count(lapsed_bank()) == {"WID-01a#1": 1}
+
+
+# ---------------------------------------------------------------- the tools folder (#561)
+
+
+def test_every_file_the_pass_loads_is_named_where_a_run_copies_it():
+    # passage_claims.py loads the other passage_*.py, evidence_index.py, library_format.py and
+    # claims_format.py from beside it; a run that copies one less fails at its first command
+    root = os.path.dirname(os.path.abspath(pc.__file__))
+    files = sorted(os.path.basename(f) for f in glob.glob(os.path.join(root, "passage_*.py")))
+    assert "passage_editions.py" in files and "passage_claims.py" in files
+    files += ["evidence_index.py", "library_format.py", "claims_format.py"]
+    for doc in ("tasks/claims-weekly.md", "tasks/library-update.md", "passage-claims-pass.md"):
+        with open(os.path.join(root, "docs", doc), encoding="utf-8") as fh:
+            text = fh.read()
+        assert [f for f in files if "`%s`" % f not in text] == [], doc
