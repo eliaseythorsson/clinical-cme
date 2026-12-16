@@ -56,7 +56,8 @@ plugins/clinical-cme/          the plugin (the only part that ships)
   agents/                      the helpers: author, claims-first author, checker
   hooks/                       the fetch gate (ADR 0037): hooks.json, fetch_gate.py, fetch_hosts.txt
   skills/clinical-cme/         the skill: SKILL.md, scripts/ (cme.py and its package cme_engine/;
-                               fetch_source.py, the shell reader of ADR 0038), references/,
+                               fetch_source.py, the shell reader of ADR 0038, and its
+                               pdf_text.py), references/,
                                templates/, blueprints/
 .claude-plugin/                marketplace manifest
 docs/                          maintenance procedure, design notes, decision records (docs/README.md)

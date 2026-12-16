@@ -27,8 +27,9 @@ plan (#591 holds the full tables). Three separate controls; only the first matte
   `link.springer.com` (a redirect to a login host), `eur-lex.europa.eu` (202, a wait page), two
   societies that redirect to a host not on the list, and `doi.org` where it lands on a
   publisher not allowed.
-- **Not measured**: the journal hosts other than those two, any PDF, any run under load, an
-  unattended scheduled run, a session on the owner's Mac (#593, #594, #595, #605).
+- **Not measured**: the journal hosts other than those two, any run under load, an
+  unattended scheduled run, a session on the owner's Mac (#593, #595, #605). PDFs were
+  measured for #594 (below, "A PDF").
 - **Measured for #592, same day, same kind of session** (one run each; the pull request holds
   the lines): an `eutils` abstract, a Europe PMC search by `DOI:"…"` and a NICE
   recommendations page printed `read:`; a Wikipedia address `refused:` with no request made;
@@ -79,8 +80,8 @@ plan (#591 holds the full tables). Three separate controls; only the first matte
   quadratic clean-up: 200,000 non-breaking spaces took 83 seconds, 20,000 unclosed CDATA
   marks 14; a page as large as the cap now takes under two seconds, and tests bound it.
 - **An honest `read:`**: only status 200, and only text (HTML and XML as their text, JSON and
-  plain text as they came; a PDF is `not text` until #594, and so are packed or binary bytes
-  under any type). An HTML page whose text is short
+  plain text as they came; a PDF as the text of its pages, see "A PDF" below; packed or
+  binary bytes under any type are `not text`). An HTML page whose text is short
   (under 600 characters) and holds a known marker is `not reached: <host> browser check`,
   `… sign-in` or `… needs a browser`; a page with no text at all likewise. The markers are data
   in the script (`MARKERS`), each with a test; a long page is never judged by them.
@@ -105,7 +106,44 @@ plan (#591 holds the full tables). Three separate controls; only the first matte
 - **Without the gate there is no reader.** The skill folder installed without the plugin has no
   `hooks/`: the reader prints `no gate:` and requests nothing. A shipped list that cannot be
   read is the same, never an empty list.
-- **Every condition is inverted** in `tests/fetch_gate_inversions.py` (the reader's 133, beside
+- **A PDF is read as the text its pages show** (#594), by `scripts/pdf_text.py` beside the
+  reader: standard library only, loaded by its path and only when a PDF came. A PDF is known
+  by its first bytes (`%PDF-`), whatever type the server names; an HTML page at an address
+  ending in `.pdf` is a page. The line is `read: <host> application/pdf <characters>
+  (N pages[, not all read])`, and a form feed stands between two pages.
+  - **The PDF itself is never written anywhere**: not to the work folder, not beside `--out`,
+    not to the ledger. Only its text is printed, or written by `--out` under that option's own
+    rule. (Issue #594 first proposed saving the file for the `Read` tool; with a reader in the
+    program there is no file to guard, and no second tool in the chain.)
+  - **Nothing in a PDF is run, opened or followed.** The reader looks only at the page tree,
+    the fonts a page names and the forms a page places. Scripts, actions, links, attachments,
+    form values and comments are never looked at (a test watches which objects are asked
+    for); a stream the file says lies in another file is not read; no address is taken from a
+    PDF; a locked one is `not reached: <host> pdf locked`, with no key tried.
+  - **Bounded.** The bytes are the reader's own 3 MiB; the run's 60 seconds are asked for at
+    every part and every 2,048 drawing steps. One part unpacks to at most 8 MiB, and all parts
+    together, packed or not, are read to 32 MiB (each use counted again), so a small file that unpacks to very much is
+    cut, not held; objects, nesting, values, pages, forms inside forms, the entries kept for
+    fonts and the text each have a cap, named in the module's first lines. Every pattern is
+    matched in one pass, and no long number is worked out. Only one packing is undone
+    (`FlateDecode` without a predictor).
+  - **Honest about what was not read.** `not all read` when a bound cut the work, a part was
+    packed another way or did not unpack, the file's end was missing (a file longer than the
+    cap: its pages then come in file order), or most shown codes had no character (fonts
+    without a table to Unicode). A file whose pages show no text (a scan) is
+    `not reached: <host> pdf without text`; no text and parts that did not unpack is
+    `pdf not read`.
+  - **Measured** (2026-12-16, a cloud session, each file read live through the reader; counts
+    only, in the pull request of #594): eight PDFs of six listed hosts within the cap, 5 to 312
+    pages, read whole in 0.1 to 3.2 seconds; against `pdftotext` on the same bytes, 99.7 to
+    99.9 % of its words found and 99.5 to 99.9 % of the reader's words found there. Two files
+    longer than the cap: one read in part and said so, one locked file whose lock lies past
+    the cap `pdf not read`.
+  - **Not done**: no page can be asked for by its number (a long file is cut at `--max-chars`
+    like a page; `--out` with a larger cut holds it all); text is in the order the file draws
+    it, so columns and tables come as drawn; no scan is read (no OCR).
+- **Every condition is inverted** in `tests/fetch_gate_inversions.py` (the reader's 151 and the
+  PDF reader's 227, beside
   the gate's), and each inversion fails a test of `tests/test_fetch_source.py`.
 
 ## Why

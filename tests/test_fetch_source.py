@@ -298,7 +298,7 @@ def test_only_status_200_is_a_page_read(status):
     "kind", ["application/pdf", "application/octet-stream", "image/png", "application/zip"]
 )
 def test_what_is_not_text_is_not_printed(kind):
-    code, line, text = read(NICE, page(NICE, b"%PDF-1.7 made-up bytes", {"Content-Type": kind}))
+    code, line, text = read(NICE, page(NICE, b"\x89PNG\x00 made-up bytes", {"Content-Type": kind}))
     assert (code, line, text) == (fs.EXIT_NOT_REACHED, "not reached: www.nice.org.uk not text", "")
 
 
@@ -1443,3 +1443,264 @@ def test_whatever_ends_the_work_is_handed_on_and_never_called_too_slow():
 
     with pytest.raises(Stop):
         fs.read(NICE, gate, shipped_hosts(), stopped)
+
+
+# ---- issue #594: a PDF is read as the text its pages show
+
+from test_pdf_text import FONT, build, pages, stream  # noqa: E402 - the made-up PDFs of that file
+
+PDF = {"Content-Type": "application/pdf"}
+ONE = pages([b"BT /F1 12 Tf 72 700 Td (A made-up line.) Tj ET"])
+TWO = pages([b"BT /F1 9 Tf (first) Tj ET", b"BT /F1 9 Tf (second) Tj ET"])
+SCAN = pages([b"q 100 0 0 100 0 0 cm /Im1 Do Q"])
+
+
+@pytest.mark.parametrize(
+    "kind", ["application/pdf", "application/octet-stream", "text/html; charset=utf-8", None]
+)
+def test_a_pdf_is_known_by_its_first_bytes_and_read_as_its_text(kind):
+    headers = {"Content-Type": kind} if kind else {}
+    code, line, text = read(NICE, page(NICE, ONE, headers))
+    assert (code, text) == (fs.EXIT_READ, "A made-up line.")
+    assert line == "read: www.nice.org.uk application/pdf 15 (1 page)"
+
+
+def test_a_pdf_s_pages_are_counted_and_parted_by_a_form_feed():
+    code, line, text = read(NICE, page(NICE, TWO, PDF))
+    assert line == "read: www.nice.org.uk application/pdf 14 (2 pages)"
+    assert text == "first\n\f\nsecond"
+
+
+@pytest.mark.parametrize(
+    "body", [b" %PDF-1.7 made-up", b"<p>%PDF-1.7 made-up words</p>", b"%PDF made-up", b"%pdf-1.7"]
+)
+def test_only_bytes_that_begin_as_a_pdf_does_are_one(body):
+    assert not fs.is_pdf(body)
+    assert read(NICE, page(NICE, body, PDF))[1] == "not reached: www.nice.org.uk not text"
+    assert read(NICE, page(NICE, body))[0] == fs.EXIT_READ
+
+
+def test_an_error_page_at_a_pdf_s_address_is_read_as_a_page():
+    url = "https://www.nice.org.uk/made-up.pdf"
+    body = b"<html><body><p>" + b"A made-up page instead of the file. " * 20 + b"</p></body></html>"
+    code, line, text = read(url, page(url, body))
+    assert code == fs.EXIT_READ and line.startswith("read: www.nice.org.uk text/html ")
+    assert text.startswith("A made-up page instead of the file.")
+
+
+def test_a_locked_pdf_is_not_reached():
+    locked = pages([b"BT /F1 9 Tf (made) Tj ET"], extra=b"/Encrypt 99 0 R")
+    assert read(NICE, page(NICE, locked, PDF)) == (
+        fs.EXIT_NOT_REACHED,
+        "not reached: www.nice.org.uk pdf locked",
+        "",
+    )
+
+
+def test_a_scan_is_said_to_be_without_text_and_an_unreadable_pdf_not_read():
+    assert read(NICE, page(NICE, SCAN, PDF)) == (
+        fs.EXIT_NOT_REACHED,
+        "not reached: www.nice.org.uk pdf without text",
+        "",
+    )
+    broken = b"<</Length 9/Filter/FlateDecode>>stream\nnot zlib!\nendstream"
+    unreadable = pages([b""]).replace(stream(b""), broken)
+    assert read(NICE, page(NICE, unreadable, PDF)) == (
+        fs.EXIT_NOT_REACHED,
+        "not reached: www.nice.org.uk pdf not read",
+        "",
+    )
+    assert read(NICE, page(NICE, b"%PDF-1.7 made-up bytes", PDF))[1].endswith(" pdf not read")
+
+
+def test_a_pdf_not_wholly_read_says_so():
+    cut = pages([b"BT /F1 9 Tf (first) Tj ET"], trailer=False)
+    cut = cut[: cut.rindex(b"2 0 obj")]
+    code, line, text = read(NICE, page(NICE, cut, PDF))
+    assert (code, text) == (fs.EXIT_READ, "first")
+    assert line == "read: www.nice.org.uk application/pdf 5 (1 page, not all read)"
+
+
+def test_only_a_pdf_s_bytes_within_the_cap_are_read_and_the_line_says_so(monkeypatch):
+    late = b"12 0 obj\n" + stream(b"BT /F1 9 Tf (past the cap) Tj ET") + b"\nendobj\n"
+    late += b"11 0 obj\n<</Type/Page/Parent 2 0 R/Contents 12 0 R>>\nendobj\n"
+    monkeypatch.setattr(fs, "MAX_BYTES", len(ONE))
+    code, line, text = read(NICE, page(NICE, ONE + late, PDF))
+    assert text == "A made-up line."
+    assert line == "read: www.nice.org.uk application/pdf 15 (1 page) (first %d bytes)" % len(ONE)
+    assert (
+        read(NICE, page(NICE, ONE, PDF))[1] == "read: www.nice.org.uk application/pdf 15 (1 page)"
+    )
+    monkeypatch.setattr(fs, "MAX_BYTES", len(ONE) + len(late))
+    assert read(NICE, page(NICE, ONE + late, PDF))[2] == "past the cap"
+
+
+def test_a_pdf_behind_a_redirect_is_read_only_from_a_listed_host():
+    web = Web(
+        {
+            "https://www.nice.org.uk/a": (
+                302,
+                {"Location": "https://www.who.int/made-up.pdf"},
+                b"",
+            ),
+            "https://www.who.int/made-up.pdf": (200, PDF, ONE),
+        }
+    )
+    assert (
+        read("https://www.nice.org.uk/a", web)[1] == "read: www.who.int application/pdf 15 (1 page)"
+    )
+    web = Web(
+        {
+            "https://www.nice.org.uk/a": (
+                302,
+                {"Location": "https://example.com/made-up.pdf"},
+                b"",
+            ),
+            "https://example.com/made-up.pdf": (200, PDF, ONE),
+        }
+    )
+    assert read("https://www.nice.org.uk/a", web) == (fs.EXIT_REFUSED, "refused: example.com", "")
+    assert web.asked == ["https://www.nice.org.uk/a"]
+
+
+@pytest.mark.parametrize("status", [203, 206, 403, 500])
+def test_a_pdf_under_any_status_but_200_is_not_read(status):
+    assert read(NICE, page(NICE, ONE, PDF, status=status))[1].endswith("status %d" % status)
+
+
+def test_reading_a_pdf_ends_at_the_deadline(monkeypatch):
+    with pytest.raises(fs.TooSlow):
+        fs.read_pdf(ONE, "www.nice.org.uk", time.monotonic() - 1)
+    assert fs.read_pdf(ONE, "www.nice.org.uk", time.monotonic() + 30)[0] == fs.EXIT_READ
+    assert fs.read_pdf(ONE, "www.nice.org.uk", None)[0] == fs.EXIT_READ
+
+    class Slow:
+        Locked = KeyError
+
+        @staticmethod
+        def text_of(raw, tick):
+            while True:
+                tick()
+                time.sleep(0.01)
+
+    monkeypatch.setattr(fs, "load_pdf", lambda: Slow)
+    monkeypatch.setattr(fs, "DEADLINE", 1)
+    started = time.monotonic()
+    assert read(NICE, page(NICE, ONE, PDF)) == (
+        fs.EXIT_NOT_REACHED,
+        "not reached: www.nice.org.uk too slow",
+        "",
+    )
+    assert time.monotonic() - started < 10
+
+
+def test_a_fault_while_reading_a_pdf_is_one_outcome_line(monkeypatch, tmp_path):
+    class Broken:
+        Locked = KeyError
+
+        @staticmethod
+        def text_of(raw, tick):
+            raise RuntimeError("secret words of the file")
+
+    monkeypatch.setattr(fs, "load_pdf", lambda: Broken)
+    out = io.StringIO()
+    assert fs.main([NICE], out, {}, page(NICE, ONE, PDF)) == fs.EXIT_NOT_REACHED
+    assert out.getvalue() == "not reached: www.nice.org.uk fault RuntimeError\n"
+    monkeypatch.undo()
+    missing = str(tmp_path / "pdf_text.py")  # the skill folder without the file beside it
+    monkeypatch.setattr(fs, "load_pdf", lambda: fs.load_file(missing, "cme_pdf_text"))
+    out = io.StringIO()
+    assert fs.main([NICE], out, {}, page(NICE, ONE, PDF)) == fs.EXIT_NOT_REACHED
+    assert out.getvalue() == "not reached: www.nice.org.uk fault FileNotFoundError\n"
+
+
+def test_the_pdf_reader_is_the_file_beside_the_reader_and_loading_it_leaves_nothing():
+    folder = os.path.dirname(PATH)
+    before = sorted(os.listdir(folder))
+    loaded = fs.load_pdf()
+    assert os.path.samefile(loaded.__file__, os.path.join(folder, "pdf_text.py"))
+    assert loaded.text_of(ONE)[0] == "A made-up line."
+    assert sorted(os.listdir(folder)) == before
+
+
+def test_the_pdf_reader_is_loaded_only_for_a_pdf(monkeypatch):
+    monkeypatch.setattr(fs, "load_pdf", lambda: 1 / 0)
+    assert read(NICE, page(NICE, b"<p>" + b"made-up words " * 60 + b"</p>"))[0] == fs.EXIT_READ
+    with pytest.raises(ZeroDivisionError):
+        read(NICE, page(NICE, ONE, PDF))
+
+
+def test_main_prints_a_pdf_s_text_and_cuts_it_like_a_page():
+    out = io.StringIO()
+    assert fs.main([NICE], out, {}, page(NICE, TWO, PDF)) == fs.EXIT_READ
+    assert out.getvalue() == (
+        "read: www.nice.org.uk application/pdf 14 (2 pages)\nfirst\n\f\nsecond\n"
+    )
+    out = io.StringIO()
+    assert fs.main([NICE, "--max-chars", "5"], out, {}, page(NICE, TWO, PDF)) == fs.EXIT_READ
+    assert out.getvalue() == (
+        "read: www.nice.org.uk application/pdf 14 (2 pages) (cut at 5)\nfirst\n"
+    )
+
+
+def test_out_holds_a_pdf_s_text_and_the_pdf_itself_is_written_nowhere(tmp_path):
+    folder = tmp_path / "work"
+    folder.mkdir()
+    target, out = folder / "source.txt", io.StringIO()
+    assert fs.main([NICE, "--out", str(target)], out, {}, page(NICE, TWO, PDF)) == fs.EXIT_READ
+    assert out.getvalue() == "read: www.nice.org.uk application/pdf 14 (2 pages)\n"
+    assert target.read_bytes() == b"first\n\x0c\nsecond\n"
+    assert [str(p.relative_to(tmp_path)) for p in tmp_path.rglob("*")] == [
+        "work",
+        os.path.join("work", "source.txt"),
+    ]
+    for answer in (SCAN, pages([b"BT (x) Tj ET"], extra=b"/Encrypt 9 0 R")):
+        other, out = folder / "other.txt", io.StringIO()
+        code = fs.main([NICE, "--out", str(other)], out, {}, page(NICE, answer, PDF))
+        assert code == fs.EXIT_NOT_REACHED and not other.exists()
+
+
+def test_no_outcome_line_carries_a_word_of_a_pdf():
+    objects = {
+        1: b"<</Type/Catalog/Pages 2 0 R/secret (secret)>>",
+        2: b"<</Type/Pages/Kids[3 0 R]/Resources<</Font<</secret 9 0 R>>>>>>",
+        3: b"<</Type/Page/Parent 2 0 R/Contents 4 0 R>>",
+        4: stream(b"BT /secret 9 Tf (secret) Tj ET"),
+        9: FONT,
+    }
+    for raw in (
+        build(objects),
+        build(objects, extra=b"/Encrypt 9 0 R/secret 1"),
+        build(objects, trailer=False),
+        build({**objects, 4: stream(b"/secret Do")}),
+        build({**objects, 4: b"<</Length 6/Filter/secret>>stream\nsecret\nendstream"}),
+    ):
+        out = io.StringIO()
+        fs.main([NICE, "--max-chars", "0"], out, {}, page(NICE, raw, PDF))
+        line = out.getvalue().split("\n")[0]
+        assert "secret" not in line and line.split()[0] in ("read:", "not"), line
+
+
+def test_as_a_program_the_pdf_reader_is_found_beside_the_reader(tmp_path):
+    code = (
+        "import importlib.util, io, sys\n"
+        "spec = importlib.util.spec_from_file_location('fetch_source', sys.argv[1])\n"
+        "fs = importlib.util.module_from_spec(spec)\n"
+        "spec.loader.exec_module(fs)\n"
+        "raw = open(sys.argv[2], 'rb').read()\n"
+        "web = lambda url, end=None: (200, {'Content-Type': 'application/pdf'}, raw)\n"
+        "sys.exit(fs.main(['https://www.nice.org.uk/x'], fs.console(sys.stdout), {}, web))\n"
+    )
+    made = tmp_path / "made-up.pdf"
+    made.write_bytes(TWO)
+    result = subprocess.run(
+        [sys.executable, "-B", "-c", code, PATH, str(made)],
+        capture_output=True,
+        cwd=str(tmp_path),
+        timeout=60,
+    )
+    assert result.returncode == fs.EXIT_READ, result.stderr
+    assert result.stdout.decode("utf-8").split("\n")[:2] == [
+        "read: www.nice.org.uk application/pdf 14 (2 pages)",
+        "first",
+    ]
