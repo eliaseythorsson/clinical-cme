@@ -965,8 +965,10 @@ def _write_claims_out(work, info, st, today):
 
 # ---- the round's submission to the claims inbox, written at the save (issues #426, #498)
 #
-# Blinding decides when and from what. A round's claims name its topics and keyed facts, and the
-# document can only be posted by the assistant passing it through its own tool call, so nothing is
+# Blinding decides when and from what. A round's claims name its topics and keyed facts, and a
+# learner can post the document only by passing it through the assistant's own tool call (the
+# write from a file's path, `db_write_files`, works only on a page its user owns, and the inbox is
+# the bank owner's: ADR 0033, issue #588), so nothing is
 # written or named before the round's answers are in: `finish-prepare` packs the preparation's own
 # claims and readings, by part, inside the prepared round (prepared_doc's `own`); `start` puts them
 # in the work folder with the round's other files, tied to the plan by the prepared round's key
@@ -982,7 +984,8 @@ SUBMISSION_SUMMED = ("round", "created", "claims", "readings", "engine")
 
 def submission_checksum(doc):
     """The checksum of a submission (issue #498, after #505): the document reaches the inbox by
-    being retyped into a tool call, so the bank's merge verifies that it arrived as written.
+    being retyped into a tool call (`db_write`; the comment above says why not from the file),
+    so the bank's merge verifies that it arrived as written.
     `sha256:` and the SHA-256, in hex, of the JSON of SUBMISSION_SUMMED's fields, keys sorted, no
     spaces, non-ASCII escaped (Python's `json.dumps(..., sort_keys=True, separators=(",", ":"),
     ensure_ascii=True)`); a field left out reads as null, `claims` and `readings` as empty. The
