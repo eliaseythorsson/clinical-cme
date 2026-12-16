@@ -1061,7 +1061,7 @@ def drop_round_claims(work):
 SUBMISSION_PARTS = {"mcq": SEALED_FILES[0], "focused": SEALED_FILES[0], "case": SEALED_FILES[1]}
 
 
-def round_submission(work, st, rnd, created):
+def round_submission(work, st, rnd, created, warnings=None):
     """Claims first (issues #426 and #498, ADR 0033): the submission of the round just saved to
     the claims inbox, when the setting `claims_inbox` names one and the round carries claims or
     readings of its own (the comment above). `rnd`: the round as recorded; only the parts with an
@@ -1070,7 +1070,8 @@ def round_submission(work, st, rnd, created):
     CLAIMS_SUBMISSION_FILE in the work folder and returns the hint the assistant acts on after
     the publish: counts, ids and paths, never a line. `round` is the lines' round (the round's
     anonymous hash), else null. The engine never posts. With nothing to submit: None, and no
-    file is left."""
+    file is left. Lines a damaged file holds (no key, not an object, a part that is not an
+    object) are left out, and `warnings` gets their count only, never a line (#612)."""
     path = os.path.join(work, CLAIMS_SUBMISSION_FILE)
     if os.path.isfile(path):
         os.remove(path)
@@ -1084,16 +1085,26 @@ def round_submission(work, st, rnd, created):
         if isinstance(it, dict)
     }
     claims, readings = [], []
+    left_out = {"parts": 0, "claims": 0, "readings": 0}
     for sealed in SEALED_FILES:  # a part not in the record keeps its lines sealed
         part = parts.get(sealed) if sealed in graded else None
+        if part is not None and not isinstance(part, dict):
+            left_out["parts"] += 1
         if not isinstance(part, dict):
             continue
         for kind, key, into in (("claims", "id", claims), ("readings", "claim", readings)):
             for line in part.get(kind) or []:
                 # a line without its key is left out: only a damaged file holds one (#612)
-                fit = isinstance(line, dict) and isinstance(line.get(key), str)
-                if fit and line[key] not in [x[key] for x in into]:
+                if not (isinstance(line, dict) and isinstance(line.get(key), str)):
+                    left_out[kind] += 1
+                elif line[key] not in [x[key] for x in into]:
                     into.append(line)
+    if any(left_out.values()) and warnings is not None:
+        warnings.append(
+            "left out of the claims submission, from a damaged %s: %d part(s) not an object, "
+            "%d claim line(s) without an id, %d reading line(s) without a claim"
+            % (ROUND_CLAIMS_FILE, left_out["parts"], left_out["claims"], left_out["readings"])
+        )
     if not (claims or readings):
         return None
     rounds = {x.get("round") for x in readings + claims if isinstance(x.get("round"), str)}

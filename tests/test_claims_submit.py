@@ -444,6 +444,7 @@ def strip_keys(parts):
     questions = parts[cme.SEALED_FILES[0]]
     for c in questions["claims"]:
         c.pop("id")
+    questions["claims"].append("x")  # a line that is not an object
     questions["readings"][0].pop("claim")
 
 
@@ -451,8 +452,10 @@ def not_a_part(parts):
     parts[cme.SEALED_FILES[0]] = ["not", "a", "part"]
 
 
-@pytest.mark.parametrize("how, readings", [(strip_keys, 2), (not_a_part, 1)])
-def test_damaged_lines_are_left_out_and_the_rest_is_submitted(tmp_path, how, readings):
+@pytest.mark.parametrize(
+    "how, readings, counts", [(strip_keys, 2, (0, 3, 1)), (not_a_part, 1, (1, 0, 0))]
+)
+def test_damaged_lines_are_left_out_and_the_rest_is_submitted(tmp_path, how, readings, counts):
     """#612: only a damaged file holds a claim without its id, a reading without its claim, or a
     part that is not an object. A claim without its id was appended, and the next line raised
     KeyError, failing the save. Such lines are left out; the round's other lines are
@@ -464,7 +467,13 @@ def test_damaged_lines_are_left_out_and_the_rest_is_submitted(tmp_path, how, rea
     doc = assert_holds_only(nxt, r, "ALPHA", claims=1, readings=readings)
     assert all("CASE" in c["statement"] for c in doc["claims"])
     assert out["submit"]["claims"] == 1 and out["submit"]["readings"] == readings
-    assert "warnings" not in out or not any("claims submission" in w for w in out["warnings"])
+    # the lines left out make a sound: their count, never their ids or text
+    said = [w for w in out.get("warnings") or [] if "claims submission" in w]
+    assert said == [
+        "left out of the claims submission, from a damaged %s: %d part(s) not an object, "
+        "%d claim line(s) without an id, %d reading line(s) without a claim"
+        % ((cme.ROUND_CLAIMS_FILE,) + counts)
+    ]
 
 
 def test_a_fault_in_the_submission_never_stops_the_save(tmp_path):
@@ -479,6 +488,25 @@ def test_a_fault_in_the_submission_never_stops_the_save(tmp_path):
     assert any("claims submission" in w for w in out.get("warnings") or []), out.get("warnings")
     for word in MARKERS:
         assert word not in r.stdout
+
+
+def test_a_submission_that_fails_halfway_is_removed_and_the_save_goes_on(tmp_path):
+    """#612: an earlier save left a submission; this save's fails while the file is written (a
+    lone surrogate cannot be written as UTF-8, after the file is opened). The partly written
+    file is removed: no half document is left for the assistant to post."""
+    nxt, _ = prepared(tmp_path)
+    new_session(nxt)
+    save(nxt)
+    assert submission(nxt)[0] is not None
+    held = nxt.read_json(cme.ROUND_CLAIMS_FILE)
+    held["parts"][cme.SEALED_FILES[1]]["claims"][0]["statement"] += " \ud800"
+    with open(nxt.p(cme.ROUND_CLAIMS_FILE), "w", encoding="utf-8") as fh:
+        fh.write(json.dumps(held))  # ASCII: the surrogate travels escaped
+    r = nxt.run("--today", PLAYED_DAY, "save", "--work", nxt.path, "--at", "2026-11-03T09:40:00Z")
+    out = json.loads(r.stdout)
+    assert "submit" not in out
+    assert not os.path.exists(nxt.p(cme.CLAIMS_SUBMISSION_FILE))
+    assert any("UnicodeEncodeError" in w for w in out["warnings"]), out["warnings"]
 
 
 # ---------------------------------------------------------------- the checksum

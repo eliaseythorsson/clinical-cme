@@ -3,6 +3,7 @@
 # is CC BY-NC 4.0: LICENSE.md.
 """The round's commands: answer, save, close."""
 
+import contextlib
 import copy
 import json
 import os
@@ -591,12 +592,13 @@ def cmd_save(args):
         # save's time, so that a save run again writes the same document
         first_save = next(e["at"] for e in times["stamps"] if e.get("what") == "save")
         try:
-            submit = round_submission(work, st, rnd, first_save)
+            submit = round_submission(work, st, rnd, first_save, warnings)
         except Exception as exc:  # noqa: BLE001 - nothing waits on the submission (#612)
             submit = None
             left = os.path.join(work, CLAIMS_SUBMISSION_FILE)
-            if os.path.isfile(left):
-                os.remove(left)
+            with contextlib.suppress(OSError):  # a partly written file goes; the save goes on
+                if os.path.isfile(left):
+                    os.remove(left)
             warnings.append(
                 "the claims submission was not written (%s): the round is saved; nothing "
                 "else depends on it (claims_submit.md)" % type(exc).__name__
