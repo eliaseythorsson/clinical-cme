@@ -713,6 +713,44 @@ def test_an_edition_line_is_filed_once_into_every_set_that_cites_the_tag(copy_):
         assert r["last_checked"] == "2027-03-07" and r["region_checked"] == DAY
 
 
+def test_a_successor_already_on_record_keeps_its_record_and_its_region(copy_):
+    """#570: an edition line naming a successor the sets already hold (checked before, uncertain
+    in one set, superseded by a region in the other) leaves the successor's records as they were;
+    a region line naming one does the same."""
+    gc = copy_ / "gc.json"
+    tags = sorted(cme.guideline_records(json.loads(gc.read_text())["sets"]["Europe"]))
+    a, b, c, d = tags[:4]
+
+    def change(name, idx):
+        if name == "Europe":
+            idx[b].update(
+                status="superseded", superseded_by="EUBODY B", why="region", since=DAY,
+                region_checked=DAY, region_status="superseded",
+            )  # fmt: skip
+        else:
+            idx[b].update(status="uncertain", note="pending")
+
+    edit_records(gc, change)
+    before = {n: dict(records(gc, n)[b]) for n in ("International", "Europe")}
+    Path(copy_ / "editions_results_1.md").write_text(
+        "Tag: %s | superseded | %s | https://example.org/a | merged into %s\n" % (a, b, b)
+    )
+    central_on("2027-01-10", copy_, "--results", str(copy_ / "editions_results_1.md"))
+    for n in ("International", "Europe"):
+        r = records(gc, n)
+        assert r[a]["status"] == "superseded" and r[a]["superseded_by"] == b
+        assert r[b] == before[n]  # the successor's own record, region included, kept
+    # a region's pick the set already holds: its record is kept too
+    never_asked(gc, [c])
+    Path(copy_ / "region-europe_results_1.md").write_text(
+        "Tag: %s | superseded | %s | https://example.org/c | the region's body\n" % (c, d)
+    )
+    eu_d = dict(records(gc, "Europe")[d])
+    central_on("2027-01-10", copy_, "--results", str(copy_ / "region-europe_results_1.md"))
+    e = records(gc, "Europe")
+    assert e[c]["status"] == "superseded" and e[c]["superseded_by"] == d and e[d] == eu_d
+
+
 def central_on(day, tmp_path, *args):
     seal_results(tmp_path, args, day)
     r = run_script(

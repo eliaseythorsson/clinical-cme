@@ -112,11 +112,14 @@ def results_kind(f, sets, region):
 def file_lines(s, results, today, keep=None, why=None):
     """File `results` ({tag: result}) into one set as the engine files a checker's lines (one batch:
     a successor on the same file keeps its own line), then put back each record's region fields
-    (`keep`: {tag: {field: value}}), which a successor inherits, and mark a superseded one `why`."""
+    (`keep`: {tag: {field: value}}), which a new successor inherits, and mark a superseded one
+    `why`. A successor already on record is left as it was (#570). Returns the successors created."""
     if not results:
-        return
+        return set()
+    had = set(cme.guideline_records(s))
     cme.file_tag_results(None, s, results, today)
     idx = cme.guideline_records(s)
+    new = set()
     for t, r in results.items():
         for k in REGION_KEYS + ("why",):
             idx[t].pop(k, None)
@@ -125,8 +128,10 @@ def file_lines(s, results, today, keep=None, why=None):
             if why:
                 idx[t]["why"] = why
             by = r["superseded_by"]
-            if by not in results:
+            if by not in results and by not in had:
                 idx[by].update((keep or {}).get(t) or {})
+                new.add(by)
+    return new
 
 
 def region_keep(r):
@@ -197,15 +202,15 @@ class RegionLines:
                 if r["status"] == "uncertain" and r["note"]:
                     rec["region_note"] = r["note"]
         sup = {t: r for t, r in mine.items() if r["status"] == "superseded"}
-        file_lines(
+        new = file_lines(
             s,
             sup,
             today,
             {t: {"region_checked": cme.iso(today), "region_status": "superseded"} for t in sup},
             "region",
         )
-        for r in sup.values():  # the region's own guideline: asked of the region today
-            cme.guideline_records(s)[r["superseded_by"]].update(
+        for by in new:  # the region's own guideline, new to the set: asked of the region today
+            cme.guideline_records(s)[by].update(
                 region_checked=cme.iso(today), region_status="current"
             )
 
