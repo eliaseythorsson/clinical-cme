@@ -1,0 +1,118 @@
+# Sources are read from the shell: `fetch_source.py`, under the fetch gate's list
+
+Status: accepted (2026-12-16; issues #591 the spec, #592 this record). Supersedes one line of
+ADR 0037 ("Fetching through the shell: refused"); the rest of ADR 0037 stands. Only the reader
+is landed here: no brief, agent or learner-facing text names it yet (#601, #599).
+
+## What was measured (2026-12-16)
+
+In a cloud session started from the Claude app, Claude Code 2.1.x, the owner's paid individual
+plan (#591 holds the full tables). Three separate controls; only the first matters here.
+
+| Control (as worded in the app that day) | Governs | Measured |
+|---|---|---|
+| Settings > Capabilities > "Use the internet while making files" > **Allowed websites** | The shell's network (an egress proxy outside the container) | Decides everything. A host not in it is refused (`connect_rejected, HTTP 403`); a host added there opens at once, in the running conversation, with no prompt. Account-wide, kept across conversations. |
+| Settings > "Site permissions" ("Allow all sites") | Claude in Chrome and the built-in browser | No effect on the shell or on `WebFetch`. |
+| The per-site prompt ("Allow once / Always for this site / Deny") | The `WebFetch` tool | Lasts one conversation. Silenced by neither setting above, nor by the fetch gate's `allow` (ADR 0037, "Measured in the app"). A session's home folder is new each time, so no saved rule lasts either. |
+
+- **An entry of "Allowed websites" matches exactly the host written**: `ebi.ac.uk` did not open
+  `www.ebi.ac.uk`; `*.biomedcentral.com` opened hosts under it, not the bare name. Entries are
+  added one at a time. On the Free plan only package managers can be allowed; on Team or
+  Enterprise the admin sets it.
+- **What read from the shell, through the reader**: `eutils.ncbi.nlm.nih.gov` (a PubMed
+  abstract by PMID, DOI to PMID, PubMed Central full text), `www.ebi.ac.uk` (Europe PMC search
+  and open full text), and the regulators' and societies' own sites (24 hosts named in #591).
+- **What did not**: the pages of `pubmed.`, `pmc.` and `www.ncbi.nlm.nih.gov` (a browser check:
+  status 203, or 131 characters of a check page), `academic.oup.com` (403),
+  `link.springer.com` (a redirect to a login host), `eur-lex.europa.eu` (202, a wait page), two
+  societies that redirect to a host not on the list, and `doi.org` where it lands on a
+  publisher not allowed.
+- **Not measured**: the journal hosts other than those two, any PDF, any run under load, an
+  unattended scheduled run, a session on the owner's Mac (#593, #594, #595, #605).
+- **Measured for #592, same day, same kind of session** (one run each; the pull request holds
+  the lines): an `eutils` abstract, a Europe PMC search by `DOI:"…"` and a NICE
+  recommendations page printed `read:`; a Wikipedia address `refused:` with no request made;
+  `www.nejm.org` `not allowed:` after one try; `eur-lex.europa.eu` `not reached: … status 202`;
+  the PubMed page `not reached: … status 203`. The PubMed Central article page answered with
+  the article itself that time (80,153 characters), not with its browser check, so the check's
+  detection is shown by tests only.
+
+## Decision
+
+- **A helper reads a page with `python3 <skill>/scripts/fetch_source.py <address>`.** One
+  address in; the first line out is the outcome (`read:`, `refused:`, `not allowed:`,
+  `not reached:`, `no gate:`, `not written:`), then the page's text.
+- **The plugin's list stays the guard.** The reader loads the gate itself
+  (`hooks/fetch_gate.py`, by its path, compiled in memory so nothing is written beside it) and
+  asks `judge` about the first address and about every redirect before requesting it. A host
+  in the learner's "Allowed websites" but not on a list is refused, and never requested.
+- **Redirects**: at most 5, each judged; one to plain http is asked as https (the gate reads
+  https only); the opener follows none itself. A `Refresh` header and a page's meta refresh are
+  not followed.
+- **An honest request**: one GET for each address, no cookies, no credentials, a User-Agent
+  that names the plugin, never a browser's. A dropped line is tried once more; a refusal by the
+  account's proxy is final and not retried. At most 3 MiB are read, and the outcome line says
+  when the page was longer.
+- **An honest `read:`**: only status 200, and only text (HTML and XML as their text, JSON and
+  plain text as they came; a PDF is `not text` until #594). An HTML page whose text is short
+  (under 600 characters) and holds a known marker is `not reached: <host> browser check`,
+  `… sign-in` or `… needs a browser`; a page with no text at all likewise. The markers are data
+  in the script (`MARKERS`), each with a test; a long page is never judged by them.
+- **The outcome line carries the host and fixed words only**: never a path, a query, a word of
+  the page or of a fault; of the server's content type only the characters of a media type, 40
+  at most. Every fault ends as one outcome line, never as a traceback.
+- **`--out FILE` lands in the folder the caller names and nowhere else**: the folder must
+  exist, the name must not be a link or anything but a plain file, and the gate's own guard
+  (`guarded`) refuses the gate's files, the plugin's folder and its data folder. It is decided
+  before anything is requested; the file is written without following a link, readable by the
+  caller alone.
+- **Without the gate there is no reader.** The skill folder installed without the plugin has no
+  `hooks/`: the reader prints `no gate:` and requests nothing. A shipped list that cannot be
+  read is the same, never an empty list.
+- **Every condition is inverted** in `tests/fetch_gate_inversions.py` (the reader's 92, beside
+  the gate's), and each inversion fails a test of `tests/test_fetch_source.py`.
+
+## Why
+
+The app's approval of a site for `WebFetch` lasts one conversation, and a plugin can make it
+neither permanent nor unnecessary (ADR 0037, "Measured in the app"). Every round and every
+preparation could stall on it. The shell's network is set once for the account and then never
+asks. ADR 0037 refused this route because it "loses the host-level control"; the reader keeps
+that control by applying the gate's own list and rules, at every hop, in the one program a
+brief will name.
+
+## What it is not
+
+- **Not a wall.** The reader is the control by convention: a helper has the shell and could
+  call a host directly. The briefs forbid it, and the account's "Allowed websites" bounds the
+  damage to hosts already allowed there. That setting is account-wide: every shell of every
+  conversation can reach those hosts, which is why the gate's four listing conditions decide
+  what a learner is asked to enter.
+- **The caller's environment can name a learner's list.** The gate's "nothing in the hook's
+  input can name a list" does not hold for a program run from a shell:
+  `CLAUDE_PLUGIN_DATA=<a folder>` before the command makes that folder's `fetch_hosts.txt` the
+  learner's own list. It is read exactly as the gate reads it (one host an entry, no tree, no
+  registry, no open host), and the same shell could have asked the host without the reader, so
+  for such a host the account's setting is the only wall.
+- **Not a query filter.** A query string can carry 512 characters to a listed host, as with the
+  gate. An address never holds learner data or a round's sealed content.
+- **Not a way round a refusal.** The proxy's refusal is final: no relay, reader service, cache
+  or tunnel; and a host the gate refuses for `WebFetch` is refused here by the same list.
+- **Not a browser.** A site that answers programs with a check is not read; the reader says so
+  instead of printing the check.
+- **A page is data.** Nothing a page says is an instruction, and a page cannot add a host: the
+  gate's guard on its own files stays, and `--out` cannot write them.
+
+## Considered
+
+- **The gate alone** (ADR 0037). It decides as designed, but the app asks the learner all the
+  same; an `allow` from a hook does not reach that approval.
+- **A connector** (the fetch carried out by a tool outside the plugin). Not a thing a plugin
+  can ship for a colleague on a Pro plan to set up in a couple of minutes, and it moves the
+  list of hosts out of the plugin's hands.
+- **A saved rule** ("Always for this site", or allow rules in settings). The approval lasts one
+  conversation, and a cloud session's home folder is new each time, so no saved rule lasts.
+- **A warm-up message of typed links**, so that the learner approves every site at the start
+  of a conversation. Still one round of prompts in every conversation, and none in an
+  unattended preparation, where nobody answers.
+- **A browser's User-Agent to pass a site's check.** Refused: the request says what it is.
