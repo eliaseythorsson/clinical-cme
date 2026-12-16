@@ -246,6 +246,11 @@ def test_the_save_writes_the_submission_of_the_round_played_and_prints_submit(tm
     assert submit["path"] == "inbox/<your id>/submissions/" + submit["id"]
     assert cme.CLAIM_ID_RE.match(submit["id"])
     assert submit["checksum"] == doc["checksum"]
+    # #588: `created` printed, so the owner's write by path never opens the file
+    assert submit["created"] == doc["created"]
+    assert "db_write_files" in submit["how"] and "db_write" in submit["how"].replace(
+        "db_write_files", ""
+    )
     assert set(doc) == {"round", "created", "claims", "readings", "engine", "checksum"}
     assert doc["engine"] == cme.SKILL_VERSION and doc["created"] == "2026-11-03T08:15:00Z"
     # the round's anonymous name, never its id; every line names the same round
@@ -826,6 +831,20 @@ def test_the_references_say_who_posts_the_submission_and_when():
     with open(os.path.join(refs, "preparing.md"), encoding="utf-8") as fh:
         preparing = fh.read()
     assert "**`submit`**" not in preparing and "db_write" not in preparing
+
+
+def test_the_reference_posts_by_path_where_it_can_and_falls_back_to_db_write():
+    """#588: the owner's own page takes the submission by its file's path (`db_write_files`),
+    the bytes not through the model; any refusal, or no such tool, falls back to `db_write`;
+    the `last` merge goes first so the nightly job finds the submitter."""
+    refs = os.path.join(os.path.dirname(cme.__file__), "..", "references")
+    with open(os.path.join(refs, "claims_submit.md"), encoding="utf-8") as fh:
+        text = " ".join(fh.read().split())
+    for phrase in ("`db_write_files`", "`submit.file`", "submit.created", "falls back"):
+        assert phrase in text, phrase
+    assert text.index('{"last"') < text.index("`db_write_files`")
+    # the submission never goes under an inbox/<id> the refused merge did not create
+    assert "Only once step 3 has succeeded (a refusal of it ends the post)" in text
 
 
 # ---------------------------------------------------------------- the setting
