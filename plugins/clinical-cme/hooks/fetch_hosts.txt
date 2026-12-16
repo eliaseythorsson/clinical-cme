@@ -44,6 +44,7 @@ doi.org                   # resolver only: it sends the reader on, and the next 
 pubmed.ncbi.nlm.nih.gov
 pmc.ncbi.nlm.nih.gov
 ncbi.nlm.nih.gov          # with www: Bookshelf and the older PubMed and PMC addresses (bank, guideline checks)
+eutils.ncbi.nlm.nih.gov   # PubMed and PMC for programs (fetch_source.py): abstract, DOI to PMID, open full text
 dailymed.nlm.nih.gov      # US product labels
 europepmc.org             # Europe PMC's site (it needs JavaScript, so WebFetch reads little there)
 ebi.ac.uk                 # with www: Europe PMC's API, route 2 of checker_rules.md
