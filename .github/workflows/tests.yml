@@ -56,7 +56,7 @@ jobs:
           python-version: "3.12"
       # a checkout without the reader would skip the test and pass: refuse that first
       - run: test -f clinical-cme-claims/tools/audit.py
-      - run: pip install pytest && python -m pytest -q -rs tests/test_passage_editions.py -k banks_lapse
+      - run: pip install pytest && python -m pytest -q -rs tests/test_passage_editions.py -k "banks_lapse or banks_check"
         env:
           CLAIMS_BANK: clinical-cme-claims
   # on main: every engine call as a real process, as the assistant runs cme.py (the slow job: about

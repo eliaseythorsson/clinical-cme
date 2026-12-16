@@ -66,6 +66,13 @@ Setup, once per session. `W` is the workspace folder, `B=$W/_passage_<batch>` th
    yet, is taken again, first; `select` prints them ("written again after a lapse"), and the
    batch report names them. Its input says `NEW EDITION`, leaves the lapsed claims out of the
    claims to avoid, and gives the new document's source.
+   **A point left empty** (#549): a point whose reader finished and wrote no claim of its own is
+   recorded in the bank (`empty/`, step 9), and `select --date <today>` leaves it for eight
+   weeks after that pass, or until a document of its sources changes (the library's file for a
+   named tag has another hash, a source the library lacked is added, a new edition is on
+   record, or the decision names other sources). `select` prints them ("held back, left empty
+   by a pass"). Without the record, such a point came back every week for nothing (about
+   21,500 reader tokens a time, #454).
 3. **Gather** the inputs:
    `python3 $B/tools/passage_claims.py gather $B/points.json --from-index $X --out $B --bank
    $B/bank/clinical-cme-claims-main [--urls $B/urls.json]`.
@@ -152,6 +159,16 @@ Setup, once per session. `W` is the workspace folder, `B=$W/_passage_<batch>` th
    `main`, title "Passage claims <batch>: <DOMAIN> (clinical-cme#<issue>)", the bank's
    `check.py` and tests passing on each branch. The body: counts by kind, the sample's verdicts
    by id, the gaps left open. No guideline wording.
+
+   **The points left empty** (#549): `report`'s `empty` lists the points a reader finished with
+   no claim of its own, `empty_again` those the bank's record already holds. On a branch
+   `passage-<batch>/empty` of a clone of the bank's `main`, run `python3 $B/tools/passage_claims.py
+   empty --from-index $X $B --bank $B/bank/clinical-cme-claims-main --write <the clone> --date
+   <today>`, then `git add -A empty` and one PR, "Passage claims <batch>: points left empty
+   (clinical-cme#549)", beside the domain PRs (ids, tags and hashes only). `--date` takes
+   YYYY-MM-DD only. Points it prints
+   under `again` (left empty twice) go on the owner's list in the batch report: the library may
+   lack the right document, or the point may need another source.
 10. **Auto-merge, no separate reviewer** (spec #454): the independent checker's sample (step 8),
     `copytest`, `dups` and the bank's checks on every PR are the gate. Turn on auto-merge for each
     PR with `gh api -X PUT repos/eliaseythorsson/clinical-cme-claims/pulls/<n>/ccr/auto_merge`;

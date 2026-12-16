@@ -13,12 +13,15 @@ What it prints holds ids, pages and counts, never a guideline's wording.
 
     python3 passage_claims.py select LIBRARY --bank BANK -n 100 [--prefer ID,PULM] [--only ...]
                               [--exclude points.json ...] [--seed 4420] [--out points.json]
+                              [--date YYYY-MM-DD]
         N decision points that have no passage claim in the bank yet (no claim whose id begins
         `pas-`) and at least one named source in the library: the domains of `--prefer` first,
         then the rest, each in an order drawn by the seed. A `nbr-` claim does not count.
         A point with claims that lapsed with their guideline (the passage pass's or the row
         pass's, `lib-`) is taken again, first, once the library holds the new edition and the
-        point has no passage claim from it yet (#546).
+        point has no passage claim from it yet (#546). A point the bank's record says a pass
+        left empty (`empty/`, below) is left for eight weeks after that pass (`--date`, default
+        today), or until a document of its sources changes (#549).
 
     python3 passage_claims.py gather LIBRARY POINTS.json --out FOLDER [--bank BANK]
                               [--cap 12000] [--ocr] [--urls urls.json] [--points ID ...]
@@ -71,7 +74,18 @@ What it prints holds ids, pages and counts, never a guideline's wording.
         (`log_notes`), the claims more like a neighbouring
         point than like their own (`misfiled`: compared with each point's decision and its other
         claims, the batch's and, with `--bank`, the bank's), and the claims the kind screen flags
-        (`kind_check`: id, point, kind). Exit 1 over the cap.
+        (`kind_check`: id, point, kind), the points a reader finished with no claim of their
+        own (`empty`), and those of them the bank's record already holds (`empty_again`, for
+        the owner's list). Exit 1 over the cap.
+
+    python3 passage_claims.py empty LIBRARY FOLDER --bank BANK --write CLONE [--date YYYY-MM-DD]
+        The bank's record of points left empty (#549), `empty/<DOMAIN>/<sub-topic>.jsonl`, a
+        point a line: {"point", "date", "tries", "sources": {each tag the decision names: the
+        hash of the library's file for it, or null}}. Writes into CLONE (a clone of the bank)
+        the files of the sub-topics it changes: the batch's `empty` points recorded (today, one
+        more try, their sources' files now), the batch's or the bank's points that have a claim
+        of their own now taken out (a file left with none is removed). Prints `recorded`,
+        `again` (left empty twice or more: the owner's list), `removed` and `files`.
 
     python3 passage_claims.py editions LIBRARY --bank BANK
         The bank's sources that the library holds a newer edition of (#517), for the owner to
@@ -109,6 +123,7 @@ command line). A run copies all five beside each other.
 
 import argparse
 import collections
+import datetime
 import difflib
 import glob
 import hashlib
@@ -142,12 +157,20 @@ from passage_common import (  # noqa: E402
     write_json,
 )
 from passage_editions import (  # noqa: E402
+    batch_empty,
+    dated_after,
     due_again,
     editions,
+    empty_record,
+    fingerprint,
+    held,
     library_tags,
     newest_editions,
+    run_day,
     successor_rows,
     successors,
+    update_record,
+    write_record,
 )
 from passage_misfiled import misfiled, word_weights  # noqa: E402
 from passage_pages import (  # noqa: E402
@@ -1095,10 +1118,10 @@ def log_notes(folder):
     return out
 
 
-def report(folder, cap=CLAIMS_CAP, bank=()):
+def report(folder, cap=CLAIMS_CAP, bank=(), record=None):
     """The batch's counts and lists (see the module's docstring). `bank`: the bank's claims, by
     which `misfiled` knows the neighbouring points (without them, only by the batch's claims and
-    the decision lines)."""
+    the decision lines). `record`: the bank's record of points left empty (#549)."""
     meta = read_json(os.path.join(folder, "meta.json"), {})
     gaps = read_json(os.path.join(folder, "gaps.json"), [])
     per, wrong, kind_check = {}, [], []
@@ -1157,6 +1180,10 @@ def report(folder, cap=CLAIMS_CAP, bank=()):
         "kinds": dict(kinds),
         "domains": dict(domains),
         "gaps": {k: sum(len(g.get(k, [])) for g in gaps) for k, _ in GAP_KINDS},
+        # the points a reader finished with no claim of their own (#549: `empty` records them),
+        # and those of them the bank's record already holds, for the owner's list
+        "empty": batch_empty(folder, meta),
+        "empty_again": [p for p in batch_empty(folder, meta) if p in (record or {})],
     }
 
 
@@ -1245,6 +1272,21 @@ def run_copytest(lib, folder, named, checked):
     return 1 if bad else 0
 
 
+DATE = "the day of the run, YYYY-MM-DD (default: today, UTC)"
+
+
+def today():
+    return datetime.datetime.now(datetime.timezone.utc).date().isoformat()
+
+
+def day_arg(value):
+    """`--date`: YYYY-MM-DD only (`run_day`); argparse exits 2 with the reason on any other."""
+    try:
+        return run_day(value).isoformat()
+    except ValueError as e:
+        raise argparse.ArgumentTypeError(str(e)) from None
+
+
 # as audit.py lapse refuses the same file: nothing is followed, nothing written (#561)
 SUCCESSORS_REFUSED = "the successors on record are refused, as the bank's lapse refuses them: %s"
 
@@ -1270,6 +1312,7 @@ def main(argv=None):
     s.add_argument("--seed", type=int, default=4420)
     s.add_argument("--out")
     s.add_argument("--from-index", metavar="DIR", help=FROM_INDEX)
+    s.add_argument("--date", type=day_arg, help=DATE)
     g = sub.add_parser("gather")
     g.add_argument("library", nargs="?")
     g.add_argument("points")
@@ -1295,13 +1338,22 @@ def main(argv=None):
     r.add_argument("folder")
     r.add_argument("--cap", type=int, default=CLAIMS_CAP)
     r.add_argument("--bank", help="a checkout of the bank: misfiled compares with its claims")
+    m = sub.add_parser("empty")
+    m.add_argument("library", nargs="?")
+    m.add_argument("folder")
+    m.add_argument("--bank", required=True)
+    m.add_argument("--date", type=day_arg, help=DATE)
+    m.add_argument("--write", required=True, metavar="ROOT", help="a clone of the bank")
+    m.add_argument("--from-index", metavar="DIR", help=FROM_INDEX)
     e = sub.add_parser("editions")
     e.add_argument("library", nargs="?")
     e.add_argument("--bank", required=True)
     e.add_argument("--from-index", metavar="DIR", help=FROM_INDEX)
     a = ap.parse_args(argv)
 
-    if a.cmd in ("select", "gather", "copytest", "editions") and not (a.library or a.from_index):
+    if a.cmd in ("select", "gather", "copytest", "editions", "empty") and not (
+        a.library or a.from_index
+    ):
         print("give the library folder, or --from-index DIR")
         return 2
     if a.cmd == "gather" and a.from_index and a.ocr:
@@ -1340,6 +1392,11 @@ def main(argv=None):
             for p, t in points.items()
             if any(lib.doc_of(x) is not None for x in named_sources(t))
         }
+        # a point a pass left empty waits, unless a document of its sources changed (#549)
+        record = empty_record(a.bank)
+        hold = held(lib, decisions, record, a.date or today())
+        later = dated_after(decisions, record, a.date or today())
+        decisions = {p: t for p, t in decisions.items() if p not in hold}
         again = due_again(lib, bank) & set(decisions)
         exclude = set()
         for f in a.exclude:
@@ -1354,6 +1411,13 @@ def main(argv=None):
             "%d points (%s)"
             % (len(chosen), dict(collections.Counter(p.split("-")[0] for p in chosen)))
         )
+        if hold:
+            print("%d held back, left empty by a pass: %s" % (len(hold), " ".join(sorted(hold))))
+        if later:
+            print(
+                "%d entry of the record dated after %s, not held: %s"
+                % (len(later), a.date or today(), " ".join(later))
+            )
         if again:
             print(
                 "%d written again after a lapse: %s"
@@ -1409,6 +1473,27 @@ def main(argv=None):
             )
         print("gaps report: %s" % os.path.join(a.out, "gaps.md"))
         return 0
+    if a.cmd == "empty":
+        lib = open_library(a)
+        try:
+            lib.follow(successors(a.bank))
+        except ValueError as e:
+            print(SUCCESSORS_REFUSED % e)
+            return 2
+        meta = read_json(os.path.join(a.folder, "meta.json"), {})
+        empty = batch_empty(a.folder, meta)
+        done = {c.get("point") for c in bank_claims(a.bank) if str(c.get("id")).startswith(PASSAGE)}
+        for point in meta:
+            path = os.path.join(a.folder, "out", point + ".jsonl")
+            mine = load_jsonl([path]) if os.path.isfile(path) else []
+            if any(not is_neighbour(c) for c in mine):
+                done.add(point)
+        prints = {p: fingerprint(lib, meta[p].get("decision")) for p in empty}
+        record = empty_record(a.bank)
+        new, said = update_record(record, empty, done, prints, a.date or today())
+        said["files"] = write_record(a.write, new, said["recorded"] + said["removed"])
+        print(json.dumps(said, indent=1))
+        return 0
     if a.cmd == "copytest":
         return run_copytest(open_library(a), a.folder, point_ids(a.points), a.checked)
     if a.cmd == "dups":
@@ -1430,7 +1515,7 @@ def main(argv=None):
         )
         return 1 if n_dup else 0
     if a.cmd == "report":
-        rep = report(a.folder, a.cap, bank_claims(a.bank))
+        rep = report(a.folder, a.cap, bank_claims(a.bank), empty_record(a.bank))
         print(json.dumps(rep, indent=1))
         return 1 if rep["over_cap"] else 0
     return 2

@@ -7,6 +7,7 @@ a guideline's."""
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 
@@ -377,3 +378,280 @@ def test_a_successors_file_that_is_not_json_is_refused_by_its_name(tmp_path):
     (bank / "successors.json").write_text("[{", encoding="utf-8")
     with pytest.raises(ValueError, match=r"cannot read .*successors\.json: JSONDecodeError"):
         pe.successor_rows(str(bank))
+
+
+# ---------------------------------------------------------------- #549: points a pass left empty
+
+DAY = "2031-03-02"  # a Sunday
+EMPTY_DECISION = "Gizmo stop rules in widget deficiency [%s; XY gizmos 2030]" % OLD_WS
+
+
+def empty_library(tmp_path, docs=None):
+    docs = docs or [(OLD_WS, 2031, ws_pages(), {})]
+    cards = [("WID-01a#3", EMPTY_DECISION, OLD_WS, [])]
+    return make_library(tmp_path, docs, cards)
+
+
+def entry(lib, date=DAY, tries=1, point="WID-01a#3", decision=EMPTY_DECISION):
+    return {
+        "point": point,
+        "date": date,
+        "tries": tries,
+        "sources": pe.fingerprint(lib, decision),
+    }
+
+
+def test_a_point_left_empty_is_known_by_its_sources_documents(tmp_path):
+    lib = pc.Library(empty_library(tmp_path))
+    doc = lib.doc_of(OLD_WS)
+    # the file's hash for a source the library holds, None for one it does not
+    assert pe.fingerprint(lib, EMPTY_DECISION) == {
+        OLD_WS: lib.docs[doc]["sha"],
+        "XY gizmos 2030": None,
+    }
+
+
+def test_a_point_left_empty_is_held_eight_weeks_then_taken_again(tmp_path):
+    lib = pc.Library(empty_library(tmp_path))
+    record = {"WID-01a#3": entry(lib)}
+    decisions = {"WID-01a#3": EMPTY_DECISION, "WID-01a#1": WS_DECISION}
+    held = lambda day: pe.held(lib, decisions, record, day)  # noqa: E731 - a probe
+    assert held("2031-03-02") == {"WID-01a#3"}
+    assert held("2031-04-26") == {"WID-01a#3"}  # 55 days on
+    assert held("2031-04-27") == set()  # 56 days: eight weeks
+    # an entry dated after the run holds nothing: it would hold the point with nothing to stop
+    # it (#575's review; the bank's check refuses one dated after today)
+    assert held("2031-03-01") == set()
+    # a point the record does not name, or a decision the record holds no entry for
+    assert pe.held(lib, {"WID-01a#1": WS_DECISION}, record, DAY) == set()
+
+
+def test_a_held_point_comes_back_when_a_document_of_its_sources_changes(tmp_path):
+    folder = empty_library(tmp_path)
+    lib = pc.Library(folder)
+    record = {"WID-01a#3": entry(lib)}
+    decisions = {"WID-01a#3": EMPTY_DECISION}
+    # the file replaced under the same tag (a corrected or full document): another hash
+    record["WID-01a#3"]["sources"][OLD_WS] = "0" * 16
+    assert pe.held(lib, decisions, record, DAY) == set()
+    # a source the library lacked is added
+    record = {"WID-01a#3": entry(lib)}
+    record["WID-01a#3"]["sources"]["XY gizmos 2030"] = "1" * 16
+    assert pe.held(lib, decisions, record, DAY) == set()
+    # a new edition on record: the tag reads another document
+    docs = [(OLD_WS, 2031, ws_pages(), {}), (NEW_WS, 2036, ws_pages() + ["More."], {})]
+    lib = pc.Library(empty_library(tmp_path / "two", docs))
+    record = {"WID-01a#3": entry(lib)}
+    assert pe.held(lib, decisions, record, DAY) == {"WID-01a#3"}
+    lib.follow({"ws widgets 2031": NEW_WS})
+    assert pe.held(lib, decisions, record, DAY) == set()
+    # a decision that now names another source
+    lib = pc.Library(folder)
+    record = {"WID-01a#3": entry(lib)}
+    other = {"WID-01a#3": EMPTY_DECISION.replace("; XY gizmos 2030", "")}
+    assert pe.held(lib, other, record, DAY) == set()
+
+
+def bank_with_record(tmp_path, entries, claims=()):
+    bank = tmp_path / "bank"
+    (bank / "claims" / "WID").mkdir(parents=True)
+    (bank / "claims" / "WID" / "WID-01a.jsonl").write_text(
+        "".join(json.dumps(c) + "\n" for c in claims), encoding="utf-8"
+    )
+    if entries:
+        (bank / "empty" / "WID").mkdir(parents=True)
+        (bank / "empty" / "WID" / "WID-01a.jsonl").write_text(
+            "".join(json.dumps(e) + "\n" for e in entries), encoding="utf-8"
+        )
+    return bank
+
+
+def test_select_leaves_a_held_point_even_one_due_again_after_a_lapse(tmp_path, capsys):
+    # #549: a point the new edition gave no claim was taken again, first, every week
+    folder = make_library(
+        tmp_path,
+        [(NEW_WS, 2036, ws_pages(), {})],
+        [("WID-01a#1", WS_DECISION, OLD_WS, []), ("WID-01a#3", EMPTY_DECISION, OLD_WS, [])],
+    )
+    lib = pc.Library(folder)
+    lib.follow({"ws widgets 2031": NEW_WS})
+    rows = [{"tag": OLD_WS, "successor": NEW_WS, "confirmed": "2031-02-01"}]
+    record = [entry(lib, point=p, decision=d) for p, d in (("WID-01a#1", WS_DECISION),)]
+    bank = bank_with_record(tmp_path, record, lapsed_bank())
+    (bank / "successors.json").write_text(json.dumps(rows), encoding="utf-8")
+    out = tmp_path / "points.json"
+    args = ["select", folder, "--bank", str(bank), "--out", str(out)]
+    assert pc.main(args + ["--date", DAY]) == 0
+    assert json.loads(out.read_text()) == ["WID-01a#3"]
+    said = capsys.readouterr().out
+    assert "1 held back, left empty by a pass: WID-01a#1" in said
+    assert "written again after a lapse" not in said
+    # eight weeks on, it is due again, first
+    assert pc.main(args + ["--date", "2031-04-27", "-n", "1"]) == 0
+    assert json.loads(out.read_text()) == ["WID-01a#1"]
+    assert "1 written again after a lapse: WID-01a#1" in capsys.readouterr().out
+
+
+def empty_batch(tmp_path, lib):
+    """A batch of four points as the readers leave it: WID-01a#1 with claims, WID-01a#2 with a
+    claim for a neighbour only, WID-01a#3 with no file, all three finished; WID-02a#1 not done."""
+    decisions = {
+        "WID-01a#1": WS_DECISION,
+        "WID-01a#2": "Flange checks in widget deficiency [%s]" % OLD_WS,
+        "WID-01a#3": EMPTY_DECISION,
+        "WID-02a#1": "Lever stock in widget deficiency [%s]" % OLD_WS,
+    }
+    folder = tmp_path / "batch"
+    for sub in ("out", "log"):
+        (folder / sub).mkdir(parents=True)
+    meta = {
+        p: {"point": p, "decision": d, "docs": [], "neighbours": {}} for p, d in decisions.items()
+    }
+    (folder / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
+    src = {"title": OLD_WS, "body": "WS", "year": 2031}
+    own = claim("WID-01a#1", "Sprockets slow the wear of widgets.", 2, src, "u1", "mechanism")
+    nbr = dict(own, id=pc.claim_id("WID-01a#1", "Flanges.", neighbour=True), statement="Flanges.")
+    (folder / "out" / "WID-01a#1.jsonl").write_text(json.dumps(own) + "\n", encoding="utf-8")
+    (folder / "out" / "WID-01a#2.jsonl").write_text(json.dumps(nbr) + "\n", encoding="utf-8")
+    for p, lines in (
+        ("WID-01a#1", ["2031-03-01T10:00:00Z", "2031-03-01T10:20:00Z", "1"]),
+        ("WID-01a#2", ["2031-03-01T10:00:00Z", "2031-03-01T10:20:00Z", "1 (a neighbour's)"]),
+        ("WID-01a#3", ["2031-03-01T10:00:00Z", "2031-03-01T10:20:00Z", "0 carried over"]),
+        ("WID-02a#1", ["2031-03-01T10:00:00Z"]),  # the reader ran out of room
+    ):
+        (folder / "log" / (p + ".txt")).write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return folder, decisions
+
+
+def test_the_report_names_the_points_a_reader_finished_with_no_claim_of_their_own(tmp_path):
+    lib = pc.Library(empty_library(tmp_path))
+    folder, _ = empty_batch(tmp_path, lib)
+    rep = pc.report(str(folder))
+    assert (rep["empty"], rep["empty_again"]) == (["WID-01a#2", "WID-01a#3"], [])
+    # one the bank's record already holds: a second empty pass goes on the owner's list
+    rep = pc.report(str(folder), record={"WID-01a#3": entry(lib)})
+    assert (rep["empty"], rep["empty_again"]) == (["WID-01a#2", "WID-01a#3"], ["WID-01a#3"])
+
+
+def test_the_empty_command_writes_the_banks_record_for_the_domains_prs(tmp_path, capsys):
+    folder = empty_library(tmp_path)
+    lib = pc.Library(folder)
+    batch, _ = empty_batch(tmp_path, lib)
+    old = entry(lib, date="2031-01-04")
+    gone = entry(lib, date="2031-01-04", point="WID-01a#1", decision=WS_DECISION)
+    kept = entry(lib, date="2031-01-04", point="WID-01a#4", decision=WS_DECISION)
+    # a point of the record that has a passage claim in the bank now (#575's review: the bank's
+    # half of "taken out"), and one that has only a neighbour's claim there (still empty)
+    banked = entry(lib, date="2031-01-04", point="WID-01a#5", decision=WS_DECISION)
+    src = {"title": OLD_WS, "body": "WS", "year": 2031}
+    claims = [
+        claim("WID-01a#5", "Sprockets are stored dry.", 2, src, "u1", "mechanism"),
+        dict(
+            claim("WID-01a#4", "Levers are oiled.", 2, src, "u1", "mechanism"),
+            id=pc.claim_id("WID-01a#4", "Levers are oiled.", neighbour=True),
+        ),
+    ]
+    bank = bank_with_record(tmp_path, [old, gone, kept, banked], claims)
+    root = tmp_path / "clone"
+    args = ["empty", folder, str(batch), "--bank", str(bank), "--date", DAY, "--write", str(root)]
+    assert pc.main(args) == 0
+    said = json.loads(capsys.readouterr().out)
+    assert said == {
+        "recorded": ["WID-01a#2", "WID-01a#3"],
+        "again": ["WID-01a#3"],
+        "removed": ["WID-01a#1", "WID-01a#5"],
+        "files": ["empty/WID/WID-01a.jsonl"],
+    }
+    lines = (root / "empty" / "WID" / "WID-01a.jsonl").read_text(encoding="utf-8").splitlines()
+    got = [json.loads(x) for x in lines]
+    assert [e["point"] for e in got] == ["WID-01a#2", "WID-01a#3", "WID-01a#4"]  # in order
+    assert got[1] == dict(entry(lib), tries=2)  # today, the second try
+    assert got[0]["tries"] == 1 and got[0]["date"] == DAY
+    assert got[2] == kept  # another point's entry is left as it was
+    assert list(got[1]) == ["point", "date", "tries", "sources"]
+    # written into the bank's clone itself: the record held only the point that now has
+    # claims, so its file goes
+    bank = bank_with_record(tmp_path / "b2", [gone])
+    args[4] = args[-1] = str(bank)
+    os.remove(batch / "log" / "WID-01a#2.txt")
+    os.remove(batch / "log" / "WID-01a#3.txt")
+    assert pc.main(args) == 0
+    said = json.loads(capsys.readouterr().out)
+    assert (said["removed"], said["files"]) == (["WID-01a#1"], ["empty/WID/WID-01a.jsonl"])
+    assert not (bank / "empty" / "WID" / "WID-01a.jsonl").exists()
+
+
+CHECK = os.path.join(BANK, "check.py")
+
+
+@pytest.mark.skipif(not os.path.isfile(AUDIT), reason="CLAIMS_BANK names no checkout of the bank")
+def test_the_record_the_pass_writes_passes_the_banks_check(tmp_path, capsys):
+    # #549: the bank's check.py validates the record this tool writes; a copy of it runs over
+    # a bank of made-up points (the parity job sets CLAIMS_BANK)
+    folder = empty_library(tmp_path)
+    batch, _ = empty_batch(tmp_path, pc.Library(folder))
+    root = tmp_path / "bank"
+    root.mkdir()
+    shutil.copy(CHECK, root / "check.py")
+    (root / "decision_points.txt").write_text("WID-01a 4\nWID-02a 1\n", encoding="utf-8")
+    # a day the bank's check takes: it refuses a date after today
+    day = "2026-12-14"
+    args = ["empty", folder, str(batch), "--bank", str(root), "--date", day, "--write", str(root)]
+    assert pc.main(args) == 0
+    capsys.readouterr()
+    got = subprocess.run(
+        [sys.executable, str(root / "check.py"), str(root / "empty")],
+        capture_output=True,
+        text=True,
+    )
+    assert got.returncode == 0 and got.stdout.endswith("; 0 problems\n"), got.stdout
+    assert got.stdout.splitlines()[-1].startswith("2 claims")  # both entries were read
+
+
+def test_a_date_not_written_as_yyyy_mm_dd_is_refused(tmp_path, capsys):
+    # #575's review: a malformed --date held nothing back, silently, and `20310302` read
+    # differently on Python 3.8 and 3.11+; one form is taken, as the bank's check takes it
+    folder = empty_library(tmp_path)
+    batch, _ = empty_batch(tmp_path, pc.Library(folder))
+    bank = bank_with_record(tmp_path, [])
+    for day in ("2031-3-2", "20310302", "garbage", "2031-02-30", " 2031-03-02"):
+        for cmd in (
+            ["select", folder, "--bank", str(bank)],
+            ["empty", folder, str(batch), "--bank", str(bank), "--write", str(tmp_path / "w")],
+        ):
+            with pytest.raises(SystemExit) as told:
+                pc.main(cmd + ["--date", day])
+            assert told.value.code == 2
+            assert "--date" in capsys.readouterr().err
+    assert not (tmp_path / "w").exists()
+    assert pc.main(["select", folder, "--bank", str(bank), "--date", DAY]) == 0
+
+
+def test_select_says_which_entries_are_dated_after_the_run(tmp_path, capsys):
+    folder = empty_library(tmp_path)
+    lib = pc.Library(folder)
+    bank = bank_with_record(tmp_path, [entry(lib, date="2031-03-09")])
+    assert pc.main(["select", folder, "--bank", str(bank), "--date", DAY]) == 0
+    said = capsys.readouterr().out
+    assert "held back" not in said
+    assert "1 entry of the record dated after 2031-03-02, not held: WID-01a#3" in said
+
+
+def test_the_record_is_read_only_from_a_bank_and_a_bad_line_names_its_file(tmp_path, monkeypatch):
+    # #575's review: without a bank the record was read from the working folder; a line that
+    # is not JSON raised without naming its file
+    (tmp_path / "empty" / "WID").mkdir(parents=True)
+    bad = tmp_path / "empty" / "WID" / "WID-01a.jsonl"
+    bad.write_text("{\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    assert pe.empty_record(None) == {} and pe.empty_record("") == {}
+    with pytest.raises(ValueError, match=r"WID-01a\.jsonl: line 1 is not JSON"):
+        pe.empty_record(str(tmp_path))
+    bad.write_text('{"date": "2031-03-02"}\n[1]\n', encoding="utf-8")  # no point: not an entry
+    assert pe.empty_record(str(tmp_path)) == {}
+
+
+def test_the_record_is_in_the_points_order():
+    prints = {"WID-01a#10": {}, "WID-01a#2": {}}
+    new, said = pe.update_record({}, ["WID-01a#10", "WID-01a#2"], set(), prints, DAY)
+    assert said["recorded"] == ["WID-01a#2", "WID-01a#10"]
