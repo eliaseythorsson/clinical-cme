@@ -33,6 +33,7 @@ from .guidelines import (
     read_tag_results,
     sweep_divisor,
     swept_pool,
+    tag_not_read,
     write_tag_lists,
 )
 from .keys import RUBRIC_MARKS, parse_key_headers
@@ -2532,6 +2533,8 @@ def cmd_tag_checks(args):
                 "unreadable": bad,
                 "files_missing": missing,
                 "by_status": counts,
+                # `current` lines filed `uncertain`: no page read (#579); due again next check
+                "not_read": sorted(t for t, r in results.items() if tag_not_read(r)),
             }
         )
         suspended = record_card_suspensions(
