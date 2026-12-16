@@ -287,6 +287,28 @@ TRIED_RE = re.compile(r"^[ \t>*_`-]*Tried[ \t*_`]*:[ \t*_`]*\S", re.M | re.I)
 CONTRADICTED_RE = re.compile(
     r"^[ \t>*_`-]*Keys contradicted[ \t*_`]*:[ \t*_`]*(\d+)[ \t*_`.]*$", re.M | re.I
 )
+# A fetch that was refused (issue #555: the plugin's fetch gate, or a permission denied), as the
+# checkers write it among the routes tried (checker_rules.md §2): `refused: <host>` on a `Tried:`
+# line or in a card's `tried:` part. Only a plain host name is read, never an address.
+TRIED_LINE_RE = re.compile(r"^.*\btried[ \t*_`]*:.*$", re.M | re.I)
+REFUSED_RE = re.compile(r"\brefused:[ \t]*`?([A-Za-z0-9.-]{1,253})")
+REFUSED_HOST_RE = re.compile(r"(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}\Z")
+FETCH_REFUSED_HOSTS_MAX = 20  # the hosts finish-prepare names; the count is of every refusal
+
+
+def fetch_refused(texts):
+    """{"count", "hosts"} of the fetches a round's evidence files record as refused: every
+    `refused: <host>` among the routes tried, and the host names (lower case, sorted, at most
+    FETCH_REFUSED_HOSTS_MAX). Host names only: what follows `refused:` and is not one is skipped."""
+    count, hosts = 0, set()
+    for text in texts:
+        for line in TRIED_LINE_RE.findall(text or ""):
+            for raw in REFUSED_RE.findall(line):
+                host = raw.lower().rstrip(".")
+                if REFUSED_HOST_RE.match(host):
+                    count += 1
+                    hosts.add(host)
+    return {"count": count, "hosts": sorted(hosts)[:FETCH_REFUSED_HOSTS_MAX]}
 
 
 SETTLED_RE = re.compile(r"^[ \t>*_`-]*Settled by[ \t*_`]*:[ \t*_`]*(.*)$", re.M | re.I)
@@ -525,6 +547,9 @@ def cmd_finish_prepare(args):
         total, checked = _checks_counts(checks, files, out)
     else:
         total, checked = _evidence_counts(folder, files, out)
+    refused = fetch_refused(files.get(name) for name in EVIDENCE_FOR.values())
+    if refused["count"]:  # issue #555: for tuning the fetch gate's list of hosts
+        out["fetch_refused"] = refused
     results, tagged = _tag_check_counts(folder, plan, out)
     flagged = [name for name, counts in checked.items() if needs_recheck(counts)]
     carded = {} if args.no_evidence else _card_checks(files, plan, out)

@@ -630,6 +630,8 @@ COMMANDS = (
         "by the step of the ladder that settled each, from their `Settled by:` lines: `confirmed "
         "row`, `agreed reading` (counted apart, issue #370), `card`, `row`, `passage`, `web`, "
         "`not settled`, and `unrecorded` for a block without one; issue #273) and `steps_total`, "
+        "`fetch_refused` when any (`count`, `hosts`: the routes tried that say `refused: <host>`, "
+        "issue #555), "
         "`recheck` (the evidence files that go back to their checker: more than a third of the "
         "file's claims not verified, or any `untried`; also a part whose cards are not "
         "settled, see `cards`), `revise` and `stashed`. With "
