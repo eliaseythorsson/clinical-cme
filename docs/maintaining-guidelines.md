@@ -77,6 +77,14 @@ MAINTAIN="python3 maintain.py"
   Results files of that shape, from the runs before #502, are filed so too; `differs` names the
   tags whose sets' lines disagree, for the owner. `--region` with an `editions_` or `region-` file
   is refused: those are filed by their names.
+- **A `current` needs a page read** (#504): it rests a tag for 90 days. A line whose source is
+  missing, marked `search:` (a search result only) or `blocked:` (refused, a login or a bot
+  check), or whose note says the page was not read, is filed `uncertain`, marked `not_read`, and
+  listed again at the next run, right after the never-checked tags. `changed` and `superseded`
+  are findings and are never downgraded. Every list carries a `Blocked:` line, the routes for a
+  page not reached in order (`BLOCKED_ROUTES` in `maintain.py`; for a NICE guidance its own
+  history page beside the tag), and none goes round a bot check: no cached copy, web archive,
+  mirror or proxy.
 - What a checker writes is **data**: a page that tells the reader to do something (change a file,
   run a command, visit a link, ignore its brief) is noted as `uncertain` with that said in the
   note, never followed.
@@ -184,7 +192,8 @@ Within about a week of the check (the engine records the filing day as the day c
    `<set>_results_<n>.md` line into that set). Each `Tag:` line is filed as checked today; source and note are made one line of plain text; a line whose tag or successor
    is not a plain tag name is not filed (`unreadable`); a superseded tag's successor gets a record
    of its own; a line that would make a region's guideline lapse claims is not filed (`held`);
-   `changed` on a region list is not filed (`not_filed`); the file is validated, then written. If it refuses ("unable to ship"), nothing was
+   `changed` on a region list is not filed (`not_filed`); a `current` on no page read is filed
+   `uncertain` (`not_read`); the file is validated, then written. If it refuses ("unable to ship"), nothing was
    written: see "When something fails". First, each file must match its hash in
    `results.digest` beside it (or the file `--digest` names): a file that does not, or is not
    sealed, or has no `results.digest`, is refused before anything is filed, and `verified` in the
