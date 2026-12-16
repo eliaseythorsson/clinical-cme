@@ -84,7 +84,8 @@ echo "<part> $(date -u +%FT%TZ)" >> /tmp/task-times.txt      # each part, then "
 
 The report gives the start and end and each part's whole minutes, the gap to the next line, in
 this form: `times 22:41–01:12 UTC: preflight 2, housekeeping 34, passage 98`. A run that stops
-early writes `end` when it stops, so its last part is timed too. Times are UTC, equal to
+early writes `end` when it stops, so its last part is timed too. A preflight failure is the
+exception: it prints its one line only, without times. Times are UTC, equal to
 Atlantic/Reykjavik.
 
 ## The prompts
