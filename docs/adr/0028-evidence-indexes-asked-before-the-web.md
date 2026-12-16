@@ -19,7 +19,8 @@ Decided:
 - **One index format, one engine command.** An evidence index is passages with a locator
   (`[document, locator, text]` under a header of documents). `evidence-match` finds a claim's
   passages by keywords in whatever indexes are in the work folder, with the keyword matching of
-  ADR 0027. The checker asks it first (`evidence_check.md` §0) and takes to the web only what
+  ADR 0027 (since #552 a keyword's last word counts in its other forms too: a plural, -ing,
+  -ed). The checker asks it first (`evidence_check.md` §0) and takes to the web only what
   no passage settles. An older edition than the one a claim cites settles nothing.
 - **Text is distributed only under a licence that permits it.** The open-text index
   (`evidence_index.py open`, the `evidence-index` workflow and branch) asks Europe PMC for each
