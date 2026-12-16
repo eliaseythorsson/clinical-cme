@@ -78,6 +78,10 @@ Decided with the learner on 2026-11-27 (issue #91), before the public marketplac
   citing it; the region (rule 2.1) is asked apart, per set and rarely, and filed into that set
   only. A regional `superseded` never leaves a tag superseded in every set, the bank's signal
   that its claims lapse (#517): such a line is held for the owner.
+  *Amended 2026-12-16 (#583):* holding it also held an edition line found after a region's
+  `superseded`, month after month. The readers (the bank's `audit.py`, `passage_editions.py`) now
+  leave a region's or a set's own `superseded` out of the every-set vote and take the successor
+  from the edition's answer alone, so nothing is held and the edition line is filed.
 
 Considered: shipping a "last swept" date and letting installs sweep only when it is old
 (rejected: still per learner, and stale only if the job stops, which `custom` covers through the

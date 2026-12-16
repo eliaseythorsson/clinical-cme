@@ -271,6 +271,50 @@ def test_a_blank_successor_in_the_checks_replaces_nothing(tmp_path):
     assert pe.successors(None, str(checks)) == {"b 2030": "B 2034"}
 
 
+def test_a_regions_supersession_is_left_out_of_the_every_set_vote(tmp_path):
+    """#583: a record superseded by a region's guideline (`why: region`), or by a set's own line
+    that may be one (`why: set`), replaces the tag in that set alone: it neither completes nor
+    blocks the every-set vote, and its successor is never the one taken. Only the edition's
+    answer (`why: edition`, or none: filed before #502) votes."""
+
+    def rec(tag, new=None, why=None):
+        r = {"tag": tag, "status": "superseded" if new else "current", "superseded_by": new}
+        return dict(r, why=why) if why else r
+
+    checks = tmp_path / "guideline_checks.json"
+    sets = {
+        "Europe": {
+            "records": [
+                rec("T 2030", "EUBODY T 2031", "region"),  # the region first, then the edition
+                rec("U 2030", "EUBODY U 2031", "region"),  # the region only: nothing to lapse
+                rec("V 2030", "V 2034", "set"),  # one set's own line, no other set: maybe regional
+                rec("W 2030", "EUBODY W 2031", "region"),
+                rec("X 2030", "X 2034"),  # filed before #502, no `why`: votes
+                rec("Y/2030", "y 2030", "edition"),  # its own successor by the fold: no lapse
+            ]
+        },
+        "International": {
+            "records": [
+                rec("T 2030", "T 2034", "edition"),
+                rec("U 2030"),
+                rec("W 2030", "USBODY W 2031", "region"),  # both regions: still no edition
+                rec("X 2030", "X 2034", "edition"),
+                rec("Y/2030", "y 2030", "edition"),
+            ]
+        },
+    }
+    checks.write_text(json.dumps({"sets": sets}), encoding="utf-8")
+    found, listed = pe.read_checks(str(checks))
+    assert found == {"t 2030": ("T 2030", "T 2034"), "x 2030": ("X 2030", "X 2034")}
+    # for the owner: nothing of them lapses (a tag that is its own successor is neither)
+    assert listed == ["U 2030", "V 2030", "W 2030"]
+    # an edition answer that is not `superseded` still blocks the vote
+    sets["International"]["records"][0] = rec("T 2030")
+    checks.write_text(json.dumps({"sets": sets}), encoding="utf-8")
+    found, listed = pe.read_checks(str(checks))
+    assert "t 2030" not in found and "T 2030" in listed
+
+
 RECORD = {"tag": "A 2030", "status": "superseded", "superseded_by": "A 2034"}
 MALFORMED_CHECKS = [  # (a guideline_checks.json the lapse refuses, the words the refusal names)
     ("{", "JSONDecodeError"),

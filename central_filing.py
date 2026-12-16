@@ -17,7 +17,6 @@ if HERE not in sys.path:  # the tools are no package; a test loads maintain.py b
 from central_records import (  # noqa: E402
     CENTRAL_FILE_RE,
     EDITIONS,
-    EVERY_SET_BY_REGION,
     REGION_PREFIX,
     REGION_STATUSES,
     central_now,
@@ -25,7 +24,6 @@ from central_records import (  # noqa: E402
     central_slug,
     central_summary,
     region_date,
-    region_lapse,
 )
 from central_seal import (  # noqa: E402
     file_questions,
@@ -143,7 +141,7 @@ class EditionLines:
 
     def file(self, s, n, mine, today, by_set):
         idx = cme.guideline_records(s)
-        file_lines(s, mine, today, {t: region_keep(idx.get(t)) for t in mine}, "edition")
+        file_lines(s, mine, today, {t: region_keep(idx.get(t)) for t in mine}, self.why)
 
 
 class RegionLines:
@@ -182,7 +180,7 @@ class RegionLines:
             sup,
             today,
             {t: {"region_checked": cme.iso(today), "region_status": "superseded"} for t in sup},
-            "region",
+            self.why,
         )
         for by in new:  # the region's own guideline, new to the set: asked of the region today
             cme.guideline_records(s)[by].update(
@@ -208,7 +206,7 @@ class SetLines:
         return None
 
     def file(self, s, n, mine, today, by_set):
-        file_lines(s, mine, today, why="set")
+        file_lines(s, mine, today, why=self.why)
         for t, r in mine.items():
             by_set.setdefault(t, {})[n] = (r["status"], r["superseded_by"])
 
@@ -229,7 +227,7 @@ def file_central(args, doc, path, sets, tags, today, marked=frozenset()):
             texts.append((os.path.basename(f), questions, cme.read_text(f)))
     refuse_answered_twice(texts)
     filed, regional_filed, missing, bad_total, not_listed, notes_to_check = {}, {}, [], 0, [], {}
-    held, not_filed, by_set, read, not_read_all = [], [], {}, 0, []
+    not_filed, by_set, read, not_read_all = [], {}, 0, []
     tallies = {"filed": filed, "regional_filed": regional_filed}
     for f in args.results:
         kind, name = results_kind(f, sets, args.region)
@@ -272,10 +270,6 @@ def file_central(args, doc, path, sets, tags, today, marked=frozenset()):
             elif filer.downgrades and not_read(r):
                 results[t], why = cme.downgrade_not_read(r)
                 downgraded.append({"set": name, "tag": t, "why": why})
-            elif r["status"] == "superseded":
-                if region_lapse(sets, t, {n: ("superseded", filer.why) for n in targets[t]}):
-                    held.append({"set": name, "tag": t, "why": EVERY_SET_BY_REGION})
-                    del results[t]
         to_check = sorted(t for t, r in results.items() if central_note_problem(r))
         if to_check:
             notes_to_check.setdefault(name or EDITIONS, []).extend(to_check)
@@ -316,8 +310,6 @@ def file_central(args, doc, path, sets, tags, today, marked=frozenset()):
         "not_filed": not_filed,
         # `current` lines filed `uncertain`: no page read (#504); listed again next run
         "not_read": not_read_all,
-        # lines not filed: they would make a region's guideline lapse claims (#502); the owner's
-        "held": held,
         # tags the sets' own lines (one list per set) disagree on, for the owner (#502)
         "differs": sorted(t for t, v in by_set.items() if len(set(v.values())) > 1),
         "notes_to_check": {k: sorted(v) for k, v in notes_to_check.items()},
