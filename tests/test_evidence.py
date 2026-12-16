@@ -221,9 +221,10 @@ def test_the_rarer_keyword_counts_for_more_than_a_word_of_every_abbreviation_lis
 
 def test_when_the_tagged_document_answers_only_it_does(hf):
     words = ["HFpEF", "mildly reduced"]
-    assert {p["tag"] for p in cme.match_passages(hf, words)[0]} == {"ESC HF 2026", "ESC AF 2024"}
+    untagged = [p["tag"] for p in cme.match_passages(hf, words)[0]]
+    assert untagged == ["ESC HF 2026"] * 2 + ["ESC AF 2024"]  # a document gives at most two
     tagged, _ = cme.match_passages(hf, words, tag="ESC HF 2026")
-    assert [p["tag"] for p in tagged] == ["ESC HF 2026"] * 2  # a document gives at most two
+    assert [p["tag"] for p in tagged] == ["ESC HF 2026"] * 3  # alone, it fills `top` (#586)
     # a file kept under two tags answers to either
     also, _ = cme.match_passages(hf, words, tag="ESC atrial fibrillation 2024")
     assert [p["locator"] for p in also] == ["p. 27"]

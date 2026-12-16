@@ -15,7 +15,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:  # the tools are no package; a test loads maintain.py by path
     sys.path.append(HERE)
 
-from central_records import CENTRAL_FILE_RE  # noqa: E402
+from central_records import CENTRAL_FILE_RE, EDITIONS, REGION_PREFIX  # noqa: E402
 from maintain_engine import cme  # noqa: E402
 
 # Part A's results reach Part B through a hand-over (#505): Part A seals them (`--seal DIR`: one
@@ -70,12 +70,76 @@ def refuse_twice(name, text):
         )
 
 
+# Part B recreates the results files, not their lists (#620), so `--results` takes every tag cited
+# as asked: a tag given a result by two files that file into the same place would be filed by the
+# order of --results, both files matching their seal. The places a file files into are its
+# questions (file_questions): an edition file's is every set's edition, a region file's its set's
+# region, a set's own file both questions of its set (as before #502). Two files sharing a question
+# for one tag are refused, by --seal and by --results; an edition and a region file naming one tag
+# are two questions and stay allowed (#502). A line the parser cannot read files nothing and does
+# not count. The rule goes by the files' names alone, so --seal (no blueprint, no sets) and
+# --results refuse the same files.
+EVERY_SET = None  # an edition file's question is asked of every set citing the tag
+
+
+def file_questions(kind, set_slug=None):
+    """The questions a results file answers, as (question, set slug) pairs: kind is "editions",
+    "regional" or "set" (results_kind's kinds); EVERY_SET stands for every set."""
+    if kind == "editions":
+        return {("edition", EVERY_SET)}
+    if kind == "regional":
+        return {("region", set_slug)}
+    return {("edition", set_slug), ("region", set_slug)}
+
+
+def name_questions(name):
+    """file_questions of a results file by its name (<prefix>_results_<n>.md), as --seal reads it."""
+    prefix = CENTRAL_FILE_RE.match(name).group(1)
+    if prefix == EDITIONS:
+        return file_questions("editions")
+    if prefix.startswith(REGION_PREFIX):
+        return file_questions("regional", prefix[len(REGION_PREFIX) :])
+    return file_questions("set", prefix)
+
+
+def share_a_question(q1, q2):
+    """True when two files' questions (file_questions) meet: one question of one set, or an edition
+    file's beside a set's edition."""
+    return any(a == b and (s == t or EVERY_SET in (s, t)) for a, s in q1 for b, t in q2)
+
+
+def tags_answered_twice(files):
+    """[(tag, file, file)] for each tag given a readable result by two files sharing a question
+    (#620), sorted; `files` is [(name, questions, text)], one entry a file."""
+    read = [
+        (name, q, set(cme.parse_tag_results(text.lstrip("\ufeff"))[0])) for name, q, text in files
+    ]
+    out = set()
+    for i, (n1, q1, t1) in enumerate(read):
+        for n2, q2, t2 in read[i + 1 :]:
+            if share_a_question(q1, q2):
+                out.update((t, n1, n2) for t in t1 & t2)
+    return sorted(out)
+
+
+def refuse_answered_twice(files):
+    """Dies when two results files give one tag a result for one question (tags_answered_twice)."""
+    twice = tags_answered_twice(files)
+    if twice:
+        cme.die(
+            "%s: two files give a tag a result for the same question, so which line is filed would "
+            "turn on the order of --results, which the seal does not hold; the checker of the list "
+            "the tag is not on leaves its line out (nothing sealed or filed)"
+            % "; ".join("%s in %s and %s" % x for x in twice)
+        )
+
+
 def seal_central(args):
     """--seal DIR: the hash of each results file in DIR, written to DIR/results.digest as
     `<sha256>  <file name>` lines, sorted by name (#505)."""
     if not os.path.isdir(args.seal):
         cme.die("--seal names a folder of results files: %s" % args.seal)
-    files = {}
+    files, texts = {}, []
     for name in sorted(os.listdir(args.seal)):
         m = CENTRAL_FILE_RE.match(name)
         if m and m.group(2) == "results":
@@ -84,6 +148,8 @@ def seal_central(args):
             lines = len(cme.TAG_LINE_RE.findall(data.decode("utf-8", "replace")))
             files[name] = {"sha256": results_digest(name, data), "lines": lines}
             refuse_twice(name, data.decode("utf-8"))
+            texts.append((name, name_questions(name), data.decode("utf-8")))
+    refuse_answered_twice(texts)
     path = os.path.join(args.seal, DIGEST_FILE)
     with open(path, "w", encoding="utf-8", newline="\n") as fh:
         fh.write("".join("%s  %s\n" % (v["sha256"], n) for n, v in files.items()))

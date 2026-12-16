@@ -11,7 +11,7 @@ import os
 import pytest
 
 from test_evidence import ei
-from test_evidence_cards import BLUEPRINT, index
+from test_evidence_cards import BLUEPRINT, NEW_GADGET, OLD_GADGET, index, replaced_index
 
 pytestmark = pytest.mark.skipif(not ei.has_fts5(), reason="this Python's sqlite3 has no FTS5")
 
@@ -254,3 +254,34 @@ def test_the_cards_carry_a_rows_context_and_expanded_wording(work, monkeypatch):
     assert cited["source"] == "cards" and cited["expanded"].startswith("Do not offer sprocket")
     assert cited["context"] == "Widget carriers" and cited["unexplained"] == ["QQ"]
     assert any(r.get("expanded") for c in cards[1:] for r in c["rows"])
+
+
+def test_a_card_read_from_a_newer_edition_serves_the_point_before_and_after_the_overlay(work):
+    # issue #548: the build gave the card the newer edition's rows under the blueprint's tag
+    header, lines = replaced_index()
+    lines = lines[:3] + PAGE_4 + lines[3:]
+    ei.write_db(work.p("library.db"), header, lines)
+    chain = {ei.tag_key(OLD_GADGET): NEW_GADGET}
+    cards, _ = ei.build_cards(work.p("library.db"), BLUEPRINT, "2031-01-02", editions=chain)
+    ei.write_cards(work.p("cards.jsonl"), cards)
+
+    def gadget(points):
+        work.write("plan.json", plan(points))
+        said, _, got = handed(work)
+        card = next((c for c in got["items"][0]["cards"] if c["point"] == 3), None)
+        return said, card
+
+    # the plan cites the old tag (an edition the owner confirmed, no central record yet)
+    said, card = gadget(POINTS)
+    assert (card["tag"], card["edition"]) == (OLD_GADGET, NEW_GADGET)
+    assert card["rows"][0]["text"].startswith("Gadget work-up") and said["left_out"] == {}
+    # the central records overlaid the point with the newer tag: the same card, under it
+    points = list(POINTS)
+    points[2] = points[2].replace(OLD_GADGET, NEW_GADGET)
+    said, card = gadget(points)
+    assert card["tag"] == NEW_GADGET and "edition" not in card and said["left_out"] == {}
+    assert "`edition`" in work.read_json("topic_cards.json")["how"]
+    # an edition newer still is cited: the card settles nothing
+    points[2] = points[2].replace(NEW_GADGET, "ESC/EACTS Gadget 2040")
+    said, card = gadget(points)
+    assert card is None and said["left_out"] == {"tag_changed": 1}
