@@ -430,8 +430,15 @@ def test_a_figure_under_an_ungated_kind_needs_a_signature_as_a_threshold_does():
     assert cme.claim_needs_signature(trial) is False
 
 
-def needs(statement, kind="recommendation"):
-    return cme.claim_needs_signature(claim("X1", kind=kind, statement=statement))
+def needs(statement, kind="recommendation", year=2025):
+    """Through the claim, as the engine asks: its source's year is 2025 unless given."""
+    source = {"title": "A made-up text", "body": "A made-up society", "year": year}
+    return cme.claim_needs_signature(claim("X1", kind=kind, statement=statement, source=source))
+
+
+def by_form(statement):
+    """The form alone, with no source to compare a year with (`claim_figures` of a statement)."""
+    return cme.claim_figures(statement) > 0
 
 
 @pytest.mark.parametrize(
@@ -505,7 +512,7 @@ def test_a_number_from_1900_to_2099_with_no_name_beside_it_is_a_figure(statement
     ],
 )
 def test_an_editions_year_beside_a_name_is_not_a_figure(statement):
-    assert needs(statement) is False
+    assert by_form(statement) is False
 
 
 @pytest.mark.parametrize(
@@ -638,13 +645,13 @@ def test_an_editions_year_beside_a_name_is_not_a_figure(statement):
 def test_a_unit_or_quantity_word_after_the_number_makes_it_a_figure_beside_any_name(after):
     """#557: `WS 2000 units` and `the 2000 Widget ...` are quantities when a unit or a quantity
     word follows, whatever stands before."""
-    assert needs("Offer adults Sprocketol 2000 %s." % after) is True
-    assert needs("Keep the widget count at WS 2000 %s." % after) is True
-    assert needs("The gizmo guideline 2000 %s." % after) is True
-    assert needs("Aim for the 2000 %s Widget target." % after) is True
+    assert by_form("Offer adults Sprocketol 2000 %s." % after) is True
+    assert by_form("Keep the widget count at WS 2000 %s." % after) is True
+    assert by_form("The gizmo guideline 2000 %s." % after) is True
+    assert by_form("Aim for the 2000 %s Widget target." % after) is True
     # the same sentences without the quantity word hold a year
-    assert needs("Offer adults Sprocketol 2000.") is False
-    assert needs("Aim for the 2000 Widget target.") is False
+    assert by_form("Offer adults Sprocketol 2000.") is False
+    assert by_form("Aim for the 2000 Widget target.") is False
 
 
 @pytest.mark.parametrize(
@@ -702,7 +709,7 @@ def test_a_unit_or_quantity_word_after_the_number_makes_it_a_figure_beside_any_n
 def test_the_year_rules_edges(statement, figure):
     """Review of #566: the range's ends, the words that stand only after a year, acronyms that
     are spelled as a unit, and `units` in any case."""
-    assert needs(statement) is figure
+    assert by_form(statement) is figure
 
 
 SPELLED = [
@@ -742,6 +749,169 @@ def test_a_spelled_out_duration_is_a_figure_for_every_number_word(word):
     assert needs("Reassess the flange within %s minutes." % word) is True
     assert needs("Refit the gizmo every %s to %s weeks." % (word, word)) is True
     assert needs("Reassess the flange within %s widgets." % word) is False
+
+
+@pytest.mark.parametrize(
+    "statement",
+    [
+        "Reassess the flange within thirty seconds.",
+        "Refit the gizmo after one hundred days.",
+        "Refit the gizmo after a hundred days.",
+        "Refit the gizmo within two thousand hours.",
+        "Refit the gizmo within an hour.",
+        "Reassess the flange after a week.",
+        "Reassess the flange every half an hour.",
+        "Offer adults two thousand units of sprocket therapy.",
+        "Offer adults nineteen hundred units of sprocket therapy.",
+        "Offer adults five milligrams of sprocketol.",
+        "Offer adults two tablets of sprocketol.",
+        "Instil three drops into the flange.",
+    ],
+)
+def test_a_spelled_out_amount_or_time_is_a_figure(statement):
+    """#565 items 1 to 3 and the spelled thousands: seconds, hundred and thousand, `an hour`,
+    and a number word before a unit that is no time."""
+    assert needs(statement) is True
+    assert needs(statement, "mechanism") is True
+    assert by_form(statement) is True
+
+
+@pytest.mark.parametrize(
+    "statement",
+    [
+        "For a second or later crack, offer a refit.",  # an ordinal, not a time
+        "Offer a refit on the day of the widget count.",
+        "Sprocket therapy takes a week-long course.",
+        "Refit the gizmo within hundreds of widgets.",
+    ],
+)
+def test_a_word_that_only_looks_like_a_spelled_time_is_no_figure(statement):
+    assert needs(statement) is False
+
+
+@pytest.mark.parametrize(
+    "statement",
+    [
+        # a value after a word that also stands before a label (#565 item 4)
+        "Refit when the widget level 30 is reached.",
+        "Keep the sprocket factor 30 or lower.",
+        "Refit at step 30 of the count.",
+        "Keep the lead 30 from the flange.",
+        "Add part 250 of the sprocket mix.",
+        "Refit when the widget level 5.5 is reached.",
+        "Keep the widget level 14 through the refit.",
+        "Keep the sprocket factor 0.5 through the refit.",
+        "Hold the widget level 3-4-5 through the refit.",
+        # what follows the number reads as a quantity, after any of the words
+        "Keep the widget level 5 mmol/L through the refit.",
+        "Keep the sprocket factor 5 or lower.",
+        "Refit when the widget level 1 h after the count is high.",
+        "Offer gizmo type 2 mg daily.",
+        "Offer gizmo grade 3 units daily.",
+        "Keep the flange at stage 4 % of its width.",
+    ],
+)
+def test_a_value_after_a_label_word_is_a_figure(statement):
+    assert needs(statement) is True
+    assert by_form(statement) is True
+
+
+@pytest.mark.parametrize(
+    "statement",
+    [
+        "Offer a refit in type 2 widget failure.",
+        "Refit the flange in grade 3 wear (evidence level 3).",
+        "Add a sprocket at Step 2 of the widget ladder.",
+        "In stage 4 wear with factor 10 loss, refit (class 1, LoE 2).",
+        "Read lead 2 of the gizmo trace, as Table 14 and section 4.3 set out.",
+        "Refit the flange as part 2 of the widget pathway (level 1-2).",
+        "Offer a refit in trisomy 21 and in serogroup 19 carriers.",
+        "Follow recommendation 112 and statement 2000 of the widget text.",
+    ],
+)
+def test_a_label_after_its_word_is_no_figure(statement):
+    """A type, grade, stage, class or table keeps any number; level, factor, step, lead and part
+    keep a whole number up to 13."""
+    assert needs(statement) is False
+    assert by_form(statement) is False
+
+
+@pytest.mark.parametrize(
+    "statement",
+    [
+        # the residue of #557: a name, then a number that is no edition's year of this source
+        "Refit when the WCK 2000 is reached.",
+        "Stop the sprocket when the AST 2000 threshold is crossed.",
+        "In adults give Sprocketol 2000 once before the refit.",
+        "Offer adults Sprocketol 2000 points.",
+        "Offer adults Sprocketol 2000 q8h.",
+        "Offer adults Sprocketol 2000, then stop.",
+        "Offer adults Sprocketol 2000 (units).",
+        "Offer adults Sprocketol 2000 [IU].",
+        "Give a 2000 Sprocketol bolus.",
+        "Keep under the 2000 international limit.",
+        "Follow the standards 2000.",
+        "Keep Platelets 2000.",
+        "Titrate to Level 2000.",
+        "Give Sprocketol 2000.",
+        # an earlier edition, or another text, named in the statement: the safe side
+        "WS 2025 carries over from its 2014 guideline the advice to refit.",
+        "For a cracked flange, WS/GS 2025 advises a refit (WS-GS-FS 2017).",
+    ],
+)
+def test_a_number_beside_a_name_is_a_year_only_when_it_is_the_sources_year(statement):
+    """#565 item 5: by its form alone each of these holds no figure (a year beside a name); the
+    claim's source is of 2025, so the number is not its edition's year."""
+    assert by_form(statement) is False
+    assert needs(statement) is True
+    assert needs(statement, "mechanism") is True
+
+
+@pytest.mark.parametrize(
+    "statement, year",
+    [
+        ("WS 2023 recommends sprocket therapy for a first widget failure.", 2023),
+        ("The 2021 WS guideline recommends a refit for a cracked flange.", 2021),
+        ("WS 2023 (LoE 2) and the 2023 Widget Society text both prefer a refit.", 2023),
+        ("The flange standards 2026 prefer a refit.", 2026),
+    ],
+)
+def test_the_sources_own_year_beside_a_name_is_no_figure(statement, year):
+    assert needs(statement, year=year) is False
+    assert needs(statement, year=year + 1) is True
+    assert needs(statement, year=year - 1) is True
+
+
+@pytest.mark.parametrize("year", [None, "2023", 2023.0, True, [2023]])
+def test_a_source_without_a_year_has_no_editions_year(year):
+    """A product text or a page with no year: no number in the statement is taken as a year."""
+    assert needs("WS 2023 recommends sprocket therapy.", year=year) is True
+    assert needs("Refit the flange when it cracks.", year=year) is False
+
+
+def test_a_claim_without_a_source_has_no_editions_year():
+    for source in (None, "WS 2023", {}):
+        c = {"kind": "recommendation", "statement": "Give Sprocketol 2000.", "source": source}
+        assert cme.claim_needs_signature(c) is True
+    assert cme.claim_needs_signature({"kind": "mechanism", "statement": "WS 2023 says so."}) is True
+
+
+def test_a_year_the_source_does_not_hold_is_counted_and_still_taken_out():
+    """Left in place, `GS 2099` would let `its 2025 GS` be read as a year and `2099 studies` as
+    a count, so a flag that the form alone gives would be lost (the random check found it)."""
+    statement = "Follow its 2025 GS 2099 studies."
+    assert by_form(statement) is True
+    assert needs(statement, year=2025) is True
+    assert cme.claim_figures("WS 2014 and WS 2023 agree.", 2023) == 1
+    assert cme.claim_figures("WS 2014 and WS 2023 agree.", 0) == 2
+    assert cme.claim_figures("WS 2014 and WS 2023 agree.") == 0
+
+
+def test_the_sources_year_does_not_make_a_quantity_a_year():
+    """The form still decides first: a unit after the number, or no name beside it."""
+    assert needs("Offer adults Sprocketol 2025 units daily.", year=2025) is True
+    assert needs("Use a dose of 2025.", year=2025) is True
+    assert needs("Keep the widget count above 2025.", year=2025) is True
 
 
 def test_a_tier_3_figure_under_another_kind_is_taught_only_with_a_second_source():
