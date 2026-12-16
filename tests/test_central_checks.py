@@ -1037,29 +1037,9 @@ def test_a_region_line_is_never_downgraded_for_a_page_not_read(copy_):
 
 
 def bank_read_checks(path):
-    """The claims bank's `audit.read_checks` (clinical-cme-claims tools/audit.py at 88e93fa), copied
-    here so the test sees what the bank's weekly lapse would read; its tag key is the engine's
-    (case, white space and punctuation folded, as the bank's `_key` does)."""
-    _key = pc.ei().tag_key
-    with open(path, encoding="utf-8") as fh:
-        data = json.load(fh)
-    sets = data["sets"]
-    seen = {}
-    for name in sets:
-        for r in sets[name]["records"]:
-            tag, new = r["tag"], r.get("superseded_by")
-            over = r.get("status") == "superseded" and isinstance(new, str) and bool(new.strip())
-            seen.setdefault(_key(tag), []).append((tag, new if over else None))
-    found, one_set_only = {}, []
-    for key, rows in seen.items():
-        news = [new for _tag, new in rows if new]
-        if not news:
-            continue
-        if len(news) < len(rows):
-            one_set_only.append(rows[0][0])
-        elif _key(news[0]) != key:
-            found[key] = (rows[0][0], news[0])
-    return found, sorted(one_set_only)
+    """The claims bank's `audit.read_checks`: since #569 a word-for-word copy of
+    `passage_editions.read_checks`, so the test sees what the bank's weekly lapse would read."""
+    return load_script("passage_editions").read_checks(path)
 
 
 def test_one_sets_own_line_for_a_tag_no_other_set_holds_is_held(copy_):

@@ -279,6 +279,8 @@ MALFORMED_CHECKS = [  # (a guideline_checks.json the lapse refuses, the words th
     ('{"sets": null}', '"sets" object'),
     ('{"sets": {"International": {}}}', '"records" list'),
     ('{"sets": {"International": {"records": null}}}', '"records" list'),
+    ('{"sets": {"I": {"records": {}}}}', '"records" list'),  # the review's inversions (#635)
+    ('{"sets": {"I": {"records": [{"tag": 5}]}}}', "record 1 has no tag"),
     ('{"sets": {"International": [%s]}}' % json.dumps(RECORD), '"records" list'),
     ('{"sets": {"International": {"records": ["A 2030"]}}}', "record 1 has no tag"),
     ('{"sets": {"International": {"records": [{"status": "current"}]}}}', "record 1 has no tag"),
