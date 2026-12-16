@@ -870,8 +870,14 @@ def list_central(args, sets, tags, today):
     for x in lists:
         numbers[x["prefix"]] = n = numbers.get(x["prefix"], 0) + 1
         stem = os.path.join(args.list, "%s_%%s_%d.md" % (x["prefix"], n))
-        # each list's part of the searches, by its tags (rounded down: the rest stays spare)
-        part = None if args.searches is None else args.searches * len(x["items"]) // max(total, 1)
+        # each list's part of the searches, by its tags (rounded down), and never more than one a
+        # tag and a second for every other tag (#559: a short list); the rest stays spare
+        part = None
+        if args.searches is not None:
+            part = min(
+                args.searches * len(x["items"]) // max(total, 1),
+                int(math.ceil(CENTRAL_SEARCHES_PER_TAG * len(x["items"]))),
+            )
         write_central_list(
             stem % "checks", x["title"], x["region"], x["items"], today, part, x["question"]
         )
@@ -1077,7 +1083,7 @@ def cmd_central_checks(args):
     --region-checks, REGION_CHECKS, a run). With --region SET: that set alone, both questions on one
     line (<set>_checks_<n>.md), as before #502. With --searches N (the web searches the run has for
     these checks, #500): only the checks N covers (N / CENTRAL_SEARCHES_PER_TAG, the region's first),
-    each list naming its part of N; `held_back` counts the checks left for the next run.
+    each list naming its part of N (at most 1.5 a tag, #559); `held_back` counts the checks left for the next run.
     --results F (repeatable): the checkers' `Tag:` lines filed, each checked today: an edition line
     into every set citing the tag, a region line into its set (its `region_*` fields; `superseded`
     there replaces the tag in that set alone), a set's line into that set; a line that would leave a
