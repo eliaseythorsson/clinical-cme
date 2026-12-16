@@ -12,7 +12,10 @@ import hashlib
 import json
 import math
 import os
+import shutil
 import statistics
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -1033,6 +1036,32 @@ def test_a_region_line_is_never_downgraded_for_a_page_not_read(copy_):
     assert r["region_status"] == "current" and "not_read" not in r
 
 
+def test_a_region_line_is_held_when_the_other_set_has_a_new_edition(copy_):
+    """#628 (#624 review): a region's `superseded` that would leave the tag superseded in every
+    set is held for the owner even when the other set's record was superseded by an edition: the
+    region's answer may be a regional alternative, so the claims must not lapse by it."""
+    gc = copy_ / "gc.json"
+    a = sorted(records(gc, "Europe"))[0]
+
+    def change(name, idx):
+        if name == "International":
+            idx[a].update(status="superseded", superseded_by=a + " NEW", why="edition", since=DAY)
+            idx[a + " NEW"] = rec(a + " NEW", DAY)
+
+    edit_records(gc, change)
+    Path(copy_ / "region-europe_results_1.md").write_text(
+        "Tag: %s | superseded | EUBODY Widgets 2026 | https://example.org/a | the region's body\n"
+        % a
+    )
+    filed = central(copy_, "--results", str(copy_ / "region-europe_results_1.md"))
+    assert filed["held"] == [
+        {"set": "Europe", "tag": a, "why": "superseded in every set, by a region"}
+    ]
+    assert records(gc, "Europe")[a]["status"] == "current"
+    assert "EUBODY Widgets 2026" not in records(gc, "Europe")
+    assert lapses(gc) == {} and central(copy_, "--validate")["valid"]
+
+
 # ---------------------------------------------------------------- #571 review: the readers' view
 
 
@@ -1527,6 +1556,51 @@ def test_a_finding_from_a_search_is_not_downgraded(copy_):
     assert filed["not_read"] == [] and filed["filed"]["editions"]["superseded"] == 1
 
 
+def test_a_sets_own_line_without_a_page_read_is_filed_uncertain_too(copy_):
+    """#504 holds for a set's own list (both questions on one line) as for an edition list: only
+    the region's list files a `current` without a page read as written (#628)."""
+    gc = copy_ / "gc.json"
+    out = central(copy_, "--list", str(copy_ / "lists"), "--region", "Europe")
+    ch = out["checkers"][0]
+    a = listed(ch["list"])[0]
+    Path(ch["results"]).write_text(
+        "Tag: %s | current | - | search: https://example.org/a | latest edition\n" % a
+    )
+    filed = central(copy_, "--results", ch["results"])
+    assert filed["not_read"] == [
+        {"set": "Europe", "tag": a, "why": "the source was a search result"}
+    ]
+    assert filed["filed"]["Europe"]["uncertain"] == 1 and filed["filed"]["Europe"]["current"] == 0
+    r = records(gc, "Europe")[a]
+    assert r["status"] == "uncertain" and r["not_read"] is True
+
+
+def test_an_edition_line_may_answer_a_successor_that_one_set_alone_cites(copy_):
+    """An edition results file without its list may answer every tag cited now by any set, each
+    down its own set's chain (#628): a successor cited by one set alone is filed into that set,
+    whichever set it is, and into no other."""
+    gc = copy_ / "gc.json"
+    a, b = sorted(records(gc, "Europe"))[:2]
+    by = {"International": (a, "INTBODY A 2026", "set"), "Europe": (b, "EUBODY B 2026", "region")}
+
+    def change(name, idx):
+        t, new, why = by[name]
+        idx[t].update(status="superseded", superseded_by=new, why=why, since=DAY)
+        idx[new] = rec(new, DAY)
+
+    edit_records(gc, change)
+    Path(copy_ / "editions_results_1.md").write_text(
+        "Tag: INTBODY A 2026 | current | - | https://example.org/a | latest edition\n"
+        "Tag: EUBODY B 2026 | current | - | https://example.org/b | latest edition\n"
+    )
+    filed = central_on("2027-01-10", copy_, "--results", str(copy_ / "editions_results_1.md"))
+    assert filed["not_listed"] == [] and filed["filed"]["editions"]["current"] == 2
+    for name, (_, new, _) in by.items():
+        assert records(gc, name)[new]["last_checked"] == "2027-01-10"
+    assert "INTBODY A 2026" not in records(gc, "Europe")
+    assert "EUBODY B 2026" not in records(gc, "International")
+
+
 def test_lists_carry_the_routes_for_a_blocked_page(copy_):
     """#504: the routes are data, written into each list (the general order, and for a NICE
     guidance its own history page); none goes round a bot check."""
@@ -1641,12 +1715,15 @@ def test_the_modules_of_central_checks_import_only_from_those_above_them():
     for name in CENTRAL_MODULES:
         with open(os.path.join(root, name + ".py"), encoding="utf-8") as fh:
             tree = ast.parse(fh.read())
-        loads = {
-            x.module
-            for x in ast.walk(tree)
-            if isinstance(x, ast.ImportFrom) and x.module in CENTRAL_MODULES
-        }
-        assert loads <= above[name], name
+        loads = set()
+        for x in ast.walk(
+            tree
+        ):  # `import central_seal` as well as `from central_seal import` (#628)
+            if isinstance(x, ast.ImportFrom):
+                loads.add(x.module)
+            elif isinstance(x, ast.Import):
+                loads |= {a.name for a in x.names}
+        assert loads & set(CENTRAL_MODULES) <= above[name], name
     assert sorted(f for f in os.listdir(root) if f.startswith("central_")) == sorted(
         x + ".py" for x in CENTRAL_MODULES if x.startswith("central_")
     )
@@ -1663,3 +1740,60 @@ def test_every_file_maintain_loads_is_named_where_a_run_compiles_or_copies_it():
     with open(os.path.join(root, ".github", "workflows", "tests.yml"), encoding="utf-8") as fh:
         ci = fh.read()
     assert "maintain.py maintain_engine.py central_*.py" in ci
+
+
+LOADER_PROBE = """
+import json, os, sys, types
+path = sys.argv[1]
+root = os.path.dirname(os.path.abspath(path))
+siblings = ("maintain_engine", "central_records", "central_seal", "central_lists", "central_filing")
+
+def load():  # maintain.py by its path, as a test does, with no bytecode of its own written
+    m = types.ModuleType("maintain")
+    m.__file__ = path
+    with open(path, encoding="utf-8") as fh:
+        exec(compile(fh.read(), path, "exec"), m.__dict__)
+
+out = {"before": root in sys.path}
+load()
+first = {n: sys.modules[n] for n in siblings}
+load()
+out["fresh"] = sorted(n for n in siblings if sys.modules[n] is not first[n])
+out["root_in_path"] = sys.path.count(root)
+out["dont_write_bytecode"] = sys.dont_write_bytecode
+print(json.dumps(out))
+"""
+
+
+def test_maintain_loads_its_modules_afresh_from_anywhere_and_writes_no_bytecode(tmp_path):
+    """#628 (#624 review): maintain.py's three loader lines. Loaded by its path from another
+    folder (not on sys.path), it finds its modules (its folder added to sys.path once, however
+    often it is loaded), loads them afresh with each load, and writes no bytecode beside them,
+    leaving `sys.dont_write_bytecode` as it found it. Run on a copy, so nothing touches the repo."""
+    root = os.path.dirname(os.path.abspath(MAINTAIN))
+    copy = tmp_path / "copy"
+    scripts = os.path.join("plugins", "clinical-cme", "skills", "clinical-cme", "scripts")
+    shutil.copytree(
+        os.path.join(root, scripts),
+        str(copy / scripts),
+        ignore=shutil.ignore_patterns("__pycache__"),
+    )
+    for name in CENTRAL_MODULES:
+        shutil.copy(os.path.join(root, name + ".py"), str(copy))
+    work = tmp_path / "elsewhere"
+    work.mkdir()
+    r = subprocess.run(
+        [sys.executable, "-I", "-c", LOADER_PROBE, str(copy / "maintain.py")],
+        cwd=str(work),
+        capture_output=True,
+        text=True,
+    )
+    assert r.returncode == 0, r.stderr
+    out = json.loads(r.stdout)
+    assert out == {
+        "before": False,
+        "fresh": sorted(CENTRAL_MODULES[:-1]),
+        "root_in_path": 1,
+        "dont_write_bytecode": False,
+    }
+    assert sorted(str(p.relative_to(copy)) for p in copy.rglob("*.pyc")) == []
