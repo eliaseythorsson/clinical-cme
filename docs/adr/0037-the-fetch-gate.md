@@ -1,7 +1,8 @@
 # The fetch gate: the plugin answers the web-permission request for its helpers' pages
 
-Status: accepted (2026-12-16, unreleased; issue #555). One point is not yet shown: that a
-session in the Claude app runs a synced plugin's hooks (the owner's check, below).
+Status: accepted (2026-12-16; issue #555). The owner's check (below) was run on 2026-12-16 in
+a cloud session from the Claude app: the hook runs and decides as designed, but the app asks
+the learner about each new site all the same (§ Measured in the app).
 
 ## Decision
 
@@ -85,6 +86,9 @@ So a hook is the one route a plugin has, and it fails safe.
   host by a disguised shell command; the host is then one name (no tree, no registry, no open
   host), the log marks every fetch it allows as `listed-own`, and the same shell could have
   fetched directly.
+- **Not for the examiner's own fetches.** A part graded without an evidence file is checked in
+  the main chat (`grading_verify.md`), where the gate says nothing: the learner's permissions
+  decide, and the learner is asked.
 - **Inert where the hook does not run**: a Cowork session in the desktop app (it fetches with
   `mcp__workspace__web_fetch`, which the matcher does not name), a fetch carried out by the
   product's own `web-fetch` subagent, settings that turn hooks off, no `python3`. All fall back
@@ -127,3 +131,29 @@ line for each, with the helper's name as the app gives it: `allow` and `deny` li
 gate works; `none … bare-name` lines mean the app sends the bare name, and the gate stays
 silent until that is decided with this evidence. A claim cited by DOI shows the redirect: one
 line for `doi.org`, then one for the publisher's host.
+
+## Measured in the app (2026-12-16)
+
+The owner's check, then a sweep of 82 DOIs (one for each prefix and journal of the bank at
+1321b56), by `clinical-cme:cme-checker` and `clinical-cme:cme-author-claims` in a cloud session
+started from the Claude app:
+
+- **The gate works.** The input names the helper by its plugin-scoped name; every listed host was
+  `allow`, every other address `deny` with its reason, no `bare-name` line. The parser was also
+  compared with the WHATWG URL parser on about 600,000 addresses built round the host's
+  boundary: no address it allows names another host.
+- **The app asks all the same.** The learner was asked to approve each new site a helper fetched,
+  including sites the gate had allowed, and also when the address was written in the helper's
+  brief. The prompt offers "Allow once", "Always for this site" and "Deny"; once the learner had
+  approved `who.int`, a new page of it was not asked about again. A `PreToolUse` allow does not
+  reach that approval, so #555 is not fixed in the app by the gate alone: the learner approves
+  each source site once. Whether that approval lasts beyond the chat is not yet known.
+- **A cross-host redirect is not handed back.** WebFetch answers `SITE_BLOCKED` ("may not leave
+  doi.org"), with no address, for most DOIs, and once named the next host
+  (`jama.jamanetwork.com`, now listed). So in the app `doi.org` reads almost nothing: the routes
+  (`checker_rules.md` §2) try PubMed by DOI first (`?term=<DOI>`, one host).
+- **Two other routes read nothing.** Europe PMC's site needs JavaScript (its API, on
+  `www.ebi.ac.uk`, is now route 2 and listed), and Elsevier's `linkinghub` page redirects by
+  script (route 3 names `sciencedirect.com/science/article/pii/<PII>`).
+- WebFetch's shared cap on a site (`RATE_LIMIT_EXCEEDED`) hit doi.org and PubMed when many
+  fetches ran at once.

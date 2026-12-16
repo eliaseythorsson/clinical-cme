@@ -374,7 +374,7 @@ def test_the_checker_brief_requires_other_routes_before_not_verified():
     assert "Read `checker_rules.md` first and whole" in brief
     for route in (
         "pubmed.ncbi.nlm.nih.gov",
-        "europepmc.org",
+        "www.ebi.ac.uk/europepmc",
         "HAL",
         "doi.org",
         "medicines.org.uk",

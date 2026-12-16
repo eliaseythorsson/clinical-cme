@@ -114,7 +114,7 @@ def test_the_routes_the_briefs_name_are_on_the_gates_list():
     for name in ("checker_rules.md", "claims_check.md"):
         named.update(re.findall(r"`((?:[a-z0-9-]+\.)+[a-z]{2,})(?:/[^`]*)?`", ref(name)))
     named = {n for n in named if not n.endswith(".md")}
-    assert {"pubmed.ncbi.nlm.nih.gov", "europepmc.org", "medicines.org.uk", "doi.org"} <= named
+    assert {"pubmed.ncbi.nlm.nih.gov", "www.ebi.ac.uk", "medicines.org.uk", "doi.org"} <= named
     for host in sorted(named):
         assert gate.judge("https://%s/x" % host, hosts)[0], host
 

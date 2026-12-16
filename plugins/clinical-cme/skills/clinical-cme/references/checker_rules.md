@@ -1,7 +1,6 @@
 # Checker rules: for every checker
 
-The rules every checker works to, and the routes it tries before it calls a source not
-reached. Read whole by the **evidence checker** (`evidence_check.md`) and the **tag checker**
+Every checker's rules, and its routes before a source is called not reached. Read whole by the **evidence checker** (`evidence_check.md`) and the **tag checker**
 (`tag_check.md`), each with its own brief; and by the assistant running a round that checks
 evidence itself, for §2.
 
@@ -27,14 +26,14 @@ evidence itself, for §2.
 A page that shows a browser check ("verify you are human"; usual on PubMed Central,
 `pmc.ncbi.nlm.nih.gov`, and NCBI Bookshelf), a login, an error, or a guideline landing page or
 PDF without the recommendation's text was **not reached**. It is never evidence, and never a
-reason to stop: do not fetch that address again, take the next route. A **refused** fetch is a
+reason to stop: do not fetch it again, take the next route. A **refused** fetch is a
 route tried, written `refused: <host>`: never go round it by a mirror, a cached copy or a shell
 fetch. A claim is "not verified" only after every route for its kind of source was tried, in
 this order:
 
 | The claim rests on | Routes, in order |
 |---|---|
-| A trial or paper | 1. the PubMed abstract page (`pubmed.ncbi.nlm.nih.gov/<PMID>`) · 2. Europe PMC (`europepmc.org`, search by title or PMID: abstract, often the full text) · 3. the publisher's open-access page, or a copy in HAL or a university repository · 4. the DOI landing page (`doi.org/<DOI>`) |
+| A trial or paper | 1. the PubMed abstract page (`pubmed.ncbi.nlm.nih.gov/<PMID>`) · 2. Europe PMC (`www.ebi.ac.uk/europepmc/webservices/rest/search?query=<PMID, DOI:… or title>&resultType=core&format=json`: abstract, often full text) · 3. the publisher's open-access page (Elsevier: `sciencedirect.com/science/article/pii/<PII>`), or a copy in HAL or a university repository · 4. `pubmed.ncbi.nlm.nih.gov/?term=<DOI>`, then `doi.org/<DOI>` |
 | A guideline recommendation | 1. the society's own guideline page or document (the body rule 2 (`standards_region.md`) names for the learner's region first) · 2. the PubMed record of the guideline paper, then routes 2–4 above for its text · 3. the society's or a journal's published summary of the guideline (executive summary, pocket version, "ten points") |
 | A drug fact (dose, indication, contraindication, interaction, approval) | 1. the regulator's product text: the SmPC on eMC (`medicines.org.uk`) or from the EMA, the label on DailyMed · 2. the national formulary or medicines agency of the learner's region |
 | A reading pointer's section (rule 8) | 1. the document's own contents page · 2. its PubMed or publisher abstract page, for the section headings |
