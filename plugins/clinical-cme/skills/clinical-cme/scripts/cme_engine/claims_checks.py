@@ -209,6 +209,27 @@ def checks_bank_claims(folder):
     return out
 
 
+def checks_bank_offered(folder):
+    """The bank's claims claims_plan.json offers its items, counted per item as `claims` counts
+    them (issue #523): {"offered": n, "usable": {"key", "teach", "card"}}, by each one's `uses`."""
+    path = os.path.join(folder, CLAIMS_PLAN_FILE)
+    try:
+        doc = json.loads(read_text(path)) if os.path.isfile(path) else {}
+    except ValueError:
+        doc = {}
+    offered = [
+        c
+        for item in (doc or {}).get("items") or []
+        for c in (item or {}).get("claims") or []
+        if isinstance(c, dict) and isinstance(c.get("id"), str)
+    ]
+    uses = [c.get("uses") if isinstance(c.get("uses"), dict) else {} for c in offered]
+    return {
+        "offered": len(offered),
+        "usable": {k: sum(bool(u.get(k)) for u in uses) for k in ("key", "teach", "card")},
+    }
+
+
 def checks_new_claims(folder, sealed):
     """The author's new claims of a part (claims_<part>.jsonl), in order."""
     path = os.path.join(folder, "claims_%s.jsonl" % checks_part(sealed))
@@ -649,7 +670,7 @@ def checks_bank_counts(folder, parts, bank, verdicts):
     """What the round did with the bank's claims (issue #422), counts only: `cited` (cited by a
     written part), `reread` (on a claims checker's list), of those `confirmed`, `disputed`
     (changed or overstated on the page) and `unreachable`, and `extra` (read again as due, with the
-    setting `claims_reread`)."""
+    setting `claims_reread`), with the claims `offered` and `usable` by use (issue #523)."""
     cited, listed = set(), {}
     for s in parts:
         cited.update(cid for cid in checks_cited(folder, s) if cid in bank)
@@ -663,6 +684,7 @@ def checks_bank_counts(folder, parts, bank, verdicts):
         "disputed": got.count("changed") + got.count("overstated"),
         "unreachable": got.count("unreachable"),
         "extra": sum(1 for c in listed.values() if c.get("reread_why") == "due"),
+        **checks_bank_offered(folder),
     }
 
 
