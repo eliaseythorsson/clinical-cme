@@ -119,6 +119,33 @@ def test_three_due_claims_unsigned_doses_first_then_least_recently_read():
     assert list(cme.claims_rereads(bank, RND).values()).count("due") == 3
 
 
+def test_an_unsigned_figure_under_another_kind_is_due_before_a_claim_that_needs_no_signature():
+    """#558 item 2 (ADR 0033 amendment, #513): among the due claims, a figure filed as a
+    recommendation and not signed is read again first, as a dose or threshold not signed is,
+    however lately it was read; once signed it has no such place."""
+    cut = "Sprocket therapy is avoided when the widget count is below 30."
+    rows = [
+        claim("a", POINT, "corroborated", checked="2025-01-01"),
+        claim("b", POINT, "corroborated", checked="2025-02-01"),
+        claim(
+            "f", POINT, "corroborated", kind="recommendation", statement=cut, checked="2026-12-01"
+        ),
+        claim("s", POINT, "signed", signed="2026-12-01", checked="2020-01-01"),
+    ]
+    bank = record_bank(rows)
+    assert cme.claims_due(bank["claims"], RND, {"s"}, n=1) == ["f"]
+    assert cme.claims_due(bank["claims"], RND, {"s"}) == ["f", "a", "b"]
+    # the same figure once signed: placed by its date alone, after the two read longer ago
+    rows[2] = dict(rows[2], standing="signed", signed="2026-12-02")
+    signed = record_bank(rows)["claims"]
+    rnd = next(  # a round whose draw has the signed figure due (about one round in ten)
+        r
+        for r in (cme.claims_round(SECRET, "S%04d" % i) for i in range(200))
+        if cme.claim_reread_draw("f", "due:" + r) < cme.CLAIMS_SIGNED_SAMPLE
+    )
+    assert cme.claims_due(signed, rnd, {"s"}) == ["a", "b", "f"]
+
+
 def test_what_a_claim_may_do_once_confirmed():
     rows = [
         claim("k", POINT, "checked"),

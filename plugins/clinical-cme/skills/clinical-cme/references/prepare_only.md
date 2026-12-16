@@ -6,8 +6,7 @@ when, is `preparing.md` §1.
 
 ## 1. Prepare only (a scheduled task, or "prepare my next round")
 
-A session whose whole job is to make sure a round is ready. The learner is not there: ask
-nothing, and never write anything about the round's content.
+The learner is not there: ask nothing, and never write anything about the round's content.
 
 1. Read the store as at the start of a round (SKILL.md, "Starting a round", step 1: `state.json`,
    `page.json`, `prepared.json`, and `cme/prefs` when it exists) and `data/guidelines.json`.
@@ -30,6 +29,8 @@ nothing, and never write anything about the round's content.
 Create (or delete) a scheduled task, daily at a quiet hour in the learner's time zone, with the
 prompt "Run the clinical-cme skill in prepare-only mode: make sure the next round is prepared.
 Do not show or describe its content." and set `settings --config '{"prepare_task": true}'` (or
-false; `requests.md` §1 for the `settings` call). It covers the days when the preparation after
-the close did not finish — the app was closed early, or the reflection was skipped — and stops
-at once when a round is ready. If this session cannot schedule tasks, say so.
+false; `requests.md` §1 for the `settings` call). Say which approval setting the task got: a
+run that has to ask waits with nobody there, so its settings need "Automatically approve" on.
+It covers the days when the preparation after the close did not finish (the app closed early,
+the reflection skipped) and stops at once when a round is ready. If this session cannot
+schedule tasks, say so.

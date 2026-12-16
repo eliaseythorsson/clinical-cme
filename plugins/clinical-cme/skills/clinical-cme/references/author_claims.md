@@ -47,7 +47,8 @@ claim the folder already holds. Memory only tells you where to look.
    fetch the page and read it at the place. Prefer tier 1 (a guideline, an EMA or FDA product
    text), then tier 2 (a trial, a systematic review), then tier 3 (a review, an open textbook,
    a society page). A search result's snippet is not a fetched page; a page that did not load
-   (sign-in, error, browser check) gives no claim.
+   (sign-in, error, browser check) or whose fetch was refused gives no claim. Never go round a
+   refusal by a mirror, a cached copy or a shell fetch: log it as `refused: <host>`.
 3. **Write each new claim** as one JSON object per line into `claims_<part>.jsonl` in the
    output folder: `claims_questions.jsonl` for the short questions, `claims_case.jsonl` for the
    case (`Parts: all` writes both). Ids are `qc1`, `qc2` … in the first, `cc1`, `cc2` … in the
