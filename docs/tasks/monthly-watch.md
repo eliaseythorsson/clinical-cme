@@ -51,6 +51,6 @@ write ids, tags, years and links only.
    below.
 4. **Report** as your final reply, 5 lines or fewer: Part C (the step 8 line: papers named, how
    the search went in `searched_line`'s words, `over_cap`, `refused`), Part A (the doc's link,
-   counts by status, tags superseded or changed by name, tags listed that got no line, tags held
+   counts by status (the editions, and each set's region), tags superseded or changed by name, tags listed that got no line, tags held
    back), token use with `repos: scope` or `repos: attached <names>` (README "Preflight"). A
    result of Part A is filed later in a session with the owner (Part B), not here.
