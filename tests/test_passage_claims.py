@@ -920,7 +920,8 @@ def test_the_command_line_reads_the_index_and_refuses_ocr_with_it(tmp_path, caps
 
 def test_the_kind_screen_flags_a_figure_in_a_kind_that_signing_does_not_gate():
     def flag(statement, kind="recommendation"):
-        return pc.kind_flag({"statement": statement, "kind": kind})
+        source = {"title": "A made-up text", "body": "WS", "year": 2031}
+        return pc.kind_flag({"statement": statement, "kind": kind, "source": source})
 
     # a cut-off, a target, a dose, a time window or an interval, in digits or spelled out
     for st in (
