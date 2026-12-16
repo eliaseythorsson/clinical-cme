@@ -591,13 +591,14 @@ def write_db(path, header, rows, abbreviations=()):
             "create table meta(key text primary key, value text);"
             "create table documents(id integer primary key, json text);"
             "create table passages(id integer primary key, doc integer, locator text, text text);"
+            # the engine's reader without FTS5 reads the text as FTS_TOKENIZE does (#379)
             "create virtual table passages_fts using fts5(folded, content='', "
-            "tokenize='porter unicode61');"
+            "tokenize='%s');"
             "create table rows(%s);"
             "create virtual table rows_fts using fts5(folded, content='', "
-            "tokenize='porter unicode61');"
+            "tokenize='%s');"
             "create table abbreviations(doc integer, page integer, source text, short text, "
-            "long text);" % lf.column_defs()
+            "long text);" % (lf.FTS_TOKENIZE, lf.column_defs(), lf.FTS_TOKENIZE)
         )
         meta = {
             "kind": "evidence_db",

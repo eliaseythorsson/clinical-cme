@@ -2,7 +2,8 @@
 
 Status: accepted (2026-12-16; issue #555). The owner's check (below) was run on 2026-12-16 in
 a cloud session from the Claude app: the hook runs and decides as designed, but the app asks
-the learner about each new site all the same (§ Measured in the app).
+the learner about each new site all the same (§ Measured in the app). Amended 2026-12-16 by
+ADR 0038: sources are read from the shell, under this gate's list.
 
 ## Decision
 
@@ -30,7 +31,9 @@ the learner about each new site all the same (§ Measured in the app).
   name and everything under it), in the shipped list only, for a publisher that gives each
   journal a host; a test names the trees (two).
 - **A learner's additions are one file**, `fetch_hosts.txt` in the plugin's data folder
-  (`CLAUDE_PLUGIN_DATA`). Nothing in the hook's input can name a list.
+  (`CLAUDE_PLUGIN_DATA`). Nothing in the hook's input can name a list. (The shell reader of
+  ADR 0038 reads the shipped list alone: in a shell the caller's environment could name the
+  folder, so a learner's own list waits there for #573.)
 - **No list can hold a registry's name or an open host.** A two-label name under a country
   code whose first label is a general second level (`co.uk`, `org.au`), a private registry
   (`eu.com`), and a name on or under one of the gate's `OPEN_HOSTS` (`github.io`,
@@ -102,8 +105,11 @@ So a hook is the one route a plugin has, and it fails safe.
   the gate (`permissions.denyInsteadOfPrompting`, `WebFetch(domain:…)`).
 - **A skill's `allowed-tools`.** Documented for shell rules, cleared at the next message, and
   for synced skills applied only on the learner's own machine.
-- **Fetching through the shell.** Moves the request from one tool to another and loses the
-  host-level control; refused.
+- **Fetching through the shell.** Superseded by ADR 0038 (it was refused here: "moves the
+  request from one tool to another and loses the host-level control"). The reader of ADR 0038
+  keeps that control: it asks this gate's `judge` about the first address and every redirect.
+  A host refused here is refused there, so a refused fetch is still never gone round by a
+  shell fetch.
 - **Suffix or wildcard matching, a URL library.** Refused: `evil-nice.org.uk` must not match
   `nice.org.uk`, and two parsers can disagree on which host an odd address names.
 - **Every entry covering the names under it** (the first version). Refused after the security

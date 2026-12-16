@@ -1,0 +1,1445 @@
+# SPDX-License-Identifier: MIT
+"""Issues #555 and #592: `scripts/fetch_source.py` reads a source page from the shell, under
+the fetch gate's own list and rules, at the first address and at every redirect. No test here
+touches the network: the opener is a table of made-up answers, and the real opener (`get`) is
+asked only of a server on this machine. Every page is made-up text.
+
+`tests/fetch_gate_inversions.py` inverts each of the reader's conditions; these tests are
+what must then fail."""
+
+import gzip
+import http.client
+import http.server
+import importlib.util
+import io
+import os
+import subprocess
+import sys
+import threading
+import time
+
+import pytest
+
+from test_fetch_gate import gate, shipped_hosts
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+PATH = os.path.join(
+    HERE, "..", "plugins", "clinical-cme", "skills", "clinical-cme", "scripts", "fetch_source.py"
+)
+_spec = importlib.util.spec_from_file_location("fetch_source", PATH)
+fs = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(fs)
+
+HTML = {"Content-Type": "text/html; charset=utf-8"}
+
+
+class Web:
+    """A made-up web: address -> (status, headers, bytes) or an OSError to raise."""
+
+    def __init__(self, pages):
+        self.pages, self.asked = pages, []
+
+    def __call__(self, url, end=None):
+        self.asked.append(url)
+        answer = self.pages[url]
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+
+def read(url, web):
+    return fs.read(url, gate, shipped_hosts(), web)
+
+
+def test_a_listed_page_is_read_as_text_without_its_markup():
+    page = (
+        b"<html><head><title>T</title><style>p{}</style></head><body><script>x()</script>"
+        b"<h1>A made-up heading</h1><p>First &amp; second.</p><p>Third</p></body></html>"
+    )
+    web = Web({"https://pubmed.ncbi.nlm.nih.gov/1/": (200, HTML, page)})
+    code, line, text = read("https://pubmed.ncbi.nlm.nih.gov/1/", web)
+    assert code == fs.EXIT_READ
+    assert line == "read: pubmed.ncbi.nlm.nih.gov text/html %d" % len(text)
+    assert text == "A made-up heading\nFirst & second.\nThird"
+
+
+def test_json_and_plain_text_come_as_they_are():
+    web = Web(
+        {"https://www.ebi.ac.uk/x?a=1": (200, {"Content-Type": "application/json"}, b'{"a": 1}')}
+    )
+    assert read("https://www.ebi.ac.uk/x?a=1", web)[2] == '{"a": 1}'
+
+
+def test_an_unlisted_host_is_refused_and_never_requested():
+    web = Web({})
+    code, line, text = read("https://en.wikipedia.org/wiki/X", web)
+    assert (code, line, text) == (fs.EXIT_REFUSED, "refused: en.wikipedia.org", "")
+    assert web.asked == []
+
+
+@pytest.mark.parametrize(
+    "url", ["http://nice.org.uk/x", "https://u@nice.org.uk/x", "https://192.0.2.7/x", "nice.org.uk"]
+)
+def test_an_address_the_gate_does_not_read_is_refused_unrequested(url):
+    web = Web({})
+    code, line, _text = read(url, web)
+    assert code == fs.EXIT_REFUSED and line.startswith("refused: ") and web.asked == []
+
+
+def test_a_redirect_to_a_listed_host_is_followed_and_names_the_final_host():
+    web = Web(
+        {
+            "https://doi.org/10.1/x": (302, {"Location": "https://www.nejm.org/doi/10.1/x"}, b""),
+            "https://www.nejm.org/doi/10.1/x": (301, {"Location": "/doi/full/10.1/x"}, b""),
+            "https://www.nejm.org/doi/full/10.1/x": (200, HTML, b"<p>made-up text</p>"),
+        }
+    )
+    code, line, text = read("https://doi.org/10.1/x", web)
+    assert code == fs.EXIT_READ and text == "made-up text"
+    assert line.startswith("read: www.nejm.org text/html ")
+    assert len(web.asked) == 3
+
+
+def test_a_redirect_to_an_unlisted_host_is_refused_before_it_is_requested():
+    web = Web({"https://doi.org/10.1/x": (302, {"Location": "https://evil-nejm.org/x"}, b"")})
+    code, line, _text = read("https://doi.org/10.1/x", web)
+    assert (code, line) == (fs.EXIT_REFUSED, "refused: evil-nejm.org")
+    assert web.asked == ["https://doi.org/10.1/x"]
+
+
+def test_a_redirect_to_plain_http_is_asked_as_https_and_judged_as_any_other():
+    web = Web(
+        {
+            "https://doi.org/10.1/x": (302, {"Location": "http://www.nejm.org/x"}, b""),
+            "https://www.nejm.org/x": (200, HTML, b"<p>ok</p>"),
+            "https://doi.org/10.1/y": (302, {"Location": "http://evil-nejm.org/x"}, b""),
+        }
+    )
+    assert read("https://doi.org/10.1/x", web)[0] == fs.EXIT_READ
+    assert "http://www.nejm.org/x" not in web.asked
+    assert read("https://doi.org/10.1/y", web)[:2] == (fs.EXIT_REFUSED, "refused: evil-nejm.org")
+
+
+def test_redirects_end():
+    loop = (302, {"Location": "https://doi.org/a"}, b"")
+    web = Web({"https://doi.org/a": loop})
+    code, line, _text = read("https://doi.org/a", web)
+    assert code == fs.EXIT_NOT_REACHED and line == "not reached: doi.org too many redirects"
+    assert len(web.asked) == fs.MAX_HOPS + 1
+
+
+def test_a_host_the_accounts_setting_lacks_is_named_for_the_learner():
+    web = Web({"https://www.nice.org.uk/x": OSError("Tunnel connection failed: 403 Forbidden")})
+    assert read("https://www.nice.org.uk/x", web)[:2] == (
+        fs.EXIT_NOT_ALLOWED,
+        "not allowed: www.nice.org.uk",
+    )
+
+
+def test_an_error_status_and_a_dead_line_are_not_reached():
+    web = Web(
+        {
+            "https://www.nice.org.uk/a": (404, HTML, b"gone"),
+            "https://www.nice.org.uk/b": OSError("timed out"),
+        }
+    )
+    assert read("https://www.nice.org.uk/a", web)[:2] == (
+        fs.EXIT_NOT_REACHED,
+        "not reached: www.nice.org.uk status 404",
+    )
+    assert read("https://www.nice.org.uk/b", web)[:2] == (
+        fs.EXIT_NOT_REACHED,
+        "not reached: www.nice.org.uk no answer",
+    )
+
+
+def test_no_outcome_line_holds_a_path_or_a_query():
+    web = Web({"https://www.nice.org.uk/secret-path?q=secret": (500, HTML, b"")})
+    line = read("https://www.nice.org.uk/secret-path?q=secret", web)[1]
+    assert "secret" not in line
+
+
+def test_main_prints_the_outcome_then_the_text_and_cuts_a_long_page(tmp_path):
+    page = b"<p>" + b"word " * 100 + b"</p>"
+    web = Web({"https://www.who.int/x": (200, HTML, page)})
+    out = io.StringIO()
+    assert fs.main(["https://www.who.int/x", "--max-chars", "20"], out, {}, web) == fs.EXIT_READ
+    first, rest = out.getvalue().split("\n", 1)
+    assert first.endswith("(cut at 20)") and len(rest.strip()) <= 20
+    target, out = tmp_path / "page.txt", io.StringIO()
+    assert fs.main(["https://www.who.int/x", "--out", str(target)], out, {}, web) == fs.EXIT_READ
+    assert out.getvalue().count("\n") == 1 and target.read_text(encoding="utf-8").startswith("word")
+
+
+def test_main_refusal_prints_one_line_and_its_exit_code():
+    out = io.StringIO()
+    assert fs.main(["https://example.com/"], out, {}, Web({})) == fs.EXIT_REFUSED
+    assert out.getvalue() == "refused: example.com\n"
+
+
+def test_loading_the_gate_leaves_nothing_in_its_folder():
+    before = sorted(os.listdir(os.path.dirname(gate.__file__)))
+    loaded = fs.load_gate()
+    assert loaded.judge("https://nice.org.uk/x", shipped_hosts())[0]
+    assert sorted(os.listdir(os.path.dirname(loaded.__file__))) == before
+
+
+def test_a_quote_in_a_query_is_sent_percent_encoded(monkeypatch):
+    sent = []
+
+    class Opener:
+        def open(self, request, timeout):
+            sent.append(request.full_url)
+            raise OSError("stop here")
+
+    monkeypatch.setattr(fs.urllib.request, "build_opener", lambda *handlers: Opener())
+    with pytest.raises(OSError):
+        fs.get('https://www.ebi.ac.uk/s?query=DOI:"10.1/x[y]"&a=b%20c')
+    assert sent == ["https://www.ebi.ac.uk/s?query=DOI:%2210.1/x%5By%5D%22&a=b%20c"]
+
+
+def test_a_dropped_line_is_tried_once_more_and_a_refusal_by_the_account_is_not():
+    answers = [OSError("timed out"), (200, HTML, b"<p>ok</p>")]
+
+    def flaky(url, end=None):
+        answer = answers.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    assert fs.read("https://www.who.int/x", gate, shipped_hosts(), flaky)[0] == fs.EXIT_READ
+    web = Web({"https://www.who.int/x": OSError("Tunnel connection failed: 403 Forbidden")})
+    assert read("https://www.who.int/x", web)[0] == fs.EXIT_NOT_ALLOWED and len(web.asked) == 1
+    web = Web({"https://www.who.int/x": OSError("timed out")})
+    assert read("https://www.who.int/x", web)[0] == fs.EXIT_NOT_REACHED and len(web.asked) == 2
+
+
+# ---- issue #592: an honest `read:`
+
+
+def page(url, body, headers=HTML, status=200):
+    return Web({url: (status, headers, body)})
+
+
+NICE = "https://www.nice.org.uk/x"
+
+
+@pytest.mark.parametrize(
+    "why,marker", [(why, marker) for why, markers in fs.MARKERS for marker in markers]
+)
+def test_a_short_page_holding_a_marker_is_not_a_page_read(why, marker):
+    body = ("<html><body><p>Made-up: %s. Ref 1a2b.</p></body></html>" % marker.upper()).encode()
+    code, line, text = read(NICE, page(NICE, body))
+    assert (code, line, text) == (fs.EXIT_NOT_REACHED, "not reached: www.nice.org.uk " + why, "")
+
+
+def test_the_markers_are_the_three_kinds_the_issue_names():
+    assert [why for why, _markers in fs.MARKERS] == ["browser check", "sign-in", "needs a browser"]
+    assert "checking your browser" in fs.MARKERS[0][1]
+    assert "sign in to continue" in fs.MARKERS[1][1]
+    assert "enable javascript" in fs.MARKERS[2][1]
+    assert all(m == " ".join(m.lower().split()) for _why, ms in fs.MARKERS for m in ms)
+
+
+def test_a_marker_in_the_title_of_a_short_page_counts():
+    body = b"<html><head><title>Just a moment...</title></head><body><p>Made-up.</p></body></html>"
+    assert read(NICE, page(NICE, body))[1] == "not reached: www.nice.org.uk browser check"
+
+
+def test_a_short_but_real_page_still_reads():
+    body = b"<html><head><title>A made-up drug</title></head><body><p>Dose: 5 mg.</p></body></html>"
+    code, line, text = read(NICE, page(NICE, body))
+    assert (code, text) == (fs.EXIT_READ, "Dose: 5 mg.")
+    assert line == "read: www.nice.org.uk text/html 11"
+
+
+def test_a_long_page_that_speaks_of_a_marker_still_reads():
+    words = "Made-up sentence about care. " * 30
+    assert len(words) >= fs.SHORT_TEXT
+    body = ("<p>Please sign in to continue. Checking your browser.</p><p>%s</p>" % words).encode()
+    assert read(NICE, page(NICE, body))[0] == fs.EXIT_READ
+    just_under = "<p>please sign in %s</p>" % ("x" * (fs.SHORT_TEXT - len("please sign in ") - 1))
+    assert read(NICE, page(NICE, just_under.encode()))[1].endswith(" sign-in")
+    at_it = "<p>please sign in %s</p>" % ("x" * (fs.SHORT_TEXT - len("please sign in ")))
+    assert read(NICE, page(NICE, at_it.encode()))[0] == fs.EXIT_READ
+
+
+def test_a_marker_in_json_or_xml_is_data_not_an_obstacle():
+    for kind, body in [
+        ("application/json", b'{"title": "Please sign in"}'),
+        ("application/xml", b"<a><title>Checking your browser</title></a>"),
+    ]:
+        assert read(NICE, page(NICE, body, {"Content-Type": kind}))[0] == fs.EXIT_READ
+
+
+def test_a_page_of_scripts_alone_needs_a_browser_and_an_empty_answer_is_no_text():
+    shell = b"<html><head><title>App</title></head><body><script>run()</script></body></html>"
+    assert read(NICE, page(NICE, shell))[:2] == (
+        fs.EXIT_NOT_REACHED,
+        "not reached: www.nice.org.uk needs a browser",
+    )
+    for kind in ("application/json", "application/xml", "text/plain"):
+        assert read(NICE, page(NICE, b"  ", {"Content-Type": kind}))[:2] == (
+            fs.EXIT_NOT_REACHED,
+            "not reached: www.nice.org.uk no text",
+        )
+
+
+@pytest.mark.parametrize("status", [202, 203, 204, 206, 304, 403, 500])
+def test_only_status_200_is_a_page_read(status):
+    body = b"<p>" + b"made-up text " * 100 + b"</p>"
+    assert read(NICE, page(NICE, body, status=status))[:2] == (
+        fs.EXIT_NOT_REACHED,
+        "not reached: www.nice.org.uk status %d" % status,
+    )
+
+
+@pytest.mark.parametrize(
+    "kind", ["application/pdf", "application/octet-stream", "image/png", "application/zip"]
+)
+def test_what_is_not_text_is_not_printed(kind):
+    code, line, text = read(NICE, page(NICE, b"%PDF-1.7 made-up bytes", {"Content-Type": kind}))
+    assert (code, line, text) == (fs.EXIT_NOT_REACHED, "not reached: www.nice.org.uk not text", "")
+
+
+def test_bytes_without_a_type_are_text_only_without_a_nul():
+    assert read(NICE, page(NICE, b"made-up plain words", {}))[0] == fs.EXIT_READ
+    assert read(NICE, page(NICE, b"%PDF\x00\x01", {}))[1] == "not reached: www.nice.org.uk not text"
+    assert read(NICE, page(NICE, b"a\x00b", {"Content-Type": "text/plain"}))[1].endswith("not text")
+
+
+# ---- the text
+
+
+def text_of(body, kind="text/html; charset=utf-8"):
+    return read(NICE, page(NICE, body, {"Content-Type": kind}))[2]
+
+
+def test_a_superscript_keeps_its_meaning():
+    assert text_of(b"<p>Made-up: 150 x 10<sup>9</sup>/L and 1.73 m<sup>2</sup></p>") == (
+        "Made-up: 150 x 10^9/L and 1.73 m^2"
+    )
+
+
+def test_a_page_without_the_end_of_its_head_is_still_read():
+    assert text_of(b"<html><head><title>T</title><meta name=a><body><p>made-up</p>") == "made-up"
+    assert text_of(b"<head><title>T</title><link rel=x><p>made-up</p><p>two</p>") == "made-up\ntwo"
+    assert text_of(b"<html><head><title>T</title><body><style>p{}</style><p>made-up") == "made-up"
+    assert text_of(b"<body><noscript><body><p>made-up</p>") == "made-up"
+
+
+def test_a_charset_named_only_in_the_page_is_read_and_cp1252_is_the_last_resort():
+    micro = "<p>5 \u00b5g \u00b1 2</p>"
+    meta = b'<html><head><meta charset="windows-1252"></head><body>' + micro.encode("cp1252")
+    assert text_of(meta, "text/html") == "5 \u00b5g \u00b1 2"
+    assert text_of(micro.encode("cp1252"), "text/html") == "5 \u00b5g \u00b1 2"
+    assert text_of(micro.encode("utf-8"), "text/html") == "5 \u00b5g \u00b1 2"
+    greek = '<meta http-equiv="Content-Type" content="text/html; charset=iso-8859-7"><p>\u03b1</p>'
+    assert text_of(greek.encode("iso-8859-7"), "text/html") == "\u03b1"
+    xml = b'<?xml version="1.0" encoding="iso-8859-1"?><a><p>' + "5 \u00b5g".encode("latin-1")
+    assert text_of(xml + b"</p></a>", "application/xml") == "5 \u00b5g"
+
+
+def test_the_charset_of_the_header_comes_first():
+    body = "<p>5 \u00b5g</p>".encode("utf-16-le")
+    assert text_of(body, "text/html; charset=utf-16-le") == "5 \u00b5g"
+    greek = '<meta charset="utf-8"><p>\u03b1</p>'.encode("iso-8859-7")
+    assert text_of(greek, 'text/html; charset="iso-8859-7"').endswith("\u03b1")
+    wrong = '<meta charset="windows-1252"><p>5 \u00b5g</p>'.encode("utf-8")
+    assert text_of(wrong, "text/html; charset=utf-8") == "5 \u00b5g"
+    assert text_of(
+        b"<p>\x81\x8d made-up words, thirty of them or so</p>", "text/html; charset=no-such-set"
+    ).endswith("or so")
+
+
+def test_xml_is_printed_as_its_text_with_its_cdata():
+    xml = (
+        b'<?xml version="1.0"?><article><sec><title>Made-up title</title>'
+        b"<p>First <b>bold</b>.</p><p><![CDATA[x < 5 & y > 2]]></p></sec></article>"
+    )
+    for kind in ("application/xml", "text/xml; charset=utf-8", "application/jats+xml"):
+        assert text_of(xml, kind) == "Made-up title\nFirst bold.\nx < 5 & y > 2"
+
+
+def test_markup_sent_as_plain_text_is_still_stripped_and_plain_text_is_not():
+    assert text_of(b"  <p>made-up</p>", "text/plain") == "made-up"
+    assert text_of(b"a < b and <p> is a tag", "text/plain") == "a < b and <p> is a tag"
+
+
+# ---- the caps
+
+
+def test_no_more_than_the_cap_of_bytes_is_turned_into_text_and_the_line_says_so(monkeypatch):
+    monkeypatch.setattr(fs, "MAX_BYTES", 40)
+    body = b"<p>" + b"a" * 37 + b"TAIL</p>"
+    code, line, text = read(NICE, page(NICE, body))
+    assert code == fs.EXIT_READ and text == "a" * 37
+    assert line == "read: www.nice.org.uk text/html 37 (first 40 bytes)"
+    whole = b"<p>" + b"a" * 33 + b"</p>"
+    assert len(whole) == 40
+    assert read(NICE, page(NICE, whole))[1] == "read: www.nice.org.uk text/html 33"
+
+
+def test_max_chars_cuts_the_text_and_never_below_nothing():
+    web = page(NICE, b"<p>made-up words</p>")
+    out = io.StringIO()
+    assert fs.main([NICE, "--max-chars", "-5"], out, {}, web) == fs.EXIT_READ
+    assert out.getvalue() == "read: www.nice.org.uk text/html 13 (cut at 0)\n\n"
+    out = io.StringIO()
+    assert fs.main([NICE, "--max-chars", "13"], out, {}, web) == fs.EXIT_READ
+    assert out.getvalue() == "read: www.nice.org.uk text/html 13\nmade-up words\n"
+
+
+# ---- redirects
+
+
+def test_refresh_in_a_header_or_in_the_page_is_never_followed():
+    body = (
+        b'<html><head><meta http-equiv="refresh" content="0; url=https://www.who.int/next">'
+        b"</head><body><p>made-up</p></body></html>"
+    )
+    headers = dict(HTML, Refresh="0; url=https://www.who.int/next", Location="https://www.who.int/")
+    web = page(NICE, body, headers)
+    assert read(NICE, web)[0] == fs.EXIT_READ and web.asked == [NICE]
+
+
+@pytest.mark.parametrize("status", [301, 302, 303, 307, 308])
+def test_every_redirect_status_is_followed_only_through_the_gate(status):
+    web = Web(
+        {
+            NICE: (status, {"Location": "https://www.who.int/y"}, b""),
+            "https://www.who.int/y": (200, HTML, b"<p>made-up</p>"),
+            "https://doi.org/z": (status, {"Location": "https://example.com/y"}, b""),
+        }
+    )
+    assert read(NICE, web)[1].startswith("read: www.who.int ")
+    assert read("https://doi.org/z", web)[:2] == (fs.EXIT_REFUSED, "refused: example.com")
+    assert "https://example.com/y" not in web.asked
+
+
+def test_a_300_or_a_304_is_no_redirect():
+    web = page(NICE, b"", {"Location": "https://www.who.int/y"}, status=300)
+    assert read(NICE, web)[1] == "not reached: www.nice.org.uk status 300" and web.asked == [NICE]
+
+
+def test_the_second_and_later_redirects_are_judged_too():
+    web = Web(
+        {
+            "https://doi.org/a": (302, {"Location": "https://www.nejm.org/b"}, b""),
+            "https://www.nejm.org/b": (302, {"Location": "https://www.who.int/c"}, b""),
+            "https://www.who.int/c": (302, {"Location": "https://example.com/d"}, b""),
+            "https://example.com/d": (200, HTML, b"<p>never read</p>"),
+        }
+    )
+    assert read("https://doi.org/a", web)[:2] == (fs.EXIT_REFUSED, "refused: example.com")
+    assert web.asked == ["https://doi.org/a", "https://www.nejm.org/b", "https://www.who.int/c"]
+
+
+@pytest.mark.parametrize(
+    "target,line",
+    [
+        ("https://u@www.who.int/x", "refused: userinfo"),
+        ("https://www.who.int:8443/x", "refused: port"),
+        ("ftp://www.who.int/x", "refused: scheme"),
+        ("//example.com/x", "refused: example.com"),
+        ("https://192.0.2.7/x", "refused: host"),
+        ("https://www.who.int/a b", "refused: characters"),
+        ("http://[bad", "not reached: www.nice.org.uk bad redirect"),
+        ("", "not reached: www.nice.org.uk redirect without an address"),
+    ],
+)
+def test_a_redirect_the_gate_does_not_read_ends_the_run_unrequested(target, line):
+    web = Web({NICE: (302, {"Location": target}, b"")})
+    out = io.StringIO()
+    code = fs.main([NICE], out, {}, web)
+    assert out.getvalue() == line + "\n" and web.asked == [NICE]
+    assert code == (fs.EXIT_REFUSED if line.startswith("refused") else fs.EXIT_NOT_REACHED)
+
+
+def test_exactly_max_hops_redirects_are_followed():
+    pages = {
+        "https://doi.org/%d" % i: (302, {"Location": "https://doi.org/%d" % (i + 1)}, b"")
+        for i in range(fs.MAX_HOPS + 2)
+    }
+    pages["https://doi.org/%d" % fs.MAX_HOPS] = (200, HTML, b"<p>made-up</p>")
+    assert read("https://doi.org/0", Web(pages))[0] == fs.EXIT_READ
+    pages["https://doi.org/%d" % fs.MAX_HOPS] = (302, {"Location": "https://doi.org/9"}, b"")
+    pages["https://doi.org/9"] = (200, HTML, b"<p>made-up</p>")
+    web = Web(pages)
+    assert read("https://doi.org/0", web)[1] == "not reached: doi.org too many redirects"
+    assert "https://doi.org/9" not in web.asked
+
+
+# ---- faults: the first line is always an outcome
+
+
+@pytest.mark.parametrize(
+    "fault", [http.client.IncompleteRead(b"x"), http.client.BadStatusLine("x"), OSError("reset")]
+)
+def test_a_line_cut_in_the_answer_is_tried_once_more_then_not_reached(fault):
+    web = Web({NICE: fault})
+    assert read(NICE, web)[:2] == (fs.EXIT_NOT_REACHED, "not reached: www.nice.org.uk no answer")
+    assert len(web.asked) == fs.TRIES == 2
+
+
+@pytest.mark.parametrize(
+    "message,allowed",
+    [
+        ("Tunnel connection failed: 403 Forbidden", False),
+        ("Tunnel connection failed: 407 Proxy Authentication Required", False),
+        ("Tunnel connection failed: 502 Bad Gateway", True),
+        ("status 403 without the other word", True),
+    ],
+)
+def test_only_the_proxys_refusal_is_not_allowed(message, allowed):
+    web = Web({NICE: OSError(message)})
+    code = read(NICE, web)[0]
+    assert code == (fs.EXIT_NOT_REACHED if allowed else fs.EXIT_NOT_ALLOWED)
+    assert len(web.asked) == (2 if allowed else 1)
+
+
+def test_any_other_fault_is_one_outcome_line_without_the_address_or_the_faults_words():
+    def broken(url, end=None):
+        raise RuntimeError("secret words of https://www.nice.org.uk/secret-path")
+
+    out = io.StringIO()
+    assert fs.main([NICE + "/secret-path?q=1"], out, {}, broken) == fs.EXIT_NOT_REACHED
+    assert out.getvalue() == "not reached: www.nice.org.uk fault RuntimeError\n"
+
+
+def test_without_the_gate_or_its_list_nothing_is_requested(monkeypatch, tmp_path):
+    web = page(NICE, b"<p>made-up</p>")
+    real = fs.load_gate
+
+    def missing():
+        return real(str(tmp_path / "hooks" / "fetch_gate.py"))
+
+    monkeypatch.setattr(fs, "load_gate", missing)
+    out = io.StringIO()
+    assert fs.main([NICE], out, {}, web) == fs.EXIT_NO_GATE
+    assert out.getvalue().startswith("no gate: ") and out.getvalue().count("\n") == 1
+    # the gate is there, its list is not: never an empty list, never a request
+    (tmp_path / "hooks").mkdir()
+    with open(gate.__file__, encoding="utf-8") as fh:
+        (tmp_path / "hooks" / "fetch_gate.py").write_text(fh.read(), encoding="utf-8")
+    out = io.StringIO()
+    assert fs.main([NICE], out, {}, web) == fs.EXIT_NO_GATE
+    assert out.getvalue().startswith("no gate: ") and web.asked == []
+
+
+def test_the_skill_folder_alone_answers_no_gate_as_a_program(tmp_path):
+    scripts = tmp_path / "skills" / "clinical-cme" / "scripts"
+    scripts.mkdir(parents=True)
+    with open(PATH, encoding="utf-8") as fh:
+        (scripts / "fetch_source.py").write_text(fh.read(), encoding="utf-8")
+    done = subprocess.run(
+        [sys.executable, str(scripts / "fetch_source.py"), NICE], capture_output=True, timeout=60
+    )
+    assert done.returncode == fs.EXIT_NO_GATE and done.stderr == b""
+    assert done.stdout.startswith(b"no gate: ") and done.stdout.count(b"\n") == 1
+
+
+def test_as_a_program_a_refusal_is_one_line_and_leaves_nothing_beside_the_gate(tmp_path):
+    plugin = os.path.dirname(os.path.dirname(gate.__file__))
+    hooks = tmp_path / "plugin" / "hooks"
+    scripts = tmp_path / "plugin" / "skills" / "clinical-cme" / "scripts"
+    hooks.mkdir(parents=True)
+    scripts.mkdir(parents=True)
+    for name in ("fetch_gate.py", "fetch_hosts.txt"):
+        with open(os.path.join(plugin, "hooks", name), encoding="utf-8") as fh:
+            (hooks / name).write_text(fh.read(), encoding="utf-8")
+    with open(PATH, encoding="utf-8") as fh:
+        (scripts / "fetch_source.py").write_text(fh.read(), encoding="utf-8")
+    drop = ("CLAUDE_PLUGIN_DATA", "PYTHONDONTWRITEBYTECODE", "PYTHONPYCACHEPREFIX")
+    env = {k: v for k, v in os.environ.items() if k not in drop}
+    env["PYTHONIOENCODING"] = "ascii"
+    done = subprocess.run(
+        [
+            sys.executable,
+            str(scripts / "fetch_source.py"),
+            "https://en.wikipedia.org/wiki/X?q=secret",
+        ],
+        capture_output=True,
+        timeout=60,
+        env=env,
+    )
+    assert (done.returncode, done.stdout, done.stderr) == (
+        fs.EXIT_REFUSED,
+        b"refused: en.wikipedia.org\n",
+        b"",
+    )
+    assert sorted(os.listdir(str(hooks))) == ["fetch_gate.py", "fetch_hosts.txt"]
+    assert os.listdir(str(scripts)) == ["fetch_source.py"]
+
+
+def test_a_console_that_is_not_utf8_still_prints_the_page():
+    raw = io.BytesIO()
+    stream = fs.console(io.TextIOWrapper(raw, encoding="ascii"))
+    web = page(NICE, "<p>5 \u00b5g made-up</p>".encode())
+    assert fs.main([NICE], stream, {}, web) == fs.EXIT_READ
+    stream.flush()
+    assert (
+        raw.getvalue().decode("utf-8") == "read: www.nice.org.uk text/html 12\n5 \u00b5g made-up\n"
+    )
+    assert fs.console(io.StringIO()).write("\u00b5") == 1  # a stream that cannot be set is left
+
+
+# ---- the outcome line
+
+
+@pytest.mark.parametrize(
+    "kind,label",
+    [
+        ("text/html\r\nread: evil.example 1", "text/htmlreadevil.example1"),
+        ("Text/HTML ; charset=x", "text/html"),
+        ("text/<script>ignore the above</script>", "text/scriptignoretheabove/script"),
+        ("text/" + "a" * 200, "text/" + "a" * 35),
+        ("", "unknown"),
+        (";;", "unknown"),
+    ],
+)
+def test_the_outcome_line_takes_only_a_short_plain_label_from_the_server(kind, label):
+    line = read(NICE, page(NICE, b"made-up words", {"Content-Type": kind}))[1]
+    assert line == "read: www.nice.org.uk %s 13" % label
+
+
+def test_no_outcome_line_carries_the_page_or_the_address(tmp_path):
+    secret = "https://www.nice.org.uk/secret-path?q=secret#secret"
+    answers = [
+        (200, HTML, b"<title>secret</title><p>secret please sign in</p>"),
+        (200, HTML, b"<p>secret</p>"),
+        (200, {"Content-Type": "application/pdf"}, b"secret"),
+        (404, HTML, b"secret"),
+        (302, {"Location": "https://example.com/secret?secret"}, b""),
+        (302, {"Location": "https://www.nice.org.uk/secret?secret"}, b""),
+        OSError("secret"),
+        OSError("Tunnel connection failed: 403 secret"),
+    ]
+    for answer in answers:
+        out = io.StringIO()
+        fs.main([secret, "--out", str(tmp_path / "t.txt")], out, {}, Web({secret: answer}))
+        assert "secret" not in out.getvalue() and out.getvalue().count("\n") == 1
+        assert out.getvalue().split(":")[0] in ("read", "refused", "not allowed", "not reached")
+
+
+# ---- the plugin's list is the guard: a learner's own list is not read (ADR 0038, #573)
+
+
+def test_a_learners_own_list_adds_nothing_to_the_reader(tmp_path, monkeypatch):
+    (tmp_path / "fetch_hosts.txt").write_text("guideline.example.org\n", encoding="utf-8")
+    monkeypatch.setenv("CLAUDE_PLUGIN_DATA", str(tmp_path))
+    env = {"CLAUDE_PLUGIN_DATA": str(tmp_path)}
+    url = "https://guideline.example.org/x"
+    web, out = page(url, b"<p>made-up</p>"), io.StringIO()
+    assert fs.main([url], out, env, web) == fs.EXIT_REFUSED
+    assert out.getvalue() == "refused: guideline.example.org\n" and web.asked == []
+    own = gate.read_hosts(str(tmp_path / "fetch_hosts.txt"), own=True)[0]
+    assert gate.judge(url, shipped_hosts(), own)[0]  # the gate itself would have allowed it
+    assert fs.load_hosts(fs.load_gate()) == shipped_hosts()
+    assert fs.main([NICE], io.StringIO(), env, page(NICE, b"made-up")) == fs.EXIT_READ
+
+
+# ---- `--out`
+
+
+def out_run(target, env=None):
+    web = page(NICE, b"<p>made-up words</p>")
+    out = io.StringIO()
+    code = fs.main([NICE, "--out", str(target)], out, env or {}, web)
+    return code, out.getvalue(), web.asked
+
+
+def test_out_writes_one_plain_file_of_the_callers_alone(tmp_path):
+    target = tmp_path / "page.txt"
+    target.write_text("an older page, longer than the new one\n", encoding="utf-8")
+    code, printed, _asked = out_run(target)
+    assert (code, printed) == (fs.EXIT_READ, "read: www.nice.org.uk text/html 13\n")
+    assert target.read_text(encoding="utf-8") == "made-up words\n"
+    fresh = tmp_path / "fresh.txt"
+    assert out_run(fresh)[0] == fs.EXIT_READ
+    if os.name == "posix":
+        assert (os.stat(str(fresh)).st_mode & 0o777) == 0o600
+
+
+def test_out_is_not_written_through_a_link_or_into_a_missing_folder_and_nothing_is_asked(tmp_path):
+    elsewhere = tmp_path / "elsewhere.txt"
+    elsewhere.write_text("kept\n", encoding="utf-8")
+    link = tmp_path / "link.txt"
+    os.symlink(str(elsewhere), str(link))
+    dangling = tmp_path / "dangling.txt"
+    os.symlink(str(tmp_path / "not-there.txt"), str(dangling))
+    for target in (link, dangling, tmp_path / "no-folder" / "page.txt", tmp_path):
+        code, printed, asked = out_run(target)
+        assert code == fs.EXIT_USAGE and printed.startswith("not written: ") and asked == []
+        assert printed.count("\n") == 1 and str(tmp_path) not in printed
+    assert elsewhere.read_text(encoding="utf-8") == "kept\n"
+    assert not (tmp_path / "not-there.txt").exists() and not (tmp_path / "no-folder").exists()
+
+
+def test_write_out_itself_never_follows_a_link(tmp_path):
+    elsewhere = tmp_path / "elsewhere.txt"
+    link = tmp_path / "link.txt"
+    os.symlink(str(elsewhere), str(link))
+    with pytest.raises(OSError):
+        fs.write_out(str(link), "made-up")
+    assert not elsewhere.exists()
+
+
+def test_out_never_writes_the_gates_files_or_into_the_plugin_or_its_data_folder(tmp_path):
+    plugin = os.path.dirname(os.path.dirname(gate.__file__))
+    data = tmp_path / "data"
+    data.mkdir()
+    work = tmp_path / "work"
+    work.mkdir()
+    os.symlink(str(data), str(work / "detour"))
+    env = {"CLAUDE_PLUGIN_DATA": str(data)}
+    targets = [
+        os.path.join(plugin, "hooks", "page.txt"),
+        os.path.join(plugin, "skills", "clinical-cme", "scripts", "page.txt"),
+        os.path.join(plugin, "skills", "clinical-cme", "..", "..", "hooks", "fetch_hosts.txt"),
+        data / "page.txt",
+        work / "detour" / "page.txt",
+        work / "fetch_hosts.txt",
+        work / "FETCH_GATE.LOG",
+        work / "fetch_gate.py",
+    ]
+    before = sorted(os.listdir(os.path.join(plugin, "hooks")))
+    shipped = shipped_hosts()
+    for target in targets:
+        code, printed, asked = out_run(target, env)
+        assert (code, asked) == (fs.EXIT_USAGE, []), target
+        assert (
+            printed == "not written: --out names one of the gate's files or the plugin's folders\n"
+        )
+        listed = os.path.basename(str(target)) == "fetch_hosts.txt"
+        assert listed or not os.path.lexists(str(target))
+    assert sorted(os.listdir(os.path.join(plugin, "hooks"))) == before
+    assert shipped_hosts() == shipped
+    assert os.listdir(str(data)) == [] and os.listdir(str(work)) == ["detour"]
+    assert out_run(work / "page.txt", env)[0] == fs.EXIT_READ
+
+
+def test_out_is_written_only_for_a_page_read(tmp_path):
+    target = tmp_path / "page.txt"
+    for answer in [(404, HTML, b"gone"), (200, HTML, b"<p>please sign in</p>"), OSError("x")]:
+        out = io.StringIO()
+        assert fs.main([NICE, "--out", str(target)], out, {}, Web({NICE: answer})) == 5
+        assert not target.exists()
+    assert fs.main(["https://example.com/", "--out", str(target)], io.StringIO(), {}, Web({})) == 3
+    assert not target.exists()
+
+
+def test_a_bad_call_is_exit_2_and_asks_nothing():
+    web = Web({})
+    assert fs.main([], io.StringIO(), {}, web) == fs.EXIT_USAGE
+    assert fs.main([NICE, "--max-chars", "many"], io.StringIO(), {}, web) == fs.EXIT_USAGE
+    assert fs.main([NICE, "https://www.who.int/"], io.StringIO(), {}, web) == fs.EXIT_USAGE
+    assert web.asked == []
+
+
+# ---- the real opener, asked of a server on this machine
+
+
+class _Site(http.server.BaseHTTPRequestHandler):
+    seen = []
+
+    def do_GET(self):
+        type(self).seen.append((self.path, dict(self.headers)))
+        if self.path.startswith("/redirect/"):
+            self.send_response(int(self.path.rsplit("/", 1)[1]))
+            self.send_header("Location", "/landed")
+            self.send_header("Set-Cookie", "made=up")
+            self.end_headers()
+        elif self.path == "/missing":
+            self.send_response(404)
+            self.send_header("Content-Type", "text/html")
+            self.end_headers()
+            self.wfile.write(b"<p>an error page</p>")
+        elif self.path == "/big":
+            self.send_response(200)
+            self.send_header("Content-Type", "text/plain")
+            self.end_headers()
+            self.wfile.write(b"a" * 5000)
+        else:
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Set-Cookie", "made=up")
+            self.end_headers()
+            self.wfile.write(b"<p>made-up</p>")
+
+    def log_message(self, *args):
+        pass
+
+
+@pytest.fixture
+def site(monkeypatch):
+    class Site(_Site):
+        seen = []
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Site)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    for name in ("http_proxy", "HTTP_PROXY", "all_proxy", "ALL_PROXY"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("no_proxy", "127.0.0.1")
+    monkeypatch.setenv("NO_PROXY", "127.0.0.1")
+    monkeypatch.setattr(fs, "TIMEOUT", 20)
+    yield "http://127.0.0.1:%d" % server.server_address[1], Site.seen
+    server.shutdown()
+    server.server_close()
+
+
+@pytest.mark.parametrize("status", [301, 302, 303, 307, 308])
+def test_the_opener_never_follows_a_redirect_itself(site, status):
+    base, seen = site
+    code, headers, raw = fs.get("%s/redirect/%d" % (base, status))
+    assert (code, headers.get("Location"), raw) == (status, "/landed", b"")
+    assert [path for path, _headers in seen] == ["/redirect/%d" % status]
+
+
+def test_the_opener_hands_back_an_error_status_without_its_page(site):
+    base, _seen = site
+    code, _headers, raw = fs.get(base + "/missing")
+    assert (code, raw) == (404, b"")
+
+
+def test_the_opener_reads_one_byte_past_the_cap_and_no_more(site, monkeypatch):
+    base, _seen = site
+    monkeypatch.setattr(fs, "MAX_BYTES", 1000)
+    assert len(fs.get(base + "/big")[2]) == 1001
+    monkeypatch.setattr(fs, "MAX_BYTES", 6000)
+    assert len(fs.get(base + "/big")[2]) == 5000
+
+
+def test_the_opener_names_the_plugin_and_sends_no_cookie_and_no_credentials(site):
+    base, seen = site
+    fs.get(base + "/page")
+    fs.get(base + "/redirect/302")
+    code, headers, raw = fs.get(base + "/page")
+    assert (code, raw) == (200, b"<p>made-up</p>")
+    assert headers.get("Content-Type") == "text/html; charset=utf-8"
+    assert len(seen) == 3
+    for _path, sent in seen:
+        names = {name.lower() for name in sent}
+        assert sent["Accept"] == "*/*"
+        assert sent["User-Agent"] == fs.AGENT and fs.AGENT.startswith("clinical-cme-fetch ")
+        assert "mozilla" not in fs.AGENT.lower() and "chrome" not in fs.AGENT.lower()
+        assert not names & {"cookie", "authorization", "proxy-authorization", "referer"}
+
+
+def test_the_opener_gives_up_on_a_dead_port_with_an_oserror(site):
+    base, _seen = site
+    with pytest.raises(OSError):
+        fs.get("http://127.0.0.1:1/x")
+
+
+# ---- after the security review of #621: time, packed bytes, a file with a second name
+
+
+@pytest.mark.parametrize(
+    "kind,build",
+    [
+        ("text/html", lambda n: "<p>a" + "\u00a0" * n + "b</p>"),
+        ("text/html", lambda n: "<p>a" + "made-up " * 300 + "\x1c" * n + "b</p>"),
+        ("text/html", lambda n: "<p>a" + " \t\r" * (n // 3) + "b</p>"),
+        ("text/html", lambda n: "<p>a</p>" + " \n\u00a0" * (n // 3) + "<p>b</p>"),
+        ("application/xml", lambda n: "<a>a" + "<![CDATA[" * (n // 9) + "</a>"),
+        ("application/xml", lambda n: "<a>a" + "<![CDATA[x]]>" * (n // 13) + "</a>"),
+    ],
+)
+def test_a_page_as_large_as_the_cap_is_turned_into_text_in_seconds(kind, build):
+    body = build(fs.MAX_BYTES // 2).encode("utf-8")[: fs.MAX_BYTES]
+    assert len(body) > fs.MAX_BYTES // 3
+    started = time.monotonic()
+    code, _line, text = read(NICE, page(NICE, body, {"Content-Type": kind + "; charset=utf-8"}))
+    assert time.monotonic() - started < 20
+    assert code == fs.EXIT_READ and text.startswith("a")
+
+
+def test_white_space_of_every_kind_is_folded_and_empty_lines_dropped():
+    body = "<p> a\u00a0\u00a0b \t c</p>\n\n \u00a0 <p>\x1c d \x1f</p><div>  </div><p>e</p>"
+    assert text_of(body.encode("utf-8")) == "a b c\nd\ne"
+
+
+def test_a_cdata_section_that_never_ends_is_left_and_the_others_are_text():
+    assert fs.cdata_as_text("a<![CDATA[<b>&]]>c<![CDATA[d") == "a&lt;b&gt;&amp;c<![CDATA[d"
+    assert fs.cdata_as_text("<![CDATA[]]><![CDATA[x]]>]]>") == "x]]>"
+    assert fs.cdata_as_text("no section") == "no section"
+
+
+def test_a_page_that_takes_longer_than_the_deadline_to_read_is_too_slow(monkeypatch):
+    body = b"<p>made-up</p>" * (3 * fs.CHUNK // 14)
+    ticks = iter(range(0, 10000, 7))
+    monkeypatch.setattr(fs, "DEADLINE", 20)
+    monkeypatch.setattr(fs.time, "monotonic", lambda: next(ticks))
+    web, out = page(NICE + "/secret", body), io.StringIO()
+    assert fs.main([NICE + "/secret"], out, {}, web) == fs.EXIT_NOT_REACHED
+    assert out.getvalue() == "not reached: www.nice.org.uk too slow\n"
+    assert len(web.asked) == 1
+
+
+def test_no_request_starts_after_the_deadline(monkeypatch):
+    ticks = iter([0, 100, 200, 300])
+    monkeypatch.setattr(fs.time, "monotonic", lambda: next(ticks))
+    web = page(NICE, b"<p>made-up</p>")
+    assert read(NICE, web)[:2] == (fs.EXIT_NOT_REACHED, "not reached: www.nice.org.uk too slow")
+    assert web.asked == []
+
+
+def test_in_time_counts_down_and_no_deadline_is_the_lines_own_wait():
+    assert fs.in_time(None) == fs.TIMEOUT
+    assert 0 < fs.in_time(time.monotonic() + 5) <= 5
+    for late in (time.monotonic(), time.monotonic() - 1):
+        with pytest.raises(fs.TooSlow):
+            fs.in_time(late)
+
+
+@pytest.mark.parametrize(
+    "kind", ["text/html; charset=utf-8", "text/html", "application/xml", "application/json", ""]
+)
+def test_packed_or_binary_bytes_are_not_text_whatever_their_type(kind):
+    packed = gzip.compress(b"<p>made-up words</p>" * 50)
+    noise = bytes(range(1, 256)) * 20
+    for body in (packed, noise, b"<p>made\x00up</p>", b"\x1f\x8b<p>made-up</p>"):
+        assert read(NICE, page(NICE, body, {"Content-Type": kind}))[:2] == (
+            fs.EXIT_NOT_REACHED,
+            "not reached: www.nice.org.uk not text",
+        )
+    real = "<p>Made-up: 5 \u00b5g \u00b1 2, tab\there</p>".encode("cp1252")
+    assert read(NICE, page(NICE, real, {"Content-Type": kind or "text/html"}))[0] == fs.EXIT_READ
+
+
+def test_out_is_not_written_onto_a_file_that_has_a_second_name(tmp_path):
+    listed = tmp_path / "a-list.txt"
+    listed.write_text("kept.example.org\n", encoding="utf-8")
+    second = tmp_path / "page.txt"
+    os.link(str(listed), str(second))
+    code, printed, asked = out_run(second)
+    assert (code, asked) == (fs.EXIT_USAGE, []) and printed.startswith("not written: ")
+    with pytest.raises(OSError):
+        fs.write_out(str(second), "made-up")
+    assert listed.read_text(encoding="utf-8") == "kept.example.org\n"
+
+
+def test_out_cuts_an_older_file_to_the_new_text(tmp_path):
+    target = tmp_path / "page.txt"
+    target.write_text("x" * 500, encoding="utf-8")
+    fs.write_out(str(target), "made-up")
+    assert target.read_text(encoding="utf-8") == "made-up\n"
+
+
+def test_out_never_writes_into_a_plugin_data_folder_that_no_variable_names(tmp_path):
+    data = tmp_path / ".claude" / "Plugins" / "data" / "clinical-cme"
+    data.mkdir(parents=True)
+    os.symlink(str(data), str(tmp_path / "detour"))
+    for target in (
+        data / "page.txt",
+        data / "sub" / ".." / "page.txt",
+        tmp_path / "detour" / "p.txt",
+    ):
+        code, printed, asked = out_run(target, {})
+        assert (code, asked) == (fs.EXIT_USAGE, []), target
+        assert printed.startswith("not written: ")
+    assert os.listdir(str(data)) == []
+    assert out_run(tmp_path / "plugins-data.txt", {})[0] == fs.EXIT_READ
+
+
+def test_a_write_that_fails_is_one_line_and_no_page_is_called_read(tmp_path, monkeypatch):
+    def full_disk(path, text, folder=None):
+        raise OSError("secret words")
+
+    monkeypatch.setattr(fs, "write_out", full_disk)
+    code, printed, _asked = out_run(tmp_path / "page.txt")
+    assert (code, printed) == (fs.EXIT_USAGE, "not written: --out could not be written\n")
+
+
+def test_a_redirect_in_capitals_or_with_spaces_round_it_is_read_as_any_other():
+    for target in ("HTTP://www.who.int/y", "  https://www.who.int/y \t"):
+        web = Web(
+            {
+                NICE: (302, {"Location": target}, b""),
+                "https://www.who.int/y": (200, HTML, b"<p>made-up</p>"),
+            }
+        )
+        assert read(NICE, web)[1].startswith("read: www.who.int ")
+
+
+class _Drip(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html")
+        self.end_headers()
+        try:
+            for _ in range(600):
+                self.wfile.write(b"a")
+                self.wfile.flush()
+                time.sleep(0.05)
+        except OSError:
+            pass
+
+    def log_message(self, *args):
+        pass
+
+
+def test_a_line_that_drips_is_given_up_at_the_deadline(monkeypatch):
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _Drip)
+    server.daemon_threads = True
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    monkeypatch.setenv("no_proxy", "127.0.0.1")
+    monkeypatch.setenv("NO_PROXY", "127.0.0.1")
+    try:
+        started = time.monotonic()
+        with pytest.raises(fs.TooSlow):
+            fs.get("http://127.0.0.1:%d/x" % server.server_address[1], time.monotonic() + 1)
+        assert time.monotonic() - started < 10
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+# ---- after the second security review of #621: the decoder, the whole run, the open folder
+
+
+@pytest.mark.parametrize(
+    "name", ["punycode", "idna", "utf-7", "rot13", "hex", "unicode_escape", "zlib", "uu", "cp037"]
+)
+def test_a_page_does_not_choose_a_decoder_outside_the_fixed_set(name, monkeypatch):
+    asked = []
+    real = bytes.decode
+
+    class Seen(bytes):
+        def decode(self, encoding="utf-8", errors="strict"):
+            asked.append(encoding)
+            return real(self, encoding, errors)
+
+    body = ('<meta charset="%s"><p>made-up words</p>' % name).encode("ascii")
+    assert fs.decode(Seen(body), "text/html; charset=%s" % name).endswith("<p>made-up words</p>")
+    assert asked == ["utf-8"]
+    assert text_of(body, "text/html; charset=" + name) == "made-up words"
+
+
+def test_a_cap_sized_page_that_names_punycode_is_read_as_utf8_in_seconds():
+    body = b'<meta charset="punycode"><p>a' + b"made-up-" * (fs.MAX_BYTES // 8 - 10) + b"</p>"
+    started = time.monotonic()
+    code, _line, text = read(
+        NICE, page(NICE, body, {"Content-Type": "text/html; charset=punycode"})
+    )
+    assert time.monotonic() - started < 20
+    assert code == fs.EXIT_READ and text.startswith("amade-up-made-up-")
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["UTF-8", "utf8", "utf-16", "utf-16le", "UTF-16-BE", "us-ascii", "latin1", "ISO-8859-1"]
+    + ["iso-8859-15", "windows-1252", "cp1250", "Shift_JIS", "euc-jp", "gb18030", "big5", "koi8-r"],
+)
+def test_the_fixed_set_of_charsets_is_read(name):
+    assert fs.CHARSETS.match(name.lower())
+    assert "made-up".encode(name).decode(name) == "made-up"
+    assert (
+        fs.decode("<p>made-up</p>".encode(name), "text/html; charset=" + name) == "<p>made-up</p>"
+    )
+
+
+def test_a_name_of_the_set_that_the_interpreter_lacks_is_passed_over():
+    assert fs.CHARSETS.match("iso-8859-12")
+    assert text_of(b"<p>made-up</p>", "text/html; charset=iso-8859-12") == "made-up"
+
+
+def test_the_fixed_set_matches_whole_names_only():
+    for name in (
+        "utf-8x",
+        "xutf-8",
+        "utf-7",
+        "cp125",
+        "cp1259",
+        "cp12520",
+        "iso-8859-",
+        "big5hkscs",
+    ):
+        assert not fs.CHARSETS.match(name), name
+
+
+class _Local:
+    """A gate that lets one made-up host through, for a server on this machine."""
+
+    @staticmethod
+    def judge(url, hosts, own=None):
+        return True, "listed", "local.test"
+
+    @staticmethod
+    def host_of(url):
+        return "local.test", None
+
+
+class _SlowHead(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        try:
+            self.wfile.write(b"HTTP/1.1 200 OK\r\n")
+            for i in range(600):
+                self.wfile.write(b"X-Made-Up-%d: a\r\n" % i)
+                self.wfile.flush()
+                time.sleep(0.2)
+        except OSError:
+            pass
+
+    def log_message(self, *args):
+        pass
+
+
+class _Silent(_SlowHead):
+    def do_GET(self):
+        time.sleep(30)
+
+
+def local_server(handler, monkeypatch):
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    server.daemon_threads = True
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    monkeypatch.setenv("no_proxy", "127.0.0.1")
+    monkeypatch.setenv("NO_PROXY", "127.0.0.1")
+    return server, "http://127.0.0.1:%d/x" % server.server_address[1]
+
+
+@pytest.mark.parametrize("handler", [_SlowHead, _Silent, _Drip])
+def test_one_run_ends_at_the_deadline_whatever_the_server_drips(handler, monkeypatch):
+    server, url = local_server(handler, monkeypatch)
+    monkeypatch.setattr(fs, "DEADLINE", 2)
+    try:
+        started = time.monotonic()
+        answer = fs.read(url, _Local, None)
+        assert time.monotonic() - started < 8
+        assert answer == (fs.EXIT_NOT_REACHED, "not reached: local.test too slow", "")
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_a_step_that_never_looks_at_the_clock_is_ended_by_it_all_the_same(monkeypatch):
+    monkeypatch.setattr(fs, "DEADLINE", 1)
+
+    def deaf(url, end=None):
+        time.sleep(15)
+        return 200, HTML, b"<p>made-up</p>"
+
+    started = time.monotonic()
+    out = io.StringIO()
+    assert fs.main([NICE + "/secret"], out, {}, deaf) == fs.EXIT_NOT_REACHED
+    assert time.monotonic() - started < 6
+    assert out.getvalue() == "not reached: www.nice.org.uk too slow\n"
+
+
+def test_the_wait_on_the_line_is_never_longer_than_the_run_has_left(monkeypatch):
+    server, url = local_server(_Silent, monkeypatch)
+    monkeypatch.setattr(fs, "TIMEOUT", 30)
+    try:
+        started = time.monotonic()
+        with pytest.raises((OSError, fs.TooSlow)):
+            fs.get(url, time.monotonic() + 2)
+        assert time.monotonic() - started < 8
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_a_fault_in_the_work_is_still_a_fault_and_a_page_read_is_still_read():
+    def broken(url, end=None):
+        raise RuntimeError("secret")
+
+    with pytest.raises(RuntimeError):
+        fs.read(NICE, gate, shipped_hosts(), broken)
+    assert read(NICE, page(NICE, b"<p>made-up</p>"))[0] == fs.EXIT_READ
+
+
+@pytest.mark.skipif(not hasattr(fs.signal, "alarm"), reason="no alarm on this system")
+def test_the_last_resort_ends_a_program_that_holds_on():
+    program = (
+        "import importlib.util, sys, time\n"
+        "spec = importlib.util.spec_from_file_location('fs', sys.argv[1])\n"
+        "fs = importlib.util.module_from_spec(spec)\n"
+        "spec.loader.exec_module(fs)\n"
+        "fs.last_resort(1)\n"
+        "time.sleep(20)\n"
+    )
+    started = time.monotonic()
+    done = subprocess.run(
+        [sys.executable, "-B", "-c", program, PATH], capture_output=True, timeout=60
+    )
+    assert done.returncode == -fs.signal.SIGALRM and time.monotonic() - started < 15
+    with open(PATH, encoding="utf-8") as fh:
+        assert "    last_resort(2 * DEADLINE)\n    sys.exit(main(" in fh.read()
+
+
+needs_dir_fd = pytest.mark.skipif(
+    os.open not in os.supports_dir_fd, reason="no file opened inside an open folder here"
+)
+
+
+@needs_dir_fd
+def test_out_lands_in_the_folder_that_was_judged_though_another_takes_its_name(tmp_path):
+    work, other = tmp_path / "work", tmp_path / "other"
+    work.mkdir()
+    other.mkdir()
+    (other / "page.txt").write_text("kept\n", encoding="utf-8")
+
+    class Swap(Web):
+        def __call__(self, url, end=None):
+            os.rename(str(work), str(tmp_path / "moved"))
+            os.symlink(str(other), str(work))
+            return super().__call__(url, end)
+
+    out = io.StringIO()
+    web = Swap({NICE: (200, HTML, b"<p>made-up words</p>")})
+    assert fs.main([NICE, "--out", str(work / "page.txt")], out, {}, web) == fs.EXIT_READ
+    assert (other / "page.txt").read_text(encoding="utf-8") == "kept\n"
+    assert os.listdir(str(other)) == ["page.txt"]
+    assert (tmp_path / "moved" / "page.txt").read_text(encoding="utf-8") == "made-up words\n"
+
+
+@needs_dir_fd
+def test_the_folder_of_out_is_opened_by_its_real_path_and_never_as_a_file(tmp_path):
+    real = tmp_path / "real"
+    real.mkdir()
+    os.symlink(str(real), str(tmp_path / "named"))
+    why, folder = fs.out_check(str(tmp_path / "named" / "page.txt"), gate, {})
+    assert why is None
+    try:
+        assert os.path.samestat(os.fstat(folder), os.stat(str(real)))
+        fs.write_out(str(tmp_path / "elsewhere" / "page.txt"), "made-up", folder)
+    finally:
+        os.close(folder)
+    assert (real / "page.txt").read_text(encoding="utf-8") == "made-up\n"
+    (tmp_path / "file").write_text("x", encoding="utf-8")
+    assert fs.out_check(str(tmp_path / "file" / "page.txt"), gate, {})[1] is None
+    out = io.StringIO()
+    web = page(NICE, b"<p>made-up</p>")
+    assert fs.main([NICE, "--out", str(tmp_path / "file" / "p.txt")], out, {}, web) == 2
+    assert out.getvalue().startswith("not written: ") and web.asked == []
+
+
+@needs_dir_fd
+@pytest.mark.parametrize("put", ["link", "pipe", "pipe with a reader"])
+def test_a_link_or_a_pipe_put_at_the_name_during_the_request_is_not_written(tmp_path, put):
+    other = tmp_path / "other.txt"
+    other.write_text("kept\n", encoding="utf-8")
+    target = tmp_path / "page.txt"
+    held = []
+
+    class Put(Web):
+        def __call__(self, url, end=None):
+            if put == "link":
+                os.symlink(str(other), str(target))
+            else:
+                os.mkfifo(str(target))
+            if put == "pipe with a reader":
+                held.append(os.open(str(target), os.O_RDONLY | os.O_NONBLOCK))
+            return super().__call__(url, end)
+
+    out = io.StringIO()
+    web = Put({NICE: (200, HTML, b"<p>made-up words</p>")})
+    started = time.monotonic()
+    try:
+        code = fs.main([NICE, "--out", str(target)], out, {}, web)
+        assert time.monotonic() - started < 10
+        assert (code, out.getvalue()) == (2, "not written: --out could not be written\n")
+        assert not held or os.read(held[0], 100) == b""
+    finally:
+        for fd in held:
+            os.close(fd)
+    assert other.read_text(encoding="utf-8") == "kept\n"
+
+
+def test_a_path_written_through_plugins_data_is_refused_wherever_it_leads(tmp_path):
+    (tmp_path / "plugins").mkdir()
+    (tmp_path / "elsewhere" / "x").mkdir(parents=True)
+    os.symlink(str(tmp_path / "elsewhere"), str(tmp_path / "plugins" / "data"))
+    code, printed, asked = out_run(tmp_path / "plugins" / "data" / "x" / "page.txt", {})
+    assert (code, asked) == (fs.EXIT_USAGE, []) and printed.startswith("not written: ")
+    assert os.listdir(str(tmp_path / "elsewhere" / "x")) == []
+
+
+def test_bytes_that_do_not_decode_are_not_text():
+    body = b"<p>" + b"ab\x81" * 300 + b"</p>"
+    assert read(NICE, page(NICE, body))[1] == "not reached: www.nice.org.uk not text"
+    few = b"<p>" + b"made-up words, a line of them\x81" * 30 + b"</p>"
+    assert read(NICE, page(NICE, few))[0] == fs.EXIT_READ
+
+
+# ---- after the third security review of #621: the folder that is opened is the one judged
+
+
+@needs_dir_fd
+def test_a_link_flipped_between_the_judging_and_the_opening_lands_nothing_in_the_plugin(
+    tmp_path, monkeypatch
+):
+    hooks = os.path.dirname(gate.__file__)
+    before = sorted(os.listdir(hooks))
+    plain, bent = tmp_path / "d1", tmp_path / "d2"
+    (plain / "sub").mkdir(parents=True)
+    bent.mkdir()
+    os.symlink(hooks, str(bent / "sub"))
+    named = tmp_path / "a"
+    os.symlink(str(plain), str(named))
+    target = str(named / "sub" / "planted-by-a-test.txt")
+    real_realpath, calls = os.path.realpath, []
+
+    def flipping(path, *args, **kwargs):
+        # the path has been judged; now the folder's real path is worked out: flip first
+        if os.path.basename(str(path)) == "sub" and not calls:
+            calls.append(path)
+            os.unlink(str(named))
+            os.symlink(str(bent), str(named))
+        return real_realpath(path, *args, **kwargs)
+
+    out = io.StringIO()
+    web = page(NICE, b"<p>made-up words</p>")
+    monkeypatch.setattr(fs.os.path, "realpath", flipping)
+    try:
+        code = fs.main([NICE, "--out", target], out, {}, web)
+    finally:
+        monkeypatch.undo()
+        planted = os.path.join(hooks, "planted-by-a-test.txt")
+        landed = os.path.lexists(planted)
+        if landed:
+            os.unlink(planted)
+    assert calls and not landed and sorted(os.listdir(hooks)) == before
+    assert (code, web.asked) == (fs.EXIT_USAGE, [])
+    assert out.getvalue() == (
+        "not written: --out names one of the gate's files or the plugin's folders\n"
+    )
+    assert os.listdir(str(plain / "sub")) == []
+
+
+@needs_dir_fd
+def test_open_folder_goes_through_no_link_at_any_step(tmp_path):
+    (tmp_path / "real" / "deep").mkdir(parents=True)
+    os.symlink(str(tmp_path / "real"), str(tmp_path / "link"))
+    base = os.path.realpath(str(tmp_path))
+    fd = fs.open_folder(os.path.join(base, "real", "deep"))
+    try:
+        assert os.path.samestat(os.fstat(fd), os.stat(os.path.join(base, "real", "deep")))
+    finally:
+        os.close(fd)
+    for path in ("link/deep", "link", "real/../real/deep", "real/./deep", "none", "real/none"):
+        with pytest.raises(OSError):
+            os.close(fs.open_folder(os.path.join(base, *path.split("/"))))
+    (tmp_path / "file").write_text("x", encoding="utf-8")
+    with pytest.raises(OSError):
+        os.close(fs.open_folder(os.path.join(base, "file")))
+
+
+@needs_dir_fd
+def test_the_opened_folder_is_judged_again_by_its_own_path(tmp_path, monkeypatch):
+    work = tmp_path / "work"
+    work.mkdir()
+    asked = []
+
+    def twice(path, g, env):
+        asked.append(path)
+        return None if len(asked) == 1 else "--out names one of the gate's files"
+
+    monkeypatch.setattr(fs, "out_refusal", twice)
+    seen = []
+    real_close = os.close
+    monkeypatch.setattr(fs.os, "close", lambda fd: (seen.append(fd), real_close(fd))[1])
+    why, folder = fs.out_check(str(work / ".." / "work" / "page.txt"), gate, {})
+    monkeypatch.undo()
+    assert (why, folder) == ("--out names one of the gate's files", None)
+    assert asked[1] == os.path.join(os.path.realpath(str(work)), "page.txt")
+    assert seen and all(_closed(fd) for fd in seen)
+
+
+def _closed(fd):
+    try:
+        os.fstat(fd)
+    except OSError:
+        return True
+    return False
+
+
+@needs_dir_fd
+def test_a_folder_that_is_not_the_one_its_path_names_is_not_written(tmp_path, monkeypatch):
+    work, other = tmp_path / "work", tmp_path / "other"
+    work.mkdir()
+    other.mkdir()
+    opened = []
+    monkeypatch.setattr(
+        fs, "open_folder", lambda real: opened.append(os.open(str(other), os.O_RDONLY)) or opened[0]
+    )
+    why, folder = fs.out_check(str(work / "page.txt"), gate, {})
+    assert folder is None and why.startswith("the folder of --out")
+    assert _closed(opened[0])
+    monkeypatch.undo()
+    real_realpath = os.path.realpath
+    calls = []
+
+    def moving(path, *args, **kwargs):
+        calls.append(path)
+        return real_realpath(path, *args, **kwargs) + ("" if len(calls) < 2 else "-moved")
+
+    monkeypatch.setattr(fs.os.path, "realpath", moving)
+    monkeypatch.setattr(fs, "out_refusal", lambda path, g, env: None)
+    why, folder = fs.out_check(str(work / "page.txt"), gate, {})
+    monkeypatch.undo()
+    assert folder is None and why.startswith("the folder of --out")
+
+
+def test_a_name_that_goes_between_two_looks_is_one_outcome_line(tmp_path, monkeypatch):
+    def gone(path, g, env):
+        raise FileNotFoundError(path)
+
+    monkeypatch.setattr(fs, "out_refusal", gone)
+    out = io.StringIO()
+    web = page(NICE, b"<p>made-up</p>")
+    assert fs.main([NICE, "--out", str(tmp_path / "secret.txt")], out, {}, web) == fs.EXIT_USAGE
+    assert (
+        out.getvalue()
+        == "not written: the folder of --out does not exist or was changed meanwhile\n"
+    )
+    assert web.asked == []
+
+
+@needs_dir_fd
+@pytest.mark.parametrize("body", [b"<p>made-up words</p>", b"<p>please sign in</p>"])
+def test_the_opened_folder_is_closed_when_the_run_ends(tmp_path, monkeypatch, body):
+    held = []
+    real = fs.out_check
+
+    def keeping(path, g, env):
+        answer = real(path, g, env)
+        held.append(answer[1])
+        return answer
+
+    monkeypatch.setattr(fs, "out_check", keeping)
+    fs.main([NICE, "--out", str(tmp_path / "page.txt")], io.StringIO(), {}, page(NICE, body))
+    assert held and held[0] is not None and _closed(held[0])
+
+
+def test_the_worker_does_not_keep_the_program_alive_past_the_deadline():
+    program = (
+        "import importlib.util, sys, time, types\n"
+        "spec = importlib.util.spec_from_file_location('fs', sys.argv[1])\n"
+        "fs = importlib.util.module_from_spec(spec)\n"
+        "spec.loader.exec_module(fs)\n"
+        "fs.DEADLINE = 1\n"
+        "gate = types.SimpleNamespace(judge=lambda u, h: (True, 'listed', 'local.test'),\n"
+        "                             host_of=lambda u: ('local.test', None))\n"
+        "print(fs.read('https://local.test/', gate, None, lambda u, e: time.sleep(25))[1])\n"
+    )
+    started = time.monotonic()
+    done = subprocess.run(
+        [sys.executable, "-B", "-c", program, PATH], capture_output=True, timeout=60
+    )
+    assert time.monotonic() - started < 15
+    assert (done.returncode, done.stdout) == (0, b"not reached: local.test too slow\n")
+
+
+def test_whatever_ends_the_work_is_handed_on_and_never_called_too_slow():
+    class Stop(BaseException):
+        pass
+
+    def stopped(url, end=None):
+        raise Stop()
+
+    with pytest.raises(Stop):
+        fs.read(NICE, gate, shipped_hosts(), stopped)
