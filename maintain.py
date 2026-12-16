@@ -470,7 +470,12 @@ REGION_DAYS = 365  # the region is asked again after this, or when it never was
 REGION_CHECKS = 10  # at most this many region checks a run (--region-checks), before the editions
 REGION_STATUSES = ("current", "superseded", "uncertain")
 REGION_KEYS = ("region_checked", "region_status", "region_note")
-WHY = ("edition", "region")  # a superseded record's `why`: a new edition, or the region's guideline
+# A superseded record's `why`: a new edition, the region's guideline, or "set": a line that asked
+# both questions at once (one set's own list, as before #502), which may be either. A region or a
+# set's own line never completes "superseded in every set" (#571 review: one set's old-style line
+# for a tag no other set holds a record of lapsed its claims, the shape of the 2026-12-15 run).
+WHY = ("edition", "region", "set")
+MAY_BE_REGIONAL = ("region", "set")
 EVERY_SET_BY_REGION = "superseded in every set, by a region"
 EDITION_QUESTION = (
     "Question: the edition only, the same for every set: is there a newer edition of this same "
@@ -511,8 +516,9 @@ def region_date(r):
 
 def region_lapse(sets, tag, new=None):
     """True when `tag` is (or, with `new` {set name: (status, why)} written, would be) superseded in
-    every set holding a record of it with a set's region among the reasons: the bank would lapse its
-    claims for a guideline that is not a new edition (#502)."""
+    every set holding a record of it, with a region or a set's own line (MAY_BE_REGIONAL) among the
+    reasons: the bank would lapse its claims for what may not be a new edition (#502). A set without
+    a record is not counted, as the bank's audit.read_checks does not count it."""
     new = new or {}
     states = []
     for name, s in sets.items():
@@ -525,7 +531,7 @@ def region_lapse(sets, tag, new=None):
     return (
         bool(states)
         and all(st == "superseded" for st, _ in states)
-        and any(why == "region" for _, why in states)
+        and any(why in MAY_BE_REGIONAL for _, why in states)
     )
 
 
@@ -878,6 +884,11 @@ def results_kind(f, sets, region):
     m = CENTRAL_FILE_RE.match(os.path.basename(f))
     prefix = m.group(1) if m else None
     if region:
+        if prefix == EDITIONS or (prefix or "").startswith(REGION_PREFIX):
+            cme.die(
+                "%s: --region files a set's own list (both questions); an edition or a region "
+                "file is filed by its name, without --region" % f
+            )
         return "set", region
     if prefix == EDITIONS:
         return "editions", None
@@ -963,7 +974,7 @@ def file_central(args, doc, path, sets, tags, today):
                 not_filed.append({"set": name, "tag": t, "why": "its edition was never checked"})
                 del results[t]
             elif r["status"] == "superseded":
-                why = {"editions": "edition", "regional": "region"}.get(kind)
+                why = {"editions": "edition", "regional": "region", "set": "set"}[kind]
                 if region_lapse(sets, t, {n: ("superseded", why) for n in targets[t]}):
                     held.append({"set": name, "tag": t, "why": EVERY_SET_BY_REGION})
                     del results[t]
@@ -1003,7 +1014,7 @@ def file_central(args, doc, path, sets, tags, today):
             elif kind == "editions":
                 file_lines(s, mine, today, {t: region_keep(idx.get(t)) for t in mine}, "edition")
             else:  # both questions on one line: the region asked today too
-                file_lines(s, mine, today)
+                file_lines(s, mine, today, why="set")
                 for t, r in mine.items():
                     by_set.setdefault(t, {})[n] = (r["status"], r["superseded_by"])
             s["updated"] = cme.iso(today)
