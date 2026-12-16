@@ -509,6 +509,11 @@ def read_tag_results(paths):
     """The `Tag:` lines of several results files as one ({tag: result}, unreadable lines, files missing).
     A tag given a readable line by more than one file, or twice in one, is not returned and each of
     its lines counts as unreadable (#629): no record is written, so it stays due."""
+    return read_tag_results_twice(paths)[:3]
+
+
+def read_tag_results_twice(paths):
+    """read_tag_results, and the tags it did not return for being named twice (sorted)."""
     lines, bad, missing = [], 0, 0
     for path in paths:
         if not os.path.isfile(path):
@@ -517,8 +522,8 @@ def read_tag_results(paths):
         found, b = tag_result_lines(read_text(path))
         lines += found
         bad += b
-    results, twice = settle_tag_lines(lines)
-    return results, bad + twice, missing
+    results, twice, named = settle_tag_lines(lines)
+    return results, bad + twice, missing, named
 
 
 # The text a checker brings back from the web (source, note) is shipped with the plugin and read by
@@ -560,16 +565,18 @@ def parse_tag_results(text):
     named on more than one readable line, the same result or not, is not returned and each of its
     lines counts as unreadable (#629): line order does not settle a checker contradicting itself."""
     found, bad = tag_result_lines(text)
-    out, twice = settle_tag_lines(found)
+    out, twice, _ = settle_tag_lines(found)
     return out, bad + twice
 
 
 def settle_tag_lines(found):
-    """({tag: result} of the tags with one line in `found`, the number of lines of the others)."""
+    """({tag: result} of the tags with one line in `found`, the number of lines of the others, those
+    other tags, sorted)."""
     n = {}
     for tag, _ in found:
         n[tag] = n.get(tag, 0) + 1
-    return {t: r for t, r in found if n[t] == 1}, sum(k for k in n.values() if k > 1)
+    twice = sorted(t for t, k in n.items() if k > 1)
+    return {t: r for t, r in found if n[t] == 1}, sum(n[t] for t in twice), twice
 
 
 def tag_result_lines(text):

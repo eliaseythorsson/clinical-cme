@@ -250,7 +250,7 @@ def test_tag_checks_results_files_no_tag_given_two_results_and_leaves_it_due(lea
         "--results",
         learner.p("res_3.md"),
     )
-    assert out["filed"] == 2 and out["unreadable"] == 4
+    assert out["filed"] == 2 and out["unreadable"] == 4 and out["named_twice"] == ["G01", "G02"]
     records = {r["tag"] for r in learner.read_json("publish", GUIDE)["records"]}
     assert {"G00", "G10"} <= records and not {"G01", "G02"} & records
     assert learner.run_json("tag-checks", "--work", learner.path)["never_checked"] == 23
@@ -636,6 +636,35 @@ def test_an_items_tag_found_superseded_sends_the_author_back_once(learner):
     st = learner.read_ledger()
     assert "[%s]" % item in json.dumps(st["blueprint"]) and "NEW" not in json.dumps(st["blueprint"])
     assert item not in learner.listed() + cme.plan_tags(learner.read_json("next", "plan.json"))
+
+
+def test_a_tag_block_written_twice_sends_the_author_back_once_and_names_the_tags(learner):
+    # #629 review: the checker writes its whole (correct) block twice, the item's tag superseded;
+    # no tag is filed, yet the round must not be stashed blind against a superseded guideline
+    learner.prepare()
+    plan = learner.read_json("next", "plan.json")
+    item = plan["tag_checks"]["items"][0]
+    block = lines([item], "superseded", item + " NEW") + lines(
+        [t for t in learner.listed() if t != item]
+    )
+    learner.draft(block + block)
+    out = learner.finish()
+    tc = out["tag_checks"]
+    assert out["revise"] is True and out["stashed"] is False
+    # every item's tag is in the block, so each counts once (main counted the superseded one)
+    items = plan["tag_checks"]["items"]
+    assert tc["items_changed"] == len(items) >= 1 and tc["answered"] == 0
+    assert tc["unreadable"] == 2 * len(learner.listed())
+    assert tc["named_twice"] == learner.listed()
+    assert any(
+        w.startswith("tag results: %d tag(s) named on more than one line" % len(learner.listed()))
+        and item in w
+        for w in out["warnings"]
+    )
+    done = learner.finish("--revised")
+    assert done["stashed"] is True and done["tag_checks"]["named_twice"] == learner.listed()
+    assert any("named on more than one line" in w for w in done["warnings"])
+    assert not os.path.isfile(learner.pub(*GUIDE.split("/")))  # nothing filed: all stay due
 
 
 def test_the_review_sweep_runs_ahead_apart_from_the_round_and_is_filed_after_the_stash(learner):
