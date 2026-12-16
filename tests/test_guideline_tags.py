@@ -260,6 +260,18 @@ def test_a_successor_already_on_record_keeps_its_own_record():
     assert idx["G00"]["superseded_by"] == "G11" and idx["G01"]["status"] == "superseded"
 
 
+def test_two_tags_superseded_by_one_new_successor_create_its_record_once():
+    """#570: two tags in one batch superseded by the same successor that has no record: the first
+    (in tag order) creates it, and the second leaves that new record as it was."""
+    st = state()
+    doc = {"kind": cme.GUIDELINES_KIND, "records": [rec("G00", 200), rec("G01", 200)]}
+    base = {"kind": cme.GUIDELINES_KIND, "records": list(doc["records"])}
+    sup = {"status": "superseded", "superseded_by": "G0 2026", "source": "s", "note": None}
+    cme.file_tag_results(st, doc, {"G00": dict(sup), "G01": dict(sup)}, TODAY, base)
+    new = cme.guideline_records(doc)["G0 2026"]
+    assert new["status"] == "current" and new["note"] == "Replaces G00."
+
+
 def test_the_reviews_queue_is_derived_from_the_records_and_the_rounds():
     """The teaching that rested on a changed or superseded tag goes to the review's guideline-change
     check: rounds held before the finding, on a sub-topic citing the tag, their teaching points not
