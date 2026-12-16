@@ -27,9 +27,11 @@ Setup, once per session. `W` is the workspace folder, `B=$W/_passage_<batch>` th
   (or, if `add_repo` was called, the clone command it returned, with `-b index`), then
   `gzip -dk $W/cme-library/library.db.gz`. `$W/cme-library` now holds `library.db` and
   `cards.jsonl`; call it `X`. Do not commit or push anything from it.
-- From `main` of `clinical-cme`, copy into `$B/tools/`: `passage_claims.py` and
-  `evidence_index.py` (repository root), `library_format.py` (the plugin's
-  `skills/clinical-cme/scripts/cme_engine/`) and the default `blueprint.json` (the skill's
+- From `main` of `clinical-cme`, copy into `$B/tools/`: `passage_claims.py` and the modules it
+  loads from beside it (`passage_common.py`, `passage_pages.py`, `passage_misfiled.py`,
+  `passage_editions.py`) and `evidence_index.py` (repository root), `library_format.py` and
+  `claims_format.py` (the plugin's `skills/clinical-cme/scripts/cme_engine/`) and the default
+  `blueprint.json` (the skill's
   `templates/`), so that points without a topic card are known too, and `guideline_checks.json`
   (the same `templates/`), so that a superseded tag reads its new edition (#546).
 - Every command below takes `--from-index $X` in place of the library folder (leave the folder
@@ -55,7 +57,9 @@ Setup, once per session. `W` is the workspace folder, `B=$W/_passage_<batch>` th
    not had its own pass.
    **After a lapse** (#546): `select` and `gather` follow the successors on record (the
    checks' tags superseded in every set, `guideline_checks.json` in `$B/tools/`, and the
-   owner's rows in the bank's `successors.json`). A decision still names the old tag; its
+   owner's rows in the bank's `successors.json`, read as the bank's `audit.py lapse` reads
+   them: a file the lapse refuses stops `select`, `gather` and `editions` too, exit 2, #561).
+   A decision still names the old tag; its
    point reads the new edition's document, or nothing when the library lacks it (the
    successor is then the missing source, for the owner's list). A point holding a lapsed
    claim (`pas-` or `lib-`) whose new edition the library holds, and no `pas-` claim from it
@@ -308,8 +312,8 @@ ids, verdicts, pages and counts, never guideline wording.
 
 ## Lessons: how the inputs missed text in #435 and #440
 
-Each fault is now prevented or reported by `passage_claims.py`, with a test in
-`tests/test_passage_claims.py` on generated text.
+Each fault is now prevented or reported by `passage_claims.py` (or a module it loads), with a
+test in `tests/test_passage_*.py` on generated text.
 
 1. **A named guideline left out.** The gatherer built an input only from guidelines with card rows
    on the point, so a guideline the decision line named was missing. Now every named source is
