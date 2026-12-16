@@ -383,6 +383,22 @@ def test_a_sentence_to_take_out_that_is_not_text_takes_nothing_out(on, value):
     assert "Widgets never rattle [qc1]." in kit
 
 
+def test_an_item_that_is_not_text_still_settles_the_sentence_it_cut(on):
+    """Issue #611, review of #622: at the re-check, an `unsupported` finding whose item is not text
+    (["Q1"]) has its sentence taken out and is settled: the cut's key and the shown finding's key
+    both drop the item, so a sentence no longer in the kit is neither shown nor counted."""
+    folder = on.p("next")
+    taught(folder)
+    checks(folder, findings={"questions": [finding("overstated", "Q1 teach", "x")]})
+    on.finish()
+    odd = dict(finding("unsupported", "Q1 teach", "Widgets never rattle."), item=["Q1"])
+    rechecked(folder, findings={"questions": [odd]})
+    _, out = on.finish("--revised")
+    assert out["stashed"] is True and out["checks"]["cut"] == 1
+    assert out["checks"]["findings"] == {}
+    assert "rattle" not in on.payload()["files"]["kit_questions.md"]
+
+
 def test_a_line_without_a_kind_is_still_a_finding(on):
     """Issue #611: a line of the item check without `end` is a finding even without a kind (a
     solver-shaped line written to the wrong file): never a silent drop. It is counted as "(not a
