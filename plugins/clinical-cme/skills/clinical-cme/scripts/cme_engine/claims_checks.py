@@ -177,6 +177,13 @@ def checks_lines(path):
     return out
 
 
+def finding_text(x, field):
+    """A field of a helper's line when it is text, otherwise None (#611): a list, an object or a
+    number is dropped, never shown, hashed or matched as a sentence."""
+    value = x.get(field)
+    return value if isinstance(value, str) else None
+
+
 def checks_text(value):
     """A helper's text as the engine shows it: one line, no comment marks, cut short."""
     text = " ".join(str(value or "").split()).replace("<!--", "").replace("-->", "")
@@ -602,13 +609,14 @@ def checks_cut(folder, sealed):
     done_before = {tuple(x["cut"]) for x in checks_lines(record) if isinstance(x.get("cut"), list)}
     cut, kept, new = set(), 0, []
     for x in checks_lines(checks_file(folder, CHECKS_ITEM, sealed)):
-        block = " ".join(str(x.get("block") or "").split())
-        if x.get("kind") not in ("unsupported", "overstated") or not x.get("sentence"):
+        block = " ".join((finding_text(x, "block") or "").split())
+        sentence = finding_text(x, "sentence")
+        if x.get("kind") not in ("unsupported", "overstated") or not sentence:
             continue
         if block.rsplit(" ", 1)[-1].lower() not in TEACH_KINDS:
             continue
-        item = key_id(x.get("item")) if x.get("item") else None
-        settled = (x["kind"], item, checks_text(block), x.get("sentence"))
+        item = key_id(finding_text(x, "item")) if finding_text(x, "item") else None
+        settled = (x["kind"], item, checks_text(block), sentence)
         if settled in done_before:
             cut.add(settled)
             continue
@@ -619,7 +627,7 @@ def checks_cut(folder, sealed):
             )
             if bid.lower() != block.lower():
                 continue
-            body = _cut_sentence(m.group(4), x["sentence"])
+            body = _cut_sentence(m.group(4), sentence)
             if body is not None:
                 text = text[: m.start(4)] + body + text[m.end(4) :]
                 done = True
@@ -779,16 +787,18 @@ def _findings(folder, sealed, claims, uses, status, cited, revised=False):
             found.append(f)
 
     for x in checks_lines(checks_file(folder, CHECKS_ITEM, sealed)):
-        if "end" not in x:  # every finding, its kind known or not (#584 review)
-            block = x.get("block") if isinstance(x.get("block"), str) else None
+        # every finding, its kind known or not (#584 review), a line without a kind too (#611):
+        # never a silent drop; a field that is not text is dropped, the finding kept
+        if "end" not in x:
+            block, item = finding_text(x, "block"), finding_text(x, "item")
             kind = x.get("kind")
             add(
                 {
                     "kind": kind if isinstance(kind, str) or kind is None else NOT_A_NAME,
-                    "item": key_id(x.get("item")) if x.get("item") else None,
+                    "item": key_id(item) if item else None,
                     "block": checks_text(block) if block else None,
-                    "sentence": x.get("sentence"),
-                    "note": x.get("note"),
+                    "sentence": finding_text(x, "sentence"),
+                    "note": finding_text(x, "note"),
                 }
             )
     text = read_text(os.path.join(folder, sealed))
