@@ -1301,6 +1301,37 @@ def test_a_results_file_without_its_hash_is_refused_unless_the_owner_says_unveri
 # ---------------------------------------------------------------- #504: a page not read is no `current`
 
 
+def test_a_results_file_that_names_a_tag_twice_is_refused_at_the_seal_and_at_filing(copy_):
+    """#609: the hash is over the lines sorted and the parser keeps a tag's last line, so two lines
+    for one tag in another order passed the seal and filed the other status. A tag is named once."""
+    res, sealed, a, b = sealed_run(copy_)
+    name = os.path.basename(res)
+    one = "Tag: %s | current | - | https://example.org/a | latest edition\n" % a
+    two = "Tag: `%s` | superseded | XY Sprockets 2031 | https://example.org/b | new edition\n" % a
+    digest = maintain.results_digest
+    assert digest(name, (one + two).encode()) == digest(name, (two + one).encode())
+    assert maintain.tags_named_twice(one + two) == [a]
+    assert maintain.tags_named_twice("\ufeff" + two.replace("\n", "\r") + one) == [a]
+    # a line that cannot be read files nothing, in any order: counted in `unreadable`, as before
+    assert maintain.tags_named_twice(one + "Tag: %s | no such status\n" % a) == []
+    gc, manifest = copy_ / "gc.json", copy_ / "lists" / "results.digest"
+    before, sealed_before = gc.read_text(), manifest.read_text()
+    for text in (one + two, two + one):
+        Path(res).write_text(text)
+        r = central(copy_, "--seal", str(copy_ / "lists"), ok=False)
+        err = json.loads(r.stdout)["error"]
+        assert r.returncode == 2 and name in err and a in err and "twice" in err
+        assert manifest.read_text() == sealed_before  # no new seal
+        # sealed by an earlier engine, or filed without the seal: refused all the same
+        manifest.write_text("%s  %s\n" % (digest(name, text.encode()), name))
+        for more in ([], ["--unverified"]):
+            r = central(copy_, "--results", res, *more, ok=False, seal=False)
+            err = json.loads(r.stdout)["error"]
+            assert r.returncode == 2 and name in err and a in err and "twice" in err
+            assert gc.read_text() == before
+        manifest.write_text(sealed_before)
+
+
 def test_a_current_line_without_a_page_read_is_filed_uncertain_and_comes_due_again(copy_):
     """#504: `current` rests a tag for 90 days, so it needs a page the checker read. A line whose
     source is missing, marked `search:` (seen in a search result only) or `blocked:` (fetched, but
