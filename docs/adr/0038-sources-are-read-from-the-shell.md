@@ -62,10 +62,20 @@ plan (#591 holds the full tables). Three separate controls; only the first matte
   that names the plugin, never a browser's. A dropped line is tried once more; a refusal by the
   account's proxy is final and not retried. At most 3 MiB are read, and the outcome line says
   when the page was longer.
-- **One run ends within 60 seconds** (`DEADLINE`), every request and the reading of the page
-  together, plus at most one wait of 30 seconds on the line: the answer is read a piece at a
-  time, no request starts after the deadline, and the page is turned into text in one pass,
-  a piece at a time (`not reached: <host> too slow`). The review of #621 had measured a
+- **One run ends within 60 seconds** (`DEADLINE`), in every phase: the work is done beside a
+  clock (a second thread; the first waits 60 seconds and then answers
+  `not reached: <host> too slow`), so an answer whose first lines drip, a slow body and a
+  slow reading of the page are all bounded alike, with no wait added. Inside the work no
+  request starts after the deadline and no wait on the line is longer than the time left.
+  The second review of #621 had measured header lines dripped past 100 and 280 seconds. What
+  the clock cannot end is a single step of compiled code that never yields; for that the
+  program sets the system's alarm at 120 seconds, which ends it without a line (not on
+  Windows). No such step is known.
+- **A page does not choose its decoder.** A charset named by the header or the page is used
+  only if it is in a fixed set (the UTF, ISO 8859, windows-125x, East Asian and KOI8 names);
+  any other is passed over for UTF-8. The second review had measured `charset=punycode`:
+  640 KB took 55.8 seconds.
+- The text is made in one pass. The review of #621 had measured a
   quadratic clean-up: 200,000 non-breaking spaces took 83 seconds, 20,000 unclosed CDATA
   marks 14; a page as large as the cap now takes under two seconds, and tests bound it.
 - **An honest `read:`**: only status 200, and only text (HTML and XML as their text, JSON and
@@ -82,13 +92,17 @@ plan (#591 holds the full tables). Three separate controls; only the first matte
   of hosts could be rewritten) or anything but a plain file, and the gate's own guard
   (`guarded`) refuses the gate's files, the plugin's folder and its data folder; any path
   through `plugins/data` is refused too, since a shell need not carry the variable that names
-  the data folder. It is decided
+  the data folder. The folder is opened at the check, by its real path, and the file is
+  written into that open folder without waiting for a pipe: a folder, a link or a pipe put
+  in its place while the page is fetched changes nothing (the second review had moved a link
+  to `hooks/` there). This needs a file opened inside an open folder (`dir_fd`): Python 3.8
+  on Linux and macOS has it; Windows does not, and there the path is used a second time. It is decided
   before anything is requested; the file is written without following a link, readable by the
   caller alone.
 - **Without the gate there is no reader.** The skill folder installed without the plugin has no
   `hooks/`: the reader prints `no gate:` and requests nothing. A shipped list that cannot be
   read is the same, never an empty list.
-- **Every condition is inverted** in `tests/fetch_gate_inversions.py` (the reader's 108, beside
+- **Every condition is inverted** in `tests/fetch_gate_inversions.py` (the reader's 124, beside
   the gate's), and each inversion fails a test of `tests/test_fetch_source.py`.
 
 ## Why

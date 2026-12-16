@@ -945,7 +945,7 @@ def test_out_never_writes_into_a_plugin_data_folder_that_no_variable_names(tmp_p
 
 
 def test_a_write_that_fails_is_one_line_and_no_page_is_called_read(tmp_path, monkeypatch):
-    def full_disk(path, text):
+    def full_disk(path, text, folder=None):
         raise OSError("secret words")
 
     monkeypatch.setattr(fs, "write_out", full_disk)
@@ -995,3 +995,271 @@ def test_a_line_that_drips_is_given_up_at_the_deadline(monkeypatch):
     finally:
         server.shutdown()
         server.server_close()
+
+
+# ---- after the second security review of #621: the decoder, the whole run, the open folder
+
+
+@pytest.mark.parametrize(
+    "name", ["punycode", "idna", "utf-7", "rot13", "hex", "unicode_escape", "zlib", "uu", "cp037"]
+)
+def test_a_page_does_not_choose_a_decoder_outside_the_fixed_set(name, monkeypatch):
+    asked = []
+    real = bytes.decode
+
+    class Seen(bytes):
+        def decode(self, encoding="utf-8", errors="strict"):
+            asked.append(encoding)
+            return real(self, encoding, errors)
+
+    body = ('<meta charset="%s"><p>made-up words</p>' % name).encode("ascii")
+    assert fs.decode(Seen(body), "text/html; charset=%s" % name).endswith("<p>made-up words</p>")
+    assert asked == ["utf-8"]
+    assert text_of(body, "text/html; charset=" + name) == "made-up words"
+
+
+def test_a_cap_sized_page_that_names_punycode_is_read_as_utf8_in_seconds():
+    body = b'<meta charset="punycode"><p>a' + b"made-up-" * (fs.MAX_BYTES // 8 - 10) + b"</p>"
+    started = time.monotonic()
+    code, _line, text = read(
+        NICE, page(NICE, body, {"Content-Type": "text/html; charset=punycode"})
+    )
+    assert time.monotonic() - started < 20
+    assert code == fs.EXIT_READ and text.startswith("amade-up-made-up-")
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["UTF-8", "utf8", "utf-16", "utf-16le", "UTF-16-BE", "us-ascii", "latin1", "ISO-8859-1"]
+    + ["iso-8859-15", "windows-1252", "cp1250", "Shift_JIS", "euc-jp", "gb18030", "big5", "koi8-r"],
+)
+def test_the_fixed_set_of_charsets_is_read(name):
+    assert fs.CHARSETS.match(name.lower())
+    assert "made-up".encode(name).decode(name) == "made-up"
+    assert (
+        fs.decode("<p>made-up</p>".encode(name), "text/html; charset=" + name) == "<p>made-up</p>"
+    )
+
+
+def test_a_name_of_the_set_that_the_interpreter_lacks_is_passed_over():
+    assert fs.CHARSETS.match("iso-8859-12")
+    assert text_of(b"<p>made-up</p>", "text/html; charset=iso-8859-12") == "made-up"
+
+
+def test_the_fixed_set_matches_whole_names_only():
+    for name in (
+        "utf-8x",
+        "xutf-8",
+        "utf-7",
+        "cp125",
+        "cp1259",
+        "cp12520",
+        "iso-8859-",
+        "big5hkscs",
+    ):
+        assert not fs.CHARSETS.match(name), name
+
+
+class _Local:
+    """A gate that lets one made-up host through, for a server on this machine."""
+
+    @staticmethod
+    def judge(url, hosts, own=None):
+        return True, "listed", "local.test"
+
+    @staticmethod
+    def host_of(url):
+        return "local.test", None
+
+
+class _SlowHead(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        try:
+            self.wfile.write(b"HTTP/1.1 200 OK\r\n")
+            for i in range(600):
+                self.wfile.write(b"X-Made-Up-%d: a\r\n" % i)
+                self.wfile.flush()
+                time.sleep(0.2)
+        except OSError:
+            pass
+
+    def log_message(self, *args):
+        pass
+
+
+class _Silent(_SlowHead):
+    def do_GET(self):
+        time.sleep(30)
+
+
+def local_server(handler, monkeypatch):
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    server.daemon_threads = True
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    monkeypatch.setenv("no_proxy", "127.0.0.1")
+    monkeypatch.setenv("NO_PROXY", "127.0.0.1")
+    return server, "http://127.0.0.1:%d/x" % server.server_address[1]
+
+
+@pytest.mark.parametrize("handler", [_SlowHead, _Silent, _Drip])
+def test_one_run_ends_at_the_deadline_whatever_the_server_drips(handler, monkeypatch):
+    server, url = local_server(handler, monkeypatch)
+    monkeypatch.setattr(fs, "DEADLINE", 2)
+    try:
+        started = time.monotonic()
+        answer = fs.read(url, _Local, None)
+        assert time.monotonic() - started < 8
+        assert answer == (fs.EXIT_NOT_REACHED, "not reached: local.test too slow", "")
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_a_step_that_never_looks_at_the_clock_is_ended_by_it_all_the_same(monkeypatch):
+    monkeypatch.setattr(fs, "DEADLINE", 1)
+
+    def deaf(url, end=None):
+        time.sleep(15)
+        return 200, HTML, b"<p>made-up</p>"
+
+    started = time.monotonic()
+    out = io.StringIO()
+    assert fs.main([NICE + "/secret"], out, {}, deaf) == fs.EXIT_NOT_REACHED
+    assert time.monotonic() - started < 6
+    assert out.getvalue() == "not reached: www.nice.org.uk too slow\n"
+
+
+def test_the_wait_on_the_line_is_never_longer_than_the_run_has_left(monkeypatch):
+    server, url = local_server(_Silent, monkeypatch)
+    monkeypatch.setattr(fs, "TIMEOUT", 30)
+    try:
+        started = time.monotonic()
+        with pytest.raises((OSError, fs.TooSlow)):
+            fs.get(url, time.monotonic() + 2)
+        assert time.monotonic() - started < 8
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_a_fault_in_the_work_is_still_a_fault_and_a_page_read_is_still_read():
+    def broken(url, end=None):
+        raise RuntimeError("secret")
+
+    with pytest.raises(RuntimeError):
+        fs.read(NICE, gate, shipped_hosts(), broken)
+    assert read(NICE, page(NICE, b"<p>made-up</p>"))[0] == fs.EXIT_READ
+
+
+@pytest.mark.skipif(not hasattr(fs.signal, "alarm"), reason="no alarm on this system")
+def test_the_last_resort_ends_a_program_that_holds_on():
+    program = (
+        "import importlib.util, sys, time\n"
+        "spec = importlib.util.spec_from_file_location('fs', sys.argv[1])\n"
+        "fs = importlib.util.module_from_spec(spec)\n"
+        "spec.loader.exec_module(fs)\n"
+        "fs.last_resort(1)\n"
+        "time.sleep(20)\n"
+    )
+    started = time.monotonic()
+    done = subprocess.run(
+        [sys.executable, "-B", "-c", program, PATH], capture_output=True, timeout=60
+    )
+    assert done.returncode == -fs.signal.SIGALRM and time.monotonic() - started < 15
+    with open(PATH, encoding="utf-8") as fh:
+        assert "    last_resort(2 * DEADLINE)\n    sys.exit(main(" in fh.read()
+
+
+needs_dir_fd = pytest.mark.skipif(
+    os.open not in os.supports_dir_fd, reason="no file opened inside an open folder here"
+)
+
+
+@needs_dir_fd
+def test_out_lands_in_the_folder_that_was_judged_though_another_takes_its_name(tmp_path):
+    work, other = tmp_path / "work", tmp_path / "other"
+    work.mkdir()
+    other.mkdir()
+    (other / "page.txt").write_text("kept\n", encoding="utf-8")
+
+    class Swap(Web):
+        def __call__(self, url, end=None):
+            os.rename(str(work), str(tmp_path / "moved"))
+            os.symlink(str(other), str(work))
+            return super().__call__(url, end)
+
+    out = io.StringIO()
+    web = Swap({NICE: (200, HTML, b"<p>made-up words</p>")})
+    assert fs.main([NICE, "--out", str(work / "page.txt")], out, {}, web) == fs.EXIT_READ
+    assert (other / "page.txt").read_text(encoding="utf-8") == "kept\n"
+    assert os.listdir(str(other)) == ["page.txt"]
+    assert (tmp_path / "moved" / "page.txt").read_text(encoding="utf-8") == "made-up words\n"
+
+
+@needs_dir_fd
+def test_the_folder_of_out_is_opened_by_its_real_path_and_never_as_a_file(tmp_path):
+    real = tmp_path / "real"
+    real.mkdir()
+    os.symlink(str(real), str(tmp_path / "named"))
+    folder = fs.out_folder(str(tmp_path / "named" / "page.txt"))
+    try:
+        assert os.path.samestat(os.fstat(folder), os.stat(str(real)))
+        fs.write_out(str(tmp_path / "elsewhere" / "page.txt"), "made-up", folder)
+    finally:
+        os.close(folder)
+    assert (real / "page.txt").read_text(encoding="utf-8") == "made-up\n"
+    (tmp_path / "file").write_text("x", encoding="utf-8")
+    with pytest.raises(OSError):
+        fs.out_folder(str(tmp_path / "file" / "page.txt"))
+    out = io.StringIO()
+    web = page(NICE, b"<p>made-up</p>")
+    assert fs.main([NICE, "--out", str(tmp_path / "file" / "p.txt")], out, {}, web) == 2
+    assert out.getvalue().startswith("not written: ") and web.asked == []
+
+
+@needs_dir_fd
+@pytest.mark.parametrize("put", ["link", "pipe", "pipe with a reader"])
+def test_a_link_or_a_pipe_put_at_the_name_during_the_request_is_not_written(tmp_path, put):
+    other = tmp_path / "other.txt"
+    other.write_text("kept\n", encoding="utf-8")
+    target = tmp_path / "page.txt"
+    held = []
+
+    class Put(Web):
+        def __call__(self, url, end=None):
+            if put == "link":
+                os.symlink(str(other), str(target))
+            else:
+                os.mkfifo(str(target))
+            if put == "pipe with a reader":
+                held.append(os.open(str(target), os.O_RDONLY | os.O_NONBLOCK))
+            return super().__call__(url, end)
+
+    out = io.StringIO()
+    web = Put({NICE: (200, HTML, b"<p>made-up words</p>")})
+    started = time.monotonic()
+    try:
+        code = fs.main([NICE, "--out", str(target)], out, {}, web)
+        assert time.monotonic() - started < 10
+        assert (code, out.getvalue()) == (2, "not written: --out could not be written\n")
+        assert not held or os.read(held[0], 100) == b""
+    finally:
+        for fd in held:
+            os.close(fd)
+    assert other.read_text(encoding="utf-8") == "kept\n"
+
+
+def test_a_path_written_through_plugins_data_is_refused_wherever_it_leads(tmp_path):
+    (tmp_path / "plugins").mkdir()
+    (tmp_path / "elsewhere" / "x").mkdir(parents=True)
+    os.symlink(str(tmp_path / "elsewhere"), str(tmp_path / "plugins" / "data"))
+    code, printed, asked = out_run(tmp_path / "plugins" / "data" / "x" / "page.txt", {})
+    assert (code, asked) == (fs.EXIT_USAGE, []) and printed.startswith("not written: ")
+    assert os.listdir(str(tmp_path / "elsewhere" / "x")) == []
+
+
+def test_bytes_that_do_not_decode_are_not_text():
+    body = b"<p>" + b"ab\x81" * 300 + b"</p>"
+    assert read(NICE, page(NICE, body))[1] == "not reached: www.nice.org.uk not text"
+    few = b"<p>" + b"made-up words, a line of them\x81" * 30 + b"</p>"
+    assert read(NICE, page(NICE, few))[0] == fs.EXIT_READ

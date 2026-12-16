@@ -20,8 +20,13 @@ What it does, and nothing else:
   own "meta refresh" are not followed at all;
 - each address is asked with one GET, no cookies, no credentials, under a User-Agent that
   names the plugin; a line that drops is tried once more (`TRIES`), a refusal is not. At most
-  `MAX_BYTES` are read, and the whole run, every request and the reading of the page, ends
-  within `DEADLINE` seconds (plus at most one wait of `TIMEOUT` on the line);
+  `MAX_BYTES` are read. The whole run ends within `DEADLINE` seconds, whatever it is doing
+  (waiting for an answer's first lines, reading it, turning it into text): the work is done
+  beside a clock, and when the clock runs out the outcome is `too slow`. Should the work ever
+  hold the program so that the clock cannot speak, the system ends it at twice the deadline,
+  without a line (`last_resort`; not on Windows);
+- a page's bytes are read as text only by a charset of a short fixed set (`CHARSETS`); a
+  name outside it, from the header or the page, is passed over for UTF-8;
 - an HTML or XML page is printed as its text, JSON and plain text as they came. Anything else
   (a PDF, an image, packed or binary bytes under any type) is not printed;
 - a page that is a browser check, a sign-in wall or an empty shell for scripts is not a page
@@ -50,7 +55,9 @@ folder the caller names and nowhere else: the folder must exist, the name must n
 a file with a second name (a hard link) or anything but a plain file, and it is never one of
 the gate's own files or a place in the plugin's folder or a plugin data folder (the gate's own
 guard, `guarded`, and any path through `plugins/data`). It is decided before anything is
-requested.
+requested, and the folder is opened then: the file is written into that open folder, so a
+folder put in its place while the page is fetched changes nothing (where the system can open
+a file inside an open folder: Linux and macOS, not Windows, where the path is used again).
 """
 
 import argparse
@@ -59,8 +66,10 @@ import html.parser
 import http.client
 import os
 import re
+import signal
 import stat
 import sys
+import threading
 import time
 import types
 import urllib.error
@@ -70,8 +79,15 @@ import urllib.request
 MAX_HOPS = 5
 MAX_BYTES = 3 * 1024 * 1024
 MAX_CHARS = 120000
-TIMEOUT = 30  # seconds one wait on the line may take
-DEADLINE = 60  # seconds for the whole run: every request, and the reading of the page
+TIMEOUT = 30  # seconds one wait on the line may take, never more than the run has left
+DEADLINE = 60  # seconds for the whole run, in every phase of it
+# The charsets a header or a page may name; any other name is passed over. All are decoded
+# by the interpreter's own compiled decoders, in one pass.
+CHARSETS = re.compile(
+    r"(?:utf-?8|utf-?16(?:-?[lb]e)?|us-ascii|ascii|latin-?1|iso-8859-(?:1[0-6]?|[2-9])"
+    r"|(?:windows-|cp)125[0-8]|shift[_-]jis|euc-jp|iso-2022-jp|gbk|gb2312|gb18030|big5"
+    r"|euc-kr|koi8-[ru])\Z"
+)
 CHUNK = 64 * 1024
 TRIES = 2
 AGENT = "clinical-cme-fetch (+https://github.com/eliaseythorsson/clinical-cme)"
@@ -300,12 +316,14 @@ def obstacle(text, title="", kind="html"):
 
 def decode(raw, content_type):
     """The bytes as text: by the header's charset, else the one the page names in its first
-    lines (`<meta charset>`, an XML declaration), else UTF-8, else windows-1252."""
+    lines (`<meta charset>`, an XML declaration), else UTF-8, else windows-1252. A name is
+    taken only from `CHARSETS`: a page does not choose its decoder among all the interpreter
+    has (one of them, punycode, takes minutes over a large page)."""
     names = [m.group(1) for m in [re.search(r"charset=\"?([\w-]+)", content_type or "", re.I)] if m]
     meta = re.search(rb"(?:charset|encoding)\s*=\s*[\"']?([\w-]+)", raw[:2048], re.I)
     if meta:
         names.append(meta.group(1).decode("ascii", "replace"))
-    for name in names + ["utf-8"]:
+    for name in [name for name in names if CHARSETS.match(name.lower())] + ["utf-8"]:
         try:
             return raw.decode(name)
         except (LookupError, UnicodeDecodeError):
@@ -345,12 +363,24 @@ def read(url, gate, hosts, opener=get):
     """(exit code, outcome line, text) for one address. Each address requested, the first and
     every redirect's, is first judged by the gate, against the shipped list alone. The whole
     of it ends within DEADLINE."""
-    end, host = time.monotonic() + DEADLINE, None
-    try:
-        return _read(url, gate, hosts, opener, end)
-    except TooSlow:
-        host = gate.host_of(url)[0] or "-"
-        return EXIT_NOT_REACHED, "not reached: %s too slow" % host, ""
+    end, done = time.monotonic() + DEADLINE, []
+
+    def work():
+        try:
+            done.append(_read(url, gate, hosts, opener, end))
+        except BaseException as error:  # handed to the caller below
+            done.append(error)
+
+    # The work is done beside a clock: no step of it, an answer's first lines dripped or a
+    # page slow to turn into text, can hold the run past the deadline.
+    worker = threading.Thread(target=work, daemon=True)
+    worker.start()
+    worker.join(DEADLINE)
+    if done and not isinstance(done[0], BaseException):
+        return done[0]
+    if done and not isinstance(done[0], TooSlow):
+        raise done[0]
+    return EXIT_NOT_REACHED, "not reached: %s too slow" % (gate.host_of(url)[0] or "-"), ""
 
 
 def _read(url, gate, hosts, opener, end):
@@ -405,8 +435,6 @@ def out_refusal(path, gate, env):
     """Why `--out` is not written, or None. The file lands in the folder the caller names and
     nowhere else: an existing folder, no link, a plain file, none of the gate's own."""
     full = os.path.abspath(path)
-    if not os.path.isdir(os.path.dirname(full)):
-        return "the folder of --out does not exist"
     if os.path.islink(full) or (os.path.lexists(full) and not os.path.isfile(full)):
         return "--out names a link or what is not a plain file"
     if os.path.lexists(full) and os.stat(full).st_nlink > 1:  # a second name of another file
@@ -421,11 +449,28 @@ def out_refusal(path, gate, env):
     return None
 
 
-def write_out(path, text):
-    """The text into a plain file of the caller's alone, never through a link, never into a
-    file that has a second name. Nothing of an older file is cut before that is known."""
-    flags = os.O_WRONLY | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0)
-    with os.fdopen(os.open(os.path.abspath(path), flags, 0o600), "w", encoding="utf-8") as fh:
+def out_folder(path):
+    """The folder of `--out`, opened (a file descriptor), or None where the system cannot open
+    a file inside an open folder. Opened by its real path and not through a link, when
+    `out_refusal` has just judged that path: whatever is later put at the folder's name, the
+    file is written into the folder that was judged. Raises OSError."""
+    if os.open not in os.supports_dir_fd or not hasattr(os, "O_DIRECTORY"):
+        return None
+    real = os.path.realpath(os.path.dirname(os.path.abspath(path)))
+    return os.open(real, os.O_RDONLY | os.O_DIRECTORY | getattr(os, "O_NOFOLLOW", 0))
+
+
+def write_out(path, text, folder=None):
+    """The text into a plain file of the caller's alone, inside the open `folder` when there is
+    one, never through a link, never into a file that has a second name or is no plain file
+    (a pipe put at the name is not waited for). Nothing of an older file is cut before that is
+    known."""
+    flags = os.O_WRONLY | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+    if folder is None:
+        fd = os.open(os.path.abspath(path), flags, 0o600)
+    else:
+        fd = os.open(os.path.basename(path), flags, 0o600, dir_fd=folder)
+    with os.fdopen(fd, "w", encoding="utf-8") as fh:
         info = os.fstat(fh.fileno())
         if not stat.S_ISREG(info.st_mode) or info.st_nlink > 1:
             raise OSError("--out is not a plain file of one name")
@@ -448,10 +493,23 @@ def main(argv, stdout, env, opener=get):
     except Exception:  # no gate, no list: nothing is requested
         stdout.write("no gate: the reader works only inside the clinical-cme plugin\n")
         return EXIT_NO_GATE
-    why = out_refusal(args.out, gate, env) if args.out else None
+    why, folder = out_refusal(args.out, gate, env) if args.out else None, None
+    if args.out and not why:
+        try:
+            folder = out_folder(args.out)
+        except OSError:
+            why = "the folder of --out does not exist"
     if why:
         stdout.write("not written: %s\n" % why)
         return EXIT_USAGE
+    try:
+        return _main(args, stdout, gate, hosts, opener, folder)
+    finally:
+        if folder is not None:
+            os.close(folder)
+
+
+def _main(args, stdout, gate, hosts, opener, folder):
     try:
         code, line, text = read(args.url, gate, hosts, opener)
     except Exception as error:  # the first line is always an outcome, never a traceback
@@ -463,7 +521,7 @@ def main(argv, stdout, env, opener=get):
         line += " (cut at %d)" % len(text)
     if code == EXIT_READ and args.out:
         try:
-            write_out(args.out, text)
+            write_out(args.out, text, folder)
         except OSError:
             stdout.write("not written: --out could not be written\n")
             return EXIT_USAGE
@@ -481,5 +539,13 @@ def console(stream):
     return stream
 
 
+def last_resort(seconds):
+    """Where the system has an alarm: the program is ended by it after `seconds`, without a
+    line, should the clock of `read` ever be kept from speaking."""
+    if hasattr(signal, "alarm"):
+        signal.alarm(seconds)
+
+
 if __name__ == "__main__":
+    last_resort(2 * DEADLINE)
     sys.exit(main(sys.argv[1:], console(sys.stdout), os.environ))

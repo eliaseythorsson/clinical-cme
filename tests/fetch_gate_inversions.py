@@ -753,31 +753,11 @@ SOURCE_INVERSIONS = [
         "    try:\n        hosts, _unread = gate.read_hosts(os.path.join(hooks, gate.HOSTS_NAME))\n    except Exception:\n        hosts = gate.hosts_of([])[0]",
     ),
     (
-        "reader: no gate and the page is asked all the same",
-        "        return EXIT_NO_GATE\n    why = out_refusal",
-        "        opener(args.url, None)\n        return EXIT_NO_GATE\n    why = out_refusal",
-    ),
-    (
         "reader: loading the gate leaves a cache file",
         '    module = types.ModuleType("cme_fetch_gate")\n    module.__file__ = path\n    with open(path, encoding="utf-8") as fh:  # compiled here: no cache file beside the gate\n        exec(compile(fh.read(), path, "exec"), module.__dict__)  # noqa: S102 - the plugin\'s own file\n    return module',
         '    import importlib.util\n\n    spec = importlib.util.spec_from_file_location("cme_fetch_gate", path)\n    module = importlib.util.module_from_spec(spec)\n    spec.loader.exec_module(module)\n    return module',
     ),
     # ---- `--out`
-    (
-        "reader: --out is not checked",
-        "    why = out_refusal(args.out, gate, env) if args.out else None",
-        "    why = None",
-    ),
-    (
-        "reader: --out is checked after the request",
-        '    if why:\n        stdout.write("not written: %s\\n" % why)\n        return EXIT_USAGE\n    try:\n        code, line, text = read(args.url, gate, hosts, opener)',
-        '    try:\n        code, line, text = read(args.url, gate, hosts, opener)\n        if why:\n            stdout.write("not written: %s\\n" % why)\n            return EXIT_USAGE',
-    ),
-    (
-        "reader: --out into a missing folder is a traceback",
-        '    if not os.path.isdir(os.path.dirname(full)):\n        return "the folder of --out does not exist"\n',
-        "",
-    ),
     (
         "reader: --out through a link is not refused before the request",
         '    if os.path.islink(full) or (os.path.lexists(full) and not os.path.isfile(full)):\n        return "--out names a link or what is not a plain file"\n',
@@ -797,11 +777,6 @@ SOURCE_INVERSIONS = [
         "reader: --out guards only the hooks folder",
         "    plugin = os.path.dirname(os.path.dirname(os.path.abspath(gate.__file__)))",
         "    plugin = os.path.dirname(os.path.abspath(gate.__file__))",
-    ),
-    (
-        "reader: --out readable by others",
-        'with os.fdopen(os.open(os.path.abspath(path), flags, 0o600), "w", encoding="utf-8") as fh:',
-        'with os.fdopen(os.open(os.path.abspath(path), flags, 0o644), "w", encoding="utf-8") as fh:',
     ),
     (
         "reader: --out written for a page not read",
@@ -874,11 +849,6 @@ SOURCE_INVERSIONS = [
         "reader: the deadline never passes",
         "    if left <= 0:\n        raise TooSlow()\n",
         "",
-    ),
-    (
-        "reader: too slow is a traceback",
-        "    except TooSlow:\n        host = gate.host_of(url)[0]",
-        "    except KeyError:\n        host = gate.host_of(url)[0]",
     ),
     (
         "reader: white space folded by a pattern that looks back",
@@ -979,6 +949,117 @@ SOURCE_INVERSIONS = [
         "reader: a browser's Accept header",
         '"Accept": "*/*"',
         '"Accept": "text/html,application/xhtml+xml"',
+    ),
+    # ---- after the second security review of #621
+    (
+        "reader: a page names any decoder the interpreter has",
+        '    for name in [name for name in names if CHARSETS.match(name.lower())] + ["utf-8"]:',
+        '    for name in names + ["utf-8"]:',
+    ),
+    (
+        "reader: the fixed set of charsets matched by its start",
+        '    r"|euc-kr|koi8-[ru])\\Z"',
+        '    r"|euc-kr|koi8-[ru])"',
+    ),
+    (
+        "reader: a charset in capitals is passed over",
+        "if CHARSETS.match(name.lower())]",
+        "if CHARSETS.match(name)]",
+    ),
+    (
+        "reader: the work is not done beside a clock",
+        "    worker.start()\n    worker.join(DEADLINE)\n",
+        "    worker.start()\n    worker.join()\n",
+    ),
+    (
+        "reader: too slow is a traceback",
+        "    if done and not isinstance(done[0], TooSlow):\n        raise done[0]\n",
+        "    if done:\n        raise done[0]\n",
+    ),
+    (
+        "reader: a fault in the work is too slow",
+        "    if done and not isinstance(done[0], TooSlow):\n        raise done[0]\n",
+        "",
+    ),
+    (
+        "reader: a page read beside the clock is too slow",
+        "    if done and not isinstance(done[0], BaseException):\n        return done[0]\n",
+        "",
+    ),
+    (
+        "reader: the last resort is not set",
+        "    last_resort(2 * DEADLINE)\n",
+        "",
+    ),
+    (
+        "reader: the last resort sets no alarm",
+        "        signal.alarm(seconds)",
+        "        pass",
+    ),
+    (
+        "reader: a wait on the line longer than the run has left",
+        "timeout=max(1, min(TIMEOUT, in_time(end)))",
+        "timeout=TIMEOUT",
+    ),
+    (
+        "reader: no gate and the page is asked all the same",
+        "        return EXIT_NO_GATE\n    why, folder =",
+        "        opener(args.url, None)\n        return EXIT_NO_GATE\n    why, folder =",
+    ),
+    (
+        "reader: --out is not checked",
+        "    why, folder = out_refusal(args.out, gate, env) if args.out else None, None",
+        "    why, folder = None, None",
+    ),
+    (
+        "reader: --out is refused only after the request",
+        '    if why:\n        stdout.write("not written: %s\\n" % why)\n        return EXIT_USAGE\n    try:\n        return _main(',
+        '    try:\n        if why:\n            read(args.url, gate, hosts, opener)\n            stdout.write("not written: %s\\n" % why)\n            return EXIT_USAGE\n        return _main(',
+    ),
+    (
+        "reader: --out into a missing folder is a traceback",
+        '        except OSError:\n            why = "the folder of --out does not exist"',
+        '        except KeyError:\n            why = "the folder of --out does not exist"',
+    ),
+    (
+        "reader: the folder of --out is not opened before the request",
+        "            folder = out_folder(args.out)\n",
+        "            folder = None\n",
+    ),
+    (
+        "reader: the folder of --out is opened as it is named, link and all",
+        '    real = os.path.realpath(os.path.dirname(os.path.abspath(path)))\n    return os.open(real, os.O_RDONLY | os.O_DIRECTORY | getattr(os, "O_NOFOLLOW", 0))',
+        '    real = os.path.dirname(os.path.abspath(path))\n    return os.open(real, os.O_RDONLY | os.O_DIRECTORY | getattr(os, "O_NOFOLLOW", 0))',
+    ),
+    (
+        "reader: --out is written by its path, not into the open folder",
+        "        fd = os.open(os.path.basename(path), flags, 0o600, dir_fd=folder)",
+        "        fd = os.open(os.path.abspath(path), flags, 0o600)",
+    ),
+    (
+        "reader: a pipe at the name of --out is waited for",
+        ' | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)',
+        ' | getattr(os, "O_NOFOLLOW", 0)',
+    ),
+    (
+        "reader: --out writes into what is no plain file",
+        "        if not stat.S_ISREG(info.st_mode) or info.st_nlink > 1:",
+        "        if info.st_nlink > 1:",
+    ),
+    (
+        "reader: --out readable by others",
+        "        fd = os.open(os.path.basename(path), flags, 0o600, dir_fd=folder)",
+        "        fd = os.open(os.path.basename(path), flags, 0o644, dir_fd=folder)",
+    ),
+    (
+        "reader: a path written through plugins/data is judged only where it leads",
+        '    if "/plugins/data/" in real or "/plugins/data/" in full.replace("\\\\", "/").lower():',
+        '    if "/plugins/data/" in real:',
+    ),
+    (
+        "reader: characters that did not decode are not counted",
+        'if c == "\\ufffd" or (c < " "',
+        'if (c < " "',
     ),
 ]
 
