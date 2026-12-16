@@ -17,7 +17,9 @@ from conftest import (
     ROUND,
     SEALED_CASE,
     SEALED_QUESTIONS,
+    SKILL,
     Work,
+    load_engine,
     run_script,
 )
 
@@ -983,3 +985,113 @@ def test_review_files_set_the_feedback_aside_and_keep_everything_else(work):
     assert "A summary, no headings" in text("read/S0002.md")
     assert not os.path.exists(os.path.join(period, "feedback", "S0002.md"))
     assert out["chars"]["feedback"] == first["chars"]["feedback"]
+
+
+# The feedback's own headings, as feedback_guide.md §2 names its parts (made-up text, #560): none
+# of them may end a feedback section; nor may a heading of another level.
+INSIDE_FEEDBACK = (
+    "### Question 1",
+    "### Case",
+    "### Gap summary",
+    "### Reflection prompt",
+    "## A part of the feedback",
+    "#### A sub-heading",
+)
+
+
+def test_review_files_keep_the_headings_inside_the_feedback_aside(work):
+    """#560: a feedback section ends only at one of the transcript's own headings, not at any
+    `### `: a feedback with headings of its own goes aside whole, the reproduction of the issue
+    included, and nothing is lost."""
+    rnd = Round(work.path)
+    rnd.setup()
+    rnd.open(today="2026-11-20")
+    period = os.path.join(rnd.path, "period")
+    os.makedirs(period)
+    inner = "".join("%s\n\nFB under %s\n\n" % (h, h.lstrip("# ")) for h in INSIDE_FEEDBACK)
+    transcript = (
+        "### Questions — as presented\n\nQ1 stem\n\n### Your answers — questions (verbatim)\n\nB\n\n"
+        "### Feedback — questions (as sent)\n\nEARLY FEEDBACK\n\n### Question 1\n\nFB on Q1\n\n"
+        "### Case — as presented\n\nThe case\n\n### Your answers — case (verbatim)\n\nMy plan\n\n"
+        "### Feedback (as sent)\n\nOpening line\n\n" + inner + "### Further reading\n"
+    )
+    with open(os.path.join(period, "S0001.json"), "w", encoding="utf-8") as fh:
+        json.dump({"id": "S0001", "transcript": transcript, "closing": None}, fh)
+    out = rnd.run_json("review-files", "--work", rnd.path)
+
+    def text(rel):
+        with open(os.path.join(period, rel), encoding="utf-8") as fh:
+            return fh.read()
+
+    read, feedback = text("read/S0001.md"), text("feedback/S0001.md")
+    assert "FB" not in read and "Further reading" not in read
+    for heading in INSIDE_FEEDBACK + ("### Further reading",):  # the last one ends the text
+        assert heading not in read.splitlines() and heading in feedback.splitlines(), heading
+    for kept in ("Q1 stem", "\nB\n", "### Case — as presented\n\nThe case", "My plan"):
+        assert kept in read and kept not in feedback, kept
+    assert "EARLY FEEDBACK\n\n### Question 1\n\nFB on Q1" in feedback
+    for line in transcript.splitlines():
+        assert line in read or line in feedback, line
+    assert out["sessions"][0]["chars"]["feedback"] == len(feedback.strip())
+
+
+def test_a_feedback_section_ends_only_at_the_transcripts_own_headings(tmp_path):
+    """#560, against drift: every heading `save` writes into Part A (round_text.py) and every
+    heading session_log.md §2 and §3 lists ends a feedback section, with a qualifier after it and
+    in any case; the feedback's own headings do not; a heading before any feedback is kept."""
+    cme = load_engine()
+    split = cme.without_feedback
+    files = {
+        "sealed.md": "".join(
+            "<!-- present: %s -->\nP %s\n<!-- /present -->\n" % (k, k)
+            for k in ("questions", "case", "stage2")
+        ),
+        "answers.md": "".join(
+            "<!-- answers: %s -->\nA %s\n<!-- /answers -->\n" % (k, k)
+            for k in ("questions", "case", "final", "notes")
+        ),
+        "fbq.md": "FBQ",
+        "fb.md": "FB",
+    }
+    for name, body in files.items():
+        (tmp_path / name).write_text(body, encoding="utf-8")
+    part_a = cme.assemble_part_a(
+        [str(tmp_path / "sealed.md")],
+        [str(tmp_path / "answers.md")],
+        str(tmp_path / "fb.md"),
+        "mcqs_first",
+        [],
+        feedback_questions=str(tmp_path / "fbq.md"),
+    )
+    written = [line for line in part_a.splitlines() if line.startswith("### ")]
+    listed, fenced = set(), False
+    with open(os.path.join(SKILL, "references", "session_log.md"), encoding="utf-8") as fh:
+        for line in fh:
+            fenced = fenced != line.startswith("```")
+            if fenced and line.startswith("### "):
+                listed.add(line.split("  ")[0].strip())  # without the comment after it
+    listed = sorted(listed)
+    assert len(written) == 9 and len(listed) == 13, (written, listed)  # the measure of the guard
+    ends = [h for h in written + listed if not h[4:].lower().startswith("feedback")]
+    assert "### Notes" in ends and "### Coded analysis" in ends
+    for heading in ends:
+        for variant in (heading, heading.upper(), heading + " (a qualifier)"):
+            kept, aside = split("### Feedback (as sent)\n\nFB\n\n%s\n\nAFTER" % variant)
+            assert kept == "%s\n\nAFTER" % variant and aside == "### Feedback (as sent)\n\nFB"
+    for heading in INSIDE_FEEDBACK:
+        kept, aside = split("### Feedback (as sent)\n\nFB\n\n%s\n\nMORE" % heading)
+        assert kept == "" and aside.endswith("%s\n\nMORE" % heading), heading
+    # before any feedback, any heading is kept, the feedback's own words included
+    assert split("Intro\n### Gap summary\nX\n### Case\nY") == (
+        "Intro\n### Gap summary\nX\n### Case\nY",
+        "",
+    )
+    # a feedback that ends the transcript at a heading of its own keeps it; one with no body too
+    assert split("### Case — as presented\nC\n### Feedback\nF\n### Gap summary") == (
+        "### Case — as presented\nC",
+        "### Feedback\nF\n### Gap summary",
+    )
+    assert split("### Case — as presented\nC\n### Feedback (as sent)") == (
+        "### Case — as presented\nC",
+        "### Feedback (as sent)",
+    )

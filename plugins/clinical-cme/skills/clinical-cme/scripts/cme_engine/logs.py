@@ -10,6 +10,7 @@ import os
 from .layout import OLD_INDEX_PATH, PAGE_PATH, STATE_PATH, review_path, session_path
 from .ledger import make_current
 from .page import page_doc, page_lists, page_put_review, page_put_session
+from .round_text import PART_A_SECTIONS
 from .store import commit
 from .utilities import die, iso, load_json, read_text, save_json, today_from
 from .work import current_ledger, job, job_session, store_copy_file, store_file
@@ -152,14 +153,33 @@ def cmd_review_doc(args):
 # ---------------------------------------------------------------- the review's reading files
 
 
+# The transcript's own headings (session_log.md §2 and §3), in lower case: Part A's as `save`
+# writes them, then the closing's, which an older document may hold in its transcript. Only these
+# end a feedback section (#560): the feedback's own `### ` headings ("Case", "Gap summary",
+# "Reflection prompt") stay in it. A qualifier after one is fine (startswith).
+TRANSCRIPT_HEADINGS = tuple(h[4:].lower() for h in PART_A_SECTIONS.values()) + (
+    "notes",
+    "reflection (verbatim)",
+    "discussion (verbatim)",
+    "grade changes",
+    "coded analysis",
+    "errata",
+)
+
+
 def without_feedback(transcript):
-    """(a transcript without its feedback sections, those sections): a section runs from one
-    `### ` heading to the next, and is feedback when its heading starts with "Feedback". Text
-    without such headings (an older session, a summary) is kept whole."""
+    """(a transcript without its feedback sections, those sections): a feedback section runs from
+    a `### ` heading that starts with "Feedback" to the next of the transcript's own headings
+    (TRANSCRIPT_HEADINGS); any other `### ` heading stays in the section it is in.
+    Text without such headings (an older session, a summary) is kept whole."""
     kept, feedback, to = [], [], None
     for line in str(transcript or "").splitlines():
         if line.startswith("### "):
-            to = feedback if line[4:].strip().lower().startswith("feedback") else kept
+            name = line[4:].strip().lower()
+            if name.startswith("feedback"):
+                to = feedback
+            elif name.startswith(TRANSCRIPT_HEADINGS):
+                to = kept
         (kept if to is None else to).append(line)
     return "\n".join(kept).strip(), "\n".join(feedback).strip()
 
