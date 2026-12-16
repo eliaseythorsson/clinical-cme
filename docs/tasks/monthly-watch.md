@@ -36,6 +36,9 @@ write ids, tags, years and links only.
 
 ## Steps
 
+**Times** (README "Times", #507): write a line at the start of steps 1 to 3, named `preflight`
+(the first, which starts the file), `part-c` and `part-a`, and `end` just before the report.
+
 1. **Preflight** (`docs/tasks/README.md`): first, `gh api repos/eliaseythorsson/clinical-cme --jq .permissions.push`
    must not print `true` (#501; the line to print is in the README); then `git ls-remote https://github.com/eliaseythorsson/clinical-cme HEAD`;
    `gh api repos/eliaseythorsson/cme-library --jq .permissions.push` prints `true` (on failure, attach
@@ -53,5 +56,7 @@ write ids, tags, years and links only.
 4. **Report** as your final reply, 5 lines or fewer: Part C (the step 8 line: papers named, how
    the search went in `searched_line`'s words, `over_cap`, `refused`), Part A (the doc's link,
    counts by status (the editions, and each set's region), tags superseded or changed by name, tags listed that got no line, tags held
-   back), token use with `repos: scope` or `repos: attached <names>` (README "Preflight"). A
+   back), token use (the helpers' summed `subagent_tokens`, README rule 4; no estimate of the
+   session's own) with `repos: scope` or `repos: attached <names>` (README "Preflight"), and the
+   times (README "Times"). A
    result of Part A is filed later in a session with the owner (Part B), not here.
