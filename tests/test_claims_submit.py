@@ -31,6 +31,9 @@ from test_finish_prepare import DAY, Next
 from test_turn import ANSWERS as TURN_ANSWERS
 from test_turn import FEEDBACK as TURN_FEEDBACK
 from test_turn import Turns, at, fill, prepared_store
+from test_turn_case import learner as case_learner
+from test_turn_case import prepared as prepared_case
+from test_turn_labels import STOP, advance, finish
 
 INBOX = "bd302120-ead9-426f-a613-81c1eed0bf7d"
 PLAYED_DAY = "2026-11-03"
@@ -109,13 +112,16 @@ def new_session(nxt, *extra):
     return nxt.start(PLAYED_DAY, *extra)
 
 
-def save(nxt, parts=("questions", "case"), ok=True):
-    """The round as graded: the items of `parts` only (a case set aside is not in the record)."""
+def save(nxt, parts=("questions", "case"), ok=True, types=None):
+    """The round as graded: the items of `parts` only (a case set aside is not in the record);
+    `types`: of those, only the items of these types."""
     st, plan = nxt.read_ledger(), nxt.read_json("plan.json")
     rnd = examples.round_for(st, plan)
     kinds = {"questions": ("mcq", "focused"), "case": ("case",)}
-    keep = [k for p in parts for k in kinds[p]]
+    keep = [k for p in parts for k in kinds[p] if types is None or k in types]
     rnd["items"] = [it for it in rnd["items"] if it["type"] in keep]
+    if types is not None:
+        assert {it["type"] for it in rnd["items"]} == set(keep), "the plan lacks a type asked for"
     topics = {it["topic"] for it in rnd["items"]}
     rnd["gaps"] = [g for g in rnd["gaps"] if g["topic"] in topics]
     if "case" not in parts:
@@ -400,6 +406,22 @@ def test_a_case_set_aside_keeps_its_claims_and_readings_out(tmp_path):
     assert out["submit"]["claims"] == 2 and out["submit"]["readings"] == 2
 
 
+@pytest.mark.parametrize("types", [("mcq",), ("focused",), ("mcq", "focused")])
+def test_a_focused_item_is_of_the_questions_and_never_opens_the_case(tmp_path, types):
+    """A focused question is answered with the MCQs, so it is graded from the questions' file
+    (SUBMISSION_PARTS). Were it counted as the case, a round ended before its case would submit
+    the case's claims, which stay sealed until the case comes back: whatever the questions'
+    items are, the case set aside sends nothing."""
+    nxt, _ = prepared(tmp_path, focused=1)
+    new_session(nxt)
+    r, out = save(nxt, parts=("questions",), types=types)
+    assert sorted({it["type"] for it in nxt.read_json("record.json")["items"]}) == sorted(types)
+    doc = assert_holds_only(nxt, r, "ALPHA", claims=2, readings=2)
+    assert "CASE" not in submission(nxt)[1] and "CASE" not in r.stdout
+    assert BANK_C not in [x["claim"] for x in doc["readings"]]
+    assert out["submit"]["claims"] == 2 and out["submit"]["readings"] == 2
+
+
 def test_a_submission_left_by_an_earlier_save_is_removed_when_nothing_is_submitted(tmp_path):
     nxt, _ = prepared(tmp_path)
     new_session(nxt)
@@ -500,18 +522,24 @@ def test_the_banks_merge_takes_the_submission_and_refuses_it_with_one_character_
 # ---------------------------------------------------------------- through `turn`
 
 
-def with_claims(t, tag="ALPHA"):
-    """The store's prepared round (questions only), repacked with claims of its own, as a
-    claims-first preparation packs them."""
+def with_claims(t, tag="ALPHA", case=False):
+    """The store's prepared round, repacked with claims of its own, as a claims-first
+    preparation packs them: one of the questions and, with `case`, one of the case."""
     doc = t.read_json("store", "data", "prepared.json")
     inner = cme.unpack(doc["payload"])
     rnd = "cd" * 8
-    line = dict(wid("x1", statement="%s widgets hum." % tag), standing="checked", round=rnd)
-    line = json.loads(cme.claim_line(dict(line, id=cme.checks_claim_id(line), checked=DAY)))
-    inner["claims"] = {
-        "v": 1,
-        "parts": {"sealed_questions.md": {"claims": [line], "readings": []}},
-    }
+
+    def line(key, text):
+        new = dict(wid(key, statement=text), standing="checked", round=rnd)
+        return json.loads(cme.claim_line(dict(new, id=cme.checks_claim_id(new), checked=DAY)))
+
+    parts = {cme.SEALED_FILES[0]: {"claims": [line("x1", "%s widgets hum." % tag)], "readings": []}}
+    if case:
+        parts[cme.SEALED_FILES[1]] = {
+            "claims": [line("x2", "%s CASE widgets buzz." % tag)],
+            "readings": [],
+        }
+    inner["claims"] = {"v": 1, "parts": parts}
     doc["payload"] = cme.pack(inner)
     t.write(os.path.join("store", "data", "prepared.json"), doc)
 
@@ -544,6 +572,56 @@ def test_turn_names_the_submission_at_the_save_and_never_before(tmp_path):
     assert nxt["submit"]["file"] == t.p(cme.CLAIMS_SUBMISSION_FILE)
     doc, text = submission(t)
     assert "ALPHA" in text and doc["checksum"] == nxt["submit"]["checksum"]
+
+
+@pytest.mark.parametrize(
+    "shape,stop,case_sent",
+    [
+        ("questions_unfolding", "case", False),  # ended at Stage 1 of the case
+        ("case_first", "stage2", False),  # the case first, ended at its Stage 2
+        ("questions_unfolding", None, True),  # played whole: the case's claims go too
+    ],
+)
+def test_a_round_with_a_focused_item_ended_before_its_case_submits_no_claim_of_the_case(
+    tmp_path, shape, stop, case_sent
+):
+    """Through `turn`, a prepared round of an MCQ, a focused question and a case that carries
+    claims of both parts. Ended before the case is answered, its record holds the MCQ and the
+    focused item, and the submission the questions' claims alone: the focused item is of the
+    questions (were it mapped to the case, the case's claims would go out while the case is
+    still to come). Nothing before the save names a submission or shows a claim."""
+    t = case_learner(tmp_path, shape)
+    prepared_case(t)
+    st = t.read_json("store", "data", "state.json")
+    st["config"]["claims_inbox"] = INBOX
+    t.write(os.path.join("store", "data", "state.json"), st)
+    with_claims(t, case=True)
+    out = t.begin()
+    assert out["next"]["keep"]["prepared"]["used"] is True
+    stopped = False
+    for _ in range(60):
+        if "submit" in out["next"]:
+            break
+        text = json.dumps(out)
+        for word in ("submit", cme.ROUND_CLAIMS_FILE, cme.CLAIMS_SUBMISSION_FILE, "ALPHA"):
+            assert word not in text, (out["phase"], word)
+        assert not os.path.exists(t.p(cme.CLAIMS_SUBMISSION_FILE)), out["phase"]
+        if out["phase"] == stop and not stopped:
+            stopped, out = True, t.turn("--label", "end-round", input=STOP)
+        else:
+            out = advance(t, out, {})
+    else:
+        raise AssertionError("the round was never saved")
+    assert stopped is (stop is not None)
+    types = sorted(it["type"] for it in t.read_json("record.json")["items"])
+    assert types == (["case", "focused", "mcq"] if case_sent else ["focused", "mcq"])
+    doc, text = submission(t)
+    assert "ALPHA widgets hum." in text
+    assert ("CASE" in text) is case_sent
+    assert out["next"]["submit"]["claims"] == len(doc["claims"]) == (2 if case_sent else 1)
+    assert doc["checksum"] == cme.submission_checksum(doc)
+    for _, later in finish(t, out):  # to the close: counts and ids only, never a line
+        assert "ALPHA" not in json.dumps(later)
 
 
 def test_the_references_say_who_posts_the_submission_and_when():
