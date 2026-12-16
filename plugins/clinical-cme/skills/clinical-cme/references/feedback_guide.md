@@ -1,13 +1,8 @@
 # The feedback: what it says
 
-What the feedback on a round says and how it is written: whose guidance, what each section
-says, the evidence briefing, how it scales to the answer, the rules it keeps, and what is
-prepared ahead and what written live. The parts only the examiner writes, live (the order of
-the messages, the scores, the gap summary, the figure links, the sibling line, the length), are in
-`feedback_live.md`, which the examiner reads beside this file. Two readers of this file:
-the **examiner**, with its grading brief (`grading.md`), and the **author**: the kits hold the
-feedback's finished text, written when the round is prepared (rule 8 of `standards_kits.md`), and it
-is written to this file.
+What the feedback on a round says and how it is written. Two readers: the **examiner**, with
+`grading.md` and `feedback_live.md` (the parts only it writes, live), and the **author**, who
+writes the kits' prepared blocks to this file (rule 8 of `standards_kits.md`).
 
 The learner is a busy clinician with 20–30 minutes in total, including any reading. The
 feedback therefore teaches the missing point itself — the decision rule, the numbers and the
@@ -111,8 +106,7 @@ the learner replies. One reflection covers the whole round.
 
 ## 3. The evidence briefing
 
-This is the core teaching content, written so the learner does not need to read the
-source to close the gap. For each missed or uncertain point, typically 120–300 words:
+For each missed or uncertain point, typically 120–300 words:
 
 - **The rule**: the decision, threshold or step, stated plainly. ("With unknown duration,
   treat hyponatraemia as chronic: limit the rise to 8 mmol/L in 24 h, and to 6 mmol/L in
@@ -182,9 +176,8 @@ The examiner's: `feedback_live.md` §5.
 
 ## 6. Rules the feedback keeps
 
-These bind everything the learner reads in the feedback: the prepared blocks (the author writes
-them to these rules) as much as what you write live. The rulebook (`standards.md`) points here
-as rules 5.3, 10 and 11.
+These bind the prepared blocks as much as what you write live. The rulebook (`standards.md`)
+points here as rules 5.3, 10 and 11.
 
 ### 6.1 The glossary line (rule 5.3)
 
@@ -227,6 +220,11 @@ command names, the key, its headers or the kit, the sealed files, the results ba
 the author or the checker, the work folder, the publish set, the draft or a prepared block.
 Cite the guideline or paper, not this brief. `save` warns when the feedback as sent does, and
 the simulation fails a run for it.
+
+A term the learner would act on (a panel of tests, a work-up, a group of drugs) says what it
+holds where it is used; where the source does not say, the text says so. What decides the
+answer is restated, briefly, where it decides it, never pointed back to ("the four conditions
+above"): each part is read on its own, and `save` warns on such a pointer.
 
 ## 7. Prepared text and live text
 

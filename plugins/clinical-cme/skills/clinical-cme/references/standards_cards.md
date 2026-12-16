@@ -1,13 +1,13 @@
 # Rule 13. Cards
 
-A rule of the rulebook (`standards.md`), kept in its own file so that a checker can read it alone,
-with rule 15 (no pure-recall MCQs) after it, which rests on it.
+Part of the rulebook (`standards.md`), in its own file for the checker, with rule 15 after it.
 
 The author writes the round's **cards** when the round is prepared, with the keys and the kits:
 cloze flashcards for the facts a physician has to have by heart, for **every important fact each
 item touches**, not only the ones the learner is likely to miss (ADR 0017). Cards are sealed in
 the kit like the key: the learner sees an item's cards only once that item is graded, and an item
-never reached keeps them sealed. Mechanisms and the reasons behind a decision never become cards.
+never reached keeps them sealed. Mechanisms, the reasons behind a decision and judgement calls ("restart once clinically
+reasonable") never become cards: a blank holds a fact one can check (a drug, a figure, a criterion).
 
 **What makes a card.** A drug and its dose per kg with the maximum; an infusion rate; how a drug
 is drawn up and given; a threshold that changes a decision; the organisms to cover. A fact a
@@ -66,7 +66,7 @@ status: it writes one line per card in its evidence file, `verified` with the so
 checked the fact against (these go on the card's back, and may differ from the ones you cite),
 or `dropped` with the reason. For a card with a `guideline` tag it checks that guideline first;
 a fact the tagged guideline does not state may still be verified from another reputable source,
-and the back then says so: the checker's source carries the same `(not in <tag>)` mark. Never write a `status` line in a card: the lint refuses it. A card
+and the back then says so: the checker's source carries the same `(not in <tag>)` mark. A card
 the check drops, or leaves without a verdict, is never released; you do not rewrite it.
 
 **Rewrites, suggestions and a changed guideline.** In `standards_cards_rewrite.md`, read only

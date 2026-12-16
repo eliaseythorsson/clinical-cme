@@ -13,6 +13,7 @@ from .cards import (
     FACT_KEY_RE,
     STATEMENT_KEY_RE,
     card_figure_flaws,
+    cloze_blanks,
     parse_cards,
     plan_fact_keys,
     round_cards,
@@ -44,8 +45,9 @@ from .work import KIT_FOR, SEALED_FILES
 #   review     judgement calls, found by heuristics: an abbreviation in the presented text that
 #              is not spelled out at first use (rule 5), a D-dimer value without FEU (rule 3.4),
 #              time anchors that look mixed
-#              (rule 6) and a card whose key nests with a known one (rule 13, known facts). The
-#              author revises once; what is still found is accepted with a warning.
+#              (rule 6), a card whose key nests with a known one (rule 13, known facts) and a
+#              card whose blank is a judgement (rule 13, #554). The author revises once; what is
+#              still found is accepted with a warning.
 #
 # The lint prints file names, key ids, section names and counts only. What it found (the
 # abbreviations, the phrases) names content, so it goes to lint.md beside the sealed files.
@@ -511,6 +513,106 @@ def internal_terms(text):
         if w.lower() not in [x.lower() for x in seen]:
             seen.append(w)
     return seen
+
+
+# Issue #554 item 2 (rule 11, feedback_guide.md §6.3): a pointer to another place in the message
+# ("the four conditions above", "see above", "as noted earlier") where the feedback should restate
+# what decides the answer. "above", "below" and "earlier" in clinical use are no pointers: a value
+# (above 38.5, above target), a place (above the knee, above-knee), a time (earlier in pregnancy,
+# such as earlier failure, given earlier that day) or "above all". So a pointer is
+#   - "see" or "as" with a verb of saying, then the pointer word (see above, as noted earlier);
+#   - "as above" or "as below" on its own;
+#   - a word for a part of the text before it (the criteria listed above, the above criteria);
+#   - a count and up to three words before "above" or "below" (the four conditions I gave
+#     above), only when a full stop, a verb such as "are" or a conjunction follows it;
+#   - "in the previous section" and the like;
+# and none followed by a figure, an article, a reference value or "in", "on", "at", "of" (unless
+# "in this message").
+_POINT_WORD = r"(?:above|below|earlier|previously|before)"
+_SAID = (
+    r"(?:noted|mentioned|discussed|described|listed|explained|covered|shown|stated|outlined"
+    r"|given|set out)"
+)
+_PART = (
+    r"(?:conditions|criteria|steps|points|rules?|options|factors|features|principles|reasons"
+    r"|list|table|section|paragraph|explanation)"
+)
+_COUNT = r"(?:two|three|four|five|six|seven|eight|nine|ten|\d+)"
+_THIS_TEXT = r"(?:this|the)\s+(?:message|feedback|section|answer|text)\b"
+_NOT_CLINICAL_AFTER = (
+    r"(?!\s*(?:\d|[<>≥≤-]|(?:the|a|an|normal|baseline|range|target|goal|threshold|all|that|this)\b"
+    r"|(?:in|on|at|during|of)\b(?!\s+%s)))" % _THIS_TEXT
+)
+_TEXT_ENDS = (
+    r"(?=\s*(?:[.,;:!?)\]]|$|(?:is|are|was|were|apply|applies|hold|holds|still|and|or|also|must"
+    r"|should|will|would|can|to|for|when|here|again)\b))"
+)
+POINTER_BACK_RE = re.compile(
+    r"\b(?:see\s+(?:%s\s+)?|as\s+%s\s+)%s\b%s" % (_SAID, _SAID, _POINT_WORD, _NOT_CLINICAL_AFTER)
+    + r"|\bas\s+(?:above|below)\b%s" % _NOT_CLINICAL_AFTER
+    + r"|\b(?:the|these|those)\s+(?:above|aforementioned|preceding|foregoing)(?:[- ]mentioned)?"
+    r"\s+(?:[\w-]+\s+)?%s\b"
+    % _PART
+    + r"|\b(?:the|these|those)\s+(?:%s\s+)?(?:[\w-]+\s+)?%s\s+(?:%s\s+)?(?:above|below|earlier)\b%s"
+    % (_COUNT, _PART, _SAID, _NOT_CLINICAL_AFTER)
+    + r"|\bthe\s+%s\s+(?:[\w-]+\s+){1,3}?(?:above|below)\b%s%s"
+    % (_COUNT, _NOT_CLINICAL_AFTER, _TEXT_ENDS)
+    + r"|\b(?:in|see)\s+the\s+(?:previous|preceding|earlier|last)\s+"
+    r"(?:section|paragraph|part|message|answer|table|list)\b",
+    re.I,
+)
+
+
+def pointers_back(text):
+    """The pointers to another place in a feedback message (issue #554, rule 11), in
+    order of appearance, each once."""
+    seen = []
+    for m in POINTER_BACK_RE.finditer(text or ""):
+        if m.group(0) not in seen:
+            seen.append(m.group(0))
+    return seen
+
+
+# Issue #554 item 4 (rule 13, standards_cards.md): a blank that holds a judgement call ("once
+# clinically reasonable", "when appropriate", "consider") rather than a fact one can check. Only
+# the blanks are read: a judgement in the statement around them is its setting. A blank with a
+# figure in it (stable for 24 hours, positive above 0.5) is a criterion, and so are "as safe as"
+# (a comparison) and "indicated by" (a named trigger).
+JUDGEMENT_RE = re.compile(
+    r"\bclinically\s+(?:appropriate|reasonable|indicated|safe|stable|acceptable|justified)\b"
+    r"|\b(?:when|where|if|as|once)\s+(?:appropriate|indicated|reasonable|safe|stable|feasible)\b"
+    r"(?!\s+(?:as|by)\b)"
+    r"|\bclinical\s+judge?ment\b|\bdiscretion\b|\bcase[- ]by[- ]case\b|\bindividuali[sz](?:ed|e)\b"
+    r"|\bconsider(?:ed|ing)?\b|\bon\s+clinical\s+grounds\b",
+    re.I,
+)
+FIGURE_RE = re.compile(r"\d")
+
+
+def is_judgement(blank):
+    """Does a card's blank read as a judgement call, not a fact (rule 13, #554)?"""
+    return bool(JUDGEMENT_RE.search(blank)) and not FIGURE_RE.search(blank)
+
+
+def judgement_cards(files):
+    """Rule 13 (issue #554), as a judgement call: the kits' cards with a blank that reads as a
+    judgement, not a fact. [{rule: 13, check: "judgement", file, where, detail}]; the detail
+    quotes the blank, so it goes to lint.md only."""
+    found = []
+    for kit in KIT_FOR.values():
+        for c in parse_cards(files.get(kit), kit)[0]:
+            hits = [a.strip() for _, a in cloze_blanks(c.get("cloze")) if is_judgement(a)]
+            if hits:
+                found.append(
+                    {
+                        "rule": 13,
+                        "check": "judgement",
+                        "file": kit,
+                        "where": "card %d (%s)" % (c["n"], c["item"]),
+                        "detail": "%s: %s" % (c.get("fact") or "", "; ".join(hits)),
+                    }
+                )
+    return found
 
 
 def common_abbreviations(path=None):
@@ -1322,6 +1424,7 @@ def lint_round(
             {"rule": 3, "file": name, "where": "a D-dimer value", "detail": value}
         )
     lint["review"] += known_fact_overlaps(files, plan)
+    lint["review"] += judgement_cards(files)
     lint["blocking"] += citation_problems(files, plan, claims)  # claims first (issue #402)
     blocking, notes = rank_problems(files, plan, claims, revised)  # claims first (#423)
     lint["blocking"] += blocking
@@ -1425,12 +1528,23 @@ def lint_lines(lint):
                 "%s: time anchors look mixed in %d place%s (references/standards.md, rule 6)"
                 % (name, n6, "" if n6 == 1 else "s")
             )
-        n13 = sum(1 for r in lint["review"] if r["file"] == name and r["rule"] == 13)
+        n13 = sum(
+            1
+            for r in lint["review"]
+            if r["file"] == name and r["rule"] == 13 and r.get("check") != "judgement"
+        )
         if n13:
             lines.append(
                 "%s: %d card%s on a subject and setting the learner already has cards for: blank no "
                 "known fact (references/standards_cards_writing.md, rule 13)"
                 % (name, n13, "" if n13 == 1 else "s")
+            )
+        nj = sum(1 for r in lint["review"] if r["file"] == name and r.get("check") == "judgement")
+        if nj:
+            lines.append(
+                "%s: %d card%s whose blank is a judgement, not a fact to check: blank a drug, a "
+                "figure or a criterion (references/standards_cards.md, rule 13)"
+                % (name, nj, "" if nj == 1 else "s")
             )
     return lines
 
@@ -1442,8 +1556,12 @@ def lint_summary(lint, details=None):
     }
     if any(r["rule"] == 3 for r in lint["review"]):
         out["units"] = sum(1 for r in lint["review"] if r["rule"] == 3)
-    if any(r["rule"] == 13 for r in lint["review"]):
-        out["known_facts"] = sum(1 for r in lint["review"] if r["rule"] == 13)
+    known = sum(1 for r in lint["review"] if r["rule"] == 13 and r.get("check") != "judgement")
+    if known:
+        out["known_facts"] = known
+    judged = sum(1 for r in lint["review"] if r.get("check") == "judgement")
+    if judged:
+        out["judgement_cards"] = judged
     if lint.get("figures"):
         out["figures"] = len(lint["figures"])
     if lint["review"] or lint.get("figures"):
@@ -1476,8 +1594,12 @@ def write_lint_details(folder, lint):
         "where the finding is wrong.",
         "",
     ]
-    for rule in (3, 5, 6, 8, 13):
-        rows = [r for r in lint["review"] if r["rule"] == rule]
+    titles["judgement"] = (
+        "Rule 13: cards whose blank is a judgement (standards_cards.md): blank a fact one can "
+        "check, a drug, a figure or a criterion"
+    )
+    for rule in (3, 5, 6, 8, 13, "judgement"):
+        rows = [r for r in lint["review"] if (r.get("check") or r["rule"]) == rule]
         if rows:
             lines += ["## %s" % titles[rule], ""]
             lines += ["- %s, %s: %s" % (r["file"], r["where"], r["detail"]) for r in rows]
