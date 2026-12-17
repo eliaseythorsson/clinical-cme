@@ -14,10 +14,10 @@ began with, refined. This supersedes the card form of #201; ADR 0017's two track
   The first two parts are the card's **group**, derived from the key rather than written as a
   field of its own, so it cannot disagree with it. The deck shows one card of a group a day, the
   burying #201 used for a statement's blanks, now across the cards of a regimen.
-- **`extra`**: one to three sentences of explanation, on the back only (Anki's Back Extra). The
-  checker verifies each sentence against the card's own source and deletes one it cannot; the
-  card stays. The references (`source`, `date`, `guideline`, the `(not in <tag>)` mark) are
-  unchanged.
+- **A longer `context`**: one to three sentences on the back (Anki's Back Extra), the first on
+  when the fact matters, any after it explaining the fact. The checker verifies each sentence
+  after the first against the card's own source and deletes one it cannot; the card stays. The
+  references (`source`, `date`, `guideline`, the `(not in <tag>)` mark) are unchanged.
 - **A bigger budget**: `cards_per_round` 40 by default, 20 with Economy, at most 100 as before,
   a ceiling and never a target. A learner's own number stays theirs; a ledger that only stored
   the old default reads the new one.
@@ -27,6 +27,9 @@ began with, refined. This supersedes the card form of #201; ADR 0017's two track
 
 Rejected:
 
+- **A separate `extra` field for the explanation** (first built in #665). Both it and the
+  context line show only on the back, one under the other, and both go to Anki's Back Extra: two
+  fields with one place. The owner chose one longer `context`.
 - **A `group:` field written by the author.** It would say again what the key already says,
   and could say it differently.
 - **Splitting every statement in the deck.** Every blank's review history would be lost for a

@@ -80,9 +80,8 @@ def test_well_formed_cards_pass_and_carry_their_items_header():
         ({"cloze": "Ferritin below {{c1:: }}."}, "not empty"),
         ({"cloze": "Ferritin below {{c1::30}} and above {{c2::15}}."}, "2 blanks: one fact"),
         ({"cloze": "Ferritin. Is low below {{c1::30}}. Always."}, "more than 2 sentences"),
-        ({"extra": ""}, "'extra' is one to 3"),
-        ({"extra": "One. Two. Three. Four."}, "'extra' has more than 3"),
-        ({"extra": "It is {{c1::low}}."}, "'extra' holds a blank"),
+        ({"context": "One. Two. Three. Four."}, "'context' has more than 3"),
+        ({"context": "It is {{c1::low}}."}, "'context' holds a blank"),
         ({"context": None}, "'context' missing"),
         ({"source": None}, "'source' missing"),
         ({"date": "last year"}, "'date'"),
@@ -124,8 +123,9 @@ STATEMENT = (
     ],
 )
 def test_a_one_blank_card_passes_the_lint(fact, cloze):
-    cards, found = problems(kq=kit_q(card("Q1", fact, cloze=cloze, extra="Why it matters.")))
-    assert found == [] and cards[0]["fact"] == fact and cards[0]["extra"] == "Why it matters."
+    context = "When it matters. Why it holds. The caveat."
+    cards, found = problems(kq=kit_q(card("Q1", fact, cloze=cloze, context=context)))
+    assert found == [] and cards[0]["fact"] == fact and cards[0]["context"] == context
 
 
 @pytest.mark.parametrize(

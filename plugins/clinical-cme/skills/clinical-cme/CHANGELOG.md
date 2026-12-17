@@ -13,10 +13,10 @@ checked explanation on its back (#664, ADR 0039).
 - **One fact a card.** Every new card holds one fact with a single blank, in at most two
   sentences that name the subject and the setting. A regimen becomes a card per fact (the
   dose, the maximum, how often, the trough), and a list is never one blank.
-- **An explanation on the back.** A card may carry `extra`: up to three sentences on why the
-  fact holds or the caveat, shown under the context line and on Anki's Back Extra. The checker
-  verifies each sentence against the card's source and removes any it cannot; the references
-  are as before.
+- **An explanation on the back.** A card's context may now run to three sentences: when the
+  fact matters, then why it holds or the caveat, on the back and on Anki's Back Extra. The
+  checker verifies each sentence after the first against the card's source and removes any it
+  cannot; the references are as before.
 - **One card of a group a day.** The cards of one subject in one setting (the first two parts of
   their key) are shown at most one a day, so one card does not give the next away.
 - **More cards a round.** Up to 40 by default, 20 with Economy (it was 16 and 8, when one card
@@ -26,7 +26,7 @@ checked explanation on its back (#664, ADR 0039).
 
 ## Flashcard deck 1.4.0
 
-- One card of a group a day; `extra` on the card's back and in the Anki export; a card split
+- One card of a group a day; a card split
   from a statement retires the statement's blanks (#664). Existing decks pick this up at the
   next close.
 

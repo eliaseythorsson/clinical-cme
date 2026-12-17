@@ -49,7 +49,6 @@ h1{font-size:1.25rem;font-weight:600;letter-spacing:-.02em;margin:0}
 .answer{color:var(--accent);font-weight:600;border-bottom:2px solid var(--accent);padding:0 .1em}
 .back{border-top:1px solid var(--line);padding-top:12px;display:flex;flex-direction:column;gap:8px;font-size:.92rem}
 .context{color:var(--ink)}
-.extra{color:var(--ink);font-size:.95rem;margin-top:.4rem}
 .source{color:var(--muted);font-size:.82rem;overflow-wrap:anywhere}
 .source a{color:var(--accent)}
 .figure{font-size:.85rem;overflow-wrap:anywhere}
@@ -149,7 +148,6 @@ h1{font-size:1.25rem;font-weight:600;letter-spacing:-.02em;margin:0}
       <div class="cloze" id="cloze"></div>
       <div class="back" id="back" hidden>
         <div class="context" id="context"></div>
-        <div class="extra" id="extra" hidden></div>
         <div class="figure" id="figure" hidden></div>
         <img class="shot" id="figure-img" alt="Your screenshot of the figure" hidden>
         <div class="source" id="source"></div>
@@ -271,7 +269,7 @@ var DeckCore = (function(){
   // the card fields a round's file may give (CARD_SHAPE in cme.py, with the deck's id)
   const CONTENT = ["id", "fact", "item", "type", "topic", "subtopic", "tags", "context", "cloze", "source", "date",
                    "guideline", "status", "from_gap", "gap", "session", "released", "update", "backfill", "figure",
-                   "extra", "replaces"];
+                   "replaces"];
   const ID_RE = /^(?!\.\.?$)[A-Za-z0-9_.~:@+-]{1,120}$/;    // a db path segment, never "." or ".."
   function settings(doc){
     const s = Object.assign({}, DEFAULTS);
@@ -288,7 +286,6 @@ var DeckCore = (function(){
     card.from_gap = !!c.from_gap;
     card.backfill = !!c.backfill;                  // #110: a card from past rounds, queued behind the rounds' new cards
     card.figure = figureOf(c.figure);              // #206: a visual card's verified figure, shown on the back only
-    card.extra = typeof c.extra === "string" && c.extra.trim() ? c.extra : null;   // #664: explanation, the back only
     card.replaces = typeof c.replaces === "string" && c.replaces ? c.replaces : null;   // #664: the statement it was split from
     card.n = Number.isInteger(n) ? n : 0;          // its place in the round's file (gap cards first)
     if (typeof c.statement === "string" && Number.isInteger(c.blank)) {   // #201: one blank of a statement
@@ -718,7 +715,7 @@ var DeckComforts = (function(){
       const live = group.filter(c => !c.gone);
       if (!live.length) continue;
       const c = live[0], id = String(c.statement || c.id || "");
-      let back = text(c.context) + (flat(c.extra) ? " — " + text(c.extra) : "") + ` — Source: ${text(c.source)} (${text(c.date)})`;   // #664: extra
+      let back = `${text(c.context)} — Source: ${text(c.source)} (${text(c.date)})`;
       const fig = DeckCore.figureOf((live.find(x => DeckCore.figureOf(x.figure)) || {}).figure);
       if (fig) back += html ? "<br>" + DeckCore.figureHTML(fig) : ` — Figure: ${fig.source} ${fig.link} Look at ${fig.look}`;
       if (html && media.has(id)) back += `<br><img src="${DeckCore.esc(media.get(id))}">`;
@@ -1002,8 +999,6 @@ var DeckFigures = (function(){
     if (!cur || !$("back").hidden) return;
     $("cloze").innerHTML = DeckCore.clozeHTML(cur.cloze, true, cur.blank);
     $("context").textContent = cur.context || "";
-    $("extra").textContent = cur.extra || "";          // #664: the explanation, the back only
-    $("extra").hidden = !cur.extra;
     $("figure").innerHTML = DeckCore.figureHTML(cur.figure);   // #206: the back only, never the front
     $("figure").hidden = !$("figure").innerHTML;
     const when = cur.date ? ` (${DeckCore.esc(cur.date)})` : "";

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 """One fact, one blank (issue #664, ADR 0039, rule 13): a card is one fact with one blank and an
-optional `extra` on its back; the cards of one subject in one setting form a group, of which the
+context of up to three sentences on its back; the cards of one subject in one setting form a group, of which the
 deck shows one a day; a statement listed for a rewrite comes back as single cards that lay it to
 rest. A learner's older statements stay as they are."""
 
@@ -39,32 +39,30 @@ def test_a_statement_listed_for_a_rewrite_comes_back_as_single_new_cards():
     assert "not in the plan's cards_rewrite" in found[0]
 
 
-def test_a_released_card_carries_its_extra_and_the_statement_it_replaces():
-    c = {"extra": "  Why   it matters. ", "_replaces": "gentamicin/endocarditis"}
-    out = cme.with_extra({"fact": "gentamicin/endocarditis/dose"}, c)
-    assert out["extra"] == "Why it matters." and out["replaces"] == "gentamicin/endocarditis"
-    assert "extra" not in cme.with_extra({}, {"extra": ""}) and "replaces" not in cme.with_extra(
-        {}, {}
+def test_a_released_card_split_from_a_statement_names_it():
+    out = cme.with_replaces(
+        {"fact": "gentamicin/endocarditis/dose"}, {"_replaces": "gentamicin/endocarditis"}
     )
-    deck = cme.deck_card(dict(out, fact="gentamicin/endocarditis/dose"))
-    assert deck["extra"] == "Why it matters." and deck["replaces"] == "gentamicin/endocarditis"
-    assert "extra" not in cme.CARD_SHAPE and "replaces" not in cme.CARD_SHAPE
+    assert out["replaces"] == "gentamicin/endocarditis"
+    assert "replaces" not in cme.with_replaces({}, {})
+    deck = cme.deck_card(out)
+    assert deck["replaces"] == "gentamicin/endocarditis"
+    assert "replaces" not in cme.CARD_SHAPE  # outside the shape, like the figure: no format bump
 
 
-def test_the_anki_file_puts_extra_on_back_extra_before_the_source():
+def test_the_anki_file_puts_the_whole_context_on_back_extra():
     row = cme.anki_text(
         [
             {
                 "fact": "a/b/c",
                 "cloze": "Give {{c1::x}}.",
-                "context": "Ctx.",
-                "extra": "Because y.",
+                "context": "Ctx. Because y.",
                 "source": "S",
                 "date": "2024",
             }
         ]
     ).splitlines()[-1]
-    assert row.split("\t")[1] == "Ctx. — Because y. — Source: S (2024)"
+    assert row.split("\t")[1] == "Ctx. Because y. — Source: S (2024)"
 
 
 # ---- the deck page ------------------------------------------------------------------------------
@@ -112,7 +110,6 @@ def test_a_card_split_from_a_statement_lays_the_statement_to_rest(tmp_path):
     split = dict(
         round_card(2, session="S0002", fact="gentamicin/endocarditis/dose"),
         replaces="gentamicin/endocarditis",
-        extra="Given with the penicillin.",
     )
     out = core(
         tmp_path,
@@ -121,10 +118,10 @@ def test_a_card_split_from_a_statement_lays_the_statement_to_rest(tmp_path):
       const first = DeckCore.mergeAll(have, %s, "2026-12-17", 0);
       for (const c of first) have.set(c.id, c);
       const again = DeckCore.mergeAll(have, %s, "2026-12-18", 0);
-      [first.map(c => [c.fact, c.gone || null, c.extra]), again.length]"""
+      [first.map(c => [c.fact, c.gone || null]), again.length]"""
         % (json.dumps(old), json.dumps(split), json.dumps(split)),
     )
     first, again = out
-    assert first[0] == ["gentamicin/endocarditis/dose", None, "Given with the penicillin."]
+    assert first[0] == ["gentamicin/endocarditis/dose", None]
     assert sorted(f[1] for f in first[1:]) == ["2026-12-17", "2026-12-17"]  # both blanks gone
     assert again == 0  # read again, nothing changes

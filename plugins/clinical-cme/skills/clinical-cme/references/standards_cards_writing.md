@@ -49,7 +49,7 @@ are not capped.
 
 `cme.py keys` and `finish-prepare` block a card that is malformed (a key that is not a fact key,
 a statement key included; no blank, or more than one; more than two sentences in `cloze`; an
-`extra` that is empty, holds a blank or runs over three sentences; a `status` line included; a `(not in …)` mark in `source` that does not name the card's
+`context` that holds a blank or runs over three sentences; a `status` line included; a `(not in …)` mark in `source` that does not name the card's
 `guideline` tag or stands on a card with `guideline: none`),
 names no item of its kit, lacks its item's topic among its tags, lacks or misnames its
 `guideline` (with the plan), goes over its item's cap, repeats a fact key, or repeats one of the

@@ -183,8 +183,7 @@ The round record, as `save` writes it to `record.json`. A
   warning. Each released card: `fact` (the fact key `<subject>/<context>/<what>`;
   a statement's key `<subject>/<setting>` only on a card released before #664),
   `item` (key id), `type`, `topic`, `subtopic`, `tags`, `context`, `cloze` (one blank, `{{c1::…}}`,
-  since #664; an older statement's up to six, each reviewed as its own sibling card), `extra`
-  (only when the card has one, #664: its explanation, the back only), `replaces` (only on a card
+  since #664; an older statement's up to six, each reviewed as its own sibling card), `replaces` (only on a card
   split from a statement: the statement's key, which the deck lays to rest), `source` and `date` (those the checker verified the fact against, not the
   author's), `guideline` (the cited guideline tag, or null for none), `status` (always `verified`),
   `update` (a rewrite of a card set aside, issue #108: the deck restarts the card of that fact key),

@@ -116,15 +116,12 @@ CARD_OPTIONAL = (
     "visual",  # the author's: what an image of the fact must show (#206)
     "figure",  # the checker's: the figure it verified for a visual card, or "none found" (#206)
     "claims",  # claims first (#402): the ids of the claims the card rests on; never released
-    "extra",  # one to three sentences of explanation, the back only (#664); checked like the fact
 )
-# A card's `extra` (#664): what the learner may want to read once the blank is answered (why, the
-# caveat, the neighbouring fact), one to EXTRA_SENTENCES_MAX sentences with no blank, shown on the
-# back only beside the source (Anki's Back Extra). The checker verifies each sentence against the
-# card's own source and deletes one it cannot verify (evidence_check.md §8). A released card
-# carries it as CARD_EXTRA, outside CARD_SHAPE like the figure; a card without one has none.
-CARD_EXTRA = "extra"
-EXTRA_SENTENCES_MAX = 3
+# A card's `context` (#664): one to CONTEXT_SENTENCES_MAX sentences with no blank, on the back
+# only: the first says when the fact matters; any after it explain the fact (why, the caveat, the
+# neighbouring fact). The checker verifies each sentence after the first against the card's own
+# source and deletes one it cannot (evidence_check.md §8); the first always stays.
+CONTEXT_SENTENCES_MAX = 3
 # A card split from a statement (#664): a rewrite of a statement the plan lists (`cards_rewrite`)
 # is written as single cards keyed under it (`<statement>/<what>`); each released one carries
 # CARD_REPLACES, the statement's key, and the deck lays the statement's blanks to rest.
@@ -233,8 +230,8 @@ def card_flaws(card):
         )
     if card.get("cloze"):
         flaws.extend(cloze_flaws(card["cloze"]))
-    if card.get(CARD_EXTRA) is not None:
-        flaws.extend(extra_flaws(card[CARD_EXTRA]))
+    if card.get("context"):
+        flaws.extend(context_flaws(card["context"]))
     if card.get("date") and not CARD_DATE_RE.match(card["date"]):
         flaws.append("'date' (the source's date) is not YYYY, YYYY-MM or YYYY-MM-DD")
     if card.get("update") is not None and card["update"].lower() != "yes":
@@ -361,22 +358,20 @@ def cloze_flaws(text):
         flaws.append("'cloze' has a blank that is not closed")
     if cloze_sentences(text) > CARD_SENTENCES_MAX:
         flaws.append(
-            "'cloze' has more than %d sentences: the explanation goes in 'extra'"
+            "'cloze' has more than %d sentences: the explanation goes in 'context'"
             % CARD_SENTENCES_MAX
         )
     return flaws
 
 
-def extra_flaws(text):
-    """What is wrong with a card's `extra` (#664), in words that name no content: one to
-    EXTRA_SENTENCES_MAX sentences, with no blank."""
-    if not str(text or "").strip():
-        return ["'extra' is one to %d sentences, or is left out" % EXTRA_SENTENCES_MAX]
+def context_flaws(text):
+    """What is wrong with a card's `context` (#664), in words that name no content: one to
+    CONTEXT_SENTENCES_MAX sentences, with no blank."""
     flaws = []
     if "{{" in text or "}}" in text:
-        flaws.append("'extra' holds a blank: only 'cloze' has one")
-    if cloze_sentences(text) > EXTRA_SENTENCES_MAX:
-        flaws.append("'extra' has more than %d sentences" % EXTRA_SENTENCES_MAX)
+        flaws.append("'context' holds a blank: only 'cloze' has one")
+    if cloze_sentences(text) > CONTEXT_SENTENCES_MAX:
+        flaws.append("'context' has more than %d sentences" % CONTEXT_SENTENCES_MAX)
     return flaws
 
 
@@ -389,12 +384,9 @@ def card_group(key):
     return key if STATEMENT_KEY_RE.match(key) else None
 
 
-def with_extra(out, c):
-    """A released card `out` with the `extra` of its kit card `c` (CARD_EXTRA), when it has one;
-    and, for a card split from a statement (`_replaces`), the statement's key (CARD_REPLACES)."""
-    extra = re.sub(r"\s+", " ", str(c.get(CARD_EXTRA) or "")).strip()
-    if extra:
-        out[CARD_EXTRA] = extra
+def with_replaces(out, c):
+    """A released card `out` with, for a card split from a statement (`_replaces`), the
+    statement's key (CARD_REPLACES)."""
     if c.get("_replaces"):
         out[CARD_REPLACES] = c["_replaces"]
     return out
@@ -1056,7 +1048,7 @@ def _released_rewrite(c, twin, evidence, sid, today, n):
             "update": not c.get("_replaces"),
             "requested": False,
         }
-        return with_extra(with_figure({k: out[k] for k in CARD_SHAPE}, c), c)
+        return with_replaces(with_figure({k: out[k] for k in CARD_SHAPE}, c), c)
     if v["verdict"] == "dropped":
         n["dropped"] += 1
     elif c["_flaws"]:
@@ -1129,7 +1121,7 @@ def _released_card(c, it, gap_topics, verdict, sid, today):
         "update": (c.get("update") or "").lower() == "yes" and not c.get("_no_original"),
         "requested": bool(c.get("requested")),
     }  # asked for by the learner in the round (#109)
-    return with_extra(with_figure({k: out[k] for k in CARD_SHAPE}, c), c)
+    return with_replaces(with_figure({k: out[k] for k in CARD_SHAPE}, c), c)
 
 
 def _release_warnings(n, warnings):
@@ -1210,8 +1202,8 @@ ANKI_HEADER = "#separator:tab\n#html:false\n#notetype:Cloze\n#deck:Clinical CME\
 
 def anki_text(cards):
     """The cards as a file Anki imports (File > Import): tab-separated, plain text, the Cloze note
-    type; columns Text, Back Extra (the context line, the card's `extra` when it has one, #664, and
-    the source with its date), tags, and a
+    type; columns Text, Back Extra (the context, one to three sentences since #664, and the source
+    with its date), tags, and a
     GUID made from the fact key, so that a card imported again updates its note. A card with a
     figure (CARD_FIGURE, #206) carries it on Back Extra after the source, as the deck's own plain
     Anki export does (#208): the two files stay the same."""
@@ -1236,10 +1228,11 @@ def anki_text(cards):
         return re.sub(r"\s+", " ", str(text or "")).strip()
 
     for c in cards:
-        back = flat(c.get("context"))
-        if flat(c.get(CARD_EXTRA)):
-            back += " — " + flat(c.get(CARD_EXTRA))
-        back += " — Source: %s (%s)" % (flat(c.get("source")), flat(c.get("date")))
+        back = "%s — Source: %s (%s)" % (
+            flat(c.get("context")),
+            flat(c.get("source")),
+            flat(c.get("date")),
+        )
         fig = c.get(CARD_FIGURE) if isinstance(c.get(CARD_FIGURE), dict) else {}
         link, source, look = (flat(fig.get(k)) for k in ("link", "source", "look"))
         if re.match(r"https?://\S+\Z", link, re.I) and source and look:  # the deck's figureOf
@@ -1307,15 +1300,13 @@ def deck_page_current(summary):
 def deck_card(c):
     """A released card (CARD_SHAPE) as the deck's round file carries it: its id first. A card from
     past rounds (#110) also carries `backfill`, which queues it behind the rounds' new cards, a
-    visual card its verified figure (CARD_FIGURE, #206), a card with an `extra` that (CARD_EXTRA,
-    #664), and a card split from a statement the statement's key (CARD_REPLACES, #664)."""
+    visual card its verified figure (CARD_FIGURE, #206), and a card split from a statement the
+    statement's key (CARD_REPLACES, #664)."""
     out = dict({"id": deck_card_id(c.get("fact"))}, **{k: c.get(k) for k in CARD_SHAPE})
     if c.get("backfill"):
         out["backfill"] = True
     if isinstance(c.get(CARD_FIGURE), dict):  # #206: shown on the card's back only
         out[CARD_FIGURE] = dict(c[CARD_FIGURE])
-    if isinstance(c.get(CARD_EXTRA), str) and c[CARD_EXTRA].strip():  # #664: the back only
-        out[CARD_EXTRA] = c[CARD_EXTRA]
     if isinstance(c.get(CARD_REPLACES), str) and c[CARD_REPLACES]:  # #664: a statement split
         out[CARD_REPLACES] = c[CARD_REPLACES]
     return out

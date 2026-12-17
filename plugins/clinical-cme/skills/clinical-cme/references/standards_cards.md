@@ -17,7 +17,7 @@ clinician looks up rather than knows, and a fact the item did not touch, get no 
 blank, `{{c1::…}}`, in at most two sentences that name the subject and the setting. Blank the
 fact, never the subject or the setting; another fact may stand as plain text where the setting
 needs it, never one that gives the answer away. A regimen is split, a card per fact, and a list is
-never one blank. The explanation goes in `extra`, never into the cloze.
+never one blank. The explanation goes in `context`, never into the cloze.
 
 **Where.** In the item's kit (`kit_questions.md` for a short question, `kit_case.md` for the
 case), under a heading `## Cards` placed before `## Listening`. Never in a sealed file: a card
@@ -29,8 +29,7 @@ there is a blocking problem, so that no card can sit near a `present` block.
 <!-- card: Q1 -->
 fact: gentamicin/endocarditis/dose
 cloze: In streptococcal endocarditis, gentamicin for synergy is given IV at {{c1::3 mg/kg}} once daily.
-context: Synergy with a penicillin for a fully susceptible streptococcus.
-extra: Given with the penicillin, not instead of it; the trough level and the duration have their own cards in the same group.
+context: Synergy with a penicillin for a fully susceptible streptococcus. It is given with the penicillin, not instead of it.
 tags: CARD-04, CARD-04c
 source: ESC Guidelines for the management of endocarditis
 date: 2023
@@ -42,10 +41,9 @@ guideline: ESC-ENDOCARDITIS-2023
 |---|---|
 | `fact` | the card's **fact key**, lower case, words joined by `-`: `<subject>/<context>/<what>` (`levetiracetam/status-epilepticus/dose`); its first two parts are its group. One key, one card: the same key twice in a round is a problem. A statement key `<subject>/<setting>` is an older card's, refused on a new one |
 | `cloze` | the fact: at most two sentences that make sense alone, with exactly one blank `{{c1::…}}` (a hint after a second `::` is allowed), in the plan's units (rule 3) |
-| `context` | one line of clinical context: when this fact is the one that matters |
-| `extra` | optional: one to three sentences explaining the fact, no blank, on the back only; from the card's own `source`, each sentence checked (below) |
+| `context` | one to three sentences, no blank, on the back only: the first says when this fact is the one that matters; any after it explain the fact (why, the caveat), from the card's own `source`, each checked (below) |
 | `tags` | the item's blueprint tags: its topic id, and its sub-topic id where the key header has one |
-| `source` | the guideline or document the fact (and its `extra`) is from, as the kit cites it (rule 2): the card's tagged guideline (`guideline`) where that guideline states the fact; when it does not, another reputable source, said openly with the mark `(not in <tag>)` naming the card's tag (`source: ESH 2023 hypertension guidelines, pregnancy section (not in ESC hypertension 2024)`). No mark on a card with `guideline: none` |
+| `source` | the guideline or document the fact (and its context) is from, as the kit cites it (rule 2): the card's tagged guideline (`guideline`) where that guideline states the fact; when it does not, another reputable source, said openly with the mark `(not in <tag>)` naming the card's tag (`source: ESH 2023 hypertension guidelines, pregnancy section (not in ESC hypertension 2024)`). No mark on a card with `guideline: none` |
 | `date` | the source's date: `YYYY`, `YYYY-MM` or `YYYY-MM-DD` |
 | `guideline` | the guideline tag the fact rests on: one of the tags its item's sub-topic cites in the plan (`[ESC ACS 2023]` → `ESC ACS 2023`, as cited now: a superseded tag is already replaced there), or `none` when it rests on another source (a product text, a paper). Required when the sub-topic's decision points cite a tag; it is how a card is suspended when that guideline changes (below) |
 | `update` | optional: `yes` only on a card that rewrites one the learner already has (Only new facts) |
@@ -59,8 +57,8 @@ guideline: ESC-ENDOCARDITIS-2023
 (`evidence_check.md` §8; issue #103), in either usage mode. The checker alone decides a card's
 status: it writes one line per card in its evidence file, `verified` with the source and date it
 checked the fact against (these go on the card's back, and may differ from the ones you cite),
-or `dropped` with the reason, then deletes from the kit any sentence of `extra` that source does
-not state (the card stays). For a card with a `guideline` tag it checks that guideline first;
+or `dropped` with the reason, then deletes from the kit any sentence of `context` after the first
+that source does not state (the card stays). For a card with a `guideline` tag it checks that guideline first;
 a fact the tagged guideline does not state may still be verified from another reputable source,
 and the back then says so: the checker's source carries the same `(not in <tag>)` mark. A card
 the check drops, or leaves without a verdict, is never released; you do not rewrite it.

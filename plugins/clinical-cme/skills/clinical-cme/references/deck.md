@@ -113,8 +113,7 @@ reason to read the deck then.
   its own group. The deck page shows at most one card of a group a day, a statement's blanks
   included, so one card does not give the next away. Anki buries only a note's own siblings: in
   an Anki import the cards of a group are separate notes and may fall due the same day.
-- **`extra` and a split statement** (#664). A card's `extra`, its checked explanation, shows on
-  the back under the context line, and goes on Anki's Back Extra before the source. A card split
+- **A split statement** (#664). A card split
   from a statement (`replaces`: the statement's key) lays the statement's blanks to rest (`gone`)
   when the deck adds it; a file read again changes nothing.
 
