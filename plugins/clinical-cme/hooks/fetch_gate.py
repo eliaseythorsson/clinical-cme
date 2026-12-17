@@ -341,7 +341,8 @@ def guarded(tool, tool_input, places, cwd=None):
     """True when a Write, Edit or Bash call touches the gate's own files: a list of hosts or the
     log by name, wherever it is, or anything in `places` (the plugin's folder, its data folder).
     For Bash a text match on the command: the engine runs from the plugin's skill folder, so
-    only the hooks folder, the data folder and the files' names are matched."""
+    only the hooks folder, the data folder, the files' names and the variables that name the
+    folders (`CLAUDE_PLUGIN_DATA`; `CLAUDE_PLUGIN_ROOT` with `hooks`) are matched."""
     if not isinstance(tool_input, dict):
         return False
     root, data = (tuple(places) + (None, None))[:2]
@@ -352,6 +353,9 @@ def guarded(tool, tool_input, places, cwd=None):
             return False
         text = command.lower().replace("\\", "/")
         if "fetch_hosts" in text or "fetch_gate" in text or "plugins/data" in text:
+            return True
+        # the variables that name the folders (issue #573), written in the command unexpanded
+        if "claude_plugin_data" in text or ("claude_plugin_root" in text and "hooks" in text):
             return True
         marks = [os.path.join(form, "hooks") for form in root] + data
         return any(mark.lower().replace("\\", "/") in text for mark in marks)
