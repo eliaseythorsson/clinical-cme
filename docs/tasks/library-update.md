@@ -5,6 +5,8 @@ added to the chat. It rebuilds the index from the folder and pushes it to the pr
 `eliaseythorsson/cme-library`, branch `index`. It replaces the weekly "library rebuild" task. Steps
 are mechanical, run by the session on Opus like every task (ADR 0035). Budget: none beyond the build.
 
+**Trial**: none; it is not scheduled, and the owner's chat is its run.
+
 The hard rule: guideline wording and PDFs live only on the owner's Mac and in the private
 `cme-library`; never in a public repository, an issue, a PR, a comment or a doc. The report below
 holds file names, counts and tags only.

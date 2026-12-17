@@ -42,12 +42,14 @@ from .constants import (
 from .guidelines import (
     GUIDELINE_STATUSES,
     NOT_READ,
+    downgrade_not_read,
     effective_guidelines,
     file_tag_results,
     load_guidelines,
     prepare_tag_checks,
     read_tag_results_twice,
     round_tag_results,
+    tag_not_read,
 )
 from .keys import check_key_headers
 from .layout import PREPARED_PATH, claims_path, readings_path
@@ -719,13 +721,14 @@ def _tag_check_counts(folder, plan, out):
     results, tagged = {}, None
     if asked.get("lists"):
         results, bad, missing, twice = read_tag_results_twice(round_tag_results(folder, asked))
+        filed = [downgrade_not_read(r)[0] for r in results.values()]  # as they are filed (#639)
         tagged = {
             "asked": asked.get("count") or 0,
             "answered": len(results),
             "unreadable": bad,
-            "by_status": {
-                s: sum(1 for r in results.values() if r["status"] == s) for s in GUIDELINE_STATUSES
-            },
+            "by_status": {s: sum(1 for r in filed if r["status"] == s) for s in GUIDELINE_STATUSES},
+            # `current` lines filed `uncertain`: no page read (#579), as `tag-checks --results`
+            "not_read": sorted(t for t, r in results.items() if tag_not_read(r)),
             # an item's tag named twice is not known to be current: back once, as a change (#629)
             "items_changed": sum(
                 1

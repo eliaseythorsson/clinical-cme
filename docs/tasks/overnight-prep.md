@@ -9,7 +9,16 @@ round is written from the library's topic cards and confirmed rows (#497). Its e
 still attach and clone `clinical-cme` (#520); the preflight stops the run if the session can push
 to it, since the preparation's checker helpers read web pages.
 
+**Trial** (README "Trial runs"): the steps as written; one round is the unit, nothing smaller.
+When a round is already prepared, the run only reports it, unless the prompt names `--replace`
+(`prepare_only.md` §1): that sets aside the learner's real prepared round, since the trial's round
+is published over it and the round the learner would have played next is gone. The owner chooses
+`--replace` knowingly or leaves it out.
+
 ## Steps
+
+**Times** (README "Times", #507): write a line at the start of steps 1 and 2, named
+`preflight` (the first, which starts the file) and `prepare`, and `end` just before the report.
 
 1. **Preflight** (`docs/tasks/README.md`, "Preflight"). First,
    `gh api repos/eliaseythorsson/clinical-cme --jq .permissions.push` must not print `true`; on
@@ -41,8 +50,8 @@ to it, since the preparation's checker helpers read web pages.
    here. Never show or describe the round's content.
 3. **Report.** Reply in one line: the `next.say` line word for word, then the helpers' tokens:
    the sum of the `subagent_tokens` each helper's result gave (`helpers 766,823 tokens`), or
-   `no helpers` when none ran. Do not estimate the session's own tokens: the session cannot read
-   them (#507). Nothing about the round's content. `turn --prepare` fetches the library's two
+   `no helpers` when none ran, then the times (`times 02:32–02:51 UTC: preflight 1, prepare 18`).
+   Do not estimate the session's own tokens: the session cannot read them (#507). Nothing about the round's content. `turn --prepare` fetches the library's two
    small files (its `fetch`) and checks that the repository answered: when it did not,
    `next.say` reads "Next round prepared, without your library: it could not be reached." (or
    "…: its files were not brought in." when the fetch was not run), so the report names it with

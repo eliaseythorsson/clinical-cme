@@ -36,11 +36,16 @@ REGION_CHECKS = 10  # at most this many region checks a run (--region-checks), b
 
 # A page not reached: the routes a checker takes, in order, written into every list (#504; the
 # routes of checker_rules.md §2 for a guideline, and for a NICE guidance its own history page).
+# They name the hosts §2 names for a guideline, no more and no fewer: a test compares them (#608).
 BLOCKED_ROUTES = (
     "1. the body's own page on the guidance's history or updates (for NICE, beside the tag)",
-    "2. the PubMed record of the guideline paper (pubmed.ncbi.nlm.nih.gov)",
-    "3. Europe PMC (europepmc.org), by title or PMID",
-    "4. the body's or a journal's published summary of the guideline",
+    "2. the PubMed record of the guideline paper (pubmed.ncbi.nlm.nih.gov/<PMID>, or "
+    "pubmed.ncbi.nlm.nih.gov/?term=<DOI>)",
+    "3. Europe PMC's API, by PMID, DOI or title (www.ebi.ac.uk/europepmc/webservices/rest/search"
+    '?query=<PMID, DOI:"…" or title>&resultType=core&format=json, spaces as %20)',
+    "4. the publisher's open-access page (Elsevier: sciencedirect.com/science/article/pii/<PII>), "
+    "or doi.org/<DOI>",
+    "5. the body's or a journal's published summary of the guideline",
 )
 BLOCKED_NEVER = (
     "Never a cached copy, a web archive, a mirror, a proxy or another way round a bot check or a "

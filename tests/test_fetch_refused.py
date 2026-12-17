@@ -6,7 +6,7 @@ fetch gate's list (`plugins/clinical-cme/hooks/fetch_hosts.txt`) can be tuned. M
 import os
 import re
 
-from examples import cme
+from examples import cme, maintain
 from test_fetch_gate import gate, shipped_hosts
 from test_finish_prepare import evidence, nxt  # noqa: F401 - the fixture, imported by name
 
@@ -117,6 +117,36 @@ def test_the_routes_the_briefs_name_are_on_the_gates_list():
     assert {"pubmed.ncbi.nlm.nih.gov", "www.ebi.ac.uk", "medicines.org.uk", "doi.org"} <= named
     for host in sorted(named):
         assert gate.judge("https://%s/x" % host, hosts)[0], host
+
+
+# Europe PMC's search, as a route writes it: the address up to the query, the query's
+# placeholder, the rest of the address, and what follows up to the next route.
+EUROPE_PMC = re.compile(
+    r"(www\.ebi\.ac\.uk/europepmc/webservices/rest/search\?query=)<([^>]*)>([^`)\s,]*)([^·;]*)"
+)
+
+
+def test_a_title_search_is_written_as_the_gate_reads_it():
+    """#607: the gate reads no space, so a search by title written with its spaces is refused,
+    and a refusal ends the route. Both places that give the route (checker_rules.md §2 and the
+    tag lists' blocked routes) say how a space is written, and the route's own address, with a
+    made-up title of several words written so, is allowed."""
+    hosts = shipped_hosts()
+    title = "a made up title of several words"
+    for name, text in (
+        ("checker_rules.md", " ".join(ref("checker_rules.md").split())),
+        ("BLOCKED_ROUTES", " ".join(maintain.BLOCKED_ROUTES)),
+    ):
+        found = EUROPE_PMC.findall(text)
+        assert len(found) == 1, name
+        start, placeholder, rest, after = found[0]
+        assert "title" in placeholder, name
+        assert "spaces as %20" in after.replace("`", ""), name
+        url = "https://" + start + "%s" + rest
+        assert gate.judge(url % title.replace(" ", "%20"), hosts)[:2] == (True, "listed"), name
+        assert gate.judge(url % ('DOI:"10.1234/made.up"'), hosts)[:2] == (True, "listed"), name
+        # as written before #607: the gate refuses it, for its spaces
+        assert gate.judge(url % title, hosts)[:2] == (False, "characters"), name
 
 
 # ---- preparation off the chat
