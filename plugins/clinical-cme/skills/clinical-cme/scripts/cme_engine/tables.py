@@ -634,7 +634,7 @@ COMMANDS = (
         "row`, `agreed reading` (counted apart, issue #370), `card`, `row`, `passage`, `web`, "
         "`not settled`, and `unrecorded` for a block without one; issue #273) and `steps_total`, "
         "`fetch_refused` when any (`count`, `hosts`: the routes tried that say `refused: <host>`, "
-        "issue #555), "
+        "issue #555; kept for the testing note, #573), "
         "`recheck` (the evidence files that go back to their checker: more than a third of the "
         "file's claims not verified, or any `untried`; also a part whose cards are not "
         "settled, see `cards`), `revise` and `stashed`. With "
@@ -1068,7 +1068,9 @@ COMMANDS = (
         "Testing mode: the learner's quick feedback and `W/verify.json`, as "
         "`data/testing/<id>.json`"
         " for this job's round, with `cards_check` (the close's `testing_cards`: cards released, "
-        "flagged since the last close; null without it).",
+        "flagged since the last close; null without it) and `fetch_refused` (`count`, `hosts`: "
+        "the fetches refused while the round was prepared ahead, from its `plan.json`; null for "
+        "a round written at the session or prepared without a checker; issue #573).",
     ),
     (
         "`stats --work W`",

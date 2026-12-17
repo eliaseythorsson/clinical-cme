@@ -44,7 +44,8 @@ ADR 0038: sources are read from the shell, under this gate's list.
   512 after the host (the bank's longest address has 123 there).
 - **A refused fetch is a route tried** (`checker_rules.md` §2): written `refused: <host>`, and
   never gone round by a mirror, a cached copy or a shell fetch. `finish-prepare` counts them
-  with their hosts (`fetch_refused`), which is how the list is tuned.
+  with their hosts (`fetch_refused`), which is how the list is tuned; the count goes with the
+  prepared round (its plan) to that round's testing note (#573).
 
 ## Why
 
@@ -81,8 +82,9 @@ So a hook is the one route a plugin has, and it fails safe.
   the number of calls is not limited.
 - **The guard on the gate's files is firm for `Write` and `Edit`, and a help for `Bash`.** For
   `Write` and `Edit` the path is resolved, links followed. For `Bash` it is a match on the
-  command's text (the files' names, the data folders, the hooks folder), which a command that
-  builds the name in pieces gets past. `~/.claude` is also a protected path of the product:
+  command's text (the files' names, the data folders, the hooks folder, and the variables
+  `CLAUDE_PLUGIN_DATA`, and `CLAUDE_PLUGIN_ROOT` with `hooks`, as written; #573), which a
+  command that builds the name in pieces gets past (`cd ~/.claude/plugins && cd data` is one). `~/.claude` is also a protected path of the product:
   a write there asks in the default mode, but is decided by the classifier in auto mode and
   allowed where all permissions are skipped, which is why the guard exists. What remains: a
   helper misled by a page, in a run that approves shell commands on its own, could still add a

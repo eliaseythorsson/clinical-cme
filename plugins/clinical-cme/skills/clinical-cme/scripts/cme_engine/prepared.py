@@ -552,6 +552,8 @@ def cmd_finish_prepare(args):
     refused = fetch_refused(files.get(name) for name in EVIDENCE_FOR.values())
     if refused["count"]:  # issue #555: for tuning the fetch gate's list of hosts
         out["fetch_refused"] = refused
+    if not args.no_evidence:  # kept with the round for its testing note (issue #573)
+        plan["prepared"] = dict(plan.get("prepared") or {}, fetch_refused=refused)
     results, tagged = _tag_check_counts(folder, plan, out)
     flagged = [name for name, counts in checked.items() if needs_recheck(counts)]
     carded = {} if args.no_evidence else _card_checks(files, plan, out)
