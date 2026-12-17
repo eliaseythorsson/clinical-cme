@@ -55,6 +55,11 @@ prints one line and the task stops. `<o>/<r>` is the owner and name.
   asked for. On `true`: `preflight failed: push access to clinical-cme; remove clinical-cme from
   this task's repositories: see clinical-cme#455`. `library-update` is exempt: it runs in the
   owner's chat on the Mac, reads no web page, and pushes only to `cme-library`.
+  `overnight-prep` warns instead of stopping (#589): the app gives a scheduled task no list of
+  repositories to remove `clinical-cme` from, and its access comes from the account's Claude
+  GitHub app, so the stop held every night. On `true` it goes on, never pushes, clones nothing
+  of this repository (it runs the installed skill), and its report ends `push: clinical-cme`.
+  Its helpers fetch only through the gate's list (ADR 0037).
 - **The checks decide, not the attach** (#516). A task names the access it needs; whether the
   session has it is what the check below shows. The task's environment may already have the repo
   in its scope, and `add_repo` may not be in the session at all (2026-12-15). So for each repo,

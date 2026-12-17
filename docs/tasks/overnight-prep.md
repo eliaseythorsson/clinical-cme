@@ -6,8 +6,9 @@ Model: as the skill sets its helpers (#453). Budget: the skill's own; nothing ad
 asks for no repo in its prompt and the Mac is not needed. It attaches one itself, for reading:
 the learner's library (`profile.library` in the ledger, the owner's `cme-library`), so that the
 round is written from the library's topic cards and confirmed rows (#497). Its environment may
-still attach and clone `clinical-cme` (#520); the preflight stops the run if the session can push
-to it, since the preparation's checker helpers read web pages.
+still attach `clinical-cme` (#520), and the app gives the task no way to drop it, so the session
+may be able to push to it. The run then goes on and says so in its report (#589): it never
+pushes, never clones this repository, and its helpers fetch only through the gate's list.
 
 **Trial** (README "Trial runs"): the steps as written; one round is the unit, nothing smaller.
 When a round is already prepared, the run only reports it, unless the prompt names `--replace`
@@ -21,8 +22,9 @@ is published over it and the round the learner would have played next is gone. T
 `preflight` (the first, which starts the file) and `prepare`, and `end` just before the report.
 
 1. **Preflight** (`docs/tasks/README.md`, "Preflight"). First,
-   `gh api repos/eliaseythorsson/clinical-cme --jq .permissions.push` must not print `true`; on
-   `true`, print the README's line for it and stop. Then the store, the private artifact page
+   run `gh api repos/eliaseythorsson/clinical-cme --jq .permissions.push`. On `true` do not stop
+   (#589): note it for the report (step 3) and go on; never push, commit to or clone
+   `clinical-cme` in this run. Then the store, the private artifact page
    "Clinical CME": its preflight read **is** the preparation's read, made once (#521). Find the
    page in the list of artifacts, then read in one parallel batch, with the artifact tools'
    `read_file` and its `paths`, as saved local files (never into the conversation):
@@ -50,7 +52,8 @@ is published over it and the round the learner would have played next is gone. T
    here. Never show or describe the round's content.
 3. **Report.** Reply in one line: the `next.say` line word for word, then the helpers' tokens:
    the sum of the `subagent_tokens` each helper's result gave (`helpers 766,823 tokens`), or
-   `no helpers` when none ran, then the times (`times 02:32–02:51 UTC: preflight 1, prepare 18`).
+   `no helpers` when none ran, then the times (`times 02:32–02:51 UTC: preflight 1, prepare 18`),
+   then `push: clinical-cme` when step 1's check printed `true` (#589).
    Do not estimate the session's own tokens: the session cannot read them (#507). Nothing about the round's content. `turn --prepare` fetches the library's two
    small files (its `fetch`) and checks that the repository answered: when it did not,
    `next.say` reads "Next round prepared, without your library: it could not be reached." (or
