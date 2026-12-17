@@ -75,6 +75,10 @@ DEFAULT_CONFIG = {
     "set_by_learner": [],  # the settings a usage preset decides that the learner set themselves:
     # those keep their own value whatever the preset (PRESET_KEYS)
     "resource_preferences": {"free_only": False, "formats": ["guidelines", "review articles"]},
+    # the websites (issue #597): the last site check's record, host names and counts only
+    # (`websites --result`, websites.py); None: never checked
+    "websites": None,
+    "websites_reminder": True,  # false: the learner declined the setup of the websites for good
 }
 DEFAULT_PROFILE = {
     "display_name": None,
@@ -159,6 +163,8 @@ CONTENT_NEUTRAL_CONFIG = (
     "spacing_preset_set_at",
     "claims_inbox",
     "claims_signing",
+    "websites",
+    "websites_reminder",
 )
 # The labels are display only (never used to write an item), and the `_set_at` stamps only date
 # the paragraphs: the paragraphs themselves are not here.

@@ -88,7 +88,9 @@
   "basis_questions": true,
   "extras_set_at": null,
   "usage": "full",
-  "usage_set_at": null
+  "usage_set_at": null,
+  "websites": null,
+  "websites_reminder": true
  },
  "review": {
   "last": null,

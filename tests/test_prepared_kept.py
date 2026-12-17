@@ -33,6 +33,10 @@ NEUTRAL_CONFIG = {
     "guideline_sweeps": "all",  # which guideline tags are swept, not what is written (#91)
     # the owner's signing page (#427): its signatures are read when a round is prepared
     "claims_signing": "92b67beb-00bf-4e49-8954-950883a54373",
+    # the websites (#597): the site check's record and the reminder declined; the record is
+    # written by `websites --result` alone, whose keeping the round tests/test_websites.py tests
+    "websites": {"checked": "2026-11-01", "ok": True, "entries": ["www.example.org"]},
+    "websites_reminder": False,
     # what the learner set and when the usage was set (#93): their effect is through the settings
     "usage_set_at": "2026-11-01T08:00:00Z",
     "set_by_learner": ["listening"],
@@ -161,7 +165,7 @@ def test_every_setting_is_in_one_of_the_two_tested_groups():
 
 @pytest.mark.parametrize(
     "flag,key,value",
-    [("--config", k, v) for k, v in NEUTRAL_CONFIG.items()]
+    [("--config", k, v) for k, v in NEUTRAL_CONFIG.items() if k != "websites"]
     + [("--profile", k, v) for k, v in NEUTRAL_PROFILE.items()],
 )
 def test_a_setting_that_cannot_change_the_round_keeps_the_prepared_round(w, flag, key, value):

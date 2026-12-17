@@ -52,6 +52,7 @@ from . import (
     themed_blocks,
     usage,
     utilities,
+    websites,
     work,
 )
 from .backfill import cmd_backfill, cmd_finish_backfill
@@ -95,6 +96,7 @@ from .utilities import (
     parse_date,
     save_json,
 )
+from .websites import cmd_websites
 from .work import (
     ANSWER_PARTS,
     KEPT_DIR,
@@ -393,6 +395,7 @@ MODULES = (
     keys,
     tables,
     store,
+    websites,
     record,
     guidelines,
     cards,
@@ -592,6 +595,8 @@ def build_parser():
     s = command("position", cmd_position)
     s.add_argument("--drop")
     s.add_argument("--reopened")
+    s = command("websites", cmd_websites)
+    s.add_argument("--result")
     s = command("snooze", cmd_snooze)
     s.add_argument("--days", type=int, default=7)
     s = command("settings", cmd_settings)

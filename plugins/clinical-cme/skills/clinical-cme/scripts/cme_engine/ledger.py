@@ -276,6 +276,7 @@ CONFIG_NULLABLE = {
     "usage_set_at": str,
     "extras_set_at": str,
     "spacing_preset_set_at": str,
+    "websites": dict,
 }
 PROFILE_NULLABLE = {
     "display_name": str,
